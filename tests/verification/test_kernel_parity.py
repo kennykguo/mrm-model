@@ -142,6 +142,27 @@ def test_open_loop_parity():
     np.testing.assert_array_equal(ref.obs_log[last], plant.S.obs)
 
 
+def test_open_loop_raises_when_voltage_heater_has_no_real_power():
+    _, _, plant = _setup(B=1, n_ticks=24, ovr=["ring.heater.driver_mode=voltage"])
+    plant.reset(protocol="branch_low")
+    # Use a negative TCR here because the nominal G26 heaters all have positive TCR.
+    plant.P = plant.P._replace(he_alpha=np.full_like(plant.P.he_alpha, -0.009))
+    full_drive = np.full((plant.B, plant.N), plant.P.he_hi, np.int64)
+    with pytest.raises(ValueError, match="heater power has no real solution"):
+        plant.advance({"tx.heater": full_drive}, 24)
+
+
+def test_open_loop_raises_when_current_heater_has_no_finite_power():
+    _, _, plant = _setup(B=1, n_ticks=24, ovr=["ring.heater.driver_mode=current"])
+    plant.reset(protocol="branch_low")
+    # Force the requested current above the thermal feedback threshold with no voltage ceiling.
+    plant.P = plant.P._replace(he_ifs=np.full_like(plant.P.he_ifs, 0.25),
+                               he_vcomp=np.full_like(plant.P.he_vcomp, np.inf))
+    full_drive = np.full((plant.B, plant.N), plant.P.he_hi, np.int64)
+    with pytest.raises(ValueError, match="current-driven heater has no finite positive power solution"):
+        plant.advance({"tx.heater": full_drive}, 24)
+
+
 def test_python_controller_parity():
     """Slow path: obs at every edge and the closed loop (controller latency 2 ticks) agree bit for bit."""
     n = 400

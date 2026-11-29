@@ -85,6 +85,20 @@ def test_voltage_law_hand():
     assert p[0] * r[0] == pytest.approx(1.2 ** 2, rel=1e-13)
 
 
+@pytest.mark.parametrize("law", [electrical.LAW_VOLTAGE, electrical.LAW_DAC_PWM])
+def test_voltage_heater_rejects_negative_discriminant(law):
+    # R(P) = 64 - 1024 P, so the largest possible P R(P) is 1 V² at P = 1/32 W.
+    thermal = dict(r0=64.0, alpha=-1 / 64, g=1024.0)
+    above_limit_v = np.nextafter(1.0, 2.0)
+    with pytest.raises(ValueError, match="heater power has no real solution"):
+        _power_row(1.0, law, v_fs=above_limit_v, **thermal)
+
+    # A 1 V compliance limit puts the same command exactly on the real double root.
+    p, v, _, r, flags = _power_row(1.0, law, v_fs=above_limit_v, v_comp=1.0, **thermal)
+    assert p[0] == 1 / 32 and r[0] == 32.0 and v[0] == 1.0
+    assert flags[0] == electrical.FLAG_COMPLIANCE
+
+
 def test_current_law_hand():
     p, v, i, r, flags = _power_row([0.5], electrical.LAW_CURRENT, t_pre=298.15 + 20.0)
     r_hand = 50.0 * 1.02
@@ -414,11 +428,16 @@ def test_current_compliance_clip_and_headroom():
     assert flags[0] & electrical.FLAG_COMPLIANCE and p[0] == pytest.approx(1.0 / 50.0, rel=1e-14)
 
 
-def test_current_runaway_guard():
-    # k I^2 >= 1: positive electrothermal feedback without bound -> runaway flag, compliance holds it
-    p, v, i, r, flags = _power_row([1.0], electrical.LAW_CURRENT, g=1.0 / (50.0 * 1e-3 * 0.03 ** 2) * 1.5, v_comp=2.0)
-    assert flags[0] & electrical.FLAG_RUNAWAY and flags[0] & electrical.FLAG_COMPLIANCE
-    assert v[0] == 2.0 and np.isfinite(p[0]) and p[0] > 0
+@pytest.mark.parametrize("gain", [np.nextafter(1.0, 0.0), 1.0, 1.5])
+def test_current_compliance_near_unit_gain(gain):
+    # These binary-exact scales give k = 1024 * gain and I^2 = 1/1024.
+    p, v, i, r, flags = _power_row(1.0, electrical.LAW_CURRENT, r0=64.0, alpha=1 / 1024,
+                                   i_fs=1 / 32, g=16384 * gain, v_comp=2.0)
+    assert flags[0] == (electrical.FLAG_COMPLIANCE | (electrical.FLAG_RUNAWAY if gain >= 1.0 else 0))
+    assert v[0] == 2.0 and 0.0 < i[0] < 1 / 32
+    assert r[0] == pytest.approx(64.0 + 1024 * gain * p[0])
+    assert p[0] == pytest.approx(v[0] ** 2 / r[0])
+    assert p[0] == pytest.approx(v[0] * i[0])
 
 
 def test_supply_limit_clip_and_flag():
@@ -710,14 +729,17 @@ def test_runs_under_numba_disable_jit():
 
 # ---------------------------------------------------- edge cases: runaway, validation, quiescence, bias, batch, kernels
 
-def test_current_runaway_without_compliance_is_finite_and_grows():
-    # k I^2 >= 1 with no compliance limit: no finite implicit root. The kernel must not return NaN (it would poison
-    # the thermal state); it returns the explicit P = I^2 r_o, flags runaway, and the runaway grows tick by tick.
-    g = 1.0 / (50.0 * 1e-3 * 0.03 ** 2) * 1.5
-    p, v, i, r, flags = _power_row([1.0], electrical.LAW_CURRENT, g=g)
-    assert np.isfinite(p[0]) and np.isfinite(v[0]) and np.isfinite(r[0])
-    assert flags[0] & electrical.FLAG_RUNAWAY and not flags[0] & electrical.FLAG_COMPLIANCE
-    assert p[0] == pytest.approx(0.03 ** 2 * 50.0, rel=1e-14) and v[0] == pytest.approx(0.03 * 50.0, rel=1e-14)
+def test_unlimited_current_drive_requires_positive_denominator():
+    drive = dict(r0=64.0, alpha=1 / 1024, i_fs=1 / 32)
+    below = np.nextafter(1.0, 0.0)
+    p, _, _, _, flags = _power_row(1.0, electrical.LAW_CURRENT, g=16384 * below, **drive)
+    assert p[0] == (1 / 16) / (1.0 - below) and flags[0] == 0
+    for gain in (1.0, np.nextafter(1.0, 2.0)):
+        with pytest.raises(ValueError, match="no finite positive power solution"):
+            _power_row(1.0, electrical.LAW_CURRENT, g=16384 * gain, **drive)
+
+
+def test_explicit_current_coupling_can_grow_from_tick_to_tick():
     # explicit coupling of a static, unstable heater (y P_cold > 1): power grows every tick, stays finite
     prm = _heater_params(law="current", i_full_scale_a=0.05, r_cold_ohm=50.0, tcr_per_k=1e-3)
     bank = electrical.HeaterBank(prm, 65535)

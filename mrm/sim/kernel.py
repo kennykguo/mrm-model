@@ -2207,6 +2207,7 @@ def _world_loop(step_fn, fast_fn, b, k0, n_ticks, mode, resume, P, S, n_r, n_l, 
         for n in range(n_r):
             rf[RF_HE_UAVG, n] = rf[RF_HE_UAVG, n] + rf[RF_HE_RIP, n]
             r8[R8_HE_FLAGS, n] = 0
+        # an unsolvable heater drive raises here, before its power can enter the thermal update.
         _el.heater_power_row(rf[RF_HE_UAVG], he_law, rf[RF_HE_TPRE], rf[RF_HE_G], _row(P.he_r0, b),
                              _row(P.he_alpha, b), _row(P.he_t0, b), _row(P.he_vfs, b), _row(P.he_ifs, b),
                              _row(P.he_pfs, b), _row(P.he_vcomp, b), rf[RF_HE_P], rf[RF_HE_V], rf[RF_HE_I],

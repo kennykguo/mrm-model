@@ -21,8 +21,8 @@ named; see "Open" below).
 - Latencies and rates are converted with `mrm.core.timing.seconds_to_ticks` / `rate_to_period_ticks` (one tick rule;
   negative or non-whole values raise `TimingError`, a `ValueError`, naming the key). The old local rule accepted a
   negative latency, which made the FIFO read stale slots.
-- Current-drive runaway (k I^2 >= 1) with no compliance limit returned NaN. It now returns the explicit P = I^2 r_o
-  with `FLAG_RUNAWAY`, so a runaway grows tick by tick and stays finite.
+- when current-drive loop gain reaches or exceeds one, a finite compliance voltage sets the drive voltage.
+  the solver reports `FLAG_RUNAWAY` and `FLAG_COMPLIANCE`. without a finite voltage limit it raises `ValueError`.
 - `bias_bank_step_row` indexed the noise draw `z[n]` without broadcasting; a (B, 1) or (1, 1) `z` read past the array
   in numba. It now broadcasts.
 - `load_junction_table`: a key `r_series_ohm` was read as ohm*m. By the 07 P1-15 suffix grammar it is ohm, so it is

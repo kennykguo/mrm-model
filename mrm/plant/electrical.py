@@ -90,7 +90,7 @@ LEVEL_MODES = {"centered": LEVELS_CENTERED, "one_sided": LEVELS_ONE_SIDED}
 # status flags, OR-ed into an int8 bitfield per ring and tick
 FLAG_COMPLIANCE = 1    # driver output hit its compliance voltage
 FLAG_SUPPLY = 2        # array heater supply limit scaled this world's heaters down
-FLAG_RUNAWAY = 4       # electrothermal runaway guard (current drive with I^2*R0*alpha*g >= 1, or alpha < 0 voltage)
+FLAG_RUNAWAY = 4       # current-drive runaway guard when I^2*R0*alpha*g >= 1
 FLAG_FORWARD_CLIP = 8  # an NRZ level was clamped at the forward-bias floor of the junction grid
 FLAG_GRID_CLIP = 16    # a junction lookup fell outside the table and was held at the end value
 
@@ -677,11 +677,9 @@ settle_advance_row = physics_settling_over_idle_ticks
 # solve P*(r_o + k*P) = v2 for power in W.
 # v2 is squared voltage in V^2.
 # r_o is resistance in ohm before this tick's own heating.
-# k is the in-tick resistance increase in ohm/W.
+# k is the in-tick resistance change in ohm/W.
 # the rationalized positive root avoids cancellation.
-# return (power_w, runaway_flag).
-# a negative discriminant uses the explicit v2/r_o fallback and sets the flag.
-# this case can occur with negative TCR under voltage drive.
+# return (power_w, 0) on success. raise ValueError if the voltage admits no real heater power.
 @njit(cache=True)
 def solver_heater_power_at_voltage(
     v2: float,  # v2 = V^2 (V^2) - squared applied heater voltage - type float scalar
@@ -689,17 +687,13 @@ def solver_heater_power_at_voltage(
     k: float,  # k = dR/dP (ohm/W) - in-tick resistance change per watt - type float scalar
 ) -> tuple[
     float,  # return[0] = P_H (W) - heater power at the applied voltage - type float scalar
-    int,  # return[1] = runaway (1) - one when the quadratic has no real root - type int scalar
+    int,  # return[1] = status (1) - zero for a solved heater power - type int scalar
 ]:
     # substituting R = r_o + k P into P R = V² gives the quadratic discriminant.
     power_quadratic_discriminant = r_o * r_o + 4.0 * k * v2
     # a negative discriminant rules out a real implicit power at this drive voltage.
     if power_quadratic_discriminant < 0.0:
-        # freeze resistance at its positive pre-tick value to estimate power and flag the missing real root.
-        return (
-            v2 / r_o,
-            1,
-        )
+        raise ValueError("voltage-driven heater power has no real solution (negative discriminant)")
     # rationalize the quadratic root to avoid subtracting nearly equal resistances at small gain.
     return (
         2.0 * v2 / (r_o + math.sqrt(power_quadratic_discriminant)),
@@ -721,9 +715,8 @@ _power_from_v2 = solver_heater_power_at_voltage
 # power -   P = u*P_FS,  R = r_o + kP,  V = sqrt(P R)
 # dac_pwm - P = <V^2>/(r_o + kP), <V^2> = u*V_FS^2 (V, I reported as rms)
 # Compliance - if the required V exceeds v_comp, the output saturates as a voltage source at v_comp (FLAG_COMPLIANCE).
-# Current-drive runaway (k I^2 >= 1, FLAG_RUNAWAY) ends in compliance.
-# with no compliance
-# limit (v_comp = inf) the explicit P = I^2 r_o is returned, so the runaway grows tick by tick and stays finite.
+# at k I^2 >= 1, a finite voltage ceiling sets the operating point and both limit flags are recorded.
+# without a finite ceiling, no positive power satisfies the requested current. raise ValueError.
 # Why implicit - g_self = 0 gives the explicit (lagged) coupling with T_H = t_pre.
 # for a single pole its error
 # multiplier is a + (1 - a)*L (L = electrothermal_loop_gain, about -0.19 for voltage drive at 25.5 mW with the textbook y = 0.00904 /mW, unverified).
@@ -784,49 +777,29 @@ def solver_heater_power_row(
             # scale the programmed current by its calibrated full-scale value.
             heater_current_a = drive_fraction * i_fs[helper_shared_axis_index(i_fs, n)]
             electrothermal_loop_gain = d_resistance_d_power_ohm_per_w * heater_current_a * heater_current_a
-            at_compliance = False
-            runaway_without_compliance_limit = False
-            # at unit loop gain the unconstrained current-driven power no longer has a finite positive solution.
+            # at or above unit gain, (1 - k I^2) P cannot equal the positive baseline power I^2 r_o.
             if electrothermal_loop_gain >= 1.0:
+                # only a finite voltage ceiling supplies an operating point when the current solve fails.
+                if not math.isfinite(compliance_voltage_v):
+                    raise ValueError("current-driven heater has no finite positive power solution "
+                                     "(loop gain >= 1 and no finite compliance voltage)")
                 flags_n |= FLAG_RUNAWAY
-                if math.isinf(compliance_voltage_v):
-                    # no compliance limit - the implicit solve has no finite root within the tick.
-                    # Fall back to the explicit (lagged) power at the start-of-tick resistance, so the runaway shows as growth over the next ticks instead of a NaN that would poison the thermal state.
-                    runaway_without_compliance_limit = True
-                else:
-                    # a finite voltage ceiling can recover a voltage-limited operating point after runaway.
-                    at_compliance = True
-                # use the initial resistance for the explicit fallback when there is no finite compliance rail.
-                heater_power_w = heater_current_a * heater_current_a * resistance_before_own_heat_ohm
-                heater_resistance_ohm = resistance_before_own_heat_ohm
+                at_compliance = True
             else:
-                # divide the baseline Joule power by one minus the resistance feedback gain.
-                heater_power_w = (
-                    heater_current_a
-                    * heater_current_a
-                    * resistance_before_own_heat_ohm
-                    / (1.0 - electrothermal_loop_gain)
+                # the required voltage is I r_o / (1 - k I^2). compare before dividing near unit gain.
+                at_compliance = (
+                    heater_current_a * resistance_before_own_heat_ohm
+                    > compliance_voltage_v * (1.0 - electrothermal_loop_gain)
                 )
-                heater_resistance_ohm = (
-                    resistance_before_own_heat_ohm + d_resistance_d_power_ohm_per_w * heater_power_w
-                )
-                # compliance takes over when the requested current would require too much voltage.
-                if heater_current_a * heater_resistance_ohm > compliance_voltage_v:
-                    at_compliance = True
-            # an unlimited runaway fallback cannot switch to a finite voltage-limited solution.
-            if runaway_without_compliance_limit:
-                # report voltage implied by the fallback current and resistance.
-                heater_voltage_v = heater_current_a * heater_resistance_ohm
-            elif at_compliance:  # the current source saturates at v_comp
+            # reaching the voltage ceiling makes the delivered current an output.
+            if at_compliance:
                 flags_n |= FLAG_COMPLIANCE
-                heater_power_w, runaway = solver_heater_power_at_voltage(
+                # at the voltage ceiling, Joule heating must satisfy P R(P) = V_limit^2.
+                heater_power_w, _ = solver_heater_power_at_voltage(
                     compliance_voltage_v * compliance_voltage_v,
                     resistance_before_own_heat_ohm,
                     d_resistance_d_power_ohm_per_w,
                 )
-                # preserve a warning flag when the voltage-limited quadratic has no real root.
-                if runaway:
-                    flags_n |= FLAG_RUNAWAY
                 # update resistance using the heat actually delivered at the ceiling.
                 heater_resistance_ohm = (
                     resistance_before_own_heat_ohm + d_resistance_d_power_ohm_per_w * heater_power_w
@@ -834,7 +807,14 @@ def solver_heater_power_row(
                 heater_voltage_v = compliance_voltage_v
                 heater_current_a = compliance_voltage_v / heater_resistance_ohm
             else:
-                # the solved resistance determines the reported voltage for a current-driven heater.
+                # the current source can deliver I, so P = I^2 r_o / (1 - k I^2).
+                heater_power_w = (
+                    heater_current_a * heater_current_a * resistance_before_own_heat_ohm
+                    / (1.0 - electrothermal_loop_gain)
+                )
+                heater_resistance_ohm = (
+                    resistance_before_own_heat_ohm + d_resistance_d_power_ohm_per_w * heater_power_w
+                )
                 heater_voltage_v = heater_current_a * heater_resistance_ohm
         elif law == LAW_POWER:
             # regulated power follows the command directly until the voltage limit is reached.
@@ -847,14 +827,11 @@ def solver_heater_power_row(
             if heater_voltage_v > compliance_voltage_v:
                 flags_n |= FLAG_COMPLIANCE
                 # at compliance the driver holds voltage so power must satisfy the voltage-driven heat balance.
-                heater_power_w, runaway = solver_heater_power_at_voltage(
+                heater_power_w, _ = solver_heater_power_at_voltage(
                     compliance_voltage_v * compliance_voltage_v,
                     resistance_before_own_heat_ohm,
                     d_resistance_d_power_ohm_per_w,
                 )
-                # propagate the failed implicit-root flag into this ring’s output status.
-                if runaway:
-                    flags_n |= FLAG_RUNAWAY
                 # recompute resistance for the lower power actually available at the rail.
                 heater_resistance_ohm = (
                     resistance_before_own_heat_ohm + d_resistance_d_power_ohm_per_w * heater_power_w
@@ -882,12 +859,9 @@ def solver_heater_power_row(
                 flags_n |= FLAG_COMPLIANCE
                 # the voltage-limited solve must use the actual voltage at the heater.
                 mean_squared_voltage_v2 = compliance_voltage_v * compliance_voltage_v
-            heater_power_w, runaway = solver_heater_power_at_voltage(
+            heater_power_w, _ = solver_heater_power_at_voltage(
                 mean_squared_voltage_v2, resistance_before_own_heat_ohm, d_resistance_d_power_ohm_per_w
             )
-            # keep the root failure visible even though a fallback power is available.
-            if runaway:
-                flags_n |= FLAG_RUNAWAY
             # the final heater resistance includes the newly calculated optical-independent Joule heat.
             heater_resistance_ohm = (
                 resistance_before_own_heat_ohm + d_resistance_d_power_ohm_per_w * heater_power_w
