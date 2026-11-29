@@ -35,7 +35,7 @@ from mrm.plant.thermal import (LAG_EXOGENOUS, LAG_OPT_CROSS_RING, LAG_OPT_SELF, 
 
 __all__ = [
     "solve_ring_temperature", "implicit_step_b", "implicit_step", "implicit_run_b",
-    "pabs_lorentzian", "commit_none", "pack_lorentzian_args", "lorentzian_bounds",
+    "pabs_lorentzian", "pack_lorentzian_args", "lorentzian_bounds",
     "LORENTZ_MAX_SLOPE", "BISTABILITY_FACTOR", "lorentzian_folds", "steady_detuning", "bistability_ratio",
     "SelfHeatWork", "STATUS_CONVERGED", "STATUS_MAX_ITER", "STATUS_BOUND", "STATUS_NAN_GAIN",
 ]
@@ -284,23 +284,6 @@ def solver_ring_temperature(
 
 # (todo) remove these alias names eventually
 solve_ring_temperature = solver_ring_temperature
-
-
-# leave downstream optical inputs unchanged after solving a ring.
-# axes - F = packed floating fields, I = packed integer fields.
-# x
-@njit
-def helper_keep_optical_inputs(
-    t_k: float,  # t_k = T (K) - trial ring temperature - type float scalar
-    k: int,  # k = k (1) - physical ring index - type int scalar
-    packed_f: NDArray[np.float64],  # packed_f = theta_opt (mixed units) - floating optical parameters and callback workspace - type float64 ndarray, shape (F,)
-    packed_i: NDArray[np.int64],  # packed_i = i_opt (1) - integer optical dimensions and offsets - type int64 ndarray, shape (I,)
-) -> (
-    None  # return = None - leave the optical buffers unchanged - type None
-):
-    return None
-
-commit_none = helper_keep_optical_inputs
 
 
 # advance one world by a thermal substep and solve its optical absorption in bus order.
@@ -996,7 +979,7 @@ class SelfHeatWork:
         p_max: ArrayLike,  # p_max = P_max (W) - upper bound on absorbed power - type array-like, broadcast to (B|1,N)
         d2p_max: ArrayLike,  # d2p_max = K_2P (W/K^2) - upper bound on absolute absorption curvature with temperature - type array-like, broadcast to (B|1,N)
         *,
-        commit_fn: Callable = commit_none,  # commit_fn = commit (mixed units) - callback that propagates optical inputs after accepting a ring temperature - type callable
+        commit_fn: Callable,  # commit_fn = commit (mixed units) - callback that propagates optical inputs after accepting a ring temperature - type callable
         bus_order: ArrayLike = None,  # bus_order = k_bus (1) - ring indices in forward optical propagation order or physical index order by default - type array-like, broadcast to (N,)
         src_scale: ArrayLike = None,  # src_scale = s_u (1) - gain multiplier for each heat source or unit scales by default - type array-like, broadcast to (B|1,S)
         max_iter: int = 10,  # max_iter = n_max (1) - maximum iterations per ring solve - type int scalar
@@ -1036,7 +1019,6 @@ class SelfHeatWork:
 
 __all__ += [
     "solver_ring_temperature",
-    "helper_keep_optical_inputs",
     "solver_coupled_temperatures_for_world",
     "solver_coupled_temperatures",
     "solver_temperature_history_for_world",
