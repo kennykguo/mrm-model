@@ -200,7 +200,8 @@ def solver_ring_temperature(
                 candidate_temp_k = trial_temp_k
         # a rejected step still leaves a bracket that can be narrowed without using the derivative.
         if math.isnan(candidate_temp_k):
-            # two distinct measured residuals determine a secant intercept.
+            # keep the secant before the midpoint. it uses how far each endpoint is from heat balance
+            # to pick the next trial. this saves optical evaluations when the supplied slope is inaccurate.
             if far_point_evaluated and far_residual_k != near_residual_k:
                 # interpolate the temperature at which the line between the measured residuals crosses zero.
                 trial_temp_k = near_temp_k - near_residual_k * (far_temp_k - near_temp_k) / (

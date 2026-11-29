@@ -617,6 +617,8 @@ def _solve_ring_eng(k, args_f, args_i, t_other, g, t_start, p_max, d2p_max, max_
             if (c - near) * sgn > 0.0 and (far - c) * sgn > 0.0:
                 cand = c
         if math.isnan(cand):
+            # keep the secant before the midpoint. the two endpoint errors help pick a trial inside the bounds
+            # when the slope is inaccurate. eng_pabs checks the absorbed power at either trial below.
             if have_far and f_far != f_near:
                 c = near - f_near * (far - near) / (f_far - f_near)
                 if (c - near) * sgn > 0.0 and (far - c) * sgn > 0.0:
