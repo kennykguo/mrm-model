@@ -326,7 +326,7 @@ def solver_coupled_temperatures_for_world(
     bus_order: NDArray[np.int64],  # bus_order = k_bus (1) - ring indices in forward optical propagation order - type int64 ndarray, shape (N,)
     u0: NDArray[np.float64],  # u0 = u_0 (W) - prescribed source power at the start of the step - type float64 ndarray, shape (S,)
     u1: NDArray[np.float64],  # u1 = u_1 (W) - prescribed source power at the end of the step - type float64 ndarray, shape (S,)
-    src_scale: NDArray[np.float64],  # src_scale = s_u (1) - gain multiplier for each heat source - type float64 ndarray, shape (S,)
+    src_scale: NDArray[np.float64],  # src_scale = s_u (1) - simulation multiplier for each source's thermal gain - normally 1, varied for robustness studies - type float64 ndarray, shape (S,)
     t_base: float,  # t_base = T_base (K) - base temperature at the end of the substep - type float scalar
     p_prev: NDArray[np.float64],  # p_prev = P_prev (W) - previously accepted absorbed power used for cross-ring heating - type float64 ndarray, shape (N,)
     t_prev: NDArray[np.float64],  # t_prev = T_prev (K) - previous ring temperature used to continue its branch - type float64 ndarray, shape (N,)
@@ -529,7 +529,7 @@ def solver_coupled_temperatures(
     bus_order: NDArray[np.int64],  # bus_order = k_bus (1) - ring indices in forward optical propagation order - type int64 ndarray, shape (N,)
     u0: NDArray[np.float64],  # u0 = u_0 (W) - prescribed source power at the start of the step - type float64 ndarray, shape (B|1,S)
     u1: NDArray[np.float64],  # u1 = u_1 (W) - prescribed source power at the end of the step - type float64 ndarray, shape (B|1,S)
-    src_scale: NDArray[np.float64],  # src_scale = s_u (1) - gain multiplier for each heat source - type float64 ndarray, shape (B|1,S)
+    src_scale: NDArray[np.float64],  # src_scale = s_u (1) - simulation multiplier for each source's thermal gain - normally 1, varied for robustness studies - type float64 ndarray, shape (B|1,S)
     t_base: NDArray[np.float64],  # t_base = T_base (K) - base temperature at the end of the substep - type float64 ndarray, shape (B|1,)
     p_prev: NDArray[np.float64],  # p_prev = P_prev (W) - previously accepted absorbed power used for cross-ring heating - type float64 ndarray, shape (B,N)
     t_prev: NDArray[np.float64],  # t_prev = T_prev (K) - previous ring temperature used to continue its branch - type float64 ndarray, shape (B,N)
@@ -604,7 +604,7 @@ def solver_temperature_history_for_world(
     bus_order: NDArray[np.int64],  # bus_order = k_bus (1) - ring indices in forward optical propagation order - type int64 ndarray, shape (N,)
     u_steps: NDArray[np.float64],  # u_steps = u (W) - held source powers for each substep - type float64 ndarray, shape (H,S)
     t_base_steps: NDArray[np.float64],  # t_base_steps = T_base (K) - base temperature at the end of each substep - type float64 ndarray, shape (H,)
-    src_scale: NDArray[np.float64],  # src_scale = s_u (1) - gain multiplier for each heat source - type float64 ndarray, shape (S,)
+    src_scale: NDArray[np.float64],  # src_scale = s_u (1) - simulation multiplier for each source's thermal gain - normally 1, varied for robustness studies - type float64 ndarray, shape (S,)
     p_prev: NDArray[np.float64],  # p_prev = P_prev (W) - previously accepted absorbed power used for cross-ring heating - type float64 ndarray, shape (N,)
     t_prev: NDArray[np.float64],  # t_prev = T_prev (K) - previous ring temperature used to continue its branch - type float64 ndarray, shape (N,)
     pabs_fn: Callable,  # pabs_fn = P_abs (W, W/K) - callback for absorption and its temperature derivative at a trial temperature - type callable
@@ -652,10 +652,10 @@ implicit_run_b = solver_temperature_history_for_world
 
 # built-in Lorentzian absorption (packed arguments)
 # sum Lorentzian absorption and its temperature derivative for one ring.
-# lambda_r = lambda_ref + s0*(dT + beta*dT^2/2), with dT = T-T_ref (K).
-# for each line, u = (lambda_r-lambda_line)/HWHM (1).
-# P_abs = sum(p_peak/(1+u^2)).
-# include dlambda_r/dT = s0*(1+beta*dT) (m/K) in the derivative.
+# lambda_ref is the resonance wavelength in metres at reference temperature T_ref. delta_T = T - T_ref in kelvin.
+# s0 is the reference wavelength slope in m/K. beta is its fractional change per kelvin.
+# for each laser line, y = (lambda_r - lambda_line)/gamma, where gamma is its wavelength half-width.
+# p_peak is one line's on-resonance absorbed power in watts. sum the line powers and their slopes at the trial temperature.
 # this study model uses the TCMT Lorentzian limit.
 # axes - F = packed floating fields, I = packed integer fields.
 @njit
@@ -677,9 +677,11 @@ def physics_lorentzian_absorption_and_temperature_slope(
     n_lines = int(packed_f[ring_offset + LZ_N_LINES])
     # integrate the linear thermal tuning slope from the reference temperature to the trial temperature.
     temp_change_k = t - reference_temp_k
+    # wavelength lambda_r shifts by s0*(delta_T + beta*delta_T^2/2), where beta is relative tuning curvature.
     resonance_m = reference_wavelength_m + reference_tuning_slope_m_per_k * (
         temp_change_k + 0.5 * relative_tuning_curvature_per_k * temp_change_k * temp_change_k
     )
+    # differentiating the resonance wavelength above gives dlambda_r/dT = s0*(1 + beta*delta_T).
     tuning_slope_m_per_k = reference_tuning_slope_m_per_k * (
         1.0 + relative_tuning_curvature_per_k * temp_change_k
     )
@@ -690,19 +692,21 @@ def physics_lorentzian_absorption_and_temperature_slope(
         # each line stores its wavelength, half-width and on-resonance absorbed power together.
         line_offset = ring_offset + LZ_HEADER + LZ_PER_LINE * line_index
         half_linewidth_m = packed_f[line_offset + LZ_LINE_HWHM]
+        # detuning y counts signed half-widths gamma between the ring resonance lambda_r and this laser wavelength.
         detuning_in_half_widths = (resonance_m - packed_f[line_offset + LZ_LINE_LAM]) / half_linewidth_m
+        # the Lorentzian denominator 1 + y^2 doubles one half-width from resonance.
         denominator = 1.0 + detuning_in_half_widths * detuning_in_half_widths
         peak_absorbed_w = packed_f[line_offset + LZ_LINE_PEAK]
+        # add this line's peak absorbed watts divided by its Lorentzian denominator.
         absorbed_power_w += peak_absorbed_w / denominator
-        # apply the chain rule from normalized detuning through resonance wavelength to ring temperature.
-        d_absorbed_power_dtemp_w_per_k -= (
-            peak_absorbed_w
-            * 2.0
-            * detuning_in_half_widths
-            / (denominator * denominator)
-            / half_linewidth_m
-            * tuning_slope_m_per_k
+        # differentiate P = p_peak/(1 + y^2) to get dP/dy = -2*p_peak*y/(1 + y^2)^2.
+        d_line_power_d_detuning_w = (
+            -2.0 * peak_absorbed_w * detuning_in_half_widths / (denominator * denominator)
         )
+        # laser wavelength and half-width stay fixed, so dy/dT = (dlambda_r/dT)/gamma.
+        d_detuning_d_temp_per_k = tuning_slope_m_per_k / half_linewidth_m
+        # chain rule through detuning y - add this line's dP/dT = (dP/dy)*(dy/dT) to the ring total in W/K.
+        d_absorbed_power_dtemp_w_per_k += d_line_power_d_detuning_w * d_detuning_d_temp_per_k
     # the thermal solver needs both the total optical heating and its local temperature slope.
     return (
         absorbed_power_w,
@@ -829,15 +833,19 @@ def physics_lorentzian_absorption_bounds(
     half_linewidth_m = np.asarray(hwhm_m, np.float64)
     # absolute slopes bound either sign of the thermo-optic response.
     abs_tuning_slope_m_per_k = np.abs(np.asarray(s0_m_per_k, np.float64))
+    # use the magnitude of beta, the fractional change in tuning slope per kelvin.
     abs_relative_tuning_curvature_per_k = np.abs(np.asarray(beta_per_k, np.float64))
+    # allow the reference slope to grow by at most its fractional curvature times the temperature excursion.
     tuning_slope_bound_m_per_k = abs_tuning_slope_m_per_k * (
         1.0 + abs_relative_tuning_curvature_per_k * float(dt_max_k)
     )
+    # summing the line peaks bounds the power even when the peaks occur at different temperatures.
     absorbed_power_bound_w = peak_absorbed_power_w.sum(axis=-1)
     # the chain rule scales the worst Lorentzian slope by the largest local wavelength sensitivity.
     power_temp_derivative_bound_w_per_k = (LORENTZ_MAX_SLOPE * peak_absorbed_power_w / half_linewidth_m).sum(
         axis=-1
     ) * tuning_slope_bound_m_per_k
+    # second-order chain rule - sum line-shape curvature times squared detuning slope and line-shape slope times detuning curvature.
     power_temp_curvature_bound_w_per_k2 = (2.0 * peak_absorbed_power_w / half_linewidth_m**2).sum(
         axis=-1
     ) * tuning_slope_bound_m_per_k**2 + (LORENTZ_MAX_SLOPE * peak_absorbed_power_w / half_linewidth_m).sum(
@@ -981,7 +989,7 @@ class SelfHeatWork:
         *,
         commit_fn: Callable,  # commit_fn = commit (mixed units) - callback that propagates optical inputs after accepting a ring temperature - type callable
         bus_order: ArrayLike = None,  # bus_order = k_bus (1) - ring indices in forward optical propagation order or physical index order by default - type array-like, broadcast to (N,)
-        src_scale: ArrayLike = None,  # src_scale = s_u (1) - gain multiplier for each heat source or unit scales by default - type array-like, broadcast to (B|1,S)
+        src_scale: ArrayLike = None,  # src_scale = s_u (1) - simulation multiplier for each source's thermal gain - normally 1, varied for robustness studies - type array-like, broadcast to (B|1,S)
         max_iter: int = 10,  # max_iter = n_max (1) - maximum iterations per ring solve - type int scalar
         tol_k: float = 1e-9,  # tol_k = epsilon_T (K) - residual or bracket tolerance - type float scalar
         n_outer: int = 1,  # n_outer = n_sweep (1) - requested number of optical crosstalk sweeps within one step - type int scalar
