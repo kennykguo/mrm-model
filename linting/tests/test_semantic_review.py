@@ -13,7 +13,7 @@ SCRIPT = Path(excerpt.__file__)
 
 def test_each_blind_case_changes_only_the_explanation_before_the_guard():
     baseline = excerpt.SOLVER_PATH.read_text()
-    first, original = excerpt.isolated_function(baseline, "solve_ring_temperature")
+    first, original = excerpt.isolated_function(baseline, "solver_ring_temperature")
     guard = original.index("    if g == 0.0:")
     explanations = []
     for case in excerpt.CASES:
@@ -37,7 +37,7 @@ def test_zero_thermal_gain_allows_positive_absorption_and_nonzero_slope():
         sampled.append(temperature)
         return 0.002, 0.0001
 
-    solver = getattr(selfheat.solve_ring_temperature, "py_func", selfheat.solve_ring_temperature)
+    solver = getattr(selfheat.solver_ring_temperature, "py_func", selfheat.solver_ring_temperature)
     result = solver(absorption, 0, (), (), 315.0, 0.0, 330.0, 0.01, 0.0, 8, 1e-8)
     assert result == (315.0, 0.002, 0.0001, 0, selfheat.STATUS_CONVERGED)
     assert sampled == [315.0]

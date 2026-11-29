@@ -189,8 +189,11 @@ def physics_linear_hold_lag_weights(
     if step_over_time_constant < _FOH_SERIES_Y:
         # reuse powers of the dimensionless step h/tau in both Taylor expansions.
         step_ratio_squared = step_over_time_constant * step_over_time_constant
+        # build the cubic power of step length divided by the thermal time constant.
         step_ratio_cubed = step_ratio_squared * step_over_time_constant
+        # the fourth power supplies the next term of the short-step expansion.
         step_ratio_fourth = step_ratio_cubed * step_over_time_constant
+        # the fifth power supplies its final retained order.
         step_ratio_fifth = step_ratio_fourth * step_over_time_constant
         # expand b_end = 1 - mean_retention through y^5.
         end_power_weight = (
@@ -268,12 +271,14 @@ def physics_linear_hold_coefficients(
         )
     # compute the scalar lag formulas for each time constant tau.
     step_over_time_constant = step_duration_s / time_constants_s
+    # a lag with time constant tau retains exp(-h/tau) of its previous rise after h seconds.
     state_retention = np.exp(-step_over_time_constant)
     # mean_retention = (1 - exp(-y))/y, with y = h/tau.
     mean_state_retention = -np.expm1(-step_over_time_constant) / step_over_time_constant
     # the late ramp gets b_end = 1 - mean_retention.
     # subtract b_end from 1-a to get b_start = mean_retention - a.
     end_power_weight = 1.0 - mean_state_retention
+    # subtract endpoint retention from mean retention to get the starting-power weight.
     start_power_weight = mean_state_retention - state_retention
     # replace the cancellation-prone weights with their fifth-order Taylor series for small y.
     use_small_step_series = step_over_time_constant < _FOH_SERIES_Y
@@ -288,6 +293,7 @@ def physics_linear_hold_coefficients(
             - small_step_ratios**4 / 120.0
             + small_step_ratios**5 / 720.0
         )
+        # expand the starting weight in powers of h/tau to avoid cancellation for short steps.
         start_power_weight[use_small_step_series] = (
             small_step_ratios / 2.0
             - small_step_ratios**2 / 3.0
@@ -299,6 +305,7 @@ def physics_linear_hold_coefficients(
     state_retention, start_power_weight, end_power_weight = np.broadcast_arrays(
         state_retention, start_power_weight, end_power_weight
     )
+    # multiply each endpoint weight by the thermal residue to convert applied watts into kelvin.
     return (
         state_retention.copy(),
         start_power_weight * thermal_residues_k_per_w,
@@ -382,6 +389,7 @@ def physics_advance_thermal_state_for_world(
             start_power_gain_k_per_w[lag_index] * start_source_power_w[source_index]
             + end_power_gain_k_per_w[lag_index] * end_source_power_w[source_index]
         )
+        # add the surviving old rise and this step's driven rise to obtain the new lag state.
         state_rise_k[lag_index] = retained_rise_k + added_rise_k
 
 
@@ -421,6 +429,7 @@ def physics_advance_thermal_state_for_world_with_step_size(
             start_power_weight * start_source_power_w[source_index]
             + end_power_weight * end_source_power_w[source_index]
         )
+        # add the surviving old rise and this step's driven rise to obtain the new lag state.
         state_rise_k[lag_index] = retained_rise_k + added_rise_k
 
 
@@ -450,6 +459,7 @@ def physics_write_observer_temperatures_for_world(
         temperature_k = base_temperature_k
         # an observer reads the sum of the temperature rises assigned to its contiguous lag range.
         for lag_index in range(observer_lag_boundaries[observer_index], observer_lag_boundaries[observer_index + 1]):
+            # sum the lag rises assigned to this thermometer.
             temperature_k += state_rise_k[lag_index]
         out_observer_temperature_k[observer_index] = temperature_k
 
@@ -638,12 +648,15 @@ def physics_advance_thermal_state_and_temperatures_for_world(
             source_index = lag_source_indices[lag_index]
             # only this fraction of the lag's previous temperature rise survives the step.
             retained_rise_k = state_retention[lag_index] * state_rise_k[lag_index]
+            # weight both source powers by their endpoint gains and scale the path response.
             added_rise_k = source_residue_scale[source_index] * (
                 start_power_gain_k_per_w[lag_index] * start_source_power_w[source_index]
                 + end_power_gain_k_per_w[lag_index] * end_source_power_w[source_index]
             )
+            # the lag endpoint is the retained rise plus the newly driven rise.
             next_rise_k = retained_rise_k + added_rise_k
             state_rise_k[lag_index] = next_rise_k
+            # sum the updated lag into the observer's absolute temperature.
             temperature_k += next_rise_k
         out_observer_temperature_k[observer_index] = temperature_k
 
@@ -751,6 +764,7 @@ def physics_separate_known_heat_and_source_gain_for_observer(
         source_index = lag_source_indices[lag_index]
         # old warmth that survives the step is known whatever this step's power turns out to be.
         retained_rise_k = state_retention[lag_index] * state_rise_k[lag_index]
+        # retain the old rise from this path even when its new power is unknown.
         known_rise_k += retained_rise_k
 
         start_gain = start_power_gain_k_per_w[lag_index]
@@ -764,6 +778,7 @@ def physics_separate_known_heat_and_source_gain_for_observer(
             added_rise_k = source_scale * (
                 start_gain * start_source_power_w[source_index] + end_gain * end_source_power_w[source_index]
             )
+            # add the known source's driven temperature rise to the observer sum.
             known_rise_k += added_rise_k
     return (
         known_rise_k,
@@ -1550,6 +1565,7 @@ def physics_crosstalk_time_constant_s(
 ) -> (
     RealValue  # return = tau_cross (s) - crosstalk time constant at each distance - type real scalar or float64 ndarray, shape broadcast input shape
 ):
+    # d is the source-to-observer separation in micrometres.
     d = np.asarray(d_um, dtype=np.float64)
     # the near-field diffusion law makes twice the reference gap take four times as long, before the limits apply.
     near = np.maximum(np.asarray(tau_min_s, float), np.asarray(tau_ref_s, float) * (d / float(dist_ref_um)) ** 2)
@@ -1592,9 +1608,12 @@ def physics_site_coupling_fraction(
     RealValue  # return = c_site (1) - site coupling relative to heater-to-ring DC gain - type real scalar or float64 ndarray, shape broadcast input shape
 ):
     # use a small positive distance at contact so the inverse-distance gain stays defined.
+    # d is the separation in micrometres with a positive floor for the inverse-distance law.
     d = np.maximum(np.asarray(d_um, dtype=np.float64), 1e-6)
     # double the centre distance to halve the raw coupling. the floor and cap limit that trend.
+    # c is the estimated cross-site gain fraction before applying the fitted limits.
     c = np.asarray(nearest_frac, float) * float(ref_um) / d
+    # clip the inverse-distance estimate to the allowed coupling fractions.
     return np.clip(c, np.asarray(floor_frac, float), float(max_frac))
 
 
@@ -1710,6 +1729,7 @@ class ThermalSystem:
     ) -> (
         Float64Array  # return = x_ss (K) - steady lag-state temperature rises - type float64 ndarray, shape (B, M)
     ):
+        # u is the matrix of steady source powers in watts, one row per world.
         u = np.atleast_2d(np.asarray(u_w, dtype=np.float64))
         # dx_m/dt = 0 gives x_m = r_m*P_source. lag_src selects that power for each lag.
         return self.res_k_per_w * u[:, self.lag_src]
@@ -2159,6 +2179,7 @@ def physics_neighbor_ranks_and_distances(
     ring_count = ring_xy.shape[0]
     # offset[i, j] is the vector from ring j to ring i. take its length across x and y.
     centre_offsets_um = ring_xy[:, None, :] - ring_xy[None, :, :]
+    # use the Euclidean norm of the coordinate differences for centre-to-centre distance.
     centre_distances_um = np.linalg.norm(centre_offsets_um, axis=-1)
 
     # rank 99 marks a pair outside the first two distinct neighbour distances.
@@ -2191,6 +2212,7 @@ def physics_neighbor_ranks_and_distances(
         for neighbor_rank, group_distance_um in enumerate(distinct_distances_um[:2], start=1):
             # use the same spacing tolerance when assigning rings to a group.
             tolerance_um = group_distance_um * relative_distance_tolerance + absolute_distance_tolerance_um
+            # distances within the tolerance of this group receive the same neighbor rank.
             in_distance_group = np.abs(distances_to_other_rings_um - group_distance_um) <= tolerance_um
             ranks_from_ring[ring_index, other_rings[in_distance_group]] = neighbor_rank
 
@@ -2722,6 +2744,7 @@ def _physics_interpolate_cross_ring_thermal_gains(
     # at 50 um, gains of 400 and 200 K/W at 40 and 60 um give 300 K/W for that lag.
     # np.interp holds the nearest endpoint value beyond the measured grid.
     path_residues_k_per_w = rom.cross_res[rom_source_index, rom_observer_index]
+    # interpolate each lag's gain at the requested distance using its own distance column.
     return np.array([
         np.interp(distance_um, distance_grid_um, path_residues_k_per_w[:, lag_index])
         for lag_index in range(time_constants_s.size)
@@ -2902,6 +2925,7 @@ def physics_replace_package_tail_preserving_dc_gain(
         # assign f*Z to the package and leave (1-f)*Z for the other lags.
         # for Z = 1000 K/W and f = 0.2, that gives 200 K/W for the package and 800 K/W for the rest.
         package_gain_k_per_w = tail_share * total_gain_k_per_w
+        # allocate the fraction one minus the package share to the other eligible thermal paths.
         target_other_gain_k_per_w = total_gain_k_per_w * (1.0 - tail_share)
 
         # target / old sum gives one multiplier for all other lags, preserving their relative gains.
@@ -3020,9 +3044,11 @@ def physics_shared_pair_time_scales(
 
     # give lags with the same source and observer a common path index.
     source_index_span = int(src.max()) + 1
+    # encode each observer-source pair as one index with disjoint ranges for different observers.
     path_keys = obs.astype(np.int64) * source_index_span + src.astype(np.int64)
     _, path_index = np.unique(path_keys, return_inverse=True)
     path_index = path_index.reshape(-1)
+    # contiguous zero-based path indices require one more slot than their maximum.
     path_count = int(path_index.max()) + 1
     adjustable_path_indices = path_index[adjustable]
 
@@ -3042,6 +3068,7 @@ def physics_shared_pair_time_scales(
     has_mixed_signs = np.any((min_residue < 0.0) & (max_residue > 0.0), axis=1)
     # if both checks pass, share a multiplier across the path's adjustable lags on every chip.
     paths_needing_shared_scale = has_fast_lag & has_slow_lag & has_mixed_signs
+    # select the adjustable lags on paths that require one shared scale.
     shared_time_scale_mask = adjustable & paths_needing_shared_scale[path_index]
     # if no path qualifies, keep the separate fast and slow factors.
     if not shared_time_scale_mask.any():
@@ -3058,8 +3085,10 @@ def physics_shared_pair_time_scales(
     # sum both the cutoff response and the settled gains for each path and world.
     settled_gain_k_per_w = np.zeros((path_count, world_count))
     cutoff_gain_k_per_w = np.zeros((path_count, world_count))
+    # a lag with time constant tau develops the fraction 1 - exp(-cutoff/tau) by the cutoff.
     lag_fraction_at_cutoff = -np.expm1(-float(tau_split) / selected_time_constants_s)
     np.add.at(settled_gain_k_per_w, selected_path_indices, selected_gains_k_per_w.T)
+    # sum each lag's gain times its developed fraction into the corresponding path.
     np.add.at(cutoff_gain_k_per_w, selected_path_indices, (selected_gains_k_per_w * lag_fraction_at_cutoff).T)
     with np.errstate(divide="ignore", invalid="ignore"):
         # w measures how much of the adjustable response has developed by the cutoff.
@@ -3644,7 +3673,7 @@ def physics_simulate_temperature_history(
     hold: str = "zoh",  # hold = hold (1) - constant zoh or linear foh power interpolation - type str
     x0: ArrayLike | None = None,  # x0 = x_0 (K) - initial thermal lag-state temperature rises - type array-like, shape (B, M), or None
     t_base_k: ArrayLike = 0.0,  # t_base_k = T_base (K) - base temperature of each world - type array-like, scalar or shape (1 or B,)
-    src_scale: ArrayLike | None = None,  # src_scale = s_source (1) - optional source residue multipliers - type array-like, shape (S,) or (1 or B, S), or None
+    src_scale: ArrayLike | None = None,  # src_scale = s_source (1) - simulation multiplier for each source's thermal gain - normally 1, varied for robustness studies - type array-like, shape (S,) or (1 or B, S), or None
 ) -> (
     Float64Array  # return = T_observer (K) - observer temperatures at every sample boundary - type float64 ndarray, shape (T, B, O)
 ):
@@ -3660,6 +3689,7 @@ def physics_simulate_temperature_history(
     if source_power_w.ndim != 3 or source_power_w.shape[2] != system.helper_source_count:
         raise ValueError(f"u_samples_w must be (n+1, B|1, S={system.helper_source_count}), got {source_power_w.shape}")
     sample_count = source_power_w.shape[0]
+    # use the larger world count when thermal parameters or source histories share a row.
     world_count = max(system.helper_world_count, source_power_w.shape[1])
     # each world needs its own input history or access to one shared history.
     if system.helper_world_count not in (1, world_count) or source_power_w.shape[1] not in (1, world_count):
@@ -3674,7 +3704,7 @@ def physics_simulate_temperature_history(
         # copy a supplied initial rise so time integration leaves the caller's initial state intact.
         state_rise_k = np.array(x0, dtype=np.float64, copy=True)
     base_temperature_k = np.atleast_1d(np.asarray(t_base_k, np.float64))
-    # absent a source calibration, use the specified power directly.
+    # a robustness study can set a source's scale to 1.1 for 10% more temperature rise per watt from that source.
     if src_scale is None:
         source_scales = np.ones((1, system.helper_source_count))
     else:
@@ -3787,6 +3817,7 @@ def _physics_lag_ramp_gain(
     # integrating the step response r*(1-exp(-t/tau)) gives the rise per watt per second of ramp rate.
     time = times_s[None, None, :]
     tau = time_constants_s[..., None]
+    # integrate the lag step response from zero to t to obtain the response per unit power ramp rate.
     return gains_k_per_w[..., None] * (time + tau * np.expm1(-time / tau))
 
 
@@ -3817,6 +3848,7 @@ def physics_thermal_frequency_response(
     Complex128Array  # return = Z (K/W) - complex source-to-observer thermal impedances - type complex128 ndarray, shape (B, O_selected, S_selected, F)
 ):
     # convert cycles per second to angular frequency for the pole response 1/(1+j*omega*tau).
+    # w is omega, the source angular frequency in radians per second.
     w = 2.0 * np.pi * np.atleast_1d(np.asarray(f_hz, np.float64))
     # for a sinusoid, replace d/dt by j*omega in the lag ODE to get x/P = r/(1+j*omega*tau).
     # when omega*tau = 1, a positive-gain lag has gain r/sqrt(2) and a 45 degree phase lag.
@@ -3834,6 +3866,7 @@ def _physics_lag_step_gain(
 ):
     # append a time axis and evaluate 1-exp(-t/tau) accurately near t = 0.
     fraction_developed = -np.expm1(-times_s[None, None, :] / time_constants_s[..., None])
+    # multiply each settled gain by its developed fraction for the temperature rise per watt.
     return gains_k_per_w[..., None] * fraction_developed
 
 
@@ -3872,6 +3905,7 @@ def physics_thermal_ramp_response(
 ) -> (
     Float64Array  # return = Z_ramp (K*s/W) - temperature response per unit source-power ramp rate - type float64 ndarray, shape (B, O_selected, S_selected, T)
 ):
+    # t is the elapsed time in seconds since the source ramp began.
     t = np.atleast_1d(np.asarray(t_s, np.float64))
     # a power ramp is a stream of small power steps, so integrate the step gain from 0 to t.
     # integrating r*(1-exp(-t/tau)) gives r*[t-tau*(1-exp(-t/tau))].
@@ -3916,11 +3950,13 @@ def physics_thermal_state_space(
     lag_count = selected_lags.size
     lag_rows = np.arange(lag_count)
     tau = system.taus_s[b, selected_lags]
+    # r is the vector of selected thermal residues in kelvin per watt.
     r = system.res_k_per_w[b, selected_lags]
     # divide the lag ODE by tau to get the decay -1/tau and source drive r/tau.
     state_matrix = np.diag(-1.0 / tau)
     # each lag has one source, so each row of B has one nonzero entry.
     input_matrix = np.zeros((lag_count, selected_sources.size))
+    # in the state equation dx/dt = -x/tau + (r/tau)*P, r/tau maps source watts to kelvin per second.
     input_matrix[lag_rows, lag_source_columns] = r / tau
     # C[o,m] = 1 routes lag m to observer o. D = 0 because power must act through the lag states.
     output_matrix = np.zeros((selected_observers.size, lag_count))
@@ -3973,6 +4009,7 @@ def physics_reciprocity_error(
                 largest_mismatch = max(
                     largest_mismatch, float(np.max(np.abs(forward_impedance - reverse_impedance)))
                 )
+                # normalize reciprocity errors against the largest absolute impedance in either direction.
                 largest_magnitude = max(
                     largest_magnitude,
                     float(np.max(np.abs(forward_impedance))),
@@ -3990,6 +4027,7 @@ def physics_self_heating_dc_gain_k_per_w(
     Float64Array  # return = Z_optical_self (K/W) - optical self-heating resistance of each ring - type float64 ndarray, shape (B, N)
 ):
     out = np.zeros((system.helper_world_count, system.n_rings))
+    # m is the set of lag indices driven by the ring's own absorbed light.
     m = np.flatnonzero(system.lag_kind == LAG_OPT_SELF)
     # sum the same-ring absorption gains by ring to get eventual warming per absorbed watt.
     np.add.at(out, (slice(None), system.src_ring[system.lag_src[m]]), system.res_k_per_w[:, m])
@@ -4010,8 +4048,10 @@ def physics_cross_optical_lag_gain(
     Float64Array  # return = g_cross (1) - lagged cross-ring optical feedback gain - type float64 ndarray, shape (B, N)
 ):
     power_slope_bounds = np.atleast_2d(np.asarray(dpabs_dt_max_w_per_k, np.float64))
+    # a is the per-lag temperature retention, while c0 and c1 weight the two source powers.
     a, c0, c1 = system.physics_linear_hold_coefficients(h_s)
     cross_lags = np.flatnonzero(system.lag_kind == LAG_OPT_CROSS_RING)
+    # allocate a gain bound per ring for every world represented in either input.
     out = np.zeros((max(system.helper_world_count, power_slope_bounds.shape[0]), system.n_rings))
     # without cross-ring optical lags the feedback gain is zero.
     if cross_lags.size == 0:
@@ -4064,7 +4104,9 @@ def physics_conductivity_residue_scale(
     RealValue  # return = R(T)/R(T_ref) (1) - conductivity-based thermal-residue multiplier - type real scalar or float64 ndarray, shape input temperature shape
 ):
     from mrm import materials   # Python-level only (never inside a kernel)
+    # t is the material temperature in kelvin at which to evaluate conductivity.
     t = np.asarray(t_k, dtype=np.float64)
+    # w is the vector of material weights used in the residue scaling law.
     w = np.asarray(weights, dtype=np.float64)
     # the three material weights partition the effective thermal resistance.
     if w.shape != (3,) or np.any(w < 0) or abs(w.sum() - 1.0) > 1e-9:
@@ -4072,6 +4114,7 @@ def physics_conductivity_residue_scale(
     # compare each material's conductivity at the operating temperature with its reference value.
     film_conductivity_ratio = np.asarray(materials.k_si_film_w_per_m_k(t,
         film_nm)) / float(materials.k_si_film_w_per_m_k(t_ref_k, film_nm))
+    # divide oxide conductivity at the trial temperature by its reference-temperature value.
     oxide_conductivity_ratio = np.asarray(materials.k_sio2_w_per_m_k(t)) / float(materials.k_sio2_w_per_m_k(t_ref_k))
     # scale the substrate contribution using its temperature-dependent conductivity.
     substrate_conductivity_ratio = (np.asarray(materials.k_si_bulk_w_per_m_k(t))

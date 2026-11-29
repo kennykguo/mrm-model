@@ -2,18 +2,19 @@
 from __future__ import annotations
 
 import ast
-from pathlib import Path
+from importlib import import_module
 import re
 
 import pytest
 
-from mrm.plant import optics, phase, thermal
+from linting.structure.check import ROOT, TARGETS
 
 
-# every physics function declares same-line physical and type contracts, including nested helpers.
-@pytest.mark.parametrize("module", [optics, phase, thermal], ids=["optics", "phase", "thermal"])
-def test_all_optics_functions_declare_types(module):
-    source = Path(module.__file__).read_text()
+# resolve each annotation against the real module namespace, including compiled kernels and private methods.
+@pytest.mark.parametrize("path", TARGETS, ids=lambda path: path.stem)
+def test_plant_function_type_contracts(path):
+    module = import_module(".".join(path.relative_to(ROOT).with_suffix("").parts))
+    source = path.read_text()
     lines = source.splitlines()
     tree = ast.parse(source)
     for node in ast.walk(tree):

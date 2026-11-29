@@ -11,7 +11,9 @@ use this standard while writing a comment and when reviewing it. assume the read
 
 ## what counts as a useful finding?
 
-in `solve_ring_temperature`, **why can the solver return `t_other` when `g == 0`?** the model solves `T = T_other + g * P_abs(T)`. for finite absorbed power, zero gain removes the optical temperature rise on this step. the absorption callback still supplies the power and its temperature derivative at the known temperature.
+for a physics function, review each formula beside its implementation. identify the code value, mathematical symbol, meaning and units of each quantity. spell Greek names in English. check that a derivative states what stays fixed and that a chain rule names its intermediate variable. for example, watts per unit detuning times detuning per kelvin gives watts per kelvin. [required placement and symbol checks](../structure/README.md)
+
+in `solver_ring_temperature`, **why can the solver return `t_other` when `g == 0`?** the model solves `T = T_other + g * P_abs(T)`. for finite absorbed power, zero gain removes the optical temperature rise on this step. the absorption callback still supplies the power and its temperature derivative at the known temperature.
 
 the three calibration cases present the entire solver. only the comment before the guard changes.
 
@@ -26,13 +28,13 @@ the three calibration cases present the entire solver. only the comment before t
 from the repository root, print a function to review it yourself. supply a qualified name such as `Class.method` for a method. use `--case A`, `--case B` or `--case C` in place of the file and function to inspect a calibration variant.
 
 ```sh
-.venv/bin/python -m linting.semantics.excerpt mrm/plant/selfheat.py solve_ring_temperature
+.venv/bin/python -m linting.semantics.excerpt mrm/plant/selfheat.py solver_ring_temperature
 ```
 
 to request a model review, use an authenticated Codex CLI. the first pass receives only the complete function and its local header. if it flags a gap, a fresh pass checks the candidate against up to two same-file callers or callees. supply `--verify-with FILE FUNCTION` to choose more relevant evidence.
 
 ```sh
-.venv/bin/python -m linting.semantics.model_review mrm/plant/selfheat.py solve_ring_temperature \
+.venv/bin/python -m linting.semantics.model_review mrm/plant/selfheat.py solver_ring_temperature \
   --verify-with mrm/plant/thermal.py physics_separate_known_heat_and_source_gain_for_observer
 ```
 

@@ -35,7 +35,7 @@ def isolated_function(source, qualified_name):
 
 
 def case_excerpt(case):
-    first, lines = isolated_function(SOLVER_PATH.read_text(), "solve_ring_temperature")
+    first, lines = isolated_function(SOLVER_PATH.read_text(), "solver_ring_temperature")
     guards = [i for i, line in enumerate(lines) if line.strip() == "if g == 0.0:"]
     if len(guards) != 1 or guards[0] == 0 or not lines[guards[0] - 1].strip().startswith("#"):
         raise ValueError("update the calibration fixture to match the zero-gain branch")

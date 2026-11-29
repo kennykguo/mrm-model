@@ -1,6 +1,6 @@
 # default paths are relative to the repository root and do not depend on the working directory.
 [scope]
-files = ["mrm/plant/thermal.py", "mrm/plant/optics.py"]
+directory = "mrm/plant"
 
 [comments]
 max_statements_per_explanation = 6

@@ -4,13 +4,13 @@ can a reader find the purpose, physical quantities and explanation for each deci
 
 ## which functions are checked?
 
-the default scope is every function definition in `mrm/plant/thermal.py` and `mrm/plant/optics.py`. this includes public and private functions, methods, properties, static methods, class methods, async functions and Numba kernels. decorators and visibility give no exemptions. nested definitions are inspected and produce a violation on the enclosing function.
+the default scope is every function definition in every Python file directly under `mrm/plant/`. this includes public and private functions, methods, properties, static methods, class methods, async functions and Numba kernels. decorators and visibility give no exemptions. nested definitions are inspected and produce a violation on the enclosing function.
 
-the default file list lives in [rules.toml](rules.toml). adding a file there enrolls it in the default check and its regression test. explicit paths on the command line replace the default list for that run. each path must name an existing Python file. the checker reads source without importing it.
+the source directory lives in [rules.toml](rules.toml). its Python modules, including the package initializer and future additions, enter the checker and its regression tests automatically. explicit paths on the command line replace the default list for that run. each path must name an existing Python file. the checker reads source without importing it.
 
 the naming rule applies to `def` and `async def`. variables, classes, arguments, serialized field names, import aliases and assignments are outside that rule. existing public names and Python hooks such as `__post_init__` can bind directly to a category-prefixed implementation. the alias shares the original callable or descriptor.
 
-the separate [runtime annotation test](../tests/test_type_contracts.py) resolves annotations in optics, thermal and phase. phase retains its earlier annotation checks. the category and body rules apply to the two default modules.
+the separate [runtime annotation test](../tests/test_type_contracts.py) resolves input and result annotations against the actual namespace of every module in the same scope. this catches names that parse successfully but fail at runtime.
 
 ## how should a function start?
 
@@ -43,12 +43,19 @@ choose the prefix from the result the caller needs. a Numba kernel with `cache=T
 | `path` and `branch` | a compound statement, alternative branch or early exit lacks an explanation at that path. a guard comment can explain its immediate return, raise, break or continue. other exits need their own explanation. |
 | `choice` | a statement selects between expressions using `x if condition else y` without a local comment. |
 | `math` | a calculation group reaches arithmetic or a recognized numerical call before its first explanation. a blank line or completed compound statement starts a new group. the numerical call list is in [check.py](check.py). |
+| `physics-math` | in a public or private physics function, each arithmetic assignment, update, return, expression or condition needs an explanation immediately above it or within the statement. array-address arithmetic alone does not trigger this rule. |
+| `math-symbol` and `greek-name` | define single-letter locals introduced by assignment in the function's comments, including its contracts. use the English name for a Greek letter, such as `gamma` for a wavelength half-width. if a comment uses a Greek glyph, also give its English name locally. |
+| `chain-rule` | when multiplied derivative names expose a shared variable, such as `d_power_d_phase * d_phase_d_temp`, identify the chain rule beside the product. the semantic review checks compositions expressed with other names and verifies the physical meaning of each factor. |
 | `block` | more than six consecutive statements in the same suite share one explanation. a new branch starts its own count. |
 | `delegation` | a body consisting of a single return of a directly named function call lacks a comment explaining what the call supplies. |
 
 a qualifying comment starts with `# ` and contains at least three alphabetic words. signature contracts, axis declarations, tooling directives, reader marks and bare category labels do not count. a header never satisfies an in-body check. the six-statement limit is a ceiling. explain a change of physical reasoning where it happens, even when two equations are adjacent.
 
 ## how should comments read?
+
+for each physical calculation, state the mathematical relationship next to the expression. introduce each symbol with its physical meaning and units before or at first use. a local signature contract can supply those definitions. write Greek names in English, including in compound symbols such as `lambda_r`. explain what is held fixed for a derivative. name a rule where it is used and show the intermediate quantity that makes it apply.
+
+for example, in the absorption model, `y` is signed wavelength detuning in half-widths and `gamma` is the wavelength half-width in metres. with fixed laser wavelength and width, `dy/dT = (dlambda_r/dT)/gamma`. beside the accumulation write `# chain rule through detuning y - add (dP/dy)*(dy/dT) in watts per kelvin.` The required checker verifies detectable structure. the [isolated-function review](../semantics/README.md) evaluates the mathematics and its explanation.
 
 use short single-line `#` comments in lowercase plain English. keep the case required by units, symbols, code identifiers and proper names. give each line one complete thought. use a hyphen for a prose label. keep Python punctuation and mathematical notation intact. leave personal reader annotations to the reader. controlled vocabulary, physical accuracy and sentence clarity are review criteria.
 

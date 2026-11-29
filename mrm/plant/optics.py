@@ -576,7 +576,9 @@ def physics_energy_decay_rates_from_ring(
     ### given a loss a, how do i model this as an exponential decay? calculate the correct constants?
     # stored energy scales as field magnitude squared, so intrinsic field loss contributes twice its logarithm.
     intrinsic_decay_rate = -2.0 * math.log(a_rt) / t_rt_s
+    # through-port coupling leaves a power fraction 1 - k2_th per lap. its negative log per second is the decay rate.
     through_coupling_decay_rate = -math.log1p(-k2_th) / t_rt_s
+    # use the drop coupler's retained power fraction to obtain its separate decay rate.
     drop_coupling_decay_rate = -math.log1p(-k2_dr) / t_rt_s
     return (
         intrinsic_decay_rate,
@@ -629,7 +631,9 @@ def physics_exact_ring_to_coupled_mode_parameters(
     )
     # a round trip multiplies stored energy by a_rt squared. take its logarithm per transit time to get the decay rate.
     intrinsic_decay_rate = -2.0 * np.log(a_rt) / t_rt_s
+    # through-port coupling leaves a power fraction 1 - k2_th per lap. its negative log per second is the decay rate.
     through_coupling_decay_rate = -np.log1p(-k2_th) / t_rt_s
+    # use the drop coupler's retained power fraction to obtain its separate decay rate.
     drop_coupling_decay_rate = -np.log1p(-k2_dr) / t_rt_s
     # the three losses determine the uncoupled modes. only a supplied backscatter amplitude defines a coupling rate.
     if rb is None:
@@ -756,13 +760,17 @@ def physics_interpolate_scatterer_reflection_and_phase_derivative(
     lower_order = int(
         np.floor(round_trip_phase_rad / TWO_PI)
     )  # floor calculation to find lowest resonance order
+    # theta is the phase remaining after subtracting the lower order's whole turns of two pi.
     phase_within_order_rad = round_trip_phase_rad - TWO_PI * lower_order
+    # the real quarter-lap rotation component is cos(theta/4).
     quarter_phase_cos = math.cos(0.25 * phase_within_order_rad)
+    # the imaginary quarter-lap rotation component uses sin(theta/4).
     quarter_phase_sin = math.sin(0.25 * phase_within_order_rad)
 
     # weights w
     # cos squared and sin squared sum to one, so the weights exchange the two neighbouring orders smoothly.
     lower_order_weight = quarter_phase_cos * quarter_phase_cos
+    # sin(theta/4) squared weights the upper order and reaches one at the next resonance.
     upper_order_weight = quarter_phase_sin * quarter_phase_sin
     # the two interpolation weights sum to one, so a single weight derivative determines both slopes.
     d_upper_weight_dphi = 0.25 * math.sin(0.5 * phase_within_order_rad)
@@ -788,6 +796,7 @@ def physics_interpolate_scatterer_reflection_and_phase_derivative(
         lower_order_weight * lower_order_reflection + upper_order_weight * upper_order_reflection
     )
     # approx. slope
+    # the chain rule multiplies the reflection change per unit weight by the weight change per radian of phi.
     d_scatterer_reflection_dphi = d_upper_weight_dphi * (upper_order_reflection - lower_order_reflection)
     return (
         scatterer_reflection,
@@ -1355,9 +1364,13 @@ def physics_propagation_and_scatterer_coefficients(
     backscatter_order_count = round_trip_backscatter.shape[0]
     # divide phase by two pi to select the adjacent longitudinal orders.
     lower_order = int(np.floor(round_trip_phase_rad / TWO_PI)) # n
+    # theta is the phase remaining after subtracting the lower order's whole turns of two pi.
     phase_within_order_rad = round_trip_phase_rad - TWO_PI * lower_order # theta
+    # the real quarter-lap rotation component is cos(theta/4).
     quarter_phase_cos = math.cos(0.25 * phase_within_order_rad)
+    # the imaginary quarter-lap rotation component uses sin(theta/4).
     quarter_phase_sin = math.sin(0.25 * phase_within_order_rad)
+    # adjacent orders alternate sign because a half lap adds pi radians per order.
     order_sign = 1.0 - 2.0 * (lower_order & 1)
     # adjacent longitudinal orders contribute signed amplitudes to the interpolated reflection.
     lower_order_reflection = (
@@ -1365,15 +1378,18 @@ def physics_propagation_and_scatterer_coefficients(
         * order_sign
         * round_trip_backscatter[_helper_wrap_order_index(lower_order, backscatter_order_count)].conjugate()
     )
+    # the upper order reverses the sign of the half-lap phase factor.
     upper_order_reflection = (
         0.5j
         * order_sign
         * round_trip_backscatter[_helper_wrap_order_index(lower_order + 1, backscatter_order_count)].conjugate()
     )
+    # interpolate the two complex reflections with complementary squared sine and cosine weights.
     scatterer_reflection = (
         quarter_phase_cos * quarter_phase_cos * lower_order_reflection
         + quarter_phase_sin * quarter_phase_sin * upper_order_reflection
     )
+    # the chain rule gives d sin(theta/4)^2 / dphi = sin(theta/4)*cos(theta/4)/2 within this order.
     d_scatterer_reflection_dphi = (
         0.5 * quarter_phase_sin * quarter_phase_cos * (upper_order_reflection - lower_order_reflection)
     )
@@ -2136,12 +2152,15 @@ def physics_evaluate_ring_response_per_input_watt(
         real_workspace[REAL_WORKSPACE_ROW_THROUGH_COUPLER_FIELD_SELF_COUPLING, line_index] = math.sqrt(
             1.0 - k2t_row[line_index]
         )
+        # take the positive square root of transferred power fraction to get the through coupler's cross-field magnitude.
         real_workspace[REAL_WORKSPACE_ROW_THROUGH_COUPLER_FIELD_CROSS_COUPLING, line_index] = math.sqrt(
             k2t_row[line_index]
         )
+        # the retained drop-coupler field magnitude is the square root of its retained power fraction.
         real_workspace[REAL_WORKSPACE_ROW_DROP_COUPLER_FIELD_SELF_COUPLING, line_index] = math.sqrt(
             1.0 - k2d_row[line_index]
         )
+        # the drop coupler's cross-field magnitude is the square root of the transferred fraction.
         real_workspace[REAL_WORKSPACE_ROW_DROP_COUPLER_FIELD_CROSS_COUPLING, line_index] = math.sqrt(k2d_row[line_index])
         # store the calculated coefficients in the rows consumed by the ring solve.
         (
@@ -2330,25 +2349,30 @@ def physics_evaluate_ring_optical_outputs(
         out_rl[RING_LINE_OUTPUT_ROW_CLOCKWISE_DROP_POWER, k, line_index] = input_power_w * (
             one_probability * level1_drop_fraction + zero_probability * level0_drop_fraction
         )
+        # multiply incident watts by the probability-weighted add-port power fractions.
         out_rl[RING_LINE_OUTPUT_ROW_COUNTERCLOCKWISE_ADD_PORT_POWER, k, line_index] = input_power_w * (
             one_probability * level1_add_fraction
             + zero_probability
             * level0_response[RING_RESPONSE_ROW_COUNTERCLOCKWISE_ADD_PORT_POWER_FRACTION, line_index]
         )
+        # multiply incident watts by the probability-weighted reflected power fractions.
         out_rl[RING_LINE_OUTPUT_ROW_REFLECTED_POWER, k, line_index] = input_power_w * (
             one_probability * level1_reflection_fraction
             + zero_probability * level0_response[RING_RESPONSE_ROW_REFLECTED_POWER_FRACTION, line_index]
         )
+        # weight each level's intrinsic loss fraction by its probability before converting to watts.
         out_rl[RING_LINE_OUTPUT_ROW_INTRINSIC_LOSS_POWER, k, line_index] = input_power_w * (
             one_probability * level1_loss_fraction
             + zero_probability * level0_response[RING_RESPONSE_ROW_INTRINSIC_LOSS_POWER_FRACTION, line_index]
         )
+        # multiply each level's lost power by its absorbed share before averaging the heat input.
         out_rl[RING_LINE_OUTPUT_ROW_ABSORBED_POWER, k, line_index] = input_power_w * (
             one_probability * level1_absorbed_share_of_loss * level1_loss_fraction
             + zero_probability
             * level0_absorbed_share_of_loss
             * level0_response[RING_RESPONSE_ROW_INTRINSIC_LOSS_POWER_FRACTION, line_index]
         )
+        # weight each level's clockwise energy per incident watt, then scale by incident power.
         out_rl[RING_LINE_OUTPUT_ROW_CLOCKWISE_STORED_ENERGY, k, line_index] = input_power_w * (
             one_probability * level1_cw_energy_per_power
             + zero_probability
@@ -2360,15 +2384,19 @@ def physics_evaluate_ring_optical_outputs(
             + zero_probability
             * level0_response[RING_RESPONSE_ROW_COUNTERCLOCKWISE_STORED_ENERGY_PER_INPUT_POWER, line_index]
         )
+        # multiply the selected level's through fraction by incident watts to retain its separate signal level.
         out_rl[RING_LINE_OUTPUT_ROW_LEVEL_ONE_THROUGH_POWER, k, line_index] = (
             input_power_w * level1_through_fraction
         )
+        # multiply the selected level's through fraction by incident watts to retain its separate signal level.
         out_rl[RING_LINE_OUTPUT_ROW_LEVEL_ZERO_THROUGH_POWER, k, line_index] = (
             input_power_w * level0_through_fraction
         )
+        # multiply the selected level's clockwise drop fraction by incident watts.
         out_rl[RING_LINE_OUTPUT_ROW_LEVEL_ONE_CLOCKWISE_DROP_POWER, k, line_index] = (
             input_power_w * level1_drop_fraction
         )
+        # multiply the selected level's clockwise drop fraction by incident watts.
         out_rl[RING_LINE_OUTPUT_ROW_LEVEL_ZERO_CLOCKWISE_DROP_POWER, k, line_index] = (
             input_power_w * level0_drop_fraction
         )
@@ -2386,15 +2414,20 @@ def physics_evaluate_ring_optical_outputs(
             out_rl[RING_LINE_OUTPUT_ROW_ABSORBED_POWER_ROUND_TRIP_PHASE_DERIVATIVE, k, line_index] = (
                 d_absorbed_power_dphi
             )
+            # chain rule through phase phi - dP/dlambda = (dP/dphi)*(dphi/dlambda) for each laser line.
             d_absorbed_power_d_resonance_wavelength += d_absorbed_power_dphi * dphi_dlamres[k, line_index]
         else:
             # clear the slope row when the caller requests only powers and energies.
             out_rl[RING_LINE_OUTPUT_ROW_ABSORBED_POWER_ROUND_TRIP_PHASE_DERIVATIVE, k, line_index] = 0.0
+        # sum clockwise drop watts across wavelengths.
         total_drop_power_w += out_rl[RING_LINE_OUTPUT_ROW_CLOCKWISE_DROP_POWER, k, line_index]
+        # sum the heat-producing optical power across wavelengths.
         total_absorbed_power_w += out_rl[RING_LINE_OUTPUT_ROW_ABSORBED_POWER, k, line_index]
+        # sum all intrinsic optical losses across wavelengths.
         total_lost_power_w += out_rl[RING_LINE_OUTPUT_ROW_INTRINSIC_LOSS_POWER, k, line_index]
         # accumulate monitor drop power over all illuminated lines for this data level.
         level1_drop_power_w += input_power_w * level1_drop_fraction
+        # accumulate level-zero clockwise drop watts before averaging the two data levels.
         level0_drop_power_w += input_power_w * level0_drop_fraction
         # the through port supplies the bus input for the next ring.
         p_thru[line_index] = out_rl[RING_LINE_OUTPUT_ROW_THROUGH_POWER, k, line_index]
@@ -2503,6 +2536,7 @@ def physics_evaluate_ring_absorbed_power_and_resonance_wavelength_derivative(
             * eta0[k, line_index]
             * level0_response[RING_RESPONSE_ROW_INTRINSIC_LOSS_POWER_FRACTION, line_index]
         )
+        # the level-zero loss slope contributes in proportion to its probability and absorbed loss share eta.
         d_absorbed_fraction_dphi = (
             zero_probability
             * eta0[k, line_index]
@@ -2518,6 +2552,7 @@ def physics_evaluate_ring_absorbed_power_and_resonance_wavelength_derivative(
                 * eta1[k, line_index]
                 * level1_response[RING_RESPONSE_ROW_INTRINSIC_LOSS_POWER_FRACTION, line_index]
             )
+            # add the level-one loss slope with its probability and absorbed loss share eta.
             d_absorbed_fraction_dphi += (
                 one_probability
                 * eta1[k, line_index]
@@ -2527,6 +2562,7 @@ def physics_evaluate_ring_absorbed_power_and_resonance_wavelength_derivative(
             )
         # scale the absorbed fraction by incident watts and sum heat from all lines.
         absorbed_power_w += pin[line_index] * absorbed_input_fraction
+        # chain rule through phase phi - scale the fraction slope per radian by watts and by radians per metre of resonance shift.
         d_absorbed_power_d_resonance_wavelength += (
             pin[line_index] * d_absorbed_fraction_dphi * dphi_dlamres[k, line_index]
         )
@@ -2601,8 +2637,11 @@ def physics_bound_ring_absorbed_power_and_phase_curvature(
             absorbed_share_of_loss = eta0[k, line_index] if data_level == 0 else eta1[k, line_index]
             # convert power coupling to retained field amplitude before bounding the loop response.
             through_self_coupling = math.sqrt(1.0 - k2_th[k, line_index])
+            # the retained drop-coupler field is the square root of the power fraction left in the ring.
             drop_self_coupling = math.sqrt(1.0 - k2_dr[k, line_index])
+            # one lap retains the product of both coupler field factors and the propagation factor.
             loop_field_retention = through_self_coupling * drop_self_coupling * round_trip_field_transmission
+            # one minus the retained loop field gives the minimum resonant field denominator.
             loop_retention_gap = 1.0 - loop_field_retention
             # the loss numerator accounts for coupling into the ring and intrinsic energy loss.
             loss_numerator = (
@@ -2610,12 +2649,14 @@ def physics_bound_ring_absorbed_power_and_phase_curvature(
                 * (1.0 - round_trip_field_transmission)
                 * (1.0 + drop_self_coupling * drop_self_coupling * round_trip_field_transmission)
             )
+            # cap the loss fraction at unity before scaling by the incident watts, absorption share and level probability.
             absorbed_power_bound_w += (
                 level_weight
                 * pin[line_index]
                 * absorbed_share_of_loss
                 * min(1.05 * loss_numerator / (loop_retention_gap * loop_retention_gap), 1.0)
             )
+            # the resonant phase curvature uses the loss numerator times twice the retention over the fourth power of the gap.
             absorbed_power_phase_curvature_bound += (
                 level_weight
                 * pin[line_index]
@@ -2680,7 +2721,9 @@ def physics_bound_ring_absorbed_power_phase_derivative(
             absorbed_share_of_loss = eta0[k, line_index] if data_level == 0 else eta1[k, line_index]
             # the resonant denominator depends on field retention at both couplers.
             through_self_coupling = math.sqrt(1.0 - k2_th[k, line_index])
+            # the retained drop-coupler field is the square root of the power fraction left in the ring.
             drop_self_coupling = math.sqrt(1.0 - k2_dr[k, line_index])
+            # one lap retains the product of both coupler field factors and the propagation factor.
             loop_field_retention = through_self_coupling * drop_self_coupling * round_trip_field_transmission
             # zero loop retention removes the resonant phase dependence.
             if loop_field_retention <= 0.0:
@@ -2691,7 +2734,9 @@ def physics_bound_ring_absorbed_power_phase_derivative(
                 * (1.0 - round_trip_field_transmission)
                 * (1.0 + drop_self_coupling * drop_self_coupling * round_trip_field_transmission)
             )
+            # one plus squared retention is the phase-independent part of the squared field denominator.
             denominator_constant = 1.0 + loop_field_retention * loop_field_retention
+            # solve for the cosine of the phase where the absorption slope has its largest magnitude.
             peak_slope_cos = (
                 math.sqrt(
                     denominator_constant * denominator_constant
@@ -2699,8 +2744,11 @@ def physics_bound_ring_absorbed_power_phase_derivative(
                 )
                 - denominator_constant
             ) / (4.0 * loop_field_retention)
+            # take the positive sine magnitude from one minus the squared peak-slope cosine.
             peak_slope_sin = math.sqrt(max(1.0 - peak_slope_cos * peak_slope_cos, 0.0))
+            # evaluate the resonant power denominator at that same phase.
             peak_slope_denominator = denominator_constant - 2.0 * loop_field_retention * peak_slope_cos
+            # sum each level and line's weighted peak slope in watts per radian.
             absorbed_power_phase_derivative_bound += (
                 level_weight
                 * pin[line_index]
@@ -2783,10 +2831,12 @@ def physics_write_bus_output_powers(
                     * downstream_power_transmission
                 )
                 # 1
+                # attenuate the level-zero through power by the following bus segment.
                 out_rl[RING_LINE_OUTPUT_ROW_LEVEL_ZERO_BUS_OUTPUT_POWER, ring_index, line_index] = (
                     out_rl[RING_LINE_OUTPUT_ROW_LEVEL_ZERO_THROUGH_POWER, ring_index, line_index]
                     * downstream_power_transmission
                 )
+                # divide mean transmitted watts by incident watts to get a dimensionless power transmission.
                 mean_through_fraction = (
                     out_rl[RING_LINE_OUTPUT_ROW_THROUGH_POWER, ring_index, line_index] / ring_input_power_w
                 )
@@ -2802,6 +2852,7 @@ def physics_write_bus_output_powers(
             # C itself.
             # everything already accounted for after C.
         last_ring_index = bus_order[ring_count - 1]
+        # attenuate the last ring's through power by its output segment transmission.
         out_l[LASER_LINE_OUTPUT_ROW_BUS_OUTPUT_POWER, line_index] = (
             out_rl[RING_LINE_OUTPUT_ROW_THROUGH_POWER, last_ring_index, line_index] * bus_t2_out
         )
@@ -2846,7 +2897,9 @@ def physics_write_returned_reflection_power_and_forward_error_bound(
                     # divide reflected watts by incident watts to recover the local reflected fraction.
                     reflection_fraction = reflected_power_w / ring_input_power_w
                     returned_power_w += reflection_fraction * p_in_w[line_index] * round_trip_bus_power_factor # original laser power × this ring’s reflection fraction × attenuation on the journey there and back
+                    # sum reflection magnitudes in field units by taking square roots of power fractions.
                     reflection_amplitude_sum += math.sqrt(reflection_fraction)
+                    # also sum the individual reflected power fractions for the diagonal terms.
                     reflection_power_sum += reflection_fraction
                 mean_through_power_w = out_rl[RING_LINE_OUTPUT_ROW_THROUGH_POWER, ring_index, line_index]
                 level0_through_power_w = out_rl[
@@ -2925,6 +2978,7 @@ def physics_propagate_bus_optical_power_into_output_buffers(
         ring_index = bus_order[bus_position]
         # apply bus propagation independently to each laser line.
         for line_index in range(line_count):
+            # apply the segment's power transmission before the next ring receives the line.
             work[line_index] *= bus_t2[ring_index]
         physics_evaluate_ring_optical_outputs(
             ring_index,
@@ -3200,6 +3254,7 @@ def _physics_set_trial_temperature_phase(
         SELF_HEATING_RING_ROW_REFERENCE_THERMAL_TUNING_SLOPE, ring_index
     ]
     tuning_curvature_per_k = ring_rows[SELF_HEATING_RING_ROW_RELATIVE_THERMAL_TUNING_CURVATURE, ring_index]
+    # integrate the local tuning slope over the temperature change, including the quadratic curvature term.
     resonance_shift_m = reference_tuning_slope_m_per_k * (
         temperature_change_k + 0.5 * tuning_curvature_per_k * temperature_change_k * temperature_change_k
     )
@@ -3215,6 +3270,7 @@ def _physics_set_trial_temperature_phase(
             ]
             + d_phase_d_resonance_wavelength * resonance_shift_m
         )
+        # shift level one's reference phase by its phase sensitivity times the resonance displacement.
         line_rows[SELF_HEATING_RING_LINE_ROW_LEVEL_ONE_CURRENT_ROUND_TRIP_PHASE, ring_index, line_index] = (
             line_rows[SELF_HEATING_RING_LINE_ROW_LEVEL_ONE_REFERENCE_ROUND_TRIP_PHASE, ring_index, line_index]
             + d_phase_d_resonance_wavelength * resonance_shift_m
@@ -3283,6 +3339,7 @@ def physics_absorbed_power_at_trial_temperature(
         complex_workspace,
         real_workspace,
     )
+    # chain rule through resonance wavelength lambda - dP/dT = (dP/dlambda)*(dlambda/dT).
     return (
         absorbed_power_w,
         d_absorbed_power_d_resonance_wavelength * tuning_slope_m_per_k,
@@ -3346,6 +3403,7 @@ def physics_commit_optics_at_solved_temperature(
         ]
         # update the incident spectrum one wavelength at a time.
         for line_index in range(current_ring_input_power_w.shape[0]):
+            # multiply the transmitted watts by the power fraction surviving the next segment.
             current_ring_input_power_w[line_index] *= next_segment_transmission
     else:
         # the final ring instead sends its transmitted light to the bank's output segment.
@@ -3422,6 +3480,7 @@ def physics_bound_absorbed_power_temperature_response_from_ring_parameters(
         bus_segment_transmission = ring_rows[SELF_HEATING_RING_ROW_BUS_SEGMENT_POWER_TRANSMISSION, ring_index]
         # transfer segment attenuation to the power used for this ring's bound.
         for line_index in range(current_ring_input_power_w.shape[0]):
+            # attenuate each incident line by the bus transmission used for the power bound.
             current_ring_input_power_w[line_index] *= bus_segment_transmission
         absorbed_power_bound_w, absorbed_power_phase_curvature_bound = physics_bound_ring_absorbed_power_and_phase_curvature(
             ring_index,
@@ -3472,12 +3531,14 @@ def physics_bound_absorbed_power_temperature_response_from_ring_parameters(
             1.0 + abs(tuning_curvature_per_k) * dt_max_k
         )
         p_max[ring_index] = absorbed_power_bound_w
+        # chain rule through phase phi and wavelength lambda - watts per radian times radians per metre times metres per kelvin.
         dpdt_max[ring_index] = (
             absorbed_power_phase_derivative_bound
             * phase_resonance_wavelength_derivative_bound
             * max_tuning_slope_m_per_k
         )
         # a second temperature derivative contains two factors of the phase sensitivity.
+        # second-order chain rule - add optical curvature times squared phase slope and optical slope times phase curvature.
         d2p_max[ring_index] = absorbed_power_phase_curvature_bound * (
             phase_resonance_wavelength_derivative_bound * max_tuning_slope_m_per_k
         ) ** 2 + absorbed_power_phase_derivative_bound * phase_resonance_wavelength_derivative_bound * abs(
@@ -3525,6 +3586,7 @@ def physics_pass_through_power_to_next_ring(
         # build only the views needed to finalize bus outputs
         block_offset = packed_i[SELF_HEATING_HEADER_INDEX_BUS_INPUT_POWER_OFFSET]
         p_in = packed_f[block_offset : block_offset + line_count]
+        # locate the segment-transmission row after the fixed header and preceding ring-parameter rows.
         block_offset = (
             packed_i[SELF_HEATING_HEADER_INDEX_RING_PARAMETER_BLOCK_OFFSET]
             + SELF_HEATING_RING_ROW_BUS_SEGMENT_POWER_TRANSMISSION * ring_count
@@ -4572,6 +4634,7 @@ def physics_absorbed_power_and_resonance_slope(
     ring_count, line_count = level0_phase.shape
     # align wavelength and phase before converting the loss slope to watts per metre.
     line_wavelength_m = _helper_broadcast_finite_array(lam_m, (ring_count, line_count), "lam_m")
+    # the phase slope per metre of resonance shift is two pi times light speed times group delay divided by wavelength squared.
     d_phase_d_resonance_wavelength = np.ascontiguousarray(
         TWO_PI * C0 * round_trip_delay_s / (line_wavelength_m * line_wavelength_m)
     )

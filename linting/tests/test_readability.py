@@ -98,6 +98,33 @@ def test_math_in_a_separate_paragraph_needs_a_local_explanation():
     assert "math" in {finding.rule for finding in check_source(source)}
 
 
+def test_physics_math_must_be_explained_at_each_calculation():
+    source = EXAMPLE.replace("return power_w * resistance", "rise = power_w * resistance\n    return abs(rise)")
+    assert [f.rule for f in check_source(source)] == ["physics-math"]
+    assert not check_source(source.replace("return abs(rise)", "# report the magnitude of the temperature rise.\n    return abs(rise)"))
+    assert not check_source(source.replace("physics_temperature_rise", "helper_temperature_rise"))
+
+
+def test_local_symbol_and_english_greek_name():
+    source = EXAMPLE.replace("return power_w * resistance", "x = power_w * resistance\n    return x")
+    source = source.replace("return = x", "return = rise")
+    assert "math-symbol" in {f.rule for f in check_source(source)}
+    source = source.replace("# steady heat flow", "# x is the rise above ambient. steady heat flow")
+    assert not check_source(source)
+    source = source.replace("above ambient.", "above ambient at wavelength λ.")
+    assert "greek-name" in {f.rule for f in check_source(source)}
+    assert not check_source(source.replace("wavelength λ", "wavelength λ (lambda)"))
+
+
+def test_composed_slopes_require_chain_rule_at_the_product():
+    source = EXAMPLE.replace("power_w * resistance", "dP_dy * dy_dT")
+    assert "chain-rule" in {f.rule for f in check_source(source)}
+    assert not check_source(source.replace("# steady heat flow", "# chain rule through detuning y. steady heat flow"))
+    assert not check_source(source.replace("dy_dT", "dQ_dy"))
+    packed = source.replace("dP_dy * dy_dT", "d_line_power_d_detuning_w * d_detuning_d_temp_per_k")
+    assert "chain-rule" in {f.rule for f in check_source(packed)}
+
+
 def test_conditional_expression_and_delegated_return_need_explanations():
     body_start = EXAMPLE.index("    # steady heat")
     for body, rule in [("return power_w if resistance else 0", "choice"),

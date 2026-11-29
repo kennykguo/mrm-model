@@ -303,6 +303,7 @@ def physics_rebase_thermal_tuning_coefficients(
 ]:
     # evaluate the slope at the new origin and rescale the curvature to retain the same quadratic law.
     tuning_slope_ratio = 1.0 + beta * (t_prev_k - t0)
+    # scale the new linear slope and divide beta by the same ratio to preserve the quadratic coefficient.
     return (
         s0 * tuning_slope_ratio,
         beta / tuning_slope_ratio,
@@ -462,6 +463,7 @@ def physics_write_ring_optical_inputs_for_data_level(
     reference_group_index = ring_parameters[ring_index, RING_PARAMETER_COLUMN_GROUP_INDEX]
     d_group_index_d_wavelength_per_m = ring_parameters[ring_index, RING_PARAMETER_COLUMN_GROUP_INDEX_WAVELENGTH_DERIVATIVE]
     ring_length_m = ring_parameters[ring_index, RING_PARAMETER_COLUMN_ROUND_TRIP_LENGTH]
+    # replace the reference junction loss within the active length fraction by its value at the applied bias.
     intrinsic_power_loss_per_m = (
         ring_parameters[ring_index, RING_PARAMETER_COLUMN_INTRINSIC_POWER_LOSS_PER_LENGTH] + junction_power_loss_per_m - ring_parameters[ring_index, RING_PARAMETER_COLUMN_REFERENCE_JUNCTION_POWER_LOSS_PER_LENGTH]
     )  # intrinsic loss before temperature scaling, 1/m
@@ -485,7 +487,9 @@ def physics_write_ring_optical_inputs_for_data_level(
     # each laser samples the same shifted resonance at its own vacuum wavelength.
     for line_index in range(laser_wavelengths_m.shape[0]):
         cold_wavelength_m = laser_wavelengths_m[line_index] - resonance_shift_m  # laser wavelength on the cold phase curve
+        # measure the equivalent cold wavelength from the ring's cold resonance.
         wavelength_offset_m = cold_wavelength_m - cold_resonance_m
+        # use the group-index relation to expand effective index to first order in cold wavelength offset.
         effective_index_at_cold_wavelength = (
             reference_effective_index
             + (reference_effective_index - reference_group_index) * wavelength_offset_m / cold_resonance_m
@@ -495,6 +499,7 @@ def physics_write_ring_optical_inputs_for_data_level(
             * wavelength_offset_m
             / cold_resonance_m
         )
+        # one lap accumulates two pi radians per guided wavelength along the ring.
         out_round_trip_phase_rad[ring_index, line_index] = (
             _TWO_PI * effective_index_at_cold_wavelength * ring_length_m / cold_wavelength_m
         )
@@ -641,7 +646,9 @@ def physics_evaluate_coupler_power_fractions(
         for line_index in range(laser_wavelengths_m.shape[0]):
             # the logarithmic coupling slope is measured from the cold resonance.
             wavelength_offset_m = laser_wavelengths_m[line_index] - cold_resonance_m
+            # multiply the reference through coupling by the exponential of its fractional wavelength slope times the offset.
             through_power_coupling = ring_parameters[ring_index, RING_PARAMETER_COLUMN_THROUGH_POWER_COUPLING] * math.exp(ring_parameters[ring_index, RING_PARAMETER_COLUMN_LOG_THROUGH_COUPLING_WAVELENGTH_DERIVATIVE] * wavelength_offset_m)
+            # use the drop coupler's own fractional slope for its wavelength dependence.
             drop_power_coupling = ring_parameters[ring_index, RING_PARAMETER_COLUMN_DROP_POWER_COUPLING] * math.exp(ring_parameters[ring_index, RING_PARAMETER_COLUMN_LOG_DROP_COUPLING_WAVELENGTH_DERIVATIVE] * wavelength_offset_m)
             # keep through coupling below unity so its self-coupling amplitude remains positive.
             out_through_power_coupling[ring_index, line_index] = through_power_coupling if through_power_coupling < 1.0 else 1.0 - 1e-15
