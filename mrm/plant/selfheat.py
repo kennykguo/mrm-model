@@ -46,6 +46,9 @@ LORENTZ_MAX_SLOPE = 3.0 * math.sqrt(3.0) / 8.0
 # G_sh [m/W] is the self-heating resonance shift per absorbed watt.
 BISTABILITY_FACTOR = 8.0 / (3.0 * math.sqrt(3.0))
 
+# allow slow progress near a fold. ordinary roots exit as soon as they meet tolerance.
+DEFAULT_MAX_ITER = 1024
+
 # status of solve_ring_temperature
 STATUS_CONVERGED = 0     # |F| <= tol_k (or the bracket closed to tol_k)
 STATUS_MAX_ITER = 1      # max_iter reached - the point returned lies before the root
@@ -287,6 +290,20 @@ def solver_ring_temperature(
 solve_ring_temperature = solver_ring_temperature
 
 
+# stop a simulation before it passes an unsolved ring's light to the next ring.
+@njit(cache=True)
+def validation_require_converged_temperature(
+    status: int,  # status = status (1) - result of the ring temperature solve - type int scalar
+) -> None:  # return = None - raise on an unsolved ring - type None
+    if status == STATUS_CONVERGED:  # the accepted optical power satisfies the thermal balance within tolerance
+        return  # the bank can commit this ring
+    if status == STATUS_BOUND:  # the search interval ended before a root was found
+        raise ValueError("selfheat - absorbed power exceeds the solver bound")  # continuing could select the wrong branch
+    if status == STATUS_NAN_GAIN:  # an undefined gain cannot convert optical power to temperature
+        raise ValueError("selfheat - thermal gain is NaN")  # no end temperature can be calculated
+    raise RuntimeError("selfheat - ring temperature did not converge within the iteration limit")
+
+
 # advance one world by a thermal substep and solve its optical absorption in bus order.
 # the ring temperature sets its absorption, and that same absorption heats the ring during this interval.
 # one sweep uses the previous powers for cross-ring heating. additional sweeps replace those powers with the newest estimates.
@@ -346,7 +363,7 @@ def solver_coupled_temperatures_for_world(
     t_ring: NDArray[np.float64],  # t_ring = T_next (K) - ring temperatures returned by the optical heating solve - type float64 ndarray, shape (N,)
     n_iter: NDArray[np.int64],  # n_iter = n_iter (1) - total solver iterations accumulated per ring - type int64 ndarray, shape (N,)
 ) -> (
-    int  # return = n_fail (1) - number of unconverged ring solves - type int scalar
+    int  # return = n_fail (1) - zero on success - a failed solve raises - type int scalar
 ):
     ring_count = ring_obs.shape[0]
     # the optical bus must visit each physical ring exactly once.
@@ -399,7 +416,6 @@ def solver_coupled_temperatures_for_world(
             known_observer_temp_k += x[lag_index]
         t_obs[observer_index] = known_observer_temp_k  # everything except the new optical inputs
         g_work[observer_index] = self_heating_gain_k_per_w
-    failed_ring_count = 0
     cross_ring_absorbed_power_w = np.empty(ring_count)  # P_abs currently driving the LAG_OPT_CROSS_RING lags
     # start each ring on its previous temperature branch with its previous absorption driving crosstalk.
     for ring_index in range(ring_count):
@@ -408,7 +424,6 @@ def solver_coupled_temperatures_for_world(
         n_iter[ring_index] = 0
     # another sweep updates crosstalk without advancing simulation time again.
     for sweep in range(max(n_outer, 1)):
-        failed_ring_count = 0
         # upstream through power must reach a ring before its absorption is evaluated.
         for bus_position in range(ring_count):
             ring_index = bus_order[bus_position]
@@ -435,24 +450,11 @@ def solver_coupled_temperatures_for_world(
                 max_iter,
                 tol_k,
             )
+            validation_require_converged_temperature(solve_status)
             t_ring[ring_index] = solved_temp_k
             p_new[ring_index] = solved_absorbed_power_w
             # count iterations across sweeps to expose the total cost for this ring.
             n_iter[ring_index] += iterations_used
-            # a failed root still needs a temperature-consistent heat input for the next step.
-            if solve_status != STATUS_CONVERGED:
-                failed_ring_count += 1
-                # a branch jump can need more than max_iter steps, or p_max can fail to bound absorption.
-                # feed the thermal state with power consistent with the returned temperature.
-                # with valid bounds, that point stays before the root, and the next substep continues from it.
-                # a NaN gain keeps P_abs at the returned point (no such power exists).
-                ring_self_heating_gain_k_per_w = g_work[observer_index]
-                # recover absorbed power from the temperature increment for a nonzero gain that passed the NaN guard.
-                if ring_self_heating_gain_k_per_w != 0.0 and solve_status != STATUS_NAN_GAIN:
-                    # invert the temperature balance to recover the heating that produced the returned temperature.
-                    p_new[ring_index] = (
-                        solved_temp_k - t_obs[observer_index]
-                    ) / ring_self_heating_gain_k_per_w
             commit_fn(solved_temp_k, ring_index, packed_f, packed_i)
         # the requested sweep count limits how often neighboring rings can exchange updated power.
         if sweep + 1 >= n_outer:
@@ -497,7 +499,7 @@ def solver_coupled_temperatures_for_world(
         )
         x[lag_index] += lag_temperature_change_k
         t_obs[lag_obs[lag_index]] += lag_temperature_change_k
-    return failed_ring_count
+    return 0  # successful step - retain the caller's zero failure count
 
 implicit_step_b = solver_coupled_temperatures_for_world
 
@@ -549,7 +551,7 @@ def solver_coupled_temperatures(
     t_ring: NDArray[np.float64],  # t_ring = T_next (K) - ring temperatures returned by the optical heating solve - type float64 ndarray, shape (B,N)
     n_iter: NDArray[np.int64],  # n_iter = n_iter (1) - total solver iterations accumulated per ring - type int64 ndarray, shape (B,N)
 ) -> (
-    int  # return = n_fail (1) - number of unconverged ring solves - type int scalar
+    int  # return = n_fail (1) - zero on success - a failed solve raises - type int scalar
 ):
     B = x.shape[0]
     # read-only input rows may be common to all devices or specific to each device.
@@ -621,7 +623,7 @@ def solver_temperature_history_for_world(
     p_hist: NDArray[np.float64],  # p_hist = P_abs (W) - output absorption history at each step endpoint - type float64 ndarray, shape (H,N)
     t_obs_hist: NDArray[np.float64],  # t_obs_hist = T_obs (K) - output temperature history for all observers - type float64 ndarray, shape (H,O)
 ) -> (
-    int  # return = n_fail (1) - number of unconverged ring solves - type int scalar
+    int  # return = n_fail (1) - zero on success - a failed solve raises - type int scalar
 ):
     n_steps = u_steps.shape[0]
     # the last pointer is a sentinel so there is one fewer observer than pointers.
@@ -969,7 +971,7 @@ class SelfHeatWork:
 
     __init__ = assembly_self_heating_workspace
 
-    # advance a substep of h_s seconds and return the number of unconverged rings.
+    # advance one thermal substep. an unsolved ring stops the run.
     # cache thermal coefficients for the current step length.
     # u0 and u1 are source powers in W at the substep endpoints.
     # t_base_k is the end-of-step base temperature in K.
@@ -991,11 +993,11 @@ class SelfHeatWork:
         commit_fn: Callable,  # commit_fn = commit (mixed units) - callback that propagates optical inputs after accepting a ring temperature - type callable
         bus_order: ArrayLike = None,  # bus_order = k_bus (1) - ring indices in forward optical propagation order or physical index order by default - type array-like, broadcast to (N,)
         src_scale: ArrayLike = None,  # src_scale = s_u (1) - simulation multiplier for each source's thermal gain - normally 1, varied for robustness studies - type array-like, broadcast to (B|1,S)
-        max_iter: int = 10,  # max_iter = n_max (1) - maximum iterations per ring solve - type int scalar
+        max_iter: int = DEFAULT_MAX_ITER,  # max_iter = n_max (1) - maximum iterations per ring solve - type int scalar
         tol_k: float = 1e-9,  # tol_k = epsilon_T (K) - residual or bracket tolerance - type float scalar
         n_outer: int = 1,  # n_outer = n_sweep (1) - requested number of optical crosstalk sweeps within one step - type int scalar
     ) -> (
-        int  # return = n_fail (1) - number of unconverged ring solves - type int scalar
+        int  # return = n_fail (1) - zero on success - a failed solve raises - type int scalar
     ):
         thermal_system = self.system
         # a changed step length changes the lag decay and both endpoint gains.
