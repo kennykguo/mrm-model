@@ -1,17 +1,12 @@
-"""Waveform mode: short time-domain runs of one ring and the normalized data-modulation LUT (07 P2-6).
-
-Modules (docs/handoff/waveform.md is the user guide):
-
-- :mod:`mrm.waveform.tcmt_time`: CW/CCW TCMT with backscatter driven by the instantaneous junction voltage
-  (exponential integrator), its small-signal linearization and the Sacher & Poon closed form (03 section 5.6);
-  :class:`RingTCMT` builds the junction-voltage tables from PlantParams through the plant's phase model.
-- :mod:`mrm.waveform.driver`: PRBS / Markov patterns, the Gaussian-edged NRZ driver with output resistance and the
-  junction network with C_j(V), R_s(V) (:class:`DriverJunction`).
-- :mod:`mrm.waveform.eye`: end-to-end runs (:func:`simulate`), eye metrics (height, width, OMA, ER, levels), the
-  small-signal EO response and its 3 dB bandwidth and peaking (:func:`eo_bandwidth`, CAL-10 / VAL-3 replica).
-- :mod:`mrm.waveform.lut`: the normalized-coordinate LUT (artefact ``waveform_lut_<name>.npz``), its numba lookup
-  :func:`lut_eval_nb` for the engine and the builder.
-"""
+# resolve data-bit dynamics of one ring over a short time window.
+# the control plant averages static optical powers at two data levels.
+# waveform mode resolves the driver, junction RC, and photon lifetime instead.
+# read driver.py for bit patterns and junction voltage, tcmt_time.py for optical field dynamics, and eye.py for end-to-end simulation and eye measurements.
+# `RingTCMT.from_plant_params` and `DriverJunction.from_plant_params` build the same device as the control plant.
+# `simulate` connects them.
+# lut.py tabulates corrections to static averages in normalized coordinates.
+# its exports load on first use, so running the LUT module does not import it twice.
+# see docs/handoff/waveform.md for usage and model limits.
 from mrm.waveform.driver import DriverJunction, JunctionRun, markov_bits, pattern_stats, prbs
 from mrm.waveform.eye import EyeMetrics, WaveformResult, bandwidth_3db, eo_bandwidth, eo_response, eye_metrics, simulate
 from mrm.waveform.tcmt_time import RingTCMT, h_opt_closed_form, optical_response_rates, port_powers
@@ -29,7 +24,7 @@ _LUT_NAMES = ("LutDomainError", "WaveformLUT", "build_lut", "load_lut", "lut_eva
 
 
 def __getattr__(name):
-    # lazy: ``python -m mrm.waveform.lut`` must not import the module twice (PEP 562)
+    # the LUT names are imported on first use (PEP 562), so `python -m mrm.waveform.lut` does not import lut.py twice (once as a package member, once as __main__)
     if name in _LUT_NAMES:
         from mrm.waveform import lut
         return getattr(lut, name)
