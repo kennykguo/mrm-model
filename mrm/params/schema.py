@@ -153,8 +153,6 @@ DELETED = {
 _THERMAL_ROM = when("fidelity.thermal_model", "rom")
 _THERMAL_INTERIM = when("fidelity.thermal_model", "interim")
 _THERMO_OPTIC_ORDER2 = when("fidelity.thermo_optic_order", 2)
-_JUNCTION_LUT = when("fidelity.junction_model", "lut")
-_JUNCTION_ANALYTIC = when("fidelity.junction_model", "analytic")
 
 _SITE_FIELDS = (
     P("x_um", doc="site x position", level="global"),
@@ -209,8 +207,8 @@ _KEYS: list[Key] = [
     S("fidelity.thermal_model", "enum", "interim three-pole model with preset numbers (used until the FEM ROM of the "
       "heater family exists), or a FEM reduced-order model (ROM) artefact", enum=("interim", "rom"),
       default="interim"),
-    S("fidelity.junction_model", "enum", "analytic depletion law or junction LUT artefact",
-      enum=("analytic", "lut"), default="analytic"),
+    S("fidelity.junction_model", "enum", "analytic depletion junction",
+      enum=("analytic",), default="analytic"),
     S("fidelity.optics_model", "enum", "exact two-direction add-drop ring - the steady-state TCMT comparison is archived",
       enum=("exact",), default="exact"),
     S("fidelity.backscatter", "enum", "CW/CCW coupling by backscatter", enum=("off", "on"), default="off"),
@@ -228,8 +226,6 @@ _KEYS: list[Key] = [
       enum=("lock_slope", "fsr_integral"), default="fsr_integral"),
     S("fidelity.heater_pwm_ripple", "enum", "ripple term of the dac_pwm driver law", enum=("off", "on"),
       default="off"),
-    S("fidelity.plasma_dispersion", "enum", "free-carrier plasma-dispersion model of the junction",
-      enum=("nedeljkovic2011", "soref_bennett1987"), default="nedeljkovic2011"),
 
     # sim
     S("sim.dt_plant_s", "float", "plant tick; every hardware period and latency is a whole number of ticks",
@@ -477,22 +473,19 @@ _KEYS: list[Key] = [
       "of a track-and-hold of the last tick (mrm.plant.sensing.ReadbackHw)", default=False),
 
     # ring.junction
-    P("ring.junction.fill_fraction", doc="fraction of the circumference with the junction (CAL-5, the resonance "
-      "shift against reverse bias, constrains it only in LUT mode; in the analytic law it cancels)", level="ring",
+    P("ring.junction.fill_fraction", doc="fraction of the circumference occupied by the PN junction", level="ring",
       required=True, bounds=(0.0, 1.0)),
-    S("ring.junction.lut_file", "str", "extracted/junction_<xsec>.json", required_if=_JUNCTION_LUT,
-      forbidden_if=_JUNCTION_ANALYTIC),
-    P("ring.junction.eff_at_0v_pm_per_v", doc="dlambda/dV at 0 V for the analytic law (derived in LUT mode)",
-      level="ring", required_if=_JUNCTION_ANALYTIC, forbidden_if=_JUNCTION_LUT, bounds=(0.0, 1000.0)),
-    P("ring.junction.v_bi_v", doc="built-in voltage", required_if=_JUNCTION_ANALYTIC, bounds=(0.0, 2.0)),
+    P("ring.junction.eff_at_0v_pm_per_v", doc="dlambda/dV at 0 V for the analytic law",
+      level="ring", required=True, bounds=(0.0, 1000.0)),
+    P("ring.junction.v_bi_v", doc="built-in voltage", required=True, bounds=(0.0, 2.0)),
     P("ring.junction.depletion_exponent", doc="m of dlambda = A*((V+Vbi)^m - Vbi^m). Charge control (dlambda ~ "
       "removed charge) gives 1/2 for an abrupt junction and 2/3 for a linearly graded one (docs/research/"
       "03_mrm_compact_models.md, 'Efficiency against bias: the charge-control form'). An earlier design note used "
       "1/3..1/2, the depletion-width exponents. The bounds [1/3, 2/3] cover both: the span "
       "mrm.plant.electrical.analytic_junction_table accepts",
-      required_if=_JUNCTION_ANALYTIC, bounds=(1.0 / 3.0, 2.0 / 3.0)),
-    P("ring.junction.dqi_dv_frac_per_v", doc="relative Q_i change per volt (derived in LUT mode)", level="ring",
-      forbidden_if=_JUNCTION_LUT, bounds=(-1.0, 1.0)),
+      required=True, bounds=(1.0 / 3.0, 2.0 / 3.0)),
+    P("ring.junction.dqi_dv_frac_per_v", doc="relative Q_i change per volt", level="ring",
+      bounds=(-1.0, 1.0)),
     P("ring.junction.loss_ratio_q", doc="q = lambda*d_alpha/(4 pi d_n) of the plasma effect",
       bounds=(0.0, 1.0)),
     P("ring.junction.capacitance_at_0v_ff", doc="junction capacitance", level="ring", bounds=(0.0, 1000.0)),

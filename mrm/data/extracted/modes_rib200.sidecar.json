@@ -35,7 +35,7 @@
     "slab_nm": "assumed",
     "sidewall_deg": "assumed",
     "box_um": "printed (GF-IMAPS)",
-    "note": "GF 45SPCLO photonics SOI 160 nm and BOX 2 um are printed (GF-IMAPS, 01 section 4.2); the partial-etch (slab) depth, the rib width of Lightmatter's MRM and the sidewall angle are NOT public. Width 400 nm: Lightmatter SMTAI render (400 x 200 nm, printed for an unspecified product) and the BU 45CLO rib ring (w = 410 nm, R = 8 um, printed, Al Qubaisi et al. CLEO 2021). Slab: assumed, 60 nm on 160 and 80 nm on 200 (slab/film 0.375-0.4, typical foundry ribs such as 220/90 and 220/70 nm; the same values as junction.py), swept for the Jacobian and in slab_sweep."
+    "note": "GF 45SPCLO photonics SOI 160 nm and BOX 2 um are printed (GF-IMAPS, 01 section 4.2); the partial-etch (slab) depth, the rib width of Lightmatter's MRM and the sidewall angle are NOT public. Width 400 nm: Lightmatter SMTAI render (400 x 200 nm, printed for an unspecified product) and the BU 45CLO rib ring (w = 410 nm, R = 8 um, printed, Al Qubaisi et al. CLEO 2021). Slab: assumed, 60 nm on 160 and 80 nm on 200 (slab/film 0.375-0.4, typical foundry ribs such as 220/90 and 220/70 nm), swept for the Jacobian and in slab_sweep."
    },
    "provenance": "assumed",
    "provenance_note": "one provenance word for the whole cross-section (the weakest of its parts): every hypothesis has at least one unpublished dimension (slab depth, rib width, sidewall angle or cladding), so it is 'assumed'; per-field provenance is in provenance_by_field",
@@ -460,18 +460,18 @@
  "assumptions": {
   "substrate": "omitted: the 2 um BOX makes substrate leakage negligible (decay exp(-2 k0 sqrt(n_eff^2 - n_ox^2) * 2 um) < 1e-14)",
   "expansion": "ring length follows the substrate-clamped Si alpha_L; the change of the cross-section (width, film) with temperature and stress-optic terms are neglected (< 0.5 % of dn_eff/dT, estimated from the Jacobian x alpha_Si x dimensions)",
-  "doping": "undoped Si; the junction's free-carrier index change is in junction_<xsec>.json",
+  "doping": "undoped Si; the plant adds the junction response at its operating bias",
   "geometry": {
    "film_nm": "printed (SMTAI render, conflicts with GF 160 nm; 07 D21)",
    "width_nm": "printed (SMTAI render)",
    "slab_nm": "assumed",
    "sidewall_deg": "assumed",
    "box_um": "printed (GF-IMAPS)",
-   "note": "GF 45SPCLO photonics SOI 160 nm and BOX 2 um are printed (GF-IMAPS, 01 section 4.2); the partial-etch (slab) depth, the rib width of Lightmatter's MRM and the sidewall angle are NOT public. Width 400 nm: Lightmatter SMTAI render (400 x 200 nm, printed for an unspecified product) and the BU 45CLO rib ring (w = 410 nm, R = 8 um, printed, Al Qubaisi et al. CLEO 2021). Slab: assumed, 60 nm on 160 and 80 nm on 200 (slab/film 0.375-0.4, typical foundry ribs such as 220/90 and 220/70 nm; the same values as junction.py), swept for the Jacobian and in slab_sweep."
+   "note": "GF 45SPCLO photonics SOI 160 nm and BOX 2 um are printed (GF-IMAPS, 01 section 4.2); the partial-etch (slab) depth, the rib width of Lightmatter's MRM and the sidewall angle are NOT public. Width 400 nm: Lightmatter SMTAI render (400 x 200 nm, printed for an unspecified product) and the BU 45CLO rib ring (w = 410 nm, R = 8 um, printed, Al Qubaisi et al. CLEO 2021). Slab: assumed, 60 nm on 160 and 80 nm on 200 (slab/film 0.375-0.4, typical foundry ribs such as 220/90 and 220/70 nm), swept for the Jacobian and in slab_sweep."
   }
  },
  "runtime_s": 1690.7,
- "sha256": "3fdaad0feeed0b3c6864d63939d630ba2ad8b11cf6fe87fb5f83c97603818503",
+ "sha256": "6a3c601b0762b71213056a2324bbbb56698dbed5e54629ac8749cd3298e3b356",
  "data_file": "modes_rib200.json",
  "created_utc": "2026-10-09T12:47:05Z",
  "tool_versions": {

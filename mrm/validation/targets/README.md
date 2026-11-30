@@ -58,7 +58,7 @@ scan. `python -m mrm.validation.targets_io header` prints the header block (used
 Field names and tolerance keys are closed sets (`targets_io.OPTIONAL_TARGET_FIELDS`, `TOLERANCE_KEYS`) — a misspelt
 field such as `use:` or `hardvalue:` is a schema error, not silently ignored.
 
-Bias sign — `bias_v` is the **reverse** bias in volts, positive = reverse (the junction-LUT convention of
+Bias sign — `bias_v` is the **reverse** bias in volts, positive = reverse (the junction convention of
 ARCHITECTURE 5.4). G25 documents print reverse bias as negative volts — "-1 V" is stored as 1.0.
 
 ### how are data kept separate?

@@ -290,7 +290,6 @@ measurement power of the G25 bias ladder
 | leaf | scope | value (was) | provenance (was) | 95 % profile hull | prior | width / prior | rule | unique | targets |
 |---|---|---|---|---|---|---|---|---|---|
 | `ring.junction.eff_at_0v_pm_per_v` | device | 93.64 (72.5) | inferred (inferred) | [65.69, 95] | [50, 95] | 0.651 | kept: width 0.65 of the prior > 0.5; interval reaches the prior bound (open); 2 disjoint intervals across hypotheses | False | [CAL-5] |
-| `ring.junction.fill_fraction` | device | 0.8 (0.8) | assumed (assumed) | [0.7932, 0.95] | [0.5, 0.95] | 0.348 | kept: interval reaches the prior bound (open) | False | [CAL-5] |
 
 ![profile likelihoods, group junction, hypothesis analytic/p_in_4dbm](validation/g26_calibrated/profiles_junction.svg)
 

@@ -6,7 +6,7 @@
 # coupling_er — loaded Q, intrinsic loss, and notch-change mechanisms.
 # heater — tuning power, cold resistance, and the product TCR x thermal resistance.
 # offset — the cold resonance position.
-# junction — bias efficiency, or active fraction in the reported LUT variant.
+# junction — bias efficiency from the measured resonance shift.
 # eo — the combined RC and photon-lifetime bandwidth limit.
 # monitor — lumped readout gain for each assumed lock point.
 # modulation_depth — drive swing with previously fitted efficiency and linewidth.
@@ -17,7 +17,6 @@
 # non-fit targets and scenario-owned parameters are reported elsewhere.
 from __future__ import annotations
 
-import copy
 import dataclasses
 import math
 from collections.abc import Mapping, Sequence
@@ -30,7 +29,7 @@ from mrm.validation import replicas
 
 __all__ = ["Context", "BENCH", "BANK", "coupling_er_problems", "heater_problems", "offset_problems",
            "junction_problems", "eo_problems", "monitor_problems", "modulation_depth_problems", "dac_problems",
-           "laser_problems", "notch_floor", "modulation_depth_scan", "dac_codes", "bench_lut_mapping",
+           "laser_problems", "notch_floor", "modulation_depth_scan", "dac_codes",
            "CouplingConstants", "widened_child"]
 
 BENCH = "g25_test_vehicle"     # preset of the G25 bench device (CAL-1..5, 7, 10, 11)
@@ -47,7 +46,6 @@ LEAF_R_COLD = "ring.heater.r_cold_ohm"
 LEAF_HEATER_SELF_RATIO = "ring.thermal.heater_self_ratio"
 LEAF_RESONANCE_OFFSET = "ring.optics.resonance_offset_nm"
 LEAF_JUNCTION_EFF = "ring.junction.eff_at_0v_pm_per_v"
-LEAF_FILL_FRACTION = "ring.junction.fill_fraction"
 LEAF_SERIES_RESISTANCE = "ring.junction.series_resistance_ohm"
 LEAF_CAPACITANCE_0V = "ring.junction.capacitance_at_0v_ff"
 LEAF_MONITOR_GAIN = "ring.monitor.gain_scale"
@@ -410,59 +408,6 @@ def offset_problems(ctx: Context, targets: Mapping[str, Any]) -> list[Problem]:
                     fixed={"preset": BENCH, "p_in": "-> 0 (cold cavity)", "heater_v": 0.0})]
 
 
-# CAL-5 - DC junction efficiency (analytic law) - LUT-mode fill fraction as a variant
-# the preset `preset` and its `extends` chain as one nested mapping (no `extends`) that `params.load` accepts.
-# the merge is the loader's own (`mrm.params.config._load_chain`), so the mapping loads to the same leaves, uncertainty and variation entries as the preset name.
-# for example a child's `alternatives: {name: null}` removes the parent's alternative, and each field that a child's uncertainty entry states replaces the parent's field as a whole (`corners: {}` removes every corner).
-def _merged_preset_mapping(preset: str) -> dict:
-    from mrm.params import config
-    errors: list[str] = []
-    flat, _ = config._load_chain(config._resolve_file(preset), (), errors)
-    if errors:
-        raise config.ConfigError(errors)
-    mapping: dict = {}
-    for path, node in flat.nodes.items():
-        *parents, last = path.split(".")
-        section = mapping
-        for k in parents:
-            section = section.setdefault(k, {})
-        section[last] = copy.deepcopy(node.bare if node.is_bare else node.leaf)
-    if flat.uncertainty:
-        mapping["uncertainty"] = copy.deepcopy(flat.uncertainty)      # {dotted entry name: entry}
-    variation = copy.deepcopy(flat.variation)                          # {config path: entry}
-    if flat.geometry is not None:
-        variation["geometry"] = copy.deepcopy(flat.geometry)
-    if variation:
-        mapping["variation"] = variation
-    if flat.alts:
-        mapping["alts"] = dict(flat.alts)
-    if flat.relations:
-        mapping["relations"] = copy.deepcopy(flat.relations)
-    mapping["meta"] = copy.deepcopy(flat.meta)
-    return mapping
-
-
-# build a merged bench preset that uses the junction lookup table.
-# remove analytic-junction keys, then add the LUT path.
-# a child preset cannot remove inherited keys, so use the loader's merged mapping.
-# `ranges` may widen allowed ranges for the reported fill-fraction variant.
-def bench_lut_mapping(lut_file: str = "extracted/junction_rib160.json",
-                      ranges: Mapping[str, Sequence[float]] | None = None) -> dict:
-    mapping = _merged_preset_mapping(BENCH)
-    mapping["meta"] = dict(mapping.get("meta", {}), name=f"{BENCH}_lut")
-    mapping["fidelity"]["junction_model"] = "lut"
-    junction = mapping["ring"]["junction"]
-    for k in ("eff_at_0v_pm_per_v", "v_bi_v", "depletion_exponent", "dqi_dv_frac_per_v"):
-        junction.pop(k, None)
-    junction["lut_file"] = lut_file
-    for path, rng in (ranges or {}).items():
-        node = mapping
-        for k in path.split("."):
-            node = node[k]
-        node["range"] = [float(rng[0]), float(rng[1])]
-    return mapping
-
-
 # measurement-power hypotheses of CAL-5 (the G25 sweep power is not printed).
 # the replica's primary is the printed G25 input of +4 dBm at the ring (self-heating relief included) - the alternative is P_in -> 0 (no relief).
 # {hypothesis name: P_in at the ring in dBm, or None for P_in -> 0}
@@ -470,12 +415,10 @@ CAL5_POWERS = {"p_in_4dbm": 4.0, "p_in_0": None}
 
 
 # problems of the junction group — CAL-5 (DC resonance shift against reverse bias at 0.8, 1.2 and 1.6 V).
-# in the analytic junction mode of g26 (`fidelity.junction_model: analytic`), the ring-level shift is `eff_at_0v_pm_per_v` times the depletion shape, and `fill_fraction` cancels.
-# (The analytic table is built per fill, so the ring-level efficiency, capacitance and free-carrier absorption are the configured ones.) So CAL-5 identifies `eff_at_0v_pm_per_v` there (prior — the leaf range [50, 95] pm/V).
+# CAL-5 measures ring-level tuning efficiency. Active length cancels when the per-length response is scaled back to the ring.
 # the shape (V_bi 0.9 V, exponent 1/2) is held.
-# in LUT mode (variant `lut/...`, the rib160 junction artefact) the shift scales with `fill_fraction` (prior — the leaf range [0.5, 0.95]), the leaf that the design plan (docs/research/07_design_critique.md) calibrates to CAL-5.
-# each mode is fitted at both measurement powers (`CAL5_POWERS`).
-def junction_problems(ctx: Context, targets: Mapping[str, Any], *, lut_variant: bool = True) -> list[Problem]:
+# fit at both assumed measurement powers (`CAL5_POWERS`).
+def junction_problems(ctx: Context, targets: Mapping[str, Any]) -> list[Problem]:
     cal5 = targets["CAL-5"]
     probs = []
     for power_name, p_in_dbm in CAL5_POWERS.items():
@@ -488,23 +431,6 @@ def junction_problems(ctx: Context, targets: Mapping[str, Any], *, lut_variant: 
         probs.append(Problem(group="junction", hypothesis=f"analytic/{power_name}", params=params, targets=[cal5],
                              predict=predict, fixed={"preset": BENCH, "junction_model": "analytic",
                                                      "p_in_dbm": p_in_dbm, "v_bi_v": "preset", "exponent": "preset"}))
-    if lut_variant:
-        from mrm import params as mrm_params
-        mapping = bench_lut_mapping(ranges=ctx.ranges)
-        for power_name, p_in_dbm in CAL5_POWERS.items():
-            params = [Param("fill_fraction", LEAF_FILL_FRACTION, 0.5, 0.95, 0.85,
-                            prior_source="leaf range [0.5, 0.95]")]
-
-            def predict(th, p_in_dbm=p_in_dbm):
-                ov = {k: v for k, v in ctx.overrides(BENCH).items() if k not in (LEAF_JUNCTION_EFF,)}
-                ov[LEAF_FILL_FRACTION] = th["fill_fraction"]
-                cfg = mrm_params.load(mapping, overrides=ov)
-                return {"CAL-5": replicas.resonance_shift_vs_bias(cfg, cal5, p_in_dbm=[p_in_dbm]).value}
-            probs.append(Problem(group="junction", hypothesis=f"lut/{power_name}", params=params, targets=[cal5],
-                                 predict=predict, fixed={"preset": f"{BENCH} (mapping, LUT mode)",
-                                                         "junction_model": "lut",
-                                                         "lut_file": "extracted/junction_rib160.json",
-                                                         "p_in_dbm": p_in_dbm}))
     return probs
 
 

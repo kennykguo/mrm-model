@@ -110,7 +110,7 @@ mrm/sim/state_spec.py). A few rows combine two kinds, for example function / fix
 | `_spec` | `state_spec` | module-alias | mrm/sim/kernel.py |
 | `_th` | `thermal` | module-alias | mrm/sim/kernel.py |
 | `shm` | `selfheat` | module-alias | mrm/sim/kernel_ref.py |
-| `_dt` | `datetime` | module-alias | mrm/sim/manifest.py, mrm/control/cli.py, mrm/waveform/lut.py, mrm/validation/replicas.py, mrm/validation/report.py, mrm/calibration/pipeline.py, mrm/calibration/preset.py, mrm/extraction/thermal_fem.py, mrm/extraction/common.py, mrm/extraction/junction.py |
+| `_dt` | `datetime` | module-alias | mrm/sim/manifest.py, mrm/control/cli.py, mrm/waveform/lut.py, mrm/validation/replicas.py, mrm/validation/report.py, mrm/calibration/pipeline.py, mrm/calibration/preset.py, mrm/extraction/thermal_fem.py, mrm/extraction/common.py |
 | `el / op / ph / th` | `electrical / optics / phase / thermal` | module-alias | mrm/sim/runner.py |
 | `_HDR` | `_HEADER` | constant | mrm/sim/bridge.py |
 | `_HELLO` | `_HELLO_FIXED` | constant | mrm/sim/bridge.py |
@@ -335,9 +335,7 @@ mrm/sim/state_spec.py). A few rows combine two kinds, for example function / fix
 | `_r5_resid` | `_residual_r5_latency` | function | mrm/params/relations.py |
 | `_rel` | `_max_rel_diff` | function | mrm/params/relations.py |
 | `_solve_q` | `_solve_one_free_q` | function | mrm/params/relations.py |
-| `_ANALYTIC` | `_JUNCTION_ANALYTIC` | constant | mrm/params/schema.py |
 | `_cond_holds` | `_condition_holds` | function | mrm/params/schema.py |
-| `_LUT` | `_JUNCTION_LUT` | constant | mrm/params/schema.py |
 | `_ORDER2` | `_THERMO_OPTIC_ORDER2` | constant | mrm/params/schema.py |
 | `Cond` | `Condition` | class | mrm/params/schema.py |
 | `_ARGS` | `_BRACED_ARG_COUNT` | constant | mrm/params/symbols.py |
@@ -634,24 +632,12 @@ mrm/sim/state_spec.py). A few rows combine two kinds, for example function / fix
 | old | new | kind | file |
 |---|---|---|---|
 | `MO` | `modes` | module-alias | mrm/extraction/coupling.py |
-| `M` | `materials` | module-alias | mrm/extraction/junction.py, tests/verification/test_materials.py |
+| `M` | `materials` | module-alias | tests/verification/test_materials.py |
 | `C` | `common` | module-alias | mrm/extraction/modes.py, mrm/extraction/coupling.py |
 | `mt` | `materials` | module-alias | mrm/extraction/thermal_fem.py |
 | `_pml_s` | `_pml_stretch` | function | mrm/extraction/common.py |
 | `CouplerModel.st` | `CouplerModel.settings` | attribute | mrm/extraction/coupling.py |
 | `MEEP2D` | `MEEP2D_SCRIPT` | constant | mrm/extraction/coupling.py |
-| `_cmd` | `_extraction_command` | function | mrm/extraction/junction.py |
-| `_f` | `_sig` | function | mrm/extraction/junction.py |
-| `_fl` | `_sigs` | function | mrm/extraction/junction.py |
-| `_pick` | `_at` | function | mrm/extraction/junction.py |
-| `_summ` | `_run_summary` | function | mrm/extraction/junction.py |
-| `build_reports(..., mp, jac)` | `build_reports(..., mode_props, jac)` | function | mrm/extraction/junction.py |
-| `dv (parameter of carriers_per_m, depletion_width_nm, plasma_fields, overlap, direct_resolve_dneff)` | `sweep` | function | mrm/extraction/junction.py |
-| `ModeResult._bdg` | `ModeResult._weight_basis` | attribute | mrm/extraction/junction.py |
-| `ModeResult._wdg` | `ModeResult._weight_dofs` | attribute | mrm/extraction/junction.py |
-| `modes_consistency(art, ma, msd)` | `modes_consistency(art, modes_art, modes_side)` | function | mrm/extraction/junction.py |
-| `weight_field(mp, xs, d)` | `weight_field(mode_props, xs, d)` | function | mrm/extraction/junction.py |
-| `WeightField._f` | `WeightField._interpolator` | attribute | mrm/extraction/junction.py |
 | `decea_compare(ex, R, n_b, ng_b, iw, fr)` | `decea_compare(ex, R, n_b, ng_b, weights, fractions)` | function | mrm/extraction/modes.py |
 | `Extractor._probs` | `Extractor._problems` | attribute | mrm/extraction/modes.py |
 | `Extractor.lam0` | `Extractor.lam0_um` | attribute | mrm/extraction/modes.py |
@@ -826,8 +812,7 @@ mrm/sim/state_spec.py). A few rows combine two kinds, for example function / fix
 | `RUN / MINI_SOAK` | `RUN_YAML / MINI_SOAK_YAML` | constant | tests/verification/test_experiment_runs.py |
 | `_conv_results` | `_convergence_results` | function | tests/verification/test_experiments_review.py |
 | `MINI_SOAK / QS_CORNER` | `MINI_SOAK_YAML / SURVEY_CORNER_YAML` | constant | tests/verification/test_experiments_review.py |
-| `_load` | `_load_artefact` | function | tests/verification/test_extraction_junction.py, test_extraction_modes.py |
-| `art / art_default` | `artefact / default_artefact` | fixture | tests/verification/test_extraction_junction.py |
+| `_load` | `_load_artefact` | function | tests/verification/test_extraction_modes.py |
 | `Q_L_OK` | `_q_loaded_ok` | function | tests/verification/test_extraction_modes.py |
 | `SH` | `OUT_SHIFT_BITS` | constant | tests/verification/test_fxp.py |
 | `BIAS_OV` | `BIAS_BY_CONTROLLER` | constant | tests/verification/test_gym_env.py |

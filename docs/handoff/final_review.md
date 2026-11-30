@@ -16,7 +16,7 @@ stale marking, the experiments/docs fixes, the report banners); the code and tes
 | physics_optics | 3 | exact add-drop ring and TCMT against closed forms (1e-15), energy balance, Q / FSR / FWHM by hand, sign conventions, junction and FCA, units, backscatter, phase-model algebra, self-heating bounds, engine wiring, waveform, laser comb |
 | physics_thermal | 8 | FOH/ZOH coefficients against expm, kernel thermal pass, fold points and the analytic cubic, certified Newton step, no spurious oscillation, electrothermal droop, DAC and slew, interim passivity and reciprocity, crosstalk tau law, ROM loading |
 | engine | 7 (+1 refuted) | 07 P0-6 event order, latency, auto-policy guards, light-commit invariant, kernel against selfheat and kernel_ref, thread and batch invariance, RNG streams, settle, supply limit, reachable order, oracle criterion, metrics, data heat, NaN handling, the Python path |
-| physics_sensing | 7 | Arrhenius dark current, unit conversions, shot and AFE noise (dt invariance), flicker synthesis, ADC transfer with INL/DNL, faults, temperature sensor, heater readback, bit statistics, BER model, junction LUT conventions, kernel wiring |
+| physics_sensing | 7 | Arrhenius dark current, unit conversions, shot and AFE noise (dt invariance), flicker synthesis, ADC transfer with INL/DNL, faults, temperature sensor, heater readback, bit statistics, BER model, junction bias conventions, kernel wiring |
 | controllers | 11 | registry refuses the oracle, observation channels, held-command clipping, latency, bridge handshake, fxp rounding and overflow, FxpPi and fxp_mlp accumulator proofs, gym codec, nominal models, ENGINE.md section 5 against the scorecard |
 | params | 13 (+2 refuted) | all 17 presets load with valid provenance; relations close to 1e-12; unit conversions and source numbers by hand; geometry variation against the Berkeley spreads; uncertainty/variation separation; the 07 4.8 set; provenance propagation; calibrated presets; derive diagnostics |
 | validation | 9 | frozen split intact; all 44 target predictions recomputed bit for bit on both presets; fit record against the report; tornado worlds; A1 on g26_calibrated; contamination; Sobol and identifiability statistics; profile intervals; evaluate; calibration.md numbers |
@@ -54,7 +54,6 @@ physics_sensing
 - -4: background_fraction is documented as a fraction of the total bus power; g26 range [0, 3e-4].
 - -5: a per-world monitor baseline stays per world (was put onto rings when B == N).
 - -6: round_robin with a shared integrating ADC needs C x W <= P; the rings on one converter share its DNL and INL.
-- -7: the g26 junction_model comment names the existing LUT and why analytic is kept.
 
 controllers
 - -1: ControllerSpec reads controller_interface.expose.
@@ -157,6 +156,6 @@ claim is xfail. The reviewer should check both.
   thermal FEM artefact against imec, extraction owner); they failed before every fixer.
 - Before: the 4th fast failure was the calibrated report's currency test; the 2 slow failures were the A2 and
   sampled-world tests of 4.2.
-- Not run: the solver-extraction tests (test_extraction_junction, test_extraction_modes,
+- Not run: the solver-extraction tests (test_extraction_modes,
   test_thermal_rom::test_quick_extraction_reruns, test_val8_reruns), the perf tests (machine-dependent), the A4 soak
   (4.8 h or more) and the validation report.

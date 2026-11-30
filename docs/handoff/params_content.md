@@ -157,10 +157,8 @@ PARAMETERS.md after applying it):
    0.3).
    An alternative for (a): an R4_q member `kappa_t_over_kappa` (like `kappa_d_over_kappa`), so Q_L, the coupling
    ratios and the regime are given and Q_i is derived; the budget would then be given as `heat_fraction`.
-2. **Removing parent keys in a child preset.** A `g26_rom` (FEM thermal ROM) or `g26_lut` (junction LUT) child
-   cannot be written: the interim keys and the analytic junction keys are forbidden in those modes, and a strict
-   child cannot null a parent leaf. Either an `unset: [paths]` field in a preset, or let the integrator switch g26
-   itself when the ROM / LUT pass the calibration split (07 build order step 3).
+2. **Removing parent keys in a child preset.** A thermal ROM child needs to remove the parent’s interim
+   thermal keys. The strict child format in this review could not clear those inherited leaves.
 3. `ring.thermal.xt_dist_ref_um`, `xt_far_um`, `site_ref_um` reach `InterimRom` through `cfg.get` (the config value),
    not the per-world arrays, so a hypothesis that changes them per world is silently ignored in sampled worlds. The
    only place the presets change one is the weight-0 `textbook` family choice, reached by pinning (load time), so the
@@ -210,7 +208,7 @@ PARAMETERS.md after applying it):
   the heat-source-to-victim distance (centre distance less the ring radii): g26's nearest neighbour is 1.52 ms
   instead of 2.85 ms with unchanged keys.
 
-### extraction (modes, coupling, junction, thermal)
+### extraction (modes, coupling, thermal)
 - The presets read: `modes_rib160.json:{n_eff, n_g, dn_g_dlambda_per_nm, dlambda_dt_pm_per_k (at t_c 25),
   dlambda_dt_beta_per_k (at t0_c 25), alpha_rad_db_per_cm, jacobian}` and `coupling_rib160.json:{through,
   drop}.dln_kappa2_dlambda_per_nm`, the same layout as `modes_strip400x200.json` and `mrm.extraction.coupling`.
@@ -282,8 +280,7 @@ PARAMETERS.md after applying it):
    not use it; replicas and degC scenario targets read it from `PlantParams.values`.
 5. **monitor.adc_bits** (16 vs about 10, core_control_api) is an alternative only: it is a global int, which a
    hypothesis cannot vary per world.
-6. **Thermal model and junction model stay interim / analytic** in g26 (ARCHITECTURE 5.3; 07 build order: each
-   artefact replaces assumed values through the calibration split). The in-ring FEM ROM exists, but see section 3
+6. **Thermal model.** G26 uses the interim thermal response. For the in-ring FEM ROM, see section 3
    (plant_thermal) and request 2 of params_machinery.
 7. **Ranges include every selectable alternative** (a selected alternative is range-checked): for example
    `fsr_thz` [1.4, 1.9], `q_loaded` [2600, 4200], `p_fsr_mw` [24.9, 37]. The plausible spans are in the notes.

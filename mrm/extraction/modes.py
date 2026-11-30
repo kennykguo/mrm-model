@@ -744,7 +744,7 @@ def extract_xsec(xs: C.XSec, st: Settings, out_dir: Path) -> dict:
                    "expansion": "ring length follows the substrate-clamped Si alpha_L; the change of the cross-section "
                                 "(width, film) with temperature and stress-optic terms are neglected (< 0.5 % of "
                                 "dn_eff/dT, estimated from the Jacobian x alpha_Si x dimensions)",
-                   "doping": "undoped Si; the junction's free-carrier index change is in junction_<xsec>.json",
+                   "doping": "undoped Si; the plant adds the junction response at its operating bias",
                    "geometry": xs.provenance},
                "runtime_s": round(time.time() - t_start, 1)}
     name = f"modes_{xs.name}"

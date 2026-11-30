@@ -441,7 +441,7 @@ class RingTCMT:
         meta = {"kind": "plant_params", "world": int(b), "ring": int(ring), "lambda_line_m": float(lambda_line_m),
                 "t_ring_k": float(t_ring_k), "order": int(m_line), "v_bias": float(v_bias),
                 "x_bias": None if x_bias is None else float(x_bias), "t_rt_s": float(trt_b),
-                "junction_model": int(pp.junction.model), "config_hash": getattr(pp, "config_hash", None)}
+                "junction_model": pp.flags.junction_model, "config_hash": getattr(pp, "config_hash", None)}
         return cls(ke, kd, g, grid, d_tab, ki_tab, e_tab, omega_l=_TWO_PI * C0 / float(lambda_line_m), meta=meta)
 
     # ---------------------------------------------------------------- static quantities

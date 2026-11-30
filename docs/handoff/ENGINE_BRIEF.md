@@ -64,7 +64,7 @@ spec = ControllerSpec.from_config(cfg, n_batch=B, nominal=cfg,  # cfg has finger
 
 | object | builder | notes |
 |---|---|---|
-| phase params | `mrm.plant.phase.PhaseParams.from_plant_params(pp)` -> `.ring` (B,N,21), `.grid` (G,), `.dneff/.alpha_fca/.capacitance/.r_series` (Bt,G), `.table_row(b)` | junction table: LUT (Bt=1) or analytic per world (Bt=B) via `electrical.junction_table_from_plant_params` |
+| phase params | `mrm.plant.phase.PhaseParams.from_plant_params(pp)` -> `.ring` (B,N,21), `.grid` (G,), `.dneff/.alpha_fca/.capacitance/.r_series` (B,G), `.table_row(b)` | one analytic junction table per world via `electrical.junction_table_from_plant_params` |
 | heater DAC path | `electrical.HeaterDriverParams.from_plant_params(pp, transport_delay=True)`; state `electrical.HeaterBank(params, initial_code)` | adds the thermal transport delay (ThermalSystem.transport_delay_s) as whole ticks of DAC latency; DAC bit errors from `dac_bit_err_z`, INL bow from `inl_bow_u` |
 | bias DAC path | `electrical.BiasDacParams.from_plant_params(pp)`; `electrical.BiasBank(params, initial_code)` | ideal transfer (no bias INL/DNL keys); noise redrawn every `update_period_ticks` |
 | monitor PD/AFE/ADC | `sensing.MonitorHw.from_plant_params(pp)`; `sensing.MonitorBank(hw, noise_seeds, pop_period_ticks=controller period)` | baseline, mux order, stuck flag, flicker floor from MonitorParams; DNL by `pp.seeds["device"]` |

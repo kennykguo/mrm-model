@@ -42,7 +42,6 @@ Lightmatter slides print; gaps, doping, stack and heater geometry are **assumed*
 | FDTD ring spectrum | **Meep 1.34** (GPL-2.0+) via conda-forge | yes (C3) | Tidy3D FDTD is cloud-only, paid | Meep converges only ~1st order here (p = 0.94) [corrected: p = 0.94 comes from the three finest resolutions (40/60/80) only; a least-squares fit of all five gives p = 0.79, and the three-point order rises from 0.69 to 0.94 as coarse points are dropped, so the runs are pre-asymptotic, see section 3.2]; 3-D ring+bus does not fit the 3 GB budget |
 | Transient heat, layered stack | **scikit-fem 12.0.2** (BSD-3) axisymmetric r-z and 3-D | yes (C6) | FEniCSx 0.11 (LGPL-3.0) yes (C13) for >1e5 DOF 3-D | material data and geometry are the error, not the solver |
 | Thermal model-order reduction | **pyMOR 2026.1.1** (BSD-2/3) balanced truncation | yes (C6) | IRKA (pyMOR), Krylov moment matching (scipy), python-control 0.10.2 + slycot 0.7.0 `balred` | BT 6 states: 0.39 % worst-case transfer error, DC gain 0.39 % low (use SPA or `matchdc` if DC matters) |
-| Semiconductor junction (carriers vs bias) | **DEVSIM 2.11.0** (Apache-2.0) | yes (C7a, C7b, C7c) | femwell `pn_analytical` (depletion approximation + Nedeljkovic 1310 nm coefficients); Tidy3D Charge is cloud-only | 1-D cut verified; a 2-D rib with slab contacts is not yet built |
 | WDM bus S-matrix, many rings | **SAX 0.18.2** (Apache-2.0, JAX 0.9.2) for netlists; closed-form numpy/numba inside the loop | yes (C8) | scikit-rf 2.1.0 (BSD-3) for electrical parts yes (C10) | none (SAX equals the numpy cascade to 4.4e-16) |
 | Closed-loop time-domain simulation | **numba 0.68** (BSD-2) kernels; python-control for linear design | yes (C11) | JAX (Apache-2.0) when gradients are needed | toy plant only; 146x faster than pure Python |
 | RL interface | **gymnasium 1.4.0** (MIT) | yes (C11) | Stable-Baselines3 2.9.0 (MIT) + torch 2.14.1 trains on it, yes (C14) | none found |
@@ -59,7 +58,7 @@ servers and cost FlexCredits.
 ## 2. Environment plan (what to install where)
 
 The shared `.venv` (uv, CPython 3.12.8) already holds femwell 0.1.12, scikit-fem 12.0.2, gmsh 4.15.2, meshio,
-meshwell 2.3.6, shapely, pyamg 5.3.0, tidy3d 2.12.0, devsim 2.11.0, numba 0.68.0, gymnasium 1.4.0, casadi 3.8.1,
+meshwell 2.3.6, shapely, pyamg 5.3.0, tidy3d 2.12.0, numba 0.68.0, gymnasium 1.4.0, casadi 3.8.1,
 nlopt 2.11.0, numpy 2.4.6, scipy 1.18.1. `uv pip install --dry-run --python .venv/bin/python <pkg>` (run for each
 package below, results quoted) shows what each addition would do:
 
@@ -81,7 +80,7 @@ if needed, also come from conda-forge (C13, C12). Note: tidy3d 2.12 requires `nu
 (numpy 2.5.3) and the main env cannot simply be merged.
 
 The repo's `pyproject.toml` (written by another agent) already separates a GPL-heavy `extract` group (femwell,
-gmsh, devsim, tidy3d) from the runtime (`numpy, scipy, matplotlib, pyyaml, numba`). That split matches section 7:
+gmsh, tidy3d) from the runtime (`numpy, scipy, matplotlib, pyyaml, numba`). That split matches section 7:
 the runtime plant should load precomputed matrices and tables and not import GPL code. Suggested additions:
 `extract += pymor, control`, `rl += stable-baselines3`, a new `hdl = cocotb, fxpmath`.
 
@@ -163,14 +162,6 @@ log-spaced frequencies (10 Hz to 100 MHz) of |H_r - H| / max |H| (C6, all derive
 | pyMOR | **chosen** | 2026.1.1, BSD-2-Clause AND BSD-3-Clause, pure Python | yes, C6 | BT does not preserve DC gain (6 states: 8.156 vs 8.188 K/mW, -0.39 %); my Krylov shift choice was naive, not a verdict on Krylov |
 | python-control | analysis, small dense balred | 0.10.2, BSD-3 | yes, C6: 6-state ROM time constants 9.55 / 1.33 / 0.30 / 0.071 / 0.015 / 0.0024 us; `balred(6 -> 3, method="truncate")` DC 7.738 K/mW (-5.5 %) | `balred` needs slycot (GPL-2.0, arm64 wheel 0.7.0 installs fine); dense only |
 | scipy (custom Krylov / PRIMA) | fallback | BSD-3 | yes, C6 | fine for SISO; choose shifts by IRKA or by the loop bandwidth |
-
-### 3.7 Semiconductor junction: carrier density vs bias in a lateral PN rib
-
-| Tool | Role | Version, licence | Verified | Accuracy limits |
-|---|---|---|---|---|
-| DEVSIM | **chosen** | 2.11.0, Apache-2.0, arm64 wheel, already in `.venv` (examples in `.venv/devsim_data/examples`) | yes. C7a: the shipped `diode_1d.py` runs in 1.8 s and conserves current to 4e-6 (top 0.018155, bottom -0.018155 A/cm^2 at 0.5 V). C7b: shipped `gmsh_diode2d.py` (2-D gmsh mesh) runs in 0.6 s. C7c (`t04`, 1-D lateral cut, N_A = N_D = 5e17 cm^-3 **assumed**, contacts at +/-0.5 um, 1281 nodes, 9 biases in 2.7 s): depletion width 63.8 nm at 0 V and 117.1 nm at -2 V vs abrupt-depletion formula 68.9 / 122.8 nm [corrected: the formula values are right for eps_r = 11.7 (V_bi = 0.9166 V; checker recomputed 68.86 / 122.83 nm), but DEVSIM's shipped `simple_physics.py` sets `eps_si = 11.1` (and eps_0 = 8.85e-14 F/cm), so the comparison is not like-for-like: at 11.1 the formula gives 67.1 / 119.6 nm, and the 2kT/q Debye correction brings it to 65.2 / 118.6 nm. For the plant, override Permittivity to 11.7 eps_0, because both C_j and W scale as sqrt(eps_r) (2.7 % here)]; electron loss in the 400 nm core 1.34e12 cm^-2 at -2 V, equal to the hole loss (neutrality) | 1-D cut ignores the slab and 2-D field spreading; a 2-D rib + slab mesh (gmsh) with P++/N++ contacts is the next build. `simple_physics` uses constant mobilities (mu_n 400, mu_p 200 cm^2/Vs) and n_i = 1e10 cm^-3, no bandgap narrowing; the DC charge-vs-bias result does not depend on mobility, but the RC/bandwidth does (DEVSIM ships `Klaassen.py` for doping-dependent mobility, not tested) |
-| femwell `pn_analytical`, `tcad` | helper | GPL-3.0 | read the source | depletion approximation; plasma-dispersion coefficients at 1.31 um coded as dn = -2.98e-22 dN^1.016 - 1.25e-18 dP^0.835 (femwell transcription citing Nedeljkovic et al., IEEE Photonics J. 2011; not checked against the paper here) [verified against an independent transcription: Tidy3D 2.12's `NedeljkovicSorefMashanovich` default table (`components/parameter_perturbation.py`, also citing doi 10.1109/JPHOT.2011.2171930), row lambda = 1.3 um, has the same eight numbers: dn = -(2.98e-22 dN^1.016 + 1.25e-18 dP^0.835), dalpha = 3.48e-22 dN^1.229 + 1.02e-19 dP^1.089 cm^-1. The paper's row is 1.3 um; femwell keys it as 1.31. The paper's full text was not opened (Southampton eprint 337781 returned HTTP 403)] |
-| Tidy3D Charge | not free | cloud | no | n/a |
 
 ### 3.8 Circuit-level S-matrix of a WDM bus with many rings
 
@@ -279,9 +270,9 @@ Do **not** import `common/params.py` as truth: it is an older parameter set (500
 
 GPL code in the chain: femwell and meshwell (GPL-3.0), gmsh (GPL-2.0+), Meep/MPB (GPL-2.0+), slycot (GPL-2.0),
 Icarus (GPL-2.0+); Photontorch is AGPL-3.0. Permissive: scikit-fem, scipy, numba, pyMOR, python-control, SAX, JAX,
-DEVSIM (Apache-2.0), gymnasium, SB3, cocotb, fxpmath, apytypes, scikit-rf; Tidy3D client LGPLv2+ (package metadata) with an MIT
+gymnasium, SB3, cocotb, fxpmath, apytypes, scikit-rf; Tidy3D client LGPLv2+ (package metadata) with an MIT
 mode-solver core; FEniCSx and CasADi LGPL-3.0. [verified from the installed `.dist-info` files and the PyPI JSON on
-2026-10-09: femwell and meshwell are GPL v3 (licence text), gmsh GPLv2+, DEVSIM Apache 2.0, scikit-fem BSD, tidy3d "LGPLv2+"
+2026-10-09: femwell and meshwell are GPL v3 (licence text), gmsh GPLv2+, scikit-fem BSD, tidy3d "LGPLv2+"
 with an MIT `components/mode/LICENSE` (ceviche-derived), pyMOR "BSD-2-Clause AND BSD-3-Clause", control and cocotb
 BSD-3-Clause, SAX Apache, Photontorch AGPL v3 (classifier; last upload 2021-02-13). One addition: slycot 0.7.0 declares
 "GPL-2.0 AND BSD-3-Clause AND GPL-3.0-with-GCC-exception AND BSD-2-Clause", so treat it as GPL-2.0 as stated] Practical rule (not legal advice): run GPL tools only in offline
@@ -292,8 +283,6 @@ imports only permissive code.
 
 - EMode (account needed), Elmer (source build), Tidy3D cloud solvers (paid), `tidy3d-extras` local subpixel
   smoothing (needs a free API key; creating one is the user's decision).
-- A 2-D DEVSIM rib with slab and P++/N++ contacts, coupled into femwell through Delta-epsilon from the
-  Nedeljkovic coefficients: all pieces run, the coupled chain has not been built.
 - A converged 3-D coupler (Meep) to check the CMT K^2(lambda) of section 3.3.
 - Why Tidy3D's bend is sign-asymmetric (grid staggering vs a definition issue): try 5 nm grid, or ask Flexcompute.
   [partly answered by the checker (section 5.4): the 5 nm grid does not remove it, it scales as 1/R, and the +/-R mean
@@ -304,16 +293,13 @@ imports only permissive code.
 
 | ID | Command | Result summary |
 |---|---|---|
-| C0 | `.venv/bin/python docs/research/05_tools_smoke/pypi_meta.py femwell scikit-fem gmsh tidy3d devsim pymor control slycot sax simphony gdsfactory photontorch scikit-rf numba jax jaxlib gymnasium cocotb fxpmath apytypes casadi meshwell ngsolve fenics-dolfinx emode emodeconnection torch diffrax pyvista`, then the same script with `stable-baselines3 meep mpb pyamg petsc4py` | versions and licences quoted in section 3 (`fenics-dolfinx`, `emode` are not on PyPI; PyPI `meep` is an unrelated package) |
+| C0 | `.venv/bin/python docs/research/05_tools_smoke/pypi_meta.py femwell scikit-fem gmsh tidy3d pymor control slycot sax simphony gdsfactory photontorch scikit-rf numba jax jaxlib gymnasium cocotb fxpmath apytypes casadi meshwell ngsolve fenics-dolfinx emode emodeconnection torch diffrax pyvista`, then the same script with `stable-baselines3 meep mpb pyamg petsc4py` | versions and licences quoted in section 3 (`fenics-dolfinx`, `emode` are not on PyPI; PyPI `meep` is an unrelated package) |
 | C1 | `NONET MG .venv/bin/python -u docs/research/05_tools_smoke/t01_tidy3d_mode.py` | 94.5 s, peak 2.22 GB, `out/t01_tidy3d_mode.json` (first version with a full-plane 5 nm grid: killed by memguard at 3.00 GB) |
 | C1b | `NONET MG .venv/bin/python -u docs/research/05_tools_smoke/t01b_tidy3d_bend_ng.py` | 109 s, peak 2.13 GB, `out/t01b_tidy3d_bend_ng.json` |
 | C2 | `MG .venv/bin/python -u docs/research/05_tools_smoke/t02_femwell_modes.py` | 241 s, peak 1.46 GB, `out/t02_femwell_modes.json` |
 | C3 | `T_AFTER=150 MG $MEEP -u docs/research/05_tools_smoke/t03_meep_cyl_ring.py <res>` for res 20, 30, 60, 80 (res 40 with the default `T_AFTER=400`) | `out/t03_meep_cyl_res*_m89.json` |
 | C4 | `NONET MG .venv/bin/python -u docs/research/05_tools_smoke/t03b_bend_resonance_predict.py` | peak 1.99 GB, `out/t03b_bend_resonance_predict.json` |
 | C5 | `MG $MEEP docs/research/05_tools_smoke/t03c_mpb_strip.py` | 2 s, `out/t03c_mpb_strip.json` |
-| C7a | copy `diode_1d.py`, `diode_common.py` from `.venv/devsim_data/examples/diode/` to a scratch dir, then `MG .venv/bin/python diode_1d.py` there | 1.8 s, 6 Newton iterations at 0.5 V |
-| C7b | same for `gmsh_diode2d.py` + `gmsh_diode2d.msh` | 0.6 s, top/bottom current 1.7976e-7 / -1.7976e-7 (DEVSIM 2-D units, per unit depth) at 0.5 V |
-| C7c | `MG .venv/bin/python docs/research/05_tools_smoke/t04_devsim_lateral_pn.py` | 2.7 s, `out/t04_devsim_lateral_pn.json` |
 | C6 | `MG UVR --with pymor==2026.1.1 --with scikit-fem==12.0.2 --with control==0.10.2 --with slycot==0.7.0 python docs/research/05_tools_smoke/t05_heat_mor.py` | 82 s, peak 0.70 GB, `out/t05_heat_mor.json` |
 | C8 | `MG UVR --with sax==0.18.2 python docs/research/05_tools_smoke/t06_sax_wdm_bus.py` | 5.3 s, `out/t06_sax_wdm_bus.json` |
 | C9a | `MG UVR --with simphony==0.7.3 python docs/research/05_tools_smoke/t07_simphony.py` | runs, sax 0.14.7 |
@@ -325,7 +311,7 @@ imports only permissive code.
 | C13 | `micromamba create -p <scratch>/fenicsx_probe -c conda-forge python=3.12 fenics-dolfinx=0.11.0` (49 s), then `MG <scratch>/fenicsx_probe/bin/python docs/research/05_tools_smoke/t13_fenicsx_heat3d.py` | 92 s, peak 1.28 GB |
 | C14 | `MG UVR --with stable-baselines3 --with numba --with gymnasium python docs/research/05_tools_smoke/t14_sb3_ppo.py` | 5.7 s |
 | C15 | `uv pip install --dry-run --python .venv/bin/python <pkg>` for each package in section 2 | section 2 |
-| C16 | `micromamba search -c conda-forge --platform osx-arm64 <pkg> --json` for elmerfem, fenics-dolfinx, pymeep, mpb, devsim, ngsolve, verilator, cocotb, pymor, slycot | elmerfem, devsim, ngsolve, cocotb: not on conda-forge osx-arm64 (devsim, ngsolve, cocotb have PyPI arm64 wheels); others available |
+| C16 | `micromamba search -c conda-forge --platform osx-arm64 <pkg> --json` for elmerfem, fenics-dolfinx, pymeep, mpb, ngsolve, verilator, cocotb, pymor, slycot | elmerfem, ngsolve, cocotb: not on conda-forge osx-arm64 (ngsolve, cocotb have PyPI arm64 wheels); others available |
 | V1 (checker) | `env HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 ALL_PROXY=http://127.0.0.1:9 .venv/bin/python tools/memguard.py --limit-gb 3 --heavy -- .venv/bin/python -u docs/research/05_tools_smoke/verify/v01_tidy3d_bend_asym.py` | about 20 s of solves, peak 1.61 GB, `verify/v01_tidy3d_bend_asym.json` |
 | V2 (checker) | `MG /Users/kenny/photonics-simulations/.meep/bin/python -I docs/research/05_tools_smoke/verify/v02_mpb_indep.py <res>` for res 64 and 128 | 2 s and 7 s, peak 0.28 GB, `verify/v02_mpb_indep.json` |
 
@@ -366,11 +352,9 @@ Tidy3D FAQ, Meep docs, PyPI JSON, installed package source), and try to refute e
 | 10 | Meep cylindrical: "fitted convergence order p = 0.94", extrapolated 1.3132 um, inside the 1.1 nm mode-solver spread (3.2, 5.5) | corrected | 0.94 is the 40/60/80 three-point solution. All five points (least squares): p = 0.79, 1.3089 um. Other triples: p 0.69 to 0.91. Only the p = 1 value (1.31429 um) lies inside 1.31365 to 1.31480 um; 1.3132 is 0.45 nm below it. "1 to 4 % over-estimate" is confirmed (4.2 % / 1.1 %) |
 | 11 | Meep docs: corners give "error intermediate between first and second order" (3.2) | confirmed | Meep "Subpixel Smoothing" page, verbatim |
 | 12 | kappa = pi (n_e - n_o)/lambda; point coupler K^2 = 0.63 %, dK^2/dlambda = 8.2e-5 /nm (3.3) | confirmed | sin^2(0.03768 x sqrt(2 pi 7.5 / 10.59)) = 0.630 %; local decay constants 10.8 / 10.6 / 10.5 /um from the kappa(g) table; slope 8.21e-5 /nm |
-| 13 | Nedeljkovic 1.31 um coefficients dn = -2.98e-22 dN^1.016 - 1.25e-18 dP^0.835 (3.7) | confirmed against a secondary source; primary not opened | Tidy3D 2.12's independent table (row 1.3 um) gives identical n and alpha coefficients and cites the same DOI. The paper row is 1.3 um, not 1.31. Southampton eprint 403, IEEE paywalled |
-| 14 | DEVSIM 1-D cut: W 63.8 / 117.1 nm vs formula 68.9 / 122.8 nm; core charge 1.34e12 cm^-2 (3.7) | corrected | formula values confirmed (V_bi 0.9166 V, eps 11.7). But DEVSIM `simple_physics.py` uses eps_si = 11.1, so the comparison mixes permittivities (11.1: 67.1 / 119.6 nm; with the Debye correction 65.2 / 118.6). Charge 1.336e12 vs 1.349e12 (abrupt) confirmed. mu_n 400, mu_p 200, n_i 1e10 confirmed in source |
 | 15 | Thermal: R_th 8.19 K/mW, f_3dB 60 kHz, 3-D line 31.7 K/mW; BT 6 states 0.39 %, DC -0.39 %; balred DC -5.5 % (3.5, 3.6) | confirmed (consistency; not re-run) | JSON matches every number. 1-D BOX bound: 90 kHz, 3.7 um effective width for 8.19 K/mW. Ring-to-12 um scaling gives 32.2 vs 31.7 K/mW. 8.156 / 8.188 = -0.39 %; 7.738 / 8.188 = -5.5 % |
 | 16 | G26 aggressor: 808 °C/s, 25 to >105 °C, 100 ms period (3.9) | confirmed, with a note | G26 section 3.2 prints "ramped up and down ... with a period of 100ms" at 808 °C/s. 80 K / 808 °C/s = 99 ms, so the down-ramp (not printed) is 1 ms or less; the toy's instant reset is labelled assumed |
-| 17 | Licences (7) | confirmed | dist-info and PyPI: femwell / meshwell GPL v3, gmsh GPLv2+, tidy3d LGPLv2+ with MIT mode core, DEVSIM Apache-2.0, pyMOR BSD-2/3, control / cocotb BSD-3, SAX Apache, Photontorch AGPL v3 (2021-02-13). slycot's expression also lists BSD and GPL-3.0-with-GCC-exception parts; GPL-2.0 governs |
+| 17 | Licences (7) | confirmed | dist-info and PyPI: femwell / meshwell GPL v3, gmsh GPLv2+, tidy3d LGPLv2+ with MIT mode core, pyMOR BSD-2/3, control / cocotb BSD-3, SAX Apache, Photontorch AGPL v3 (2021-02-13). slycot's expression also lists BSD and GPL-3.0-with-GCC-exception parts; GPL-2.0 governs |
 | 18 | Simphony "pins sax==0.14.7" (1, 2) | corrected | PyPI requires_dist `sax<0.15.0`, which resolves to 0.14.7; the conclusion (conflicts with SAX 0.18) stands |
 | 19 | tidy3d 2.12 requires numpy<2.5.0, Meep env has numpy 2.5.3; PyPI `meep` is an unrelated 2018 1.0.6 package (2) | confirmed | tidy3d METADATA `numpy<2.5.0,>=2.2.6`; Meep env import prints numpy 2.5.3, meep 1.34.0; PyPI meep 1.0.6 uploaded 2018-09-21 |
 

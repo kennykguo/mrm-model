@@ -7,7 +7,7 @@ with a cold numba cache, about 5 s warm, and 1.5 s under `NUMBA_DISABLE_JIT=1`. 
 Contract items covered: 07 P1-11 (driver laws voltage | current | power | dac_pwm, TCR tied to family as an input),
 P0-6 (register latch -> DAC latency FIFO -> slew -> settle; `applied_codes` is the latched register), P1-10 (DAC
 INL/DNL, max update rate, compliance, analog V/I/R values for readback), P1-12 (array supply limit: clip and flag),
-P2-5 (electrothermal loop gain), P0-7 (bias DAC), P1-7 runtime side (junction LUT, analytic fallback, derived
+P2-5 (electrothermal loop gain), P0-7 (bias DAC), P1-7 runtime side (analytic junction law, derived
 report-only efficiency and dQi/dV), P1-8 (data-activity heat). Not covered: the P1-10 `dac_glitch` fault (no owner
 named; see "Open" below).
 
@@ -25,11 +25,6 @@ named; see "Open" below).
   the solver reports `FLAG_RUNAWAY` and `FLAG_COMPLIANCE`. without a finite voltage limit it raises `ValueError`.
 - `bias_bank_step_row` indexed the noise draw `z[n]` without broadcasting; a (B, 1) or (1, 1) `z` read past the array
   in numba. It now broadcasts.
-- `load_junction_table`: a key `r_series_ohm` was read as ohm*m. By the 07 P1-15 suffix grammar it is ohm, so it is
-  now accepted only with `junction_length_m` (converted r' = R*L); otherwise write `r_series_ohm_m`. The table
-  rejects a `dneff` that is not relative to 0 V (an absolute n_eff), negative alpha, non-positive C, and warns when
-  the grid does not span -0.5 .. 4.0 V. A NaN voltage now returns NaN with `FLAG_GRID_CLIP` instead of indexing past
-  the grid.
 - New helper `junction_dqi_dv_frac_per_v(table, v, fill, alpha_i_total_per_m)` (07 P1-7 derived, report-only).
 - `HeaterDriverParams.build` warns when `pwm_ripple` is combined with `settle_tau_s > 0`: the ripple term is added
   after the settle filter and is then overestimated.
@@ -74,7 +69,7 @@ named; see "Open" below).
      slew_v_per_s, settle_tau_s, noise_rms_codes}` map 1:1. The noise is redrawn once per `update_rate_hz` period
      and held between draws, so its spectrum does not depend on dt. With `update_rate_hz` absent (inf) it is redrawn
      every tick: its rms is dt-invariant but its spectral density is not.
-   - Junction, analytic mode: `analytic_junction_table_from_ring(eff_at_0v_m_per_v, v_bi_v, m=depletion_exponent,
+   - Junction: `analytic_junction_table_from_ring(eff_at_0v_m_per_v, v_bi_v, m=depletion_exponent,
      fill_fraction, ring_length_m, lambda_m, n_g, capacitance_at_0v_f, series_resistance_ohm,
      alpha_fca_ring_per_m, loss_ratio_q | (dqi_dv_frac_per_v, alpha_i_total_per_m))`. It builds the
      full-circumference table, so that runtime fill scaling returns the ring-level values exactly (tested).
@@ -109,12 +104,6 @@ named; see "Open" below).
 5. **scenarios**: per tick, provide `transition_density`, `swing_vpp` and `driver_enable` (07 P1-8), plus the
    additive `bias_offset_v` (`BiasBank.step(v_offset=...)`). The bias-noise draws `z` (B, N) come from the counter
    RNG, stream category `dac_<channel>` (`Stream.DAC` in `mrm/core/rng.py`), for example `dac_bias`.
-
-6. **extraction/junction.py**: `load_junction_table` reads `schema: junction/1` with the keys `v_reverse_v`,
-   `dneff` (relative to 0 V; checked), `alpha_fca_per_m` (absolute, >= 0), `capacitance_f_per_m` (> 0) and
-   `r_series_ohm_m` (Ω·m for a full-circumference junction, R_s = r'/(f·L); scalar or per grid point). The keys may
-   be at the top level or under `"table"`. A key `r_series_ohm` (Ω) needs `junction_length_m`. The grid should span
-   -0.5 .. 4.0 V. The sha256 check against the sidecar is realize()'s job.
 
 ## Physics notes and disagreements with the contract (please review)
 

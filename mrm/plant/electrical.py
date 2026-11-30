@@ -34,11 +34,9 @@
 # PWM timing comes from patent US11409045, documented in docs/research/01_lightmatter_public.md.
 from __future__ import annotations
 
-import json
 import math
 import warnings
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any, NamedTuple
 
 from mrm.params.realize import PlantParams
@@ -66,7 +64,7 @@ __all__ = [
     "data_activity_heat",
     # Python API
     "HeaterDriverParams", "HeaterBank", "HeaterTickOut", "BiasDacParams", "BiasBank", "BiasTickOut",
-    "JunctionTable", "load_junction_table", "analytic_junction_table", "analytic_junction_table_from_ring",
+    "JunctionTable", "analytic_junction_table", "analytic_junction_table_from_ring",
     "depletion_shift_m",
     "junction_efficiency_m_per_v", "junction_dqi_dv_frac_per_v", "heater_steady_state", "heater_gain_w_per_code",
     "electrothermal_loop_gain",
@@ -1242,7 +1240,7 @@ bias_bank_step = physics_bias_bank_tick
 # Junction reverse voltage of the two NRZ levels for one world (forward bias is negative).
 # mode LEVELS_CENTERED -  V_lo = V_bias - Vpp/2, V_hi = V_bias + Vpp/2
 # mode LEVELS_ONE_SIDED - V_lo = V_bias - Vpp,   V_hi = V_bias           (bias on one terminal, rail-to-rail driver 0..Vpp on the other)
-# Levels below v_floor (the forward end of the junction grid, -0.5 V) are clamped there with FLAG_FORWARD_CLIP - a depletion LUT cannot describe forward conduction.
+# Levels below v_floor (the forward end of the junction grid, -0.5 V) are clamped there with FLAG_FORWARD_CLIP - the depletion law excludes forward conduction.
 # Levels above v_ceil are clamped with FLAG_GRID_CLIP.
 # units V.
 # v_bias, swing_vpp (Nx,) - outputs (N,) - flags OR-ed into out_flags.
@@ -1546,7 +1544,7 @@ def physics_integrated_voltage_column(
 _integ_lin = physics_integrated_voltage_column
 
 
-# Junction table lookup for one world, scaled to the ring (schema junction/1, docs/ARCHITECTURE.md 5.4).
+# Junction table lookup for one world, scaled to the ring (docs/ARCHITECTURE.md 5.4).
 # the table describes a junction over the full circumference, on a grid of reverse voltage (V, forward negative) - dneff (relative to 0 V), alpha_fca (1/m, absolute), c' (F/m), r_s' (ohm*m).
 # with fill fraction f and ring length L (m) the ring-level quantities are dneff_ring = f * dneff(V)       (round-trip phase 2*pi/lambda * [n_eff L + f L dneff(V)])
 # alpha_ring = f * alpha_fca(V)   (ring-averaged free-carrier loss, 1/m - it feeds Q_i(V) and the heat fraction eta(V) through the loss budget)
@@ -2585,7 +2583,7 @@ class BiasBank:
 
 
 # junction tables
-# Junction table for a full-circumference junction (schema junction/1, docs/ARCHITECTURE.md 5.4 "Junction").
+# Junction table for a full-circumference junction (docs/ARCHITECTURE.md 5.4).
 # v_reverse_v (G,) V, increasing, forward negative - dneff (Bt, G) relative to 0 V - alpha_fca_per_m (Bt, G) 1/m, absolute - capacitance_f_per_m (Bt, G) F/m - r_series_ohm_m (Bt, G) ohm*m.
 # Bt = 1 for one cross-section, or one row per world.
 @dataclass
@@ -2658,49 +2656,6 @@ class JunctionTable:
     eval = physics_ring_junction_response
 
 
-# read a junction artefact `junction_<xsec>.json` (schema `junction/1`, docs/ARCHITECTURE.md 5.4).
-# Expected keys (top level, or under "table") - v_reverse_v, dneff, alpha_fca_per_m, capacitance_f_per_m and r_series_ohm_m (ohm*m for a full circumference, scalar or per grid point - R_s = r'/(f L) at runtime).
-# by the unit-suffix naming rule (a key's suffix is its unit) a key `r_series_ohm` is in ohm, not ohm*m.
-# it is accepted only for the full-circumference junction together with `junction_length_m` (the full circumference it refers to), and is converted as r' = R_s,full * L.
-# the grid should span -0.5 .. 4.0 V (docs/ARCHITECTURE.md 5.4) - a narrower grid gives a warning (lookups outside it are end-held and flagged).
-# mrm.params.realize checks the sha256 against the sidecar file, not this function.
-def io_load_junction_table(
-    path: str | Path,  # path = path (1) - junction table artifact path - type str | Path
-) -> (
-    JunctionTable  # return = table (mixed units) - voltage grid with index change, absorption, capacitance and resistance columns - type JunctionTable
-):
-    d = json.loads(Path(path).read_text())
-    schema = d.get("schema")
-    # reject unrelated schemas before interpreting their units.
-    if schema is not None and not str(schema).startswith("junction/"):
-        raise ValueError(f"{path}: schema {schema!r} is not junction/*")
-    t = d.get("table", d)
-    # prefer the length-normalized resistance when the artifact supplies it directly.
-    if "r_series_ohm_m" in t:
-        rs = t["r_series_ohm_m"]
-    # an absolute resistance needs the length of the device used to measure it.
-    elif "r_series_ohm" in t:
-        length = t.get("junction_length_m", d.get("junction_length_m"))
-        # without a reference length the measured resistance cannot scale to another junction.
-        if length is None:
-            raise ValueError(f"{path}: r_series_ohm (ohm) needs junction_length_m to convert to r_series_ohm_m "
-                             "(ohm*m); or write r_series_ohm_m directly")
-        # resistance varies inversely with active length, so store the product of resistance and length.
-        rs = np.asarray(t["r_series_ohm"], dtype=np.float64) * float(length)
-    else:
-        # a junction without either resistance representation cannot supply the series response.
-        raise ValueError(f"{path}: no r_series_ohm_m")
-    jt = JunctionTable(t["v_reverse_v"], t["dneff"], t["alpha_fca_per_m"], t["capacitance_f_per_m"], rs,
-                       method=str(d.get("method", t.get("method", "unknown"))), meta={"path": str(path)})
-    # the endpoint rule holds values outside the grid, so report any missing nominal operating range.
-    if jt.v_reverse_v[0] > JUNCTION_GRID_V_MIN + 1e-9 or jt.v_reverse_v[-1] < JUNCTION_GRID_V_MAX - 1e-9:
-        warnings.warn(f"{path}: junction grid {jt.v_reverse_v[0]}..{jt.v_reverse_v[-1]} V does not span "
-                      f"{JUNCTION_GRID_V_MIN}..{JUNCTION_GRID_V_MAX} V (ARCHITECTURE 5.4)", stacklevel=2)
-    return jt
-
-load_junction_table = io_load_junction_table
-
-
 # compute the resonance shift from the analytic depletion law.
 # Delta_lambda_r = A*((V+V_bi)^m-V_bi^m).
 # floor V+V_bi at 1e-6 V - the depletion model excludes forward conduction.
@@ -2727,7 +2682,7 @@ def physics_depletion_wavelength_shift(
 depletion_shift_m = physics_depletion_wavelength_shift
 
 
-# Analytic fallback table (method 'analytic') on the junction grid, for a full-circumference junction.
+# Analytic depletion table on the junction grid, for a full-circumference junction.
 # dneff(V)   = (n_g/lambda) * dlambda(V)       with dlambda from depletion_shift_m (Delta lambda = lambda/n_g * dneff, full circumference - compact-model notes section 5.2)
 # C'(V)      = c0' * (1 + V/V_bi)^(-m_cap),     m_cap = 1 - m by default, so that dlambda/dV is proportional to C(V) (charge control, notes section 5.3)
 # alpha(V)   = alpha0 - (4 pi q/lambda) * dneff(V), floored at 0  (loss ratio q = lambda dalpha/(4 pi dn), notes section 5.4, q ~ 0.06 derived from Nedeljkovic 2011)
@@ -2774,7 +2729,7 @@ def assembly_analytic_junction_table(
 analytic_junction_table = assembly_analytic_junction_table
 
 
-# Analytic table from the ring-level schema keys (fidelity.junction_model = analytic - schema ring.junction.*).
+# Analytic table from the ring-level schema keys (schema ring.junction.*).
 # the runtime scales the table by fill f and length L (junction_eval_row), so the full-circumference values are A_full   = eff0 * V_bi^(1 - m) / (m f)       from eff0 = d(dlambda)/dV at 0 V = A m V_bi^(m - 1) (ring)
 # c0'      = C_ring(0)/(f L),   r_s' = R_s,ring * f L,   alpha0_full = alpha_fca,ring(0 V)/f
 # and junction_eval_row reproduces eff0, C_ring(0), R_s,ring and alpha_fca,ring at 0 V exactly.
@@ -2823,8 +2778,7 @@ analytic_junction_table_from_ring = assembly_junction_table_from_ring
 
 
 # the junction table the runtime uses (junction_eval_row), built from PlantParams.junction and optics.
-# LUT mode (fidelity.junction_model = lut) - the artefact table of the cross-section, one row (Bt = 1).
-# Analytic mode - one full-circumference table per world (Bt = B) from `analytic_junction_table_from_ring` with the world's ring values.
+# build one voltage table per world from its ring parameters.
 # the table holds the carrier-induced index change dneff(V) of the junction, which does not depend on the ring's wavelength.
 # eff_at_0v (a resonance shift per volt, measured on G25) is converted with the bank-mean lambda_res_cold / n_g.
 # so a ring at another line shifts by (lambda/n_g)_ring / (lambda/n_g)_mean x eff_at_0v (about +-0.6 % across a 2.8 THz bank).
@@ -2846,12 +2800,6 @@ def assembly_junction_table_from_plant(
     JunctionTable  # return = table (mixed units) - voltage grid with index change, absorption, capacitance and resistance columns - type JunctionTable
 ):
     j, o = pp.junction, pp.optics
-    # measured table columns already describe the physical junction across its voltage grid.
-    if int(j.model) == 1:
-        return JunctionTable(np.asarray(j.lut_v_reverse_v, float), np.asarray(j.lut_dneff, float)[None],
-                             np.asarray(j.lut_alpha_fca_per_m, float)[None],
-                             np.asarray(j.lut_capacitance_f_per_m, float)[None],
-                             np.asarray(j.lut_r_series_ohm_m, float)[None], method="lut")
     B = int(pp.batch)
 
     fill = validation_shared_junction_parameter("fill_fraction", j.fill_fraction, rtol)
@@ -2908,7 +2856,6 @@ junction_table_from_plant_params = assembly_junction_table_from_plant
 
 
 # Report-only derived efficiency dlambda/dV (m/V) at reverse voltage v - (lambda/n_g)*fill*d(dneff)/dV.
-# in LUT mode the efficiency eff_at_0v_pm_per_v is derived from the table, not given.
 # Central difference over +-dv (V).
 def physics_junction_tuning_efficiency(
     table: JunctionTable,  # table = table (mixed units) - voltage-dependent junction properties - type JunctionTable
@@ -2933,7 +2880,7 @@ junction_efficiency_m_per_v = physics_junction_tuning_efficiency
 
 
 # Report-only derived relative Q_i change per volt (1/V) at reverse voltage v.
-# in LUT mode dqi_dv_frac_per_v is derived from the table, not given - dQ_i/Q_i/dV = -fill * d(alpha_fca)/dV / alpha_i, since Q_i is proportional to 1/alpha_i (compact-model notes section 5.4).
+# dQ_i/Q_i/dV = -fill * d(alpha_fca)/dV / alpha_i, since Q_i is proportional to 1/alpha_i (compact-model notes section 5.4).
 # alpha_i_total_per_m is the ring's total intrinsic loss at v (1/m).
 # Central difference over +-dv (V).
 def physics_fractional_quality_factor_slope(
@@ -3281,7 +3228,6 @@ __all__ += [
     "physics_effective_swing_capacitance",
     "physics_switching_heat_row",
     "physics_switching_heat",
-    "io_load_junction_table",
     "physics_depletion_wavelength_shift",
     "assembly_analytic_junction_table",
     "assembly_junction_table_from_ring",

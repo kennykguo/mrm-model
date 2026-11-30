@@ -63,10 +63,10 @@ half_prior(param, interval) -> float        # width / prior width (log coordinat
 n_data(targets) -> int; calibration_targets() -> {id: Target}; DCHI2_95 = 3.841; INTERVAL_WALL_FRAC = 0.005
 # mrm.calibration.groups: Context(device, system, ranges).config(preset, extra=None, alts=None); one builder per group
 #   heater_problems(ctx, targets, hypotheses=("same_rth_heater", "same_ratio"), thermo=HEATER_THERMO),
-#   coupling_er_problems, offset_problems, junction_problems(ctx, targets, *, lut_variant=True), eo_problems,
+#   coupling_er_problems, offset_problems, junction_problems(ctx, targets), eo_problems,
 #   monitor_problems, modulation_depth_problems, modulation_depth_scan(ctx, targets, *, swings, eff_scales,
 #   conventions, mode="oracle", alt_effs=None), dac_problems (+ dac_codes), laser_problems;
-#   notch_floor(depth_db, floor_db), CouplingConstants, bench_lut_mapping, widened_child;
+#   notch_floor(depth_db, floor_db), CouplingConstants, widened_child;
 #   HEATER_THERMO = ("H_solver", "H86"); CAL4_COMMON_SIGMA_NM = sqrt(0.04^2 - 0.03^2)
 # mrm.calibration.pipeline
 run(groups=None, *, quick=False, out=RESULTS_PATH, log=print, prior=None) -> CalibrationRun
@@ -247,9 +247,6 @@ params-machinery quirk, request below.
   P_in -> 0 value is the alternative `cal5_p_in_0`. The +4 dBm fit needs an efficiency at the edge of the prior: the
   self-heating relief at +4 dBm is ~23 % of the shift in this plant. The leaf's provenance stays the one of g26's
   72.5 (which is the P_in -> 0 reading of the same ladder); the written 93.6 rests on the assumed measurement power.
-- fill_fraction (LUT mode, reported only; g26 uses the analytic law where the fill cancels): 0.882 at P_in -> 0
-  (0.80 to the prior top 0.95); at +4 dBm the fit hits 0.95 (chi2 19.6, fails). If the integrator switches g26 to
-  the junction LUT, the G25 power question decides whether rib160 + L-shape reaches CAL-5.
 
 ### 4.4 CAL-10, CAL-8, CAL-12b
 
@@ -355,7 +352,7 @@ laser.line_offset_ghz, and the alternatives `ring_t_loss` (dln_alpha_dt_ring) an
 calibrated (provenance kept or `assumed`): alpha_other_abs and its alternatives `over`, `cal_ring_t_loss_branch`,
 `cal_heater_t_loss_branch`, the dispersion leaf (assumed; was solver), eff_at_0v (inferred), series_resistance
 (assumed), monitor gain_scale (assumed), the variation sigma of laser.line_offset_ghz (inferred). Unchanged with a
-note: q_loaded, fill_fraction, swing_pp_v, full_scale_v. The preset restates `uncertainty.er_mechanism`,
+note: q_loaded, swing_pp_v, full_scale_v. The preset restates `uncertainty.er_mechanism`,
 `uncertainty.coupling_regime` (note only) and `uncertainty.thermo_optic` (H86 selects `cal_h86`).
 
 ## 6. Closed loop on g26_calibrated
@@ -432,7 +429,6 @@ batch).
 - **scenarios / layout**: CAL-9 fits better with temperature referencing of the slide-10 degC and a uniform aggressor;
   under the resonance default the heater runs out at the hot cusp (ring 0 at code 0 in A1 as well). The aggressor site
   30 um from ring 0 is the first suspect (replicas handoff 4.2). CAL-12c conversion per line.
-- **junction**: decide LUT vs analytic for g26 (4.3); at +4 dBm the rib160 LUT needs fill > 0.95.
 - **calibration (open)**: (a) the extinction coefficients, alpha_other and the dispersion are fitted in the H_solver
   world only; the H86 world uses them as they are (the loss coefficients are per K: ~x66/86 there). (b) CAL-3a and
   CAL-3b are medians of two maps, not one die (their 2 % tolerance says so) but their sigmas (0.2 %, 0.4 %) pin

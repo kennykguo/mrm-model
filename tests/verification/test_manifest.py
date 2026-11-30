@@ -141,7 +141,7 @@ def test_artefacts_used_include_the_thermal_rom_in_rom_mode():
         data_root = manifest.DATA_ROOT
 
         def get(self, key, default=None):
-            return {"fidelity.thermal_model": "rom", "fidelity.junction_model": "analytic",
+            return {"fidelity.thermal_model": "rom",
                     "ring.thermal.rom_file": "extracted/thermal_rom_inring_noundercut_160.npz"}.get(key, default)
     arts = {a["file"]: a for a in manifest.artefacts_used(RomCfg())}
     rom = arts["extracted/thermal_rom_inring_noundercut_160.npz"]

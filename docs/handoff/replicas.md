@@ -112,7 +112,7 @@ equal `mrm.control.models.static_point` (1 %, 0.5 %); the EO response equals a d
 ## 3. Predictions on the uncalibrated presets (snapshot, 2026-10-09 ~13:30, after the review)
 
 Artefact state: `modes_rib160.json`, `modes_rib200.json`, `modes_decea2019.json`, `thermal_val8_imec.json` present;
-`coupling_rib160.json` and the junction LUTs absent (two fallbacks, recorded per record in
+`coupling_rib160.json` absent (fallback recorded in
 `conditions.artefact_fallbacks`). **The numbers change when artefacts land**: regenerate with
 `python -m mrm.validation.replicas` after every artefact or preset change. Totals: 41 ok, 3 blocked (VAL-7c, BND-3a/b),
 0 error; `evaluate` (information only) passes CAL-1, 3a, 3b, 7, 11, 12a, 12d, 13a, 13b, VAL-3b, VAL-8d, BND-1, BND-2,

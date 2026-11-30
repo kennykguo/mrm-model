@@ -453,7 +453,7 @@
  "assumptions": {
   "substrate": "omitted: the 2 um BOX makes substrate leakage negligible (decay exp(-2 k0 sqrt(n_eff^2 - n_ox^2) * 2 um) < 1e-14)",
   "expansion": "ring length follows the substrate-clamped Si alpha_L; the change of the cross-section (width, film) with temperature and stress-optic terms are neglected (< 0.5 % of dn_eff/dT, estimated from the Jacobian x alpha_Si x dimensions)",
-  "doping": "undoped Si; the junction's free-carrier index change is in junction_<xsec>.json",
+  "doping": "undoped Si; the plant adds the junction response at its operating bias",
   "geometry": {
    "film_nm": "printed (SMTAI render; textbook REF.waveguideLmNm)",
    "width_nm": "printed",

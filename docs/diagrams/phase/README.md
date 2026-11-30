@@ -39,7 +39,7 @@ SVG previews embed the drawing font and work offline.
 
 the curves and device cross-sections are schematic. proportions and delay differences are exaggerated where needed.
 they explain the implemented assumptions. they are not measured device data or substitutes for the extraction results.
-the junction resistance curve only illustrates table lookup; its precise trend depends on the supplied table.
+the sloped resistance curve illustrates interpolation. in the simulator, the analytic junction has constant series resistance across bias, so that curve is horizontal.
 loss changes and coupling changes need not make a ring notch shallower or deeper in every coupling regime.
 
 ## construction

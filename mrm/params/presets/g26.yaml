@@ -38,10 +38,10 @@ meta:
       "Si thermo-optic coefficient": {status: key, keys: [ring.thermal.dlambda_dt_pm_per_k, ring.thermal.dlambda_dt_beta_per_k], reason: "mrm.materials dn/dT(lambda, T) inside the modes artefact; R1 enforces one anchor"}
       "cladding and BOX geometry and indices": {status: key, keys: [ring.optics.index_weight_oxide], reason: "2 um BOX (GF-IMAPS printed) and oxide indices are inputs of the modes and thermal artefacts; the oxide index weight is the runtime trace"}
       "metal/heater geometry": {status: unknown, keys: [uncertainty.thermal.family, ring.thermal.pd_offset_um, ring.thermal.driver_offset_um], reason: "heater type and position are unpublished (07 Q1); carried as the heater-family hypothesis (in-ring, GF-PDK silicide undercut, metal above)"}
-      "doped junction geometry": {status: unknown, keys: [ring.junction.fill_fraction, ring.junction.eff_at_0v_pm_per_v], reason: "doping and junction position unpublished; the junction artefact sweeps assumed profiles; fill_fraction is calibrated to CAL-5 later"}
+      "doped junction geometry": {status: unknown, keys: [ring.junction.fill_fraction, ring.junction.eff_at_0v_pm_per_v], reason: "doping and junction position unpublished; CAL-5 constrains the ring-level tuning efficiency"}
       "fabrication width/thickness variation": {status: key, keys: [variation.geometry], reason: "correlated geometry draws through the Jacobian (07 P1-16), sized to the Berkeley 6 nm / 2 nm resonance spreads"}
       "sidewall roughness": {status: key, keys: [ring.optics.loss_budget.alpha_scatter_db_per_cm, ring.optics.backscatter_splitting_ghz]}
-      "layer alignment/process variation": {status: key, keys: [variation.geometry], reason: "width and film die and ring components sized to the total Berkeley resonance spread, so slab-depth and implant misalignment are folded in (the latter moves fill_fraction and the junction LUT, both calibrated)"}
+      "layer alignment/process variation": {status: key, keys: [variation.geometry], reason: "width and film die and ring components sized to the total Berkeley resonance spread, so slab-depth and implant misalignment are folded in"}
       "thermal expansion": {status: key, keys: [ring.optics.alpha_l_per_k, ring.optics.alpha_l_slope_per_k2]}
       "stress-optic effects": {status: excluded, reason: "below 2 pm/K (06 section 2.7), inside the dlambda/dT anchor uncertainty; R1 takes the measured-or-solved total"}
     B:
@@ -106,7 +106,7 @@ meta:
       "bias and polarity": {status: key, keys: [ring.bias_dac.v_min_v, ring.bias_dac.v_max_v, scenario.bias_v, ring.optics.resonance_offset_ref_bias_v]}
       "junction C(V)": {status: key, keys: [ring.junction.capacitance_at_0v_ff, ring.junction.v_bi_v, ring.junction.depletion_exponent]}
       "junction resistance and parasitics": {status: key, keys: [ring.junction.series_resistance_ohm]}
-      "carrier concentration vs bias": {status: key, keys: [fidelity.junction_model], reason: "carriers live in the junction artefact (devsim, junction_<xsec>.json); the analytic law is the runtime fallback"}
+      "carrier concentration vs bias": {status: key, keys: [fidelity.junction_model], reason: "the depletion law relates voltage to index and loss; it does not resolve the carrier profile"}
       "dn_eff/dV": {status: key, keys: [ring.junction.eff_at_0v_pm_per_v, ring.junction.fill_fraction]}
       "dalpha/dV": {status: key, keys: [ring.junction.loss_ratio_q]}
       "modulation bandwidth": {status: key, keys: [ring.junction.capacitance_at_0v_ff, ring.junction.series_resistance_ohm, driver.output_resistance_ohm], reason: "RC x optical response, waveform mode only; CAL-10 calibrates it"}
@@ -233,10 +233,7 @@ fidelity:
   self_heating: "on"                 # on in every preset except teaching_* (self-heating changes the lock side)
   thermo_optic_order: 2              # one thermo-optic anchor — s(T) = s0 (1 + beta (T - T0))
   thermal_model: interim             # docs/ARCHITECTURE.md 5.3: interim until the FEM ROM passes the calibration split
-  junction_model: analytic           # junction_rib160.json exists in mrm/data/extracted.
-                                     # no rib200 or lateral LUT covers uncertainty.film_thickness.
-                                     # one lut_file cannot switch between those worlds.
-                                     # compare bias-shift and EO-bandwidth fits before switching.
+  junction_model: analytic
   optics_model: exact
   backscatter: "off"                 # schema default; turn on for BiDi and reflection studies (cost, plant_optics 2)
   shot_noise: "on"
@@ -247,7 +244,6 @@ fidelity:
                                    # lock_slope is 4-5 percent lower and depends on offset.
                                    # select it explicitly with --set for comparison.
   heater_pwm_ripple: "off"
-  plasma_dispersion: nedeljkovic2011
 
 sim:
   dt_plant_s: 1.0e-6                 # 1 us is enough because the self-heating solve is implicit
@@ -365,7 +361,7 @@ ring:
       note: "partial-etch depth is not public; 60 nm on 160 nm (slab/film 0.375, typical foundry ribs; mrm.extraction.common XSECS rib160)"
       alternatives:
         strip400x200: {value: 0.0, provenance: printed, generation: none, source: SMTAI}
-        rib200: {value: 80.0, provenance: assumed, generation: none, source: MODEL, note: "80 nm slab on the 200 nm film (slab/film 0.4; mrm.extraction.common XSECS rib200, the junction artefact's cross-section)"}
+        rib200: {value: 80.0, provenance: assumed, generation: none, source: MODEL, note: "80 nm slab on the 200 nm film (slab/film 0.4; mrm.extraction.common XSECS rib200)"}
     xsec: rib160
     jacobian:
       value: {from: "extracted/modes_rib160.json:jacobian"}
@@ -553,7 +549,7 @@ ring:
         range: [15.0, 135.0]
         textbook: "Ch17 eq. 17.7 eta_abs (0.3, assumed)"
         disagrees: "the textbook assumes an absorbed fraction of 0.3 (Ch10, Ch17 eq. 17.7); 07 D1/P0-2 derive eta ~0.85 from this budget"
-        note: "junction free-carrier absorption at 0 V: NSM 2011 gives 1948 /m = 84.6 dB/cm for 2e18/2e18 cm^-3 at full overlap (mrm.materials), 8.7-31 /cm for 1e18-3e18 (03 section 6.2). The junction artefact will report the absolute alpha_FCA (07 P0-2). The eta_* alternatives keep alpha_fca + alpha_scatter = 96.61 dB/cm, so alpha_i (and Q_i, the notch and the coupling regime) is the same in every eta world (budget re-solved 2026-10-09 for the landed modes_rib160 n_g 3.9405 and alpha_rad 0.119 dB/cm; docs/CHANGELOG.md)"
+        note: "junction free-carrier absorption at 0 V: NSM 2011 gives 1948 /m = 84.6 dB/cm for 2e18/2e18 cm^-3 at full overlap (mrm.materials), 8.7-31 /cm for 1e18-3e18 (03 section 6.2). The eta_* alternatives keep alpha_fca + alpha_scatter = 96.61 dB/cm, so alpha_i (and Q_i, the notch and the coupling regime) is the same in every eta world (budget re-solved 2026-10-09 for the landed modes_rib160 n_g 3.9405 and alpha_rad 0.119 dB/cm; docs/CHANGELOG.md)"
         alternatives:
           eta_0p5: {value: 41.69, provenance: assumed, source: D07, note: "eta = 0.5 at the same alpha_i 110.08 dB/cm (07 D1 low end)"}
           eta_0p65: {value: 58.20, provenance: assumed, source: D07, note: "eta = 0.65 at the same alpha_i"}
@@ -974,7 +970,7 @@ ring:
       generation: none
       source: D07
       range: [0.5, 0.95]
-      note: "share of the circumference with the PN junction (heater and contacts take the rest); CAL-5 calibrates it with the junction LUT (07 P1-7)"
+      note: "share of the circumference with the PN junction (heater and contacts take the rest); the ring-level tuning efficiency is fitted separately"
     eff_at_0v_pm_per_v:
       value: 72.5
       provenance: inferred

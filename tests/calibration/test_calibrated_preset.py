@@ -20,8 +20,7 @@ What is checked:
 6. g26_calibrated runs the A1 acceptance experiment closed loop without errors;
 7. (integrator) the record's context equals its leaf decisions, and the calibrated G25 bench preset
    g25_test_vehicle_calibrated equals the record, g26_calibrated and bench_config (also in the H86 world);
-8. the LUT-mode bench mapping of the CAL-5 fill-fraction variant loads, and it is g25_test_vehicle except for the
-   junction law (no fit record needed).
+8. CAL-5 fits ring-level tuning efficiency under both assumed measurement powers.
 """
 from __future__ import annotations
 
@@ -197,33 +196,10 @@ def test_bench_preset_equals_the_record_and_g26_calibrated(cfg, record):
         assert bench.get(path) == g25.get(path), path
 
 
-def test_merged_bench_mapping_loads_to_the_bench_preset():
-    """The bench preset merged into one mapping by the loader's rules loads to the same config as its name."""
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        by_name = params.load(groups.BENCH)
-        by_mapping = params.load(groups._merged_preset_mapping(groups.BENCH))
-    assert by_mapping.resolved_tree() == by_name.resolved_tree()
-    assert by_mapping.hash() == by_name.hash()
-
-
-def test_lut_bench_mapping_loads_and_changes_only_the_junction_law():
-    """The CAL-5 LUT variant loads (it raised ConfigError: a null alternative and a g26 corner that
-    g25_test_vehicle removes were kept) and differs from g25_test_vehicle only in the junction law."""
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        bench = params.load(groups.BENCH)
-        lut = params.load(groups.bench_lut_mapping())
-    assert lut.get("fidelity.junction_model") == "lut"
-    changed_leaves = {p for p in set(bench.leaves) | set(lut.leaves)
-                      if p not in bench.leaves or p not in lut.leaves or bench.get(p) != lut.get(p)}
-    assert changed_leaves == {"ring.junction.eff_at_0v_pm_per_v", "ring.junction.v_bi_v",
-                              "ring.junction.depletion_exponent"}
-    changed_settings = {p for p in set(bench.settings) | set(lut.settings)
-                        if bench.settings.get(p) != lut.settings.get(p)}
-    assert changed_settings == {"fidelity.junction_model", "ring.junction.lut_file"}
-    assert {n: e.fields for n, e in lut.uncertainty.items()} == {n: e.fields for n, e in bench.uncertainty.items()}
-    assert {p: e.fields for p, e in lut.variation.items()} == {p: e.fields for p, e in bench.variation.items()}
+def test_junction_calibration_fits_one_law_at_both_measurement_powers():
+    problems = groups.junction_problems(groups.Context(), TARGETS)
+    assert [p.fixed["p_in_dbm"] for p in problems] == [4.0, None]
+    assert all([x.path for x in p.params] == [groups.LEAF_JUNCTION_EFF] for p in problems)
 
 
 @pytest.mark.parametrize("tid", ["CAL-1", "CAL-2", "CAL-3a", "CAL-3b", "CAL-4", "CAL-5", "CAL-7", "CAL-10"])

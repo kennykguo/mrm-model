@@ -91,12 +91,18 @@ def test_driver_mode_requires_its_full_scale():
         load(d)
 
 
-def test_lut_forbids_analytic_slope():
+def test_junction_model_accepts_only_the_analytic_law():
     d = _mini_dict()
-    d["fidelity"]["junction_model"] = "lut"
-    with pytest.raises(ConfigError) as e:
+    d["fidelity"]["junction_model"] = "external"
+    with pytest.raises(ConfigError, match="fidelity.junction_model"):
         load(d)
-    assert "lut_file" in str(e.value) and "eff_at_0v_pm_per_v" in str(e.value)
+
+
+def test_junction_requires_analytic_tuning_efficiency():
+    d = _mini_dict()
+    del d["ring"]["junction"]["eff_at_0v_pm_per_v"]
+    with pytest.raises(ConfigError, match="eff_at_0v_pm_per_v"):
+        load(d)
 
 
 def test_enum_value_checked():

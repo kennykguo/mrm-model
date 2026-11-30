@@ -42,9 +42,7 @@ Run `python -m mrm.materials` to print the materials table for the docs.
    - For depletion, use `plasma_dispersion_change(ne0, nh0, ne1, nh1)`, that is, f(N1) − f(N0). Do not use a signed
      power of ΔN.
    - α is returned in 1/m, as an intensity absorption.
-   - `vbi_v`, `dvbi_dt_v_per_k` and `ni_si_per_cm3` use the Misiakos n_i law. devsim or tidy3d charge models have
-     their own n_i and E_g, for example tidy3d `Si_MultiPhysics` uses a constant E_g = 1.11 eV. Record which one the
-     LUT used.
+   - `vbi_v`, `dvbi_dt_v_per_k` and `ni_si_per_cm3` use the Misiakos n_i law.
 4. **plant/electrical and params**
    - `heater_tcr_per_k(family, corner)` accepts a ROM family name or a material name:
      - `inring_noundercut` → doped Si, 1.4e-3 (range 1.0 to 1.8e-3);

@@ -212,16 +212,12 @@ def artefacts_used(cfg, pp=None, *, data_root: str | Path | None = None) -> list
             if spec is None and isinstance(a.get("value"), dict):
                 spec = a["value"].get("from")
             add(_artefact_file(spec), f"{p}#{an}", False)
-    # settings that name a data file: the thermal ROM (fidelity.thermal_model rom) and the junction LUT
-    # (fidelity.junction_model lut); read the way realize() reads them
-    for key, switch, value in (("ring.thermal.rom_file", "fidelity.thermal_model", "rom"),
-                               ("ring.junction.lut_file", "fidelity.junction_model", "lut")):
-        try:
-            f, sw = cfg.get(key), cfg.get(switch)
-        except Exception:                                   # noqa: BLE001 - a mapping config
-            f, sw = None, None
-        if f and sw == value:
-            add(_artefact_file(str(f)), key, True)
+    # record the thermal ROM file when its setting selects an external model.
+    get_setting = getattr(cfg, "get", None)
+    if get_setting is not None and get_setting("fidelity.thermal_model") == "rom":
+        rom = get_setting("ring.thermal.rom_file")
+        if rom:
+            add(_artefact_file(str(rom)), "ring.thermal.rom_file", True)
     ti = getattr(pp, "thermal_inputs", None) if pp is not None else None
     if ti is not None and getattr(ti, "rom_path", None):
         rp = Path(ti.rom_path)

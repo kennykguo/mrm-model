@@ -9,3 +9,6 @@ runs/
 /tmp/
 tools/katex/node_modules/
 archive/
+!/archive/
+/archive/*
+!/archive/extracted-junction/

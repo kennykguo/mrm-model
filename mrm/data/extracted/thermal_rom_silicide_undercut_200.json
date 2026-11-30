@@ -1764,7 +1764,7 @@
    "H_solver": {
     "pm_per_k": 66.91037765062113,
     "source": "modes_rib200.json at 25 C",
-    "sha256": "3fdaad0feeed0b3c6864d63939d630ba2ad8b11cf6fe87fb5f83c97603818503"
+    "sha256": "6a3c601b0762b71213056a2324bbbb56698dbed5e54629ac8749cd3298e3b356"
    }
   },
   "efficiency_nm_per_mw": {
@@ -3062,7 +3062,7 @@
      "H_solver": {
       "pm_per_k": 66.91037765062113,
       "source": "modes_rib200.json at 25 C",
-      "sha256": "3fdaad0feeed0b3c6864d63939d630ba2ad8b11cf6fe87fb5f83c97603818503"
+      "sha256": "6a3c601b0762b71213056a2324bbbb56698dbed5e54629ac8749cd3298e3b356"
      }
     },
     "hypotheses_note": "rom_dc_scale_by_hypothesis re-evaluated by --stage propagate from the stored z_heater_ring_k_per_mw with the hypotheses above (the same set as rom_dc_scale)"

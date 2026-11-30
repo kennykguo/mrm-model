@@ -98,8 +98,7 @@ _GEOM_NOTE = ("GF 45SPCLO photonics SOI 160 nm and BOX 2 um are printed (GF-IMAP
               "(slab) depth, the rib width of Lightmatter's MRM and the sidewall angle are NOT public. Width 400 nm: "
               "Lightmatter SMTAI render (400 x 200 nm, printed for an unspecified product) and the BU 45CLO rib ring "
               "(w = 410 nm, R = 8 um, printed, Al Qubaisi et al. CLEO 2021). Slab: assumed, 60 nm on 160 and 80 nm on "
-              "200 (slab/film 0.375-0.4, typical foundry ribs such as 220/90 and 220/70 nm; the same values as "
-              "junction.py), swept for the Jacobian and in slab_sweep.")
+              "200 (slab/film 0.375-0.4, typical foundry ribs such as 220/90 and 220/70 nm), swept for the Jacobian and in slab_sweep.")
 
 XSECS: dict[str, XSec] = {
     "rib160": XSec(

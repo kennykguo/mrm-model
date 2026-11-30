@@ -35,7 +35,7 @@
     "slab_nm": "assumed",
     "sidewall_deg": "assumed",
     "box_um": "printed (GF-IMAPS)",
-    "note": "GF 45SPCLO photonics SOI 160 nm and BOX 2 um are printed (GF-IMAPS, 01 section 4.2); the partial-etch (slab) depth, the rib width of Lightmatter's MRM and the sidewall angle are NOT public. Width 400 nm: Lightmatter SMTAI render (400 x 200 nm, printed for an unspecified product) and the BU 45CLO rib ring (w = 410 nm, R = 8 um, printed, Al Qubaisi et al. CLEO 2021). Slab: assumed, 60 nm on 160 and 80 nm on 200 (slab/film 0.375-0.4, typical foundry ribs such as 220/90 and 220/70 nm; the same values as junction.py), swept for the Jacobian and in slab_sweep."
+    "note": "GF 45SPCLO photonics SOI 160 nm and BOX 2 um are printed (GF-IMAPS, 01 section 4.2); the partial-etch (slab) depth, the rib width of Lightmatter's MRM and the sidewall angle are NOT public. Width 400 nm: Lightmatter SMTAI render (400 x 200 nm, printed for an unspecified product) and the BU 45CLO rib ring (w = 410 nm, R = 8 um, printed, Al Qubaisi et al. CLEO 2021). Slab: assumed, 60 nm on 160 and 80 nm on 200 (slab/film 0.375-0.4, typical foundry ribs such as 220/90 and 220/70 nm), swept for the Jacobian and in slab_sweep."
    },
    "provenance": "assumed",
    "provenance_note": "one provenance word for the whole cross-section (the weakest of its parts): every hypothesis has at least one unpublished dimension (slab depth, rib width, sidewall angle or cladding), so it is 'assumed'; per-field provenance is in provenance_by_field",
@@ -46,7 +46,7 @@
   },
   "r_ref": {
    "source": "modes_rib200.json",
-   "sha256": "3fdaad0feeed0b3c6864d63939d630ba2ad8b11cf6fe87fb5f83c97603818503",
+   "sha256": "6a3c601b0762b71213056a2324bbbb56698dbed5e54629ac8749cd3298e3b356",
    "n_g": 4.011644876624741,
    "fsr_thz": 1.799999949322256
   },
@@ -250,5 +250,5 @@
    "note": "review (no solver): inputs.geometry.ranges_not_assigned. Data file unchanged."
   }
  ],
- "sha256": "09a2aa719657694b93b0a8f6235b608ad9f2c6fe03701ae8fdbfc1872e487168"
+ "sha256": "e76d6e7b8cce0241debfe1295ce7bde9db9647705ffdabe966a54ed230d2a8bb"
 }

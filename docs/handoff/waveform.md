@@ -13,7 +13,7 @@ Contract items: 07 P2-6 (waveform mode and the normalized LUT), D9 (relOMA = OMA
 
 1. `tcmt_time`: the CW/CCW TCMT of one ring with backscatter, driven by the INSTANTANEOUS junction voltage through
    tables Delta(V), kappa_i(V), eta(V). `RingTCMT.from_plant_params` builds the tables with the plant's own phase model
-   (`mrm.plant.phase.ring_optics_row`: R1 thermal shift, junction dneff(V) from the LUT or the analytic table, loss
+   (`mrm.plant.phase.ring_optics_row`: R1 thermal shift, junction dneff(V) from the analytic depletion law, loss
    alpha(V, T), K^2 at the line, logarithmic TCMT mapping of `mrm.plant.optics`). It can solve the ring temperature
    that puts the laser at a requested normalized detuning `x_bias = 2 Delta/kappa` at the bias. Integrator: an
    exponential step that is exact for constant rates. It uses a Simpson exponent and a first-order forcing correction.

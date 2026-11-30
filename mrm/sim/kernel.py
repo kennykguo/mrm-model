@@ -1762,12 +1762,11 @@ def _world_block(step_fn, fast_fn, b, k0, n_ticks, mode, resume, P, S):
     swing = _row(P.drv_swing, b)
     tin = P.las_input_t[b]
     rp = P.ph_ring[b]
-    tb = b if P.jt_dn.shape[0] > 1 else 0
-    jt_dn = P.jt_dn[tb]
-    jt_al = P.jt_al[tb]
-    jt_c = P.jt_c[tb]
-    jt_rs = P.jt_rs[tb]
-    jt_cum = P.jt_cum[tb]
+    jt_dn = P.jt_dn[b]
+    jt_al = P.jt_al[b]
+    jt_c = P.jt_c[b]
+    jt_rs = P.jt_rs[b]
+    jt_cum = P.jt_cum[b]
     rp_fill = rp[:, _ph.RP_FILL]
     rp_len = rp[:, _ph.RP_LEN]
     ph_ws = np.empty((6, n_r))                     # scratch of the phase model (no allocation per tick)

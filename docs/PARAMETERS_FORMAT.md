@@ -625,15 +625,13 @@ evaluating it at the cold resonance instead of the line scales it by lambda_res_
 
 | field | unit | shape | meaning |
 |---|---|---|---|
-| `model` | int | | 0 analytic, 1 LUT |
 | `fill_fraction` | 1 | B,N | fraction of the circumference with the junction |
-| `eff_at_0v_m_per_v` | m/V | B,N | dlambda/dV at 0 V (analytic input; LUT: lambda fill (dn_eff/dV at 0)/n_g, report only) |
-| `v_bi_v`, `depletion_exponent` | V, 1 | B,1 | analytic law dlambda = A((V+Vbi)^m - Vbi^m) (nan in LUT mode) |
+| `eff_at_0v_m_per_v` | m/V | B,N | dlambda/dV at 0 V |
+| `v_bi_v`, `depletion_exponent` | V, 1 | B,1 | analytic law dlambda = A((V+Vbi)^m - Vbi^m) |
 | `depletion_a_m` | m | B,N | A = eff0/(m Vbi^(m-1)) with V in volts |
 | `dqi_dv_frac_per_v` | 1/V | B,N | absent -> 0 |
 | `capacitance_at_0v_f`, `series_resistance_ohm` | F, ohm | B,N | absent -> 0 |
 | `loss_ratio_q` | 1 | B,1 | q = lambda d_alpha/(4 pi d_n) (absent -> nan) |
-| `lut_v_reverse_v`, `lut_dneff`, `lut_alpha_fca_per_m`, `lut_capacitance_f_per_m`, `lut_r_series_ohm_m` | SI | V | junction LUT for a full-circumference junction (empty when analytic) |
 
 ### heater (`HeaterParams`)
 
@@ -819,7 +817,7 @@ is current.
 | `fidelity.self_heating` | enum |  |  | setting; enum: on, off; default on | optical self-heating: the absorbed light heats its own ring |
 | `fidelity.thermo_optic_order` | enum |  |  | setting; enum: 1, 2; default 2 | 1: constant dlambda/dT; 2: s0*(1+beta*(T-T0)) |
 | `fidelity.thermal_model` | enum |  |  | setting; enum: interim, rom; default interim | interim three-pole model with preset numbers (used until the FEM ROM of the heater family exists), or a FEM reduced-order model (ROM) artefact |
-| `fidelity.junction_model` | enum |  |  | setting; enum: analytic, lut; default analytic | analytic depletion law or junction LUT artefact |
+| `fidelity.junction_model` | enum |  |  | setting; enum: analytic; default analytic | analytic depletion junction |
 | `fidelity.optics_model` | enum |  |  | setting; enum: exact; default exact | exact two-direction add-drop ring - the steady-state TCMT comparison is archived |
 | `fidelity.backscatter` | enum |  |  | setting; enum: off, on; default off | CW/CCW coupling by backscatter |
 | `fidelity.shot_noise` | enum |  |  | setting; enum: on, off; default on | photodiode shot noise |
@@ -828,7 +826,6 @@ is current.
 | `fidelity.nonlinear_optics` | enum |  |  | setting; enum: off; default off | TPA/FCA/Kerr: excluded with a computed bound |
 | `fidelity.heater_anchor` | enum |  |  | setting; enum: lock_slope, fsr_integral; default fsr_integral | how relation R2 turns the measured P_FSR into Z_heater->ring. fsr_integral (default): Z = dT_FSR/P_FSR, with the integral of s(T) over the P_FSR sweep equal to one FSR; this is the exact inversion of the anchor measurement. lock_slope (the first design form): Z = efficiency/s(T_lock); it is 4 % low at the g26 nominal, and it makes Z depend on each ring's sampled offset |
 | `fidelity.heater_pwm_ripple` | enum |  |  | setting; enum: off, on; default off | ripple term of the dac_pwm driver law |
-| `fidelity.plasma_dispersion` | enum |  |  | setting; enum: nedeljkovic2011, soref_bennett1987; default nedeljkovic2011 | free-carrier plasma-dispersion model of the junction |
 | `sim.dt_plant_s` | float |  | s | setting; required | plant tick; every hardware period and latency is a whole number of ticks |
 | `sim.substep_policy` | enum |  |  | setting; enum: fixed, auto; default fixed | fixed: one substep per tick; auto: exact multi-tick thermal steps, with optics substeps only where needed |
 | `sim.min_samples_per_dither_period` | int |  |  | setting; default 8 | auto substeps: least number of samples per dither period while a dither is active (a rule of the auto-substep design; realize() keeps it in TimingParams, but the current kernel does not read it) |
@@ -955,12 +952,11 @@ is current.
 | `ring.heater.readback.latency_s` | float | die | s | whole ticks (period) | readback latency |
 | `ring.heater.readback.noise_rms_codes` | float | die | codes |  | readback ADC noise per sample (absent -> 0) |
 | `ring.heater.readback.average` | bool |  |  | setting; default False | readback ADC averages V and I over its sample period (boxcar) instead of a track-and-hold of the last tick (mrm.plant.sensing.ReadbackHw) |
-| `ring.junction.fill_fraction` | float | ring |  | required | fraction of the circumference with the junction (CAL-5, the resonance shift against reverse bias, constrains it only in LUT mode; in the analytic law it cancels) |
-| `ring.junction.lut_file` | str |  |  | setting; required if fidelity.junction_model=lut; forbidden if fidelity.junction_model=analytic | extracted/junction_<xsec>.json |
-| `ring.junction.eff_at_0v_pm_per_v` | float | ring | pm_per_v | required if fidelity.junction_model=analytic; forbidden if fidelity.junction_model=lut | dlambda/dV at 0 V for the analytic law (derived in LUT mode) |
-| `ring.junction.v_bi_v` | float | die | v | required if fidelity.junction_model=analytic | built-in voltage |
-| `ring.junction.depletion_exponent` | float | die |  | required if fidelity.junction_model=analytic | m of dlambda = A*((V+Vbi)^m - Vbi^m). Charge control (dlambda ~ removed charge) gives 1/2 for an abrupt junction and 2/3 for a linearly graded one (docs/research/03_mrm_compact_models.md, 'Efficiency against bias: the charge-control form'). An earlier design note used 1/3..1/2, the depletion-width exponents. The bounds [1/3, 2/3] cover both: the span mrm.plant.electrical.analytic_junction_table accepts |
-| `ring.junction.dqi_dv_frac_per_v` | float | ring | frac_per_v | forbidden if fidelity.junction_model=lut | relative Q_i change per volt (derived in LUT mode) |
+| `ring.junction.fill_fraction` | float | ring |  | required | fraction of the circumference occupied by the PN junction |
+| `ring.junction.eff_at_0v_pm_per_v` | float | ring | pm_per_v | required | dlambda/dV at 0 V for the analytic law |
+| `ring.junction.v_bi_v` | float | die | v | required | built-in voltage |
+| `ring.junction.depletion_exponent` | float | die |  | required | m of dlambda = A*((V+Vbi)^m - Vbi^m). Charge control (dlambda ~ removed charge) gives 1/2 for an abrupt junction and 2/3 for a linearly graded one (docs/research/03_mrm_compact_models.md, 'Efficiency against bias: the charge-control form'). An earlier design note used 1/3..1/2, the depletion-width exponents. The bounds [1/3, 2/3] cover both: the span mrm.plant.electrical.analytic_junction_table accepts |
+| `ring.junction.dqi_dv_frac_per_v` | float | ring | frac_per_v |  | relative Q_i change per volt |
 | `ring.junction.loss_ratio_q` | float | die |  |  | q = lambda*d_alpha/(4 pi d_n) of the plasma effect |
 | `ring.junction.capacitance_at_0v_ff` | float | ring | ff |  | junction capacitance |
 | `ring.junction.series_resistance_ohm` | float | ring | ohm |  | junction series resistance |

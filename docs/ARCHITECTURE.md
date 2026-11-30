@@ -132,7 +132,7 @@ mrm/
     timing.py              integer-tick clock, latency FIFOs, event order at a controller edge
     rng.py                 counter-based RNG (Philox4x32-10) usable in numba, stream-id enum
   extraction/              offline solvers -> mrm/data/extracted/ (never imported by runtime code)
-    modes.py coupling.py thermal_fem.py mor.py junction.py common.py (fdtd_check.py, optional, and run_all.py are
+    modes.py coupling.py thermal_fem.py mor.py common.py (fdtd_check.py, optional, and run_all.py are
                            not built)
   data/extracted/          committed artefacts + JSON sidecars (schema id, sha256, inputs, tool versions, errors)
   plant/
@@ -142,7 +142,7 @@ mrm/
     thermal.py             ROM load/assemble/scale; exact ZOH and FOH per Foster pole; interim 3-pole model
     selfheat.py            implicit per-ring self-heating solve with branch continuation
     electrical.py          heater driver laws (voltage|current|power|dac_pwm), DAC INL/DNL, slew, settle, TCR,
-                           compliance; bias DAC; junction runtime (LUT); data-activity heat
+                           compliance; bias DAC; analytic junction response; data-activity heat
     sensing.py             PD (responsivity, Arrhenius dark current, shot noise), AFE (rc | integrate_dump, exact
                            noise discretization), ADC (bits, offset, gain, INL/DNL, PGA, saturation), temp sensors,
                            heater readback, faults
@@ -328,14 +328,13 @@ hypotheses, because it uses one artefact per run.
 In ROM mode, the die-level time scales apply to a mixed-sign source–observer pair as
 a whole when its poles straddle the layer split. See `ThermalScales` in `mrm.plant.thermal`.
 
-### 5.4 Junction: `junction_<xsec>.json` (schema `junction/1`)
+### 5.4 How does bias change the junction?
 
-The `v_reverse_v` grid spans −0.5 to 4.0 V; negative values mean forward bias. The saved junction
-occupies the full ring circumference and records `dneff` relative to 0 V, absolute
-`alpha_fca_per_m`, `capacitance_f_per_m`, `r_series_ohm_m`, the doping profile, the method
-(`devsim` or `analytic`), and the devsim-versus-analytic depletion-width check.
-
-At runtime, scale it by `ring.junction.fill_fraction` (calibrated by CAL-5).
+Each simulated device builds its own voltage table from the analytic depletion law. The grid runs from
+−0.5 to 4 V. Each row gives the effective-index change from zero bias, absolute free-carrier absorption,
+capacitance per unit active length and series resistance times active length. The plant interpolates
+these quantities at each data voltage and scales them to the active part of the ring. CAL-5 fits the
+ring’s zero-bias tuning efficiency from resonance shift versus voltage.
 
 ## 6. Controllers shipped with the model (`mrm/control/baselines/`)
 

@@ -769,19 +769,15 @@ def _group_junction(ctx, targets, *, n_grid, inner, quick, log):
     problems = fit_groups.junction_problems(ctx, targets)
     problem_by_hyp = {p.hypothesis: p for p in problems}
     fits = _fit_hypotheses(problems, log=log)
-    analytic_fits = {h: f for h, f in fits.items() if h.startswith("analytic/")}
-    lut_fits = {h: f for h, f in fits.items() if h.startswith("lut/")}
-    comparison = core.compare_hypotheses("junction", list(analytic_fits.values()),
+    comparison = core.compare_hypotheses("junction", list(fits.values()),
                                          note="measurement power of the G25 bias ladder")
-    comparison_lut = core.compare_hypotheses("junction_lut", list(lut_fits.values()),
-                                             note="LUT mode (reported variant)")
     rejected = _rejected_hypotheses(comparison)
     nominal = "analytic/p_in_4dbm"
     profiles = {h: _profile_leaves(problem_by_hyp[h], fits[h], n_grid=n_grid, max_nfev=inner, log=log) for h in fits
                 if h not in rejected}
     cfg = ctx.config(fit_groups.BENCH)
     par = problem_by_hyp[nominal].params[0]
-    ident = _identifiability(par, {h: profiles[h][par.name] for h in analytic_fits if h in profiles}, fits, rejected)
+    ident = _identifiability(par, {h: profiles[h][par.name] for h in profiles}, fits, rejected)
     decision = _leaf_decision(cfg, par, fits[nominal], ident, scope="device", hypothesis=nominal, targets=["CAL-5"],
                               extra_note="self-heating relief removed at the measurement power; the G25 power is "
                                          "unpublished, so the P_in -> 0 fit is kept as the alternative "
@@ -791,24 +787,7 @@ def _group_junction(ctx, targets, *, n_grid, inner, quick, log):
     decision.alternatives["cal5_p_in_0"] = {"value": float(alt.theta[par.name]), "provenance": decision.provenance,
                                             "note": f"CAL-5 fitted at P_in -> 0 (no self-heating relief), chi2 "
                                                     f"{alt.chi2:.3g}"}
-    fill = problem_by_hyp["lut/p_in_0"].params[0]
-    fill_by_hyp = {h: (fits[h].theta[fill.name], profiles.get(h, {}).get(fill.name)) for h in lut_fits}
-    fill_note = ("LUT mode (junction_rib160.json, reported variant; g26 runs the analytic law, where the fill "
-                 "cancels): CAL-5 gives fill " + "; ".join(
-                     f"{h.split('/')[1]}: {_fmt_sig(v)}"
-                     + (f" (95 % {_fmt_sig(p.interval[0])}-{_fmt_sig(p.interval[1])}"
-                        f"{', at the prior bound' if p.open_hi or p.open_lo else ''}"
-                        f", chi2 {fits[h].chi2:.3g})" if p else "")
-                     for h, (v, p) in fill_by_hyp.items()))
-    fill_value, fill_provenance = _leaf_value_and_provenance(cfg, fit_groups.LEAF_FILL_FRACTION)
-    fill_decision = LeafDecision(path=fit_groups.LEAF_FILL_FRACTION, value=fill_value, provenance=fill_provenance,
-                                 previous_value=fill_value, previous_provenance=fill_provenance, scope="device",
-                                 targets=["CAL-5"], residual=_residual_summary(fits["lut/p_in_0"]),
-                                 identifiable=_identifiability(fill, {h: profiles[h][fill.name] for h in lut_fits
-                                                                      if h in profiles}, fits, set()),
-                                 hypothesis="lut (variant)", note=fill_note, write_value=False)
-    return GroupResult("junction", ["CAL-5"], nominal, fits, comparison, profiles, [decision, fill_decision],
-                       {"lut_comparison": comparison_lut}, 0.0)
+    return GroupResult("junction", ["CAL-5"], nominal, fits, comparison, profiles, [decision], {}, 0.0)
 
 
 # Group eo (CAL-10)
@@ -831,8 +810,7 @@ def _group_eo(ctx, targets, *, n_grid, inner, quick, log):
         extra_note=f"only the junction R C is identified (RC pole {_fmt_sig(derived.get('rc_pole_ghz', 0))} GHz "
                    f"with the 50 ohm driver; FWHM {_fmt_sig(derived.get('fwhm_ghz', 0))} GHz): C_j(0) is held at "
                    f"its assumed 15 fF; with R_s held at 100 ohm no C_j(0) in [6, 30] fF reaches 30.9 GHz "
-                   f"(hypothesis c_free). The rib160 junction LUT gives C_j(1 V) 37.7 fF and R_s 82 ohm "
-                   f"(extract_junction handoff), a similar R C with the opposite split")
+                   f"(hypothesis c_free).")
     return GroupResult("eo", ["CAL-10"], nominal, fits, comparison, profiles, [decision], {"derived": derived}, 0.0)
 
 
@@ -869,7 +847,7 @@ def _group_modulation_depth(ctx, targets, *, n_grid, inner, quick, log):
     comparison = core.compare_hypotheses("modulation_depth", list(fits.values()), note="lock mode of the relOMA map")
     profiles = {h: _profile_leaves(problem_by_hyp[h], fits[h], n_grid=n_grid, max_nfev=inner, log=log) for h in fits}
     # the swing that closes CAL-14 also at the CAL-5 alternative efficiency (P_in -> 0 - a refit, a few seconds)
-    junction_problem_by_hyp = {p.hypothesis: p for p in fit_groups.junction_problems(ctx, targets, lut_variant=False)}
+    junction_problem_by_hyp = {p.hypothesis: p for p in fit_groups.junction_problems(ctx, targets)}
     eff_p_in_0_pm_per_v = float(core.fit(junction_problem_by_hyp["analytic/p_in_0"]).theta["eff_at_0v_pm_per_v"])
     scan = fit_groups.modulation_depth_scan(ctx, targets, alt_effs={"cal5_p_in_0": eff_p_in_0_pm_per_v})
     dbm_reading = _reloma_dbm_reading(ctx, targets)

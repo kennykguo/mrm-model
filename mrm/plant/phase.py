@@ -33,7 +33,7 @@ from numpy.typing import ArrayLike, NDArray
 import numpy as np
 from numba import njit
 
-from mrm.plant.electrical import JunctionTable, junction_eval_row, junction_table_from_plant_params
+from mrm.plant.electrical import junction_eval_row, junction_table_from_plant_params
 from mrm.units import C0
 
 __all__ = ["RING_PARAMETER_COLUMN_COLD_RESONANCE_WAVELENGTH", "RING_PARAMETER_COLUMN_EFFECTIVE_INDEX", "RING_PARAMETER_COLUMN_GROUP_INDEX", "RING_PARAMETER_COLUMN_GROUP_INDEX_WAVELENGTH_DERIVATIVE", "RING_PARAMETER_COLUMN_ROUND_TRIP_LENGTH", "RING_PARAMETER_COLUMN_REFERENCE_TEMPERATURE", "RING_PARAMETER_COLUMN_THERMAL_TUNING_SLOPE", "RING_PARAMETER_COLUMN_RELATIVE_THERMAL_TUNING_CURVATURE", "RING_PARAMETER_COLUMN_TUNING_EXPANSION_TEMPERATURE",
@@ -120,8 +120,7 @@ def helper_broadcast_ring_parameter(
 # hold packed ring parameters and junction-table columns for the optics-input kernels.
 # ring has shape (B, N, RING_PARAMETER_COLUMN_COUNT), with RP_* columns.
 # grid has G reverse-bias points in V.
-# the table columns have shape (Bt, G).
-# Bt is one for a shared table or B for one table per world.
+# the table columns have shape (B, G) with one analytic response per world.
 # index change is dimensionless, loss is 1/m, capacitance density F/m, and resistance-length product ohm*m.
 # x
 @dataclass(frozen=True)
@@ -145,33 +144,31 @@ class PhaseParams:
 
     batch = helper_world_count
 
-    # return world b's junction-table row, or zero for a shared table.
+    # return the row containing this world's analytic junction response.
     def helper_junction_table_row(
         self: PhaseParams,  # self = parameters (mixed units) - packed ring parameters and junction tables - type PhaseParams record
         world_index: int,  # world_index = b (1) - world index - type int scalar
     ) -> (
         int  # return = b_table (1) - junction-table row for this world - type int scalar
     ):
-        # one lookup-table row is shared across worlds when the junction has a single realization.
-        return world_index if self.dneff.shape[0] > 1 else 0
+        # the factory builds the rows in world order.
+        return world_index
 
     table_row = helper_junction_table_row
 
     # pack realized optics, thermal, and junction parameters into the fixed RP_* layout.
-    # use the supplied junction table or build one from pp.
     # cache its ring-level values at the reference bias so this reference state reproduces the specified resonance and intrinsic loss.
     @classmethod
     def packing_ring_phase_parameters(
         cls: type[PhaseParams],  # cls = parameter_type (1) - class used to construct the parameter record - type PhaseParams class
         pp: Any,  # pp = parameters (mixed units) - realized optics, thermal, junction, layout, and laser parameters - type PlantParams record
-        table: JunctionTable | None = None,  # table = table (mixed units) - optional junction table with voltage and per-length electrical fields - type JunctionTable record or None
     ) -> (
         PhaseParams  # return = parameters (mixed units) - packed ring parameters and junction tables - type PhaseParams record
     ):
         optics, thermal, junction = pp.optics, pp.thermal, pp.junction
         world_count, ring_count = int(pp.batch), int(pp.n_rings)
-        # reuse the supplied junction table so its reference bias matches the caller’s current table.
-        junction_table = junction_table_from_plant_params(pp) if table is None else table
+        # sample the analytic junction at the voltages used by both data levels.
+        junction_table = junction_table_from_plant_params(pp)
         ring = np.zeros((world_count, ring_count, RING_PARAMETER_COLUMN_COUNT))
 
         # geometry sets the cold resonance and the phase accumulated per round trip.
@@ -202,12 +199,11 @@ class PhaseParams:
         v_grid = np.asarray(junction_table.v_reverse_v, float)
         # each device uses its own reference-bias correction for both resonance and loss.
         for world_index in range(world_count):
-            junction_table_index = world_index if junction_table.dneff.shape[0] > 1 else 0          # a shared LUT has one row
             reference_junction = np.zeros((4, ring_count))                             # f dneff, f alpha_fca, C_j, R_s at V_ref
             flags = np.zeros(ring_count, np.int8)
-            junction_eval_row(np.ascontiguousarray(ring[world_index, :, RING_PARAMETER_COLUMN_REFERENCE_REVERSE_BIAS]), v_grid, junction_table.dneff[junction_table_index],
-                              junction_table.alpha_fca_per_m[junction_table_index], junction_table.capacitance_f_per_m[junction_table_index],
-                                  junction_table.r_series_ohm_m[junction_table_index],
+            junction_eval_row(np.ascontiguousarray(ring[world_index, :, RING_PARAMETER_COLUMN_REFERENCE_REVERSE_BIAS]), v_grid, junction_table.dneff[world_index],
+                              junction_table.alpha_fca_per_m[world_index], junction_table.capacitance_f_per_m[world_index],
+                                  junction_table.r_series_ohm_m[world_index],
                               np.ascontiguousarray(ring[world_index, :, RING_PARAMETER_COLUMN_JUNCTION_FILL_FRACTION]), np.ascontiguousarray(ring[world_index, :, RING_PARAMETER_COLUMN_ROUND_TRIP_LENGTH]),
                               reference_junction[0], reference_junction[1], reference_junction[2],
                                   reference_junction[3], flags)

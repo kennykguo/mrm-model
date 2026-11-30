@@ -204,13 +204,12 @@ class ThermalInputs:
     sha256: str | None = None
 
 
-# reverse-bias junction model using an analytic depletion law or a lookup table.
+# reverse-bias junction parameters for the analytic depletion law.
 # the analytic wavelength shift is `A*((V + Vbi)**m - Vbi**m)` in m.
 # table values describe full-circumference index, absorption, and electrical properties.
 # `fill_fraction` selects the active part of the ring.
 @dataclass(frozen=True)
 class JunctionParams(_Frozen):
-    model: int                         # 0 analytic, 1 lut
     fill_fraction: np.ndarray          # (B,N)
     depletion_a_m: np.ndarray          # (B,N) A of the analytic law, metres (A = eff0 / (m Vbi^(m-1)))
     v_bi_v: np.ndarray                 # (B,1)
@@ -219,11 +218,6 @@ class JunctionParams(_Frozen):
     dqi_dv_frac_per_v: np.ndarray      # (B,N) (0 when absent)
     capacitance_at_0v_f: np.ndarray    # (B,N) (0 when absent)
     series_resistance_ohm: np.ndarray  # (B,N) (0 when absent)
-    lut_v_reverse_v: np.ndarray        # (V,) LUT bias grid (empty for analytic)
-    lut_dneff: np.ndarray              # (V,) full-circumference dn_eff relative to 0 V
-    lut_alpha_fca_per_m: np.ndarray    # (V,) absolute FCA loss
-    lut_capacitance_f_per_m: np.ndarray  # (V,)
-    lut_r_series_ohm_m: np.ndarray     # (V,)
     loss_ratio_q: np.ndarray           # (B,1) q = lambda d_alpha/(4 pi d_n) (nan when absent)
 
 
@@ -415,7 +409,7 @@ class FidelityFlags(_Frozen):
     self_heating: int        # 1 on, 0 off
     thermo_optic_order: int  # 1 or 2
     thermal_model: int       # 0 interim, 1 rom
-    junction_model: int      # 0 analytic, 1 lut
+    junction_model: int      # reserved packed flag - zero for the analytic junction
     optics_model: int        # reserved model flag - zero for exact optics
     backscatter: int         # 0 off, 1 on
     shot_noise: int          # 1 on, 0 off
@@ -1098,7 +1092,7 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
     thermal = ThermalParams(**thermal_core, system=system, inputs=thermal_inputs)
 
     # 6c. remaining groups
-    junction = _junction(cfg, si_values, optional, per_ring, per_die, BN, B1)
+    junction = _junction(si_values, optional, per_ring, per_die, BN, B1)
     heater = _heater(cfg, si_values, switches, optional, per_ring, per_die, BN, B1, element_seeds["device"])
     timing = _timing(cfg, si_values, latency_scale, diagnostics)
     bias = BiasDacParams(
@@ -1144,7 +1138,7 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
     flags = FidelityFlags(
         self_heating=int(cfg.get("fidelity.self_heating") == "on"),
         thermo_optic_order=int(cfg.get("fidelity.thermo_optic_order")),
-        thermal_model=int(thermal_model == "rom"), junction_model=int(cfg.get("fidelity.junction_model") == "lut"),
+        thermal_model=int(thermal_model == "rom"), junction_model=0,
         optics_model=0,
         backscatter=int(cfg.get("fidelity.backscatter") == "on"),
         shot_noise=int(cfg.get("fidelity.shot_noise") == "on"),
@@ -1507,45 +1501,20 @@ def _period_ticks(cfg, path: str, default: int, rate: bool = True) -> int:
     return int(round(ticks))
 
 
-# build the analytic junction parameters or load the junction table.
-# for a table, derive the report-only slope at zero bias from its index gradient.
-# mark unused analytic parameters with NaN.
-# use the caller's shaping and default helpers so both model choices have the same parameter-group interface.
-def _junction(cfg, vals, optional, per_ring, per_die, BN, B1) -> JunctionParams:
-    use_lut = cfg.get("fidelity.junction_model") == "lut"
-    empty = np.zeros(0)
+# build the depletion law from the ring tuning slope at zero bias.
+def _junction(vals, optional, per_ring, per_die, BN, B1) -> JunctionParams:
     fill_fraction = per_ring(vals["ring.junction.fill_fraction"])
-    if use_lut:
-        from mrm.params.config import resolve_from
-        data, _ = resolve_from(f"{cfg.get('ring.junction.lut_file')}:v_reverse_v", None, cfg.data_root)
-        grid = np.asarray(data, float)
-
-        def col(k):
-            d, _ = resolve_from(f"{cfg.get('ring.junction.lut_file')}:{k}", None, cfg.data_root)
-            return np.asarray(d, float)
-        lut_dn, lut_a, lut_c, lut_r = col("dneff"), col("alpha_fca_per_m"), col("capacitance_f_per_m"), col(
-            "r_series_ohm_m")
-        # derive the report-only wavelength slope at zero bias from the lookup table.
-        index_slope_at_zero = np.interp(0.0, grid, np.gradient(lut_dn, grid))
-        wavelength_m = vals["derived.optics.lambda_res_cold_m"]
-        eff_at_0v = per_ring(fill_fraction * wavelength_m * index_slope_at_zero / vals[relations.P_NG])
-        v_bi = np.full(B1, np.nan)
-        depletion_exponent = np.full(B1, np.nan)
-        depletion_a_m = np.full(BN, np.nan)
-    else:
-        grid = lut_dn = lut_a = lut_c = lut_r = empty
-        eff_at_0v = per_ring(vals["ring.junction.eff_at_0v_pm_per_v"])
-        v_bi = per_die(vals["ring.junction.v_bi_v"])
-        depletion_exponent = per_die(vals["ring.junction.depletion_exponent"])
-        depletion_a_m = eff_at_0v / (depletion_exponent * v_bi ** (depletion_exponent - 1.0))
+    eff_at_0v = per_ring(vals["ring.junction.eff_at_0v_pm_per_v"])
+    v_bi = per_die(vals["ring.junction.v_bi_v"])
+    depletion_exponent = per_die(vals["ring.junction.depletion_exponent"])
+    # choose the amplitude so the slope at zero reverse bias equals the configured tuning efficiency.
+    depletion_a_m = eff_at_0v / (depletion_exponent * v_bi ** (depletion_exponent - 1.0))
     return JunctionParams(
-        model=int(use_lut), fill_fraction=fill_fraction, depletion_a_m=depletion_a_m, v_bi_v=v_bi,
+        fill_fraction=fill_fraction, depletion_a_m=depletion_a_m, v_bi_v=v_bi,
         depletion_exponent=depletion_exponent, eff_at_0v_m_per_v=eff_at_0v,
         dqi_dv_frac_per_v=per_ring(optional("ring.junction.dqi_dv_frac_per_v", BN, 0.0)),
         capacitance_at_0v_f=per_ring(optional("ring.junction.capacitance_at_0v_ff", BN, 0.0)),
         series_resistance_ohm=per_ring(optional("ring.junction.series_resistance_ohm", BN, 0.0)),
-        lut_v_reverse_v=grid, lut_dneff=lut_dn, lut_alpha_fca_per_m=lut_a, lut_capacitance_f_per_m=lut_c,
-        lut_r_series_ohm_m=lut_r,
         loss_ratio_q=per_die(optional("ring.junction.loss_ratio_q", B1, np.nan, "nan (absent)")))
 
 

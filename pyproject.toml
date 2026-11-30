@@ -10,7 +10,7 @@ requires-python = ">=3.12"
 dependencies = ["numpy", "scipy", "matplotlib", "pyyaml", "numba", "h5py"]   # h5py: run directories (trace.h5)
 
 [project.optional-dependencies]
-extract = ["femwell", "scikit-fem", "gmsh", "meshio", "shapely", "pyamg", "devsim", "tidy3d"]
+extract = ["femwell", "scikit-fem", "gmsh", "meshio", "shapely", "pyamg", "tidy3d"]
 rl = ["gymnasium"]
 hdl = ["cocotb"]                 # optional HDL co-simulation stretch (tests/hdl runs Icarus only)
 dev = ["pytest"]

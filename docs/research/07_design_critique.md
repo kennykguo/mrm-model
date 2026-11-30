@@ -44,7 +44,7 @@ thermal model; one config tree.
    P0-1, P0-2; a Python runner with the P0-8 accumulators; two baseline controllers (dither lock-in on the bias, and a
    drop-port set-point PI).
 2. P0-9, P0-10 (compiled kernel, long runs); P0-11 (data path).
-3. Extraction artefacts (thermal FEM ROM, coupling, junction LUT, modes for the 160 nm layer) then replace the
+3. Extraction artefacts (thermal FEM ROM, coupling, modes for the 160 nm layer) then replace the
    assumed values one at a time. Each replacement goes through the calibration split of section 4.
 
 ---
@@ -254,7 +254,7 @@ Sources: [PHY] P0, [VAL] P0 (part), [R06] H1. Conflict D1.
 - Remove `ring.optics.absorbed_fraction`. Add `ring.optics.loss_budget: {alpha_scatter_db_per_cm (literature),
   alpha_bend_radiation_db_per_cm (solver: rib plus slab at the design radius, for the 160 and 200 nm films),
   alpha_other_abs_db_per_cm (heater doping, silicide, metal, surface states)}`.
-- The junction file supplies the absolute `alpha_fca_per_m(V)` (P1-7), not values relative to 0 V.
+- The junction law supplies the absolute `alpha_fca_per_m(V)` (P1-7), not values relative to 0 V.
 - `derive()` computes:
   - α_i(V, T) = α_FCA(V)·(1 + c_T·ΔT) + α_other_abs + α_scatter + α_rad;
   - Q_i(V) = 2π·n_g/(λ·α_i);
@@ -766,29 +766,15 @@ R = 7.5 µm. That is a radius-reference convention worth about 1 nm of resonance
 adjacent order, and therefore which wrong-order and aliasing events the model can produce. At 1.8 THz the aliases
 sit exactly on the counter-propagating comb [R01 D10], so backscatter and interleaver leakage land on them.
 
-### P1-7. Junction LUT completed; the physics of the bias actuator
+### P1-7. How does junction bias affect the ring?
 
-Sources: [PHY] (twice), [R02] §7, [R06] M2. Conflict D5.
+CAL-5 measures resonance shift against reverse bias. The analytic depletion law sets how that shift
+changes with voltage. The fit uses ring-level tuning efficiency and accounts for optical self-heating
+at the assumed measurement power. The active length converts the local index shift into a round-trip phase shift.
 
-**Change.**
-- `junction_<name>.json` adds the absolute `alpha_fca_per_m(V)`, `r_series_ohm(V)`, `fill_fraction` and `overlap`.
-  The round-trip phase becomes 2π/λ·[n_eff·L + fill·L·Δn_eff(V)].
-- Plasma dispersion: Nedeljkovic et al. 2011 at 1.31 µm as the default, with Soref-Bennett 1987 behind the same
-  switch. At 1e18 cm⁻³ the newer fit gives a 10 % smaller |Δn| and a 13 % smaller Δα [R02 §0.5].
-- Extend the voltage grid to −0.5 V forward bias (bias − Vpp/2 can reach it). An optional temperature axis (V_bi
-  about −2 mV/K). The shift must follow a monotone depletion law Δλ = A·[(V + V_bi)^m − V_bi^m], m between 1/3 and 1/2
-  [R06 M2].
-- In LUT mode, `eff_pm_per_v_at_0v` and `dqi_dv_frac_per_v` become derived, report-only values.
-- Calibrate `fill_fraction` to CAL-5 (an average of 52.8 pm/V over 0 to −1.6 V) after removing the self-heating
-  relief at the measurement power. The `tx.bias` channel (P0-7) drives both Δn_eff(V) and α_FCA(V), hence η(V) and
-  P_abs.
-
-**Tests.** A +0.5 V reverse step at lock, heater held: an instant red shift of about 25 pm, then a blue relaxation on
-the self-heating poles with amplitude G·ΔP_abs. Held-out VAL-3 and VAL-4.
-
-**Why.** Without the absolute α(V) the model cannot compute η, Q_i(V) or the thermal side effect of the bias
-actuator. Without R_s it cannot compute junction heating or the RC time. The DC pm/V under optical power is not the
-RF pm/V. A LUT kept next to a flat pm/V and a dQi/dV over-specifies the junction.
+The model also needs absolute free-carrier absorption to predict intrinsic optical loss and heating.
+Junction capacitance and series resistance set the electrical response time. VAL-3 and VAL-4 provide
+independent checks of the resulting modulation.
 
 ### P1-8. Data-activity heat: junction CV² dissipation and the monolithic driver
 
@@ -1198,8 +1184,7 @@ Solver extraction tests run under `tools/memguard.py` and are skipped when the `
 - Batch invariance, thread-count invariance, seed reproducibility. Metrics within 1 % between dt = 1 µs and 0.25 µs,
   with self-heating on and off. Decimation does not alias the metrics.
 - numba against the NumPy reference; noise σ invariant to dt; the nonlinear bounds (P2-1).
-- Solver cross-checks: femwell against tidy3d at one r_ref; the ROM against the FEM in the frequency domain; devsim
-  against the analytic depletion width (t04: the simulated width is about 5 to 8 % below the approximation); Meep
+- Solver cross-checks: femwell against tidy3d at one r_ref; the ROM against the FEM in the frequency domain; Meep
   cylindrical, optional and converged.
 
 These test the code, not the device. Two mode solvers agree to about 1e-4 on one assumed geometry, while ±10 nm of
@@ -1213,7 +1198,7 @@ width moves n_eff by about 1e-2, or about 3 nm of resonance.
 | CAL-2 | Notch depth against heater V | 27.9, 29.8, 29.8, 24.4, 22.1, 19.8 dB at 0.0, 0.2, 0.5, 0.8, 1.0, 1.2 V (±0.5 dB) | G25, low power; read-off [R01] (REF lists 0.6 V for the third point) | the coupling branch (with CAL-1) and the ER-mechanism mixture |
 | CAL-3 | Heater P_FSR and V_FSR | medians 25.45 mW and 1.195 V; ranges 24.9 to 34.1 mW and 1.16 to 1.55 V for the variation model | G25 wafer, 60 dies, 25 °C | heater efficiency in FSR/mW, and heater R |
 | CAL-4 | Heater V → λ curve | resonance positions 1301.89 … 1313.48 nm at 0 to 1.4 V (±0.03 nm) [R01]; droop of Δλ/V² of 20 to 30 % | G25 | only y = α·R_th,H and the driver-law shape |
-| CAL-5 | Resonance shift against reverse bias | shape over 0 to −1.6 V; average 52.8 pm/V | G25, at measurement power (remove the self-heating relief) | `fill_fraction` and the junction LUT |
+| CAL-5 | Resonance shift against reverse bias | shape over 0 to −1.6 V; average 52.8 pm/V | G25, at measurement power (remove the self-heating relief) | ring-level zero-bias tuning efficiency |
 | CAL-6 | ~15 GHz/°C | 86 pm/K | G26 [LM26-P] introduction | not fitted: it is the H86 hypothesis |
 | CAL-7 | Blue offset | 1301.90 nm at 0 V against a line near 1309.5 nm, so 7.6 nm | G25/G26 | `resonance_offset_nm` at the cold cavity |
 | CAL-8 | Drop monitor current at lock | ≈ 15 to 16 µA | G26, closed loop, Fig. 3(b) | the lumped monitor gain only |

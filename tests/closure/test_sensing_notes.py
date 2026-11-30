@@ -1,17 +1,14 @@
 """Check that the g26 sensing keys, their schema docs and their preset comments say what the code does.
 
-Read this first. Two review findings are guarded here:
+The monitor background check covers the full bus.
 
 - ring.monitor.background_fraction multiplies the TOTAL bus power at the ring (all lines), not one line's power
   (CHANGELOG physics_sensing-4). Its g26 range must keep every nominal drop peak plus the background below the ADC
   full scale.
-- The g26 comment on fidelity.junction_model called the junction LUT missing while
-  mrm/data/extracted/junction_rib160.json exists (CHANGELOG physics_sensing-7).
 """
 from __future__ import annotations
 
 import math
-import re
 import warnings
 from pathlib import Path
 
@@ -62,23 +59,3 @@ def test_background_fraction_range_keeps_the_monitor_in_range():
         r = float(m.responsivity_a_per_w[0, i])
         i_peak = gs * r * drop * p_in
         assert i_peak + gs * r * top * p_bus < fs, (i, 1e6 * i_peak, 1e6 * gs * r * top * p_bus)
-
-
-def test_g26_junction_model_comment_matches_the_artefacts():
-    """The comment on fidelity.junction_model must not call the junction LUT missing when it is on disk; it states
-    why g26 keeps the analytic law instead."""
-    lines = G26.read_text().splitlines()
-    i = next(k for k, ln in enumerate(lines) if re.match(r"\s+junction_model:\s", ln))
-    block = [lines[i]]
-    for ln in lines[i + 1:]:                       # continuation comment lines
-        if ln.strip().startswith("#"):
-            block.append(ln)
-        else:
-            break
-    text = " ".join(block)
-    assert "not extracted" not in text
-    named = re.findall(r"junction_[a-z0-9]+\.json", text)
-    assert named, text
-    for f in named:
-        assert (ROOT / "mrm" / "data" / "extracted" / f).exists(), f
-    assert "film_thickness" in text and "analytic" in text

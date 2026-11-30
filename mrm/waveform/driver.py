@@ -325,7 +325,7 @@ class DriverJunction:
     def from_plant_params(cls, pp, b: int = 0, ring: int = 0, *, rise_time_s: float, c_pad_f: float = 0.0,
                           r_drv_ohm: float | None = None, r_s_scale: float = 1.0) -> "DriverJunction":
         """C_j(V) and R_s(V) of ring ``ring`` in world b on the junction grid (mrm.plant.phase: junction table x fill x
-        length, LUT or analytic per fidelity.junction_model); R_drv = pp.datapath.driver_output_resistance_ohm
+        length, from the analytic depletion law); R_drv = pp.datapath.driver_output_resistance_ohm
         unless given. r_s_scale multiplies R_s (for an R_s C fit such as CAL-10; 1 = the preset)."""
         from mrm.plant import phase as ph
 
@@ -351,7 +351,7 @@ class DriverJunction:
                 raise ValueError("driver.output_resistance_ohm is absent; pass r_drv_ohm")
         return cls(g, cj, rs, r_drv_ohm, c_pad_f=c_pad_f, rise_time_s=rise_time_s,
                    meta={"kind": "plant_params", "world": int(b), "ring": int(ring), "r_s_scale": float(r_s_scale),
-                         "junction_model": int(pp.junction.model)})
+                         "junction_model": pp.flags.junction_model})
 
     # ---------------------------------------------------------------- static quantities
     def c_j(self, v):

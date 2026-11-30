@@ -11,7 +11,7 @@ role: calibration
 frozen_on: "2026-10-09"
 conventions:
   bias_v: >-
-    Reverse bias across the junction in volts, positive = reverse (junction LUT convention, ARCHITECTURE 5.4).
+    Reverse bias across the junction in volts, positive = reverse (reverse-bias convention, ARCHITECTURE 5.4).
     G25 documents print reverse bias as negative volts (for example "-1 V"); those are stored here as +1.0.
   t_c: Temperature in degC as printed; t_reference says which thermometer (stage, tec, ring, unknown).
   p_in_dbm: Optical power at the ring input plane; null when not printed.
@@ -297,7 +297,7 @@ targets:
     tolerance_basis: 2.4 sigma; a monotone depletion law cannot follow the read-off scatter.
     fit: true
     identifies: >-
-      `ring.junction.fill_fraction` and the junction LUT shape (07 P1-7). The DC pm/V under optical power is not the
+      The ring-level tuning efficiency at zero bias for the assumed measurement power. The DC pm/V under optical power is not the
       RF pm/V.
     data_points: [g25_bias_ladder/shift_pm@0.8v, g25_bias_ladder/shift_pm@1.2v, g25_bias_ladder/shift_pm@1.6v, g25_bias_ladder/avg_pm_per_v]
     status: active

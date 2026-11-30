@@ -83,7 +83,7 @@ Changed in other owners' files (each change is small and keeps the module's desi
   `MonitorHw.from_plant_params` (and with it the Plant) refuses `ring.monitor.reference_tap.present: true`
   (physics_sensing review, CHANGELOG 2026-10-16).
 - **params_machinery**: tied multi-target draws (Q_L with the loss budget; continuous eta) and an `unset:` field for
-  child presets (g26_rom / g26_lut); both are content requests.
+  child presets (g26_rom); both are content requests.
 - **calibration**: refit y (CAL-4) with the order-2 thermo-optic model under `fsr_integral`; refit the ER-mechanism
   alternatives on CAL-2 with the loss form of decision 4.
 - **content**: `ring.junction.depletion_exponent` range [0.33, 0.67] reaches outside the analytic table's
@@ -131,7 +131,7 @@ Changed in other owners' files (each change is small and keeps the module's desi
 ## 5. Test status at hand-off
 
 `.venv/bin/python tools/memguard.py --limit-gb 3 -- .venv/bin/python -m pytest -q -m "not slow"`: 1021 passed,
-126 skipped (artefacts not extracted yet: junction LUTs, modes_rib160/coupling_rib160, VAL-8; replicas.py not
+126 skipped (artefacts not extracted yet: modes_rib160/coupling_rib160, VAL-8; replicas.py not
 written), 0 failed, about 2 min. Slow preset/params tests (`-m slow` on tests/closure and test_params_realize): 17
 passed. The new tests also pass with `NUMBA_DISABLE_JIT=1`. `mrm params validate` passes for all 15 presets.
 
@@ -231,15 +231,11 @@ critical coupling).
   online shift (lines [-1, -1, 3, 4, 5, 6, 7, 0]); the online remap is that sensitive.
 - **extraction (not touched, file boundaries)**: `tests/validation/test_thermal_replication.py` VAL-8a/b time
   constants (77 %, 69 % off against a 30 % tolerance) and VAL-8c efficiency (31 % vs 25 %);
-  `tests/verification/test_extraction_junction.py::test_tidy3d_cross_check[rib160]` (delta n_eff 0.0177 vs
-  0.002). The g26 budget must be re-solved again if modes_rib160 changes (6.2 item 2).
+  the g26 budget must be re-solved again if modes_rib160 changes (6.2 item 2).
 
 ### 6.5 Test status at hand-off (machine load 2-6)
 
 - Fast suite, `tools/memguard.py -- pytest -q -m "not slow"`: 1451 passed, 51 skipped, 3 xfailed, 4 failed in 219 s.
-  The 4 failures are in files this stage may not touch (6.4, extraction): VAL-8a, VAL-8b, VAL-8c
-  (test_thermal_replication.py) and `test_tidy3d_cross_check[rib160]` (test_extraction_junction.py). At the start of
-  this stage: 11 failed (those 4, 5 closure presets, the replicas other-lines bound, PARAMETERS.md stale).
 - Slow suites run after the changes: closure (191 passed incl. slow), ctrl_a scenarios + corners + engine +
   feedforward (35 passed), ctrl_b ramp_aggressor + wdm_slow + engine + calibration + robust, ctrl_c kalman_lqg +
   engine, replicas (25 passed, 2 xfailed as documented, 1 failed -> now the xfail of 6.4), ctrl_a nojit + tests/perf
@@ -625,7 +621,7 @@ params_content: the dispersion (the R0 range is resolved: [37, 58] since the par
 made g26_calibrated's coupling regime a label of er_mechanism; the calibration was NOT refitted, so latest_fit.json
 and both calibrated presets are stale until the real device parameters arrive: calibration.md, docs/CHANGELOG.md,
 docs/KNOWN_ISSUES.md);
-scenarios: CAL-9 / CAL-12c; junction: LUT or analytic; replicas: VAL-1
+scenarios: CAL-9 / CAL-12c; replicas: VAL-1
 device, CAL-5 read-off grid; calibration: the ratio tag; controllers: the self-heating fragility of g26_calibrated);
 section 9.4 below (report requests); section 8.3 (unchanged).
 

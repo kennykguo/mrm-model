@@ -590,7 +590,7 @@ def test_code_clamp_range():
         _heater_params(code_min=5, code_max=70000)
 
 
-def test_junction_lut_interp_and_fill_scaling():
+def test_junction_table_interpolation_and_fill_scaling():
     g = np.array([-0.5, 0.0, 1.0, 2.0, 4.0])
     jt = electrical.JunctionTable(g, [-1e-4, 0.0, 2e-4, 3e-4, 4.5e-4], [900., 870., 800., 760., 700.],
                                   [5e-10, 4e-10, 3e-10, 2.6e-10, 2e-10], 2e-3)
@@ -602,25 +602,6 @@ def test_junction_lut_interp_and_fill_scaling():
                                rtol=1e-14)
     np.testing.assert_allclose(out["r_s_ohm"][0], 2e-3 / (fill * L), rtol=1e-14)
     assert out["flags"][0].tolist() == [0, 0, 0, 0, electrical.FLAG_GRID_CLIP]
-
-
-def test_junction_artefact_loader(tmp_path):
-    jt = _analytic_junction_table()
-    d = {"schema": "junction/1", "method": "analytic", "v_reverse_v": jt.v_reverse_v.tolist(),
-         "dneff": jt.dneff[0].tolist(), "alpha_fca_per_m": jt.alpha_fca_per_m[0].tolist(),
-         "capacitance_f_per_m": jt.capacitance_f_per_m[0].tolist(), "r_series_ohm_m": 60.0 * RING_LENGTH_M}
-    path = tmp_path / "junction_test.json"
-    path.write_text(json.dumps(d))
-    jt2 = electrical.load_junction_table(path)
-    v = np.array([[-0.3, 0.4, 2.2, 3.7]])
-    a, b = jt.eval(v, 0.5, RING_LENGTH_M), jt2.eval(v, 0.5, RING_LENGTH_M)
-    for key in ("dneff", "alpha_per_m", "c_f", "r_s_ohm"):
-        np.testing.assert_allclose(a[key], b[key], rtol=1e-14)
-    assert b["r_s_ohm"][0, 0] == pytest.approx(60.0 / 0.5)
-    d["schema"] = "modes/1"
-    path.write_text(json.dumps(d))
-    with pytest.raises(ValueError):
-        electrical.load_junction_table(path)
 
 
 def test_alpha_and_c_follow_depletion():
@@ -970,32 +951,6 @@ def test_nonlinear_junction_dissipation_matches_rc_simulation():
                                           jt.capacitance_f_per_m, np.array([[1.0]]), np.array([[RING_LENGTH_M]]), c_eff)
     assert 0.5 * (e[0] + e[1]) == pytest.approx(0.5 * c_eff[0, 0] * (v_hi - v_lo) ** 2, rel=1e-4)
     assert abs(e[0] - e[1]) / e[0] > 0.01                     # up and down differ for a nonlinear C; the mean does not
-
-
-def test_junction_loader_units_and_validation(tmp_path):
-    jt = _analytic_junction_table()
-    base = {"schema": "junction/1", "method": "analytic", "v_reverse_v": jt.v_reverse_v.tolist(),
-            "dneff": jt.dneff[0].tolist(), "alpha_fca_per_m": jt.alpha_fca_per_m[0].tolist(),
-            "capacitance_f_per_m": jt.capacitance_f_per_m[0].tolist()}
-    path = tmp_path / "junction_x.json"
-    # r_series_ohm is in ohm (the unit suffix of a key gives its unit): it needs the circumference it refers to
-    path.write_text(json.dumps(dict(base, r_series_ohm=60.0)))
-    with pytest.raises(ValueError, match="junction_length_m"):
-        electrical.load_junction_table(path)
-    path.write_text(json.dumps(dict(base, r_series_ohm=60.0, junction_length_m=RING_LENGTH_M)))
-    out = electrical.load_junction_table(path).eval(np.array([[1.0]]), 0.5, RING_LENGTH_M)
-    assert out["r_s_ohm"][0, 0] == pytest.approx(60.0 / 0.5, rel=1e-13)
-    # an absolute n_eff in place of dneff relative to 0 V is rejected
-    path.write_text(json.dumps(dict(base, dneff=(2.5 + jt.dneff[0]).tolist(), r_series_ohm_m=1e-3)))
-    with pytest.raises(ValueError, match="relative to 0 V"):
-        electrical.load_junction_table(path)
-    # a grid narrower than -0.5 .. 4.0 V warns
-    g = np.linspace(0.0, 2.0, 21)
-    path.write_text(json.dumps({"schema": "junction/1", "v_reverse_v": g.tolist(), "dneff": (1e-4 * g).tolist(),
-                                "alpha_fca_per_m": [800.0] * 21, "capacitance_f_per_m": [5e-10] * 21,
-                                "r_series_ohm_m": 1e-3}))
-    with pytest.warns(UserWarning, match="does not span"):
-        electrical.load_junction_table(path)
 
 
 def test_junction_nan_voltage_is_flagged_not_read_past_grid():

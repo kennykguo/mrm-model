@@ -483,32 +483,6 @@ ring:
           value: 72.5178
           provenance: inferred
           note: CAL-5 fitted at P_in -> 0 (no self-heating relief), chi2 2.71
-    fill_fraction:
-      value: 0.8
-      note: 'LUT mode (junction_rib160.json, reported variant; g26 runs the analytic law, where the fill cancels): CAL-5
-        gives fill p_in_4dbm: 0.95 (95 % 0.7932-0.95, at the prior bound, chi2 19.6); p_in_0: 0.8822 (95 % 0.8003-0.95,
-        at the prior bound, chi2 2.64)'
-      targets:
-      - CAL-5
-      residual:
-        CAL-5:
-          max_abs: 7.4304
-          z_max: 1.49
-          tolerance: pass
-      identifiable:
-        profile_95:
-        - 0.79323
-        - 0.95
-        prior:
-        - 0.5
-        - 0.95
-        width_frac: 0.34838
-        open: true
-        components: 1
-        unique: false
-        calibrated: false
-        hypothesis: lut (variant)
-        rule: 'kept: interval reaches the prior bound (open)'
     series_resistance_ohm:
       value: 390.0
       provenance: assumed
@@ -517,8 +491,7 @@ ring:
       note: 'calibration (CAL-10, hypothesis rs_free): best fit 390, 95 % profile 142.8-390 over the non-rejected hypotheses
         (0.31 of the prior 15-390, leaf range [15, 390]); kept: interval reaches the prior bound (open); was 100.0 (assumed).
         only the junction R C is identified (RC pole 35.04 GHz with the 50 ohm driver; FWHM 64 GHz): C_j(0) is held at its
-        assumed 15 fF; with R_s held at 100 ohm no C_j(0) in [6, 30] fF reaches 30.9 GHz (hypothesis c_free). The rib160
-        junction LUT gives C_j(1 V) 37.7 fF and R_s 82 ohm (extract_junction handoff), a similar R C with the opposite split'
+        assumed 15 fF; with R_s held at 100 ohm no C_j(0) in [6, 30] fF reaches 30.9 GHz (hypothesis c_free).'
       targets:
       - CAL-10
       residual:

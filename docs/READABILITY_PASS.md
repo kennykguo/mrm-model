@@ -102,7 +102,7 @@ AST checks, numerical baselines, and test logs. `manifest.json` records which fi
 `agent-instructions.md` describes the original proposal boundaries — its delegation instructions are superseded.
 update this document and the manifest after each file. do not restart completed work.
 
-possible pre-existing issues are recorded in the thermal FEM, junction extraction, and experiment reports.
+possible pre-existing issues are recorded in the thermal FEM and experiment reports.
 they are static observations, not verified fixes, and remain outside this pass.
 
 ## optics walkthrough follow-up

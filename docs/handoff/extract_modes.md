@@ -2,7 +2,7 @@
 
 Status (second resumed run, 2026-10-09): finished from the results that existed when a session restart stopped the
 first run. The data files are committed (0a9941e, df1f69e; `modes_study_bend.json` in 812fd1c) and are unchanged.
-Neither resumed run started a solver (no femwell, Tidy3D, scikit-fem, DEVSIM or Meep). The second resumed run filled
+Neither resumed run started a solver (no femwell, Tidy3D, scikit-fem or Meep). The second resumed run filled
 sidecar fields from stored data only (see "Memory cap" and "Sidecar fields added"), added CLI flags for the first-design
 meshes, and added tests; none of that is committed yet. A review pass (also no solver) then corrected the stated
 uncertainty of the Tidy3D and Meep cross-checks, labelled the assumed values that have no range, fixed a CLI check and
@@ -258,9 +258,9 @@ pipeline is consistent with the paper only under that reading; the thickness is 
 
 ## Assumptions (all ASSUMED unless stated; sweep or Jacobian given)
 
-- Rib width 400 nm (render 400, BU 45CLO 410), slab 60 nm on 160 and 80 nm on 200 (same as `junction.py`),
+- Rib width 400 nm (render 400, BU 45CLO 410), slab 60 nm on 160 and 80 nm on 200,
   vertical sidewalls, BEOL oxide (n 1.450) above, thermal BOX (1.4472) below, substrate omitted (2 um BOX: leakage
-  < 1e-14). Undoped silicon (the junction's index change is in `junction_<xsec>.json`).
+  < 1e-14). Undoped silicon (the plant adds the bias-dependent junction index change).
 - Ring length expands with the substrate-clamped Si alpha_L; cross-section expansion and stress-optic terms are
   neglected (< 0.5 % of dn_eff/dT from the Jacobians).
 - Couplers: straight bus of the ring's own cross-section, slab continuous through the gap (rib), drop identical to
@@ -279,7 +279,7 @@ an explicit limit overrides the default).
 | 2-D full-wave (Meep) check of the rib200 couplers | rib160 check (same slab-gap topology: A/Meep 0.994 and 1.024) and method B in 3-D for rib200 | add `rib200` to the two name filters in `coupling.py` (`extract_coupling`, `--meep2d-only`), then `MG .venv/bin/python -m mrm.extraction.coupling --xsec rib200 --meep2d-only F3` and `MG .venv/bin/python -m mrm.extraction.coupling --xsec rib200 --meep2d-json F3` | the presets use `coupling_rib160` in every world (the 200 nm world keeps the 160 nm couplers) |
 | a third interface-aligned overlap-grid level (2.5 nm) for K^2 | 10 / 5 nm aligned + FEM mesh 20 / 15 / 10 nm | `MG .venv/bin/python -m mrm.extraction.coupling --xsec rib160 --no-meep --dx-nm 2.5 --out <tmp>` (rows 10 / 7.5 / 5 / 2.5 nm; estimated peak ~4 GB, needs the 6 GB cap) | committed K^2 (5 nm grid; 10 -> 5 nm changes it by 0.15 %) |
 | mesh-refinement series for alpha_rad; step-size study of the Jacobians | PML/window spread (0.09 %, 0.03 %); one step per Jacobian; log-derivatives in this handoff | alpha_rad: run the extraction at three meshes, `MG .venv/bin/python -m mrm.extraction.modes --study no --xsec rib160 --mesh-scale S --conv-scales ... --out <tmp_S>` for S = 2.0, 1.5, 1.0 (one process per cross-section). Jacobian steps: edit `Settings.jac_steps_nm` (no CLI flag) | secant Jacobian applied as a linear offset by `realize` |
-| first-design meshes (production h_core 10 nm, convergence down to 7.07 nm), cut under the former 3 GB cap | 15 nm production, 30 / 20 / 15 / 10 nm series; bias of the reported values in `validation.production_mesh_bias` (see "Memory cap") | `MG .venv/bin/python -m mrm.extraction.modes --study no --xsec rib160 --mesh-scale 1.0 --conv-scales 2.0 1.4142 1.0 0.7071 --out <tmp>` (one process per cross-section; estimated peak 3.1 GB rib160, 3.8 GB rib200), then the couplers with `--mesh-scale 1.0`. Replacing the committed modes files changes their sha256, which `junction_rib160.json` and the coupling sidecars record: re-extract those too | committed 15 nm values (lambda_res bias 0.025 nm, n_g bias 3.6e-5 on rib160) |
+| first-design meshes (production h_core 10 nm, convergence down to 7.07 nm), cut under the former 3 GB cap | 15 nm production, 30 / 20 / 15 / 10 nm series; bias of the reported values in `validation.production_mesh_bias` (see "Memory cap") | `MG .venv/bin/python -m mrm.extraction.modes --study no --xsec rib160 --mesh-scale 1.0 --conv-scales 2.0 1.4142 1.0 0.7071 --out <tmp>` (one process per cross-section; estimated peak 3.1 GB rib160, 3.8 GB rib200), then the couplers with `--mesh-scale 1.0`. Replacing the committed modes files changes their sha256, which the coupling sidecars record: re-extract those too | committed 15 nm values (lambda_res bias 0.025 nm, n_g bias 3.6e-5 on rib160) |
 | Tidy3D cross-check of TM0 / TE1 and of the de Cea geometry | FEM only (`mode_families`; `modes_decea2019.json` crosscheck is null) | needs a family selector in `tidy3d_block` (not written) | TM0 / TE1 are not used at runtime (07 P2-3 optional); VAL-7 uses the FEM |
 | sidewall-angle sensitivity | nominal 90 deg; `XSec.sidewall_deg` works in the FEM, not in the Tidy3D wrapper | add `sidewall_deg` to `jac_steps_nm` and re-extract (no CLI flag) | none; `realize` has no sidewall dimension |
 | n_eff(lambda, T) cross term (dlambda/dT per line) | n_eff(lambda) at 25 C and dn_eff/dT(T) at 1310 nm | not written | s(T) at 1310 nm for every line (the rigid comb of mrm.plant.phase; its error against the `n_eff_table` of this artefact, measured 2026-10-16: 0.43 % of the shift per FSR at the other orders, see the mrm.plant.phase docstring) |
@@ -393,7 +393,7 @@ convergence scales before any solve (previously it failed in `production_mesh_bi
   0 after the Jacobian, or add a log-scale target (e.g. `ln_alpha_rad_per_nm`, "lnscale", +1) and use the
   d ln alpha_rad/dp values of the Jacobian note (rib160: -0.0485, -0.1785, +0.4104 per nm of width, film, slab). I did
   not add them to the artefacts: an unknown `of` name would make `realize` raise, and rewriting `modes_rib160.json`
-  would break the modes sha256 that `junction_rib160.json` and the coupling sidecars record.
+  would break the modes sha256 that the coupling sidecars record.
 - **params_content (presets):** [resolved 2026-10-16, params review: the "200" choice takes modes_rib200 with a
   2.03 dB/cm rib200_q_anchor, `ring.geometry.jacobian_coupling` is wired to coupling_rib160 with the gap dimensions
   and the litho correction below, the jacobian fallback note is fixed; the loss budget was rebalanced on 2026-10-09]
@@ -406,12 +406,6 @@ convergence scales before any solve (previously it failed in `production_mesh_bi
   resolve (n_g 3.9405, 0.119 dB/cm): realize of `g25_test_vehicle` gives a 26.46 dB notch (test: 27.9 +- 0.5);
   overriding only n_g = 4.0 gives 29.86 dB, only the radiation = 1.0 gives 25.08 dB, both give 27.91 dB. Rebalance the
   non-heating loss term so that Q_i (not alpha_i) is kept, as the `strip400x200_q_anchor` note describes.
-- **extract_junction:** `test_tidy3d_cross_check[rib160]` fails (delta n_eff -0.0177). The cause is the extrapolation,
-  not the solvers: the junction's Tidy3D runs use uniform grids without subpixel averaging and a forced first-order
-  Richardson over 20 / 10 / 6.7 nm (2.4596 / 2.4462 / 2.4372 -> 2.4192). The finest value 2.4372 agrees with the
-  junction's femwell 2.4368, and the modes artefact's independent Tidy3D run on interface-aligned 10 / 5 / 2.5 nm grids
-  extrapolates the same rib160 straight guide to 2.43706 against the FEM 2.43690 (delta 1.6e-4). Fitting the order
-  (as `mrm.extraction.common.richardson` does) or aligning the grid with the interfaces would remove the failure.
 - **coupling (07 P1-5, P1-9):** `dln_kappa2_through_dlambda_per_nm` = 0.0077 /nm (rib160), drop 0.0123 /nm;
   `dln_kappa2_dgap` -0.0135 /nm (so +-5 nm of drop gap is +-7 % of monitor gain, not +-10 %). [resolved 2026-10-16:
   the g26 gap spreads now come from this slope and one local gap sigma through the coupling Jacobian]
