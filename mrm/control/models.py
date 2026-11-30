@@ -343,7 +343,6 @@ class _HeaterLaw:
     """Ideal-DAC driver law of one world (mrm.plant.electrical): code -> drive u -> power at a heater temperature."""
     law: int
     bits: int
-    pwm_bits: int
     r0: np.ndarray
     alpha: np.ndarray
     t0: np.ndarray
@@ -367,9 +366,8 @@ class _HeaterLaw:
             a = a[b if a.shape[0] > 1 else 0]
             a = np.where(np.isfinite(a), a, np.inf)
             return np.ascontiguousarray(np.broadcast_to(a, (N,)), dtype=float)
-        pwm_bits = int(h.pwm_bits) if int(h.pwm_bits) > 0 else 8
         return cls(law=int(np.asarray(h.driver_mode).reshape(-1)[b if np.size(h.driver_mode) > 1 else 0]),
-                   bits=int(h.dac_bits), pwm_bits=pwm_bits, r0=rown(h.r_cold_ohm), alpha=rown(h.tcr_per_k),
+                   bits=int(h.dac_bits), r0=rown(h.r_cold_ohm), alpha=rown(h.tcr_per_k),
                    t0=rown(h.r_ref_temp_k), v_fs=rown(h.full_scale_v), i_fs=rown(h.full_scale_a),
                    p_fs=rown(h.full_scale_w), v_comp=rown(h.compliance_v), code_min=int(h.code_min),
                    code_max=int(h.code_max))
@@ -381,14 +379,11 @@ class _HeaterLaw:
         lo = np.clip(np.floor(c), 0, (1 << self.bits) - 1).astype(np.int64)
         hi = np.clip(lo + 1, 0, (1 << self.bits) - 1)
         f = np.clip(c - lo, 0.0, 1.0)
-        n_err = self.bits - self.pwm_bits if self.law == el.LAW_DAC_PWM else self.bits
-        err = np.zeros((1, max(n_err, 1)))
+        err = np.zeros((1, self.bits))
         bow = np.zeros(1)
-        ul, uh, rip = np.zeros(c.size), np.zeros(c.size), np.zeros(c.size)
-        el.heater_target_row(np.ascontiguousarray(lo.reshape(-1)), self.law, self.bits, self.pwm_bits, err, bow, 0, 0,
-                             1, ul, rip)
-        el.heater_target_row(np.ascontiguousarray(hi.reshape(-1)), self.law, self.bits, self.pwm_bits, err, bow, 0, 0,
-                             1, uh, rip)
+        ul, uh = np.zeros(c.size), np.zeros(c.size)
+        el.heater_target_row(np.ascontiguousarray(lo.reshape(-1)), self.bits, err, bow, ul)
+        el.heater_target_row(np.ascontiguousarray(hi.reshape(-1)), self.bits, err, bow, uh)
         return (ul + f.reshape(-1) * (uh - ul)).reshape(c.shape)
 
     def power(self, code, t_heater_k) -> np.ndarray:
@@ -396,8 +391,7 @@ class _HeaterLaw:
         return self.power_current(code, t_heater_k)[0]
 
     def power_current(self, code, t_heater_k) -> tuple[np.ndarray, np.ndarray]:
-        """(power W, current A) (N,) at float codes and heater-resistor temperatures (g_self = 0; dac_pwm: rms
-        current, as the plant's supply limit uses it)."""
+        """(power W, current A) (N,) at float codes and heater-resistor temperatures (g_self = 0)."""
         from mrm.plant import electrical as el
         u = np.ascontiguousarray(np.broadcast_to(self.drive(code), self.r0.shape), dtype=float)
         n = u.shape[0]
@@ -436,7 +430,7 @@ class StaticPoint:
     z_heater_k_per_w (DC heater->ring); loop_gain_opt = z_opt * dpabs_dtr (07 P0-1: open-loop stable iff < 1);
     p_drop_peak_w (drop power with the ring at delta = 0), p_junction_w / p_driver_w (data-activity heat),
     y_zero_code (the code with no drop light: dark current, background, offset), y_peak_code (the code at the peak),
-    heater_current_a (driver current at the point, A; rms for dac_pwm), supply_scale (the plant's array-supply droop
+    heater_current_a (driver current at the point, A), supply_scale (the plant's array-supply droop
     factor at this point, ``electrical.supply_limit_row``: min(1, sqrt(P_max / sum P), I_max / sum I); < 1 means the
     supply cannot deliver the point, 07 P1-12).
     """

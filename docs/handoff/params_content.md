@@ -328,7 +328,7 @@ Each item has a regression test in `tests/closure/test_presets.py` unless stated
    undercut family (2 x 45.7 us x 10 = 0.91 ms) and the textbook corner (3 ms). Now 3 ms.
    Test: `test_reset_ramp_covers_ten_slow_thermal_poles`.
 4. **G25 bench heater (fixed).** g25_test_vehicle left `uncertainty.heater.driver_mode` open, so its worlds used
-   current, power and DAC+PWM drive although the G25 sweep is printed against a bench voltage. Pinned to voltage
+   current and regulated power although the G25 sweep is printed against a bench voltage. Pinned to voltage
    with `alts`. Its `laser.power_per_line_dbm` also inherited the M1000 textbook field and disagreement; now
    `REF.inputPowerDbm`, no disagreement. Test: `test_g25_bench_heater_is_voltage_driven_in_every_world`.
 5. **Eta corners did not hold their label (fixed).** In over-coupled or 200 nm worlds `g26_low_eta` gave 0.24-0.28

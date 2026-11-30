@@ -33,7 +33,7 @@ sources:
   MRVL: "Marvell, 'Photonic Fabric Chiplets for Co-Packaged Optics in AI Data Centers', ECTC 2026, via the SemiAnalysis ECTC 2026 roundup (secondary): 10-120 degC/s at the PIC within ~30 ms of an XPU power step."
   # ------------------------------------------------------------------------------------------------- patents
   PAT-1: "US20240405908A1, 'Techniques for efficient tuning of micro-ring modulators for WDM' (Rosenberg, Kopa; prio. 2023-06-01): heater-only tuning, barrel-shift remap, 'thermal crosstalk is negligible' (para 48)."
-  PAT-2: "US11409045B2 / US11686902B2, 'Photonics stabilization circuitry' (Dorta-Quinones et al.; prio. 2019-07-02): dual-slope integrating ADC (T_int 1-10 us, 2 us = 400 x 5 ns), 8-bit DAC + 8-bit PWM heater drive over 2.56 us."
+  PAT-2: "US11409045B2 / US11686902B2, 'Photonics stabilization circuitry' (Dorta-Quinones et al.; prio. 2019-07-02): dual-slope integrating ADC (T_int 1-10 us, 2 us = 400 x 5 ns)."
   PAT-3: "US20230308188A1 -> US12470304B2, 'Photonic communication platform and related circuits' (prio. 2022-03-28): ramp-and-maximize ring lock, 1-1000 kHz pairing dither."
   PAT-4: "US12355492B2, 'Spectrally interleaved optical transceivers' (prio. 2023-09-27): drop-port PD per TX ring, modulator FSR < 11.44 nm."
   PAT-5: "WO2025122797A1 / US20250192912A1, 'Wavelength remapping in an on-chip WDM solution' (prio. 2023-12-07)."

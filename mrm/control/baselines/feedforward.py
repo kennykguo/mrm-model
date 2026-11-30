@@ -6,7 +6,7 @@ monitor) plus a feed-forward from an on-die temperature sensor:
     T_hat[k] = T_prev + (T_s - T_prev) min(1, t_since/T_period)             (predict='interpolate', default)
              = T_s + slope (latency + period/2 + t_since)                    (predict='extrapolate')
     u_ff[k]  = c - u,  c^2 = u^2 - 2 u K_ff(u) (T_hat[k] - T_ref)            (heater codes; quadratic law)
-             = -K_ff (T_hat[k] - T_ref)                                      (linear law: power or dac_pwm drive)
+             = -K_ff (T_hat[k] - T_ref)                                      (linear law: regulated power drive)
     K_ff(u)  = (dlambda/dT, pm/K) / (heater pm per code at u)                (codes per K of die temperature)
 
 T_s = offset_c + lsb_k * code (TempSensorFacts of the spec); T_ref is the reading when each ring's PI locks (per ring,
@@ -115,7 +115,7 @@ class FeedForwardPI(PiLock):
         self.was_locked = np.zeros((spec.n_batch, spec.n_rings), bool)
         self.horizon_s = (ts.latency_ticks + 0.5 * ts.period_ticks) * spec.tick_s
         # the law _k_ff schedules: 1/code (quadratic) for the calibrated constant, the nominal law otherwise
-        self.ff_quadratic = p.ff_codes_per_k is not None or nm.law not in ("power", "dac_pwm")
+        self.ff_quadratic = p.ff_codes_per_k is not None or nm.law != "power"
 
     def _k_ff(self, code: np.ndarray) -> np.ndarray:
         """Feed-forward gain (codes/K) at the heater codes ``code``, quadratic-law scheduled."""

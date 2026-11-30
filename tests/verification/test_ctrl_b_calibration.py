@@ -58,7 +58,7 @@ def test_drive_coordinate_round_trip():
     for q in (1, 2):
         c = np.array([0, 1, 1000, 32768, 65535])
         np.testing.assert_array_equal(code_of_w(w_of_code(c, 65535, q), 65535, q), c)
-    assert calibration.drive_exponent("voltage") == 2 and calibration.drive_exponent("dac_pwm") == 1
+    assert calibration.drive_exponent("voltage") == 2 and calibration.drive_exponent("power") == 1
 
 
 def test_nominal_heater_model_against_the_plant_driver():
@@ -201,7 +201,7 @@ def test_pattern_labels_window_a():
 
 
 def test_pattern_labels_drive_law_mismatch():
-    """The heater drive law is a hypothesis. A power-linear driver (power, dac_pwm) read in the q = 2 coordinate
+    """The heater drive law is a hypothesis. A power-linear driver (power) read in the q = 2 coordinate
     gives P ~ w^(1/2), which the one-parameter curvature cannot represent; with law_exponents the fit labels such
     maps right, and never confidently wrong over the FSR hypotheses (synthetic maps, 2 mdrive noise)."""
     d = nominal_design(make_spec(load_g26(knowledge=ALL_KNOWLEDGE), 1))

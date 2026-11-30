@@ -85,7 +85,7 @@ _INF = math.inf
 # ---------------------------------------------------------------------------------------------- state blocks
 # per-ring float block S.rf (B, NRF, N)
 _RF_NAMES = ("bi_ys", "bi_yo", "bi_hold", "bi_vt", "bi_vavg", "bi_vend",
-             "he_ys", "he_yo", "he_ut", "he_rip", "he_uavg", "he_p", "he_v", "he_i", "he_r", "he_tpre", "he_g",
+             "he_ys", "he_yo", "he_ut", "he_uavg", "he_p", "he_v", "he_i", "he_r", "he_tpre", "he_g",
              "p_prev", "t_branch", "t_ring", "t_heater", "p_new", "t_new", "pmax", "d2p", "dpdt",
              "v_lo", "v_hi", "cj", "rs", "pj", "pd",
              "rho", "dens", "td", "swing", "en", "boff", "bias_v", "glitch",
@@ -130,7 +130,7 @@ NLF = len(_LF_NAMES)
 
 # index constants as module ints (numba treats module-level ints as compile-time constants; they are layout, not
 # config, so freezing them is intended)
-(RF_BI_YS, RF_BI_YO, RF_BI_HOLD, RF_BI_VT, RF_BI_VAVG, RF_BI_VEND, RF_HE_YS, RF_HE_YO, RF_HE_UT, RF_HE_RIP,
+(RF_BI_YS, RF_BI_YO, RF_BI_HOLD, RF_BI_VT, RF_BI_VAVG, RF_BI_VEND, RF_HE_YS, RF_HE_YO, RF_HE_UT,
  RF_HE_UAVG, RF_HE_P, RF_HE_V, RF_HE_I, RF_HE_R, RF_HE_TPRE, RF_HE_G, RF_P_PREV, RF_T_BRANCH, RF_T_RING, RF_T_HEATER,
  RF_P_NEW, RF_T_NEW, RF_PMAX, RF_D2P, RF_DPDT, RF_V_LO, RF_V_HI, RF_CJ, RF_RS, RF_PJ, RF_PD, RF_RHO, RF_DENS, RF_TD,
  RF_SWING, RF_EN, RF_BOFF, RF_BIAS_V, RF_GLITCH, RF_P_PD, RF_P_BG, RF_T_PD, RF_OMA, RF_DP_LAM, RF_MU1, RF_MU0,
@@ -217,7 +217,7 @@ KParams = namedtuple("KParams", [
     "bi_bits", "bi_bit_err", "bi_bow", "bi_vmin", "bi_vmax", "bi_lat", "bi_min_upd", "bi_noise_per", "bi_noise",
     "bi_slew", "bi_settle", "bi_key",
     # heater DAC
-    "he_law", "he_bits", "he_pwm_bits", "he_ripple", "he_dt_clk", "he_bit_err", "he_bow", "he_lo", "he_hi",
+    "he_law", "he_bits", "he_bit_err", "he_bow", "he_lo", "he_hi",
     "he_lat", "he_min_upd", "he_slew", "he_settle", "he_r0", "he_alpha", "he_t0", "he_vfs", "he_ifs", "he_pfs",
     "he_vcomp", "he_pmax", "he_imax",
     # thermal
@@ -1501,7 +1501,7 @@ def _auto_h(P, S, b, k, k_end):
     it; the first step after a reset is one tick)."""
     bb = b if P.sc_comp_f.shape[0] > 1 else 0
     return _auto_h_a(k, k_end, P.n_rings, P.fast_on, P.au_max_pow, P.reset_protocol, P.ramp_ticks, P.oracle_on,
-                     P.he_ripple, P.bi_noise_per, _row(P.bi_noise, b), P.au_max_det, P.au_pabs_tol, S.wi[b], S.wf[b],
+                     P.bi_noise_per, _row(P.bi_noise, b), P.au_max_det, P.au_pabs_tol, S.wi[b], S.wf[b],
                      S.ri[b], S.r8[b], S.rf[b], S.rb[b], S.pipe_meta[b], S.pipe_ticks[b], S.he_fifo[b], S.bi_fifo[b],
                      P.sc_sig_i, P.sc_sig_f, P.sc_def, P.sc_comp, P.sc_comp_i, P.sc_comp_f[bb], P.sc_tab[bb],
                      P.sc_keys[b], S.sc_cache[b], S.sc_vp[b], S.sc_v0[b], S.sc_v1[b], S.sc_va[b], P.rec_i,
@@ -1509,7 +1509,7 @@ def _auto_h(P, S, b, k, k_end):
 
 
 @njit(cache=True, _nrt=False)
-def _auto_h_a(k, k_end, n_rings, fast_on, au_max_pow, reset_protocol, ramp_ticks, oracle_on, he_ripple, bi_noise_per,
+def _auto_h_a(k, k_end, n_rings, fast_on, au_max_pow, reset_protocol, ramp_ticks, oracle_on, bi_noise_per,
               bi_noise, au_max_det, au_pabs_tol, wi, wf, ri_, r8_, rf_, rbb_, pipe_meta, pipe_ticks, he_fifo, bi_fifo,
               sc_sig_i, sc_sig_f, sc_def, sc_comp, sc_comp_i, sc_comp_f, sc_tab, sc_keys, sc_cache, sc_vp, sc_v0, sc_v1,
               sc_va, rec_i, rec_idx, rec_cnt, mp_i, m_ai):
@@ -1558,8 +1558,6 @@ def _auto_h_a(k, k_end, n_rings, fast_on, au_max_pow, reset_protocol, ramp_ticks
             return 1
         if rbb[RB_VAL_B, n] and ri[RI_BI_CMD, n] != ri[RI_BI_REG, n]:
             return 1
-    if he_ripple != 0:
-        return 1
     # bias-DAC noise: never across a redraw when it is redrawn less often than every tick (with a per-tick redraw
     # the draw of the first tick is held over the substep, a stated approximation)
     if bi_noise_per > 1:
@@ -2121,7 +2119,7 @@ def _world_loop(step_fn, fast_fn, b, k0, n_ticks, mode, resume, P, S, n_r, n_l, 
         h = np.int64(1)
         if P.policy == POLICY_AUTO:
             h = _auto_h_a(k, k_end, n_r, P.fast_on, P.au_max_pow, P.reset_protocol, P.ramp_ticks, P.oracle_on,
-                          P.he_ripple, P.bi_noise_per, bi_noise, P.au_max_det, P.au_pabs_tol, wi, wf, ri, r8, rf, rbb,
+                          P.bi_noise_per, bi_noise, P.au_max_det, P.au_pabs_tol, wi, wf, ri, r8, rf, rbb,
                           pipe_meta, pipe_ticks, he_fifo, bi_fifo, P.sc_sig_i, P.sc_sig_f, P.sc_def, P.sc_comp,
                           P.sc_comp_i, sc_comp_f, sc_tab, sc_keys, sc_cache, vp, v0, v1, S.sc_va[b], P.rec_i,
                           S.rec_idx[b], S.rec_cnt[b], P.mp_i, S.m_ai[b])
@@ -2192,19 +2190,15 @@ def _world_loop(step_fn, fast_fn, b, k0, n_ticks, mode, resume, P, S, n_r, n_l, 
             if add != 0:
                 ch = ri[RI_HE_CODE, n] + add
                 ri[RI_HE_CODE, n] = 0 if ch < 0 else (he_full if ch > he_full else ch)
-            # the DAC transfer of a code is a constant (without the PWM ripple): recomputed only when the code
-            # changes (exact)
+            # each DAC code has a fixed transfer for this ring.
             ch = ri[RI_HE_CODE, n]
-            if P.he_ripple != 0 or ch != ri[RI_HE_TCODE, n]:
+            if ch != ri[RI_HE_TCODE, n]:
                 ri[RI_HE_TCODE, n] = ch
-                ut, rip = _el.heater_target_one(ch, he_law, P.he_bits, P.he_pwm_bits,
-                                                he_bit_err[_el._ix(he_bit_err, n)], he_bow[_el._ix(he_bow, n)],
-                                                P.he_ripple, k, P.he_dt_clk)
-                rf[RF_HE_UT, n] = ut
-                rf[RF_HE_RIP, n] = rip
+                rf[RF_HE_UT, n] = _el.dac_frac(
+                    ch, P.he_bits, he_bit_err[_el._bidx(he_bit_err, n)], he_bow[_el._bidx(he_bow, n)],
+                )
         _el.slew_settle_row(rf[RF_HE_UT], rf[RF_HE_YS], rf[RF_HE_YO], he_slew, he_settle, P.dt, rf[RF_HE_UAVG])
         for n in range(n_r):
-            rf[RF_HE_UAVG, n] = rf[RF_HE_UAVG, n] + rf[RF_HE_RIP, n]
             r8[R8_HE_FLAGS, n] = 0
         # an unsolvable heater drive raises here, before its power can enter the thermal update.
         _el.heater_power_row(rf[RF_HE_UAVG], he_law, rf[RF_HE_TPRE], rf[RF_HE_G], _row(P.he_r0, b),

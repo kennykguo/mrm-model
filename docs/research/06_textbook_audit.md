@@ -317,7 +317,7 @@ not change.] Conclusions:
 | # | Textbook location | Textbook model | Verdict | Better model | Reasoning and evidence |
 |---|---|---|---|---|---|
 | E1 | Ch11 eq. 11.14–11.16; `heaterPowerFromDacCode`; `REF.heaterSelfHeatPerMw = 0.00904`; `HEATER_OHM_COLD` ≈ 45.4 Ω | R = R₀(1 + α·R_th,H·P_H); P_H(1 + yP_H) = V²/R₀; y fitted to the 22 % Δλ/V² droop | **simplified-ok** as a fit; physically **incomplete** | R = R₀[1 + α(T_amb − T₀) + α·R_th,H·P_H] with α, R_th,H and T_amb explicit. Electro-thermal feedback is negative for voltage drive and positive for current drive | (1) There is no ambient term: an 80 K die swing at α = 10⁻³ /K changes R and P by about 8 % at a fixed V code. (2) The measured droop is the net of TCR droop and the gain rise from dn/dT(T) and k(T), so y is an effective parameter. (3) α and R_th,H cannot be identified separately; R_th,H ≥ R_th bounds α ≤ y/R_th ≈ 1.5 to 1.9 × 10⁻³ /K (derived). The 1e-3 /K value is assumed |
-| E2 | Ch11 V_FS = 1.6 V voltage DAC; Ch17 eq. 17.10a P_FS ≈ 37 mW, V_FS ≈ 1.44 V (derived); PWM/ΣΔ alternative | DAC law assumed | **unverifiable** | Configurable DAC law (voltage, current, power-linear PWM/ΣΔ), V_FS, the rate limit, and zero-order-hold glitches | Through the G25 V→λ curve, the G26 code range (19,500 to 49,300) over 83 °C implies dλ/dT = 70.9, 74.2, 79.5 and 88.4 pm/K for V_FS = 1.40, 1.44, 1.50 and 1.60 V (derived, script). So the code range does not independently confirm 86 pm/K |
+| E2 | Ch11 V_FS = 1.6 V voltage DAC; Ch17 eq. 17.10a P_FS ≈ 37 mW, V_FS ≈ 1.44 V (derived) | DAC law assumed | **unverifiable** | Configurable DAC law (voltage, current, regulated power), V_FS, the rate limit, and zero-order-hold glitches | Through the G25 V→λ curve, the G26 code range (19,500 to 49,300) over 83 °C implies dλ/dT = 70.9, 74.2, 79.5 and 88.4 pm/K for V_FS = 1.40, 1.44, 1.50 and 1.60 V (derived, script). So the code range does not independently confirm 86 pm/K |
 | E3 | `REF.heaterOhm = 55.9`, `heaterVFsr = 1.195`, `heaterImA = 21.4`, `heaterPFsrMw = 25.45` | Wafer-map median, inferred from printed per-die values | **correct** as inferred | Keep, with a per-ring spread | — |
 | E4 | `HEATER_V_LAMBDA` (G25 swept device) used as the actuator curve | 13.0 nm at 1.5 V; 8.88 nm at 1.195 V | **simplified-ok**, but it is a different device from the wafer median | Per-ring η_H drawn from the wafer distribution | At 1.195 V and 55.9 Ω the swept device gives 0.348 nm/mW, against 0.405 for the wafer median at an assumed 10.3 nm FSR (derived). The textbook notes the two are not the same device |
 | E5 | Ch17 eq. 17.10b, clamp to [0, P_max] and rate limit ρ | Heater only heats; slew limit | **correct** | Keep | — |
@@ -501,7 +501,7 @@ controller/plant interface discipline (Ch17 step 12).
    code through ~15 GHz/°C, it is not independent of dλ/dT.
 3. **What is the G26 MRM's cross-section and FSR?** Strip or rib, and with which slab? FSR ≥ 2.8 THz, or 4.5 × 400 GHz?
    What are its loaded Q and drop coupling?
-4. **What is the heater DAC law and full scale?** Voltage, current or PWM/ΣΔ? And what is the heater's TCR and type:
+4. **What is the heater DAC law and full scale?** Voltage, current or regulated power? And what is the heater's TCR and type:
    doped Si in the ring, or a metal on top?
 5. **Which error signal does the TX lock use?** Side-of-fringe on the drop port, dither, or bit statistics? Is the
    monitor dark-current-corrected or normalized against a reference tap?

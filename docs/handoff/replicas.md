@@ -292,8 +292,7 @@ Physics completed: wrong-line light and bus filtering in the bank protocols (sec
 waveform mode (section 5). Both moved predictions (section 3) and are disclosed in section 5.
 
 Not changed, for the record: CAL-6 hypotheses H_solver and H86_sensor give identical ambient readings (H86_sensor's
-ring sensitivity is H_solver's; only its thermometer differs), and dac_pwm reads like voltage drive (P = u V_FS^2/R):
-both are correct.
+ring sensitivity is H_solver's. Only its thermometer differs).
 
 No controllers are in this task's files: the only loop here is the test adapter `ReferenceLockRunner` (Truth-fed,
 N = 1, documented as such); it was not stress-tested as a controller. The quasi-static protocols assume an ideal

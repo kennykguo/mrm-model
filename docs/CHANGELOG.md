@@ -296,7 +296,7 @@ runs/ff_runaway_fix/.
 
 - **The feed-forward is the heater-law secant from the PI integrator u** (`_ff_codes`): c^2 = u^2 - 2 u K_ff(u) dT,
   ff = c - u for the quadratic law (exactly the heater tuning -dlambda/dT dT; to first order the former -K_ff dT),
-  -K_ff dT for a linear law (power or dac_pwm drive). ff no longer depends on itself; u + ff >= 0 and is clipped to
+  -K_ff dT for a linear law (regulated power drive). ff no longer depends on itself; u + ff >= 0 and is clipped to
   the DAC range; the PI's u_ref / u gain schedule stays exact (the tuning goes as u^2 - const).
 - **Anti-windup at the applied code's rails** (`_u_range`): where u + ff reaches code_lo or code_hi the integrator is
   held there and its type-2 velocity stopped, as PiLock's own clamp of u. Without it ring 0's u wound down to 0
@@ -975,7 +975,7 @@ Details, measurements and error bounds: docs/handoff/perf.md (owner: engine).
   `far_hold`.
 - **Phase model** (`mrm.plant.phase`): `ring_optics_row` = `ring_optics_levels_row` + `coupling_row`; the engine
   recomputes K^2 at the lines only when the line wavelengths change (exact).
-- `mrm.plant.electrical.heater_target_one` / `bias_target_one`, `mrm.plant.datapath.errors_tick_ber_row`
+- `mrm.plant.electrical.bias_target_one`, `mrm.plant.datapath.errors_tick_ber_row`
   (per-channel / given-BER forms of the row kernels; the engine caches the DAC transfer per code and computes the
   BER once per tick).
 - `mrm.plant.selfheat.implicit_step_b` (and its kernel mirror) updates the lags in two passes (bit-identical).

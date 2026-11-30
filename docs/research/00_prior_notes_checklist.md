@@ -32,7 +32,7 @@ device-to-device thermal variation.
 
 D. Heater and actuator: resistance or I-V curve; resistance vs temperature; driver output limits; DAC resolution; DAC
 gain/offset error; output noise; command latency; settling time; update rate; slew limit; supply voltage and ripple;
-PWM frequency/duty/ripple (if PWM); compliance and safety limits; electrical crosstalk; heater aging/drift;
+compliance and safety limits; electrical crosstalk; heater aging/drift;
 shutdown/fallback behaviour; whether the command is voltage, current, power or a DAC code.
 
 E. High-speed modulation: mechanism (depletion/injection); drive levels; bias and polarity; junction C(V); junction

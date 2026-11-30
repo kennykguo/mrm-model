@@ -554,7 +554,7 @@ def test_reset_ramp_covers_ten_slow_thermal_poles(name):
 
 def test_g25_bench_heater_is_voltage_driven_in_every_world():
     """The G25 heater data (CAL-3, CAL-4) are printed against a bench voltage, so g25_test_vehicle pins the heater
-    driver-law hypothesis (voltage, current, power or DAC + PWM drive) to voltage (code 0) while g26 keeps it open."""
+    driver-law hypothesis (voltage, current, or regulated power) to voltage (code 0) while g26 keeps it open."""
     pp = realize(load("g25_test_vehicle"), 32, seeds=5, uncertainty="lhs", variation="off")
     assert np.all(np.asarray(pp.heater.driver_mode) == 0)
     pp = realize(load("g26"), 32, seeds=5, uncertainty="lhs", variation="off")

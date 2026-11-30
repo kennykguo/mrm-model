@@ -24,7 +24,7 @@ Scenarios (g26 nominal world, B = 1 unless stated, fixed 1 us ticks unless state
   traffic_idle_pi  pi_lock_c, traffic on at 4 ms and off (idle, no swing) at 12 ms, 100 kHz bias ripple of 5 mV
   auto_pi10k       pi_lock_c at a 10 kHz controller rate under substep_policy auto (multi-tick substeps), 30 ms
   faults_pi        pi_lock_c with a +40-code heater DAC glitch on rings 0-3 (6-9 ms), an ADC drop on ring 5, the
-                   PWM ripple on, the er_db / il_db records on
+                   the er_db / il_db records on
   backscatter_pi   pi_lock_c with fidelity.backscatter on (the general optics path of the engine adapter), 10 ms
   mc8_auto         B = 8 sampled worlds (seeds 2000), pi_lock_c at 10 kHz, substep_policy auto, 8 ms
 """
@@ -146,7 +146,7 @@ def run_one(name: str, plant_kw: dict):
         res = runner.run(cfg, registry.create("pi_lock_c", {}), library.static(), duration_s=30e-3,
                          record=record_specs(10), substep_policy="auto", **warm, **common)
     elif name == "faults_pi":
-        cfg = load_g26(('fidelity.heater_pwm_ripple="on"',))
+        cfg = load_g26()
         scenario = library.static() + generators.Scenario(name="faults", components=(
             generators.pulse("fault.dac_glitch_codes", 6e-3, 9e-3, 40.0, elements=(0, 1, 2, 3), label="glitch",
                              **PROVENANCE_KW),

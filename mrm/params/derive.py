@@ -306,7 +306,6 @@ def next_order_distances(p: PlantParams, b: int = 0) -> tuple[np.ndarray, np.nda
 # the ideal DAC fraction is code divided by its maximum code.
 # voltage and current drive give quadratic power.
 # direct power drive is linear.
-# PWM returns NaN because its switching law belongs to the electrical plant.
 def _code_power_slope_w(params: PlantParams, codes: np.ndarray) -> np.ndarray:
     heater = params.heater
     maximum_code = float((1 << heater.dac_bits) - 1)
@@ -320,7 +319,7 @@ def _code_power_slope_w(params: PlantParams, codes: np.ndarray) -> np.ndarray:
             :] / (maximum_code * maximum_code)
     if mode == 2:     # power drive — P = P_fs c/(2^bits - 1)
         return np.full((codes.size, resistance_ohm.size), heater.full_scale_w[0, 0] / maximum_code)
-    return np.full((codes.size, resistance_ohm.size), np.nan)   # DAC PWM law is handled by mrm.plant.electrical
+    raise ValueError(f"unknown heater drive law {mode}")
 
 
 # evaluate one ring at its reference temperature and bias with the heater off.

@@ -15,8 +15,6 @@
 # voltage drive sets V/V_FS.
 # current drive sets I/I_FS.
 # regulated power sets P/P_FS.
-# dac_pwm sets the period-average squared voltage fraction.
-# heater_target_row describes the PWM waveform, and heater_power_row describes the temperature feedback and compliance limits.
 # the unpublished driver law is a model hypothesis.
 # heater_steady_state solves the same electrical balance for static reports.
 # positive junction voltage means reverse bias.
@@ -31,11 +29,9 @@
 # batched kernels broadcast shared parameter axes and keep the worlds independent.
 # kernels run with or without numba.
 # sources - docs/research/03_mrm_compact_models.md and docs/research/07_design_critique.md.
-# PWM timing comes from patent US11409045, documented in docs/research/01_lightmatter_public.md.
 from __future__ import annotations
 
 import math
-import warnings
 from dataclasses import dataclass, field
 from typing import Any, NamedTuple
 
@@ -48,13 +44,13 @@ from numba import njit
 from mrm.core.timing import rate_to_period_ticks, seconds_to_ticks
 
 __all__ = [
-    "LAW_VOLTAGE", "LAW_CURRENT", "LAW_POWER", "LAW_DAC_PWM", "DRIVER_LAWS",
+    "LAW_VOLTAGE", "LAW_CURRENT", "LAW_POWER", "DRIVER_LAWS",
     "LEVELS_CENTERED", "LEVELS_ONE_SIDED", "LEVEL_MODES",
     "FLAG_COMPLIANCE", "FLAG_SUPPLY", "FLAG_RUNAWAY", "FLAG_FORWARD_CLIP", "FLAG_GRID_CLIP",
-    "PAT2_PWM_PERIOD_S", "PAT2_PWM_BITS", "PAT2_DAC_BITS", "G26_BIAS_V_MIN", "G26_BIAS_V_MAX",
+    "G26_BIAS_V_MIN", "G26_BIAS_V_MAX",
     "JUNCTION_GRID_V_MIN", "JUNCTION_GRID_V_MAX",
     # row kernels
-    "latch_row", "fifo_row", "dac_frac", "heater_target_row", "heater_target_one", "bias_target_row", "bias_target_one",
+    "latch_row", "fifo_row", "dac_frac", "heater_target_row", "bias_target_row", "bias_target_one",
     "slew_settle_row",
     "actuator_quiescent_row", "settle_advance_row",
     "heater_power_row", "supply_limit_row", "heater_bank_step_row", "bias_bank_step_row", "nrz_levels_row",
@@ -68,7 +64,7 @@ __all__ = [
     "depletion_shift_m",
     "junction_efficiency_m_per_v", "junction_dqi_dv_frac_per_v", "heater_steady_state", "heater_gain_w_per_code",
     "electrothermal_loop_gain",
-    "closed_loop_gain_factor", "compliance_headroom_v", "pwm_ripple_pp_k", "dac_bit_errors_from_spec",
+    "closed_loop_gain_factor", "compliance_headroom_v", "dac_bit_errors_from_spec",
     "dac_transfer_curve", "data_activity_heat_w",
 ]
 
@@ -77,8 +73,7 @@ __all__ = [
 LAW_VOLTAGE = 0   # V = u * V_FS
 LAW_CURRENT = 1   # I = u * I_FS
 LAW_POWER = 2     # P = u * P_FS (regulated power)
-LAW_DAC_PWM = 3   # coarse voltage DAC + PWM - u = <(V/V_FS)^2> over the PWM period
-DRIVER_LAWS = {"voltage": LAW_VOLTAGE, "current": LAW_CURRENT, "power": LAW_POWER, "dac_pwm": LAW_DAC_PWM}
+DRIVER_LAWS = {"voltage": LAW_VOLTAGE, "current": LAW_CURRENT, "power": LAW_POWER}
 
 # data-level placement relative to bias - preset key driver.level_convention
 LEVELS_CENTERED = 0   # V_lo,hi = V_bias -+ Vpp/2 (so the low level V_bias - Vpp/2 can reach forward bias)
@@ -93,9 +88,6 @@ FLAG_FORWARD_CLIP = 8  # an NRZ level was clamped at the forward-bias floor of t
 FLAG_GRID_CLIP = 16    # a junction lookup fell outside the table and was held at the end value
 
 # hardware constants (provenance stated)
-PAT2_PWM_PERIOD_S = 2.56e-6  # printed, PAT-2 (US11409045) - "1/256 increments over a 2.560 us period"
-PAT2_PWM_BITS = 8            # printed, PAT-2 - 8-bit PWM
-PAT2_DAC_BITS = 8            # printed, PAT-2 - low-precision 8-bit DAC (8 + 8 = "about 16 bits")
 G26_BIAS_V_MIN = 1.0         # printed (axis), G26 - LM26-S slide 9 / HC slide 16 bias axis 1.0 to 3.75 V
 G26_BIAS_V_MAX = 3.75        # printed (axis), same source
 JUNCTION_GRID_V_MIN = -0.5   # contract (docs/ARCHITECTURE.md, 5.4 "Junction") - the grid spans -0.5 V (forward)
@@ -237,26 +229,6 @@ def physics_normalized_dac_drive(
 dac_frac = physics_normalized_dac_drive
 
 
-# count high clocks before clock c for a left-aligned PWM waveform.
-# d is the high-clock count per period.
-# all three arguments are integer clock counts.
-@njit(cache=True)
-def helper_accumulated_pwm_high_clocks(
-    c: int,  # c = k (clocks) - elapsed clocks from the PWM origin - type int scalar
-    d: int,  # d = d (clocks) - high clocks in each PWM period - type int scalar
-    period_clocks: int,  # period_clocks = n_period (clocks) - length of the PWM period - type int scalar
-) -> (
-    int  # return = n_high (clocks) - accumulated high clocks before the boundary - type int scalar
-):
-    # full PWM periods each contribute the same programmed number of high clocks.
-    whole_periods = c // period_clocks
-    remaining_clocks = c - whole_periods * period_clocks
-    # only the leading high clocks of the final incomplete period contribute.
-    return whole_periods * d + (remaining_clocks if remaining_clocks < d else d)
-
-_pwm_high_clocks = helper_accumulated_pwm_high_clocks
-
-
 # register and FIFO
 # DAC register latch for one world - the step where a command becomes the register value.
 # a valid command is clamped to [code_lo, code_hi] (ring.heater.code_min/code_max - the hardware range, never a measured operating range) and queued.
@@ -332,108 +304,25 @@ fifo_row = physics_delay_register_row
 
 
 # DAC transfer
-# Heater DAC transfer for one world - code -> normalized drive u (period average) and the PWM ripple term.
-# voltage/current/power - u = dac_frac(code, bits) (V/V_FS, I/I_FS or P/P_FS).
-# dac_pwm (PAT-2) - code = 2^p*N + d with p = pwm_bits.
-# an inner (bits - p)-bit voltage DAC outputs level N+1 for d of the 2^p PWM clocks and level N for the rest, so the period average is u = (1 - f)*x_N^2 + f*x_{N+1}^2,   f = d/2^p,   x_N = dac_frac(N, bits - p)
-# (x_{N+1} is held at full scale for N = 2^(bits-p) - 1).
-# with pwm_ripple = 1 the ripple term is the exact tick average of the PWM waveform minus the period average -
-# ripple = (x_{N+1}^2 - x_N^2) * (h - f),  h = fraction of the tick [k*dt, (k+1)*dt) with the PWM high, counted in whole PWM clocks (dt must be dt_clk PWM clocks - PWM clock = 2.56 us / 256 = 10 ns).
-# Its mean over a PWM period is zero.
-# bit_err (Nx, K) - bit-weight errors in LSB of the DAC that the law uses - bow (Nx,) LSB.
-# Approximations (dac_pwm) - the ripple is added after the settle filter, so a settle_tau_s comparable to the PWM clock does not attenuate it (an overestimate).
-# the slew limit acts on the period-average power fraction u, so a slew in codes/s maps to u only approximately (du/dcode ~ 2*code/code_max^2 varies across the range).
 # axes - K = DAC bit weights, N = rings or lanes.
+# convert each ring’s DAC code to the fraction of full-scale voltage, current or power.
 @njit(cache=True)
 def physics_heater_drive_target_row(
     code: NDArray[np.int64],  # code = c (codes) - requested converter code - type int64 ndarray, shape (N,)
-    law: int,  # law = law (1) - voltage, current, power or PWM drive law - type int scalar
     bits: int,  # bits = n_bit (bits) - converter resolution - type int scalar
-    pwm_bits: int,  # pwm_bits = n_PWM (bits) - low code bits assigned to PWM timing - type int scalar
     bit_err: NDArray[np.float64],  # bit_err = epsilon_j (LSB) - DAC weight error by ring and bit - type float64 ndarray, shape (1|N,K)
     bow: NDArray[np.float64],  # bow = b_INL (LSB) - midscale transfer bow - type float64 ndarray, shape (1|N,)
-    pwm_ripple: int,  # pwm_ripple = enable_PWM (1) - include within-period PWM variation - type int scalar
-    tick: int,  # tick = k (ticks) - start of the current plant interval - type int scalar
-    dt_clk: int,  # dt_clk = n_clk (clocks) - PWM clocks in a plant tick - type int scalar
-    out_u: NDArray[np.float64],  # out_u = u_target (1) - period-average normalized actuator target - type float64 ndarray, shape (N,)
-    out_ripple: NDArray[np.float64],  # out_ripple = delta_u (1) - tick drive minus the PWM period average - type float64 ndarray, shape (N,)
+    out_u: NDArray[np.float64],  # out_u = u_target (1) - normalized actuator target - type float64 ndarray, shape (N,)
 ) -> (
-    None  # return = None - write average heater drive and PWM ripple - type None
+    None  # return = None - write the normalized drive for each ring - type None
 ):
     # each ring’s DAC weights and integral nonlinearity can differ.
     for n in range(code.shape[0]):
-        u, rip = physics_heater_drive_target(code[n], law, bits, pwm_bits, bit_err[helper_shared_axis_index(bit_err, n)], bow[helper_shared_axis_index(bow, n)],
-                                   pwm_ripple, tick, dt_clk)
-        out_u[n] = u
-        out_ripple[n] = rip
+        out_u[n] = physics_normalized_dac_drive(
+            code[n], bits, bit_err[helper_shared_axis_index(bit_err, n)], bow[helper_shared_axis_index(bow, n)]
+        )
 
 heater_target_row = physics_heater_drive_target_row
-
-
-# return one channel's normalized drive and PWM ripple for code c.
-# er holds DAC bit-weight errors in LSB.
-# bw is the INL bow in LSB.
-# heater_target_row defines the PWM average.
-# without ripple, both outputs depend only on the code and fixed transfer parameters.
-# axes - K = DAC bit weights.
-@njit(cache=True, _nrt=False)
-def physics_heater_drive_target(
-    c: int,  # c = c (codes) - single converter code - type int scalar
-    law: int,  # law = law (1) - voltage, current, power or PWM drive law - type int scalar
-    bits: int,  # bits = n_bit (bits) - converter resolution - type int scalar
-    pwm_bits: int,  # pwm_bits = n_PWM (bits) - low code bits assigned to PWM timing - type int scalar
-    er: NDArray[np.float64],  # er = epsilon_j (LSB) - binary DAC bit-weight errors - type float64 ndarray, shape (K,)
-    bw: float,  # bw = b_INL (LSB) - midscale bow of the DAC transfer - type float scalar
-    pwm_ripple: int,  # pwm_ripple = enable_PWM (1) - include within-period PWM variation - type int scalar
-    tick: int,  # tick = k (ticks) - start of the current plant interval - type int scalar
-    dt_clk: int,  # dt_clk = n_clk (clocks) - PWM clocks in a plant tick - type int scalar
-) -> tuple[
-    float,  # return[0] = u (1) - period-average normalized drive - type float scalar
-    float,  # return[1] = delta_u (1) - within-tick PWM deviation from the period average - type float scalar
-]:
-    # PWM uses the least significant bits as time fractions between adjacent analog levels.
-    if law == LAW_DAC_PWM:
-        # the remaining high bits select the analog DAC level for the whole PWM period.
-        coarse_bits = bits - pwm_bits
-        # the largest coarse code has every coarse bit set.
-        coarse_max = (1 << coarse_bits) - 1
-        pwm_clocks = 1 << pwm_bits                     # PWM clocks per PWM period
-        coarse_code = c >> pwm_bits                         # level N of the coarse DAC
-        duty_clocks = c - (coarse_code << pwm_bits)         # clocks per period at coarse level + 1
-        duty = duty_clocks / pwm_clocks                # f = d / 2^p
-        lower_voltage_fraction = physics_normalized_dac_drive(coarse_code, coarse_bits, er, bw)
-        # the top analog level has no higher neighbor even at nonzero duty cycle.
-        coarse_up = coarse_code + 1 if coarse_code < coarse_max else coarse_max
-        upper_voltage_fraction = physics_normalized_dac_drive(coarse_up, coarse_bits, er, bw)
-        # average squared voltage fractions over the low and high portions of the PWM period.
-        average_power_fraction = (
-            (1.0 - duty) * lower_voltage_fraction * lower_voltage_fraction
-            + duty * upper_voltage_fraction * upper_voltage_fraction
-        )
-        # resolve the actual high clocks only when the ripple model is enabled.
-        if pwm_ripple != 0:
-            start_clock = tick * dt_clk                       # absolute PWM clock at the start of the tick
-            # subtract cumulative high-clock counts at the tick boundaries and divide by the tick length.
-            high_fraction = (helper_accumulated_pwm_high_clocks(start_clock + dt_clk, duty_clocks, pwm_clocks)
-                    - helper_accumulated_pwm_high_clocks(start_clock, duty_clocks, pwm_clocks)) / dt_clk
-            # subtract the full-period mean to isolate the ripple during this particular tick.
-            return (
-                average_power_fraction,
-                (
-                upper_voltage_fraction * upper_voltage_fraction - lower_voltage_fraction * lower_voltage_fraction
-            ) * (high_fraction - duty),
-            )
-        # the averaged PWM model delivers the mean with zero ripple.
-        return (
-            average_power_fraction,
-            0.0,
-        )
-    return (
-        physics_normalized_dac_drive(c, bits, er, bw),
-        0.0,
-    )
-
-heater_target_one = physics_heater_drive_target
 
 
 # Bias DAC transfer for one world - V = v_min + (v_max - v_min)*dac_frac(code, bits)   [V].
@@ -610,7 +499,7 @@ slew_settle_row = physics_slew_and_settle_row
 # Conditions per ring - no command is waiting in the latch (has_pending == 0 - a DAC with a maximum update rate writes it on a later tick), every FIFO slot holds the register value (the FIFO output cannot change), the slewed value equals the DAC target of that code, and |y_out - target| <= tol.
 # target is the last u_target (or v_target) of the same tick.
 # While quiescent the FIFO may be skipped - advance the settle filter with settle_advance_row.
-# not covered here (the caller must check them) - a dac_pwm ripple term (varies every tick unless dt is a whole number of PWM periods) and bias-DAC noise (redrawn every noise period).
+# the caller checks when bias DAC noise will be redrawn.
 # axes - D = queue slots, N = rings or lanes.
 @njit(cache=True, _nrt=False)
 def validation_actuator_at_rest(
@@ -711,7 +600,6 @@ _power_from_v2 = solver_heater_power_at_voltage
 # voltage - P = V^2/(r_o + kP)            -> P = 2V^2/(r_o + sqrt(r_o^2 + 4kV^2))
 # current - P = I^2 (r_o + kP)            -> P = I^2 r_o/(1 - k I^2)    (runaway if k I^2 >= 1)
 # power -   P = u*P_FS,  R = r_o + kP,  V = sqrt(P R)
-# dac_pwm - P = <V^2>/(r_o + kP), <V^2> = u*V_FS^2 (V, I reported as rms)
 # Compliance - if the required V exceeds v_comp, the output saturates as a voltage source at v_comp (FLAG_COMPLIANCE).
 # at k I^2 >= 1, a finite voltage ceiling sets the operating point and both limit flags are recorded.
 # without a finite ceiling, no positive power satisfies the requested current. raise ValueError.
@@ -730,7 +618,7 @@ _power_from_v2 = solver_heater_power_at_voltage
 @njit(cache=True, _nrt=False, inline="always")
 def solver_heater_power_row(
     u: NDArray[np.float64],  # u = u (1) - normalized heater drive for the interval - type float64 ndarray, shape (N,)
-    law: int,  # law = law (1) - voltage, current, power or PWM drive law - type int scalar
+    law: int,  # law = law (1) - voltage, current or power drive law - type int scalar
     t_pre: NDArray[np.float64],  # t_pre = T_pre (K) - heater temperature before this interval's own heating - type float64 ndarray, shape (1|N,)
     g_self: NDArray[np.float64],  # g_self = g_H (K/W) - in-tick heater temperature rise per watt - type float64 ndarray, shape (1|N,)
     r0: NDArray[np.float64],  # r0 = R_0 (ohm) - heater resistance at reference temperature - type float64 ndarray, shape (1|N,)
@@ -748,6 +636,9 @@ def solver_heater_power_row(
 ) -> (
     None  # return = None - write heater power, voltage, current, hot resistance and flags - type None
 ):
+    # each drive law requires a different full-scale quantity.
+    if law < LAW_VOLTAGE or law > LAW_POWER:
+        raise ValueError("unknown heater drive law")
     # solve each heater against its own resistance, thermal gain and driver range.
     for n in range(u.shape[0]):
         drive_fraction = u[n]
@@ -837,21 +728,12 @@ def solver_heater_power_row(
                 heater_voltage_v = compliance_voltage_v
             # apply Ohm’s law after the power and resistance are consistent.
             heater_current_a = heater_voltage_v / heater_resistance_ohm
-        else:  # voltage and dac_pwm
+        else:
+            # voltage drive sets the heater voltage to the commanded fraction of full scale.
             full_scale_voltage_v = v_fs[helper_shared_axis_index(v_fs, n)]
-            # PWM drive already represents mean squared voltage as a full-scale fraction.
-            if law == LAW_DAC_PWM:
-                # a time fraction cannot exceed one complete PWM period.
-                if drive_fraction > 1.0:
-                    drive_fraction = 1.0
-                mean_squared_voltage_v2 = (
-                    drive_fraction * full_scale_voltage_v * full_scale_voltage_v
-                )  # <V^2> - u is already a power fraction
-            else:
-                # a static voltage command needs squaring before it can specify Joule heating.
-                mean_squared_voltage_v2 = (drive_fraction * full_scale_voltage_v) * (
-                    drive_fraction * full_scale_voltage_v
-                )
+            heater_voltage_v = drive_fraction * full_scale_voltage_v
+            # Joule heating depends on the square of this voltage.
+            mean_squared_voltage_v2 = heater_voltage_v * heater_voltage_v
             # clip squared voltage against the squared compliance limit before solving for power.
             if mean_squared_voltage_v2 > compliance_voltage_v * compliance_voltage_v:
                 flags_n |= FLAG_COMPLIANCE
@@ -886,7 +768,6 @@ heater_power_row = solver_heater_power_row
 # set FLAG_SUPPLY on every ring when limiting occurs.
 # the model does not solve resistance again after scaling.
 # the next tick sees the lower temperature.
-# for dac_pwm, i is RMS current.
 # its sum bounds the mean supply current.
 # axes - N = rings or lanes.
 @njit(cache=True, _nrt=False)
@@ -937,10 +818,10 @@ supply_limit_row = physics_apply_supply_limits
 # heater bank
 # one plant tick of the heater actuator path for one world, in the event order of the module comments.
 # State (N,) arrays, updated in place - reg (= applied_codes), pending, has_pending, last_update, fifo (N, D), y_slew, y_out (normalized drive u).
-# Scalars - tick, law, bits, pwm_bits, pwm_ripple (0/1), dt_clk (PWM clocks per tick), code_lo/code_hi (register clamp range), latency_ticks, min_update_ticks, dt (s), p_max (W), i_max (A).
+# Scalars - tick, law, bits, code_lo/code_hi (register clamp range), latency_ticks, min_update_ticks, dt (s), p_max (W), i_max (A).
 # Parameter rows (Nx,) - bit_err (Nx, K), bow, slew_u_per_s (1/s), settle_tau_s (s), r0 (ohm), alpha (1/K), t0, v_fs (V), i_fs (A), p_fs (W), v_comp (V).
 # Thermal inputs (Nx,) - t_heater_pre (K) and g_self (K/W), see heater_power_row.
-# outputs (N,) - code_dac (code leaving the FIFO), u_target, ripple, u_avg (tick-average drive incl. ripple), out_p (W), out_v (V), out_i (A), out_r (ohm), out_flags (reset here).
+# outputs (N,) - code_dac (code leaving the FIFO), u_target, u_avg (tick-average drive), out_p (W), out_v (V), out_i (A), out_r (ohm), out_flags (reset here).
 # returns the supply droop factor s.
 # code_add (Nx,) int64 or None - a per-tick additive code on the code LEAVING the latency FIFO, clipped to the DAC range 0 .. 2^bits - 1.
 # it models the dac_glitch fault (scenario signal fault.dac_glitch_codes, masked by mrm.plant.sensing.FAULT_DAC_GLITCH).
@@ -958,11 +839,8 @@ def physics_heater_tick_row(
     fifo: NDArray[np.int64],  # fifo = queue (codes) - delayed register values by ring and latency slot - type int64 ndarray, shape (N,D)
     y_slew: NDArray[np.float64],  # y_slew = y_slew (drive units) - state after the slew limiter - type float64 ndarray, shape (N,)
     y_out: NDArray[np.float64],  # y_out = y (drive units) - settling-filter end value - type float64 ndarray, shape (N,)
-    law: int,  # law = law (1) - voltage, current, power or PWM drive law - type int scalar
+    law: int,  # law = law (1) - voltage, current or power drive law - type int scalar
     bits: int,  # bits = n_bit (bits) - converter resolution - type int scalar
-    pwm_bits: int,  # pwm_bits = n_PWM (bits) - low code bits assigned to PWM timing - type int scalar
-    pwm_ripple: int,  # pwm_ripple = enable_PWM (1) - include within-period PWM variation - type int scalar
-    dt_clk: int,  # dt_clk = n_clk (clocks) - PWM clocks in a plant tick - type int scalar
     bit_err: NDArray[np.float64],  # bit_err = epsilon_j (LSB) - DAC weight error by ring and bit - type float64 ndarray, shape (N,K)
     bow: NDArray[np.float64],  # bow = b_INL (LSB) - midscale transfer bow - type float64 ndarray, shape (N,)
     code_lo: int,  # code_lo = c_min (codes) - lower allowed command code - type int scalar
@@ -984,8 +862,7 @@ def physics_heater_tick_row(
     t_heater_pre: NDArray[np.float64],  # t_heater_pre = T_pre (K) - heater temperature before this interval's own heating - type float64 ndarray, shape (N,)
     g_self: NDArray[np.float64],  # g_self = g_H (K/W) - in-tick heater temperature rise per watt - type float64 ndarray, shape (N,)
     code_dac: NDArray[np.int64],  # code_dac = c_DAC (codes) - delayed code at the converter - type int64 ndarray, shape (N,)
-    u_target: NDArray[np.float64],  # u_target = u_target (1) - period-average normalized actuator target - type float64 ndarray, shape (N,)
-    ripple: NDArray[np.float64],  # ripple = delta_u (1) - tick drive minus the PWM period average - type float64 ndarray, shape (N,)
+    u_target: NDArray[np.float64],  # u_target = u_target (1) - normalized actuator target - type float64 ndarray, shape (N,)
     u_avg: NDArray[np.float64],  # u_avg = u (1) - normalized heater drive for the interval - type float64 ndarray, shape (N,)
     out_p: NDArray[np.float64],  # out_p = P_H (W) - delivered heater power - type float64 ndarray, shape (N,)
     out_v: NDArray[np.float64],  # out_v = V (V) - delivered actuator voltage - type float64 ndarray, shape (N,)
@@ -1001,6 +878,7 @@ def physics_heater_tick_row(
     # inject a requested digital fault at the delayed DAC code before analog conversion.
     if code_add is not None:
         # the binary width sets the highest representable injected code.
+        # an unsigned DAC has 2^bits codes starting at zero.
         full = (1 << bits) - 1
         # faults may be shared or independent across rings.
         for n in range(code_dac.shape[0]):
@@ -1009,13 +887,10 @@ def physics_heater_tick_row(
             c = code_dac[n] + code_add[helper_shared_axis_index(code_add, n)]
             # saturate the disturbed sum to the representable code interval.
             code_dac[n] = 0 if c < 0 else (full if c > full else c)
-    physics_heater_drive_target_row(code_dac, law, bits, pwm_bits, bit_err, bow, pwm_ripple, tick, dt_clk, u_target, ripple)
+    physics_heater_drive_target_row(code_dac, bits, bit_err, bow, u_target)
     physics_slew_and_settle_row(u_target, y_slew, y_out, slew_u_per_s, settle_tau_s, dt, u_avg)
-    # add the explicitly resolved ripple to the mean drive used for this tick.
-    for n in range(u_avg.shape[0]):
-        # a positive ripple raises delivered drive above its period mean for this tick.
-        u_avg[n] = u_avg[n] + ripple[n]
-        out_flags[n] = 0
+    # each tick reports only the limits reached by the current command.
+    out_flags[:] = 0
     # local electrothermal solutions precede the shared supply limit.
     solver_heater_power_row(u_avg, law, t_heater_pre, g_self, r0, alpha, t0, v_fs, i_fs, p_fs, v_comp,
                      out_p, out_v, out_i, out_r, out_flags)
@@ -1042,11 +917,8 @@ def physics_heater_bank_tick(
     fifo: NDArray[np.int64],  # fifo = queue (codes) - delayed register values by ring and latency slot - type int64 ndarray, shape (B,N,D)
     y_slew: NDArray[np.float64],  # y_slew = y_slew (drive units) - state after the slew limiter - type float64 ndarray, shape (B,N)
     y_out: NDArray[np.float64],  # y_out = y (drive units) - settling-filter end value - type float64 ndarray, shape (B,N)
-    law: NDArray[np.int64],  # law = law (1) - voltage, current, power or PWM drive law - type int64 ndarray, shape (1|B,)
+    law: NDArray[np.int64],  # law = law (1) - voltage, current or power drive law - type int64 ndarray, shape (1|B,)
     bits: int,  # bits = n_bit (bits) - converter resolution - type int scalar
-    pwm_bits: int,  # pwm_bits = n_PWM (bits) - low code bits assigned to PWM timing - type int scalar
-    pwm_ripple: int,  # pwm_ripple = enable_PWM (1) - include within-period PWM variation - type int scalar
-    dt_clk: int,  # dt_clk = n_clk (clocks) - PWM clocks in a plant tick - type int scalar
     bit_err: NDArray[np.float64],  # bit_err = epsilon_j (LSB) - DAC weight error by ring and bit - type float64 ndarray, shape (1|B,N,K)
     bow: NDArray[np.float64],  # bow = b_INL (LSB) - midscale transfer bow - type float64 ndarray, shape (1|B,N)
     code_lo: int,  # code_lo = c_min (codes) - lower allowed command code - type int scalar
@@ -1068,8 +940,7 @@ def physics_heater_bank_tick(
     t_heater_pre: NDArray[np.float64],  # t_heater_pre = T_pre (K) - heater temperature before this interval's own heating - type float64 ndarray, shape (1|B,N)
     g_self: NDArray[np.float64],  # g_self = g_H (K/W) - in-tick heater temperature rise per watt - type float64 ndarray, shape (1|B,N)
     code_dac: NDArray[np.int64],  # code_dac = c_DAC (codes) - delayed code at the converter - type int64 ndarray, shape (B,N)
-    u_target: NDArray[np.float64],  # u_target = u_target (1) - period-average normalized actuator target - type float64 ndarray, shape (B,N)
-    ripple: NDArray[np.float64],  # ripple = delta_u (1) - tick drive minus the PWM period average - type float64 ndarray, shape (B,N)
+    u_target: NDArray[np.float64],  # u_target = u_target (1) - normalized actuator target - type float64 ndarray, shape (B,N)
     u_avg: NDArray[np.float64],  # u_avg = u (1) - normalized heater drive for the interval - type float64 ndarray, shape (B,N)
     out_p: NDArray[np.float64],  # out_p = P_H (W) - delivered heater power - type float64 ndarray, shape (B,N)
     out_v: NDArray[np.float64],  # out_v = V (V) - delivered actuator voltage - type float64 ndarray, shape (B,N)
@@ -1088,25 +959,25 @@ def physics_heater_bank_tick(
             out_scale[b] = physics_heater_tick_row(
                 tick, cmd[b], cmd_valid[b],
                 reg[b], pending[b], has_pending[b], last_update[b], fifo[b], y_slew[b], y_out[b],
-                law[helper_shared_axis_index(law, b)], bits, pwm_bits, pwm_ripple, dt_clk, bit_err[helper_shared_axis_index(bit_err, b)], bow[helper_shared_axis_index(bow, b)],
+                law[helper_shared_axis_index(law, b)], bits, bit_err[helper_shared_axis_index(bit_err, b)], bow[helper_shared_axis_index(bow, b)],
                 code_lo, code_hi, latency_ticks[helper_shared_axis_index(latency_ticks, b)], min_update_ticks,
                 slew_u_per_s[helper_shared_axis_index(slew_u_per_s, b)], settle_tau_s[helper_shared_axis_index(settle_tau_s, b)], dt,
                 r0[helper_shared_axis_index(r0, b)], alpha[helper_shared_axis_index(alpha, b)], t0[helper_shared_axis_index(t0, b)], v_fs[helper_shared_axis_index(v_fs, b)], i_fs[helper_shared_axis_index(i_fs, b)],
                 p_fs[helper_shared_axis_index(p_fs, b)], v_comp[helper_shared_axis_index(v_comp, b)], p_max[helper_shared_axis_index(p_max, b)], i_max[helper_shared_axis_index(i_max, b)],
                 t_heater_pre[helper_shared_axis_index(t_heater_pre, b)], g_self[helper_shared_axis_index(g_self, b)],
-                code_dac[b], u_target[b], ripple[b], u_avg[b], out_p[b], out_v[b], out_i[b], out_r[b], out_flags[b])
+                code_dac[b], u_target[b], u_avg[b], out_p[b], out_v[b], out_i[b], out_r[b], out_flags[b])
         else:
             # selecting the device’s fault row enables code offsets before analog conversion.
             out_scale[b] = physics_heater_tick_row(
                 tick, cmd[b], cmd_valid[b],
                 reg[b], pending[b], has_pending[b], last_update[b], fifo[b], y_slew[b], y_out[b],
-                law[helper_shared_axis_index(law, b)], bits, pwm_bits, pwm_ripple, dt_clk, bit_err[helper_shared_axis_index(bit_err, b)], bow[helper_shared_axis_index(bow, b)],
+                law[helper_shared_axis_index(law, b)], bits, bit_err[helper_shared_axis_index(bit_err, b)], bow[helper_shared_axis_index(bow, b)],
                 code_lo, code_hi, latency_ticks[helper_shared_axis_index(latency_ticks, b)], min_update_ticks,
                 slew_u_per_s[helper_shared_axis_index(slew_u_per_s, b)], settle_tau_s[helper_shared_axis_index(settle_tau_s, b)], dt,
                 r0[helper_shared_axis_index(r0, b)], alpha[helper_shared_axis_index(alpha, b)], t0[helper_shared_axis_index(t0, b)], v_fs[helper_shared_axis_index(v_fs, b)], i_fs[helper_shared_axis_index(i_fs, b)],
                 p_fs[helper_shared_axis_index(p_fs, b)], v_comp[helper_shared_axis_index(v_comp, b)], p_max[helper_shared_axis_index(p_max, b)], i_max[helper_shared_axis_index(i_max, b)],
                 t_heater_pre[helper_shared_axis_index(t_heater_pre, b)], g_self[helper_shared_axis_index(g_self, b)],
-                code_dac[b], u_target[b], ripple[b], u_avg[b], out_p[b], out_v[b], out_i[b], out_r[b], out_flags[b],
+                code_dac[b], u_target[b], u_avg[b], out_p[b], out_v[b], out_i[b], out_r[b], out_flags[b],
                 code_add[helper_shared_axis_index(code_add, b)])
 
 heater_bank_step = physics_heater_bank_tick
@@ -1887,13 +1758,17 @@ def validation_driver_full_scales(
 ) -> (
     None  # return = None - raise on a missing or nonphysical scale for the selected drive law - type None
 ):
-    need = {LAW_VOLTAGE: ("v_full_scale_v", v_fs), LAW_DAC_PWM: ("v_full_scale_v", v_fs),
+    need = {LAW_VOLTAGE: ("v_full_scale_v", v_fs),
             LAW_CURRENT: ("i_full_scale_a", i_fs), LAW_POWER: ("p_full_scale_w", p_fs)}
     # each device must have a positive calibrated full scale for its selected drive law.
     for b in range(B):
         # voltage, current and power laws require different physical full-scale quantities.
         lc = int(law_codes[min(b, law_codes.shape[0] - 1)])
+        # only registered laws define a physical full scale.
+        if lc not in need:
+            raise ValueError(f"unknown heater drive law {lc}")
         name, arr = need[lc]
+        # a single calibration row supplies every world when the full scale is shared.
         row = arr[min(b, arr.shape[0] - 1)]
         # division by a missing or nonpositive active scale cannot yield a physical drive.
         if not np.all(np.isfinite(row) & (row > 0)):
@@ -1936,21 +1811,14 @@ _bit_err_param = packing_dac_bit_errors
 # every array broadcasts over (B, N) as described in heater_bank_step.
 # build with `HeaterDriverParams.build`.
 # bits - DAC code width (16 - the G26 codes exceed 2^15, inferred, docs/research/01_lightmatter_public.md section 2.4).
-# pwm_bits - PWM part of the code for dac_pwm (8, PAT-2).
-# bit_err_lsb - for dac_pwm the first bits - pwm_bits entries belong to the coarse 8-bit DAC (the PWM itself is clock-exact).
-# patent US11409045 gives a 2.56 us PWM period with 1/256 timing steps and N/N+1 dithering.
-# the model assumes a voltage DAC inside the PWM.
 # the patent does not identify that driver law.
-# slew_u_per_s is the slew in normalized drive per second (slew_codes_per_s / code_max) - for dac_pwm it acts on the period-average power fraction u, not on the code.
+# slew_u_per_s is code slew divided by the full-scale code.
 @dataclass
 class HeaterDriverParams:
 
     dt_s: float                 # plant tick, s
     law: np.ndarray             # (B,) int64 driver law per world (LAW_*)
     bits: int                   # DAC code width
-    pwm_bits: int               # PWM part of the code (dac_pwm only)
-    pwm_ripple: int             # 1 - add the exact PWM ripple per tick (dac_pwm only)
-    dt_clk: int                 # PWM clocks per plant tick (1 when the ripple is off)
     code_lo: int                # register clamp range, codes
     code_hi: int
     bit_err_lsb: np.ndarray     # (Bx, Nx, K) bit-weight errors of the DAC that the law uses, LSB of that DAC
@@ -1963,7 +1831,7 @@ class HeaterDriverParams:
     r_cold_ohm: np.ndarray      # heater resistance at tcr_ref_k, ohm
     tcr_per_k: np.ndarray       # heater TCR alpha, 1/K
     tcr_ref_k: np.ndarray       # temperature at which R = r_cold_ohm, K
-    v_full_scale_v: np.ndarray  # full-scale voltage (voltage, dac_pwm), V
+    v_full_scale_v: np.ndarray  # full-scale voltage (voltage drive), V
     i_full_scale_a: np.ndarray  # full-scale current (current), A
     p_full_scale_w: np.ndarray  # full-scale power (power), W
     compliance_v: np.ndarray    # driver compliance voltage, V (inf = none)
@@ -2002,11 +1870,8 @@ class HeaterDriverParams:
         N: int,  # N = N (1) - rings per device - type int scalar
         dt_s: float,  # dt_s = dt (s) - duration of one plant tick - type float scalar
         *,
-        law: str | int | ArrayLike = "voltage",  # law = law (1) - voltage, current, power or PWM drive law - type string, integer or array-like, broadcast to (B,)
+        law: str | int | ArrayLike = "voltage",  # law = law (1) - voltage, current or power drive law - type string, integer or array-like, broadcast to (B,)
         bits: int = 16,  # bits = n_bit (bits) - converter resolution - type int scalar
-        pwm_bits: int = PAT2_PWM_BITS,  # pwm_bits = n_PWM (bits) - low code bits assigned to PWM timing - type int scalar
-        pwm_period_s: float = PAT2_PWM_PERIOD_S,  # pwm_period_s = T_PWM (s) - duration of one modulation period - type float scalar
-        pwm_ripple: bool = False,  # pwm_ripple = enable_PWM (1) - include within-period PWM variation - type bool scalar
         r_cold_ohm: ArrayLike,  # r_cold_ohm = R_0 (ohm) - heater resistance at reference temperature - type array-like, broadcast to (B,N)
         tcr_per_k: ArrayLike,  # tcr_per_k = alpha_R (1/K) - heater resistance temperature coefficient - type array-like, broadcast to (B,N)
         tcr_ref_k: ArrayLike = 298.15,  # tcr_ref_k = T_0 (K) - reference temperature for resistance - type array-like, broadcast to (B,N)
@@ -2033,24 +1898,11 @@ class HeaterDriverParams:
         law_codes = np.array([DRIVER_LAWS[x] if isinstance(x, str) else int(x) for x in laws], dtype=np.int64)
         law_codes = packing_world_parameters(law_codes, B, "law", np.int64)
         # reject selectors outside the available physical drive laws.
-        if np.any((law_codes < 0) | (law_codes > 3)):
-            raise ValueError("law must be one of voltage, current, power, dac_pwm")
+        if np.any((law_codes < 0) | (law_codes > LAW_POWER)):
+            raise ValueError("law must be one of voltage, current, power")
         # keep the code width within the supported integer arithmetic.
         if not 1 <= bits <= 30:
             raise ValueError("bits must be in 1..30")
-        # PWM requires at least one analog bit and one duty-cycle bit.
-        if np.any(law_codes == LAW_DAC_PWM) and not 1 <= pwm_bits < bits:
-            raise ValueError("dac_pwm needs 1 <= pwm_bits < bits")
-        # a non-PWM update uses the tick itself as the base clock.
-        dt_clk = 1
-        # resolved PWM ripple needs a known integer count of clocks inside each simulation tick.
-        if pwm_ripple and np.any(law_codes == LAW_DAC_PWM):
-            # divide one PWM period by its available duty-cycle steps to obtain the clock interval.
-            clk = pwm_period_s / (1 << pwm_bits)
-            dt_clk = int(round(dt_s / clk))
-            # reject timing configurations in which a tick cuts through a clock cycle.
-            if dt_clk < 1 or abs(dt_clk * clk - dt_s) > 1e-6 * clk:
-                raise ValueError(f"pwm_ripple needs dt ({dt_s} s) to be a whole number of PWM clocks ({clk} s)")
         lat = packing_world_parameters(helper_whole_delay_ticks(latency_s, dt_s, "ring.heater.latency_s"), B, "latency_s", np.int64)
         # retain every in-flight code plus the current write slot.
         depth = int(lat.max()) + 1
@@ -2059,8 +1911,7 @@ class HeaterDriverParams:
             # convert the reserved physical delay to a queue depth in ticks.
             depth = max(depth, int(helper_whole_delay_ticks(max_latency_s, dt_s, "max_latency_s").max()) + 1)
         min_upd = helper_update_period_ticks(dac_max_update_hz, dt_s, "ring.heater.dac_max_update_hz")
-        # only the coarse bits act as DAC bits when every driver uses PWM.
-        n_dac = bits - pwm_bits if np.all(law_codes == LAW_DAC_PWM) else bits
+        # an unsigned DAC has 2^bits codes starting at zero.
         full = (1 << bits) - 1
         # default to the full binary upper rail unless hardware imposes a smaller range.
         hi = full if code_max is None else int(code_max)
@@ -2080,14 +1931,10 @@ class HeaterDriverParams:
         # positive resistance, slew and compliance keep the analog drive physically defined.
         if not (np.all(r0 > 0) and np.all(slew > 0) and np.all(settle >= 0) and np.all(comp > 0)):
             raise ValueError("need r_cold_ohm > 0, slew_codes_per_s > 0, settle_tau_s >= 0, compliance_v > 0")
-        # resolved clock ripple assumes no additional analog settling filter.
-        if pwm_ripple and np.any(law_codes == LAW_DAC_PWM) and np.any(settle > 0):
-            warnings.warn("pwm_ripple with settle_tau_s > 0: the PWM ripple term is added after the settle filter, "
-                          "so it is not attenuated by it (the ripple is overestimated)", stacklevel=2)
         return cls(
-            dt_s=float(dt_s), law=law_codes, bits=int(bits), pwm_bits=int(pwm_bits), pwm_ripple=int(bool(pwm_ripple)),
-            dt_clk=dt_clk, code_lo=int(code_min), code_hi=hi,
-            bit_err_lsb=packing_dac_bit_errors(bit_err_lsb, B, N, n_dac, "bit_err_lsb"),
+            dt_s=float(dt_s), law=law_codes, bits=int(bits),
+            code_lo=int(code_min), code_hi=hi,
+            bit_err_lsb=packing_dac_bit_errors(bit_err_lsb, B, N, bits, "bit_err_lsb"),
             inl_bow_lsb=packing_ring_parameters(inl_bow_lsb, B, N, "inl_bow_lsb"), latency_ticks=lat, fifo_depth=depth,
             min_update_ticks=max(min_upd, 1), slew_u_per_s=slew, settle_tau_s=settle, r_cold_ohm=r0,
             tcr_per_k=packing_ring_parameters(tcr_per_k, B, N, "tcr_per_k"), tcr_ref_k=packing_ring_parameters(tcr_ref_k, B, N, "tcr_ref_k"),
@@ -2099,9 +1946,6 @@ class HeaterDriverParams:
     build = assembly_driver_parameters
 
     # build from `mrm.params.realize` output (PlantParams - docs/PARAMETERS_FORMAT.md section 10).
-    # field map - law = heater.driver_mode (B,), bits = heater.dac_bits, pwm_bits / pwm_period_s =
-    # heater.pwm_bits and pwm_period_s use PAT-2 defaults when absent.
-    # flags.heater_pwm_ripple selects PWM ripple.
     # r_cold_ohm has shape (B,N), tcr_per_k uses 1/K, and tcr_ref_k is heater.r_ref_temp_k (K).
     # missing full-scale limits map from NaN to infinity - check the selected law's own full scale.
     # other limits are compliance_v, code_min, code_max, slew_codes_per_s, settle_tau_s, and supply limits.
@@ -2112,7 +1956,7 @@ class HeaterDriverParams:
     # the heater FIFO applies it, so that delay has one owner.
     # it is rounded to the nearest
     # tick (pass transport_delay=False to leave it out).
-    # DAC errors - bit_err_lsb = dac_bit_errors_from_spec(dac_dnl_lsb, n, heater.dac_bit_err_z[..., :n]) with n = bits - pwm_bits for a dac_pwm world (the coarse DAC) and n = bits otherwise - inl_bow_lsb =
+    # scale each bit-weight mismatch draw by the specified DNL. the INL bow is
     # heater.inl_bow_u * dac_inl_lsb.
     # Keyword arguments override any `build` argument.
     # axes - B = simulated worlds.
@@ -2132,13 +1976,8 @@ class HeaterDriverParams:
         dt = float(t.dt_s)
         law = np.asarray(h.driver_mode, dtype=np.int64).reshape(-1)
         bits = int(h.dac_bits)
-        # use the preset PWM width when present and the reference width otherwise.
-        pwm_bits = int(h.pwm_bits) if int(h.pwm_bits) > 0 else PAT2_PWM_BITS
-        pwm_period = np.asarray(h.pwm_period_s, dtype=float).reshape(-1)
-        # take the configured finite PWM period or use the reference clock period.
-        pwm_period = float(pwm_period[np.isfinite(pwm_period)][0]) if np.any(np.isfinite(pwm_period)) \
-            else PAT2_PWM_PERIOD_S
         lat = np.asarray(t.heater_latency_ticks, dtype=np.int64).reshape(-1)
+        # the thermal model supplies any extra heater transport delay.
         sysm = getattr(pp.thermal, "system", None)
         # thermal extraction can optionally contribute a measured transport delay.
         td = getattr(sysm, "transport_delay_s", None) if sysm is not None else None
@@ -2149,18 +1988,16 @@ class HeaterDriverParams:
         z = np.asarray(h.dac_bit_err_z, dtype=float)
         dnl = np.broadcast_to(np.asarray(h.dac_dnl_lsb, dtype=float).reshape(-1), (B,))
         err = np.zeros((B, N, bits))
-        # devices with different drive laws can have different numbers of analog bits.
         for b in range(B):
-            n_dac = bits - pwm_bits if law[b] == LAW_DAC_PWM else bits     # bits of the DAC that the law uses
             # positive DNL activates a mismatch realization while zero leaves ideal weights.
             if dnl[b] > 0.0:
-                err[b, :, :n_dac] = physics_dac_bit_weight_errors(float(dnl[b]), n_dac, z[b, :, :n_dac])
+                err[b] = physics_dac_bit_weight_errors(float(dnl[b]), bits, z[b, :, :bits])
         # multiply a signed normalized bow draw by the specified INL amplitude.
         bow = np.asarray(h.inl_bow_u, dtype=float) * np.asarray(h.dac_inl_lsb, dtype=float).reshape(-1, 1)
 
         # feed normalized SI values and calibrated nonlinearity into the hardware builder.
-        kw = dict(law=law, bits=bits, pwm_bits=pwm_bits, pwm_period_s=pwm_period,
-                  pwm_ripple=bool(pp.flags.heater_pwm_ripple), r_cold_ohm=np.asarray(h.r_cold_ohm, dtype=float),
+        kw = dict(law=law, bits=bits,
+                  r_cold_ohm=np.asarray(h.r_cold_ohm, dtype=float),
                   tcr_per_k=np.asarray(h.tcr_per_k, dtype=float), tcr_ref_k=np.asarray(h.r_ref_temp_k, dtype=float),
                   v_full_scale_v=packing_optional_driver_limit(h.full_scale_v), i_full_scale_a=packing_optional_driver_limit(h.full_scale_a),
                   p_full_scale_w=packing_optional_driver_limit(h.full_scale_w), compliance_v=packing_optional_driver_limit(h.compliance_v), code_min=int(h.code_min),
@@ -2180,10 +2017,10 @@ class HeaterDriverParams:
 # copy an array to retain its value across later steps.
 class HeaterTickOut(NamedTuple):
     p_w: np.ndarray            # heater electrical power, W (ROM source 'heater')
-    v_v: np.ndarray            # heater voltage (rms for dac_pwm), V  (readback source)
-    i_a: np.ndarray            # heater current (rms for dac_pwm), A  (readback source)
+    v_v: np.ndarray            # heater voltage, V  (readback source)
+    i_a: np.ndarray            # heater current, A  (readback source)
     r_ohm: np.ndarray          # heater resistance at the end of the tick, ohm
-    u: np.ndarray              # tick-average normalized drive after slew/settle (+ PWM ripple)
+    u: np.ndarray              # tick-average normalized drive after slew/settle
     code_dac: np.ndarray       # code leaving the latency FIFO
     applied_codes: np.ndarray  # DAC register readback (latched value), int64
     flags: np.ndarray          # FLAG_* bitfield, int8
@@ -2219,21 +2056,20 @@ class HeaterBank:
         self.last_update = np.full((n_worlds, n_rings), _NEVER, np.int64)
         self.fifo = np.repeat(initial_codes[:, :, None], actuator_params.fifo_depth, axis=2)
         initial_drive_fraction = np.empty((n_worlds, n_rings))
-        initial_ripple = np.empty((n_worlds, n_rings))
         # derive the settled analog drive from each device’s calibrated initial DAC code.
         for b in range(n_worlds):
             # the initial waveform uses the same nonlinear transfer as later ticks.
-            physics_heater_drive_target_row(initial_codes[b], int(actuator_params.law[min(b, actuator_params.law.shape[0] - 1)]),
-                actuator_params.bits, actuator_params.pwm_bits,
-                              actuator_params.bit_err_lsb[min(b, actuator_params.bit_err_lsb.shape[0] - 1)],
-                              actuator_params.inl_bow_lsb[min(b, actuator_params.inl_bow_lsb.shape[0] - 1)], 0, 0,
-                                  1, initial_drive_fraction[b], initial_ripple[b])
+            physics_heater_drive_target_row(
+                initial_codes[b], actuator_params.bits,
+                actuator_params.bit_err_lsb[min(b, actuator_params.bit_err_lsb.shape[0] - 1)],
+                actuator_params.inl_bow_lsb[min(b, actuator_params.inl_bow_lsb.shape[0] - 1)],
+                initial_drive_fraction[b],
+            )
         # initialize both analog states at the settled drive to avoid a spurious startup ramp.
         self.y_slew = initial_drive_fraction.copy()
         self.y_out = initial_drive_fraction.copy()
         self._code_dac = np.zeros((n_worlds, n_rings), np.int64)
         self._u_target = np.zeros((n_worlds, n_rings))
-        self._ripple = np.zeros((n_worlds, n_rings))
         self._u_avg = np.zeros((n_worlds, n_rings))
         # keep physical output buffers independent of digital register storage.
         self._p_w = np.zeros((n_worlds, n_rings))
@@ -2296,16 +2132,14 @@ class HeaterBank:
         # model the register, delayed DAC, analog drive, thermal feedback and supply limit in their physical order.
         physics_heater_bank_tick(np.int64(tick), command_codes, command_valid, self.reg, self.pending, self.has_pending,
             self.last_update,
-                         self.fifo, self.y_slew, self.y_out, params.law, params.bits, params.pwm_bits,
-                             params.pwm_ripple, params.dt_clk,
-                         params.bit_err_lsb, params.inl_bow_lsb, params.code_lo, params.code_hi,
+                         self.fifo, self.y_slew, self.y_out, params.law, params.bits, params.bit_err_lsb, params.inl_bow_lsb, params.code_lo, params.code_hi,
                              params.latency_ticks, params.min_update_ticks,
                          params.slew_u_per_s,
                          params.settle_tau_s, params.dt_s, params.r_cold_ohm, params.tcr_per_k, params.tcr_ref_k,
                              params.v_full_scale_v,
                          params.i_full_scale_a, params.p_full_scale_w, params.compliance_v, params.supply_power_max_w,
                          params.supply_current_max_a, heater_temp_before_own_heat_k, self_heating_gain_k_per_w,
-                             self._code_dac, self._u_target, self._ripple, self._u_avg,
+                             self._code_dac, self._u_target, self._u_avg,
                          self._p_w, self._v_v, self._i_a, self._r_ohm, self._flags, self._scale,
                          None if code_add is None else np.ascontiguousarray(np.broadcast_to(
                              np.asarray(code_add, dtype=np.int64), (n_worlds, n_rings))))
@@ -2915,10 +2749,9 @@ junction_dqi_dv_frac_per_v = physics_fractional_quality_factor_slope
 def solver_static_heater_balance(
     code: ArrayLike | None = None,  # code = c (codes) - requested converter code - type array-like, broadcast to (...) or None
     *,
-    law: str | int = "voltage",  # law = law (1) - voltage, current, power or PWM drive law - type str | int
+    law: str | int = "voltage",  # law = law (1) - voltage, current or power drive law - type str | int
     drive_frac: ArrayLike | None = None,  # drive_frac = u (1) - normalized drive supplied directly - type array-like, broadcast to (...) or None
     bits: int = 16,  # bits = n_bit (bits) - converter resolution - type int scalar
-    pwm_bits: int = PAT2_PWM_BITS,  # pwm_bits = n_PWM (bits) - low code bits assigned to PWM timing - type int scalar
     v_full_scale_v: ArrayLike = np.inf,  # v_full_scale_v = V_FS (V) - full-scale drive voltage - type array-like, broadcast to (...)
     i_full_scale_a: ArrayLike = np.inf,  # i_full_scale_a = I_FS (A) - full-scale drive current - type array-like, broadcast to (...)
     p_full_scale_w: ArrayLike = np.inf,  # p_full_scale_w = P_FS (W) - full-scale regulated power - type array-like, broadcast to (...)
@@ -2943,13 +2776,9 @@ def solver_static_heater_balance(
         shape = c.shape
         flat = np.ascontiguousarray(c.reshape(-1))
         u = np.empty(flat.size)
-        rip = np.empty(flat.size)
-        # PWM reserves the low bits for timing, leaving the high bits for the voltage DAC.
-        nd = bits - pwm_bits if law_c == LAW_DAC_PWM else bits
         # match bit errors to the width of the active converter.
-        be = packing_dac_bit_errors(bit_err_lsb, 1, 1, nd, "bit_err_lsb")[0]
-        physics_heater_drive_target_row(flat, law_c, bits, pwm_bits, be, np.atleast_1d(np.asarray(inl_bow_lsb, float)), 0, 0, 1,
-                          u, rip)
+        be = packing_dac_bit_errors(bit_err_lsb, 1, 1, bits, "bit_err_lsb")[0]
+        physics_heater_drive_target_row(flat, bits, be, np.atleast_1d(np.asarray(inl_bow_lsb, float)), u)
     else:
         # a supplied drive fraction already includes the DAC transfer.
         u = np.ascontiguousarray(np.asarray(drive_frac, dtype=np.float64).reshape(-1))
@@ -2995,11 +2824,11 @@ heater_gain_w_per_code = physics_incremental_heater_gain
 # compute the heater's small-signal electrothermal loop gain.
 # when no temperature rise is supplied, use R_th,H*P_H.
 # current drive gives L=alpha*R_th,H*P_H/(1+alpha*(T_H-T_0)).
-# voltage and dac_pwm give the negative of that value, and regulated power gives zero.
+# voltage gives the negative of that value, and regulated power gives zero.
 # the closed-loop static gain multiplier is 1/(1-L).
 # with current drive and self-heating alone, that multiplier is exactly 1+alpha*R_th,H*P_H.
 def physics_electrothermal_loop_gain(
-    law: str | int,  # law = law (1) - voltage, current, power or PWM drive law - type str | int
+    law: str | int,  # law = law (1) - voltage, current or power drive law - type str | int
     p_w: ArrayLike,  # p_w = P_H (W) - steady heater power - type array-like, broadcast to (...)
     tcr_per_k: ArrayLike,  # tcr_per_k = alpha_R (1/K) - heater resistance temperature coefficient - type array-like, broadcast to (...)
     r_th_heater_k_per_w: ArrayLike,  # r_th_heater_k_per_w = R_th (K/W) - static heater-to-heater thermal resistance - type array-like, broadcast to (...)
@@ -3024,7 +2853,10 @@ def physics_electrothermal_loop_gain(
     # regulated power removes the dependence on resistance, giving zero loop gain.
     if law_c == LAW_POWER:
         return np.zeros_like(mag)
-    return -mag
+    # at fixed voltage, increasing resistance reduces the dissipated power.
+    if law_c == LAW_VOLTAGE:
+        return -mag
+    raise ValueError(f"unknown heater drive law {law_c}")
 
 electrothermal_loop_gain = physics_electrothermal_loop_gain
 
@@ -3060,34 +2892,6 @@ def physics_compliance_voltage_margin(
 
 compliance_headroom_v = physics_compliance_voltage_margin
 
-
-# compute steady peak-to-peak temperature ripple from a PWM power waveform.
-# each pole contributes r_j*Delta_P*(1-exp(-D*T_PWM/tau_j))*(1-exp(-(1-D)*T_PWM/tau_j))/(1-exp(-T_PWM/tau_j)).
-# for positive residues, all poles peak at the falling edge, so their ripples add.
-# compare the thermal time constants with the PAT-2 period of 2.56 us.
-# axes - F = filter poles.
-def physics_periodic_temperature_swing(
-    delta_p_w: float,  # delta_p_w = delta_P (W) - difference between high and low heater power - type float scalar
-    duty: float,  # duty = D (1) - high fraction of the PWM period - type float scalar
-    period_s: float,  # period_s = T_PWM (s) - PWM period - type float scalar
-    residues_k_per_w: ArrayLike,  # residues_k_per_w = r_j (K/W) - thermal resistance of each relaxation pole - type array-like, broadcast to (F,)
-    taus_s: ArrayLike,  # taus_s = tau_j (s) - time constant of each thermal pole - type array-like, broadcast to (F,)
-) -> (
-    float  # return = delta_T_pp (K) - steady peak-to-peak temperature swing - type float scalar
-):
-    # r is the vector of steady temperature gains per watt for the thermal lags.
-    r = np.atleast_1d(np.asarray(residues_k_per_w, float))
-    tau = np.atleast_1d(np.asarray(taus_s, float))
-    # D is the fraction of the period with the drive high.
-    D = float(duty)
-    # T is the full switching period in seconds.
-    T = float(period_s)
-    # each pole heats during the high interval and cools during the low interval of the periodic steady state.
-    pp = r * (-np.expm1(-D * T / tau)) * (-np.expm1(-(1 - D) * T / tau)) / (-np.expm1(-T / tau))
-    # multiply the power excursion by the sum of the thermal paths' peak-to-peak gains.
-    return float(delta_p_w) * float(np.sum(pp))
-
-pwm_ripple_pp_k = physics_periodic_temperature_swing
 
 
 # convert standard-normal mismatch draws to DAC bit-weight errors in LSB.
@@ -3207,7 +3011,6 @@ __all__ += [
     "physics_latch_command_row",
     "physics_delay_register_row",
     "physics_heater_drive_target_row",
-    "physics_heater_drive_target",
     "physics_bias_drive_target_row",
     "physics_bias_drive_target",
     "physics_slew_and_settle_row",
@@ -3239,7 +3042,6 @@ __all__ += [
     "physics_electrothermal_loop_gain",
     "physics_static_feedback_gain_factor",
     "physics_compliance_voltage_margin",
-    "physics_periodic_temperature_swing",
     "physics_dac_bit_weight_errors",
     "physics_dac_transfer_curve",
     "physics_data_heat_at_operating_points",

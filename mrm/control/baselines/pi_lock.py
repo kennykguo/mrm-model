@@ -155,7 +155,7 @@ class NominalModel:
     ``spec.knowledge`` (07 P1-1; the spec is built from the unsampled design, never from Truth). A field is None when
     its token is withheld (g26 lists only line_grid and ring_to_line, so every field below is None there).
 
-    law ('voltage' | 'current' | 'power' | 'dac_pwm'), v_fs_v, i_fs_a, p_fs_w, r_cold_ohm, dac_bits: the nominal
+    law ('voltage' | 'current' | 'power'), v_fs_v, i_fs_a, p_fs_w, r_cold_ohm, dac_bits: the nominal
     driver law, P = (V_fs c/(2^b - 1))^2/R, (I_fs c/(2^b - 1))^2 R or P_fs c/(2^b - 1) (cold R, no TCR);
     pm_per_mw = FSR/P_FSR (07 D16) at the grid centre; dlambda_dt_pm_per_k; fwhm_pm = lambda/Q_L; tau_slow_s,
     tau_fast_s, share_fast (interim thermal poles, 07 P1-2); bias_eff_pm_per_v (= fill x eff_at_0v), bias_v_bi_v,
@@ -228,7 +228,7 @@ class NominalModel:
             return 2.0 * self.v_fs_v ** 2 * c / (full * full * self.r_cold_ohm)
         if self.law == "current" and self.i_fs_a and self.r_cold_ohm:
             return 2.0 * self.i_fs_a ** 2 * c * self.r_cold_ohm / (full * full)
-        if self.law in ("power", "dac_pwm") and self.p_fs_w:
+        if self.law == "power" and self.p_fs_w:
             return np.full_like(c, self.p_fs_w / full)
         return None
 
@@ -246,10 +246,10 @@ LAW_NONE, LAW_QUADRATIC, LAW_LINEAR = 0, 1, 2
 
 def law_code(schedule: str, nominal: NominalModel) -> int:
     """Gain-schedule law: 'auto' takes the nominal driver law when the token is given (voltage/current -> quadratic,
-    power/dac_pwm -> linear) and otherwise assumes a quadratic law (voltage or current drive: the designer's
+    power -> linear) and otherwise assumes a quadratic law (voltage or current drive: the designer's
     assumption, 07 P1-11 lists both as hypotheses); or 'quadratic' | 'linear' | 'none'."""
     if schedule == "auto":
-        return LAW_LINEAR if nominal.law in ("power", "dac_pwm") else LAW_QUADRATIC
+        return LAW_LINEAR if nominal.law == "power" else LAW_QUADRATIC
     try:
         return {"quadratic": LAW_QUADRATIC, "linear": LAW_LINEAR, "none": LAW_NONE}[schedule]
     except KeyError:

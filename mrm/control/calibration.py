@@ -19,12 +19,12 @@ defaults. The 07 P1-1 example name ``heater_r_nominal`` releases the cold heater
 2. Nominal heater model
 -----------------------
 Drive coordinate w in [0, 1]: w = (code / code_max)^q with q = 2 for a voltage or current DAC (P = V^2/R, I^2 R)
-and q = 1 for a power-linear drive (power, dac_pwm). w is proportional to the ideal (cold-resistance) heater power,
+and q = 1 for a power-linear drive (power). w is proportional to the ideal (cold-resistance) heater power,
 so a ring's resonance moves almost linearly in w; sweeps step uniformly in w.
 Heater power with the TCR droop of the heater resistor (07 P1-11, textbook HEATER_OHM_COLD):
     voltage: P (1 + y P) = V^2 / R0          ->  P = (sqrt(1 + 4 y V^2 / R0) - 1) / (2 y)
     current: P = I^2 R0 (1 + y P)            ->  P = I^2 R0 / (1 - y I^2 R0)
-    power / dac_pwm: P = w P_fs
+    power: P = w P_fs
 with y = TCR * R_th,heater (1/W) and R_th,heater = heater_self_ratio * Z, Z = FSR_lambda / (s0 P_FSR) (K/W, the
 first-order R2 inversion; 07 P0-3, D16). Supply current: voltage I = V / R(T), current I = I_set, power
 I = sqrt(P / R(T)) (rms, as mrm.plant.electrical.supply_limit_row).
@@ -86,7 +86,7 @@ KNOWLEDGE_TOKENS: dict[str, tuple[str, tuple[str, ...]]] = {
                                                                     "ring.monitor.adc_full_scale_ua")),
 }
 
-_LAW_Q = {"voltage": 2, "current": 2, "power": 1, "dac_pwm": 1}
+_LAW_Q = {"voltage": 2, "current": 2, "power": 1}
 
 
 def has_knowledge(spec, token: str) -> bool:
@@ -159,7 +159,7 @@ class NominalDesign:
             return self.v_fs_v ** 2 / self.r_cold_ohm
         if self.heater_law == "current" and self.i_fs_a is not None and self.r_cold_ohm:
             return self.i_fs_a ** 2 * self.r_cold_ohm
-        if self.heater_law in ("power", "dac_pwm") and self.p_fs_w is not None:
+        if self.heater_law == "power" and self.p_fs_w is not None:
             return self.p_fs_w
         return None
 
@@ -177,7 +177,7 @@ class NominalDesign:
 
 
 def drive_exponent(law: str | None, default: int = 2) -> int:
-    """q of w = (code/code_max)^q: 2 for voltage/current drives, 1 for power/dac_pwm (module docstring)."""
+    """q of w = (code/code_max)^q: 2 for voltage/current drives, 1 for power (module docstring)."""
     return _LAW_Q.get(law, default) if law is not None else default
 
 
@@ -461,7 +461,7 @@ def _on_edge(fsr, c, fs, cs) -> bool:
 
 def law_exponents(design: "NominalDesign | None", q: int) -> tuple:
     """Drive-law exponents for the pattern fit (:func:`label_lines_by_pattern` ``exponents``): the heater law is a
-    hypothesis of the uncertainty set (07 P1-11: voltage, current, power, dac_pwm), so a power-linear driver read in
+    hypothesis of the uncertainty set (07 P1-11: voltage, current, power), so a power-linear driver read in
     the q = 2 coordinate shows P ~ w^(1/2) and a voltage/current driver read with q = 1 shows P ~ w^2. Both are
     tried: (1, 1/2) for q = 2, (1, 2) for q = 1."""
     return (1.0, 0.5) if int(q) == 2 else (1.0, 2.0)

@@ -23,7 +23,7 @@ LinearModel: A B C D (ZOH at Ts) delay_ticks | Ac Bc Cc Dc Ts dt_s delay_exact_t
     .u0 .y0 .detuning0_m .selfheat_factor .delay_s .dc_gain() .frequency_response(f, with_delay=True)
     .step_response(t, input_index=0, with_delay=True) .n_delay(Ts=None)
     .delayed(Ts=None, outputs=(0, 1), n_delay=None) -> (Phi, Gu, Gd, C, Dd, nd)    # nd = max(q + 1, n_delay)
-StaticPoint: ... heater_current_a (A; rms for dac_pwm), supply_scale (plant's array-supply droop factor, 1 = none)
+StaticPoint: ... heater_current_a (A), supply_scale (plant's array-supply droop factor, 1 = none)
 nominal_plant_params(cfg)            # realize(cfg, 1, uncertainty="nominal", variation="off"), cached
 Conditions(lam_m, p_chip_w, t_base_k, v_lo, v_hi, rho, transition_density, aggressor_w=None, data_enable=None,
            t_extra_obs_k=None)

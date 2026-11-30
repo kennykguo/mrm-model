@@ -105,7 +105,7 @@ Changed in other owners' files (each change is small and keeps the module's desi
   the electrical FIFO path; the 07 P1-9 cross-module tests (drop vs absorbed power through the optics with the
   phase inputs; dark current vs the ROM monitor_pd observer). Not done: laser drift keys (decision 3).
 - plant_electrical: the from_plant_params adapters (key mapping of their handoff section 1), DAC bit errors with the
-  coarse-DAC width for dac_pwm worlds, transport delay as heater latency, dac_glitch interface.
+  configured DAC width, transport delay as heater latency, dac_glitch interface.
 - plant_thermal: realize() assembles the system (it already did; verified on every preset); transport delay owner.
 - plant_optics: per-line K^2 and the phase rows are built (mrm/plant/phase.py); backscatter rows from realize.
 - scenarios: the g26 aggressor site matches the library default; aggressor calibration recipe and signal wiring in

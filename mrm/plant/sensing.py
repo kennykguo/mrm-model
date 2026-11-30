@@ -640,7 +640,7 @@ def readback_tick_row(k, v_v, i_a, lsb_v, lsb_i, noise_codes, period, lat, code_
     """Heater V/I readback of one world (07 P1-10 ring.heater.readback): interval [k, k+1) and the samples at tick
     k + 1 when it is a multiple of ``period``.
 
-    v_v, i_a (N,): heater voltage and current of the interval (V, A; HeaterTickOut.v_v / i_a, rms for dac_pwm).
+    v_v, i_a (N,): heater voltage and current of the interval (V, A; HeaterTickOut.v_v / i_a).
     average = 0: track-and-hold of the last interval (assumed default); 1: boxcar mean over the readback period.
     code = round(x / lsb + noise_codes z), clipped to 0 .. code_max; lsb = full scale / code_max. The two codes are
     packed into one FIFO value (v | i << 32). State st (N, 3) [sum v, sum i, ticks].

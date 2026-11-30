@@ -223,8 +223,6 @@ out)` computes the glitched code from the scenario mask (FAULT_DAC_GLITCH = 8).
 - Build the monitor with `MonitorHw.from_plant_params(pp)`: it stores `pp.seeds['device']` in `hw.device_seeds`,
   and `MonitorBank` uses them for the DNL thresholds when `device_seeds` is not passed (before the review, a bank
   built without `device_seeds` gave every world the DNL pattern of device seed 0).
-- Heater readback in `dac_pwm` mode: `HeaterTickOut.v_v / i_a` are rms values. An averaging readback ADC would see
-  mean values. R = V/I is the same either way; V x I is the true power only for rms. The model uses rms (assumed).
 
 ### content (presets)
 

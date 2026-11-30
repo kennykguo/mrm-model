@@ -77,9 +77,9 @@ PREDICTIONS_PATH = Path(__file__).resolve().parent / "latest_predictions.json"
 # preset each target generation is replicated on (G25 bench device vs the G26 bank)
 PRESET_FOR_GENERATION = {"G25": "g25_test_vehicle", "G26": "g26", "Guide": "g26", "EVK100": "g26", "L20": "g26",
                          "M1000": "g26", "OCP": "g26", "OCI": "g26", "GF": "g26", "PAT": "g26", "none": "g26"}
-# config key of the heater DAC full scale for each driver law (V, A, W - dac_pwm uses the voltage full scale)
+# config key of the heater DAC full scale for each driver law (V, A, W)
 _FULL_SCALE_KEY = {"voltage": "ring.heater.full_scale_v", "current": "ring.heater.full_scale_a",
-                   "power": "ring.heater.full_scale_w", "dac_pwm": "ring.heater.full_scale_v"}
+                   "power": "ring.heater.full_scale_w"}
 
 
 # results
@@ -360,7 +360,7 @@ class StaticRing:
                                            heater_value(heater_hw.p_full_scale_w))
         # driver output compliance (V) - electrical.heater_power_row saturates as a voltage source there - a bench voltage source has none
         self.v_comp = math.inf if law == -1 else heater_value(heater_hw.compliance_v)
-        self.bits, self.pwm_bits = int(heater_hw.bits), int(heater_hw.pwm_bits)
+        self.bits = int(heater_hw.bits)
         bit_err = np.asarray(heater_hw.bit_err_lsb)
         self.bit_err_lsb = np.ascontiguousarray(
             bit_err[b_idx if bit_err.shape[0] > 1 else 0, n_idx if bit_err.shape[1] > 1 else 0][None, :])
@@ -556,7 +556,7 @@ class StaticRing:
             return sign_p * np.sqrt(abs_p / r) / self.i_fs
         if self.law == electrical.LAW_POWER:
             return p / self.p_fs
-        return p * r / self.v_fs ** 2                                   # dac_pwm - u = <(V/V_FS)^2>
+        raise ValueError(f"unknown heater drive law {self.law}")
 
     # Heater power (W) at drive u, with the TCR solved implicitly (electrical.heater_steady_state).
     # t_pre_k - the heater-resistor temperature without this heater's own power (K).
@@ -588,10 +588,8 @@ class StaticRing:
                 raise ValueError("bench_voltage has no DAC codes")
             codes = np.arange(1 << self.bits, dtype=np.int64)
             u = np.empty(codes.size)
-            ripple = np.empty(codes.size)
-            # pwm_ripple 0 (period average only), tick 0, dt_clk 1
-            electrical.heater_target_row(codes, self.law, self.bits, self.pwm_bits, self.bit_err_lsb,
-                                         self.inl_bow_lsb, 0, 0, 1, u, ripple)
+            electrical.heater_target_row(codes, self.bits, self.bit_err_lsb,
+                                         self.inl_bow_lsb, u)
             self._dac_table = (codes.astype(float), u, np.maximum.accumulate(u))
         return self._dac_table
 
@@ -741,7 +739,6 @@ class StaticRing:
     # for voltage drive u = sqrt(P_h R) / V_FS.
     # for current drive u = sqrt(P_h / R) / I_FS.
     # for power drive u = P_h / P_FS.
-    # for dac_pwm u = P_h R / V_FS^2.
     def heat_balance(self, o: dict, t_grid, *, t_base: float, p_in_w: float, v_lo: float = 0.0,
                      v_hi: float | None = None, rho: float = 0.5, p_j: float = 0.0, p_d: float = 0.0,
                      agg_r: float = 0.0, agg_h: float = 0.0, p_abs_extra=0.0, p_drop_extra=0.0) -> dict:

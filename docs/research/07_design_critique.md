@@ -863,9 +863,7 @@ Sources: [CTRL], [VAL], [R01] D11 and PAT-2, [R06] E2.
   not set `code_min/code_max` from `REF.heaterDacCodeRange` (the range one test used).
 - Defaults: codes 0 to 65535 and unlimited slew, or a hardware value tagged assumed. Metrics report the demanded peak
   slew and the code range used (P0-8).
-- `uncertainty.heater.driver_mode: voltage | current | power | dac_pwm`. `dac_pwm` is the patent's 8-bit DAC plus
-  8-bit PWM over a 2.56 µs period, about 16 bits in total, with N/N+1 code dithering [R01 PAT-2]. It is modelled as
-  the period average plus a ripple term.
+- `uncertainty.heater.driver_mode` covers voltage, current and regulated power.
 - The heater TCR is tied to the heater family: doped Si 1.0 to 1.8e-3 /K, TiN about 0.5e-3 /K, silicides and W about
   2 to 4.5e-3 /K [R02 §9]. The textbook's fitted 1e-3 is at the low end.
 
@@ -1300,7 +1298,7 @@ Initial `uncertainty:` entries (one draw per world, shared by all rings):
 | coupling_regime | hypothesis | under, over | P1-5 |
 | er_mechanism | hypothesis | dispersion, ring_t_loss, heater_t_loss | P1-5 |
 | fsr | hypothesis | window B (default), window A; stress 1.53 and 1.60 THz | P1-6 |
-| heater.driver_mode | hypothesis | voltage, current, power, dac_pwm | P1-11 |
+| heater.driver_mode | hypothesis | voltage, current, power | P1-11 |
 | heater.tcr | interval | 0.5e-3 to 4.5e-3 /K, tied to the family | [R02] |
 | monitor.gain_scale, monitor.dark_i0 | interval | 0.5 to 2; 1 to 30 nA | D7, D20 |
 | loop latency | interval | 0.5 to 2 times the declared total | [CTRL] |
@@ -1352,7 +1350,7 @@ reproducible.
    power), dλ/dT in codes per K (H_solver against H86 in controller units), and the coupling branch.
 3. **Controller I/O facts.** The loop update rate; the monitor ADC type (the patent's dual-slope integrator?), its
    integration window and sample rate, and any multiplexing; the ADC LSB in µA (or the code reading at the 15 µA of
-   Fig. 3(b)); the heater DAC law and full scale (DAC plus PWM as in the patent?); code limits and slew; the sensing,
+   Fig. 3(b)); the heater DAC law and full scale; code limits and slew; the sensing,
    compute and actuation latencies; whether the loop dithers, and on what; the lock set-point (peak, fraction of
    peak, blue edge); temperature sensors (type, rate, location); heater V/I readback; whether the loop also commands
    the bias. *Pins:* quantization, delay, the 2.5-times gain variation, and which controller classes are realistic.

@@ -141,7 +141,7 @@ mrm/
                            model, K^2 at the line, alpha_i(V, T) and the heat fraction eta, the thermal shift
     thermal.py             ROM load/assemble/scale; exact ZOH and FOH per Foster pole; interim 3-pole model
     selfheat.py            implicit per-ring self-heating solve with branch continuation
-    electrical.py          heater driver laws (voltage|current|power|dac_pwm), DAC INL/DNL, slew, settle, TCR,
+    electrical.py          heater driver laws (voltage|current|power), DAC INL/DNL, slew, settle, TCR,
                            compliance; bias DAC; analytic junction response; data-activity heat
     sensing.py             PD (responsivity, Arrhenius dark current, shot noise), AFE (rc | integrate_dump, exact
                            noise discretization), ADC (bits, offset, gain, INL/DNL, PGA, saturation), temp sensors,

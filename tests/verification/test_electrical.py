@@ -3,8 +3,8 @@
 Read this first
 ---------------
 These are verification tests: they check the code against hand calculations and analytic limits, not against
-hardware. The heater driver turns a 16-bit code into heater power by one of four laws (voltage, current, power, or
-the dac_pwm law of an 8-bit DAC plus 8-bit PWM). The heater resistance rises with temperature (TCR), which gives an
+hardware. the heater driver converts a DAC code into voltage, current, or regulated power.
+The heater resistance rises with temperature (TCR), which gives an
 electrothermal loop gain: negative for voltage drive, positive for current drive. A command goes through a latency
 FIFO first, then a slew limit, then a settle pole; applied_codes is the register value after the latch. The tests
 also cover DAC INL / DNL, the compliance voltage, the array supply limit, the bias DAC and the NRZ levels, the
@@ -85,8 +85,8 @@ def test_voltage_law_hand():
     assert p[0] * r[0] == pytest.approx(1.2 ** 2, rel=1e-13)
 
 
-@pytest.mark.parametrize("law", [electrical.LAW_VOLTAGE, electrical.LAW_DAC_PWM])
-def test_voltage_heater_rejects_negative_discriminant(law):
+def test_voltage_heater_rejects_negative_discriminant():
+    law = electrical.LAW_VOLTAGE
     # R(P) = 64 - 1024 P, so the largest possible P R(P) is 1 V² at P = 1/32 W.
     thermal = dict(r0=64.0, alpha=-1 / 64, g=1024.0)
     above_limit_v = np.nextafter(1.0, 2.0)
@@ -120,41 +120,17 @@ def test_power_law_hand():
     np.testing.assert_allclose(v, np.sqrt(p * r_hand), rtol=1e-14)
 
 
-def test_dac_pwm_law_hand():
-    # code = 256 N + d, f = d / 256: P = ((1 - f)(N/255)^2 + f ((N+1)/255)^2) V_FS^2 / R, the average over one
-    # PWM period of the 8-bit DAC + 8-bit PWM scheme (patent US11409045, "PAT-2")
-    prm = _heater_params(law="dac_pwm", latency_s=0.0)
-    codes = np.array([0, 255, 256, 128 * 256 + 64, 200 * 256 + 255, 255 * 256, 65535], np.int64)
-    ss = electrical.heater_steady_state(codes, law="dac_pwm", v_full_scale_v=1.6, r_cold_ohm=50.0, tcr_per_k=1e-3,
-                                        r_th_heater_k_per_w=0.0)
-    nn = codes >> 8
-    f = (codes & 255) / 256.0
-    n1 = np.minimum(nn + 1, 255)
-    u = (1 - f) * (nn / 255) ** 2 + f * (n1 / 255) ** 2
-    np.testing.assert_allclose(ss["u"], u, rtol=1e-14, atol=1e-18)
-    np.testing.assert_allclose(ss["p_w"], u * 1.6 ** 2 / 50.0, rtol=1e-13, atol=1e-18)
-    assert ss["p_w"][-1] == pytest.approx(1.6 ** 2 / 50.0, rel=1e-14)   # top codes saturate at full scale
-    # the bank gives the same power with no ripple, one tick after a latency-0 latch
-    bank = electrical.HeaterBank(_heater_params(N=codes.size, law="dac_pwm", r_cold_ohm=50.0), 0)
-    out = bank.step(0, cmd=codes[None, :])
-    np.testing.assert_allclose(out.p_w[0], u * 1.6 ** 2 / 50.0, rtol=1e-13, atol=1e-18)
-    assert prm.fifo_depth == 1
-
-
 def test_per_world_laws_broadcast():
-    prm = _heater_params(B=4, N=2, law=["voltage", "current", "power", "dac_pwm"], i_full_scale_a=0.03,
+    prm = _heater_params(B=3, N=2, law=["voltage", "current", "power"], i_full_scale_a=0.03,
                          p_full_scale_w=0.03, r_cold_ohm=50.0)
     bank = electrical.HeaterBank(prm, 0)
     code = 32768
-    out = bank.step(0, cmd=np.full((4, 2), code))
+    out = bank.step(0, cmd=np.full((3, 2), code))
     u = code / 65535
     r = 50.0
     np.testing.assert_allclose(out.p_w[0], (u * 1.6) ** 2 / r, rtol=1e-13)
     np.testing.assert_allclose(out.p_w[1], (u * 0.03) ** 2 * r, rtol=1e-13)
     np.testing.assert_allclose(out.p_w[2], u * 0.03, rtol=1e-13)
-    nn, f = code >> 8, (code & 255) / 256
-    np.testing.assert_allclose(out.p_w[3], ((1 - f) * (nn / 255) ** 2 + f * ((nn + 1) / 255) ** 2) * 1.6 ** 2 / r,
-                               rtol=1e-13)
 
 
 def test_gain_ratio_code_squared():
@@ -166,53 +142,6 @@ def test_gain_ratio_code_squared():
     kw["law"], kw["p_full_scale_w"] = "power", 0.05
     g = electrical.heater_gain_w_per_code(np.array([19500, 49300]), **kw)
     assert g[1] / g[0] == pytest.approx(1.0, rel=1e-9)
-
-
-# ----------------------------------------------------------------------------------------------- dac_pwm period average
-
-def test_dac_pwm_period_average_and_ripple():
-    code = 137 * 256 + 77                                   # N = 137, d = 77
-    nn, d = 137, 77
-    f = d / 256
-    x0, x1 = nn / 255, (nn + 1) / 255
-    u_avg = (1 - f) * x0 ** 2 + f * x1 ** 2
-    # dt = one PWM clock (10 ns): each tick is wholly low or high; 256 ticks = one period
-    clk = electrical.PAT2_PWM_PERIOD_S / 256
-    prm = electrical.HeaterDriverParams.build(1, 1, clk, law="dac_pwm", pwm_ripple=True, v_full_scale_v=1.6,
-                                              r_cold_ohm=50.0, tcr_per_k=0.0)
-    bank = electrical.HeaterBank(prm, code)
-    us = np.array([bank.step(k).u[0, 0] for k in range(512)])
-    assert set(np.round(us, 15)) <= {round(x0 ** 2, 15), round(x1 ** 2, 15)}
-    assert np.sum(np.isclose(us[:256], x1 ** 2, rtol=0, atol=1e-15)) == d   # high for exactly d clocks per period
-    assert us[:256].mean() == pytest.approx(u_avg, rel=1e-14)
-    # dt = 1 us = 100 clocks: the tick averages differ from the period average (ripple), but their mean over
-    # lcm(100, 256) = 6400 clocks (64 ticks, 25 periods) is the period average exactly
-    prm = _heater_params(law="dac_pwm", pwm_ripple=True, r_cold_ohm=50.0, tcr_per_k=0.0)
-    assert prm.dt_clk == 100
-    bank = electrical.HeaterBank(prm, code)
-    us = np.array([bank.step(k).u[0, 0] for k in range(128)])
-    assert np.ptp(us) > 0.0
-    assert us[:64].mean() == pytest.approx(u_avg, rel=1e-13)
-    assert us[64:].mean() == pytest.approx(u_avg, rel=1e-13)
-    assert np.all((us >= x0 ** 2 - 1e-15) & (us <= x1 ** 2 + 1e-15))
-
-
-def test_pwm_ripple_pp_formula_against_simulation():
-    # first-order heater pole driven by the PWM waveform at dt = one PWM clock (exact ZOH per clock)
-    tau, r_k_per_w = 1.0e-6, 2000.0   # assumed test values (an in-ring heater pole near 1 us)
-    clk = electrical.PAT2_PWM_PERIOD_S / 256
-    d = 96
-    p_lo, p_hi = 0.010, 0.0102
-    a = math.exp(-clk / tau)
-    temp = 0.0
-    trace = []
-    for k in range(256 * 40):
-        pw = p_hi if (k % 256) < d else p_lo
-        temp = a * temp + (1 - a) * r_k_per_w * pw
-        trace.append(temp)
-    last = np.array(trace[-256:])
-    pp = electrical.pwm_ripple_pp_k(p_hi - p_lo, d / 256, electrical.PAT2_PWM_PERIOD_S, [r_k_per_w], [tau])
-    assert np.ptp(last) == pytest.approx(pp, rel=1e-9)
 
 
 # ------------------------------------------------------------------- timing order: latency FIFO, then slew, then settle
@@ -675,8 +604,8 @@ def test_data_activity_heat_formulas():
 _NOJIT_SCRIPT = r"""
 import json, numpy as np
 from mrm.plant import electrical
-prm = electrical.HeaterDriverParams.build(2, 3, 1e-6, law=["current", "dac_pwm"], v_full_scale_v=1.6,
-    i_full_scale_a=0.03, r_cold_ohm=45.4, tcr_per_k=1e-3, tcr_ref_k=298.15, latency_s=2e-6, pwm_ripple=True,
+prm = electrical.HeaterDriverParams.build(2, 3, 1e-6, law=["current", "voltage"], v_full_scale_v=1.6,
+    i_full_scale_a=0.03, r_cold_ohm=45.4, tcr_per_k=1e-3, tcr_ref_k=298.15, latency_s=2e-6,
     slew_codes_per_s=5e7, settle_tau_s=0.3e-6, compliance_v=1.5, supply_power_max_w=0.05)
 bank = electrical.HeaterBank(prm, 1000)
 ps = []
@@ -694,7 +623,6 @@ print(json.dumps({"p": ps, "v": vs, "dn": j["dneff"].tolist(), "c": j["c_f"].tol
 """
 
 
-@pytest.mark.filterwarnings("ignore:pwm_ripple with settle_tau_s")
 def test_runs_under_numba_disable_jit():
     env = dict(os.environ, NUMBA_DISABLE_JIT="1")
     res = subprocess.run([sys.executable, "-c", _NOJIT_SCRIPT], capture_output=True, text=True, env=env,
@@ -730,6 +658,14 @@ def test_explicit_current_coupling_can_grow_from_tick_to_tick():
         ps.append(out.p_w[0, 0])
         x = 0.5 * x + 0.5 * 20000.0 * out.p_w[0, 0]     # one pole, R_th,H = 20 K/mW: y P_cold = 2.5
     assert np.all(np.isfinite(ps)) and np.all(np.diff(ps) > 0)
+
+
+def test_unknown_heater_law_is_rejected():
+    invalid = max(electrical.DRIVER_LAWS.values()) + 1
+    with pytest.raises(ValueError):
+        _heater_params(law=invalid)
+    with pytest.raises(ValueError, match="unknown heater drive law"):
+        _power_row(1.0, invalid)
 
 
 def test_build_validates_full_scale_latency_and_ranges():
@@ -831,8 +767,8 @@ def test_per_world_latency_and_batch_invariance():
     assert [np.flatnonzero(P[:, b] > 0).tolist() for b in range(3)] == [[3], [5], [8]]
     # batch invariance: element b of a B = 3 run equals the B = 1 run with world b's parameters
     r0 = np.array([[45.0], [50.0], [55.0]])
-    laws, lats = ["voltage", "current", "dac_pwm"], [DT, 2 * DT, 0.0]
-    kw = dict(v_full_scale_v=1.6, i_full_scale_a=0.03, tcr_per_k=1e-3, slew_codes_per_s=3e7, pwm_ripple=True,
+    laws, lats = ["voltage", "current", "power"], [DT, 2 * DT, 0.0]
+    kw = dict(v_full_scale_v=1.6, i_full_scale_a=0.03, p_full_scale_w=0.03, tcr_per_k=1e-3, slew_codes_per_s=3e7,
               supply_power_max_w=0.06)
     b3 = electrical.HeaterBank(electrical.HeaterDriverParams.build(3, 2, DT, law=laws, r_cold_ohm=r0, latency_s=lats,
                                                                    **kw), 500)
@@ -854,26 +790,26 @@ def test_row_kernels_inside_prange_match_batched():
     @nb.njit(parallel=True)
     def run(tick, cmd, valid, st, law, prm_s, prm_a, lat, tpre, g, outs_f, cd, flags, sc):
         reg, pend, hasp, last, fifo, ys, yo = st
-        bits, pwmb, rip, dtc, lo, hi, mu = prm_s
+        bits, lo, hi, mu = prm_s
         be, bow, slew, tau, r0, al, t0, vfs, ifs, pfs, vc, pmax, imax, dt = prm_a
         for b in nb.prange(reg.shape[0]):
             sc[b] = electrical.heater_bank_step_row(
                 tick, cmd[b], valid[b], reg[b], pend[b], hasp[b], last[b], fifo[b], ys[b], yo[b],
-                law[b], bits, pwmb, rip, dtc, be[0], bow[0], lo, hi, lat[b], mu, slew[0], tau[0], dt,
+                law[b], bits, be[0], bow[0], lo, hi, lat[b], mu, slew[0], tau[0], dt,
                 r0[b], al[0], t0[0], vfs[0], ifs[0], pfs[0], vc[0], pmax[0], imax[0], tpre[b], g[0],
-                cd[b], outs_f[0][b], outs_f[1][b], outs_f[2][b], outs_f[3][b], outs_f[4][b], outs_f[5][b],
-                outs_f[6][b], flags[b])
+                cd[b], outs_f[0][b], outs_f[1][b], outs_f[2][b], outs_f[3][b], outs_f[4][b],
+                outs_f[5][b], flags[b])
 
     B, N = 4, 3
-    kw = dict(law=["voltage", "current", "power", "dac_pwm"], v_full_scale_v=1.6, i_full_scale_a=0.03,
+    kw = dict(law=["voltage", "current", "power", "voltage"], v_full_scale_v=1.6, i_full_scale_a=0.03,
               p_full_scale_w=0.03, r_cold_ohm=np.array([[44.0], [45.0], [46.0], [47.0]]), tcr_per_k=1e-3,
-              latency_s=[0.0, DT, 2 * DT, 3 * DT], pwm_ripple=True, slew_codes_per_s=4e7, supply_power_max_w=0.05)
+              latency_s=[0.0, DT, 2 * DT, 3 * DT], slew_codes_per_s=4e7, supply_power_max_w=0.05)
     prm = electrical.HeaterDriverParams.build(B, N, DT, **kw)
     ref, par = electrical.HeaterBank(prm, 1000), electrical.HeaterBank(prm, 1000)
-    outs_f = tuple(np.zeros((B, N)) for _ in range(7))
+    outs_f = tuple(np.zeros((B, N)) for _ in range(6))
     cd, flags, sc = np.zeros((B, N), np.int64), np.zeros((B, N), np.int8), np.zeros(B)
     st = (par.reg, par.pending, par.has_pending, par.last_update, par.fifo, par.y_slew, par.y_out)
-    prm_s = (prm.bits, prm.pwm_bits, prm.pwm_ripple, prm.dt_clk, prm.code_lo, prm.code_hi, prm.min_update_ticks)
+    prm_s = (prm.bits, prm.code_lo, prm.code_hi, prm.min_update_ticks)
     prm_a = (prm.bit_err_lsb, prm.inl_bow_lsb, prm.slew_u_per_s, prm.settle_tau_s, prm.r_cold_ohm, prm.tcr_per_k,
              prm.tcr_ref_k, prm.v_full_scale_v, prm.i_full_scale_a, prm.p_full_scale_w, prm.compliance_v,
              prm.supply_power_max_w, prm.supply_current_max_a, prm.dt_s)
@@ -884,8 +820,8 @@ def test_row_kernels_inside_prange_match_batched():
         o = ref.step(k, cmd=cmd, t_heater_pre_k=tpre, g_self_k_per_w=g)
         run(np.int64(k), cmd, np.ones((B, N), np.bool_), st, prm.law, prm_s, prm_a, prm.latency_ticks, tpre, g,
             outs_f, cd, flags, sc)
-        assert np.array_equal(outs_f[3], o.p_w) and np.array_equal(sc, o.supply_scale)
-        assert np.array_equal(outs_f[4], o.v_v) and np.array_equal(flags, o.flags)
+        assert np.array_equal(outs_f[2], o.p_w) and np.array_equal(sc, o.supply_scale)
+        assert np.array_equal(outs_f[3], o.v_v) and np.array_equal(flags, o.flags)
 
 
 def test_tcr_shapes_gain_across_code_range():

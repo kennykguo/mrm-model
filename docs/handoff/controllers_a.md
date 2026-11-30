@@ -172,7 +172,7 @@ compile (~8-10 min per path here).
   (not in ARCHITECTURE's (c) list).
 - The compiled ABI tiles one init state over B, so compiled per-ring tables (init codes, factory peaks/slopes) are
   shared by every world; the Python versions accept (B, N).
-- The PI's gain schedule assumes a quadratic driver law unless the `heater_law` token says power/dac_pwm.
+- The PI's gain schedule assumes a quadratic driver law unless the `heater_law` token says regulated power.
 - Detuning estimates in telemetry (`detuning_est_pm`) need the `linewidth` token (PI family) and are NaN for the
   dither locks.
 

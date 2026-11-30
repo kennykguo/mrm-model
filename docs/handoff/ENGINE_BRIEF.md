@@ -219,9 +219,9 @@ process. Count `n_fail` into the run's diagnostics.
 
 ```
 heater_bank_step_row(tick, cmd, cmd_valid, reg, pending, has_pending, last_update, fifo, y_slew, y_out,
-    law, bits, pwm_bits, pwm_ripple, dt_clk, bit_err, bow, code_lo, code_hi, latency_ticks, min_update_ticks,
+    law, bits, bit_err, bow, code_lo, code_hi, latency_ticks, min_update_ticks,
     slew_u_per_s, settle_tau_s, dt, r0, alpha, t0, v_fs, i_fs, p_fs, v_comp, p_max, i_max, t_heater_pre, g_self,
-    code_dac, u_target, ripple, u_avg, out_p, out_v, out_i, out_r, out_flags, code_add=None) -> supply droop  [njit]
+    code_dac, u_target, u_avg, out_p, out_v, out_i, out_r, out_flags, code_add=None) -> supply droop  [njit]
 bias_bank_step_row(tick, cmd, cmd_valid, reg, pending, has_pending, last_update, fifo, y_slew, y_out, noise_hold,
     bits, bit_err, bow, v_min, v_max, latency_ticks, min_update_ticks, noise_period_ticks, noise_rms_codes, z,
     slew_v_per_s, settle_tau_s, dt, v_offset, code_dac, v_target, out_v_avg, out_v_end)                      [njit]
@@ -242,7 +242,7 @@ pp.datapath.driver_output_resistance_ohm / driver_static_power_w / driver_energy
 = 0`. `out_pj` -> `sys.junction_src`, `out_pd` -> `sys.driver_src`. dac_glitch: `code_add = where(fault &
 sensing.FAULT_DAC_GLITCH, rint(fault.dac_glitch_codes), 0)`. Tick skipping (P0-10): only while
 `actuator_quiescent_row` is True and up to the next command tick, then `settle_advance_row`; never across a bias
-noise redraw or with PWM ripple on.
+noise redraw.
 
 ### 4.6 `mrm.plant.sensing`
 
@@ -323,7 +323,7 @@ the laser/optical signals; reporting code must call `require_compression_validat
 | `thermal.system` | thermal kernels, selfheat, `foster_from_system` (aggressor calibration), transport delay -> heater FIFO |
 | `thermal.t_ring_lock_k`, `s_lock_m_per_k`, `self_heating_gain_m_per_w` | diagnostics, quasi-static mode (07 P0-10), aggressor `ring_t0_k` |
 | `junction.*` (+ optics.alpha_fca_per_m, bias_ref_v) | `junction_table_from_plant_params` |
-| `heater.*`, `timing.heater_latency_ticks`, `flags.heater_pwm_ripple` | `HeaterDriverParams.from_plant_params` |
+| `heater.*`, `timing.heater_latency_ticks` | `HeaterDriverParams.from_plant_params` |
 | `bias_dac.*`, `timing.bias_latency_ticks` | `BiasDacParams.from_plant_params` |
 | `monitor.*`, `timing.{adc_period, integration_window, monitor_latency}_ticks`, `flags.shot_noise`, `seeds.device` | `MonitorHw.from_plant_params` |
 | `temp_sensors.*` | `TempSensorsHw.from_plant_params` (sites -> `sys.temp_obs`) |
@@ -368,7 +368,7 @@ modes, and pattern noise off. Report measured numbers in `tests/perf/`.
 6. ROM mode loses per-ring heater-efficiency spread (`dc_scale` per world only); g26 runs the interim model.
 7. `data_modulation: lut` (07 P2-6 waveform LUT) and the `mrm/waveform/` package do not exist yet; use `mean`.
 8. Laser drift: only through the scenario (`laser_drift`); `LaserHw` drift parameters stay 0.
-9. Temperature-sensor `self_heating_k`, the heater readback mean-vs-rms question (dac_pwm) and the bias DAC
+9. Temperature-sensor `self_heating_k` and the bias DAC
    INL/DNL are minor and documented in the module handoffs.
 10. The fixed 1 us step with `substep_policy: auto` (07 P0-10) needs: thermal FOH steps of any h (exact), the
     actuator quiescence check, scenario breaks, and the lag-gain assertion at the largest h; none of the leaf modules

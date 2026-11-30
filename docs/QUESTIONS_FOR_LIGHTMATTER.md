@@ -120,7 +120,7 @@ Please state:
   (µs), sample rate, rings per converter (multiplexing), resolution (bits), and the LSB in µA of photodiode current,
   or else the code read at the ~15 µA drop current of OFC 2026 M4B.3 Fig. 3(b); any baseline subtraction or
   programmable gain;
-- the heater drive: its law (voltage, current, power, or DAC plus PWM as in that patent), full scale (V, mA or mW),
+- the heater drive: its law (voltage, current or regulated power), full scale (V, mA or mW),
   resolution, code limits, slew limit and maximum update rate, and the supply limit of the whole heater array (the
   total current in mA and power in mW available to all heaters at once);
 - the latencies (µs) from a change at the photodiode to the ADC code, from the ADC code to the new heater code
@@ -141,7 +141,7 @@ of your slide 10), and which controller types the hardware allows.
 > `ring.monitor.adc_full_scale_ua` / (2^bits - 1), and the 15 µA code also moves `ring.monitor.gain_scale` (CAL-8);
 > `ring.monitor.baseline_ua`, `ring.monitor.pga_gains`; drive law -> pin `uncertainty.heater.driver_mode`
 > (`ring.heater.driver_mode`), `ring.heater.full_scale_v` / `ring.heater.full_scale_a` / `ring.heater.full_scale_w`,
-> `ring.heater.dac_bits`, `ring.heater.pwm_bits`, `ring.heater.pwm_period_s`, `ring.heater.code_min`,
+> `ring.heater.dac_bits`, `ring.heater.code_min`,
 > `ring.heater.code_max`, `ring.heater.slew_codes_per_s`, `ring.heater.dac_max_update_hz` (law and full scale also
 > let VAL-6 become active: a planned re-freeze, mrm/validation/targets/README.md); supply ->
 > `array.heater_supply_current_max_a`, `array.heater_total_power_max_w`; latencies -> `ring.monitor.adc_latency_s`,

@@ -953,15 +953,15 @@ def _hold_in_data_state(ds, b, N, L, vb, swing_b, level_b, rp, grid, dn, al, cc,
 
 def _heater_drive(hp, b, n, code, t_heater_k) -> tuple[float, float, float]:
     """(P (W), V (V), I (A)) of ring n's heater of world b at ``code`` and heater-resistor temperature t_heater_k: the
-    static driver law with TCR (mrm.plant.electrical.heater_target_row + heater_power_row with g_self = 0), before the
+    static driver law with TCR (mrm.plant.electrical.dac_frac + heater_power_row with g_self = 0), before the
     array supply limit."""
     from mrm.plant import electrical as el
     law = int(hp.law[b if hp.law.shape[0] > 1 else 0])
-    u = np.zeros(1)
-    rip = np.zeros(1)
-    el.heater_target_row(np.array([int(code)], np.int64), law, hp.bits, hp.pwm_bits,
-                         hp.bit_err_lsb[min(b, hp.bit_err_lsb.shape[0] - 1)][n:n + 1],
-                         hp.inl_bow_lsb[min(b, hp.inl_bow_lsb.shape[0] - 1)][n:n + 1], 0, 0, 1, u, rip)
+    bit_errors = hp.bit_err_lsb[min(b, hp.bit_err_lsb.shape[0] - 1)]
+    bows = hp.inl_bow_lsb[min(b, hp.inl_bow_lsb.shape[0] - 1)]
+    u = np.array([el.dac_frac(
+        int(code), hp.bits, bit_errors[min(n, len(bit_errors) - 1)], bows[min(n, len(bows) - 1)],
+    )])
     p = np.zeros(1)
     v = np.zeros(1)
     i = np.zeros(1)

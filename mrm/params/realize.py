@@ -222,7 +222,7 @@ class JunctionParams(_Frozen):
 
 
 # heater resistance, driver limits, DAC errors, and readback settings.
-# driver codes are 0 for voltage, 1 for current, 2 for power, and 3 for DAC PWM.
+# driver codes are 0 for voltage, 1 for current, and 2 for power.
 # each world uses its selected law and that law's corresponding full scale.
 @dataclass(frozen=True)
 class HeaterParams(_Frozen):
@@ -242,10 +242,8 @@ class HeaterParams(_Frozen):
     dac_inl_lsb: np.ndarray            # (B,1)
     dac_dnl_lsb: np.ndarray            # (B,1)
     compliance_v: np.ndarray           # (B,1) inf when absent
-    pwm_period_s: np.ndarray           # (B,1) (nan unless dac_pwm)
     max_update_hz: float               # inf when absent
     readback_present: bool
-    pwm_bits: int                      # dac_pwm PWM bits (0 when absent)
     supply_power_max_w: float          # array.heater_total_power_max_w (inf when absent)
     supply_current_max_a: float        # array.heater_supply_current_max_a (inf when absent)
     dac_bit_err_z: np.ndarray          # (B,N,dac_bits) standard normals for the per-bit DAC errors (stream variation)
@@ -416,10 +414,9 @@ class FidelityFlags(_Frozen):
     pattern_noise: int       # index in the schema enum (0 off)
     data_modulation: int     # 0 mean, 1 lut
     heater_anchor: int       # 0 lock_slope, 1 fsr_integral
-    heater_pwm_ripple: int   # 0 off, 1 on
 
     ORDER = ("self_heating", "thermo_optic_order", "thermal_model", "junction_model", "optics_model", "backscatter",
-             "shot_noise", "pattern_noise", "data_modulation", "heater_anchor", "heater_pwm_ripple")
+             "shot_noise", "pattern_noise", "data_modulation", "heater_anchor")
 
     # int32 array in the order of `FidelityFlags.ORDER`.
     def as_array(self) -> np.ndarray:
@@ -1144,8 +1141,7 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
         shot_noise=int(cfg.get("fidelity.shot_noise") == "on"),
         pattern_noise=schema.enum_code("fidelity.pattern_noise", cfg.get("fidelity.pattern_noise")),
         data_modulation=int(cfg.get("fidelity.data_modulation") == "lut"),
-        heater_anchor=int(cfg.get("fidelity.heater_anchor") == "fsr_integral"),
-        heater_pwm_ripple=int(cfg.get("fidelity.heater_pwm_ripple") == "on"))
+        heater_anchor=int(cfg.get("fidelity.heater_anchor") == "fsr_integral"))
 
     # 7a. check required finite inputs and each driver law's full scale
     _assert_finite(optics, thermal, heater, laser, junction)
@@ -1175,10 +1171,10 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
 _NAN_ALLOWED = {
     "optics": {"alpha_fca_per_m"},
     "junction": {"v_bi_v", "depletion_exponent", "depletion_a_m", "loss_ratio_q"},
-    "heater": {"full_scale_v", "full_scale_a", "full_scale_w", "pwm_period_s"},
+    "heater": {"full_scale_v", "full_scale_a", "full_scale_w"},
 }
-# required full-scale field by driver code — voltage, current, power, DAC PWM
-_DRIVER_LAW_FULL_SCALE = {0: "full_scale_v", 1: "full_scale_a", 2: "full_scale_w", 3: "full_scale_v"}
+# required full-scale field by driver code — voltage, current, power
+_DRIVER_LAW_FULL_SCALE = {0: "full_scale_v", 1: "full_scale_a", 2: "full_scale_w"}
 
 
 # reject non-finite required values and missing heater-law full scales.
@@ -1549,10 +1545,8 @@ def _heater(cfg, vals, switches, optional, per_ring, per_die, BN, B1, seeds) -> 
         dac_inl_lsb=per_die(optional("ring.heater.dac_inl_lsb", B1, 0.0)),
         dac_dnl_lsb=per_die(optional("ring.heater.dac_dnl_lsb", B1, 0.0)),
         compliance_v=per_die(optional("ring.heater.driver_compliance_v", B1, np.inf, "inf (no compliance limit)")),
-        pwm_period_s=per_die(optional("ring.heater.pwm_period_s", B1, np.nan, "nan (not dac_pwm)")),
         max_update_hz=float(to_si("dac_max_update_hz", max_update_hz)) if max_update_hz is not None else math.inf,
         readback_present=bool(cfg.get("ring.heater.readback.present")),
-        pwm_bits=int(cfg.get("ring.heater.pwm_bits") or 0),
         supply_power_max_w=float(to_si("max_w", power_max_w)) if power_max_w is not None else math.inf,
         supply_current_max_a=float(to_si("max_a", current_max_a)) if current_max_a is not None else math.inf,
         dac_bit_err_z=bit_error_normal, inl_bow_u=inl_bow,

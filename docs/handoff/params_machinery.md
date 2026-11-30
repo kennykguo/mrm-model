@@ -63,11 +63,11 @@ B = 1 run with seed `seeds[b]` (tested), and results are identical under `NUMBA_
   and `<!-- keys:end -->` must equal `mrm params keys` (a test checks it).
 
 ### plant electrical (done from your list)
-- Added: `ring.heater.pwm_bits`, `fidelity.heater_pwm_ripple`, `ring.junction.loss_ratio_q`,
+- Added: `ring.junction.loss_ratio_q`,
   `driver.level_convention` (per-world switch: centered | one_sided).
 - `HeaterParams` carries `dac_bit_err_z` (B, N, bits) standard normals and `inl_bow_u` (B, N) uniforms in [-1, 1]
   (stream variation) for `dac_bit_errors_from_spec` and the INL bow; `supply_power_max_w`, `supply_current_max_a`;
-  `r_ref_temp_k`; `driver_mode` (B, 1) int codes in the schema order voltage, current, power, dac_pwm.
+  `r_ref_temp_k`; `driver_mode` (B, 1) int codes in the schema order voltage, current, power.
 - `OpticsParams.alpha_fca_per_m` (junction FCA at the reference bias, from the loss budget) for
   `analytic_junction_table_from_ring`.
 - Schema bounds of `ring.junction.depletion_exponent` are 0.2..0.7, which admits your 1/2..2/3 reading and 07's

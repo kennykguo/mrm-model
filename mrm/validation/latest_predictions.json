@@ -725,32 +725,24 @@
     "plant/aggressor/current": 87.6902252044054,
     "plant/ambient/power": 75.11363344266815,
     "plant/aggressor/power": 75.11363344266815,
-    "plant/ambient/dac_pwm": 66.56618327683849,
-    "plant/aggressor/dac_pwm": 66.56618327683849,
     "H_solver/ambient/voltage": 66.56433173943522,
     "H_solver/aggressor/voltage": 66.56433173943522,
     "H_solver/ambient/current": 87.6902252044054,
     "H_solver/aggressor/current": 87.6902252044054,
     "H_solver/ambient/power": 75.11363344266815,
     "H_solver/aggressor/power": 75.11363344266815,
-    "H_solver/ambient/dac_pwm": 66.56618327683849,
-    "H_solver/aggressor/dac_pwm": 66.56618327683849,
     "H86/ambient/voltage": 74.32663971142259,
     "H86/aggressor/voltage": 74.32663971142259,
     "H86/ambient/current": 92.49664358217174,
     "H86/aggressor/current": 92.49664358217174,
     "H86/ambient/power": 81.9225780292784,
     "H86/aggressor/power": 81.9225780292784,
-    "H86/ambient/dac_pwm": 74.32649884606093,
-    "H86/aggressor/dac_pwm": 74.32649884606093,
     "H86_sensor/ambient/voltage": 66.56433173943522,
     "H86_sensor/aggressor/voltage": 83.20541467429403,
     "H86_sensor/ambient/current": 87.6902252044054,
     "H86_sensor/aggressor/current": 109.61278150550673,
     "H86_sensor/ambient/power": 75.11363344266815,
-    "H86_sensor/aggressor/power": 93.89204180333518,
-    "H86_sensor/ambient/dac_pwm": 66.56618327683849,
-    "H86_sensor/aggressor/dac_pwm": 83.20772909604811
+    "H86_sensor/aggressor/power": 93.89204180333518
    },
    "conditions": {
     "preset": "g26",
@@ -846,30 +838,6 @@
       "reported_rise_k": 80.0
      },
      {
-      "hypothesis": "plant",
-      "heating": "ambient",
-      "driver_law": "dac_pwm",
-      "code": 41565,
-      "apparent_pm_per_k": 66.56618327683849,
-      "ring_mean_s_pm_per_k": 79.08261305067708,
-      "reference_rise_frac": 1.0,
-      "p_in_w": 0.0025118864315095803,
-      "ring_rise_k": 67.33837510825003,
-      "reported_rise_k": 80.0
-     },
-     {
-      "hypothesis": "plant",
-      "heating": "aggressor",
-      "driver_law": "dac_pwm",
-      "code": 41565,
-      "apparent_pm_per_k": 66.56618327683849,
-      "ring_mean_s_pm_per_k": 79.08261305067708,
-      "reference_rise_frac": 1.0,
-      "p_in_w": 0.0025118864315095803,
-      "ring_rise_k": 67.33837510825003,
-      "reported_rise_k": 80.0
-     },
-     {
       "hypothesis": "H_solver",
       "heating": "ambient",
       "driver_law": "voltage",
@@ -939,30 +907,6 @@
       "reference_rise_frac": 1.0,
       "p_in_w": 0.0025118864315095803,
       "ring_rise_k": 75.59649995537183,
-      "reported_rise_k": 80.0
-     },
-     {
-      "hypothesis": "H_solver",
-      "heating": "ambient",
-      "driver_law": "dac_pwm",
-      "code": 41565,
-      "apparent_pm_per_k": 66.56618327683849,
-      "ring_mean_s_pm_per_k": 79.08261305067708,
-      "reference_rise_frac": 1.0,
-      "p_in_w": 0.0025118864315095803,
-      "ring_rise_k": 67.33837510825003,
-      "reported_rise_k": 80.0
-     },
-     {
-      "hypothesis": "H_solver",
-      "heating": "aggressor",
-      "driver_law": "dac_pwm",
-      "code": 41565,
-      "apparent_pm_per_k": 66.56618327683849,
-      "ring_mean_s_pm_per_k": 79.08261305067708,
-      "reference_rise_frac": 1.0,
-      "p_in_w": 0.0025118864315095803,
-      "ring_rise_k": 67.33837510825003,
       "reported_rise_k": 80.0
      },
      {
@@ -1038,30 +982,6 @@
       "reported_rise_k": 80.0
      },
      {
-      "hypothesis": "H86",
-      "heating": "ambient",
-      "driver_law": "dac_pwm",
-      "code": 40484,
-      "apparent_pm_per_k": 74.32649884606093,
-      "ring_mean_s_pm_per_k": 85.99999999999999,
-      "reference_rise_frac": 1.0,
-      "p_in_w": 0.0025118864315095803,
-      "ring_rise_k": 69.14092915912806,
-      "reported_rise_k": 80.0
-     },
-     {
-      "hypothesis": "H86",
-      "heating": "aggressor",
-      "driver_law": "dac_pwm",
-      "code": 40484,
-      "apparent_pm_per_k": 74.32649884606093,
-      "ring_mean_s_pm_per_k": 85.99999999999999,
-      "reference_rise_frac": 1.0,
-      "p_in_w": 0.0025118864315095803,
-      "ring_rise_k": 69.14092915912806,
-      "reported_rise_k": 80.0
-     },
-     {
       "hypothesis": "H86_sensor",
       "heating": "ambient",
       "driver_law": "voltage",
@@ -1131,30 +1051,6 @@
       "reference_rise_frac": 0.8,
       "p_in_w": 0.0025118864315095803,
       "ring_rise_k": 75.59649995537183,
-      "reported_rise_k": 64.0
-     },
-     {
-      "hypothesis": "H86_sensor",
-      "heating": "ambient",
-      "driver_law": "dac_pwm",
-      "code": 41565,
-      "apparent_pm_per_k": 66.56618327683849,
-      "ring_mean_s_pm_per_k": 79.08261305067708,
-      "reference_rise_frac": 0.8,
-      "p_in_w": 0.0025118864315095803,
-      "ring_rise_k": 67.33837510825003,
-      "reported_rise_k": 80.0
-     },
-     {
-      "hypothesis": "H86_sensor",
-      "heating": "aggressor",
-      "driver_law": "dac_pwm",
-      "code": 41565,
-      "apparent_pm_per_k": 83.20772909604811,
-      "ring_mean_s_pm_per_k": 79.08261305067708,
-      "reference_rise_frac": 0.8,
-      "p_in_w": 0.0025118864315095803,
-      "ring_rise_k": 67.33837510825003,
       "reported_rise_k": 64.0
      }
     ]
@@ -1349,10 +1245,6 @@
     "driver_mode=power": [
      4816.437585039566,
      28080.98524351826
-    ],
-    "driver_mode=dac_pwm": [
-     3633.652616611089,
-     22463.876238842167
     ],
     "ring.heater.full_scale_v=1.4": [
      4142.856963459944,
@@ -1864,45 +1756,6 @@
      ],
      "t_base_c": 25.0
     },
-    "driver_mode=dac_pwm": {
-     "law": "dac_pwm",
-     "victim_rise_k": [
-      0.10840968587482827,
-      104.41288173525581
-     ],
-     "lane_rise_k": [
-      97.99390537783628,
-      47.00806510923704,
-      26.619085488518966,
-      22.238928053332913,
-      23.13125167323416,
-      21.236291502938506,
-      21.78542583778085,
-      21.905796863206994
-     ],
-     "infeasible_samples": 506,
-     "calibration_residual_rms_k": [
-      0.012719210668792053,
-      0.012092438010907227,
-      0.013223450221759615,
-      0.013260730729494916,
-      0.012983674490561679,
-      0.011874651814648952,
-      0.013440720194810015,
-      0.013445365211985359
-     ],
-     "peak_power_mw": [
-      304.207173295004,
-      258.7089885046661,
-      298.45000257868594,
-      306.13825316178566,
-      293.89296052422344,
-      287.11623389530655,
-      328.98022056250755,
-      349.3476273776731
-     ],
-     "t_base_c": 25.0
-    },
     "variation=off (nominal die)": {
      "law": "voltage",
      "victim_rise_k": [
@@ -2021,10 +1874,6 @@
     "driver_mode=power": {
      "at_code_maxima": 36809.79292171592,
      "at_code_minima": 30059.568839825406
-    },
-    "driver_mode=dac_pwm": {
-     "at_code_maxima": 32224.191553190645,
-     "at_code_minima": 37993.431345129684
     },
     "aggressor_model=uniform": {
      "at_code_maxima": 15459.990554505996,
@@ -2528,45 +2377,6 @@
      ],
      "t_base_c": 25.0
     },
-    "driver_mode=dac_pwm": {
-     "law": "dac_pwm",
-     "victim_rise_k": [
-      0.10840968587482827,
-      104.41288173525581
-     ],
-     "lane_rise_k": [
-      97.99390537783628,
-      47.00806510923704,
-      26.619085488518966,
-      22.238928053332913,
-      23.13125167323416,
-      21.236291502938506,
-      21.78542583778085,
-      21.905796863206994
-     ],
-     "infeasible_samples": 506,
-     "calibration_residual_rms_k": [
-      0.012719210668792053,
-      0.012092438010907227,
-      0.013223450221759615,
-      0.013260730729494916,
-      0.012983674490561679,
-      0.011874651814648952,
-      0.013440720194810015,
-      0.013445365211985359
-     ],
-     "peak_power_mw": [
-      304.207173295004,
-      258.7089885046661,
-      298.45000257868594,
-      306.13825316178566,
-      293.89296052422344,
-      287.11623389530655,
-      328.98022056250755,
-      349.3476273776731
-     ],
-     "t_base_c": 25.0
-    },
     "variation=off (nominal die)": {
      "law": "voltage",
      "victim_rise_k": [
@@ -2682,10 +2492,6 @@
     "driver_mode=power": [
      358.02219496474106,
      43236.015886878624
-    ],
-    "driver_mode=dac_pwm": [
-     2874.9253551107718,
-     49747.21133670426
     ],
     "ring.heater.full_scale_v=1.4": [
      3357.6597589549815,
@@ -3160,45 +2966,6 @@
     },
     "driver_mode=power": {
      "law": "power",
-     "victim_rise_k": [
-      0.10840968587482827,
-      104.41288173525581
-     ],
-     "lane_rise_k": [
-      97.99390537783628,
-      47.00806510923704,
-      26.619085488518966,
-      22.238928053332913,
-      23.13125167323416,
-      21.236291502938506,
-      21.78542583778085,
-      21.905796863206994
-     ],
-     "infeasible_samples": 506,
-     "calibration_residual_rms_k": [
-      0.012719210668792053,
-      0.012092438010907227,
-      0.013223450221759615,
-      0.013260730729494916,
-      0.012983674490561679,
-      0.011874651814648952,
-      0.013440720194810015,
-      0.013445365211985359
-     ],
-     "peak_power_mw": [
-      304.207173295004,
-      258.7089885046661,
-      298.45000257868594,
-      306.13825316178566,
-      293.89296052422344,
-      287.11623389530655,
-      328.98022056250755,
-      349.3476273776731
-     ],
-     "t_base_c": 25.0
-    },
-    "driver_mode=dac_pwm": {
-     "law": "dac_pwm",
      "victim_rise_k": [
       0.10840968587482827,
       104.41288173525581
@@ -5978,7 +5745,6 @@
    "variants": {
     "driver_mode=current": 32007.259641790155,
     "driver_mode=power": 14525.853227670194,
-    "driver_mode=dac_pwm": 24752.229097765532,
     "variation=off (nominal die)": 27445.481535818937
    },
    "conditions": {
@@ -6125,9 +5891,6 @@
     },
     "driver_mode=power": {
      "law": "power"
-    },
-    "driver_mode=dac_pwm": {
-     "law": "dac_pwm"
     },
     "variation=off (nominal die)": {
      "law": "voltage",

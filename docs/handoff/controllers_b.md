@@ -241,7 +241,7 @@ The reviewer of this task (same owner files) re-ran every test, tried to break e
    (1.47 THz, one third of the g26 FSR hypothesis weight). A window-A world was then labelled wrongly AND
    confidently (closed loop, sampled world 4 of seed 7). Now the FSR leaf's declared range (1.4-1.9 THz, "spans every
    FSR hypothesis") + 3 %, joined with nominal +- 20 % (`NominalDesign.fsr_range_hz`).
-6. Drive law (07 P1-11, drawn per world): a power-linear driver (power, dac_pwm) read in the q = 2 coordinate gives
+6. Drive law (07 P1-11, drawn per world): a power-linear driver (regulated power) read in the q = 2 coordinate gives
    P ~ w^(1/2), which the one-parameter curvature cannot represent: such maps were never labelled right. The fits now
    also try that exponent (`law_exponents`): right in ~70-80 % of synthetic maps, never confidently wrong.
 7. Fit acceptance: ambiguity > 1.5 let ~1 % of synthetic maps with line-dependent self-heating jump offsets (+-0.01

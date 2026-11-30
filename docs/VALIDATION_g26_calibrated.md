@@ -22,7 +22,7 @@ Computed parts (`docs/validation/g26_calibrated/report_data.json`; `--fast` re-r
 | predictions | 2026-10-16T17:12:52Z | `5df58f2124ac` (dirty) | 557 | 0.665 | g26_calibrated `2ff8585edbe141fc`, g25_test_vehicle_calibrated `2b0534c80852cc03` |
 | identifiability | 2026-10-16T17:27:06Z | `5df58f2124ac` (dirty) | 854.2 | 0.778 | g26_calibrated `2ff8585edbe141fc`, g25_test_vehicle_calibrated `2b0534c80852cc03` |
 | sensitivity | 2026-10-16T20:30:16Z | `5df58f2124ac` (dirty) | 1620 | 0.822 | g26_calibrated `2ff8585edbe141fc` |
-| ranking | 2026-10-16T20:45:01Z | `5df58f2124ac` (dirty) | 885.3 | 0.822 | g26_calibrated `2ff8585edbe141fc` |
+| ranking | archived mixed-world comparison | — | — | — | — |
 
 Sections: [1 targets](#targets) . [2 closure](#closure) . [3 identifiability](#identifiability) . [4 uncertainty](#uncertainty) . [5 ranking](#ranking) . [6 generation mix](#generation) . [7 textbook](#textbook) . [contamination warnings](#contamination)
 
@@ -391,7 +391,7 @@ Performance is conditional on the assumed thermal dynamics (heater, crosstalk an
 
 Protocol: controller `pi_lock_c` under a1 (one 130.7 ms period, 5 ms start-up), warm start, self reference, metrics only (the compare_locks protocol for one controller), variation off (epistemic worlds only). Every world is one row of a u-design injected into `realize(..., uncertainty='lhs')` and checked against realize's draws (`mrm.validation.sensitivity`). The tornado moves one entry at a time to its interval ends or to each reachable hypothesis choice (stress choices with zero weight are corners, not part of the sampled set), all other entries at nominal; the base world is the nominal world (a nominal at an interval end becomes 1e-12 of the range from it). The top 8 entries by normalized swing (largest swing over the metrics, each metric normalized by its largest finite swing) then get Saltelli (2010) first-order and Jansen total Sobol indices over their prior (u-space; hypotheses by their weights), the other entries held at nominal, so the indices are conditional on those. Bootstrap intervals: 95 %, 500 resamples. Noise seeds differ by world index (world b uses base + b), so a Saltelli row and its AB_i partner also differ in noise: the nominal world rerun with 8 other noise seeds gives the noise variance of each metric below; its share of the output variance is added to every ST (and is the smallest ST that means anything).
 
-Cost: 46 tornado worlds + 1280 Sobol worlds (128 base rows x (8 + 2)), at most 256 worlds per Plant, 4 kernel threads; wall 1620 s (Sobol part 1532 s), peak RSS 0.822 GB of the report process.
+Cost: 45 tornado worlds + 1280 Sobol worlds (128 base rows x (8 + 2)), at most 256 worlds per Plant, 4 kernel threads; wall 1620 s (Sobol part 1532 s), peak RSS 0.822 GB of the report process.
 
 Tornado worlds that start supply-limited (the bank cannot hold every lock at the warm start, experiments handoff): `thermal.stack:stacked_eic`.
 
@@ -513,7 +513,7 @@ No change of unlocked_rings when moved alone (the others at nominal): `aggressor
 | `q_loaded` | -5.889 (low (3500)) | -5.012 (high (4200)) | 0.8767 |
 | `driver.levels` | -5.395 (nominal) | -4.614 (one_sided) | 0.7806 |
 | `coupling_regime` | -5.404 (over) | -5.395 (nominal) | 0.00884 |
-| (13 more entries) | | | <= 0.007258 |
+| (13 more entries) | | | <= 0.006295 |
 
 ### 4.2 Sobol indices of the top entries
 
@@ -607,30 +607,13 @@ Reading: ST - S1 is the share of variance through interactions; a sum of ST abov
 
 Performance is conditional on the assumed thermal dynamics (heater, crosstalk and aggressor poles) until question 1 for Lightmatter (the heater step response at the lock point) is answered.
 
-Source: `mrm.sim.experiment` kind compare ({"experiment": "experiments/examples/compare_locks.yaml re-based on the preset", "experiment_hash": "cd27aa6842e4c4f0", "n_mc": 256}); wall 885.3 s. For each rank metric (lower is better), Kendall's tau-b between every world's ranking (Latin-hypercube worlds and named corners) and the nominal ranking; 'defined' is the fraction of worlds where tau exists (a ranking of all ties has none).
-
-| metric | nominal order (best first) | median order | tau mean | tau median | tau min | same order | defined |
-|---|---|---|---|---|---|---|---|
-| oma_penalty_db_worst | mpc_c < kalman_lqg_c < pi_lock_c < pi_lock_c_type2 | pi_lock_c_type2 < pi_lock_c < kalman_lqg_c < mpc_c | -0.265 | -0.667 | -1 | 0.0669 | 1 |
-| excursion_count | pi_lock_c_type2 < pi_lock_c < mpc_c < kalman_lqg_c | pi_lock_c < pi_lock_c_type2 < mpc_c < kalman_lqg_c | 0.233 | 0.548 | -1 | 0.0939 | 0.911 |
-| excursion_max_s | pi_lock_c_type2 < pi_lock_c < kalman_lqg_c < mpc_c | pi_lock_c_type2 < pi_lock_c < mpc_c < kalman_lqg_c | 0.158 | 0.333 | -1 | 0.157 | 0.996 |
-| wrong_line_rings | pi_lock_c < pi_lock_c_type2 < kalman_lqg_c < mpc_c | pi_lock_c < pi_lock_c_type2 < mpc_c < kalman_lqg_c | nan | nan | nan | nan | 0 |
-| time_to_lock_s | pi_lock_c_type2 < pi_lock_c < mpc_c < kalman_lqg_c | pi_lock_c < pi_lock_c_type2 < kalman_lqg_c < mpc_c | 0.413 | 0.687 | -0.913 | 0.0952 | 0.312 |
-
-| controller | nominal | worst named corner | oma_penalty_db_worst median [p5, p95] | excursion_count median [p5, p95] | excursion_max_s median [p5, p95] | wrong_line_rings median [p5, p95] | time_to_lock_s median [p5, p95] | supply-limited worlds |
-|---|---|---|---|---|---|---|---|---|
-| pi_lock_c | oma_penalty_db_worst 0.3408, excursion_count 4, excursion_max_s 0.01373, wrong_line_rings 0, time_to_lock_s 0.06758 | g26_hot_selfheat: wrong-line rings 8, unlocked rings 0, worst-lane OMA penalty 18.687 dB, excursions 2 | 10.25 [0.1819, 38.76] | 5 [2, 812] | 0.08372 [0.003133, 0.1293] | 2 [0, 7] | inf [0.06266, inf] | 0.34 |
-| pi_lock_c_type2 | oma_penalty_db_worst 0.3409, excursion_count 3, excursion_max_s 0.01367, wrong_line_rings 0, time_to_lock_s 0.06695 | g26_hot_selfheat: wrong-line rings 8, unlocked rings 0, worst-lane OMA penalty 18.687 dB, excursions 2 | 10.2 [0.1819, 39.81] | 6 [2, 476] | 0.08096 [0.002005, 0.1298] | 2 [0, 7] | inf [0.0623, inf] | 0.34 |
-| kalman_lqg_c | oma_penalty_db_worst 0.2126, excursion_count 6, excursion_max_s 0.01532, wrong_line_rings 0, time_to_lock_s 0.06953 | g26_hot_selfheat: wrong-line rings 4, unlocked rings 8, worst-lane OMA penalty 20.301 dB, excursions 21 | 25.32 [0.5378, 36.27] | 9 [2, 45] | 0.09833 [0.004111, 0.1296] | 5 [0, 8] | inf [0.0641, inf] | 0.34 |
-| mpc_c | oma_penalty_db_worst 0.2124, excursion_count 5, excursion_max_s 0.01534, wrong_line_rings 0, time_to_lock_s 0.06918 | g26_hot_selfheat: wrong-line rings 4, unlocked rings 8, worst-lane OMA penalty 20.302 dB, excursions 23 | 25.34 [0.5381, 36.5] | 8 [3, 24] | 0.09749 [0.004788, 0.1297] | 5 [0, 8] | inf [0.06424, inf] | 0.34 |
-
-A ranking claim holds only if it holds over the whole uncertainty set. The worlds mix controller robustness with warm-start failures (supply-limited worlds start with rings the bank cannot hold; experiments handoff 9.7 and 12).
+The historical ranking pooled worlds with different heater implementations. A new comparison is needed to rank controllers over the current heater choices.
 
 ## 6. Generation mix of the derived quantities
 
 <a id="generation"></a>
 
-Preset `g26_calibrated`: G26 (LM26-P, LM26-S, QDSOA): channel plan, laser power at the module, 8 rings per bus, drop-port monitor topology, 16-bit heater DAC, bias axis 1.0-3.75 V, 50 Gb/s NRZ, 2 s BER interval, the ~15 GHz/degC aside (H86). G25 (LM-P, LM-T via the textbook): Q_L, notch depths, blue offset 7.6 nm, heater P_FSR/R/V, droop fit, junction efficiency ladder, responsivity, +4 dBm at the ring, 1.3 Vpp driver. GF 45SPCLO (GF-IMAPS, GF-BIAN, GF-ECIO): 160 nm film, 2 um BOX, passive loss, Ge PD dark current. Literature (imec CO22/CO24): thermal poles and crosstalk. Solver (mrm/data/extracted, assumed geometry): bent-mode indices, dlambda/dT(T), Jacobian, bend radiation, coupler dispersion. PAT-2: integrating ADC and DAC+PWM heater drive. Everything else is assumed and says so. Calibrated (mrm.calibration, 2026-10-16T02:43:48Z): G25 Q_L, coupling and extinction mechanism, heater P_FSR / R / droop, junction efficiency, R C (G25 bench targets); G26 monitor gain; Guide line-error population (see each leaf's targets).
+Preset `g26_calibrated`: G26 (LM26-P, LM26-S, QDSOA): channel plan, laser power at the module, 8 rings per bus, drop-port monitor topology, 16-bit heater DAC, bias axis 1.0-3.75 V, 50 Gb/s NRZ, 2 s BER interval, the ~15 GHz/degC aside (H86). G25 (LM-P, LM-T via the textbook): Q_L, notch depths, blue offset 7.6 nm, heater P_FSR/R/V, droop fit, junction efficiency ladder, responsivity, +4 dBm at the ring, 1.3 Vpp driver. GF 45SPCLO (GF-IMAPS, GF-BIAN, GF-ECIO): 160 nm film, 2 um BOX, passive loss, Ge PD dark current. Literature (imec CO22/CO24): thermal poles and crosstalk. Solver (mrm/data/extracted, assumed geometry): bent-mode indices, dlambda/dT(T), Jacobian, bend radiation, coupler dispersion. PAT-2: integrating ADC. Everything else is assumed and says so. Calibrated (mrm.calibration, 2026-10-16T02:43:48Z): G25 Q_L, coupling and extinction mechanism, heater P_FSR / R / droop, junction efficiency, R C (G25 bench targets); G26 monitor gain; Guide line-error population (see each leaf's targets).
 
 Each derived quantity (the relations of mrm.params.relations and the diagnostics of `derive()`) with the generation of every config leaf it rests on (recursively) and its weakest input provenance.
 

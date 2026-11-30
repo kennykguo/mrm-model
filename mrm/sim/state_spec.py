@@ -206,23 +206,21 @@ RF = Block("ring_float", "Per-ring floats S.ring_float", "Float values of each r
       "heater: electrical.slew_settle_row, electrical.settle_advance_row",
       "ring_float.he_ys ring_float.he_ut P.he_settle P.dt", init="Plant._reset: the drive of the initial heater code"),
     F("he_ut", "Target drive of the heater DAC code (DAC bit errors and INL bow included).", "1", "tick",
-      "heater: electrical.heater_target_one",
-      "ring_int.he_code P.he_law P.he_bits P.he_pwm_bits P.he_bit_err P.he_bow P.he_ripple P.he_dt_clk",
-      note="Computed again only when the code changes (ring_int.he_tcode), unless the PWM ripple is on.",
+      "heater: electrical.dac_frac",
+      "ring_int.he_code P.he_bits P.he_bit_err P.he_bow",
+      note="Computed again only when the code changes (ring_int.he_tcode).",
       init="Plant._reset: the drive of the initial heater code"),
-    F("he_rip", "PWM ripple of the heater drive in this tick (0 without the ripple).", "1", "tick",
-      "heater: electrical.heater_target_one", "ring_int.he_code P.he_law P.he_pwm_bits P.he_ripple P.he_dt_clk"),
-    F("he_uavg", "Tick-average heater drive, with the PWM ripple.", "1", "tick", "heater: electrical.slew_settle_row",
-      "ring_float.he_ut ring_float.he_ys ring_float.he_yo ring_float.he_rip P.he_slew P.he_settle P.dt"),
+    F("he_uavg", "Tick-average heater drive after slew and settling.", "1", "tick", "heater: electrical.slew_settle_row",
+      "ring_float.he_ut ring_float.he_ys ring_float.he_yo P.he_slew P.he_settle P.dt"),
     F("he_p", "Electrical power of the heater (tick average), after the supply limit.", "W", "state",
       "heater: electrical.heater_power_row, electrical.supply_limit_row", "ring_float.he_uavg ring_float.he_tpre "
       "ring_float.he_g P.he_law P.he_r0 P.he_alpha P.he_t0 P.he_vfs P.he_ifs P.he_pfs P.he_vcomp P.he_pmax P.he_imax",
       note="The next step reads it as the held heater input of the other rings' heater split (S.th_u0).", sym=r"P_H"),
-    F("he_v", "Heater voltage (rms for the dac_pwm law), after the supply limit.", "V", "tick",
+    F("he_v", "Heater voltage, after the supply limit.", "V", "tick",
       "heater: electrical.heater_power_row, electrical.supply_limit_row", "ring_float.he_uavg ring_float.he_tpre "
       "ring_float.he_g P.he_law P.he_r0 P.he_alpha P.he_t0 P.he_vfs P.he_ifs P.he_pfs P.he_vcomp P.he_pmax P.he_imax",
       sym=r"V_H"),
-    F("he_i", "Heater current (rms for the dac_pwm law), after the supply limit.", "A", "tick",
+    F("he_i", "Heater current, after the supply limit.", "A", "tick",
       "heater: electrical.heater_power_row, electrical.supply_limit_row", "ring_float.he_uavg ring_float.he_tpre "
       "ring_float.he_g P.he_law P.he_r0 P.he_alpha P.he_t0 P.he_vfs P.he_ifs P.he_pfs P.he_vcomp P.he_pmax P.he_imax",
       sym=r"I_H"),
@@ -480,7 +478,7 @@ RI = Block("ring_int", "Per-ring integers S.ring_int", "Integer values of each r
       init="Plant._reset: P.ring_to_line"),
     F("fast_seen", "Release tick of the last monitor sample the fast kernel received.", "tick", "state",
       "edge: kernel._fast_tick_a", "S.mo_fr P.fast_on", init="Plant._reset: -1"),
-    F("he_tcode", "Heater code whose transfer is in ring_float.he_ut and ring_float.he_rip (cache key).", "code",
+    F("he_tcode", "Heater code whose transfer is in ring_float.he_ut (cache key).", "code",
       "cache", "heater: kernel._world_loop", "ring_int.he_code", init="Plant._reset: -1 (no key)"),
     F("bi_tcode", "Bias code whose transfer is in ring_float.bi_vt0 (cache key).", "code", "cache",
       "bias: kernel._world_loop", "ring_int.bi_code", init="Plant._reset: -1 (no key)"),
@@ -585,7 +583,7 @@ WI = Block("world_int", "Per-world integers S.world_int", "Integer values of eac
       "ring_float.pabs_prev "
       "world_int.edge_next S.pipe_meta S.pipe_ticks P.reset_protocol P.ramp_ticks world_int.k_reset "
       "world_int.oracle_next P.oracle_on "
-      "P.he_ripple P.bi_noise_per P.bi_noise S.sc_vp S.sc_v0 S.sc_v1 S.sc_va P.sc_sig_i P.sc_comp_i P.sc_comp_f "
+      "P.bi_noise_per P.bi_noise S.sc_vp S.sc_v0 S.sc_v1 S.sc_va P.sc_sig_i P.sc_comp_i P.sc_comp_f "
       "P.sc_tab P.rec_i S.rec_idx S.rec_cnt P.mp_i S.m_ai ring_int.he_reg ring_int8.he_has S.he_fifo ring_float.he_ys "
       "ring_float.he_yo ring_float.he_ut "
       "ring_int.bi_reg ring_int8.bi_has S.bi_fifo ring_float.bi_ys ring_float.bi_yo ring_float.bi_vt ring_int.he_add "
@@ -1207,15 +1205,11 @@ KPARAM_GROUPS = (
         K("bi_key", "Counter-RNG key of the bias DAC noise (noise seed).", "key", "(B,)", "seed.dac_bias"),
     )),
     ParamGroup("heater", "Heater DAC and driver", (
-        K("he_law", "Heater driver law: 0 voltage, 1 current, 2 power, 3 dac_pwm.", "index", "(B,)",
+        K("he_law", "Heater driver law: 0 voltage, 1 current, 2 power.", "index", "(B,)",
           "pp.heater.driver_mode"),
         K("he_bits", "Heater DAC bits.", "count", "()", "pp.heater.dac_bits"),
-        K("he_pwm_bits", "PWM bits of the dac_pwm law.", "count", "()", "pp.heater.pwm_bits"),
-        K("he_ripple", "1: the PWM ripple is modelled.", "flag", "()", "pp.flags.heater_pwm_ripple"),
-        K("he_dt_clk", "PWM clocks per plant tick (dac_pwm; PWM clock = PWM period / 2^pwm_bits).", "count", "()",
-          "pp.heater.pwm_period_s pp.heater.pwm_bits pp.timing.dt_s"),
         K("he_bit_err", "Per-bit errors of the heater DAC.", "LSB", "(B, N, bits)",
-          "pp.heater.dac_dnl_lsb pp.heater.dac_bit_err_z pp.heater.dac_bits pp.heater.pwm_bits"),
+          "pp.heater.dac_dnl_lsb pp.heater.dac_bit_err_z pp.heater.dac_bits"),
         K("he_bow", "INL bow of the heater DAC.", "LSB", "(B, N)", "pp.heater.inl_bow_u pp.heater.dac_inl_lsb"),
         K("he_lo", "Lowest heater code (code_min).", "code", "()", "pp.heater.code_min"),
         K("he_hi", "Highest heater code (code_max).", "code", "()", "pp.heater.code_max"),

@@ -474,7 +474,7 @@ was needed; the runner change is plain Python).
 8. **Params**: `mrm params ... --set experiment.variation=off` reads off as False (YAML 1.1); mrm.sim maps it back
    for enum keys (`_enum_word`), mrm.params' own overrides do not.
 9. **Content (corners)**: more 4.8 corners as presets (loop latency x2, low Q 2600, dark current 30 nA, current /
-   power / dac_pwm driver law, film 200 nm, metal_above, stacked_eic) need pin checks in
+   power driver law, film 200 nm, metal_above, stacked_eic) need pin checks in
    tests/closure/test_presets.py; experiments can already use them as `{name, alts}` corners.
 10. **Engine owner (metrics)**: `MetricsState.reset` is a full reset. For the scoring start the runner now keeps
     two pieces of plant history across it by hand (the 'oracle' lock reference and the previous latch tick and

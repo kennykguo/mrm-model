@@ -22,7 +22,7 @@ Computed parts (`docs/validation/g26/report_data.json`; `--fast` re-renders from
 | predictions | 2026-10-17T00:50:23Z | `735f742049f1` (dirty) | 1141 | 0.625 | g26 `33eaa0a9e332ae4b`, g25_test_vehicle `72dc54e052bd330a` |
 | identifiability | 2026-10-17T01:16:07Z | `735f742049f1` (dirty) | 1544 | 0.63 | g26 `33eaa0a9e332ae4b`, g25_test_vehicle `72dc54e052bd330a` |
 | sensitivity | 2026-10-17T01:51:51Z | `a62f429266f5` | 2144 | 0.774 | g26 `33eaa0a9e332ae4b` |
-| ranking | 2026-10-17T02:33:35Z | `ad69b43735c6` | 2504 | 0.774 | g26 `33eaa0a9e332ae4b` |
+| ranking | archived mixed-world comparison | — | — | — | — |
 
 Sections: [1 targets](#targets) . [2 closure](#closure) . [3 identifiability](#identifiability) . [4 uncertainty](#uncertainty) . [5 ranking](#ranking) . [6 generation mix](#generation) . [7 textbook](#textbook) . [contamination warnings](#contamination)
 
@@ -385,7 +385,7 @@ Performance is conditional on the assumed thermal dynamics (heater, crosstalk an
 
 Protocol: controller `pi_lock_c` under a1 (one 130.7 ms period, 5 ms start-up), warm start, self reference, metrics only (the compare_locks protocol for one controller), variation off (epistemic worlds only). Every world is one row of a u-design injected into `realize(..., uncertainty='lhs')` and checked against realize's draws (`mrm.validation.sensitivity`). The tornado moves one entry at a time to its interval ends or to each reachable hypothesis choice (stress choices with zero weight are corners, not part of the sampled set), all other entries at nominal; the base world is the nominal world (a nominal at an interval end becomes 1e-12 of the range from it). The top 8 entries by normalized swing (largest swing over the metrics, each metric normalized by its largest finite swing) then get Saltelli (2010) first-order and Jansen total Sobol indices over their prior (u-space; hypotheses by their weights), the other entries held at nominal, so the indices are conditional on those. Bootstrap intervals: 95 %, 500 resamples. Noise seeds differ by world index (world b uses base + b), so a Saltelli row and its AB_i partner also differ in noise: the nominal world rerun with 8 other noise seeds gives the noise variance of each metric below; its share of the output variance is added to every ST (and is the smallest ST that means anything).
 
-Cost: 46 tornado worlds + 1280 Sobol worlds (128 base rows x (8 + 2)), at most 256 worlds per Plant, 4 kernel threads; wall 2144 s (Sobol part 2053 s), peak RSS 0.774 GB of the report process.
+Cost: 45 tornado worlds + 1280 Sobol worlds (128 base rows x (8 + 2)), at most 256 worlds per Plant, 4 kernel threads; wall 2144 s (Sobol part 2053 s), peak RSS 0.774 GB of the report process.
 
 Tornado worlds that start supply-limited (the bank cannot hold every lock at the warm start, experiments handoff): `thermal.stack:stacked_eic`.
 
@@ -610,30 +610,13 @@ Reading: ST - S1 is the share of variance through interactions; a sum of ST abov
 
 Performance is conditional on the assumed thermal dynamics (heater, crosstalk and aggressor poles) until question 1 for Lightmatter (the heater step response at the lock point) is answered.
 
-Source: `mrm.sim.experiment` kind compare ({"experiment": "experiments/examples/compare_locks.yaml re-based on the preset", "experiment_hash": "9879d1e718f36f7c", "n_mc": 256}); wall 2504 s. For each rank metric (lower is better), Kendall's tau-b between every world's ranking (Latin-hypercube worlds and named corners) and the nominal ranking; 'defined' is the fraction of worlds where tau exists (a ranking of all ties has none).
-
-| metric | nominal order (best first) | median order | tau mean | tau median | tau min | same order | defined |
-|---|---|---|---|---|---|---|---|
-| oma_penalty_db_worst | mpc_c < kalman_lqg_c < pi_lock_c < pi_lock_c_type2 | pi_lock_c_type2 < pi_lock_c < mpc_c < kalman_lqg_c | -0.118 | 0 | -1 | 0.0372 | 1 |
-| excursion_count | pi_lock_c_type2 < pi_lock_c < mpc_c < kalman_lqg_c | pi_lock_c < pi_lock_c_type2 < mpc_c < kalman_lqg_c | 0.279 | 0.548 | -1 | 0.0514 | 0.941 |
-| excursion_max_s | pi_lock_c_type2 < pi_lock_c < kalman_lqg_c < mpc_c | pi_lock_c_type2 < pi_lock_c < mpc_c < kalman_lqg_c | 0.305 | 0.667 | -1 | 0.171 | 1 |
-| wrong_line_rings | pi_lock_c < pi_lock_c_type2 < kalman_lqg_c < mpc_c | pi_lock_c < pi_lock_c_type2 < kalman_lqg_c < mpc_c | nan | nan | nan | nan | 0 |
-| time_to_lock_s | pi_lock_c_type2 < pi_lock_c < mpc_c < kalman_lqg_c | pi_lock_c < pi_lock_c_type2 < kalman_lqg_c < mpc_c | 0.676 | 0.816 | -0.548 | 0.131 | 0.312 |
-
-| controller | nominal | worst named corner | oma_penalty_db_worst median [p5, p95] | excursion_count median [p5, p95] | excursion_max_s median [p5, p95] | wrong_line_rings median [p5, p95] | time_to_lock_s median [p5, p95] | supply-limited worlds |
-|---|---|---|---|---|---|---|---|---|
-| pi_lock_c | oma_penalty_db_worst 0.3504, excursion_count 4, excursion_max_s 0.01472, wrong_line_rings 0, time_to_lock_s 0.06811 | g26_hot_selfheat: wrong-line rings 8, unlocked rings 0, worst-lane OMA penalty 19.768 dB, excursions 3 | 6.158 [0.1587, 38.1] | 5 [2, 497] | 0.08133 [0.003728, 0.1298] | 2 [0, 8] | inf [0.06277, inf] | 0.328 |
-| pi_lock_c_type2 | oma_penalty_db_worst 0.3504, excursion_count 3, excursion_max_s 0.01466, wrong_line_rings 0, time_to_lock_s 0.06744 | g26_hot_selfheat: wrong-line rings 8, unlocked rings 0, worst-lane OMA penalty 19.768 dB, excursions 3 | 6.118 [0.1588, 40.19] | 4 [2, 465] | 0.07852 [0.002561, 0.1293] | 2 [0, 7] | inf [0.06256, inf] | 0.328 |
-| kalman_lqg_c | oma_penalty_db_worst 0.2442, excursion_count 6, excursion_max_s 0.01615, wrong_line_rings 0, time_to_lock_s 0.07008 | g26_hot_selfheat: wrong-line rings 6, unlocked rings 8, worst-lane OMA penalty 20.096 dB, excursions 28 | 26.57 [0.4271, 33.24] | 9 [2, 39] | 0.09958 [0.006841, 0.1293] | 6 [0, 8] | inf [0.06613, inf] | 0.328 |
-| mpc_c | oma_penalty_db_worst 0.2438, excursion_count 5, excursion_max_s 0.01617, wrong_line_rings 0, time_to_lock_s 0.06968 | g26_hot_selfheat: wrong-line rings 7, unlocked rings 8, worst-lane OMA penalty 20.097 dB, excursions 25 | 26.47 [0.4279, 34.39] | 8 [3, 21] | 0.0968 [0.006916, 0.1296] | 5 [0, 8] | inf [0.0658, inf] | 0.328 |
-
-A ranking claim holds only if it holds over the whole uncertainty set. The worlds mix controller robustness with warm-start failures (supply-limited worlds start with rings the bank cannot hold; experiments handoff 9.7 and 12).
+The historical ranking pooled worlds with different heater implementations. A new comparison is needed to rank controllers over the current heater choices.
 
 ## 6. Generation mix of the derived quantities
 
 <a id="generation"></a>
 
-Preset `g26`: G26 (LM26-P, LM26-S, QDSOA): channel plan, laser power at the module, 8 rings per bus, drop-port monitor topology, 16-bit heater DAC, bias axis 1.0-3.75 V, 50 Gb/s NRZ, 2 s BER interval, the ~15 GHz/degC aside (H86). G25 (LM-P, LM-T via the textbook): Q_L, notch depths, blue offset 7.6 nm, heater P_FSR/R/V, droop fit, junction efficiency ladder, responsivity, +4 dBm at the ring, 1.3 Vpp driver. GF 45SPCLO (GF-IMAPS, GF-BIAN, GF-ECIO): 160 nm film, 2 um BOX, passive loss, Ge PD dark current. Literature (imec CO22/CO24): thermal poles and crosstalk. Solver (mrm/data/extracted, assumed geometry): bent-mode indices, dlambda/dT(T), Jacobian, bend radiation, coupler dispersion. PAT-2: integrating ADC and DAC+PWM heater drive. Everything else is assumed and says so.
+Preset `g26`: G26 (LM26-P, LM26-S, QDSOA): channel plan, laser power at the module, 8 rings per bus, drop-port monitor topology, 16-bit heater DAC, bias axis 1.0-3.75 V, 50 Gb/s NRZ, 2 s BER interval, the ~15 GHz/degC aside (H86). G25 (LM-P, LM-T via the textbook): Q_L, notch depths, blue offset 7.6 nm, heater P_FSR/R/V, droop fit, junction efficiency ladder, responsivity, +4 dBm at the ring, 1.3 Vpp driver. GF 45SPCLO (GF-IMAPS, GF-BIAN, GF-ECIO): 160 nm film, 2 um BOX, passive loss, Ge PD dark current. Literature (imec CO22/CO24): thermal poles and crosstalk. Solver (mrm/data/extracted, assumed geometry): bent-mode indices, dlambda/dT(T), Jacobian, bend radiation, coupler dispersion. PAT-2: integrating ADC. Everything else is assumed and says so.
 
 Each derived quantity (the relations of mrm.params.relations and the diagnostics of `derive()`) with the generation of every config leaf it rests on (recursively) and its weakest input provenance.
 

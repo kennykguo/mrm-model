@@ -224,8 +224,6 @@ _KEYS: list[Key] = [
       "exact inversion of the anchor measurement. lock_slope (the first design form): Z = efficiency/s(T_lock); it "
       "is 4 % low at the g26 nominal, and it makes Z depend on each ring's sampled offset",
       enum=("lock_slope", "fsr_integral"), default="fsr_integral"),
-    S("fidelity.heater_pwm_ripple", "enum", "ripple term of the dac_pwm driver law", enum=("off", "on"),
-      default="off"),
 
     # sim
     S("sim.dt_plant_s", "float", "plant tick; every hardware period and latency is a whole number of ticks",
@@ -440,9 +438,9 @@ _KEYS: list[Key] = [
     P("ring.heater.tcr_per_k", doc="R = R0*(1 + tcr*(T_heater - T_ref))", required=True,
       bounds=(-0.01, 0.01)),
     S("ring.heater.driver_mode", "enum", "heater driver law hypothesis: the quantity the DAC code sets",
-      enum=("voltage", "current", "power", "dac_pwm"), default="voltage", per_world=True),
+      enum=("voltage", "current", "power"), default="voltage", per_world=True),
     P("ring.heater.full_scale_v", doc="DAC full scale in voltage drive",
-      required_if=when("ring.heater.driver_mode", "voltage", "dac_pwm"), bounds=(0.0, 50.0)),
+      required_if=when("ring.heater.driver_mode", "voltage"), bounds=(0.0, 50.0)),
     P("ring.heater.full_scale_a", doc="DAC full scale in current drive",
       required_if=when("ring.heater.driver_mode", "current"), bounds=(0.0, 1.0)),
     P("ring.heater.full_scale_w", doc="DAC full scale in power drive",
@@ -458,9 +456,6 @@ _KEYS: list[Key] = [
     P("ring.heater.dac_dnl_lsb", doc="DAC DNL", bounds=(0.0, 1e4)),
     P("ring.heater.dac_max_update_hz", doc="max DAC update rate", bounds=(0.0, 1e10)),
     P("ring.heater.driver_compliance_v", doc="current-drive headroom", bounds=(0.0, 100.0)),
-    P("ring.heater.pwm_period_s", doc="dac_pwm period (PAT-2: 2.56 us)",
-      required_if=when("ring.heater.driver_mode", "dac_pwm"), bounds=(0.0, 1e-3)),
-    P("ring.heater.pwm_bits", "int", "PWM bits of dac_pwm (PAT-2: 8)", bounds=(1, 16)),
     S("ring.heater.readback.present", "bool", "heater V/I readback", default=False),
     P("ring.heater.readback.adc_bits", "int", "readback ADC bits", bounds=(1, 32),
       required_if=when("ring.heater.readback.present", True)),

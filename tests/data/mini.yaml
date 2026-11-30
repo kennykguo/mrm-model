@@ -14,7 +14,7 @@ meta:
     R04: "docs/research/04_thermal_and_control.md"
     R06: "docs/research/06_textbook_audit.md"
     D07: "docs/research/07_design_critique.md"
-    PAT-2: "US11409045 / US11686902 (integrating ADC; 8-bit DAC + 8-bit PWM heater drive)"
+    PAT-2: "US11409045 / US11686902 (integrating ADC)"
     TEST: "test-only value, no physical claim"
 
 fidelity:

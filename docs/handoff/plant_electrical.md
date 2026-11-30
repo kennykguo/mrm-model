@@ -1,10 +1,8 @@
 # Handoff: plant electrical (`mrm/plant/electrical.py`)
 
-Status: done and adversarially reviewed. `tests/verification/test_electrical.py` has 56 tests. They run in about 18 s
-with a cold numba cache, about 5 s warm, and 1.5 s under `NUMBA_DISABLE_JIT=1`. They need no solver (one test uses
-`scipy.integrate.solve_ivp`, one imports `mrm.plant.thermal`).
+The electrical checks in `tests/verification/test_electrical.py` cover the DAC, drive laws and thermal feedback.
 
-Contract items covered: 07 P1-11 (driver laws voltage | current | power | dac_pwm, TCR tied to family as an input),
+Contract items covered: 07 P1-11 (driver laws voltage | current | power, TCR tied to family as an input),
 P0-6 (register latch -> DAC latency FIFO -> slew -> settle; `applied_codes` is the latched register), P1-10 (DAC
 INL/DNL, max update rate, compliance, analog V/I/R values for readback), P1-12 (array supply limit: clip and flag),
 P2-5 (electrothermal loop gain), P0-7 (bias DAC), P1-7 runtime side (analytic junction law, derived
@@ -26,8 +24,6 @@ named; see "Open" below).
 - `bias_bank_step_row` indexed the noise draw `z[n]` without broadcasting; a (B, 1) or (1, 1) `z` read past the array
   in numba. It now broadcasts.
 - New helper `junction_dqi_dv_frac_per_v(table, v, fill, alpha_i_total_per_m)` (07 P1-7 derived, report-only).
-- `HeaterDriverParams.build` warns when `pwm_ripple` is combined with `settle_tau_s > 0`: the ripple term is added
-  after the settle filter and is then overestimated.
 
 ## How to call it
 
@@ -47,24 +43,20 @@ named; see "Open" below).
 
 1. **params / realize (schema owner)**
    - Key mapping for `HeaterDriverParams.build`:
-     `ring.heater.driver_mode` -> `law` (per world, (B,)); `dac_bits` -> `bits`; `pwm_bits`; `pwm_period_s`;
-     `fidelity.heater_pwm_ripple` (on) -> `pwm_ripple=True`; `full_scale_v/_a/_w` ->
+     `ring.heater.driver_mode` -> `law` (per world, (B,)); `dac_bits` -> `bits`;
+     `full_scale_v/_a/_w` ->
      `v_full_scale_v / i_full_scale_a / p_full_scale_w`; `r_cold_ohm`; `tcr_per_k` (from
      `mrm.materials.heater_tcr_per_k(family)`); `r_ref_temp_c` -> `tcr_ref_k` (in K; only T - T0 matters, but use
      the same scale as the ROM's heater observer); `code_min/code_max`; `latency_s`; `slew_codes_per_s`;
      `settle_tau_s`; `dac_max_update_hz`; `driver_compliance_v` -> `compliance_v`;
      `array.heater_total_power_max_w` -> `supply_power_max_w`; `array.heater_supply_current_max_a` ->
      `supply_current_max_a`.
-   - The keys requested earlier (`ring.heater.pwm_bits`, `fidelity.heater_pwm_ripple`, `ring.junction.loss_ratio_q`,
-     `driver.level_convention`) are now in `schema.py`. Thank you. With ripple on, dt must be a whole number of PWM
-     clocks (2.56 us / 256 = 10 ns); 1 us and 0.1 us both are.
    - The schema doc of `ring.junction.depletion_exponent` still says "1/3..1/2". The code accepts [1/3, 2/3] (see
      physics note 1); the schema bounds (0.2, 0.7) already allow it. Please align the doc string.
    - INL/DNL: sample `bit_err_lsb` with `dac_bit_errors_from_spec(dac_dnl_lsb, n_bits, z)`, where z is
      standard-normal of shape (B, N, n_bits) from stream `variation`. Then `dac_dnl_lsb` is the 1-sigma DNL at
      mid-scale. Set `inl_bow_lsb` to a per-device draw scaled by `dac_inl_lsb`, for example uniform in ±1; the bow
-     peaks at mid-scale and gives |INL| = |bow|. For `dac_pwm`, the first `bits - pwm_bits` entries are the coarse
-     8-bit DAC's errors: sample them with n_bits = 8, not 16.
+     peaks at mid-scale and gives |INL| = |bow|.
    - Bias DAC `BiasDacParams.build`: `ring.bias_dac.{bits, v_min_v, v_max_v, update_rate_hz, latency_s,
      slew_v_per_s, settle_tau_s, noise_rms_codes}` map 1:1. The noise is redrawn once per `update_rate_hz` period
      and held between draws, so its spectrum does not depend on dt. With `update_rate_hz` absent (inf) it is redrawn
@@ -87,12 +79,10 @@ named; see "Open" below).
    - P0-10 multi-tick stepping: skip ticks only while `actuator_quiescent_row(reg, has_pending, fifo, y_slew,
      y_out, target, tol)` is True, and only up to the next tick with a command. Then advance the settle filter with
      `settle_advance_row(target, y_slew, y_out, tau, dt, n_ticks)` (tested equal to tick-by-tick stepping). The check
-     does not see the dac_pwm ripple or the bias noise: use ripple off in quasi-static mode, and do not skip across
-     a bias-noise redraw.
+     covers the actuator state. also stop at the next bias-noise redraw.
 
-3. **sensing (`mrm/plant/sensing.py`)**: heater readback should sample `HeaterTickOut.v_v / i_a` (true analog values;
-   rms for `dac_pwm`) with its own ADC, rate and latency. `r_ohm` is the end-of-tick resistance. Not quantized
-   here. If the readback ADC averages the PWM waveform it sees mean values, not rms; sensing decides.
+3. **sensing (`mrm/plant/sensing.py`)**: the heater readback samples `HeaterTickOut.v_v / i_a` with its own
+   ADC, rate and latency. `r_ohm` is the end-of-tick resistance.
 
 4. **optics / plant**: bias -> `BiasBank.step(...).v_avg` (V, reverse positive). Then `nrz_levels_row(v_bias,
    swing_vpp, mode, -0.5, 4.0, lo, hi, flags)` with mode from `driver.level_convention`, then `junction_eval_row`
@@ -124,18 +114,15 @@ named; see "Open" below).
    (≥ 1.0 V) and Vpp ≤ 1.3 V, that never reaches forward bias (the lowest level is 0.35 V). A single-ended
    rail-to-rail CMOS driver on one terminal, with the DC bias on the other, gives V_bias − Vpp and V_bias, which reach
    −0.3 V at 1.0 V. Both are implemented. Which terminal the G26 "bias" axis refers to is not published.
-5. **dac_pwm.** PAT-2 does not say whether the 8-bit DAC is a voltage or a current DAC; the code assumes voltage, so
-   P = <V²>/R(T). The top 256 codes (N = 255) saturate at full scale. The slew limit acts on the period-average power
-   fraction u, so a slew in codes/s maps to u only approximately. The ripple bypasses the settle filter.
-6. **P1-8 capacitance.** For a large swing the exact per-transition dissipation, averaged over up and down, is
+5. **P1-8 capacitance.** For a large swing the exact per-transition dissipation, averaged over up and down, is
    ½·Vpp·ΔQ, so the code uses C_eff = ΔQ/Vpp over [V_lo, V_hi]. Verified against an ODE of a nonlinear C_j(V)
    charged through R (1e-4). Up and down transitions differ individually for a nonlinear C; their mean does not.
    `add_load_share=1` gives the R_drv share to the driver; leave it 0 if `E_tr` already includes the load.
-7. **Supply limit (P1-12).** One droop factor s per world: I and V scale by s, P by s². The TCR is not re-solved
-   within that tick. For dac_pwm the current sum uses rms currents (an upper bound on the mean supply current).
-8. **Tick-average power** is the law at the tick-average drive, not the average of the instantaneous power. It is
+6. **Supply limit (P1-12).** One droop factor s per world: I and V scale by s, P by s². The TCR is not re-solved
+   within that tick.
+7. **Tick-average power** is the law at the tick-average drive, not the average of the instantaneous power. It is
    exact without a settle filter and slew limit, and second order during a transient within one tick.
-9. **Textbook reproduction.** With y = 0.00904 /mW and R0 = 45.41 Ω (backed out of 55.9 Ω at 1.195 V), the model
+8. **Textbook reproduction.** With y = 0.00904 /mW and R0 = 45.41 Ω (backed out of 55.9 Ω at 1.195 V), the model
    gives a Δλ/V² droop of 21.73 % from 0.3 to 1.4 V, against 21.74 % in the G25 read-off. A one-parameter fit of the
    whole G25 V->λ curve gives 0.348 nm/mW with a 32 pm rms residual; without TCR the residual is 338 pm. y is an
    effective parameter: α and R_th,H are not separately identifiable (06 E1).

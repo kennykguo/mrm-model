@@ -23,7 +23,7 @@ meta:
     efficiency ladder, responsivity, +4 dBm at the ring, 1.3 Vpp driver. GF 45SPCLO (GF-IMAPS, GF-BIAN, GF-ECIO): 160 nm
     film, 2 um BOX, passive loss, Ge PD dark current. Literature (imec CO22/CO24): thermal poles and crosstalk.
     Solver (mrm/data/extracted, assumed geometry): bent-mode indices, dlambda/dT(T), Jacobian, bend radiation, coupler
-    dispersion. PAT-2: integrating ADC and DAC+PWM heater drive. Everything else is assumed and says so.
+    dispersion. PAT-2: integrating ADC. Everything else is assumed and says so.
   inventory:
     # docs/research/00_prior_notes_checklist.md: every item is a key, excluded with a reason, or unknown.
     # key — represented by the listed parameter, uncertainty, or variation paths.
@@ -86,7 +86,7 @@ meta:
       "resistance or I-V curve": {status: key, keys: [ring.heater.r_cold_ohm, ring.heater.tcr_per_k, ring.thermal.heater_self_ratio]}
       "resistance vs temperature": {status: key, keys: [ring.heater.tcr_per_k, ring.heater.r_ref_temp_c, uncertainty.thermal.family]}
       "driver output limits": {status: key, keys: [ring.heater.full_scale_v, ring.heater.full_scale_a, ring.heater.full_scale_w, ring.heater.code_max]}
-      "DAC resolution": {status: key, keys: [ring.heater.dac_bits, ring.heater.pwm_bits]}
+      "DAC resolution": {status: key, keys: [ring.heater.dac_bits]}
       "DAC gain/offset error": {status: key, keys: [ring.heater.dac_inl_lsb, ring.heater.dac_dnl_lsb], reason: "INL/DNL drawn per device; a static gain error is equivalent to a full-scale error and is inside the driver-law hypothesis"}
       "output noise": {status: excluded, reason: "no key: one LSB of the 16-bit voltage DAC is 0.2-0.5 pm of resonance at the G26 lock codes (derive heater_pm_per_code) and the >= 1 us thermal poles filter it further; the bias DAC noise is keyed (ring.bias_dac.noise_rms_codes)"}
       "command latency": {status: key, keys: [ring.heater.latency_s, uncertainty.timing.latency_scale]}
@@ -94,7 +94,6 @@ meta:
       "update rate": {status: key, keys: [ring.heater.dac_max_update_hz, controller_interface.update_rate_hz]}
       "slew limit": {status: key, keys: [ring.heater.slew_codes_per_s], reason: "absent = unlimited on purpose (07 P1-11: the 460 codes/ms of the textbook is measured demand, not hardware); the metrics report the demanded peak slew"}
       "supply voltage and ripple": {status: unknown, keys: [ring.heater.driver_compliance_v, array.heater_supply_current_max_a], reason: "supply voltage taken from the GF IO rail (1.8 V printed); ripple is unpublished and not modelled (it would act like DAC noise, filtered by the thermal poles)"}
-      "PWM frequency/duty/ripple (if PWM)": {status: key, keys: [ring.heater.pwm_period_s, ring.heater.pwm_bits, fidelity.heater_pwm_ripple]}
       "compliance and safety limits": {status: key, keys: [ring.heater.driver_compliance_v, array.heater_total_power_max_w, array.heater_supply_current_max_a]}
       "electrical crosstalk": {status: excluded, reason: "heater-to-heater supply coupling is modelled only as the array supply limit droop (07 P1-12); no shared-ground or IR-drop model (no data)"}
       "heater aging/drift": {status: unknown, reason: "no data; heater electromigration is reported for imec W heaters (CO-EM) but nothing for Lightmatter; not modelled"}
@@ -243,7 +242,6 @@ fidelity:
   heater_anchor: fsr_integral       # Z = dT_FSR/P_FSR from the full tuning interval.
                                    # lock_slope is 4-5 percent lower and depends on offset.
                                    # select it explicitly with --set for comparison.
-  heater_pwm_ripple: "off"
 
 sim:
   dt_plant_s: 1.0e-6                 # 1 us is enough because the self-heating solve is implicit
@@ -926,14 +924,14 @@ ring:
     full_scale_a: {value: 0.025, provenance: assumed, generation: none, source: MODEL, range: [0.02, 0.03],
                    note: "current drive: ~38 mW at full scale with the TCR feedback (runaway margin y I^2 R0 = 0.26)"}
     full_scale_w: {value: 0.04, provenance: assumed, generation: none, source: MODEL, range: [0.03, 0.05],
-                   note: "power-linear drive (PWM or sigma-delta), ~1.6 P_FSR"}
+                   note: "regulated power drive, ~1.6 P_FSR"}
     dac_bits:
       value: 16
       provenance: inferred
       generation: G26
       source: LM26-S
       textbook: REF.heaterDacBits
-      note: "G26 'MRM Stabilizer Value (DAC)' codes reach ~49.3 k > 2^15 (slide 10); PAT-2 '8-bit DAC + 8-bit PWM, ~16 bits'"
+      note: "G26 stabilizer codes reach about 49,300 (slide 10), which requires at least 16 command bits. The analog resolution is unpublished."
     code_min:
       value: 0
       provenance: assumed
@@ -947,15 +945,12 @@ ring:
     latency_s: {value: 1.0e-6, provenance: assumed, generation: none, source: MODEL, range: [0.0, 1.0e-5],
                 note: "one tick from register latch to the DAC output (07 P0-6 owner); unpublished"}
     dac_inl_lsb: {value: 2.0, provenance: assumed, generation: none, source: MODEL, range: [0.0, 16.0],
-                  note: "typical 16-bit DAC; for dac_pwm the coarse 8-bit DAC dominates"}
+                  note: "assumed for the 16-bit voltage DAC"}
     dac_dnl_lsb: {value: 0.5, provenance: assumed, generation: none, source: MODEL, range: [0.0, 4.0]}
     dac_max_update_hz: {value: 1.0e6, provenance: assumed, generation: none, source: MODEL,
                         note: "one update per plant tick; PAT-2 calibration vectors every 10 us-1 ms"}
     driver_compliance_v: {value: 1.8, provenance: inferred, generation: GF, source: EUPR,
                           note: "the 1.8 V IO rail of 45SPCLO (printed); current drive clips above R I = 1.8 V"}
-    pwm_period_s: {value: 2.56e-6, provenance: printed, generation: PAT, source: PAT-2,
-                   note: "1/256 steps over 2.56 us (10 ns clock); a whole number of 1 us ticks is not needed"}
-    pwm_bits: {value: 8, provenance: printed, generation: PAT, source: PAT-2}
     readback:
       present: false
       adc_bits: {value: 12, provenance: assumed, generation: none, source: MODEL}
@@ -1396,12 +1391,11 @@ uncertainty:
         voltage: {ring.heater.driver_mode: voltage}
         current: {ring.heater.driver_mode: current}
         power: {ring.heater.driver_mode: power}
-        dac_pwm: {ring.heater.driver_mode: dac_pwm}
       nominal: voltage
       provenance: assumed
       generation: none
       source: D07
-      note: "07 P1-11; dac_pwm is the PAT-2 8-bit DAC + 8-bit PWM"
+      note: "voltage is nominal. current and regulated power bracket uncertainty in the heater drive law (07 P1-11)."
   driver:
     levels:
       kind: hypothesis

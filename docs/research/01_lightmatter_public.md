@@ -37,8 +37,8 @@ document (no hardware generation), **GF** = GlobalFoundries platform data (not L
    two inside and two outside"]
 3. **Six Lightmatter patent documents describe ring control.** US20240405908 covers heater-only tuning and
    remapping all rings by one channel ("barrel shift") when heater power becomes excessive.
-   US11409045 / US11686902 cover a nA-class integrating ADC and a heater drive of 8-bit DAC plus 8-bit PWM
-   (about 16 bit), and imply a thermal time constant above 2.56 µs. US12470304 (published as US20230308188)
+   US11409045 / US11686902 describe a nA-class integrating ADC.
+   US12470304 (published as US20230308188)
    covers a heater ramp that maximizes a monitor detector, then MZI and add-filter ramps, then TX–RX pairing by
    per-pair dither tones from 1 kHz to 1000 kHz. US12355492 covers a drop-port PD on every TX ring for
    recalibration and modulator FSR < 11.44 nm. WO2025122797 covers wavelength-set remapping.
@@ -91,7 +91,7 @@ document (no hardware generation), **GF** = GlobalFoundries platform data (not L
 | HOTI25, ISES | N. Harris HotI 2025 deck; R. Jain ISES Korea 2025 deck | Aug 2025 | …/2025/08/Nick-Harris-Lightmatter-HOTI-Deck-2025.pdf; …/ISES-Korea-08-2025_Ritesh-Jain.pdf | "5 dB transmit eff. loss"; 25→105→25 °C; 0–105 °C |
 | ARXIV | A. Madhavan, P. Carson, T. Groves, T. Graham, arXiv:2609.01821 (HotI 2026) | Sep 2026 | arxiv.org/abs/2609.01821 | §III-A: MRMs "just 100 microns beneath" the SerDes; 4.3 pJ/bit (2.3 pJ/bit PIC + laser) |
 | PAT-1 | US20240405908A1, "Techniques for efficient tuning of micro-ring modulators for WDM", J. Rosenberg, A. Kopa | prio. 2023-06-01, pub. 2024-12-05 | patents.google.com | Heater-only tuning; remap every ring by one channel when power is excessive |
-| PAT-2 | US11409045B2 / US11686902B2 (WO2021003221A1), "Photonics stabilization circuitry", C. Dorta-Quinones, C. Ramey, O. O. Yildirim, C. Ravi, S. Gupta, N. C. Harris | prio. 2019-07-02 (provisional titled "Ring/Disk Resonator Stabilization") | patents.google.com | Integrating ADC; 8-bit DAC + 8-bit PWM heater drive; timing |
+| PAT-2 | US11409045B2 / US11686902B2 (WO2021003221A1), "Photonics stabilization circuitry", C. Dorta-Quinones, C. Ramey, O. O. Yildirim, C. Ravi, S. Gupta, N. C. Harris | prio. 2019-07-02 (provisional titled "Ring/Disk Resonator Stabilization") | patents.google.com | Integrating ADC; timing |
 | PAT-3 | US20230308188A1 → US12470304B2, "Photonic communication platform and related circuits", C. Dorta-Quinones, R. Braid, A. Kopa, …, N. C. Harris, D. Bunandar | prio. 2022-03-28, granted 2025-11-11 | patents.google.com | Ramp-and-maximize ring lock; dither pairing 1–1000 kHz |
 | PAT-4 | US12355492B2 (US20250105921A1), "Spectrally interleaved optical transceivers", K. Liu, B. Shah, S. Sane, J. Rosenberg, N. Kumar, A. Kopa, C. Dorta-Quinones, S. Klinger, D. Bunandar, N. C. Harris, S. A. Srinivasan, E. Greenwald | prio. 2023-09-27, granted 2025-07-08 | patents.google.com | Separate TX/RX buses; drop-port PD per TX ring; FSR < 11.44 nm; MZI interleaver loop |
 | PAT-5 | WO2025122797A1 / US20250192912A1, "Wavelength remapping in an on-chip WDM solution", N. Kumar, S. A. Srinivasan, D. Bunandar | prio. 2023-12-07 | patents.google.com | Butterfly network that remaps wavelength sets |
@@ -188,7 +188,6 @@ disagree, both rows are kept.
 | Per-lane swing for ~88 °C | 20 k (top lane) to 22.3 k (bottom lane) | code | — | G26 | read-off | LM26-S slide 10 |
 | Code per °C | 227 to 253 (mean); ≈ 320 near the cusp (low codes) | code/°C | — | G26 | inferred from read-off | LM26-S slide 10 |
 | Heater slew | mean ≈ 340 per lane over a half period; peak ≈ 700 just after the temperature cusp | code/ms | ±15 % | G26 | read-off | LM26-S slide 10 [verified: checker's re-digitization gives bottom lane 19.6 k → 41.8 k (22.2 k swing, 341 codes/ms mean), lane offsets ≈ 7.4 k at maxima and ≈ 9.4–10 k at minima, and 580–620 codes/ms averaged over 1–6 ms after each cusp (95th percentile of \|slope\| 660), consistent with a ≈ 700 codes/ms instantaneous peak] |
-| Heater drive architecture (patent) | 8-bit DAC + 8-bit PWM (1/256 steps over a 2.56 µs period), about 16 bit total; code dithering N/N+1 | — | — | PAT-2 | printed | US11409045 [verified: "controlled in 1/256 increments over a 2.560 us period", "e.g., 16 bits"] |
 | Control precision (patent) | 0.001 °C; ~1 part in 50 000 of applied power | — | — | PAT-2 | printed | US11409045 [verified] |
 | GF PDK MRM heater | undercut heater, four silicide resistors (two inside, two outside the ring) | — | — | GF | printed | GF-ECIO |
 | GF PDK MRM heater currents in lock examples | 11.5, 13.7, 15.1 | mA | — | GF | printed | GF-ECIO |
@@ -201,7 +200,7 @@ disagree, both rows are kept.
 |---|---|---|---|---|---|---|
 | Resonance T-sensitivity | ~15 GHz/°C = 85.9 pm/K at 1310 nm | GHz/°C | — | G26 | printed (pm: inferred) | LM26-P §1 [verified: printed as an aside, "intrinsic thermal sensitivity of MRMs (~15 GHz/°C)"; 15 GHz × λ²/c = 85.86 pm. Physics cross-check (derived): a 400 × 160 nm oxide-clad strip at 1310 nm gives ≈ 61 pm/K with dn_Si/dT = 1.86e-4 /K, ≈ 64 pm/K with 1.94e-4 /K (300 K); see 02_materials.md for the 71 pm/K ceiling. The printed value is ~1.3–1.4× above a strip-ring estimate] |
 | Bench equivalence | 50 nm/s ÷ 800 °C/s = 62.5 | pm/K | — | 2025 | inferred | SIB |
-| Thermal time constant | **not published**. PAT-2 needs τ_th > 2.56 µs PWM period (design premise) | µs | > 2.56 | PAT-2 | inferred lower bound | US11409045 |
+| Thermal time constant | unpublished for G26 | µs | — | G26 | unknown | — |
 | Ring-to-ring thermal crosstalk | not published; PAT-1 description treats it as negligible (paraphrase, not re-verified verbatim) | — | — | PAT-1 | — | US20240405908 [verified verbatim, ¶[0048]: "In other words, thermal crosstalk is negligible." ¶[0050] adds that the heated MRM's "elevated local temperature decays away from the device". This is a design assumption, not a measurement] |
 | Junction range with loop closed | 0–105 | °C | — | G26/HC | printed | LM26-S slide 9; HC slide 16; HOTI25 |
 | Slow cycle (paper) | TEC, 35 → 105 °C, 31 h, 8 lanes, BER < 1e-9 at 50 Gb/s | — | — | G26 | printed | LM26-P Fig. 3(a) |
@@ -315,12 +314,8 @@ Resonator Stabilization"; Dorta-Quinones, Ramey, Yildirim, Ravi, Gupta, Harris).
 - **ADC.** Current-mode dual-slope integrating ADC with analog baseline (offset) subtraction. Output
   D = ceil[N·(i_det − i_os,det)/(i_ref − i_os,ref)] with N = 400 clocks. C_int 10–20 pF (16 pF example),
   T_int 1–10 µs (2 µs = 400 × 5 ns), Vref ≈ 500 mV, nA sensitivity, photocurrent "on the order of micro amperes".
-- **Heater drive.** A low-precision 8-bit DAC plus 8-bit PWM: 1/256 steps over a 2.56 µs period, about
-  16 bit total. Fast code dithering between N and N+1 is averaged by the thermal low-pass. This requires the
-  thermal time constant to exceed the PWM period.
 - **Targets.** 0.001 °C and ~1 part in 50 000 of applied power. Calibration vectors every 10 µs, 100 µs or 1 ms.
-- [verified by OCR of the USPTO grant: "1/256 increments over a 2.560 us period", "provided that the thermal
-  time constant of the system exceeds the total PWM period", "N=400 5-ns clock cycles, or … 2 us",
+- [verified by OCR of the USPTO grant: "N=400 5-ns clock cycles, or … 2 us",
   "Cint … (e.g., 16 pF)", "10-20 pF", "1-10 us", "DC reference voltage (e.g., 500 mV)", "every 10 us, every
   100 us, every 1 ms", "one part per 50000", "within 0.001 degrees Celsius", and "When the resonator is
   perfectly tuned, no light will be detected by the photodiode". Grant date 2022-08-09]
@@ -560,7 +555,7 @@ Verdicts: **confirmed** (the corpus agrees), **confirmed, refine** (agrees, with
 | heaterDacLaneSpread | 8000 | confirmed | read-off 7.5–9.5 k |
 | heaterDacSlewCodesPerMs | 460 | **refine (D11)** | per lane: mean ≈ 340, peak ≈ 700; 460 = all-lane envelope ÷ 65 ms |
 | RthKPerMw | 4.7 | arithmetic confirmed (4.72) | with printed 0.44 nm/mW: 5.12 |
-| tauThUs, tauSlowUs, slowShare | 10, 300, 0.25 | no source | PAT-2 premise τ_th > 2.56 µs; GF models τ but publishes none |
+| tauThUs, tauSlowUs, slowShare | 10, 300, 0.25 | no source | GF models τ but publishes none |
 | crosstalkNearest/Next | 0.1 / 0.03 | no source | PAT-1 description treats crosstalk as negligible (paraphrase) [verified verbatim: ¶[0048] "thermal crosstalk is negligible" (design assumption)] |
 | dieGradientK, picPeakC, coldPlateC | 63, 100, 25 | not re-checked | ECTC paper not reached |
 | photonicSupplyStabilityC | 1 | not Lightmatter; not checked | — |
@@ -755,7 +750,7 @@ Ranked by how much each one changes a plant model or a controller.
    ~15 µm" is an outer dimension.
 2. Whether the G26 MRM is the GF PDK 7.5 µm add-drop ring (≈ 5 % drop, silicide undercut heater) or a custom
    design. This sets the heater τ, efficiency and drop-port monitor level.
-3. The heater power law versus DAC code (voltage DAC, current DAC or PWM; PAT-2 suggests DAC + PWM), and the
+3. The heater power law versus DAC code (voltage, current or regulated power), and the
    DAC full-scale.
 4. Lock set-point: peak, fraction of peak (as in GF's 3/4 or edge lock) or dither-derived. The drop current
    stays at 15 µA, but the peak current is unknown.
@@ -860,7 +855,7 @@ Verdicts: **confirmed** = the source or the math agrees; **corrected** = edited 
 | 11 | LM-P values: 1.8 THz design FSR, 0.44 nm/mW, ER > 18 dB, 30.9 ± 2 GHz at −1 V, 31.8 / 35.4 / "near 34.1" GHz, 4 dBm in, 4.9 dB IL, 1.3 Vpp simulated at 1.3 V, PPG 0.9 Vpp, −6 dB, 50 Ω input, 84.4 mW → 1.51 pJ/bit, areas, AFE specs | confirmed | All re-read in the LM-P text or by OCR of Fig. 1; 84.4 mW / 56 Gb/s = 1.507 pJ/bit; 1.8 THz = 10.30 nm. D3 conclusion stands (≈ 0.45 Vpp at the driver input at Nyquist, inferred). |
 | 12 | D2: G25 heater-sweep traces are windowed, no FSR bound (§6) | confirmed | Viewed the 1000 × 700 px embedded image (LM26-S slide 8): each trace spans ≈ 1–1.5 nm starting near −0.5 dB. Dip positions (≈ 1301.9 → 1314.9 nm) and notch depths agree with §2.2 by eye. Extra observation: the read-off gives Δλ ≈ 8.96 nm at 1.2 V and ≈ 10.3 nm at ≈ 1.30 V, vs the textbook's (talk) V_FSR = 1.195 V; different device or definition, not re-checked. |
 | 13 | D4: 66.8 GHz slide carries the Tu3J.6 footer, −2 V, detuning 4 dB, ≈ +2 dB peaking | confirmed | LM26-S slide 8 text and image. |
-| 14 | PAT-2 (US11409045B2): 8-bit DAC + 8-bit PWM, 1/256 over 2.56 µs, ≈ 16 bit, τ_th > PWM period, N = 400 × 5 ns = 2 µs, 16 pF (10–20 pF), 1–10 µs, 500 mV, nA, 10 µs / 100 µs / 1 ms, 0.001 °C, 1/50 000, monitor dark when tuned | confirmed | OCR of the USPTO grant (13 pages); all verbatim. Inventors and 2019-07-02 provisional confirmed; grant date 2022-08-09. |
+| 14 | PAT-2 (US11409045B2): N = 400 × 5 ns = 2 µs, 16 pF (10–20 pF), 1–10 µs, 500 mV, nA, 10 µs / 100 µs / 1 ms, 0.001 °C, 1/50 000, monitor dark when tuned | confirmed | OCR of the USPTO grant (13 pages); all verbatim. Inventors and 2019-07-02 provisional confirmed; grant date 2022-08-09. |
 | 15 | PAT-3 (US12470304B2): ramp-and-maximize lock (claims 7–10), dither 1–1000 kHz (claim 4), non-rational dither ratios, homodyne/heterodyne/FIR, Q > 10⁵ for D < 5 µm, 3 µm pitch, TPA, priority 2022-03-28, grant 2025-11-11 | confirmed | OCR of the 85-page grant. |
 | 16 | PAT-4 (US12355492B2): modulator FSR < 11.44 nm (claimed), same-set spacing 1.72–2.86 nm, example grid, optional drop port + PD per TX modulator, < 10 % interleaver leakage, dates, inventors | confirmed | OCR of the grant. 11.44 nm = 1.998 THz; 1.72 / 2.86 nm = 300 / 500 GHz. |
 | 17 | PAT-1 (US20240405908A1): heaters only add heat; crosstalk treated as negligible ("paraphrase, not re-verified") | confirmed, upgraded to verbatim | ¶[0048] "thermal crosstalk is negligible"; ¶[0050] "A heater may only increase temperature, not decrease it". Added: ¶[0050] suggests biasing MRMs above the maximum allowed chip temperature. |

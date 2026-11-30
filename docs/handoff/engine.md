@@ -143,7 +143,7 @@ Record specs: `[(channel, decimation_ticks, reducer)]` with reducer mean | min |
    latch; a latch at the reset tick has no interval and is skipped.
 10. **Auto substeps (07 P0-10)**: power-of-two substeps h <= `auto_max_ticks` (64) chosen at each tick from: the next
     controller edge and command latch, the laser ramp, quiescent heater and bias DAC paths (no pending write, FIFO
-    at the register, slew and settle at target), no dac_glitch, no PWM ripple, no fast kernel, scenario signals
+    at the register, slew and settle at target), no dac_glitch, no fast kernel, scenario signals
     linear (base temperature, XPU rise, aggressor power: exact FOH) or constant (every other signal), the detuning
     rate (h |dlambda/dt| <= sim.max_detuning_step_pm), the P_abs change of the previous substep (> 1 % falls back to
     1 tick), record windows and the oracle tick. Within a substep: the thermal step is exact (coefficient tables for

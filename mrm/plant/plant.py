@@ -348,8 +348,7 @@ class Plant:
             bi_noise_per=int(bp.noise_period_ticks), bi_noise=_bn(bp.noise_rms_codes, B, N),
             bi_slew=_bn(bp.slew_v_per_s, B, N), bi_settle=_bn(bp.settle_tau_s, B, N),
             bi_key=_c(sn._keys(nseeds, B, "dac_bias"), u64),
-            he_law=_b(hp.law, B, np.int64), he_bits=int(hp.bits), he_pwm_bits=int(hp.pwm_bits),
-            he_ripple=int(hp.pwm_ripple), he_dt_clk=int(hp.dt_clk),
+            he_law=_b(hp.law, B, np.int64), he_bits=int(hp.bits),
             he_bit_err=_c(np.broadcast_to(hp.bit_err_lsb, (B, N, hp.bit_err_lsb.shape[-1]))),
             he_bow=_bn(hp.inl_bow_lsb, B, N), he_lo=int(hp.code_lo), he_hi=int(hp.code_hi),
             he_lat=_b(hp.latency_ticks, B, np.int64), he_min_upd=int(hp.min_update_ticks),
@@ -649,10 +648,8 @@ class Plant:
         ri[:, K.RI_HE_LAST] = _NEVER
         S.he_fifo[...] = code0[:, :, None]
         u0 = np.zeros((B, N))
-        rip = np.zeros((B, N))
         for b in range(B):
-            el.heater_target_row(np.ascontiguousarray(code0[b]), int(P.he_law[b]), P.he_bits, P.he_pwm_bits,
-                                 P.he_bit_err[b], P.he_bow[b], 0, 0, 1, u0[b], rip[b])
+            el.heater_target_row(np.ascontiguousarray(code0[b]), P.he_bits, P.he_bit_err[b], P.he_bow[b], u0[b])
         rf[:, K.RF_HE_YS] = u0
         rf[:, K.RF_HE_YO] = u0
         rf[:, K.RF_HE_UT] = u0

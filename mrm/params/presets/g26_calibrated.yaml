@@ -27,7 +27,7 @@ meta:
     ladder, responsivity, +4 dBm at the ring, 1.3 Vpp driver. GF 45SPCLO (GF-IMAPS, GF-BIAN, GF-ECIO): 160 nm film, 2 um
     BOX, passive loss, Ge PD dark current. Literature (imec CO22/CO24): thermal poles and crosstalk. Solver (mrm/data/extracted,
     assumed geometry): bent-mode indices, dlambda/dT(T), Jacobian, bend radiation, coupler dispersion. PAT-2: integrating
-    ADC and DAC+PWM heater drive. Everything else is assumed and says so. Calibrated (mrm.calibration, 2026-10-16T02:43:48Z):
+    ADC. Everything else is assumed and says so. Calibrated (mrm.calibration, 2026-10-16T02:43:48Z):
     G25 Q_L, coupling and extinction mechanism, heater P_FSR / R / droop, junction efficiency, R C (G25 bench targets);
     G26 monitor gain; Guide line-error population (see each leaf''s targets).'
 ring:

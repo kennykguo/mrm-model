@@ -24,7 +24,7 @@ per tick, bit-identical results. Section 8 has the current numbers.
 | `perf_compare.py` | largest difference per signal between two `perf_scenarios.py` runs. |
 | `perf_summarize.py` | the largest difference per signal over all scenarios of a `perf_compare.py --json` file. |
 | `scorecard_compare.py` | largest change per metric between two controller scorecards (test_controllers_on_engine.py). |
-| `perf_scenarios_adv.py` | adversarial accuracy-regression scenarios (section 6): fast aggressor edges, moving and switched laser lines, both sides of the self-heating fold, traffic on/off with bias ripple, the auto policy, DAC/ADC faults with the PWM ripple and the er_db / il_db records, backscatter and TCMT, a sampled B = 8 batch under auto; every Truth field at the end. Same format as `perf_scenarios.py`. |
+| `perf_scenarios_adv.py` | adversarial accuracy-regression scenarios (section 6): fast aggressor edges, moving and switched laser lines, both sides of the self-heating fold, traffic on/off with bias ripple, the auto policy, DAC/ADC faults with the er_db / il_db records, backscatter and TCMT, a sampled B = 8 batch under auto; every Truth field at the end. Same format as `perf_scenarios.py`. |
 
 ## 2. Baseline (commit 8646691)
 
@@ -298,7 +298,7 @@ monitor current; every code, line and discrete metric identical). New adversaria
 (`tools/perf_scenarios_adv.py`, 11 cases: a 0.5 W square aggressor whose edges move rings by up to 269 K in one tick,
 lines ramped by 5 GHz and stepped by 10 GHz and 30 GHz (beyond PHASE_ROTATION_POLYNOMIAL_MAX_ANGLE_RAD) with a line switched off and on, heater ramps
 across both sides of the self-heating fold from the hot branch, traffic on/off with 100 kHz bias ripple, the auto
-policy at a 10 kHz controller, DAC glitch and ADC drop faults with the PWM ripple and the er_db / il_db records, the
+policy at a 10 kHz controller, DAC glitch and ADC drop faults with the er_db / il_db records, the
 backscatter (general) path, TCMT, a sampled B = 8 batch under auto) against 8646691 (`adv_cur_vs_base.json`): largest
 differences 2.8e-6 pm detuning (fold_up), 3.6e-5 mK ring temperature, 1.3e-5 uW absorbed power, 2.4e-4 nA monitor
 current, 8e-6 dB er_db (1.3e-7 relative); every monitor code, heater code, bias, line_on and discrete metric is
