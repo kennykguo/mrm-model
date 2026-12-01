@@ -7,7 +7,7 @@
 # The base temperature is driven by the scenario, so the lock is judged by the oracle OMA penalty, the BER windows
 # and the actuator range instead of a self reference.
 # Criteria and sources:
-#   ber      no 2 s BER window above 1e-9 on any lane (LM26-P Fig. 3(a))
+#   ber      every lane has a complete 2 s window with traffic, and its worst window BER is at most 1e-9 (LM26-P Fig. 3(a))
 #   line     no ring on a foreign line at the end, no wrong-line event (the wrong-line rule)
 #   hop      no FSR hop (BND-2): the order nearest the declared line never changes (order_changes == 0, the
 #            lock-independent count of mrm.sim.metrics). The engine's fsr_hop_events counter only counts RE-LOCKS on
@@ -33,7 +33,7 @@ experiment:
   record: ["detuning_m@auto:envelope", "detuning_m@auto:mean", "heater_code@auto:last", "t_base_k@auto:mean",
            "t_ring_k@auto:mean", "reloma@auto:mean", "oracle_reloma@auto:mean", "line_on@auto:last"]
   acceptance:
-    - {id: A4-ber, metric: ber_windows_over_limit, reduce: sum, op: "==", value: 0, source: "LM26-P Fig. 3(a)"}
+    - {id: A4-ber, metric: max_window_ber, op: "<=", value: 1.0e-9, source: "LM26-P Fig. 3(a)"}
     - {id: A4-line, metric: wrong_line_events, reduce: sum, op: "==", value: 0, source: "wrong-line rule"}
     - {id: A4-hop, metric: order_changes, reduce: sum, op: "==", value: 0,
        source: "BND-2 (the order nearest the declared line never changes)"}

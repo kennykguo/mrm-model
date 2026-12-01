@@ -53,16 +53,23 @@ def read_world(folder, case_name, world, list_cases=False):
         if not channels:
             raise ValueError("no recording window finished; reduce the record decimation or extend the run")
         metrics = saved[f"metrics/{path}"]
-        ring_metrics = {name: json_values(metrics[name][world, :])
-                        for name in ("mean_reloma", "max_abs_lock_error_pm", "lock_reference_pm", "locked_final")
-                        if name in metrics}
+        names = ("mean_reloma", "max_abs_lock_error_pm", "lock_reference_pm", "locked_final",
+                 "bits", "ber_mean", "ber_windows", "max_window_ber")
+        ring_metrics = {name: json_values(metrics[name][world, :]) for name in names if name in metrics}
+        # Older engines wrote zero for an unobserved peak. A positive window count and traffic are prerequisites.
+        if "max_window_ber" in ring_metrics:
+            for ring in range(inputs["n_rings"]):
+                has_windows = "ber_windows" in ring_metrics and (ring_metrics["ber_windows"][ring] or 0) > 0
+                has_bits = "bits" in ring_metrics and (ring_metrics["bits"][ring] or 0) > 0
+                if not (has_windows and has_bits):
+                    ring_metrics["max_window_ber"][ring] = None
     return dict(run_id=manifest["run_id"], experiment_hash=manifest["experiment_hash"],
                 name=manifest["name"], case=case_name, world=world, batch=inputs["batch"],
                 first_world=case.get("meta", {}).get("first_world"), n_rings=inputs["n_rings"],
                 scenario=inputs["scenario"], controller=inputs["controller"], dt_s=inputs["dt_s"],
                 duration_s=inputs["duration_s"], score_from_s=inputs["score_from_s"],
                 reference=inputs["metrics_settings"]["lock_reference"], self_reference=case.get("self_reference"),
-                channels=channels, metrics=ring_metrics)
+                ber_window_s=inputs["metrics_settings"].get("ber_sample_period_s"), channels=channels, metrics=ring_metrics)
 
 
 def main():

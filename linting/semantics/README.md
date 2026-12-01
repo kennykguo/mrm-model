@@ -35,7 +35,7 @@ to request a model review, use an authenticated Codex CLI. the first pass receiv
 
 ```sh
 .venv/bin/python -m linting.semantics.model_review mrm/plant/selfheat.py solver_ring_temperature \
-  --verify-with mrm/plant/thermal.py physics_separate_known_heat_and_source_gain_for_observer
+  --verify-with mrm/plant/heat/steps.py physics_separate_known_heat_and_source_gain_for_observer
 ```
 
 each pass runs in an empty directory with tools disabled. the runner attaches the cited source lines to its report and rejects responses that use tools. confirmed findings include the proposed comment. candidates with insufficient evidence appear under `unverified_lines`. a completed review exits 0, including when it has findings. an invocation or validation error exits 2. edits are left to the author. [reviewer prompt](reviewer_prompt.md)

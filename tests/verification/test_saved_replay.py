@@ -42,3 +42,16 @@ def test_replay_refuses_ambiguous_cases_missing_traces_and_mixed_files(saved_run
         handle.attrs["run_id"] = "another run"
     with pytest.raises(ValueError, match="disagree on run_id"):
         read_world(saved_run, "bank/worlds", 1)
+
+
+def test_replay_reads_window_ber_only_when_a_window_and_traffic_exist(saved_run):
+    """Historical runs can store a numerical zero for windows that supplied no error evidence."""
+    with h5py.File(saved_run / "trace.h5", "r+") as handle:
+        metrics = handle["metrics/bank|worlds"]
+        metrics["ber_windows"] = [[0, 1], [1, 2]]
+        metrics["bits"] = [[500, 0], [500, 500]]
+        metrics["max_window_ber"] = [[0.0, 0.0], [0.0, 0.125]]
+    first = read_world(saved_run, "bank/worlds", 0)
+    second = read_world(saved_run, "bank/worlds", 1)
+    assert first["metrics"]["max_window_ber"] == [None, None]
+    assert second["metrics"]["max_window_ber"] == [0.0, 0.125]

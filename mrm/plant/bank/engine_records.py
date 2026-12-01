@@ -130,7 +130,7 @@ def assembly_engine_records(
     if hist is None:
         # limit automatic histogram allocation to small banks unless explicitly requested.
         hist = B * N <= 1024
-    metrics_st = MetricsState.build(
+    metrics_st = MetricsState.assembly_score_buffers(
         plant.metrics_spec,
         B,
         N,
@@ -358,13 +358,13 @@ def assembly_engine_records(
         act_map=packing_contiguous_kernel_array(plant.maps.act_map, np.int64),
         mp_f=packing_contiguous_kernel_array(metrics_st.mpf),
         mp_i=packing_contiguous_kernel_array(metrics_st.mpi, np.int64),
-        assign_mode=int(plant.metrics_spec.assignment_mode),
+        assign_mode=int(plant.metrics_spec.packing_assignment_mode),
         wrong_window=float(plant.metrics_spec.wrong_line_window_fwhm),
         # scoring may sample the ideal modulation amplitude less often than the plant advances.
         oracle_period=int(max(1, plant.metrics_spec.oracle_period_ticks)),
         oracle_on=int(plant._oracle_on),
         rec_i=packing_contiguous_kernel_array(rec.rec_i, np.int64),
-        lock_ref_mode=int(plant.metrics_spec.lock_reference_mode),
+        lock_ref_mode=int(plant.metrics_spec.packing_lock_reference_mode),
         au_max_pow=int(au_max_pow),
         au_max_det=float(pp.timing.max_detuning_step_m),
         au_pabs_tol=0.01,

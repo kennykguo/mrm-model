@@ -52,7 +52,7 @@ TRUTH_SYMBOLS = {
 }
 OBS_SYMBOLS = {"rx.error_count": r"N_{\mathrm{err}}", "tx.bits": r"N_{\mathrm{bits}}"}
 ACT_SYMBOLS: dict = {}
-# summary metrics (mrm.sim.metrics.summarize) - a bar is the time average over the run
+# summary metrics (mrm.sim.metrics.packing_run_scores) - a bar is the time average over the run
 METRIC_SYMBOLS = {
     "mean_p_abs_w": r"\overline{P_{\mathrm{abs}}}", "mean_detuning_pm": r"\overline{\lambda_r - \lambda_L}",
     "rms_detuning_pm": r"\mathrm{rms}(\lambda_r - \lambda_L)",

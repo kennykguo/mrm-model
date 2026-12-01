@@ -31,7 +31,7 @@ function defs(S) {
       def: `Number of times the lock error went outside ±${thr} pm after the first lock (relock at ±${thr - hy} pm: ${hy} pm hysteresis).`, run: runCol('excursion_count') },
     { key: 'excmax', name: 'Longest excursion', goal: 'min', unit: 'ms', vals: pr.excursion_max_s.map(ms),
       def: 'Duration of the longest unlocked run after the first lock (an unlocked run still open at the end counts).', run: runCol('excursion_max_s', 1e3) },
-    { key: 'unl', name: 'Time unlocked', goal: 'min', unit: 'ms', vals: pr.time_unlocked_s.map(ms),
+    { key: 'unl', name: 'Time unlocked after first lock', goal: 'min', unit: 'ms', vals: pr.time_unlocked_s.map(ms),
       def: 'Total time unlocked after the ring\'s first lock (the time before the first lock is not counted).', run: runCol('time_unlocked_s', 1e3) },
     { key: 'unlf', name: 'Unlocked rings at the end', goal: 'zero', unit: 'ring', vals: pr.locked_final.map((v) => !v), bool: true,
       def: 'The ring is not in the locked state (with hysteresis) at the end of the run. Over the run: the number of rings unlocked at each frame end.',
@@ -63,7 +63,7 @@ function defs(S) {
     { key: 'slew', name: 'Peak demanded slew', goal: 'min', unit: 'code/ms', vals: pr.peak_slew_codes_per_s.map((v) => (v == null ? null : v * 1e-3)),
       def: 'Largest |register change| / time between two controller latches (what the controller asked for; the DAC has no slew limit here).', run: runCol('peak_slew_codes_per_s', 1e-3) },
     { key: 'ber', name: 'BER (mean)', goal: 'min', unit: '', vals: pr.ber_mean, sci: true, log: true,
-      def: `Expected errors divided by bits sent, every tick; BER from the bus-output OMA (Gaussian Q, mrm.plant.datapath). The ${sm.ber_sample_period_s} s window metrics read 0 on these short runs (see the BER section below).`, run: runCol('ber_mean') },
+      def: `Expected errors divided by bits sent over the scored interval. The receiver predicts each tick’s error probability from optical modulation at the bus output. The BER section also shows readings from complete observation windows.`, run: runCol('ber_mean') },
     { key: 'errs', name: 'Expected errors', goal: 'min', unit: 'bit', vals: pr.expected_errors, sci: true,
       def: 'Sum of BER × bits over the scored time.', run: runCol('expected_errors') },
     { key: 'fsr', name: 'FSR hop events', goal: 'zero', unit: 'count', vals: pr.fsr_hop_events,
@@ -295,8 +295,7 @@ export class MetricsView {
 }
 
 // ------------------------------------------------------------------ BER: the error metric
-// The engine's BER metrics (mrm/sim/metrics.py) with their definition (mrm/plant/datapath.py), why the 2 s window
-// metrics read 0 on these short runs, and the per-tick BER (frame means) that is meaningful here.
+// Compare traffic-weighted BER during scoring with the rate observed in completed windows.
 export class BerView {
   constructor(card, { onSeek, onPick }) {
     this.card = card;
@@ -314,6 +313,11 @@ export class BerView {
     const dp = S.meta.devices.datapath;
     const win = sm.ber_sample_period_s;
     const dur = sm.duration_s;
+    const completed = pr.ber_windows?.[ring] ?? 0;
+    const windowReading = pr.max_window_ber?.map((rate, r) => pr.ber_windows?.[r] > 0 && pr.bits?.[r] > 0 ? rate : null);
+    const windowText = completed > 0
+      ? `Ring ${ring} completed ${completed} observation windows. The table counts the windows above the ${sm.ber_limit} limit.`
+      : `Ring ${ring} has no complete observation window in the scored interval. Its largest window BER is unavailable.`;
     const bitsTick = dp.bitrate_gbps * 1e9 * S.meta.devices.dt_s;
     this.def.innerHTML = `<div class="ber-method"><section class="explanation-panel"><h3>How does optical contrast become an error rate?</h3>` +
       `<p>The receiver decides each bit in Gaussian noise. The model predicts BER from the declared line’s optical modulation amplitude (OMA) at the bus output.</p>` +
@@ -321,10 +325,10 @@ export class BerView {
       `<div class="equation-step"><span>2. Convert received contrast into signal quality</span><div class="equation-line">\\(\\displaystyle Q=Q_{\\mathrm{ref}}\\frac{\\mathrm{OMA}_{\\mathrm{rx}}}{\\mathrm{OMA}_{\\mathrm{sens}}}\\)</div></div>` +
       `<div class="equation-step"><span>3. Predict the fraction of incorrect bits</span><div class="equation-line">\\(\\displaystyle \\mathrm{BER}=\\frac12\\operatorname{erfc}(Q/\\sqrt2)\\)</div></div></div>` +
       `<p>The receiver sensitivity is ${fmt(dp.oma_sensitivity_uw)} µW at BER 1e-9, with reference quality \\(Q_{\\mathrm{ref}}=${dp.q_ref}\\).</p></section>` +
-      `<section class="explanation-panel"><h3>Why do the window counters read zero?</h3>` +
-      `<p>This run lasts ${fmt(dur * 1e3)} ms. The G26 error counter uses ${win} s windows, so none completes. The complete-window count, windows above the ${sm.ber_limit} limit and largest window BER therefore remain zero.</p>` +
-      `<p>Zero here means “no window measured.” Use mean BER, expected errors and the time plot to judge this short run.</p>` +
-      `<h3>What is still counted on every tick?</h3><p>Every 1 µs, the engine adds BER × bits to the expected error count: ${fmt(bitsTick)} bits per tick at ${dp.bitrate_gbps} Gb/s.</p>` +
+      `<section class="explanation-panel"><h3>Did this run complete a BER window?</h3>` +
+      `<p>The run lasts ${fmt(dur * 1e3)} ms. Each BER observation window lasts ${win} s. ${windowText}</p>` +
+      `<p>The mean BER and expected errors also include traffic sent in the unfinished final window.</p>` +
+      `<h3>What is counted on each tick?</h3><p>Every ${fmt(S.meta.devices.dt_s * 1e6)} µs, the model adds the predicted error rate times the bits sent to the expected error count. At ${dp.bitrate_gbps} Gb/s a fully active ring sends ${fmt(bitsTick)} bits per tick.</p>` +
       `<div class="equation-line">\\(\\displaystyle \\texttt{mean BER}=\\frac{\\texttt{expected errors}}{\\texttt{bits sent}}\\)</div>` +
       `<p>The mean uses the scored time.</p></section></div>`;
     const st = S.st;
@@ -339,7 +343,7 @@ export class BerView {
       ['Time with BER above the limit (ms)', `10 µs samples with BER > ${sm.ber_limit}, scored time.`, over ? over.scored : null, false],
       [`Complete ${win} s BER windows (engine)`, 'Reads 0 when the run is shorter than one window.', pr.ber_windows, false],
       ['Windows above the limit (engine)', 'Reads 0 when no window completes.', pr.ber_windows_over_limit, false],
-      ['Largest window BER (engine)', 'Reads 0 when no window completes: no measurement, not a perfect link.', pr.max_window_ber, false],
+      ['Largest BER in a completed window', 'The largest measured error fraction among complete windows with traffic. A dash means no value is available.', windowReading, true],
     ];
     let h = '<thead><tr><th scope="col">Quantity</th>';
     for (let r = 0; r < S.nR; r++) h += `<th scope="col" class="rc" data-ring="${r}" title="select ring ${r}">R${r}</th>`;

@@ -26,6 +26,8 @@ Open the printed HTML file in a browser. It includes the recorded data and works
 
 Use `--list` to see which cases have traces. For the worked Monte Carlo run, `--case worlds --world 7` opens the eighth sampled device. Set `experiment.record` before running if you need to replay a signal. A metrics-only result needs a new run to record a time series. [Monte Carlo setup](../experiments/worked/pulse_mc.yaml)
 
+Under **Bit errors for this ring**, the worked pulse gives ring 0 a predicted mean of **0.142857** during scoring. Its 7 ms scoring interval is shorter than a 2 s observation window. The window count is zero and the largest window error rate is unavailable. [What the bit counts establish](../docs/KNOWN_ISSUES.md#can-a-short-run-establish-a-bit-error-rate)
+
 ## Explore a bank in 3-D
 
 The curated viewer ships four nominal G26 demonstrations. It also shows spectra and thermal maps computed for selected instants in those runs. Start it from the repository root and open the local address it prints.

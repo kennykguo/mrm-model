@@ -639,3 +639,13 @@ def test_record_window_rejects_fractional_or_misspelled_inputs():
             experiment.assembly_experiment_records([{"channel": "detuning_m", "decimation": dec}], n_ticks=10, period_ticks=1)
     with pytest.raises(experiment.ExperimentError, match="unknown fields"):
         experiment.assembly_experiment_records([{"channel": "detuning_m", "reducr": "max"}], n_ticks=10, period_ticks=1)
+
+def test_a4_ber_requires_a_window_with_traffic_on_every_lane():
+    """Shortened soak runs can have zero failed windows simply because they never completed one."""
+    import yaml
+    experiment_file = Path(__file__).resolve().parents[2] / "experiments/acceptance/a4_soak.yaml"
+    entries = yaml.safe_load(experiment_file.read_text())["experiment"]["acceptance"]
+    rule = scoring.assembly_criteria([next(entry for entry in entries if entry["id"] == "A4-ber")])
+    for peak, passed in [([0, 1e-9], True), ([1.01e-9, 0], False), ([0, np.nan], False)]:
+        readings = {"max_window_ber": np.array([peak]), "ber_windows_over_limit": np.array([[0, 0]])}
+        assert scoring.validation_experiment_criteria(rule, {"soak": readings})[0]["pass"] is passed

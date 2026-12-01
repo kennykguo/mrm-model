@@ -161,7 +161,7 @@ def _run_with_timing(step_policy, cfg_or_params, controller=None, scenario=None,
         for k in ("oracle_period_ticks",):
             if k in options:
                 metric_overrides[k] = options[k]
-        metrics_spec = MetricsSpec.from_config(cfg, **metric_overrides)
+        metrics_spec = MetricsSpec.assembly_scoring_settings(cfg, **metric_overrides)
     controller_spec = ControllerSpec.from_config(cfg, n_batch=B, nominal=cfg, scenario_drives=scenario_object.helper_owned_actuators,
                                            scenario_offsets=scenario_object.helper_offset_actuators)
     latency_ticks = int(getattr(controller_object, "latency_ticks", 0) or 0) if controller_object is not None else 0
@@ -215,7 +215,7 @@ def _run_with_timing(step_policy, cfg_or_params, controller=None, scenario=None,
     for segment_index, segment_ticks in enumerate(segments):
         if segment_index == 1:
             # restart metric accumulators while preserving the trajectory, records, oracle lock reference, and previous controller latch.
-            plant.metrics_state.restart(plant.tick, np.ascontiguousarray(plant.S.ring_int[:, kernel.RI_HE_REG, :]))
+            plant.metrics_state.packing_restart_scoring(plant.tick, np.ascontiguousarray(plant.S.ring_int[:, kernel.RI_HE_REG, :]))
         if controller_object is None:
             _run_open(plant, segment_ticks, n_threads, chunk=chunk_ticks)
             controller_name = None

@@ -14,7 +14,7 @@ Five layers, top to bottom. An arrow goes from a value to the values computed fr
 | 2 | Derived constants | 8 | 36 | 99 |
 | 3 | Frozen per-run parameters | 27 | 374 | 464 |
 | 4 | Per-tick state | 22 | 256 | 1073 |
-| 5 | Outputs | 6 | 104 | 254 |
+| 5 | Outputs | 6 | 104 | 255 |
 
 Kinds of runtime values:
 
@@ -1087,7 +1087,7 @@ One plant step [k, k + h) runs these parts in this order (mrm.sim.tick.timeline.
 | `S.oracle_res1` |  | tick | Oracle scan: ring response at level 1 (RING_RESPONSE_* rows; scratch). | 1 | (B, RING_RESPONSE_ROW_COUNT, n_pts) | optics.physics_evaluate_ring_response_per_input_watt | `S.oracle_amp` `S.oracle_k2d` `S.oracle_k2t` `S.oracle_phi` `S.oracle_psi` `S.oracle_trt` |
 | `S.oracle_trt` |  | tick | Oracle scan: group delay of the scan points (scratch). | s | (B, n_pts) | oracle._oracle_a | `selfheat.trt` |
 | `world_int.oracle_next` |  | state | Tick after which the oracle runs again. Initial value: mrm.plant.bank.initial_state.assembly_reset_device_state: k0. | tick | (B,) | endpoint.io_record_world_endpoint | `P.oracle_on` `P.oracle_period` |
-| `S.m_ref` |  | truth | Lock reference detuning of each ring (metrics lock_reference). Written by the oracle when lock_reference is 'oracle'; else the fixed value of MetricsState.build. | m | (B, N) | oracle._oracle_a | `P.lock_ref_mode` `P.ph_ring` `S.junction` `line_float.lam` `ring_float.oracle` `ring_float.t_ring` `selfheat.dpl` |
+| `S.m_ref` |  | truth | Lock reference detuning of each ring (metrics lock_reference). Written by the oracle when lock_reference is 'oracle'; else the fixed value of MetricsState.assembly_score_buffers. | m | (B, N) | oracle._oracle_a | `P.lock_ref_mode` `P.ph_ring` `S.junction` `line_float.lam` `ring_float.oracle` `ring_float.t_ring` `selfheat.dpl` |
 | `ring_float.oracle` |  | truth | Oracle relOMA: the best relOMA over a detuning scan, among open-loop-stable points. Evaluated every P.oracle_period ticks; held between. | 1 | (B, N) | oracle._oracle_a | `P.fwhm_hz` `P.oracle_on` `P.oracle_period` `P.z_opt_self` `line_float.lam` `ring_float.rho` `ring_float.t_ring` `ring_int.decl` `selfheat.a0` `selfheat.a1` `selfheat.beta` `selfheat.dpl` `selfheat.e0` `selfheat.e1` `selfheat.k2d` `selfheat.k2t` `selfheat.phi0r` `selfheat.phi1r` `selfheat.psi` `selfheat.rl_pin` `selfheat.s0` `selfheat.tref` `selfheat.trt` |
 | `ring_float.oracle_unr` |  | truth | Oracle relOMA without the stability restriction. | 1 | (B, N) | oracle._oracle_a | `P.fwhm_hz` `P.oracle_on` `P.oracle_period` `line_float.lam` `ring_float.rho` `ring_float.t_ring` `ring_int.decl` `selfheat.a0` `selfheat.a1` `selfheat.dpl` `selfheat.k2d` `selfheat.k2t` `selfheat.phi0r` `selfheat.phi1r` `selfheat.psi` `selfheat.trt` |
 
@@ -1095,10 +1095,10 @@ One plant step [k, k + h) runs these parts in this order (mrm.sim.tick.timeline.
 
 | value | symbol | kind | meaning | unit | shape | updated by | depends on |
 |---|---|---|---|---|---|---|---|
-| `S.m_af` |  | truth | Float metric accumulators per ring (AF_* of mrm.sim.metrics). |  | (B, N, NAF) | metrics.metrics_tick_row | `P.mp_f` `P.mp_i` `S.m_ref` `ring_bool.popped` `ring_bool.wrong` `ring_float.ber` `ring_float.bits` `ring_float.det` `ring_float.he_p` `ring_float.oracle` `ring_float.oracle_unr` `ring_float.p_abs` `ring_int.he_reg` `ring_int.order` `truth.reloma` |
-| `S.m_ai` |  | truth | Integer metric accumulators per ring (AI_* of mrm.sim.metrics). |  | (B, N, NAI) | metrics.metrics_tick_row | `P.mp_f` `P.mp_i` `S.m_ref` `ring_bool.popped` `ring_bool.wrong` `ring_float.det` `ring_int.he_reg` `ring_int.order` |
-| `S.m_hist` |  | truth | Detuning histogram per ring (ticks per bin). | count | (B, N, n_bins) | metrics.metrics_tick_row | `P.mp_f` `P.mp_i` `ring_float.det` |
-| `S.m_runhist` |  | truth | Histogram of excursion run lengths per ring (log2 bins). | count | (B, N, 48) | metrics.metrics_tick_row | `P.mp_f` `S.m_ref` `ring_float.det` |
+| `S.m_af` |  | truth | Float metric accumulators per ring (AF_* of mrm.sim.metrics). |  | (B, N, NAF) | metrics.packing_accumulate_world_scores | `P.mp_f` `P.mp_i` `S.m_ref` `ring_bool.popped` `ring_bool.wrong` `ring_float.ber` `ring_float.bits` `ring_float.det` `ring_float.he_p` `ring_float.oracle` `ring_float.oracle_unr` `ring_float.p_abs` `ring_int.he_reg` `ring_int.order` `truth.reloma` |
+| `S.m_ai` |  | truth | Integer metric accumulators per ring (AI_* of mrm.sim.metrics). |  | (B, N, NAI) | metrics.packing_accumulate_world_scores | `P.mp_f` `P.mp_i` `S.m_ref` `ring_bool.popped` `ring_bool.wrong` `ring_float.det` `ring_int.he_reg` `ring_int.order` |
+| `S.m_hist` |  | truth | Detuning histogram per ring (ticks per bin). | count | (B, N, n_bins) | metrics.packing_accumulate_world_scores | `P.mp_f` `P.mp_i` `ring_float.det` |
+| `S.m_runhist` |  | truth | Histogram of excursion run lengths per ring (log2 bins). | count | (B, N, 48) | metrics.packing_accumulate_world_scores | `P.mp_f` `S.m_ref` `ring_float.det` |
 | `S.rec_acc` |  | truth | Record accumulators of the open decimation window. |  | (B, R, N) | metrics.packing_record_step | `P.rec_i` |
 | `S.rec_cnt` |  | truth | Ticks in the open decimation window of each record. | count | (B, R) | metrics.packing_record_step | `P.rec_i` |
 | `S.rec_idx` |  | truth | Samples written by each record. | count | (B, R) | metrics.packing_record_step | `P.rec_i` |
@@ -1197,45 +1197,45 @@ One plant step [k, k + h) runs these parts in this order (mrm.sim.tick.timeline.
 
 | metric | symbol | reads |
 |---|---|---|
-| `ber_windows` |  | Summary metric (mrm.sim.metrics.summarize). Reads AI_BER_WINDOWS (complete BER windows). |
-| `ber_windows_over_limit` |  | Summary metric (mrm.sim.metrics.summarize). Reads AI_BER_OVER (complete BER windows above ber_limit). |
-| `bits` |  | Summary metric (mrm.sim.metrics.summarize). Reads AF_BITS (bits sent). |
-| `code_max_used` |  | Summary metric (mrm.sim.metrics.summarize). Reads AI_CODE_MAX (highest heater register seen). |
-| `code_min_used` |  | Summary metric (mrm.sim.metrics.summarize). Reads AI_CODE_MIN (lowest heater register seen). |
-| `duration_s` |  | Summary metric (mrm.sim.metrics.summarize). Reads AI_TICKS (ticks counted since the reset). |
-| `ever_locked` |  | Summary metric (mrm.sim.metrics.summarize). Reads AI_EVER_LOCKED (1 after the first lock). |
-| `excursion_count` |  | Summary metric (mrm.sim.metrics.summarize). Reads AI_EXC_COUNT (excursions - locked -> unlocked after the first lock). |
-| `excursion_max_s` |  | Summary metric (mrm.sim.metrics.summarize). Reads AI_LOCKED (lock state with hysteresis, 0/1); AI_RUN_CUR (length of the current excursion, ticks); AI_RUN_MAX (longest completed excursion, ticks). |
-| `excursion_run_hist_log2` |  | Summary metric (mrm.sim.metrics.summarize). |
-| `expected_errors` |  | Summary metric (mrm.sim.metrics.summarize). Reads AF_EXP_ERRORS (expected bit errors, sum of BER x bits). |
-| `first_lock_s` |  | Summary metric (mrm.sim.metrics.summarize). Reads AI_FIRST_LOCK (tick of the first lock entry, -1 before it); AI_T0 (reset tick). |
-| `fsr_hop_events` |  | Summary metric (mrm.sim.metrics.summarize). Reads AI_FSR_HOPS (locks on an order other than the one of the previous lock). |
-| `heater_energy_j` | $E_H$ | Summary metric (mrm.sim.metrics.summarize). Reads AF_HEATER_ENERGY (heater energy, sum of P_heater x dt, J). |
-| `heater_low_rail_s` |  | Summary metric (mrm.sim.metrics.summarize). Reads AI_SAT_LO (ticks with the heater register at code_min). |
-| `heater_range_used_codes` |  | Summary metric (mrm.sim.metrics.summarize). Reads AI_CODE_MAX (highest heater register seen); AI_CODE_MIN (lowest heater register seen). |
-| `heater_sat_s` |  | Summary metric (mrm.sim.metrics.summarize). Reads AI_SAT_HI (ticks with the heater register at code_max). |
-| `locked_final` |  | Summary metric (mrm.sim.metrics.summarize). Reads AI_LOCKED (lock state with hysteresis, 0/1). |
-| `max_abs_detuning_pm` | $\max\lvert\lambda_r - \lambda_L\rvert$ | Summary metric (mrm.sim.metrics.summarize). Reads AF_MAX_ABS_DET (max \|d\|, m). |
-| `max_abs_lock_error_pm` |  | Summary metric (mrm.sim.metrics.summarize). Reads AF_MAX_ABS_ERR (max \|lock error\|, m). |
-| `max_window_ber` | $\max\mathrm{BER}_{\mathrm{win}}$ | Summary metric (mrm.sim.metrics.summarize). Reads AF_MAX_WIN_BER (largest BER of a complete window). |
-| `mean_detuning_pm` | $\overline{\lambda_r - \lambda_L}$ | Summary metric (mrm.sim.metrics.summarize). Reads AF_SUM_DET (sum of detuning d x h, m ticks); AI_TICKS (ticks counted since the reset). |
-| `mean_p_abs_w` | $\overline{P_{\mathrm{abs}}}$ | Summary metric (mrm.sim.metrics.summarize). Reads AF_SUM_PABS (sum of P_abs x h, W ticks); AI_TICKS (ticks counted since the reset). |
-| `mean_reloma` |  | Summary metric (mrm.sim.metrics.summarize). Reads AF_SUM_ORACLE (sum of oracle relOMA x h - oracle relOMA - the best relOMA among the open-loop-stable points); AF_SUM_ORACLE_UNR (sum of unrestricted oracle relOMA x h - the best relOMA over every point); AF_SUM_RELOMA (sum of relOMA x h, relOMA linear); AI_TICKS (ticks counted since the reset). |
-| `mean_reloma_db` |  | Summary metric (mrm.sim.metrics.summarize). Reads AF_SUM_ORACLE (sum of oracle relOMA x h - oracle relOMA - the best relOMA among the open-loop-stable points); AF_SUM_ORACLE_UNR (sum of unrestricted oracle relOMA x h - the best relOMA over every point); AF_SUM_RELOMA (sum of relOMA x h, relOMA linear); AI_TICKS (ticks counted since the reset). |
-| `oma_penalty_db` |  | Summary metric (mrm.sim.metrics.summarize). Reads AF_SUM_ORACLE (sum of oracle relOMA x h - oracle relOMA - the best relOMA among the open-loop-stable points); AF_SUM_ORACLE_UNR (sum of unrestricted oracle relOMA x h - the best relOMA over every point); AF_SUM_RELOMA (sum of relOMA x h, relOMA linear). |
-| `oma_penalty_unrestricted_db` |  | Summary metric (mrm.sim.metrics.summarize). Reads AF_SUM_ORACLE (sum of oracle relOMA x h - oracle relOMA - the best relOMA among the open-loop-stable points); AF_SUM_ORACLE_UNR (sum of unrestricted oracle relOMA x h - the best relOMA over every point); AF_SUM_RELOMA (sum of relOMA x h, relOMA linear). |
-| `oracle_reloma_db` |  | Summary metric (mrm.sim.metrics.summarize). Reads AF_SUM_ORACLE (sum of oracle relOMA x h - oracle relOMA - the best relOMA among the open-loop-stable points); AF_SUM_ORACLE_UNR (sum of unrestricted oracle relOMA x h - the best relOMA over every point); AF_SUM_RELOMA (sum of relOMA x h, relOMA linear); AI_TICKS (ticks counted since the reset). |
-| `oracle_reloma_unrestricted_db` |  | Summary metric (mrm.sim.metrics.summarize). Reads AF_SUM_ORACLE (sum of oracle relOMA x h - oracle relOMA - the best relOMA among the open-loop-stable points); AF_SUM_ORACLE_UNR (sum of unrestricted oracle relOMA x h - the best relOMA over every point); AF_SUM_RELOMA (sum of relOMA x h, relOMA linear); AI_TICKS (ticks counted since the reset). |
-| `order_changes` |  | Summary metric (mrm.sim.metrics.summarize). Reads AI_ORDER_CHANGES (steps whose order differs from the previous step's, lock or not). |
-| `peak_slew_codes_per_s` |  | Summary metric (mrm.sim.metrics.summarize). Reads AF_PEAK_SLEW (demanded peak slew of the heater register, codes/s). |
-| `rms_detuning_pm` | $\mathrm{rms}(\lambda_r - \lambda_L)$ | Summary metric (mrm.sim.metrics.summarize). Reads AF_SUM_DET2 (sum of d^2 x h, m^2 ticks); AI_TICKS (ticks counted since the reset). |
-| `rms_lock_error_pm` |  | Summary metric (mrm.sim.metrics.summarize). Reads AF_SUM_ERR2 (sum of lock error^2 x h, m^2 ticks); AI_TICKS (ticks counted since the reset). |
-| `time_above_s` |  | Summary metric (mrm.sim.metrics.summarize). Reads AI_ABOVE0 (ticks above time_above threshold i at AI_ABOVE0 + i, up to N_ABOVE_MAX). |
-| `time_to_lock_s` |  | Summary metric (mrm.sim.metrics.summarize). Reads AI_LAST_LOCK (tick at which the current / last locked run started, -1 before the first lock); AI_LOCKED (lock state with hysteresis, 0/1); AI_T0 (reset tick). |
-| `time_unlocked_s` |  | Summary metric (mrm.sim.metrics.summarize). Reads AI_TICKS_UNLOCKED (ticks unlocked after the first lock). |
-| `wrong_line_events` |  | Summary metric (mrm.sim.metrics.summarize). Reads AI_WRONG_EVENTS (entries onto a foreign line). |
-| `wrong_line_final` |  | Summary metric (mrm.sim.metrics.summarize). Reads AI_WRONG_STATE (on a foreign line now, 0/1). |
-| `wrong_line_s` |  | Summary metric (mrm.sim.metrics.summarize). Reads AI_WRONG_TICKS (ticks on a foreign line). |
+| `ber_windows` |  | Summary metric (mrm.sim.metrics.packing_run_scores). Reads AI_BER_WINDOWS (complete BER windows). |
+| `ber_windows_over_limit` |  | Summary metric (mrm.sim.metrics.packing_run_scores). Reads AI_BER_OVER (complete BER windows above ber_limit). |
+| `bits` |  | Summary metric (mrm.sim.metrics.packing_run_scores). Reads AF_BITS (bits sent). |
+| `code_max_used` |  | Summary metric (mrm.sim.metrics.packing_run_scores). Reads AI_CODE_MAX (highest heater register seen). |
+| `code_min_used` |  | Summary metric (mrm.sim.metrics.packing_run_scores). Reads AI_CODE_MIN (lowest heater register seen). |
+| `duration_s` |  | Summary metric (mrm.sim.metrics.packing_run_scores). Reads AI_TICKS (ticks counted since the reset). |
+| `ever_locked` |  | Summary metric (mrm.sim.metrics.packing_run_scores). Reads AI_EVER_LOCKED (1 after the first lock). |
+| `excursion_count` |  | Summary metric (mrm.sim.metrics.packing_run_scores). Reads AI_EXC_COUNT (excursions - locked -> unlocked after the first lock). |
+| `excursion_max_s` |  | Summary metric (mrm.sim.metrics.packing_run_scores). Reads AI_LOCKED (lock state with hysteresis, 0/1); AI_RUN_CUR (length of the current excursion, ticks); AI_RUN_MAX (longest completed excursion, ticks). |
+| `excursion_run_hist_log2` |  | Summary metric (mrm.sim.metrics.packing_run_scores). |
+| `expected_errors` |  | Summary metric (mrm.sim.metrics.packing_run_scores). Reads AF_EXP_ERRORS (expected bit errors, sum of BER x bits). |
+| `first_lock_s` |  | Summary metric (mrm.sim.metrics.packing_run_scores). Reads AI_FIRST_LOCK (tick of the first lock entry, -1 before it); AI_T0 (reset tick). |
+| `fsr_hop_events` |  | Summary metric (mrm.sim.metrics.packing_run_scores). Reads AI_FSR_HOPS (locks on an order other than the one of the previous lock). |
+| `heater_energy_j` | $E_H$ | Summary metric (mrm.sim.metrics.packing_run_scores). Reads AF_HEATER_ENERGY (heater energy, sum of P_heater x dt, J). |
+| `heater_low_rail_s` |  | Summary metric (mrm.sim.metrics.packing_run_scores). Reads AI_SAT_LO (ticks with the heater register at code_min). |
+| `heater_range_used_codes` |  | Summary metric (mrm.sim.metrics.packing_run_scores). Reads AI_CODE_MAX (highest heater register seen); AI_CODE_MIN (lowest heater register seen). |
+| `heater_sat_s` |  | Summary metric (mrm.sim.metrics.packing_run_scores). Reads AI_SAT_HI (ticks with the heater register at code_max). |
+| `locked_final` |  | Summary metric (mrm.sim.metrics.packing_run_scores). Reads AI_LOCKED (lock state with hysteresis, 0/1). |
+| `max_abs_detuning_pm` | $\max\lvert\lambda_r - \lambda_L\rvert$ | Summary metric (mrm.sim.metrics.packing_run_scores). Reads AF_MAX_ABS_DET (max \|d\|, m). |
+| `max_abs_lock_error_pm` |  | Summary metric (mrm.sim.metrics.packing_run_scores). Reads AF_MAX_ABS_ERR (max \|lock error\|, m). |
+| `max_window_ber` | $\max\mathrm{BER}_{\mathrm{win}}$ | Summary metric (mrm.sim.metrics.packing_run_scores). Reads AF_MAX_WIN_BER (largest BER of a complete window); AI_BER_WINDOWS (complete BER windows). |
+| `mean_detuning_pm` | $\overline{\lambda_r - \lambda_L}$ | Summary metric (mrm.sim.metrics.packing_run_scores). Reads AF_SUM_DET (sum of detuning d x h, m ticks); AI_TICKS (ticks counted since the reset). |
+| `mean_p_abs_w` | $\overline{P_{\mathrm{abs}}}$ | Summary metric (mrm.sim.metrics.packing_run_scores). Reads AF_SUM_PABS (sum of P_abs x h, W ticks); AI_TICKS (ticks counted since the reset). |
+| `mean_reloma` |  | Summary metric (mrm.sim.metrics.packing_run_scores). Reads AF_SUM_ORACLE (sum of oracle relOMA x h - oracle relOMA - the best relOMA among the open-loop-stable points); AF_SUM_ORACLE_UNR (sum of unrestricted oracle relOMA x h - the best relOMA over every point); AF_SUM_RELOMA (sum of relOMA x h, relOMA linear); AI_TICKS (ticks counted since the reset). |
+| `mean_reloma_db` |  | Summary metric (mrm.sim.metrics.packing_run_scores). Reads AF_SUM_ORACLE (sum of oracle relOMA x h - oracle relOMA - the best relOMA among the open-loop-stable points); AF_SUM_ORACLE_UNR (sum of unrestricted oracle relOMA x h - the best relOMA over every point); AF_SUM_RELOMA (sum of relOMA x h, relOMA linear); AI_TICKS (ticks counted since the reset). |
+| `oma_penalty_db` |  | Summary metric (mrm.sim.metrics.packing_run_scores). Reads AF_SUM_ORACLE (sum of oracle relOMA x h - oracle relOMA - the best relOMA among the open-loop-stable points); AF_SUM_ORACLE_UNR (sum of unrestricted oracle relOMA x h - the best relOMA over every point); AF_SUM_RELOMA (sum of relOMA x h, relOMA linear). |
+| `oma_penalty_unrestricted_db` |  | Summary metric (mrm.sim.metrics.packing_run_scores). Reads AF_SUM_ORACLE (sum of oracle relOMA x h - oracle relOMA - the best relOMA among the open-loop-stable points); AF_SUM_ORACLE_UNR (sum of unrestricted oracle relOMA x h - the best relOMA over every point); AF_SUM_RELOMA (sum of relOMA x h, relOMA linear). |
+| `oracle_reloma_db` |  | Summary metric (mrm.sim.metrics.packing_run_scores). Reads AF_SUM_ORACLE (sum of oracle relOMA x h - oracle relOMA - the best relOMA among the open-loop-stable points); AF_SUM_ORACLE_UNR (sum of unrestricted oracle relOMA x h - the best relOMA over every point); AF_SUM_RELOMA (sum of relOMA x h, relOMA linear); AI_TICKS (ticks counted since the reset). |
+| `oracle_reloma_unrestricted_db` |  | Summary metric (mrm.sim.metrics.packing_run_scores). Reads AF_SUM_ORACLE (sum of oracle relOMA x h - oracle relOMA - the best relOMA among the open-loop-stable points); AF_SUM_ORACLE_UNR (sum of unrestricted oracle relOMA x h - the best relOMA over every point); AF_SUM_RELOMA (sum of relOMA x h, relOMA linear); AI_TICKS (ticks counted since the reset). |
+| `order_changes` |  | Summary metric (mrm.sim.metrics.packing_run_scores). Reads AI_ORDER_CHANGES (steps whose order differs from the previous step's, lock or not). |
+| `peak_slew_codes_per_s` |  | Summary metric (mrm.sim.metrics.packing_run_scores). Reads AF_PEAK_SLEW (demanded peak slew of the heater register, codes/s). |
+| `rms_detuning_pm` | $\mathrm{rms}(\lambda_r - \lambda_L)$ | Summary metric (mrm.sim.metrics.packing_run_scores). Reads AF_SUM_DET2 (sum of d^2 x h, m^2 ticks); AI_TICKS (ticks counted since the reset). |
+| `rms_lock_error_pm` |  | Summary metric (mrm.sim.metrics.packing_run_scores). Reads AF_SUM_ERR2 (sum of lock error^2 x h, m^2 ticks); AI_TICKS (ticks counted since the reset). |
+| `time_above_s` |  | Summary metric (mrm.sim.metrics.packing_run_scores). Reads AI_ABOVE0 (ticks above time_above threshold i at AI_ABOVE0 + i, up to N_ABOVE_MAX). |
+| `time_to_lock_s` |  | Summary metric (mrm.sim.metrics.packing_run_scores). Reads AI_LAST_LOCK (tick at which the current / last locked run started, -1 before the first lock); AI_LOCKED (lock state with hysteresis, 0/1); AI_T0 (reset tick). |
+| `time_unlocked_s` |  | Summary metric (mrm.sim.metrics.packing_run_scores). Reads AI_TICKS_UNLOCKED (ticks unlocked after the first lock). |
+| `wrong_line_events` |  | Summary metric (mrm.sim.metrics.packing_run_scores). Reads AI_WRONG_EVENTS (entries onto a foreign line). |
+| `wrong_line_final` |  | Summary metric (mrm.sim.metrics.packing_run_scores). Reads AI_WRONG_STATE (on a foreign line now, 0/1). |
+| `wrong_line_s` |  | Summary metric (mrm.sim.metrics.packing_run_scores). Reads AI_WRONG_TICKS (ticks on a foreign line). |
 
 ## Dependencies that are not certain
 

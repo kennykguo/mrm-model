@@ -150,7 +150,7 @@ def calibration(model, ask=ask_codex):
         excerpt = case_excerpt(case)
         guard = excerpt[0] + excerpt[1].index("    if g == 0.0:")
         # use the real heat-gain calculation, never the answer key, for verification.
-        reference = (ROOT / "mrm/plant/thermal.py", "physics_separate_known_heat_and_source_gain_for_observer")
+        reference = (ROOT / "mrm/plant/heat/steps.py", "physics_separate_known_heat_and_source_gain_for_observer")
         step, = review_function(model, excerpt, [reference], guard, ask)
         outcomes.append({"case": case, "expected": EXPECTED[case], "observed": step["judgment"], "review": step})
     positives = [r for r in outcomes if r["expected"] != "clear"]

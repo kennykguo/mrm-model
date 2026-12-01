@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from numba import njit
 
-from mrm.sim.metrics import metrics_tick_row, packing_record_step
+from mrm.sim.metrics import packing_accumulate_world_scores, packing_record_step
 from mrm.sim.tick.layout import (
     RB_POPPED,
     RB_WRONG,
@@ -88,7 +88,7 @@ def io_record_world_endpoint(
         for n in range(n_r):
             truth[TR_ORACLE, n] = ring_float[RF_ORACLE, n]
     # 16. [metrics] metrics and records
-    metrics_tick_row(
+    packing_accumulate_world_scores(
         k,
         h,
         P.mp_f,

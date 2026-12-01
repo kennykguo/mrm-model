@@ -27,7 +27,7 @@ from mrm.plant.io import ActuatorBank, SensorBank
 from mrm.plant.laser import LaserBank
 from mrm.plant.sensing import (FAULT_DAC_GLITCH, MonitorBank, ReadbackBank, TempSensorBank, packing_device_fault_flags)
 from mrm.sim import kernel
-from mrm.sim.metrics import metrics_from_trace
+from mrm.sim.metrics import validation_scores_from_full_trace
 from mrm.units import C0
 
 __all__ = ["ReferenceEngine"]
@@ -188,7 +188,7 @@ class ReferenceEngine:
         self.assign = self.act.assign
         self.reg0 = plant.S.ring_int[:, kernel.RI_HE_REG].copy()
         self.lock_ref_oracle = plant.metrics_spec.lock_reference == "oracle"
-        self.lock_ref = plant.metrics_spec.reference_m(B, N)
+        self.lock_ref = plant.metrics_spec.packing_reference_detuning(B, N)
         self.shift = np.zeros((B, N, 2))
         # scenario fault.controller_reset - its rising edge is latched in the interval and served at the next edge
         self._ctrl_reset = np.zeros(B, bool)
@@ -783,7 +783,7 @@ class ReferenceEngine:
     def metrics(self, k0: int | None = None, reg0=None) -> dict:
         plant = self.plant
         trace = self.stacked
-        return metrics_from_trace(plant.metrics_spec, self.dt, det_m=trace("detuning_m"), order=trace("order"),
+        return validation_scores_from_full_trace(plant.metrics_spec, self.dt, det_m=trace("detuning_m"), order=trace("order"),
                                   wrong=trace("wrong"), reloma=trace("reloma"), oracle=trace("oracle_reloma"),
                                   oracle_unr=trace("oracle_unr"), p_heater_w=trace("p_heater_w"),
                                       p_abs_w=trace("p_abs_w"),

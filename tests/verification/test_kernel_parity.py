@@ -96,7 +96,7 @@ def _setup(B=2, n_ticks=400, lat=0, ovr=(), plant_kw=None, scenario=None, **metr
                                       scenario_offsets=sc.helper_offset_actuators)
     plant = Plant(pp, sc, spec, noise_seed=3, scenario_seed=5, controller_latency_ticks=lat,
                   record=[(f, 1, "last") for f in TRUTH_FIELDS], record_ticks=n_ticks,
-                  metrics=MetricsSpec.from_config(cfg, oracle_period_ticks=50, **metrics_kw), **(plant_kw or {}))
+                  metrics=MetricsSpec.assembly_scoring_settings(cfg, oracle_period_ticks=50, **metrics_kw), **(plant_kw or {}))
     return cfg, spec, plant
 
 

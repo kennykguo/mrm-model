@@ -52,7 +52,7 @@ class Case:
     meta: dict = field(default_factory=dict)
 
 
-# Outcome of one case - the summarize() metrics (plus derived metrics), traces, final Truth fields, the runner's manifest inputs, warnings and wall time.
+# Outcome of one case - the streaming ring metrics (plus derived metrics), traces, final Truth fields, the runner's manifest inputs, warnings and wall time.
 @dataclass
 class CaseResult:
     label: str

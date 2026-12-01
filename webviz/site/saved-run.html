@@ -44,6 +44,7 @@ small {color:#455c60} details {margin:1rem 0} details p {margin:.4rem 0}
       <p id="score"></p>
       <dl id="metrics"></dl>
       <p id="reference"></p>
+      <details id="traffic" hidden><summary>Bit errors for this ring</summary><p id="mean-ber"></p><p id="window-ber"></p></details>
     </section>
     <details><summary>Run and source data</summary><p id="source"></p><code id="h5path"></code></details>
   </div>
@@ -75,7 +76,8 @@ function start(run) {
     oma_w:["Bus output optical modulation amplitude","µW",1e6], er_db:["Extinction ratio","dB",1],
     il_db:["Insertion loss","dB",1], bias_v:["Junction bias","V",1], order:["Resonance order","index",1],
     line_on:["Line near resonance","index",1,"A value of −1 means no line is inside the model’s wrong-line window."],
-    oracle_reloma:["Best stable relative modulation","ratio",1], ber:["Estimated bit error rate","probability",1],
+    oracle_reloma:["Best stable relative modulation","ratio",1],
+    ber:["Estimated bit error rate","probability",1,"The receiver model predicts the probability of a wrong bit from optical contrast at the bus output. The graph uses the selected recording windows."],
     declared_line:["Assigned laser line","index",1]
   };
   const reducers = {mean:"tick-weighted mean",min:"minimum",max:"maximum",last:"last value"};
@@ -161,6 +163,21 @@ function start(run) {
       run.reference==="line" ? "The reference is zero detuning, where the resonance coincides with its assigned laser line." :
       "The fixed target for this ring is "+fmt(ref)+" pm of detuning."+(run.self_reference?" It comes from a separate steady pre-run.":"");
     el("reference").textContent="Lock error is detuning minus its reference. "+text;
+    el("traffic").hidden=!run.metrics.ber_mean;
+    if (run.metrics.ber_mean) {
+      const bits=run.metrics.bits?.[r], mean=run.metrics.ber_mean[r], windows=run.metrics.ber_windows?.[r];
+      const peak=run.metrics.max_window_ber?.[r];
+      el("mean-ber").textContent=bits===0 ? "This ring sent no bits during scoring." :
+        "Predicted mean bit error rate during scoring is "+fmt(mean)+". It is the expected number of wrong bits divided by the bits sent.";
+      let windowText="The run did not save its observation window count.";
+      if (run.ber_window_s===0) windowText="This experiment disabled windowed bit error measurements.";
+      else if (windows!=null) {
+        const period=run.ber_window_s==null ? "" : " of "+fmt(run.ber_window_s)+" s";
+        windowText=windows===0 ? "No complete observation window"+period+" elapsed during scoring. The largest window error rate is unavailable." :
+          windows+" complete observation "+(windows===1?"window":"windows")+period+" elapsed during scoring. The largest saved window error rate is "+fmt(peak)+".";
+      }
+      el("window-ber").textContent=windowText;
+    }
     draw();
   }
   select.onchange=ring.onchange=loadChannel;

@@ -145,7 +145,7 @@ def test_score_from_leaves_the_plant_and_records_untouched(tmp_path):
 def test_scored_metrics_equal_the_scored_ticks_of_a_full_trace_and_keep_the_oracle_reference():
     """runner score_from_s: the restarted accumulators equal the same metrics taken over the scored ticks of a
     per-tick record of the run; with lock_reference 'oracle' the oracle's current operating point is kept across the
-    split. (MetricsState.reset sets the reference to 0, the line, until the next oracle evaluation up to
+    split. (MetricsState.packing_clear_scores sets the reference to 0, the line, until the next oracle evaluation up to
     oracle_period_ticks = 1000 ticks later. Without the kept reference, the scored lock error of pi_lock_c would be
     ~125 pm, the distance to its line, larger than that of the unsplit run.)"""
     from mrm.sim import runner

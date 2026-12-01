@@ -472,8 +472,7 @@ Sources: [CTRL] P0, [ARCH] P0, [VAL] P1 and P2.
     interval;
   - heater energy, saturation time, demanded peak slew and code range used;
   - the wrong-line flag against the declared assignment, and the time to lock.
-- `run(record=...)` takes a record spec: channel × decimation × reducer (mean | min | max | last). Monte Carlo records
-  metrics only. `metrics.summarize` only reduces the accumulators.
+- `run(record=...)` selects a signal, a window in ticks and a reducer (mean, minimum, maximum or last sample). Monte Carlo saves metrics for every sampled world and can also record traces. [Eight-world example](../../experiments/worked/pulse_mc.yaml)
 - The `metrics:` section defines the acceptance numbers: `relOMA_definition: oma_over_pin` (D9),
   `ber_sample_period_s: 2.0` (G26), `lock_threshold_pm`, `hysteresis_pm`.
 

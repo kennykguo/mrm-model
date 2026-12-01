@@ -6,7 +6,7 @@ controller, so its C and Verilog twins can be checked bit for bit.
 
 ## Golden traces: `<preset>__<scenario>.npz`
 
-Metrics only (`mrm.sim.metrics.summarize` of each run, flattened as `<run>/<metric>`), no traces. The cases, their
+Metrics only (`mrm.sim.metrics.packing_run_scores` of each run, flattened as `<run>/<metric>`), no traces. The cases, their
 run conditions and the comparison rule are in `mrm/control/cli.py` (`GOLDEN_CASES`, module docstring):
 
 | file | scenario | runs |

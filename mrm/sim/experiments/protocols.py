@@ -59,7 +59,7 @@ _METRIC_LABELS = {
     "oma_penalty_db_mean": "Mean optical modulation penalty across rings (dB)",
     "excursion_count": "Lock excursions across all rings",
     "excursion_max_s": "Longest lock excursion (s)",
-    "time_unlocked_s": "Time unlocked, summed across rings (ring-seconds)",
+    "time_unlocked_s": "Time unlocked after first lock, summed across rings (ring-seconds)",
     "wrong_line_rings": "Rings on a foreign line at the end",
     "time_to_lock_s": "Time from scoring start until all rings held their final lock (s)",
     "unlocked_rings": "Rings unlocked at the end",

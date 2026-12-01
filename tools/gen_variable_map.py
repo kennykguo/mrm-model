@@ -20,7 +20,7 @@ The map has five layers, top to bottom:
 4. per-tick state: the rows and arrays of KState and the self-heating rows (state_spec), grouped by the part of the
    plant step that writes them;
 5. outputs: the observation channels and commands of mrm.core.channels, Truth (mrm.sim.metrics.TRUTH_FIELDS) and the
-   summary metrics (mrm.sim.metrics.summarize), none of which a controller sees except the observations.
+   summary metrics (mrm.sim.metrics.packing_run_scores), none of which a controller sees except the observations.
 
 Each value carries its LaTeX symbol where one is natural (mrm/params/symbols.py for the preset, derived and
 PlantParams values; state_spec for the runtime values and outputs), its plain-text form (the viewer's search, and
@@ -713,10 +713,10 @@ def build(preset: str = "g26") -> dict:
              unit=_unit_from_name(name), storage=f"S.truth[:, {metrics.TR[name]}]", updated_by=["truth._truth_a"])
         deps_of["truth." + name] = state_spec.TRUTH_SOURCES.get(name, "").split()
     slot_comments = _comments(ROOT / "mrm" / "sim" / "scoring" / "fields.py", r"^(A[FI]_[A-Z0-9_]+) = [^#]*#\s*(.*)$")
-    g_m = group("out:metrics", 5, "Summary metrics", "Per-ring results of mrm.sim.metrics.summarize from the "
+    g_m = group("out:metrics", 5, "Summary metrics", "Per-ring results of mrm.sim.metrics.packing_run_scores from the "
                 "streaming accumulators.")
     for key, used, slots in _summary_metrics():
-        meaning = "Summary metric (mrm.sim.metrics.summarize)."
+        meaning = "Summary metric (mrm.sim.metrics.packing_run_scores)."
         if slots:
             meaning += " Reads " + "; ".join(f"{s} ({slot_comments[s]})" if s in slot_comments else s
                                              for s in slots) + "."
@@ -777,9 +777,9 @@ def _group_rank(gid: str, state_spec) -> int:
 
 
 def _summary_metrics() -> list:
-    """[(key, [state ids], [AF_/AI_ slots])] of every out["key"] = ... of mrm.sim.metrics.summarize (ast)."""
-    tree = ast.parse((ROOT / "mrm" / "sim" / "metrics.py").read_text())
-    fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "summarize")
+    """[(key, [state ids], [AF_/AI_ slots])] of every out["key"] = ... of mrm.sim.metrics.packing_run_scores (ast)."""
+    tree = ast.parse((ROOT / "mrm" / "sim" / "scoring" / "results.py").read_text())
+    fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "packing_run_scores")
     local = {}
     res = []
     for st in fn.body:

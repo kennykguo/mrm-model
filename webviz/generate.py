@@ -137,7 +137,7 @@ INT_FIELDS = {"heater_code", "monitor_code", "line_on", "declared_line", "order"
 DEVICE_RING_INT_ROWS = ("he_cmd", "he_reg", "he_code", "pga", "mo_count")
 DEVICE_RING_FLOAT_ROWS = ("he_v", "he_i", "he_r", "he_p", "i_dark", "rho")
 DEVICE_LINE_FLOAT_ROWS = ("f", "p", "pchip")
-#: running metrics exported per frame (mrm.sim.metrics.summarize of the accumulators at each frame end)
+#: running metrics exported per frame (mrm.sim.metrics.packing_run_scores of the accumulators at each frame end)
 RUNNING_METRICS = ("max_abs_lock_error_pm", "rms_lock_error_pm", "oma_penalty_db", "mean_reloma_db",
                    "oracle_reloma_db", "excursion_count", "excursion_max_s", "time_unlocked_s", "wrong_line_s",
                    "wrong_line_events", "fsr_hop_events", "order_changes", "heater_energy_j", "heater_sat_s",
@@ -1027,7 +1027,7 @@ def _per_ring_row(a, N):
 
 
 def running_metrics(R):
-    """The engine's own metrics (mrm.sim.metrics.summarize) of the accumulators copied at every frame end: the
+    """The engine's own metrics (mrm.sim.metrics.packing_run_scores) of the accumulators copied at every frame end: the
     value of each metric over the scored time up to that frame. Frames that end at or before the scoring start are
     null (the accumulators restart there)."""
     sd, plant, t_s = R["sd"], R["plant"], R["t_s"]
@@ -1047,7 +1047,7 @@ def running_metrics(R):
         af, ai, rh, ref = plant.msnaps[k]
         ns = types.SimpleNamespace(af=af[None], ai=ai[None], runhist=rh[None], dt_s=ms.dt_s, spec=ms.spec,
                                    ref=None if ref is None else ref[None], hist_edges_m=None)
-        m = metrics.summarize(ns)
+        m = metrics.packing_run_scores(ns)
         for key in RUNNING_METRICS:
             out[key][f] = np.asarray(m[key], float)[0]
         locked[f] = ai[:, metrics.AI_LOCKED]

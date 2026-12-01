@@ -40,7 +40,7 @@ from mrm.plant.sensing import physics_monitor_tick_row, physics_temperature_sens
 from mrm.plant.datapath import physics_accumulate_errors_from_ber_for_world, physics_transmit_pattern_for_world  # noqa: E402
 from mrm.sim import kernel  # noqa: E402
 from mrm.sim.kernel import _world_row  # noqa: E402
-from mrm.sim.metrics import metrics_tick_row  # noqa: E402
+from mrm.sim.metrics import packing_accumulate_world_scores  # noqa: E402
 import perf_bench  # noqa: E402
 
 WARMUP_TICKS = 300          # open-loop ticks with the real kernel before any timing
@@ -266,7 +266,7 @@ def p_metrics(P, S, b, k0, n):
     rf = S.ring_float[b]
     for i in range(n):
         k = k0 + i
-        metrics_tick_row(k, 1, P.mp_f, P.mp_i, rf[kernel.RF_DET], S.m_ref[b], S.ring_int[b, kernel.RI_ORDER],
+        packing_accumulate_world_scores(k, 1, P.mp_f, P.mp_i, rf[kernel.RF_DET], S.m_ref[b], S.ring_int[b, kernel.RI_ORDER],
                          S.ring_bool[b, kernel.RB_WRONG], S.truth[b, kernel.TR_RELOMA], rf[kernel.RF_ORACLE],
                          rf[kernel.RF_ORACLE_UNR], rf[kernel.RF_HE_P], rf[kernel.RF_P_ABS],
                          S.ring_int[b, kernel.RI_HE_REG], S.ring_bool[b, kernel.RB_POPPED], rf[kernel.RF_BER],
@@ -338,7 +338,7 @@ def main(argv=None):
         ("  monitor_tick_row", p_monitor, (P, S, b, k0, n)),
         ("truth_row", p_truth, (P, S, b, n)),
         ("oracle (per call; 1 per 1000 ticks)", p_oracle, (P, S, b, max(n // 20, 10))),
-        ("metrics_tick_row", p_metrics, (P, S, b, k0, n)),
+        ("packing_accumulate_world_scores", p_metrics, (P, S, b, k0, n)),
         ("controller edge release_row (per edge)", p_release, (P, S, b, k0, max(n // 10, 10))),
     ]
     only = [s for s in opts.only.split(",") if s]

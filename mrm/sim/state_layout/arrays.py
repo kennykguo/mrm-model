@@ -187,21 +187,21 @@ KSTATE = (
       "ctrl_io", "edge: controller.fast_kernel", "S.fobs S.ctrl_s_i64 S.ctrl_s_f64"),
     # metrics
     A("m_af", "Float metric accumulators per ring (AF_* of mrm.sim.metrics).", "", "(B, N, NAF)", "truth",
-      "metrics: metrics.metrics_tick_row",
+      "metrics: metrics.packing_accumulate_world_scores",
       "ring_float.det S.m_ref ring_int.order ring_bool.wrong truth.reloma ring_float.oracle ring_float.oracle_unr "
       "ring_float.he_p ring_float.p_abs ring_int.he_reg ring_bool.popped "
       "ring_float.ber ring_float.bits P.mp_f P.mp_i"),
     A("m_ai", "Integer metric accumulators per ring (AI_* of mrm.sim.metrics).", "", "(B, N, NAI)", "truth",
-      "metrics: metrics.metrics_tick_row",
+      "metrics: metrics.packing_accumulate_world_scores",
       "ring_float.det S.m_ref ring_int.order ring_bool.wrong ring_int.he_reg ring_bool.popped P.mp_f P.mp_i"),
     A("m_hist", "Detuning histogram per ring (ticks per bin).", "count", "(B, N, n_bins)", "truth",
-      "metrics: metrics.metrics_tick_row", "ring_float.det P.mp_f P.mp_i"),
+      "metrics: metrics.packing_accumulate_world_scores", "ring_float.det P.mp_f P.mp_i"),
     A("m_runhist", "Histogram of excursion run lengths per ring (log2 bins).", "count", "(B, N, 48)", "truth",
-      "metrics: metrics.metrics_tick_row", "ring_float.det S.m_ref P.mp_f"),
+      "metrics: metrics.packing_accumulate_world_scores", "ring_float.det S.m_ref P.mp_f"),
     A("m_ref", "Lock reference detuning of each ring (metrics lock_reference).", "m", "(B, N)", "truth",
       "oracle: oracle._oracle_a",
       "ring_float.oracle selfheat.dpl P.lock_ref_mode P.ph_ring S.junction ring_float.t_ring line_float.lam",
-      note="Written by the oracle when lock_reference is 'oracle'; else the fixed value of MetricsState.build."),
+      note="Written by the oracle when lock_reference is 'oracle'; else the fixed value of MetricsState.assembly_score_buffers."),
     # oracle scratch
     A("oracle_phi", "Oracle scan: round-trip phases of the scan points (scratch).", "rad", "(B, n_pts)", "tick",
       "oracle: oracle._oracle_a", "selfheat.phi0r selfheat.phi1r selfheat.dpl P.fwhm_hz line_float.lam"),

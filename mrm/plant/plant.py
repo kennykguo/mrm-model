@@ -37,7 +37,7 @@ from mrm.plant.io import (
 )
 from mrm.scenarios.generators import SI_NC, Scenario
 from mrm.sim import kernel
-from mrm.sim.metrics import TRUTH_FIELDS, MetricsSpec, summarize
+from mrm.sim.metrics import TRUTH_FIELDS, MetricsSpec, packing_run_scores
 from numpy.typing import ArrayLike
 from typing import Any, Mapping
 
@@ -606,14 +606,14 @@ class Plant:
         # preserve device ordering so conditions and truth use the same batch indices.
         return out
 
-    # summarize online accumulators since the last reset.
+    # Return ring scores for the interval since the last scoring reset.
     def helper_summarize_metrics(
         self: Plant,  # self = plant (mixed units) - realized device parameters, mutable simulation state and controller interface - type Plant
     ) -> (
         dict  # return = metrics (mixed units) - aggregated lock and modulation statistics - type dict
     ):
         # reduce online counters into drift, lock and modulation metrics since reset.
-        return summarize(self.metrics_state)
+        return packing_run_scores(self.metrics_state)
 
     # return recorded traces selected by RecordSpec.
     # each key maps to t_s and value arrays.
