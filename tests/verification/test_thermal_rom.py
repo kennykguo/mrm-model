@@ -46,6 +46,58 @@ def test_comparisons_stay_with_the_study_that_produced_them(tmp_path):
         assert json.loads((tmp_path / study / "crosscheck_analytic.json").read_text()) == {"rel_err": residual}
 
 
+@pytest.mark.parametrize("geometry", ["annulus", "box"])
+def test_bottom_contact_removes_heat_only_through_the_exposed_face(geometry):
+    """A uniform 1 K rise sends h times the physical bottom area into the sink."""
+    skfem = pytest.importorskip("skfem")
+    from mrm.params.extraction.heat_study.diffusion import AxisymFEM
+    from mrm.params.extraction.heat_study.mesh import Rect
+    from mrm.params.extraction.heat_study.mesh3d import Fem3D, Shape3
+
+    # A fine layer near the sink distinguishes its outside face from nearby interior faces.
+    bottom_um = -775.0
+    z = np.array([bottom_um, bottom_um + 1 / 256, bottom_um + 1])
+    h = 2e4
+    material = {"sample": (1.0, 1.0, 1e6)}
+    if geometry == "annulus":
+        mesh = skfem.MeshTri.init_tensor(np.array([1.0, 3.0]), z)
+        regions = [Rect("body", 1, 3, z[0], z[-1], "sample")]
+        fem = AxisymFEM(mesh.p, mesh.t, np.zeros(mesh.nelements, int), regions, material,
+                        bottom_um, bc="robin", h_bottom=h, order=1)
+        area_um2 = np.pi * (3**2 - 1**2)
+    else:
+        mesh = skfem.MeshTet.init_tensor(np.array([1.0, 3.0]), np.array([0.0, 5.0]), z)
+        regions = [Shape3("body", "box", (1, 3, 0, 5, z[0], z[-1]), "sample")]
+        fem = Fem3D(mesh.p, mesh.t, np.zeros(mesh.nelements, int), regions, material,
+                    bottom_um, bc="robin", h_bottom=h)
+        area_um2 = (3 - 1) * 5
+    rise_k = np.ones(fem.K.shape[0])
+    assert np.sum(fem.K @ rise_k) == pytest.approx(h * area_um2 * 1e-12, rel=1e-9, abs=0)
+
+
+def test_three_dimensional_model_rejects_an_unknown_heat_sink():
+    """A typo in the boundary condition must not replace finite cooling with a fixed temperature."""
+    skfem = pytest.importorskip("skfem")
+    from mrm.params.extraction.heat_study.mesh3d import Fem3D, Shape3
+
+    mesh = skfem.MeshTet()
+    region = Shape3("body", "box", (0, 1, 0, 1, 0, 1), "sample")
+    with pytest.raises(ValueError, match="robin or dirichlet"):
+        Fem3D(mesh.p, mesh.t, np.zeros(mesh.nelements, int), [region], {"sample": (1.0, 1.0, 1e6)},
+              z_bot=0.0, bc="robni")
+
+
+def test_thermal_study_exposes_material_fit_limits():
+    """The slab uses the 150 nm endpoint. A temperature above the fit gives a warning."""
+    from mrm.material_properties.source import MaterialRangeWarning
+    from mrm.params.extraction.heat_study.device import _physics_film_conductivity
+
+    assert _physics_film_conductivity(300.0, 60.0) == _physics_film_conductivity(300.0, 150.0)
+    with pytest.warns(MaterialRangeWarning) as emitted:
+        _physics_film_conductivity(550.0, 160.0)
+    assert any("k_si_film" in str(warning.message) for warning in emitted)
+
+
 def test_contract_shapes(rom):
     taus = rom["taus_s"]
     K = taus.size

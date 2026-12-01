@@ -14,7 +14,7 @@
 # the output includes a power-conservation check.
 # method B — `physics_integrated_supermode_coupling` integrates coupling inferred from even and odd modes of parallel guides.
 # it includes curved separation and phase mismatch.
-# method C — `validation_meep2d_coupling` compares both with full-wave Meep on the same reduced 2-D effective-index geometry.
+# method C — `coupler_validation.validation_meep2d_coupling` compares both with full-wave Meep on the same reduced 2-D effective-index geometry.
 # solver lengths use um.
 # saved gaps and wavelength derivatives use nm.
 # run `python -m mrm.params.extraction.coupling` through `tools/memguard.py --heavy`.
@@ -25,17 +25,14 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import os
-import subprocess
 import tempfile
 import time
-import warnings
-from collections import OrderedDict
+from operator import itemgetter
 from pathlib import Path
 
 import numpy as np
 
-from mrm.params.extraction import common, coupler_fields
+from mrm.params.extraction import common, coupler_fields, coupler_validation
 from mrm.params.extraction import modes
 from mrm.units import T0_K
 
@@ -98,11 +95,13 @@ def _helper_interp_gap_for_k2(
 # per-pass power coupling for a decay-rate Q — K2 = 1 - exp(-omega T_rt / Q), with T_rt = 1/FSR.
 # the ring loses the fraction K2 of its energy per round trip T_rt to this channel, and the energy decays as exp(-omega t / Q).
 def physics_power_coupling_for_q(
-    q: float,
-    lam_um: float,
-    fsr_hz: float,
-) -> float:
+    q: float,  # q = Q_e (1) - decay-rate quality factor of this channel - type float scalar
+    lam_um: float,  # lam_um = lambda (um) - wavelength - type float scalar
+    fsr_hz: float,  # fsr_hz = FSR (Hz) - free spectral range, the inverse round-trip time - type float scalar
+) -> float:  # return = K2 (1) - fraction of the ring energy coupled to this channel per round trip - type float scalar
+    # f = c / lambda is the optical frequency in Hz, with lambda converted from um to m.
     freq_hz = common.C0 / (lam_um * 1e-6)
+    # K2 = 1 - exp(-2 pi f T_rt / Q) with T_rt = 1 / FSR.
     return float(-math.expm1(-2 * math.pi * freq_hz / fsr_hz / q))
 
 
@@ -113,272 +112,58 @@ def physics_power_coupling_for_q(
 # `drop` — the drop gaps for the low, nominal and high kappa_d/kappa of the prior.
 # a target outside the gap table is extrapolated log-linearly and flagged `extrapolated`.
 def solver_design_gaps(
-    gaps,
-    k2,
-    lam_um: float,
-    fsr_hz: float,
-) -> dict:
+    gaps: list[float],  # gaps = d (nm) - gap table - type list of float, same length as k2
+    k2: list[float],  # k2 = K_squared (1) - power coupling at each gap - type list of float, same length as gaps
+    lam_um: float,  # lam_um = lambda (um) - design wavelength - type float scalar
+    fsr_hz: float,  # fsr_hz = FSR (Hz) - design free spectral range - type float scalar
+) -> dict:  # return = design (mixed units) - targets and the critical, under, over and drop gap records in nm - type dict
+    # record the design targets, with the FSR converted to THz.
     out = {"targets": {"q_loaded_nominal": Q_L_NOMINAL, "q_loaded_range": Q_L_RANGE, "q_i_nominal": Q_I_NOMINAL,
                        "q_i_range": Q_I_RANGE, "notch_db_nominal": NOTCH_DB_NOMINAL,
                        "kappa_d_over_kappa_nominal": KD_OVER_K_NOMINAL, "kappa_d_over_kappa_prior": KD_OVER_K_PRIOR,
                        "fsr_thz": fsr_hz / 1e12}}
-
-    # the gap whose per-pass coupling gives the decay-rate Q qe.
-    def solver_gap_for_q(qe):
-        k2 = physics_power_coupling_for_q(qe, lam_um, fsr_hz)
-        g = _helper_interp_gap_for_k2(gaps, k2_tab, k2)
-        if g is not None:
-            return {"q_e": qe, "kappa2": k2, "gap_nm": g}
-        return {"q_e": qe, "kappa2": k2, "gap_nm": _helper_interp_gap_for_k2(gaps, k2_tab, k2, extrapolate=True),
-                "extrapolated": True}
-    k2_tab = k2
     # critical coupling at the nominal Q_i and drop - kappa_e = kappa_i + kappa_d, Q_L = 1/(1/Qi + 1/Qe + 1/Qd)
     # with kappa_d = x kappa - 1/Qd = x/Q_L and 1/Qe = 1/Qi + x/Q_L  ->  1/Q_L = 2/Qi + 2x/Q_L
     kd_over_k = KD_OVER_K_NOMINAL
     ql_crit = Q_I_NOMINAL * (1 - 2 * kd_over_k) / 2.0
     qe_crit = 1.0 / (1.0 / Q_I_NOMINAL + kd_over_k / ql_crit)
-    out["critical"] = {**solver_gap_for_q(qe_crit), "q_loaded": ql_crit, "q_i": Q_I_NOMINAL, "kappa_d_over_kappa": kd_over_k}
+    out["critical"] = {**_solver_gap_for_q(qe_crit, gaps, k2, lam_um, fsr_hz),"q_loaded": ql_crit, "q_i": Q_I_NOMINAL, "kappa_d_over_kappa": kd_over_k}
     # mirror branches at the nominal Q_L and notch depth - kappa_i' + kappa_e = kappa, |kappa_i' - kappa_e| = r kappa
     notch_amp = 10 ** (-NOTCH_DB_NOMINAL / 20.0)
-    for name, sgn in (("under", -1), ("over", +1)):
+    for name, sgn in (("under", -1), ("over", +1)):  # under-coupling has kappa_e < kappa_i' and over-coupling kappa_e > kappa_i'.
         rows = []
-        for ql in (Q_L_RANGE[0], Q_L_NOMINAL, Q_L_RANGE[1]):
+        for ql in (Q_L_RANGE[0], Q_L_NOMINAL, Q_L_RANGE[1]):  # evaluate the low, nominal and high loaded Q.
+            # kappa_e = kappa (1 + sgn r) / 2 gives Q_e = 2 Q_L / (1 + sgn r).
             qe = 2 * ql / (1 + sgn * notch_amp)
             qi_eff = 2 * ql / (1 - sgn * notch_amp)           # Q of kappa_i + kappa_d
+            # kappa_d = x kappa gives Q_d = Q_L / x, and 1/Q_i = 1/Q_i' - 1/Q_d.
             qd = ql / kd_over_k
             qi = 1.0 / (1.0 / qi_eff - 1.0 / qd)
-            rows.append({**solver_gap_for_q(qe), "q_loaded": ql, "q_i_implied": qi, "notch_db": NOTCH_DB_NOMINAL})
+            rows.append({**_solver_gap_for_q(qe, gaps, k2, lam_um, fsr_hz),"q_loaded": ql, "q_i_implied": qi, "notch_db": NOTCH_DB_NOMINAL})
         out[name] = {"nominal": rows[1], "q_loaded_range": [rows[0], rows[2]]}
     # drop gaps for the prior
     out["drop"] = {}
-    for label, kd_case in (("low", KD_OVER_K_PRIOR[0]), ("nominal", KD_OVER_K_NOMINAL), ("high", KD_OVER_K_PRIOR[1])):
+    for label, kd_case in (("low", KD_OVER_K_PRIOR[0]), ("nominal", KD_OVER_K_NOMINAL), ("high", KD_OVER_K_PRIOR[1])):  # Q_d = Q_L / x at the critical Q_L for each prior ratio x.
         qd = ql_crit / kd_case
-        out["drop"][label] = {**solver_gap_for_q(qd), "kappa_d_over_kappa": kd_case, "q_d": qd}
+        out["drop"][label] = {**_solver_gap_for_q(qd, gaps, k2, lam_um, fsr_hz), "kappa_d_over_kappa": kd_case, "q_d": qd}
     return out
 
 
-# method C - 2-D full-wave validation
-
-
-# the 2-D Meep script (run by the separate Meep Python, common.MEEP_PYTHON) - a ring arc and a bus in the 2-D effective-index model.
-# it takes its parameters as JSON in argv[1] and prints one JSON line with K^2 and t^2 of the bus input at five frequencies about lambda.
-MEEP2D_SCRIPT = r'''
-import json, sys, time, math
-import numpy as np
-import meep as mp
-p = json.loads(sys.argv[1])
-res, R, w, g, n1, n2, lam = p["res"], p["R"], p["w"], p["gap"], p["n1"], p["n2"], p["lam"]
-dpml = 1.0
-D = R + w + g                       # ring centre at x = -D (bus centre at x = 0, along y)
-xmin, xmax = -D - 1.5, 1.5 + w / 2
-ymin, ymax = -R - 2.0, R + 2.0
-sx, sy = xmax - xmin + 2 * dpml, ymax - ymin + 2 * dpml
-cx, cy = 0.5 * (xmin + xmax), 0.0
-mp.verbosity(0)
-core, clad = mp.Medium(index=n1), mp.Medium(index=n2)
-geom = [mp.Block(center=mp.Vector3(0 - cx, 0), size=mp.Vector3(w, mp.inf), material=core),
-        mp.Cylinder(radius=R + w / 2, center=mp.Vector3(-D - cx, 0), material=core),
-        mp.Cylinder(radius=R - w / 2, center=mp.Vector3(-D - cx, 0), material=clad),
-        # the far half of the ring is removed: the arc leaves through straight guides into the PML on the left
-        mp.Block(center=mp.Vector3(-D - cx - (R + 2) / 2 - 0.0, 0), size=mp.Vector3(R + 2, 2 * R + 2 * w + 0.2),
-                 material=clad),
-        mp.Block(center=mp.Vector3(-D - cx - (R + 4) / 2, R), size=mp.Vector3(R + 4, w), material=core),
-        mp.Block(center=mp.Vector3(-D - cx - (R + 4) / 2, -R), size=mp.Vector3(R + 4, w), material=core)]
-fcen = 1 / lam
-df = 0.15 * fcen
-src = [mp.EigenModeSource(mp.GaussianSource(fcen, fwidth=df), center=mp.Vector3(0 - cx, ymin + 0.5),
-                          size=mp.Vector3(w + 2.0, 0), direction=mp.Y, eig_band=1, eig_parity=mp.EVEN_Z)]
-# EVEN_Z = TE in 2-D (Ex, Ey, Hz; E in the plane), the polarization of the rib's TE0 in the effective-index model
-sim = mp.Simulation(cell_size=mp.Vector3(sx, sy), geometry=geom, sources=src, resolution=res,
-                    boundary_layers=[mp.PML(dpml)], default_material=clad)
-nf = 5
-freqs = [fcen * (1 + k) for k in np.linspace(-0.04, 0.04, nf)]
-fin = sim.add_mode_monitor(freqs, mp.ModeRegion(center=mp.Vector3(0 - cx, ymin + 1.0), size=mp.Vector3(w + 2.0, 0)))
-fbus = sim.add_mode_monitor(freqs, mp.ModeRegion(center=mp.Vector3(0 - cx, ymax - 0.5), size=mp.Vector3(w + 2.0, 0)))
-fring = sim.add_mode_monitor(freqs, mp.ModeRegion(center=mp.Vector3(-D - cx - 0.75, R), size=mp.Vector3(0, w + 2.0)))
-t0 = time.time()
-# the pulse must reach the arc exit (~ (R + 2 + pi R / 2) * n_g) before any decay test
-t_min = (R + 2.0 + math.pi * R / 2 + 2.0) * 3.5 + 40.0
-sim.run(until_after_sources=t_min)
-sim.run(until_after_sources=mp.stop_when_fields_decayed(20, mp.Hz, mp.Vector3(-D - cx - 0.75, R), 1e-6))
-ci = sim.get_eigenmode_coefficients(fin, [1], eig_parity=mp.EVEN_Z).alpha[0, :, 0]
-cb = sim.get_eigenmode_coefficients(fbus, [1], eig_parity=mp.EVEN_Z).alpha[0, :, 0]
-cr = sim.get_eigenmode_coefficients(fring, [1], eig_parity=mp.EVEN_Z).alpha[0, :, 1]
-pin = np.abs(ci) ** 2
-print(json.dumps({"res": res, "gap": g, "freqs": freqs, "lam_um": [1 / f for f in freqs],
-                  "kappa2": (np.abs(cr) ** 2 / pin).tolist(), "t2": (np.abs(cb) ** 2 / pin).tolist(),
-                  "seconds": round(time.time() - t0, 1)}))
-'''
-
-
-# the Meep 2-D runs of method C (light — < 0.3 GB, one core), one subprocess per (gap, resolution).
-# indices n1 (core), n2 (cladding).
-# width w, radius R, wavelength lam and gaps in um.
-# resolutions in px/um.
-# each row holds K^2 and t^2 at the centre frequency and K^2 against wavelength.
-def physics_meep2d_coupling(
-    *,
-    n1: float,
-    n2: float,
-    w: float,
-    R: float,
-    lam: float,
-    gaps_um,
-    resolutions,
-) -> list:
-    out = []
-    if not os.path.exists(common.MEEP_PYTHON):
-        return [{"error": "meep interpreter not found"}]
-    with tempfile.TemporaryDirectory() as td:
-        sp = Path(td) / "meep2d.py"
-        sp.write_text(MEEP2D_SCRIPT)
-        for gp in gaps_um:
-            for res in resolutions:
-                par = {"res": res, "R": R, "w": w, "gap": gp, "n1": n1, "n2": n2, "lam": lam}
-                r = subprocess.run([common.MEEP_PYTHON, "-I", str(sp), json.dumps(par)], capture_output=True,
-                                   text=True, timeout=7200)
-                line = [ln for ln in r.stdout.splitlines() if ln.startswith("{")]
-                if line:
-                    d = json.loads(line[-1])
-                    mid = len(d["kappa2"]) // 2
-                    out.append({"gap_nm": gp * 1e3, "res": res, "kappa2": d["kappa2"][mid], "t2": d["t2"][mid],
-                                "kappa2_vs_lam": d["kappa2"], "lam_um": d["lam_um"], "seconds": d["seconds"],
-                                "params": par})
-                else:
-                    out.append({"gap_nm": gp * 1e3, "res": res, "error": (r.stderr or r.stdout)[-300:], "params": par})
-                common.io_log_progress(f"  meep2d gap {gp} res {res}: {out[-1].get('kappa2')}")
-    return out
-
-
-# 2-D effective-index model of a cross-section — (core index, cladding index).
-# the core is the TE slab index of the film.
-# the cladding is the TE slab index of the slab (rib) or the cladding index (strip).
-def physics_effective_index_model_indices(
-    xs: common.XSec,
-    lam: float,
-    t_k: float,
-) -> tuple[
-    float,
-    float,
-]:
-    n = common.physics_material_indices(xs, lam, t_k)
-    n1 = modes.solver_slab_neff(n["box"], n["si"], n["clad"], xs.film_nm * 1e-3, lam, "TE")
-    n2 = (modes.solver_slab_neff(n["box"], n["si"], n["clad"], xs.slab_nm * 1e-3, lam, "TE") if xs.validation_is_rib else n["clad"])
-    return (
-        n1,
-        n2,
-    )
-
-
-# gaps of the 2-D validation per cross-section, um
-MEEP2D_GAPS_UM = {"rib160": (0.15, 0.30), "rib200": (0.15, 0.30), "strip400x200": (0.10, 0.20)}
-
-
-# method C — the 2-D full-wave K^2 (Meep) against methods A and B on the same 2-D effective-index model.
-# the 2-D modes come from the y-uniform FEM (PMC top and bottom gives the H-polarized TE mode with E in the plane).
-# `meep_rows` are stored Meep rows to use instead of new runs.
-def validation_meep2d_coupling(
-    st: coupler_fields.CmtSettings,
-    *,
-    n1: float,
-    n2: float,
-    w: float,
-    R: float,
-    lam: float,
-    gaps_um,
-    resolutions=(30, 40, 60),
-    meep_rows: list | None = None,
-) -> dict:
-    import shapely
-    from femwell.mesh import mesh_from_OrderedDict
-    from skfem.io.meshio import from_meshio
-    rows = {"meep": [], "A": [], "B": []}
-    hy = 0.04                           # height of the thin y slice of the y-uniform model, um
-
-    # mesh of the single 2-D guide (core width w) on x in [xl, xr] (um), with element size h (um) at the core.
-    def assembly_guide_mesh_2d(xl, xr, h=0.005):
-        polys = OrderedDict(core=shapely.box(-w / 2, -hy / 2, w / 2, hy / 2), clad=shapely.box(xl, -hy / 2, xr, hy / 2))
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            return from_meshio(mesh_from_OrderedDict(
-                polys, {"core": {"resolution": h, "distance": 0.5, "SizeMax": 0.02}}, default_resolution_max=0.02))
-    P = common.FemProblem(assembly_guide_mesh_2d(-2.2, 2.6))
-    nmat = {"si": n1, "clad": n2, "box": n2, "air": 1.0}
-    bus_mode = common.helper_pick_mode(P.solver_modes(nmat, lam, num_modes=3, n_guess=n1 * 0.95), "TE0")
-    ring_mode = common.helper_pick_mode(P.solver_modes(nmat, lam, radius_um=R, num_modes=3, n_guess=n1 * 0.95), "TE0")
-    xs2 = common.XSec("2d", width_nm=w * 1e3, film_nm=hy * 1e3, slab_nm=0.0)
-    geom2d = coupler_fields.CouplerGeom(xs2, R, w, w, nmat, (-hy, hy), two_d=True)
-    y = np.array([0.0])
-    dx_um = st.dx_um
-    x_bus = np.arange(-2.0 + dx_um / 2, 2.0, dx_um)
-
-    # direct 1-D sampling (fields are y-uniform) - probe at y = 0, d/dy = 0
-    bus = _packing_sample_1d(bus_mode, "bus", x_bus, lambda X, Y: geom2d.physics_bus_permittivity(X, Y))
-    u_ring = np.arange(-w / 2 - 0.5 + st.du_um / 2, 2.4, st.du_um)
-    ring = _packing_sample_1d(ring_mode, "ring", u_ring, lambda U, Y: geom2d.physics_ring_permittivity_local(U, Y))
-    for gp in gaps_um:
-        a = coupler_fields.physics_coupling_from_field_overlap(bus, ring, geom2d, gp, dz=st.dz_um)
-        rows["A"].append({"gap_nm": gp * 1e3, "kappa2": a["kappa2"], "power_out_over_in": a["power_out_over_in"]})
-    # method B in 2-D - supermodes of two parallel 2-D guides
-    kappa_rows = []
-    for gp in sorted(set(list(gaps_um) + [min(gaps_um) * 0.8, max(gaps_um) * 1.2])):
-        xc = (w + gp) / 2
-        polys = OrderedDict(core0=shapely.box(-xc - w / 2, -hy / 2, -xc + w / 2, hy / 2),
-                            core1=shapely.box(xc - w / 2, -hy / 2, xc + w / 2, hy / 2),
-                            clad=shapely.box(-xc - w / 2 - 2.0, -hy / 2, xc + w / 2 + 2.0, hy / 2))
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            mm = from_meshio(mesh_from_OrderedDict(
-                polys, {"core0": {"resolution": 0.005, "distance": 0.5, "SizeMax": 0.02},
-                        "core1": {"resolution": 0.005, "distance": 0.5, "SizeMax": 0.02}},
-                default_resolution_max=0.02))
-        PP = common.FemProblem(mm)
-        ms = PP.solver_modes(nmat, lam, num_modes=4, n_guess=n1 * 0.95)
-        te = sorted([m for m in ms if m.physics_te_fraction() > 0.5], key=lambda m: -np.real(m.n_eff))
-        kappa_rows.append({"gap_nm": gp * 1e3,
-                           "kappa_per_um": math.pi * float(np.real(te[0].n_eff - te[1].n_eff)) / lam})
-    for gp in gaps_um:
-        b = coupler_fields.physics_integrated_supermode_coupling(kappa_rows, R, w, gp, float(np.real(bus_mode.n_eff)), float(np.real(ring_mode.n_eff)), lam)
-        rows["B"].append({"gap_nm": gp * 1e3, "kappa2": b["kappa2"],
-                          "kappa2_outer_edge_ref": coupler_fields.physics_integrated_supermode_coupling(kappa_rows, R, w, gp, float(np.real(bus_mode.n_eff)),
-                                                                 float(np.real(ring_mode.n_eff)), lam,
-                                                                 phase_ref="outer_edge")["kappa2"]})
-    if meep_rows is not None:
-        rows["meep"] = list(meep_rows)
-    else:
-        rows["meep"] = physics_meep2d_coupling(n1=n1, n2=n2, w=w, R=R, lam=lam, gaps_um=gaps_um, resolutions=resolutions)
-    return {"model": {"n_core": n1, "n_clad": n2, "width_um": w, "R_um": R, "lambda_um": lam,
-                      "note": "2-D effective-index ring arc + bus (TE, E in plane); the arc leaves the coupler into "
-                              "straight guides that end in the PML, so there is no resonance"},
-            "n_eff_bus": float(np.real(bus_mode.n_eff)), "n_eff_ring_bent": float(np.real(ring_mode.n_eff)), **rows}
-
-
-# sample a y-uniform (2-D model) mode along y = 0, power-normalized per unit height.
-# the y extent is one cell of unit height, so the integrals of `physics_coupling_from_field_overlap` are per unit height.
-# d/dy = 0.
-def _packing_sample_1d(
-    m: common.ModeSol,
-    kind: str,
-    u: np.ndarray,
-    eps_fn,
-) -> coupler_fields.Sampled:
-    k0, beta = m.physics_vacuum_wavenumber, m.physics_propagation_constant
-    R = m.radius_um if kind == "ring" else None
-    Ex, Ey, Es = coupler_fields._helper_interpolate_mode_fields(m, u, np.zeros_like(u))
-    du = u[1] - u[0]
-    dEs = np.gradient(Es, du)
-    dEy = np.gradient(Ey, du)
-    rho = (1 + u / R) if R else np.ones_like(u)
-    Hx = 1j / (k0 * rho) * (1j * beta * Ey)
-    Hy = 1j / (k0 * rho) * (-1j * beta * Ex - dEs)
-    Hs = 1j * rho / k0 * dEy
-    E3, H3 = Es / rho, Hs / rho
-    power = 0.5 * float(np.real(np.sum(Ex * np.conj(Hy) - Ey * np.conj(Hx)) * du))
-    norm = 1.0 / math.sqrt(power)
-    E = tuple((a * norm)[None, :] for a in (Ex, Ey, E3))
-    H = tuple((a * norm)[None, :] for a in (Hx, Hy, H3))
-    eps = eps_fn(u[None, :], np.zeros((1, len(u))))
-    return coupler_fields.Sampled(kind, u, np.array([0.0]), E, H, beta, R, eps, m.n_eff, 1.0, 1.0)
+# the gap whose per-pass coupling gives the decay-rate Q qe.
+def _solver_gap_for_q(
+    qe: float,  # qe = Q_e (1) - decay-rate quality factor of the channel - type float scalar
+    gaps: list[float],  # gaps = d (nm) - gap table - type list of float, same length as k2_tab
+    k2_tab: list[float],  # k2_tab = K_squared (1) - power coupling at each gap - type list of float, same length as gaps
+    lam_um: float,  # lam_um = lambda (um) - design wavelength - type float scalar
+    fsr_hz: float,  # fsr_hz = FSR (Hz) - design free spectral range - type float scalar
+) -> dict:  # return = gap (mixed units) - q_e, kappa2 and gap_nm, flagged extrapolated outside the table - type dict
+    k2_target = physics_power_coupling_for_q(qe, lam_um, fsr_hz)
+    g = _helper_interp_gap_for_k2(gaps, k2_tab, k2_target)
+    if g is not None:  # a target inside the gap table has an interpolated gap.
+        return {"q_e": qe, "kappa2": k2_target, "gap_nm": g}
+    # outside the table the gap is extrapolated log-linearly and flagged.
+    return {"q_e": qe, "kappa2": k2_target, "gap_nm": _helper_interp_gap_for_k2(gaps, k2_tab, k2_target, extrapolate=True),
+            "extrapolated": True}
 
 
 # the driver
@@ -388,17 +173,18 @@ def _packing_sample_1d(
 # look for a modes artifact in the output directory, then the committed data.
 # if neither exists, solve a coarse model for the design FSR.
 def io_load_r_ref(
-    xs: common.XSec,
-    out_dir: Path,
+    xs: common.XSec,  # xs = cross-section (mixed units) - cross-section whose ring radius is needed - type common.XSec
+    out_dir: Path,  # out_dir = output directory (1) - first directory searched for the modes artefact - type Path
 ) -> tuple[
-    float,
-    dict,
+    float,  # return[0] = R (um) - ring reference radius - type float scalar
+    dict,  # return[1] = source (mixed units) - artefact name, hash, n_g and FSR, or the computed radius record - type dict
 ]:
-    for directory in (out_dir, common.DATA_DIR):
+    for directory in (out_dir, common.DATA_DIR):  # search the output directory first, then the committed data.
         path = Path(directory) / f"modes_{xs.name}.json"
+        # a saved modes artefact supplies r_ref and its provenance.
         if path.exists():
             data = json.loads(path.read_text())
-            return (
+            return (  # the first artefact found sets the radius, so the search stops here.
                 float(data["r_ref_um"]),
                 {"source": str(path.name), "sha256": common.io_sha256_file(path),
                  "n_g": data["n_g"],
@@ -421,15 +207,16 @@ def io_load_r_ref(
 # geometry derivatives hold gaps and radius fixed.
 # they do not include the gap closure that a physical width change can also cause.
 def io_extract_coupling(
-    xs: common.XSec,
-    st: coupler_fields.CmtSettings,
-    out_dir: Path,
-) -> dict:
+    xs: common.XSec,  # xs = cross-section (mixed units) - ring and bus cross-section - type common.XSec
+    st: coupler_fields.CmtSettings,  # st = settings (mixed units) - grids, tables and optional checks of the extraction - type coupler_fields.CmtSettings
+    out_dir: Path,  # out_dir = output directory (1) - directory that receives the artefact and sidecar - type Path
+) -> dict:  # return = coupling (mixed units) - saved coupling artefact data - type dict
     started = time.time()
     R, r_ref_source = io_load_r_ref(xs, out_dir)
     fsr_hz = common.FSR_DESIGN_HZ
     lam0_um = xs.lam0_um
     common.io_log_progress(f"=== coupling {xs.name}: r_ref = {R:.4f} um")
+    # sample the bus and ring fields at lambda0 and keep their grid power checks.
     model = coupler_fields.CouplerModel(xs, R, st)
     bus, ring, g = model.cache_sampled_fields(lam0_um)
     sampling = {"bus_power_on_grid": bus.power_grid, "ring_power_on_grid": ring.power_grid,
@@ -437,11 +224,12 @@ def io_extract_coupling(
     common.io_log_progress(f"  sampling check: bus {bus.power_grid:.5f} ring {ring.power_grid:.5f}")
     # K^2(gap) at lambda0 (method A)
     rows_a = []
-    for gp in st.gaps_nm:
+    for gp in st.gaps_nm:  # method A at each gap of the table.
         a = model.physics_overlap_coupling(lam0_um, gp)
         rows_a.append(a)
         common.io_log_progress(f"  A gap {gp}: K2 {a['kappa2']:.5f} t2 {a['t2']:.5f} P_out/P_in {a['power_out_over_in']:.5f} "
                    f"arg t_ring {np.angle(a['t_ring']):.4f}")
+    # choose the through and drop gaps from the K^2 table at lambda0.
     gaps = [r["gap_nm"] for r in rows_a]
     k2 = [r["kappa2"] for r in rows_a]
     design = solver_design_gaps(gaps, k2, lam0_um, fsr_hz)
@@ -451,10 +239,11 @@ def io_extract_coupling(
     # convergence of method A at the through gap - grid (dx, du) and dz
     conv = []
     if not st.quick:
+        # overlap grid levels (dx, du, dz) in um, ending with the production steps and a halved dz.
         grid_levels = [(0.01, 0.005, 0.04), (0.0075, 0.00375, 0.03), (0.005, 0.0025, 0.04),
                        (st.dx_um, st.du_um, st.dz_um), (st.dx_um, st.du_um, st.dz_um / 2)]
         grid_levels = [lv for i, lv in enumerate(grid_levels) if lv not in grid_levels[:i]]   # default - 4 rows
-        for dx, du, dz in grid_levels:
+        for dx, du, dz in grid_levels:  # rerun method A at the through gap on each grid level with the same modes.
             st2 = coupler_fields.CmtSettings(**{**st.__dict__, "dx_um": dx, "du_um": du, "dz_um": dz})
             grid_model = coupler_fields.CouplerModel(xs, R, st2)
             grid_model.ex = model.ex
@@ -465,7 +254,7 @@ def io_extract_coupling(
         # FEM mesh convergence of the coupling (the mode fields) - scales 2.0 and 1.0 about the default production scale 1.5 - about another production scale (e.g. --mesh-scale 1.0 under the 6 GB cap), its neighbouring levels
         fem_levels = (2.0, 1.0) if st.mesh_scale == 1.5 else tuple(
             sc for sc in (2.0, 1.5, 1.0, 0.7071) if sc != st.mesh_scale and sc >= st.mesh_scale / 1.5)
-        for sc in fem_levels:
+        for sc in fem_levels:  # rerun method A at the through gap with each FEM mesh scale.
             st3 = coupler_fields.CmtSettings(**{**st.__dict__, "mesh_scale": sc})
             mesh_model = coupler_fields.CouplerModel(xs, R, st3)
             a = mesh_model.physics_overlap_coupling(lam0_um, gap_through_nm)
@@ -473,45 +262,21 @@ def io_extract_coupling(
             common.io_log_progress(f"  conv mesh {conv[-1]}")
     # kappa2(lambda, gap) table and dispersion
     lam_tab = [l * 1e-3 for l in st.lam_table_nm]
-    if lam0_um * 1e3 not in st.lam_table_nm:
+    if lam0_um * 1e3 not in st.lam_table_nm:  # add lambda0 when the wavelength table omits it.
         lam_tab = sorted(lam_tab + [lam0_um])
+    # the gap table adds both design gaps, rounded to 0.1 nm, when both exist.
     table_gaps = sorted(set(list(st.gaps_nm) + [round(gap_through_nm, 1), round(gap_drop_nm, 1)]
                             if gap_through_nm and gap_drop_nm else st.gaps_nm))
     table = []
-    for lam in lam_tab:
+    for lam in lam_tab:  # K^2 at every table gap for each wavelength.
         row = [model.physics_overlap_coupling(lam, gp)["kappa2"] for gp in table_gaps]
         table.append(row)
-        common.io_log_progress(f"  table lambda {lam * 1e3:.1f}: {[round(v, 5) for v in row]}")
+        common.io_log_progress(f"  table lambda {lam * 1e3:.1f}: {[round(v, 5) for v in row]}")  # log the row with lambda in nm.
     table = np.array(table)
-
-    # one coupler at gap_nm (nm) — K^2 and t^2 per pass, d ln K^2 / d lambda (two steps), d ln K^2 / d gap (+-5 nm), the phases, and the coupling Q (Q_e = omega T_rt / -ln(1 - K^2)).
-    def physics_coupler_block(gap_nm, label):
-        if gap_nm is None:
-            return {"error": "target K^2 outside the computed gap range"}
-        a0 = model.physics_overlap_coupling(lam0_um, gap_nm)
-        h = st.dlam_nm * 1e-3
-        ap, am = model.physics_overlap_coupling(lam0_um + h, gap_nm), model.physics_overlap_coupling(lam0_um - h, gap_nm)
-        dlam = (math.log(ap["kappa2"]) - math.log(am["kappa2"])) / (2 * st.dlam_nm)
-        ap2, am2 = model.physics_overlap_coupling(lam0_um + h / 2, gap_nm), model.physics_overlap_coupling(lam0_um - h / 2, gap_nm)
-        dlam2 = (math.log(ap2["kappa2"]) - math.log(am2["kappa2"])) / st.dlam_nm
-        gp_, gm_ = model.physics_overlap_coupling(lam0_um, gap_nm + 5.0), model.physics_overlap_coupling(lam0_um, gap_nm - 5.0)
-        dgap = (math.log(gp_["kappa2"]) - math.log(gm_["kappa2"])) / 10.0
-        block = {"gap_nm": gap_nm, "kappa2_per_pass": a0["kappa2"], "dln_kappa2_dlambda_per_nm": dlam,
-                 "dln_kappa2_dlambda_per_nm_half_step": dlam2, "dln_kappa2_dgap_per_nm": dgap,
-                 "coupler_phase_rad": float(-np.angle(a0["t_ring"])),
-                 "coupler_phase_definition": "ring-side self-coupling phase DELAY relative to the uncoupled bent guide "
-                                             "over the same arc: -arg(t_ring) with fields exp(j(wt - beta z)); it adds "
-                                             "to phi = 2 pi n_eff L / lambda (docs/handoff/plant_optics.md, psi)",
-                 "t_bus_phase_rad": float(np.angle(a0["t_bus"])),
-                 "kappa_phase_rad": float(np.angle(a0["kappa_bus_to_ring"])),
-                 "t2_per_pass": a0["t2"], "power_out_over_in": a0["power_out_over_in"],
-                 "first_order_kappa2": float(abs(a0["first_order_kappa"]) ** 2),
-                 "q_coupling": float(2 * math.pi * common.C0 / (lam0_um * 1e-6) / fsr_hz
-                                     / (-math.log1p(-a0["kappa2"])))}
-        common.io_log_progress(f"  {label}: {block}")
-        return block
-    through = physics_coupler_block(gap_through_nm, "through")
-    drop = physics_coupler_block(gap_drop_nm, "drop")
+    # evaluate the through and drop couplers at their design gaps.
+    through = _physics_coupler_block(model, st, lam0_um, fsr_hz, gap_through_nm, "through")
+    drop = _physics_coupler_block(model, st, lam0_um, fsr_hz, gap_drop_nm, "drop")
+    # assemble the artefact with wavelengths in nm and the FSR in THz.
     result = {"schema": SCHEMA, "xsec": xs.packing_artefact_record(), "r_ref_um": R, "lambda0_nm": lam0_um * 1e3,
            "t_ref_c": common.T_REF_C,
            "fsr_design_thz": fsr_hz / 1e12,
@@ -528,57 +293,60 @@ def io_extract_coupling(
     if st.method_b:
         kappa_b = {}
         gaps_b_nm = sorted(set([60, 100, 150, 200, 250, 300, 400, 500]))
-        for lam in (lam0_um - st.dlam_nm * 1e-3, lam0_um, lam0_um + st.dlam_nm * 1e-3):
+        for lam in (lam0_um - st.dlam_nm * 1e-3, lam0_um, lam0_um + st.dlam_nm * 1e-3):  # supermode tables at lambda0 and lambda0 +- dlam, gaps in um.
             kappa_b[lam] = coupler_fields.physics_coupling_from_supermodes(model.ex, xs, lam, model.t_k, [g_ * 1e-3 for g_ in gaps_b_nm], st.mesh_scale)
-        n_bus_at = lambda lam: float(np.real(model.ex.solver_mode(lam=lam).n_eff))
-        n_ring_at = lambda lam: float(np.real(model.ex.solver_mode(lam=lam, R=R).n_eff))
         at_gaps = {}
-        for gp in (gap_through_nm, gap_drop_nm):
+        for gp in (gap_through_nm, gap_drop_nm):  # method B at the through and drop gaps.
+            # a missing design gap has no method B value.
             if gp is None:
                 continue
-            vals = {lam: coupler_fields.physics_integrated_supermode_coupling(kappa_b[lam], R, xs.width_nm * 1e-3, gp * 1e-3, n_bus_at(lam),
-                                       n_ring_at(lam), lam)
+            # integrate method B at this gap for each wavelength, with widths and gaps in um.
+            vals = {lam: coupler_fields.physics_integrated_supermode_coupling(kappa_b[lam], R, xs.width_nm * 1e-3, gp * 1e-3, _physics_bus_index(model.ex, lam),
+                                       _physics_ring_index(model.ex, lam, R), lam)
                     for lam in kappa_b}
             lams = sorted(vals)
             at_gaps[f"{gp:.1f}"] = {
                 "kappa2": vals[lam0_um]["kappa2"],
                 "kappa2_no_phase_mismatch": vals[lam0_um]["kappa2_no_mismatch"],
                 "kappa2_outer_edge_phase_ref": coupler_fields.physics_integrated_supermode_coupling(kappa_b[lam0_um], R, xs.width_nm * 1e-3, gp * 1e-3,
-                                                             n_bus_at(lam0_um), n_ring_at(lam0_um), lam0_um,
+                                                             _physics_bus_index(model.ex, lam0_um), _physics_ring_index(model.ex, lam0_um, R), lam0_um,
                                                              phase_ref="outer_edge")["kappa2"],
                 "dln_kappa2_dlambda_per_nm": (math.log(vals[lams[2]]["kappa2"]) - math.log(vals[lams[0]]["kappa2"]))
                                              / (2 * st.dlam_nm),
                 "method_A_kappa2": model.physics_overlap_coupling(lam0_um, gp)["kappa2"]}
+        # key the supermode tables by wavelength in nm.
         result["method_B"] = {"supermode_kappa": {f"{l * 1e3:.1f}": v for l, v in kappa_b.items()},
                            "at_design_gaps": at_gaps}
     # 2-D full-wave validation of the CMT methods (one effective-index model per film)
     if st.meep2d and not st.quick and xs.name in ("rib160", "strip400x200"):
-        n1, n2 = physics_effective_index_model_indices(xs, lam0_um, model.t_k)
-        gaps2 = list(MEEP2D_GAPS_UM[xs.name])
+        n1, n2 = coupler_validation.physics_effective_index_model_indices(xs, lam0_um, model.t_k)
+        gaps2 = list(coupler_validation.MEEP2D_GAPS_UM[xs.name])
         meep_pre = None
+        # stored rows from --meep2d-only are reused when their parameters match.
         if st.meep2d_json and Path(st.meep2d_json).exists():
             allrows = json.loads(Path(st.meep2d_json).read_text()).get(xs.name, [])
+            # match R within 0.2 %, the 2-D indices within 1e-9 and the width within 1e-12 um.
             ok = [r for r in allrows if "params" in r and abs(r["params"]["R"] / R - 1) < 2e-3
                   and abs(r["params"]["n1"] - n1) < 1e-9 and abs(r["params"]["n2"] - n2) < 1e-9
                   and abs(r["params"]["w"] - xs.width_nm * 1e-3) < 1e-12]
-            if ok:
+            if ok:  # matching rows replace new Meep runs.
                 meep_pre = ok
                 common.io_log_progress(f"  using {len(ok)} precomputed Meep 2-D runs from {st.meep2d_json}")
-        try:
-            val2d = validation_meep2d_coupling(st, n1=n1, n2=n2, w=xs.width_nm * 1e-3, R=R, lam=lam0_um, gaps_um=gaps2,
+        try:  # a failed 2-D validation is recorded as an error and the extraction continues.
+            val2d = coupler_validation.validation_meep2d_coupling(st, n1=n1, n2=n2, w=xs.width_nm * 1e-3, R=R, lam=lam0_um, gaps_um=gaps2,
                                       resolutions=st.meep_res, meep_rows=meep_pre)
-            if meep_pre is not None:
+            if meep_pre is not None:  # record the file and hash of the reused Meep rows.
                 val2d["meep_source"] = {"file": str(st.meep2d_json),
                                         "sha256": common.io_sha256_file(Path(st.meep2d_json)),
                                         "note": "same parameters (R within 0.2 %); produced by --meep2d-only"}
             # summary - Meep value = mean of the two finest resolutions, uncertainty = their half difference
             summary = []
-            for gp in sorted(set(r["gap_nm"] for r in val2d["A"])):
+            for gp in sorted(set(r["gap_nm"] for r in val2d["A"])):  # compare methods A and B with Meep at each gap.
                 mm = sorted([r for r in val2d["meep"] if r.get("gap_nm") == gp and "kappa2" in r],
-                            key=lambda r: r["res"])
+                            key=itemgetter("res"))
                 a_k2 = next(r["kappa2"] for r in val2d["A"] if r["gap_nm"] == gp)
                 b_k2 = next(r["kappa2"] for r in val2d["B"] if r["gap_nm"] == gp)
-                if len(mm) >= 2:
+                if len(mm) >= 2:  # the mean and uncertainty need the two finest resolutions.
                     meep_mean = 0.5 * (mm[-1]["kappa2"] + mm[-2]["kappa2"])
                     meep_unc = 0.5 * abs(mm[-1]["kappa2"] - mm[-2]["kappa2"])
                     summary.append({"gap_nm": gp, "meep_kappa2": meep_mean, "meep_uncertainty": meep_unc,
@@ -586,25 +354,28 @@ def io_extract_coupling(
                                     "A_over_meep": a_k2 / meep_mean, "B_over_meep": b_k2 / meep_mean})
             val2d["summary"] = summary
             result["validation_2d"] = val2d
-        except Exception as e:
+        except Exception as e:  # keep at most 400 characters of the error in the artefact.
             result["validation_2d"] = {"error": repr(e)[:400]}
     # Jacobian of ln K^2 (through, drop) w.r.t.
     # geometry at fixed gaps and radius
     if st.jac and gap_through_nm and gap_drop_nm:
+        # width and film steps in nm, plus a slab step for a rib.
         steps = (("width_nm", 10.0), ("film_nm", 5.0)) + ((("slab_nm", 10.0),) if xs.validation_is_rib else ())
         d, jac_through, jac_drop = [], [], []
         evals = {}
-        for name, stp in steps:
+        for name, stp in steps:  # central differences in each geometry parameter at fixed gaps and radius.
             v = {}
-            for sgn in (+1, -1):
+            for sgn in (+1, -1):  # solve with the parameter stepped up and down.
                 xs2 = xs.assembly_modified_section(**{name: getattr(xs, name) + sgn * stp})
                 v[sgn] = (model.physics_overlap_coupling(lam0_um, gap_through_nm, xs2)["kappa2"],
                           model.physics_overlap_coupling(lam0_um, gap_drop_nm, xs2)["kappa2"])
             d.append(name)
+            # d ln K^2 / d parameter per nm at the through and drop gaps.
             jac_through.append((math.log(v[1][0]) - math.log(v[-1][0])) / (2 * stp))
             jac_drop.append((math.log(v[1][1]) - math.log(v[-1][1])) / (2 * stp))
             evals[name] = {"step_nm": stp, "plus": v[1], "minus": v[-1]}
             common.io_log_progress(f"  jac {name}: through {jac_through[-1]:.4f} drop {jac_drop[-1]:.4f} per nm")
+        # each gap derivative enters only its own output, taken from the coupler blocks.
         d += ["gap_through_nm", "gap_drop_nm"]
         jac_through += [through["dln_kappa2_dgap_per_nm"], 0.0]
         jac_drop += [0.0, drop["dln_kappa2_dgap_per_nm"]]
@@ -613,6 +384,7 @@ def io_extract_coupling(
                            "evaluations": evals,
                            "note": "partial derivatives at fixed edge-to-edge gaps and fixed r_ref; a lithographic "
                                    "width bias delta also closes each gap by delta: total = d/dw - d/dgap"}
+    # the sidecar records inputs, mesh, validation, assumptions and the runtime in s.
     side = {"schema": SCHEMA, "xsec": xs.name,
             "inputs": {"geometry": common.packing_geometry_input(xs), "r_ref": r_ref_source,
                        "materials": common.packing_materials_input(),
@@ -635,25 +407,85 @@ def io_extract_coupling(
     return result
 
 
+# one coupler at gap_nm (nm) — K^2 and t^2 per pass, d ln K^2 / d lambda (two steps), d ln K^2 / d gap (+-5 nm), the phases, and the coupling Q (Q_e = omega T_rt / -ln(1 - K^2)).
+def _physics_coupler_block(
+    model: coupler_fields.CouplerModel,  # model = model (mixed units) - coupler field cache at the reference radius - type coupler_fields.CouplerModel
+    st: coupler_fields.CmtSettings,  # st = settings (mixed units) - wavelength step dlam_nm of the extraction - type coupler_fields.CmtSettings
+    lam0_um: float,  # lam0_um = lambda0 (um) - design wavelength - type float scalar
+    fsr_hz: float,  # fsr_hz = FSR (Hz) - design free spectral range - type float scalar
+    gap_nm: float | None,  # gap_nm = g_0 (nm) - design gap, or None when the target lies outside the gap table - type float scalar or None
+    label: str,  # label = label (1) - through or drop, used in the progress message - type str
+) -> dict:  # return = block (mixed units) - per-pass K^2 and t^2, dispersion, gap slope, phases and coupling Q, or an error - type dict
+    # a missing design gap has no coupler to evaluate.
+    if gap_nm is None:
+        return {"error": "target K^2 outside the computed gap range"}
+    a0 = model.physics_overlap_coupling(lam0_um, gap_nm)
+    h = st.dlam_nm * 1e-3  # h is the wavelength step converted from nm to um.
+    ap, am = model.physics_overlap_coupling(lam0_um + h, gap_nm), model.physics_overlap_coupling(lam0_um - h, gap_nm)  # K^2 at lambda0 +- h.
+    dlam = (math.log(ap["kappa2"]) - math.log(am["kappa2"])) / (2 * st.dlam_nm)  # central d ln K^2 / d lambda per nm over +-h.
+    ap2, am2 = model.physics_overlap_coupling(lam0_um + h / 2, gap_nm), model.physics_overlap_coupling(lam0_um - h / 2, gap_nm)  # K^2 at lambda0 +- h/2.
+    dlam2 = (math.log(ap2["kappa2"]) - math.log(am2["kappa2"])) / st.dlam_nm  # the same derivative over the half step.
+    gp_, gm_ = model.physics_overlap_coupling(lam0_um, gap_nm + 5.0), model.physics_overlap_coupling(lam0_um, gap_nm - 5.0)  # K^2 at the gap +- 5 nm.
+    dgap = (math.log(gp_["kappa2"]) - math.log(gm_["kappa2"])) / 10.0  # central d ln K^2 / d gap per nm over 10 nm.
+    # Q_e = omega T_rt / -ln(1 - K^2), and the coupler phase is -arg(t_ring).
+    block = {"gap_nm": gap_nm, "kappa2_per_pass": a0["kappa2"], "dln_kappa2_dlambda_per_nm": dlam,
+             "dln_kappa2_dlambda_per_nm_half_step": dlam2, "dln_kappa2_dgap_per_nm": dgap,
+             "coupler_phase_rad": float(-np.angle(a0["t_ring"])),
+             "coupler_phase_definition": "ring-side self-coupling phase DELAY relative to the uncoupled bent guide "
+                                         "over the same arc: -arg(t_ring) with fields exp(j(wt - beta z)); it adds "
+                                         "to phi = 2 pi n_eff L / lambda (docs/handoff/plant_optics.md, psi)",
+             "t_bus_phase_rad": float(np.angle(a0["t_bus"])),
+             "kappa_phase_rad": float(np.angle(a0["kappa_bus_to_ring"])),
+             "t2_per_pass": a0["t2"], "power_out_over_in": a0["power_out_over_in"],
+             "first_order_kappa2": float(abs(a0["first_order_kappa"]) ** 2),
+             "q_coupling": float(2 * math.pi * common.C0 / (lam0_um * 1e-6) / fsr_hz
+                                 / (-math.log1p(-a0["kappa2"])))}
+    common.io_log_progress(f"  {label}: {block}")
+    # the block is this coupler's entry in the artefact.
+    return block
+
+
+# real effective index of the straight bus mode at lam (um), for method B.
+def _physics_bus_index(
+    ex: modes.Extractor,  # ex = extractor (mixed units) - mode extractor of the cross-section - type modes.Extractor
+    lam: float,  # lam = lambda (um) - wavelength - type float scalar
+) -> float:  # return = n_bus (1) - real part of the bus effective index - type float scalar
+    # the extractor supplies the straight-guide mode, whose real n_eff is the bus index.
+    return float(np.real(ex.solver_mode(lam=lam).n_eff))
+
+
+# real effective index of the bent ring mode at lam (um) and radius R (um), for method B.
+def _physics_ring_index(
+    ex: modes.Extractor,  # ex = extractor (mixed units) - mode extractor of the cross-section - type modes.Extractor
+    lam: float,  # lam = lambda (um) - wavelength - type float scalar
+    R: float,  # R = R (um) - ring centreline radius - type float scalar
+) -> float:  # return = n_ring (1) - real part of the bent-mode effective index - type float scalar
+    # the extractor supplies the bent mode at radius R, whose real n_eff is the ring index.
+    return float(np.real(ex.solver_mode(lam=lam, R=R).n_eff))
+
+
 # CLI
 
 
 # command line (see the module comments).
 # returns the output directory (or the --meep2d-only file).
 def io_coupling_command(
-    argv: list[str] | None = None,
-):
+    argv: list[str] | None = None,  # argv = argv (1) - command-line arguments after the program name, or None for argparse to read sys.argv - type list of str or None
+) -> Path:  # return = out_path (1) - output directory, or the --meep2d-only JSON file - type Path
+    # declare the cross-section, output, Meep and grid options of the coupling extraction.
     parser = argparse.ArgumentParser(description='extract how much power passes between a ring and each bus waveguide.')
     parser.add_argument("--quick", action="store_true")
     parser.add_argument("--xsec", nargs="*", default=["rib160", "rib200", "strip400x200"])
     parser.add_argument("--out", default=None)
     parser.add_argument("--no-meep", action="store_true")
+    # light modes run only the Meep 2-D validation or reuse its stored rows.
     parser.add_argument("--meep2d-only", default=None, metavar="JSON",
                         help="run only the (light) Meep 2-D validation runs and write them to JSON")
     parser.add_argument("--meep2d-json", default=None, help="precomputed Meep 2-D runs (from --meep2d-only)")
     parser.add_argument("--meep-res", nargs="*", type=int, default=None, help="Meep 2-D resolutions (px/um)")
     parser.add_argument("--mesh-scale", type=float, default=None,
                         help="FEM mesh scale of the isolated-mode solves (h_core = 10 nm x scale); default 1.5")
+    # overlap grid and design-only options.
     parser.add_argument("--dx-nm", type=float, default=None,
                         help="overlap grid step (nm) of the bus and y grids; the ring u grid uses half of it. "
                              "Default 5; a third interface-aligned level is 2.5 (estimated peak ~4 GB: use the 6 GB "
@@ -661,47 +493,55 @@ def io_coupling_command(
     parser.add_argument("--redesign", action="store_true",
                         help="recompute only the 'design' block of existing artefacts from their stored kappa2(gap)")
     args = parser.parse_args(argv)
+    # --redesign recomputes only the design block of existing artefacts from their stored K^2(gap).
     if args.redesign:
-        out_dir = Path(args.out) if args.out else common.DATA_DIR
-        for name in args.xsec:
+        out_dir = Path(args.out) if args.out else common.DATA_DIR  # an explicit --out wins over the committed data.
+        for name in args.xsec:  # redesign each requested cross-section in place.
             data, side = common.io_load_artefact(f"coupling_{name}", out_dir=out_dir)
             kg = data["kappa2_vs_gap_lambda0"]
+            # the stored wavelength is in nm and the FSR in THz.
             data["design"] = solver_design_gaps(kg["gap_nm"], kg["kappa2"], data["lambda0_nm"] * 1e-3,
                                          data["fsr_design_thz"] * 1e12)
             side.setdefault("history", []).append({
                 "redesign_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                 "note": "design block recomputed from kappa2_vs_gap_lambda0 (log-linear extrapolation beyond the gap "
                         "table)"})
+            # drop the stale hash - io_write_artefact records the hash of the new data.
             side.pop("sha256", None)
             common.io_write_artefact(f"coupling_{name}", data, side, out_dir=out_dir)
             common.io_log_progress(f"redesigned coupling_{name}")
+        # the redesigned artefacts are the only output of this mode.
         return out_dir
-    st = coupler_fields.CmtSettings.assembly_quick_settings() if args.quick else coupler_fields.CmtSettings()
-    if args.no_meep:
+    st = coupler_fields.CmtSettings.assembly_quick_settings() if args.quick else coupler_fields.CmtSettings()  # --quick selects the short study.
+    if args.no_meep:  # --no-meep skips the 2-D Meep validation.
         st.meep2d = False
     st.meep2d_json = args.meep2d_json
-    if args.meep_res:
+    if args.meep_res:  # explicit Meep resolutions replace the defaults.
         st.meep_res = tuple(args.meep_res)
-    if args.mesh_scale is not None:
+    if args.mesh_scale is not None:  # an explicit FEM mesh scale replaces the default.
         st.mesh_scale = args.mesh_scale
-    if args.dx_nm is not None:
+    if args.dx_nm is not None:  # the bus and y grids use dx and the ring u grid half of it, converted from nm to um.
         st.dx_um, st.du_um = args.dx_nm * 1e-3, args.dx_nm * 0.5e-3
+    # --meep2d-only runs only the light Meep 2-D validation runs and writes them to JSON.
     if args.meep2d_only:
         out = {}
-        for name in args.xsec:
+        for name in args.xsec:  # the 2-D validation covers rib160 and strip400x200 only.
             if name not in ("rib160", "strip400x200"):
                 continue
             xs = common.XSECS[name]
-            R, _ = io_load_r_ref(xs, Path(args.out) if args.out else common.DATA_DIR)
-            n1, n2 = physics_effective_index_model_indices(xs, xs.lam0_um, common.T_REF_C + T0_K)
-            out[name] = physics_meep2d_coupling(n1=n1, n2=n2, w=xs.width_nm * 1e-3, R=R, lam=xs.lam0_um,
-                                    gaps_um=MEEP2D_GAPS_UM[name], resolutions=st.meep_res)
+            R, _ = io_load_r_ref(xs, Path(args.out) if args.out else common.DATA_DIR)  # an explicit --out is searched before the committed data.
+            # model indices at the reference temperature converted from C to K.
+            n1, n2 = coupler_validation.physics_effective_index_model_indices(xs, xs.lam0_um, common.T_REF_C + T0_K)
+            out[name] = coupler_validation.physics_meep2d_coupling(n1=n1, n2=n2, w=xs.width_nm * 1e-3, R=R, lam=xs.lam0_um,
+                                    gaps_um=coupler_validation.MEEP2D_GAPS_UM[name], resolutions=st.meep_res)
             Path(args.meep2d_only).write_text(json.dumps(common._helper_jsonable(out), indent=1))
+        # the JSON rows are the only output of this mode.
         return Path(args.meep2d_only)
+    # --out wins, --quick uses a new temporary directory, and a full run replaces the committed artefacts.
     out_dir = Path(args.out) if args.out else (Path(tempfile.mkdtemp(prefix="mrm_coupling_quick_")) if args.quick
                                                else common.DATA_DIR)
     common.io_log_progress(f"output -> {out_dir}")
-    for name in args.xsec:
+    for name in args.xsec:  # extract and save each requested cross-section.
         io_extract_coupling(common.XSECS[name], st, out_dir)
     return out_dir
 

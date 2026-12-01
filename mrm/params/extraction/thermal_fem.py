@@ -103,11 +103,13 @@ STAGES = ("extract", "uncertainty", "analytic", "3d", "val8", "propagate")
 
 # Command line - run the chosen stages (default - all) for the chosen families and films.
 def io_thermal_fem_command(
-    argv: list[str] | None = None,
-) -> int:
+    argv: list[str] | None = None,  # argv = argv (1) - command-line arguments after the program name, or None for argparse to read sys.argv - type list of str or None
+) -> int:  # return = exit_status (1) - process exit code, 0 once every requested stage has run - type int scalar
+    # declare the stage, family, film, output and 3-D mesh options of the thermal extraction.
     ap = argparse.ArgumentParser(prog="python -m mrm.params.extraction.thermal_fem", description='Heat-conduction FEM of a ring modulator in its chip stack, reduced to the thermal ROM that the simulator reads.')
     ap.add_argument("--family", choices=FAMILIES, action="append")
     ap.add_argument("--film", type=int, choices=FILMS, action="append")
+    # --stage accepts each named stage or all, which expands to every stage in STAGES order.
     ap.add_argument("--stage", choices=STAGES + ("all",), action="append")
     ap.add_argument("--quick", action="store_true", help="cheap run used by the tests (writes to a temp dir)")
     ap.add_argument("--out", type=pathlib.Path, default=None, help="output directory (default mrm/data/extracted)")
@@ -116,20 +118,27 @@ def io_thermal_fem_command(
     ap.add_argument("--h3d-bank", type=float, default=None, help="3-D stage: bank mesh size at the rings, um "
                                                                   "(default 0.4)")
     a = ap.parse_args(argv)
+    # an omitted --family, --film or --stage flag selects every family, film and stage.
     fams = a.family or list(FAMILIES)
     films = a.film or list(FILMS)
     stages = a.stage or ["all"]
+    # all runs every stage in STAGES order, so it replaces any explicit stage list.
     if "all" in stages:
         stages = list(STAGES)
+    # --quick selects the cheap settings used by the tests, otherwise the full study options.
     opts = RunOptions.assembly_quick_options() if a.quick else RunOptions()
+    # explicit 3-D single-ring mesh sizes replace the defaults, ordered coarse to fine.
     if a.h3d_levels:
         opts = dataclasses.replace(opts, h3d_levels=tuple(sorted(a.h3d_levels, reverse=True)))
+    # an explicit 3-D bank mesh size at the rings (um) replaces the default.
     if a.h3d_bank is not None:
         opts = dataclasses.replace(opts, h3d_bank=float(a.h3d_bank))
+    # --out wins. otherwise --quick writes to a temporary directory and a full run writes the committed artefacts.
     out = a.out or (pathlib.Path(tempfile.gettempdir()) / "mrm_thermal_quick" if a.quick else OUT_DIR)
     out.mkdir(parents=True, exist_ok=True)
     io_log_progress(f"stages {stages}, families {fams}, films {films}, out {out}")
     results = {}
+    # run each requested stage in order and keep its result under the stage name.
     for st in stages:
         fn = globals()[f"io_stage_{st.replace('3d', 'three_d')}"]        # stage "3d" -> io_stage_three_d
         results[st] = fn(fams, films, opts, out)

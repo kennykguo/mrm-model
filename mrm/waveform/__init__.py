@@ -1,13 +1,14 @@
 # resolve data-bit dynamics of one ring over a short time window.
 # the control plant averages static optical powers at two data levels.
 # waveform mode resolves the driver, junction RC, and photon lifetime instead.
-# read driver.py for bit patterns and junction voltage, tcmt_time.py for optical field dynamics, and eye.py for end-to-end simulation and eye measurements.
+# read patterns.py for bit patterns, driver.py for junction voltage, tcmt_time.py for optical field dynamics, and eye.py for end-to-end simulation and eye measurements.
 # `RingTCMT.assembly_from_plant_params` and `DriverJunction.assembly_from_plant_params` build the same device as the control plant.
 # `solver_ring_waveform` connects them.
 # lut.py tabulates corrections to static averages in normalized coordinates.
 # its exports load on first use, so running the LUT module does not import it twice.
 # see docs/handoff/waveform.md for usage and model limits.
-from mrm.waveform.driver import DriverJunction, JunctionRun, helper_markov_bits, helper_pattern_densities, helper_prbs_bits
+from mrm.waveform.driver import DriverJunction, JunctionRun
+from mrm.waveform.patterns import helper_markov_bits, helper_pattern_densities, helper_prbs_bits
 from mrm.waveform.eye import EyeMetrics, WaveformResult, physics_bandwidth_3db, physics_eo_bandwidth, physics_eo_response, physics_eye_metrics, solver_ring_waveform
 from mrm.waveform.tcmt_time import RingTCMT, physics_closed_form_optical_response, physics_optical_response_from_rates, physics_port_powers
 

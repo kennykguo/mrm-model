@@ -371,6 +371,29 @@ def test_bounds(pps, targets):
         assert b2.unit == "nm" and -20.0 < b2.value < 10.0
 
 
+def test_neighboring_resonances_use_the_specified_cold_bias():
+    """After locking the assigned resonance, neighboring orders use the same cold reference as the preset."""
+    from mrm.params.inspection.orders import solver_adjacent_order_distances
+
+    _, plant = replicas.assembly_resolved_plant("g26", overrides={"ring.optics.resonance_offset_ref_bias_v": 1.5})
+    _, expected, _ = solver_adjacent_order_distances(plant)
+    result = replicas.physics_adjacent_order_penalty(plant)
+    assert result.value == pytest.approx(min(expected), rel=1e-8)
+
+
+def test_neighboring_resonance_risk_counts_every_sampled_device(monkeypatch):
+    """Two devices clear of all other channels still count in the denominator of a three-device survey."""
+    from mrm.validation.measurements import channel_spacing
+
+    def distances(plant):
+        return 0.5, [{"b": 0, "ring": 0, "order_offset": 1, "lam_nm": 1310.0, "distance_fwhm": 0.5}]
+
+    monkeypatch.setattr(channel_spacing, "_physics_min_order_distance", distances)
+    sampled = replicas.physics_adjacent_order_penalty("g26", batch=3).detail["sampled"]
+    assert sampled["fraction_below_1"] == pytest.approx(1 / 3)
+    assert sampled["fraction_below_2"] == pytest.approx(1 / 3)
+
+
 def test_order_bookkeeping(pps):
     r = replicas.StaticRing(pps["g26"])
     fsr = static_ring._physics_fsr_m(r)
@@ -686,17 +709,17 @@ def test_feasibility_protocol_plumbing(pps, targets, monkeypatch):
 
 # --------------------------------------------------------------------------------------------- independent cross-checks
 def test_bank_lock_matches_the_engine_locked_steady_state(pps, cfgs):
-    """Independent cross-check of the bank heat balance: mrm.sim.runner.solve_locked_steady_state (the engine's own
+    """Independent cross-check of the bank heat balance: mrm.sim.runner.solver_locked_steady_state (the engine's own
     static solve, written separately) gives the same oracle lock temperatures, heater powers, codes and
     relOMA as _solver_bank_codes / StaticRing.physics_lock on g26 at two ambients and two biases. The engine's survey heats each ring
     with its own line only and gives every ring the chip-input power of its line (its bus walk multiplies only the
     ring's own line, after that ring), so the replica is compared with lines='own', bus_filter=False."""
     runner = pytest.importorskip("mrm.sim.runner")
-    if not hasattr(runner, "solve_locked_steady_state"):
-        pytest.skip("engine solve_locked_steady_state not available")
+    if not hasattr(runner, "solver_locked_steady_state"):
+        pytest.skip("engine solver_locked_steady_state not available")
     pp = pps["g26"]
     amb, bv = [25.0, 105.0], [1.05, 3.75]
-    qs = runner.solve_locked_steady_state(pp, cfg=cfgs["g26"], ambient_c=amb, bias_v=bv, iterations=6, n_scan=1201)
+    qs = runner.solver_locked_steady_state(pp, cfg=cfgs["g26"], ambient_c=amb, bias_v=bv, iterations=6, n_scan=1201)
     r = replicas.StaticRing(pp)
     for ia, ta in enumerate(amb):
         for iv, vb in enumerate(bv):

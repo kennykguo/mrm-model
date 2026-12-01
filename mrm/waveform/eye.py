@@ -22,7 +22,9 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import partial
 
 import numpy as np
 from numba import njit
@@ -209,6 +211,7 @@ def physics_eye_metrics(
         :]) % (n_bits * samples)      # (n, 2S) - sample of bit k at phase j
     folded = p[idx]
     ones, zeros = folded[bits], folded[~bits]
+    # mean1 and mean0 are the conditional means of ones and zeros at each phase.
     mean1, mean0 = ones.mean(axis=0), zeros.mean(axis=0)
     # polarity is read where the two level means differ most.
     j_pol = int(np.argmax(np.abs(mean1 - mean0)))
@@ -223,7 +226,9 @@ def physics_eye_metrics(
         height = zeros.min(axis=0) - ones.max(axis=0)
     # best phase (sample index + fractional offset) of the eye height and of the OMA
     j_height, d_height, height_best = _helper_best_phase(np.ascontiguousarray(height, dtype=float))
+    # the OMA phase maximizes |mean1 - mean0|.
     j_oma, d_oma, _ = _helper_best_phase(np.ascontiguousarray(np.abs(mean1 - mean0), dtype=float))
+    # phase_oma = j_oma + d_oma is the refined OMA phase in samples.
     phase_oma = j_oma + d_oma
     # the reported levels are the conditional means at the refined OMA phase.
     p1 = float(_helper_at_phase(mean1, j_oma, d_oma))
@@ -246,17 +251,18 @@ def physics_eye_metrics(
         lo = j_height
         # step left while the previous phase keeps a positive margin.
         while lo > 0 and margin[lo - 1] > 0:
-            lo -= 1
+            lo -= 1  # move the left edge one phase earlier
         hi = j_height
         # step right while the next phase keeps a positive margin.
         while hi < 2 * samples - 1 and margin[hi + 1] > 0:
-            hi += 1
+            hi += 1  # move the right edge one phase later
         # interpolate the zero crossing of the margin below lo unless the window starts there.
         left = lo - (margin[lo] / (margin[lo] - margin[lo - 1]) if lo > 0 else 0.0)
         # interpolate the zero crossing of the margin above hi unless the window ends there.
         right = hi + (margin[hi] / (margin[hi] - margin[hi + 1]) if hi < 2 * samples - 1 else 0.0)
         # the width in UI is capped at one UI.
         width = min(float(right - left) / samples, 1.0)
+    # hi_level and lo_level are the brighter and darker reported levels.
     hi_level, lo_level = max(p1, p0), min(p1, p0)
     # extinction ratio in dB is infinite when the dark level is zero.
     extinction_db = 10.0 * math.log10(hi_level / lo_level) if lo_level > 0 else float("inf")
@@ -374,10 +380,12 @@ def physics_bandwidth_3db(
     below = np.nonzero(relative_power < 0.5)[0]
     # a response that never falls to half power has no crossing on this grid.
     if below.size == 0:
+        # peaking is 10 log10 of the largest relative power gain.
         return (
             float("inf"),
             float(10 * np.log10(relative_power.max())),
         )
+    # i is the first sample below half power.
     i = int(below[0])
     # linear interpolation in |h|^2 between the samples that bracket half power.
     crossing_hz = frequencies[i - 1] + (0.5 - relative_power[i - 1]) * (frequencies[i] - frequencies[i - 1]) / (relative_power[i] - relative_power[i - 1])
@@ -412,15 +420,11 @@ def physics_eo_bandwidth(
     frequencies = np.linspace(f_max_hz / n * 1e-3, f_max_hz, n)
 
     # EO response at the frequencies ff with the port, driver and loss settings of this scan.
-    def physics_scan_eo_response(
-        ff: ArrayLike,  # ff = f (Hz) - modulation frequencies - type ArrayLike of length n_f
-    ) -> np.ndarray:  # return = H (W/V) - complex small-signal port power response at each frequency - type complex array of length n_f
-        # evaluate the EO response with the settings of this bandwidth scan.
-        return physics_eo_response(ring, drv, v_bias, ff, port=port, include_driver=include_driver,
-                           loss_modulation=loss_modulation)
+    scan_eo_response = partial(physics_eo_response, ring, drv, v_bias, port=port, include_driver=include_driver,
+                               loss_modulation=loss_modulation)
 
-    # the 1 kHz response is the DC reference.
-    h0 = physics_scan_eo_response(np.array([1e3]))[0]
+    # At zero frequency both the optical and electrical transfer functions give their static gain.
+    h0 = scan_eo_response(np.array([0.0]))[0]
     # Natural scale of the response (W/V at the 1 mW of physics_eo_response) - P_in |dDelta/dV, dkappa_i/dV| / kappa.
     # a DC gain below 1e-9 of it leaves no 3 dB point to define.
     # That happens with the laser on resonance and no loss modulation - pure index modulation then gives no first-order intensity modulation (section 5.6).
@@ -435,20 +439,33 @@ def physics_eo_bandwidth(
                 "x_bias": float(ring.physics_normalized_detuning(v_bias)), "fwhm_hz": linewidth_hz,
                 "rc_pole_hz": drv.physics_rc_pole_frequency(v_bias) if drv is not None else float("inf")}  # no driver gives an infinite RC pole
     # normalize the response to its DC value.
-    h_rel = physics_scan_eo_response(frequencies) / h0
-    bandwidth_hz, peak_db = physics_bandwidth_3db(np.concatenate([[1e3], frequencies]), np.concatenate([[1.0 + 0j], h_rel]))
+    h_rel = scan_eo_response(frequencies) / h0
+    # grid estimate of f_3dB and peaking, with the unit DC reference prepended.
+    bandwidth_hz, peak_db = physics_bandwidth_3db(np.concatenate([[0.0], frequencies]), np.concatenate([[1.0 + 0j], h_rel]))
     # refine a finite grid crossing with brentq on the exact response.
     if np.isfinite(bandwidth_hz):
         # half_power_gap is zero where |h/h0|^2 = 1/2.
-        half_power_gap = lambda x: abs(physics_scan_eo_response(np.array([x]))[0] / h0) ** 2 - 0.5  # noqa: E731
+        half_power_gap = partial(_physics_relative_half_power_gap, eo_response=scan_eo_response, h0=h0)
+        # i is the first grid index at or above the grid crossing.
         i = int(np.searchsorted(frequencies, bandwidth_hz))
         # the bracket starts at the grid sample below the crossing, or at the DC point.
-        lo = frequencies[max(i - 1, 0)] if i > 0 else 1e3
+        lo = frequencies[max(i - 1, 0)] if i > 0 else 0.0
         hi = frequencies[min(i, n - 1)]
         # refine only when the bracket straddles half power.
         if half_power_gap(lo) > 0 > half_power_gap(hi):
-            bandwidth_hz = float(brentq(half_power_gap, lo, hi, xtol=1e-3 * linewidth_hz * 1e-6, rtol=1e-12))  # root of the half-power gap
+            bandwidth_hz = float(brentq(half_power_gap, lo, hi, xtol=np.finfo(float).tiny, rtol=1e-12))
     # a missing driver has no RC pole, so it is reported as infinite.
     return {"f3db_hz": bandwidth_hz, "peaking_db": peak_db, "f_hz": frequencies, "h_rel": h_rel,
         "x_bias": float(ring.physics_normalized_detuning(v_bias)),
             "fwhm_hz": linewidth_hz, "rc_pole_hz": drv.physics_rc_pole_frequency(v_bias) if drv is not None else float("inf")}
+
+
+# |h(x)/h0|^2 - 1/2 of an EO response at the frequency x (Hz).
+def _physics_relative_half_power_gap(
+    x: float,  # x = f (Hz) - modulation frequency - type float scalar
+    *,
+    eo_response: Callable[[np.ndarray], np.ndarray],  # eo_response = H (W/V) - EO response at an array of frequencies - type Callable returning a complex array of the input length
+    h0: complex,  # h0 = h0 (W/V) - DC reference response - type complex scalar
+) -> float:  # return = |h/h0|^2 - 1/2 (1) - relative power gain minus one half - type float scalar
+    # the gap is zero where |h/h0|^2 = 1/2.
+    return abs(eo_response(np.array([x]))[0] / h0) ** 2 - 0.5

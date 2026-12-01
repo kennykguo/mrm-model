@@ -7,7 +7,7 @@ from typing import Any
 import numpy as np
 from mrm.params.realization.properties import PlantParams
 from mrm.plant import optics
-from mrm.plant import phase
+from mrm.params.inspection.orders import physics_cold_ring_at_wavelengths
 from mrm.units import C0
 from mrm.units import T0_K
 from mrm.validation.target_measurements.types import Target
@@ -181,6 +181,12 @@ def _physics_min_order_distance(
     # tx marks the TX lines - without line directions every line counts as TX.
     tx = np.array([d == "tx" for d in pp.laser.direction]) if len(pp.laser.direction) else \
         np.ones(pp.n_lines, bool)
+    # Without transmitting carriers there is no victim line anywhere in the bank.
+    if not np.any(tx):
+        return (
+            best,
+            rows,
+        )
     # every world and every ring.
     for b in range(pp.batch):
         # f_lines are world b's realized line frequencies in Hz.
@@ -204,16 +210,9 @@ def _physics_min_order_distance(
             x_hi = lam_tx.max() - delta + 2.5 * fsr
             # x is the cold wavelength grid in m at a 0.5 pm step.
             x = np.arange(x_lo, x_hi, 0.5e-12)
-            # M is the number of grid wavelengths.
-            M = x.size
-            rp = np.ascontiguousarray(r.rp[None, :])
-            level_outs = [np.zeros((1, M)) for _ in range(9)]       # phi0 first (see StaticRing.physics_optics())
-            pair_outs = [np.zeros((1, 2)) for _ in range(3)]        # shift, cj, rs
-            flags = np.zeros(1, np.int8)
-            phase.physics_evaluate_ring_optical_inputs(rp, x, np.array([r.t_ref]), np.array([r.t_ref]), np.array([0.0]),
-                                  np.array([0.0]), r.grid, *r.junction_tables, *level_outs, *pair_outs, flags)
-            # phi is the cold round-trip phase in rad at T_ref and 0 V on the grid.
-            phi = level_outs[0][0]
+            # The stored cold resonance belongs to its specified bias. Use that reference before translating the comb.
+            phase_params = r.cache["phase"]
+            phi = physics_cold_ring_at_wavelengths(phase_params, b, n, x)["phi0"]
             # q is the round-trip phase in cycles - order m sits where q = m.
             q = phi / (2 * np.pi)
             # m_own is the order of the cold resonance.
@@ -234,9 +233,9 @@ def _physics_min_order_distance(
                 # f_o is that order's frequency in Hz, f = c / lambda.
                 f_o = C0 / lam_o
                 # oo is the TCMT linewidth input - the ring's optics at the order's wavelength, coupling dispersion included.
-                oo = r.physics_optics([lam_o], [r.t_ref], None, 0.0)
+                oo = physics_cold_ring_at_wavelengths(phase_params, b, n, np.array([lam_o]))
                 # intrinsic, through and drop energy decay rates in 1/s.
-                ki, ke, kd = optics.physics_exact_ring_to_coupled_mode_parameters(oo["k2t"][0, 0], oo["k2d"][0, 0], oo["a0"][0, 0], oo["trt"][0, 0])
+                ki, ke, kd = optics.physics_exact_ring_to_coupled_mode_parameters(oo["k2t"][0], oo["k2d"][0], oo["a0"][0], oo["trt"][0])
                 # FWHM in Hz is the total energy decay rate divided by 2 pi.
                 fwhm = float(ki + ke + kd) / (2 * np.pi)
                 # only orders inside the TX span +- 2 FWHM count.
@@ -294,16 +293,16 @@ def physics_adjacent_order_penalty(
         vs, rs = _physics_min_order_distance(pps)
         # with no other order inside the span the variant is set to 1e9.
         out.variants["sampled_worlds_min"] = float(vs) if math.isfinite(vs) else 1e9
-        per_world = {}
-        # per_world keeps each sampled world's smallest distance.
-        for r_ in rs:
-            # the smaller of the stored and the current distance.
-            per_world[r_["b"]] = min(per_world.get(r_["b"], math.inf), r_["distance_fwhm"])
-        # d is each world's smallest distance in FWHM, or inf when no world has an order in the span.
-        d = np.array(list(per_world.values()) or [math.inf])
+        # world_min is each sampled device's minimum separation in linewidths. With no nearby order it is infinite.
+        world_min = np.full(B, math.inf)
+        # Each row is one neighboring order on one ring. Keep the smallest separation for its device.
+        for row in rs:
+            world = row["b"]
+            # One close order on any ring determines the minimum separation for this world.
+            world_min[world] = min(world_min[world], row["distance_fwhm"])
         # the fractions of those worlds closer than 2 and 1 FWHM.
-        out.detail["sampled"] = {"batch": B, "fraction_below_2": float(np.mean(d < 2.0)),
-                                 "fraction_below_1": float(np.mean(d < 1.0))}
+        out.detail["sampled"] = {"batch": B, "fraction_below_2": float(np.mean(world_min < 2.0)),
+                                 "fraction_below_1": float(np.mean(world_min < 1.0))}
     out.conditions = {**_packing_plant_record(cfg, pp), "lines": "tx bank at realized frequencies", "orders": "all inside span "
                       "+- 2 FWHM", "lock": "resonance on its own line (rigid comb)", "fwhm": "TCMT at each order"}
     return out

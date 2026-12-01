@@ -4,7 +4,7 @@ from __future__ import annotations
 import dataclasses
 import pathlib
 import time
-import warnings
+from typing import Any
 from dataclasses import dataclass
 from dataclasses import field
 import numpy as np
@@ -35,9 +35,33 @@ PERMC = "MMD_AT_PLUS_A"     # symmetric fill-reducing ordering for SuperLU (the 
 
 # Print a progress line with the seconds since the module was imported.
 def io_log_progress(
-    msg: str,
-) -> None:
+    msg: str,  # msg = message (1) - progress text to print after the elapsed time - type str
+) -> (
+    None  # return = None - print one flushed progress line to standard output - type None
+):
+    # prefix the message with the seconds elapsed since this module was imported.
     print(f"[thermal_fem {time.time() - _LOG_T0:7.1f}s] {msg}", flush=True)
+
+
+# distance of a tabulated cross distance from the ring pitch, the sort key that picks the nearest neighbour.
+def helper_distance_from_pitch(
+    pitch_um: float,  # pitch_um = pitch (um) - ring pitch that the cross distance is compared with - type float scalar
+    distance_um: float,  # distance_um = d (um) - tabulated centre-to-centre cross distance - type float scalar
+) -> (
+    float  # return = |d - pitch| (um) - absolute difference between the cross distance and the pitch - type float scalar
+):
+    # |d - pitch| ranks the cross distances by how close they are to the pitch.
+    return abs(distance_um - pitch_um)
+
+
+# default (x, y) offset of each site from its ring centre, um, as a new dict for every configuration.
+def _assembly_default_site_offsets(
+) -> (
+    dict  # return = offsets (um) - (x, y) offset of each site from its ring centre, keyed by site name - type dict of 2-item lists
+):
+    # build a new dict on each call so that no two configurations share their offsets.
+    return {"monitor_pd": [0.0, 25.0], "temp_sensor": [40.0, 0.0],
+            "driver": [0.0, -30.0], "aggressor": [60.0, 0.0]}
 
 
 # configuration
@@ -106,8 +130,7 @@ class ThermalConfig:
     pd_radius_um: float = 3.0           # monitor-PD observer disk
     sensor_radius_um: float = 2.0       # temperature-sensor observer disk
     # (x, y) offset of each site from its ring centre, um
-    site_offsets_um: dict = field(default_factory=lambda: {"monitor_pd": [0.0, 25.0], "temp_sensor": [40.0, 0.0],
-                                                           "driver": [0.0, -30.0], "aggressor": [60.0, 0.0]})
+    site_offsets_um: dict = field(default_factory=_assembly_default_site_offsets)
     pitch_um: float = 50.0              # ring pitch (summary numbers and the 3-D bank)
     # numerics
     mode_weight: str = "femwell"       # femwell | uniform_core
@@ -117,64 +140,90 @@ class ThermalConfig:
     # Si film thickness, um.
     @property
     def helper_film_thickness_um(
-        self: ThermalConfig,
-    ) -> float:
+        self: ThermalConfig,  # self = cfg (mixed units) - thermal geometry, material and boundary assumptions - type ThermalConfig
+    ) -> (
+        float  # return = t_film (um) - Si film thickness - type float scalar
+    ):
+        # convert the film thickness from nm to um.
         return self.film_nm * 1e-3
 
     # Slab thickness, um.
     @property
     def helper_slab_thickness_um(
-        self: ThermalConfig,
-    ) -> float:
+        self: ThermalConfig,  # self = cfg (mixed units) - thermal geometry, material and boundary assumptions - type ThermalConfig
+    ) -> (
+        float  # return = t_slab (um) - slab thickness - type float scalar
+    ):
+        # convert the slab thickness from nm to um.
         return self.slab_nm * 1e-3
 
     # Rib width, um.
     @property
     def helper_rib_width_um(
-        self: ThermalConfig,
-    ) -> float:
+        self: ThermalConfig,  # self = cfg (mixed units) - thermal geometry, material and boundary assumptions - type ThermalConfig
+    ) -> (
+        float  # return = w (um) - rib width - type float scalar
+    ):
+        # convert the rib width from nm to um.
         return self.width_nm * 1e-3
 
     # Radius of the cylinder with the same area as the square die, um.
     @property
     def helper_die_radius_um(
-        self: ThermalConfig,
-    ) -> float:
+        self: ThermalConfig,  # self = cfg (mixed units) - thermal geometry, material and boundary assumptions - type ThermalConfig
+    ) -> (
+        float  # return = r_die (um) - radius of the equal-area cylindrical die - type float scalar
+    ):
+        # equal area - pi r_die^2 = side^2 gives r_die = side/sqrt(pi), with the side converted from mm to um.
         return self.die_side_mm * 1e3 / np.sqrt(np.pi)
 
     # Bottom of the substrate, um.
     @property
     def helper_substrate_bottom_um(
-        self: ThermalConfig,
-    ) -> float:
+        self: ThermalConfig,  # self = cfg (mixed units) - thermal geometry, material and boundary assumptions - type ThermalConfig
+    ) -> (
+        float  # return = z_sub (um) - height of the substrate bottom relative to the BOX top - type float scalar
+    ):
+        # the BOX and then the substrate lie below z = 0 at the BOX top.
         return -self.box_um - self.sub_um
 
     # Top of the pre-metal oxide = bottom of the lower BEOL level, um.
     @property
     def helper_lower_beol_bottom_um(
-        self: ThermalConfig,
-    ) -> float:
+        self: ThermalConfig,  # self = cfg (mixed units) - thermal geometry, material and boundary assumptions - type ThermalConfig
+    ) -> (
+        float  # return = z_beol_lo (um) - height of the lower BEOL bottom relative to the BOX top - type float scalar
+    ):
         return self.clad_um
 
     # Boundary between the lower and the upper BEOL level, um.
     @property
     def helper_beol_boundary_um(
-        self: ThermalConfig,
-    ) -> float:
+        self: ThermalConfig,  # self = cfg (mixed units) - thermal geometry, material and boundary assumptions - type ThermalConfig
+    ) -> (
+        float  # return = z_beol_mid (um) - height of the lower-to-upper BEOL boundary relative to the BOX top - type float scalar
+    ):
+        # stack the lower BEOL level on the pre-metal oxide.
         return self.clad_um + self.beol_lo_um
 
     # Top of the upper BEOL level = bottom of the passivation, um.
     @property
     def helper_upper_beol_top_um(
-        self: ThermalConfig,
-    ) -> float:
+        self: ThermalConfig,  # self = cfg (mixed units) - thermal geometry, material and boundary assumptions - type ThermalConfig
+    ) -> (
+        float  # return = z_beol_hi (um) - height of the upper BEOL top relative to the BOX top - type float scalar
+    ):
+        # stack both BEOL levels on the pre-metal oxide.
         return self.clad_um + self.beol_lo_um + self.beol_hi_um
 
     # Top of the passivation (the adiabatic top surface), um.
     @property
     def helper_stack_top_um(
-        self: ThermalConfig,
-    ) -> float:
+        self: ThermalConfig,  # self = cfg (mixed units) - thermal geometry, material and boundary assumptions - type ThermalConfig
+    ) -> (
+        float  # return = z_top (um) - height of the passivation top relative to the BOX top - type float scalar
+    ):
+        # the passivation sits on the upper BEOL level.
         return self.helper_upper_beol_top_um + self.pass_um
 
     # return heater annuli as (r0, r1, z0, z1, material), with lengths in um.
@@ -187,33 +236,52 @@ class ThermalConfig:
     # imec_w_above uses the same shape as metal_above.
     # assembly_imec_config selects metal_above.
     def assembly_heater_rects(
-        self: ThermalConfig,
-    ) -> list:
+        self: ThermalConfig,  # self = cfg (mixed units) - thermal geometry, material and boundary assumptions - type ThermalConfig
+    ) -> (
+        list  # return = heaters (um) - (r0, r1, z0, z1, material) for each heater annulus, material as a table key - type list of tuples
+    ):
         R, w, tf = self.radius_um, self.helper_rib_width_um, self.helper_film_thickness_um
+        # inring_noundercut - one doped-Si annulus inside the rib, joined by the slab.
         if self.family == "inring_noundercut":
+            # the heater outer edge sits heater_gap_um inside the rib inner edge.
             r1 = R - w / 2 - self.heater_gap_um
+            # the annulus spans heater_width_um inward through the film thickness.
             return [(r1 - self.heater_width_um, r1, 0.0, tf, "si_heater")]
+        # silicide_undercut - two full annuli replace the four resistor arcs, one inside and one outside the rib.
         if self.family == "silicide_undercut":
+            # each resistor edge sits sil_gap_um from its rib edge.
             ri = R - w / 2 - self.sil_gap_um
             ro = R + w / 2 + self.sil_gap_um
+            # each annulus is sil_width_um wide, extending away from the rib through the film thickness.
             return [(ri - self.sil_width_um, ri, 0.0, tf, "si_heater"),
                     (ro, ro + self.sil_width_um, 0.0, tf, "si_heater")]
+        # metal_above - one metal annulus above the film.
         if self.family == "metal_above":
+            # the heater bottom sits metal_gap_um above the Si top.
             z0 = tf + self.metal_gap_um
+            # the annulus is centred on the ring radius, metal_width_um wide and metal_thick_um thick.
             return [(R - self.metal_width_um / 2, R + self.metal_width_um / 2, z0, z0 + self.metal_thick_um, "metal")]
+        # imec_w_above uses the same shape as metal_above.
         if self.family == "imec_w_above":
+            # the heater bottom sits metal_gap_um above the Si top.
             z0 = tf + self.metal_gap_um
+            # the annulus is centred on the ring radius, metal_width_um wide and metal_thick_um thick.
             return [(R - self.metal_width_um / 2, R + self.metal_width_um / 2, z0, z0 + self.metal_thick_um, "metal")]
         raise ValueError(f"unknown family {self.family!r}")
 
     # (inner, outer) slab extent from the rib edges, um.
     # the in-ring families extend the slab to the heater.
     def helper_slab_extents(
-        self: ThermalConfig,
-    ):
+        self: ThermalConfig,  # self = cfg (mixed units) - thermal geometry, material and boundary assumptions - type ThermalConfig
+    ) -> tuple[
+        float,  # return[0] = s_in (um) - slab extent inside the rib - type float scalar
+        float,  # return[1] = s_out (um) - slab extent outside the rib - type float scalar
+    ]:
         s_in, s_out = self.slab_in_um, self.slab_out_um
+        # the in-ring doped heater is joined by the slab, so the inner slab reaches the heater.
         if self.family == "inring_noundercut":
             s_in = max(s_in, self.heater_gap_um)
+        # the silicide resistors sit on both sides of the rib, so both slabs reach them.
         if self.family == "silicide_undercut":
             s_in = max(s_in, self.sil_gap_um)
             s_out = max(s_out, self.sil_gap_um)
@@ -224,22 +292,31 @@ class ThermalConfig:
 
     # Radius of the air cavity under the ring (silicide_undercut), um - outer silicide edge + margin.
     def helper_undercut_radius_um(
-        self: ThermalConfig,
-    ) -> float:
+        self: ThermalConfig,  # self = cfg (mixed units) - thermal geometry, material and boundary assumptions - type ThermalConfig
+    ) -> (
+        float  # return = r_cavity (um) - radius of the undercut air cavity - type float scalar
+    ):
+        # outer silicide edge R + w/2 + sil_gap + sil_width, plus the cavity margin.
         return self.radius_um + self.helper_rib_width_um / 2 + self.sil_gap_um + self.sil_width_um + self.undercut_margin_um
 
+    # copy every configuration field into a plain dict for the sidecar and stage records.
     def packing_config_record(
-        self: ThermalConfig,
-    ) -> dict:
+        self: ThermalConfig,  # self = cfg (mixed units) - thermal geometry, material and boundary assumptions - type ThermalConfig
+    ) -> (
+        dict  # return = config (mixed units) - every ThermalConfig field keyed by name - type dict
+    ):
         return dataclasses.asdict(self)
 
 
 # the default ThermalConfig of a family and film (nm), with any field overridden by `kw`.
 def assembly_default_config(
-    family: str = "inring_noundercut",
-    film_nm: float = 160.0,
-    **kw,
-) -> ThermalConfig:
+    family: str = "inring_noundercut",  # family = heater family (1) - heater-family hypothesis, one of FAMILIES or imec_w_above - type str
+    film_nm: float = 160.0,  # film_nm = t_film (nm) - Si film thickness hypothesis - type float scalar
+    **kw: Any,  # kw = overrides (field units) - ThermalConfig field names and replacement values - type Any
+) -> (
+    ThermalConfig  # return = cfg (mixed units) - configuration with defaults except the given fields - type ThermalConfig
+):
+    # every field not named here keeps its ThermalConfig default.
     return ThermalConfig(family=family, film_nm=float(film_nm), **kw)
 
 
@@ -279,15 +356,45 @@ ASSUMPTIONS = {
 # materials
 # in-plane conductivity of a Si film, W/(m K), at t_k (K) and thickness_nm (nm).
 # the mrm.materials fit is valid for 150-300 nm, so thinner films (the slab, the CMOS film) are clamped to 150 nm.
-# Ju & Goodson measured ~74 W/(m K) at 74 nm, above the fit's 45, so the clamp is the better estimate.
+# Ju & Goodson measured ~74 W/(m K) at 74 nm, above the fit's 45, which motivates using the fit endpoint as a thin-film estimate.
 # the uncertainty recorded for it is +/-25 %.
 def _physics_film_conductivity(
-    t_k: float,
-    thickness_nm: float,
-) -> float:
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", materials.MaterialRangeWarning)
-        return float(materials.physics_silicon_film_conductivity(t_k, max(float(thickness_nm), 150.0)))
+    t_k: float,  # t_k = T (K) - temperature of the material value - type float scalar
+    thickness_nm: float,  # thickness_nm = t_film (nm) - Si film thickness before the 150 nm clamp - type float scalar
+) -> (
+    float  # return = k_film (W/(m K)) - in-plane Si film conductivity - type float scalar
+):
+    # clamp thinner films to the 150 nm endpoint because the fit has no thinner-film data.
+    return float(materials.physics_silicon_film_conductivity(t_k, max(float(thickness_nm), 150.0)))
+
+
+# mix Cu with dielectric conductivity k_d and volumetric heat capacity rc_d.
+# fill is the dimensionless in-plane Cu area fraction.
+# via_ratio sets the vertical via fraction.
+def _physics_beol_effective_medium(
+    fill: float,  # fill = fill (1) - in-plane Cu area fraction of the BEOL level - type float scalar
+    k_d: float,  # k_d = k_d (W/(m K)) - conductivity of the dielectric between the Cu lines - type float scalar
+    rc_d: float,  # rc_d = rho_c_d (J/(m^3 K)) - volumetric heat capacity of the dielectric - type float scalar
+    via_ratio: float,  # via_ratio = via ratio (1) - vertical via area fraction per unit in-plane fill - type float scalar
+    k_cu: float,  # k_cu = k_Cu (W/(m K)) - conductivity of the BEOL Cu - type float scalar
+    rc_cu: float,  # rc_cu = rho_c_Cu (J/(m^3 K)) - volumetric heat capacity of Cu - type float scalar
+) -> tuple[
+    float,  # return[0] = k_r (W/(m K)) - in-plane effective conductivity - type float scalar
+    float,  # return[1] = k_z (W/(m K)) - vertical effective conductivity - type float scalar
+    float,  # return[2] = rho_c (J/(m^3 K)) - effective volumetric heat capacity - type float scalar
+]:
+    # vertical via area fraction = via_ratio times the in-plane fill.
+    fill_via = via_ratio * fill
+    kr = fill * k_cu + (1 - fill) * k_d                     # lines in plane - parallel
+    kz = fill_via * k_cu + k_d / max(1 - fill, 1e-6)               # vias + dielectric gaps between levels
+    # heat capacity weighted by area fraction - fill*rc_cu + (1 - fill)*rc_d.
+    rc = fill * rc_cu + (1 - fill) * rc_d
+    # return the radial and vertical conductivities and the heat capacity of the mixed level.
+    return (
+        kr,
+        kz,
+        rc,
+    )
 
 
 # return material-keyed (k_r, k_z, rho_c) values at t_k, defaulting to cfg.t_k.
@@ -297,48 +404,41 @@ def _physics_film_conductivity(
 # mrm.materials supplies the values except the assumed cavity-air values and BEOL metal fill.
 # each FEM solve holds these values fixed.
 def physics_material_table(
-    cfg: ThermalConfig,
-    t_k: float | None = None,
-) -> dict:
+    cfg: ThermalConfig,  # cfg = cfg (mixed units) - geometry, fill fractions, metal key and default temperature - type ThermalConfig
+    t_k: float | None = None,  # t_k = T (K) - material temperature, or None to use cfg.t_k - type float | None
+) -> (
+    dict  # return = table (mixed units) - (k_r W/(m K), k_z W/(m K), rho_c J/(m^3 K)) keyed by material name - type dict of 3-tuples
+):
+    # default to the configuration temperature when no temperature is given.
     temperature_k = float(cfg.t_k if t_k is None else t_k)
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", materials.MaterialRangeWarning)
-        k_film = _physics_film_conductivity(temperature_k, cfg.film_nm)
-        k_slab = _physics_film_conductivity(temperature_k, cfg.slab_nm)
-        k_cmos = _physics_film_conductivity(temperature_k, cfg.cmos_film_nm)
-        k_sub = float(materials.physics_bulk_silicon_conductivity(temperature_k))
-        k_box = float(materials.physics_oxide_conductivity(temperature_k, "thermal"))
-        k_ox = float(materials.physics_oxide_conductivity(temperature_k, "pecvd"))
-        k_lowk = float(materials.physics_dielectric_conductivity(temperature_k, "dense"))
-        k_cu = float(materials.physics_metal_conductivity("cu_beol", temperature_k))
-        rc_si = float(materials.physics_volumetric_heat_capacity("si", temperature_k))
-        rc_ox = float(materials.physics_volumetric_heat_capacity("sio2", temperature_k))
-        rc_lowk = float(materials.physics_volumetric_heat_capacity("low_k", temperature_k))
-        rc_cu = float(materials.physics_volumetric_heat_capacity("cu", temperature_k))
-        metal = cfg.metal
-        k_metal = float(materials.physics_metal_conductivity(metal, temperature_k))
-        rc_metal = float(materials.physics_volumetric_heat_capacity(metal, temperature_k))
-        tbr = materials.physics_interface_heat_resistance("metal_dielectric")
-
-    # mix Cu with dielectric conductivity k_d and volumetric heat capacity rc_d.
-    # fill is the dimensionless in-plane Cu area fraction.
-    # cfg.via_ratio sets the vertical via fraction.
-    def physics_beol_effective_medium(fill, k_d, rc_d):
-        fill_via = cfg.via_ratio * fill
-        kr = fill * k_cu + (1 - fill) * k_d                     # lines in plane - parallel
-        kz = fill_via * k_cu + k_d / max(1 - fill, 1e-6)               # vias + dielectric gaps between levels
-        rc = fill * rc_cu + (1 - fill) * rc_d
-        return (
-            kr,
-            kz,
-            rc,
-        )
+    # Si film conductivities for the ring film, the slab and the CMOS film.
+    k_film = _physics_film_conductivity(temperature_k, cfg.film_nm)
+    k_slab = _physics_film_conductivity(temperature_k, cfg.slab_nm)
+    k_cmos = _physics_film_conductivity(temperature_k, cfg.cmos_film_nm)
+    # bulk, oxide, low-k and BEOL Cu conductivities in W/(m K).
+    k_sub = float(materials.physics_bulk_silicon_conductivity(temperature_k))
+    k_box = float(materials.physics_oxide_conductivity(temperature_k, "thermal"))
+    k_ox = float(materials.physics_oxide_conductivity(temperature_k, "pecvd"))
+    k_lowk = float(materials.physics_dielectric_conductivity(temperature_k, "dense"))
+    k_cu = float(materials.physics_metal_conductivity("cu_beol", temperature_k))
+    # volumetric heat capacities rho_c in J/(m^3 K).
+    rc_si = float(materials.physics_volumetric_heat_capacity("si", temperature_k))
+    rc_ox = float(materials.physics_volumetric_heat_capacity("sio2", temperature_k))
+    rc_lowk = float(materials.physics_volumetric_heat_capacity("low_k", temperature_k))
+    rc_cu = float(materials.physics_volumetric_heat_capacity("cu", temperature_k))
+    # heater-metal properties and the metal/dielectric boundary resistance.
+    metal = cfg.metal
+    k_metal = float(materials.physics_metal_conductivity(metal, temperature_k))
+    rc_metal = float(materials.physics_volumetric_heat_capacity(metal, temperature_k))
+    tbr = materials.physics_interface_heat_resistance("metal_dielectric")
 
     # the shell adds metal/dielectric boundary resistance tbr in m^2 K/W to the oxide resistance.
     # its conductivity k_shell is in W/(m K).
     # shell_thickness_m / k_shell equals tbr + shell_thickness_m / k_ox.
     shell_thickness_m = 1e-6 * cfg.tbr_shell_um
+    # solve shell_thickness_m / k_shell = tbr + shell_thickness_m / k_ox for k_shell.
     k_shell = shell_thickness_m / (tbr + shell_thickness_m / k_ox)
+    # the doped heater scales the film conductivity by heater_doping_factor.
     table = {
         "si_sub": (k_sub, k_sub, rc_si),
         "box": (k_box, k_box, rc_ox),
@@ -347,8 +447,8 @@ def physics_material_table(
         "si_slab": (k_slab, k_slab, rc_si),
         "si_heater": (k_film * cfg.heater_doping_factor, k_film * cfg.heater_doping_factor, rc_si),
         "si_cmos": (k_cmos, k_cmos, rc_si),
-        "beol_lo": physics_beol_effective_medium(cfg.fill_lo, k_lowk, rc_lowk),
-        "beol_hi": physics_beol_effective_medium(cfg.fill_hi, k_ox, rc_ox),
+        "beol_lo": _physics_beol_effective_medium(cfg.fill_lo, k_lowk, rc_lowk, cfg.via_ratio, k_cu, rc_cu),
+        "beol_hi": _physics_beol_effective_medium(cfg.fill_hi, k_ox, rc_ox, cfg.via_ratio, k_cu, rc_cu),
         "beol_lo_ko": (k_lowk, k_lowk, rc_lowk),
         "beol_hi_ko": (k_ox, k_ox, rc_ox),
         "pass": (k_ox, k_ox, rc_ox),

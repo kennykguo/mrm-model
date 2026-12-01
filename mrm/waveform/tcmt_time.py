@@ -37,7 +37,9 @@ from __future__ import annotations
 
 import math
 import warnings
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Any
 
 import numpy as np
@@ -80,6 +82,7 @@ def physics_port_powers(
     a2 = np.asarray(a2)
     # the stored energy of each traveling mode is its squared amplitude.
     cw_energy_j = np.abs(a1) ** 2
+    # U_ccw = |a_ccw|^2 is the counter-clockwise stored energy.
     ccw_energy_j = np.abs(a2) ** 2
     # P_loss = kappa_i*(|a_cw|^2+|a_ccw|^2) is the total intrinsic loss.
     intrinsic_loss_power_w = np.asarray(kappa_i) * (cw_energy_j + ccw_energy_j)
@@ -123,14 +126,17 @@ def physics_optical_response_from_rates(
     steady_cw_mode_amplitude, steady_ccw_mode_amplitude = solver_steady_ring_fields(
         float(delta), float(kappa_i), float(kappa_e), float(kappa_d), backscatter_rate, complex(s_in)
     )
+    # forcing vector f = -(i Delta' + kappa_i'/2) a0
     cw_perturbation_drive = (
         -(1j * ddelta + 0.5 * dkappa_i) * steady_cw_mode_amplitude
-    )  # forcing vector f = -(i Delta' + kappa_i'/2) a0
+    )
+    # the counterclockwise forcing uses the same factor on the steady counterclockwise amplitude.
     ccw_perturbation_drive = -(1j * ddelta + 0.5 * dkappa_i) * steady_ccw_mode_amplitude
     # port power P = P0 + 2 Re(k_port da_mode)
     if port == "through":
         # the through field s_in - i sqrt(kappa_e) a_cw observes the clockwise mode.
         steady_through_field = s_in - 1j * math.sqrt(kappa_e) * steady_cw_mode_amplitude
+        # through power |s_through|^2 linearizes with k = conj(s_through) (-i sqrt(kappa_e)).
         power_linearization_coefficient, observed_mode_index = (
             np.conj(steady_through_field) * (-1j * math.sqrt(kappa_e)),
             0,
@@ -149,33 +155,50 @@ def physics_optical_response_from_rates(
     # |g|^2 enters the determinant of the coupled-mode resolvent.
     backscatter_rate_magnitude_squared = abs(backscatter_rate) ** 2
 
-    # response of the observed mode amplitude to the perturbation drive at the Laplace variables s.
-    def physics_mode_response(
-        s: np.ndarray,  # s = s (1/s) - Laplace variable at each frequency - type complex array of length n_f
-    ) -> np.ndarray:  # return = da (sqrt(J) per unit of u) - observed mode amplitude response at each s - type complex array of length n_f
-        # (sI - M)^{-1} f with M = [[lam, -i g], [-i g*, lam]] - det = (s - lam)^2 + |g|^2
-        laplace_minus_growth_rate = s - mode_growth_rate
-        coupled_mode_determinant = (
-            laplace_minus_growth_rate * laplace_minus_growth_rate + backscatter_rate_magnitude_squared
-        )
-        # the first resolvent row gives the clockwise mode.
-        if observed_mode_index == 0:
-            return (
-                laplace_minus_growth_rate * cw_perturbation_drive
-                - 1j * backscatter_rate * ccw_perturbation_drive
-            ) / coupled_mode_determinant
-        # the second resolvent row gives the counterclockwise mode.
-        return (
-            -1j * backscatter_rate.conjugate() * cw_perturbation_drive
-            + laplace_minus_growth_rate * ccw_perturbation_drive
-        ) / coupled_mode_determinant
-
     # s = i 2 pi f places the frequencies on the imaginary axis.
     s = 1j * _TWO_PI * frequencies
     # For a real modulation the power variation is twice the real part of the field variation times the conjugate steady field. Its Fourier coefficient therefore combines the two sidebands.
-    return power_linearization_coefficient * physics_mode_response(s) + np.conj(
-        power_linearization_coefficient * physics_mode_response(-s)
+    return power_linearization_coefficient * _physics_coupled_mode_response(
+        s, mode_growth_rate, backscatter_rate, backscatter_rate_magnitude_squared,
+        cw_perturbation_drive, ccw_perturbation_drive, observed_mode_index,
+    ) + np.conj(
+        power_linearization_coefficient * _physics_coupled_mode_response(
+            -s, mode_growth_rate, backscatter_rate, backscatter_rate_magnitude_squared,
+            cw_perturbation_drive, ccw_perturbation_drive, observed_mode_index,
+        )
     )
+
+
+# response of the observed mode amplitude to the perturbation drive at the Laplace variables s.
+# the linearized amplitude change da obeys d(da)/dt = M da + f u with M = [[lam, -i g], [-i g*, lam]].
+def _physics_coupled_mode_response(
+    s: np.ndarray,  # s = s (1/s) - Laplace variable at each frequency - type complex array of length n_f
+    mode_growth_rate: complex,  # mode_growth_rate = lam (1/s) - field evolution rate -(i Delta + kappa/2) shared by both traveling modes - type complex scalar
+    backscatter_rate: complex,  # backscatter_rate = g (rad/s) - complex backscatter coupling between the traveling fields - type complex scalar
+    backscatter_rate_magnitude_squared: float,  # backscatter_rate_magnitude_squared = |g|^2 (rad^2/s^2) - squared backscatter magnitude - type float scalar
+    cw_perturbation_drive: complex,  # cw_perturbation_drive = f_cw (sqrt(J)/s per unit of u) - clockwise forcing -(i Delta' + kappa_i'/2) a0_cw - type complex scalar
+    ccw_perturbation_drive: complex,  # ccw_perturbation_drive = f_ccw (sqrt(J)/s per unit of u) - counterclockwise forcing -(i Delta' + kappa_i'/2) a0_ccw - type complex scalar
+    observed_mode_index: int,  # observed_mode_index = mode (1) - 0 for the clockwise mode, 1 for the counterclockwise mode - type int scalar
+) -> np.ndarray:  # return = da (sqrt(J) per unit of u) - observed mode amplitude response at each s - type complex array of length n_f
+    # (sI - M)^{-1} f with M = [[lam, -i g], [-i g*, lam]] - det = (s - lam)^2 + |g|^2
+    laplace_minus_growth_rate = s - mode_growth_rate
+    # det = (s - lam)^2 + |g|^2 is the determinant of sI - M.
+    coupled_mode_determinant = (
+        laplace_minus_growth_rate * laplace_minus_growth_rate + backscatter_rate_magnitude_squared
+    )
+    # the first resolvent row gives the clockwise mode.
+    if observed_mode_index == 0:
+        # da_cw = ((s - lam) f_cw - i g f_ccw)/det.
+        return (
+            laplace_minus_growth_rate * cw_perturbation_drive
+            - 1j * backscatter_rate * ccw_perturbation_drive
+        ) / coupled_mode_determinant
+    # the second resolvent row gives the counterclockwise mode.
+    # da_ccw = (-i g* f_cw + (s - lam) f_ccw)/det.
+    return (
+        -1j * backscatter_rate.conjugate() * cw_perturbation_drive
+        + laplace_minus_growth_rate * ccw_perturbation_drive
+    ) / coupled_mode_determinant
 
 
 # closed-form optical response of compact-model notes section 5.6, per unit input power and per unit resonance modulation delta w_r (rad/s) —
@@ -348,42 +371,10 @@ class RingTCMT:
         # the plant junction grid applies unless the caller supplies table voltages.
         grid = phase_params.grid if v_grid is None else np.asarray(v_grid, dtype=float)
 
-        # (phi (rad), a, eta, K^2 through, K^2 drop, t_rt (s)) of ring `ring` at ring temperature t_ring (K) and junction voltage v (V).
-        # evaluate_ring_optical_inputs computes two NRZ levels.
-        # both are set to v, and level 0 is returned.
-        def physics_ring_optics_at(
-            t_ring: float,  # t_ring = T_ring (K) - ring temperature - type float scalar
-            v: float,  # v = V (V) - junction voltage applied to both NRZ levels - type float scalar
-        ) -> tuple[
-            float,  # return[0] = phi (rad) - round-trip phase - type float scalar
-            float,  # return[1] = a (1) - round-trip field amplitude - type float scalar
-            float,  # return[2] = eta (1) - heat fraction of the intrinsic loss - type float scalar
-            float,  # return[3] = K_th^2 (1) - through-coupler power fraction - type float scalar
-            float,  # return[4] = K_dr^2 (1) - drop-coupler power fraction - type float scalar
-            float,  # return[5] = t_rt (s) - round-trip group delay - type float scalar
-        ]:
-            out = {k: np.zeros((n_rings, 1))
-                   for k in ("phi0", "phi1", "a0", "a1", "eta0", "eta1", "k2t", "k2d", "trt")}
-            shift, c_j, r_s = np.zeros((n_rings, 2)), np.zeros((n_rings, 2)), np.zeros((n_rings, 2))
-            flags = np.zeros(n_rings, np.int8)
-            t_ring_arr = np.full(n_rings, float(t_ring))
-            # heater temperature defaults to ring temperature.
-            t_heater_arr = np.full(n_rings, float(t_ring if t_heater_k is None else t_heater_k))
-            v_arr = np.full(n_rings, float(v))
-            phase.physics_evaluate_ring_optical_inputs(ring_rows, lam_lines, t_ring_arr, t_heater_arr, v_arr, v_arr, phase_params.grid,
-                                  phase_params.dneff[table_row], phase_params.alpha_fca[table_row],
-                                  phase_params.capacitance[table_row], phase_params.r_series[table_row],
-                                  out["phi0"], out["phi1"], out["a0"], out["a1"], out["eta0"], out["eta1"],
-                                  out["k2t"], out["k2d"], out["trt"], shift, c_j, r_s, flags)
-            # level 0 of the selected ring holds the values at voltage v.
-            return (
-                out["phi0"][ring, 0],
-                out["a0"][ring, 0],
-                out["eta0"][ring, 0],
-                out["k2t"][ring, 0],
-                out["k2d"][ring, 0],
-                out["trt"][ring, 0],
-            )
+        # optics of the selected ring at one ring temperature and junction voltage, with the heater temperature of this call.
+        ring_optics_at = partial(_physics_ring_optics_at, phase_params=phase_params, ring_rows=ring_rows,
+                                 table_row=table_row, lam_lines=lam_lines, n_rings=n_rings, ring=ring,
+                                 t_heater_k=t_heater_k)
 
         # a ring temperature and a target detuning cannot both fix the operating point.
         if t_ring_k is not None and x_bias is not None:
@@ -415,16 +406,9 @@ class RingTCMT:
                               f"order= (order m_cold - k sits k FSR red of the cold resonance) or t_ring_k to choose "
                               f"another lock order.", stacklevel=2)
 
-            # Delta - x_bias kappa/2 (rad/s) at ring temperature t_ring (K) - zero at the wanted detuning.
-            def physics_detuning_error(
-                t_ring: float,  # t_ring = T_ring (K) - trial ring temperature - type float scalar
-            ) -> float:  # return = Delta - x_bias kappa/2 (rad/s) - detuning error at v_bias - type float scalar
-                phi, a_rt, _, k2_thru, k2_drop, trt = physics_ring_optics_at(t_ring, v_bias)
-                kappa_i, kappa_e, kappa_d = physics_energy_decay_rates_from_ring(k2_thru, k2_drop, a_rt, trt)
-                # Delta = (phi - 2 pi m)/t_rt for the selected order m.
-                delta = (phi - _TWO_PI * m_line) / trt
-                # the error vanishes at Delta = x_bias kappa/2.
-                return delta - 0.5 * x_bias * (kappa_i + kappa_e + kappa_d)
+            # detuning error at v_bias for the selected order and target detuning.
+            detuning_error = partial(_physics_detuning_error, ring_optics_at=ring_optics_at, v_bias=v_bias,
+                                     m_line=m_line, x_bias=x_bias)
 
             # bracket the root 30 K either side of the first guess.
             try:
@@ -433,27 +417,28 @@ class RingTCMT:
             except ValueError:
                 # The approximate comb shift may lie beyond the tuning curve. The linear estimate gives the full phase equation one more bracket to try.
                 rise_k = shift_m / s0
+            # the first guess adds the solved temperature rise to the reference temperature.
             t_guess = t_ref + float(rise_k)
             lo, hi = t_guess - 30.0, t_guess + 30.0
             # brentq needs opposite signs at the ends of the bracket.
-            if physics_detuning_error(lo) * physics_detuning_error(hi) > 0:
+            if detuning_error(lo) * detuning_error(hi) > 0:
                 raise ValueError("could not bracket the ring temperature for x_bias (check the line and order)")
-            t_ring_k = brentq(physics_detuning_error, lo, hi, xtol=1e-12, rtol=1e-14, maxiter=200)
+            t_ring_k = brentq(detuning_error, lo, hi, xtol=1e-12, rtol=1e-14, maxiter=200)
         else:
             # with explicit temperature, choose the order nearest the line.
-            phi_b = physics_ring_optics_at(t_ring_k, v_bias)[0]
+            phi_b = ring_optics_at(t_ring_k, v_bias)[0]
             # round(phi/(2 pi)) is the nearest order unless `order` overrides it.
             m_line = int(round(phi_b / _TWO_PI)) if order is None else int(order)
 
         # coupler rates are held at their bias values.
-        phi_b, a_b, eta_b, k2_thru_b, k2_drop_b, trt_b = physics_ring_optics_at(t_ring_k, v_bias)
+        phi_b, a_b, eta_b, k2_thru_b, k2_drop_b, trt_b = ring_optics_at(t_ring_k, v_bias)
         _, kappa_e, kappa_d = physics_energy_decay_rates_from_ring(k2_thru_b, k2_drop_b, a_b, trt_b)
         detuning_table = np.empty(grid.size)
         loss_table = np.empty(grid.size)
         heat_fraction_table = np.empty(grid.size)
         # intrinsic loss and heat fraction are tabulated across v_grid.
         for i, v in enumerate(grid):
-            phi, a_rt, eta, _k2_thru, _k2_drop, trt = physics_ring_optics_at(t_ring_k, v)
+            phi, a_rt, eta, _k2_thru, _k2_drop, trt = ring_optics_at(t_ring_k, v)
             # kappa_i = -2 ln(a)/t_rt converts the round-trip field amplitude to an energy decay rate.
             loss_table[i] = -2.0 * math.log(a_rt) / trt
             detuning_table[i] = (phi - _TWO_PI * m_line) / trt  # Delta = (phi - 2 pi m)/t_rt
@@ -655,6 +640,74 @@ class RingTCMT:
                                       float(self.physics_detuning(v_bias)), f_hz, ddelta=float(self.physics_detuning_slope(v_bias)),
                                       dkappa_i=float(self.physics_intrinsic_loss_slope(v_bias)) if loss_modulation else 0.0,
                                       g=self.g, s_in=math.sqrt(p_in_w), port=port)
+
+
+# (phi (rad), a, eta, K^2 through, K^2 drop, t_rt (s)) of ring `ring` at ring temperature t_ring (K) and junction voltage v (V).
+# evaluate_ring_optical_inputs computes two NRZ levels.
+# both are set to v, and level 0 is returned.
+# axes - N = rings in the world, N_RP = phase-model parameter columns.
+def _physics_ring_optics_at(
+    t_ring: float,  # t_ring = T_ring (K) - ring temperature - type float scalar
+    v: float,  # v = V (V) - junction voltage applied to both NRZ levels - type float scalar
+    *,
+    phase_params: Any,  # phase_params = phase (mixed units) - packed ring phase parameters and junction tables - type PhaseParams record
+    ring_rows: np.ndarray,  # ring_rows = rows (mixed units) - phase-model parameters of the selected world - type float array of shape (N, N_RP)
+    table_row: int,  # table_row = row (1) - junction table row of the selected world - type int scalar
+    lam_lines: np.ndarray,  # lam_lines = lambda_line (m) - the one laser wavelength - type float array of length 1
+    n_rings: int,  # n_rings = N (1) - number of rings in the world - type int scalar
+    ring: int,  # ring = ring (1) - ring index within the world - type int scalar
+    t_heater_k: float | None,  # t_heater_k = T_heater (K) - heater temperature, or None to use the ring temperature - type float scalar or None
+) -> tuple[
+    float,  # return[0] = phi (rad) - round-trip phase - type float scalar
+    float,  # return[1] = a (1) - round-trip field amplitude - type float scalar
+    float,  # return[2] = eta (1) - heat fraction of the intrinsic loss - type float scalar
+    float,  # return[3] = K_th^2 (1) - through-coupler power fraction - type float scalar
+    float,  # return[4] = K_dr^2 (1) - drop-coupler power fraction - type float scalar
+    float,  # return[5] = t_rt (s) - round-trip group delay - type float scalar
+]:
+    from mrm.plant import phase
+
+    out = {k: np.zeros((n_rings, 1))
+           for k in ("phi0", "phi1", "a0", "a1", "eta0", "eta1", "k2t", "k2d", "trt")}
+    shift, c_j, r_s = np.zeros((n_rings, 2)), np.zeros((n_rings, 2)), np.zeros((n_rings, 2))
+    flags = np.zeros(n_rings, np.int8)
+    t_ring_arr = np.full(n_rings, float(t_ring))
+    # heater temperature defaults to ring temperature.
+    t_heater_arr = np.full(n_rings, float(t_ring if t_heater_k is None else t_heater_k))
+    v_arr = np.full(n_rings, float(v))
+    phase.physics_evaluate_ring_optical_inputs(ring_rows, lam_lines, t_ring_arr, t_heater_arr, v_arr, v_arr, phase_params.grid,
+                          phase_params.dneff[table_row], phase_params.alpha_fca[table_row],
+                          phase_params.capacitance[table_row], phase_params.r_series[table_row],
+                          out["phi0"], out["phi1"], out["a0"], out["a1"], out["eta0"], out["eta1"],
+                          out["k2t"], out["k2d"], out["trt"], shift, c_j, r_s, flags)
+    # level 0 of the selected ring holds the values at voltage v.
+    return (
+        out["phi0"][ring, 0],
+        out["a0"][ring, 0],
+        out["eta0"][ring, 0],
+        out["k2t"][ring, 0],
+        out["k2d"][ring, 0],
+        out["trt"][ring, 0],
+    )
+
+
+# Delta - x_bias kappa/2 (rad/s) at ring temperature t_ring (K) - zero at the wanted detuning.
+def _physics_detuning_error(
+    t_ring: float,  # t_ring = T_ring (K) - trial ring temperature - type float scalar
+    *,
+    ring_optics_at: Callable[[float, float], tuple[float, float, float, float, float, float]],  # ring_optics_at = optics (mixed units) - round-trip phase, amplitude, heat fraction, coupler fractions and delay at a ring temperature and voltage - type Callable returning a tuple of six floats
+    v_bias: float,  # v_bias = V_bias (V) - reverse junction bias - type float scalar
+    m_line: int,  # m_line = m (1) - selected resonance order - type int scalar
+    x_bias: float,  # x_bias = 2 Delta/kappa (1) - target normalized detuning at v_bias - type float scalar
+) -> float:  # return = Delta - x_bias kappa/2 (rad/s) - detuning error at v_bias - type float scalar
+    from mrm.plant.optics import physics_energy_decay_rates_from_ring
+
+    phi, a_rt, _, k2_thru, k2_drop, trt = ring_optics_at(t_ring, v_bias)
+    kappa_i, kappa_e, kappa_d = physics_energy_decay_rates_from_ring(k2_thru, k2_drop, a_rt, trt)
+    # Delta = (phi - 2 pi m)/t_rt for the selected order m.
+    delta = (phi - _TWO_PI * m_line) / trt
+    # the error vanishes at Delta = x_bias kappa/2.
+    return delta - 0.5 * x_bias * (kappa_i + kappa_e + kappa_d)
 
 
 # helpers

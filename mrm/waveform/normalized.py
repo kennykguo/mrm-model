@@ -7,8 +7,8 @@ import numpy as np
 from numba import njit, prange
 from numpy.typing import ArrayLike
 
-from mrm.waveform.driver import helper_pattern_densities
 from mrm.waveform.eye import _helper_best_phase
+from mrm.waveform.patterns import helper_pattern_densities
 from mrm.waveform.propagation import _physics_mode_step
 
 _LN9 = math.log(9.0)   # 10-90 % rise of a single pole = tau_e ln 9
@@ -115,18 +115,20 @@ def _physics_normalized_node_outputs(
     out6: np.ndarray,  # out6 = (u_td, u_st, oma_drop_td, oma_drop_st) (u units) - destination for energy and drop OMA - type float array of length 4
     out7: np.ndarray,  # out7 = (oma_thru_td, oma_thru_st) (P_in units) - destination for through OMA at each r_e - type float array of shape (2, n_re)
 ) -> None:  # return = effect (1) - fill out6 and out7 for this node - type None
+    # n is the number of bits in the cyclic pattern.
     n = bits.shape[0]
     # n + 1 bits are recorded so phases up to 2 UI after each of the n bits stay in the record.
     n_tot = n_warm + n + 1
-    h = 1.0 / s                                        # step (UI)
+    h = 1.0 / s                                        # h = 1/s is the step in UI
     half_rate = 0.5 / tau_ui                           # 1/(2 tau_p) - the field decay rate (1/UI)
     beta = -1j * half_rate                             # forcing -i/(2 tau_p)
-    dx = x1 - x0
+    dx = x1 - x0                                       # detuning swing between the two levels
     # the single-pole edge e(t) relaxes toward the current bit by this factor per half step
     edge_decay = math.exp(-0.5 * h * _LN9 / tr_ui) if tr_ui > 0.0 else 0.0
     b_rec = np.empty((n + 1) * s, np.complex128)       # b at the recorded samples
     # the edge state starts at the bit that precedes the warm-up.
     edge = float(bits[(-n_warm) % n])
+    # b is the normalized field amplitude, with stored energy u = |b|^2.
     b = -1j / (1.0 + 1j * (x0 + dx * edge))            # start in the static state of the first bit
     # advance the cyclic pattern one bit at a time through warm-up and recording.
     for i in range(n_tot):
@@ -137,7 +139,7 @@ def _physics_normalized_node_outputs(
             edge = bit
         # samples are stored only after the warm-up bits.
         recording = i >= n_warm
-        base = (i - n_warm) * s
+        base = (i - n_warm) * s  # first recorded sample of this bit
         # take s exponential steps of h across this bit.
         for j in range(s):
             # store the field at the start of each recorded step.
@@ -145,31 +147,31 @@ def _physics_normalized_node_outputs(
                 b_rec[base + j] = b  # sample j of the recorded bit at offset base
             # the edge relaxes toward the bit over each half step to give the start, midpoint and end values.
             edge0 = edge
-            edge_mid = bit + (edge0 - bit) * edge_decay
-            edge1 = bit + (edge_mid - bit) * edge_decay
+            edge_mid = bit + (edge0 - bit) * edge_decay  # edge value after the first half step
+            edge1 = bit + (edge_mid - bit) * edge_decay  # edge value after the second half step
             # db/dt = -(1 + j x) b/(2 tau_p) - j/(2 tau_p) gives the rate lambda = -(1 + j x)/(2 tau_p) with x = x0 + dx e.
             lam0 = -half_rate * (1.0 + 1j * (x0 + dx * edge0))
-            lam_mid = -half_rate * (1.0 + 1j * (x0 + dx * edge_mid))
-            lam1 = -half_rate * (1.0 + 1j * (x0 + dx * edge1))
+            lam_mid = -half_rate * (1.0 + 1j * (x0 + dx * edge_mid))  # rate lambda at the step midpoint
+            lam1 = -half_rate * (1.0 + 1j * (x0 + dx * edge1))  # rate lambda at the step end
             b = _physics_mode_step(b, beta, lam0, lam_mid, lam1, h)
             edge = edge1
     u_sum = 0.0
     # the time-average energy u = |b|^2 runs over the n recorded bits.
     for k in range(n * s):
-        z = b_rec[k]
+        z = b_rec[k]  # z is the recorded field at sample k
         u_sum += z.real * z.real + z.imag * z.imag  # u = |b|^2 at this sample
     n_ones = 0
     # the recorded pattern's own mark density weights the static mean.
     for k in range(n):
-        n_ones += int(bits[k])
+        n_ones += int(bits[k])  # count the ones in the pattern
     # p1_emp is the fraction of ones in the pattern.
     p1_emp = n_ones / n
     lor0 = _physics_lorentzian(x0)
     lor1 = _physics_lorentzian(x1)
     # time-domain mean energy, static two-level mean energy and static drop OMA.
     out6[0] = u_sum / (n * s)
-    out6[1] = p1_emp * lor1 + (1.0 - p1_emp) * lor0
-    out6[3] = abs(lor1 - lor0)
+    out6[1] = p1_emp * lor1 + (1.0 - p1_emp) * lor0  # static mean p1 l(x1) + (1 - p1) l(x0)
+    out6[3] = abs(lor1 - lor0)  # static drop OMA |l(x1) - l(x0)|
     n_re = re_grid.shape[0]
     # static through OMA is 4 r_e (1 - r_e) times the static drop OMA.
     for r in range(n_re):
@@ -192,11 +194,11 @@ def _physics_normalized_node_outputs(
         # each phase within two unit intervals after the start of bit k.
         for j in range(n_phase):
             z = b_rec[k * s + j]  # sample k s + j lies j samples after the start of bit k
-            u_sum_by_bit[bit_k, j] += z.real * z.real + z.imag * z.imag
-            im_sum_by_bit[bit_k, j] += z.imag
+            u_sum_by_bit[bit_k, j] += z.real * z.real + z.imag * z.imag  # add u = |b|^2 for this bit value
+            im_sum_by_bit[bit_k, j] += z.imag  # add Im(b) for this bit value
     # the counts of ones and zeros turn the conditional sums into means.
     n1_f = float(n_ones)
-    n0_f = float(n - n_ones)
+    n0_f = float(n - n_ones)  # number of zeros in the pattern
     level_diff = np.empty(n_phase)
     # drop OMA in u units is the difference of the conditional mean energies at each phase.
     for j in range(n_phase):

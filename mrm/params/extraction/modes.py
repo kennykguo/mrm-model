@@ -88,13 +88,15 @@ __all__ = [
 # command line (see the module comments).
 # returns the output directory (or the --meep-cyl-only file).
 def io_modes_command(
-    argv: list[str] | None = None,
-):
+    argv: list[str] | None = None,  # argv = argv (1) - command-line arguments after the program name, or None for argparse to read sys.argv - type list of str or None
+) -> Path:  # return = out_path (1) - output directory, or the --meep-cyl-only JSON file - type Path
+    # declare the cross-section, study, solver-switch and mesh-scale options of the mode extraction.
     parser = argparse.ArgumentParser(description='extract waveguide properties for the simulator, once, outside the control loop.')
     parser.add_argument("--quick", action="store_true")
     parser.add_argument("--xsec", nargs="*", default=["strip400x200", "rib160", "rib200", "decea2019"])
     parser.add_argument("--out", default=None)
     parser.add_argument("--study", choices=["yes", "no", "only"], default="yes")
+    # these switches skip the Meep and Tidy3D comparisons.
     parser.add_argument("--no-meep", action="store_true")
     parser.add_argument("--no-tidy3d", action="store_true")
     parser.add_argument("--mesh-scale", type=float, default=None,
@@ -104,48 +106,63 @@ def io_modes_command(
     parser.add_argument("--meep-pred-scale", type=float, default=None,
                         help="FEM mesh scale of the bend study's Meep-resonance predictions; default 1.0, first design "
                              "0.7071")
+    # two light modes run only the cylindrical Meep rows or assemble the bend study from stored results.
     parser.add_argument("--meep-cyl-only", default=None, metavar="JSON",
                         help="run only the (light) cylindrical Meep runs of the bend study and write them to JSON")
     parser.add_argument("--assemble-study", nargs=2, default=None, metavar=("QUICK_STUDY_JSON", "MEEP_CYL_JSON"),
                         help="write modes_study_bend.json from stored results (a --quick study and the "
                              "--meep-cyl-only rows) and the committed modes artefacts, without any solver run")
     args = parser.parse_args(argv)
+    # --assemble-study combines stored results and the committed modes artefacts without any solver run.
     if args.assemble_study:
+        # an explicit --out wins, otherwise the study is written beside the committed artefacts.
         out_dir = Path(args.out) if args.out else common.DATA_DIR
         assembly_stored_bend_study(*args.assemble_study, out_dir=out_dir)
         common.io_log_progress(f"assembled modes_study_bend -> {out_dir}")
+        # the assembled study is the only output of this mode.
         return out_dir
+    # --meep-cyl-only runs only the light cylindrical Meep rows of the bend study and writes them to JSON.
     if args.meep_cyl_only:
         xs = common.XSECS["strip400x200"]
+        # material indices at 1.31 um and the reference temperature, converted from C to K.
         n = common.physics_material_indices(xs, 1.31, common.T_REF_C + T0_K)
         rows = physics_meep_cylindrical_runs(R=MEEP_CYL_R_UM, m_order=MEEP_CYL_M, nsi=n["si"], nox=n["clad"],
                              lam_guess_um=MEEP_CYL_LAM_GUESS_UM)
         Path(args.meep_cyl_only).write_text(json.dumps(common._helper_jsonable(rows), indent=1))
+        # the JSON rows are the only output of this mode.
         return Path(args.meep_cyl_only)
+    # --quick selects the coarse test settings, otherwise the production settings.
     st = Settings.assembly_quick_settings() if args.quick else Settings()
+    # --no-tidy3d skips the Tidy3D cross-check.
     if args.no_tidy3d:
         st.tidy3d = False
+    # an explicit production mesh scale replaces the default.
     if args.mesh_scale is not None:
         st.mesh_scale = args.mesh_scale
+    # an explicit mesh-convergence series replaces the default scales.
     if args.conv_scales is not None:
         st.conv_scales = tuple(args.conv_scales)
     if not any(abs(s - st.mesh_scale) < 1e-9 for s in st.conv_scales):
         # checked here, not after the convergence solves - validation_production_mesh_bias needs the production level
         parser.error(f"the convergence scales {list(st.conv_scales)} must include the production mesh scale "
                      f"{st.mesh_scale} (pass --conv-scales with it)")
+    # an explicit mesh scale for the bend study's Meep-resonance predictions replaces the default.
     if args.meep_pred_scale is not None:
         st.meep_pred_scale = args.meep_pred_scale
+    # an explicit --out directory receives the artefacts.
     if args.out:
         out_dir = Path(args.out)
-    elif args.quick:
+    elif args.quick:  # a quick run without --out writes to a new temporary directory.
         out_dir = Path(tempfile.mkdtemp(prefix="mrm_modes_quick_"))
-    else:
+    else:  # a full run without --out replaces the committed artefacts.
         out_dir = common.DATA_DIR
     common.io_log_progress(f"output -> {out_dir}")
+    # yes and only run the bend study against Bessel, Hankel, cylindrical Meep and Tidy3D results.
     if args.study in ("yes", "only"):
         io_bend_study(st, out_dir, meep=not args.no_meep)
+    # every study choice except only also extracts the requested cross-sections.
     if args.study != "only":
-        for name in args.xsec:
+        for name in args.xsec:  # solve and save each requested cross-section.
             io_extract_cross_section(common.XSECS[name], st, out_dir)
     common.io_log_progress("done")
     return out_dir

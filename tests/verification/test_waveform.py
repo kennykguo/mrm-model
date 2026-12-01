@@ -38,8 +38,9 @@ from mrm.units import C0
 from mrm.waveform import driver
 from mrm.waveform import lut
 from mrm.waveform import tcmt_time
-from mrm.waveform.driver import DriverJunction, helper_markov_bits, helper_pattern_densities, helper_prbs_bits
+from mrm.waveform.driver import DriverJunction
 from mrm.waveform.eye import physics_eo_bandwidth, physics_eye_metrics, solver_ring_waveform
+from mrm.waveform.patterns import helper_markov_bits, helper_pattern_densities, helper_prbs_bits
 from mrm.waveform.tcmt_time import RingTCMT
 
 NOJIT = bool(numba_config.DISABLE_JIT)
@@ -160,6 +161,33 @@ def test_energy_balance_over_a_period():
 
 
 # --------------------------------------------------------------------------------------------------------- small signal
+
+@pytest.mark.parametrize("resistance,capacitance", [(1e3, 1e-8), (120.0, 12e-15)])
+def test_junction_half_power_matches_one_rc_pole(resistance, capacitance):
+    """With no pad capacitance the half-power frequency is 1/(2 pi R C), even below 1 MHz."""
+    network = DriverJunction(np.array([0.0, 1.0]), capacitance, resistance, 0.0)
+    expected = 1.0 / (2.0 * np.pi * resistance * capacitance)
+    assert network.physics_rc_pole_frequency(0.0) == pytest.approx(expected, rel=1e-13)
+
+
+def test_two_node_junction_cutoff_matches_ac_node_equations():
+    """Solve Kirchhoff's current equations for separate pad and junction nodes at the reported cutoff."""
+    rd, rs, cp, cj = 47.0, 110.0, 35e-15, 8.4e-15
+    network = DriverJunction(np.array([0.0, 1.0]), cj, rs, rd, c_pad_f=cp)
+    s = 2j * np.pi * network.physics_rc_pole_frequency(0.0)
+    matrix = [[1 / rd + 1 / rs + s * cp, -1 / rs], [-1 / rs, 1 / rs + s * cj]]
+    _, junction = np.linalg.solve(matrix, [1 / rd, 0.0])
+    assert abs(junction) ** 2 == pytest.approx(0.5, rel=1e-13)
+
+
+def test_bandwidth_uses_static_gain_for_a_slow_driver():
+    """A slow one-pole electrical response rolls off well below 1 kHz while optical gain is nearly constant."""
+    ring = RingTCMT.assembly_from_rates(1e11, 1.1e11, 1e9, 3e10, ddelta_dv=-1e10)
+    capacitance = 1e-3
+    network = DriverJunction(np.array([0.0, 1.0]), capacitance, 100.0, 0.0)
+    result = physics_eo_bandwidth(ring, network, 0.0, f_max_hz=200.0, n=101)
+    assert result["f3db_hz"] == pytest.approx(1 / (2 * np.pi * 100 * capacitance), rel=1e-9)
+
 
 def test_small_signal_matches_sacher_poon_closed_form():
     """Exact linearization (g = 0, no loss modulation) = the closed form of the notes, section 5.6, zero at
@@ -791,8 +819,9 @@ def test_lut_query_from_plant_optics_inputs():
 _NOJIT_SCRIPT = r"""
 import json, math, numpy as np
 from mrm.waveform import lut
-from mrm.waveform.driver import DriverJunction, helper_prbs_bits
+from mrm.waveform.driver import DriverJunction
 from mrm.waveform.eye import solver_ring_waveform
+from mrm.waveform.patterns import helper_prbs_bits
 from mrm.waveform.tcmt_time import RingTCMT
 kap = 2 * math.pi * 299792458.0 / 1310e-9 / 3500
 ring = RingTCMT.assembly_from_rates(0.5 * kap, 0.45 * kap, 0.05 * kap, 0.3 * kap, v_bias=1.0, ddelta_dv=0.4 * kap,

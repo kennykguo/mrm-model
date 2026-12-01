@@ -1,5 +1,5 @@
 # turn a bit pattern into the junction voltage that drives waveform optics.
-# `helper_prbs_bits` and `helper_markov_bits` generate cyclic patterns.
+# `patterns.helper_prbs_bits` and `patterns.helper_markov_bits` generate cyclic patterns.
 # DriverJunction applies a Gaussian source edge, driver resistance, junction series resistance, and voltage-dependent differential capacitance.
 # tcmt_time.py converts the resulting voltage to optical fields.
 # eye.py connects these stages.
@@ -19,11 +19,6 @@
 # `physics_electrical_response` provides the linearized response.
 # `physics_step_rise_times` can measure voltage or charge edges.
 # charge rise is the LUT's optical-edge input.
-# PRBS uses the same recurrence as the control data path.
-# Markov patterns set
-# P(1->0) = td/(2 p1) and P(0->1) = td/(2 (1 - p1)), so transition density
-# must satisfy td <= 2 min(p1, 1 - p1).
-# statistics include the cyclic boundary.
 # see docs/research/03_mrm_compact_models.md for the circuit derivation.
 from __future__ import annotations
 
@@ -36,99 +31,15 @@ from numba import njit
 from numpy.typing import ArrayLike
 
 __all__ = [
-    "PRBS_TAPS", "helper_prbs_bits", "helper_markov_bits", "helper_pattern_densities", "physics_gaussian_sigma_from_rise", "physics_gaussian_rise_from_sigma",
+    "physics_gaussian_sigma_from_rise", "physics_gaussian_rise_from_sigma",
     "physics_nrz_source_voltage", "solver_junction_network_voltages", "DriverJunction", "JunctionRun", "MAX_HALF_STEPS",
 ]
 
-# ITU-T O.150 PRBS polynomials x^k + x^t + 1 - k -> t (the same table as mrm.plant.datapath.PRBS_TAPS)
-PRBS_TAPS = {7: 6, 9: 5, 15: 14, 23: 18, 31: 28}
 _RISE_10_90_PER_SIGMA = 2.0 * 1.2815515655446004   # 10-90 % width of the standard normal CDF, in units of sigma
 # largest half-step grid of one run (DriverJunction.solver_junction_waveform, hence solver_ring_waveform).
 # a run through solver_ring_waveform needs about 100 B per half step, so 2.5e7 half steps are about 2.5 GB on the shared 16 GB machine.
 # (PRBS15 at 64 samples per bit is 4.2e6 half steps - a full PRBS23 period is not practical - use a segment.)
 MAX_HALF_STEPS = 25_000_000
-
-
-# patterns
-# pRBS-`order` bits (uint8) — a_m = a_{m-t} XOR a_{m-k} from the all-ones seed (ITU-T O.150 taps).
-# n_bits defaults to one period 2^k - 1 (allowed for k <= 23).
-# PRBS31 needs an explicit n_bits (a segment).
-def helper_prbs_bits(
-    order: int,  # order = k (1) - PRBS polynomial order, a key of PRBS_TAPS - type int scalar
-    n_bits: int | None = None,  # n_bits = n (1) - pattern length, or None for one period 2^k - 1 - type int scalar or None
-) -> np.ndarray:  # return = a_m (1) - PRBS bits from the all-ones seed - type uint8 array of length n_bits
-    # only the orders in PRBS_TAPS have known taps.
-    if order not in PRBS_TAPS:
-        raise ValueError(f"unknown PRBS order {order}; known {sorted(PRBS_TAPS)}")
-    # one period of the sequence is 2^k - 1 bits.
-    period = (1 << order) - 1
-    # without a length, generate one period.
-    if n_bits is None:
-        # a full period is allowed only for k <= 23, so PRBS31 needs an explicit segment.
-        if order > 23:
-            raise ValueError("give n_bits for PRBS31 (period 2^31 - 1 bits)")
-        n_bits = period
-    # a pattern needs at least one bit.
-    if n_bits < 1:
-        raise ValueError("n_bits must be >= 1")
-    # generate the bits with this order's tap.
-    return _helper_prbs_recurrence(order, PRBS_TAPS[order], int(n_bits))
-
-
-# (mark density, cyclic transition density) of a bit pattern.
-def helper_pattern_densities(
-    bits: ArrayLike,  # bits = b_k (1) - cyclic bit pattern of zeros and ones - type ArrayLike of length n_bits
-) -> tuple[
-    float,  # return[0] = p1 (1) - mark density, the fraction of ones - type float scalar
-    float,  # return[1] = td (1) - fraction of bits that differ from their cyclic predecessor - type float scalar
-]:
-    pattern = np.asarray(bits, dtype=np.int64)
-    # an empty pattern has no densities.
-    if pattern.size == 0:
-        raise ValueError("empty pattern")
-    # the roll compares bit 0 with the last bit, so transitions include the cyclic boundary.
-    return (
-        float(pattern.mean()),
-        float(np.mean(pattern != np.roll(pattern, 1))),
-    )
-
-
-# select a finite Markov pattern close to requested mark and transition densities.
-# try `n_tries` seeds in order and minimize the sum of absolute density errors.
-# measure transitions cyclically.
-# finite-pattern statistics can differ from the request.
-# require positive transition density and both bit levels.
-def helper_markov_bits(
-    n_bits: int,  # n_bits = n (1) - pattern length - type int scalar
-    mark_density: float,  # mark_density = p1 (1) - requested fraction of ones - type float scalar
-    transition_density: float,  # transition_density = td (1) - requested cyclic transition density - type float scalar
-    seed: int = 0,  # seed = seed (1) - first random generator seed tried - type int scalar
-    n_tries: int = 64,  # n_tries = n_tries (1) - number of consecutive seeds tried - type int scalar
-) -> np.ndarray:  # return = b_k (1) - pattern with the smallest density error - type uint8 array of length n_bits
-    p1 = float(mark_density)
-    td = float(transition_density)
-    # both bit levels must occur.
-    if not 0.0 < p1 < 1.0:
-        raise ValueError("mark_density must be in (0, 1)")
-    # transition density must be positive and obey td <= 2 min(p1, 1 - p1).
-    if not 0.0 < td <= 2.0 * min(p1, 1.0 - p1) + 1e-12:
-        raise ValueError("transition_density must be in (0, 2 min(p1, 1 - p1)] (a cyclic pattern without "
-                         "transitions is constant, so its mark density is 0 or 1)")
-    # Markov patterns set P(1->0) = td/(2 p1) and P(0->1) = td/(2 (1 - p1)).
-    p10 = td / (2.0 * p1)              # P(1 -> 0)
-    p01 = td / (2.0 * (1.0 - p1))      # P(0 -> 1)
-    best, best_err = None, np.inf
-    # try n_tries seeds in order and keep the pattern with the smallest density error.
-    for trial_seed in range(int(seed), int(seed) + int(n_tries)):
-        uniforms = np.random.default_rng(trial_seed).random(int(n_bits))
-        pattern = _helper_markov_chain_bits(uniforms, p1, p10, p01)
-        actual_marks, actual_transitions = helper_pattern_densities(pattern)
-        # the error is the sum of absolute mark and transition density errors.
-        error = abs(actual_marks - p1) + abs(actual_transitions - td)
-        # a strictly smaller error replaces the best pattern.
-        if error < best_err:
-            best, best_err = pattern, error
-    return best
 
 
 # gaussian edge — sigma (s) from the 10-90 % rise time (s).
@@ -145,49 +56,6 @@ def physics_gaussian_rise_from_sigma(
 ) -> float:  # return = t_r (s) - 10-90 % rise time of the Gaussian edge - type float scalar
     # the 10-90 % rise of a Gaussian edge is 2.5631 sigma.
     return float(sigma_s) * _RISE_10_90_PER_SIGMA
-
-
-# n PRBS bits of the polynomial x^k + x^t + 1 from the all-ones seed.
-@njit(cache=True)
-def _helper_prbs_recurrence(
-    k: int,  # k = k (1) - polynomial order and seed length - type int scalar
-    t: int,  # t = t (1) - feedback tap - type int scalar
-    n: int,  # n = n (1) - number of returned bits - type int scalar
-) -> np.ndarray:  # return = a_m (1) - first n bits of the sequence - type uint8 array of length n
-    # a holds the seed and the generated bits.
-    a = np.empty(n + k, np.uint8)
-    # the seed is all ones.
-    for i in range(k):
-        a[i] = 1
-    # each new bit follows the recurrence of the polynomial.
-    for m in range(k, n + k):
-        a[m] = a[m - t] ^ a[m - k]  # a_m = a_{m-t} XOR a_{m-k}
-    # the pattern is the first n bits, beginning with the seed.
-    return a[:n].copy()
-
-
-# two-state Markov chain driven by the uniforms u — start 1 with probability p1, then flip 1 -> 0 with p10 and 0 -> 1 with p01.
-@njit(cache=True)
-def _helper_markov_chain_bits(
-    u: np.ndarray,  # u = u_i (1) - uniform random numbers in [0, 1), one per bit - type float array of length n
-    p1: float,  # p1 = p1 (1) - probability that the first bit is one - type float scalar
-    p10: float,  # p10 = P(1->0) (1) - probability that a one is followed by a zero - type float scalar
-    p01: float,  # p01 = P(0->1) (1) - probability that a zero is followed by a one - type float scalar
-) -> np.ndarray:  # return = b_i (1) - Markov bit pattern - type uint8 array of length n
-    n = u.shape[0]
-    b = np.empty(n, np.uint8)
-    # start in state 1 with probability p1.
-    b[0] = 1 if u[0] < p1 else 0
-    # each uniform decides whether the chain leaves its previous state.
-    for i in range(1, n):
-        # the previous bit selects which flip probability applies.
-        if b[i - 1]:
-            # a one flips to zero when u_i < p10.
-            b[i] = 0 if u[i] < p10 else 1
-        else:
-            # a zero flips to one when u_i < p01.
-            b[i] = 1 if u[i] < p01 else 0
-    return b
 
 
 # driver source
@@ -214,6 +82,7 @@ def physics_nrz_source_voltage(
     v0: float,  # v0 = V_0 (V) - source voltage of bit 0 - type float scalar
     v1: float,  # v1 = V_1 (V) - source voltage of bit 1 - type float scalar
 ) -> float:  # return = V_src (V) - source voltage at time t - type float scalar
+    # n is the number of bits in the cyclic pattern.
     n = bits.shape[0]
     # j is the bit interval that contains t.
     j = int(math.floor(t / t_bit))
@@ -224,6 +93,7 @@ def physics_nrz_source_voltage(
     # summation by parts - sum_k b_k [Phi_k - Phi_{k+1}] = b_ka + sum_{k = ka+1}^{kb} (b_k - b_{k-1}) Phi_k.
     # this is exact to Phi(-7) ~ 1e-12 when Phi_ka ~ 1 and Phi_{kb+1} ~ 0, and only the edges inside the window cost an erfc.
     n_window = int(math.ceil(7.0 * sigma / t_bit)) + 1
+    # ka = j - n_window is the first bit of the summation window.
     ka = j - n_window
     level = float(bits[ka % n])
     prev = bits[ka % n]
@@ -497,7 +367,7 @@ class DriverJunction:
         if np.any(self.c_j_tab <= 0) or np.any(self.r_s_tab < 0):
             raise ValueError("need C_j > 0 and R_s >= 0")
         # the driver resistance must be finite and non-negative, and C_pad and the rise time non-negative.
-        if not (np.isfinite(self.r_drv_ohm) and self.r_drv_ohm >= 0) or self.c_pad_f < 0 or self.rise_time_s < 0:
+        if not all(np.isfinite(v) and v >= 0 for v in (self.r_drv_ohm, self.c_pad_f, self.rise_time_s)):
             raise ValueError("need finite r_drv_ohm >= 0, c_pad_f >= 0, rise_time_s >= 0")
         # the one-node RC needs R_drv + R_s > 0 at every grid voltage.
         if self.r_drv_ohm == 0 and np.any(self.r_s_tab == 0):
@@ -582,6 +452,27 @@ class DriverJunction:
         # convert the 10-90 % rise time to the Gaussian sigma.
         return physics_gaussian_sigma_from_rise(self.rise_time_s)
 
+    # Write the small-signal RC denominator as 1 + s*tau + beta*(s*tau)^2 at the DC bias.
+    def _physics_rc_coefficients(
+        self: DriverJunction,  # self = driver (mixed units) - pad and junction network at the chosen bias - type DriverJunction
+        v_bias: float,  # v_bias = V_bias (V) - bias at which the junction capacitance and resistance are linearized - type float scalar
+    ) -> tuple[
+        float,  # return[0] = tau (s) - coefficient of s in the two-node voltage transfer denominator - type float scalar
+        float,  # return[1] = beta (1) - coefficient of s squared divided by tau squared - type float scalar
+    ]:
+        # cj is differential junction capacitance in F. rs is its series resistance in ohms.
+        cj = float(self.physics_junction_capacitance(v_bias))
+        rs = float(self.physics_series_resistance(v_bias))
+        # pad and junction are the separate RC delays in seconds that multiply to give the second-order term.
+        pad, junction = self.r_drv_ohm * self.c_pad_f, rs * cj
+        # tau also includes the time for the source resistance to charge the junction capacitance.
+        tau = pad + (self.r_drv_ohm + rs) * cj
+        # beta vanishes for a single RC node. Dividing each delay by tau keeps the product dimensionless.
+        return (
+            tau,
+            (pad / tau) * (junction / tau),
+        )
+
     # small-signal V_j/V_src (complex) at the frequencies f_hz (Hz) and bias v_bias (V) (module comments).
     # with include_driver, it also has the Gaussian driver edge exp(-(2 pi f sigma)^2/2).
     def physics_electrical_response(
@@ -592,17 +483,11 @@ class DriverJunction:
     ) -> np.ndarray:  # return = V_j/V_src (1) - complex small-signal junction response at each frequency - type complex array of length n_f
         # s = i 2 pi f is the Laplace variable at each frequency.
         s = 2j * math.pi * np.atleast_1d(np.asarray(f_hz, dtype=float))
-        c_j = float(self.physics_junction_capacitance(v_bias))
-        r_s = float(self.physics_series_resistance(v_bias))
-        r_drv = self.r_drv_ohm
-        c_pad = self.c_pad_f
-        # the pad node adds a second pole when both C_pad and R_drv are present.
-        if c_pad > 0 and r_drv > 0:
-            # two nodes - 1/(1 + s (R_drv C_pad + (R_drv + R_s) C_j) + s^2 R_drv R_s C_pad C_j).
-            response = 1.0 / (1.0 + s * (r_drv * c_pad + (r_drv + r_s) * c_j) + s * s * r_drv * r_s * c_pad * c_j)
-        else:
-            # one node - the single pole 1/(1 + s (R_drv + R_s) C_j).
-            response = 1.0 / (1.0 + s * (r_drv + r_s) * c_j)
+        tau, beta = self._physics_rc_coefficients(v_bias)
+        # z is the dimensionless complex frequency s*tau.
+        z = s * tau
+        # The two-node voltage divider gives V_j/V_src = 1/(1 + z + beta*z^2).
+        response = 1.0 / (1.0 + z + beta * z * z)
         # the Gaussian driver edge multiplies the response by exp(-(2 pi f sigma)^2/2).
         if include_driver and self.rise_time_s > 0:
             response = response * np.exp(-0.5 * (np.abs(s) * self.physics_edge_sigma) ** 2)  # |s| = 2 pi f
@@ -613,15 +498,13 @@ class DriverJunction:
         self: DriverJunction,  # self = driver (mixed units) - driver and junction network of one ring - type DriverJunction
         v_bias: float,  # v_bias = V_bias (V) - reverse junction bias - type float scalar
     ) -> float:  # return = f_3dB (Hz) - first half-power frequency of the electrical response - type float scalar
-        from scipy.optimize import brentq
-        # half_power_gap is zero where |V_j/V_src|^2 = 1/2.
-        half_power_gap = lambda x: abs(self.physics_electrical_response(v_bias, x, include_driver=False)[0]) ** 2 - 0.5  # noqa: E731
-        hi = 1e9
-        # double the upper bracket until the response falls below half power.
-        while half_power_gap(hi) > 0:
-            hi *= 2.0
-        # brentq refines the crossing between 1 MHz and the upper bracket.
-        return float(brentq(half_power_gap, 1e6, hi, xtol=1e3))
+        tau, beta = self._physics_rc_coefficients(v_bias)
+        # At half power the denominator has squared magnitude 2. With x = (2 pi f tau)^2 it is (1 - beta*x)^2 + x.
+        a = 1.0 - 2.0 * beta  # a is the coefficient of x in the expanded half-power equation
+        # The positive root of beta^2 x^2 + a x - 1 = 0 also works at beta = 0, where x equals one.
+        x = 2.0 / (a + math.hypot(a, 2.0 * beta))
+        # Convert the dimensionless angular frequency sqrt(x) to cycles per second.
+        return math.sqrt(x) / (2.0 * math.pi * tau)
 
     # fastest time constant of the network over the grid (s).
     # it sets the RK4 substep.
@@ -630,7 +513,7 @@ class DriverJunction:
     ) -> float:  # return = tau_min (s) - fastest time constant of the network - type float scalar
         # The 0.001 ohm numerical floor keeps a zero tabulated series resistance from forcing a zero time step.
         rs_min = max(float(np.min(self.r_s_tab)), 1e-3)
-        cj_min = float(np.min(self.c_j_tab))
+        cj_min = float(np.min(self.c_j_tab))  # smallest tabulated junction capacitance
         # the pad node adds a second time constant.
         if self.c_pad_f > 0 and self.r_drv_ohm > 0:
             # R_drv R_s/(R_drv + R_s) is the parallel combination of the two resistances.
@@ -744,8 +627,10 @@ class DriverJunction:
         if quantity == "charge":
             # trapezoidal integral of C_j over a fine voltage grid between the two levels.
             v_fine = np.linspace(min(v_lo, v_hi), max(v_lo, v_hi), 2001)
+            # Q_j(V) = cumulative sum of (C_j(V_k) + C_j(V_k+1))/2 dV, starting at zero charge.
             charge = np.concatenate([[0.0], np.cumsum(0.5 * (self.physics_junction_capacitance(v_fine[1:]) + self.physics_junction_capacitance(v_fine[:-1]))
                                                       * np.diff(v_fine))])
+            # Q_j(t) interpolates the charge table at the junction voltage of each sample.
             response = np.interp(voltage, v_fine, charge)
         # quantity "voltage" measures V_j(t) directly.
         elif quantity == "voltage":
@@ -755,27 +640,30 @@ class DriverJunction:
             raise ValueError("quantity must be 'charge' or 'voltage'")
         # normalize the response between its first and largest values.
         y0, y1 = response[0], response.max()
-        edge = (response - y0) / (y1 - y0)                      # normalized to 0 .. 1
-
-        # time at which the normalized edge seg_e first crosses `level` (linear interpolation).
-        def helper_level_crossing_time(
-            seg_t: np.ndarray,  # seg_t = t (s) - sample times of the edge segment - type float array of length n_seg
-            seg_e: np.ndarray,  # seg_e = e (1) - normalized edge at each sample time - type float array of length n_seg
-            level: float,  # level = e_level (1) - normalized crossing level - type float scalar
-            rising: bool,  # rising = flag (1) - True for a rising edge, False for a falling edge - type bool scalar
-        ) -> float:  # return = t_cross (s) - interpolated crossing time - type float scalar
-            # the first sample at or beyond the level in the edge direction.
-            idx = np.nonzero(seg_e >= level)[0] if rising else np.nonzero(seg_e <= level)[0]
-            i = int(idx[0])
-            # interpolate between the bracketing samples, ordered so the edge values increase.
-            return np.interp(level, [seg_e[i - 1], seg_e[i]] if rising else [seg_e[i], seg_e[i - 1]],
-                             [seg_t[i - 1], seg_t[i]] if rising else [seg_t[i], seg_t[i - 1]])
+        edge = (response - y0) / (y1 - y0)                      # edge normalized to the range 0 .. 1
 
         in_rise = (times >= 0) & (times < 3 * t_bit_s)           # the 0 -> 1 edge at t = t_bit
         in_fall = times >= 3 * t_bit_s                       # the 1 -> 0 edge at t = 4 t_bit
         # each 10-90 % time is the difference of the 0.1 and 0.9 crossings.
-        t_rise = helper_level_crossing_time(times[in_rise], edge[in_rise], 0.9, True) - helper_level_crossing_time(times[in_rise], edge[in_rise], 0.1, True)
-        t_fall = helper_level_crossing_time(times[in_fall], edge[in_fall], 0.1, False) - helper_level_crossing_time(times[in_fall], edge[in_fall], 0.9,
+        t_rise = _helper_level_crossing_time(times[in_rise], edge[in_rise], 0.9, True) - _helper_level_crossing_time(times[in_rise], edge[in_rise], 0.1, True)
+        # the fall time runs from the 0.9 crossing to the 0.1 crossing of the falling edge.
+        t_fall = _helper_level_crossing_time(times[in_fall], edge[in_fall], 0.1, False) - _helper_level_crossing_time(times[in_fall], edge[in_fall], 0.9,
             False)
         # the mean of the rise and fall times keys the normalized LUT.
         return {"rise": float(t_rise), "fall": float(t_fall), "mean": 0.5 * float(t_rise + t_fall)}
+
+
+# time at which the normalized edge seg_e first crosses `level` (linear interpolation).
+def _helper_level_crossing_time(
+    seg_t: np.ndarray,  # seg_t = t (s) - sample times of the edge segment - type float array of length n_seg
+    seg_e: np.ndarray,  # seg_e = e (1) - normalized edge at each sample time - type float array of length n_seg
+    level: float,  # level = e_level (1) - normalized crossing level - type float scalar
+    rising: bool,  # rising = flag (1) - True for a rising edge, False for a falling edge - type bool scalar
+) -> float:  # return = t_cross (s) - interpolated crossing time - type float scalar
+    # the first sample at or beyond the level in the edge direction.
+    idx = np.nonzero(seg_e >= level)[0] if rising else np.nonzero(seg_e <= level)[0]
+    # i is the index of the first sample past the level.
+    i = int(idx[0])
+    # interpolate between the bracketing samples, ordered so the edge values increase.
+    return np.interp(level, [seg_e[i - 1], seg_e[i]] if rising else [seg_e[i], seg_e[i - 1]],
+                     [seg_t[i - 1], seg_t[i]] if rising else [seg_t[i], seg_t[i - 1]])
