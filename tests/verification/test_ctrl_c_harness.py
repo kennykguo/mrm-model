@@ -219,7 +219,7 @@ def _presettle_aggressor(rig: Rig, n_pre: int) -> np.ndarray:
     only the aggressor sources). Returns their lag states (B, M_agg) at the current tick and their indices."""
     sysm = rig.plant.sys
     m = np.flatnonzero(np.isin(sysm.lag_src, sysm.aggressor_src))
-    a, c0, c1 = sysm.coefficients(rig.pp.timing.dt_s)
+    a, c0, c1 = sysm.physics_linear_hold_coefficients(rig.pp.timing.dt_s)
     a, c0, c1 = a[:, m], c0[:, m], c1[:, m]
     col = {int(s): i for i, s in enumerate(sysm.aggressor_src)}
     which = np.array([col[int(s)] for s in sysm.lag_src[m]])
@@ -254,7 +254,7 @@ def warm_start(rig: Rig, detuning_m="oracle", aggressor_presettle_ticks: int = 0
     rig.static = []
     rig.oracle_oma_w = np.zeros((B, N))
     rig.oracle_detuning_m = np.zeros((B, N))
-    u = np.zeros((B, sysm.n_src))
+    u = np.zeros((B, sysm.helper_source_count))
     codes = np.zeros((B, N), np.int64)
     t_base = np.zeros(B)
     t_pd_quiet = np.zeros((B, N))
@@ -262,9 +262,9 @@ def warm_start(rig: Rig, detuning_m="oracle", aggressor_presettle_ticks: int = 0
         cond = rig.conditions(b)
         quiet = models.Conditions(**{**cond.__dict__, "aggressor_w": None, "t_extra_obs_k": None})
         if agg is not None:
-            xa = np.zeros(sysm.n_lags)
+            xa = np.zeros(sysm.helper_lag_count)
             xa[agg[1]] = agg[0][b]
-            extra = sysm.outputs(xa[None], 0.0)[0]
+            extra = sysm.physics_observer_temperatures(xa[None], 0.0)[0]
             cond = models.Conditions(**{**cond.__dict__, "aggressor_w": None, "t_extra_obs_k": extra})
         d_opt, oma_opt, _, _ = models.oma_optimal_detuning(pp, b, cond=cond)
         rig.oracle_oma_w[b] = oma_opt
@@ -283,10 +283,10 @@ def warm_start(rig: Rig, detuning_m="oracle", aggressor_presettle_ticks: int = 0
             u[b, sysm.aggressor_src] = cond.aggressor_w
         codes[b] = np.rint(sp.heater_code).astype(np.int64)
         t_base[b] = cond.t_base_k
-    plant.x[:] = sysm.steady_state(u)
+    plant.x[:] = sysm.physics_steady_state(u)
     if agg is not None:
         plant.x[:, agg[1]] = agg[0]
-    t_obs = sysm.outputs(plant.x, t_base)
+    t_obs = sysm.physics_observer_temperatures(plant.x, t_base)
     plant.t_obs[:] = t_obs
     plant.t_ring[:] = t_obs[:, sysm.ring_obs]
     plant.t_heater[:] = t_obs[:, sysm.heater_obs]

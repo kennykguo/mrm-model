@@ -884,7 +884,7 @@ def _plant_cache(pp) -> dict:
     if cache is not None:
         return cache
     from mrm.plant.sensing import MonitorHw
-    cache = {"phase": phase.PhaseParams.packing_ring_phase_parameters(pp), "dc": thermal.dc_gain(pp.thermal.system),
+    cache = {"phase": phase.PhaseParams.packing_ring_phase_parameters(pp), "dc": thermal.physics_thermal_dc_gain(pp.thermal.system),
              "heater": electrical.HeaterDriverParams.from_plant_params(pp), "monitor": MonitorHw.from_plant_params(pp)}
     try:
         object.__setattr__(pp, "_replica_cache", cache)
@@ -2147,11 +2147,11 @@ def _aggressor_rises(pp, cw, *, n_periods: int = 4, n_samples: int = 256) -> dic
     period = float(cw.period_s)
     step_s = period / (2 * n_samples)
     t = np.arange(0, n_periods * 2 * n_samples + 1) * step_s
-    power_w = np.zeros((t.size, pp.batch, sysm.n_src))
+    power_w = np.zeros((t.size, pp.batch, sysm.helper_source_count))
     agg_src = _aggressor_src(sysm)
     for b in range(pp.batch):
         power_w[:, b, agg_src] = cw.power_at(t, b=b if cw.power_w.shape[0] > 1 else 0)
-    obs_k = thermal.simulate(sysm, power_w, step_s, hold="foh", t_base_k=0.0)
+    obs_k = thermal.physics_simulate_temperature_history(sysm, power_w, step_s, hold="foh", t_base_k=0.0)
     last_period = obs_k[-(2 * n_samples + 1):-1:2]                       # one period, every other sample
     return {"t_s": t[-(2 * n_samples + 1):-1:2] - (n_periods - 1) * period,
             "ring": last_period[:, :, sysm.ring_obs], "heater": last_period[:, :, sysm.heater_obs]}

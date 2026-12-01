@@ -527,8 +527,8 @@ Order of work:
    must be <= 1e-12 (nan fails);
 10. the self-heating lag bound: the per-substep gain of the lagged cross-ring optical heating,
    g = sum_j (1 - exp(-dt/tau_ij)) x_ij G_sh max|dP_abs/dlambda|, must be below 0.05 (computed by
-   `mrm.plant.thermal.cross_optical_lag_gain` when the system exists, otherwise from the interim numbers with the
-   plant's own crosstalk-pole law `mrm.plant.thermal.crosstalk_tau_s`: nearest neighbour `xt_nearest_frac`, second
+   `mrm.plant.thermal.physics_cross_optical_lag_gain` when the system exists, otherwise from the interim numbers with the
+   plant's own crosstalk-pole law `mrm.plant.thermal.physics_crosstalk_time_constant_s`: nearest neighbour `xt_nearest_frac`, second
    rank `xt_next_frac` (else the floor), every other ring `xt_floor_frac`).
 
 **Seeds and streams.** `seeds` is an int s (element b uses s + b, `mrm.core.rng.batch_seeds`), a (B,) array, or
@@ -918,7 +918,7 @@ is current.
 | `ring.thermal.xt_tau_ref_s` | float | die | s | required if fidelity.thermal_model=interim; forbidden if fidelity.thermal_model=rom | tau_xt = max(xt_tau_min_s, xt_tau_ref_s*(d/xt_dist_ref_um)^2), d the heat-source-to-victim distance (centre distance less the ring radii) |
 | `ring.thermal.xt_dist_ref_um` | float | die | um | required if fidelity.thermal_model=interim; forbidden if fidelity.thermal_model=rom | reference heat-source-to-victim distance of xt_tau_ref_s (imec: 60 um at a 100 um pitch) |
 | `ring.thermal.xt_tau_min_s` | float | die | s | required if fidelity.thermal_model=interim; forbidden if fidelity.thermal_model=rom | floor of the crosstalk time constant |
-| `ring.thermal.xt_tau_far_s` | float | die | s | forbidden if fidelity.thermal_model=rom | crosstalk time constant beyond xt_far_um (absent: the printed X2 table, see mrm.plant.thermal.crosstalk_tau_s) |
+| `ring.thermal.xt_tau_far_s` | float | die | s | forbidden if fidelity.thermal_model=rom | crosstalk time constant beyond xt_far_um (absent: the printed X2 table, see mrm.plant.thermal.physics_crosstalk_time_constant_s) |
 | `ring.thermal.xt_far_um` | float | die | um | forbidden if fidelity.thermal_model=rom | distance beyond which xt_tau_far_s applies |
 | `ring.thermal.transport_delay_s` | float | die | s |  | optional per-pair transport delay |
 | `ring.heater.p_fsr_mw` | float | ring | mw | required | heater power per FSR: the heater anchor (R2) |

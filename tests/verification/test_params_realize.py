@@ -246,7 +246,7 @@ def test_thermal_inputs_without_hook(cfg):
 def test_thermal_hook_auto(cfg):
     thermal = pytest.importorskip("mrm.plant.thermal")
     if not hasattr(thermal, "assemble"):
-        pytest.skip("mrm.plant.thermal.assemble not available")
+        pytest.skip("mrm.plant.thermal.assembly_thermal_system not available")
     p = realize(cfg, 4, 0)
     assert p.thermal.system is not None and p.diagnostics["thermal_hook"] == "mrm.plant.thermal"
     assert p.diagnostics["selfheat_lag_gain"] < SELFHEAT_LAG_GAIN_MAX
@@ -387,7 +387,7 @@ def test_select_cuts_nested_thermal_objects(cfg):
     """select(b) is the B = 1 view everywhere, including the assembled ThermalSystem and ThermalInputs."""
     thermal = pytest.importorskip("mrm.plant.thermal")
     if not hasattr(thermal, "assemble"):
-        pytest.skip("mrm.plant.thermal.assemble not available")
+        pytest.skip("mrm.plant.thermal.assembly_thermal_system not available")
     big = realize(cfg, 5, 20)
     one = realize(cfg, 1, 22)
     sel = big.select(2)

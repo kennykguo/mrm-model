@@ -450,7 +450,7 @@ def _add_common_args(sp: argparse.ArgumentParser, preset: bool = True) -> None:
                     help="select a leaf alternative or pin an uncertainty entry; repeatable")
     sp.add_argument("--sources", default=None, help="sources.yaml to check source keys against")
     sp.add_argument("--data-root", default=None, help="directory that holds extracted/ (default mrm/data)")
-    sp.add_argument("--no-thermal-hook", action="store_true", help="do not call mrm.plant.thermal.assemble")
+    sp.add_argument("--no-thermal-hook", action="store_true", help="do not call mrm.plant.thermal.assembly_thermal_system")
 
 
 # load the selected preset with CLI alternatives, overrides, and extra selections.

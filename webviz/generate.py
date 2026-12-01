@@ -29,7 +29,7 @@ Everything written here is model output, never a sketch:
                        (mrm.plant.optics.physics_evaluate_exact_ring_response), evaluated at the state of each ring at a key frame (Truth: ring
                        and heater-resistor temperature, the two NRZ junction levels, ones density).
   thermal_<id>.json    The model's thermal system with one extra point observer per grid node. It is built by
-                       mrm.plant.thermal.assemble with the InterimRom and ThermalScales that mrm.params.realize built
+                       mrm.plant.thermal.assembly_thermal_system with the InterimRom and ThermalScales that mrm.params.realize built
                        for the run. The model's own kernel (thermal_step_b) steps it with the source powers that the
                        engine used: its th_u1 row, read every 10 ticks. The aggressor power is linear between two
                        reads; the other sources are held. The map is dynamic, not quasi-static.
@@ -1168,7 +1168,7 @@ def devices_json(R, spec: Spectra, checks):
     running["scored"] = scored.tolist()
     # ---- key frames: self-heating loop gain and the source decomposition of every ring and PD temperature
     sysm = plant.sys
-    z_self = thermal.selfheat_dc_k_per_w(sysm)[0]
+    z_self = thermal.physics_self_heating_dc_gain_k_per_w(sysm)[0]
     LG, PAB, XR, XP = [], [], [], []
     err_obs, err_pabs = 0.0, 0.0
     lag_src, obs_ptr = np.asarray(sysm.lag_src), np.asarray(sysm.obs_ptr)
@@ -1176,7 +1176,7 @@ def devices_json(R, spec: Spectra, checks):
 
     def decompose(x, o):
         m = np.arange(obs_ptr[o], obs_ptr[o + 1])
-        return np.bincount(lag_src[m], weights=x[m], minlength=sysm.n_src)
+        return np.bincount(lag_src[m], weights=x[m], minlength=sysm.helper_source_count)
     for tick in ticks:
         truth = plant.snaps[int(tick)][0]
         lg, p0 = selfheat_loop_gain(spec, truth, z_self)
@@ -1186,7 +1186,7 @@ def devices_json(R, spec: Spectra, checks):
         x = np.asarray(truth.x[0], float)
         tb = float(truth.fields["t_base_k"][0, 0])
         xr = np.array([decompose(x, int(sysm.ring_obs[i])) for i in range(N)])
-        xp = np.array([decompose(x, o) for o in pd_obs]) if pd_obs else np.zeros((0, sysm.n_src))
+        xp = np.array([decompose(x, o) for o in pd_obs]) if pd_obs else np.zeros((0, sysm.helper_source_count))
         err_obs = max(err_obs, float(np.max(np.abs(xr.sum(axis=1) + tb - truth.t_obs[0][np.asarray(sysm.ring_obs)]))))
         XR.append(xr), XP.append(xp)
     checks[sd["id"]]["devices"] = {
@@ -1218,7 +1218,7 @@ def devices_json(R, spec: Spectra, checks):
                          "this point. ring_rise_by_source_k [frame][ring][source]: the ring's temperature rise above "
                          "the base split by heat source: the sum of the engine's thermal lag states of that ring "
                          "observer, grouped by the lag's source (exact: the observer is the base plus the sum of its "
-                         "lags, mrm.plant.thermal.thermal_outputs_b). pd_rise_by_source_k: the same for each monitor "
+                         "lags, mrm.plant.thermal.physics_write_observer_temperatures_for_world). pd_rise_by_source_k: the same for each monitor "
                          "PD.")},
         "units": {"heater.v_v": "V", "heater.i_ma": "mA", "heater.r_ohm": "ohm", "heater.p_mw": "mW",
                   "heater.cmd / reg / dac_code / step_max_codes": "code", "pd.i_*_ua": "uA", "pd.*_na": "nA",
@@ -1247,16 +1247,16 @@ def _running_check(run, scored, m):
 # --------------------------------------------------------------------------------------------------------- thermal maps
 def capture_thermal_inputs(cfg, uncertainty="nominal", variation="off", seeds=None):
     """The InterimRom, ThermalScales and assembly arguments that mrm.params.realize passes to
-    mrm.plant.thermal.assemble for this config and world, through realize's own thermal_hook."""
+    mrm.plant.thermal.assembly_thermal_system for this config and world, through realize's own thermal_hook."""
     sd = runner._seeds(seeds)
     cap = {}
 
     def assemble(rom, layout, n, scales, **kw):
         cap.update(rom=rom, layout=layout, n=n, scales=scales, kw=kw)
-        return thermal.assemble(rom, layout, n, scales, **kw)
+        return thermal.assembly_thermal_system(rom, layout, n, scales, **kw)
     hook = types.SimpleNamespace(__name__="webviz_capture", ThermalScales=thermal.ThermalScales,
-                                 InterimRom=thermal.InterimRom, load_rom=thermal.load_rom, assemble=assemble,
-                                 selfheat_dc_k_per_w=thermal.selfheat_dc_k_per_w)
+                                 InterimRom=thermal.InterimRom, load_rom=thermal.io_load_rom, assemble=assemble,
+                                 selfheat_dc_k_per_w=thermal.physics_self_heating_dc_gain_k_per_w)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         pp = params.realize(cfg, 1, seeds={"device": sd["device"], "uncertainty": sd["uncertainty"]},
@@ -1270,7 +1270,7 @@ class ThermalMap:
     """The model's thermal system with one extra point observer per grid node, for the thermal map.
 
     It adds probes at the ring centres and the monitor PDs. The observers follow the site law of the interim model
-    (mrm.plant.thermal._interim_lags: c(d) Z0 with one pole tau_xt(d) per source), and mrm.plant.thermal.assemble
+    (mrm.plant.thermal.assembly_append_interim_heat_path_lags: c(d) Z0 with one pole tau_xt(d) per source), and mrm.plant.thermal.assembly_thermal_system
     builds the system with the run's own InterimRom and scales."""
 
     def __init__(self, cap, sys_engine, checks):
@@ -1294,7 +1294,7 @@ class ThermalMap:
             ext[f"webviz_pd{k}"] = {"x_um": float(self.pd_xy[k, 0]), "y_um": float(self.pd_xy[k, 1]),
                                     "kind": "temp_sensor"}
         t0 = time.perf_counter()
-        sysx = thermal.assemble(cap["rom"], ext, self.n, cap["scales"], **cap["kw"])
+        sysx = thermal.assembly_thermal_system(cap["rom"], ext, self.n, cap["scales"], **cap["kw"])
         self.wall_assemble = time.perf_counter() - t0
         # the engine's own observers keep exactly their lags in the extended system
         same = sysx.src_names == sys_engine.src_names
@@ -1306,7 +1306,7 @@ class ThermalMap:
                      and np.array_equal(sys_engine.taus_s[:, a], sysx.taus_s[:, b])
                      and np.array_equal(sys_engine.res_k_per_w[:, a], sysx.res_k_per_w[:, b]))
         checks["thermal_system"] = {"engine_observers_identical_in_extended_system": bool(same),
-                                    "lags_extended": int(sysx.n_lags), "observers_extended": int(sysx.n_obs),
+                                    "lags_extended": int(sysx.helper_lag_count), "observers_extended": int(sysx.helper_observer_count),
                                     "assemble_wall_s": jnum(self.wall_assemble, 3)}
         if not same:
             raise RuntimeError("the extended thermal system does not reproduce the engine's lags")
@@ -1328,38 +1328,38 @@ class ThermalMap:
         sysx = self.sys
         # initial state: settled starts sit at the steady state of the inputs at reset; a cold start at zero
         eng_x0 = plant.x_reset
-        eng_ss = plant.sys.steady_state(U[0][None, :])[0]
+        eng_ss = plant.sys.physics_steady_state(U[0][None, :])[0]
         if np.max(np.abs(eng_x0)) == 0.0:
-            x = np.zeros(sysx.n_lags)
+            x = np.zeros(sysx.helper_lag_count)
             init = "zero (cold start: every lag at the base temperature)"
         elif np.max(np.abs(eng_x0 - eng_ss)) < 5e-3:
-            x = sysx.steady_state(U[0][None, :])[0].copy()
+            x = sysx.physics_steady_state(U[0][None, :])[0].copy()
             init = (f"steady state of the reset inputs (settled start; the engine's settled lags are within "
                     f"{np.max(np.abs(eng_x0 - eng_ss)) * 1e3:.2f} mK of it)")
         else:
             raise RuntimeError("unrecognized initial thermal state")
-        a, c0, c1 = sysx.coefficients(SAMPLE * float(plant.dt))
+        a, c0, c1 = sysx.physics_linear_hold_coefficients(SAMPLE * float(plant.dt))
         a, c0, c1 = (np.ascontiguousarray(v[0]) for v in (a, c0, c1))
-        ss = np.ones(sysx.n_src)
+        ss = np.ones(sysx.helper_source_count)
         # hold between samples: the aggressor waveforms are piecewise linear in the engine (first-order hold); every
         # other source is held per tick and changes at controller edges, so the value read at the end of a 10-tick
         # interval is held over it (checked against the engine's PD and die-sensor observers: README)
-        agg = np.zeros(sysx.n_src, bool)
+        agg = np.zeros(sysx.helper_source_count, bool)
         agg[np.asarray(sysx.aggressor_src, np.int64)] = True
         want = {int(t): i for i, t in enumerate(ticks)}
-        out = np.zeros((len(ticks), sysx.n_obs))
-        tmp = np.zeros(sysx.n_obs)
+        out = np.zeros((len(ticks), sysx.helper_observer_count))
+        tmp = np.zeros(sysx.helper_observer_count)
         lag_src = np.ascontiguousarray(sysx.lag_src)
         obs_ptr = np.ascontiguousarray(sysx.obs_ptr)
         if 0 in want:
-            thermal.thermal_outputs_b(x, obs_ptr, 0.0, tmp)
+            thermal.physics_write_observer_temperatures_for_world(x, obs_ptr, 0.0, tmp)
             out[want[0]] = tmp
         for k in range(len(u_t) - 1):
             u0 = np.where(agg, U[k], U[k + 1])
-            thermal.thermal_step_b(x, a, c0, c1, lag_src, np.ascontiguousarray(u0), np.ascontiguousarray(U[k + 1]), ss)
+            thermal.physics_advance_thermal_state_for_world(x, a, c0, c1, lag_src, np.ascontiguousarray(u0), np.ascontiguousarray(U[k + 1]), ss)
             t = int(u_t[k + 1])
             if t in want:
-                thermal.thermal_outputs_b(x, obs_ptr, 0.0, tmp)
+                thermal.physics_write_observer_temperatures_for_world(x, obs_ptr, 0.0, tmp)
                 out[want[t]] = tmp
         return out, init
 
@@ -1407,7 +1407,7 @@ def thermal_json(R, tm: ThermalMap, checks):
         "method": ("dynamic: the model's interim thermal law for a point site (the law the engine applies to the "
                    "monitor PDs, the die sensor and every aggressor path): each source s adds a lag with residue "
                    "c(d) Z0 and one pole tau_xt(d) at the node's distance d, c(d) = clip(0.03 x 60 um / d, 0.015, 1). "
-                   "Lags stepped by mrm.plant.thermal.thermal_step_b from the reset state with the source powers "
+                   "Lags stepped by mrm.plant.thermal.physics_advance_thermal_state_for_world from the reset state with the source powers "
                    "the engine used (heaters, absorbed light, junction and driver heat, aggressor), read every "
                    f"{SAMPLE} us (aggressor: linear in between, as the engine's waveform; the other sources: held at "
                    "the value read at the end of each interval, as the engine holds them per tick). " + init),
@@ -1461,7 +1461,7 @@ def static_s_curve(pp, sysm, truth, u_now, ring=0, t_below_k=75.0, t_above_k=20.
     system: T_obs = T_base + G u). The absorbed light and the drop come from the phase model and the exact ring at
     every line that is on (all orders), and the code from the heater driver law with TCR at the heater-resistor
     temperature. The curve is stable where the heater power rises with T (self-heating loop gain below 1)."""
-    G = thermal.dc_gain(sysm)[0]  # (O, S) K/W
+    G = thermal.physics_thermal_dc_gain(sysm)[0]  # (O, S) K/W
     ro, ho = int(sysm.ring_obs[ring]), int(sysm.heater_obs[ring])
     hs, ws = int(sysm.heater_src[ring]), int(sysm.wg_src[ring])
     t_base = float(truth.fields["t_base_k"][0, 0])
@@ -1916,14 +1916,14 @@ def device_constants(R0):
 
 def thermal_coupling(sysm):
     """Static (DC) thermal transfer of the model: K of rise at each ring, heater resistor and PD per mW into each
-    source (mrm.plant.thermal.dc_gain)."""
-    G = thermal.dc_gain(sysm)[0] * 1e-3                        # K/mW
+    source (mrm.plant.thermal.physics_thermal_dc_gain)."""
+    G = thermal.physics_thermal_dc_gain(sysm)[0] * 1e-3                        # K/mW
     pd = [int(o) for o in np.asarray(sysm.pd_obs).ravel()] if sysm.pd_obs is not None else []
     return {"src_names": list(sysm.src_names),
             "ring_k_per_mw": js(G[np.asarray(sysm.ring_obs)], 4),
             "heater_resistor_k_per_mw": js(G[np.asarray(sysm.heater_obs)], 4),
             "pd_k_per_mw": js(G[pd], 4) if pd else None,
-            "note": "DC gains Z(0) = sum of the lag residues (mrm.plant.thermal.dc_gain), K per mW into the source"}
+            "note": "DC gains Z(0) = sum of the lag residues (mrm.plant.thermal.physics_thermal_dc_gain), K per mW into the source"}
 
 
 def _junction_of(results):
@@ -2081,7 +2081,7 @@ def main(argv=None):
         cap_s, _ = capture_thermal_inputs(R["exp"].cfg, cs.uncertainty, cs.variation, R["exp"].seeds)
         if tmap is None:
             tmap = ThermalMap(cap_s, R["plant"].sys, checks)
-            log(f"  thermal system with {GRID_X.size * GRID_Y.size} grid observers: {tmap.sys.n_lags} lags "
+            log(f"  thermal system with {GRID_X.size * GRID_Y.size} grid observers: {tmap.sys.helper_lag_count} lags "
                 f"({tmap.wall_assemble:.1f} s)")
         else:
             s1, s0 = R["plant"].sys, tmap.sys_engine

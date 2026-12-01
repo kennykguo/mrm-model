@@ -68,9 +68,9 @@ named; see "Open" below).
      `loss_ratio_q` can also be computed from `mrm.materials.plasma_dispersion_derivatives` as q = λ·Δα/(4π·Δn).
 
 2. **thermal (`mrm/plant/thermal.py`) and the kernel**
-   - The implicit TCR accessor exists now: `thermal.observer_split_b(...)` returns (pre, g) for the
+   - The implicit TCR accessor exists now: `thermal.physics_separate_known_heat_and_source_gain_for_observer(...)` returns (pre, g) for the
      heater_resistor observer. Pass `t_heater_pre = T_base + pre` and `g_self = g` to the heater step. A test runs
-     this loop with `thermal.foh_coefficients` / `thermal_step_b` and checks that the reported R equals
+     this loop with `thermal.physics_linear_hold_coefficients` / `thermal_step_b` and checks that the reported R equals
      R0·(1 + α·(T_end − T0)) to 1e-12 every tick and that the loop converges to `heater_steady_state`.
    - Explicit coupling (`g_self = 0`, `t_heater_pre = T_H(k)`) is still allowed. With a pole much faster than dt it
      rings with period 2 and ratio L ≈ -0.19 per tick at 25 mW (tested). Prefer the implicit form.

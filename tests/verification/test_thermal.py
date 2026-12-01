@@ -30,11 +30,11 @@ H86_Z0 = 4.7e3
 def _thermal_bank(n=4, pitch=30.0, **kw):
     """An interim thermal system of n rings at pitch um, with one aggressor, two temperature sensors (one on ring 0,
     one free) and a driver site per ring. Keywords go to InterimRom."""
-    lay = thermal.LayoutSites.line(n, pitch, aggressor_xy_um=[[pitch * (n - 1) / 2.0, 25.0]], aggressor_names=("agg",),
+    lay = thermal.LayoutSites.assembly_straight_ring_layout(n, pitch, aggressor_xy_um=[[pitch * (n - 1) / 2.0, 25.0]], aggressor_names=("agg",),
                                    temp_sensor_xy_um=[[0.0, 0.0], [pitch * n, -40.0]], temp_sensor_ring=[0, -1],
                                    temp_sensor_names=("ts_ring0", "ts_free"),
                                    driver_xy_um=np.c_[np.arange(n) * pitch, np.full(n, -30.0)])
-    return thermal.assemble(thermal.InterimRom(**kw), lay, n)
+    return thermal.assembly_thermal_system(thermal.InterimRom(**kw), lay, n)
 
 
 # --------------------------------------------------------------------------------------------------------- coefficients
@@ -54,8 +54,8 @@ def _foh_reference(y):
 def test_foh_coefficients_against_reference(y):
     tau = 1e-6
     h = y * tau
-    a, b0, b1 = thermal.foh_scalar(tau, h)
-    a2, c0, c1 = thermal.foh_coefficients(np.array([tau]), np.array([1.0]), h)
+    a, b0, b1 = thermal.physics_linear_hold_lag_weights(tau, h)
+    a2, c0, c1 = thermal.physics_linear_hold_coefficients(np.array([tau]), np.array([1.0]), h)
     if y == 0.0:
         assert (a, b0, b1) == (1.0, 0.0, 0.0)
         return
@@ -73,12 +73,12 @@ def test_zoh_step_equals_foster_sum_for_any_dt(h):
     """ZOH step response at t = k h equals sum_k r_k (1 - exp(-t/tau_k)) for any h."""
     sys = _thermal_bank()
     n = 60
-    u = np.zeros((n + 1, 1, sys.n_src))
-    src = [sys.source_index("heater", 1), sys.aggressor_src[0], sys.source_index("waveguide_absorption", 2)]
+    u = np.zeros((n + 1, 1, sys.helper_source_count))
+    src = [sys.helper_source_index("heater", 1), sys.aggressor_src[0], sys.helper_source_index("waveguide_absorption", 2)]
     u[:, 0, src] = [10e-3, 50e-3, 1e-3]
-    out = thermal.simulate(sys, u, h, hold="zoh")
+    out = thermal.physics_simulate_temperature_history(sys, u, h, hold="zoh")
     t = np.arange(n + 1) * h
-    ref = np.einsum("bost,s->tbo", thermal.step_response(sys, t), u[0, 0])
+    ref = np.einsum("bost,s->tbo", thermal.physics_thermal_step_response(sys, t), u[0, 0])
     scale = np.max(np.abs(ref))
     assert np.max(np.abs(out - ref)) <= 1e-12 * scale
 
@@ -86,16 +86,16 @@ def test_zoh_step_equals_foster_sum_for_any_dt(h):
 def test_zoh_against_scipy_expm():
     """Per-lag ZOH coefficients equal the exact discretization exp([[A, B], [0, 0]] h)."""
     sys = _thermal_bank(n=3)
-    obs = [sys.observer_index("ring_mode_weighted", 0), sys.observer_index("heater_resistor", 1),
-           sys.observer_index("temp_sensor", name="ts_free")]
-    src = [sys.source_index("heater", 0), sys.source_index("waveguide_absorption", 0), sys.aggressor_src[0]]
-    A, Bm, C, D = thermal.state_space(sys, 0, obs, src)
-    _, _, m, lio, lis = thermal._select(sys, obs, src)
+    obs = [sys.helper_observer_index("ring_mode_weighted", 0), sys.helper_observer_index("heater_resistor", 1),
+           sys.helper_observer_index("temp_sensor", name="ts_free")]
+    src = [sys.helper_source_index("heater", 0), sys.helper_source_index("waveguide_absorption", 0), sys.aggressor_src[0]]
+    A, Bm, C, D = thermal.physics_thermal_state_space(sys, 0, obs, src)
+    _, _, m, lio, lis = thermal.helper_select_thermal_response_lags(sys, obs, src)
     for h in (1e-7, 1e-6, 3.3e-5, 1e-3):
         n, q = A.shape[0], Bm.shape[1]
         E = scipy.linalg.expm(np.block([[A, Bm], [np.zeros((q, n + q))]]) * h)
         Ad, Bd = E[:n, :n], E[:n, n:]
-        a, c0, c1 = sys.coefficients(h)
+        a, c0, c1 = sys.physics_linear_hold_coefficients(h)
         np.testing.assert_allclose(np.diag(Ad), a[0, m], rtol=1e-11, atol=1e-15)
         assert np.max(np.abs(Ad - np.diag(np.diag(Ad)))) < 1e-15
         Bz = np.zeros_like(Bd)
@@ -107,9 +107,9 @@ def test_foh_against_scipy_expm():
     """FOH coefficients equal the augmented-matrix discretization of a linearly varying input (the exact multi-tick
     step of a long run)."""
     sys = _thermal_bank(n=2)
-    src = [sys.aggressor_src[0], sys.source_index("heater", 1)]
-    A, Bm, C, D = thermal.state_space(sys, 0, None, src)
-    _, _, m, lio, lis = thermal._select(sys, None, src)
+    src = [sys.aggressor_src[0], sys.helper_source_index("heater", 1)]
+    A, Bm, C, D = thermal.physics_thermal_state_space(sys, 0, None, src)
+    _, _, m, lio, lis = thermal.helper_select_thermal_response_lags(sys, None, src)
     n, q = A.shape[0], Bm.shape[1]
     for h in (2e-7, 5e-6, 4e-4):
         M = np.zeros((n + 2 * q, n + 2 * q))
@@ -118,7 +118,7 @@ def test_foh_against_scipy_expm():
         M[n:n + q, n + q:] = np.eye(q)
         E = scipy.linalg.expm(M * h)
         G0, G1 = E[:n, n:n + q], E[:n, n + q:]          # x(h) = Ad x0 + G0 u0 + G1 (u1 - u0)/h
-        a, c0, c1 = sys.coefficients(h)
+        a, c0, c1 = sys.physics_linear_hold_coefficients(h)
         C0 = np.zeros((n, q))
         C1 = np.zeros((n, q))
         C0[np.arange(m.size), lis] = c0[0, m]
@@ -136,12 +136,12 @@ def test_foh_exact_for_ramps(h):
     sys = _thermal_bank()
     n = 40
     t = np.arange(n + 1) * h
-    slope = np.zeros(sys.n_src)
+    slope = np.zeros(sys.helper_source_count)
     slope[sys.aggressor_src[0]] = 120.0           # W/s
-    slope[sys.source_index("heater", 0)] = -35.0
+    slope[sys.helper_source_index("heater", 0)] = -35.0
     u = t[:, None, None] * slope[None, None, :]
-    out = thermal.simulate(sys, u, h, hold="foh")
-    ref = np.einsum("bost,s->tbo", thermal.ramp_response(sys, t), slope)
+    out = thermal.physics_simulate_temperature_history(sys, u, h, hold="foh")
+    ref = np.einsum("bost,s->tbo", thermal.physics_thermal_ramp_response(sys, t), slope)
     assert np.max(np.abs(out - ref)) <= 1e-11 * np.max(np.abs(ref))
 
 
@@ -154,9 +154,9 @@ def test_foh_piecewise_linear_triangle_matches_fine_reference():
     s = sys.aggressor_src[0]
     period = 60 * h
     tri = 0.05 * (1.0 - np.abs(((t / period) % 1.0) * 2.0 - 1.0))     # W, corners at multiples of 30 h
-    u = np.zeros((n + 1, 1, sys.n_src))
+    u = np.zeros((n + 1, 1, sys.helper_source_count))
     u[:, 0, s] = tri
-    out = thermal.simulate(sys, u, h, hold="foh")
+    out = thermal.physics_simulate_temperature_history(sys, u, h, hold="foh")
     # analytic: the triangle is a sum of ramps starting at its corners
     slope = np.diff(tri) / h
     kinks = np.r_[slope[0], np.diff(slope)]
@@ -166,7 +166,7 @@ def test_foh_piecewise_linear_triangle_matches_fine_reference():
         if dk == 0.0:
             continue
         tt = np.clip(t - k0, 0.0, None)
-        ref += dk * np.moveaxis(thermal.ramp_response(sys, tt, src=[s])[:, :, 0, :], -1, 0)
+        ref += dk * np.moveaxis(thermal.physics_thermal_ramp_response(sys, tt, src=[s])[:, :, 0, :], -1, 0)
     assert np.max(np.abs(out - ref)) <= 1e-9 * np.max(np.abs(ref))
 
 
@@ -175,31 +175,31 @@ def test_foh_piecewise_linear_triangle_matches_fine_reference():
 def test_njit_kernels_against_numpy():
     sys = _thermal_bank()
     rng = np.random.default_rng(1)
-    a, c0, c1 = sys.coefficients(1e-6)
-    x = rng.normal(size=(1, sys.n_lags))
-    u0 = rng.uniform(0, 1e-2, size=(1, sys.n_src))
-    u1 = rng.uniform(0, 1e-2, size=(1, sys.n_src))
-    ss = rng.uniform(0.9, 1.1, size=(1, sys.n_src))
+    a, c0, c1 = sys.physics_linear_hold_coefficients(1e-6)
+    x = rng.normal(size=(1, sys.helper_lag_count))
+    u0 = rng.uniform(0, 1e-2, size=(1, sys.helper_source_count))
+    u1 = rng.uniform(0, 1e-2, size=(1, sys.helper_source_count))
+    ss = rng.uniform(0.9, 1.1, size=(1, sys.helper_source_count))
     ref = a * x + ss[:, sys.lag_src] * (c0 * u0[:, sys.lag_src] + c1 * u1[:, sys.lag_src])
-    thermal.thermal_step(x, a, c0, c1, sys.lag_src, u0, u1, ss)
+    thermal.physics_advance_thermal_states(x, a, c0, c1, sys.lag_src, u0, u1, ss)
     np.testing.assert_allclose(x, ref, rtol=1e-14)
-    out = sys.outputs(x, 300.0)
-    ref_out = 300.0 + np.bincount(sys.lag_obs, weights=x[0], minlength=sys.n_obs)
+    out = sys.physics_observer_temperatures(x, 300.0)
+    ref_out = 300.0 + np.bincount(sys.lag_obs, weights=x[0], minlength=sys.helper_observer_count)
     np.testing.assert_allclose(out[0], ref_out, rtol=1e-14)
     # the fused one-pass kernel equals step + outputs
     xf = x.copy()
     xs = x.copy()
-    outf = np.zeros((1, sys.n_obs))
-    thermal.thermal_advance(xf, a, c0, c1, sys.lag_src, sys.obs_ptr, u0, u1, ss, np.array([290.0]), outf)
-    thermal.thermal_step(xs, a, c0, c1, sys.lag_src, u0, u1, ss)
+    outf = np.zeros((1, sys.helper_observer_count))
+    thermal.physics_advance_thermal_states_and_temperatures(xf, a, c0, c1, sys.lag_src, sys.obs_ptr, u0, u1, ss, np.array([290.0]), outf)
+    thermal.physics_advance_thermal_states(xs, a, c0, c1, sys.lag_src, u0, u1, ss)
     np.testing.assert_allclose(xf, xs, rtol=1e-15)
-    np.testing.assert_allclose(outf, sys.outputs(xs, 290.0), rtol=1e-14)
+    np.testing.assert_allclose(outf, sys.physics_observer_temperatures(xs, 290.0), rtol=1e-14)
     # variable-step kernel equals the precomputed one
     x2 = x.copy()
     x3 = x.copy()
-    thermal.thermal_step_h_b(x2[0], sys.taus_s[0], sys.res_k_per_w[0], sys.lag_src, u0[0], u1[0], ss[0], 3.7e-6)
-    a, c0, c1 = sys.coefficients(3.7e-6)
-    thermal.thermal_step_b(x3[0], a[0], c0[0], c1[0], sys.lag_src, u0[0], u1[0], ss[0])
+    thermal.physics_advance_thermal_state_for_world_with_step_size(x2[0], sys.taus_s[0], sys.res_k_per_w[0], sys.lag_src, u0[0], u1[0], ss[0], 3.7e-6)
+    a, c0, c1 = sys.physics_linear_hold_coefficients(3.7e-6)
+    thermal.physics_advance_thermal_state_for_world(x3[0], a[0], c0[0], c1[0], sys.lag_src, u0[0], u1[0], ss[0])
     np.testing.assert_allclose(x2, x3, rtol=1e-13)
 
 
@@ -207,40 +207,40 @@ def test_observer_split_predicts_the_step():
     """pre + g u_self equals the observer after the step (the heater TCR loop interface)."""
     sys = _thermal_bank()
     rng = np.random.default_rng(2)
-    a, c0, c1 = sys.coefficients(1e-6)
-    x = rng.normal(size=sys.n_lags)
-    u = rng.uniform(0, 2e-2, size=sys.n_src)
-    ss = np.ones(sys.n_src)
-    o = sys.observer_index("heater_resistor", 2)
-    s = sys.source_index("heater", 2)
-    pre, g = thermal.observer_split_b(x, a[0], c0[0], c1[0], sys.lag_src, sys.obs_ptr, o, s, u, u, ss)
-    thermal.thermal_step_b(x, a[0], c0[0], c1[0], sys.lag_src, u, u, ss)
-    out = sys.outputs(x[None], 0.0)[0, o]
+    a, c0, c1 = sys.physics_linear_hold_coefficients(1e-6)
+    x = rng.normal(size=sys.helper_lag_count)
+    u = rng.uniform(0, 2e-2, size=sys.helper_source_count)
+    ss = np.ones(sys.helper_source_count)
+    o = sys.helper_observer_index("heater_resistor", 2)
+    s = sys.helper_source_index("heater", 2)
+    pre, g = thermal.physics_separate_known_heat_and_source_gain_for_observer(x, a[0], c0[0], c1[0], sys.lag_src, sys.obs_ptr, o, s, u, u, ss)
+    thermal.physics_advance_thermal_state_for_world(x, a[0], c0[0], c1[0], sys.lag_src, u, u, ss)
+    out = sys.physics_observer_temperatures(x[None], 0.0)[0, o]
     assert pre + g * u[s] == pytest.approx(out, rel=1e-13)
     assert g > 0
 
 
 def test_steady_state_matches_dc_gain():
     sys = _thermal_bank()
-    u = np.linspace(0, 1e-2, sys.n_src)[None]
-    x = sys.steady_state(u)
-    np.testing.assert_allclose(sys.outputs(x)[0], thermal.dc_gain(sys)[0] @ u[0], rtol=1e-12)
+    u = np.linspace(0, 1e-2, sys.helper_source_count)[None]
+    x = sys.physics_steady_state(u)
+    np.testing.assert_allclose(sys.physics_observer_temperatures(x)[0], thermal.physics_thermal_dc_gain(sys)[0] @ u[0], rtol=1e-12)
     # a long ZOH run converges to it
-    a, c0, c1 = sys.coefficients(1.0)
-    x2 = sys.zero_state()
-    thermal.thermal_step(x2, a, c0, c1, sys.lag_src, u, u, np.ones((1, sys.n_src)))
+    a, c0, c1 = sys.physics_linear_hold_coefficients(1.0)
+    x2 = sys.helper_zero_state()
+    thermal.physics_advance_thermal_states(x2, a, c0, c1, sys.lag_src, u, u, np.ones((1, sys.helper_source_count)))
     np.testing.assert_allclose(x2, x, rtol=1e-12)
 
 
 def test_frequency_response_matches_state_space():
     sys = _thermal_bank(n=2)
     f = np.array([0.0, 10.0, 1e3, 3e4, 1e6])
-    H = thermal.frequency_response(sys, f)
-    A, Bm, C, D = thermal.state_space(sys)
+    H = thermal.physics_thermal_frequency_response(sys, f)
+    A, Bm, C, D = thermal.physics_thermal_state_space(sys)
     for k, fk in enumerate(f):
         ref = C @ np.linalg.solve(2j * np.pi * fk * np.eye(A.shape[0]) - A, Bm)
         np.testing.assert_allclose(H[0, :, :, k], ref, rtol=1e-9, atol=1e-9 * np.max(np.abs(ref)))
-    np.testing.assert_allclose(H[0, :, :, 0].real, thermal.dc_gain(sys)[0], rtol=1e-12)
+    np.testing.assert_allclose(H[0, :, :, 0].real, thermal.physics_thermal_dc_gain(sys)[0], rtol=1e-12)
 
 
 # --------------------------------------------------------------------------------------------------- physics of the ROM
@@ -250,33 +250,33 @@ def test_reciprocity_of_residues_interim():
     rng = np.random.default_rng(3)
     xy = np.c_[np.cumsum(rng.uniform(15, 60, 6)), rng.uniform(-5, 5, 6)]
     z0 = rng.uniform(4e3, 8e3, size=(2, 6))
-    sys = thermal.assemble(thermal.InterimRom(z_heater_ring_k_per_w=z0, z_ratio_opt_heater=[1.2, 1.9]),
+    sys = thermal.assembly_thermal_system(thermal.InterimRom(z_heater_ring_k_per_w=z0, z_ratio_opt_heater=[1.2, 1.9]),
                            thermal.LayoutSites(xy), 6)
-    assert sys.batch == 2
-    assert thermal.reciprocity_error(sys) < 1e-13
-    corner = thermal.assemble(thermal.InterimRom.textbook_corner(), thermal.LayoutSites.line(5, 20.0), 5)
-    assert thermal.reciprocity_error(corner) < 1e-13
+    assert sys.helper_world_count == 2
+    assert thermal.physics_reciprocity_error(sys) < 1e-13
+    corner = thermal.assembly_thermal_system(thermal.InterimRom.assembly_textbook_thermal_corner(), thermal.LayoutSites.assembly_straight_ring_layout(5, 20.0), 5)
+    assert thermal.physics_reciprocity_error(corner) < 1e-13
 
 
 def test_interim_matches_07_p1_2_numbers():
     """The interim model has the numbers that the design review gives for it: crosstalk 3 % to the nearest
     neighbour and a 1.5 % floor, an optical self path with a sub-us pole, the self-path shares and the
     crosstalk time constants."""
-    sys = thermal.assemble(thermal.InterimRom(z_heater_ring_k_per_w=H86_Z0), thermal.LayoutSites.line(8, 30.0), 8)
-    G = thermal.dc_gain(sys)[0]
-    r = [sys.observer_index("ring_mode_weighted", i) for i in range(8)]
-    hsrc = [sys.source_index("heater", i) for i in range(8)]
+    sys = thermal.assembly_thermal_system(thermal.InterimRom(z_heater_ring_k_per_w=H86_Z0), thermal.LayoutSites.assembly_straight_ring_layout(8, 30.0), 8)
+    G = thermal.physics_thermal_dc_gain(sys)[0]
+    r = [sys.helper_observer_index("ring_mode_weighted", i) for i in range(8)]
+    hsrc = [sys.helper_source_index("heater", i) for i in range(8)]
     assert G[r[0], hsrc[0]] == pytest.approx(H86_Z0)
     assert G[r[1], hsrc[0]] / H86_Z0 == pytest.approx(0.03)          # nearest neighbour 3 %
     assert G[r[3], hsrc[2]] / H86_Z0 == pytest.approx(0.03)
     for j in range(2, 8):
         assert G[r[j], hsrc[0]] / H86_Z0 == pytest.approx(0.015)     # floor 1.5 %
     # optical self path: DC = z Z0 and a sub-us pole (the waveguide-core self-heating pole)
-    wg = sys.source_index("waveguide_absorption", 0)
+    wg = sys.helper_source_index("waveguide_absorption", 0)
     assert G[r[0], wg] == pytest.approx(1.5 * H86_Z0)
     m = np.flatnonzero((sys.lag_obs == r[0]) & (sys.lag_src == wg))
     assert sys.taus_s[0, m].min() < 1e-6
-    assert thermal.selfheat_dc_k_per_w(sys)[0] == pytest.approx(np.full(8, 1.5 * H86_Z0))
+    assert thermal.physics_self_heating_dc_gain_k_per_w(sys)[0] == pytest.approx(np.full(8, 1.5 * H86_Z0))
     # self path shares: 3.2 us (40.85 %), 13 us (54.15 %), 4 ms tail (5 %)
     m = np.flatnonzero((sys.lag_obs == r[0]) & (sys.lag_src == hsrc[0]))
     np.testing.assert_allclose(sys.taus_s[0, m], [3.2e-6, 13e-6, 4e-3])
@@ -289,21 +289,21 @@ def test_interim_matches_07_p1_2_numbers():
     assert 4.0e-3 <= sys.taus_s[0, m[0]] <= 9.0e-3                  # 210 um: in the 4-9 ms band
     # 63 % point of the two-pole fit alone (the thermal notes' verification log, V5, prints 7.3 us; the exact value
     # is 7.35 us)
-    two = thermal.assemble(thermal.InterimRom(z_heater_ring_k_per_w=1.0, tau_fast_s=3.18e-6, share_fast_frac=0.427,
+    two = thermal.assembly_thermal_system(thermal.InterimRom(z_heater_ring_k_per_w=1.0, tau_fast_s=3.18e-6, share_fast_frac=0.427,
                                               tau_slow_s=13.01e-6, tail_share_frac=0.0), None, 1)
     t = np.linspace(0, 30e-6, 30001)
-    sr = thermal.step_response(two, t, obs=[0], src=[two.source_index("heater", 0)])[0, 0, 0]
+    sr = thermal.physics_thermal_step_response(two, t, obs=[0], src=[two.helper_source_index("heater", 0)])[0, 0, 0]
     assert t[np.searchsorted(sr, 1 - math.exp(-1))] == pytest.approx(7.35e-6, abs=0.01e-6)
 
 
 def test_crosstalk_tau_laws():
     d = np.array([1.0, 9.0, 15.0, 30.0, 60.0, 80.0, 100.0, 160.0, 400.0, 2000.0])
-    cap = thermal.crosstalk_tau_s(d)
+    cap = thermal.physics_crosstalk_time_constant_s(d)
     assert np.all(np.diff(cap) >= 0)                                   # monotone
     assert cap[0] == pytest.approx(1e-4) and cap[2] == pytest.approx(4.1e-3 * 0.0625)
     assert cap[4] == pytest.approx(4.1e-3) and cap[-1] == pytest.approx(8.99e-3)
     assert np.all(cap <= 9e-3)
-    lit = thermal.crosstalk_tau_s(d, tau_far_s=6e-3, law="literal")
+    lit = thermal.physics_crosstalk_time_constant_s(d, tau_far_s=6e-3, law="literal")
     # the design review's d^2 law taken literally: 11.4 ms at 100 um
     assert lit[6] == pytest.approx(4.1e-3 * (100 / 60) ** 2)
     assert lit[7] == pytest.approx(6e-3)
@@ -316,7 +316,7 @@ def test_crosstalk_tau_takes_the_source_to_victim_distance():
     instead of the printed 4.14 ms. With the centre distance less both ring radii, rings of R = 20 um at a 100 um pitch
     (imec's geometry, inferred) reproduce Table II for neighbours 2-7 and the 4.1 ms FE anchor for the first (Table II
     prints 4.14 ms, within 1 %); site paths subtract the radius of their ring element only."""
-    s = thermal.assemble(thermal.InterimRom(ring_radius_um=20.0), thermal.LayoutSites.line(8, 100.0), 8,
+    s = thermal.assembly_thermal_system(thermal.InterimRom(ring_radius_um=20.0), thermal.LayoutSites.assembly_straight_ring_layout(8, 100.0), 8,
                          sources=["heater"], observers=["ring_mode_weighted"])
     taus = []
     for k in range(1, 8):
@@ -327,29 +327,29 @@ def test_crosstalk_tau_takes_the_source_to_victim_distance():
     assert taus[0] == pytest.approx(4.1e-3, rel=1e-12) and taus[0] == pytest.approx(thermal.XT_TABLE_TAU_S[0], rel=0.01)
     # per-ring radii (B, N): each pair subtracts its own two radii; a PD site (point) only its ring's radius
     rr = np.array([[5.0, 7.0, 9.0]])
-    lay = thermal.LayoutSites.line(3, 50.0)
-    s3 = thermal.assemble(thermal.InterimRom(ring_radius_um=rr), lay, 3)
+    lay = thermal.LayoutSites.assembly_straight_ring_layout(3, 50.0)
+    s3 = thermal.assembly_thermal_system(thermal.InterimRom(ring_radius_um=rr), lay, 3)
     for (j, i) in ((0, 1), (1, 2), (2, 0)):
         m = np.flatnonzero((s3.lag_obs == s3.ring_obs[i]) & (s3.lag_src == s3.heater_src[j]))
         d = abs(i - j) * 50.0 - rr[0, i] - rr[0, j]
-        assert s3.taus_s[0, m[0]] == pytest.approx(float(thermal.crosstalk_tau_s(d)), rel=1e-12)
+        assert s3.taus_s[0, m[0]] == pytest.approx(float(thermal.physics_crosstalk_time_constant_s(d)), rel=1e-12)
     m = np.flatnonzero((s3.lag_obs == s3.pd_obs[1]) & (s3.lag_src == s3.heater_src[1]))
-    assert s3.taus_s[0, m[0]] == pytest.approx(float(thermal.crosstalk_tau_s(25.0 - 7.0)), rel=1e-12)
+    assert s3.taus_s[0, m[0]] == pytest.approx(float(thermal.physics_crosstalk_time_constant_s(25.0 - 7.0)), rel=1e-12)
     # the site coupling (an assumed law) keeps the centre distance: DC unchanged by the radius
-    s0 = thermal.assemble(thermal.InterimRom(ring_radius_um=0.0), lay, 3)
-    np.testing.assert_allclose(thermal.dc_gain(s3), thermal.dc_gain(s0), rtol=1e-14)
+    s0 = thermal.assembly_thermal_system(thermal.InterimRom(ring_radius_um=0.0), lay, 3)
+    np.testing.assert_allclose(thermal.physics_thermal_dc_gain(s3), thermal.physics_thermal_dc_gain(s0), rtol=1e-14)
     with pytest.raises(ValueError, match="ring_radius_um"):
-        thermal.assemble(thermal.InterimRom(ring_radius_um=-1.0), lay, 3)
+        thermal.assembly_thermal_system(thermal.InterimRom(ring_radius_um=-1.0), lay, 3)
 
 
 def test_scaling_rules():
-    lay = thermal.LayoutSites.line(3, 40.0)
-    base = thermal.assemble(thermal.InterimRom(), lay, 3, thermal.ThermalScales(scaling_hypothesis="independent"))
+    lay = thermal.LayoutSites.assembly_straight_ring_layout(3, 40.0)
+    base = thermal.assembly_thermal_system(thermal.InterimRom(), lay, 3, thermal.ThermalScales(scaling_hypothesis="independent"))
     sc = thermal.ThermalScales(dc_scale={"*": [1.0, 1.3], "heater->ring_mode_weighted": [2.0, 1.0]},
                                time_scale_fast=[0.5, 1.0], time_scale_slow=[1.0, 3.0], crosstalk_scale=[2.0, 0.5],
                                scaling_hypothesis=["resistance", "independent"])
-    s = thermal.assemble(thermal.InterimRom(), lay, 3, sc)
-    assert s.batch == 2 and s.n_lags == base.n_lags
+    s = thermal.assembly_thermal_system(thermal.InterimRom(), lay, 3, sc)
+    assert s.helper_world_count == 2 and s.helper_lag_count == base.helper_lag_count
     np.testing.assert_array_equal(s.lag_src, base.lag_src)
     sig = s.res_k_per_w / base.res_k_per_w
     hr = (base.src_kind[base.lag_src] == thermal.SRC_HEATER) & (base.obs_kind[base.lag_obs] == thermal.OBS_RING)
@@ -367,23 +367,23 @@ def test_scaling_rules():
     assert np.all(~fast[cross])
     np.testing.assert_allclose(ts[0, cross], np.where(hr, 2.0, 1.0)[cross], rtol=1e-14)
     np.testing.assert_allclose(sig[0, cross], 2.0 * np.where(hr, 2.0, 1.0)[cross], rtol=1e-14)
-    cap = thermal.assemble(thermal.InterimRom(), lay, 3,
+    cap = thermal.assembly_thermal_system(thermal.InterimRom(), lay, 3,
                            thermal.ThermalScales(dc_scale=1.7, scaling_hypothesis="capacitance"))
     np.testing.assert_allclose(cap.taus_s, base.taus_s, rtol=1e-14)
     np.testing.assert_allclose(cap.res_k_per_w, 1.7 * base.res_k_per_w, rtol=1e-14)
     with pytest.raises(ValueError):
-        thermal.assemble(thermal.InterimRom(), lay, 3, thermal.ThermalScales(scaling_hypothesis="bogus"))
+        thermal.assembly_thermal_system(thermal.InterimRom(), lay, 3, thermal.ThermalScales(scaling_hypothesis="bogus"))
 
 
 def test_package_tail_preserves_dc_and_ratio():
-    lay = thermal.LayoutSites.line(2, 40.0)
-    base = thermal.assemble(thermal.InterimRom(), lay, 2)
-    s = thermal.assemble(thermal.InterimRom(), lay, 2, thermal.ThermalScales(package_tail_tau_s=[1e-3, 1e-2],
+    lay = thermal.LayoutSites.assembly_straight_ring_layout(2, 40.0)
+    base = thermal.assembly_thermal_system(thermal.InterimRom(), lay, 2)
+    s = thermal.assembly_thermal_system(thermal.InterimRom(), lay, 2, thermal.ThermalScales(package_tail_tau_s=[1e-3, 1e-2],
                                                                              package_tail_share_frac=[0.02, 0.10]))
-    np.testing.assert_allclose(thermal.dc_gain(s),
-                               np.broadcast_to(thermal.dc_gain(base), (2,) + thermal.dc_gain(base).shape[1:]),
+    np.testing.assert_allclose(thermal.physics_thermal_dc_gain(s),
+                               np.broadcast_to(thermal.physics_thermal_dc_gain(base), (2,) + thermal.physics_thermal_dc_gain(base).shape[1:]),
                                rtol=1e-12)
-    r0, h0 = s.observer_index("ring_mode_weighted", 0), s.source_index("heater", 0)
+    r0, h0 = s.helper_observer_index("ring_mode_weighted", 0), s.helper_source_index("heater", 0)
     m = np.flatnonzero((s.lag_obs == r0) & (s.lag_src == h0))
     np.testing.assert_allclose(s.taus_s[:, m[-1]], [1e-3, 1e-2])
     np.testing.assert_allclose(s.res_k_per_w[:, m[-1]] / 6.1e3, [0.02, 0.10])
@@ -391,13 +391,13 @@ def test_package_tail_preserves_dc_and_ratio():
 
 
 def test_batch_rows_equal_single_worlds():
-    lay = thermal.LayoutSites.line(3, 25.0)
+    lay = thermal.LayoutSites.assembly_straight_ring_layout(3, 25.0)
     z = [5e3, 7e3]
     tsf = [0.7, 1.4]
-    sb = thermal.assemble(thermal.InterimRom(z_heater_ring_k_per_w=z), lay, 3,
+    sb = thermal.assembly_thermal_system(thermal.InterimRom(z_heater_ring_k_per_w=z), lay, 3,
                           thermal.ThermalScales(time_scale_fast=tsf))
     for b in range(2):
-        s1 = thermal.assemble(thermal.InterimRom(z_heater_ring_k_per_w=z[b]), lay, 3,
+        s1 = thermal.assembly_thermal_system(thermal.InterimRom(z_heater_ring_k_per_w=z[b]), lay, 3,
                               thermal.ThermalScales(time_scale_fast=tsf[b]))
         np.testing.assert_array_equal(sb.taus_s[b], s1.taus_s[0])
         np.testing.assert_array_equal(sb.res_k_per_w[b], s1.res_k_per_w[0])
@@ -406,28 +406,28 @@ def test_batch_rows_equal_single_worlds():
 def test_cross_lag_gain_assertion():
     """The lagged cross-ring optical gain per 1 us substep is far below 0.05 for the interim model (realize asserts
     this bound, so that the cross-ring optical heating may lag one substep)."""
-    sys = thermal.assemble(thermal.InterimRom(), thermal.LayoutSites.line(8, 20.0), 8)
+    sys = thermal.assembly_thermal_system(thermal.InterimRom(), thermal.LayoutSites.assembly_straight_ring_layout(8, 20.0), 8)
     hwhm, s0 = 1310e-9 / 3800 / 2, 77e-12
     p_peak = 0.85 * 7.94e-3                                               # +9 dBm at the ring, eta 0.85
     d = 3 * math.sqrt(3) / 8 * p_peak * s0 / hwhm
-    g = thermal.assert_cross_lag_gain(sys, 1e-6, np.full(8, d))
+    g = thermal.validation_assert_cross_lag_gain(sys, 1e-6, np.full(8, d))
     assert 0 < g < 0.05
-    fast = thermal.assemble(thermal.InterimRom(xt_nearest_frac=0.4, xt_floor_frac=0.4, xt_tau_min_s=1e-7,
+    fast = thermal.assembly_thermal_system(thermal.InterimRom(xt_nearest_frac=0.4, xt_floor_frac=0.4, xt_tau_min_s=1e-7,
                                                xt_tau_ref_s=1e-7),
-                            thermal.LayoutSites.line(8, 20.0), 8)
+                            thermal.LayoutSites.assembly_straight_ring_layout(8, 20.0), 8)
     with pytest.raises(ValueError, match="lagged cross-ring"):
-        thermal.assert_cross_lag_gain(fast, 1e-6, np.full(8, d))
+        thermal.validation_assert_cross_lag_gain(fast, 1e-6, np.full(8, d))
 
 
 def test_interim_input_validation():
     with pytest.raises(ValueError):
-        thermal.assemble(thermal.InterimRom(z_ratio_opt_heater=0.8), None, 1)
+        thermal.assembly_thermal_system(thermal.InterimRom(z_ratio_opt_heater=0.8), None, 1)
     with pytest.raises(ValueError):
-        thermal.assemble(thermal.InterimRom(share_fast_frac=0.7, tail_share_frac=0.4), None, 1)
+        thermal.assembly_thermal_system(thermal.InterimRom(share_fast_frac=0.7, tail_share_frac=0.4), None, 1)
     with pytest.warns(RuntimeWarning, match="positive semidefinite"):
-        thermal.assemble(thermal.InterimRom(z_ratio_opt_heater=1.5, selfheat_share_frac=0.6), None, 1)
+        thermal.assembly_thermal_system(thermal.InterimRom(z_ratio_opt_heater=1.5, selfheat_share_frac=0.6), None, 1)
     with pytest.raises(ValueError):
-        thermal.assemble(thermal.InterimRom(), None, 2)
+        thermal.assembly_thermal_system(thermal.InterimRom(), None, 2)
 
 
 # -------------------------------------------------------------------------------------------------------- ROM artefacts
@@ -456,48 +456,48 @@ def test_rom_roundtrip_sha256_and_tamper(tmp_path):
     side = {"family": "inring_noundercut", "film_nm": 160,
             "validation": {"step_max_rel_err": 0.01, "freq_max_db_err": 0.2, "freq_max_deg_err": 2.0,
                            "superposition_rel_err": 0.05}}
-    p = thermal.save_rom(tmp_path / "thermal_rom_inring_noundercut_160.npz", rom, side)
+    p = thermal.io_save_rom(tmp_path / "thermal_rom_inring_noundercut_160.npz", rom, side)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        r2 = thermal.load_rom(p)
+        r2 = thermal.io_load_rom(p)
     np.testing.assert_array_equal(r2.self_res, rom.self_res)
     np.testing.assert_array_equal(r2.cross_res, rom.cross_res)
     assert r2.sources == rom.sources and r2.site_offsets_um["monitor_pd"] == (0.0, 12.0)
-    assert r2.meta["sha256"] == thermal.sha256_file(p)
+    assert r2.meta["sha256"] == thermal.io_sha256_file(p)
     # tamper with the data file
     b = bytearray(p.read_bytes())
     b[-10] ^= 0xFF
     p.write_bytes(bytes(b))
     with pytest.raises(thermal.RomIntegrityError, match="sha256"):
-        thermal.load_rom(p)
+        thermal.io_load_rom(p)
     # missing sidecar / wrong schema
-    p2 = thermal.save_rom(tmp_path / "b.npz", rom, side)
+    p2 = thermal.io_save_rom(tmp_path / "b.npz", rom, side)
     sp = p2.with_name(p2.stem + ".sidecar.json")
     assert sp.exists()
     side2 = json.loads(sp.read_text())
     side2["schema"] = "thermal_rom/0"
     sp.write_text(json.dumps(side2))
     with pytest.raises(thermal.RomIntegrityError, match="schema"):
-        thermal.load_rom(p2)
+        thermal.io_load_rom(p2)
     side2["schema"] = thermal.SCHEMA_ROM
     sp.unlink()
     p2.with_suffix(".json").write_text(json.dumps(side2))       # the plain <stem>.json name is accepted too
-    assert thermal.load_rom(p2, warn=False).taus_s.size == 5
+    assert thermal.io_load_rom(p2, warn=False).taus_s.size == 5
     p2.with_suffix(".json").unlink()
     with pytest.raises(thermal.RomIntegrityError, match="sidecar"):
-        thermal.load_rom(p2)
-    assert thermal.load_rom(p2, verify=False, warn=False).taus_s.size == 5
+        thermal.io_load_rom(p2)
+    assert thermal.io_load_rom(p2, verify=False, warn=False).taus_s.size == 5
 
 
 def test_rom_quality_warnings(tmp_path):
     rom = synthetic_rom()
-    p = thermal.save_rom(tmp_path / "c.npz", rom, {"validation": {"step_max_rel_err": 0.05}})
+    p = thermal.io_save_rom(tmp_path / "c.npz", rom, {"validation": {"step_max_rel_err": 0.05}})
     with pytest.warns(RuntimeWarning, match="step_max_rel_err"):
-        thermal.load_rom(p)
+        thermal.io_load_rom(p)
     slow = thermal.ThermalRom(rom.taus_s * 30, rom.sources, rom.observers, rom.self_res, rom.cross_r_um, rom.cross_res)
-    p = thermal.save_rom(tmp_path / "d.npz", slow, {})
+    p = thermal.io_save_rom(tmp_path / "d.npz", slow, {})
     with pytest.warns(RuntimeWarning, match="below"):
-        thermal.load_rom(p)
+        thermal.io_load_rom(p)
 
 
 def test_rom_assembly_superposition():
@@ -507,32 +507,32 @@ def test_rom_assembly_superposition():
     xy = np.array([[0.0, 0.0], [40.0, 0.0], [100.0, 0.0]])
     lay = thermal.LayoutSites(xy, aggressor_xy_um=[[0.0, 60.0]], temp_sensor_xy_um=[[0, 0], [300.0, 0.0]],
                               temp_sensor_ring=[1, -1])
-    sys = thermal.assemble(rom, lay, 3)
-    G = thermal.dc_gain(sys)[0]
+    sys = thermal.assembly_thermal_system(rom, lay, 3)
+    G = thermal.physics_thermal_dc_gain(sys)[0]
     si = {k: i for i, k in enumerate(rom.sources)}
     oi = {k: i for i, k in enumerate(rom.observers)}
     for s in ("heater", "waveguide_absorption", "junction"):
         for o in ("ring_mode_weighted", "heater_resistor", "monitor_pd"):
             for i in range(3):
-                assert G[sys.observer_index(o, i), sys.source_index(s, i)] == pytest.approx(
+                assert G[sys.helper_observer_index(o, i), sys.helper_source_index(s, i)] == pytest.approx(
                     rom.self_res[si[s], oi[o]].sum())
             for (j, i) in ((0, 1), (2, 0)):
                 # source centre -> observer centre; the PD sits at its ROM default offset from its ring
                 ob = xy[i] + (np.array(rom.site_offsets_um["monitor_pd"]) if o == "monitor_pd" else 0.0)
                 d = float(np.linalg.norm(xy[j] - ob))
                 ref = sum(np.interp(d, rom.cross_r_um, rom.cross_res[si[s], oi[o], :, k]) for k in range(5))
-                assert G[sys.observer_index(o, i), sys.source_index(s, j)] == pytest.approx(ref)
+                assert G[sys.helper_observer_index(o, i), sys.helper_source_index(s, j)] == pytest.approx(ref)
     # attached sensor of ring 1 uses the self table; the free sensor and the aggressor use the distance table
-    ts1 = sys.observer_index("temp_sensor", name="ts0")
-    assert G[ts1, sys.source_index("heater", 1)] == pytest.approx(rom.self_res[0, 3].sum())
+    ts1 = sys.helper_observer_index("temp_sensor", name="ts0")
+    assert G[ts1, sys.helper_source_index("heater", 1)] == pytest.approx(rom.self_res[0, 3].sum())
     agg = sys.aggressor_src[0]
     ref = sum(np.interp(60.0, rom.cross_r_um, rom.cross_res[3, 0, :, k]) for k in range(5))
-    assert G[sys.observer_index("ring_mode_weighted", 0), agg] == pytest.approx(ref)
-    assert thermal.reciprocity_error(sys) < 1e-12
+    assert G[sys.helper_observer_index("ring_mode_weighted", 0), agg] == pytest.approx(ref)
+    assert thermal.physics_reciprocity_error(sys) < 1e-12
     # the fast/slow split follows tau_split_s; tail added from scales preserves DC
     assert set(sys.lag_layer[sys.taus_s[0] < thermal.DEFAULT_TAU_SPLIT_S]) == {thermal.LAYER_FAST}
-    s2 = thermal.assemble(rom, lay, 3, thermal.ThermalScales(package_tail_share_frac=0.05, package_tail_tau_s=3e-3))
-    np.testing.assert_allclose(thermal.dc_gain(s2), thermal.dc_gain(sys), rtol=1e-12)
+    s2 = thermal.assembly_thermal_system(rom, lay, 3, thermal.ThermalScales(package_tail_share_frac=0.05, package_tail_tau_s=3e-3))
+    np.testing.assert_allclose(thermal.physics_thermal_dc_gain(s2), thermal.physics_thermal_dc_gain(sys), rtol=1e-12)
 
 
 def test_layout_from_sites():
@@ -541,36 +541,36 @@ def test_layout_from_sites():
              "eic": {"x_um": 20, "y_um": -500, "kind": "driver"},
              "agg": {"x_um": 17, "y_um": 15, "kind": "heater"},
              "tsA": {"x_um": 100, "y_um": 0, "kind": "temp_sensor"}}
-    lay = thermal.LayoutSites.from_sites(sites, 2, temp_sensors=[{"name": "die_ts", "attach": "die"},
+    lay = thermal.LayoutSites.assembly_layout_from_sites(sites, 2, temp_sensors=[{"name": "die_ts", "attach": "die"},
                                                                  {"name": "r0", "attach": "ring_0"}])
     np.testing.assert_allclose(lay.ring_xy_um, [[0, 0], [35, 0]])
     np.testing.assert_allclose(lay.pd_xy_um, [[np.nan, np.nan], [35, 20]])      # ring 0: no PD site (NaN row)
     np.testing.assert_allclose(lay.driver_xy_um, [[20, -500], [20, -500]])
     assert lay.aggressor_names == ("agg",)
     assert lay.temp_sensor_names == ("tsA", "die_ts", "r0") and list(lay.temp_sensor_ring) == [-1, -1, 0]
-    sys = thermal.assemble(thermal.InterimRom(), sites, 2, temp_sensors=[{"name": "r0", "attach": "ring_0"}])
+    sys = thermal.assembly_thermal_system(thermal.InterimRom(), sites, 2, temp_sensors=[{"name": "r0", "attach": "ring_0"}])
     assert sys.driver_src.min() >= 0 and sys.aggressor_src.size == 1 and sys.temp_obs.size == 2
     # ring 0's PD (no site) sits at the model's default offset (0, 25) um, not at the ring centre: site law at 25 um
-    G = thermal.dc_gain(sys)[0]
-    assert G[sys.observer_index("monitor_pd", 0), sys.source_index("heater", 0)] == pytest.approx(
-        thermal.site_fraction(25.0) * 6.1e3)
-    assert G[sys.observer_index("monitor_pd", 1), sys.source_index("heater", 1)] == pytest.approx(
-        thermal.site_fraction(20.0) * 6.1e3)
+    G = thermal.physics_thermal_dc_gain(sys)[0]
+    assert G[sys.helper_observer_index("monitor_pd", 0), sys.helper_source_index("heater", 0)] == pytest.approx(
+        thermal.physics_site_coupling_fraction(25.0) * 6.1e3)
+    assert G[sys.helper_observer_index("monitor_pd", 1), sys.helper_source_index("heater", 1)] == pytest.approx(
+        thermal.physics_site_coupling_fraction(20.0) * 6.1e3)
     # a driver site for ring 1 only: ring 0 has no driver source
-    one = thermal.assemble(thermal.InterimRom(), {"drv1": {"x_um": 35, "y_um": -30, "kind": "driver"}}, 2,
+    one = thermal.assembly_thermal_system(thermal.InterimRom(), {"drv1": {"x_um": 35, "y_um": -30, "kind": "driver"}}, 2,
                            ring_pitch_um=35.0)
     assert one.driver_src[0] == -1 and one.driver_src[1] >= 0
-    lay2 = thermal.LayoutSites.from_sites({}, 4, ring_pitch_um=25.0)
+    lay2 = thermal.LayoutSites.assembly_layout_from_sites({}, 4, ring_pitch_um=25.0)
     np.testing.assert_allclose(lay2.ring_xy_um[:, 0], [0, 25, 50, 75])
     with pytest.raises(ValueError):
-        thermal.LayoutSites.from_sites({}, 4)
+        thermal.LayoutSites.assembly_layout_from_sites({}, 4)
 
 
 def test_k_temp_residue_scale():
-    scale = thermal.k_temp_residue_scale(np.array([300.0, 378.15]))
+    scale = thermal.physics_conductivity_residue_scale(np.array([300.0, 378.15]))
     assert scale[0] == pytest.approx(1.0)
     assert 0.8 < scale[1] < 1.2
-    film_only = thermal.k_temp_residue_scale(378.15, weights=(1.0, 0.0, 0.0))
+    film_only = thermal.physics_conductivity_residue_scale(378.15, weights=(1.0, 0.0, 0.0))
     assert film_only > 1.0     # thin-film k falls with T, so R rises (docs/research/02_materials.md, section 5.2)
 
 
@@ -606,31 +606,31 @@ def test_rom_loads_the_extraction_artefact_format(tmp_path):
         assert "site_offset_names" in z.files and "site_names" not in z.files
     with warnings.catch_warnings():
         warnings.simplefilter("error")                   # good numbers in the nested report: no quality warning
-        r = thermal.load_rom(npz)
+        r = thermal.io_load_rom(npz)
     assert r.site_offsets_um["monitor_pd"] == (0.0, 25.0) and r.site_offsets_um["temp_sensor"] == (40.0, 0.0)
-    assert thermal.rom_validation_numbers(r.meta) == {"step_max_rel_err": 0.015, "freq_max_db_err": 0.2,
+    assert thermal.helper_read_rom_validation_metrics(r.meta) == {"step_max_rel_err": 0.015, "freq_max_db_err": 0.2,
                                                       "freq_max_deg_err": 2.5, "superposition_rel_err": 0.04}
     # the PD of ring 1 sits at its offset: the heater-0 -> PD-1 residue uses the distance to the PD site
     xy = np.array([[0.0, 0.0], [40.0, 0.0]])
-    sys = thermal.assemble(r, thermal.LayoutSites(xy), 2, sources=("heater",), observers=("monitor_pd",))
+    sys = thermal.assembly_thermal_system(r, thermal.LayoutSites(xy), 2, sources=("heater",), observers=("monitor_pd",))
     d = float(np.linalg.norm(xy[0] - (xy[1] + [0.0, 25.0])))
     ref = sum(np.interp(d, r.cross_r_um, r.cross_res[0, 2, :, k]) for k in range(K))
-    assert thermal.dc_gain(sys)[0, sys.observer_index("monitor_pd", 1), sys.source_index("heater", 0)] == \
+    assert thermal.physics_thermal_dc_gain(sys)[0, sys.helper_observer_index("monitor_pd", 1), sys.helper_source_index("heater", 0)] == \
         pytest.approx(ref)
     # bad numbers in the nested report do warn
     bad = json.loads(js.read_text())
     bad["validation"]["nearest_neighbour"]["max_deg"] = 7.0
     js.write_text(json.dumps(bad))
     with pytest.warns(RuntimeWarning, match="freq_max_deg_err"):
-        thermal.load_rom(npz)
+        thermal.io_load_rom(npz)
 
 
 def test_scaling_hypothesis_list_sets_the_batch():
-    s = thermal.assemble(thermal.InterimRom(), None, 1,
+    s = thermal.assembly_thermal_system(thermal.InterimRom(), None, 1,
                          thermal.ThermalScales(scaling_hypothesis=["resistance", "independent"], dc_scale={"*": 1.0}))
-    assert s.batch == 2
+    assert s.helper_world_count == 2
     with pytest.raises(ValueError, match="inconsistent batch"):
-        thermal.assemble(thermal.InterimRom(), None, 1, thermal.ThermalScales(scaling_hypothesis=["resistance"] * 2,
+        thermal.assembly_thermal_system(thermal.InterimRom(), None, 1, thermal.ThermalScales(scaling_hypothesis=["resistance"] * 2,
                                                                 time_scale_fast=[1.0, 1.1, 1.2]))
 
 
@@ -638,30 +638,30 @@ def test_package_tail_from_scales_is_absolute():
     """A package tail drawn in uncertainty.thermal (1-10 ms in the uncertainty set) keeps its tau under time_scale_slow
     and under the 'resistance' factor; the model's own tail (a family value) scales with time_scale_slow."""
     sc = thermal.ThermalScales(time_scale_slow=2.0, dc_scale=1.5, package_tail_tau_s=6e-3, package_tail_share_frac=0.08)
-    s = thermal.assemble(thermal.InterimRom(), None, 1, sc)
-    r0, h0 = s.observer_index("ring_mode_weighted", 0), s.source_index("heater", 0)
+    s = thermal.assembly_thermal_system(thermal.InterimRom(), None, 1, sc)
+    r0, h0 = s.helper_observer_index("ring_mode_weighted", 0), s.helper_source_index("heater", 0)
     m = np.flatnonzero((s.lag_obs == r0) & (s.lag_src == h0))
     tail = m[s.lag_tail[m] == 1]
     assert tail.size == 1 and s.taus_s[0, tail[0]] == pytest.approx(6e-3)
     assert s.res_k_per_w[0, tail[0]] == pytest.approx(0.08 * 1.5 * 6.1e3)
-    own = thermal.assemble(thermal.InterimRom(), None, 1,
+    own = thermal.assembly_thermal_system(thermal.InterimRom(), None, 1,
                            thermal.ThermalScales(time_scale_slow=2.0, scaling_hypothesis="independent"))
     m = np.flatnonzero((own.lag_obs == r0) & (own.lag_src == h0) & (own.lag_tail == 1))
     assert own.taus_s[0, m[0]] == pytest.approx(2.0 * 4e-3)
 
 
 def test_transport_delay_is_passed_through():
-    s = thermal.assemble(thermal.InterimRom(), None, 1, thermal.ThermalScales(transport_delay_s=[0.0, 1e-6, 2e-6]))
+    s = thermal.assembly_thermal_system(thermal.InterimRom(), None, 1, thermal.ThermalScales(transport_delay_s=[0.0, 1e-6, 2e-6]))
     np.testing.assert_array_equal(s.transport_delay_s, [0.0, 1e-6, 2e-6])
-    assert s.batch == 3
+    assert s.helper_world_count == 3
     with pytest.raises(ValueError):
-        thermal.assemble(thermal.InterimRom(), None, 1, thermal.ThermalScales(transport_delay_s=-1e-6))
+        thermal.assembly_thermal_system(thermal.InterimRom(), None, 1, thermal.ThermalScales(transport_delay_s=-1e-6))
 
 
 def test_temp_sensor_site_referenced_by_the_table_is_not_duplicated():
     sites = {"ts_site": {"x_um": 100.0, "y_um": 0.0, "kind": "temp_sensor"},
              "free": {"x_um": -50.0, "y_um": 0.0, "kind": "temp_sensor"}}
-    lay = thermal.LayoutSites.from_sites(sites, 2, ring_pitch_um=30.0,
+    lay = thermal.LayoutSites.assembly_layout_from_sites(sites, 2, ring_pitch_um=30.0,
                                          temp_sensors=[{"name": "T_main", "site": "ts_site"}])
     assert lay.temp_sensor_names == ("free", "T_main")
     np.testing.assert_allclose(lay.temp_sensor_xy_um, [[-50.0, 0.0], [100.0, 0.0]])
@@ -669,17 +669,17 @@ def test_temp_sensor_site_referenced_by_the_table_is_not_duplicated():
 
 def test_batched_kernels_reject_mismatched_rows():
     """numba does not bounds-check: the batched kernels must refuse row counts other than 1 or B."""
-    sys = thermal.assemble(thermal.InterimRom(z_heater_ring_k_per_w=[5e3, 6e3]), thermal.LayoutSites.line(2, 30.0), 2)
-    a, c0, c1 = sys.coefficients(1e-6)
-    x = np.zeros((3, sys.n_lags))
-    u = np.zeros((1, sys.n_src))
+    sys = thermal.assembly_thermal_system(thermal.InterimRom(z_heater_ring_k_per_w=[5e3, 6e3]), thermal.LayoutSites.assembly_straight_ring_layout(2, 30.0), 2)
+    a, c0, c1 = sys.physics_linear_hold_coefficients(1e-6)
+    x = np.zeros((3, sys.helper_lag_count))
+    u = np.zeros((1, sys.helper_source_count))
     with pytest.raises(ValueError):
-        thermal.thermal_step(x, a, c0, c1, sys.lag_src, u, u, np.ones((1, sys.n_src)))      # a has 2 rows, x has 3
+        thermal.physics_advance_thermal_states(x, a, c0, c1, sys.lag_src, u, u, np.ones((1, sys.helper_source_count)))      # a has 2 rows, x has 3
     with pytest.raises(ValueError):
-        thermal.thermal_advance(x[:2], a, c0, c1, sys.lag_src, sys.obs_ptr, u, u, np.ones((1, sys.n_src)),
-                                np.zeros(1), np.zeros((2, sys.n_obs + 1)))
+        thermal.physics_advance_thermal_states_and_temperatures(x[:2], a, c0, c1, sys.lag_src, sys.obs_ptr, u, u, np.ones((1, sys.helper_source_count)),
+                                np.zeros(1), np.zeros((2, sys.helper_observer_count + 1)))
     with pytest.raises(ValueError):
-        thermal.simulate(sys, np.zeros((3, 3, sys.n_src)), 1e-6)
+        thermal.physics_simulate_temperature_history(sys, np.zeros((3, 3, sys.helper_source_count)), 1e-6)
 
 
 def test_rom_driver_sources_and_moved_sites():
@@ -692,21 +692,21 @@ def test_rom_driver_sources_and_moved_sites():
     cross = np.concatenate([base.cross_res, base.cross_res[:1] * 0.7], axis=0)
     offs = dict(base.site_offsets_um, driver=(0.0, -30.0))
     rom = thermal.ThermalRom(base.taus_s, srcs, base.observers, self_res, base.cross_r_um, cross, offs, {})
-    lay = thermal.LayoutSites.line(2, 50.0)
-    assert np.all(thermal.assemble(rom, lay, 2).driver_src == -1)                 # default: no driver heat on the PIC
-    s = thermal.assemble(rom, lay, 2, sources=("heater", "driver"), observers=("ring_mode_weighted",))
-    G = thermal.dc_gain(s)[0]
-    r0, d0 = s.observer_index("ring_mode_weighted", 0), s.source_index("driver", 0)
+    lay = thermal.LayoutSites.assembly_straight_ring_layout(2, 50.0)
+    assert np.all(thermal.assembly_thermal_system(rom, lay, 2).driver_src == -1)                 # default: no driver heat on the PIC
+    s = thermal.assembly_thermal_system(rom, lay, 2, sources=("heater", "driver"), observers=("ring_mode_weighted",))
+    G = thermal.physics_thermal_dc_gain(s)[0]
+    r0, d0 = s.helper_observer_index("ring_mode_weighted", 0), s.helper_source_index("driver", 0)
     assert G[r0, d0] == pytest.approx(self_res[S - 1, 0].sum())             # explicit: ROM offset, self table
     # one shared driver block 400 um away: the same-ring pair is a distance-table pair, not the 30 um self table
-    far = thermal.LayoutSites.line(2, 50.0, driver_xy_um=[[25.0, -400.0], [25.0, -400.0]])
+    far = thermal.LayoutSites.assembly_straight_ring_layout(2, 50.0, driver_xy_um=[[25.0, -400.0], [25.0, -400.0]])
     with pytest.warns(RuntimeWarning, match="distance table"):
-        s2 = thermal.assemble(rom, far, 2, sources=("heater", "driver"), observers=("ring_mode_weighted",))
+        s2 = thermal.assembly_thermal_system(rom, far, 2, sources=("heater", "driver"), observers=("ring_mode_weighted",))
     d = float(np.hypot(25.0, 400.0))
     ref = sum(np.interp(d, rom.cross_r_um, cross[S - 1, 0, :, k]) for k in range(K))
-    G2 = thermal.dc_gain(s2)[0]
+    G2 = thermal.physics_thermal_dc_gain(s2)[0]
     for i in range(2):
-        assert G2[s2.observer_index("ring_mode_weighted", i), s2.source_index("driver", i)] == pytest.approx(ref)
+        assert G2[s2.helper_observer_index("ring_mode_weighted", i), s2.helper_source_index("driver", i)] == pytest.approx(ref)
     assert s2.meta["rom_sites_off_default"] == ["driver"]
 
 
@@ -719,9 +719,9 @@ _F_RESP = np.logspace(0, 6, 300)
 
 def _pair_shape(sys, o, s):
     """(peak / DC, largest drop below the running maximum / DC, max |H(f)| / H(0)) of one pair."""
-    y = thermal.step_response(sys, _T_STEP, obs=[o], src=[s])[0, 0, 0]
-    dc = thermal.dc_gain(sys)[0][o, s]
-    h = np.abs(thermal.frequency_response(sys, _F_RESP, obs=[o], src=[s])[0, 0, 0])
+    y = thermal.physics_thermal_step_response(sys, _T_STEP, obs=[o], src=[s])[0, 0, 0]
+    dc = thermal.physics_thermal_dc_gain(sys)[0][o, s]
+    h = np.abs(thermal.physics_thermal_frequency_response(sys, _F_RESP, obs=[o], src=[s])[0, 0, 0])
     return y.max() / dc, (np.maximum.accumulate(y) - y).max() / dc, h.max() / abs(dc)
 
 
@@ -734,12 +734,12 @@ def test_rom_layer_time_scales_keep_every_pair_monotone(path, fast, slow):
     mixed-sign residues of a non-collocated pair apart across tau_split: heater -> ring of metal_above_160 at x2 / x0.5
     peaked at 1.21 x DC and dropped by 0.22 x DC (|H| 1.27 x DC near 600 Hz), impossible for a heat-diffusion response.
     Now each such pair is time-scaled by one blended factor: its peak, dips and |H| stay those of the unscaled fit."""
-    rom = thermal.load_rom(path, warn=False)
-    lay = thermal.LayoutSites.line(2, 50.0)
+    rom = thermal.io_load_rom(path, warn=False)
+    lay = thermal.LayoutSites.assembly_straight_ring_layout(2, 50.0)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)
-        base = thermal.assemble(rom, lay, 2)
-        sysx = thermal.assemble(rom, lay, 2, thermal.ThermalScales(time_scale_fast=fast, time_scale_slow=slow))
+        base = thermal.assembly_thermal_system(rom, lay, 2)
+        sysx = thermal.assembly_thermal_system(rom, lay, 2, thermal.ThermalScales(time_scale_fast=fast, time_scale_slow=slow))
     pairs = [(base.ring_obs[0], base.heater_src[0]), (base.heater_obs[0], base.heater_src[0]),
              (base.ring_obs[0], base.wg_src[0]), (base.ring_obs[1], base.heater_src[0]),
              (base.heater_obs[1], base.heater_src[0])]
@@ -760,7 +760,7 @@ def test_rom_layer_time_scales_keep_every_pair_monotone(path, fast, slow):
             w = np.clip(np.sum(r * -np.expm1(-thermal.DEFAULT_TAU_SPLIT_S / base.taus_s[0, m])) / r.sum(), 0, 1)
             np.testing.assert_allclose(ratio[m], fast ** w * slow ** (1 - w), rtol=1e-12)
     # equal factors: exactly the former per-layer scaling (every tau times the common factor)
-    eq = thermal.assemble(rom, lay, 2, thermal.ThermalScales(time_scale_fast=1.7, time_scale_slow=1.7))
+    eq = thermal.assembly_thermal_system(rom, lay, 2, thermal.ThermalScales(time_scale_fast=1.7, time_scale_slow=1.7))
     np.testing.assert_array_equal(eq.taus_s, base.taus_s * 1.7)
     np.testing.assert_array_equal(eq.res_k_per_w, base.res_k_per_w)
 
@@ -768,9 +768,9 @@ def test_rom_layer_time_scales_keep_every_pair_monotone(path, fast, slow):
 def test_interim_layer_time_scales_stay_per_pole():
     """The interim model's residues are all positive: every pole keeps its own layer factor (no whole-pair
     scaling), so the self path's package tail follows time_scale_slow while its body follows time_scale_fast."""
-    lay = thermal.LayoutSites.line(3, 50.0)
-    base = thermal.assemble(thermal.InterimRom(), lay, 3)
-    sysx = thermal.assemble(thermal.InterimRom(), lay, 3,
+    lay = thermal.LayoutSites.assembly_straight_ring_layout(3, 50.0)
+    base = thermal.assembly_thermal_system(thermal.InterimRom(), lay, 3)
+    sysx = thermal.assembly_thermal_system(thermal.InterimRom(), lay, 3,
                             thermal.ThermalScales(time_scale_fast=2.0, time_scale_slow=0.5))
     assert sysx.meta["time_scale_whole_pairs"] == 0
     np.testing.assert_array_equal(sysx.taus_s[0],

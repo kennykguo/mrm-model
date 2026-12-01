@@ -911,7 +911,7 @@ def test_implicit_tcr_with_thermal_observer_split():
     from mrm.plant import thermal
     taus = np.array([0.3e-6, 3.2e-6, 13.0e-6, 1.0e-6])            # s; three heater poles + one other-source lag
     res = np.array([1.0e3, 3.5e3, 4.54e3, 500.0])                  # K/W; heater sum = R_th,H = 9.04 K/mW
-    a, c0, c1 = thermal.foh_coefficients(taus, res, DT)
+    a, c0, c1 = thermal.physics_linear_hold_coefficients(taus, res, DT)
     lag_src = np.array([0, 0, 0, 1], np.int64)
     obs_ptr = np.array([0, 4], np.int64)
     scale = np.ones(2)
@@ -922,10 +922,10 @@ def test_implicit_tcr_with_thermal_observer_split():
     bank = electrical.HeaterBank(_heater_params(), code)
     for k in range(400):
         u = np.array([0.0, p_other])
-        pre, g = thermal.observer_split_b(x, a, c0, c1, lag_src, obs_ptr, 0, 0, u, u, scale)
+        pre, g = thermal.physics_separate_known_heat_and_source_gain_for_observer(x, a, c0, c1, lag_src, obs_ptr, 0, 0, u, u, scale)
         out = bank.step(k, t_heater_pre_k=t_base + pre, g_self_k_per_w=g)
         u[0] = out.p_w[0, 0]
-        thermal.thermal_step_b(x, a, c0, c1, lag_src, u, u, scale)
+        thermal.physics_advance_thermal_state_for_world(x, a, c0, c1, lag_src, u, u, scale)
         t_end = t_base + x.sum()
         assert out.r_ohm[0, 0] == pytest.approx(R_COLD_OHM * (1 + TCR_PER_K * (t_end - 298.15)), rel=1e-12)
     stat = electrical.heater_steady_state(np.array([code]), law="voltage", v_full_scale_v=1.6, r_cold_ohm=R_COLD_OHM,

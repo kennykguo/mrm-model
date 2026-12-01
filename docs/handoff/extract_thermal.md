@@ -7,7 +7,7 @@ artefacts against ARCHITECTURE 5.3 and the runtime reader, completed the sidecar
 added the VAL-8 sidecar, fixed the fast tests, and recorded what is not done ("Not done") and what the former 3 GB
 memory cap reduced ("Memory cap").
 
-- All six `thermal_rom_<family>_<film>` artefacts exist; `mrm.plant.thermal.load_rom` accepts every one (schema,
+- All six `thermal_rom_<family>_<film>` artefacts exist; `mrm.plant.thermal.io_load_rom` accepts every one (schema,
   sha256, site offsets, the four 07 P1-3 numbers).
 - Time and frequency contracts: all six pass (self and nearest-neighbour terms).
 - **Superposition (07 P1-3): FAILS.** The 8-ring bank error is 13.9 % against the 10 % target. The split into 3-D
@@ -77,7 +77,7 @@ aggressor); `observers` = (ring_mode_weighted, heater_resistor, monitor_pd, temp
 `site_offsets_um` (n, 2) for monitor_pd, temp_sensor, driver, aggressor; extras `dc_self_k_per_w` (5, 4),
 `dc_cross_k_per_w` (5, 4, D) (exact FEM DC; the residues sum to them to 1e-12), `family`, `film_nm`, `schema`.
 
-Sidecar `<stem>.json` (read by `mrm.plant.thermal.load_rom` and `mrm.params.config.sidecar_candidates`; the plant
+Sidecar `<stem>.json` (read by `mrm.plant.thermal.io_load_rom` and `mrm.params.config.sidecar_candidates`; the plant
 tests rely on this name): `schema`, `sha256`, `created_utc`, `family`, `film_nm`, `inputs` (every geometry
 assumption with its provenance, the material values used, `materials_provenance()`, the femwell mode info),
 `tool_versions`, `mesh` (model sizes, the convergence study, `memory_cap`), `rom` (fit details), `validation` (full-FEM

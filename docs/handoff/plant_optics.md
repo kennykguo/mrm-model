@@ -91,7 +91,7 @@ each batch element its own (for example `cw` of shape (B, COMPLEX_WORKSPACE_ROW_
 - Use the adapter of section 1, or build your own from `dpabs_dlambda_res_nb` (Newton evaluation), `ring_lines_nb`
   (commit; its through output times `bus_t2[next]` is the next ring's input) and `bus_finalize_nb` after the last
   ring. Test `test_kernel_walk_reproduces_bus_propagate` checks that this walk equals `bus_propagate_nb` bit for bit.
-- `thermal.cross_optical_lag_gain` needs `dpabs_dt_max` (B|1, N) W/K: `selfheat_bounds` returns it (`dpdt_max`),
+- `thermal.physics_cross_optical_lag_gain` needs `dpabs_dt_max` (B|1, N) W/K: `selfheat_bounds` returns it (`dpdt_max`),
   from the new exact Airy slope bound `pabs_slope_bound_nb` (max |dP/dphi| in closed form; it reduces to
   (3 sqrt 3/8) peak/HWHM in the Lorentzian limit).
 - Bound validity: `pabs_bounds_nb`, `pabs_slope_bound_nb` and therefore `selfheat_bounds` are verified for

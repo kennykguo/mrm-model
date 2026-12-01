@@ -365,7 +365,7 @@ def _static_equilibria(pl, p_heater):
     """Static ring temperatures T = T_rest + Z_opt,self P_abs(T) at heater power ``p_heater`` (junction and driver
     heat as in the plant): (t_rest, z_or, roots on a 3000-point grid)."""
     thermal_sys = pl.sys
-    G = thermal.dc_gain(thermal_sys)[0]
+    G = thermal.physics_thermal_dc_gain(thermal_sys)[0]
     ro = thermal_sys.ring_obs[0]
     S, P = pl.S, pl.P
     t_rest = (S.world_float[0, kernel.WF_T_BASE1] + G[ro, thermal_sys.heater_src[0]] * p_heater
@@ -446,14 +446,14 @@ def test_selfheat_divergence_rate(dt):
         final = it > 0 and abs(mids[-1] - mids[-2]) < 1e-9
         # inject the static state (every lag at its steady value), with a 10 uK perturbation on the last pass
         dP = 1e-5 / z_or if final else 0.0
-        u = np.zeros((1, thermal_sys.n_src))
+        u = np.zeros((1, thermal_sys.helper_source_count))
         u[0, thermal_sys.heater_src[0]] = p_h
         u[0, thermal_sys.junction_src[0]] = S.ring_float[0, kernel.RF_PJ, 0]
         u[0, thermal_sys.driver_src[0]] = S.ring_float[0, kernel.RF_PD, 0]
         u[0, thermal_sys.wg_src[0]] = p_mid + dP
-        x = thermal_sys.steady_state(u)
+        x = thermal_sys.physics_steady_state(u)
         S.th_x[0] = x[0]
-        S.th_t_obs[0] = thermal_sys.outputs(x, S.world_float[0, kernel.WF_T_BASE1])[0]
+        S.th_t_obs[0] = thermal_sys.physics_observer_temperatures(x, S.world_float[0, kernel.WF_T_BASE1])[0]
         for idx in (kernel.RF_T_RING, kernel.RF_T_BRANCH, kernel.RF_T_NEW):
             S.ring_float[0, idx, 0] = S.th_t_obs[0, ro]
         S.ring_float[0, kernel.RF_P_PREV, 0] = p_mid + dP
@@ -573,7 +573,7 @@ def test_neighbour_lock_steps_by_cross_residue():
     assert Pa[-1, 0] > 1e-3 and Pa[-1, 1] < 1e-2 * Pa[-1, 0]           # ring 0 self-locked, ring 1 between lines
     assert abs(pl.S.ring_float[0, kernel.RF_DET, 0]) < _line_inputs(pl)["fwhm"]
     thermal_sys = pl.sys
-    u = np.zeros((n, thermal_sys.n_src))
+    u = np.zeros((n, thermal_sys.helper_source_count))
     u[:, thermal_sys.heater_src] = Ph
     u[:, thermal_sys.wg_src] = Pa
     for i in range(2):
@@ -581,12 +581,12 @@ def test_neighbour_lock_steps_by_cross_residue():
         u[:, thermal_sys.driver_src[i]] = pl.S.ring_float[0, kernel.RF_PD, i]
     u = np.concatenate([u, u[-1:]])                                    # simulate takes n + 1 boundary samples
     t_base = float(pl.S.world_float[0, kernel.WF_T_BASE1])
-    t_pred = thermal.simulate(thermal_sys, u, 1e-6, hold="zoh", t_base_k=t_base)[1:, 0][:, thermal_sys.ring_obs]
+    t_pred = thermal.physics_simulate_temperature_history(thermal_sys, u, 1e-6, hold="zoh", t_base_k=t_base)[1:, 0][:, thermal_sys.ring_obs]
     step = T[-1, 1] - T_d[-1, 1]
     assert step > 0.1
     assert np.max(np.abs(t_pred[:, 1] - T[:, 1])) < 1e-3 * step
     np.testing.assert_array_equal(T[:t0, 1], T_d[:t0, 1])               # nothing before the light comes on
-    G = thermal.dc_gain(thermal_sys)[0]
+    G = thermal.physics_thermal_dc_gain(thermal_sys)[0]
     dP = Pa[-1] - Pa_d[-1]
     want = (G[thermal_sys.ring_obs[1], thermal_sys.wg_src[0]] * dP[0]
             + G[thermal_sys.ring_obs[1], thermal_sys.wg_src[1]] * dP[1])
@@ -642,7 +642,7 @@ def test_bias_step_instant_shift_then_selfheat_relaxation(one_ring_lock):
     post = {k: pl.S.ring_float[0, i, 0]
             for k, i in (("pabs", kernel.RF_P_ABS), ("pj", kernel.RF_PJ), ("pd", kernel.RF_PD))}
     thermal_sys = pl.sys
-    Gd = thermal.dc_gain(thermal_sys)[0]
+    Gd = thermal.physics_thermal_dc_gain(thermal_sys)[0]
     ro = thermal_sys.ring_obs[0]
     dT = (Gd[ro, thermal_sys.wg_src[0]] * (post["pabs"] - pre["pabs"])
           + Gd[ro, thermal_sys.junction_src[0]] * (post["pj"] - pre["pj"])
@@ -670,7 +670,7 @@ def test_traffic_enable_step_and_transition_density(one_ring_lock):
     pj, pd = pl.S.ring_float[0, kernel.RF_PJ, 0], pl.S.ring_float[0, kernel.RF_PD, 0]
     assert pj > 0 and pd > 0
     thermal_sys = pl.sys
-    Gd = thermal.dc_gain(thermal_sys)[0]
+    Gd = thermal.physics_thermal_dc_gain(thermal_sys)[0]
     ro = thermal_sys.ring_obs[0]
     dT = Gd[ro, thermal_sys.junction_src[0]] * pj + Gd[ro, thermal_sys.driver_src[0]] * pd
     want = li["s"] * dT / (1.0 - li["G"] * dp[0])

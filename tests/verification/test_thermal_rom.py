@@ -256,7 +256,7 @@ def test_superposition_meets_target():
 
 
 def test_runtime_reader_accepts_artefacts():
-    """mrm.plant.thermal.load_rom (the runtime reader) verifies every artefact (schema, sha256), finds the site
+    """mrm.plant.thermal.io_load_rom (the runtime reader) verifies every artefact (schema, sha256), finds the site
     offsets it needs, and reads the four verification numbers (step error, |H| error in dB, phase error, superposition
     error); the only quality warning is a failing superposition."""
     import warnings
@@ -267,9 +267,9 @@ def test_runtime_reader_accepts_artefacts():
     for fam, film in PRESENT:
         with warnings.catch_warnings(record=True) as w:
             warnings.simplefilter("always")
-            r = thermal.load_rom(thermal_fem.artefact_paths(fam, film)[0])
+            r = thermal.io_load_rom(thermal_fem.artefact_paths(fam, film)[0])
         assert {"monitor_pd", "temp_sensor", "driver"} <= set(r.site_offsets_um)
-        vals = thermal.rom_validation_numbers(r.meta)
+        vals = thermal.helper_read_rom_validation_metrics(r.meta)
         assert all(v is not None for v in vals.values()), vals
         msgs = [str(x.message) for x in w if issubclass(x.category, RuntimeWarning)]
         assert [m for m in msgs if "superposition_rel_err" not in m] == [], msgs

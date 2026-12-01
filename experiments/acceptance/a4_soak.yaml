@@ -3,8 +3,7 @@
 # 8 lanes, BER < 1e-9 at 50 Gb/s over the whole soak). Run at time compression 100 (the compression rule allows <= 173:
 # compressed ramp <= 1 % of the 2127 K/s fast transient); the mandatory convergence experiment (one 20.3 min cycle
 # at compression 1, 10 and 100, same plant, controller, start and seeds) runs first unless
-# experiment.convergence_certificate names an earlier run. Substep policy auto (exact multi-tick thermal steps)
-# for every factor.
+# experiment.convergence_certificate names an earlier run. Every factor uses the same one-tick integration.
 # The base temperature is driven by the scenario, so the lock is judged by the oracle OMA penalty, the BER windows
 # and the actuator range instead of a self reference.
 # Criteria and sources:
@@ -23,7 +22,6 @@ extends: g26
 meta: {name: acc_a4_soak, kind: experiment, description: "A4 30.4 h soak, compression 100, pi_lock_c"}
 controller: {name: pi_lock_c}
 scenario: {name: soak, time_compression: 100.0}
-sim: {substep_policy: auto}
 metrics: {lock_threshold_pm: 5.0, hysteresis_pm: 1.0}
 experiment:
   kind: acceptance

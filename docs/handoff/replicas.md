@@ -65,7 +65,7 @@ plant.
 
 Static core (`StaticRing`): the state variable is the mode-weighted ring temperature T; for each T the optics come from
 `phase.ring_optics_row` + `optics.ring_exact`, the heat balance from the DC gains of `pp.thermal.system`
-(`thermal.dc_gain`), the heater from the driver law with the TCR and the driver compliance (`electrical`), so the drive
+(`thermal.physics_thermal_dc_gain`), the heater from the driver law with the TCR and the driver compliance (`electrical`), so the drive
 needed is explicit, u(T). A fixed drive u0 has its steady states where u(T) = u0; dT/dt has the sign of u0 - u(T), so
 slow sweeps are followed by exact quasi-static branch continuation (`_relax`). Locks choose T directly (ideal settled
 controller).

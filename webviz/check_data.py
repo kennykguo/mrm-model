@@ -228,7 +228,7 @@ def quasi_static_map(plant, cfg, meta):
     """The documented site law, written here: rise(x, y) = sum_s clip(0.03 * 60 um / d, 0.015, 1) * Z0 * P_s."""
     sys_ = plant.sys
     u = plant.S.th_u1[0]
-    G = thermal.dc_gain(sys_)[0]
+    G = thermal.physics_thermal_dc_gain(sys_)[0]
     z0 = np.array([G[sys_.ring_obs[i], sys_.heater_src[i]] for i in range(8)])
     near = float(cfg.get("ring.thermal.xt_nearest_frac"))
     floor = float(cfg.get("ring.thermal.site_floor_frac"))
@@ -338,7 +338,7 @@ def devices_check(plant, truth, dev, scn, meta, f, k, label):
     for i in range(plant.N):
         o = int(sysm.ring_obs[i])
         mm = np.arange(obs_ptr[o], obs_ptr[o + 1])
-        fresh = np.zeros(sysm.n_src)
+        fresh = np.zeros(sysm.helper_source_count)
         np.add.at(fresh, lag_src[mm], x[mm])
         worst = max(worst, float(np.max(np.abs(fresh - ex_split[i]) - 1e-3 * np.abs(fresh))))
     need(worst < 1e-4, f"ring rise split by heat source equals the fresh lag states (excess over 0.1 %: {worst:.1e} K)")
@@ -357,7 +357,7 @@ def devices_check(plant, truth, dev, scn, meta, f, k, label):
             t1_, d1 = ring_closed_form(o["phi1"][r], o["k2t"][r], o["k2d"][r], o["a1"][r])
             out[r] = np.sum(p_in[r] * (rho[r] * o["e1"][r] * (1 - t1_ - d1) + (1 - rho[r]) * o["e0"][r] * (1 - t0_ - d0)))
         return out
-    z = thermal.selfheat_dc_k_per_w(sysm)[0]
+    z = thermal.physics_self_heating_dc_gain_k_per_w(sysm)[0]
     lg = z * (pabs(t0 + 0.01) - pabs(t0 - 0.01)) / 0.02
     ex_lg = np.array(dev["key"]["selfheat_loop_gain"][k], float)
     d = np.max(np.abs(lg - ex_lg) - 1e-3 * np.abs(lg))
@@ -499,7 +499,7 @@ def derived_fresh(rr, truth, meta, sp, k):
     from mrm.plant import optics
 
     full = meta["thermal_coupling"]["full"]
-    G = thermal.dc_gain(rr.plant.sys)[0] * 1e-3
+    G = thermal.physics_thermal_dc_gain(rr.plant.sys)[0] * 1e-3
     d = np.max(np.abs(G - np.array(full["g_k_per_mw"], float)) / np.maximum(np.abs(G), 1e-6))
     need(d < 2e-3, f"fresh: DC gains of the fresh thermal system = the exported table ({d:.1e} relative)")
     drop = np.asarray(truth.out_rl[0, optics.RING_LINE_OUTPUT_ROW_CLOCKWISE_DROP_POWER], float) * 1e6

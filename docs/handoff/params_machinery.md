@@ -11,7 +11,7 @@ what other owners need to do, and the doubts.
 
 ## 1. Thermal hook (resolved against the published API)
 
-My task text said `mrm.plant.thermal.assemble(rom_or_interim_spec, layout, scales)`. The thermal owner published
+My task text said `mrm.plant.thermal.assembly_thermal_system(rom_or_interim_spec, layout, scales)`. The thermal owner published
 `assemble(rom, layout, n_rings, scales, *, temp_sensors, ring_pitch_um, ...)` (docs/handoff/plant_thermal.md).
 `realize()` calls exactly that:
 
@@ -145,7 +145,7 @@ Bugs found and fixed (each has a regression test):
    passed to `ThermalScales` and raised. Only interval/dist draws are scales now.
 9. `realize`: the interim lag-bound fallback (no hook) raised KeyError without the optional `xt_far_um` /
    `xt_tau_far_s`, ignored `xt_tau_law`, the printed X2 table and `xt_next_frac`. It now uses
-   `mrm.plant.thermal.crosstalk_tau_s` (the plant's own law).
+   `mrm.plant.thermal.physics_crosstalk_time_constant_s` (the plant's own law).
 10. `PlantParams.select(b)` left `thermal.system` (B, M), `thermal.inputs` and the diagnostics at B. It now cuts every
     nested batched array (int64 index arrays of the ThermalSystem are never cut).
 11. `Config.hash()` ignored leaf alternatives, so two configs that realize differently shared a hash (run manifests,

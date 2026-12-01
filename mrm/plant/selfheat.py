@@ -159,7 +159,8 @@ def solver_ring_temperature(
         if (far_temp_k - near_temp_k) * search_direction <= tol_k:
             break
         iterations_used = iteration
-        # a nearly flat tangent can put its zero far from this trial.
+        # At fixed incident light, known heat and gain, a warmer ring changes the residual directly
+        # by 1 K/K and through absorption by -g (K/W) times dP_abs/dT (W/K).
         d_residual_dtemp = (
             1.0 - g * d_near_power_dtemp_w_per_k
         )
@@ -180,7 +181,7 @@ def solver_ring_temperature(
                 )
             )
             trial_temp_k = near_temp_k + search_direction * temperature_step_k
-            # the curvature-limited step is useful only while it stays inside the bracket.
+            # stay inside the bracket so the trial cannot skip past the enclosed root.
             if (far_temp_k - trial_temp_k) * search_direction > 0.0:
                 candidate_temp_k = trial_temp_k
             # an unsampled endpoint can establish the residual on the opposite side.

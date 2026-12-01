@@ -406,7 +406,7 @@ _KEYS: list[Key] = [
     P("ring.thermal.xt_tau_min_s", doc="floor of the crosstalk time constant", required=True,
       bounds=(1e-7, 1.0)),
     P("ring.thermal.xt_tau_far_s", doc="crosstalk time constant beyond xt_far_um (absent: the printed X2 table, see "
-      "mrm.plant.thermal.crosstalk_tau_s)", bounds=(1e-6, 1.0)),
+      "mrm.plant.thermal.physics_crosstalk_time_constant_s)", bounds=(1e-6, 1.0)),
     P("ring.thermal.xt_far_um", doc="distance beyond which xt_tau_far_s applies",
       bounds=(1.0, 1e5)),
     P("ring.thermal.transport_delay_s", doc="optional per-pair transport delay", bounds=(0.0, 1e-3)),

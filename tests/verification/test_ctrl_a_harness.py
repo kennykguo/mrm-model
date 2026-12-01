@@ -229,7 +229,7 @@ class LoopPlant(ReferencePlant):
                 self.packed_f[b], self.packed_i[b], 50.0, self.p_max[b], self.d2p_max[b], self.dpdt_max[b]
             )
         # ---- thermal source powers (W) at the start (u0) and the end (u1) of the interval
-        u0 = np.zeros((B, sysm.n_src))
+        u0 = np.zeros((B, sysm.helper_source_count))
         pj, pd = np.zeros((B, N)), np.zeros((B, N))
         d = pp.datapath
         for b in range(B):
@@ -265,7 +265,7 @@ class LoopPlant(ReferencePlant):
         gg = np.zeros((B, N))
         for b in range(B):
             for n in range(N):
-                pre[b, n], gg[b, n] = thermal.observer_split_b(
+                pre[b, n], gg[b, n] = thermal.physics_separate_known_heat_and_source_gain_for_observer(
                     self.x[b],
                     a[b],
                     c0[b],
@@ -505,7 +505,7 @@ def laser_power_step_scenario(cfg, t_s: float, delta_db: float):
 def settle_slow_states(plant: LoopPlant) -> None:
     """Set every thermal lag to its steady state for the current source powers (heater, absorbed, junction, driver,
     aggressor) so the ms crosstalk and package-tail poles start settled (test set-up only)."""
-    plant.x[:] = plant.sys.steady_state(plant.last["u_ss"])
+    plant.x[:] = plant.sys.physics_steady_state(plant.last["u_ss"])
 
 
 def place_on_hot_branch(plant: LoopPlant, delta_pm: float = 170.0, n_ticks: int = 3000, gain: float = 0.03,

@@ -1,41 +1,26 @@
-"""Aggressor-power calibration: regularized, non-negative deconvolution of a target trajectory (07 P1-4, D6).
+# fit aggressor heater power that reproduces a target at the victim ring.
+# published plots give temperature or resonance motion.
+# the plant takes heater power in W.
+# `calibrate_scenario` fills each pending aggressor with power.
+# `calibrate_aggressor_power` performs the fit.
+# `foster_from_system` extracts the thermal path without importing the thermal module here.
+# first determine what the plotted temperature means.
+# resonance referencing uses the published 15 GHz/K conversion to recover a wavelength target.
+# invert the model's integrated temperature sensitivity to find the required ring rise.
+# the plant's forward temperature law then reproduces that wavelength target.
+# temperature referencing instead divides the plotted rise by the thermometer fraction.
+# it does not apply a resonance conversion to the target.
+# represent power by linearly joined knots.
+# a thermal response matrix maps knot powers to temperature at the fit times.
+# solve bounded least squares with a smoothness penalty.
+# heater power cannot be negative.
+# an optional upper bound represents the heater limit.
+# periodic targets use periodic steady state.
+# one-shot targets start from rest.
+# report residuals in K and, for resonance targets, m.
+# a target that requires rapid cooling can leave a large residual.
+# retain that error and the assumed thermal response in the calibrated record.
 
-07 D6 decides that the fast on-die aggressor enters the plant as POWER into the thermal ROM's aggressor column, with
-the waveform calibrated to a target stated at the victim ring. This module solves for that power waveform. It does
-not import the thermal module: the plant's response from the aggressor site to the victim ring is a function
-argument (a :class:`FosterResponse`, anything with ``taus_s`` and ``res_k_per_w``, or a callable step response).
-
-Target and the single application of dlambda/dT
-----------------------------------------------
-:class:`AggressorTarget` holds a PRINTED temperature trajectory T_p(t) (degC on the slide, stored in K) and a
-referencing hypothesis (07 D6, 4.8 ``aggressor.referencing``):
-
-- ``resonance`` (default): the plotted degC is read as Lightmatter's conversion of a resonance shift with its own
-  ~15 GHz/degC (85.86 pm/K at 1310 nm, printed aside in LM26-P section 1). The target is the resonance trajectory
-  dlam(t) = s_ref * (T_p(t) - T_base). The model's own dlambda/dT, s(T) = s0 (1 + beta (T - T_ref)) (07 P0-3), is
-  applied ONCE, here, to turn dlam(t) into the ring-temperature rise x(t) that produces it:
-  dlam = s0 [(1 + beta (T_base - T_ref)) x + beta x^2 / 2]. The plant then applies the same s(T) on the way back,
-  so the plant's resonance shift equals the target for any dlambda/dT hypothesis (07 P1-4: a degC target under
-  H_solver would understate the disturbance by 1.2 to 1.3 times).
-- ``temperature``: the plotted degC is a thermometer reading that sees a fraction f of the ring's rise
-  (``thermometer_fraction``; 1 = the ring itself, 0.77-0.86 = the H86_sensor reading of 07 D2). Then
-  x(t) = (T_p(t) - T_base) / f, and no dlambda/dT is applied to the target.
-
-Deconvolution
--------------
-The power is piecewise linear on n uniform knots (exact first-order hold in the ROM, 07 P0-10). With hat basis
-functions phi_j and the ramp response R(t) = int_0^t g (g = step response, K/W), the response to phi_j is
-H(t - t_j) = [R(t - t_j + D) - 2 R(t - t_j) + R(t - t_j - D)] / D (D = knot spacing). For a periodic target the
-response is the periodic steady state, sum over all past periods; for a Foster response
-g = sum_k r_k (1 - exp(-t/tau_k)) the sum is a closed-form geometric series (exact). The power solves
-
-    min_p || A p - x ||^2 + (lam ||A||_2)^2 || D_k p ||^2     subject to 0 <= p <= p_max
-
-(Tikhonov with a periodic difference operator of order ``reg_order``; scipy.optimize.lsq_linear, BVLS). p >= 0
-because a heater can only heat (PAT-1 [0050], verbatim in 01). The residual on the collocation grid is reported in
-K of ring rise and, for resonance targets, in m of resonance. The result is tagged ``calibrated`` and records the
-assumed thermal response (07 P1-4).
-"""
 from __future__ import annotations
 
 import math
@@ -47,7 +32,8 @@ from typing import Any
 import numpy as np
 from scipy.optimize import lsq_linear
 
-from mrm.scenarios import generators as _g
+from mrm.scenarios import generators
+from mrm.units import C0
 
 __all__ = [
     "LM_DLAMBDA_DT_M_PER_K", "LAMBDA_REF_M", "FosterResponse", "foster_from_system", "AggressorTarget",
@@ -55,59 +41,64 @@ __all__ = [
     "transient_response_matrix", "calibrate_aggressor_power", "calibrate_scenario", "simulate_foster_foh",
 ]
 
-_C0 = 299_792_458.0          # speed of light, m/s (exact)
-#: Reference wavelength of the G26 O-band grid, m: 1310 nm (channel_plan centre, c/1310 nm = 228.849 THz; LM26-P).
+# Reference wavelength of the G26 O-band grid, m - 1310 nm (channel_plan centre, c/1310 nm = 228.849 THz - LM26-P).
 LAMBDA_REF_M = 1310e-9
-#: Lightmatter's printed ~15 GHz/degC (LM26-P section 1, an aside; 01 section 2.5 verified) as a wavelength
-#: sensitivity at 1310 nm: 15e9 * lambda^2 / c = 85.86 pm/K. Used only to express printed degC as resonance.
-LM_DLAMBDA_DT_M_PER_K = 15.0e9 * LAMBDA_REF_M ** 2 / _C0
+# Lightmatter's printed ~15 GHz/degC (an aside in the LM26-P paper, section 1) as a wavelength sensitivity at 1310 nm, m/K - 15e9 * lambda^2 / c = 85.86 pm/K.
+# Used only to express a printed degC as a resonance shift.
+LM_DLAMBDA_DT_M_PER_K = 15.0e9 * LAMBDA_REF_M ** 2 / C0
 
 
-# =====================================================================================================================
-# Responses
-# =====================================================================================================================
+# thermal responses
 
+# a thermal path written as a sum of exponential step responses in K/W.
+# `g(t) = sum(r_k * (1 - exp(-t/tau_k)))` for positive time.
+# `taus_s` and `res_k_per_w` are equally sized vectors.
+# time constants must be positive.
+# residues may have mixed signs when source and observer differ.
+# `info` holds provenance copied into the calibration record.
 @dataclass(frozen=True, eq=False)
 class FosterResponse:
-    """Step response g(t) = sum_k r_k (1 - exp(-t/tau_k)) for t > 0 (K/W), the Foster form of the thermal ROM
-    (ARCHITECTURE 5.3; mrm.plant.thermal). Mixed-sign residues are allowed (non-collocated pairs)."""
     taus_s: np.ndarray
     res_k_per_w: np.ndarray
     info: Mapping[str, Any] = field(default_factory=dict)
 
     def __post_init__(self):
-        t = np.atleast_1d(np.asarray(self.taus_s, dtype=np.float64))
-        r = np.atleast_1d(np.asarray(self.res_k_per_w, dtype=np.float64))
-        if t.shape != r.shape or t.ndim != 1:
+        time_constants_s = np.atleast_1d(np.asarray(self.taus_s, dtype=np.float64))
+        residues_k_per_w = np.atleast_1d(np.asarray(self.res_k_per_w, dtype=np.float64))
+        if time_constants_s.shape != residues_k_per_w.shape or time_constants_s.ndim != 1:
             raise ValueError("taus_s and res_k_per_w must be 1-D arrays of the same length")
-        if np.any(~(t > 0)) or not np.all(np.isfinite(r)):
+        if np.any(~(time_constants_s > 0)) or not np.all(np.isfinite(residues_k_per_w)):
             raise ValueError("taus must be > 0 and residues finite")
-        object.__setattr__(self, "taus_s", t)
-        object.__setattr__(self, "res_k_per_w", r)
+        object.__setattr__(self, "taus_s", time_constants_s)
+        object.__setattr__(self, "res_k_per_w", residues_k_per_w)
 
+    # g(t) in K/W (0 for t <= 0).
     def step(self, t_s) -> np.ndarray:
-        """g(t) in K/W (0 for t <= 0)."""
-        t = np.asarray(t_s, dtype=np.float64)[..., None]
-        v = np.sum(self.res_k_per_w * -np.expm1(-np.clip(t, 0, None) / self.taus_s), axis=-1)
-        return np.where(t[..., 0] > 0, v, 0.0)
+        time_s = np.asarray(t_s, dtype=np.float64)[..., None]
+        rise_per_w = np.sum(self.res_k_per_w * -np.expm1(-np.clip(time_s, 0, None) / self.taus_s), axis=-1)
+        return np.where(time_s[..., 0] > 0, rise_per_w, 0.0)
 
+    # return the integral of the step response in K s/W, zero before time zero.
+    # use a series for small time relative to each time constant to avoid loss of precision when nearly equal terms would otherwise be subtracted.
     def ramp(self, t_s) -> np.ndarray:
-        """R(t) = int_0^t g in K s/W (0 for t <= 0), with a series for t << tau (no cancellation)."""
-        t = np.clip(np.asarray(t_s, dtype=np.float64), 0.0, None)[..., None]
-        y = t / self.taus_s
-        series = t * y * (0.5 - y / 6.0 + y * y / 24.0)
-        exact = t + self.taus_s * np.expm1(-y)
-        v = np.sum(self.res_k_per_w * np.where(y < 1e-3, series, exact), axis=-1)
-        return v
+        time_s = np.clip(np.asarray(t_s, dtype=np.float64), 0.0, None)[..., None]
+        y = time_s / self.taus_s
+        series = time_s * y * (0.5 - y / 6.0 + y * y / 24.0)
+        exact = time_s + self.taus_s * np.expm1(-y)
+        integrated_response = np.sum(self.res_k_per_w * np.where(y < 1e-3, series, exact), axis=-1)
+        return integrated_response
 
+    # steady-state rise per watt, K/W (g at t = infinity).
     def dc(self) -> float:
         return float(np.sum(self.res_k_per_w))
 
+    # jSON-friendly description, stored in the calibration record.
     def describe(self) -> dict:
         return {"form": "foster", "taus_s": self.taus_s.tolist(), "res_k_per_w": self.res_k_per_w.tolist(),
                 **dict(self.info)}
 
 
+# a FosterResponse (made from any object with taus_s / res_k_per_w), or the callable step response itself.
 def _as_response(r) -> FosterResponse | Callable:
     if isinstance(r, FosterResponse):
         return r
@@ -119,72 +110,71 @@ def _as_response(r) -> FosterResponse | Callable:
                     "response g(t) in K/W")
 
 
+# extract the aggressor-to-victim thermal path for each world.
+# select poles by source and observer indices, without importing their class.
+# drop residues at or below the requested absolute threshold in K/W.
+# return one `FosterResponse` per world.
 def foster_from_system(system, *, victim_ring: int, site: str, observer: str = "ring_mode_weighted",
                        min_abs_res_k_per_w: float = 0.0) -> list[FosterResponse]:
-    """Per-world Foster responses (aggressor ``site`` -> ``observer`` of ``victim_ring``) from a thermal system.
-
-    Duck-typed on mrm.plant.thermal.ThermalSystem (no import): uses ``observer_index(kind, ring=)``,
-    ``source_index('aggressor', name=)``, ``lag_obs``, ``lag_src``, ``taus_s`` (B, M) and ``res_k_per_w`` (B, M).
-    """
-    o = system.observer_index(observer, ring=victim_ring)
-    s = system.source_index("aggressor", name=site)
-    m = np.flatnonzero((np.asarray(system.lag_obs) == o) & (np.asarray(system.lag_src) == s))
-    if m.size == 0:
+    observer_index = system.helper_observer_index(observer, ring=victim_ring)
+    source_index = system.helper_source_index("aggressor", name=site)
+    path_indices = np.flatnonzero((np.asarray(system.lag_obs) == observer_index) & (np.asarray(system.lag_src) == source_index))
+    if path_indices.size == 0:
         raise ValueError(f"no thermal path from aggressor {site!r} to {observer} of ring {victim_ring}")
-    taus = np.asarray(system.taus_s)[:, m]
-    res = np.asarray(system.res_k_per_w)[:, m]
+    taus = np.asarray(system.taus_s)[:, path_indices]
+    residues = np.asarray(system.res_k_per_w)[:, path_indices]
     out = []
     for b in range(taus.shape[0]):
-        keep = np.abs(res[b]) > min_abs_res_k_per_w
-        out.append(FosterResponse(taus[b, keep], res[b, keep],
+        keep = np.abs(residues[b]) > min_abs_res_k_per_w
+        out.append(FosterResponse(taus[b, keep], residues[b, keep],
                                   info={"source": f"thermal system: aggressor {site} -> {observer}[{victim_ring}]",
                                         "world": b}))
     return out
 
 
-# =====================================================================================================================
-# Target
-# =====================================================================================================================
+# target
 
+# invert the temperature law to turn a wavelength shift in m into a rise in K.
+# start at `t_base_k`.
+# sensitivity is `s0 * (1 + beta*(T - T_ref))`.
+# its integral gives `shift = b*x + a*x*x` for rise x, with `a = s0*beta/2` and `b = s0*(1 + beta*(T_base - T_ref))`.
+# use `2*shift / (b + sqrt(b*b + 4*a*shift))` to avoid cancellation.
+# reject an unreachable shift or nonpositive starting sensitivity.
+# when the reference temperature is omitted, use the starting temperature.
 def resonance_to_rise_k(shift_m, *, s0_m_per_k, beta_per_k: float = 0.0, t_ref_k: float | None = None,
                         t_base_k: float) -> np.ndarray:
-    """Ring-temperature rise x (K) above ``t_base_k`` (the ring temperature before the rise) that shifts the
-    resonance by ``shift_m`` (m) under the model's s(T) = s0 (1 + beta (T - T_ref)) (07 P0-3, thermo_optic_order 2;
-    beta = 0 is order 1; PlantParams thermal.dlambda_dt_s0_m_per_k, _beta_per_k, _t0_k):
-    shift = int_{T_base}^{T_base + x} s dT = s0 [(1 + beta (T_base - T_ref)) x + beta x^2 / 2], solved in the
-    cancellation-free form x = 2 shift / (b + sqrt(b^2 + 4 a shift)), a = s0 beta / 2, b = s0 (1 + beta (T_base -
-    T_ref))."""
-    d = np.asarray(shift_m, dtype=np.float64)
-    tr = t_base_k if t_ref_k is None else t_ref_k
-    b = s0_m_per_k * (1.0 + beta_per_k * (t_base_k - tr))
+    shift = np.asarray(shift_m, dtype=np.float64)
+    reference_k = t_base_k if t_ref_k is None else t_ref_k
+    b = s0_m_per_k * (1.0 + beta_per_k * (t_base_k - reference_k))
     a = 0.5 * s0_m_per_k * beta_per_k
-    disc = b * b + 4.0 * a * d
-    if np.any(disc < 0) or np.any(b <= 0):
+    discriminant = b * b + 4.0 * a * shift
+    if np.any(discriminant < 0) or np.any(b <= 0):
         raise ValueError("the resonance target is outside the range the model's s(T) can reach")
-    return 2.0 * d / (b + np.sqrt(disc))
+    return 2.0 * shift / (b + np.sqrt(discriminant))
 
 
+# integrate the same temperature sensitivity to map ring rise in K to shift in m.
 def rise_to_resonance_m(rise_k, *, s0_m_per_k, beta_per_k: float = 0.0, t_ref_k: float | None = None,
                         t_base_k: float) -> np.ndarray:
-    """Forward map of :func:`resonance_to_rise_k`: shift (m) of a ring-temperature rise (K) above t_base_k."""
     x = np.asarray(rise_k, dtype=np.float64)
-    tr = t_base_k if t_ref_k is None else t_ref_k
-    return s0_m_per_k * ((1.0 + beta_per_k * (t_base_k - tr)) * x + 0.5 * beta_per_k * x * x)
+    reference_k = t_base_k if t_ref_k is None else t_ref_k
+    return s0_m_per_k * ((1.0 + beta_per_k * (t_base_k - reference_k)) * x + 0.5 * beta_per_k * x * x)
 
 
+# a plotted temperature trajectory plus an interpretation of that temperature.
+# `form` selects a rectified sine, trapezoid, or linearly interpolated table.
+# `period_s` repeats the target.
+# None selects a one-shot target whose positive `horizon_s` gives its duration.
+# all stored temperatures are in K.
+# `t_base_k` is the aggressor-off temperature.
+# the plotted excursion is the trajectory minus that base.
+# `units` selects resonance or temperature referencing.
+# `s_ref_m_per_k` converts plotted temperatures to wavelength shifts for resonance referencing.
+# `thermometer_fraction` converts a thermometer rise to ring rise for temperature referencing.
+# name and provenance metadata enter the fingerprint.
 @dataclass(frozen=True, eq=False)
 class AggressorTarget:
-    """A printed aggressor trajectory and its referencing hypothesis (07 D6, P1-4; see the module docstring).
 
-    form: ``rectified_sine`` T_p = t_max_k - delta_k |sin(pi (t + phase_s) / period_s)|;
-          ``trapezoid`` T_p = t_low_k + delta_k * trap(t + phase_s) with rise_s, high_s, fall_s (triangles and
-          one-sided sawtooths are trapezoids);
-          ``table`` T_p by linear interpolation in (table_t_s, table_k) (periodic when period_s is set).
-    period_s: None for a one-shot (transient) target over [0, horizon_s].
-    t_base_k: base temperature of the test (aggressor off); the excursion is T_p - t_base_k.
-    units: ``resonance`` | ``temperature``; s_ref_m_per_k: the conversion behind the printed degC (resonance only);
-    thermometer_fraction: fraction of the ring rise the printed thermometer sees (temperature only).
-    """
     units: str = "resonance"
     form: str = "rectified_sine"
     period_s: float | None = 0.1307
@@ -208,7 +198,7 @@ class AggressorTarget:
 
     def __post_init__(self):
         if self.units not in ("resonance", "temperature"):
-            raise ValueError(f"target units must be resonance or temperature, got {self.units!r} (07 D6)")
+            raise ValueError(f"target units must be resonance or temperature, got {self.units!r}")
         if self.form not in ("rectified_sine", "trapezoid", "table"):
             raise ValueError(f"unknown target form {self.form!r}")
         if self.period_s is None and not (self.horizon_s and self.horizon_s > 0):
@@ -216,50 +206,53 @@ class AggressorTarget:
         if self.period_s is not None and not self.period_s > 0:
             raise ValueError("period_s must be > 0")
         if self.form == "trapezoid":
-            per = self.period_s if self.period_s is not None else math.inf
-            if min(self.rise_s, self.high_s, self.fall_s) < 0 or self.rise_s + self.high_s + self.fall_s > per:
+            period = self.period_s if self.period_s is not None else math.inf
+            if min(self.rise_s, self.high_s, self.fall_s) < 0 or self.rise_s + self.high_s + self.fall_s > period:
                 raise ValueError("trapezoid rise/high/fall must be >= 0 and fit in the period")
         if self.form == "table":
-            t = np.asarray(self.table_t_s, dtype=np.float64)
-            k = np.asarray(self.table_k, dtype=np.float64)
-            if t.ndim != 1 or t.shape != k.shape or t.size < 2 or np.any(np.diff(t) <= 0):
+            times_s = np.asarray(self.table_t_s, dtype=np.float64)
+            temperatures_k = np.asarray(self.table_k, dtype=np.float64)
+            if times_s.ndim != 1 or times_s.shape != temperatures_k.shape or times_s.size < 2 or np.any(np.diff(times_s) <= 0):
                 raise ValueError("table target needs increasing table_t_s and table_k of equal length")
         if not 0 < self.thermometer_fraction <= 1.0:
             raise ValueError("thermometer_fraction must be in (0, 1]")
         if not self.s_ref_m_per_k > 0:
             raise ValueError("s_ref_m_per_k must be > 0")
 
-    # ---- the printed trajectory
+    # the printed trajectory and the targets derived from it printed temperature T_p(t) in K.
     def printed_k(self, t_s) -> np.ndarray:
-        """Printed temperature T_p(t) in K."""
         x = np.asarray(t_s, dtype=np.float64) + self.phase_s
         if self.form == "rectified_sine":
-            return self.t_max_k - self.delta_k * _g.np_rect_sine(x, self.period_s)
+            return self.t_max_k - self.delta_k * generators.np_rect_sine(x, self.period_s)
         if self.form == "trapezoid":
-            per = self.period_s if self.period_s is not None else 1e300
-            return self.t_low_k + self.delta_k * _g.np_trapezoid(x, per, self.rise_s, self.high_s, self.fall_s)
-        t = np.asarray(self.table_t_s, dtype=np.float64)
-        k = np.asarray(self.table_k, dtype=np.float64)
+            period = self.period_s if self.period_s is not None else 1e300
+            return self.t_low_k + self.delta_k * generators.np_trapezoid(x, period, self.rise_s, self.high_s,
+                self.fall_s)
+        times_s = np.asarray(self.table_t_s, dtype=np.float64)
+        temperatures_k = np.asarray(self.table_k, dtype=np.float64)
         if self.period_s is not None:
-            x = t[0] + np.mod(x - t[0], self.period_s)
-            return np.interp(x, np.append(t, t[0] + self.period_s), np.append(k, k[0]))
-        return np.interp(x, t, k)
+            x = times_s[0] + np.mod(x - times_s[0], self.period_s)
+            return np.interp(x, np.append(times_s, times_s[0] + self.period_s), np.append(temperatures_k,
+                temperatures_k[0]))
+        return np.interp(x, times_s, temperatures_k)
 
+    # t_p(t) - t_base_k (K).
     def excursion_k(self, t_s) -> np.ndarray:
-        """T_p(t) - t_base_k (K)."""
         return self.printed_k(t_s) - self.t_base_k
 
+    # resonance target s_ref (T_p - T_base), m (`resonance` referencing).
     def resonance_m(self, t_s) -> np.ndarray:
-        """Resonance target s_ref (T_p - T_base), m (``resonance`` referencing)."""
         return self.s_ref_m_per_k * self.excursion_k(t_s)
 
+    # return the ring rise in K needed to reproduce the target at the given times.
+    # for resonance referencing, invert the model's temperature law once.
+    # start at `ring_t0_k`, or the target base when omitted.
+    # use lock temperature to model an already locked ring.
+    # temperature-dependent sensitivity makes this differ from the heater-off result by about six percent for a 50 K offset at the g26 beta.
+    # first order removes that difference.
+    # temperature referencing instead divides the plotted excursion by the thermometer fraction.
     def ring_rise_k(self, t_s, *, s0_m_per_k=None, beta_per_k: float = 0.0, t_ref_k: float | None = None,
                     ring_t0_k: float | None = None):
-        """Aggressor-induced rise of the victim ring (K) that the plant must produce. dlambda/dT of the MODEL is
-        applied here exactly once (resonance referencing): the rise starts from ``ring_t0_k``, the ring temperature
-        with the aggressor off (default t_base_k: heater off; pass the lock temperature, PlantParams
-        thermal.t_ring_lock_k, for the shift seen by a locked ring -- with beta ~1.4e-3/K the two differ by about
-        beta x / 2, ~7 % at a 100 K rise). Temperature referencing divides by the thermometer fraction instead."""
         if self.units == "temperature":
             return self.excursion_k(t_s) / self.thermometer_fraction
         if s0_m_per_k is None:
@@ -267,156 +260,177 @@ class AggressorTarget:
         return resonance_to_rise_k(self.resonance_m(t_s), s0_m_per_k=s0_m_per_k, beta_per_k=beta_per_k,
                                    t_ref_k=t_ref_k, t_base_k=self.t_base_k if ring_t0_k is None else ring_t0_k)
 
+    # peak |dT_p/dt| of the printed trajectory, K/s (rectified sine — pi delta / P).
     def peak_rate_k_per_s(self) -> float:
-        """Peak |dT_p/dt| of the printed trajectory, K/s (rectified sine: pi delta / P)."""
         if self.form == "rectified_sine":
             return math.pi * self.delta_k / self.period_s
         if self.form == "trapezoid":
-            r = [self.delta_k / x for x in (self.rise_s, self.fall_s) if x > 0]
-            return max(r) if r else math.inf
-        t = np.asarray(self.table_t_s, dtype=np.float64)
-        k = np.asarray(self.table_k, dtype=np.float64)
-        return float(np.max(np.abs(np.diff(k) / np.diff(t))))
+            ramp_rates = [self.delta_k / x for x in (self.rise_s, self.fall_s) if x > 0]
+            return max(ramp_rates) if ramp_rates else math.inf
+        times_s = np.asarray(self.table_t_s, dtype=np.float64)
+        temperatures_k = np.asarray(self.table_k, dtype=np.float64)
+        return float(np.max(np.abs(np.diff(temperatures_k) / np.diff(times_s))))
 
+    # mean |dT_p/dt| over one period (rectified sine — 2 delta / P).
     def mean_rate_k_per_s(self) -> float:
-        """Mean |dT_p/dt| over one period (rectified sine: 2 delta / P)."""
         if self.period_s is None:
             raise ValueError("mean rate needs a periodic target")
         t = np.linspace(0, self.period_s, 20001)
         return float(np.mean(np.abs(np.gradient(self.printed_k(t), t))))
 
+    # jSON-friendly description (in the calibration record and the scenario fingerprint).
     def describe(self) -> dict:
-        d = {k: getattr(self, k) for k in ("units", "form", "period_s", "t_base_k", "t_max_k", "t_low_k",
+        description = {k: getattr(self, k) for k in ("units", "form", "period_s", "t_base_k", "t_max_k", "t_low_k",
                                            "delta_k", "rise_s", "high_s", "fall_s", "phase_s", "horizon_s",
                                            "s_ref_m_per_k", "thermometer_fraction", "name", "provenance",
                                            "source", "note")}
         if self.form == "table":
-            d["table_t_s"] = np.asarray(self.table_t_s, dtype=np.float64).tolist()
-            d["table_k"] = np.asarray(self.table_k, dtype=np.float64).tolist()
-        return d
+            description["table_t_s"] = np.asarray(self.table_t_s, dtype=np.float64).tolist()
+            description["table_k"] = np.asarray(self.table_k, dtype=np.float64).tolist()
+        return description
 
 
-# =====================================================================================================================
-# Response matrices
-# =====================================================================================================================
+# response matrices
 
-def _gl_nodes(n: int = 8):
+# nodes and weights of n-point Gauss-Legendre quadrature on [0, 1].
+def _gauss_legendre_01(n: int = 8):
     x, w = np.polynomial.legendre.leggauss(n)
     return 0.5 * (x + 1.0), 0.5 * w
 
 
+# integrate a callable step response on a uniform time grid.
+# return `R(m*delta)` in K s/W from zero through m_max.
+# use eight-point Gauss-Legendre quadrature on each interval.
+# subdivide the first interval geometrically near zero to capture thermal poles faster than the grid.
 def _ramp_grid(step: Callable, delta: float, m_max: int) -> np.ndarray:
-    """R(m*delta) for m = 0..m_max from a callable step response, by 8-point Gauss-Legendre on each interval; the
-    first interval is graded towards t = 0 (fast poles make g steep there)."""
-    xn, wn = _gl_nodes(8)
-    a = np.arange(m_max, dtype=np.float64)[:, None] * delta
-    t = a + xn[None, :] * delta
-    vals = np.asarray(step(t.ravel()), dtype=np.float64).reshape(t.shape)
-    integ = delta * (vals @ wn)
-    # graded first interval [0, delta]: [delta 2^-(k+1), delta 2^-k], k = 0..39, plus [0, delta 2^-40]
+    nodes, weights = _gauss_legendre_01(8)
+    interval_starts_s = np.arange(m_max, dtype=np.float64)[:, None] * delta
+    sample_times_s = interval_starts_s + nodes[None, :] * delta
+    step_values = np.asarray(step(sample_times_s.ravel()), dtype=np.float64).reshape(sample_times_s.shape)
+    interval_integrals = delta * (step_values @ weights)
+    # refine the first interval toward zero with geometric subintervals.
     edges = delta * np.concatenate([[0.0], 2.0 ** -np.arange(40, -1, -1)])
     first = 0.0
     for lo, hi in zip(edges[:-1], edges[1:]):
-        tt = lo + xn * (hi - lo)
-        first += (hi - lo) * float(np.asarray(step(tt), dtype=np.float64) @ wn)
+        graded_times_s = lo + nodes * (hi - lo)
+        first += (hi - lo) * float(np.asarray(step(graded_times_s), dtype=np.float64) @ weights)
     if m_max > 0:
-        integ[0] = first
-    return np.concatenate([[0.0], np.cumsum(integ)])
+        interval_integrals[0] = first
+    return np.concatenate([[0.0], np.cumsum(interval_integrals)])
 
 
-def _foster_hat(resp: FosterResponse, x: np.ndarray, D: float) -> np.ndarray:
-    """H(x) = [R(x + D) - 2 R(x) + R(x - D)] / D for a Foster response (closed form for x >= D)."""
+# return the thermal response to one triangular power basis function in K/W.
+# x is time from the knot center and D is knot spacing in seconds.
+# the response is `(R(x+D) - 2*R(x) + R(x-D)) / D`.
+# after the triangle ends, use a closed-form exponential tail to avoid subtracting large ramp responses.
+def _foster_hat_response(resp: FosterResponse, x: np.ndarray, D: float) -> np.ndarray:
     x = np.asarray(x, dtype=np.float64)
     tau = resp.taus_s
     r = resp.res_k_per_w
     out = np.zeros_like(x)
-    big = x >= D
-    if np.any(big):
-        xb = x[big][:, None]
+    after_hat = x >= D
+    if np.any(after_hat):
+        tail_times_s = x[after_hat][:, None]
         q = -np.expm1(-D / tau)                                   # 1 - exp(-D/tau)
-        out[big] = np.sum(r * tau * np.exp(-(xb - D) / tau) * q * q, axis=1) / D
-    small = ~big
-    if np.any(small):
-        xs = x[small]
-        out[small] = (resp.ramp(xs + D) - 2.0 * resp.ramp(xs) + resp.ramp(xs - D)) / D
+        out[after_hat] = np.sum(r * tau * np.exp(-(tail_times_s - D) / tau) * q * q, axis=1) / D
+    during_hat = ~after_hat
+    if np.any(during_hat):
+        active_times_s = x[during_hat]
+        out[during_hat] = (resp.ramp(active_times_s + D) - 2.0 * resp.ramp(active_times_s) + resp.ramp(active_times_s - D)) / D
     return out
 
 
+# map periodic knot powers in W to steady-state temperature rise in K.
+# return matrix A and response-truncation metadata.
+# a has one column per knot and `n_knots*oversample` rows at the fit times.
+# every column is a shifted response to a triangular basis function.
+# Foster poles sum all previous periods as an exact geometric series.
+# a callable response uses numerical ramp integration and a finite history based on its settling time.
+# warn when that history reaches the 5000-period limit.
 def periodic_response_matrix(resp, period_s: float, n_knots: int, oversample: int = 4, *,
                              settle_s: float | None = None) -> tuple[np.ndarray, dict]:
-    """A (n_knots*oversample, n_knots): periodic-steady-state response at s_i = i*D/os to the periodic hat basis on
-    knots t_j = j*D, D = period/n_knots (K/W). Exact for a Foster response; for a callable step response the sum
-    over past periods is truncated after the response has settled (``settle_s``, estimated when None)."""
     resp = _as_response(resp)
-    n = int(n_knots)
-    os_ = int(oversample)
-    P = float(period_s)
-    D = P / n
-    m = n * os_
-    u = np.arange(m) * (D / os_)                                  # grid of (s - t_j) mod P
+    knot_count = int(n_knots)
+    samples_per_knot = int(oversample)                                       # collocation points per knot
+    period = float(period_s)
+    knot_spacing_s = period / knot_count                                                     # knot spacing, s
+    sample_count = knot_count * samples_per_knot                                                 # collocation points per period
+    phase_times_s = np.arange(sample_count) * (knot_spacing_s / samples_per_knot)                                # grid of (s - t_j) mod P
     info: dict[str, Any] = {}
     if isinstance(resp, FosterResponse):
         tau = resp.taus_s
         r = resp.res_k_per_w
-        q = -np.expm1(-D / tau)
-        geo = np.sum(r * tau * q * q * np.exp(-(u[:, None] + P - D) / tau) / (-np.expm1(-P / tau)), axis=1) / D
-        phi = _foster_hat(resp, u, D) + geo
-        wrap = u > P - D
-        phi[wrap] += resp.ramp(u[wrap] - P + D) / D
+        q = -np.expm1(-knot_spacing_s / tau)
+        # sum the response tails of all earlier periods as a geometric series.
+        past_sum = np.sum(r * tau * q * q * np.exp(-(phase_times_s[:,
+            None] + period - knot_spacing_s) / tau) / (-np.expm1(-period / tau)),
+                          axis=1) / knot_spacing_s
+        hat_response = _foster_hat_response(resp, phase_times_s, knot_spacing_s) + past_sum
+        wrap = phase_times_s > period - knot_spacing_s                                          # the next period's hat has already started
+        hat_response[wrap] += resp.ramp(phase_times_s[wrap] - period + knot_spacing_s) / knot_spacing_s
         info["truncation"] = "exact (closed-form geometric sum)"
     else:
         step = resp
         if settle_s is None:
-            settle_s = _estimate_settle(step, P)
-        Q = int(math.ceil(settle_s / P)) + 1
-        if Q > 5000:
-            warnings.warn(f"response settles after {settle_s:.3g} s = {Q} periods; truncated at 5000",
+            settle_s = _estimate_settle_time(step, period)
+        past_periods = int(math.ceil(settle_s / period)) + 1                      # number of past periods to sum
+        if past_periods > 5000:
+            warnings.warn(f"response settles after {settle_s:.3g} s = {past_periods} periods; truncated at 5000",
                           RuntimeWarning, stacklevel=2)
-            Q = 5000
-        Rg = _ramp_grid(step, D / os_, (Q + 2) * m + 2 * os_)          # one extra period for the tail estimate
+            past_periods = 5000
+        ramp_tab = _ramp_grid(step, knot_spacing_s / samples_per_knot,
+            (past_periods + 2) * sample_count + 2 * samples_per_knot)   # one extra period for the tail estimate
 
-        def R(idx):
+        def R(idx):                                               # ramp response at grid index idx (0 for idx <= 0)
             idx = np.asarray(idx)
-            return np.where(idx > 0, Rg[np.clip(idx, 0, Rg.size - 1)], 0.0)
-        qi = np.arange(m)
-        phi = np.zeros(m)
-        for p in range(Q + 1):
-            k = qi + p * m
-            phi += (R(k + os_) - 2.0 * R(k) + R(k - os_)) / D
-        wrap = qi > m - os_
-        k = qi[wrap] - m + os_
-        phi[wrap] += R(k) / D
-        tail = (R(qi + (Q + 1) * m + os_) - 2 * R(qi + (Q + 1) * m) + R(qi + (Q + 1) * m - os_)) / D
-        info["truncation"] = f"{Q + 1} periods (settle {settle_s:.3g} s); last term max {np.max(np.abs(tail)):.3g} K/W"
-    rows = np.arange(m)[:, None]
-    cols = np.arange(n)[None, :]
-    A = phi[(rows - cols * os_) % m]
-    return A, info
+            return np.where(idx > 0, ramp_tab[np.clip(idx, 0, ramp_tab.size - 1)], 0.0)
+        grid = np.arange(sample_count)
+        hat_response = np.zeros(sample_count)
+        for p in range(past_periods + 1):
+            k = grid + p * sample_count
+            hat_response += (R(k + samples_per_knot) - 2.0 * R(k) + R(k - samples_per_knot)) / knot_spacing_s
+        wrap = grid > sample_count - samples_per_knot
+        k = grid[wrap] - sample_count + samples_per_knot
+        hat_response[wrap] += R(k) / knot_spacing_s
+        tail = (R(grid + (past_periods + 1) * sample_count + samples_per_knot)
+                - 2 * R(grid + (past_periods + 1) * sample_count)
+                + R(grid + (past_periods + 1) * sample_count - samples_per_knot)) / knot_spacing_s
+        info["truncation"] = f"{past_periods + 1} periods (settle {settle_s:.3g} s); last term max {np.max(np.abs(tail)):.3g} K/W"
+    # each knot contributes the same periodic response shifted to its knot time.
+    rows = np.arange(sample_count)[:, None]
+    cols = np.arange(knot_count)[None, :]
+    response_matrix = hat_response[(rows - cols * samples_per_knot) % sample_count]
+    return response_matrix, info
 
 
+# map one-shot knot powers in W to temperature rise in K from rest.
+# start at zero power.
+# place knots at D through n*D, where D is horizon/n.
+# evaluate at `n_knots*oversample` positive fit times.
+# use exact Foster basis responses or numerically integrated callable responses.
 def transient_response_matrix(resp, horizon_s: float, n_knots: int, oversample: int = 4) -> np.ndarray:
-    """A (n_knots*os, n_knots): response at s_i = i*D/os (i = 1..n*os) from rest to hats on t_j = j*D (j = 1..n),
-    D = horizon/n; the power is 0 at t = 0 (it starts from rest)."""
     resp = _as_response(resp)
-    n = int(n_knots)
-    os_ = int(oversample)
-    D = float(horizon_s) / n
-    m = n * os_
-    lag = np.arange(-n * os_, m + 1)                               # (i - j*os) in grid steps
+    knot_count = int(n_knots)
+    samples_per_knot = int(oversample)                                       # collocation points per knot
+    knot_spacing_s = float(horizon_s) / knot_count                                      # knot spacing, s
+    sample_count = knot_count * samples_per_knot
+    lag = np.arange(-knot_count * samples_per_knot,
+        sample_count + 1)                            # (i - j*n_sub) in grid steps
     if isinstance(resp, FosterResponse):
-        H = _foster_hat(resp, lag * (D / os_), D)
+        hat_response = _foster_hat_response(resp, lag * (knot_spacing_s / samples_per_knot), knot_spacing_s)
     else:
-        Rg = _ramp_grid(resp, D / os_, m + 2 * os_)
+        ramp_tab = _ramp_grid(resp, knot_spacing_s / samples_per_knot, sample_count + 2 * samples_per_knot)
         k = lag
-        def R(idx):
-            return np.where(idx > 0, Rg[np.clip(idx, 0, Rg.size - 1)], 0.0)
-        H = (R(k + os_) - 2.0 * R(k) + R(k - os_)) / D
-    rows = np.arange(1, m + 1)[:, None]
-    cols = np.arange(1, n + 1)[None, :]
-    return H[rows - cols * os_ + n * os_]
+        def R(idx):                                               # ramp response at grid index idx (0 for idx <= 0)
+            return np.where(idx > 0, ramp_tab[np.clip(idx, 0, ramp_tab.size - 1)], 0.0)
+        hat_response = (R(k + samples_per_knot) - 2.0 * R(k) + R(k - samples_per_knot)) / knot_spacing_s
+    rows = np.arange(1, sample_count + 1)[:, None]
+    cols = np.arange(1, knot_count + 1)[None, :]
+    return hat_response[rows - cols * samples_per_knot + knot_count * samples_per_knot]
 
 
-def _estimate_settle(step: Callable, period: float) -> float:
+# time (s) after which the step response g changes by <= 1e-9 of its largest value between t and 2 t.
+def _estimate_settle_time(step: Callable, period: float) -> float:
     t = period * 2.0 ** np.arange(0, 40)
     g = np.asarray(step(t), dtype=np.float64)
     scale = max(float(np.max(np.abs(g))), 1e-300)
@@ -427,27 +441,34 @@ def _estimate_settle(step: Callable, period: float) -> float:
     return float(t[-1])
 
 
-def _diff_operator(n: int, order: int, periodic: bool) -> np.ndarray:
+# build the difference matrix used to penalize rough knot powers.
+# order zero penalizes power itself.
+# higher orders penalize successive finite differences.
+# wrap differences around the endpoints for a periodic target.
+def _difference_operator(n: int, order: int, periodic: bool) -> np.ndarray:
     if order == 0:
         return np.eye(n)
-    D = np.eye(n)
+    op = np.eye(n)
     for _ in range(order):
         if periodic:
-            D = np.roll(np.eye(n), 1, axis=1) @ D - D
+            op = np.roll(np.eye(n), 1, axis=1) @ op - op
         else:
-            D = (np.eye(D.shape[0])[1:] - np.eye(D.shape[0])[:-1]) @ D if D.shape[0] > 1 else D
-    return D
+            op = (np.eye(op.shape[0])[1:] - np.eye(op.shape[0])[:-1]) @ op if op.shape[0] > 1 else op
+    return op
 
 
-# =====================================================================================================================
-# Calibration
-# =====================================================================================================================
+# calibration
 
+# fitted knot powers and fit diagnostics for each world.
+# `power_w` has shape `(B, n_knots)`.
+# residuals are measured at the fit times in K, and also m for resonance targets.
+# `target_rms_k` gives a scale for comparison.
+# `offset_k` is an optional fitted constant temperature shift.
+# `lower_bound_fraction` counts knots at zero power.
+# a large fraction can indicate a target that asks the heater to cool.
+# `record` stores the fit, response assumptions, and target interpretation with calibrated provenance in the scenario.
 @dataclass(frozen=True, eq=False)
 class CalibratedWaveform:
-    """The calibrated aggressor power (07 P1-4): piecewise linear on ``t_knots_s`` (uniform, from 0), one row per
-    world. Residuals are on the collocation grid: K of victim-ring rise, and m of resonance for resonance targets.
-    ``record()`` is what Scenario.with_aggressor_power stores (provenance ``calibrated``)."""
     t_knots_s: np.ndarray
     power_w: np.ndarray
     period_s: float | None
@@ -467,28 +488,45 @@ class CalibratedWaveform:
     model_info: Mapping[str, Any]
     provenance: str = "calibrated"
 
+    # number of knots of the power waveform.
     @property
     def n_knots(self) -> int:
         return int(self.t_knots_s.size)
 
+    # largest knot power of each world, W (B,).
     @property
     def peak_power_w(self) -> np.ndarray:
         return np.max(self.power_w, axis=1)
 
+    # time-mean power of each world, W (B,) — over one period, or over [0, horizon] for a one-shot waveform.
+    # Periodic — the knots are uniform and wrap around, so the time mean is the knot mean.
+    # one-shot — the power
+    # starts from 0 W at t = 0 (knots at D, ..., n D), so the trapezoid rule gives
+    # (p_1 + ... + p_(n-1) + p_n / 2) / n.
     @property
     def mean_power_w(self) -> np.ndarray:
-        return np.mean(self.power_w, axis=1) if self.period_s is not None else np.mean(self.power_w, axis=1)
-
-    def power_at(self, t_s, b: int = 0) -> np.ndarray:
-        """Power (W) of world b at times t_s (linear between knots; periodic or held after the last knot)."""
-        t = np.asarray(t_s, dtype=np.float64)
-        tk = self.t_knots_s
-        p = self.power_w[b]
         if self.period_s is not None:
-            return np.interp(np.mod(t, self.period_s), np.append(tk, self.period_s), np.append(p, p[0]))
-        return np.interp(t, np.concatenate([[0.0], tk]), np.concatenate([[0.0], p]))
+            return np.mean(self.power_w, axis=1)
+        n = self.power_w.shape[1]
+        return (np.sum(self.power_w[:, :-1], axis=1) + 0.5 * self.power_w[:, -1]) / n
 
+    # power (W) of world b at times t_s (s) — linear between knots.
+    # periodic, or held after the last knot.
+    # a one-shot waveform starts from 0 W at t = 0.
+    def power_at(self, t_s, b: int = 0) -> np.ndarray:
+        times_s = np.asarray(t_s, dtype=np.float64)
+        knot_times_s = self.t_knots_s
+        power_w = self.power_w[b]
+        if self.period_s is not None:
+            return np.interp(np.mod(times_s, self.period_s), np.append(knot_times_s, self.period_s),
+                np.append(power_w, power_w[0]))
+        return np.interp(times_s, np.concatenate([[0.0], knot_times_s]), np.concatenate([[0.0], power_w]))
+
+    # return the serializable fit record used by the scenario.
+    # provenance, source, and note text enter its fingerprint and saved convergence certificates.
+    # retain that text when changing comments or local names.
     def record(self) -> dict:
+        # retain this note because it is included in the scenario fingerprint.
         return {
             "provenance": self.provenance, "source": "mrm.scenarios.calibrate.calibrate_aggressor_power",
             "note": f"calibrated to the {self.units} target (07 P1-4); residual rms "
@@ -505,189 +543,209 @@ class CalibratedWaveform:
         }
 
 
+# `v` as (nb,) floats — a scalar is repeated for every world, an array must have one value per world.
 def _per_world(v, nb: int, name: str) -> np.ndarray:
-    a = np.atleast_1d(np.asarray(v, dtype=np.float64))
-    if a.size == 1:
-        return np.full(nb, float(a[0]))
-    if a.size != nb:
-        raise ValueError(f"{name} has {a.size} values but there are {nb} worlds")
-    return a
+    values = np.atleast_1d(np.asarray(v, dtype=np.float64))
+    if values.size == 1:
+        return np.full(nb, float(values[0]))
+    if values.size != nb:
+        raise ValueError(f"{name} has {values.size} values but there are {nb} worlds")
+    return values
 
 
+# fit nonnegative piecewise-linear power for one target across worlds.
+# `response` is one thermal step response in K/W or a sequence, one per world.
+# accept Foster parameters or a callable response.
+# periodic targets fit steady state.
+# one-shot targets start from rest over the stated horizon.
+# resonance targets need the model sensitivity s0, beta, and reference temperature.
+# these may be scalars or per-world vectors.
+# `ring_t0_k` gives the aggressor-off ring temperature and defaults to the target base.
+# `n_knots` sets power resolution.
+# `oversample` sets fit points per knot.
+# `reg` scales a Tikhonov penalty by the response matrix norm.
+# `reg_order` selects which power difference is penalized.
+# minimize the sum of squared fit residuals and squared weighted differences under `0 <= power <= p_max_w`.
+# `fit_offset` adds an unbounded constant temperature shift.
+# it represents a base-temperature change, not extra heater power.
+# `settle_s` controls callable response history.
+# `response_info` supplies optional provenance records.
+# return knot powers, residuals, and all model assumptions.
 def calibrate_aggressor_power(response, target: AggressorTarget, *, s0_m_per_k=None, beta_per_k=0.0,
                               t_ref_k=None, ring_t0_k=None, n_knots: int = 256, oversample: int = 4,
                               reg: float = 1e-4, reg_order: int = 1, p_max_w: float | None = None,
                               fit_offset: bool = False, settle_s: float | None = None,
                               response_info: Sequence[Mapping] | Mapping | None = None) -> CalibratedWaveform:
-    """Solve for the aggressor power waveform that drives the victim ring along ``target`` (07 P1-4, D6).
-
-    response: the aggressor-site -> victim-ring response (FosterResponse, an object with taus_s/res_k_per_w, a
-        callable step response g(t) in K/W), or a sequence of them, one per uncertainty world (B worlds).
-    target: AggressorTarget (periodic -> periodic steady state; one-shot -> from rest over its horizon).
-    s0_m_per_k, beta_per_k, t_ref_k: the MODEL's dlambda/dT, s(T) = s0 (1 + beta (T - T_ref)) (scalar or (B,);
-        PlantParams thermal.dlambda_dt_s0_m_per_k[:, victim], _beta_per_k[:, 0], _t0_k[:, 0]); needed for resonance
-        targets (applied once, module docstring). ring_t0_k: ring temperature with the aggressor off (scalar or (B,);
-        default the target's base temperature; see AggressorTarget.ring_rise_k).
-    n_knots, oversample: knots of the piecewise-linear power and collocation points per knot.
-    reg, reg_order: Tikhonov weight relative to ||A||_2 and the order of the (periodic) difference operator.
-    p_max_w: optional upper bound (the aggressor heater's limit); fit_offset: also fit a constant offset of the rise
-        (unbounded), reported in ``offset_k`` (it would have to come from the base temperature).
-    Returns a CalibratedWaveform tagged ``calibrated`` with residuals and the assumed response.
-    """
-    resps = list(response) if isinstance(response, (list, tuple)) else [response]
-    resps = [_as_response(r) for r in resps]
-    nb = len(resps)
+    responses = list(response) if isinstance(response, (list, tuple)) else [response]
+    responses = [_as_response(r) for r in responses]
+    n_worlds = len(responses)
     if response_info is None:
-        rinfo = tuple(r.describe() if isinstance(r, FosterResponse) else {"form": "callable step response",
-                                                                          "repr": repr(r)} for r in resps)
+        response_records = tuple(r.describe() if isinstance(r, FosterResponse) else {"form": "callable step response",
+                                                                          "repr": repr(r)} for r in responses)
     else:
-        rinfo = tuple(response_info) if not isinstance(response_info, Mapping) else (dict(response_info),) * nb
+        response_records = (tuple(response_info) if not isinstance(response_info, Mapping)
+                 else (dict(response_info),) * n_worlds)
+    # knots (power) and collocation times (where the fit is checked), s
     periodic = target.period_s is not None
-    n = int(n_knots)
-    os_ = int(oversample)
-    if n < 4 or os_ < 1:
+    knot_count = int(n_knots)
+    samples_per_knot = int(oversample)                                       # collocation points per knot
+    if knot_count < 4 or samples_per_knot < 1:
         raise ValueError("n_knots must be >= 4 and oversample >= 1")
-    if periodic:
-        P = float(target.period_s)
-        D = P / n
-        s = np.arange(n * os_) * (D / os_)
-        tk = np.arange(n) * D
-    else:
-        Hz = float(target.horizon_s)
-        D = Hz / n
-        s = np.arange(1, n * os_ + 1) * (D / os_)
-        tk = np.arange(1, n + 1) * D
-    s0 = None if s0_m_per_k is None else _per_world(s0_m_per_k, nb, "s0_m_per_k")
-    beta = _per_world(beta_per_k, nb, "beta_per_k")
-    tref = None if t_ref_k is None else _per_world(t_ref_k, nb, "t_ref_k")
-    rt0 = _per_world(target.t_base_k if ring_t0_k is None else ring_t0_k, nb, "ring_t0_k")
+    if periodic:                                                  # knots at 0, D, ..., (n-1) D over one period
+        period_s = float(target.period_s)
+        knot_spacing_s = period_s / knot_count
+        fit_times_s = np.arange(knot_count * samples_per_knot) * (knot_spacing_s / samples_per_knot)
+        knot_times_s = np.arange(knot_count) * knot_spacing_s
+    else:                                                         # knots at D, ..., n D - the power is 0 at t = 0
+        horizon = float(target.horizon_s)
+        knot_spacing_s = horizon / knot_count
+        fit_times_s = np.arange(1, knot_count * samples_per_knot + 1) * (knot_spacing_s / samples_per_knot)
+        knot_times_s = np.arange(1, knot_count + 1) * knot_spacing_s
+    # the model's dlambda/dT and the ring temperature with the aggressor off, one value per world
+    s0 = None if s0_m_per_k is None else _per_world(s0_m_per_k, n_worlds, "s0_m_per_k")
+    beta = _per_world(beta_per_k, n_worlds, "beta_per_k")
+    reference_k = None if t_ref_k is None else _per_world(t_ref_k, n_worlds, "t_ref_k")
+    starting_temp_k = _per_world(target.t_base_k if ring_t0_k is None else ring_t0_k, n_worlds, "ring_t0_k")
     if target.units == "resonance" and s0 is None:
-        raise ValueError("a resonance target needs the model's s0_m_per_k (07 D6: dlambda/dT applied once)")
-    Dop = _diff_operator(n, int(reg_order), periodic)
-    powers = np.zeros((nb, n))
-    rms = np.zeros(nb)
-    rmax = np.zeros(nb)
-    trms = np.zeros(nb)
-    rms_m = np.zeros(nb) if target.units == "resonance" else None
-    max_m = np.zeros(nb) if target.units == "resonance" else None
-    offs = np.zeros(nb) if fit_offset else None
-    lbf = np.zeros(nb)
-    cache: dict[int, np.ndarray] = {}
-    for b, rsp in enumerate(resps):
-        key = id(rsp)
+        raise ValueError("a resonance target needs the model's s0_m_per_k (its dlambda/dT is applied once, to the "
+                         "target)")
+    diff_op = _difference_operator(knot_count, int(reg_order), periodic)
+    # outputs, one row or value per world
+    powers = np.zeros((n_worlds, knot_count))
+    res_rms = np.zeros(n_worlds)
+    res_max = np.zeros(n_worlds)
+    target_rms = np.zeros(n_worlds)
+    res_rms_m = np.zeros(n_worlds) if target.units == "resonance" else None
+    res_max_m = np.zeros(n_worlds) if target.units == "resonance" else None
+    offsets = np.zeros(n_worlds) if fit_offset else None
+    zero_power_fraction = np.zeros(n_worlds)
+    cache: dict[int, np.ndarray] = {}                             # response matrix per distinct response object
+    for b, resp in enumerate(responses):
+        key = id(resp)
         if key not in cache:
             if periodic:
-                A, _info = periodic_response_matrix(rsp, P, n, os_, settle_s=settle_s)
+                response_matrix, _info = periodic_response_matrix(resp, period_s, knot_count, samples_per_knot,
+                    settle_s=settle_s)
             else:
-                A = transient_response_matrix(rsp, Hz, n, os_)
-            cache[key] = A
-        A = cache[key]
-        y = target.ring_rise_k(s, s0_m_per_k=None if s0 is None else s0[b], beta_per_k=float(beta[b]),
-                               t_ref_k=None if tref is None else float(tref[b]), ring_t0_k=float(rt0[b]))
-        lam = float(reg) * float(np.linalg.norm(A, 2))
-        Ab = A
-        Db = Dop
-        lb = np.zeros(n)
-        ub = np.full(n, np.inf if p_max_w is None else float(p_max_w))
+                response_matrix = transient_response_matrix(resp, horizon, knot_count, samples_per_knot)
+            cache[key] = response_matrix
+        response_matrix = cache[key]
+        target_rise = target.ring_rise_k(fit_times_s, s0_m_per_k=None if s0 is None else s0[b],
+                                         beta_per_k=float(beta[b]),
+                                             t_ref_k=None if reference_k is None else float(reference_k[b]),
+                                         ring_t0_k=float(starting_temp_k[b]))                       # K at t_coll
+        # Tikhonov-regularized least squares with bounds 0 <= p <= p_max (an optional offset column is unbounded)
+        regularization_scale = float(reg) * float(np.linalg.norm(response_matrix, 2))
+        fit_matrix = response_matrix
+        penalty_matrix = diff_op
+        lower_bounds = np.zeros(knot_count)
+        upper_bounds = np.full(knot_count, np.inf if p_max_w is None else float(p_max_w))
         if fit_offset:
-            Ab = np.hstack([A, np.ones((A.shape[0], 1))])
-            Db = np.hstack([Dop, np.zeros((Dop.shape[0], 1))])
-            lb = np.append(lb, -np.inf)
-            ub = np.append(ub, np.inf)
-        M = np.vstack([Ab, lam * Db])
-        rhs = np.concatenate([y, np.zeros(Db.shape[0])])
-        sol = lsq_linear(M, rhs, bounds=(lb, ub), method="bvls", lsq_solver="exact", max_iter=50 * n)
-        if not sol.success:
-            warnings.warn(f"aggressor calibration, world {b}: BVLS stopped before convergence ({sol.message}); "
+            fit_matrix = np.hstack([response_matrix, np.ones((response_matrix.shape[0], 1))])
+            penalty_matrix = np.hstack([diff_op, np.zeros((diff_op.shape[0], 1))])
+            lower_bounds = np.append(lower_bounds, -np.inf)
+            upper_bounds = np.append(upper_bounds, np.inf)
+        lsq_matrix = np.vstack([fit_matrix, regularization_scale * penalty_matrix])
+        target_vector = np.concatenate([target_rise, np.zeros(penalty_matrix.shape[0])])
+        solution = lsq_linear(lsq_matrix, target_vector, bounds=(lower_bounds, upper_bounds), method="bvls",
+            lsq_solver="exact", max_iter=50 * knot_count)
+        if not solution.success:
+            warnings.warn(f"aggressor calibration, world {b}: BVLS stopped before convergence ({solution.message}); "
                           f"the residual reported below is that of the unconverged power", RuntimeWarning,
                           stacklevel=2)
-        x = sol.x
-        p = np.clip(x[:n], 0.0, None)
-        powers[b] = p
-        fit = A @ p + (x[n] if fit_offset else 0.0)
-        res = fit - y
-        rms[b] = float(np.sqrt(np.mean(res ** 2)))
-        rmax[b] = float(np.max(np.abs(res)))
-        trms[b] = float(np.sqrt(np.mean(y ** 2)))
-        lbf[b] = float(np.mean(p <= 1e-12 * max(float(np.max(p)), 1e-300)))
+        # measure physical fit errors without including the smoothness penalty.
+        solution_values = solution.x
+        power = np.clip(solution_values[:knot_count], 0.0, None)
+        powers[b] = power
+        fitted_rise_k = response_matrix @ power + (solution_values[knot_count] if fit_offset else 0.0)
+        residual_k = fitted_rise_k - target_rise
+        res_rms[b] = float(np.sqrt(np.mean(residual_k ** 2)))
+        res_max[b] = float(np.max(np.abs(residual_k)))
+        target_rms[b] = float(np.sqrt(np.mean(target_rise ** 2)))
+        zero_power_fraction[b] = float(np.mean(power <= 1e-12 * max(float(np.max(power)), 1e-300)))
         if fit_offset:
-            offs[b] = float(x[n])
+            offsets[b] = float(solution_values[knot_count])
         if target.units == "resonance":
-            got = rise_to_resonance_m(fit, s0_m_per_k=s0[b], beta_per_k=float(beta[b]),
-                                      t_ref_k=None if tref is None else float(tref[b]), t_base_k=float(rt0[b]))
-            want = target.resonance_m(s)
-            rms_m[b] = float(np.sqrt(np.mean((got - want) ** 2)))
-            max_m[b] = float(np.max(np.abs(got - want)))
+            fitted_shift_m = rise_to_resonance_m(fitted_rise_k, s0_m_per_k=s0[b], beta_per_k=float(beta[b]),
+                                      t_ref_k=None if reference_k is None else float(reference_k[b]),
+                                          t_base_k=float(starting_temp_k[b]))
+            target_shift_m = target.resonance_m(fit_times_s)
+            res_rms_m[b] = float(np.sqrt(np.mean((fitted_shift_m - target_shift_m) ** 2)))
+            res_max_m[b] = float(np.max(np.abs(fitted_shift_m - target_shift_m)))
     model = {"s0_m_per_k": None if s0 is None else s0.tolist(), "beta_per_k": beta.tolist(),
-             "t_ref_k": None if tref is None else tref.tolist(), "ring_t0_k": rt0.tolist(),
+             "t_ref_k": None if reference_k is None else reference_k.tolist(), "ring_t0_k": starting_temp_k.tolist(),
              "dlambda_dt_applied": "once, in the target (resonance referencing)" if target.units == "resonance"
              else "not applied to the target (temperature referencing)"}
-    return CalibratedWaveform(t_knots_s=tk if periodic else tk, power_w=powers, period_s=target.period_s,
-                              residual_rms_k=rms, residual_max_k=rmax, target_rms_k=trms, residual_rms_m=rms_m,
-                              residual_max_m=max_m, offset_k=offs, lower_bound_fraction=lbf, units=target.units,
-                              reg=float(reg), reg_order=int(reg_order), oversample=os_, response_info=rinfo,
+    return CalibratedWaveform(t_knots_s=knot_times_s, power_w=powers, period_s=target.period_s,
+                              residual_rms_k=res_rms, residual_max_k=res_max, target_rms_k=target_rms,
+                              residual_rms_m=res_rms_m, residual_max_m=res_max_m, offset_k=offsets,
+                              lower_bound_fraction=zero_power_fraction, units=target.units, reg=float(reg),
+                              reg_order=int(reg_order), oversample=samples_per_knot, response_info=response_records,
                               target_info=target.describe(), model_info=model)
 
 
-def calibrate_scenario(scenario: "_g.Scenario", responses: Mapping[str, Any], *, model: Mapping[str, Any] | None = None,
-                       **kw) -> tuple["_g.Scenario", dict[str, CalibratedWaveform]]:
-    """Calibrate every pending aggressor of ``scenario`` and attach the power (07 P1-4).
-
-    responses: {site: response or per-world sequence} (see calibrate_aggressor_power; build them with
-    foster_from_system(system, victim_ring=, site=)). model: {s0_m_per_k, beta_per_k, t_ref_k[, ring_t0_k]} of the
-    plant (needed for resonance targets; per world allowed), or {site: {...}} per aggressor site when the victims
-    differ (s0 is per victim ring). Extra keyword arguments go to calibrate_aggressor_power. A fitted offset
-    (``fit_offset=True``) is reported in CalibratedWaveform.offset_k but NOT applied to the scenario (it belongs to
-    the base temperature; a warning says so). Returns the calibrated scenario and {site: CalibratedWaveform}.
-    """
+# fit pending aggressors and return the updated scenario plus per-site fit records.
+# `responses` maps source sites to a response or per-world response sequence.
+# `model` gives sensitivity and starting temperature, shared or keyed by site.
+# pass extra options to `calibrate_aggressor_power`.
+# prepend the zero-power initial point for one-shot fits.
+# report a fitted base offset but do not apply it to the scenario.
+# warn when such an offset is nonzero.
+def calibrate_scenario(scenario: "generators.Scenario", responses: Mapping[str, Any], *,
+                       model: Mapping[str, Any] | None = None,
+                       **kw) -> tuple["generators.Scenario", dict[str, CalibratedWaveform]]:
     model = dict(model or {})
     per_site = bool(model) and all(isinstance(v, Mapping) for v in model.values())
     out = {}
-    sc = scenario
-    for a in scenario.aggressors:
-        if not a.pending:
+    calibrated_scenario = scenario
+    for aggressor in scenario.aggressors:
+        if not aggressor.pending:
             continue
-        if a.site not in responses:
-            raise _g.ScenarioError(f"no thermal response given for aggressor site {a.site!r}")
-        if per_site and a.site not in model:
-            raise _g.ScenarioError(f"model is given per site but has no entry for aggressor site {a.site!r}")
-        m = dict(model[a.site]) if per_site else model
-        cw = calibrate_aggressor_power(responses[a.site], a.target, **m, **kw)
-        if cw.offset_k is not None and np.any(cw.offset_k != 0.0):
-            warnings.warn(f"aggressor {a.site!r}: fitted offset {np.array2string(cw.offset_k, precision=3)} K is not "
+        if aggressor.site not in responses:
+            raise generators.ScenarioError(f"no thermal response given for aggressor site {aggressor.site!r}")
+        if per_site and aggressor.site not in model:
+            raise generators.ScenarioError(f"model is given per site but has no entry for aggressor site {aggressor.site!r}")
+        site_model = dict(model[aggressor.site]) if per_site else model
+        waveform = calibrate_aggressor_power(responses[aggressor.site], aggressor.target, **site_model, **kw)
+        if waveform.offset_k is not None and np.any(waveform.offset_k != 0.0):
+            warnings.warn(f"aggressor {aggressor.site!r}: fitted offset {np.array2string(waveform.offset_k,
+                precision=3)} K is not "
                           f"applied to the scenario; move the base temperature by it if it is meant", RuntimeWarning,
                           stacklevel=2)
-        if cw.period_s is not None:
-            sc = sc.with_aggressor_power(a.site, cw.t_knots_s, cw.power_w, period_s=cw.period_s, record=cw.record())
+        if waveform.period_s is not None:
+            calibrated_scenario = calibrated_scenario.with_aggressor_power(aggressor.site, waveform.t_knots_s,
+                waveform.power_w, period_s=waveform.period_s, record=waveform.record())
         else:
-            # one-shot: knots start at D; prepend the zero power at t = 0
-            tk = np.concatenate([[0.0], cw.t_knots_s])
-            pw = np.concatenate([np.zeros((cw.power_w.shape[0], 1)), cw.power_w], axis=1)
-            sc = sc.with_aggressor_power(a.site, tk, pw, period_s=None, record=cw.record())
-        out[a.site] = cw
-    return sc, out
+            # prepend the zero initial power before the first one-shot knot.
+            t_knots = np.concatenate([[0.0], waveform.t_knots_s])
+            power_w = np.concatenate([np.zeros((waveform.power_w.shape[0], 1)), waveform.power_w], axis=1)
+            calibrated_scenario = calibrated_scenario.with_aggressor_power(aggressor.site, t_knots, power_w,
+                period_s=None, record=waveform.record())
+        out[aggressor.site] = waveform
+    return calibrated_scenario, out
 
 
-# =====================================================================================================================
-# Independent check: exact first-order-hold simulation of a Foster response
-# =====================================================================================================================
+# independent check - exact first-order-hold simulation of a Foster response
 
+# check knot-power response independently using exact first-order hold per pole.
+# `u_w` contains power samples in W separated by h_s seconds.
+# interpolate power linearly between samples.
+# start pole states at x0, or zero.
+# return the summed temperature rise at each sample and the final pole states.
 def simulate_foster_foh(resp: FosterResponse, u_w: np.ndarray, h_s: float, x0=None) -> tuple[np.ndarray, np.ndarray]:
-    """Rise (K) at the sample instants of a Foster response driven by samples u_w (n+1,) linear between samples
-    (exact FOH per pole: x <- a x + r (b0 u0 + b1 u1), b1 = 1 - (1 - a)/y, b0 = (1 - a)/y - a, y = h/tau; the same
-    discretization as mrm.plant.thermal). Returns (rise (n+1,), final pole states)."""
+
     tau = resp.taus_s
     r = resp.res_k_per_w
     y = h_s / tau
     a = np.exp(-y)
-    om = -np.expm1(-y)
-    b1 = 1.0 - om / y
-    b0 = om / y - a
+    one_minus_decay = -np.expm1(-y)
+    b1 = 1.0 - one_minus_decay / y
+    b0 = one_minus_decay / y - a
     x = np.zeros_like(tau) if x0 is None else np.array(x0, dtype=np.float64)
-    u = np.asarray(u_w, dtype=np.float64)
-    out = np.zeros(u.size)
-    out[0] = x.sum()
-    for k in range(u.size - 1):
-        x = a * x + r * (b0 * u[k] + b1 * u[k + 1])
-        out[k + 1] = x.sum()
-    return out, x
+    power_w = np.asarray(u_w, dtype=np.float64)
+    rise_k = np.zeros(power_w.size)
+    rise_k[0] = x.sum()
+    for k in range(power_w.size - 1):
+        x = a * x + r * (b0 * power_w[k] + b1 * power_w[k + 1])
+        rise_k[k + 1] = x.sum()
+    return rise_k, x

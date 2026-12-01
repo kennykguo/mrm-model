@@ -28,7 +28,7 @@ Default target: the OMA-optimal detuning among open-loop-stable points of the no
    density, with the bus segment loss between rings, ``phase.physics_bus_segment_power_transmission``): absorbed power P_abs, drop
    power P_drop, bus power, OMA per ring;
 3. data-activity heat (``junction_swing_capacitance_row``, ``data_activity_heat_row``);
-4. thermal DC gains (``mrm.plant.thermal.dc_gain``): heater powers P_h such that every ring observer is at T_R
+4. thermal DC gains (``mrm.plant.thermal.physics_thermal_dc_gain``): heater powers P_h such that every ring observer is at T_R
    (one N x N linear solve, iterated with the heater-resistor temperature for the loss-vs-T term);
 5. heater drive from the driver law with the TCR at the heater-resistor temperature
    (``electrical.heater_power_row`` with g_self = 0, ideal DAC transfer), inverted for the code;
@@ -46,7 +46,7 @@ tens of pm). Outputs y = [monitor code (codes), delta (m)].
 - Driver law with TCR: dP_h = k_u du + k_T dT_H, k_u = dP/dcode at fixed T_H (W/code), k_T = dP/dT_H at fixed code
   (W/K; < 0 for voltage drive, 07 P2-5).
 - Thermal (the ring's own block of the ThermalSystem: observers ring_mode_weighted R and heater_resistor H, sources
-  heater h and waveguide_absorption w; ``thermal.state_space``): dx/dt = A_th x + b_h dP_h + b_w dP_abs,
+  heater h and waveguide_absorption w; ``thermal.physics_thermal_state_space``): dx/dt = A_th x + b_h dP_h + b_w dP_abs,
   dT_R = c_R x, dT_H = c_H x. Crosstalk from the other rings is left out (1.5-3 % with ms poles, 07 P1-2).
 - Optics (finite differences of the exact bus solution): dP_abs = a_R (dT_R + d) + a_H dT_H,
   dP_drop = m_R (dT_R + d) + m_H dT_H; s_R = d lambda_res / dT_R. (a_d, m_d: the rigid-shift slopes d/d delta at
@@ -475,16 +475,16 @@ class StaticPoint:
 
 
 def _thermal_dc(pp, b):
-    from mrm.plant.thermal import dc_gain
+    from mrm.plant.thermal import physics_thermal_dc_gain
     sysm = pp.thermal.system
-    return dc_gain(sysm)[b if sysm.batch > 1 else 0]          # (O, S) K/W
+    return physics_thermal_dc_gain(sysm)[b if sysm.helper_world_count > 1 else 0]          # (O, S) K/W
 
 
 def _solve_heaters(pp, b, cond: Conditions, t_ring, p_abs, pj, pd, t_heater_guess=None):
     """Heater powers (N,) and the observer temperatures (O,) that put every ring observer at t_ring (DC)."""
     sysm = pp.thermal.system
     G = _thermal_dc(pp, b)
-    S = sysm.n_src
+    S = sysm.helper_source_count
     u = np.zeros(S)
     u[sysm.wg_src] = p_abs
     u[sysm.junction_src] = pj
@@ -492,7 +492,7 @@ def _solve_heaters(pp, b, cond: Conditions, t_ring, p_abs, pj, pd, t_heater_gues
         u[sysm.driver_src] = pd[:sysm.driver_src.size]
     if sysm.aggressor_src.size and cond.aggressor_w is not None:
         u[sysm.aggressor_src] = cond.aggressor_w
-    extra = np.zeros(sysm.n_obs) if cond.t_extra_obs_k is None else np.asarray(cond.t_extra_obs_k, float)
+    extra = np.zeros(sysm.helper_observer_count) if cond.t_extra_obs_k is None else np.asarray(cond.t_extra_obs_k, float)
     rhs = np.asarray(t_ring, float) - cond.t_base_k - extra[sysm.ring_obs] - G[sysm.ring_obs] @ u
     p_h = np.linalg.solve(G[np.ix_(sysm.ring_obs, sysm.heater_src)], rhs)
     u[sysm.heater_src] = p_h
@@ -925,11 +925,11 @@ def ring_block_lags(pp, b: int, n: int):
     x[lag_index[i]] / residue[i] for a plant lag state x (B, M) started from rest or a steady state (every lag of
     one (source, tau) then evolves in proportion to its residue). The ring observer's lag is chosen when it exists."""
     sysm = pp.thermal.system
-    bb = b if sysm.batch > 1 else 0
+    bb = b if sysm.helper_world_count > 1 else 0
     obs = [int(sysm.ring_obs[n]), int(sysm.heater_obs[n])]
     src = [int(sysm.heater_src[n]), int(sysm.wg_src[n])]
     groups: dict[tuple[int, float], list[int]] = {}
-    for m in range(sysm.n_lags):
+    for m in range(sysm.helper_lag_count):
         if int(sysm.lag_obs[m]) not in obs or int(sysm.lag_src[m]) not in src:
             continue
         r = float(sysm.res_k_per_w[bb, m])
@@ -953,11 +953,11 @@ def _ring_thermal_block(pp, b, n):
     """The ring's own thermal block (observers ring R, heater resistor H; sources heater h, waveguide w) as a minimal
     realization: the lags of one (source, tau) share one unit state z (dz/dt = (u_src - z)/tau, exact: they have the
     same dynamics and input), and each observer reads sum r z. Returns (A, B (k, 2), C (2, k), poles)."""
-    from mrm.plant.thermal import state_space
+    from mrm.plant.thermal import physics_thermal_state_space
     sysm = pp.thermal.system
     obs = [int(sysm.ring_obs[n]), int(sysm.heater_obs[n])]
     src = [int(sysm.heater_src[n]), int(sysm.wg_src[n])]
-    A, Bm, C, _ = state_space(sysm, b if sysm.batch > 1 else 0, obs=obs, src=src)
+    A, Bm, C, _ = physics_thermal_state_space(sysm, b if sysm.helper_world_count > 1 else 0, obs=obs, src=src)
     tau = -1.0 / np.diag(A)
     groups: dict[tuple[int, float], list[int]] = {}
     for m in range(A.shape[0]):

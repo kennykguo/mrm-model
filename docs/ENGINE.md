@@ -754,7 +754,7 @@ At the start of each block, the kernel builds tables of lag indices by kind; per
 layout; coefficient tables; and `(lag, source)` pairs.
 Lags whose source input and state are both exactly zero are skipped until an input appears.
 
-The calculation is bit-identical to `selfheat.solver_coupled_temperatures_for_world` and `thermal.observer_split_b`.
+The calculation is bit-identical to `selfheat.solver_coupled_temperatures_for_world` and `thermal.physics_separate_known_heat_and_source_gain_for_observer`.
 Rebuild tables that depend on `KParams` for every block. Do not cache them across calls:
 `Plant.settle` swaps coefficient tables.
 
@@ -929,7 +929,7 @@ Conversion or de-integration time is not modelled. A shared dual-slope converter
 
 Since 2026-10-16, with `fidelity.thermal_model: rom` and unequal `time_scale_fast` and
 `time_scale_slow`, a mixed-sign FEM source–observer pair spanning the 300 µs split is scaled
-as a whole (`mrm.plant.thermal._whole_pair_time_scales`). Scaling each pole separately caused
+as a whole (`mrm.plant.thermal.physics_shared_pair_time_scales`). Scaling each pole separately caused
 heater-to-ring overshoot of up to 21% in `metal_above_160`. The interim model is unchanged.
 
 ### Rigid-comb phase approximation

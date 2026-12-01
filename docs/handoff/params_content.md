@@ -372,7 +372,7 @@ Still open after the review (requests):
   y = 0.0073 /mW under fsr window_a (Z 4.31 K/mW), 0.0079 under H86, 0.0076 under g25_cluster (nominal 0.00904).
   An optional absolute `ring.thermal.heater_self_k_per_mw` (or y itself) would hold it.
 - **params_machinery + plant_thermal:** 07 P2-5 (temperature-dependent conductivity) is in the v1 scope but has no
-  schema switch; `mrm.plant.thermal.k_temp_residue_scale` and the FEM sidecar `k_temp_scaling` exist. A key such as
+  schema switch; `mrm.plant.thermal.physics_conductivity_residue_scale` and the FEM sidecar `k_temp_scaling` exist. A key such as
   `ring.thermal.k_temp_model: off | film_fit` needs a realize path; I did not add a key nothing reads.
 - **calibration:** with kappa_d/kappa 0.007 the ring_t_loss alternative (2.0e-3 /K, exponential) gives ~20.2 dB at
   1.2 V (CAL-2 19.8 dB, within its sigma); the dispersion-only mechanism crosses critical coupling (~43 dB near

@@ -78,16 +78,16 @@ class ReferencePlant:
         self.dp = DatapathBank(DatapathHw.from_plant_params(pp), nseeds, pop_period_ticks=pop_period)
         self.noise_seeds = nseeds
         # thermal + self-heating state
-        self.coef = sysm.coefficients(self.dt)
-        self.x = sysm.zero_state(B)
-        self.src_scale = np.ones((1, sysm.n_src))
+        self.coef = sysm.physics_linear_hold_coefficients(self.dt)
+        self.x = sysm.helper_zero_state(B)
+        self.src_scale = np.ones((1, sysm.helper_source_count))
         self.p_prev = np.zeros((B, N))
         self.t_branch = np.full((B, N), -np.inf)          # reset protocol: start on the cold branch
         t_amb = self._sig(0, "thermal.t_base_k")[:, 0] + self._sig(0, "thermal.xpu_rise_k")[:, 0]
         self.t_ring = np.repeat(t_amb[:, None], N, axis=1)
         self.t_heater = self.t_ring.copy()
-        self.t_obs = np.repeat(t_amb[:, None], sysm.n_obs, axis=1)
-        self.g_work = np.zeros((B, sysm.n_obs))
+        self.t_obs = np.repeat(t_amb[:, None], sysm.helper_observer_count, axis=1)
+        self.g_work = np.zeros((B, sysm.helper_observer_count))
         self.p_new = np.zeros((B, N))
         self.t_new = np.zeros((B, N))
         self.n_iter = np.zeros((B, N), np.int64)
@@ -225,8 +225,8 @@ class ReferencePlant:
                 self.packed_f[b], self.packed_i[b], 50.0, self.p_max[b], self.d2p_max[b], self.dpdt_max[b]
             )
         # 6. thermal inputs: heater (held), junction and driver heat (held), aggressor (FOH), absorbed (implicit)
-        u0 = np.zeros((B, sysm.n_src))
-        u1 = np.zeros((B, sysm.n_src))
+        u0 = np.zeros((B, sysm.helper_source_count))
+        u1 = np.zeros((B, sysm.helper_source_count))
         pj, pd = np.zeros((B, N)), np.zeros((B, N))
         d = pp.datapath
         for b in range(B):
@@ -261,7 +261,7 @@ class ReferencePlant:
         g = np.zeros((B, N))
         for b in range(B):
             for n in range(N):
-                pre[b, n], g[b, n] = thermal.observer_split_b(
+                pre[b, n], g[b, n] = thermal.physics_separate_known_heat_and_source_gain_for_observer(
                     self.x[b],
                     a[b],
                     c0[b],
@@ -529,10 +529,10 @@ def test_dark_current_follows_the_rom_pd_observer(g26_setup):
     current follows the Arrhenius law at that temperature (mrm.plant.sensing)."""
     _, pp, _, plant = g26_setup
     sysm = pp.thermal.system
-    u = np.zeros((pp.batch, sysm.n_src))
+    u = np.zeros((pp.batch, sysm.helper_source_count))
     u[:, sysm.heater_src] = 0.02
-    x = sysm.steady_state(u)
-    t_obs = sysm.outputs(x, 298.15)
+    x = sysm.physics_steady_state(u)
+    t_obs = sysm.physics_observer_temperatures(x, 298.15)
     t_pd = t_obs[:, sysm.pd_obs]
     assert np.all(t_pd > 298.15 + 1.0)
     hw = plant.mon.hw

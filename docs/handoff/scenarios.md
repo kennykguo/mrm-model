@@ -108,7 +108,7 @@ cal[a.site].residual_rms_k, .residual_max_k, .residual_rms_m, .record()   # tagg
 
 With several aggressors whose victims differ, pass `model={site: {...}}` (one model per site; s0 is per victim ring).
 
-- `foster_from_system` reads `observer_index`, `source_index('aggressor', name=)`, `lag_obs`, `lag_src`, `taus_s`,
+- `foster_from_system` reads `helper_observer_index`, `helper_source_index('aggressor', name=)`, `lag_obs`, `lag_src`, `taus_s`,
   `res_k_per_w` of `mrm.plant.thermal.ThermalSystem`; any callable step response g(t) (K/W) also works.
 - The power is periodic piecewise linear (256 knots per period by default), >= 0 (a heater only heats), solved by
   BVLS with a Tikhonov difference penalty; the periodic steady state is exact (closed-form geometric sum) for Foster

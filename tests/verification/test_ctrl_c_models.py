@@ -237,9 +237,9 @@ def test_linearize_sampled_world_and_ring_lag_map(cfg):
         assert idx.size == lm.Ac.shape[0] - (1 if "settle" in lm.x_names else 0)
         sysm = pp.thermal.system
         # a steady state from heater power P: the grouped heater states equal P, the waveguide states 0
-        u = np.zeros((pp.batch, sysm.n_src))
+        u = np.zeros((pp.batch, sysm.helper_source_count))
         u[:, sysm.heater_src[3]] = 0.01
-        x = sysm.steady_state(u)
+        x = sysm.physics_steady_state(u)
         z = x[b, idx] / res
         np.testing.assert_allclose(z[src == 0], 0.01, rtol=1e-12)
         np.testing.assert_allclose(z[src == 1], 0.0, atol=1e-15)

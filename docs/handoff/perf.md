@@ -98,7 +98,7 @@ the incremental cos/sin cache within 2e-14 of libm over 3 x 4096 updates).
 P8. The kernel's lag pass branched on the lag kind at every one of the 945 lags; it now runs three loops over index
 lists (exogenous, cross-ring, a x only). The per-lag gain src_scale (c0 + c1), the implicit gain of each observer and
 the heater split's gain are the same expressions in the same order as `selfheat.implicit_step_b` and
-`thermal.observer_split_b`, built once per block and substep power (Plant.settle swaps the coefficient tables between
+`thermal.physics_separate_known_heat_and_source_gain_for_observer`, built once per block and substep power (Plant.settle swaps the coefficient tables between
 blocks, so they are not cached in KParams). The reference still runs the original functions; parity is bit for bit.
 
 P10. `electrical.grid_index` returns np.searchsorted(grid, x) - 1 by guessing the bracket from the mean spacing and

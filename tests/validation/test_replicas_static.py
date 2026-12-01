@@ -421,15 +421,15 @@ def _warm_plant(pp, cfg, scenario, code, warm):
     plant = ReferencePlant(pp, cfg, scenario=scenario)
     sysm = pp.thermal.system
     plant.heater = electrical.HeaterBank(plant.heater_p, initial_code=np.asarray(code, dtype=np.int64))
-    u = np.zeros((pp.batch, sysm.n_src))
+    u = np.zeros((pp.batch, sysm.helper_source_count))
     u[:, sysm.heater_src] = warm["p_heater_w"]
     u[:, sysm.wg_src] = warm["p_abs_w"]
     if sysm.junction_src.size:
         u[:, sysm.junction_src] = warm.get("p_j_w", 0.0)
     if sysm.driver_src.size:
         u[:, sysm.driver_src] = warm.get("p_d_w", 0.0)
-    plant.x[:] = sysm.steady_state(u)
-    plant.t_obs[:] = sysm.outputs(plant.x, warm["t_base_k"])
+    plant.x[:] = sysm.physics_steady_state(u)
+    plant.t_obs[:] = sysm.physics_observer_temperatures(plant.x, warm["t_base_k"])
     plant.t_ring[:] = plant.t_obs[:, sysm.ring_obs]
     plant.t_heater[:] = plant.t_obs[:, sysm.heater_obs]
     plant.t_branch[:] = plant.t_ring

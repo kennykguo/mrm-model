@@ -143,13 +143,13 @@ def test_module_lambda_cannot_bypass_the_function_rules():
     assert [item.rule for item in findings] == ["nested"]
 
 
-def test_python_hook_can_bind_to_a_categorized_method():
+def test_thermal_layout_uses_the_dataclass_hook_and_one_factory_name():
     from mrm.plant import thermal
 
-    assert thermal.LayoutSites.__post_init__ is thermal.LayoutSites.validation_check_layout_sites
-    assert thermal.LayoutSites.line is thermal.LayoutSites.assembly_straight_ring_layout
     layout = thermal.LayoutSites.assembly_straight_ring_layout(2, 30.0)
-    assert layout.helper_ring_count == layout.n_rings == 2
+    assert layout.helper_ring_count == 2
+    with pytest.raises(ValueError):
+        thermal.LayoutSites.assembly_straight_ring_layout(-1, 30.0)
 
 
 def test_optical_entry_points_expose_the_same_canonical_functions_as_their_modules():

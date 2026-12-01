@@ -22,7 +22,6 @@ fidelity:
   thermo_optic_order: 2
   thermal_model: interim
   junction_model: analytic
-  heater_anchor: lock_slope
 
 sim:
   dt_plant_s: 1.0e-6
@@ -130,6 +129,7 @@ ring:
     xt_tau_far_s: {value: 6.0e-3, provenance: literature, generation: none, source: R04}
     xt_far_um: {value: 100.0, provenance: literature, generation: none, source: R04}
   heater:
+    p_fsr_ref_temp_c: {value: 25.0, provenance: assumed, generation: none, source: TEST}
     p_fsr_mw: {value: 25.45, provenance: printed, generation: G25, source: LM-T, range: [24.9, 34.1]}
     r_cold_ohm: {value: 45.4, provenance: inferred, generation: G25, source: R01}
     r_ref_temp_c: {value: 25.0, provenance: printed, generation: G25, source: LM-T}

@@ -518,8 +518,8 @@ def xt_index(sysm):
     for i, o in enumerate(obs):
         mm = np.arange(ptr[o], ptr[o + 1])
         lag.append(mm)
-        idx.append(i * sysm.n_src + src[mm])
-    return np.concatenate(lag), np.concatenate(idx), (len(obs), int(sysm.n_src))
+        idx.append(i * sysm.helper_source_count + src[mm])
+    return np.concatenate(lag), np.concatenate(idx), (len(obs), int(sysm.helper_source_count))
 
 
 def group_matrix(src_names, N):
@@ -599,10 +599,10 @@ def _step_response_time(taus, res, frac, delay=0.0):
 def coupling_json(sysm):
     """The model's thermal system as tables: DC gains of every observer from every source (K/mW), the lags of each
     (observer, source) pair (poles and residues), and the 10 / 63 / 90 % step-response times."""
-    G = thermal.dc_gain(sysm)[0] * 1e-3
+    G = thermal.physics_thermal_dc_gain(sysm)[0] * 1e-3
     lo, ls = np.asarray(sysm.lag_obs), np.asarray(sysm.lag_src)
     tau, res = np.asarray(sysm.taus_s, float)[0], np.asarray(sysm.res_k_per_w, float)[0] * 1e-3
-    O, Sn = int(sysm.n_obs), int(sysm.n_src)
+    O, Sn = int(sysm.helper_observer_count), int(sysm.helper_source_count)
     lags = [[[] for _ in range(Sn)] for _ in range(O)]
     for mi in range(lo.size):
         lags[int(lo[mi])][int(ls[mi])].append([jnum(tau[mi], 5), jnum(res[mi], 5)])
@@ -620,7 +620,7 @@ def coupling_json(sysm):
             "g_k_per_mw": js(G, 4), "lags": lags, **tq,
             "transport_delay_s": jnum(td[0]),
             "note": ("every observer (rings, heater resistors, monitor PDs, die sensor) against every heat source: DC "
-                     "gain Z(0) = sum of the residues (mrm.plant.thermal.dc_gain), K per mW into the source; lags "
+                     "gain Z(0) = sum of the residues (mrm.plant.thermal.physics_thermal_dc_gain), K per mW into the source; lags "
                      "[tau_s, residue K/mW] (step response sum r (1 - exp(-t/tau))); t10/t63/t90: the first time the "
                      "step response reaches 10 / 63.2 / 90 % of its DC value (none when the DC gain is not positive). "
                      "The heat transport delay is not applied by the thermal kernels (0 here).")}

@@ -45,6 +45,12 @@ T0 = 300.0                      # K, base temperature and T_ref
 LAM_REF = LAM_L - 3e-9          # m, cold resonance 3 nm blue of the line (rings are made blue of their line)
 
 
+@njit
+def _keep_test_inputs(t_k, ring_index, packed_f, packed_i):
+    # each ring receives the optical input prescribed by the test.
+    return None
+
+
 def _dbm_to_w(p):
     """Optical power in W from dBm."""
     return 1e-3 * 10 ** (p / 10)
@@ -59,7 +65,7 @@ A4, A9, AM10 = (K_SH * p / HWHM for p in (P4, P9, PM10))   # the cubic's A at th
 
 def _one_ring_system(tail=0.05, **kw):
     """Interim single-ring system with only the paths the test needs."""
-    return thermal.assemble(thermal.InterimRom(z_heater_ring_k_per_w=Z0, z_ratio_opt_heater=Z_RATIO,
+    return thermal.assembly_thermal_system(thermal.InterimRom(z_heater_ring_k_per_w=Z0, z_ratio_opt_heater=Z_RATIO,
                                                tail_share_frac=tail, share_fast_frac=0.43 * (1 - tail), **kw), None, 1,
                             sources=("heater", "waveguide_absorption"), observers=("ring_mode_weighted",))
 
@@ -71,25 +77,25 @@ def _lorentzian_bank(p_peak):
     return packed_f[0], packed_i[0], pm, d2
 
 
-def _run_open_loop(sys_, h, p_heater, p_peak, state=None, max_iter=10):
+def _run_open_loop(sys_, h, p_heater, p_peak, state=None, max_iter=selfheat.DEFAULT_MAX_ITER):
     """Held-input open-loop run of a single-ring thermal system at step h (s).
 
     p_heater: heater power per step (W, (n,) or scalar). state: (thermal state x, T_prev, P_prev) to continue from.
     Returns (T_ring (n,) K, P_abs (n,) W, state, number of failed solves).
     """
-    a, c0, c1 = sys_.coefficients(h)
+    a, c0, c1 = sys_.physics_linear_hold_coefficients(h)
     packed_f, packed_i, pm, d2 = _lorentzian_bank(p_peak)
     p_heater = np.atleast_1d(np.asarray(p_heater, float))
     n = p_heater.size
-    u = np.zeros((n, sys_.n_src))
+    u = np.zeros((n, sys_.helper_source_count))
     u[:, sys_.heater_src[0]] = p_heater
     if state is None:
-        state = (sys_.zero_state()[0], np.array([T0]), np.zeros(1))
+        state = (sys_.helper_zero_state()[0], np.array([T0]), np.zeros(1))
     x, t_prev, p_prev = (v.copy() for v in state)
-    t_ring_hist, p_abs_hist, t_obs_hist = np.zeros((n, 1)), np.zeros((n, 1)), np.zeros((n, sys_.n_obs))
-    n_fail = selfheat.solver_temperature_history_for_world(x, a[0], c0[0], c1[0], *sys_.kernel_arrays(), np.zeros(1, np.int64), u,
-                                     np.full(n, T0), np.ones(sys_.n_src), p_prev, t_prev,
-                                     selfheat.physics_lorentzian_absorption_and_temperature_slope, selfheat.commit_none, packed_f, packed_i, pm, d2,
+    t_ring_hist, p_abs_hist, t_obs_hist = np.zeros((n, 1)), np.zeros((n, 1)), np.zeros((n, sys_.helper_observer_count))
+    n_fail = selfheat.solver_temperature_history_for_world(x, a[0], c0[0], c1[0], *sys_.helper_kernel_array_views(), np.zeros(1, np.int64), u,
+                                     np.full(n, T0), np.ones(sys_.helper_source_count), p_prev, t_prev,
+                                     selfheat.physics_lorentzian_absorption_and_temperature_slope, _keep_test_inputs, packed_f, packed_i, pm, d2,
                                      max_iter, 1e-9, 1, t_ring_hist, p_abs_hist, t_obs_hist)
     # the ring observer equals the solved root
     np.testing.assert_allclose(t_obs_hist[:, sys_.ring_obs[0]], t_ring_hist[:, 0], atol=1e-8)
@@ -218,27 +224,25 @@ def test_solver_max_iter_returns_a_point_before_the_root():
 
 
 def test_nan_gain_is_a_failed_solve():
-    """A NaN gain g (broken thermal coefficients) returns t_other with status 3, and implicit_run_b counts it as a
-    failed solve (it was reported as converged). The thermal state still receives P_abs at t_other."""
+    """A NaN gain g (broken thermal coefficients) returns t_other with status 3, and the bank stops before accepting the step."""
     packed_f, packed_i, pm, d2 = _lorentzian_bank(P4)
     t, p, d, it, st = selfheat.solver_ring_temperature(selfheat.physics_lorentzian_absorption_and_temperature_slope, 0, packed_f, packed_i, 310.0, math.nan,
                                                       310.0, pm[0], d2[0], 10, 1e-9)
     assert t == 310.0 and it == 0 and st == selfheat.STATUS_NAN_GAIN
     assert p == selfheat.physics_lorentzian_absorption_and_temperature_slope(310.0, 0, packed_f, packed_i)[0]
     s = _one_ring_system()
-    a, c0, c1 = s.coefficients(1e-6)
-    arrays = s.kernel_arrays()
+    a, c0, c1 = s.physics_linear_hold_coefficients(1e-6)
+    arrays = s.helper_kernel_array_views()
     lag_kind = arrays[2]
     c0 = c0.copy()
     c0[0, lag_kind == thermal.LAG_OPT_SELF] = math.nan                  # the self-heating gain g is then NaN
-    u = np.zeros((1, s.n_src))
-    tr, ph, to = np.zeros((1, 1)), np.zeros((1, 1)), np.zeros((1, s.n_obs))
-    nf = selfheat.solver_temperature_history_for_world(s.zero_state()[0], a[0], c0[0], c1[0], *arrays, np.zeros(1, np.int64), u,
-                                 np.full(1, T0), np.ones(s.n_src), np.zeros(1), np.array([T0]),
-                                 selfheat.physics_lorentzian_absorption_and_temperature_slope, selfheat.commit_none, packed_f, packed_i, pm, d2, 10, 1e-9,
-                                 1, tr, ph, to)
-    assert nf == 1
-    assert np.isfinite(ph[0, 0]) and ph[0, 0] == selfheat.physics_lorentzian_absorption_and_temperature_slope(tr[0, 0], 0, packed_f, packed_i)[0]
+    u = np.zeros((1, s.helper_source_count))
+    tr, ph, to = np.zeros((1, 1)), np.zeros((1, 1)), np.zeros((1, s.helper_observer_count))
+    with pytest.raises(ValueError, match="thermal gain is NaN"):
+        selfheat.solver_temperature_history_for_world(s.helper_zero_state()[0], a[0], c0[0], c1[0], *arrays, np.zeros(1, np.int64), u,
+                                     np.full(1, T0), np.ones(s.helper_source_count), np.zeros(1), np.array([T0]),
+                                     selfheat.physics_lorentzian_absorption_and_temperature_slope, _keep_test_inputs, packed_f, packed_i, pm, d2, 10, 1e-9,
+                                     1, tr, ph, to)
 
 
 # ------------------------------------------------------------------------------ test (a): hysteresis edges at the folds
@@ -327,7 +331,35 @@ def _single_pole_system(tau):
     """A one-ring thermal system with one pole tau (s): heater DC gain Z0, optical self-heating DC gain G (K/W)."""
     rom = thermal.ThermalRom(np.array([tau]), ("heater", "waveguide_absorption"), ("ring_mode_weighted",),
                              np.array([[[Z0]], [[G]]]), np.zeros(0), np.zeros((2, 1, 0, 1)))
-    return thermal.assemble(rom, None, 1)
+    return thermal.assembly_thermal_system(rom, None, 1)
+
+
+def test_resonance_crossing_time_against_continuous_heat_balance():
+    """Check the clock time of a rapid crossing against the continuous one-pole equation."""
+    from scipy.integrate import quad
+
+    tau = 1e-6
+    system = _single_pole_system(tau)
+    y_start = -4.0  # resonance minus laser wavelength, in optical half-widths
+    initial_power = np.zeros(system.helper_source_count)
+    initial_power[system.wg_src[0]] = P4 / (1 + y_start**2)
+    initial_power[system.heater_src[0]] = _heater_power_for(y_start - A4 / (1 + y_start**2))
+    initial_temp = T0 + (LAM_L - LAM_REF + y_start * HWHM) / S0
+    state = (system.physics_steady_state(initial_power)[0], np.array([initial_temp]), initial_power[system.wg_src])
+
+    # step the heater to zero heater-only detuning. heat balance gives tau*dy/dt = -y + A4/(1+y**2).
+    # integrate dt/dy from the initial detuning to resonance to obtain the crossing time independently.
+    heater_power = _heater_power_for(0.0)
+    reference_s, _ = quad(lambda y: tau / (-y + A4 / (1 + y**2)), y_start, 0.0, epsabs=1e-18)
+    for step_s in (100e-9, 10e-9):
+        powers = np.full(round(2e-6 / step_s), heater_power)
+        temps, *_ = _run_open_loop(system, step_s, powers, P4, state)
+        detuning = np.r_[y_start, _detuning_hwhm(temps)]
+        after = np.flatnonzero(detuning >= 0)[0]
+        before = after - 1
+        fraction = -detuning[before] / (detuning[after] - detuning[before])
+        crossing_s = (before + fraction) * step_s
+        assert abs(crossing_s - reference_s) < step_s
 
 
 def test_c_unstable_point_diverges_at_linearized_rate():
@@ -342,12 +374,12 @@ def test_c_unstable_point_diverges_at_linearized_rate():
     ts = T0 + (LAM_L + ys * HWHM - LAM_REF) / S0
     pstar = P4 / (1 + ys**2)
     ph = (ts - G * pstar - T0) / Z0
-    u = np.zeros((1, s.n_src))
+    u = np.zeros((1, s.helper_source_count))
     u[0, s.heater_src[0]] = ph
     u[0, s.wg_src[0]] = pstar
     for h, n in ((2e-9, 2500), (1e-6, 40)):
         for eps in (1e-6, -1e-6):
-            x = s.steady_state(u)[0]
+            x = s.physics_steady_state(u)[0]
             x[s.lag_src == s.wg_src[0]] += eps
             tr, *_ = _run_open_loop(s, h, np.full(n, ph), P4, (x, np.array([ts + eps]), np.array([pstar])))
             dev = tr - ts
@@ -389,14 +421,14 @@ def test_c_no_oscillation_on_the_stable_branch():
     assert _sign_changes(tr) == 0
     # the explicit coupling (P_abs of the previous substep on the self path) oscillates at the same point
     y0, (x, tp, pp) = _settle_on(s, 0.577, A9, P9)
-    a, c0, c1 = s.coefficients(1e-6)
+    a, c0, c1 = s.physics_linear_hold_coefficients(1e-6)
     packed_f, packed_i, _, _ = _lorentzian_bank(P9)
-    u = np.zeros(s.n_src)
+    u = np.zeros(s.helper_source_count)
     u[s.heater_src[0]] = _heater_power_for(y0 + 0.02)
     te, hist = tp[0], []
     for _ in range(40):
         u[s.wg_src[0]] = selfheat.physics_lorentzian_absorption_and_temperature_slope(te, 0, packed_f, packed_i)[0]
-        thermal.thermal_step_b(x, a[0], c0[0], c1[0], s.lag_src, u, u, np.ones(s.n_src))
+        thermal.physics_advance_thermal_state_for_world(x, a[0], c0[0], c1[0], s.lag_src, u, u, np.ones(s.helper_source_count))
         te = T0 + x.sum()
         hist.append(te)
     assert _sign_changes(np.array(hist)) >= 3
@@ -449,35 +481,35 @@ def _commit_record(t, k, packed_f, packed_i):
 def test_bank_bus_order_lag_kinds_and_consistency():
     """Rings are solved in bus order; cross-ring optical heating uses the previous P_abs, other observers the new."""
     n = 3
-    sys_ = thermal.assemble(thermal.InterimRom(xt_nearest_frac=0.08, xt_floor_frac=0.04, xt_tau_min_s=2e-6,
+    sys_ = thermal.assembly_thermal_system(thermal.InterimRom(xt_nearest_frac=0.08, xt_floor_frac=0.04, xt_tau_min_s=2e-6,
                                                xt_tau_ref_s=2e-6),
-                            thermal.LayoutSites.line(n, 30.0), n)
+                            thermal.LayoutSites.assembly_straight_ring_layout(n, 30.0), n)
     lam_ref = np.array([LAM_L - 0.05e-9, LAM_L + 0.1e-9, LAM_L - 0.2e-9])
     packed_f, packed_i = selfheat.packing_lorentzian_absorption_parameters(lam_ref[None], T0, S0, 0.0, np.full((1, n, 1), LAM_L),
                                                        np.full((1, n, 1), HWHM), np.full((1, n, 1), P4))
     packed_f = np.concatenate([packed_f[0], np.zeros(9)])           # 8 order slots + a counter
     pm, _, d2 = selfheat.physics_lorentzian_absorption_bounds(np.full((n, 1), P4), np.full((n, 1), HWHM), S0)
-    a, c0, c1 = sys_.coefficients(1e-6)
-    x = sys_.zero_state()[0]
+    a, c0, c1 = sys_.physics_linear_hold_coefficients(1e-6)
+    x = sys_.helper_zero_state()[0]
     rng = np.random.default_rng(9)
-    x[:] = rng.uniform(0, 2.0, sys_.n_lags)
-    u = np.zeros(sys_.n_src)
+    x[:] = rng.uniform(0, 2.0, sys_.helper_lag_count)
+    u = np.zeros(sys_.helper_source_count)
     u[sys_.heater_src] = [3e-3, 1e-3, 2e-3]
     p_prev = np.array([1e-3, 0.5e-3, 1.5e-3])
     t_prev = np.full(n, T0 + 5.0)
     bus = np.array([2, 0, 1], np.int64)
-    g, t_obs = np.zeros(sys_.n_obs), np.zeros(sys_.n_obs)
+    g, t_obs = np.zeros(sys_.helper_observer_count), np.zeros(sys_.helper_observer_count)
     p_new, t_ring, n_it = np.zeros(n), np.zeros(n), np.zeros(n, np.int64)
     x_before = x.copy()
-    nf = selfheat.solver_coupled_temperatures_for_world(x, a[0], c0[0], c1[0], *sys_.kernel_arrays(), bus, u, u, np.ones(sys_.n_src), T0,
+    nf = selfheat.solver_coupled_temperatures_for_world(x, a[0], c0[0], c1[0], *sys_.helper_kernel_array_views(), bus, u, u, np.ones(sys_.helper_source_count), T0,
                                   p_prev, t_prev, _pabs_record, _commit_record, packed_f, packed_i[0], pm, d2, 10, 1e-9,
                                   1, g, t_obs, p_new, t_ring, n_it)
     assert nf == 0
     assert list(packed_f[-9:-9 + n]) == [2.0, 0.0, 1.0] and packed_f[-1] == n
     np.testing.assert_allclose(t_obs[sys_.ring_obs], t_ring, atol=1e-8)
     # reference: rebuild every observer by hand with the documented input rule
-    ref = np.full(sys_.n_obs, T0)
-    for m in range(sys_.n_lags):
+    ref = np.full(sys_.helper_observer_count, T0)
+    for m in range(sys_.helper_lag_count):
         s = sys_.lag_src[m]
         kd = sys_.lag_kind[m]
         if kd == thermal.LAG_EXOGENOUS:
@@ -496,41 +528,47 @@ def test_selfheatwork_batched_matches_rows():
     """The batched implicit_step equals per-world runs, and the cross-lag gain stays below 0.05 at 1 us."""
     n = 4
     z = np.array([5.5e3, 6.1e3, 7.0e3])
-    sys_ = thermal.assemble(thermal.InterimRom(z_heater_ring_k_per_w=z), thermal.LayoutSites.line(n, 25.0), n,
+    sys_ = thermal.assembly_thermal_system(thermal.InterimRom(z_heater_ring_k_per_w=z), thermal.LayoutSites.assembly_straight_ring_layout(n, 25.0), n,
                             thermal.ThermalScales(time_scale_fast=[0.7, 1.0, 1.5]))
     lam_ref = LAM_L + np.array([-0.1, 0.05, 0.0, 0.12]) * 1e-9
     packed_f, packed_i = selfheat.packing_lorentzian_absorption_parameters(lam_ref[None], T0, S0, 1.4e-3, np.full((1, n, 1), LAM_L),
                                                        np.full((1, n, 1), HWHM), np.full((1, n, 1), P4))
     pm, d1, d2 = selfheat.physics_lorentzian_absorption_bounds(np.full((n, 1), P4), np.full((n, 1), HWHM), S0, 1.4e-3)
-    assert thermal.assert_cross_lag_gain(sys_, 1e-6, d1[None]) < 0.05
+    assert thermal.validation_assert_cross_lag_gain(sys_, 1e-6, d1[None]) < 0.05
     w = selfheat.SelfHeatWork(sys_, t_init_k=T0)
-    u = np.zeros((1, sys_.n_src))
+    u = np.zeros((1, sys_.helper_source_count))
     u[0, sys_.heater_src] = 2e-3
     for _ in range(50):
-        assert w.solver_coupled_temperature_step(1e-6, u, u, T0, selfheat.physics_lorentzian_absorption_and_temperature_slope, packed_f, packed_i, pm, d2) == 0
+        assert w.solver_coupled_temperature_step(1e-6, u, u, T0, selfheat.physics_lorentzian_absorption_and_temperature_slope, packed_f, packed_i, pm, d2, commit_fn=_keep_test_inputs) == 0
     for b in range(3):
-        one = thermal.assemble(thermal.InterimRom(z_heater_ring_k_per_w=z[b]), thermal.LayoutSites.line(n, 25.0), n,
+        one = thermal.assembly_thermal_system(thermal.InterimRom(z_heater_ring_k_per_w=z[b]), thermal.LayoutSites.assembly_straight_ring_layout(n, 25.0), n,
                                thermal.ThermalScales(time_scale_fast=[0.7, 1.0, 1.5][b]))
         w1 = selfheat.SelfHeatWork(one, t_init_k=T0)
         for _ in range(50):
-            w1.solver_coupled_temperature_step(1e-6, u, u, T0, selfheat.physics_lorentzian_absorption_and_temperature_slope, packed_f, packed_i, pm, d2)
+            w1.solver_coupled_temperature_step(1e-6, u, u, T0, selfheat.physics_lorentzian_absorption_and_temperature_slope, packed_f, packed_i, pm, d2, commit_fn=_keep_test_inputs)
         np.testing.assert_allclose(w.t_ring[b], w1.t_ring[0], rtol=1e-12)
         np.testing.assert_allclose(w.x[b], w1.x[0], rtol=1e-12, atol=1e-12)
 
 
 _NOJIT_SCRIPT = r"""
 import json, numpy as np
+from numba import njit
+@njit
+def _keep_test_inputs(t_k, ring_index, packed_f, packed_i):
+    # each ring receives the optical input prescribed by the test.
+    return None
+
 from mrm.plant import selfheat, thermal
-system = thermal.assemble(thermal.InterimRom(), thermal.LayoutSites.line(2, 30.0), 2)
+system = thermal.assembly_thermal_system(thermal.InterimRom(), thermal.LayoutSites.assembly_straight_ring_layout(2, 30.0), 2)
 packed_f, packed_i = selfheat.packing_lorentzian_absorption_parameters([[1309.9e-9, 1310.1e-9]], 300.0, 70e-12, 0.0,
                                                    [[[1310e-9], [1310e-9]]], [[[0.17e-9], [0.17e-9]]],
                                                    [[[2e-3], [2e-3]]])
 pm, d1, d2 = selfheat.physics_lorentzian_absorption_bounds(np.full((2, 1), 2e-3), np.full((2, 1), 0.17e-9), 70e-12)
 w = selfheat.SelfHeatWork(system, t_init_k=300.0)
-u = np.zeros((1, system.n_src)); u[0, system.heater_src] = [1e-3, 4e-3]
+u = np.zeros((1, system.helper_source_count)); u[0, system.heater_src] = [1e-3, 4e-3]
 for i in range(20):
-    w.solver_coupled_temperature_step(1e-6, u, u, 300.0, selfheat.physics_lorentzian_absorption_and_temperature_slope, packed_f, packed_i, pm, d2)
-out = thermal.simulate(system, np.ones((5, 1, system.n_src)) * 1e-3, 2e-6, hold="foh")
+    w.solver_coupled_temperature_step(1e-6, u, u, 300.0, selfheat.physics_lorentzian_absorption_and_temperature_slope, packed_f, packed_i, pm, d2, commit_fn=_keep_test_inputs)
+out = thermal.physics_simulate_temperature_history(system, np.ones((5, 1, system.helper_source_count)) * 1e-3, 2e-6, hold="foh")
 print(json.dumps({"t": w.t_ring.tolist(), "x": float(w.x.sum()), "sim": out[-1].tolist()}))
 """
 
@@ -564,22 +602,22 @@ def test_gauss_seidel_sweeps_make_the_bank_implicit_for_long_steps():
     """Multi-tick steps: with h = 100 us at a 20 um pitch the lagged cross-ring gain exceeds 0.05; n_outer
     sweeps solve the coupled bank, so one quasi-static step satisfies the static bank equations exactly."""
     n = 4
-    sys_ = thermal.assemble(thermal.InterimRom(), thermal.LayoutSites.line(n, 20.0), n,
+    sys_ = thermal.assembly_thermal_system(thermal.InterimRom(), thermal.LayoutSites.assembly_straight_ring_layout(n, 20.0), n,
                             observers=("ring_mode_weighted", "heater_resistor"))
     lam_ref = LAM_L + np.array([0.05, -0.02, 0.08, 0.0]) * 1e-9
     packed_f, packed_i = selfheat.packing_lorentzian_absorption_parameters(lam_ref[None], T0, S0, 0.0, np.full((1, n, 1), LAM_L),
                                                        np.full((1, n, 1), HWHM), np.full((1, n, 1), P9))
     pm, d1, d2 = selfheat.physics_lorentzian_absorption_bounds(np.full((n, 1), P9), np.full((n, 1), HWHM), S0)
     with pytest.raises(ValueError):
-        thermal.assert_cross_lag_gain(sys_, 100e-6, d1)
-    thermal.assert_cross_lag_gain(sys_, 1e-6, d1)
-    u = np.zeros((1, sys_.n_src))
+        thermal.validation_assert_cross_lag_gain(sys_, 100e-6, d1)
+    thermal.validation_assert_cross_lag_gain(sys_, 1e-6, d1)
+    u = np.zeros((1, sys_.helper_source_count))
     u[0, sys_.heater_src] = [1e-3, 2e-3, 0.5e-3, 1.5e-3]
-    G0 = thermal.dc_gain(sys_)[0]
+    G0 = thermal.physics_thermal_dc_gain(sys_)[0]
     ring = sys_.ring_obs
     for n_outer, tol in ((1, None), (30, 1e-8)):
         w = selfheat.SelfHeatWork(sys_, t_init_k=np.inf)                 # hot branch
-        w.solver_coupled_temperature_step(10.0, u, u, T0, selfheat.physics_lorentzian_absorption_and_temperature_slope, packed_f, packed_i, pm, d2, n_outer=n_outer, max_iter=60)
+        w.solver_coupled_temperature_step(10.0, u, u, T0, selfheat.physics_lorentzian_absorption_and_temperature_slope, packed_f, packed_i, pm, d2, commit_fn=_keep_test_inputs, n_outer=n_outer, max_iter=60)
         p = np.array([selfheat.physics_lorentzian_absorption_and_temperature_slope(w.t_ring[0, k], k, packed_f[0], packed_i[0])[0] for k in range(n)])
         uu = u[0].copy()
         uu[sys_.wg_src] = p
@@ -612,8 +650,7 @@ def test_solver_robust_to_inexact_derivative_and_bound():
 # ----------------------------------------------------------------------------------------------------- review additions
 
 def test_solver_flags_a_p_max_that_does_not_bound_p_abs():
-    """A p_max below the true peak must not be reported as converged (status 2), and the bank step must count it and
-    keep the ring observer consistent with the returned point."""
+    """A p_max below the true peak must not be reported as converged (status 2), and the bank must stop."""
     packed_f, packed_i, pm, d2 = _lorentzian_bank(P4)
     t_other = T0 + Z0 * _heater_power_for(1.0)          # cold detuning y_o = 1: the root needs P_abs ~ p_peak/2.6
     for pmax, status in ((pm[0], 0), (0.05 * pm[0], 2)):
@@ -623,19 +660,23 @@ def test_solver_flags_a_p_max_that_does_not_bound_p_abs():
         if st == 0:
             assert abs(t - t_other - G * p) <= 1e-9
     s = _one_ring_system()
-    a, c0, c1 = s.coefficients(1.0)
-    x = s.zero_state()[0]
-    u = np.zeros(s.n_src)
+    a, c0, c1 = s.physics_linear_hold_coefficients(1.0)
+    x = s.helper_zero_state()[0]
+    u = np.zeros(s.helper_source_count)
     u[s.heater_src[0]] = _heater_power_for(1.0)
-    g, t_obs = np.zeros(s.n_obs), np.zeros(s.n_obs)
+    g, t_obs = np.zeros(s.helper_observer_count), np.zeros(s.helper_observer_count)
     p_new, t_ring, n_it = np.zeros(1), np.zeros(1), np.zeros(1, np.int64)
-    nf = selfheat.solver_coupled_temperatures_for_world(x, a[0], c0[0], c1[0], *s.kernel_arrays(), np.zeros(1, np.int64), u, u,
-                                  np.ones(s.n_src),
-                                  T0, np.zeros(1), np.full(1, T0), selfheat.physics_lorentzian_absorption_and_temperature_slope, selfheat.commit_none,
-                                  packed_f, packed_i, 0.05 * pm, d2, 10, 1e-9, 1, g, t_obs, p_new, t_ring, n_it)
-    assert nf == 1
-    assert t_obs[s.ring_obs[0]] == pytest.approx(t_ring[0], abs=1e-9)
-    assert p_new[0] == pytest.approx(0.05 * pm[0], rel=1e-9)        # the state got the bound, not P(T)
+    for power_bound, budget, error, reason in (
+        (0.05 * pm, 10, ValueError, "exceeds the solver bound"),
+        (pm, 1, RuntimeError, "iteration limit"),
+    ):
+        with pytest.raises(error, match=reason):
+            selfheat.solver_coupled_temperatures_for_world(
+                x.copy(), a[0], c0[0], c1[0], *s.helper_kernel_array_views(), np.zeros(1, np.int64), u, u,
+                np.ones(s.helper_source_count), T0, np.zeros(1), np.full(1, T0),
+                selfheat.physics_lorentzian_absorption_and_temperature_slope, _keep_test_inputs, packed_f, packed_i, power_bound, d2,
+                budget, 1e-9, 1, g, t_obs, p_new, t_ring, n_it,
+            )
 
 
 def test_solver_negative_g_uses_the_mirrored_bracket():
@@ -665,23 +706,23 @@ def test_pack_lorentzian_args_batch_rows():
 def test_implicit_step_without_light_equals_the_foh_kernel():
     """With no absorbed power the implicit step is the exact FOH thermal step (exact for piecewise-linear inputs)."""
     n = 3
-    sys_ = thermal.assemble(thermal.InterimRom(), thermal.LayoutSites.line(n, 30.0, aggressor_xy_um=[[30.0, 40.0]]), n)
+    sys_ = thermal.assembly_thermal_system(thermal.InterimRom(), thermal.LayoutSites.assembly_straight_ring_layout(n, 30.0, aggressor_xy_um=[[30.0, 40.0]]), n)
     packed_f, packed_i = selfheat.packing_lorentzian_absorption_parameters(np.full(n, LAM_REF), T0, S0, 0.0, np.full((n, 1), LAM_L),
                                                        np.full((n, 1), HWHM), np.zeros((n, 1)))
     pm, _, d2 = selfheat.physics_lorentzian_absorption_bounds(np.zeros((n, 1)), np.full((n, 1), HWHM), S0)
     rng = np.random.default_rng(4)
-    a, c0, c1 = sys_.coefficients(3.7e-6)
-    x1 = rng.uniform(0, 1, sys_.n_lags)
+    a, c0, c1 = sys_.physics_linear_hold_coefficients(3.7e-6)
+    x1 = rng.uniform(0, 1, sys_.helper_lag_count)
     x2 = x1.copy()
-    u0, u1 = rng.uniform(0, 5e-3, sys_.n_src), rng.uniform(0, 5e-3, sys_.n_src)
+    u0, u1 = rng.uniform(0, 5e-3, sys_.helper_source_count), rng.uniform(0, 5e-3, sys_.helper_source_count)
     u0[sys_.wg_src] = u1[sys_.wg_src] = 0.0
-    ss = np.ones(sys_.n_src)
-    out = np.zeros(sys_.n_obs)
-    thermal.thermal_advance_b(x1, a[0], c0[0], c1[0], sys_.lag_src, sys_.obs_ptr, u0, u1, ss, T0, out)
-    g, t_obs, p_new, t_ring, n_it = (np.zeros(sys_.n_obs), np.zeros(sys_.n_obs), np.zeros(n), np.zeros(n),
+    ss = np.ones(sys_.helper_source_count)
+    out = np.zeros(sys_.helper_observer_count)
+    thermal.physics_advance_thermal_state_and_temperatures_for_world(x1, a[0], c0[0], c1[0], sys_.lag_src, sys_.obs_ptr, u0, u1, ss, T0, out)
+    g, t_obs, p_new, t_ring, n_it = (np.zeros(sys_.helper_observer_count), np.zeros(sys_.helper_observer_count), np.zeros(n), np.zeros(n),
                                      np.zeros(n, np.int64))
-    selfheat.solver_coupled_temperatures_for_world(x2, a[0], c0[0], c1[0], *sys_.kernel_arrays(), np.arange(n), u0, u1, ss, T0, np.zeros(n),
-                             np.full(n, T0), selfheat.physics_lorentzian_absorption_and_temperature_slope, selfheat.commit_none, packed_f[0], packed_i[0],
+    selfheat.solver_coupled_temperatures_for_world(x2, a[0], c0[0], c1[0], *sys_.helper_kernel_array_views(), np.arange(n), u0, u1, ss, T0, np.zeros(n),
+                             np.full(n, T0), selfheat.physics_lorentzian_absorption_and_temperature_slope, _keep_test_inputs, packed_f[0], packed_i[0],
                              pm, d2, 10, 1e-9, 1, g, t_obs, p_new, t_ring, n_it)
     np.testing.assert_allclose(x2, x1, rtol=1e-14, atol=1e-15)
     np.testing.assert_allclose(t_obs, out, rtol=1e-14)
@@ -692,36 +733,36 @@ def test_neighbour_lock_steps_the_victim_by_the_cross_opt_residue():
     Z_cross_opt(1<-0) P_abs,0 at steady state; on the way, ring 1 follows the linear ROM driven by ring 0's P_abs one
     substep late."""
     n = 2
-    sys_ = thermal.assemble(thermal.InterimRom(), thermal.LayoutSites.line(n, 30.0), n,
+    sys_ = thermal.assembly_thermal_system(thermal.InterimRom(), thermal.LayoutSites.assembly_straight_ring_layout(n, 30.0), n,
                             sources=("heater", "waveguide_absorption"), observers=("ring_mode_weighted",))
     lam_ref = np.array([LAM_L + 0.5 * HWHM - S0 * Z0 * 2e-3, LAM_L - 5e-9])   # ring 0 red of its line once heated
     p_on = np.array([[P4], [0.0]])
     packed_f, packed_i = selfheat.packing_lorentzian_absorption_parameters(lam_ref, T0, S0, 0.0, np.full((n, 1), LAM_L),
                                                        np.full((n, 1), HWHM), p_on)
     pm, _, d2 = selfheat.physics_lorentzian_absorption_bounds(p_on, np.full((n, 1), HWHM), S0)
-    u = np.zeros((1, sys_.n_src))
+    u = np.zeros((1, sys_.helper_source_count))
     u[0, sys_.heater_src] = [2e-3, 1e-3]
-    G0 = thermal.dc_gain(sys_)[0]
+    G0 = thermal.physics_thermal_dc_gain(sys_)[0]
     r1, wg0 = sys_.ring_obs[1], sys_.wg_src[0]
     t_dark = T0 + G0[r1] @ u[0]                    # ring 1 before ring 0 absorbs anything (steady, lights off)
     w = selfheat.SelfHeatWork(sys_, t_init_k=T0)
-    w.x[:] = sys_.steady_state(u)
+    w.x[:] = sys_.physics_steady_state(u)
     w.t_prev[:] = T0 + G0[sys_.ring_obs] @ u[0]
     h, nstep = 1e-6, 3000
     hist_p0, hist_t1 = np.zeros(nstep), np.zeros(nstep)
     for i in range(nstep):
-        assert w.solver_coupled_temperature_step(h, u, u, T0, selfheat.physics_lorentzian_absorption_and_temperature_slope, packed_f, packed_i, pm, d2) == 0
+        assert w.solver_coupled_temperature_step(h, u, u, T0, selfheat.physics_lorentzian_absorption_and_temperature_slope, packed_f, packed_i, pm, d2, commit_fn=_keep_test_inputs) == 0
         hist_p0[i], hist_t1[i] = w.p_new[0, 0], w.t_ring[0, 1]
     # dynamic: ring 1 = linear model with wg0 driven by P_abs,0 of the previous substep (LAG_OPT_CROSS_RING rule)
-    ul = np.zeros((nstep + 1, 1, sys_.n_src))          # step k holds ul[k]
+    ul = np.zeros((nstep + 1, 1, sys_.helper_source_count))          # step k holds ul[k]
     ul[:, 0, sys_.heater_src] = u[0, sys_.heater_src]
     ul[1:nstep, 0, wg0] = hist_p0[:-1]
-    lin = thermal.simulate(sys_, ul, h, hold="zoh", x0=sys_.steady_state(u), t_base_k=T0)
+    lin = thermal.physics_simulate_temperature_history(sys_, ul, h, hold="zoh", x0=sys_.physics_steady_state(u), t_base_k=T0)
     np.testing.assert_allclose(hist_t1, lin[1:, 0, r1], rtol=0, atol=1e-10)
     assert hist_t1[-1] - t_dark > 0.3 * G0[r1, wg0] * hist_p0[-1]   # the crosstalk is arriving (tau ~ 1 ms)
     # steady state: long implicit steps (Gauss-Seidel sweeps make the bank coupling implicit)
     for _ in range(80):
-        w.solver_coupled_temperature_step(1e-3, u, u, T0, selfheat.physics_lorentzian_absorption_and_temperature_slope, packed_f, packed_i, pm, d2, n_outer=5)
+        w.solver_coupled_temperature_step(1e-3, u, u, T0, selfheat.physics_lorentzian_absorption_and_temperature_slope, packed_f, packed_i, pm, d2, commit_fn=_keep_test_inputs, n_outer=5)
     p0 = w.p_new[0, 0]
     assert p0 > 0.1 * P4                                    # self-locked on the red side, y ~ 2.2
     assert w.t_ring[0, 1] - t_dark == pytest.approx(G0[r1, wg0] * p0, rel=1e-6)
@@ -730,18 +771,18 @@ def test_neighbour_lock_steps_the_victim_by_the_cross_opt_residue():
 
 def test_implicit_step_rejects_a_bad_bus_order_before_touching_the_state():
     n = 3
-    sys_ = thermal.assemble(thermal.InterimRom(), thermal.LayoutSites.line(n, 30.0), n)
+    sys_ = thermal.assembly_thermal_system(thermal.InterimRom(), thermal.LayoutSites.assembly_straight_ring_layout(n, 30.0), n)
     packed_f, packed_i = selfheat.packing_lorentzian_absorption_parameters(np.full(n, LAM_REF), T0, S0, 0.0, np.full((n, 1), LAM_L),
                                                        np.full((n, 1), HWHM), np.full((n, 1), P4))
     pm, _, d2 = selfheat.physics_lorentzian_absorption_bounds(np.full((n, 1), P4), np.full((n, 1), HWHM), S0)
-    a, c0, c1 = sys_.coefficients(1e-6)
-    x = np.ones(sys_.n_lags)
-    u = np.zeros(sys_.n_src)
+    a, c0, c1 = sys_.physics_linear_hold_coefficients(1e-6)
+    x = np.ones(sys_.helper_lag_count)
+    u = np.zeros(sys_.helper_source_count)
     for bus in (np.array([0, 1], np.int64), np.array([0, 0, 2], np.int64), np.array([0, 1, 3], np.int64)):
         with pytest.raises(ValueError, match="bus_order"):
-            selfheat.solver_coupled_temperatures_for_world(x, a[0], c0[0], c1[0], *sys_.kernel_arrays(), bus, u, u, np.ones(sys_.n_src), T0,
-                                     np.zeros(n), np.full(n, T0), selfheat.physics_lorentzian_absorption_and_temperature_slope, selfheat.commit_none,
+            selfheat.solver_coupled_temperatures_for_world(x, a[0], c0[0], c1[0], *sys_.helper_kernel_array_views(), bus, u, u, np.ones(sys_.helper_source_count), T0,
+                                     np.zeros(n), np.full(n, T0), selfheat.physics_lorentzian_absorption_and_temperature_slope, _keep_test_inputs,
                                      packed_f[0], packed_i[0], pm, d2,
-                                     10, 1e-9, 1, np.zeros(sys_.n_obs), np.zeros(sys_.n_obs), np.zeros(n), np.zeros(n),
+                                     10, 1e-9, 1, np.zeros(sys_.helper_observer_count), np.zeros(sys_.helper_observer_count), np.zeros(n), np.zeros(n),
                                      np.zeros(n, np.int64))
         assert np.all(x == 1.0)

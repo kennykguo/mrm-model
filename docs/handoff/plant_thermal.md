@@ -22,7 +22,7 @@ assemble(rom: ThermalRom | InterimRom,
 - `rom`: `load_rom(rom_path(family, film_nm))` when `fidelity.thermal_model: rom` (it checks sha256 against the
   sidecar), else `InterimRom(**values)`.
 - `layout`: either a `LayoutSites` or the raw `layout.sites` mapping `{name: {x_um, y_um, kind, [ring]}}` (parsed by
-  `LayoutSites.from_sites(sites, n_rings, ring_pitch_um, temp_sensors)`; missing ring sites go on a line at
+  `LayoutSites.assembly_layout_from_sites(sites, n_rings, ring_pitch_um, temp_sensors)`; missing ring sites go on a line at
   `ring_pitch_um`; `temp_sensors` is the `temp_sensors` table with `site` or `attach: ring_<i> | bank | die`).
 - B: every `InterimRom` field and every `ThermalScales` field can be a scalar or a (B,) array; `z_heater_ring_k_per_w`
   can also be (B, N). B is the common broadcast length (1 or B, else ValueError).
@@ -47,7 +47,7 @@ assemble(rom: ThermalRom | InterimRom,
 `heater_self_ratio` (R_th,H / Z_heater->ring(0), default 1.5 assumed, >= 1), `heater_node_tau_s` (1 us assumed),
 `xt_next_frac` (textbook corner only), `xt_tau_law` (`capped` | `literal`), `crosstalk_dynamics` (`imec` | `self`, the
 textbook corner), `site_ref_um` (60), `pd_offset_um` (0, 25), `temp_sensor_offset_um` (40, 0), `driver_offset_um`
-(None). `InterimRom.textbook_corner(**kw)` builds the 07 P1-2 pessimistic corner. Note on `heater_self_ratio`: the
+(None). `InterimRom.assembly_textbook_thermal_corner(**kw)` builds the 07 P1-2 pessimistic corner. Note on `heater_self_ratio`: the
 calibrated quantity is y = TCR x R_th,H (CAL-4); for a given TCR hypothesis, R_th,H = y/TCR, so the ratio is
 y/(TCR Z0) per world (textbook y = 0.00904 /mW: 1.48 at TCR 1e-3 under H_solver).
 
@@ -179,7 +179,7 @@ run looks the same, the fit is ill-conditioned there. Fewer poles would also cut
   longer cancel, and the step response overshot and dipped (metal_above_160 heater -> ring at x2 / x0.5: peak
   1.21 x DC, drop 0.22 x DC, |H| 1.27 x DC near 600 Hz; silicide_undercut_200 1.08 x DC). Such a pair (mixed signs,
   poles in both layers) is now time-scaled as a whole by `s_fast^w s_slow^(1 - w)`, w its step-response fraction
-  at `tau_split_s` (`thermal._whole_pair_time_scales`; `ThermalSystem.meta['time_scale_whole_pairs']` counts the
+  at `tau_split_s` (`thermal.physics_shared_pair_time_scales`; `ThermalSystem.meta['time_scale_whole_pairs']` counts the
   pairs), so its shape is the fit's. Equal factors give the former result bit for bit; the interim model is
   unchanged. `lag_layer` still labels each pole by its tau. Test:
   `test_thermal.py::test_rom_layer_time_scales_keep_every_pair_monotone` (six artefacts, three factor pairs).
@@ -286,7 +286,7 @@ Found and fixed (tests added for each in `tests/verification/test_thermal.py` / 
 9. ROM path added a driver source per ring at the ROM offset whenever the ROM had a driver source (inconsistent with
    the interim model and with G26's separate EIC); and a shared driver block far away still used the 30 um self
    table (about 10x too strong). Fixed as described in section 4.
-10. `LayoutSites.from_sites`: a temp_sensor site referenced by a `temp_sensors` entry was added twice. Fixed.
+10. `LayoutSites.assembly_layout_from_sites`: a temp_sensor site referenced by a `temp_sensors` entry was added twice. Fixed.
 11. `from_sites` put the PD of a ring without a PD site at the ring centre (and a missing per-ring driver at the ring
     centre). Missing rows are now NaN: the PD goes to the model's default offset, and that ring has no driver.
 12. `implicit_step_b` now checks that `bus_order` is a permutation of the rings and that every ring has its ring

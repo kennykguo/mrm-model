@@ -132,7 +132,7 @@ Preset, git commit (and whether tracked files were modified), the date, and:
   full scale, PGA gains, window, sample period, latency; controller period and samples per step; laser line powers,
   chip input transmission, RIN, drift; data rate, link transmission, receiver sensitivity), each with its preset
   provenance where the preset has the key.
-- `thermal_coupling`: the DC gains of the thermal system (`mrm.plant.thermal.dc_gain`), K per mW from each of the 34
+- `thermal_coupling`: the DC gains of the thermal system (`mrm.plant.thermal.physics_thermal_dc_gain`), K per mW from each of the 34
   sources into each ring, heater resistor and PD.
 
 ### scenario_<id>.json
@@ -522,7 +522,7 @@ per ring, heater resistor, PD and the die sensor; every path from a source to a 
 any aggressor path) follows the interim site law: residue c(d) Z0 with c(d) = clip(0.03 x 60 um / d, 0.015, 1) and
 one pole tau(d) from the imec crosstalk table. `generate.py` captures the InterimRom and ThermalScales that
 `mrm.params.realize` builds for the run (through realize's own `thermal_hook`), adds one free temperature-sensor
-site per grid node, and lets `mrm.plant.thermal.assemble` build the system: each node gets a lag from each of the
+site per grid node, and lets `mrm.plant.thermal.assembly_thermal_system` build the system: each node gets a lag from each of the
 34 sources (8 heaters, 8 absorbed-light sources, 8 junctions, 8 drivers, 2 aggressor sites). The engine's own
 observers keep exactly their lags in this larger system (checked). The lags are stepped by the model's own kernel
 (`thermal_step_b`) from the reset state with the source powers the engine used, read every 10 us: the aggressor

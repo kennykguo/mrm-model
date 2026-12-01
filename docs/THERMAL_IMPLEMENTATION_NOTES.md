@@ -162,7 +162,7 @@ read from flat keys `validation.<key>` (save_rom), or from the nested report tha
 
 the superposition error is also looked up in `stages.<stage>.superposition_rel_err` (thermal_fem.update_sidecar).
 
-## LayoutSites.from_sites
+## LayoutSites.assembly_layout_from_sites
 
 parse `layout.sites` {name — {x_um, y_um, kind, [ring]}} and the `temp_sensors` table.
 
@@ -180,7 +180,7 @@ kind temp_sensor — a free sensor site named after the site, unless a `temp_sen
 
 temp_sensors entries {name, site | attach} — attach 'ring_<i>' puts the sensor at ring i (offset added by the model), 'bank' at the ring centroid, 'die' 1000 um from the centroid (assumed placement for a die-level sensor).
 
-## InterimRom.textbook_corner
+## InterimRom.assembly_textbook_thermal_corner
 
 the pessimistic textbook corner — 10 us + 300 us (25 %) self path, no tail, crosstalk 10 % nearest / 3 % next / 0 beyond with the self-path dynamics (textbook REF tauThUs, tauSlowUs, crosstalk*).
 

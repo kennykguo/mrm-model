@@ -553,13 +553,13 @@ def test_mean_power_is_the_time_mean_of_the_waveform(periodic):
 
 def test_foster_from_system_duck_typed_with_the_thermal_module():
     thermal = pytest.importorskip("mrm.plant.thermal")
-    lay = thermal.LayoutSites.line(4, 30.0, aggressor_xy_um=[[0.0, 20.0]], aggressor_names=("aggressor",))
-    sysm = thermal.assemble(thermal.InterimRom(), lay, 4, sources=("heater", "aggressor"),
+    lay = thermal.LayoutSites.assembly_straight_ring_layout(4, 30.0, aggressor_xy_um=[[0.0, 20.0]], aggressor_names=("aggressor",))
+    sysm = thermal.assembly_thermal_system(thermal.InterimRom(), lay, 4, sources=("heater", "aggressor"),
                             observers=("ring_mode_weighted",))
     resp = scenarios.foster_from_system(sysm, victim_ring=0, site="aggressor")
-    assert len(resp) == sysm.batch
-    g = thermal.step_response(sysm, [1e-4, 1e-2], obs=[sysm.observer_index("ring_mode_weighted", ring=0)],
-                              src=[sysm.source_index("aggressor", name="aggressor")])[0, 0, 0]
+    assert len(resp) == sysm.helper_world_count
+    g = thermal.physics_thermal_step_response(sysm, [1e-4, 1e-2], obs=[sysm.helper_observer_index("ring_mode_weighted", ring=0)],
+                              src=[sysm.helper_source_index("aggressor", name="aggressor")])[0, 0, 0]
     assert np.allclose(resp[0].step([1e-4, 1e-2]), g)
 
 
