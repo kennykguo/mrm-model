@@ -162,8 +162,8 @@ def _run_with_timing(step_policy, cfg_or_params, controller=None, scenario=None,
             if k in options:
                 metric_overrides[k] = options[k]
         metrics_spec = MetricsSpec.from_config(cfg, **metric_overrides)
-    controller_spec = ControllerSpec.from_config(cfg, n_batch=B, nominal=cfg, scenario_drives=scenario_object.drives,
-                                           scenario_offsets=scenario_object.offsets)
+    controller_spec = ControllerSpec.from_config(cfg, n_batch=B, nominal=cfg, scenario_drives=scenario_object.helper_owned_actuators,
+                                           scenario_offsets=scenario_object.helper_offset_actuators)
     latency_ticks = int(getattr(controller_object, "latency_ticks", 0) or 0) if controller_object is not None else 0
     fast_kernel = controller_fast_kernel(controller_object) if controller_object is not None else None
     path = options.get("path", "auto")
@@ -245,7 +245,7 @@ def _run_with_timing(step_policy, cfg_or_params, controller=None, scenario=None,
             "n_rings": int(plant_params.n_rings),
         "n_lines": int(plant_params.n_lines), "dt_s": dt_s, "n_ticks": int(n_ticks), "duration_s": n_ticks * dt_s,
         "substep_policy": plant.substep_policy, "scenario": scenario_object.name,
-        "scenario_fingerprint": scenario_object.fingerprint(),
+        "scenario_fingerprint": scenario_object.helper_scenario_fingerprint(),
             "time_compression": float(scenario_object.time_compression),
         "aggressor_calibration": plant.aggressor_calibration, "controller": controller_name,
         "controller_path": None if controller_object is None else ("compiled" if compiled else "python"),

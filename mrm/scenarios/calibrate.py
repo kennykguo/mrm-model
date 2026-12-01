@@ -713,13 +713,13 @@ def calibrate_scenario(scenario: "generators.Scenario", responses: Mapping[str, 
                           f"applied to the scenario; move the base temperature by it if it is meant", RuntimeWarning,
                           stacklevel=2)
         if waveform.period_s is not None:
-            calibrated_scenario = calibrated_scenario.with_aggressor_power(aggressor.site, waveform.t_knots_s,
+            calibrated_scenario = calibrated_scenario.assembly_heater_waveform(aggressor.site, waveform.t_knots_s,
                 waveform.power_w, period_s=waveform.period_s, record=waveform.record())
         else:
             # prepend the zero initial power before the first one-shot knot.
             t_knots = np.concatenate([[0.0], waveform.t_knots_s])
             power_w = np.concatenate([np.zeros((waveform.power_w.shape[0], 1)), waveform.power_w], axis=1)
-            calibrated_scenario = calibrated_scenario.with_aggressor_power(aggressor.site, t_knots, power_w,
+            calibrated_scenario = calibrated_scenario.assembly_heater_waveform(aggressor.site, t_knots, power_w,
                 period_s=None, record=waveform.record())
         out[aggressor.site] = waveform
     return calibrated_scenario, out

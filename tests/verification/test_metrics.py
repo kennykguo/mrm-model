@@ -261,9 +261,9 @@ def plant_run():
         warnings.simplefilter("ignore")
         cfg = params.io_load_device("g26", overrides=["sim.reset_ramp_s=1e-3"])
         pp = params.assembly_device_worlds(cfg, 2, seeds=11)
-    sc = scenario_registry.from_config(cfg)
-    spec = ControllerSpec.from_config(cfg, n_batch=2, nominal=cfg, scenario_drives=sc.drives,
-                                      scenario_offsets=sc.offsets)
+    sc = scenario_registry.assembly_scenario_from_config(cfg)
+    spec = ControllerSpec.from_config(cfg, n_batch=2, nominal=cfg, scenario_drives=sc.helper_owned_actuators,
+                                      scenario_offsets=sc.helper_offset_actuators)
     n = 10_000
     fields = ["detuning_m", "order", "reloma", "oracle_reloma", "p_heater_w", "p_abs_w", "heater_code", "ber"]
     plant = Plant(pp, sc, spec, record=[(f, 1, "last") for f in fields], record_ticks=n,

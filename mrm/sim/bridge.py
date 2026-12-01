@@ -128,7 +128,7 @@ def _scenario(name: str | None, params_json: str | None):
     if name is None:
         return None
     from mrm.scenarios import registry as scenario_registry
-    return scenario_registry.create(name, **(json.loads(params_json) if params_json else {}))
+    return scenario_registry.assembly_named_scenario(name, **(json.loads(params_json) if params_json else {}))
 
 
 # arguments of `mrm bridge` / `python -m mrm.sim.bridge`.

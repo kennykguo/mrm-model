@@ -99,13 +99,16 @@ def _lock_codes(cfg):
 def _line_moves():
     """Static scenario plus line moves: a ramp of every line, steps of lines 0 and 3, line 5 dark for 1 ms and a
     0.5 dB laser power drop."""
-    return library.static() + generators.Scenario(name="line_moves", components=(
+    return generators.assembly_scenario_stack([
+        library.static(),
+        generators.Scenario(name="line_moves", components=(
         generators.assembly_linear_table("laser.dfreq_hz", [0.0, 2e-3, 10e-3, 30e-3], [0.0, 0.0, 5e9, 5e9], label="ramp",
                        **PROVENANCE_KW),
         generators.assembly_step("laser.dfreq_hz", 12e-3, 10e9, elements=(0,), label="step0", **PROVENANCE_KW),
         generators.assembly_step("laser.dfreq_hz", 14e-3, 30e9, elements=(3,), label="step3", **PROVENANCE_KW),
         generators.assembly_pulse("laser.line_enable", 16e-3, 17e-3, -1.0, elements=(5,), label="dark5", **PROVENANCE_KW),
-        generators.assembly_step("laser.power_delta_db", 18e-3, -0.5, label="pdrop", **PROVENANCE_KW)))
+        generators.assembly_step("laser.power_delta_db", 18e-3, -0.5, label="pdrop", **PROVENANCE_KW))),
+    ])
 
 
 def run_one(name: str, plant_kw: dict):
@@ -116,8 +119,11 @@ def run_one(name: str, plant_kw: dict):
     warm = dict(heater_code="locked_steady_state", reset_protocol="branch_high", settle=True)
     if name == "agg_edge_pi":
         cfg = load_g26()
-        scenario = library.static() + library.aggressor_direct(waveform="square", power_w=0.5, period_s=4e-3,
-                                                               duty=0.5, t0_s=1e-3)
+        scenario = generators.assembly_scenario_stack([
+            library.static(),
+            library.aggressor_direct(waveform="square", power_w=0.5, period_s=4e-3,
+                                                               duty=0.5, t0_s=1e-3),
+        ])
         res = runner.run(cfg, registry.create("pi_lock_c", {}), scenario, duration_s=16e-3, record=record_specs(1),
                          **warm, **common)
     elif name in ("laser_move_pi", "laser_move_open"):
@@ -135,8 +141,11 @@ def run_one(name: str, plant_kw: dict):
                          heater_code=codes[None, :], reset_protocol="branch_high", settle=True, **common)
     elif name == "traffic_idle_pi":
         cfg = load_g26()
-        scenario = (library.static() + library.traffic_start_stop(t_start_s=4e-3, t_stop_s=12e-3)
-                    + library.bias_ripple())
+        scenario = (generators.assembly_scenario_stack([
+            library.static(),
+            library.traffic_start_stop(t_start_s=4e-3, t_stop_s=12e-3),
+            library.bias_ripple(),
+        ]))
         res = runner.run(cfg, registry.create("pi_lock_c", {}), scenario, duration_s=16e-3, record=record_specs(1),
                          **warm, **common)
     elif name == "auto_pi10k":
@@ -145,10 +154,13 @@ def run_one(name: str, plant_kw: dict):
                          record=record_specs(10), **warm, **common)
     elif name == "faults_pi":
         cfg = load_g26()
-        scenario = library.static() + generators.Scenario(name="faults", components=(
+        scenario = generators.assembly_scenario_stack([
+            library.static(),
+            generators.Scenario(name="faults", components=(
             generators.assembly_pulse("fault.dac_glitch_codes", 6e-3, 9e-3, 40.0, elements=(0, 1, 2, 3), label="glitch",
                              **PROVENANCE_KW),
-            generators.assembly_pulse("fault.adc_drop", 7e-3, 8e-3, 1.0, elements=(5,), label="drop", **PROVENANCE_KW)))
+            generators.assembly_pulse("fault.adc_drop", 7e-3, 8e-3, 1.0, elements=(5,), label="drop", **PROVENANCE_KW))),
+        ])
         res = runner.run(cfg, registry.create("pi_lock_c", {}), scenario, duration_s=12e-3,
                          record=record_specs(1, fields=FIELDS + ("er_db", "il_db")), **warm, **common)
     elif name == "backscatter_pi":

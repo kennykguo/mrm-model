@@ -214,7 +214,7 @@ def laser_line_statistics(plant, target=None, **kw) -> ReplicaResult:
     nb = 1 if mode == "linear" else B
     cfg, pp = resolve_plant(plant)
     L = pp.n_lines
-    fr = sc.render(dt_s=60.0, n_ticks=24 * 60 + 1, n_lines=L, batch=nb, seed=0)
+    fr = sc.assembly_scenario_record(dt_s=60.0, n_ticks=24 * 60 + 1, n_lines=L, batch=nb, seed=0)
     if output == "max_abs_drift_24h_nm":
         df = np.asarray(fr.signals["laser.dfreq_hz"])
         lam = C0 / np.asarray(pp.laser.line_freq_grid_hz)

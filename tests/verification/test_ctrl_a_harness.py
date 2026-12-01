@@ -83,9 +83,9 @@ def realize(cfg, batch: int = 1, *, nominal: bool = True, seeds: int = 0):
 
 
 def make_spec(cfg, batch: int, scenario=None) -> ControllerSpec:
-    sc = scenario_registry.from_config(cfg) if scenario is None else scenario
-    return ControllerSpec.from_config(cfg, n_batch=batch, nominal=cfg, scenario_drives=sc.drives,
-                                      scenario_offsets=sc.offsets)
+    sc = scenario_registry.assembly_scenario_from_config(cfg) if scenario is None else scenario
+    return ControllerSpec.from_config(cfg, n_batch=batch, nominal=cfg, scenario_drives=sc.helper_owned_actuators,
+                                      scenario_offsets=sc.helper_offset_actuators)
 
 
 class LoopPlant(ReferencePlant):
@@ -125,7 +125,7 @@ class LoopPlant(ReferencePlant):
         sysm = self.sys
         agg_names = tuple(sysm.src_names[i] for i in sysm.aggressor_src)
         self.sc = sc
-        self.arr = sc.compile(dt_s=self.dt, n_rings=self.N, n_lines=self.L, batch=self.B,
+        self.arr = sc.assembly_scenario_arrays(dt_s=self.dt, n_rings=self.N, n_lines=self.L, batch=self.B,
                               seed=self.scenario_seed if seed is None else seed, aggressor_sites=agg_names)
         self.cache = self.arr.cache_draw_history()
         self._ev_cache = {}
@@ -428,11 +428,11 @@ def stacked(cfg, *extra, t_base_c: float | None = None):
     """The config's own scenario (bias default, ambient) stacked with ``extra`` scenarios; optional base temperature
     default (degC)."""
     from mrm.scenarios import generators
-    sc = scenario_registry.from_config(cfg)
+    sc = scenario_registry.assembly_scenario_from_config(cfg)
     if extra:
-        sc = generators.stack([sc, *extra], name="+".join([sc.name or "base"] + [e.name for e in extra]))
+        sc = generators.assembly_scenario_stack([sc, *extra], name="+".join([sc.name or "base"] + [e.name for e in extra]))
     if t_base_c is not None:
-        sc = sc.with_defaults(**{"thermal__t_base_k": t_base_c + 273.15})
+        sc = sc.assembly_scenario_variant(defaults={**sc.defaults, "thermal.t_base_k": t_base_c + 273.15})
     return sc
 
 
@@ -440,7 +440,7 @@ def calibrated(pp, sc):
     """Calibrate every pending aggressor of ``sc`` on the plant's own thermal system, on the Truth side as the engine
     does. The calibration model takes ring_t0 = the ring lock temperature."""
     from mrm.scenarios.calibrate import calibrate_scenario, foster_from_system
-    if not sc.pending_aggressors:
+    if not sc.helper_uncalibrated_sites:
         return sc
     t = pp.thermal
     model = {a.site: {"s0_m_per_k": t.dlambda_dt_s0_m_per_k[:, a.victim_ring],
@@ -487,7 +487,7 @@ def a2_rate_scenario(cfg, pp, t_min_s: float, *, delta_t_k: float = 20.0, t_base
     tgt = agg.aggressors[0].target
     import dataclasses
     tgt = dataclasses.replace(tgt, phase_s=float(tgt.phase_s) - t_min_s)
-    agg = agg.replace(aggressors=(dataclasses.replace(agg.aggressors[0], target=tgt),))
+    agg = agg.assembly_scenario_variant(aggressors=(dataclasses.replace(agg.aggressors[0], target=tgt),))
     return calibrated(pp, stacked(cfg, agg, t_base_c=t_base_c)), period
 
 

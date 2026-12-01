@@ -492,13 +492,16 @@ class ReferenceLockRunner:
 
     def __call__(self, req):
         from mrm.plant.optics import RING_OUTPUT_ROW_TOTAL_CLOCKWISE_DROP_POWER, RING_LINE_OUTPUT_ROW_INPUT_POWER
-        from mrm.scenarios.generators import Scenario, assembly_constant
+        from mrm.scenarios.generators import Scenario, assembly_constant, assembly_scenario_stack
 
         pp, cfg = req.pp, req.cfg
         assert pp.n_rings == 1, "ReferenceLockRunner computes ring 0's gain only"
         warm = req.options["warm_state"]
         bias = float(req.options["bias_v"])
-        sc = req.scenario + Scenario(name="bias", components=(assembly_constant("tx.bias_v", bias, absolute=True),))
+        sc = assembly_scenario_stack([
+            req.scenario,
+            Scenario(name="bias", components=(assembly_constant("tx.bias_v", bias, absolute=True),)),
+        ])
         code = np.asarray(req.initial_code, dtype=float).copy()
         w = {k: (np.asarray(v)[0, 0] if np.ndim(v) else v) for k, v in warm.items()}
         plant = _warm_plant(pp, cfg, sc, code.astype(np.int64), w)

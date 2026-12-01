@@ -67,7 +67,7 @@ ATOL_SCALE = 1e-12
 _A1_PERIOD_S = 0.1307            # mrm.scenarios.library.A1_PERIOD_S (read-off; checked in tests/golden)
 _SOAK_CYCLE_S = 20.3 * 60        # mrm.scenarios.library.SOAK_CYCLE_S (read-off; checked in tests/golden)
 _SOAK_COMPRESSION = 100.0        # experiments/acceptance/a4_soak.yaml (07 P0-10 limit ~173 for the soak)
-#: GoldenCase.scenario value: the scenario of the case's config (mrm.scenarios.registry.from_config)
+#: GoldenCase.scenario value: the scenario of the case's config (mrm.scenarios.registry.assembly_scenario_from_config)
 CONFIG_SCENARIO = "config"
 
 #: run options shared by every golden run (07 P1-1 warm start: the oracle lock codes, settled thermal state)
@@ -88,7 +88,7 @@ class GoldenRun:
 class GoldenCase:
     """A golden trace: ``name`` = file stem ``<preset>__<scenario>``; the scenario is a registry name with keyword
     parameters, or :data:`CONFIG_SCENARIO` ('config'): the scenario section of the case's config (preset +
-    ``overrides``) as mrm.scenarios.registry.from_config builds it, i.e. as an experiment file runs it, with the
+    ``overrides``) as mrm.scenarios.registry.assembly_scenario_from_config builds it, i.e. as an experiment file runs it, with the
     config's signal defaults (scenario.ambient_c, scenario.bias_v: 1.05 V in g26, transition density). A registry
     name gets no defaults: the bias is then not driven and the bias DAC sits at its initial code (1.0 V in g26).
     ``pending``: why the case cannot run yet (it is listed and skipped, never silently dropped)."""

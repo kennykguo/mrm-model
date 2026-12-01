@@ -13,12 +13,12 @@
 \DefineVerbatimEnvironment{cmd}{Verbatim}{fontsize=\small,formatcom=\color{ink}}
 \begin{document}
 \parttitle{EXPERIMENT GUIDE \hfill 1 / 4}{What happens when one ring loses its drive?}
-Briefly remove ring 0's electrical swing while its driver stays enabled. If the two optical output levels become equal, their difference should fall to zero. Watch ring 1 as a neighbor on the same bus. Then ask how much the answer changes on another device.
+Interrupt ring 0's electrical swing for 2 ms while its driver stays enabled. Watch the difference between its two optical output levels, then check ring 1 on the same bus.
 
 \sub{Choose the device}
 Open \file{experiments/worked/device.yaml}{\key{experiments/worked/device.yaml}}. The setting \key{extends: g26} loads the shipped eight-ring bank. The child file sets \key{ring.optics.backscatter_splitting_ghz} to 0.0. This is the frequency separation in GHz between the two resonances caused by backscattering. G26 has no direct measurement for this property. The sweep on page 3 tests a value inferred from a different device.
 
-To make your own setup, copy the four YAML files in \key{experiments/worked/} into a new folder together. Edit the property in \key{device.yaml} and record its source and uncertainty. The key suffix gives the input unit. The model converts physical quantities to SI internally. The copied experiments' relative \key{extends} paths make them share your new device.
+Copy the four YAML files in \key{experiments/worked/} together. They share the local \key{device.yaml} through relative paths. Edit the value, source and uncertainty there. The suffix gives the input unit. The model converts it to SI.
 
 \sub{Write the disturbance}
 Open \file{experiments/worked/pulse.yaml}{\key{experiments/worked/pulse.yaml}}. The named scenario \key{squelch} changes the fraction of normal drive swing during a time window.
@@ -31,18 +31,23 @@ scenario:
     t_off_s: 0.008
     residual_swing: 0.0
 \end{cmd}
-The swing factor starts at one, drops to zero at 6 ms and returns to one at 8 ms. To design a different disturbance, try \key{rings: [2]}, \key{t_off_s: 0.009} and \key{residual_swing: 0.25}. That leaves ring 2 with one quarter of its usual electrical swing for 3 ms. Measure the resulting optical swing. Its dependence on voltage can be nonlinear.
+The multiplier drops from one to zero at 6 ms and returns to one at 8 ms. To move the disturbance to ring 2 and extend it by 1 ms, edit \key{rings: [2]} and \key{t_off_s: 0.009}.
 
 \sub{Run the original example first}
 From the repository root, after installing the development environment:
 \begin{cmd}
 .venv/bin/mrm run experiments/worked/pulse.yaml --threads 2
 \end{cmd}
-Copy the directory printed at the end. Set the shell variable \key{RUN} to that directory for the next commands. For example:
+Set \key{RUN} to the printed directory. Keep this original run for page 2. Your timestamp will differ.
 \begin{cmd}
 RUN=runs/20261201T114852Z_047c3578
 \end{cmd}
-Your timestamp will differ. Keep the original run when you change the setup.
+To give ring 0 a quarter of its usual electrical swing, change just one setting.
+\begin{cmd}
+.venv/bin/mrm run experiments/worked/pulse.yaml \
+  --set scenario.params.residual_swing=0.25
+\end{cmd}
+At 7 ms the quarter-swing run gives relative optical modulation 0.060881. The original gives zero. Page 2 shows where to read both values.
 
 \newpage
 \parttitle{READ ONE RUN \hfill 2 / 4}{Follow ring 0 into the replay}

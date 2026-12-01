@@ -96,10 +96,10 @@ def assembly_run_scenario(
     from mrm.scenarios import registry
     # With no explicit schedule, the experiment may name one disturbance or combine several.
     if scenario is None:
-        return registry.from_config(cfg)
+        return registry.assembly_scenario_from_config(cfg)
     # A name given directly uses the builder's default arguments.
     if isinstance(scenario, str):
-        return registry.create(scenario)
+        return registry.assembly_named_scenario(scenario)
     # Reject unknown objects here so a bad schedule fails before any simulation time has elapsed.
     if not isinstance(scenario, Scenario):
         raise TypeError(f"scenario must be None, a name or a Scenario, got {type(scenario).__name__}")

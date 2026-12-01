@@ -127,7 +127,7 @@ def test_factory_procedure_plan_and_scenario():
     # sized by the supply: 4 rings per group under the nominal 0.15 A at w_max = 0.85 (8 would break it)
     assert [len(g) for g in FactoryProcedure(group_size=None).plan(spec)["groups"]] == [4, 4]
     sc = proc.scenario(spec)
-    arr = sc.compile(dt_s=spec.tick_s, n_rings=8, n_lines=8, batch=1, aggressor_sites=())
+    arr = sc.assembly_scenario_arrays(dt_s=spec.tick_s, n_rings=8, n_lines=8, batch=1, aggressor_sites=())
     cache = arr.cache_draw_history()
     per = plan["period_ticks"]
     for (a, b, gi, si) in plan["schedule"][:4]:

@@ -26,9 +26,9 @@ def _run_reference_engine(ovr=(), B=2, n=60):
         warnings.simplefilter("ignore")
         cfg = params.io_load_device("g26", overrides=["sim.reset_ramp_s=2e-5", *ovr])
         pp = params.assembly_device_worlds(cfg, B, seeds=7)
-    sc = scenario_registry.from_config(cfg)
-    spec = ControllerSpec.from_config(cfg, n_batch=B, nominal=cfg, scenario_drives=sc.drives,
-                                      scenario_offsets=sc.offsets)
+    sc = scenario_registry.assembly_scenario_from_config(cfg)
+    spec = ControllerSpec.from_config(cfg, n_batch=B, nominal=cfg, scenario_drives=sc.helper_owned_actuators,
+                                      scenario_offsets=sc.helper_offset_actuators)
     plant = Plant(pp, sc, spec, noise_seed=3, scenario_seed=5, histogram=False)
     ref = ReferenceEngine(plant, oracle=False)
     ref.run(n)

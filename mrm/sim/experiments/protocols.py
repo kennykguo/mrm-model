@@ -85,12 +85,12 @@ def _convergence(exp: Experiment, main: Case, sc, log, code_fp: str) -> tuple[An
     if max_ok > 1.0:
         from mrm.scenarios.generators import DEFAULT_CONVERGENCE_TOLERANCES
         cert = ConvergenceCertificate(
-            scenario_fingerprint=sc.fingerprint(include_compression=False), plant_fingerprint=fp,
+            scenario_fingerprint=sc.helper_scenario_fingerprint(include_compression=False), plant_fingerprint=fp,
             factors=tuple(sorted(world)), max_validated_factor=float(max_ok),
             metrics={str(c): {m: world[c][m].tolist() for m in CONVERGENCE_METRICS} for c in world},
             tolerances=dict(DEFAULT_CONVERGENCE_TOLERANCES), code_fingerprint=code_fp)
     rep = {"factors": sorted(world), "plant_fingerprint": fp, "code_fingerprint": code_fp,
-           "scenario_fingerprint": sc.fingerprint(include_compression=False),
+           "scenario_fingerprint": sc.helper_scenario_fingerprint(include_compression=False),
            "passed": all(r["passed"] for r in reports), "max_validated_factor": float(max_ok),
            "worlds": reports, "certificate": cert.to_dict() if cert else None,
            "cycle_s": sc.slow_cycle_s,

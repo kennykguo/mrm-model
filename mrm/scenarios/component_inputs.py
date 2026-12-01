@@ -9,9 +9,10 @@ from collections.abc import Sequence
 import numpy as np
 from numpy.typing import ArrayLike
 
-from .signals import ScenarioError
+from .signals import SIGNALS, ScenarioError, helper_signal_index
 
 
+ElementDefaults = tuple[float, ...]
 ElementIndices = tuple[int, ...]
 ProfileParameters = tuple[float, ...]
 
@@ -190,3 +191,28 @@ def validation_profile_table(
         knots,
         table,
     )
+
+
+# Copy the starting value of a disturbance and check it against the bounds declared in the signal table.
+def packing_signal_default(
+    signal: str,  # signal = name (1) - registered disturbance name that supplies units and allowable range - type str scalar
+    value: ArrayLike,  # value = setting (signal units) - shared scalar or array of shape (elements,) where elements counts rings, lines or heater sites - type ArrayLike
+) -> (
+    float | ElementDefaults  # return = setting (signal units) - owned scalar or immutable sequence of element defaults in the original order - type float | ElementDefaults
+):
+    spec = SIGNALS[helper_signal_index(signal)]
+    array = np.asarray(value, dtype=np.float64)
+    # Scalars apply to all elements. A vector supplies one value to each element after the device layout is known.
+    if array.ndim > 1:
+        # A default has no time or world axis. Those axes belong to waveform components.
+        raise ScenarioError(f"default of {signal} must be a scalar or a vector of element values")
+    # An uncommanded absolute bias is the only allowed missing signal value.
+    if np.any(np.isinf(array)) or (signal != "tx.bias_v" and np.any(np.isnan(array))):
+        # A missing or infinite initial input would propagate into the first simulated tick.
+        raise ScenarioError(f"default of {signal} contains an invalid non-finite value")
+    # Component sums can encounter a clip limit later. The initial physical value must already be in range.
+    if np.any((array < spec.lo) | (array > spec.hi)):
+        # For example, the fraction of transmitted ones must lie between zero and one.
+        raise ScenarioError(f"default of {signal} outside [{spec.lo}, {spec.hi}] {spec.unit}")
+    # A scalar remains a scalar in the run fingerprint. A copied tuple keeps external edits from changing the experiment.
+    return float(array) if array.ndim == 0 else tuple(map(float, array))

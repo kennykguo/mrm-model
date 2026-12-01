@@ -1,6 +1,8 @@
 # Represent a resolved parameter, its alternatives and the configuration in preset units.
 from __future__ import annotations
 
+from mrm.core.options import helper_option_value
+
 import copy
 import hashlib
 import json
@@ -63,7 +65,12 @@ class Config:
     ) -> (
         bool  # return = present (1) - whether the input has an explicit declaration in this device - type bool scalar
     ):
-        return path in self.leaves or path in self.settings or path in self.open_values
+        # A physical leaf or ordinary setting has an explicit entry at its schema path.
+        if path in self.leaves or path in self.settings:
+            return True
+        # A nested field of an open option map can also have been supplied in the preset.
+        missing = object()
+        return helper_option_value(self.open_values, path, missing) is not missing
 
     # true if a physical leaf is present with a value (not null, not `derived`).
     def validation_input_is_given(
@@ -92,21 +99,12 @@ class Config:
         # Fixed run settings store their values directly.
         if path in self.settings:
             return self.settings[path]
-        # An open key can hold controller or scenario data outside the physical schema.
-        if path in self.open_values:
-            return self.open_values[path]
         key = schema.SCHEMA.get(path)
-        # An omitted schema input can have a documented default.
+        # A known field may have a documented default when the device supplies no value.
         if key is not None and key.default is not None:
-            return key.default
-        # A full dotted prefix selects only descendants in this open subtree.
-        prefix = path + "."
-        # Strip the shared prefix so the caller sees the keys within the chosen group.
-        subtree = {k[len(prefix):]: v for k, v in self.open_values.items() if k.startswith(prefix)}
-        # Return the whole open group when its descendants supplied the requested data.
-        if subtree:
-            return subtree
-        return default
+            default = key.default
+        # Open groups may contain a whole YAML mapping and individual dotted overrides. Both lookups must agree.
+        return helper_option_value(self.open_values, path, default)
 
     # return an SI conversion of the stored value.
     # leave the config unchanged.

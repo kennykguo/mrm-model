@@ -111,7 +111,7 @@ def test_convergence_holds_max_detuning_to_an_absolute_tolerance_per_ring():
     ring by ring. A plain 5 % of the offset-dominated |d| (126.5 pm for pi_lock_c in A4) would allow +-6.3 pm, more
     than the lock budget, and comparing only the worst ring would miss a change in any other ring."""
     from mrm.scenarios import assess_convergence, registry
-    sc = registry.create("soak")
+    sc = registry.assembly_named_scenario("soak")
     assert assess_convergence(sc, _convergence_results(126.4963, 126.4963 + 0.45)).passed
     rep = assess_convergence(sc, _convergence_results(126.4963, 126.4963 + 0.6))   # a plain 5 % would allow 6.32 pm
     assert not rep.passed and "max_abs_detuning_pm" in rep.failures[0]

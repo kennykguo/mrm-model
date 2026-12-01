@@ -49,9 +49,9 @@ def _plant(cfg, B=2):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         pp = params.assembly_device_worlds(cfg, B, seeds=7)
-    sc = scenario_registry.from_config(cfg)
-    spec = ControllerSpec.from_config(cfg, n_batch=B, nominal=cfg, scenario_drives=sc.drives,
-                                      scenario_offsets=sc.offsets)
+    sc = scenario_registry.assembly_scenario_from_config(cfg)
+    spec = ControllerSpec.from_config(cfg, n_batch=B, nominal=cfg, scenario_drives=sc.helper_owned_actuators,
+                                      scenario_offsets=sc.helper_offset_actuators)
     return Plant(pp, sc, spec, noise_seed=3, scenario_seed=5), spec
 
 

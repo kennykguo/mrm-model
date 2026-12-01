@@ -49,8 +49,8 @@ def _scenario(t_s: float):
                           absolute=True)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        base = scenario_registry.from_config(params.io_load_device("g26"))
-    return base + generators.Scenario(name="controller_reset", components=(comp,))
+        base = scenario_registry.assembly_scenario_from_config(params.io_load_device("g26"))
+    return generators.assembly_scenario_stack([base, generators.Scenario(name="controller_reset", components=(comp,))])
 
 
 def test_python_path_clips_the_held_command_after_a_controller_reset():

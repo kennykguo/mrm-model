@@ -333,9 +333,9 @@ def test_advance_keeps_every_command():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         pp = params.assembly_device_worlds(cfg, 1, seeds=1, uncertainty="nominal", variation="off")
-    sc = scenario_registry.from_config(cfg)
-    spec = ControllerSpec.from_config(cfg, n_batch=1, nominal=cfg, scenario_drives=sc.drives,
-                                      scenario_offsets=sc.offsets)
+    sc = scenario_registry.assembly_scenario_from_config(cfg)
+    spec = ControllerSpec.from_config(cfg, n_batch=1, nominal=cfg, scenario_drives=sc.helper_owned_actuators,
+                                      scenario_offsets=sc.helper_offset_actuators)
     pl = Plant(pp, sc, spec, controller_latency_ticks=3, oracle=False, histogram=False,
                record=[("heater_code", 1, "last")], record_ticks=40)
     pl.assembly_reset_trajectory(protocol="branch_low")
@@ -361,9 +361,9 @@ def test_reset_repeats_an_episode_with_a_bound_compiled_controller():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         pp = params.assembly_device_worlds(cfg, 2, seeds=3)
-    sc = scenario_registry.from_config(cfg)
-    spec = ControllerSpec.from_config(cfg, n_batch=2, nominal=cfg, scenario_drives=sc.drives,
-                                      scenario_offsets=sc.offsets)
+    sc = scenario_registry.assembly_scenario_from_config(cfg)
+    spec = ControllerSpec.from_config(cfg, n_batch=2, nominal=cfg, scenario_drives=sc.helper_owned_actuators,
+                                      scenario_offsets=sc.helper_offset_actuators)
     pl = Plant(pp, sc, spec, noise_seed=2, oracle=False, histogram=False, record=[("heater_code", 1, "last"),
                                                                                   ("t_ring_k", 1, "last")],
                record_ticks=300)

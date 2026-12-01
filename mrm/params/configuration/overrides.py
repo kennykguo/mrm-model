@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from mrm.core.options import assembly_option_override
+
 from mrm.params import schema
 from mrm.params.configuration.choices import _assembly_hypothesis_choices
 from mrm.params.configuration.definitions import _VARIATION_FIELDS
@@ -79,7 +81,24 @@ def _assembly_apply_override(
     key = schema.SCHEMA.get(path)
     # Open maps accept application-specific data such as controller template parameters.
     if schema.helper_is_open_field(path):
-        cfg.open_values[path] = v
+        # A later assignment to a whole group replaces any earlier dotted overrides below that group.
+        remaining = {key: value for key, value in cfg.open_values.items() if not key.startswith(path + ".")}
+        # Native storage uses full schema paths. Update an existing parent mapping without mutating the preset.
+        parent = next((root for root in schema.OPEN_PREFIXES if path.startswith(root + ".") and root in remaining), None)
+        if parent is None:
+            # A new standalone open value retains its original address in the run record.
+            remaining[path] = v
+        else:
+            # Dotted overrides beneath a declared map must also reach callers that read the entire map.
+            try:
+                # Strip the parent's name and its separator before updating the child inside that map.
+                remaining[parent] = assembly_option_override(remaining[parent], path[len(parent) + 1:], v)
+            except (TypeError, ValueError) as error:
+                # A scalar parent cannot contain the requested option. Preserve its original value and report the conflict.
+                errs.append(f"override {path!r}: {error}")
+                # The invalid override must not become part of the experiment record.
+                return
+        cfg.open_values = remaining
         cfg.overrides_applied[path] = v
         # An open-map value has no separate physical or schema setting to update.
         return

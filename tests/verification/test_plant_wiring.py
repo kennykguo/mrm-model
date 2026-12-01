@@ -65,9 +65,9 @@ class ReferencePlant:
         self.heater = electrical.HeaterBank(self.heater_p, initial_code=0)
         self.bias_p = electrical.BiasDacParams.assembly_bias_from_plant(pp)
         self.bias = electrical.BiasBank(self.bias_p, initial_code=0)
-        self.sc = scenario_registry.from_config(cfg) if scenario is None else scenario
+        self.sc = scenario_registry.assembly_scenario_from_config(cfg) if scenario is None else scenario
         agg_names = tuple(sysm.src_names[i] for i in sysm.aggressor_src)
-        self.arr = self.sc.compile(dt_s=self.dt, n_rings=N, n_lines=L, batch=B, seed=scenario_seed,
+        self.arr = self.sc.assembly_scenario_arrays(dt_s=self.dt, n_rings=N, n_lines=L, batch=B, seed=scenario_seed,
                                    aggressor_sites=agg_names)
         self.cache = self.arr.cache_draw_history()
         self.laser = LaserBank(LaserHw.assembly_laser_from_preset(pp), scenario_seeds=rng.assembly_world_seeds(scenario_seed, B),
@@ -644,6 +644,6 @@ def test_every_preset_builds_every_leaf(preset):
     assert hp.law.shape == (3,)
     spec = ControllerSpec.from_config(cfg, n_batch=3, nominal=cfg)
     assert spec.period_ticks >= 1
-    sc = scenario_registry.from_config(cfg)
-    sc.compile(dt_s=pp.timing.dt_s, n_rings=pp.n_rings, n_lines=pp.n_lines, batch=3,
+    sc = scenario_registry.assembly_scenario_from_config(cfg)
+    sc.assembly_scenario_arrays(dt_s=pp.timing.dt_s, n_rings=pp.n_rings, n_lines=pp.n_lines, batch=3,
                aggressor_sites=tuple(pp.thermal.system.src_names[i] for i in pp.thermal.system.aggressor_src))

@@ -290,7 +290,7 @@ def test_python_path_rebinds_a_fast_kernel_controller_after_a_reset():
     reset_pulse = generators.assembly_linear_table("fault.controller_reset", [0.0, t, t, t + 3e-6, t + 3e-6, 1.0], [0, 0, 1, 1, 0, 0],
                                  absolute=True)                      # a 3 us reset pulse at t = 200.5 us
     reset = generators.Scenario(name="controller_reset", components=(reset_pulse,))
-    sc = scenario_registry.from_config(cfg) + reset
+    sc = scenario_registry.assembly_scenario_from_config(cfg) + reset
     out = {}
     for path in ("compiled", "python"):
         ctrl = CompiledController("cnt", _cnt_init, _cnt_step, fast_fn=_cnt_fast)

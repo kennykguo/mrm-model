@@ -1,216 +1,365 @@
-"""Scenario registry: name -> builder, ``module:callable`` resolution, and the config entry point (07 P1-17).
+# find scenario builders and assemble the scenario selected by a config.
+# `assembly_named_scenario` accepts a registered name, short alias, or external module and callable separated by a colon.
+# check keyword arguments against the builder's signature before calling it.
+# `assembly_scenario_registration` adds a builder and optional aliases.
+# `assembly_scenario_from_config` selects one scenario or stacks several.
+# it can add an aggressor, set signal defaults, and compress slow disturbances.
+# one scenario uses a flat parameter map or a map under its name.
+# a stack uses one parameter map per name.
+# check the compression rate before returning the scenario.
 
-``create(name, **params)`` builds a Scenario from the library (or any registered or importable builder);
-``from_config(cfg)`` reads the ``scenario`` section of a config (``name | stack``, ``params``, ``time_compression``,
-``ambient_c``, ``bias_v``, ``bias_offset_v``, ``aggressor``, ``target``) plus ``datapath.transition_density``.
-
-Config forms
-------------
-    scenario: {name: a1, params: {period_s: 0.1307, referencing: temperature}}
-    scenario: {stack: [a1, laser_drift], params: {a1: {...}, laser_drift: {mode: random_walk}}}
-    scenario: {aggressor: {site: agg0}, target: {units: resonance, trajectory: a2, reading: one_sided_sawtooth}}
-    scenario: {name: soak, time_compression: 100}
-"""
 from __future__ import annotations
 
 from mrm.core.device_inputs import helper_design_getter
+from mrm.core.options import helper_option_value, packing_nested_options
 
+import difflib
 import importlib
 import inspect
+from functools import partial
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from mrm.scenarios import generators as g
-from mrm.scenarios import library as lib
+from mrm.scenarios import generators
+from mrm.scenarios import library
+from mrm.params.units import helper_to_si
 
-__all__ = ["register", "resolve", "create", "available", "describe", "from_config", "unflatten", "ALIASES"]
+__all__ = ["assembly_scenario_registration", "helper_scenario_builder", "assembly_named_scenario", "helper_scenario_names", "packing_builder_help", "assembly_scenario_from_config", "ALIASES"]
 
-_REGISTRY: dict[str, Callable[..., g.Scenario]] = {}
-#: Short names: the textbook's scenario ids (Ch17 groups A and B) and common abbreviations.
+# registered name mapped to its scenario builder
+ScenarioBuilder = Callable[..., generators.Scenario]
+OptionReader = Callable[[str, Any], Any]
+ScenarioIds = tuple[str, ...]
+_REGISTRY: dict[str, ScenarioBuilder] = {}
+# short aliases include textbook scenario IDs and common abbreviations
 ALIASES: dict[str, str] = {}
 
 
-def register(name: str, *, aliases: tuple[str, ...] = (), overwrite: bool = False):
-    """Decorator: register a builder ``fn(**params) -> Scenario`` under ``name`` (and ``aliases``)."""
-    def deco(fn):
-        for n in (name,) + tuple(aliases):
-            if not overwrite and (n in _REGISTRY or n in ALIASES) and _REGISTRY.get(n, None) is not fn:
-                raise ValueError(f"scenario name {n!r} is already registered")
-        _REGISTRY[name] = fn
-        for a in aliases:
-            ALIASES[a] = name
-        return fn
-    return deco
+# register a builder under a name and aliases.
+# reject collisions unless overwrite is set.
+def assembly_scenario_registration(
+    name: str,  # name = identifier (1) - scenario name in YAML, short published ID or external module and callable - type str scalar
+    *,
+    aliases: ScenarioIds = (),  # aliases = identifiers (1) - alternative configuration spellings for the same registered experiment builder - type ScenarioIds
+    overwrite: bool = False,  # overwrite = replace (1) - allow the registration to replace an existing builder or short ID - type bool scalar
+) -> (
+    Callable[[ScenarioBuilder], ScenarioBuilder]  # return = decorator (1) - registration operation waiting for the builder to install - type Callable[[ScenarioBuilder], ScenarioBuilder]
+):
+    # Bind the requested names now. The decorated callable is installed when its definition becomes available.
+    return partial(_assembly_registered_builder, name, aliases, overwrite)
 
+
+# Install the builder only after checking every name so a failed registration leaves the catalogue intact.
+def _assembly_registered_builder(
+    name: str,  # name = identifier (1) - scenario name in YAML, short published ID or external module and callable - type str scalar
+    aliases: ScenarioIds,  # aliases = identifiers (1) - alternative configuration spellings for the same registered experiment builder - type ScenarioIds
+    overwrite: bool,  # overwrite = replace (1) - allow the registration to replace an existing builder or short ID - type bool scalar
+    builder: ScenarioBuilder,  # builder = builder (1) - callable constructing the configured disturbance - type ScenarioBuilder
+) -> (
+    ScenarioBuilder  # return = builder (1) - the registered callable retained under its original Python name - type ScenarioBuilder
+):
+    canonical = name.strip()
+    short_names = [alias.strip().lower() for alias in aliases]
+    # Every selectable name must identify a specific builder in an experiment.
+    if not canonical or any(not alias for alias in short_names):
+        # An empty string cannot serve as a configuration reference.
+        raise ValueError("a scenario needs a nonempty name and nonempty aliases")
+    # Short IDs share a namespace with registered builder names.
+    if canonical.lower() in ALIASES and not overwrite:
+        # A new primary name would silently redirect that existing ID.
+        raise ValueError(f"scenario name {canonical!r} is already registered as an alias")
+    # Installing the same builder again is harmless. Replacing a different definition requires an explicit overwrite.
+    if canonical in _REGISTRY and _REGISTRY[canonical] is not builder and not overwrite:
+        # A previous experiment must keep its builder unless the change was requested.
+        raise ValueError(f"scenario name {canonical!r} is already registered")
+    # Check every new short name before updating either lookup table.
+    for alias in short_names:
+        # A short ID must not hide an existing primary name.
+        if alias in _REGISTRY and alias != canonical:
+            # Both spellings would otherwise lead to competing physical scenarios.
+            raise ValueError(f"scenario alias {alias!r} would hide a registered name")
+        # Reusing a short ID for a different builder can change the meaning of an existing setup.
+        if alias in ALIASES and ALIASES[alias] != canonical and not overwrite:
+            # Report the collision while all earlier registrations are still intact.
+            raise ValueError(f"scenario alias {alias!r} is already registered")
+    _REGISTRY[canonical] = builder
+    ALIASES.pop(canonical.lower(), None)
+    # Install the verified short IDs after the primary builder is present.
+    for alias in short_names:
+        # A primary name already resolves directly, so it needs no additional lookup.
+        if alias != canonical:
+            ALIASES[alias] = canonical
+    return builder
+
+
+# the library scenarios and aliases
 
 for _name, _fn, _al in (
-        ("static", lib.static, ("none",)),
-        ("a1_slide10_aggressor", lib.a1_slide10_aggressor, ("a1",)),
-        ("a2_808_aggressor", lib.a2_808_aggressor, ("a2",)),
-        # STRESS scenarios (monitor dark-current runaway), not a realistic layout: A1 / A2 at the layout site
-        # aggressor_pd_adjacent (g26: 5 um from ring 0's monitor PD)
-        ("a1_slide10_aggressor_pd_adjacent", lib.a1_slide10_aggressor_pd_adjacent, ("a1_pd_adjacent",)),
-        ("a2_808_aggressor_pd_adjacent", lib.a2_808_aggressor_pd_adjacent, ("a2_pd_adjacent",)),
-        ("laser_sweep_emulation", lib.laser_sweep_emulation, ("a3",)),
-        ("soak", lib.soak, ("a4",)),
-        ("connector_remate", lib.connector_remate, ("a6",)),
-        ("reloma_plane", lib.reloma_plane, ("a7",)),
-        ("squelch", lib.squelch, ("b1",)),
-        ("laser_failover", lib.laser_failover, ("b2",)),
-        ("xpu_power_step", lib.xpu_power_step, ("b3",)),
-        ("cold_start", lib.cold_start, ("b5",)),
-        ("warm_start", lib.warm_start, ()),
-        ("laser_drift", lib.laser_drift, ()),
-        ("fibre_loss_step", lib.fibre_loss_step, ()),
-        ("traffic_start_stop", lib.traffic_start_stop, ("traffic",)),
-        ("idle", lib.idle, ()),
-        ("training_pattern", lib.training_pattern, ("training",)),
-        ("ones_density_steps", lib.ones_density_steps, ("sun_ones_density",)),
-        ("bias_ripple", lib.bias_ripple, ()),
-        ("bias_step", lib.bias_step, ()),
-        ("line_enable", lib.line_enable, ()),
-        ("aggressor_direct", lib.aggressor_direct, ())):
-    register(_name, aliases=_al)(_fn)
+        ("static", library.static, ("none",)),
+        ("a1_slide10_aggressor", library.a1_slide10_aggressor, ("a1",)),
+        ("a2_808_aggressor", library.a2_808_aggressor, ("a2",)),
+        # monitor-heating stress cases at a site 5 um from PD0 in g26.
+        # these layouts test dark-current runaway and are not realistic devices.
+        ("a1_slide10_aggressor_pd_adjacent", library.a1_slide10_aggressor_pd_adjacent, ("a1_pd_adjacent",)),
+        ("a2_808_aggressor_pd_adjacent", library.a2_808_aggressor_pd_adjacent, ("a2_pd_adjacent",)),
+        ("laser_sweep_emulation", library.laser_sweep_emulation, ("a3",)),
+        ("soak", library.soak, ("a4",)),
+        ("connector_remate", library.connector_remate, ("a6",)),
+        ("reloma_plane", library.reloma_plane, ("a7",)),
+        ("squelch", library.squelch, ("b1",)),
+        ("laser_failover", library.laser_failover, ("b2",)),
+        ("xpu_power_step", library.xpu_power_step, ("b3",)),
+        ("cold_start", library.cold_start, ("b5",)),
+        ("warm_start", library.warm_start, ()),
+        ("laser_drift", library.laser_drift, ()),
+        ("fibre_loss_step", library.fibre_loss_step, ()),
+        ("traffic_start_stop", library.traffic_start_stop, ("traffic",)),
+        ("idle", library.idle, ()),
+        ("training_pattern", library.training_pattern, ("training",)),
+        ("ones_density_steps", library.ones_density_steps, ("sun_ones_density",)),
+        ("bias_ripple", library.bias_ripple, ()),
+        ("bias_step", library.bias_step, ()),
+        ("line_enable", library.line_enable, ()),
+        ("aggressor_direct", library.aggressor_direct, ())):
+    assembly_scenario_registration(_name, aliases=_al)(_fn)
 
 
-def resolve(name: str) -> Callable[..., g.Scenario]:
-    """Builder for a registered name, an alias, or ``module:callable``."""
-    if not isinstance(name, str) or not name:
-        raise g.ScenarioError(f"scenario name must be a non-empty string, got {name!r}")
+# look-up
+
+# return the builder for a name, alias, or external module reference.
+# registered names match exactly after whitespace is stripped.
+# aliases also match lowercase input.
+# reject missing or non-callable external builders.
+def helper_scenario_builder(
+    name: str,  # name = identifier (1) - scenario name in YAML, short published ID or external module and callable - type str scalar
+) -> (
+    ScenarioBuilder  # return = builder (1) - callable selected by the registered name, published ID or import path - type ScenarioBuilder
+):
+    # A scenario selection names a builder installed locally or imported from a Python module.
+    if not isinstance(name, str) or not name.strip():
+        # An empty or nonstring reference cannot select a callable.
+        raise generators.ScenarioError(f"scenario name must be a non-empty string, got {name!r}")
     key = name.strip()
+    # Use an exact registered name before considering shorthand or external imports.
     if key in _REGISTRY:
+        # The catalogue entry already identifies the requested builder.
         return _REGISTRY[key]
+    # Published disturbance IDs such as A1 or B3 are matched regardless of capitalization.
     if key.lower() in ALIASES:
+        # A short ID points back to one primary catalogue entry.
         return _REGISTRY[ALIASES[key.lower()]]
+    # An external builder is written as module:callable in the experiment file.
     if ":" in key:
-        mod, attr = key.split(":", 1)
+        module_name, attribute_name = key.split(":", 1)
+        # Import the chosen module and select exactly that named object.
         try:
-            fn = getattr(importlib.import_module(mod), attr)
+            builder = getattr(importlib.import_module(module_name), attribute_name)
+        # A missing module or attribute leaves the setup without a waveform builder.
         except (ImportError, AttributeError) as e:
-            raise g.ScenarioError(f"cannot import scenario builder {key!r}: {e}") from None
-        if not callable(fn):
-            raise g.ScenarioError(f"{key!r} is not callable")
-        return fn
-    import difflib
-    near = difflib.get_close_matches(key, available() + sorted(ALIASES), n=3)
-    raise g.ScenarioError(f"unknown scenario {name!r}" + (f"; did you mean {near}?" if near else
-                          f"; known: {available()}"))
+            # Include the complete external reference so the author can locate the failed import.
+            raise generators.ScenarioError(f"cannot import scenario builder {key!r}: {e}") from None
+        # The named object must accept the experiment options and construct a scenario.
+        if not callable(builder):
+            # A table or constant cannot produce a disturbance definition.
+            raise generators.ScenarioError(f"{key!r} is not callable")
+        # The imported callable will receive the same option checks as a shipped builder.
+        return builder
+    # Compare the unknown selection with primary names and published short IDs.
+    suggestions = difflib.get_close_matches(key, helper_scenario_names() + sorted(ALIASES), n=3)
+    # Suggest the nearest known spelling or list the choices when there is no close match.
+    raise generators.ScenarioError(f"unknown scenario {name!r}" + (f"; did you mean {suggestions}?" if suggestions else
+                                                                  f"; known: {helper_scenario_names()}"))
 
 
-def available() -> list[str]:
-    """Registered scenario names (without aliases)."""
+# registered scenario names (without aliases).
+def helper_scenario_names(
+) -> (
+    list[str]  # return = names (1) - registered primary names sorted for display - type list[str]
+):
+    # Sorting the primary keys gives experiment authors a repeatable list independent of registration order.
     return sorted(_REGISTRY)
 
 
-def describe(name: str) -> str:
-    """The builder's docstring and signature (provenance of its defaults)."""
-    fn = resolve(name)
-    return f"{getattr(fn, '__name__', name)}{inspect.signature(fn)}\n\n{inspect.getdoc(fn) or ''}"
+# show the builder's description and signature, including its default arguments.
+def packing_builder_help(
+    name: str,  # name = identifier (1) - scenario name in YAML, short published ID or external module and callable - type str scalar
+) -> (
+    str  # return = help (1) - builder signature and description for an author choosing scenario parameters - type str scalar
+):
+    builder = helper_scenario_builder(name)
+    description = inspect.getdoc(builder)
+    # External builders can provide a docstring. Package functions explain their inputs in source comments.
+    if not description:
+        comments = inspect.getcomments(builder) or ""
+        # Remove the comment prefix while retaining the order of the source explanation.
+        description = "\n".join(line.lstrip("# ").rstrip() for line in comments.splitlines())
+    # Show the callable’s declared keywords so that the YAML options can be copied accurately.
+    return f"{getattr(builder, '__name__', name)}{inspect.signature(builder)}\n\n{description}"
 
 
-def create(name: str, **params) -> g.Scenario:
-    """Build scenario ``name`` with keyword ``params`` (a ScenarioError names unknown parameters)."""
-    fn = resolve(name)
+# check builder arguments, call the builder, and require a Scenario result.
+# turn invalid keyword arguments into a ScenarioError with the expected signature.
+# skip signature validation only when the callable has no inspectable signature.
+def assembly_named_scenario(
+    name: str,  # name = identifier (1) - scenario name in YAML, short published ID or external module and callable - type str scalar
+    **params: Any,  # params = options (builder units) - named settings passed to the selected scenario builder - type Any
+) -> (
+    generators.Scenario  # return = scenario (mixed units) - checked disturbance definition returned by the chosen builder - type generators.Scenario
+):
+    builder = helper_scenario_builder(name)
+    # Inspect the signature separately from checking the supplied values.
     try:
-        sig = inspect.signature(fn)
-        sig.bind(**params)
-    except TypeError as e:
-        raise g.ScenarioError(f"scenario {name!r}: {e}; signature {name}{inspect.signature(fn)}") from None
-    except ValueError:
-        pass
-    sc = fn(**params)
-    if not isinstance(sc, g.Scenario):
-        raise g.ScenarioError(f"builder {name!r} returned {type(sc).__name__}, not a Scenario")
-    return sc
+        signature = inspect.signature(builder)
+    except (TypeError, ValueError):
+        # Some extension callables expose no Python signature but can still implement a builder.
+        signature = None
+    # An inspectable signature can detect misspelled or missing options before running the builder.
+    if signature is not None:
+        # Bind the keywords exactly as Python will bind them during construction.
+        try:
+            signature.bind(**params)
+        # An incompatible keyword set cannot describe an invocation of this builder.
+        except TypeError as error:
+            # Report the invalid option together with the accepted signature.
+            raise generators.ScenarioError(f"scenario {name!r}: {error}; signature {name}{signature}") from None
+    scenario = builder(**params)
+    # The engine compiles Scenario objects, including those supplied by external modules.
+    if not isinstance(scenario, generators.Scenario):
+        # A different return type has no disturbance contract for the runner.
+        raise generators.ScenarioError(f"builder {name!r} returned {type(scenario).__name__}, not a Scenario")
+    return scenario
 
 
-def unflatten(d: Mapping[str, Any] | None) -> dict:
-    """{'a1.period_s': 0.1} -> {'a1': {'period_s': 0.1}} (Config stores open sub-trees flattened)."""
-    out: dict = {}
-    for k, v in (d or {}).items():
-        parts = str(k).split(".")
-        cur = out
-        for p in parts[:-1]:
-            cur = cur.setdefault(p, {})
-            if not isinstance(cur, dict):
-                raise g.ScenarioError(f"conflicting scenario parameter {k!r}")
-        if isinstance(v, Mapping):
-            cur.setdefault(parts[-1], {}).update(unflatten(v))
-        else:
-            cur[parts[-1]] = v
-    return out
+# config entry point
 
-
-def _getter(cfg) -> Callable[[str, Any], Any]:
-    if helper_design_getter(cfg) is not None and hasattr(cfg, "leaves"):          # mrm.params.config.Config
-        return helper_design_getter(cfg)
-    if isinstance(cfg, Mapping):
-        def get(path, default=None):
-            if path in cfg:
-                v = cfg[path]
-            else:
-                v = cfg
-                for p in path.split("."):
-                    if isinstance(v, Mapping) and p in v:
-                        v = v[p]
-                    else:
-                        return default
-            if isinstance(v, Mapping) and "value" in v and "provenance" in v:      # a provenance leaf
-                return v["value"]
-            return v
+# return a dotted-path reader for a Config or mapping.
+# mapping input may use dotted keys or nested dictionaries.
+# unwrap physical leaf mappings to return their value.
+# return the supplied default when absent.
+def _helper_configuration_reader(
+    cfg: Any,  # cfg = setup (mixed units) - resolved device or nested or dotted input mapping for this experiment - type Any
+) -> (
+    OptionReader  # return = reader (1) - callable that reads one experiment input in its native units - type OptionReader
+):
+    get = helper_design_getter(cfg)
+    # A resolved device carries physical leaves and a native-unit lookup method.
+    if get is not None and hasattr(cfg, "leaves"):
+        # Use the device’s own lookup so parameter inheritance and explicit overrides remain visible.
         return get
-    raise TypeError("cfg must be a mrm.params Config or a mapping")
+    # A plain mapping may combine nested YAML and flat command-line paths.
+    if isinstance(cfg, Mapping):
+        # Bind this mapping to the reader that assembles the same option groups.
+        return partial(_helper_mapping_setting, cfg)
+    # Other objects have no supported source for experiment settings.
+    raise TypeError("cfg must be a resolved device or a mapping")
 
 
-def from_config(cfg) -> g.Scenario:
-    """The scenario of a config (07 P1-17). Reads ``scenario.name`` or ``scenario.stack``, ``scenario.params``
-    (per name for a stack), ``scenario.aggressor`` / ``scenario.target`` (07 P1-4), ``scenario.time_compression``
-    (07 P0-10), ``scenario.ambient_c`` (base temperature default; it replaces a scenario's own default, such as A1's
-    25 degC or warm_start's ambient, and has no effect where a component drives the base absolutely, e.g. soak or
-    cold_start), ``scenario.bias_v`` (absolute bias default when
-    the scenario owns tx.bias), ``scenario.bias_offset_v`` (constant offset) and ``datapath.transition_density``
-    (default transition density). With nothing set it returns the static scenario. The 07 P0-10 compression rule
-    is checked here (CompressionError) as well as at compile."""
-    get = _getter(cfg)
+# Read a physical input in its native units or an experiment setting from a plain mapping.
+def _helper_mapping_setting(
+    cfg: Mapping[str, Any],  # cfg = settings (mixed units) - nested or dotted fields from the experiment input - type Mapping[str, Any]
+    path: str,  # path = key (1) - config address for the physical input or scenario setting - type str scalar
+    default: Any = None,  # default = fallback (requested units) - value to return when the mapping contains no such setting - type Any
+) -> (
+    Any  # return = value (option units) - setting at the requested address or its fallback - type Any
+):
+    value = helper_option_value(cfg, path, default)
+    # A physical YAML leaf wraps its number with the evidence describing that number.
+    if isinstance(value, Mapping) and "value" in value and "provenance" in value:
+        # Return the native-unit value. The caller applies the corresponding unit conversion.
+        return value["value"]
+    return value
+
+
+# build and stack the config's selected scenarios, or use static when none is selected.
+# `scenario.name` selects one builder.
+# `scenario.stack` selects several.
+# `scenario.params` holds their options.
+# aggressor and target maps can add another local heater disturbance.
+# ambient temperature, bias, bias offset, and transition density set signal defaults after unit conversion.
+# an absolute component, such as a soak profile, replaces a default during evaluation.
+# `scenario.time_compression` must agree with any builder-specific compression.
+# reject excessive compressed rates now, before the later compilation check.
+def assembly_scenario_from_config(
+    cfg: Any,  # cfg = setup (mixed units) - resolved device or nested or dotted input mapping for this experiment - type Any
+) -> (
+    generators.Scenario  # return = scenario (mixed units) - combined disturbances and defaults ready to compile for the chosen device - type generators.Scenario
+):
+    get = _helper_configuration_reader(cfg)
     name = get("scenario.name")
     stack_names = get("scenario.stack")
-    params = unflatten(get("scenario.params") or {})
+    # A single name and a list of simultaneous disturbances are two conflicting scenario selections.
     if name and stack_names:
-        raise g.ScenarioError("give scenario.name or scenario.stack, not both")
+        # Reject the ambiguity rather than dropping one of the requested disturbances.
+        raise generators.ScenarioError("give scenario.name or scenario.stack, not both")
+    # A stack lists complete builder names. A string would be iterated one character at a time.
+    if stack_names is not None and (not isinstance(stack_names, (tuple, list)) or not all(isinstance(n, str) for n in stack_names)):
+        # Each entry must resolve to one scenario builder.
+        raise generators.ScenarioError("scenario.stack needs a sequence of builder names")
+    # A single selection has one string identifier.
+    if name is not None and not isinstance(name, str):
+        # Other types cannot identify a catalogue entry or import.
+        raise generators.ScenarioError("scenario.name needs one builder name")
+    # Preserve the declared order for stacked drives. An absent name and stack select the static fallback.
     names = list(stack_names or ([name] if name else []))
-    parts: list[g.Scenario] = []
-    for nm in names:
+    params = packing_nested_options(get("scenario.params"), literal_keys=names)
+    # Builder-specific options require a named recipient.
+    if params and not names:
+        # Silently ignoring these values would run a different scenario from the one the author entered.
+        raise generators.ScenarioError("scenario.params needs a scenario.name or scenario.stack")
+    parts: list[generators.Scenario] = []
+    # Instantiate each requested disturbance with its own option map.
+    for builder_name in names:
+        # In a stack the outer option keys identify the individual builders.
         if stack_names:
-            p = params.get(nm, {})
+            builder_params = params.get(builder_name, {})
         else:
-            canonical = ALIASES.get(str(nm).lower(), nm)
-            sub = params.get(nm, params.get(canonical))
-            p = sub if isinstance(sub, dict) and len(params) == 1 else params
-        if not isinstance(p, dict):
-            raise g.ScenarioError(f"scenario.params for {nm!r} must be a mapping")
-        parts.append(create(nm, **p))
+            # A single builder can receive a flat option map or one nested under its configuration name.
+            # accept flat options or one map under this builder's name or alias.
+            canonical = ALIASES.get(str(builder_name).lower(), builder_name)
+            named_params = params.get(builder_name, params.get(canonical))
+            # Unwrap a named map only if it is the entire option block, so no sibling setting disappears.
+            builder_params = named_params if isinstance(named_params, dict) and len(params) == 1 else params
+        # All named arguments must be stored in a mapping.
+        if not isinstance(builder_params, dict):
+            # A scalar under a builder name cannot supply its keyword arguments.
+            raise generators.ScenarioError(f"scenario.params for {builder_name!r} must be a mapping")
+        parts.append(assembly_named_scenario(builder_name, **builder_params))
+    # Each option group in a stack needs a matching named disturbance.
     if stack_names:
+        # Subtract the selected names from the supplied groups to find settings no builder consumes.
         extra = set(params) - set(stack_names)
+        # Unmatched groups would otherwise have no effect on the running experiment.
         if extra:
-            raise g.ScenarioError(f"scenario.params keys {sorted(extra)} are not in scenario.stack {stack_names}")
-    agg = unflatten(get("scenario.aggressor") or {})
-    tgt = unflatten(get("scenario.target") or {})
-    if agg or tgt:
-        parts.append(lib.aggressor_from_config(agg, tgt))
-    sc = g.stack(parts, name="+".join(names) or None) if parts else lib.static()
-    defaults = dict(sc.defaults)
-    from mrm.params.units import helper_to_si                # the single config-units -> SI conversion (07 P1-15)
-    for key, sig in (("scenario.ambient_c", "thermal.t_base_k"), ("scenario.bias_v", "tx.bias_v"),
+            # Report each unused group so the author can correct its target.
+            raise generators.ScenarioError(
+                f"scenario.params keys {sorted(extra)} are not in scenario.stack {stack_names}")
+    aggressor_options = packing_nested_options(get("scenario.aggressor") or {})
+    target_options = packing_nested_options(get("scenario.target") or {})
+    # An explicit heat source or victim-ring target adds a local heater disturbance.
+    if aggressor_options or target_options:
+        parts.append(library.aggressor_from_config(aggressor_options, target_options))
+    # When no disturbance was selected, start with the ordinary static scenario.
+    scenario = generators.assembly_scenario_stack(parts, name="+".join(names) or None) if parts else library.static()
+    defaults = dict(scenario.defaults)
+    # Connect the four configuration-level starting values to their physical signal names.
+    for key, signal_name in (("scenario.ambient_c", "thermal.t_base_k"), ("scenario.bias_v", "tx.bias_v"),
                      ("scenario.bias_offset_v", "tx.bias_offset_v"),
                      ("datapath.transition_density", "data.transition_density")):
-        v = get(key)
-        if v is not None:
-            defaults[sig] = helper_to_si(key, v)
-    tc = get("scenario.time_compression")
-    if tc is not None and float(tc) != 1.0:
-        if sc.time_compression not in (1.0, float(tc)):
-            raise g.CompressionError("scenario.time_compression disagrees with the scenario's own compression")
-        sc = sc.with_compression(float(tc))
-    sc = sc.replace(defaults=defaults)
-    g.check_time_compression(sc)          # 07 P0-10 load-time rule: fail when the config is read, not only at compile
-    return sc
+        value = get(key)
+        # Only supplied inputs replace a builder’s defaults.
+        if value is not None:
+            # Convert the declared units once at the scenario boundary, including Celsius to kelvin.
+            defaults[signal_name] = helper_to_si(key, value)
+    compression = get("scenario.time_compression")
+    # A non-unit global factor changes the speed of slow disturbances.
+    if compression is not None and float(compression) != 1.0:
+        # A builder that already fixed its own compression must agree with the experiment.
+        if scenario.time_compression not in (1.0, float(compression)):
+            # Two distinct factors would assign two different times to the same disturbance.
+            raise generators.CompressionError(
+                "scenario.time_compression disagrees with the scenario's own compression")
+        scenario = scenario.assembly_scenario_variant(time_compression=float(compression))
+    scenario = scenario.assembly_scenario_variant(defaults=defaults)
+    # Check the rate limit on the completed scenario, including stacked heating and the chosen compression.
+    generators.check_time_compression(scenario)             # check rates before compilation
+    return scenario

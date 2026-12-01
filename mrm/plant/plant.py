@@ -118,7 +118,7 @@ class Plant:
         sc = Scenario(name="static") if scenario is None else scenario
         self.aggressor_calibration = {}
         # only unresolved targets require a conversion from temperature or wavelength to applied watts.
-        if sc.pending_aggressors and calibrate_aggressors:
+        if sc.helper_uncalibrated_sites and calibrate_aggressors:
             sc, self.aggressor_calibration = assembly_calibrated_scenario(sc, pp)
         self.scenario = sc
         # derive a controller interface when the caller supplied the configuration alone.
@@ -126,8 +126,8 @@ class Plant:
             # the port layout cannot be inferred without either a spec or a configuration.
             if cfg is None:
                 raise ValueError("Plant needs a ControllerSpec (or cfg to build one)")
-            spec = ControllerSpec.from_config(cfg, n_batch=B, nominal=cfg, scenario_drives=sc.drives,
-                                              scenario_offsets=sc.offsets)
+            spec = ControllerSpec.from_config(cfg, n_batch=B, nominal=cfg, scenario_drives=sc.helper_owned_actuators,
+                                              scenario_offsets=sc.helper_offset_actuators)
         # hardware and controller dimensions must agree before flat arrays can be shared.
         if spec.n_batch != B or spec.n_rings != N or spec.n_lines != L:
             raise ValueError(f"spec is for (B, N, L) = {(spec.n_batch, spec.n_rings, spec.n_lines)}, the plant has "

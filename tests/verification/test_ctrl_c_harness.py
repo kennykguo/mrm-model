@@ -79,24 +79,24 @@ def quiet_scenario(**const_signals) -> Scenario:
     return Scenario(name="quiet", components=comps)
 
 
-#: signal defaults that mrm.scenarios.registry.from_config takes from the config (scenario.ambient_c, scenario.bias_v,
+#: signal defaults that mrm.scenarios.registry.assembly_scenario_from_config takes from the config (scenario.ambient_c, scenario.bias_v,
 #: scenario.bias_offset_v, datapath.transition_density)
 _CFG_DEFAULT_SIGNALS = ("thermal.t_base_k", "tx.bias_v", "tx.bias_offset_v", "data.transition_density")
 
 
 def with_config_defaults(sc: Scenario, cfg) -> Scenario:
-    """The scenario with the config's signal defaults, as ``mrm.scenarios.registry.from_config`` (and so the engine)
+    """The scenario with the config's signal defaults, as ``mrm.scenarios.registry.assembly_scenario_from_config`` (and so the engine)
     applies them. Without this a library scenario (``registry.create('a2')``) or :func:`quiet_scenario` leaves
     tx.bias_v undriven, the bias DAC stays at code 0 (ring.bias_dac.v_min_v = 1.0 V in g26) instead of
     scenario.bias_v = 1.05 V, and the plant runs at another bias than the controller's nominal model (a 0.2 pm
     target shift and ~110 monitor codes, which a set-point lock reads as a 0.6 pm offset)."""
     from mrm.scenarios import registry as scenario_registry
-    base = scenario_registry.from_config(cfg).defaults
+    base = scenario_registry.assembly_scenario_from_config(cfg).defaults
     d = dict(sc.defaults)
     for s in _CFG_DEFAULT_SIGNALS:
         if s in base:
             d[s] = base[s]
-    return sc.replace(defaults=d)
+    return sc.assembly_scenario_variant(defaults=d)
 
 
 def calibrate(sc, pp):
@@ -200,8 +200,8 @@ def build_rig(cfg, *, B=1, uncertainty="nominal", variation="off", seeds=7, scen
     pp = realize(cfg, B, uncertainty, variation, seeds) if pp is None else pp
     sc = quiet_scenario() if scenario is None else scenario
     sc = calibrate(with_config_defaults(sc, cfg), pp)
-    spec = ControllerSpec.from_config(cfg, n_batch=pp.batch, nominal=cfg, scenario_drives=sc.drives,
-                                      scenario_offsets=sc.offsets)
+    spec = ControllerSpec.from_config(cfg, n_batch=pp.batch, nominal=cfg, scenario_drives=sc.helper_owned_actuators,
+                                      scenario_offsets=sc.helper_offset_actuators)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         plant = ReferencePlant(pp, cfg, scenario=sc, noise_seed=noise_seed, pop_period=spec.period_ticks)

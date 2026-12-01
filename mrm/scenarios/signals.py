@@ -154,7 +154,7 @@ SIGNALS: tuple[SignalSpec, ...] = (
     SignalSpec(SIG_BIAS_V, "tx.bias_v", "ring", "V", math.nan, default_note="NaN = not driven by the scenario "
                "(config scenario.bias_v sets it when the scenario owns tx.bias)", foh_tol=1e-4,
                path="Bias channel: absolute bias when tx.bias is bound to the scenario (scenario A7 relOMA plane)",
-               consumer="plant electrical: absolute reverse bias, V (only when Scenario.drives has tx.bias)",
+               consumer="plant electrical: absolute reverse bias, V (only when Scenario.helper_owned_actuators has tx.bias)",
                doc="Absolute reverse bias set by the scenario."),
     SignalSpec(SIG_FAULT_ADC_DROP, "fault.adc_drop", "ring", "flag", 0.0, lo=0.0, hi=1.0,
                path="Fault mask: ADC sample dropped (adc_drop_mask)", consumer="plant sensing (>= 0.5: sample dropped, "

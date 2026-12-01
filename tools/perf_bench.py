@@ -56,9 +56,9 @@ def bench_plant(n_worlds, plant_kw, *, locked=False, policy="fixed"):
         else:
             cfg = params.io_load_device("g26", overrides=["sim.reset_ramp_s=1e-4"])
             pp = params.assembly_device_worlds(cfg, n_worlds, seeds=7)
-        scenario = scenario_registry.from_config(cfg)
-        spec = ControllerSpec.from_config(cfg, n_batch=n_worlds, nominal=cfg, scenario_drives=scenario.drives,
-                                          scenario_offsets=scenario.offsets)
+        scenario = scenario_registry.assembly_scenario_from_config(cfg)
+        spec = ControllerSpec.from_config(cfg, n_batch=n_worlds, nominal=cfg, scenario_drives=scenario.helper_owned_actuators,
+                                          scenario_offsets=scenario.helper_offset_actuators)
         plant = Plant(pp, scenario, spec, substep_policy=policy, histogram=False, **plant_kw)
         if locked:
             codes = runner.warm_start_codes(plant, cfg, mode="locked_steady_state")

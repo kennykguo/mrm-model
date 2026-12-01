@@ -69,9 +69,9 @@ def _plant(cfg, scenario=None, *, record=(), n_rec=0, seeds=1, protocol="branch_
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         pp = params.assembly_device_worlds(cfg, B, seeds=seeds, uncertainty=uncertainty, variation=variation)
-    sc = scenario_registry.from_config(cfg) if scenario is None else scenario
-    spec = ControllerSpec.from_config(cfg, n_batch=B, nominal=cfg, scenario_drives=sc.drives,
-                                      scenario_offsets=sc.offsets)
+    sc = scenario_registry.assembly_scenario_from_config(cfg) if scenario is None else scenario
+    spec = ControllerSpec.from_config(cfg, n_batch=B, nominal=cfg, scenario_drives=sc.helper_owned_actuators,
+                                      scenario_offsets=sc.helper_offset_actuators)
     pl = Plant(pp, sc, spec, record=list(record), record_ticks=n_rec, oracle=oracle, histogram=False, **kw)
     pl.assembly_reset_trajectory(protocol=protocol, heater_code=heater_code)
     return pl
@@ -79,8 +79,8 @@ def _plant(cfg, scenario=None, *, record=(), n_rec=0, seeds=1, protocol="branch_
 
 def _scenario_plus(cfg, *components):
     """The config's scenario (ambient, bias) plus extra components."""
-    base = scenario_registry.from_config(cfg)
-    return base.replace(components=tuple(base.components) + tuple(components))
+    base = scenario_registry.assembly_scenario_from_config(cfg)
+    return base.assembly_scenario_variant(components=tuple(base.components) + tuple(components))
 
 
 def _selfheat_views(pl, b=0):

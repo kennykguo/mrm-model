@@ -76,7 +76,7 @@ def check_time_compression(sc: Scenario, *, fraction: float = COMPRESSION_RATE_F
     limit = fraction * float(sc.fast_rate_ref_k_per_s)
     rep: dict[str, Any] = {"time_compression": factor, "limit_k_per_s": limit, "components": {}}
     errors = []
-    for comp in sc.all_components:
+    for comp in sc.helper_all_disturbances:
         if not comp.slow:
             continue
         rate = component_max_rate(comp)
@@ -184,7 +184,7 @@ def convergence_plan(sc: Scenario, factors: Sequence[float] = (1.0, 10.0, 100.0)
     compression_factors = sorted({float(factor) for factor in factors} | {1.0})
     out = {}
     for factor in compression_factors:
-        scenario = sc.with_compression(factor)
+        scenario = sc.assembly_scenario_variant(time_compression=factor)
         check_time_compression(scenario)
         out[factor] = (scenario, cycles * cycle_duration_s / factor)
     return out
@@ -255,7 +255,7 @@ def assess_convergence(sc: Scenario, results: Mapping[float, Mapping[str, Any]],
     passed = not failures
     cert = None
     if passed_upto > 1.0:
-        cert = ConvergenceCertificate(scenario_fingerprint=sc.fingerprint(include_compression=False),
+        cert = ConvergenceCertificate(scenario_fingerprint=sc.helper_scenario_fingerprint(include_compression=False),
                                       plant_fingerprint=plant_fingerprint, factors=tuple(sorted(res)),
                                       max_validated_factor=passed_upto,
                                       metrics={str(k): {m: (np.asarray(x).tolist() if np.ndim(x) else x)
@@ -277,7 +277,7 @@ def require_compression_validated(sc: Scenario, certificate: ConvergenceCertific
     if certificate is None:
         raise CompressionError(f"scenario {sc.name!r} runs at time_compression {factor:g} without a convergence "
                                f"certificate; run convergence_plan / assess_convergence first")
-    if certificate.scenario_fingerprint != sc.fingerprint(include_compression=False):
+    if certificate.scenario_fingerprint != sc.helper_scenario_fingerprint(include_compression=False):
         raise CompressionError("the convergence certificate belongs to a different scenario")
     if certificate.plant_fingerprint != plant_fingerprint:
         raise CompressionError("the convergence certificate belongs to a different plant configuration")

@@ -280,6 +280,17 @@ def test_older_preset_can_record_the_retired_optical_order_count():
         io_load_device(_mini_dict(), overrides=["ring.optics.tcmt_orders=5"])
 
 
+def test_replacing_an_open_group_discards_earlier_children_but_keeps_later_ones():
+    cfg = io_load_device(MINI, overrides=[
+        "scenario.params.extra=1", "scenario.params={rings: [0], residual_swing: 0.25}",
+        "scenario.params.rings=[1]",
+    ])
+    assert cfg.helper_device_value("scenario.params") == {"rings": [1], "residual_swing": .25}
+    assert not cfg.validation_contains_input("scenario.params.extra")
+    with pytest.raises(ConfigError, match="parent must be a mapping"):
+        io_load_device(MINI, overrides=["scenario.params=7", "scenario.params.rings=[0]"])
+
+
 def test_overrides_dict_and_strings():
     cfg = io_load_device(MINI, overrides={"ring.optics.q_loaded": 4100, "sim.dt_plant_s": 1e-6})
     lf = cfg.leaves["ring.optics.q_loaded"]

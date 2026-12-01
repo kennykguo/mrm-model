@@ -213,20 +213,20 @@ def _component_value_range(c: Component, amp: np.ndarray, off: np.ndarray) -> tu
     return min(vals), max(vals)
 
 
-# Scenario.compile - build the ScenarioArrays for plant tick dt_s (arguments as there).
+# Scenario.assembly_scenario_arrays - build the ScenarioArrays for plant tick dt_s (arguments as there).
 def _compile_scenario(sc: Scenario, *, dt_s: float, n_rings: int, n_lines: int, batch: int, seed: int,
                       aggressor_sites: Sequence[str] | None, check_compression: bool) -> ScenarioArrays:
     if not (dt_s > 0 and math.isfinite(dt_s)):
         raise ScenarioError(f"dt_s must be a positive finite number, got {dt_s}")
     if n_rings < 1 or n_lines < 1 or batch < 1:
         raise ScenarioError("n_rings, n_lines and batch must be >= 1")
-    pend = sc.pending_aggressors
+    pend = sc.helper_uncalibrated_sites
     if pend:
         raise ScenarioError(f"scenario {sc.name!r}: aggressor(s) {list(pend)} have a target but no power waveform; "
                             f"run mrm.scenarios.calibrate.calibrate_scenario with the plant's thermal response "
                             f"first (the power is calibrated so that the victim ring follows the target)")
-    sites = tuple(aggressor_sites) if aggressor_sites is not None else sc.aggressor_sites
-    for s in sc.aggressor_sites:
+    sites = tuple(aggressor_sites) if aggressor_sites is not None else sc.helper_heater_sites
+    for s in sc.helper_heater_sites:
         if s not in sites:
             raise ScenarioError(f"aggressor site {s!r} is not among the engine's aggressor sites {list(sites)}")
     widths = {"die": 1, "ring": n_rings, "line": n_lines, "aggressor": len(sites)}
@@ -256,7 +256,7 @@ def _compile_scenario(sc: Scenario, *, dt_s: float, n_rings: int, n_lines: int, 
     # component entries split into contiguous element runs
     entries: list[tuple[Component, int, int, list[int]]] = []
     idx_of: dict[int, list[int]] = {}
-    for c in sc.all_components:
+    for c in sc.helper_all_disturbances:
         spec = c.helper_signal_spec
         w = widths[spec.level]
         if c.site is not None:
@@ -490,6 +490,6 @@ def _compile_scenario(sc: Scenario, *, dt_s: float, n_rings: int, n_lines: int, 
         sig_i64=sig_i64, sig_f64=sig_f64, elem_default=elem_default, comp_i64=comp_i64,
         comp_f64=np.ascontiguousarray(comp_f64), tab_f64=np.ascontiguousarray(tab_f64), keys=keys, cache0=cache0,
         compression=float(sc.time_compression), dt_s=dt_s, batch=batch, n_rings=n_rings, n_lines=n_lines,
-        aggressor_sites=sites, layout=layout, n_out=n_out, drives=sc.drives, offsets=sc.offsets, reset=sc.reset,
-        fingerprint=sc.fingerprint(), component_labels=tuple(c.label or c.kind for c, *_ in entries),
+        aggressor_sites=sites, layout=layout, n_out=n_out, drives=sc.helper_owned_actuators, offsets=sc.helper_offset_actuators, reset=sc.reset,
+        fingerprint=sc.helper_scenario_fingerprint(), component_labels=tuple(c.label or c.kind for c, *_ in entries),
         compression_report=rep)

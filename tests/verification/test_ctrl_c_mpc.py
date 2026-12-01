@@ -124,7 +124,7 @@ def test_mpc_a2_window_and_binding_slew(cfg):
     within the limit, slew_active is reported, and the lag grows instead of the loop going unstable."""
     out = {}
     for slew in (500.0, 2.0):
-        sc = scenario_registry.create("a2")
+        sc = scenario_registry.assembly_named_scenario("a2")
         rig = build_rig(cfg, scenario=sc, k0=20000, aggressor_presettle_ticks=6000)
         hold(rig, 30)
         ctrl = mpc.LinearMPC(slew_codes_per_step=slew)

@@ -151,7 +151,7 @@ def test_steady_lock_nominal(cfg):
 
 
 def _aggressor_window(cfg, name, k0, n):
-    sc = scenario_registry.create(name)
+    sc = scenario_registry.assembly_named_scenario(name)
     rig = build_rig(cfg, scenario=sc, k0=k0, aggressor_presettle_ticks=6000)
     hold(rig, 30)
     tr = run_loop(rig, kalman_lqg.KalmanLQG(), n)
@@ -221,7 +221,7 @@ def test_a1_toward_the_cusp_dark_current_runaway(cfg):
     Asserted: the dark current took most of the set-point (Truth), ring 0 lost its line, and no ring that lost its
     line is declared locked."""
     period = 130700
-    rig = build_rig(cfg, scenario=scenario_registry.create("a1_pd_adjacent"), k0=period - 17000,
+    rig = build_rig(cfg, scenario=scenario_registry.assembly_named_scenario("a1_pd_adjacent"), k0=period - 17000,
                     aggressor_presettle_ticks=6000)
     hold(rig, 30)
     ctrl = kalman_lqg.KalmanLQG()

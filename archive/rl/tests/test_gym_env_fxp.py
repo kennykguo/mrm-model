@@ -350,8 +350,7 @@ def _reset_fault_scenario(t_s: float = 150.5e-6):
     from mrm.scenarios import generators, registry as scenario_registry
     comp = generators.assembly_linear_table("fault.controller_reset", [0.0, t_s, t_s, t_s + 3e-6, t_s + 3e-6, 1.0], [0, 0, 1, 1, 0, 0],
                           absolute=True)
-    return (scenario_registry.from_config(params.io_load_device("g26"))
-            + generators.Scenario(name="controller_reset", components=(comp,)))
+    return (generators.assembly_scenario_stack([scenario_registry.assembly_scenario_from_config(params.io_load_device("g26")), generators.Scenario(name="controller_reset", components=(comp,))]))
 
 
 @pytest.mark.filterwarnings("ignore:warm_start_codes")

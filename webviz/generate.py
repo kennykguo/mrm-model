@@ -408,7 +408,7 @@ def load_case(sd):
     case = case_plan._plan(exp)[0]
     sc = None
     if sd["id"] == "laser_step":
-        base = scenario_registry.from_config(exp.cfg)
+        base = scenario_registry.assembly_scenario_from_config(exp.cfg)
         step = generators.Scenario(name="laser_step", components=(generators.assembly_step(
             "laser.power_delta_db", sd["step_s"], 10.0 * math.log10(1.1), label="laser_step_10pct",
             provenance="assumed", source="", note="webviz: +10 % on every laser line (as tools/perf_scenarios.py)"),),
@@ -669,7 +669,7 @@ def _sat_counts(cr, plant):
 
 def scenario_of(R):
     """The scenario object the run used (the case's own, else the config's)."""
-    return R["case"].scenario if R["case"].scenario is not None else scenario_registry.from_config(R["exp"].cfg)
+    return R["case"].scenario if R["case"].scenario is not None else scenario_registry.assembly_scenario_from_config(R["exp"].cfg)
 
 
 def _aggressor_calibration_json(cal):
@@ -1566,13 +1566,16 @@ def folds_of(p_h, det, fwhm_pm):
 
 def _bistability_scenario(cfg, ring_line, all_lines):
     """The config's scenario, with every laser line off except ring_line unless all_lines is True."""
-    sc = scenario_registry.from_config(cfg)
+    sc = scenario_registry.assembly_scenario_from_config(cfg)
     if all_lines:
         return sc
     off = tuple(l for l in range(int(cfg.helper_device_value("array.n_rings"))) if l != ring_line)
-    return sc + generators.Scenario(name="one_line", components=(generators.assembly_constant(
+    return generators.assembly_scenario_stack([
+        sc,
+        generators.Scenario(name="one_line", components=(generators.assembly_constant(
         "laser.line_enable", -1.0, elements=off, label="webviz_one_line", provenance="assumed", source="",
-        note="webviz bistability: only the swept ring's own line on"),), description="only one line on")
+        note="webviz bistability: only the swept ring's own line on"),), description="only one line on"),
+    ])
 
 
 def bistability(log, quick, checks):

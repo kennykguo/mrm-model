@@ -26,7 +26,7 @@ from mrm import params
 from mrm.control.api import (SPEC_I_N_RINGS, CompiledController, ControllerSpec, helper_actuator_channel_offset, helper_sensor_channel_offset, helper_integer_controller_parameter)
 from mrm.core.channels import ActId, ObsId
 from mrm.plant.plant import Plant
-from mrm.scenarios import registry as scenario_registry
+from mrm.scenarios import assembly_scenario_stack, registry as scenario_registry
 from mrm.sim import kernel
 from mrm.sim.kernel_ref import ReferenceEngine
 from mrm.sim.metrics import TRUTH_FIELDS, MetricsSpec
@@ -89,11 +89,11 @@ def _setup(B=2, n_ticks=400, lat=0, ovr=(), plant_kw=None, scenario=None, **metr
         warnings.simplefilter("ignore")
         cfg = params.io_load_device("g26", overrides=["sim.reset_ramp_s=2e-4", *ovr])
         pp = params.assembly_device_worlds(cfg, B, seeds=7)
-    sc = scenario_registry.from_config(cfg)
+    sc = scenario_registry.assembly_scenario_from_config(cfg)
     if scenario is not None:
-        sc = sc + scenario
-    spec = ControllerSpec.from_config(cfg, n_batch=B, nominal=cfg, scenario_drives=sc.drives,
-                                      scenario_offsets=sc.offsets)
+        sc = assembly_scenario_stack([sc, scenario])
+    spec = ControllerSpec.from_config(cfg, n_batch=B, nominal=cfg, scenario_drives=sc.helper_owned_actuators,
+                                      scenario_offsets=sc.helper_offset_actuators)
     plant = Plant(pp, sc, spec, noise_seed=3, scenario_seed=5, controller_latency_ticks=lat,
                   record=[(f, 1, "last") for f in TRUTH_FIELDS], record_ticks=n_ticks,
                   metrics=MetricsSpec.from_config(cfg, oracle_period_ticks=50, **metrics_kw), **(plant_kw or {}))
@@ -225,10 +225,15 @@ def _rich_scenario():
         generators.assembly_pulse("fault.adc_stuck", 160e-6, 180e-6, 1.0, elements=(2,)),
         generators.assembly_pulse("fault.adc_saturate", 190e-6, 200e-6, 1.0, elements=(3,)),
         generators.assembly_pulse("fault.dac_glitch_codes", 230e-6, 240e-6, 500.0, elements=(4,))))
-    return (library.aggressor_direct(power_w=0.1, period_s=200e-6, duty=0.5)
-            + library.laser_failover(line=0, t_fail_s=100e-6, gap_s=20e-6)
-            + library.fibre_loss_step(t_s=150e-6) + library.traffic_start_stop(t_start_s=50e-6, t_stop_s=300e-6)
-            + library.bias_step(t_s=250e-6) + faults + _reset_pulse())
+    return (generators.assembly_scenario_stack([
+        library.aggressor_direct(power_w=0.1, period_s=200e-6, duty=0.5),
+        library.laser_failover(line=0, t_fail_s=100e-6, gap_s=20e-6),
+        library.fibre_loss_step(t_s=150e-6),
+        library.traffic_start_stop(t_start_s=50e-6, t_stop_s=300e-6),
+        library.bias_step(t_s=250e-6),
+        faults,
+        _reset_pulse(),
+    ]))
 
 
 def test_compiled_controller_parity_through_a_controller_reset():

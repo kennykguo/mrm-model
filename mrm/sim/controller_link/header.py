@@ -42,16 +42,16 @@ def spec_for(cfg, scenario=None, batch: int = 1) -> ControllerSpec:
     from mrm.scenarios.generators import Scenario
     cfg_loaded = params.io_load_device(cfg) if isinstance(cfg, str) else cfg
     if scenario is None:
-        scenario_object = scenario_registry.from_config(cfg_loaded)
+        scenario_object = scenario_registry.assembly_scenario_from_config(cfg_loaded)
     elif isinstance(scenario, str):
-        scenario_object = scenario_registry.create(scenario)
+        scenario_object = scenario_registry.assembly_named_scenario(scenario)
     elif isinstance(scenario, Scenario):
         scenario_object = scenario
     else:
         raise TypeError(f"scenario must be None, a name or a Scenario, got {type(scenario).__name__}")
     return ControllerSpec.from_config(cfg_loaded, n_batch=int(batch), nominal=cfg_loaded,
-        scenario_drives=scenario_object.drives,
-                                      scenario_offsets=scenario_object.offsets)
+        scenario_drives=scenario_object.helper_owned_actuators,
+                                      scenario_offsets=scenario_object.helper_offset_actuators)
 
 
 # C side

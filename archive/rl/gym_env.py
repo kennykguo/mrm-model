@@ -320,8 +320,8 @@ class MRMEnv(VectorEnv):
         # the interface (spaces) from the ChannelSpecs of the config and the first scenario
         first_scenario = self._make_scenario(np.random.default_rng(0))
         self.ctrl_spec = ControllerSpec.from_config(self.cfg, n_batch=B, nominal=self.cfg,
-                                                    scenario_drives=first_scenario.drives,
-                                                    scenario_offsets=first_scenario.offsets)
+                                                    scenario_drives=first_scenario.helper_owned_actuators,
+                                                    scenario_offsets=first_scenario.helper_offset_actuators)
         if self.ctrl_spec.tick_jitter_ticks > 0:
             raise NotImplementedError("MRMEnv steps on the engine's Python-controller path, which needs controller "
                                       "edges shared by every world (controller_interface.tick_jitter_s = 0)")
@@ -415,9 +415,9 @@ class MRMEnv(VectorEnv):
         from mrm.scenarios.generators import Scenario
         scenario_arg = self._scenario_arg
         if scenario_arg is None:
-            return scenario_registry.from_config(self.cfg)
+            return scenario_registry.assembly_scenario_from_config(self.cfg)
         if isinstance(scenario_arg, str):
-            return scenario_registry.create(scenario_arg)
+            return scenario_registry.assembly_named_scenario(scenario_arg)
         if isinstance(scenario_arg, Scenario):
             return scenario_arg
         if callable(scenario_arg):
@@ -516,8 +516,8 @@ class MRMEnv(VectorEnv):
             plant_params = params.assembly_device_worlds(self.cfg, B, seeds={"device": seeds["device"],
                                                               "uncertainty": seeds["uncertainty"]},
                                           uncertainty=self.uncertainty, variation=self.variation)
-        spec = ControllerSpec.from_config(self.cfg, n_batch=B, nominal=self.cfg, scenario_drives=scenario.drives,
-                                          scenario_offsets=scenario.offsets)
+        spec = ControllerSpec.from_config(self.cfg, n_batch=B, nominal=self.cfg, scenario_drives=scenario.helper_owned_actuators,
+                                          scenario_offsets=scenario.helper_offset_actuators)
         if spec.layout.helper_layout_fingerprint() != self._layout_fp:
             raise ValueError("the scenario of this reset changes the controller interface (channel bindings); the "
                              "spaces of an env are fixed at construction")

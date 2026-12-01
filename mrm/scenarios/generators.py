@@ -34,7 +34,7 @@ from .definition import (
     COMPRESSION_RATE_FRACTION,
     FAST_RATE_REF_K_PER_S,
     Scenario,
-    stack,
+    assembly_scenario_stack,
 )
 from .evaluation import (
     scen_eval,
@@ -157,7 +157,7 @@ __all__ = [
     # data model
     "Component", "AggressorSpec", "ResetSpec", "Scenario", "ScenarioArrays", "DisturbanceFrame",
     "assembly_constant", "assembly_step", "assembly_pulse", "assembly_linear_table", "assembly_trapezoid", "assembly_square", "assembly_triangle", "assembly_sawtooth", "assembly_rectified_sine", "assembly_sine",
-    "assembly_smooth_step", "assembly_random_walk", "assembly_random_levels", "assembly_sampled_series", "assembly_burst", "stack",
+    "assembly_smooth_step", "assembly_random_walk", "assembly_random_levels", "assembly_sampled_series", "assembly_burst", "assembly_scenario_stack",
     # time compression
     "FAST_RATE_REF_K_PER_S", "COMPRESSION_RATE_FRACTION", "component_max_rate", "check_time_compression",
     "CONVERGENCE_METRICS", "CONVERGENCE_PER_RING", "DEFAULT_CONVERGENCE_TOLERANCES", "ConvergenceCertificate", "ConvergenceReport",

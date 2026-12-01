@@ -24,7 +24,7 @@ def assembly_calibrated_scenario(
     dict,  # return[1] = calibration (mixed units) - calibration records keyed by site - type dict
 ]:
     # an already calibrated scenario carries its power waveform and needs no new site fit.
-    if not sc.pending_aggressors:
+    if not sc.helper_uncalibrated_sites:
         return (
             sc,
             {},

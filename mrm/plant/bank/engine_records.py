@@ -107,7 +107,7 @@ def assembly_engine_records(
     # scenario
     sysm_agg = tuple(sysm.src_names[i] for i in sysm.aggressor_src)
     # compile disturbances into time-indexed arrays shared by the tick kernels.
-    scen_arr = plant.scenario.compile(
+    scen_arr = plant.scenario.assembly_scenario_arrays(
         dt_s=dt, n_rings=N, n_lines=L, batch=B, seed=plant.scenario_seed, aggressor_sites=sysm_agg
     )
     plant.scen_arrays = scen_arr

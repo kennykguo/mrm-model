@@ -466,28 +466,14 @@ def config_hash_without_options(cfg, *, kind_word: str | None = None) -> str:
 
 
 # read schema-validated extension options back from the Config.
-# merge a map option with its dotted overrides, with overrides taking priority.
-# mrm.params stores those overrides as flat paths, for example `--set experiment.self_reference.window_s=...`.
 def _options_from_cfg(cfg) -> dict:
     from mrm.params import schema
     out = {}
-    open_values = getattr(cfg, "open_values", {}) or {}
     for k in EXTENSION_KEYS:
         path = f"experiment.{k.name}"
         if schema.SCHEMA.get(path) is None and not schema.helper_is_open_field(path):
             continue
         base = cfg.helper_device_value(path) if cfg.validation_contains_input(path) else None
-        sub = {kk[len(path) + 1:]: v for kk, v in open_values.items() if kk.startswith(path + ".")}
-        if sub:
-            from mrm.scenarios.registry import unflatten
-            over = unflatten(sub)
-            if base is None:
-                base = over
-            elif isinstance(base, Mapping):
-                base = _deep_merge(dict(base), over)
-            else:
-                raise ExperimentError(f"experiment.{k.name}: dotted overrides {sorted(sub)} need a mapping, the "
-                                      f"config has {base!r}")
         if base is None:
             continue
         if k.type == "int" and isinstance(base, float) and base.is_integer():

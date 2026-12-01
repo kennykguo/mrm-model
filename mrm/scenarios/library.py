@@ -195,7 +195,7 @@ def a1_slide10_aggressor_pd_adjacent(**kw) -> generators.Scenario:
         raise generators.ScenarioError(
             "a1_slide10_aggressor_pd_adjacent fixes the site; use a1_slide10_aggressor(site=...)")
     scenario = a1_slide10_aggressor(site=AGGRESSOR_PD_ADJACENT_SITE, **kw)
-    return scenario.replace(name="a1_slide10_aggressor_pd_adjacent",
+    return scenario.assembly_scenario_variant(name="a1_slide10_aggressor_pd_adjacent",
                       description=f"{scenario.description} at site {AGGRESSOR_PD_ADJACENT_SITE} [{_PD_ADJACENT_NOTE}]",
                       provenance=scenario.provenance + ({"item": "aggressor site", "value": AGGRESSOR_PD_ADJACENT_SITE,
                                                    "provenance": "assumed", "source": "MODEL",
@@ -211,7 +211,7 @@ def a2_808_aggressor_pd_adjacent(**kw) -> generators.Scenario:
     if "site" in kw:
         raise generators.ScenarioError("a2_808_aggressor_pd_adjacent fixes the site; use a2_808_aggressor(site=...)")
     scenario = a2_808_aggressor(site=AGGRESSOR_PD_ADJACENT_SITE, **kw)
-    return scenario.replace(name="a2_808_aggressor_pd_adjacent",
+    return scenario.assembly_scenario_variant(name="a2_808_aggressor_pd_adjacent",
                       description=f"{scenario.description} at site {AGGRESSOR_PD_ADJACENT_SITE} [{_PD_ADJACENT_NOTE}]",
                       provenance=scenario.provenance + ({"item": "aggressor site", "value": AGGRESSOR_PD_ADJACENT_SITE,
                                                    "provenance": "assumed", "source": "MODEL",

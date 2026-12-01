@@ -30,6 +30,7 @@ import pytest
 from mrm import params
 from mrm.control.api import ControllerSpec
 from mrm.plant.plant import Plant
+from mrm import scenarios
 from mrm.scenarios import library
 from mrm.sim import kernel
 from mrm.sim import run_inputs, runner
@@ -89,7 +90,7 @@ def _nominal_plant(cfg, B):
     """A Plant of B nominal worlds (no variation) with the config's scenario and noise seed 11, not reset."""
     c, pp, _ = runner.assembly_run_inputs(cfg, batch=B, uncertainty="nominal", variation="off")
     sc = run_inputs.assembly_run_scenario(None, c)
-    spec = ControllerSpec.from_config(c, n_batch=B, nominal=c, scenario_drives=sc.drives, scenario_offsets=sc.offsets)
+    spec = ControllerSpec.from_config(c, n_batch=B, nominal=c, scenario_drives=sc.helper_owned_actuators, scenario_offsets=sc.helper_offset_actuators)
     return Plant(pp, sc, spec, noise_seed=11)
 
 
@@ -231,7 +232,10 @@ def test_pi_lock_holds_every_ring_through_a_traffic_start_from_the_warm_start(cf
     rec = [RecordSpec("detuning_m", 100, "mean")]
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        r = runner.run(cfg, "pi_lock_c", library.static() + library.traffic_start_stop(t_start_s=0.01),
+        r = runner.run(cfg, "pi_lock_c", scenarios.assembly_scenario_stack([
+            library.static(),
+            library.traffic_start_stop(t_start_s=0.01),
+        ]),
                        duration_s=20e-3, uncertainty="nominal", variation="off", heater_code="locked_steady_state",
                        settle=True, record=rec)
     d = np.asarray(r.trace["detuning_m@100:mean"]["value"])[:, 0, :] * 1e12

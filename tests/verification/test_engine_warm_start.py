@@ -41,7 +41,7 @@ def _plant(cfg, record=None, ticks=0):
     """A Plant of one nominal world with the config's scenario, not reset. record / ticks: trace specs and length."""
     c, pp, _ = runner.assembly_run_inputs(cfg, uncertainty="nominal", variation="off")
     sc = run_inputs.assembly_run_scenario(None, c)
-    spec = ControllerSpec.from_config(c, n_batch=1, nominal=c, scenario_drives=sc.drives, scenario_offsets=sc.offsets)
+    spec = ControllerSpec.from_config(c, n_batch=1, nominal=c, scenario_drives=sc.helper_owned_actuators, scenario_offsets=sc.helper_offset_actuators)
     return Plant(pp, sc, spec, record=record, record_ticks=ticks)
 
 
@@ -184,7 +184,7 @@ def test_selfheat_bound_is_one_value_for_both_substep_policies(cfg):
     a settled cold start moves a ring by less than the bound in one tick."""
     c, pp, _ = runner.assembly_run_inputs(cfg, uncertainty="nominal", variation="off")
     sc = run_inputs.assembly_run_scenario(None, c)
-    spec = ControllerSpec.from_config(c, n_batch=1, nominal=c, scenario_drives=sc.drives, scenario_offsets=sc.offsets)
+    spec = ControllerSpec.from_config(c, n_batch=1, nominal=c, scenario_drives=sc.helper_owned_actuators, scenario_offsets=sc.helper_offset_actuators)
     for policy in ("fixed", "auto"):
         pl = Plant(pp, sc, spec, substep_policy=policy)
         assert float(pl.P.dt_max_k) == DEFAULT_SH_DT_MAX_K, policy

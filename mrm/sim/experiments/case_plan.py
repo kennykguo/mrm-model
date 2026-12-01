@@ -126,12 +126,9 @@ def _controller_from_cfg(cfg) -> dict | None:
     name = cfg.helper_device_value("controller.name")
     if not name:
         return None
-    from mrm.scenarios.registry import unflatten
-    p = cfg.open_values.get("controller.params")
-    prm = dict(p) if isinstance(p, Mapping) else {}
-    flat = {k[len("controller.params."):]: v for k, v in cfg.open_values.items()
-            if k.startswith("controller.params.")}
-    prm.update(unflatten(flat))
+    prm = cfg.helper_device_value("controller.params", {})
+    if not isinstance(prm, Mapping):
+        raise ExperimentError("controller.params must be a mapping of controller options")
     return {"name": str(name), "params": prm, "overrides": [], "alts": {}, "start": None, "label": str(name),
             "from_config": True}
 
@@ -177,12 +174,12 @@ def _period_ticks(cfg) -> int:
 # the Scenario of a config's scenario section.
 def _scenario(cfg):
     from mrm.scenarios import registry as scenario_registry
-    return scenario_registry.from_config(cfg)
+    return scenario_registry.assembly_scenario_from_config(cfg)
 
 
 # True when a component of the scenario sets the base temperature (absolute thermal.t_base_k).
 def _drives_base_temperature(sc) -> bool:
-    return any(c.signal in ("thermal.t_base_k",) and getattr(c, "absolute", False) for c in sc.all_components)
+    return any(c.signal in ("thermal.t_base_k",) and getattr(c, "absolute", False) for c in sc.helper_all_disturbances)
 
 
 # the static scenario with the main scenario's signal defaults (ambient, bias, transition density).
@@ -192,7 +189,7 @@ def _self_ref_scenario(sc):
         raise ExperimentError(f"experiment.self_reference: scenario {sc.name!r} drives the base temperature with "
                               f"a component (its operating point at t = 0 is not a static one); use "
                               f"metrics.lock_reference oracle or line")
-    return library.static().replace(defaults=dict(sc.defaults), reset=sc.reset)
+    return library.static().assembly_scenario_variant(defaults=dict(sc.defaults), reset=sc.reset)
 
 
 # the controller object of an entry (None - open loop).

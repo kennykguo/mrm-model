@@ -40,7 +40,7 @@ import pytest
 from mrm import params
 from mrm.control.api import ActionValidator, ControllerSpec, Observation, controller_telemetry
 from mrm.plant import optics
-from mrm.scenarios import calibrate_scenario, foster_from_system, generators, library, stack
+from mrm.scenarios import calibrate_scenario, foster_from_system, generators, library, assembly_scenario_stack
 from mrm.units import C0
 
 from test_plant_wiring import ReferencePlant
@@ -69,8 +69,8 @@ def realize(cfg, batch=1, *, nominal=False, seeds=7):
 
 
 def make_spec(cfg, batch, scenario=None):
-    drives = scenario.drives if scenario is not None else ()
-    offsets = scenario.offsets if scenario is not None else ()
+    drives = scenario.helper_owned_actuators if scenario is not None else ()
+    offsets = scenario.helper_offset_actuators if scenario is not None else ()
     return ControllerSpec.from_config(cfg, n_batch=batch, nominal=cfg, scenario_drives=drives,
                                       scenario_offsets=offsets)
 
@@ -83,7 +83,7 @@ def laser_ramp(ramp_s: float) -> generators.Scenario:
 
 def calibrated(sc: generators.Scenario, pp, *, ring_t0_k=None) -> generators.Scenario:
     """Calibrate the pending aggressors of ``sc`` on this plant's own thermal system, as the engine does."""
-    if not sc.pending_aggressors:
+    if not sc.helper_uncalibrated_sites:
         return sc
     sysm = pp.thermal.system
     model, resp = {}, {}
@@ -115,7 +115,7 @@ class CtrlBPlant(ReferencePlant):
                  laser_ramp_s: float | None = None, aggressor_delay_s: float | None = None):
         sc = library.static() if scenario is None else scenario
         if laser_ramp_s:
-            sc = stack([sc, laser_ramp(laser_ramp_s)])
+            sc = assembly_scenario_stack([sc, laser_ramp(laser_ramp_s)])
         sc = calibrated(sc, pp)
         if aggressor_delay_s:
             sc = delay_aggressors(sc, aggressor_delay_s)

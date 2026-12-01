@@ -69,7 +69,7 @@ def test_oracle_holds_steady_and_through_a2(cfg):
     m = lock_metrics(tr.detuning_m, rig.targets_m, oma_w=tr.oma_w, oracle_oma_w=rig.oracle_oma_w, settle_ticks=100)
     print("\n[oracle steady]", m)
     assert m["max_pm"] < 0.3 and m["oma_penalty_db"] < 1e-3
-    sc = scenario_registry.create("a2")
+    sc = scenario_registry.assembly_named_scenario("a2")
     rig = build_rig(cfg, scenario=sc, k0=20000, aggressor_presettle_ticks=6000)
     hold(rig, 30)
     tr = run_loop(rig, oracle.Oracle(), 2000)
