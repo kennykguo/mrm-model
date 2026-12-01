@@ -544,7 +544,7 @@ def load_certificate(path: str | Path):
     cert = d.get("certificate")
     if not cert:
         raise ExperimentError(f"{p}: the convergence experiment did not produce a certificate (it failed)")
-    return ConvergenceCertificate.from_dict(cert)
+    return ConvergenceCertificate.assembly_recorded_certificate(cert)
 
 
 # resolve one case's Config, controller entry, overrides and alternatives.

@@ -9,7 +9,7 @@ import numpy as np
 from mrm.units import C0
 
 from ..components import Component
-from ..compression import component_max_rate
+from ..compression import helper_component_ramp_rate
 from ..wavelength import physics_frequency_shift_hz
 
 
@@ -50,7 +50,7 @@ def helper_curvature_bound(
         max_slope, max_curvature, map_factor = math.pi / (2.0 * component.params[0]), 0.5 * (math.pi / component.params[0]) ** 2, 1.0
     elif component.map == "bernoulli_td" and (component.kind in ("trapezoid", "pwl") or (component.kind == "sampled" and component.linear)):
         # linear segments (r'' = 0) become parabolas under the map - |m''| = 4 r'^2 with r' the steepest segment
-        max_slope = component_max_rate(dataclasses.replace(component, amp=1.0, map="identity"))
+        max_slope = helper_component_ramp_rate(dataclasses.replace(component, amp=1.0, map="identity"))
         # On a segment with constant slope, the second derivative of 2r(1-r) has magnitude four times the squared slope.
         return amp_max * 4.0 * max_slope * max_slope
     else:

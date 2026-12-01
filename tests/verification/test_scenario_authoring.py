@@ -58,3 +58,57 @@ def test_one_absolute_bias_waveform_cannot_be_applied_twice_to_the_same_ring():
     bias = generators.assembly_constant("tx.bias_v", 1.5, absolute=True, elements=[0])
     with pytest.raises(scenarios.ScenarioError, match="one absolute definition"):
         scenarios.Scenario("twice", components=(bias, bias)).assembly_scenario_arrays(dt_s=1e-6, n_rings=1, n_lines=1)
+
+
+def test_sampling_an_intermediate_compression_factor_can_miss_the_temperature_peak():
+    """Six and one share a sampled 6 ms apex. Four misses the apex on a 1 ms plant clock."""
+    soak = scenarios.assembly_named_scenario("soak", t_low_c=25, t_high_c=25.001, cycle_s=.012,
+                                             n_cycles=1, time_compression=4)
+    cases = scenarios.assembly_convergence_plan(soak, factors=[1, 6])
+    peaks = {}
+    for factor, (scenario, duration_s) in cases.items():
+        ticks = np.arange(round(duration_s / .001) + 1)
+        frame = scenario.assembly_scenario_record(dt_s=.001, ticks=ticks, n_rings=1)
+        peaks[factor] = np.max(frame.signals["thermal.t_base_k"]) - 273.15
+    assert peaks == pytest.approx({1: 25.001, 4: 25 + .001 * 2 / 3, 6: 25.001}, abs=1e-12, rel=0)
+
+
+def test_mapped_slow_ramp_uses_the_steepest_transition_density_slope():
+    """At p=0 the derivative of 2p(1-p) is two. A unit ramp in 1 s can approach a mapped rate of 2/s."""
+    from dataclasses import replace
+    from mrm.scenarios.compression import helper_component_ramp_rate
+    ramp = generators.assembly_linear_table("thermal.t_base_k", [0, 1], [0, 1], slow=True)
+    assert helper_component_ramp_rate(replace(ramp, map="bernoulli_td")) == pytest.approx(2.0)
+
+
+def test_missing_measurements_cannot_certify_a_compressed_run():
+    from mrm.scenarios.convergence import CONVERGENCE_METRICS
+    reference = dict.fromkeys(CONVERGENCE_METRICS, 0.0)
+    for absent in ([], [np.nan], [np.inf]):
+        row = {**reference, "max_abs_detuning_pm": absent}
+        outcome = scenarios.validation_convergence_results(scenarios.Scenario("empty"), {1: row, 2: row})
+        assert outcome.certificate is None and not outcome.passed
+
+
+def test_a_held_waveform_keeps_its_last_level_even_with_a_narrow_final_plateau():
+    """Sampling after the window must preserve the value immediately before its end on a long clock."""
+    end = 100_000_000_000.5
+    edge = end - 4 * np.spacing(end)
+    waveform = generators.assembly_linear_table("data.swing_scale", [0, edge, edge, end], [0, 0, 1, 1],
+                                               t1_s=end, hold_after=True, absolute=True)
+    scenario = scenarios.Scenario("hold", components=(waveform,))
+    frame = scenario.assembly_scenario_record(dt_s=1, ticks=[int(end), int(end) + 1], n_rings=1)
+    np.testing.assert_equal(frame.signals["data.swing_scale"][:, 0, 0], [0, 1])
+
+
+def test_a_long_running_periodic_disturbance_stays_on_the_expected_side_of_an_edge():
+    """Use an independent decimal remainder for the exact binary period supplied to the waveform."""
+    from decimal import Decimal, localcontext
+    from mrm.scenarios.kernels.clock import helper_cycle_position
+    period = 3.3333333331
+    tick = 1_000_000_000_000
+    with localcontext() as context:
+        context.prec = 65
+        position = Decimal(tick) % Decimal.from_float(period)
+    assert helper_cycle_position(float(tick), period) == float(position)
+    assert helper_cycle_position(-1e-18, 1.0) == np.nextafter(1.0, 0.0)

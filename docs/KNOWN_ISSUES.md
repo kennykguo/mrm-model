@@ -29,6 +29,10 @@ A3 scans the laser past a ring. During its rising ramp, the default “heating�
 
 At a requested one-bit fraction of one half, the model counts the actual repeating PRBS7, PRBS9, PRBS15 and PRBS23 patterns. With a PRBS pattern selected, it draws a random ones count for each PRBS31 window and for windows at an intermediate density other than one half. A fully idle or fully active window gives the exact count. The PRBS31 result can describe average traffic, but it cannot identify which bits in that sequence caused an excursion. [Counting equation](../mrm/plant/traffic/transmission.py) · [Pattern checks](../tests/verification/test_datapath.py)
 
+## Does a faster soak reproduce the temperature peak?
+
+In a 12 ms triangular soak from 25 °C to 25.001 °C, the scenario input sampled every millisecond sees the peak at real time and at 6× speed. At 4× speed the peak falls between samples. The largest recorded temperature is 25.000667 °C. The experiment now compares the requested speed with real time and records the tested speeds in `convergence.json`. When supplying a saved comparison, choose one that includes your speed. Removing `experiment.convergence_certificate` runs the comparison for your setup. [Reproduce the sampling example](../tests/verification/test_scenario_authoring.py) · [Metrics and tolerances](../mrm/scenarios/convergence.py)
+
 ## What can a final “locked” indicator hide?
 
 In the worked pulse, ring 0 ends locked even though its modulation fell to zero for 2 ms. In a separate steady tracking check, all eight rings reported lock, yet ring 7 reached 4.535 pm error against the 3 pm limit. The acquisition check on the same nominal device passed. To see how far your ring moved, select its world and inspect the trace over the scoring interval. [Acquisition check](../tests/verification/test_ctrl_a_pi.py) · [Steady tracking check](../tests/verification/test_ctrl_a_midrange.py) · [Read the replay](../webviz/README.md)

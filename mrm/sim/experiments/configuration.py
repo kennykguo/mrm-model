@@ -520,8 +520,8 @@ def _validate_options(opts: Mapping) -> dict:
                                   f"lower is better: {list(RANKABLE)}")
     if out.get("compression_factors") is not None:
         cf = [float(x) for x in out["compression_factors"]]
-        if not cf or min(cf) < 1.0:
-            raise ExperimentError("experiment.compression_factors must be >= 1")
+        if not cf or not all(np.isfinite(factor) and factor >= 1.0 for factor in cf):
+            raise ExperimentError("experiment.compression_factors must be finite and >= 1")
         out["compression_factors"] = cf
     return out
 

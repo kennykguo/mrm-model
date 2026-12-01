@@ -356,11 +356,8 @@ def estimate(experiment, *, overrides=None, alts=None, kind: str | None = None,
     sc = _scenario(cfg)
     if exp.kind in ("run", "acceptance") and cases and float(sc.time_compression) != 1.0 \
             and not exp.option("convergence_certificate"):
-        from mrm.scenarios import convergence_plan
-        for c, (sc_c, d) in sorted(convergence_plan(sc, exp.option("compression_factors")).items(), reverse=True):
-            cases.insert(0, dataclasses.replace(cases[-1], label=f"convergence_c{c:g}",
-                                                duration_s=round(float(d) / dt) * dt, record=None,
-                                                record_default=False))
+        from mrm.sim.experiments.compression import assembly_convergence_cases
+        cases = assembly_convergence_cases(exp, cases[0], sc) + cases
     for c in cases:
         # each case can have a different controller and update rate.
         cfg_c, entry, _, _ = _case_config(exp, c)

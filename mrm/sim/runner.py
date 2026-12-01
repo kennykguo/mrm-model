@@ -262,7 +262,7 @@ def _run_with_timing(step_policy, cfg_or_params, controller=None, scenario=None,
                        "order_hopped": None if hopped is None else hopped.tolist()}}
     if scenario_object.time_compression != 1.0:
         manifest_inputs["compression_note"] = ("compressed result: report it only after mrm.scenarios."
-                                               "require_compression_validated (the convergence test of a "
+                                               "validation_compression_certificate (the convergence test of a "
                                                "time-compressed scenario)")
     if score_tick is not None:
         manifest_inputs["score_from_tick"] = int(score_tick)

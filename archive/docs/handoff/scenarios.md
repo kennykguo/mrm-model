@@ -47,22 +47,22 @@ absolute components on one element are a compile error. The XPU rise and the bas
 ## 3. Kernel API (numba; all time in TICKS of the compile dt)
 
 ```python
-from mrm.scenarios.generators import scen_init_b, scen_eval_b, scen_eval_signal_b, scen_next_break_b
+from mrm.scenarios.generators import assembly_signal_defaults, assembly_world_disturbances, assembly_signal_values, helper_last_linear_tick
 arr = scenario.compile(dt_s=dt, n_rings=N, n_lines=L, batch=B, seed=experiment.seeds.scenario,
                        aggressor_sites=[names of the ROM aggressor sources in column order])
 cache = arr.new_cache()            # (B, NK) float64, per run (random-walk / random-level caches)
-out = arr.new_out()                # (B, V) float64, pre-filled with elem_default  (or scen_init_b per row)
+out = arr.new_out()                # (B, V) float64, pre-filled with elem_default  (or assembly_signal_defaults per row)
 # inside the engine kernel, per batch row b (prange over b), bb = b if arr.comp_f64.shape[0] > 1 else 0:
-scen_eval_b(tick, compression, sig_i64, sig_f64, elem_default, comp_i64, comp_f64[bb], tab_f64[bb],
+assembly_world_disturbances(tick, compression, sig_i64, sig_f64, elem_default, comp_i64, comp_f64[bb], tab_f64[bb],
             keys[b], cache[b], out[b])                        # every signal that has components
-scen_eval_signal_b(sig_id, tick, compression, sig_i64, sig_f64, elem_default, comp_i64, comp_f64[bb],
+assembly_signal_values(sig_id, tick, compression, sig_i64, sig_f64, elem_default, comp_i64, comp_f64[bb],
                    tab_f64[bb], keys[b], cache[b], out[b])     # one signal (inlined into the caller)
-kb = scen_next_break_b(sig_id, tick, compression, sig_i64, comp_i64, comp_f64[bb], tab_f64[bb])   # int64
+kb = helper_last_linear_tick(sig_id, tick, compression, sig_i64, comp_i64, comp_f64[bb], tab_f64[bb])   # int64
 value = out[b, arr.layout[name][0] : arr.layout[name][0] + arr.layout[name][1]]
 ```
 
 - `ScenarioArrays.kernel_args(cache)` = `(compression, sig_i64, sig_f64, elem_default, comp_i64, comp_f64, tab_f64,
-  keys, cache)`, the argument order of the batched `scen_eval(tick, *args, out)`.
+  keys, cache)`, the argument order of the batched `assembly_batch_disturbances(tick, *args, out)`.
 - Arrays: `sig_i64 (S, 5)` = [offset into out, width, first component, n components, SI_CLIP]; `sig_f64 (S, 2)` =
   [clip lo, clip hi]; SI_CLIP = 1 when the components may push the sum past a finite clip limit (decided at compile
   from conservative value ranges; `ScenarioArrays.clipped_signals`); `elem_default (V,)`; `comp_i64 (C, 11)` and `comp_f64 (Bs, C, 15)` (field indices `CI_*`, `CF_*` in
@@ -71,7 +71,7 @@ value = out[b, arr.layout[name][0] : arr.layout[name][0] + arr.layout[name][1]]
 - **Time semantics.** Every time field is converted to ticks at compile (a time within 1e-6 tick of a whole tick is
   snapped onto it), so edges given in seconds land on whole ticks exactly. Values are right-continuous at tick
   instants. The defined input over [k, k+1) is the **linear interpolation between the values at ticks k and k+1**
-  (FOH; a jump between ticks is a one-tick ramp). `scen_next_break_b(sig, k)` returns the largest kb > k such that
+  (FOH; a jump between ticks is a one-tick ramp). `helper_last_linear_tick(sig, k)` returns the largest kb > k such that
   the tick-sampled signal is exactly linear on [k, kb] (an edge at or just before tick m gives kb = m - 1; returns
   k + 1 near an edge, `NO_BREAK` if linear for ever; curved components -- the smooth kinds and ramps under the
   `bernoulli_td` map -- break every `CF_HSMOOTH` ticks so that their summed deviation from linear stays below the
@@ -82,9 +82,9 @@ value = out[b, arr.layout[name][0] : arr.layout[name][0] + arr.layout[name][1]]
 - **Cost** (measured on this machine at load average 11-14, so inflated maybe 2-4x): all 8 components of a mixed
   scenario (A1 power, soak, XPU, per-line laser random walks, random ones density, bias ripple) 1.4 us per tick for
   N = L = 8; one signal with one component 80-110 ns; per-line random walk 340 ns for 8 lines. Recommendation:
-  evaluate a signal only at its `scen_next_break_b` ticks and interpolate linearly in between (exact by the
+  evaluate a signal only at its `helper_last_linear_tick` ticks and interpolate linearly in between (exact by the
   contract), and evaluate data-path signals at controller edges if the datapath only needs them there. Signals
-  without components cost nothing after `scen_init_b`. The helpers are `inline='always'`: a non-inlined numba call
+  without components cost nothing after `assembly_signal_defaults`. The helpers are `inline='always'`: a non-inlined numba call
   with many array arguments costs tens of ns.
 - Random draws: counter RNG (mrm/core/rng.py), key `stream_key(seed + b, stream_id("scenario_<name>"))`, counter
   (tick = knot/interval index, ring = element, slot = component slot). Element b of a batch equals a B = 1 run with
@@ -125,12 +125,12 @@ With several aggressors whose victims differ, pass `model={site: {...}}` (one mo
   controller rate, the aggressor, XPU and data paths are never compressed (a `slow` flag on them is an error).
 - Load-time rule (in `compile`): compressed ramp <= 1 % of the fast-transient rate (default the slide-10 peak 2127
   K/s; laser frequency via 15 GHz/degC). The soak allows c <= 173. dB signals cannot be checked (warning).
-- Mandatory convergence experiment: `plan = convergence_plan(sc)` -> {1, 10, 100: (scenario, duration of one soak
-  cycle)}; run each on the same plant and seeds; `rep = assess_convergence(sc, {c: metrics}, plant_fingerprint=
+- Mandatory convergence experiment: `plan = assembly_convergence_plan(sc)` -> {1, 10, 100: (scenario, duration of one soak
+  cycle)}; run each on the same plant and seeds; `rep = validation_convergence_results(sc, {c: metrics}, plant_fingerprint=
   cfg.fingerprint(), code_fingerprint=...)` with metrics `max_abs_detuning_pm, wrong_line_events, fsr_hop_events,
   order_changes, heater_range_used_codes, integrated_errors` (a value may be a per-ring vector, compared element by
   element: mrm.sim.experiment passes max_abs_detuning_pm per ring, `CONVERGENCE_PER_RING`); store
-  `rep.certificate.to_dict()` in the run manifest; **reporting code calls `require_compression_validated(sc,
+  `rep.certificate.to_dict()` in the run manifest; **reporting code calls `validation_compression_certificate(sc,
   certificate, plant_fingerprint=..., code_fingerprint=...)`** before publishing a compressed result (with a code
   fingerprint, a certificate of other code, or one that records none, is refused). Tolerances
   (`DEFAULT_CONVERGENCE_TOLERANCES`, (abs, rel[, cap])) are design choices: 0.2 pm or 5 % on max detuning, at most
@@ -215,7 +215,7 @@ With several aggressors whose victims differ, pass `model={site: {...}}` (one mo
   `calibrate_scenario` after `realize()` when `scenario.pending_aggressors` is not empty (section 4); apply
   `laser.dfreq_hz`, `laser.power_delta_db`, `laser.line_enable`, `optical.input_loss_delta_db` to the line powers and
   frequencies; pass `drives`/`offsets` to `ControllerSpec.from_config(..., scenario_drives=, scenario_offsets=)`;
-  honour `ResetSpec`; refuse to report compressed results without `require_compression_validated` (section 5).
+  honour `ResetSpec`; refuse to report compressed results without `validation_compression_certificate` (section 5).
 - **plant electrical**: `data.swing_scale` is a factor on the nominal swing (not `swing_vpp` in V as 07 P1-8
   writes): the scenario does not know the preset swing. Squelch = 0 with the junction at the mean level of
   `driver.level_convention`. `fault.dac_glitch_codes` is my proposal for the `dac_glitch` interface you asked for.
@@ -237,9 +237,9 @@ Fixed (each has a test in `tests/verification/test_scenarios.py`, "Adversarial r
    the `thermal.t_base_k` DEFAULT; a soak or cold start replaces it. `scenario.ambient_c` also replaces it (explicit
    config wins over a scenario default). Note: a calibrated power applied at another base (a soak) gives a larger
    resonance excursion when beta > 0 (s(T) is larger hot); that is physical, the calibration is at the target's base.
-2. **`scen_next_break_b` claimed linearity across knots** for a periodic `sampled` component at negative local time
+2. **`helper_last_linear_tick` claimed linearity across knots** for a periodic `sampled` component at negative local time
    (a negative `phase_s`): it returned the distance to x = 0 instead of the next knot (error 7.8 on a test table).
-3. **Clipping kinks were invisible to `scen_next_break_b`** (a ramp running into a clip limit was reported linear
+3. **Clipping kinks were invisible to `helper_last_linear_tick`** (a ramp running into a clip limit was reported linear
    across the kink; deviation 0.49 on a [0, 1] signal). New `SI_CLIP` column (sig_i64 now (S, 5)), set at compile
    from conservative value ranges; such signals break every tick. No library scenario is flagged except the swing
    when `traffic_start_stop` and `squelch` are stacked (intended: the clip is what makes them combine).

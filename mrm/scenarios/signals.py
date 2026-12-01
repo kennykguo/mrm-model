@@ -12,8 +12,8 @@ class ScenarioError(ValueError):
 
 
 # an invalid time compression or a missing convergence certificate.
-# check_time_compression enforces the rate rule.
-# require_compression_validated checks the certificate.
+# validation_compression_rates enforces the rate rule.
+# validation_compression_certificate checks the certificate.
 class CompressionError(ScenarioError):
     pass
 
@@ -276,4 +276,4 @@ FL_PERIODIC = 32             # pwl and sampled - the table repeats
 FL_LINEAR = 64               # sampled - linear between samples (otherwise zero-order hold)
 FL_PER_ELEMENT = 128         # pwl and sampled - one table row per element
 
-NO_BREAK = 2**62             # scen_next_break_b - no break ahead (inside the int64 tick range of mrm.core.timing)
+NO_BREAK = 2**62             # helper_last_linear_tick - no break ahead (inside the int64 tick range of mrm.core.timing)

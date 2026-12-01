@@ -16,7 +16,7 @@ from .compilation.layout import (
     ComponentRun, assembly_signal_layout, packing_signal_defaults, assembly_component_runs, assembly_absolute_defaults, helper_world_rows,
 )
 from .compilation.tables import packing_profile_ticks, packing_profile_parameters, packing_component_table
-from .compression import check_time_compression
+from .compression import validation_compression_rates
 from .definition import Scenario
 from .frames import ScenarioArrays
 from .signals import (
@@ -283,7 +283,7 @@ def assembly_compiled_disturbance(
     compression_report: dict[str, Any] = {}
     # When requested, verify that compressed external disturbances remain slow on the physical plant clock.
     if check_compression:
-        compression_report = check_time_compression(scenario)
+        compression_report = validation_compression_rates(scenario)
     return ScenarioArrays(
         sig_i64=sig_i64, sig_f64=sig_f64, elem_default=elem_default, comp_i64=comp_i64,
         comp_f64=np.ascontiguousarray(comp_f64), tab_f64=np.ascontiguousarray(tab_f64), keys=keys, cache0=cache0,

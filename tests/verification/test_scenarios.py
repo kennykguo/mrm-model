@@ -322,13 +322,13 @@ def test_compression_speeds_up_only_slow_components():
 
 @pytest.mark.filterwarnings("ignore:.*no K/s equivalent")
 def test_compression_load_time_rule():
-    rep = scenarios.check_time_compression(library.assembly_soak().assembly_scenario_variant(time_compression=100))
+    rep = scenarios.validation_compression_rates(library.assembly_soak().assembly_scenario_variant(time_compression=100))
     assert rep["components"]["soak"]["max_compression"] == pytest.approx(
         0.01 * generators.FAST_RATE_REF_K_PER_S / (75.0 / 609.0), rel=1e-9)                    # about 173
     with pytest.raises(scenarios.CompressionError, match="time_compression rule"):
         library.assembly_soak().assembly_scenario_variant(time_compression=1000).assembly_scenario_arrays(dt_s=1.0, n_rings=1, n_lines=1)
     # laser frequency rates are compared through 15 GHz/degC; the 24 h drift allows huge compression
-    rep = scenarios.check_time_compression(library.assembly_laser_drift().assembly_scenario_variant(time_compression=1000))
+    rep = scenarios.validation_compression_rates(library.assembly_laser_drift().assembly_scenario_variant(time_compression=1000))
     assert rep["components"]["laser_freq_drift"]["max_compression"] > 1e6
     with pytest.raises(scenarios.CompressionError):
         scenarios.Scenario("x", time_compression=0.5)
@@ -336,27 +336,28 @@ def test_compression_load_time_rule():
 
 def test_convergence_plan_assessment_and_certificate():
     sc = library.assembly_soak()
-    plan = scenarios.convergence_plan(sc)
+    plan = scenarios.assembly_convergence_plan(sc)
     assert sorted(plan) == [1.0, 10.0, 100.0]
     assert plan[100.0][1] == pytest.approx(library.SOAK_CYCLE_S / 100) and plan[100.0][0].time_compression == 100.0
     ref = {"max_abs_detuning_pm": 3.0, "wrong_line_events": 0, "fsr_hop_events": 0, "order_changes": 0,
            "heater_range_used_codes": 21000, "integrated_errors": 50.0}
     ok = {1.0: ref, 10.0: dict(ref, max_abs_detuning_pm=3.1), 100.0: dict(ref, heater_range_used_codes=21100)}
-    rep = scenarios.assess_convergence(sc, ok, plant_fingerprint="abc")
+    rep = scenarios.validation_convergence_results(sc, ok, plant_fingerprint="abc")
     assert rep.passed and rep.certificate.max_validated_factor == 100.0
-    scenarios.require_compression_validated(sc.assembly_scenario_variant(time_compression=100), rep.certificate, plant_fingerprint="abc")
-    cert = scenarios.ConvergenceCertificate.from_dict(json.loads(json.dumps(rep.certificate.to_dict())))
-    scenarios.require_compression_validated(sc.assembly_scenario_variant(time_compression=50), cert, plant_fingerprint="abc")
+    scenarios.validation_compression_certificate(sc.assembly_scenario_variant(time_compression=100), rep.certificate, plant_fingerprint="abc")
+    cert = scenarios.ConvergenceCertificate.assembly_recorded_certificate(json.loads(json.dumps(rep.certificate.packing_certificate_record())))
+    with pytest.raises(scenarios.CompressionError, match="was not tested"):
+        scenarios.validation_compression_certificate(sc.assembly_scenario_variant(time_compression=50), cert, plant_fingerprint="abc")
     with pytest.raises(scenarios.CompressionError, match="different plant"):
-        scenarios.require_compression_validated(sc.assembly_scenario_variant(time_compression=10), cert, plant_fingerprint="xyz")
+        scenarios.validation_compression_certificate(sc.assembly_scenario_variant(time_compression=10), cert, plant_fingerprint="xyz")
     with pytest.raises(scenarios.CompressionError, match="without a convergence"):
-        scenarios.require_compression_validated(sc.assembly_scenario_variant(time_compression=10), None)
+        scenarios.validation_compression_certificate(sc.assembly_scenario_variant(time_compression=10), None)
     bad = {**ok, 100.0: dict(ref, fsr_hop_events=1)}
-    rep = scenarios.assess_convergence(sc, bad, plant_fingerprint="abc")
+    rep = scenarios.validation_convergence_results(sc, bad, plant_fingerprint="abc")
     assert not rep.passed and rep.certificate.max_validated_factor == 10.0
     with pytest.raises(scenarios.CompressionError, match="exceeds the validated"):
-        scenarios.require_compression_validated(sc.assembly_scenario_variant(time_compression=100), rep.certificate, plant_fingerprint="abc")
-    scenarios.require_compression_validated(sc, None)                                 # uncompressed: nothing needed
+        scenarios.validation_compression_certificate(sc.assembly_scenario_variant(time_compression=100), rep.certificate, plant_fingerprint="abc")
+    scenarios.validation_compression_certificate(sc, None)                                 # uncompressed: nothing needed
 
 
 # ------------------------------------------------------------------ DisturbanceFrame (recorded profiles) and JIT parity
@@ -631,7 +632,7 @@ def test_soak_profile():
     v = _signal(fr, "thermal.t_base_k") - 273.15
     assert np.allclose(v[:3], [33.0, 108.0, 33.0]) and v[3] == pytest.approx(33.0 + 75.0 * 304 / 609)
     assert v[4] == pytest.approx(33.0, abs=1e-6) and v[5] == pytest.approx(33.0, abs=1e-6)   # held after the end
-    rate = generators.component_max_rate(sc.components[0])
+    rate = generators.helper_component_ramp_rate(sc.components[0])
     assert rate == pytest.approx(0.123, abs=0.001)                  # ~0.124 degC/s (Lightmatter notes, section 2.5)
 
 
@@ -829,7 +830,7 @@ def test_scen_eval_b_skips_constant_signals_after_init():
     assert np.array_equal(out, arr.elem_default, equal_nan=True)
     cf, tb = arr.packing_world_tables(0)
     out[arr.layout["laser.line_enable"][0]] = -7.0                  # a constant signal is never rewritten
-    generators.scen_eval_b(np.int64(500), arr.compression, arr.sig_i64, arr.sig_f64, arr.elem_default, arr.comp_i64, cf,
+    generators.assembly_world_disturbances(np.int64(500), arr.compression, arr.sig_i64, arr.sig_f64, arr.elem_default, arr.comp_i64, cf,
                            tb, arr.keys[0], arr.cache_draw_history()[0], out)
     assert out[arr.layout["laser.line_enable"][0]] == -7.0
     o, _ = arr.layout["thermal.xpu_rise_k"]

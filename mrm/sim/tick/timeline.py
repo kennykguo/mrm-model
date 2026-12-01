@@ -473,7 +473,7 @@ def _world_loop(
             # the sensors run per tick, with the monitor input interpolated.
             while (np.int64(1) << pw2) < h:
                 pw2 += 1
-            generators.scen_eval_b(
+            generators.assembly_world_disturbances(
                 k + h,
                 P.sc_comp,
                 P.sc_sig_i,

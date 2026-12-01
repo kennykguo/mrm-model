@@ -265,6 +265,19 @@ def test_compressed_run_needs_and_reuses_a_convergence_certificate(tmp_path):
         experiment.run(p, overrides=["scenario.time_compression=5"], write=False, **QUIET)
 
 
+def test_requested_soak_speed_is_measured_and_appears_in_the_estimate(tmp_path):
+    """A 1.5x experiment needs its own comparison even when the YAML lists only 1x and 2x."""
+    path = _write(tmp_path, "soak.yaml", MINI_SOAK_YAML)
+    opts = ["scenario.time_compression=1.5"]
+    estimated = {row["case"]: row["ticks"] for row in experiment.estimate(path, overrides=opts)["cases"]}
+    result = experiment.run(path, overrides=opts, write=False, **QUIET)
+    measured = {label: case.manifest_inputs["n_ticks"] for label, case in result.cases.items()}
+    assert result.status == "ok", result.report
+    assert measured == estimated
+    assert measured["convergence_c1.5"] == 133_333
+    assert result.extra["convergence"]["certificate"]["factors"] == [1, 1.5, 2]
+
+
 def test_compare_reports_corners_quantiles_and_rank_stability(tmp_path):
     p = _write(tmp_path, "cmp.yaml", """\
         extends: g26

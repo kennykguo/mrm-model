@@ -10,7 +10,7 @@ from mrm.plant.io import (
     AM_DST, AM_OFFSET, AM_SIZE, DST_ASSIGN, DST_BIAS, DST_BS_THR, DST_HEATER, DST_PGA, DST_TUNE,
 )
 from mrm.plant.plant import Plant, _NEVER
-from mrm.scenarios.generators import scen_eval
+from mrm.scenarios.generators import assembly_batch_disturbances
 from mrm.sim import kernel
 from numpy.typing import ArrayLike
 
@@ -65,7 +65,7 @@ def assembly_reset_device_state(
     # scenario values at k0 (signals without components keep their defaults)
     arr = plant.scen_arrays
     out = arr.assembly_signal_output()
-    scen_eval(np.int64(k0), *arr.packing_evaluator_inputs(S.sc_cache), out)
+    assembly_batch_disturbances(np.int64(k0), *arr.packing_evaluator_inputs(S.sc_cache), out)
     S.sc_v0[...] = out
     S.sc_v1[...] = out
     S.sc_vp[...] = out

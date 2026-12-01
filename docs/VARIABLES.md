@@ -821,9 +821,9 @@ One plant step [k, k + h) runs these parts in this order (mrm.sim.tick.timeline.
 
 | value | symbol | kind | meaning | unit | shape | updated by | depends on |
 |---|---|---|---|---|---|---|---|
-| `S.sc_cache` |  | cache | Cache of the scenario generators (random processes keyed by tick). |  | (B, n_cache) | generators.scen_eval_b | `P.sc_comp_f` `P.sc_comp_i` `P.sc_keys` `P.sc_tab` |
+| `S.sc_cache` |  | cache | Cache of the scenario generators (random processes keyed by tick). |  | (B, n_cache) | generators.assembly_world_disturbances | `P.sc_comp_f` `P.sc_comp_i` `P.sc_keys` `P.sc_tab` |
 | `S.sc_v0` |  | tick | Every scenario output signal at tick k (the start of the step). Initial value: mrm.plant.bank.initial_state.assembly_reset_device_state: the scenario at k0. | SI | (B, V) | inputs.io_apply_world_inputs | `S.sc_v1` |
-| `S.sc_v1` |  | tick | Every scenario output signal at tick k + h (the end of the step). Initial value: mrm.plant.bank.initial_state.assembly_reset_device_state: the scenario at k0. | SI | (B, V) | generators.scen_eval_b | `P.sc_comp` `P.sc_comp_f` `P.sc_comp_i` `P.sc_def` `P.sc_keys` `P.sc_sig_f` `P.sc_sig_i` `P.sc_tab` `S.sc_cache` |
+| `S.sc_v1` |  | tick | Every scenario output signal at tick k + h (the end of the step). Initial value: mrm.plant.bank.initial_state.assembly_reset_device_state: the scenario at k0. | SI | (B, V) | generators.assembly_world_disturbances | `P.sc_comp` `P.sc_comp_f` `P.sc_comp_i` `P.sc_def` `P.sc_keys` `P.sc_sig_f` `P.sc_sig_i` `P.sc_tab` `S.sc_cache` |
 | `S.sc_vp` |  | state | Scenario outputs at the start of the previous step (scenario-event detection of the auto policy). | SI | (B, V) | inputs.io_apply_world_inputs | `S.sc_v0` |
 | `world_int.ctrl_reset` |  | state | 1 when a scenario controller-reset fault waits for the next controller edge. Served (and set to 0) at the next edge of a compiled controller. | flag | (B,) | inputs.io_apply_world_inputs | `S.sc_v0` `world_int.ctrl_reset_prev` |
 | `world_int.ctrl_reset_prev` |  | state | Level of the controller-reset fault signal at the previous tick (rising-edge detection). | flag | (B,) | inputs.io_apply_world_inputs | `S.sc_v0` |

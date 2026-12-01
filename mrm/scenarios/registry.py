@@ -364,5 +364,5 @@ def assembly_scenario_from_config(
         scenario = scenario.assembly_scenario_variant(time_compression=float(compression))
     scenario = scenario.assembly_scenario_variant(defaults=defaults)
     # Check the rate limit on the completed scenario, including stacked heating and the chosen compression.
-    generators.check_time_compression(scenario)             # check rates before compilation
+    generators.validation_compression_rates(scenario)             # check rates before compilation
     return scenario

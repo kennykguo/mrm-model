@@ -132,11 +132,11 @@ KSTATE = (
       "sensors: sensing.physics_heater_readback_tick_row, sensing.io_release_heater_readback_row", "P.rb_period"),
     # scenario
     A("sc_cache", "Cache of the scenario generators (random processes keyed by tick).", "", "(B, n_cache)", "cache",
-      "scenario: generators.scen_eval_b", "P.sc_comp_i P.sc_comp_f P.sc_tab P.sc_keys"),
+      "scenario: generators.assembly_world_disturbances", "P.sc_comp_i P.sc_comp_f P.sc_tab P.sc_keys"),
     A("sc_v0", "Every scenario output signal at tick k (the start of the step).", "SI", "(B, V)", "tick",
       "scenario: inputs.io_apply_world_inputs", "S.sc_v1", init="mrm.plant.bank.initial_state.assembly_reset_device_state: the scenario at k0"),
     A("sc_v1", "Every scenario output signal at tick k + h (the end of the step).", "SI", "(B, V)", "tick",
-      "scenario: generators.scen_eval_b",
+      "scenario: generators.assembly_world_disturbances",
       "P.sc_comp P.sc_sig_i P.sc_sig_f P.sc_def P.sc_comp_i P.sc_comp_f P.sc_tab P.sc_keys S.sc_cache",
       init="mrm.plant.bank.initial_state.assembly_reset_device_state: the scenario at k0"),
     A("sc_va", "Scenario outputs at k + h tried by the auto policy (scratch).", "SI", "(B, V)", "tick",

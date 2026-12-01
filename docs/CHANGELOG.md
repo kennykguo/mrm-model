@@ -111,7 +111,7 @@ tests/golden/test_golden.py (the soak check).
   `mrm.sim.manifest.code_fingerprint()`: sha256 of the Python sources of mrm/{core, plant, sim, control, scenarios,
   params}, mrm/__init__.py, units.py, materials.py, every file under mrm/data and the python / numpy / scipy / numba /
   llvmlite versions and machine. ConvergenceCertificate.code_fingerprint records it; the gate
-  (`require_compression_validated(..., code_fingerprint=)`, always passed by mrm.sim.experiment) refuses a
+  (`validation_compression_certificate(..., code_fingerprint=)`, always passed by mrm.sim.experiment) refuses a
   certificate of other code, or one that records none. Before, only the config, start and worlds were compared, so a
   certificate made before an engine change kept validating compressed runs of the changed engine. Any edit of those
   files invalidates a certificate (a comment too). The A4 certificate of 2026-10-10
@@ -123,7 +123,7 @@ tests/golden/test_golden.py (the soak check).
   directory, and usually git-ignored); the option keeps its recorded value, so the hash is unchanged.
 - **Convergence: max detuning per ring, at most 0.5 pm** (experiments_docs-4; 07 P0-10).
   DEFAULT_CONVERGENCE_TOLERANCES['max_abs_detuning_pm'] is (0.2 pm, 5 %, cap 0.5 pm) and mrm.sim.experiment
-  compares it ring by ring (CONVERGENCE_PER_RING; assess_convergence takes per-ring vectors). Before: 0.2 pm or 5 % of
+  compares it ring by ring (CONVERGENCE_PER_RING; validation_convergence_results takes per-ring vectors). Before: 0.2 pm or 5 % of
   the worst ring's |d|, which for pi_lock_c's ~125 pm side-of-fringe offset allowed +-6.3 pm, more than the 5 pm lock
   budget, and a ring that was not the worst was not compared. Near the line (|d| < 10 pm) the rule is unchanged. The
   cap is a tenth of the lock budget; the mini soak of test_experiment_runs.py needs it: its ring 1 takes one of two

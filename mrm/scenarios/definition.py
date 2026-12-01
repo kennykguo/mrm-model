@@ -37,7 +37,7 @@ FAST_RATE_REF_K_PER_S = math.pi * 88.5 / 0.1307
 # defaults - replace SignalSpec defaults by a scalar or one value per signal element.
 # duration_s - event duration in s, or None for no end.
 # slow_cycle_s - duration of one slow cycle on the real axis, in s.
-# convergence_plan runs whole slow cycles.
+# assembly_convergence_plan runs whole slow cycles.
 # fast_rate_ref_k_per_s - reference rate for the compression rule, in K/s.
 # provenance - records of the number sources.
 @dataclass(frozen=True, eq=False)
@@ -315,7 +315,7 @@ class Scenario:
     # batch row b uses seed + b.
     # aggressor_sites gives the order of the thermal ROM aggressor columns, or defaults to this scenario's site order.
     # raise ScenarioError for pending calibration, unknown sites, invalid element indices or conflicting absolute components.
-    # when check_compression is True, check_time_compression also enforces the rate rule.
+    # when check_compression is True, validation_compression_rates also enforces the rate rule.
     def assembly_scenario_arrays(
         self: Scenario,  # self = scenario (mixed units) - named time-dependent disturbances, initial inputs and timing assumptions - type Scenario
         *,

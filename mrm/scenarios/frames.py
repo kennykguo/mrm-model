@@ -11,7 +11,8 @@ from .component_inputs import validation_scenario_index
 from .sample_clock import assembly_sample_grid, packing_recorded_ticks, validation_sample_grid, validation_sample_tick
 
 from .components import Component, ResetSpec
-from .evaluation import scen_eval, scen_next_break_b, scen_render
+from .kernels.edges import helper_last_linear_tick
+from .evaluation import assembly_batch_disturbances, assembly_disturbance_history
 from .signals import SI_CLIP, SI_NC, SIGNAL_BY_NAME, SIGNALS, ScenarioError, helper_signal_index
 
 
@@ -80,7 +81,7 @@ class ScenarioArrays:
             raise ScenarioError(f"random draw cache must be a writable {self.cache0.dtype} array of shape {self.cache0.shape}")
         return cache
 
-    # (B, V) output rows pre-filled with elem_default (what scen_init_b writes).
+    # (B, V) output rows pre-filled with elem_default (what assembly_signal_defaults writes).
     def assembly_signal_output(
         self: ScenarioArrays,  # self = scenario (mixed units) - compiled disturbances, signal layout and world count - type ScenarioArrays
     ) -> (
@@ -89,7 +90,7 @@ class ScenarioArrays:
         # Each world starts from the same signal defaults and needs writable storage for later changes.
         return np.broadcast_to(self.elem_default, (self.batch, self.n_out)).copy()
 
-    # Signals with components (the ones scen_eval_b evaluates - the others are constant defaults).
+    # Signals with components (the ones assembly_world_disturbances evaluates - the others are constant defaults).
     @property
     def helper_active_signals(
         self: ScenarioArrays,  # self = scenario (mixed units) - compiled disturbances, signal layout and world count - type ScenarioArrays
@@ -99,7 +100,7 @@ class ScenarioArrays:
         # A positive component count means at least one waveform contributes to this signal.
         return tuple(s.name for s in SIGNALS if self.sig_i64[s.id, SI_NC] > 0)
 
-    # Signals whose components may reach past a clip limit (SI_CLIP) - scen_next_break_b steps them per tick.
+    # Signals whose components may reach past a clip limit (SI_CLIP) - helper_last_linear_tick steps them per tick.
     @property
     def helper_clipped_signals(
         self: ScenarioArrays,  # self = scenario (mixed units) - compiled disturbances, signal layout and world count - type ScenarioArrays
@@ -109,7 +110,7 @@ class ScenarioArrays:
         # The compiler sets its clipping flag when the summed contributions can cross a physical bound.
         return tuple(s.name for s in SIGNALS if self.sig_i64[s.id, SI_CLIP] != 0)
 
-    # return the scen_eval arguments after tick, through cache, in their required order.
+    # return the assembly_batch_disturbances arguments after tick, through cache, in their required order.
     # time fields are in ticks of dt_s.
     # the engine must use the same dt_s.
     # create a fresh cache when cache is None.
@@ -171,12 +172,12 @@ class ScenarioArrays:
         out = np.zeros((self.batch, self.n_out))
         # Evaluate all named disturbances in one flat output buffer for this tick.
         cache = self.cache_draw_history(cache)
-        scen_eval(np.int64(tick), self.compression, self.sig_i64, self.sig_f64, self.elem_default, self.comp_i64,
+        assembly_batch_disturbances(np.int64(tick), self.compression, self.sig_i64, self.sig_f64, self.elem_default, self.comp_i64,
                   self.comp_f64, self.tab_f64, self.keys, cache, out)
         # Slice the flat element axis using each signal’s starting column and width.
         return {name: out[:, o:o + w].copy() for name, (o, w) in self.layout.items()}
 
-    # scen_next_break_b for one signal and batch element.
+    # helper_last_linear_tick for one signal and batch element.
     def helper_next_signal_break(
         self: ScenarioArrays,  # self = scenario (mixed units) - compiled disturbances, signal layout and world count - type ScenarioArrays
         signal: str,  # signal = name (1) - registered physical disturbance name - type str scalar
@@ -187,7 +188,7 @@ class ScenarioArrays:
     ):
         tick = validation_sample_tick(tick)
         component_row, table_row = self.packing_world_tables(b)
-        return int(scen_next_break_b(np.int64(helper_signal_index(signal)), np.int64(tick), self.compression, self.sig_i64,
+        return int(helper_last_linear_tick(np.int64(helper_signal_index(signal)), np.int64(tick), self.compression, self.sig_i64,
                                      self.comp_i64, component_row, table_row))
 
     # evaluate on ticks tick0 + i*stride (i < n_ticks), or on explicit `ticks` - returns a DisturbanceFrame.
@@ -213,7 +214,7 @@ class ScenarioArrays:
             # An explicit vector can be irregular and keeps the requested order.
             ticks = packing_recorded_ticks(ticks)
         out = np.zeros((ticks.size, self.batch, self.n_out))
-        scen_render(ticks, self.compression, self.sig_i64, self.sig_f64, self.elem_default, self.comp_i64,
+        assembly_disturbance_history(ticks, self.compression, self.sig_i64, self.sig_f64, self.elem_default, self.comp_i64,
                     self.comp_f64, self.tab_f64, self.keys, self.cache_draw_history(), out)
         # The default recording includes every physical signal. A selection retains the requested names.
         names = list(self.layout) if signals is None else list(signals)

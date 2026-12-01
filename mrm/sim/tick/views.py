@@ -30,7 +30,7 @@ def _signal_offset(P, sig):
 @njit(cache=True)
 def _scenario_eval(P, S, b, tick, out):
     bb = b if P.sc_comp_f.shape[0] > 1 else 0
-    generators.scen_eval_b(tick, P.sc_comp, P.sc_sig_i, P.sc_sig_f, P.sc_def, P.sc_comp_i, P.sc_comp_f[bb],
+    generators.assembly_world_disturbances(tick, P.sc_comp, P.sc_sig_i, P.sc_sig_f, P.sc_def, P.sc_comp_i, P.sc_comp_f[bb],
                            P.sc_tab[bb], P.sc_keys[b], S.sc_cache[b], out)
 
 

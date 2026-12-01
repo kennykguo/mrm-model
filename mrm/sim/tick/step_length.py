@@ -51,7 +51,7 @@ from mrm.sim.tick.views import (
 # their FIFO entries must match the held registers.
 # base temperature, XPU rise and aggressor power use a first-order hold and must stay linear.
 # all other scenario signals must stay constant.
-# scen_next_break_b bounds these intervals.
+# helper_last_linear_tick bounds these intervals.
 # the previous detuning rate times h must not exceed sim.max_detuning_step_pm.
 # the previous absorbed-power change must be within au_pabs_tol relative tolerance.
 # two forward guards limit the response to a new disturbance.
@@ -71,7 +71,7 @@ def _auto_substep(P, S, b, k, k_end):
 
 
 # apply `_auto_substep` rules to one world's arrays in the same order.
-# the held-signal check evaluates the scenario with generators.scen_eval_b, as `_scenario_eval` does.
+# the held-signal check evaluates the scenario with generators.assembly_world_disturbances, as `_scenario_eval` does.
 # the array interface avoids copying KParams and KState descriptors each tick.
 @njit(cache=True, _nrt=False)
 def _auto_substep_a(k, k_end, n_rings, fast_on, au_max_pow, reset_protocol, ramp_ticks, oracle_on,
@@ -158,7 +158,7 @@ def _auto_substep_a(k, k_end, n_rings, fast_on, au_max_pow, reset_protocol, ramp
     for s in range(sc_sig_i.shape[0]):
         if sc_sig_i[s, _SI_NC] == 0:
             continue
-        kb = generators.scen_next_break_b(s, k, sc_comp, sc_sig_i, sc_comp_i, sc_comp_f, sc_tab)
+        kb = generators.helper_last_linear_tick(s, k, sc_comp, sc_sig_i, sc_comp_i, sc_comp_f, sc_tab)
         if kb - k < lim:
             lim = kb - k
         if lim < 2:
@@ -198,7 +198,7 @@ def _auto_substep_a(k, k_end, n_rings, fast_on, au_max_pow, reset_protocol, ramp
         va = sc_va
         for i in range(va.shape[0]):
             va[i] = sc_v1[i]
-        generators.scen_eval_b(k + h, sc_comp, sc_sig_i, sc_sig_f, sc_def, sc_comp_i, sc_comp_f, sc_tab, sc_keys,
+        generators.assembly_world_disturbances(k + h, sc_comp, sc_sig_i, sc_sig_f, sc_def, sc_comp_i, sc_comp_f, sc_tab, sc_keys,
                                sc_cache, va)
         while h > 1:
             ok = True
@@ -214,6 +214,6 @@ def _auto_substep_a(k, k_end, n_rings, fast_on, au_max_pow, reset_protocol, ramp
             if ok:
                 break
             h //= 2
-            generators.scen_eval_b(k + h, sc_comp, sc_sig_i, sc_sig_f, sc_def, sc_comp_i, sc_comp_f, sc_tab, sc_keys,
+            generators.assembly_world_disturbances(k + h, sc_comp, sc_sig_i, sc_sig_f, sc_def, sc_comp_i, sc_comp_f, sc_tab, sc_keys,
                                    sc_cache, va)
     return h

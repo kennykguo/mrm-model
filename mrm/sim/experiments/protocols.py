@@ -1,12 +1,11 @@
 # Run each kind of experiment and turn case results into a report.
 from __future__ import annotations
 
-import dataclasses
 import json
 import math
 import time
 import warnings
-from typing import Any, Mapping, Sequence
+from typing import Mapping, Sequence
 
 import numpy as np
 
@@ -19,10 +18,8 @@ from mrm.sim.experiments.case_plan import (
     _plan,
     _scenario,
     _uncertainty_variation,
-    _worlds_of,
-    load_certificate,
-    plant_fingerprint,
 )
+from mrm.sim.experiments.compression import validation_compressed_case
 from mrm.sim.experiments.configuration import (
     Experiment,
     _corners,
@@ -39,68 +36,6 @@ from mrm.sim.experiments.settings import (
     RANK_METRICS,
     ExperimentError,
 )
-
-
-# check one slow scenario cycle at each compression factor on the same worlds.
-# compare every factor with factor 1 using CONVERGENCE_METRICS.
-# Compare CONVERGENCE_PER_RING metrics ring by ring.
-# keep the plant, controller, start and seeds fixed.
-# `code_fp` identifies the code when the gate started.
-# return a certificate or None, a report dict and the case results.
-# the certificate's largest factor must be valid in every world.
-def _convergence(exp: Experiment, main: Case, sc, log, code_fp: str) -> tuple[Any, dict, list[CaseResult]]:
-    from mrm.scenarios import (
-        ConvergenceCertificate,
-        assess_convergence,
-        convergence_plan,
-    )
-    from mrm.scenarios.generators import CONVERGENCE_METRICS, CONVERGENCE_PER_RING
-    factors = [float(x) for x in exp.option("compression_factors")]
-    plan = convergence_plan(sc, factors)
-    fp = plant_fingerprint(exp.cfg, main.start, _worlds_of(exp, main))
-    results = []
-    world = {}
-    dt = float(exp.cfg.helper_device_value("sim.dt_plant_s"))
-    for c, (sc_c, dur) in sorted(plan.items()):
-        dur = round(float(dur) / dt) * dt                       # one slow cycle, whole ticks
-        case = dataclasses.replace(main, label=f"convergence_c{c:g}", scenario=sc_c, duration_s=dur,
-                                   record=None, record_default=False, group="convergence", meta={"factor": c})
-        r = _execute(exp, case, log)
-        results.append(r)
-        # keep (B, N) arrays for per-ring comparisons and (B,) arrays for world comparisons
-        world[c] = {m: np.asarray(r.metrics[m] if m in CONVERGENCE_PER_RING else r.metrics["world"][m], float)
-                    for m in CONVERGENCE_METRICS}
-    B = main.batch
-    reports = []
-    max_ok = math.inf
-    for b in range(B):
-        rep = assess_convergence(sc, {c: {m: (world[c][m][b] if world[c][m].ndim > 1 else float(world[c][m][b]))
-                                          for m in CONVERGENCE_METRICS} for c in world},
-                                 plant_fingerprint=fp, code_fingerprint=code_fp)
-        reports.append({"world": b, "passed": rep.passed, "failures": list(rep.failures),
-                        "details": {str(k): v for k, v in rep.details.items()},
-                        "max_validated_factor": rep.certificate.max_validated_factor if rep.certificate else 1.0})
-        max_ok = min(max_ok, rep.certificate.max_validated_factor if rep.certificate else 1.0)
-    cert = None
-    if max_ok > 1.0:
-        from mrm.scenarios.generators import DEFAULT_CONVERGENCE_TOLERANCES
-        cert = ConvergenceCertificate(
-            scenario_fingerprint=sc.helper_scenario_fingerprint(include_compression=False), plant_fingerprint=fp,
-            factors=tuple(sorted(world)), max_validated_factor=float(max_ok),
-            metrics={str(c): {m: world[c][m].tolist() for m in CONVERGENCE_METRICS} for c in world},
-            tolerances=dict(DEFAULT_CONVERGENCE_TOLERANCES), code_fingerprint=code_fp)
-    rep = {"factors": sorted(world), "plant_fingerprint": fp, "code_fingerprint": code_fp,
-           "scenario_fingerprint": sc.helper_scenario_fingerprint(include_compression=False),
-           "passed": all(r["passed"] for r in reports), "max_validated_factor": float(max_ok),
-           "worlds": reports, "certificate": cert.to_dict() if cert else None,
-           "cycle_s": sc.slow_cycle_s,
-           "note": ("convergence test: one slow cycle at each factor; per world, max detuning "
-                    "(ring by ring: 0.2 pm or 5 %, at most 0.5 pm), "
-                    "wrong-line events, FSR-hop events and order changes, heater range used and integrated errors "
-                    "must agree with factor 1 (mrm.scenarios.DEFAULT_CONVERGENCE_TOLERANCES, design choices). "
-                    "Integrated errors are compared raw (not scaled by the compression). The certificate covers this "
-                    "plant fingerprint and this code fingerprint (mrm.sim.manifest.code_fingerprint).")}
-    return cert, rep, results
 
 
 # the kinds
@@ -155,44 +90,6 @@ def _report_header(exp: Experiment, controller_report: bool) -> list[str]:
     return lines
 
 
-# allow a compressed run only when its convergence certificate covers this case.
-# load experiment.convergence_certificate or run `_convergence` on the main case's plant, controller, start, worlds and seeds.
-# check the plant and code fingerprints.
-# a rerun uses the certificate saved in its own convergence.json through exp.source['certificate'].
-# an uncompressed scenario passes immediately.
-# return the allowed flag, convergence case results, extra report data and report lines.
-def _compression_gate(exp: Experiment, main: Case, log) -> tuple[bool, list[CaseResult], dict, list[str]]:
-    from mrm.scenarios import (
-        CompressionError,
-        ConvergenceCertificate,
-        require_compression_validated,
-    )
-    from mrm.sim import manifest
-    sc = main.scenario if main.scenario is not None else _scenario(exp.config(tuple(main.overrides), main.alts))
-    if float(sc.time_compression) == 1.0:
-        return True, [], {}, []
-    fp = plant_fingerprint(exp.cfg, main.start, _worlds_of(exp, main))
-    code_fp = manifest.code_fingerprint()
-    cpath = exp.option("convergence_certificate")
-    results: list[CaseResult] = []
-    extra: dict = {}
-    if cpath:
-        copy_d = exp.source.get("certificate")
-        cert = ConvergenceCertificate.from_dict(copy_d) if copy_d else load_certificate(cpath)
-        extra["convergence"] = {"certificate": cert.to_dict(), "from": str(cpath)}
-    else:
-        log(f"time compression {sc.time_compression:g}: running the convergence experiment "
-            f"(one {sc.slow_cycle_s} s cycle at {exp.option('compression_factors')})")
-        cert, rep, results = _convergence(exp, main, sc, log, code_fp)
-        extra["convergence"] = rep
-    try:
-        require_compression_validated(sc, cert, plant_fingerprint=fp, code_fingerprint=code_fp)
-    except CompressionError as e:
-        return False, results, extra, [f"REFUSED: {e}"]
-    return True, results, extra, [f"time compression {sc.time_compression:g}: validated up to "
-                                  f"{cert.max_validated_factor:g} (convergence certificate)"]
-
-
 # Refuse a time-compressed scenario for a kind with many cases (each case would need its own certificate).
 def _refuse_compression(exp: Experiment, kind: str) -> None:
     sc = _scenario(exp.cfg)
@@ -221,7 +118,7 @@ def _criteria_step(exp: Experiment, results: Sequence[CaseResult], lines: list[s
 def _kind_run(exp: Experiment, log) -> tuple[dict, list[CaseResult], list[str], bool | None, str, dict]:
     (main,) = _plan(exp)
     lines = _report_header(exp, main.controller is not None)
-    ok, results, extra, glines = _compression_gate(exp, main, log)
+    ok, results, extra, glines = validation_compressed_case(exp, main, log)
     lines += glines
     if not ok:
         summary = {"status": "refused", "reason": glines[-1], "convergence": extra.get("convergence")}
@@ -342,7 +239,7 @@ def _compare_like(exp, log, kind):
     if float(_scenario(exp.cfg).time_compression) != 1.0:
         if kind != "acceptance" or len(cases) != 1:
             _refuse_compression(exp, kind if kind != "acceptance" else "acceptance with corners or worlds")
-        ok, conv, extra, pre_lines = _compression_gate(exp, cases[0], log)
+        ok, conv, extra, pre_lines = validation_compressed_case(exp, cases[0], log)
         results.extend(conv)
         if not ok:
             lines = _report_header(exp, any(c.controller is not None for c in cases)) + pre_lines

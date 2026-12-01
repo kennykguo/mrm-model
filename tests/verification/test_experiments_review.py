@@ -110,22 +110,22 @@ def test_convergence_holds_max_detuning_to_an_absolute_tolerance_per_ring():
     """Max detuning converges when it agrees within 0.2 pm or 5 %, at most 0.5 pm (a tenth of the 5 pm lock budget),
     ring by ring. A plain 5 % of the offset-dominated |d| (126.5 pm for pi_lock_c in A4) would allow +-6.3 pm, more
     than the lock budget, and comparing only the worst ring would miss a change in any other ring."""
-    from mrm.scenarios import assess_convergence, registry
+    from mrm.scenarios import validation_convergence_results, registry
     sc = registry.assembly_named_scenario("soak")
-    assert assess_convergence(sc, _convergence_results(126.4963, 126.4963 + 0.45)).passed
-    rep = assess_convergence(sc, _convergence_results(126.4963, 126.4963 + 0.6))   # a plain 5 % would allow 6.32 pm
+    assert validation_convergence_results(sc, _convergence_results(126.4963, 126.4963 + 0.45)).passed
+    rep = validation_convergence_results(sc, _convergence_results(126.4963, 126.4963 + 0.6))   # a plain 5 % would allow 6.32 pm
     assert not rep.passed and "max_abs_detuning_pm" in rep.failures[0]
     ref = np.array([126.4963, 120.0, 125.3, 110.0, 121.0, 122.0, 123.0, 124.0])
     comp = ref.copy()
     comp[1] += 1.0                                       # not the worst ring: the max over rings does not move
     assert comp.max() == ref.max()
-    rep = assess_convergence(sc, _convergence_results(ref, comp))
+    rep = validation_convergence_results(sc, _convergence_results(ref, comp))
     assert not rep.passed and "ring 1" in rep.failures[0]
-    assert assess_convergence(sc, _convergence_results(ref, ref + 0.1)).passed
+    assert validation_convergence_results(sc, _convergence_results(ref, ref + 0.1)).passed
     # near the line: 0.2 pm, then 5 %
-    assert not assess_convergence(sc, _convergence_results(3.0, 3.25)).passed
-    assert assess_convergence(sc, _convergence_results(8.0, 8.38)).passed
-    assert not assess_convergence(sc, _convergence_results(8.0, 8.42)).passed
+    assert not validation_convergence_results(sc, _convergence_results(3.0, 3.25)).passed
+    assert validation_convergence_results(sc, _convergence_results(8.0, 8.38)).passed
+    assert not validation_convergence_results(sc, _convergence_results(8.0, 8.42)).passed
 
 
 def test_convergence_experiment_records_max_detuning_per_ring(cert_run):

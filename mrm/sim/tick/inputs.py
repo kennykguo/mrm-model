@@ -88,7 +88,7 @@ def io_apply_world_inputs(
     for i in range(v0.shape[0]):
         vp[i] = v0[i]
         v0[i] = v1[i]
-    generators.scen_eval_b(
+    generators.assembly_world_disturbances(
         k + 1,
         P.sc_comp,
         P.sc_sig_i,

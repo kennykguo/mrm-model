@@ -18,17 +18,16 @@ from .profiles import (
     helper_smooth_step_profile,
     helper_trapezoid_profile,
 )
-from .compression import (
+from .compression import helper_component_ramp_rate, validation_compression_rates
+from .convergence import (
     CONVERGENCE_METRICS,
     CONVERGENCE_PER_RING,
     DEFAULT_CONVERGENCE_TOLERANCES,
     ConvergenceCertificate,
     ConvergenceReport,
-    assess_convergence,
-    check_time_compression,
-    component_max_rate,
-    convergence_plan,
-    require_compression_validated,
+    validation_convergence_results,
+    assembly_convergence_plan,
+    validation_compression_certificate,
 )
 from .definition import (
     COMPRESSION_RATE_FRACTION,
@@ -36,13 +35,13 @@ from .definition import (
     Scenario,
     assembly_scenario_stack,
 )
+from .kernels.edges import helper_last_linear_tick
 from .evaluation import (
-    scen_eval,
-    scen_eval_b,
-    scen_eval_signal_b,
-    scen_init_b,
-    scen_next_break_b,
-    scen_render,
+    assembly_batch_disturbances,
+    assembly_world_disturbances,
+    assembly_signal_values,
+    assembly_signal_defaults,
+    assembly_disturbance_history,
 )
 from .frames import DisturbanceFrame, ScenarioArrays
 from .signals import (
@@ -151,7 +150,7 @@ __all__ = [
     "FL_SLOW", "FL_ABSOLUTE", "FL_COMMON", "FL_HOLD_BEFORE", "FL_HOLD_AFTER", "FL_PERIODIC", "FL_LINEAR",
     "FL_PER_ELEMENT", "NO_BREAK",
     # kernels
-    "scen_init_b", "scen_eval_b", "scen_eval_signal_b", "scen_next_break_b", "scen_eval", "scen_render",
+    "assembly_signal_defaults", "assembly_world_disturbances", "assembly_signal_values", "helper_last_linear_tick", "assembly_batch_disturbances", "assembly_disturbance_history",
     # numpy reference shapes (also used by calibrate and the library)
     "helper_trapezoid_profile", "helper_rectified_sine_profile", "helper_smooth_step_profile",
     # data model
@@ -159,9 +158,9 @@ __all__ = [
     "assembly_constant", "assembly_step", "assembly_pulse", "assembly_linear_table", "assembly_trapezoid", "assembly_square", "assembly_triangle", "assembly_sawtooth", "assembly_rectified_sine", "assembly_sine",
     "assembly_smooth_step", "assembly_random_walk", "assembly_random_levels", "assembly_sampled_series", "assembly_burst", "assembly_scenario_stack",
     # time compression
-    "FAST_RATE_REF_K_PER_S", "COMPRESSION_RATE_FRACTION", "component_max_rate", "check_time_compression",
+    "FAST_RATE_REF_K_PER_S", "COMPRESSION_RATE_FRACTION", "helper_component_ramp_rate", "validation_compression_rates",
     "CONVERGENCE_METRICS", "CONVERGENCE_PER_RING", "DEFAULT_CONVERGENCE_TOLERANCES", "ConvergenceCertificate", "ConvergenceReport",
-    "convergence_plan", "assess_convergence", "require_compression_validated",
+    "assembly_convergence_plan", "validation_convergence_results", "validation_compression_certificate",
 ]
 
 
