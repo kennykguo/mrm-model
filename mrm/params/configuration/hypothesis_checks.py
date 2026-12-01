@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 from mrm.params import schema
-from mrm.params.configuration.choices import _assembly_hypothesis_choices
-from mrm.params.configuration.definitions import _validation_evidence_label
-from mrm.params.configuration.overrides import _validate_label_entry
+from mrm.params.configuration.choices import _assembly_hypothesis_choices, packing_hypothesis_input
+from mrm.params.configuration.entry_evidence import _validation_entry_evidence
+from mrm.params.configuration.pins import _validation_hypothesis_label
 from mrm.params.configuration.records import Config, UncertaintyEntry
-from mrm.params.configuration.value_checks import _validation_field_value, _helper_device_axis_sizes, _validation_finite_number
+from mrm.params.configuration.value_checks import (_validation_field_value, _helper_device_axis_sizes, _validation_finite_number,
+                                                  _validation_numeric_value, _validation_within_bounds)
 
 
 # Check which named alternatives can occur together in one world.
@@ -27,7 +28,7 @@ def _validation_device_hypothesis(
         return
     # A dependent label must agree with the choice of its leader in the same world.
     if "follows" in entry.fields or "map" in entry.fields:
-        _validate_label_entry(cfg, entry, choice_map, where, errs)
+        _validation_hypothesis_label(cfg, entry, choice_map, where, errs)
     nominal = entry.fields.get("nominal")
     # A nominal run must identify a specific member of the declared alternatives.
     if nominal is None or str(nominal) not in choice_map:
@@ -52,7 +53,7 @@ def _validation_device_hypothesis(
                 errs.append(f"{where}: weights sum to zero for the allowed choices")
     # An unavailable or physically invalid alternative would break worlds that happened to draw it.
     for choice, selections in choice_map.items():
-        _validation_hypothesis_values(cfg, selections, f"{where}.choices.{choice}", strict, errs)
+        _validation_hypothesis_values(cfg, entry, selections, f"{where}.choices.{choice}", strict, errs)
 
 
 # Verify that the default choice really describes the device recorded in the preset.
@@ -78,16 +79,16 @@ def _validation_nominal_hypothesis(
             continue
         # A setting is recorded directly as its current value.
         if not k.physical:
-            held = cfg.get(p)
+            held = cfg.helper_device_value(p)
             ok = held == a
         # A named physical alternative is identified by its selected label.
         elif p in cfg.leaves and isinstance(a, str):
             held = cfg.leaves[p].selected_alt or "default"
             ok = held == a
         # An inline assignment specifies the physical value itself.
-        elif p in cfg.leaves and isinstance(a, dict):
+        elif p in cfg.leaves:
             held = cfg.leaves[p].value
-            ok = held == a.get("value")
+            ok = held == packing_hypothesis_input(a, entry)["value"]
         else:
             # The preset cannot supply a comparable value for this malformed assignment.
             continue
@@ -101,6 +102,7 @@ def _validation_nominal_hypothesis(
 # Validate the changes to physical values and settings implied by a single hypothesis.
 def _validation_hypothesis_values(
     cfg: Config,  # cfg = device (mixed units) - nominal device and the registry of its physical inputs - type Config
+    entry: UncertaintyEntry,  # entry = hypothesis (1) - default evidence for values supplied by this hypothesis - type UncertaintyEntry
     selections: dict,  # selections = changes (mixed units) - physical inputs and settings chosen together - type dict
     where: str,  # where = location (1) - path of the entry in the device document - type str scalar
     strict: bool,  # strict = required (1) - whether the preset must supply complete provenance - type bool scalar
@@ -122,7 +124,7 @@ def _validation_hypothesis_values(
             if p not in cfg.leaves:
                 errs.append(f"{where}: {p!r} is not set in this config")
             # The relation solver computes free numeric members after sampling.
-            elif cfg.leaves[p].is_free and key.type != "table":
+            elif cfg.leaves[p].helper_needs_relation and key.type != "table":
                 errs.append(f"{where}: {p} is a free relation member (null or derived); "
                             f"a hypothesis can only set given leaves")
             # A name in a choice must identify an alternative of that particular input.
@@ -133,17 +135,20 @@ def _validation_hypothesis_values(
             elif not isinstance(a, (str, dict)) and strict:
                 errs.append(f"{where}: give an alternative name or {{value, provenance}} "
                             f"for {p}, not a bare number")
-            # Inline records attach a value and optional evidence in one assignment.
-            elif isinstance(a, dict):
-                # An inline record must state the physical value selected by this choice.
-                if a.get("value") is None:
+            # Validate every possible inline assignment before random draws select an otherwise untested one.
+            elif not isinstance(a, str):
+                record = packing_hypothesis_input(a, entry)
+                value = record["value"]
+                # A physical choice needs a specified value, including in custom experiment files.
+                if value is None:
                     errs.append(f"{where}: {p} needs {{value, provenance}}")
                 else:
-                    # Use the same type, units and axis sizes as a directly specified physical field.
-                    _validation_field_value(key, a["value"], f"{where}.{p}", _helper_device_axis_sizes(cfg), errs)
-                    # An explicit evidence label overrides the entry’s evidence for this value.
-                    if "provenance" in a:
-                        _validation_evidence_label(a["provenance"], f"{where}.{p}", errs)
+                    # Shape and evidence checks apply equally to a pinned choice and an unpinned sampled world.
+                    _validation_field_value(key, value, f"{where}.{p}", _helper_device_axis_sizes(cfg), errs)
+                    _validation_entry_evidence(record, f"{where}.{p}", strict, cfg, errs)
+                    # A finite value of the right type can still fall outside the physical domain.
+                    if key.bounds is not None and _validation_numeric_value(value) and not _validation_within_bounds(value, *key.bounds):
+                        errs.append(f"{where}: {p}={value!r} is outside the physical bounds {list(key.bounds)}")
         # Settings chosen by a hypothesis must support a separate value in each world.
         elif not key.physical:
             # A global run setting cannot be changed independently for one selected world.

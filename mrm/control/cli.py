@@ -218,7 +218,7 @@ def run_golden_case(case: GoldenCase, *, progress: Callable[[str], None] | None 
     from mrm.sim import runner
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", category=UserWarning)
-        cfg = params.load(case.preset, overrides=list(case.overrides) or None)
+        cfg = params.io_load_device(case.preset, overrides=list(case.overrides) or None)
     arrays: dict = {}
     text: dict = {}
     runs_meta = {}
@@ -491,7 +491,7 @@ def _vectors_run(args: argparse.Namespace) -> int:
         from mrm.scenarios import registry as scen_registry
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", category=UserWarning)
-            cfg = params.load(args.preset, overrides=list(args.override) or None)
+            cfg = params.io_load_device(args.preset, overrides=list(args.override) or None)
         sc = scen_registry.create(args.scenario, **(json.loads(args.scenario_params) if args.scenario_params
                                                     else {}))
         ctrl = registry.create(args.controller, json.loads(args.params) if args.params else {})

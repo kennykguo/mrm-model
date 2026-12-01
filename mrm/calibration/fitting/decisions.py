@@ -55,7 +55,7 @@ def _interval_hull(intervals: Sequence[Sequence[float]]) -> list[float]:
 # (None, "absent") for a leaf absent from the preset.
 def _leaf_value_and_provenance(cfg, path: str) -> tuple[Any, str]:
     try:
-        leaf = cfg.leaf(path)
+        leaf = cfg.leaves[path]
         return jsonable(leaf.value), str(leaf.provenance)
     except Exception:  # noqa: BLE001 - a leaf absent from the preset
         return None, "absent"

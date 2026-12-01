@@ -61,7 +61,7 @@ def _load(preset, ov):
     from mrm import params
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return params.load(preset, overrides=list(ov) + ["controller_interface.knowledge=[" + ",".join(KNOW) + "]"])
+        return params.io_load_device(preset, overrides=list(ov) + ["controller_interface.knowledge=[" + ",".join(KNOW) + "]"])
 
 
 def _run(make_ctrl, preset, duration_s, batch=1, sampled=False, scenario=None, seeds=7, assignment=None):

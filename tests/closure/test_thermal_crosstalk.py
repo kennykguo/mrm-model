@@ -19,7 +19,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from mrm.params import load, realize
+from mrm.params import io_load_device, realize
 from mrm.plant import thermal
 from mrm.sim.experiment import NAMED_CORNERS
 
@@ -42,7 +42,7 @@ def _nominal(name: str):
     """Nominal realized PlantParams (one world) of preset ``name``."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return realize(load(name), 1, 0, uncertainty="nominal", variation="off")
+        return realize(io_load_device(name), 1, 0, uncertainty="nominal", variation="off")
 
 
 def _lag(system, obs: int, src: int):
@@ -86,7 +86,7 @@ def test_tec_held_package_reaches_the_fem_crosstalk():
     fdd, _, _ = _fem("heater", "temp_sensor", 1000.0)
     assert ddc / z0 == pytest.approx(fdd / fz0, rel=0.1)
     # sampled g26 worlds never draw it (weight 0, a named corner only; appended last, so no draw changed)
-    pp = realize(load("g26"), 256, 11)
+    pp = realize(io_load_device("g26"), 256, 11)
     choices = pp.world_choices["thermal.stack"]
     assert choices[-1] == "side_by_side_tec_held"
     assert choices.index("side_by_side_tec_held") not in set(np.unique(pp.world["thermal.stack"]))
@@ -111,6 +111,6 @@ def test_far_site_floor_is_the_package_term():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         for alts in ({"uncertainty.thermal.stack": "stacked_eic"}, {"uncertainty.thermal.family": "textbook"}):
-            pp = realize(load("g26", alts=alts), 1, 0, uncertainty="nominal", variation="off")
+            pp = realize(io_load_device("g26", alts=alts), 1, 0, uncertainty="nominal", variation="off")
             it = pp.thermal.inputs.interim
             np.testing.assert_array_equal(it["site_floor_frac"], it["xt_floor_frac"])

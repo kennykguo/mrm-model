@@ -51,10 +51,10 @@ def bench_plant(n_worlds, plant_kw, *, locked=False, policy="fixed"):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         if locked:
-            cfg = params.load("g26")
+            cfg = params.io_load_device("g26")
             _, pp, _ = runner.assembly_run_inputs(cfg, batch=n_worlds, seeds=0, uncertainty="nominal", variation="off")
         else:
-            cfg = params.load("g26", overrides=["sim.reset_ramp_s=1e-4"])
+            cfg = params.io_load_device("g26", overrides=["sim.reset_ramp_s=1e-4"])
             pp = params.realize(cfg, n_worlds, seeds=7)
         scenario = scenario_registry.from_config(cfg)
         spec = ControllerSpec.from_config(cfg, n_batch=n_worlds, nominal=cfg, scenario_drives=scenario.drives,

@@ -43,7 +43,7 @@ _RUN = dict(uncertainty="nominal", variation="off", seeds=0)
 def _cfg(*overrides):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return params.load("g26", overrides=list(overrides))
+        return params.io_load_device("g26", overrides=list(overrides))
 
 
 def _run(cfg, ctrl, duration_s, **kw):
@@ -97,8 +97,8 @@ def test_spec_nominal_is_the_knowledge_filtered_design():
     cfg = _cfg()                                                     # g26: line_grid, ring_to_line
     spec = ControllerSpec.from_config(cfg, n_batch=1, nominal=cfg)
     nom = spec.nominal
-    assert nom.get("channel_plan.spacing_ghz") == cfg.get("channel_plan.spacing_ghz")         # line_grid
-    assert nom.get("channel_plan.ring_to_line") == cfg.get("channel_plan.ring_to_line")       # ring_to_line
+    assert nom.get("channel_plan.spacing_ghz") == cfg.helper_device_value("channel_plan.spacing_ghz")         # line_grid
+    assert nom.get("channel_plan.ring_to_line") == cfg.helper_device_value("channel_plan.ring_to_line")       # ring_to_line
     for key in ("ring.optics.q_loaded", "ring.thermal.dlambda_dt_pm_per_k", "ring.monitor.adc_full_scale_ua",
                 "experiment.seeds.uncertainty", "experiment.uncertainty", "scenario.ambient_c"):
         with pytest.raises(KnowledgeError):
@@ -114,13 +114,13 @@ def test_spec_nominal_is_the_knowledge_filtered_design():
     c3 = _cfg("controller_interface.knowledge=[line_grid,ring_to_line,model_nominal]",
               "experiment.seeds.uncertainty=1000")
     n3 = ControllerSpec.from_config(c3, n_batch=1, nominal=c3).nominal
-    assert n3.si("ring.thermal.dlambda_dt_pm_per_k") == c3.si("ring.thermal.dlambda_dt_pm_per_k")
-    assert n3.si("scenario.ambient_c") == c3.si("scenario.ambient_c")
+    assert n3.si("ring.thermal.dlambda_dt_pm_per_k") == c3.helper_value_in_si("ring.thermal.dlambda_dt_pm_per_k")
+    assert n3.si("scenario.ambient_c") == c3.helper_value_in_si("scenario.ambient_c")
     with pytest.raises(KnowledgeError):
         n3.get("experiment.seeds.uncertainty")
     mc = n3.model_config()
     assert not any(k.startswith("experiment.") for k in (*mc.leaves, *mc.settings, *mc.open_values))
-    assert mc.get("ring.optics.q_loaded") == c3.get("ring.optics.q_loaded")
+    assert mc.helper_device_value("ring.optics.q_loaded") == c3.helper_device_value("ring.optics.q_loaded")
 
 
 def test_spec_fingerprint_does_not_depend_on_the_experiment_section():

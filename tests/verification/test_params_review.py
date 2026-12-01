@@ -26,7 +26,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from mrm.params import derive, load, realize
+from mrm.params import derive, io_load_device, realize
 from mrm.params import relations
 from mrm.params.config import ConfigError, io_read_yaml
 from mrm.params.derive import effective_provenance
@@ -44,10 +44,10 @@ DIMS = {"width_nm": "width", "film_nm": "thickness", "slab_nm": "slab", "gap_thr
 
 
 def _load_quiet(name, **kw):
-    """params.load with its warnings silenced (missing-artefact fallbacks warn)."""
+    """params.io_load_device with its warnings silenced (missing-artefact fallbacks warn)."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return load(name, **kw)
+        return io_load_device(name, **kw)
 
 
 @pytest.fixture(scope="module")
@@ -86,7 +86,7 @@ def test_g26_couplers_move_with_the_geometry_by_the_coupling_jacobian(g26_dies):
     cfg, p, nom = g26_dies
     assert "ring.geometry.jacobian_coupling" in cfg.geometry.get("jacobians", [])
     assert cfg.geometry.get("width_closes_gaps") is True
-    jac = cfg.get("ring.geometry.jacobian_coupling")
+    jac = cfg.helper_device_value("ring.geometry.jacobian_coupling")
     art = json.loads((EXTRACTED / "coupling_rib160.json").read_text())["jacobian"]
     assert jac["of"] == art["of"] and jac["d"] == art["d"]
     dg = _effective_dims(cfg, p)
@@ -105,9 +105,9 @@ def test_g26_offset_and_coupling_correlation_matches_the_jacobian_prediction(g26
     g = cfg.geometry
     var = {d: float(g[d].get("die_sigma_nm", 0.0)) ** 2 + float(g[d].get("ring_sigma_nm", 0.0)) ** 2
            for d in ("width", "thickness", "gap_through", "gap_drop") if d in g}
-    jl = dict(zip(cfg.get("ring.geometry.jacobian")["d"],
-                  cfg.get("ring.geometry.jacobian")["of"]["lambda_res_nm_per_nm"]))
-    jac = cfg.get("ring.geometry.jacobian_coupling")
+    jl = dict(zip(cfg.helper_device_value("ring.geometry.jacobian")["d"],
+                  cfg.helper_device_value("ring.geometry.jacobian")["of"]["lambda_res_nm_per_nm"]))
+    jac = cfg.helper_device_value("ring.geometry.jacobian_coupling")
     off = (p.optics.resonance_offset_m * 1e9).ravel()
     for which in ("through", "drop"):
         jk = dict(zip(jac["d"], jac["of"][f"ln_kappa2_{which}_per_nm"]))
@@ -129,7 +129,7 @@ def test_coupler_spreads_come_from_one_local_gap_sigma(g26_dies):
     assert "ring.optics.q_loaded" not in cfg.variation and "ring.optics.kappa_d_over_kappa" not in cfg.variation
     g = cfg.geometry
     assert g["gap_through"] == g["gap_drop"] and not g["gap_through"].get("die_sigma_nm")
-    jac = cfg.get("ring.geometry.jacobian_coupling")
+    jac = cfg.helper_device_value("ring.geometry.jacobian_coupling")
     sr = {d: float(g[d].get("ring_sigma_nm", 0.0)) for d in ("width", "thickness", "gap_through", "gap_drop")}
     n = p.n_rings
     for which in ("through", "drop"):
@@ -147,7 +147,7 @@ def test_mini_coupling_jacobian_moves_a_free_coupler():
     output on a free member raised): K_t^2 of each device is the nominal device's times exp(J dg)."""
     d = copy.deepcopy(io_read_yaml(MINI.read_text()))
     d["ring"]["geometry"]["jacobian"]["value"]["of"]["ln_kappa2_through_per_nm"] = [0.01, 0.0]
-    cfg = load(d)
+    cfg = io_load_device(d)
     p = realize(cfg, 64, 0, uncertainty="nominal", thermal_hook=None)
     nom = realize(cfg, 1, 0, uncertainty="nominal", variation="off", thermal_hook=None)
     w = np.broadcast_to(p.diagnostics["geometry_draws_nm"]["width"], p.optics.kappa2_through.shape)
@@ -170,7 +170,7 @@ def test_g26_fsr_follows_n_g_at_the_mask_radius(g26_dies):
     np.testing.assert_array_equal(opt.radius_m, np.broadcast_to(nom.optics.radius_m, opt.radius_m.shape))
     np.testing.assert_array_equal(opt.order, np.broadcast_to(nom.optics.order, opt.order.shape))
     np.testing.assert_allclose(opt.fsr_hz, C0 / (opt.n_g * opt.length_m), rtol=1e-12)
-    jac = cfg.get("ring.geometry.jacobian")
+    jac = cfg.helper_device_value("ring.geometry.jacobian")
     jn = dict(zip(jac["d"], jac["of"]["n_g_per_nm"]))
     dg = p.diagnostics["geometry_draws_nm"]
     np.testing.assert_allclose(opt.n_g, nom.optics.n_g + jn["width_nm"] * dg["width"] + jn["film_nm"] * dg["thickness"],
@@ -188,7 +188,7 @@ def test_bend_radiation_is_exponential_in_the_geometry(g26_dies):
     path = relations.P_A_RAD
     a = np.asarray(p.values[path])
     a0 = np.asarray(nom.values[path])
-    jac = cfg.get("ring.geometry.jacobian")
+    jac = cfg.helper_device_value("ring.geometry.jacobian")
     ev = jac["evaluations"]
     dln = {k: (math.log(ev[k]["plus"]["alpha_rad"]) - math.log(ev[k]["minus"]["alpha_rad"])) / (2 * ev[k]["step_nm"])
            for k in jac["d"]}
@@ -205,10 +205,10 @@ def test_exp_output_without_evaluations_uses_the_secant_over_the_leaf():
     """An inline Jacobian without evaluations: d ln alpha_rad/dp = J/alpha_rad (first-order equal, always > 0)."""
     d = copy.deepcopy(io_read_yaml(MINI.read_text()))
     d["ring"]["geometry"]["jacobian"]["value"]["of"]["alpha_rad_db_per_cm_per_nm"] = [-1.0, 0.0]
-    cfg = load(d)
+    cfg = io_load_device(d)
     p = realize(cfg, 64, 0, uncertainty="nominal", thermal_hook=None)
-    w = np.broadcast_to(p.diagnostics["geometry_draws_nm"]["width"], (64, cfg.n_rings))
-    a0 = float(cfg.get(relations.P_A_RAD))
+    w = np.broadcast_to(p.diagnostics["geometry_draws_nm"]["width"], (64, cfg.helper_ring_count))
+    a0 = float(cfg.helper_device_value(relations.P_A_RAD))
     got = np.asarray(p.values[relations.P_A_RAD]) / (100.0 * math.log(10.0) / 10.0)
     np.testing.assert_allclose(got, a0 * np.exp(-1.0 / a0 * w), rtol=1e-12)
     assert got.min() > 0.0
@@ -225,7 +225,7 @@ def test_heater_z_is_the_same_on_every_line():
     z = d.diagnostics["z_heater_ring_k_per_mw"]
     eff = d.diagnostics["heater_efficiency_nm_per_mw"]
     assert np.ptp(z) <= 1e-12 * z.max() and np.ptp(eff) <= 1e-12 * eff.max()
-    lam = cfg.si(relations.P_PFSR_LAM)
+    lam = cfg.helper_value_in_si(relations.P_PFSR_LAM)
     assert d.params.values[relations.P_FSR_SPAN][0, 0] == pytest.approx(lam * lam * 1.8e12 / C0, rel=1e-12)
     g25 = derive(_load_quiet("g25_test_vehicle")).diagnostics["z_heater_ring_k_per_mw"]
     np.testing.assert_allclose(z, g25[0], rtol=1e-12)
@@ -300,15 +300,15 @@ def test_world_values_and_alternatives_lie_in_the_leaf_range():
     d = copy.deepcopy(io_read_yaml(MINI.read_text()))
     d["uncertainty"]["q_loaded"]["corners"]["too_low"] = 2000
     with pytest.raises(ConfigError, match="outside the range"):
-        load(d)
+        io_load_device(d)
     d = copy.deepcopy(io_read_yaml(MINI.read_text()))
     d["ring"]["optics"]["q_loaded"]["alternatives"]["far"] = {"value": 9000, "provenance": "assumed"}
     with pytest.raises(ConfigError, match="can never be selected"):
-        load(d)
+        io_load_device(d)
     d = copy.deepcopy(io_read_yaml(MINI.read_text()))
     d["ring"]["optics"]["q_loaded"]["alternatives"]["talk"] = None
     with pytest.raises(ConfigError, match="null"):
-        load(d)
+        io_load_device(d)
 
 
 # ------------------------------------------------------------------ params-13: the R0 range holds the calibrated worlds
@@ -322,7 +322,7 @@ def test_r_cold_range_holds_the_calibrated_droop_worlds():
     p = 25.45
     for y in (0.00904, 0.0141, 0.0161):
         assert lo <= 52.8 / (1.0 + y * p) and 70.5 / (1.0 + y * p) <= hi, y
-    cal = _load_quiet("g26_calibrated").get("ring.heater.r_cold_ohm")
+    cal = _load_quiet("g26_calibrated").helper_device_value("ring.heater.r_cold_ohm")
     _load_quiet("g26", overrides={"ring.heater.r_cold_ohm": cal})
 
 
@@ -382,9 +382,9 @@ def test_film_200_world_is_the_rib200_artefact():
     assert float(pp.optics.n_g[0, 0]) == pytest.approx(art["n_g"], rel=1e-12)
     s25 = art["dlambda_dt_pm_per_k"]["value"][art["dlambda_dt_pm_per_k"]["t_c"].index(25.0)]
     assert float(pp.thermal.dlambda_dt_s0_m_per_k[0, 0]) == pytest.approx(s25 * 1e-12, rel=1e-12)
-    assert cfg.get("ring.geometry.slab_nm") == 80.0 and cfg.get("ring.geometry.film_nm") == 200.0
-    assert cfg.get("ring.geometry.jacobian")["of"] == art["jacobian"]["of"]
-    assert cfg.get(relations.P_A_RAD) == pytest.approx(2.03)
+    assert cfg.helper_device_value("ring.geometry.slab_nm") == 80.0 and cfg.helper_device_value("ring.geometry.film_nm") == 200.0
+    assert cfg.helper_device_value("ring.geometry.jacobian")["of"] == art["jacobian"]["of"]
+    assert cfg.helper_device_value(relations.P_A_RAD) == pytest.approx(2.03)
     np.testing.assert_allclose(pp.optics.q_intrinsic, base.optics.q_intrinsic, rtol=2e-3)
     assert float(pp.optics.heat_fraction[0, 0]) == pytest.approx(0.833, abs=0.005)
 
@@ -458,7 +458,7 @@ def test_label_entry_validation():
         "map": {"H_solver": "rising", "H86": "flat", "bench": "rising"},
         "choices": {"rising": {}, "flat": {}}, "nominal": "rising", "provenance": "assumed", "generation": "none",
         "source": "D07"}
-    cfg = load(copy.deepcopy(base))
+    cfg = io_load_device(copy.deepcopy(base))
     p = realize(cfg, 32, 0, uncertainty="sample", variation="off", thermal_hook=None)
     lead = [p.world_choices["thermo_optic"][i] for i in p.world["thermo_optic"]]
     lab = [p.world_choices["thermo_label"][i] for i in p.world["thermo_label"]]
@@ -468,10 +468,10 @@ def test_label_entry_validation():
         d = copy.deepcopy(base)
         d["uncertainty"]["thermo_label"][k] = v
         with pytest.raises(ConfigError):
-            load(d)
+            io_load_device(d)
     d = copy.deepcopy(base)
     d["uncertainty"]["thermo_label"]["choices"]["flat"] = {"ring.thermal.dlambda_dt_beta_per_k": "const"}
     with pytest.raises(ConfigError, match="set nothing"):
-        load(d)
-    pinned = load(copy.deepcopy(base), alts={"uncertainty.thermo_label": "flat"})
+        io_load_device(d)
+    pinned = io_load_device(copy.deepcopy(base), alts={"uncertainty.thermo_label": "flat"})
     assert pinned.uncertainty["thermo_optic"].pinned == "H86"

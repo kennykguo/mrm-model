@@ -55,9 +55,9 @@ def test_parameters_md_is_current():
     preset = ROOT / "mrm" / "params" / "presets" / "g26.yaml"
     if not doc.exists() or not preset.exists():
         pytest.skip("docs/PARAMETERS.md or the g26 preset does not exist yet")
-    from mrm.params import load
+    from mrm.params import io_load_device
     from mrm.params.table import table
-    assert doc.read_text() == table(load("g26")), "run: mrm params table g26 --out docs/PARAMETERS.md"
+    assert doc.read_text() == table(io_load_device("g26")), "run: mrm params table g26 --out docs/PARAMETERS.md"
 
 
 def test_format_doc_key_list_is_current():

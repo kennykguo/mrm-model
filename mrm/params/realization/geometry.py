@@ -137,7 +137,7 @@ def _apply_geometry(cfg, leaf_arrays, tables, seeds, layout, B, N, diag) -> dict
     if isinstance(jacobian_paths, str):
         jacobian_paths = [jacobian_paths]
     for jacobian_path in jacobian_paths:
-        per_world = tables.get(jacobian_path) or [cfg.get(jacobian_path)] * B
+        per_world = tables.get(jacobian_path) or [cfg.helper_device_value(jacobian_path)] * B
         groups: dict[int, list[int]] = {}
         tables_by_id: dict[int, Any] = {}
         for b, t in enumerate(per_world):
@@ -280,7 +280,7 @@ def _apply_variation(cfg, leaf_arrays, seeds, layout, B, N, L, diag) -> None:
 # with variation off, beta is real and equals half the splitting.
 # an unspecified splitting gives a physically unsplit ring.
 def _backscatter_rb(cfg, vals, seeds, variation_mode, B: int, N: int) -> np.ndarray:
-    n_orders = int(cfg.get("ring.optics.backscatter_orders"))
+    n_orders = int(cfg.helper_device_value("ring.optics.backscatter_orders"))
     out = np.zeros((B, N, n_orders), dtype=np.complex128)
     if "ring.optics.backscatter_splitting_ghz" not in vals:
         return _freeze(out)

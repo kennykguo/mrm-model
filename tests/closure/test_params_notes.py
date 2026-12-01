@@ -25,7 +25,7 @@ import pytest
 from scipy.integrate import quad
 from scipy.optimize import brentq
 
-from mrm.params import derive, load, realize
+from mrm.params import derive, io_load_device, realize
 
 ROOT = Path(__file__).resolve().parents[2]
 EXTRACTED = ROOT / "mrm" / "data" / "extracted"
@@ -33,10 +33,10 @@ OFFSET_NM = 7.6            # nominal lock offset, nm: resonance shift from 25 de
 
 
 def _load(name="g26", **kw):
-    """params.load with the load warnings silenced."""
+    """params.io_load_device with the load warnings silenced."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return load(name, **kw)
+        return io_load_device(name, **kw)
 
 
 def _numbers_in(pattern, text):
@@ -73,7 +73,7 @@ def test_beta_is_the_secant_of_the_solver_curve_through_the_lock():
     b160, s25, t_lock, s_lock = _secant("rib160")
     assert float(leaf.value) == pytest.approx(b160, rel=2e-4)
     assert float(leaf.alternatives["rib200"]["value"]) == pytest.approx(_secant("rib200")[0], rel=2e-4)
-    assert float(cfg.get("ring.thermal.dlambda_dt_pm_per_k")) == pytest.approx(s25, rel=1e-12)
+    assert float(cfg.helper_device_value("ring.thermal.dlambda_dt_pm_per_k")) == pytest.approx(s25, rel=1e-12)
     assert s25 * (1.0 + float(leaf.value) * (t_lock - 25.0)) == pytest.approx(s_lock, rel=3e-4)
     tangent = json.loads((EXTRACTED / "modes_rib160.json").read_text())["dlambda_dt_beta_per_k"]["value"][0]
     assert s25 * (1.0 + tangent * (t_lock - 25.0)) / s_lock - 1.0 > 0.02
@@ -100,8 +100,8 @@ def test_heater_notes_quote_the_realized_z_and_hold_the_g25_droop():
     z0 = z()
     bench = realize(_load("g25_test_vehicle"), 1, seeds=0, uncertainty="nominal", variation="off").thermal
     z_ls = float((bench.heater_efficiency_m_per_w / bench.s_lock_m_per_k)[0, 0]) * 1e-3
-    ratio = float(cfg.get("ring.thermal.heater_self_ratio"))
-    tcr = float(cfg.get("ring.heater.tcr_per_k"))
+    ratio = float(cfg.helper_device_value("ring.thermal.heater_self_ratio"))
+    tcr = float(cfg.helper_device_value("ring.heater.tcr_per_k"))
     assert tcr * ratio * z0 == pytest.approx(0.00904, rel=2e-4)
     note = cfg.leaves["ring.thermal.heater_self_ratio"].note
     assert _numbers_in(r"nominal Z = (\d+(?:\.\d+)?) K/mW", note)[0] == pytest.approx(z0, abs=6e-4)
@@ -132,18 +132,18 @@ def test_bend_radiation_and_geometry_notes_quote_the_loaded_artefacts():
     assert "112" not in note
     rad, ai = _numbers_in(r"(\d+(?:\.\d+)?) dB/cm for rib160, 0.1 % of alpha_i (\d+(?:\.\d+)?) dB/cm", note)
     db = 100.0 * math.log(10.0) / 10.0           # (1/m) per (dB/cm): 1 dB/cm = 100 ln(10)/10 per m
-    assert rad == pytest.approx(float(cfg.get("ring.optics.loss_budget.alpha_bend_radiation_db_per_cm")), abs=6e-4)
+    assert rad == pytest.approx(float(cfg.helper_device_value("ring.optics.loss_budget.alpha_bend_radiation_db_per_cm")), abs=6e-4)
     assert ai == pytest.approx(float(pp.optics.alpha_i_per_m[0, 0]) / db, abs=6e-3)
     g = cfg.geometry
-    jl = dict(zip(cfg.get("ring.geometry.jacobian")["d"],
-                  cfg.get("ring.geometry.jacobian")["of"]["lambda_res_nm_per_nm"]))
+    jl = dict(zip(cfg.helper_device_value("ring.geometry.jacobian")["d"],
+                  cfg.helper_device_value("ring.geometry.jacobian")["of"]["lambda_res_nm_per_nm"]))
     die = math.hypot(jl["width_nm"] * g["width"]["die_sigma_nm"], jl["film_nm"] * g["thickness"]["die_sigma_nm"])
     loc = math.hypot(jl["width_nm"] * g["width"]["ring_sigma_nm"], jl["film_nm"] * g["thickness"]["ring_sigma_nm"])
     assert _numbers_in(r"they give (\d+(?:\.\d+)?) nm and (\d+(?:\.\d+)?) nm",
                        g["note"]) == pytest.approx([die, loc], abs=6e-3)
     assert _numbers_in(r"loaded rib160 Jacobian \((\d+(?:\.\d+)?) / (\d+(?:\.\d+)?) nm/nm\)",
                        g["note"]) == pytest.approx([jl["width_nm"], jl["film_nm"]], abs=6e-4)
-    jc = cfg.get("ring.geometry.jacobian_coupling")
+    jc = cfg.helper_device_value("ring.geometry.jacobian_coupling")
     jt = dict(zip(jc["d"], jc["of"]["ln_kappa2_through_per_nm"]))
     jd = dict(zip(jc["d"], jc["of"]["ln_kappa2_drop_per_nm"]))
     sg = g["gap_through"]["ring_sigma_nm"]
@@ -166,10 +166,10 @@ def test_rib200_anchor_term_keeps_the_g25_q_intrinsic():
     lb = "ring.optics.loss_budget."
     ng160 = json.loads((EXTRACTED / "modes_rib160.json").read_text())["n_g"]
     ng200 = json.loads((EXTRACTED / "modes_rib200.json").read_text())["n_g"]
-    rad = float(cfg.get(lb + "alpha_bend_radiation_db_per_cm"))
-    rest = float(cfg.get(lb + "alpha_fca_db_per_cm")) + float(cfg.get(lb + "alpha_scatter_db_per_cm"))
+    rad = float(cfg.helper_device_value(lb + "alpha_bend_radiation_db_per_cm"))
+    rest = float(cfg.helper_device_value(lb + "alpha_fca_db_per_cm")) + float(cfg.helper_device_value(lb + "alpha_scatter_db_per_cm"))
     terms = []
-    for other in (float(cfg.get(lb + "alpha_other_abs_db_per_cm")),
+    for other in (float(cfg.helper_device_value(lb + "alpha_other_abs_db_per_cm")),
                   float(cfg.leaves[lb + "alpha_other_abs_db_per_cm"].alternatives["over"]["value"])):
         terms.append((rest + other + rad) * (ng200 / ng160 - 1.0) + rad)
     anchor = cfg.leaves[lb + "alpha_bend_radiation_db_per_cm"].alternatives["rib200_q_anchor"]

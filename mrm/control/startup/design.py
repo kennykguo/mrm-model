@@ -1,6 +1,8 @@
 # Describe the facts and prior ranges available to a controller during startup.
 from __future__ import annotations
 
+from mrm.core.device_inputs import helper_design_getter
+
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -132,10 +134,10 @@ def _config_value(cfg, key, numeric=True):
     if cfg is None:
         return None
     try:
-        if numeric and callable(getattr(cfg, "si", None)):
-            value = cfg.si(key, None)
+        if numeric and callable(helper_design_getter(cfg, si=True)):
+            value = helper_design_getter(cfg, si=True)(key, None)
         else:
-            value = cfg.get(key, None)
+            value = helper_design_getter(cfg)(key, None)
             value = value.get("value") if isinstance(value, Mapping) and "value" in value else value
             if numeric and value is not None:
                 from mrm.params.units import to_si
@@ -162,7 +164,7 @@ def _range_si(cfg, key):
         if isinstance(leaves, Mapping) and key in leaves:
             declared_range = getattr(leaves[key], "range", None)
         else:
-            entry = cfg.get(key, None)
+            entry = helper_design_getter(cfg)(key, None)
             declared_range = entry.get("range") if isinstance(entry, Mapping) else None
         if declared_range is None or len(declared_range) != 2:
             return None

@@ -188,7 +188,7 @@ def _enum_word(path: str, v: Any) -> Any:
     return v
 
 
-# 'path=value' strings -> {path: value} for mrm.params.load (values parsed once, enum words kept).
+# 'path=value' strings -> {path: value} for mrm.params.io_load_device (values parsed once, enum words kept).
 def _param_overrides(items: Sequence[str]) -> dict:
     from mrm.params.config import helper_parse_overrides
     return {p: _enum_word(p, v) for p, v in helper_parse_overrides(list(items)).items()}
@@ -256,7 +256,7 @@ class Experiment:
                 warnings.simplefilter("ignore", category=UserWarning)
                 if src is None:
                     raise ExperimentError("this experiment has no source file; corners and sweeps need one")
-                self._cache[key] = params.load(src, overrides=_param_overrides(base_ov + list(overrides)),
+                self._cache[key] = params.io_load_device(src, overrides=_param_overrides(base_ov + list(overrides)),
                                                alts=base_alts)
         return self._cache[key]
 
@@ -266,9 +266,9 @@ class Experiment:
         return _EXTENSION_BY_NAME[name].default if v is None else v
 
     # core settings
-    # a setting of the experiment's config (mrm.params Config.get).
+    # a setting of the experiment's config (mrm.params Config.helper_device_value).
     def get(self, key: str, default: Any = None) -> Any:
-        return self.cfg.get(key, default)
+        return self.cfg.helper_device_value(key, default)
 
     @property
     def kind(self) -> str:
@@ -301,7 +301,7 @@ class Experiment:
 
     # True when the config sets `key` explicitly (not the schema default).
     def given(self, key: str) -> bool:
-        return bool(self.cfg.has(key))
+        return bool(self.cfg.validation_contains_input(key))
 
     # experiment.grid with --set experiment.grid.<path>=...
     # overrides merged in (they win).
@@ -387,7 +387,7 @@ def load(source, overrides=None, alts=None, *, corner_files: Mapping[str, str | 
         alts_d = _helper_parse_alternatives(alts)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", category=UserWarning)
-        cfg = params.load(stripped, overrides=_param_overrides(plain), alts=alts_d)
+        cfg = params.io_load_device(stripped, overrides=_param_overrides(plain), alts=alts_d)
     cfg.files = [_STRIPPED_ORIGIN.get(str(Path(f).resolve()), f) if Path(f).is_absolute() else f
                  for f in cfg.files]
     opts = _options_from_cfg(cfg)
@@ -409,7 +409,7 @@ def load(source, overrides=None, alts=None, *, corner_files: Mapping[str, str | 
     return exp
 
 
-# an Experiment from a loaded Config (`mrm.run(mrm.params.load('exp.yaml'))` - extension options from `options` or their defaults).
+# an Experiment from a loaded Config (`mrm.run(mrm.params.io_load_device('exp.yaml'))` - extension options from `options` or their defaults).
 # Corners and sweeps reload the config's last file with its applied overrides and alternatives.
 def from_config(cfg, options: Mapping | None = None) -> Experiment:
     opts = _validate_options({**_options_from_cfg(cfg), **dict(options or {})})
@@ -448,12 +448,12 @@ def _deep_merge(base: dict, over: Mapping) -> dict:
 
 
 # hash the resolved config without the keys in `EXTENSION_KEYS`.
-# use the Config.hash serialization.
+# use the Config.helper_device_fingerprint serialization.
 # Extension options enter Experiment.hash separately, so they count once.
 # this also preserves hashes from run directories made before these keys entered mrm/params/schema.py.
 # `kind_word` substitutes an old experiment.kind name for Experiment.legacy_hashes.
 def config_hash_without_options(cfg, *, kind_word: str | None = None) -> str:
-    tree = copy.deepcopy(cfg.resolved_tree())
+    tree = copy.deepcopy(cfg.packing_device_tree())
     sec = tree.get("experiment")
     if kind_word is not None and isinstance(sec, dict) and "kind" in sec:
         sec["kind"] = kind_word
@@ -476,7 +476,7 @@ def _options_from_cfg(cfg) -> dict:
         path = f"experiment.{k.name}"
         if schema.lookup(path) is None and not schema.is_open(path):
             continue
-        base = cfg.get(path) if cfg.has(path) else None
+        base = cfg.helper_device_value(path) if cfg.validation_contains_input(path) else None
         sub = {kk[len(path) + 1:]: v for kk, v in open_values.items() if kk.startswith(path + ".")}
         if sub:
             from mrm.scenarios.registry import unflatten

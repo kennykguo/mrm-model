@@ -309,7 +309,7 @@ class UncertaintySpace:
         for name in self.names:
             entry = cfg.uncertainty[name]
             fields = dict(entry.fields)
-            if entry.kind == "hypothesis":
+            if entry.fields.get("kind") == "hypothesis":
                 choices = tuple(_assembly_hypothesis_choices(entry))
                 allowed = entry.restrict or list(choices)
                 weight_of = {str(k): v for k, v in (fields.get("weights") or {}).items()}
@@ -321,12 +321,12 @@ class UncertaintySpace:
                 nominal = nominal if nominal in allowed else allowed[0]
                 # a label entry (follows - + map:) is not drawn - realize sets it from its leader.
                 # so it is not an axis of u - the leader's axis carries the joint hypothesis.
-                pinned = entry.pinned if entry.follows is None else (entry.pinned or f"follows {entry.follows}")
-                self.axes[name] = EntryAxis(name, "hypothesis", entry.target, pinned, fields, choices,
+                pinned = entry.pinned if entry.helper_leader_name is None else (entry.pinned or f"follows {entry.helper_leader_name}")
+                self.axes[name] = EntryAxis(name, "hypothesis", entry.fields.get("target"), pinned, fields, choices,
                                             tuple(weights), tuple(np.cumsum(weights)), nominal)
             else:
-                kind = "interval" if entry.kind == "interval" else "dist"
-                self.axes[name] = EntryAxis(name, kind, entry.target, entry.pinned, fields,
+                kind = "interval" if entry.fields.get("kind") == "interval" else "dist"
+                self.axes[name] = EntryAxis(name, kind, entry.fields.get("target"), entry.pinned, fields,
                                             nominal=self._numeric_nominal(entry))
 
     # nominal value of an interval or dist entry (config units) — its `nominal` field.
@@ -337,14 +337,14 @@ class UncertaintySpace:
         nominal = entry.fields.get("nominal")
         if isinstance(nominal, (int, float)):
             return float(nominal)
-        if entry.target is None:
+        if entry.fields.get("target") is None:
             return None
         mode = entry.fields.get("mode", "absolute")
         if mode == "scale":
             return 1.0
         if mode == "offset":
             return 0.0
-        values = np.asarray(self.cfg.get(entry.target), float).ravel()   # absolute without a nominal - the leaf keeps it
+        values = np.asarray(self.cfg.helper_device_value(entry.fields.get("target")), float).ravel()   # absolute without a nominal - the leaf keeps it
         if values.size and np.allclose(values, values[0], rtol=0, atol=0):
             return float(values[0])
         return None

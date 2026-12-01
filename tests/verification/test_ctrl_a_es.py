@@ -104,7 +104,7 @@ def test_engine_sine_parks_at_the_drop_peak():
     from mrm.sim.metrics import RecordSpec
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        cfg = params.load("g26")
+        cfg = params.io_load_device("g26")
         c = ExtremumSeekingSine()
         r = runner.run(cfg, c, library.static(), duration_s=0.2, uncertainty="nominal", variation="off", seeds=0,
                        heater_code="locked_steady_state", settle=True, reset_protocol="branch_high",

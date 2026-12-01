@@ -3,7 +3,7 @@
 Read this first. A closure test asks whether the published numbers of a preset agree with each other once derive()
 has computed the derived ones. These tests block CI. For every preset in ``mrm/params/presets/*.yaml`` they check:
 
-1. it loads and passes the schema validation of :func:`mrm.params.load` (strict provenance, units, fidelity rules,
+1. it loads and passes the schema validation of :func:`mrm.params.io_load_device` (strict provenance, units, fidelity rules,
    uncertainty and variation entry formats);
 2. every relation R1-R5 closes after :func:`mrm.params.realize` (residual <= 1e-12), for the nominal world and for
    a sampled batch of worlds and devices, and every hypothesis choice of every uncertainty entry realizes;
@@ -70,7 +70,7 @@ def load(name, **kw):
         return _CACHE[key]
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        cfg = pconfig.load(name, **kw)
+        cfg = pconfig.io_load_device(name, **kw)
     if key is not None:
         _CACHE[key] = cfg
     return cfg
@@ -138,7 +138,7 @@ def test_preset_loads_and_validates(name):
     assert cfg.kind in ("preset", "corner")
     for p, lf in cfg.leaves.items():
         assert lf.provenance, p
-        if not lf.is_free:
+        if not lf.helper_needs_relation:
             assert lf.generation is not None and lf.source is not None, p
             assert lf.source in cfg.sources, f"{p}: source {lf.source!r} not in sources.yaml"
 
@@ -160,7 +160,7 @@ def test_g26_every_hypothesis_choice_realizes():
     realize and close."""
     base = load("g26")
     for ename, e in sorted(base.uncertainty.items()):
-        if e.kind != "hypothesis":
+        if e.fields.get("kind") != "hypothesis":
             continue
         for c in _hypothesis_choices(e):
             cfg = load("g26", alts={f"uncertainty.{ename}": c})
@@ -173,7 +173,7 @@ def test_g26_interval_corners_realize():
     """Pin each interval entry at its low and high end and at each named corner: every world must realize and close."""
     base = load("g26")
     for ename, e in sorted(base.uncertainty.items()):
-        if e.kind == "hypothesis":
+        if e.fields.get("kind") == "hypothesis":
             continue
         for c in ["low", "high"] + sorted((e.fields.get("corners") or {})):
             cfg = load("g26", alts={f"uncertainty.{ename}": c})
@@ -212,9 +212,9 @@ def test_corners_cover_07_section_4_8():
 
 def test_teaching_basic_keeps_physics_and_uses_quiet_electronics():
     cfg = load("teaching_basic")
-    assert cfg.get("fidelity.self_heating") == "on"
-    assert cfg.get("fidelity.shot_noise") == "on"
-    assert cfg.get("experiment.uncertainty") == "nominal" and cfg.get("experiment.variation") == "off"
+    assert cfg.helper_device_value("fidelity.self_heating") == "on"
+    assert cfg.helper_device_value("fidelity.shot_noise") == "on"
+    assert cfg.helper_device_value("experiment.uncertainty") == "nominal" and cfg.helper_device_value("experiment.variation") == "off"
     pp = realize(cfg, 2, seeds=0)
     assert pp.flags.self_heating == 1 and pp.flags.shot_noise == 1
     assert np.all(pp.monitor.input_noise_a_per_rt_hz == 0)
@@ -225,7 +225,7 @@ def test_selfheating_on_in_every_non_teaching_preset():
     for name in PRESETS:
         if name.startswith("teaching"):
             continue
-        assert load(name).get("fidelity.self_heating") == "on", name
+        assert load(name).helper_device_value("fidelity.self_heating") == "on", name
 
 
 def test_solver_leaves_use_the_from_form_with_a_fallback():
@@ -428,9 +428,9 @@ def test_reset_ramp_covers_ten_slow_thermal_poles(name):
     """Start-up history: the laser_ramp reset turns the lasers on over at least 10 tau_slow, in every world the preset
     can draw (each reachable heater family at the largest slow time scale), so the slow thermal pole is settled."""
     cfg = load(name)
-    if cfg.get("sim.reset_protocol") != "laser_ramp":
+    if cfg.helper_device_value("sim.reset_protocol") != "laser_ramp":
         pytest.skip("not a laser_ramp reset")
-    ramp = float(cfg.get("sim.reset_ramp_s"))
+    ramp = float(cfg.helper_device_value("sim.reset_ramp_s"))
     ts = _interval_max(cfg.uncertainty["thermal.time_scale_slow"])
     fam = cfg.uncertainty["thermal.family"]
     leaf = cfg.leaves["ring.thermal.tau_slow_s"]
@@ -528,7 +528,7 @@ def test_missing_solver_table_records_the_fallback_evidence(tmp_path):
                                                        "generation": "none", "source": "TEST"}},
     }
     with pytest.warns(UserWarning, match="missing.json.*fallback"):
-        cfg = pconfig.load(device, data_root=tmp_path)
+        cfg = pconfig.io_load_device(device, data_root=tmp_path)
     leaf = cfg.leaves["ring.optics.n_g"]
     assert (leaf.value, leaf.selected_alt, leaf.provenance, leaf.source) == (4.0, FALLBACK, "inferred", "TEST")
     assert any("extracted/missing.json" in warning and "fallback" in warning for warning in cfg.warnings)

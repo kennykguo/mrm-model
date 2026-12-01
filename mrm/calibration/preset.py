@@ -52,7 +52,7 @@ def write_preset(results: Mapping[str, Any], path: str | Path = PRESET_PATH) -> 
     path = Path(path)
     path.write_text(text)
     from mrm import params
-    params.load(str(path))
+    params.io_load_device(str(path))
     return path
 
 
@@ -281,7 +281,7 @@ def write_bench_preset(results: Mapping[str, Any], path: str | Path | None = Non
     path = Path(path) if path is not None else BENCH_PRESET_PATH
     path.write_text(text)
     from mrm import params
-    params.load(str(path))
+    params.io_load_device(str(path))
     return path
 
 

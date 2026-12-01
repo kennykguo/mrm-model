@@ -1,6 +1,8 @@
 # Describe the scoring reference and allocate accumulators for the requested worlds.
 from __future__ import annotations
 
+from mrm.core.device_inputs import helper_design_getter
+
 import math
 from dataclasses import dataclass
 from typing import Any, Mapping
@@ -118,7 +120,7 @@ class MetricsSpec:
     def from_config(cls, cfg, **overrides) -> "MetricsSpec":
         def val(key, default):
             try:
-                v = cfg.get(key, None) if hasattr(cfg, "get") else None
+                v = helper_design_getter(cfg)(key, None) if helper_design_getter(cfg) is not None else None
             except Exception:              # noqa: BLE001 - a Config raises for unknown keys in some modes
                 v = None
             if isinstance(v, Mapping) and "value" in v:

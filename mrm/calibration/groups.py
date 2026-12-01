@@ -114,7 +114,7 @@ def widened_child(preset: str, ranges: Mapping[str, Sequence[float]], directory)
     doc: dict = {"extends": str((Path(config.PRESET_DIR) / f"{preset}.yaml").resolve()),
                  "meta": {"name": f"{preset}_widened", "kind": "preset"}}
     for path, rng in ranges.items():
-        leaf = cfg.leaf(path)
+        leaf = cfg.leaves[path]
         node = doc
         keys = path.split(".")
         for k in keys[:-1]:
@@ -182,12 +182,12 @@ class CouplingConstants:
         cfg = ctx.config(BENCH)
         _, plant = replicas.resolve_plant(cfg)
         optics = plant.optics
-        alpha_other_db_per_cm = float(cfg.get(LEAF_ALPHA_OTHER))
+        alpha_other_db_per_cm = float(cfg.helper_device_value(LEAF_ALPHA_OTHER))
         return cls(n_g=float(np.asarray(optics.n_g).ravel()[0]),
                    lambda_m=float(np.asarray(optics.lambda_res_cold_m).ravel()[0]),
                    alpha_rest_per_m=float(np.asarray(optics.alpha_i_per_m).ravel()[0])
                    - alpha_other_db_per_cm * DB_PER_CM_TO_PER_M,
-                   kd_over_k=float(cfg.get("ring.optics.kappa_d_over_kappa")))
+                   kd_over_k=float(cfg.helper_device_value("ring.optics.kappa_d_over_kappa")))
 
     # q_i at the given alpha_other (dB/cm).
     def q_intrinsic(self, alpha_other_db_per_cm: float) -> float:
@@ -220,7 +220,7 @@ def coupling_er_problems(ctx: Context, targets: Mapping[str, Any], *, floor: boo
                          regimes=("under", "over")) -> list[Problem]:
     cal1, cal2 = targets["CAL-1"], targets["CAL-2"]
     coupling = CouplingConstants.from_context(ctx)
-    disp_solver = float(replicas.load_config(ctx.base(BENCH)).get(LEAF_COUPLER_DISPERSION))
+    disp_solver = float(replicas.load_config(ctx.base(BENCH)).helper_device_value(LEAF_COUPLER_DISPERSION))
     probs = []
     for mech in mechanisms:
         for regime in regimes:
@@ -535,7 +535,7 @@ def modulation_depth_scan(ctx: Context, targets: Mapping[str, Any], *,
     cal14 = targets["CAL-14"]
     rows = []
     base_cfg = ctx.config(BANK)
-    base_efficiency = float(base_cfg.get(LEAF_JUNCTION_EFF))
+    base_efficiency = float(base_cfg.helper_device_value(LEAF_JUNCTION_EFF))
     # a scratch child of g26 that only widens the leaves' plausible ranges (same values and provenance), so the scan may leave the priors - it is deleted after the scan and never written to the package
     scratch = tempfile.TemporaryDirectory(prefix="mrm_cal14_scan_")
     widened_path = widened_child(BANK, {**ctx.ranges, LEAF_DRIVE_SWING: [0.1, 10.0], LEAF_JUNCTION_EFF: [1.0, 900.0]},
@@ -558,7 +558,7 @@ def modulation_depth_scan(ctx: Context, targets: Mapping[str, Any], *,
         for swing_v in swings:
             for eff_scale in eff_scales:
                 # the efficiency scales run only at a 1.3 Vpp swing and at the preset's swing - other swings only at scale 1
-                if eff_scale != 1.0 and swing_v != 1.3 and swing_v != float(base_cfg.get(LEAF_DRIVE_SWING)):
+                if eff_scale != 1.0 and swing_v != 1.3 and swing_v != float(base_cfg.helper_device_value(LEAF_DRIVE_SWING)):
                     continue
                 rows.append(row(convention, swing_v, eff_scale, "context"))
     for name, eff in (alt_effs or {}).items():

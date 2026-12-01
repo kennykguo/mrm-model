@@ -726,16 +726,16 @@ def test_registry_names_aliases_and_errors():
 @pytest.mark.filterwarnings("ignore:.*no K/s equivalent")
 def test_from_config_with_the_params_machinery():
     from mrm.params import config
-    cfg = config.load("tests/data/mini.yaml", overrides={
+    cfg = config.io_load_device("tests/data/mini.yaml", overrides={
         "scenario.stack": ["soak", "laser_drift"], "scenario.params.soak.n_cycles": 2,
         "scenario.params.laser_drift.mode": "random_walk", "scenario.time_compression": 50,
         "scenario.ambient_c": 30.0, "scenario.bias_offset_v": 0.01})
     sc = scenarios.from_config(cfg)
     assert sc.time_compression == 50.0 and sc.duration_s == pytest.approx(2 * library.SOAK_CYCLE_S)
     assert sc.defaults["thermal.t_base_k"] == pytest.approx(303.15) and "tx.bias" in sc.offsets
-    arr = sc.compile(dt_s=1e-3, n_rings=cfg.n_rings, n_lines=cfg.n_lines)
+    arr = sc.compile(dt_s=1e-3, n_rings=cfg.helper_ring_count, n_lines=cfg.helper_line_count)
     assert arr.compression == 50.0
-    cfg2 = config.load("tests/data/mini.yaml", overrides={"scenario.aggressor.site": "agg0",
+    cfg2 = config.io_load_device("tests/data/mini.yaml", overrides={"scenario.aggressor.site": "agg0",
                                                           "scenario.target.units": "temperature",
                                                           "scenario.target.trajectory": "a2",
                                                           "scenario.target.reading": "one_sided_sawtooth"})

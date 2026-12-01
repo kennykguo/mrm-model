@@ -1,6 +1,8 @@
 # Use the nominal device to select PI gains and interpret sensor blocks.
 from __future__ import annotations
 
+from mrm.core.device_inputs import helper_design_getter
+
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -25,14 +27,14 @@ _LAMBDA_DEFAULT_M = 1310e-9      # O-band grid centre (printed G26), used only w
 def _nominal_value(nominal, key: str, setting: bool = False):
     if nominal is None:
         return None
-    if not setting and callable(getattr(nominal, "si", None)):
+    if not setting and callable(helper_design_getter(nominal, si=True)):
         try:
-            value = nominal.si(key, None)
+            value = helper_design_getter(nominal, si=True)(key, None)
         except Exception:                      # a setting, or a key this config does not carry
             value = None
         if value is not None:
             return float(value)
-    get = getattr(nominal, "get", None)
+    get = helper_design_getter(nominal)
     if not callable(get):
         return None
     try:

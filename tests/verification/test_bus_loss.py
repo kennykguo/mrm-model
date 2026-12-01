@@ -34,7 +34,7 @@ from mrm.sim import runner
 def _cfg(*ov):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return params.load("g26", overrides=list(ov))
+        return params.io_load_device("g26", overrides=list(ov))
 
 
 def _nominal_pp(cfg):
@@ -51,8 +51,8 @@ def g26():
 @pytest.fixture(scope="module")
 def seg(g26):
     """Segment power transmission of g26 from the preset leaves (0.073 dB/mm over 50 um)."""
-    loss_db_per_mm = float(g26.get("optical_path.bus_loss_db_per_mm"))
-    spacing_mm = float(g26.get("optical_path.ring_spacing_on_bus_um")) * 1e-3
+    loss_db_per_mm = float(g26.helper_device_value("optical_path.bus_loss_db_per_mm"))
+    spacing_mm = float(g26.helper_device_value("optical_path.ring_spacing_on_bus_um")) * 1e-3
     return 10.0 ** (-loss_db_per_mm * spacing_mm / 10.0)
 
 

@@ -57,7 +57,7 @@ def load_g26(overrides=(), knowledge=None):
         ov.append("controller_interface.knowledge=[" + ",".join(knowledge) + "]")
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")        # artefact fallbacks warn until the extraction lands
-        return params.load("g26", overrides=ov)
+        return params.io_load_device("g26", overrides=ov)
 
 
 def realize(cfg, batch=1, *, nominal=False, seeds=7):

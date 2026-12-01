@@ -89,12 +89,12 @@ def _json_restore(x: Any) -> Any:
     return x
 
 
-# load a preset with `mrm.params.load` and silence its warnings.
+# load a preset with `mrm.params.io_load_device` and silence its warnings.
 def _load_cfg(name: str, *, alts: Mapping | None = None, overrides: Mapping | None = None):
     from mrm import params
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return params.load(name, overrides=dict(overrides) if overrides else None,
+        return params.io_load_device(name, overrides=dict(overrides) if overrides else None,
                            alts=dict(alts) if alts else None)
 
 
@@ -168,7 +168,7 @@ def _part_meta(presets: Mapping[str, str], t0: float, **extra) -> dict:
     config_hash = {}
     for k, name in presets.items():
         try:
-            config_hash[name] = _load_cfg(name).hash()[:16]
+            config_hash[name] = _load_cfg(name).helper_device_fingerprint()[:16]
         except Exception as e:                                          # noqa: BLE001
             config_hash[name] = f"error: {e.__class__.__name__}"
     metadata = {"computed_utc": _utc_now(), "git": _git_stamp(), "presets": dict(presets), "config_hash": config_hash,
@@ -258,7 +258,7 @@ def _staleness(data: Mapping, presets: Mapping[str, str]) -> list[str]:
     config_hash_now = {}
     for name in set(presets.values()):
         try:
-            config_hash_now[name] = _load_cfg(name).hash()[:16]
+            config_hash_now[name] = _load_cfg(name).helper_device_fingerprint()[:16]
         except Exception as e:                                          # noqa: BLE001
             config_hash_now[name] = f"error: {e.__class__.__name__}"
     for p in PARTS:

@@ -28,7 +28,7 @@ from mrm.scenarios import library
 def g26():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        cfg = params.load("g26")
+        cfg = params.io_load_device("g26")
         pp = params.realize(cfg, 1, seeds=0, uncertainty="nominal", variation="off")
     return cfg, pp
 
@@ -41,14 +41,14 @@ def _lag_terms(sysm, src, obs):
 
 def test_g26_sites_and_provenance(g26):
     cfg, _ = g26
-    sites = cfg.get("layout.sites")
+    sites = cfg.helper_device_value("layout.sites")
     assert (sites["aggressor"]["x_um"], sites["aggressor"]["y_um"], sites["aggressor"]["kind"]) == (0.0, -30.0,
                                                                                                     "aggressor")
     st = sites[library.AGGRESSOR_PD_ADJACENT_SITE]
     assert (st["x_um"], st["y_um"], st["kind"]) == (0.0, 30.0, "aggressor") and "stress" in st["note"]
     leaf = cfg.leaves["layout.sites"]
     assert leaf.provenance == "assumed"
-    pd = np.asarray(cfg.get("ring.thermal.pd_offset_um"), float)
+    pd = np.asarray(cfg.helper_device_value("ring.thermal.pd_offset_um"), float)
     assert np.hypot(*(pd - (0.0, -30.0))) == pytest.approx(55.0)          # default site to ring 0's monitor PD
     assert np.hypot(*(pd - (0.0, 30.0))) == pytest.approx(5.0)            # stress site to ring 0's monitor PD
 

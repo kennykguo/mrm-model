@@ -144,7 +144,7 @@ def g26_space():
     from mrm import params
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        cfg = params.load("g26")
+        cfg = params.io_load_device("g26")
     return sensitivity.UncertaintySpace(cfg)
 
 

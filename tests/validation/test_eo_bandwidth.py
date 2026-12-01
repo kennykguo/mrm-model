@@ -42,7 +42,7 @@ def pp():
     from mrm import params
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")      # artefact fallbacks warn until the extraction lands
-        cfg = params.load("g25_test_vehicle")
+        cfg = params.io_load_device("g25_test_vehicle")
         return params.realize(cfg, 1, seeds=0, uncertainty="nominal", variation="off")
 
 

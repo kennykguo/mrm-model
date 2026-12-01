@@ -18,7 +18,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from mrm.params.config import load, io_read_yaml
+from mrm.params.config import io_load_device, io_read_yaml
 from mrm.params.derive import BISTABILITY_FACTOR, derive
 from mrm.params.relations import integral_s
 from mrm.params.table import diff, explain, show, table
@@ -29,7 +29,7 @@ C0 = 299792458.0                                                     # m/s
 
 @pytest.fixture(scope="module")
 def cfg():
-    return load(MINI)
+    return io_load_device(MINI)
 
 
 @pytest.fixture(scope="module")
@@ -83,7 +83,7 @@ def test_lock_and_hop_temperatures(derived):
 
 
 def test_h86_lock_temperature_and_index_weight():
-    cfg86 = load(MINI, alts={"uncertainty.thermo_optic": "H86"})
+    cfg86 = io_load_device(MINI, alts={"uncertainty.thermo_optic": "H86"})
     d86 = derive(cfg86, thermal_hook=None)
     assert d86.diagnostics["t_ring_lock_c"].mean() == pytest.approx(25 + 7.6 / 0.086, abs=0.5)   # ~113 degC
     assert np.all(d86.diagnostics["index_weight_ratio"] > 1.0)        # 86 pm/K exceeds the materials ceiling
@@ -133,7 +133,7 @@ def test_next_order_distance_is_the_bnd1_replica(preset):
     FWHM for g26 (replica 2.79), 1.17 for g26_fsr_edge (1.33) and 2.16-2.19 for g26_fsr_window_a (1.68, a soft fail
     for which derive gave no warning)."""
     replicas = pytest.importorskip("mrm.validation.replicas")
-    dd = derive(load(preset))
+    dd = derive(io_load_device(preset))
     got = dd.diagnostics["next_order_distance_fwhm"]
     rep = replicas.adjacent_order_penalty(preset, batch=1)
     assert float(got.min()) == pytest.approx(rep.value, rel=1e-8)
@@ -175,11 +175,11 @@ def test_provenance_propagates_weakest(derived):
     # FSR_lambda is taken at the ring's line, which comes from the channel plan: mini's n_lines is assumed.
     # The radius depends on n_g (inferred).
     from mrm.params.derive import effective_provenance
-    cfg = load(MINI)
+    cfg = io_load_device(MINI)
     assert effective_provenance("derived.optics.fsr_hz", cfg, derived.params.derivations) == "printed"
     assert effective_provenance("derived.optics.lambda_line_m", cfg, derived.params.derivations) == "assumed"
     assert effective_provenance("ring.heater.efficiency_nm_per_mw", cfg, derived.params.derivations) == "assumed"
-    ref = load(MINI, overrides={"ring.heater.p_fsr_ref_wavelength_nm": 1309.5})   # override: tagged 'override'
+    ref = io_load_device(MINI, overrides={"ring.heater.p_fsr_ref_wavelength_nm": 1309.5})   # override: tagged 'override'
     dr = derive(ref)
     assert effective_provenance("ring.heater.efficiency_nm_per_mw", ref, dr.params.derivations) == "override"
     assert effective_provenance("ring.geometry.radius_um", cfg, derived.params.derivations) == "inferred"
@@ -192,7 +192,7 @@ def test_provenance_propagates_weakest(derived):
                                           "source": "LM-T"}
     m["ring"]["optics"]["fsr_thz"] = {"value": None, "provenance": "derived"}
     del m["uncertainty"]["fsr"]
-    cfg2 = load(m)
+    cfg2 = io_load_device(m)
     der = derive(cfg2, thermal_hook=None).params.derivations
     assert effective_provenance("derived.optics.fsr_hz", cfg2, der) == "inferred"
     # the efficiency (FSR_lambda at the line) also carries mini's line plan (n_lines assumed)
@@ -212,7 +212,7 @@ def test_explain_chain(cfg):
 
 def test_table_is_deterministic(cfg):
     t1 = table(cfg, thermal_hook=None)
-    t2 = table(load(MINI), thermal_hook=None)
+    t2 = table(io_load_device(MINI), thermal_hook=None)
     assert t1 == t2
     for section in ("## Leaves", "## Derived", "## Diagnostics", "## Uncertainty", "## Variation",
                     "## Textbook comparison"):
@@ -221,9 +221,9 @@ def test_table_is_deterministic(cfg):
 
 
 def test_diff_and_show(cfg):
-    other = load(MINI, overrides={"ring.optics.q_loaded": 4000}, alts={"uncertainty.thermo_optic": "H86"})
+    other = io_load_device(MINI, overrides={"ring.optics.q_loaded": 4000}, alts={"uncertainty.thermo_optic": "H86"})
     text = diff(cfg, other)
     assert "~ ring.optics.q_loaded: 3800 [read-off] -> 4000 [override]" in text
     assert "alt=H86" in text
-    assert diff(cfg, load(MINI)) == ""
+    assert diff(cfg, io_load_device(MINI)) == ""
     assert "ring.heater.p_fsr_mw = 25.45 mw  [printed, G25, LM-T]" in show(cfg)

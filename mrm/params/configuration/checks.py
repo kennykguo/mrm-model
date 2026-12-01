@@ -38,7 +38,7 @@ def _helper_hypothesis_setting(
     Any  # return = setting (field units) - value the condition would see for this hypothesis - type Any
 ):
     # Membership distinguishes an explicit null selection from an unchanged field.
-    return switches[path] if path in switches else cfg.get(path)
+    return switches[path] if path in switches else cfg.helper_device_value(path)
 
 
 # check the resolved config and append all detected errors.
@@ -51,7 +51,7 @@ def _validation_resolved_device(
 ) -> (
     None  # return = None - append each violated schema or physical requirement to the diagnostics - type None
 ):
-    dt = cfg.get("sim.dt_plant_s")
+    dt = cfg.helper_device_value("sim.dt_plant_s")
     level_sizes = _helper_device_axis_sizes(cfg)
     strict = cfg.kind in _STRICT_KINDS
     # unknown keys, types, provenance fields
@@ -75,7 +75,7 @@ def _validation_resolved_device(
         if not key.physical:  # pragma: no cover - settings never become leaves (see load)
             continue
         # A value fixed by an identity cannot also be imposed independently by a preset.
-        if key.derived_only and not leaf.is_free:
+        if key.derived_only and not leaf.helper_needs_relation:
             rel = ", ".join(key.relation) or "a relation"
             errs.append(f"{path}: is computed by {rel}; a preset must not set it")
         # The relation solver must be free to fill a quantity marked as derived.
@@ -91,7 +91,7 @@ def _validation_resolved_device(
                 "/private/" in f or f.startswith("private") for f in cfg.files):
             errs.append(f"{path}: provenance 'private' is allowed only in presets/private/")
         # A preset parameter used as physical evidence must identify the device generation and original source.
-        if strict and leaf.provenance != "override" and not leaf.is_free:
+        if strict and leaf.provenance != "override" and not leaf.helper_needs_relation:
             # A missing generation hides whether a value was borrowed from another device.
             if leaf.generation is None:
                 errs.append(f"{path}: leaf has no generation (one of {sorted(GENERATIONS)})")
@@ -208,19 +208,19 @@ def _validation_resolved_device(
         if key.tick and dt and v is not None:
             _validation_period_in_ticks(path, key.tick, v, dt, errs)
     # the line grid - a lines table, or centre + spacing + count
-    if not cfg.get("channel_plan.lines") and any(cfg.get(k) is None for k in (
+    if not cfg.helper_device_value("channel_plan.lines") and any(cfg.helper_device_value(k) is None for k in (
             "channel_plan.center_thz", "channel_plan.spacing_ghz", "channel_plan.n_lines")):
         errs.append("channel_plan: give channel_plan.lines, or center_thz, spacing_ghz and n_lines")
     # fidelity rules
     present = {p for p, lf in cfg.leaves.items() if lf.value is not None} | {
         # Physical and ordinary settings together determine which conditional inputs are present.
         p for p, v in cfg.settings.items() if v is not None}
-    base_errors = schema.check_conditions(cfg.get, present)
+    base_errors = schema.check_conditions(cfg.helper_device_value, present)
     errs.extend(base_errors)
     # check required inputs for every reachable switch choice, including non-nominal worlds.
     for entry_name, entry in sorted(cfg.uncertainty.items()):
         # Only hypotheses select among alternative device configurations.
-        if entry.kind != "hypothesis":
+        if entry.fields.get("kind") != "hypothesis":
             continue
         # Check each choice, including choices absent from the nominal run.
         for c, m in _assembly_hypothesis_choices(entry).items():

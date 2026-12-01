@@ -117,7 +117,7 @@ def _load_g26(extra=()):
     ov = ["controller_interface.knowledge=[" + ",".join(KNOWLEDGE) + "]", *extra]
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return params.load("g26", overrides=ov)
+        return params.io_load_device("g26", overrides=ov)
 
 
 #: what each run records, every DEC ticks: detuning (mean and min/max envelope), relOMA and the oracle's, the lines,

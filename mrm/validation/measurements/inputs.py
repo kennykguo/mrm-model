@@ -130,15 +130,15 @@ def load_config(plant, *, alts: Mapping[str, str] | None = None, overrides: Mapp
         warnings.simplefilter("ignore")
         if isinstance(plant, (str, Path)):
             if not alts and not overrides:
-                return params.load(plant)
-            return params.load(plant, overrides=dict(overrides or {}), alts=dict(alts or {}))
+                return params.io_load_device(plant)
+            return params.io_load_device(plant, overrides=dict(overrides or {}), alts=dict(alts or {}))
         if not alts and not overrides:
             return plant
         a = dict(plant.alts_applied)
         a.update(alts or {})
         o = dict(plant.overrides_applied)
         o.update(overrides or {})
-        return params.load(_config_file(plant), overrides=o, alts=a)
+        return params.io_load_device(_config_file(plant), overrides=o, alts=a)
 
 
 # return (cfg, pp) from a preset, path or Config.

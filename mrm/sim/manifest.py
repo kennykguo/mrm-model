@@ -18,6 +18,8 @@
 
 from __future__ import annotations
 
+from mrm.core.device_inputs import helper_design_getter
+
 import datetime
 import hashlib
 import json
@@ -184,7 +186,7 @@ def artefacts_used(cfg, pp=None, *, data_root: str | Path | None = None) -> list
                 spec = alt["value"].get("from")
             add(_artefact_file(spec), f"{p}#{alt_name}", False)
     # record the thermal ROM file when its setting selects an external model.
-    get_setting = getattr(cfg, "get", None)
+    get_setting = helper_design_getter(cfg)
     if get_setting is not None and get_setting("fidelity.thermal_model") == "rom":
         rom = get_setting("ring.thermal.rom_file")
         if rom:
@@ -278,6 +280,8 @@ def to_jsonable(x: Any) -> Any:
         return {str(k): to_jsonable(v) for k, v in x.items()}
     if isinstance(x, (list, tuple, set, frozenset)):
         return [to_jsonable(v) for v in x]
+    if hasattr(x, "packing_device_tree"):
+        return to_jsonable(x.packing_device_tree())
     if hasattr(x, "to_dict") and callable(x.to_dict):
         return to_jsonable(x.to_dict())
     import dataclasses

@@ -49,14 +49,14 @@ def _scenario(t_s: float):
                           absolute=True)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        base = scenario_registry.from_config(params.load("g26"))
+        base = scenario_registry.from_config(params.io_load_device("g26"))
     return base + generators.Scenario(name="controller_reset", components=(comp,))
 
 
 def test_python_path_clips_the_held_command_after_a_controller_reset():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        cfg = params.load("g26")
+        cfg = params.io_load_device("g26")
     rec = [RecordSpec("heater_code", 1, "last"), RecordSpec("detuning_m", 1, "last")]
     kw = dict(duration_s=0.4e-3, record=rec, uncertainty="nominal", variation="off", seeds=0,
               heater_code="locked_steady_state", settle=True)

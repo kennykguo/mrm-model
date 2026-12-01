@@ -14,7 +14,7 @@ from pathlib import Path
 
 import numpy as np
 
-from mrm.params import load, realize
+from mrm.params import io_load_device, realize
 from mrm.params import schema
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -25,7 +25,7 @@ def _nominal():
     """(g26 Config, its nominal realized PlantParams with one world)."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        cfg = load("g26")
+        cfg = io_load_device("g26")
         return cfg, realize(cfg, 1, seeds=0, uncertainty="nominal", variation="off")
 
 

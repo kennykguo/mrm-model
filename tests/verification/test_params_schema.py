@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from mrm.params import schema
-from mrm.params.config import ConfigError, load, io_read_yaml
+from mrm.params.config import ConfigError, io_load_device, io_read_yaml
 
 MINI = Path(__file__).resolve().parents[1] / "data" / "mini.yaml"   # the small 4-ring test config
 
@@ -22,7 +22,7 @@ def _mini_dict():
 
 def test_archived_tcmt_is_rejected_in_config():
     with pytest.raises(ConfigError, match="fidelity.optics_model"):
-        load(_mini_dict(), overrides=["fidelity.optics_model=tcmt"])
+        io_load_device(_mini_dict(), overrides=["fidelity.optics_model=tcmt"])
 
 
 def test_key_format():
@@ -56,14 +56,14 @@ def test_did_you_mean():
 def test_typo_override_is_an_error_with_suggestion():
     # the failure the strict schema prevents: "an override typo (r_cold_ohms) silently runs the nominal model"
     with pytest.raises(ConfigError, match="r_cold_ohm"):
-        load(_mini_dict(), overrides=["ring.heater.r_cold_ohms=50"])
+        io_load_device(_mini_dict(), overrides=["ring.heater.r_cold_ohms=50"])
 
 
 def test_typo_in_preset_is_an_error():
     d = _mini_dict()
     d["ring"]["optics"]["q_loadd"] = {"value": 3800, "provenance": "printed", "generation": "G25", "source": "LM-T"}
     with pytest.raises(ConfigError, match="did you mean ring.optics.q_loaded"):
-        load(d)
+        io_load_device(d)
 
 
 def test_deleted_key_message():
@@ -71,7 +71,7 @@ def test_deleted_key_message():
     d["ring"]["optics"]["absorbed_fraction"] = {"value": 0.3, "provenance": "assumed", "generation": "none",
                                                 "source": "TEST"}
     with pytest.raises(ConfigError, match="loss_budget"):
-        load(d)
+        io_load_device(d)
 
 
 @pytest.mark.parametrize(("key", "value"), [
@@ -80,35 +80,35 @@ def test_deleted_key_message():
 ])
 def test_experiments_cannot_select_an_alternative_calculation(key, value):
     with pytest.raises(ConfigError, match=f"fidelity.{key}"):
-        load(_mini_dict(), overrides={f"fidelity.{key}": value})
+        io_load_device(_mini_dict(), overrides={f"fidelity.{key}": value})
 
 
 def test_driver_mode_requires_its_full_scale():
     d = _mini_dict()
     d["ring"]["heater"]["driver_mode"] = "power"
     with pytest.raises(ConfigError, match="full_scale_w"):
-        load(d)
+        io_load_device(d)
 
 
 def test_junction_model_accepts_only_the_analytic_law():
     d = _mini_dict()
     d["fidelity"]["junction_model"] = "external"
     with pytest.raises(ConfigError, match="fidelity.junction_model"):
-        load(d)
+        io_load_device(d)
 
 
 def test_junction_requires_analytic_tuning_efficiency():
     d = _mini_dict()
     del d["ring"]["junction"]["eff_at_0v_pm_per_v"]
     with pytest.raises(ConfigError, match="eff_at_0v_pm_per_v"):
-        load(d)
+        io_load_device(d)
 
 
 def test_enum_value_checked():
     d = _mini_dict()
     d["fidelity"]["thermal_model"] = "romm"
     with pytest.raises(ConfigError, match="fidelity.thermal_model"):
-        load(d)
+        io_load_device(d)
 
 
 def test_bias_binding_forbids_scenario_bias():
@@ -116,7 +116,7 @@ def test_bias_binding_forbids_scenario_bias():
     d["controller_interface"]["bind"] = {"tx.bias": "controller"}
     d["scenario"] = {"bias_v": 2.0}
     with pytest.raises(ConfigError, match="scenario.bias_v"):
-        load(d)
+        io_load_device(d)
 
 
 def test_enum_code():

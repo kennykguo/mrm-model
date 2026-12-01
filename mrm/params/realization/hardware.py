@@ -28,10 +28,10 @@ from mrm.params.units import to_si
 
 # whole plant ticks of a period key, or of the period 1/rate of a rate key (`default` when absent or <= 0).
 def _period_ticks(cfg, path: str, default: int, rate: bool = True) -> int:
-    value = cfg.get(path)
+    value = cfg.helper_device_value(path)
     if value is None:
         return default
-    dt = float(cfg.si("sim.dt_plant_s"))
+    dt = float(cfg.helper_value_in_si("sim.dt_plant_s"))
     si_value = float(to_si(path, value))
     if si_value <= 0:
         return default
@@ -60,20 +60,20 @@ def _junction(vals, optional, per_ring, per_die, BN, B1) -> JunctionParams:
 # check the usable code range against DAC bits.
 # draw per-bit normal errors and a uniform INL bow for each device from separate variation keys.
 def _heater(cfg, vals, switches, optional, per_ring, per_die, BN, B1, seeds) -> HeaterParams:
-    bits = int(cfg.get("ring.heater.dac_bits"))
-    code_min = cfg.get("ring.heater.code_min")
-    code_max = cfg.get("ring.heater.code_max")
+    bits = int(cfg.helper_device_value("ring.heater.dac_bits"))
+    code_min = cfg.helper_device_value("ring.heater.code_min")
+    code_max = cfg.helper_device_value("ring.heater.code_max")
     code_min = 0 if code_min is None else int(code_min)
     code_max = (1 << bits) - 1 if code_max is None else int(code_max)
     if not (0 <= code_min < code_max <= (1 << bits) - 1):
         raise RealizeError(f"ring.heater: need 0 <= code_min < code_max <= 2^dac_bits - 1 (got {code_min}, {code_max})")
-    max_update_hz = cfg.get("ring.heater.dac_max_update_hz")
+    max_update_hz = cfg.helper_device_value("ring.heater.dac_max_update_hz")
     B, N = BN
     stream = int(rng.Stream.VARIATION)
     bit_error_normal = _helper_world_normals(seeds, stream, "ring.heater.dac_bit_errors", N * bits, 0).reshape(B, N, bits)
     inl_bow = 2.0 * _helper_world_uniforms(seeds, stream, "ring.heater.dac_inl_bow", N, 0) - 1.0
-    power_max_w = cfg.get("array.heater_total_power_max_w")
-    current_max_a = cfg.get("array.heater_supply_current_max_a")
+    power_max_w = cfg.helper_device_value("array.heater_total_power_max_w")
+    current_max_a = cfg.helper_device_value("array.heater_supply_current_max_a")
     return HeaterParams(
         p_fsr_w=per_ring(vals[relations.P_PFSR]), r_cold_ohm=per_ring(vals["ring.heater.r_cold_ohm"]),
         r_ref_temp_k=per_die(vals["ring.heater.r_ref_temp_c"]), tcr_per_k=per_die(vals["ring.heater.tcr_per_k"]),
@@ -88,15 +88,15 @@ def _heater(cfg, vals, switches, optional, per_ring, per_die, BN, B1, seeds) -> 
         dac_dnl_lsb=per_die(optional("ring.heater.dac_dnl_lsb", B1, 0.0)),
         compliance_v=per_die(optional("ring.heater.driver_compliance_v", B1, np.inf, "inf (no compliance limit)")),
         max_update_hz=float(to_si("dac_max_update_hz", max_update_hz)) if max_update_hz is not None else math.inf,
-        readback_present=bool(cfg.get("ring.heater.readback.present")),
+        readback_present=bool(cfg.helper_device_value("ring.heater.readback.present")),
         supply_power_max_w=float(to_si("max_w", power_max_w)) if power_max_w is not None else math.inf,
         supply_current_max_a=float(to_si("max_a", current_max_a)) if current_max_a is not None else math.inf,
         dac_bit_err_z=bit_error_normal, inl_bow_u=inl_bow,
-        readback_adc_bits=int(cfg.get("ring.heater.readback.adc_bits") or 0),
+        readback_adc_bits=int(cfg.helper_device_value("ring.heater.readback.adc_bits") or 0),
         readback_v_full_scale_v=per_die(optional("ring.heater.readback.v_full_scale_v", B1, np.nan, "nan (absent)")),
         readback_i_full_scale_a=per_die(optional("ring.heater.readback.i_full_scale_a", B1, np.nan, "nan (absent)")),
         readback_noise_rms_codes=per_die(optional("ring.heater.readback.noise_rms_codes", B1, 0.0)),
-        readback_average=bool(cfg.get("ring.heater.readback.average", False)))
+        readback_average=bool(cfg.helper_device_value("ring.heater.readback.average", False)))
 
 
 # build photodiode, dark-current, analog, and ADC parameters in SI.
@@ -104,8 +104,8 @@ def _heater(cfg, vals, switches, optional, per_ring, per_die, BN, B1, seeds) -> 
 # use the inferred Ge activation energy when absent so dark current retains its temperature law.
 # convert reference-tap options and record defaults through the caller's helper.
 def _monitor(cfg, vals, timing, optional, per_ring, per_die, BN, B1) -> MonitorParams:
-    front_end = str(cfg.get("ring.monitor.afe_type"))
-    pga_gains = cfg.get("ring.monitor.pga_gains")
+    front_end = str(cfg.helper_device_value("ring.monitor.afe_type"))
+    pga_gains = cfg.helper_device_value("ring.monitor.pga_gains")
     return MonitorParams(
         responsivity_a_per_w=per_ring(vals["ring.monitor.responsivity_a_per_w"]),
         gain_scale=per_die(optional("ring.monitor.gain_scale", B1, 1.0, "1 (no nuisance scale)")),
@@ -117,9 +117,9 @@ def _monitor(cfg, vals, timing, optional, per_ring, per_die, BN, B1) -> MonitorP
                                            "0.37 eV (inferred, mrm.materials.ge_pd_dark_ea_ev)")),
         background_fraction=per_ring(optional("ring.monitor.background_fraction", BN, 0.0)),
         afe_type=int(front_end == "integrate_dump"),
-        afe_tau_s=float(cfg.si("ring.monitor.afe_tau_s", 0.0)),
+        afe_tau_s=float(cfg.helper_value_in_si("ring.monitor.afe_tau_s", 0.0)),
         integration_window_ticks=timing.integration_window_ticks, adc_period_ticks=timing.adc_period_ticks,
-        adc_bits=int(cfg.get("ring.monitor.adc_bits")),
+        adc_bits=int(cfg.helper_device_value("ring.monitor.adc_bits")),
         adc_full_scale_a=per_die(vals["ring.monitor.adc_full_scale_ua"]),
         adc_offset_codes=per_ring(optional("ring.monitor.adc_offset_codes", BN, 0.0)),
         adc_gain_error_frac=per_ring(optional("ring.monitor.adc_gain_error_frac", BN, 0.0)),
@@ -129,18 +129,18 @@ def _monitor(cfg, vals, timing, optional, per_ring, per_die, BN, B1) -> MonitorP
         flicker_corner_hz=per_die(optional("ring.monitor.flicker_corner_hz", B1, 0.0)),
         adc_ref_tempco_per_k=per_die(optional("ring.monitor.adc_ref_tempco_ppm_per_k", B1, 0.0)),
         pga_gains=np.asarray(pga_gains if pga_gains else [], dtype=float),
-        channels_per_adc=int(cfg.get("ring.monitor.adc_mux.channels_per_adc") or 1),
-        mux_order=str(cfg.get("ring.monitor.adc_mux.order") or "round_robin"),
+        channels_per_adc=int(cfg.helper_device_value("ring.monitor.adc_mux.channels_per_adc") or 1),
+        mux_order=str(cfg.helper_device_value("ring.monitor.adc_mux.order") or "round_robin"),
         baseline_a=per_die(optional("ring.monitor.baseline_ua", B1, 0.0, "0 (no analog baseline subtraction)")),
-        stuck_flagged=bool(cfg.get("ring.monitor.stuck_flagged", True)),
-        flicker_band_min_hz=float(cfg.get("ring.monitor.flicker_band_min_hz") or 1e-3),
-        ref_tap_present=bool(cfg.get("ring.monitor.reference_tap.present", False)),
+        stuck_flagged=bool(cfg.helper_device_value("ring.monitor.stuck_flagged", True)),
+        flicker_band_min_hz=float(cfg.helper_device_value("ring.monitor.flicker_band_min_hz") or 1e-3),
+        ref_tap_present=bool(cfg.helper_device_value("ring.monitor.reference_tap.present", False)),
         ref_tap_coupling_frac=per_die(optional("ring.monitor.reference_tap.coupling_frac", B1, np.nan,
                                                "nan (no reference tap)")),
         ref_tap_responsivity_a_per_w=per_die(optional("ring.monitor.reference_tap.responsivity_a_per_w", B1, np.nan,
                                                       "nan (the drop PD's)")),
         ref_tap_dark_i0_a=per_die(optional("ring.monitor.reference_tap.dark_i0_na", B1, np.nan, "nan (the drop PD's)")),
-        adc_ref_site=str(cfg.get("ring.monitor.adc_ref_site") or "package_base"))
+        adc_ref_site=str(cfg.helper_device_value("ring.monitor.adc_ref_site") or "package_base"))
 
 
 # return a NaN placeholder only when the input that requires it is also absent.
@@ -155,10 +155,10 @@ def _need_absent(vals, given: str, missing: str, shape) -> np.ndarray:
 # controller updates must respect the heater DAC rate.
 # reject all detected timing violations together before building latency arrays.
 def _timing(cfg, vals, latency_scale, diag) -> TimingParams:
-    dt_s = float(cfg.si("sim.dt_plant_s"))
+    dt_s = float(cfg.helper_value_in_si("sim.dt_plant_s"))
     adc_ticks = _period_ticks(cfg, "ring.monitor.adc_rate_hz", default=0)
     controller_ticks = _period_ticks(cfg, "controller_interface.update_rate_hz", default=0)
-    front_end = str(cfg.get("ring.monitor.afe_type"))
+    front_end = str(cfg.helper_device_value("ring.monitor.afe_type"))
     window_ticks = (_period_ticks(cfg, "ring.monitor.integration_window_s", default=0, rate=False)
                     if front_end == "integrate_dump" else 0)
     errors = []
@@ -170,23 +170,23 @@ def _timing(cfg, vals, latency_scale, diag) -> TimingParams:
         if window_ticks > adc_ticks:
             errors.append(f"ring.monitor.integration_window_s ({window_ticks} ticks) must fit in one ADC period "
                         f"({adc_ticks} ticks)")
-        channels_per_adc = int(cfg.get("ring.monitor.adc_mux.channels_per_adc") or 1)
-        if (str(cfg.get("ring.monitor.adc_mux.order") or "round_robin") == "round_robin" and channels_per_adc > 1
+        channels_per_adc = int(cfg.helper_device_value("ring.monitor.adc_mux.channels_per_adc") or 1)
+        if (str(cfg.helper_device_value("ring.monitor.adc_mux.order") or "round_robin") == "round_robin" and channels_per_adc > 1
                 and channels_per_adc * window_ticks > adc_ticks >= 1):
             errors.append(f"ring.monitor.adc_mux: {channels_per_adc} rings take turns on one integrating converter, so "
                         f"their {window_ticks}-tick windows need {channels_per_adc * window_ticks} ticks per ADC "
                         f"period ({adc_ticks} ticks)")
-    if (str(cfg.get("ring.monitor.adc_ref_site") or "package_base") == "monitor_pd"
-            and int(cfg.get("ring.monitor.adc_mux.channels_per_adc") or 1) > 1):
+    if (str(cfg.helper_device_value("ring.monitor.adc_ref_site") or "package_base") == "monitor_pd"
+            and int(cfg.helper_device_value("ring.monitor.adc_mux.channels_per_adc") or 1) > 1):
         errors.append("ring.monitor.adc_ref_site monitor_pd puts each ring's converter at its PD, which needs "
                     "ring.monitor.adc_mux.channels_per_adc = 1")
-    max_update_hz = cfg.get("ring.heater.dac_max_update_hz")
+    max_update_hz = cfg.helper_device_value("ring.heater.dac_max_update_hz")
     if controller_ticks and max_update_hz:
         min_period = 1.0 / float(to_si("dac_max_update_hz", max_update_hz))
         if controller_ticks * dt_s < min_period * (1 - 1e-9):
             errors.append(f"controller period {controller_ticks * dt_s:g} s is shorter than the heater DAC's minimum "
                         f"update period {min_period:g} s")
-    bias_rate = cfg.get("ring.bias_dac.update_rate_hz")
+    bias_rate = cfg.helper_device_value("ring.bias_dac.update_rate_hz")
     if bias_rate is not None and _period_ticks(cfg, "ring.bias_dac.update_rate_hz", default=1) < 1:
         errors.append("ring.bias_dac.update_rate_hz must give a period of at least one tick")
     if errors:
@@ -197,7 +197,7 @@ def _timing(cfg, vals, latency_scale, diag) -> TimingParams:
         if path in vals:
             return np.broadcast_to(np.asarray(vals[path], np.int64), (latency_scale.shape[0], 1)).copy()
         return np.zeros((latency_scale.shape[0], 1), dtype=np.int64)
-    ramp_s = cfg.get("sim.reset_ramp_s")
+    ramp_s = cfg.helper_device_value("sim.reset_ramp_s")
     return TimingParams(
         dt_s=dt_s, controller_period_ticks=controller_ticks, adc_period_ticks=adc_ticks,
         integration_window_ticks=window_ticks,
@@ -205,11 +205,11 @@ def _timing(cfg, vals, latency_scale, diag) -> TimingParams:
         bias_latency_ticks=latency_ticks("tx.bias"), readback_latency_ticks=latency_ticks("heater.readback"),
         readback_period_ticks=_period_ticks(cfg, "ring.heater.readback.rate_hz", default=0),
         error_count_latency_ticks=latency_ticks("rx.error_count"), latency_scale=latency_scale.copy(),
-        reset_protocol=schema.enum_code("sim.reset_protocol", cfg.get("sim.reset_protocol")),
+        reset_protocol=schema.enum_code("sim.reset_protocol", cfg.helper_device_value("sim.reset_protocol")),
         reset_ramp_ticks=int(round(float(ramp_s) / dt_s)) if ramp_s else 0,
-        substep_policy=schema.enum_code("sim.substep_policy", cfg.get("sim.substep_policy")),
-        max_detuning_step_m=float(cfg.get("sim.max_detuning_step_pm") or 0.2) * 1e-12,
-        min_samples_per_dither_period=int(cfg.get("sim.min_samples_per_dither_period") or 8))
+        substep_policy=schema.enum_code("sim.substep_policy", cfg.helper_device_value("sim.substep_policy")),
+        max_detuning_step_m=float(cfg.helper_device_value("sim.max_detuning_step_pm") or 0.2) * 1e-12,
+        min_samples_per_dither_period=int(cfg.helper_device_value("sim.min_samples_per_dither_period") or 8))
 
 
 # sensor type codes are indices into this tuple
@@ -220,7 +220,7 @@ _SENSOR_TYPES = ("diode", "rtd", "thermistor")
 # resolve named sites or retain attachment strings.
 # convert values to SI and scale each sensor latency by the world's latency factor before rounding.
 def _temp_sensors(cfg, layout: LayoutParams, seeds, latency_scale, B: int, dt: float) -> TempSensorParams:
-    records = cfg.get("temp_sensors") or []
+    records = cfg.helper_device_value("temp_sensors") or []
     S = len(records)
 
     def col(fname, unit_key, default=0.0):

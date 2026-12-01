@@ -123,7 +123,7 @@ def _controller_entry(e) -> dict:
 # build a controller entry from this Config's controller section.
 # rebuild entries marked `from_config` from each case's Config so sweeps over controller.name and controller.params.<p> reach the controller.
 def _controller_from_cfg(cfg) -> dict | None:
-    name = cfg.get("controller.name")
+    name = cfg.helper_device_value("controller.name")
     if not name:
         return None
     from mrm.scenarios.registry import unflatten
@@ -169,8 +169,8 @@ def _start_kwargs(start: str) -> dict:
 
 # Plant ticks per controller period (1 without a controller rate).
 def _period_ticks(cfg) -> int:
-    dt = float(cfg.get("sim.dt_plant_s"))
-    rate = cfg.get("controller_interface.update_rate_hz")
+    dt = float(cfg.helper_device_value("sim.dt_plant_s"))
+    rate = cfg.helper_device_value("controller_interface.update_rate_hz")
     return max(1, int(round(1.0 / (float(rate) * dt)))) if rate else 1
 
 
@@ -257,7 +257,7 @@ def _execute(exp: Experiment, case: Case, log: Callable = None) -> CaseResult:
     sc = case.scenario if case.scenario is not None else _scenario(cfg)
     start_kw = _start_kwargs(case.start)
     seeds = case.seeds if case.seeds is not None else exp.seeds
-    n_ticks = int(round(case.duration_s / float(cfg.get("sim.dt_plant_s"))))
+    n_ticks = int(round(case.duration_s / float(cfg.helper_device_value("sim.dt_plant_s"))))
     record = case.record
     if case.record_default:
         record = default_records(n_ticks, _period_ticks(cfg))
@@ -271,7 +271,7 @@ def _execute(exp: Experiment, case: Case, log: Callable = None) -> CaseResult:
             ref_opts = dict(case.self_reference)
             dur = float(ref_opts.get("duration_s", 0.02))
             win = float(ref_opts.get("window_s", 0.005))
-            dt_s = float(cfg.get("sim.dt_plant_s"))
+            dt_s = float(cfg.helper_device_value("sim.dt_plant_s"))
             period = _period_ticks(cfg)
             # keep about 10 mean samples in the reference window, each spanning whole controller periods
             ref_dec = max(period, period * int(round(win / dt_s / 10.0 / period)))
@@ -335,7 +335,7 @@ def _execute(exp: Experiment, case: Case, log: Callable = None) -> CaseResult:
     manifest_inputs["controller_entry"] = entry
     manifest_inputs["overrides"] = ov
     manifest_inputs["alts"] = alts
-    manifest_inputs["case_config_hash"] = cfg.hash()
+    manifest_inputs["case_config_hash"] = cfg.helper_device_fingerprint()
     if log:
         log(f"  {case.label}: B = {case.batch}, {case.duration_s:g} s simulated, {wall:.1f} s wall")
     return CaseResult(label=case.label, metrics=metrics, trace=res.trace, truth_final=_truth_dict(res.truth_final),
@@ -350,7 +350,7 @@ def _duration(exp: Experiment, sc=None) -> float:
     if d is not None:
         return d
     if sc is not None and getattr(sc, "duration_s", None):
-        dt = float(exp.cfg.get("sim.dt_plant_s"))
+        dt = float(exp.cfg.helper_device_value("sim.dt_plant_s"))
         return round(float(sc.duration_s) / float(sc.time_compression) / dt) * dt
     raise ExperimentError("experiment.duration_s is required (the scenario declares no duration)")
 
@@ -389,13 +389,13 @@ def _plan(exp: Experiment) -> list[Case]:
         u, v = _uncertainty_variation(exp, default_unc=str(exp.get("experiment.uncertainty")),
                                       default_var=str(exp.get("experiment.variation")))
         rec = exp.option("record")
-        n_ticks = int(round(_duration(exp, sc) / float(cfg.get("sim.dt_plant_s"))))
+        n_ticks = int(round(_duration(exp, sc) / float(cfg.helper_device_value("sim.dt_plant_s"))))
         return [Case("main", controller=ctrl, batch=exp.batch, uncertainty=u, variation=v,
                      duration_s=_duration(exp, sc), record=None if rec is None else parse_records(
                          rec, n_ticks=n_ticks, period_ticks=_period_ticks(cfg)),
                      record_default=rec is None, start=_start_of(exp, ctrl, sc), self_reference=sref)]
     dur = _duration(exp, sc)
-    n_ticks = int(round(dur / float(cfg.get("sim.dt_plant_s"))))
+    n_ticks = int(round(dur / float(cfg.helper_device_value("sim.dt_plant_s"))))
     rec_opt = exp.option("record")
     rec = parse_records(rec_opt, n_ticks=n_ticks, period_ticks=_period_ticks(cfg)) if rec_opt else None
     if kind == "sweep":
@@ -518,7 +518,7 @@ def _grid_points(exp: Experiment) -> list[tuple[dict, list[str], dict, dict | No
 # a nominal-world certificate cannot cover sampled worlds.
 def plant_fingerprint(cfg, start: str, worlds: Mapping | None = None) -> str:
     from mrm.sim.manifest import to_jsonable
-    tree = copy.deepcopy(cfg.resolved_tree())
+    tree = copy.deepcopy(cfg.packing_device_tree())
     tree.pop("experiment", None)
     if isinstance(tree.get("scenario"), dict):
         tree["scenario"].pop("time_compression", None)

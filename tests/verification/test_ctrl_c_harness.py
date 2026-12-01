@@ -63,7 +63,7 @@ def load_cfg(preset: str = "g26", overrides=(), alts=None, knowledge: bool = Tru
         ov.append("controller_interface.knowledge=[" + ",".join(KNOWLEDGE) + "]")
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return params.load(preset, overrides=ov, alts=alts)
+        return params.io_load_device(preset, overrides=ov, alts=alts)
 
 
 def realize(cfg, B=1, uncertainty="nominal", variation="off", seeds=7):

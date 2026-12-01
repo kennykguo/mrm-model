@@ -192,7 +192,7 @@ def _write_run(exp: Experiment, res: ExperimentResult, started, argv, rerun_of, 
             inputs.append(e)
     # resolved YAML includes config provenance, resolved options and source details
     import yaml
-    tree = exp.cfg.resolved_tree()
+    tree = exp.cfg.packing_device_tree()
     tree.setdefault("experiment", {})
     for k, v in exp.resolved_options().items():
         tree["experiment"][k] = manifest.to_jsonable(v["value"])
@@ -210,7 +210,7 @@ def _write_run(exp: Experiment, res: ExperimentResult, started, argv, rerun_of, 
     man = {
         "schema": manifest.MANIFEST_SCHEMA, "run_id": run_id, "kind": exp.kind, "name": exp.name,
         "status": res.status, "passed": res.passed,
-        "experiment_hash": exp.hash, "config_hash": exp.cfg.hash(), "case_config_hashes": case_hashes,
+        "experiment_hash": exp.hash, "config_hash": exp.cfg.helper_device_fingerprint(), "case_config_hashes": case_hashes,
         "created_utc": started.isoformat(), "wall_s": res.wall_s, "rerun_of": rerun_of,
         # use code and environment details captured at run start so later edits cannot change the manifest
         "git": (state0 or {}).get("git") or manifest.git_state(),
@@ -347,9 +347,9 @@ def estimate(experiment, *, overrides=None, alts=None, kind: str | None = None,
     exp = _as_experiment(experiment, ov or None, alts, options)
     perf = PERF_REFERENCE
     cfg = exp.cfg
-    dt = float(cfg.get("sim.dt_plant_s"))
-    policy = str(cfg.get("sim.substep_policy", "fixed"))
-    rate = cfg.get("controller_interface.update_rate_hz")
+    dt = float(cfg.helper_device_value("sim.dt_plant_s"))
+    policy = str(cfg.helper_device_value("sim.substep_policy", "fixed"))
+    rate = cfg.helper_device_value("controller_interface.update_rate_hz")
     n_threads = exp.n_threads
     rows = []
     cases = _plan(exp)
@@ -365,8 +365,8 @@ def estimate(experiment, *, overrides=None, alts=None, kind: str | None = None,
         # each case can have a different controller and update rate.
         cfg_c, entry, _, _ = _case_config(exp, c)
         ctrl = _make_controller(entry) if entry else None
-        rate_c = cfg_c.get("controller_interface.update_rate_hz")
-        policy_c = str(cfg_c.get("sim.substep_policy", "fixed"))
+        rate_c = cfg_c.helper_device_value("controller_interface.update_rate_hz")
+        policy_c = str(cfg_c.helper_device_value("sim.substep_policy", "fixed"))
         path = "open" if ctrl is None else ("compiled" if isinstance(ctrl, CompiledController) else "python")
         n_ticks = int(round(c.duration_s / dt))
         pre_ticks = int(round(float((c.self_reference or {}).get("duration_s", 0.02)) / dt)) if c.self_reference \
@@ -383,7 +383,7 @@ def estimate(experiment, *, overrides=None, alts=None, kind: str | None = None,
         wall = (n_ticks + pre_ticks) * us_per_tick * 1e-6 + t_py + t_setup
         rec = c.record if c.record is not None else (default_records(n_ticks, _period_ticks(cfg_c))
                                                      if c.record_default else [])
-        N = cfg_c.n_rings
+        N = cfg_c.helper_ring_count
         rec_bytes = sum((n_ticks // r.decimation) * B * N * 8 for r in rec)
         ram = (perf["ram_base_gb"]
                + B * (perf["ram_mb_per_world"]

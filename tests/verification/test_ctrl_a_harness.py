@@ -70,8 +70,8 @@ def load_cfg(overrides=(), preset: str = "g26", alts=None):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         if alts:
-            return params.load(preset, alts=dict(alts), overrides=list(overrides))
-        return params.load(preset, overrides=list(overrides))
+            return params.io_load_device(preset, alts=dict(alts), overrides=list(overrides))
+        return params.io_load_device(preset, overrides=list(overrides))
 
 
 def realize(cfg, batch: int = 1, *, nominal: bool = True, seeds: int = 0):

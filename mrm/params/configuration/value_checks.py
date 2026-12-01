@@ -222,13 +222,13 @@ def _helper_device_axis_sizes(
     sizes = {}
     # A malformed ring count is reported by its own field check. Other axes remain independently checkable.
     try:
-        sizes["ring"] = cfg.n_rings
+        sizes["ring"] = cfg.helper_ring_count
     except (TypeError, ValueError):
         # Leave the ring axis unavailable until its field has been corrected.
         pass
     # A valid line count can still determine the required length of a laser vector.
     try:
-        sizes["line"] = cfg.n_lines
+        sizes["line"] = cfg.helper_line_count
     except (TypeError, ValueError):
         # A missing or nonnumeric line count has no usable dimension.
         pass

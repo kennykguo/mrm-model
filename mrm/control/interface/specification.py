@@ -18,6 +18,7 @@ from mrm.control.interface.facts import (
     TempSensorFacts,
     UndeclaredChannelError,
 )
+from mrm.core.device_inputs import helper_design_fingerprint, helper_design_getter
 from mrm.control.knowledge import knowledge_view
 from mrm.core.channels import (
     AbiLayout,
@@ -453,7 +454,7 @@ class ControllerSpec:
 
         # the config value of `key` in config units (a `{value: ...}` leaf is unwrapped).
         def read_config_value(key, default=None):
-            config_value = cfg.get(key, None)
+            config_value = helper_design_getter(cfg)(key, None)
             config_value = (
                 config_value.get("value")
                 if isinstance(config_value, Mapping) and "value" in config_value
@@ -474,17 +475,17 @@ class ControllerSpec:
                 actuator_bindings[channel_name] = actuator_owner
         if line_grid_hz is None:
             line_grid_hz = nominal_line_grid_hz(cfg, int(n_lines))
-        supports_si_units = callable(getattr(cfg, "si", None))
+        supports_si_units = callable(helper_design_getter(cfg, si=True))
         controller_rate_hz = (
-            cfg.si("controller_interface.update_rate_hz", None)
+            helper_design_getter(cfg, si=True)("controller_interface.update_rate_hz", None)
             if supports_si_units
             else read_config_value("controller_interface.update_rate_hz")
         )
         plant_tick_s = (
-            cfg.si("sim.dt_plant_s", None) if supports_si_units else read_config_value("sim.dt_plant_s")
+            helper_design_getter(cfg, si=True)("sim.dt_plant_s", None) if supports_si_units else read_config_value("sim.dt_plant_s")
         )
         edge_jitter_s = (
-            cfg.si("controller_interface.tick_jitter_s", None)
+            helper_design_getter(cfg, si=True)("controller_interface.tick_jitter_s", None)
             if supports_si_units
             else read_config_value("controller_interface.tick_jitter_s")
         )
@@ -604,7 +605,7 @@ def nominal_line_grid_hz(cfg, n_lines: int) -> list[float] | None:
 
     # the config value of `key` in config units (a `{value: ...}` leaf is unwrapped).
     def read_config_value(key):
-        config_value = cfg.get(key, None)
+        config_value = helper_design_getter(cfg)(key, None)
         return (
             config_value.get("value")
             if isinstance(config_value, Mapping) and "value" in config_value
@@ -641,8 +642,9 @@ def nominal_line_grid_hz(cfg, n_lines: int) -> list[float] | None:
 def _serialize_nominal_design(nominal_design):
     if nominal_design is None:
         return None
-    if hasattr(nominal_design, "fingerprint") and callable(nominal_design.fingerprint):
-        return {"fingerprint": nominal_design.fingerprint()}
+    identity = helper_design_fingerprint(nominal_design)
+    if identity is not None:
+        return {"fingerprint": identity}
     if hasattr(nominal_design, "to_dict") and callable(nominal_design.to_dict):
         return nominal_design.to_dict()
     if isinstance(nominal_design, Mapping):

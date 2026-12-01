@@ -599,8 +599,8 @@ def test_reference_tap_has_independent_noise():
 
 def test_from_plant_params_mini():
     """MonitorHw / TempSensorsHw build from realize() output of tests/data/mini.yaml."""
-    from mrm.params import load, realize
-    pp = realize(load(os.path.join(os.path.dirname(__file__), "..", "data", "mini.yaml")), batch=2, seeds=0)
+    from mrm.params import io_load_device, realize
+    pp = realize(io_load_device(os.path.join(os.path.dirname(__file__), "..", "data", "mini.yaml")), batch=2, seeds=0)
     hw = sensing.MonitorHw.assembly_monitor_from_plant(pp)
     assert (hw.B, hw.N, hw.window_ticks, hw.period_ticks, hw.adc_bits) == (2, 4, 2, 4, 16)
     np.testing.assert_array_equal(hw.latency_ticks, pp.timing.monitor_latency_ticks.reshape(-1))
@@ -682,8 +682,8 @@ def test_from_plant_params_device_seeds_drive_dnl_and_dark_activation_default():
     thresholds, the same device the same, whatever the noise seed), and an absent dark_activation_ev takes the
     inferred 0.37 eV instead of realize's 0."""
     import dataclasses
-    from mrm.params import load, realize
-    pp = realize(load(os.path.join(os.path.dirname(__file__), "..", "data", "mini.yaml"),
+    from mrm.params import io_load_device, realize
+    pp = realize(io_load_device(os.path.join(os.path.dirname(__file__), "..", "data", "mini.yaml"),
                       overrides={"ring.monitor.adc_dnl_lsb": 0.9}), batch=2, seeds=0)
     hw = sensing.MonitorHw.assembly_monitor_from_plant(pp)
     np.testing.assert_array_equal(hw.device_seeds, pp.seeds["device"])
@@ -731,11 +731,11 @@ def test_readback_bit_limit_and_from_plant_params():
     bank.physics_sample_heater_readback_tick(0, 1.99, 0.0319)
     s, _ = bank.io_release_sensor_channels(1)
     assert s["heater.readback_i"][0, 0] == round(0.0319 / hw.lsb_i[0]) > 0
-    from mrm.params import load, realize
+    from mrm.params import io_load_device, realize
     path = os.path.join(os.path.dirname(__file__), "..", "data", "mini.yaml")
     with pytest.raises(ValueError, match="present"):
-        sensing.ReadbackHw.assembly_readback_from_plant(realize(load(path), batch=1, seeds=0))
-    pp = realize(load(path, overrides={"ring.heater.readback.present": True, "ring.heater.readback.adc_bits": 10,
+        sensing.ReadbackHw.assembly_readback_from_plant(realize(io_load_device(path), batch=1, seeds=0))
+    pp = realize(io_load_device(path, overrides={"ring.heater.readback.present": True, "ring.heater.readback.adc_bits": 10,
                                        "ring.heater.readback.v_full_scale_v": 1.8,
                                        "ring.heater.readback.rate_hz": 20e3,
                                        "ring.heater.readback.latency_s": 30e-6}), batch=2, seeds=0)

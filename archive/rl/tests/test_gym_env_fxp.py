@@ -350,7 +350,7 @@ def _reset_fault_scenario(t_s: float = 150.5e-6):
     from mrm.scenarios import generators, registry as scenario_registry
     comp = generators.pwl("fault.controller_reset", [0.0, t_s, t_s, t_s + 3e-6, t_s + 3e-6, 1.0], [0, 0, 1, 1, 0, 0],
                           absolute=True)
-    return (scenario_registry.from_config(params.load("g26"))
+    return (scenario_registry.from_config(params.io_load_device("g26"))
             + generators.Scenario(name="controller_reset", components=(comp,)))
 
 

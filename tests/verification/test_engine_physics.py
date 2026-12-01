@@ -59,7 +59,7 @@ def _g26_config(*ov):
     """The g26 preset with the given config overrides (warnings silenced)."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return params.load("g26", overrides=list(ov))
+        return params.io_load_device("g26", overrides=list(ov))
 
 
 def _plant(cfg, scenario=None, *, record=(), n_rec=0, seeds=1, protocol="branch_low", heater_code=None,

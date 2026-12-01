@@ -7,10 +7,12 @@ import json
 from io import BytesIO
 from pathlib import Path
 from typing import Any, Mapping
+from zipfile import BadZipFile
 
 import numpy as np
+import yaml
 
-from mrm.params.configuration.definitions import ArtefactError
+from mrm.params.configuration.definitions import ArtefactError, MissingArtefactError
 from mrm.params.configuration.yaml_reader import io_read_yaml
 
 # Keep only the latest verified payload for each path. Reading a value returns an independent copy.
@@ -119,21 +121,42 @@ def io_read_solver_value(
     # References in a preset are relative to its data directory.
     path = (Path(data_root) / relative_path).resolve()
     # A missing source can trigger an explicitly named fallback in the device preset.
-    if not path.exists():
-        raise ArtefactError(f"artefact {relative_path!r} not found under {data_root}")
+    try:
+        data = path.read_bytes()
+    except FileNotFoundError as error:
+        # Only this failed read establishes that the physical table is missing.
+        raise MissingArtefactError(f"artefact {relative_path!r} not found under {data_root}") from error
+    except OSError as error:
+        # An inaccessible or invalid file path supplies no evidence for using a fallback.
+        raise ArtefactError(f"artefact {relative_path!r} cannot be read: {error}") from error
     candidates = io_sidecar_paths(path)
     sidecar = next((candidate for candidate in candidates if candidate.is_file()), None)
     # An existing table requires the producer's digest and evidence.
     if sidecar is None:
         raise ArtefactError(f"artefact {relative_path!r} has no sidecar (tried {[p.name for p in candidates]})")
-    metadata = json.loads(sidecar.read_bytes())
-    data = path.read_bytes()
+    # Parse the evidence independently so an invalid sidecar identifies the file that needs repair.
+    try:
+        metadata = json.loads(sidecar.read_bytes())
+    except (OSError, ValueError) as error:
+        # The table exists, but its producer’s metadata cannot certify its contents.
+        raise ArtefactError(f"artefact {relative_path!r}: unreadable metadata in {sidecar.name}: {error}") from error
+    # The checksum and input evidence are identified by name in the metadata record.
+    if not isinstance(metadata, dict) or not isinstance(metadata.get("inputs", {}), dict):
+        raise ArtefactError(f"artefact {relative_path!r}: {sidecar.name} must contain a mapping with named inputs")
     digest = hashlib.sha256(data).hexdigest()
     # Verify the bytes used for this lookup even if a previous version had the same modification time.
     if metadata.get("sha256") != digest:
         raise ArtefactError(f"artefact {relative_path!r}: sha256 {digest[:12]}... does not match its sidecar "
                             f"{str(metadata.get('sha256'))[:12]}... ({sidecar.name})")
-    node = _cache_solver_table(path, data, digest)
+    # A checksum covers bytes. It cannot establish that the saved table can actually be decoded.
+    try:
+        node = _cache_solver_table(path, data, digest)
+    except ArtefactError:
+        # Preserve a more specific diagnostic such as an unsupported table format.
+        raise
+    except (ValueError, OSError, EOFError, BadZipFile, yaml.YAMLError) as error:
+        # The producer must repair the verified but unreadable data before this preset can run.
+        raise ArtefactError(f"artefact {relative_path!r}: cannot decode solver output: {error}") from error
     # A dotted key can pass through a dictionary or an indexed list in the saved output.
     for part in key.split("."):
         # Mapping keys can name physical quantities or nested groups.

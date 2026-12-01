@@ -75,7 +75,7 @@ def _setpoint_modes(a: Mapping) -> list[str]:
 # the scenario's DC bias `scenario.bias_v` (V) of the Config, else `default`.
 def _scenario_bias(cfg, default: float = 1.05) -> float:
     try:
-        v = cfg.get("scenario.bias_v") if cfg is not None else None
+        v = cfg.helper_device_value("scenario.bias_v") if cfg is not None else None
     except Exception:                                                   # noqa: BLE001
         v = None
     return float(v) if isinstance(v, (int, float)) else default

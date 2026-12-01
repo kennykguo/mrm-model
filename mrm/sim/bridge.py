@@ -119,7 +119,7 @@ def _load_cfg(preset: str, overrides: Sequence[str]):
     from mrm import params
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", category=UserWarning)
-        return params.load(preset, overrides=list(overrides) or None)
+        return params.io_load_device(preset, overrides=list(overrides) or None)
 
 
 # the scenario of a registry name and its JSON keyword arguments.

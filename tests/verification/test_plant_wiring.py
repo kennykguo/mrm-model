@@ -417,7 +417,7 @@ def g26_setup():
     """(cfg, pp, spec, plant): g26 with 2 sampled worlds, its ControllerSpec and a ReferencePlant."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")       # missing-artefact fallbacks warn until the extraction lands
-        cfg = params.load("g26")
+        cfg = params.io_load_device("g26")
         pp = params.realize(cfg, 2, seeds=7)
     spec = ControllerSpec.from_config(cfg, n_batch=2, nominal=cfg)
     plant = ReferencePlant(pp, cfg, pop_period=spec.period_ticks)
@@ -582,14 +582,14 @@ def test_integrator_keys_reach_the_leaf_adapters(tmp_path):
     adapters, and their absence keeps the module defaults."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        cfg = params.load("g26", overrides=["datapath.link_loss_db=5.0", "datapath.rx_sensitivity_oma_dbm=-11.0",
+        cfg = params.io_load_device("g26", overrides=["datapath.link_loss_db=5.0", "datapath.rx_sensitivity_oma_dbm=-11.0",
                                             "datapath.bitstat_bw_ghz=20", "datapath.ber_ref=1e-12",
                                             "ring.monitor.baseline_ua=12.0", "ring.monitor.stuck_flagged=false",
                                             "ring.monitor.adc_mux.order=bank", "ring.heater.readback.present=true",
                                             "ring.heater.readback.noise_rms_codes=0.5",
                                             "ring.heater.readback.average=true"])
         pp = params.realize(cfg, 2, seeds=1)
-        base = params.realize(params.load("g26"), 2, seeds=1)
+        base = params.realize(params.io_load_device("g26"), 2, seeds=1)
     dp = DatapathHw.assembly_datapath_from_preset(pp)
     np.testing.assert_allclose(dp.link_t, 10 ** (-0.5), rtol=1e-12)
     np.testing.assert_allclose(dp.oma_sens_w, 1e-3 * 10 ** (-1.1), rtol=1e-12)
@@ -612,7 +612,7 @@ def test_integrator_keys_reach_the_leaf_adapters(tmp_path):
     (tmp_path / "mini_no_ea.yaml").write_text(text)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        pp_t = params.realize(params.load(str(tmp_path / "mini_no_ea.yaml")), 1, uncertainty="nominal",
+        pp_t = params.realize(params.io_load_device(str(tmp_path / "mini_no_ea.yaml")), 1, uncertainty="nominal",
                               variation="off", thermal_hook=None)
     np.testing.assert_allclose(pp_t.monitor.dark_activation_j, ge_pd_dark_ea_ev() * 1.602176634e-19, rtol=1e-12)
     # temperature sensors carry their converter width and code-zero temperature
@@ -630,7 +630,7 @@ def test_every_preset_builds_every_leaf(preset):
     """Every shipped preset realizes into PlantParams that every leaf adapter accepts (sampled worlds, B = 3)."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        cfg = params.load(preset)
+        cfg = params.io_load_device(preset)
         pp = params.realize(cfg, 3, seeds=4)
     assert pp.thermal.system is not None
     phase_params = phase.PhaseParams.packing_ring_phase_parameters(pp)

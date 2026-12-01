@@ -41,7 +41,7 @@ def _load_config(preset="g26", overrides=()):
     """A preset with config overrides (a list of "key=value" strings or a dict), warnings silenced."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return params.load(preset, overrides=overrides if isinstance(overrides, dict) else list(overrides))
+        return params.io_load_device(preset, overrides=overrides if isinstance(overrides, dict) else list(overrides))
 
 
 def _plant(cfg, B=2):

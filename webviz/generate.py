@@ -447,7 +447,7 @@ def run_scenario(sd, log):
       kidx, ticks      key-frame indices and their ticks
       tap_identical    True when the taps changed no metric and no trace (tap_bad: the metrics that differ)"""
     exp, case, sc = load_case(sd)
-    dt = float(exp.cfg.get("sim.dt_plant_s"))
+    dt = float(exp.cfg.helper_device_value("sim.dt_plant_s"))
     case = dataclasses.replace(case, record=records_for(sd["dec"]) + derived.stats_records(), record_default=False,
                                scenario=sc)
     t0 = time.perf_counter()
@@ -1571,7 +1571,7 @@ def _bistability_scenario(cfg, ring_line, all_lines):
     sc = scenario_registry.from_config(cfg)
     if all_lines:
         return sc
-    off = tuple(l for l in range(int(cfg.get("array.n_rings"))) if l != ring_line)
+    off = tuple(l for l in range(int(cfg.helper_device_value("array.n_rings"))) if l != ring_line)
     return sc + generators.Scenario(name="one_line", components=(generators.const(
         "laser.line_enable", -1.0, elements=off, label="webviz_one_line", provenance="assumed", source="",
         note="webviz bistability: only the swept ring's own line on"),), description="only one line on")
@@ -1602,11 +1602,11 @@ def bistability(log, quick, checks):
         },
     }
     for loss_db, all_lines in runs:
-        cfg = params.load(
+        cfg = params.io_load_device(
             str(ROOT / "experiments/examples/steady_pi_lock.yaml"),
             overrides=[f"optical_path.chip_input_loss_db={loss_db}"],
         )
-        r2l = cfg.get("channel_plan.ring_to_line", None)
+        r2l = cfg.helper_device_value("channel_plan.ring_to_line", None)
         line = int(np.asarray(r2l)[ring]) if r2l is not None else ring
         sc = _bistability_scenario(cfg, line, all_lines)
         # the warm start (every ring at its locked-steady-state lock code, settled): the state the S-curve holds the
@@ -1712,7 +1712,7 @@ def bistability(log, quick, checks):
         mon_fs = int(np.nanmax(mon_e))
         entry = {
             "chip_loss_db": loss_db,
-            "laser_dbm": jnum(cfg.get("laser.power_per_line_dbm")),
+            "laser_dbm": jnum(cfg.helper_device_value("laser.power_per_line_dbm")),
             "lines_on": "all" if all_lines else [line],
             "p_ring_dbm": round(10 * math.log10(p_line * 1e3), 2) + 0.0,
             "fwhm_pm": jnum(fwhm_pm, 4),
@@ -1797,7 +1797,7 @@ def bistability(log, quick, checks):
 def _provenance(cfg, key):
     """The preset's provenance tag of a config key, or None when the preset has no such key."""
     try:
-        return cfg.provenance(key)
+        return cfg.leaves[key].provenance
     except Exception:                       # noqa: BLE001 - a key absent from this preset
         return None
 
@@ -1815,7 +1815,7 @@ def layout_extras(R0, pp, sysm, ring_xy, pd_xy, drv_xy, agg, ts, r_um):
     cfg = R0["exp"].cfg
     tin = getattr(pp.thermal, "inputs", pp.thermal)            # realize's ThermalInputs
     fam = tuple(tin.family_names)[int(np.ravel(tin.family)[0])]
-    film = float(cfg.get("ring.geometry.film_nm"))
+    film = float(cfg.helper_device_value("ring.geometry.film_nm"))
     fc = thermal_fem.default_config(fam, film, radius_um=r_um, width_nm=RIB_W_UM * 1e3)
     rects = [{"r_inner_um": jnum(a), "r_outer_um": jnum(b), "z_bottom_um": jnum(z0), "z_top_um": jnum(z1),
               "material": mat} for a, b, z0, z1, mat in fc.heater_rects()]
@@ -1997,7 +1997,7 @@ def meta_json(date, results, cap, pp, sysm, specs):
         },
         "lasers": {"line_nm": js(lam * 1e9, 9), "line_thz": js(np.asarray(pp.laser.line_freq_hz)[0] * 1e-12, 7),
                    "ring_to_line": r2l.tolist(), "grid_ghz": 400.0,
-                   "power_per_line_dbm_at_laser": jnum(float(params.load("g26").get("laser.power_per_line_dbm"))),
+                   "power_per_line_dbm_at_laser": jnum(float(params.io_load_device("g26").helper_device_value("laser.power_per_line_dbm"))),
                    "note": "line 0 is the reddest; ring n is designed for line n (ring_to_line); the cold start's "
                            "supervisor may assign another line (declared_line in the traces)"},
         "rings": {"backscatter_splitting_ghz": js(pp.optics.backscatter_splitting_hz[0] * 1e-9, 6),
@@ -2100,7 +2100,7 @@ def main(argv=None):
         sj = scenario_json(R)
         c["arrays_reproduce_metrics"] = arrays_check(sj, R)
         cfg = R["exp"].cfg
-        R["bias_range_v"] = (float(cfg.get("ring.bias_dac.v_min_v")), float(cfg.get("ring.bias_dac.v_max_v")))
+        R["bias_range_v"] = (float(cfg.helper_device_value("ring.bias_dac.v_min_v")), float(cfg.helper_device_value("ring.bias_dac.v_max_v")))
         specj = spectra_json(R, spec, checks)
         thermj = thermal_json(R, tmap, checks)
         devj = devices_json(R, spec, checks)

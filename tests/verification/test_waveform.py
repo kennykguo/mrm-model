@@ -480,7 +480,7 @@ def g26():
     from mrm import params
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        cfg = params.load("g26")
+        cfg = params.io_load_device("g26")
         pp = params.realize(cfg, 1, seeds=0, uncertainty="nominal", variation="off")
     return pp
 

@@ -20,7 +20,7 @@ def _validation_world_uncertainty(
     # Each entry draws one shared physical quantity or one group of alternatives per world.
     for name, entry in cfg.uncertainty.items():
         where = f"uncertainty.{name}"
-        kind = entry.kind
+        kind = entry.fields.get("kind")
         # The kind determines which fields specify a distribution.
         if kind not in _UNCERTAINTY_FIELDS:
             errs.append(f"{where}: kind {kind!r} must be one of {sorted(_UNCERTAINTY_FIELDS)}")
@@ -29,7 +29,7 @@ def _validation_world_uncertainty(
         # The loader records explicit override paths beside the fields supplied by the preset.
         _validation_entry_fields(entry.fields, _UNCERTAINTY_FIELDS[kind] | {"_override_paths"}, where, errs)
         _validation_entry_evidence(entry.fields, where, strict, cfg, errs)
-        target = entry.target
+        target = entry.fields.get("target")
         # Untargeted entries may supply a shared quantity for other calculations.
         if target is not None:
             key = schema.lookup(target)
@@ -48,7 +48,7 @@ def _validation_world_uncertainty(
             if kind != "hypothesis" and key.physical and target not in cfg.leaves:
                 errs.append(f"{where}: target {target!r} is not set in this config")
             # A free relation member is solved after the independent inputs are drawn.
-            if kind != "hypothesis" and cfg.is_given(target) is False and target in cfg.leaves:
+            if kind != "hypothesis" and cfg.validation_input_is_given(target) is False and target in cfg.leaves:
                 errs.append(f"{where}: target {target!r} is a free relation member (null or derived); vary an input")
         # A named hypothesis selects one consistent set of physical alternatives.
         if kind == "hypothesis":

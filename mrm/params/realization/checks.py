@@ -62,7 +62,7 @@ def _si_values(cfg: "Config", leaf_arrays: dict, lam_line: np.ndarray) -> tuple[
     for p, a in leaf_arrays.items():
         si_values[p] = to_si(p, a)
     for path, leaf in cfg.leaves.items():
-        if path in si_values or leaf.is_free:
+        if path in si_values or leaf.helper_needs_relation:
             continue
         key = schema.lookup(path)
         if key is not None and key.type in ("float", "int") and key.level == "global" and not isinstance(
@@ -70,6 +70,6 @@ def _si_values(cfg: "Config", leaf_arrays: dict, lam_line: np.ndarray) -> tuple[
             si_values[path] = to_si(path, leaf.value)
     si_values["derived.optics.lambda_line_m"] = lam_line
     si_values["derived.optics.lambda_res_cold_m"] = lam_line - si_values[relations.P_OFFSET]
-    given = {p for p in si_values if p in cfg.leaves and not cfg.leaves[p].is_free}
+    given = {p for p in si_values if p in cfg.leaves and not cfg.leaves[p].helper_needs_relation}
     given |= {"derived.optics.lambda_line_m", "derived.optics.lambda_res_cold_m"}
     return si_values, given

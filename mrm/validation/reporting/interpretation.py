@@ -353,7 +353,7 @@ def _leaf_generations(path: str, cfg, derivations: Mapping, seen: frozenset = fr
         return {}
     seen = seen | {path}
     leaf = cfg.leaves.get(path)
-    if leaf is not None and not leaf.is_free:
+    if leaf is not None and not leaf.helper_needs_relation:
         return {str(leaf.generation or "none"): {path}}
     derivation = derivations.get(path)
     out: dict[str, set] = {}
@@ -393,7 +393,7 @@ def _section_generation(cfg, derived) -> list[str]:
             f"{provenance} |")
     counts: dict[tuple[str, str], int] = {}          # leaf counts by (generation, provenance)
     for p, leaf in cfg.leaves.items():
-        if leaf.is_free:
+        if leaf.helper_needs_relation:
             continue
         key = (str(leaf.generation or "none"), leaf.provenance)
         counts[key] = counts.get(key, 0) + 1
@@ -423,7 +423,7 @@ def _section_textbook(cfg) -> list[str]:
         alternative = leaf.alternatives.get("textbook") if leaf.alternatives else None
         alt_value = (format_value(alternative.get("value"))
                      if isinstance(alternative, Mapping) and "value" in alternative else "")
-        value = "(derived)" if leaf.is_free else format_value(leaf.value)
+        value = "(derived)" if leaf.helper_needs_relation else format_value(leaf.value)
         out.append(f"| `{path}` | {_md_cell(value)} | {_md_cell(leaf.textbook)} | {_md_cell(alt_value)} | "
                    f"{_md_cell(leaf.disagrees)} |")
     out += ["", f"{disagreement_count} leaves disagree with the textbook.", ""]

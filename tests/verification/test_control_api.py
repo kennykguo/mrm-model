@@ -685,18 +685,18 @@ def test_from_config_with_the_mini_preset():
     from mrm import params
     from mrm.params.realize import line_frequencies_hz
     know = ["controller_interface.knowledge=[line_grid, ring_to_line]"]
-    cfg = params.load(MINI, overrides=know)
+    cfg = params.io_load_device(MINI, overrides=know)
     s = ControllerSpec.from_config(cfg, n_batch=2)
-    assert s.n_rings == cfg.n_rings and s.n_lines == cfg.n_lines
+    assert s.n_rings == cfg.helper_ring_count and s.n_lines == cfg.helper_line_count
     assert np.allclose(s.line_grid_hz, line_frequencies_hz(cfg)[0], rtol=0, atol=1.0)
     assert s.ring_to_line == tuple(range(s.n_rings))
-    assert s.adc.rate_hz == cfg.si("ring.monitor.adc_rate_hz") and s.adc.period_ticks == 4
+    assert s.adc.rate_hz == cfg.helper_value_in_si("ring.monitor.adc_rate_hz") and s.adc.period_ticks == 4
     assert s.temp_sensors[0].name == "die0" and "temp.die0" in s.channels
-    s2 = ControllerSpec.from_config(params.load(MINI, overrides=know), n_batch=2)
-    s3 = ControllerSpec.from_config(params.load(MINI, overrides=know, alts={"ring.optics.fsr_thz": "window_a"}),
+    s2 = ControllerSpec.from_config(params.io_load_device(MINI, overrides=know), n_batch=2)
+    s3 = ControllerSpec.from_config(params.io_load_device(MINI, overrides=know, alts={"ring.optics.fsr_thz": "window_a"}),
                                     n_batch=2)
     assert s.fingerprint() == s2.fingerprint() == s3.fingerprint()
-    plain = ControllerSpec.from_config(params.load(MINI), n_batch=2)
+    plain = ControllerSpec.from_config(params.io_load_device(MINI), n_batch=2)
     assert plain.line_grid_hz is None and plain.ring_to_line is None          # not in knowledge: withheld
 
 

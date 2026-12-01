@@ -50,7 +50,7 @@ def test_cli_provider_comments_do_not_call_a_registered_provider_planned():
 def test_architecture_diagram_matches_the_code_and_the_preset():
     """docs/architecture.tex: each "@file <path>" exists, each "@key <key> = <value>" equals the g26 preset, and every
     module path in a block label is listed as an @file (so the list cannot fall behind the labels)."""
-    from mrm.params.config import load
+    from mrm.params.config import io_load_device
 
     text = (ROOT / "docs" / "architecture.tex").read_text()
     files = re.findall(r"^% @file (\S+)$", text, flags=re.M)
@@ -58,8 +58,8 @@ def test_architecture_diagram_matches_the_code_and_the_preset():
     assert files and keys
     missing = [f for f in files if not (ROOT / f).is_file()]
     assert not missing, missing
-    cfg = load("g26")
-    wrong = [(k, v, cfg.get(k)) for k, v in keys if float(cfg.get(k)) != float(v)]
+    cfg = io_load_device("g26")
+    wrong = [(k, v, cfg.helper_device_value(k)) for k, v in keys if float(cfg.helper_device_value(k)) != float(v)]
     assert not wrong, wrong
     body = "\n".join(line for line in text.splitlines() if not line.startswith("%"))
     labelled = set(re.findall(r"mrm/[\w/]+\.py", body))

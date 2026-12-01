@@ -20,6 +20,8 @@ uncertainty worlds, also when those are config leaves (07 D13).
 """
 from __future__ import annotations
 
+from mrm.core.device_inputs import helper_design_getter
+
 import hashlib
 import json
 from collections.abc import Iterable, Mapping
@@ -144,7 +146,7 @@ class NominalView:
     def get(self, key: str, default: Any = None) -> Any:
         """The design's value of a released key (config units, as the design's own ``get``)."""
         self._check(key)
-        get = getattr(self._design, "get", None)
+        get = helper_design_getter(self._design)
         if not callable(get):
             return default
         return get(key, default)
@@ -152,7 +154,7 @@ class NominalView:
     def si(self, key: str, default: Any = None):
         """The design's value of a released key in SI."""
         self._check(key)
-        si = getattr(self._design, "si", None)
+        si = helper_design_getter(self._design, si=True)
         if callable(si):
             return si(key, default)
         v = self.get(key, None)
@@ -180,7 +182,7 @@ class NominalView:
                                  f"controller_interface.knowledge=[{', '.join([*self._knowledge, MODEL_NOMINAL])}]")
         if self._model_cfg is None:
             d = self._design
-            without = getattr(d, "without", None)
+            without = getattr(d, "packing_filtered_device", None) or getattr(d, "without", None)
             if callable(without):
                 self._model_cfg = without(MODEL_EXCLUDED_PREFIXES, keep=MODEL_SCENARIO_KEYS)
             elif isinstance(d, Mapping):
@@ -197,13 +199,13 @@ class NominalView:
             body: dict[str, Any] = {"knowledge": sorted(self._knowledge)}
             if self._model:
                 m = self.model_config()
-                h = getattr(m, "hash", None)
+                h = getattr(m, "helper_device_fingerprint", None) or getattr(m, "hash", None)
                 body["model"] = h() if callable(h) else json.dumps(_plain(m), sort_keys=True, default=str)
             vals = {}
             lv = getattr(self._design, "leaves", None)
             for k in sorted(self._keys):
                 try:
-                    v = self._design.get(k, None)
+                    v = helper_design_getter(self._design)(k, None)
                 except Exception:      # noqa: BLE001 - a key this design does not carry
                     v = None
                 rng = getattr(lv.get(k), "range", None) if isinstance(lv, Mapping) and k in lv else None

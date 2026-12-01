@@ -85,7 +85,7 @@ def _validation_numeric_uncertainty(
 ) -> (
     None  # return = None - append problems found in this declaration to the device diagnostics - type None
 ):
-    target = entry.target
+    target = entry.fields.get("target")
     mode = entry.fields.get("mode", "absolute")
     # These modes determine whether the draw replaces, scales or shifts the input.
     if mode not in ("absolute", "scale", "offset"):
@@ -97,7 +97,7 @@ def _validation_numeric_uncertainty(
         errs.append(f"{where}: mode scale multiplies {target}, an affine (_c) or logarithmic (_dbm) value; use "
                     f"mode offset")
     # An interval has two direct physical endpoints.
-    if entry.kind == "interval":
+    if entry.fields.get("kind") == "interval":
         values = _validation_interval_limits(entry.fields, where, errs)
     else:
         # An unbounded law supplies finite limits only when truncation is specified.

@@ -331,8 +331,8 @@ def test_batch_invariance():
 
 
 def test_from_plant_params_mini():
-    from mrm.params import load, realize
-    pp = realize(load(os.path.join(os.path.dirname(__file__), "..", "data", "mini.yaml")), batch=2, seeds=0)
+    from mrm.params import io_load_device, realize
+    pp = realize(io_load_device(os.path.join(os.path.dirname(__file__), "..", "data", "mini.yaml")), batch=2, seeds=0)
     hw = datapath.DatapathHw.assembly_datapath_from_preset(pp)
     assert (hw.B, hw.N, hw.bpt_i, hw.mode, hw.window_bits) == (2, 4, 50000, datapath.PATTERN_OFF, 64)
     assert hw.error_period_ticks == 2_000_000

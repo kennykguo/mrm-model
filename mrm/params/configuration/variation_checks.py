@@ -38,7 +38,7 @@ def _validation_device_variation(
         if path not in cfg.leaves:
             errs.append(f"{where}: {path} is not set in this config")
         # The relation solver supplies a free member only after the independent inputs are sampled.
-        elif cfg.leaves[path].is_free:
+        elif cfg.leaves[path].helper_needs_relation:
             errs.append(f"{where}: {path} is a free relation member; vary an input")
         # Manufacturing variation acts on numerical inputs that belong to one die, ring or laser line.
         if key.type != "float" or key.level == "global":

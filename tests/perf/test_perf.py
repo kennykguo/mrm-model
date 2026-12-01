@@ -38,7 +38,7 @@ def _plant(n_worlds, policy, *overrides, oracle=True):
     """g26 Plant with ``n_worlds`` sampled worlds (seeds 7), sim.reset_ramp_s = 1e-4 and the given substep policy."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        cfg = params.load("g26", overrides=["sim.reset_ramp_s=1e-4", *overrides])
+        cfg = params.io_load_device("g26", overrides=["sim.reset_ramp_s=1e-4", *overrides])
         pp = params.realize(cfg, n_worlds, seeds=7)
     scenario = scenario_registry.from_config(cfg)
     spec = ControllerSpec.from_config(cfg, n_batch=n_worlds, nominal=cfg, scenario_drives=scenario.drives,

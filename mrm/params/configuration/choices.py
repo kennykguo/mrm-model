@@ -128,3 +128,17 @@ def _assembly_hypothesis_choices(
         return selections
     # Invalid or missing choice data have no selectable alternatives.
     return {}
+
+
+# Attach the hypothesis evidence to a physical value written directly in a choice.
+def packing_hypothesis_input(
+    assignment: Any,  # assignment = selection (input units) - explicit value record or a bare experiment value - type Any
+    entry: UncertaintyEntry,  # entry = hypothesis (1) - correlated device choice and its source declaration - type UncertaintyEntry
+) -> (
+    dict[str, Any]  # return = input (input units) - value, provenance, device generation and source for this choice - type dict[str, Any]
+):
+    # A full record can give this input stronger or weaker evidence than the hypothesis as a whole.
+    record = assignment if isinstance(assignment, dict) else {"value": assignment}
+    # Unspecified evidence belongs to this hypothesis. The original device value can have a different source.
+    return {"value": record.get("value"), "provenance": record.get("provenance", entry.fields.get("provenance", "assumed")),
+            "generation": record.get("generation", entry.fields.get("generation")), "source": record.get("source", entry.fields.get("source"))}

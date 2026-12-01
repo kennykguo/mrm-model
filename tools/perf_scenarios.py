@@ -58,7 +58,7 @@ def load_g26(extra=()):
     """The g26 config with the override strings ``extra`` (load warnings silenced)."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return params.load("g26", overrides=list(extra))
+        return params.io_load_device("g26", overrides=list(extra))
 
 
 def record_specs(dec, reducer="last", fields=FIELDS, env=("detuning_m", "t_ring_k")):

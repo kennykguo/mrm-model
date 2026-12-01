@@ -248,9 +248,9 @@ def quasi_static_map(plant, cfg, meta):
     u = plant.S.th_u1[0]
     G = thermal.physics_thermal_dc_gain(sys_)[0]
     z0 = np.array([G[sys_.ring_obs[i], sys_.heater_src[i]] for i in range(8)])
-    near = float(cfg.get("ring.thermal.xt_nearest_frac"))
-    floor = float(cfg.get("ring.thermal.site_floor_frac"))
-    ref = float(cfg.get("ring.thermal.site_ref_um"))
+    near = float(cfg.helper_device_value("ring.thermal.xt_nearest_frac"))
+    floor = float(cfg.helper_device_value("ring.thermal.site_floor_frac"))
+    ref = float(cfg.helper_device_value("ring.thermal.site_ref_um"))
     g = meta["geometry"]
     ring = np.array(g["ring_centers_um"])
     drv = np.array(g["driver_um"])

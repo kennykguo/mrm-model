@@ -235,7 +235,7 @@ def test_kparam_sources_exist_and_cover_plant_build():
         groups[f.name] = {g.name for g in dataclasses.fields(cls)} if dataclasses.is_dataclass(cls) else None
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        cfg = params.load("g26")
+        cfg = params.io_load_device("g26")
     for p in state_spec.KPARAMS:
         for s in p.src:
             parts = s.split(".")
@@ -450,7 +450,7 @@ def test_every_derived_value_has_a_latex_formula(model):
         warnings.simplefilter("ignore")
         for f in sorted(glob.glob(str(ROOT / "mrm" / "params" / "presets" / "*.yaml"))):
             name = Path(f).stem
-            ders = params.derive(params.load(name)).params.derivations
+            ders = params.derive(params.io_load_device(name)).params.derivations
             bad = [p for p, d in ders.items() if not d.formula_tex]
             assert not bad, f"{name}: derivations without formula_tex: {bad}"
     for path, call, kw in _derivation_sources():

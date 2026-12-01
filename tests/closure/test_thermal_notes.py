@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from mrm.params import load, realize
+from mrm.params import io_load_device, realize
 from mrm.plant import thermal
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -49,7 +49,7 @@ def _numbers_in(pattern, text):
 def g26():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        cfg = load("g26")
+        cfg = io_load_device("g26")
         return cfg, realize(cfg, 1, 0, uncertainty="nominal", variation="off")
 
 
@@ -117,6 +117,6 @@ def test_architecture_5_3_states_the_thermal_model_rule():
     assert "Until the FEM artefacts exist" not in sec
     assert all((ROOT / "mrm" / "data" / "extracted" / f"thermal_rom_inring_noundercut_{f}.npz").exists()
                for f in (160, 200))
-    assert load("g26").get("fidelity.thermal_model") == "interim"
+    assert io_load_device("g26").helper_device_value("fidelity.thermal_model") == "interim"
     for phrase in ("fidelity.thermal_model", "calibration split", "interim"):
         assert phrase in sec, phrase

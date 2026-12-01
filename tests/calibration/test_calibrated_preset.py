@@ -54,7 +54,7 @@ def record():
 def cfg():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return params.load(preset.PRESET_NAME)
+        return params.io_load_device(preset.PRESET_NAME)
 
 
 def _written(record):
@@ -91,7 +91,7 @@ def test_written_leaves_carry_their_calibration_record(cfg, record):
     for d in _written(record):
         if d["path"].startswith("variation.") or d["path"] not in cfg.leaves:
             continue
-        leaf = cfg.leaf(d["path"])
+        leaf = cfg.leaves[d["path"]]
         assert leaf.targets, d["path"]
         assert leaf.residual is not None and leaf.identifiable is not None, d["path"]
         ident = leaf.identifiable
@@ -137,7 +137,7 @@ def test_loss_worlds_hold_the_solver_dispersion(record):
     dispersion fitted under the dispersion mechanism: recomputing their chi2 from a fresh problem reproduces the
     record."""
     g = record["groups"]["coupling_er"]
-    disp_solver = params.load(groups.BENCH).get(groups.LEAF_COUPLER_DISPERSION)
+    disp_solver = params.io_load_device(groups.BENCH).helper_device_value(groups.LEAF_COUPLER_DISPERSION)
     # the problems' own context (the heater leaves fitted before coupling_er) plus the dispersion fitted for the
     # nominal world (as the pipeline's context carries it after the group)
     leak = pipeline.coupling_context(record)
@@ -158,9 +158,9 @@ def test_preset_equals_the_fit_record(cfg, record):
     for d in _written(record):
         if not d.get("write_value", True) or d["path"].startswith("variation.") or d["value"] is None:
             continue
-        assert cfg.get(d["path"]) == pytest.approx(d["value"], rel=1e-5), d["path"]
+        assert cfg.helper_device_value(d["path"]) == pytest.approx(d["value"], rel=1e-5), d["path"]
         for an, a in (d.get("alternatives") or {}).items():
-            assert cfg.leaf(d["path"]).alternatives[an]["value"] == pytest.approx(a["value"], rel=1e-5)
+            assert cfg.leaves[d["path"]].alternatives[an]["value"] == pytest.approx(a["value"], rel=1e-5)
 
 
 def test_record_context_equals_its_decisions(record):
@@ -176,17 +176,17 @@ def test_bench_preset_equals_the_record_and_g26_calibrated(cfg, record):
     and the uncertainty selections; the H86 world selects its own heater leaves on the bench too)."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        bench = params.load(preset.BENCH_PRESET_NAME)
+        bench = params.io_load_device(preset.BENCH_PRESET_NAME)
         bc = preset.bench_config(record)
-        g25 = params.load(groups.BENCH)
-        h86 = params.load(preset.BENCH_PRESET_NAME, alts={"uncertainty.thermo_optic": "H86"})
-        h86_cal = params.load(preset.PRESET_NAME, alts={"uncertainty.thermo_optic": "H86"})
+        g25 = params.io_load_device(groups.BENCH)
+        h86 = params.io_load_device(preset.BENCH_PRESET_NAME, alts={"uncertainty.thermo_optic": "H86"})
+        h86_cal = params.io_load_device(preset.PRESET_NAME, alts={"uncertainty.thermo_optic": "H86"})
     for path, v in record["context"]["device"].items():
         assert bench.get(path) == pytest.approx(v, rel=1e-5), path
         assert bc.get(path) == pytest.approx(v, rel=1e-12), path
-        assert bench.get(path) == cfg.get(path), path
-        assert bench.leaf(path).provenance == cfg.leaf(path).provenance, path
-        assert (bench.leaf(path).alternatives or {}) == (cfg.leaf(path).alternatives or {}), path
+        assert bench.get(path) == cfg.helper_device_value(path), path
+        assert bench.leaves[path].provenance == cfg.leaves[path].provenance, path
+        assert (bench.leaves[path].alternatives or {}) == (cfg.leaves[path].alternatives or {}), path
     for path in (groups.LEAF_P_FSR, groups.LEAF_R_COLD, groups.LEAF_HEATER_SELF_RATIO):
         assert h86.get(path) == h86_cal.get(path) != bench.get(path), path
     # the bench's own leaves are g25_test_vehicle's
@@ -267,11 +267,11 @@ def test_thermo_optic_worlds_reproduce_the_heater_targets(cfg, record):
         th = g["fits"][wbest]["theta"]
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            world = params.load(preset.PRESET_NAME, alts={f"uncertainty.{entry}": choice})
+            world = params.io_load_device(preset.PRESET_NAME, alts={f"uncertainty.{entry}": choice})
             for path, name in ((groups.LEAF_P_FSR, "p_fsr_mw"), (groups.LEAF_R_COLD, "r_cold_ohm"),
                                (groups.LEAF_HEATER_SELF_RATIO, "heater_self_ratio")):
                 assert world.get(path) == pytest.approx(th[name], rel=1e-5), (choice, path)
-                assert cfg.leaf(path).alternatives[alt]["value"] == pytest.approx(th[name], rel=1e-5)
+                assert cfg.leaves[path].alternatives[alt]["value"] == pytest.approx(th[name], rel=1e-5)
             alts = {f"uncertainty.{entry}": choice}
             dev = {**preset.bench_overrides(record), groups.LEAF_P_FSR: th["p_fsr_mw"],
                    groups.LEAF_R_COLD: th["r_cold_ohm"], groups.LEAF_HEATER_SELF_RATIO: th["heater_self_ratio"]}

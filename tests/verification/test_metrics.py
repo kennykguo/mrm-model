@@ -245,7 +245,7 @@ def test_metrics_spec_validation_and_config():
     from mrm import params
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        cfg = params.load("g26")
+        cfg = params.io_load_device("g26")
     ms = MetricsSpec.from_config(cfg)
     assert ms.lock_threshold_pm == 5.0 and ms.hysteresis_pm == 1.0 and ms.ber_sample_period_s == 2.0
 
@@ -259,7 +259,7 @@ def plant_run():
     from mrm.scenarios import registry as scenario_registry
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        cfg = params.load("g26", overrides=["sim.reset_ramp_s=1e-3"])
+        cfg = params.io_load_device("g26", overrides=["sim.reset_ramp_s=1e-3"])
         pp = params.realize(cfg, 2, seeds=11)
     sc = scenario_registry.from_config(cfg)
     spec = ControllerSpec.from_config(cfg, n_batch=2, nominal=cfg, scenario_drives=sc.drives,

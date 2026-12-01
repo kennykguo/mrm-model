@@ -102,7 +102,7 @@ def test_mrm_run_on_a_loaded_config(tmp_path):
         """)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        cfg = params.load(p)
+        cfg = params.io_load_device(p)
     res = mrm.run(cfg, runs_dir=tmp_path / "runs", **QUIET)
     assert res.status == "ok" and res.metrics["max_abs_detuning_pm"].shape == (1, 8)
     assert res.report.splitlines()[0] != experiment.Q1_CAVEAT          # open loop: not a controller report

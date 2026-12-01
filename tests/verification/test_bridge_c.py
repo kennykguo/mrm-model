@@ -48,7 +48,7 @@ def scenario():
 def cfg():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return params.load("g26")
+        return params.io_load_device("g26")
 
 
 @pytest.fixture(scope="module")
@@ -238,7 +238,7 @@ def test_c_refuses_another_spec(spec, tmp_path):
     frame layout (another knowledge list): the C side compares the HELLO's spec fingerprint and refuses."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        c3 = params.load("g26", overrides=["controller_interface.knowledge=[line_grid,ring_to_line,heater_law]"])
+        c3 = params.io_load_device("g26", overrides=["controller_interface.knowledge=[line_grid,ring_to_line,heater_law]"])
     s3 = bridge.spec_for(c3, scenario(), 1)
     lay = bridge.FrameLayout.from_spec(s3, "minimal")
     assert lay.fingerprint() == bridge.FrameLayout.from_spec(spec, "minimal").fingerprint()

@@ -79,8 +79,8 @@ def _assembly_device_seeds(
 ) -> dict[str, NDArray[np.int64]]:  # return = streams (1) - device and uncertainty seed vectors, length batch each - type dict
     # A mapping can vary fabrication while repeating the same shared uncertainty choices, or vice versa.
     if isinstance(seeds, dict):
-        device = seeds.get("device", cfg.get("experiment.seeds.device", 0))
-        uncertainty = seeds.get("uncertainty", cfg.get("experiment.seeds.uncertainty", device))
+        device = seeds.get("device", cfg.helper_device_value("experiment.seeds.device", 0))
+        uncertainty = seeds.get("uncertainty", cfg.helper_device_value("experiment.seeds.uncertainty", device))
         # Each stream keeps its own base or explicit per-world identities.
         return {"device": _assembly_seed_vector(device, batch), "uncertainty": _assembly_seed_vector(uncertainty, batch)}
     values = _assembly_seed_vector(seeds, batch)
@@ -143,7 +143,7 @@ def _helper_nominal_draw(
     if isinstance(nominal, (int, float)):
         return float(nominal)
     # An untargeted entry has no base value to scale or shift.
-    if entry.target is None:
+    if entry.fields.get("target") is None:
         return None
     # Multiplying by one or adding zero leaves the base intact. An absolute draw can keep it directly.
     return {"scale": 1.0, "offset": 0.0}.get(mode)

@@ -43,10 +43,10 @@ from mrm.control.design_models.equilibrium import (
     StaticPoint,
     static_point,
 )
+from mrm.core.device_inputs import helper_design_fingerprint
 from mrm.control.design_models.knowledge import (
     KNOWLEDGE_TOKEN,
     _cfg_si,
-    _config_fingerprint,
     _model_config,
     check_knowledge,
     nominal_plant_params,
@@ -72,7 +72,6 @@ __all__ = [
     'OperatingPoint',
     'StaticPoint',
     '_cfg_si',
-    '_config_fingerprint',
     '_heater_t_for',
     '_model_config',
     '_ring_temperature_for',
@@ -339,7 +338,7 @@ def linearize_bank(nominal_cfg, operating_point: OperatingPoint | None = None, T
     point = OperatingPoint() if operating_point is None else operating_point
     key = None
     if pp is None and cond is None:
-        fp = _config_fingerprint(nominal_cfg)
+        fp = helper_design_fingerprint(nominal_cfg)
         if fp is not None:
             det = point.detuning_m if point.detuning_m is None or np.ndim(point.detuning_m) == 0 else tuple(
                 np.asarray(point.detuning_m, float).ravel())

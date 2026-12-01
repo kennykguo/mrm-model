@@ -20,6 +20,7 @@ from typing import Any
 
 import numpy as np
 
+from mrm.core.device_inputs import helper_design_fingerprint
 from mrm.control.api import (
     CompiledController,
     ControllerSpec,
@@ -239,7 +240,7 @@ def _run_with_timing(step_policy, cfg_or_params, controller=None, scenario=None,
         diagnostics["saturation_counts_python"] = plant.validator.saturation_counts()
     trace = plant.io_recorded_traces() if record else None
     manifest_inputs = {
-        "config_fingerprint": cfg.fingerprint() if hasattr(cfg, "fingerprint") else None,
+        "config_fingerprint": helper_design_fingerprint(cfg),
         "config_hash": getattr(plant_params, "config_hash", None), "seeds": seed_bases, "batch": B,
             "n_rings": int(plant_params.n_rings),
         "n_lines": int(plant_params.n_lines), "dt_s": dt_s, "n_ticks": int(n_ticks), "duration_s": n_ticks * dt_s,

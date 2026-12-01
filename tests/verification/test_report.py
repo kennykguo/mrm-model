@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from mrm.params import load
+from mrm.params import io_load_device
 from mrm.validation import report
 from mrm.validation import targets_io
 
@@ -185,7 +185,7 @@ def test_calibrated_leaf_audit_flags_contamination(tmp_path):
                  "residual: 0.1, identifiable: true}\n")
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        cfg = params.load(str(f))
+        cfg = params.io_load_device(str(f))
     lines = report._section_identifiability(cfg, {}, "g26_bad_cal", tmp_path, False)
     # the section 3.2 audit row (section 3.1 can hold a fit record's row of the same leaf)
     lines = lines[lines.index("### 3.2 Leaves tagged `calibrated` in this preset"):]
@@ -419,6 +419,6 @@ def test_jacobian_moves_only_plants_that_share_the_leaf(monkeypatch):
     p_q, p_il = ident["params"]
     assert p_q["moved_on"] == ["G26", "G25"] and "kept" not in p_q
     assert p_il["moved_on"] == ["G26"] and "G25" in p_il["kept"]
-    lo, hi = load("g26").leaves["optical_path.chip_input_loss_db"].range         # [1, 10] dB since the params review
+    lo, hi = io_load_device("g26").leaves["optical_path.chip_input_loss_db"].range         # [1, 10] dB since the params review
     assert J[i7, 1] == 0.0 and J[i8, 1] == pytest.approx(10.0 * (hi - lo) / 2.0)  # d/d(il) x the G26 half-range
     assert J[i7, 0] == pytest.approx(800.0 / 100.0) and J[i8, 0] == pytest.approx(8.0)

@@ -11,7 +11,7 @@ box. Both commands fail when they cannot render the symbols.
 
 The map has five layers, top to bottom:
 
-1. inputs: the leaves and settings of the g26 preset (value, unit, provenance, source; mrm.params.load), with the
+1. inputs: the leaves and settings of the g26 preset (value, unit, provenance, source; mrm.params.io_load_device), with the
    uncertainty and variation draws that change them marked on them, and the uncertainty entries that have no target
    leaf;
 2. derived constants: the derivations of mrm.params.realize (relation R1-R5, formula, inputs; mrm.params.derive);
@@ -472,7 +472,7 @@ def build(preset: str = "g26") -> dict:
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        cfg = params.load(preset)
+        cfg = params.io_load_device(preset)
         der = params.derive(cfg)
     pp = der.params
     derivations = pp.derivations
@@ -501,16 +501,16 @@ def build(preset: str = "g26") -> dict:
     draws = defaultdict(list)
     for name, e in sorted(cfg.uncertainty.items()):
         f = e.fields
-        if e.kind == "hypothesis":
+        if e.fields.get("kind") == "hypothesis":
             paths = sorted({p for m in _assembly_hypothesis_choices(e).values() for p in m})
             for p in paths:
                 draws[p].append(f"uncertainty {name} (hypothesis: {', '.join(sorted(_assembly_hypothesis_choices(e)))})")
-        elif e.target:
-            if e.kind == "interval":
+        elif e.fields.get("target"):
+            if e.fields.get("kind") == "interval":
                 d = f"[{f.get('low')}, {f.get('high')}] {f.get('dist', 'uniform')} {f.get('mode', 'absolute')}"
             else:
                 d = f"{f.get('dist', 'normal')} mean {f.get('mean')} sigma {f.get('sigma')}"
-            draws[e.target].append(f"uncertainty {name} ({e.kind} {d})")
+            draws[e.fields.get("target")].append(f"uncertainty {name} ({e.fields.get("kind")} {d})")
     for p, e in sorted(cfg.variation.items()):
         f = e.fields
         sig = ", ".join(f"{k}={f[k]}" for k in ("die_sigma", "ring_sigma", "line_sigma", "rel_sigma") if k in f)
@@ -524,7 +524,7 @@ def build(preset: str = "g26") -> dict:
 
     leaf_ids = set()
     for p, lf in sorted(cfg.leaves.items()):
-        if lf.is_free or p in derivations:
+        if lf.helper_needs_relation or p in derivations:
             continue
         sec = section(p)
         g = group("in:" + sec, 1, sec)
@@ -544,19 +544,19 @@ def build(preset: str = "g26") -> dict:
     # uncertainty entries that change no leaf (world-level scales and switches)
     g_unc = None
     for name, e in sorted(cfg.uncertainty.items()):
-        targets = e.target or sorted({p for m in _assembly_hypothesis_choices(e).values() for p in m})
+        targets = e.fields.get("target") or sorted({p for m in _assembly_hypothesis_choices(e).values() for p in m})
         if targets:
             continue
         g_unc = group("in:uncertainty", 1, "uncertainty (no target leaf)",
                       "Uncertainty entries drawn once per world that change no preset leaf: thermal scales, the "
                       "latency scale, scenario hypotheses.")
         f = e.fields
-        detail = (f"[{f.get('low')}, {f.get('high')}]" if e.kind == "interval"
-                  else ", ".join(sorted(_assembly_hypothesis_choices(e))) if e.kind == "hypothesis" else "")
-        node("unc." + name, 1, g_unc, label=name, type="uncertainty", value=f"{e.kind} {detail}".strip(),
+        detail = (f"[{f.get('low')}, {f.get('high')}]" if e.fields.get("kind") == "interval"
+                  else ", ".join(sorted(_assembly_hypothesis_choices(e))) if e.fields.get("kind") == "hypothesis" else "")
+        node("unc." + name, 1, g_unc, label=name, type="uncertainty", value=f"{e.fields.get("kind")} {detail}".strip(),
              provenance=f.get("provenance", ""), source=f.get("source", ""), note=f.get("note", ""),
              meaning="Uncertainty draw (one per world) without a target leaf.",
-             draws=[f"uncertainty {name} ({e.kind} {detail})"])
+             draws=[f"uncertainty {name} ({e.fields.get("kind")} {detail})"])
 
     # --------------------------------------------------------------------------------------- layer 2: derived constants
     def cfg_ref(token):
@@ -739,7 +739,7 @@ def build(preset: str = "g26") -> dict:
         g["order"] = order[gid]
         g["count"] = sum(1 for n in nodes.values() if n["group"] == gid)
     return {
-        "meta": {"preset": preset, "config_hash": cfg.hash()[:16], "generator": "tools/gen_variable_map.py",
+        "meta": {"preset": preset, "config_hash": cfg.helper_device_fingerprint()[:16], "generator": "tools/gen_variable_map.py",
                  "registry": "mrm/sim/state_spec.py", "notation": "mrm/params/symbols.py", "regenerate": REGEN,
                  "counts": counts, "symbols": sum(1 for n in nodes.values() if n.get("symbol")),
                  "uncertain": uncertain},

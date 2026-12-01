@@ -34,7 +34,7 @@ BASELINES = ("pi_lock", "pi_lock_c", "dither_lockin", "dither_lockin_c", "bias_d
 def cfg():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return params.load("g26")
+        return params.io_load_device("g26")
 
 
 def _plant(cfg, record=None, ticks=0):

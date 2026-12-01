@@ -692,14 +692,14 @@ def hardware_limits(R0, steady_junction=None):
     def cfg_value(key):
         """The config value of a key, or None when the preset has no such key."""
         try:
-            return cfg.get(key)
+            return cfg.helper_device_value(key)
         except Exception:                                    # noqa: BLE001
             return None
 
     def provenance_of(key):
         """The preset's provenance tag of a key, or None."""
         try:
-            return cfg.provenance(key)
+            return cfg.leaves[key].provenance
         except Exception:                                    # noqa: BLE001
             return None
     rows = []

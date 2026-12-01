@@ -298,9 +298,9 @@ def test_worked_device_resolves_from_the_engine_guide():
     device = (guide.parent / match.group(1)).resolve()
     assert device == ROOT / "experiments" / "worked" / "device.yaml"
     from mrm import params
-    cfg = params.load(device)
-    assert cfg.n_rings == 8
-    assert cfg.get("ring.optics.backscatter_splitting_ghz") == 0.0
+    cfg = params.io_load_device(device)
+    assert cfg.helper_ring_count == 8
+    assert cfg.helper_device_value("ring.optics.backscatter_splitting_ghz") == 0.0
 
 
 def test_controller_readme_states_the_swing_of_its_a1_number():

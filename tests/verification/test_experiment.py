@@ -55,13 +55,13 @@ def test_load_strips_and_validates_extension_keys(tmp_path):
     assert exp.option("histogram") is False and exp.option("compression_factors") == (1.0, 10.0, 100.0)
     assert exp.get("controller.name") == "pi_lock_c"
     assert str(tmp_path / "e.yaml") in exp.cfg.files            # the original, not the stripped temp copy
-    # mrm.params knows the extension keys: the file loads directly, and mrm.run(mrm.params.load(file))
+    # mrm.params knows the extension keys: the file loads directly, and mrm.run(mrm.params.io_load_device(file))
     # (from_config) sees the same options and has the same experiment hash
     from mrm import params
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        cfg = params.load(tmp_path / "e.yaml")
-    assert cfg.get("experiment.start") == "warm" and cfg.get("experiment.record")[0] == "detuning_m@10:envelope"
+        cfg = params.io_load_device(tmp_path / "e.yaml")
+    assert cfg.helper_device_value("experiment.start") == "warm" and cfg.helper_device_value("experiment.record")[0] == "detuning_m@10:envelope"
     exp2 = experiment.from_config(cfg)
     assert exp2.options == exp.options and exp2.hash == exp.hash
 
@@ -73,13 +73,13 @@ def test_experiment_hash_does_not_count_the_extension_keys_twice(tmp_path):
     import hashlib
     import json
     exp = experiment.load(_write(tmp_path, "e.yaml", BASE_YAML))
-    tree = exp.cfg.resolved_tree()
+    tree = exp.cfg.packing_device_tree()
     assert tree["experiment"]["start"] == "warm"                # the Config holds them now
     for k in experiment.EXTENSION_KEYS:
         tree["experiment"].pop(k.name, None)
     assert experiment.config_hash_without_options(exp.cfg) == hashlib.sha256(
         json.dumps(tree, sort_keys=True, default=str).encode()).hexdigest()
-    assert experiment.config_hash_without_options(exp.cfg) != exp.cfg.hash()
+    assert experiment.config_hash_without_options(exp.cfg) != exp.cfg.helper_device_fingerprint()
     # an option change still changes the experiment hash (through the options part)
     assert (experiment.load(_write(tmp_path, "f.yaml", BASE_YAML.replace("start: warm", "start: cold"))).hash
             != exp.hash)
@@ -215,7 +215,7 @@ def test_from_config_without_extension_keys(tmp_path):
         """)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        cfg = params.load(p)
+        cfg = params.io_load_device(p)
     exp = experiment.from_config(cfg)
     assert exp.source["path"] == str(p) and exp.options == {}
     assert exp.hash == experiment.load(p).hash
@@ -543,7 +543,7 @@ def test_every_shipped_experiment_file_loads_and_estimates():
     assert len(files) >= 15
     for f in files:
         # A local device preset can sit beside the experiments that inherit its physical inputs.
-        cfg = params.load(f)
+        cfg = params.io_load_device(f)
         if cfg.kind == "preset":
             continue
         assert cfg.kind == "experiment", f
@@ -556,14 +556,14 @@ def test_every_shipped_experiment_file_loads_and_estimates():
 
 
 def test_every_shipped_experiment_file_loads_through_mrm_params():
-    """mrm.run(mrm.params.load('exp.yaml')) is the same experiment as mrm.run('exp.yaml') for every shipped file
+    """mrm.run(mrm.params.io_load_device('exp.yaml')) is the same experiment as mrm.run('exp.yaml') for every shipped file
     (every experiment key is a schema key)."""
     from mrm import params
     files = sorted((ROOT / "experiments").glob("*/*.yaml"))
     for f in files:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            cfg = params.load(f)
+            cfg = params.io_load_device(f)
         a, b = experiment.from_config(cfg), experiment.load(f)
         assert a.options == b.options and a.hash == b.hash, f.name
 
@@ -577,5 +577,5 @@ def test_extension_keys_known_to_the_schema_are_read_from_the_config(tmp_path, m
     monkeypatch.setattr(schema, "OPEN_PREFIXES", schema.OPEN_PREFIXES + ("experiment.self_reference",))
     text = BASE_YAML.replace("score_from_s: 0.001", "score_from_s: 0.001\n      self_reference: {duration_s: 0.01}")
     exp = experiment.load(_write(tmp_path, "e.yaml", text))
-    assert exp.cfg.get("experiment.start") == "warm"                # validated by mrm.params now
+    assert exp.cfg.helper_device_value("experiment.start") == "warm"                # validated by mrm.params now
     assert exp.options["start"] == "warm" and exp.options["self_reference"] == {"duration_s": 0.01}

@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from mrm.params.config import ConfigError, load, io_read_yaml
+from mrm.params.config import ConfigError, io_load_device, io_read_yaml
 from mrm.params.realize import realize
 from mrm.params.relations import (OverdeterminedError, UnderdeterminedError, integral_s, residuals,
                                   solve_t_for_shift)
@@ -38,7 +38,7 @@ def leaf(v, prov="assumed"):
 def run(d, B=8, **kw):
     """Load mapping ``d`` and realize ``B`` worlds (seed 0, no thermal ROM hook)."""
     kw.setdefault("thermal_hook", None)
-    return realize(load(d), B, 0, **kw)
+    return realize(io_load_device(d), B, 0, **kw)
 
 
 def test_every_relation_closes():
@@ -75,7 +75,7 @@ def test_r1_load_error_for_dn_eff_dt():
     d = mini()
     d["ring"]["optics"]["dn_eff_dt_per_k"] = leaf(2.4e-4)
     with pytest.raises(ConfigError, match="R1_thermo_optic"):
-        load(d)
+        io_load_device(d)
 
 
 def test_heater_power_for_one_fsr_reproduces_measured_wavelength_span():
@@ -259,7 +259,7 @@ def test_r5_latency_owner_and_ticks():
     d = mini()
     d["controller_interface"]["sensor_latency_samples"] = 2
     with pytest.raises(ConfigError, match="stated once"):
-        load(d)
+        io_load_device(d)
 
 
 def test_r2_lock_on_the_heater_reachable_order():

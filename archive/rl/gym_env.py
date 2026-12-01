@@ -215,7 +215,7 @@ class RewardSpec:
 def _load_config(config, overrides, alts):
     from mrm import params
     if isinstance(config, (str, Path)):
-        return params.load(config, overrides=overrides, alts=alts)
+        return params.io_load_device(config, overrides=overrides, alts=alts)
     if overrides or alts:
         raise ValueError("overrides / alts apply to a preset name or YAML path, not to a loaded Config")
     if not callable(getattr(config, "si", None)):

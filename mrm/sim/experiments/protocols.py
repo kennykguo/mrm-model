@@ -60,7 +60,7 @@ def _convergence(exp: Experiment, main: Case, sc, log, code_fp: str) -> tuple[An
     fp = plant_fingerprint(exp.cfg, main.start, _worlds_of(exp, main))
     results = []
     world = {}
-    dt = float(exp.cfg.get("sim.dt_plant_s"))
+    dt = float(exp.cfg.helper_device_value("sim.dt_plant_s"))
     for c, (sc_c, dur) in sorted(plan.items()):
         dur = round(float(dur) / dt) * dt                       # one slow cycle, whole ticks
         case = dataclasses.replace(main, label=f"convergence_c{c:g}", scenario=sc_c, duration_s=dur,
@@ -150,7 +150,7 @@ _REPORT_METRICS = tuple(_METRIC_LABELS)
 # the first report lines - Q1_CAVEAT (controller reports only), the experiment, its hashes and files.
 def _report_header(exp: Experiment, controller_report: bool) -> list[str]:
     lines = [Q1_CAVEAT] if controller_report else []
-    lines += [f"experiment {exp.name} (kind {exp.kind}), config {exp.cfg.hash()[:12]}, experiment hash "
+    lines += [f"experiment {exp.name} (kind {exp.kind}), config {exp.cfg.helper_device_fingerprint()[:12]}, experiment hash "
               f"{exp.hash[:12]}", f"files: {', '.join(exp.cfg.files)}"]
     return lines
 
@@ -523,7 +523,7 @@ def _locked_steady_state_case(exp: Experiment, cfg, amb, bv, u, v, label: str, l
     res = CaseResult(label=label, metrics=metrics, trace=None, truth_final={},
                      manifest_inputs={"locked_steady_state": True, "uncertainty": u, "variation": v, "batch": exp.batch,
                                       "seeds": exp.seeds, "p_in_w": exp.option("p_in_w"),
-                                      "config_hash": cfg.hash(), "case_config_hash": cfg.hash()},
+                                      "config_hash": cfg.helper_device_fingerprint(), "case_config_hash": cfg.helper_device_fingerprint()},
                      wall_s=wall, warnings=summary["warnings"], group="locked_steady_state")
     return res, summary, arrays
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from typing import Any
 
+from mrm.core.device_inputs import helper_design_fingerprint, helper_design_getter
 from mrm.control.knowledge import KnowledgeError, NominalView
 
 # knowledge token (controller_interface.knowledge) that lets a controller realize the nominal design as its model
@@ -36,12 +37,6 @@ def check_knowledge(knowledge: Iterable[str], required: Sequence[str] = (KNOWLED
 _PLANT_PARAMS_CACHE: dict[str, Any] = {}      # config fingerprint -> nominal PlantParams (cleared above 16 entries)
 
 
-# the config's fingerprint (the cache key), or None when it has none (then nothing is cached).
-def _config_fingerprint(cfg) -> str | None:
-    fingerprint = getattr(cfg, "fingerprint", None)
-    return fingerprint() if callable(fingerprint) else None
-
-
 # `realize(cfg, 1, uncertainty="nominal", variation="off")` (cached by the config fingerprint).
 # the nominal design only - every `uncertainty` entry at its nominal choice, no per-device variation.
 def nominal_plant_params(cfg):
@@ -49,7 +44,7 @@ def nominal_plant_params(cfg):
         realize,  # local import - the nominal design, never a sampled world
     )
     cfg = _model_config(cfg)
-    key = _config_fingerprint(cfg)
+    key = helper_design_fingerprint(cfg)
     if key is not None and key in _PLANT_PARAMS_CACHE:
         return _PLANT_PARAMS_CACHE[key]
     pp = realize(cfg, 1, seeds=0, uncertainty="nominal", variation="off")
@@ -62,9 +57,9 @@ def nominal_plant_params(cfg):
     return pp
 
 
-# `cfg.si(key)` in SI, or `default` when the key is absent or `cfg` has no `si`.
+# `cfg.helper_value_in_si(key)` in SI, or `default` when the key is absent or `cfg` has no `si`.
 def _cfg_si(cfg, key, default=None):
-    si = getattr(cfg, "si", None)
+    si = helper_design_getter(cfg, si=True)
     if callable(si):
         try:
             v = si(key, None)

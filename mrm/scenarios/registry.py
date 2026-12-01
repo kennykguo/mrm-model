@@ -13,6 +13,8 @@ Config forms
 """
 from __future__ import annotations
 
+from mrm.core.device_inputs import helper_design_getter
+
 import importlib
 import inspect
 from collections.abc import Callable, Mapping
@@ -140,8 +142,8 @@ def unflatten(d: Mapping[str, Any] | None) -> dict:
 
 
 def _getter(cfg) -> Callable[[str, Any], Any]:
-    if hasattr(cfg, "get") and hasattr(cfg, "leaves"):          # mrm.params.config.Config
-        return lambda path, default=None: cfg.get(path, default)
+    if helper_design_getter(cfg) is not None and hasattr(cfg, "leaves"):          # mrm.params.config.Config
+        return helper_design_getter(cfg)
     if isinstance(cfg, Mapping):
         def get(path, default=None):
             if path in cfg:

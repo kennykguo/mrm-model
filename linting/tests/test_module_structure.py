@@ -53,3 +53,20 @@ def helper_python(words, index):
     return helper_read(words, index)
 """
     assert [f.line for f in check_source(source) if f.rule == "function-alias"] == [5]
+
+
+def test_method_aliases_must_forward_the_same_receiver_and_inputs():
+    source = """class Device:
+    def packing_tree(self, other):
+        return {}
+    def old(self, other):
+        return self.packing_tree(other)
+    def helper_peer(self, other):
+        return other.packing_tree(self)
+    def helper_own(self, other=None):
+        return self.packing_tree(other)
+    @classmethod
+    def helper_new(cls, other):
+        return cls.packing_tree(other)
+"""
+    assert [f.line for f in check_source(source) if f.rule == "function-alias"] == [4]

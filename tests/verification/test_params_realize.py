@@ -24,7 +24,7 @@ import numpy as np
 import pytest
 
 from mrm.params.realize import SELFHEAT_LAG_GAIN_MAX
-from mrm.params.config import load, io_read_yaml
+from mrm.params.config import io_load_device, io_read_yaml
 from mrm.params.realize import PlantParams, RealizeError, realize
 
 MINI = Path(__file__).resolve().parents[1] / "data" / "mini.yaml"   # the small 4-ring test config
@@ -38,7 +38,7 @@ def _mini_dict():
 
 @pytest.fixture(scope="module")
 def cfg():
-    return load(MINI)
+    return io_load_device(MINI)
 
 
 def _arrays(p: PlantParams):
@@ -56,7 +56,7 @@ def _arrays(p: PlantParams):
 
 
 def test_shapes_and_readonly(cfg):
-    B, N, L = 5, cfg.n_rings, cfg.n_lines
+    B, N, L = 5, cfg.helper_ring_count, cfg.helper_line_count
     p = realize(cfg, B, 0, thermal_hook=None)
     opt = p.optics
     assert opt.q_loaded.shape == (B, N) and opt.t_ref_k.shape == (B, 1) and p.laser.power_w.shape == (B, L)
@@ -98,7 +98,7 @@ def test_evidence_for_a_different_world_cannot_change_the_ring_radius(variation)
     device["ring"]["geometry"]["radius_um"] = dict(value=6.65, provenance="literature", source="R06", generation="none")
     device["ring"]["optics"]["fsr_thz"]["alternatives"]["window_a"].update(value=1.78, provenance="assumed")
     device["relations"] = {"R3_geometry": {"tolerance_rel": 0.1}}
-    cfg = load(device)
+    cfg = io_load_device(device)
     options = dict(uncertainty="sample", variation=variation, thermal_hook=None)
     batch = realize(cfg, 4, 10, **options)
     assert set(batch.world["fsr"]) == {0, 1}
@@ -165,7 +165,7 @@ def test_hypothesis_frequencies_follow_weights(cfg):
 
 
 def test_pinned_and_lhs(cfg):
-    pinned = load(MINI, alts={"uncertainty.thermo_optic": "H86", "uncertainty.q_loaded": "low_q"})
+    pinned = io_load_device(MINI, alts={"uncertainty.thermo_optic": "H86", "uncertainty.q_loaded": "low_q"})
     p = realize(pinned, 50, 0, variation="off", thermal_hook=None)     # the anchor (nominal-geometry device)
     np.testing.assert_allclose(p.thermal.dlambda_dt_s0_m_per_k, 86e-12, rtol=1e-15)
     assert np.all(p.optics.q_loaded == 2600)
@@ -196,7 +196,7 @@ def test_variation_truncated_to_range():
     d["variation"]["ring.monitor.responsivity_a_per_w"] = {"level": "ring", "ring_sigma": 0.05,
                                                             "provenance": "assumed", "generation": "none",
                                                             "source": "TEST"}
-    p = realize(load(d), 200, 0, thermal_hook=None)
+    p = realize(io_load_device(d), 200, 0, thermal_hook=None)
     r = p.monitor.responsivity_a_per_w
     assert r.min() >= 0.94 and r.max() <= 0.96 and r.std() > 0.004
 
@@ -213,7 +213,7 @@ def test_truncated_tail_reaches_the_device_world():
     d["uncertainty"]["dark"] = {"kind": "dist", "target": "ring.monitor.dark_i0_na", "dist": "normal",
                                 "mean": 1.0, "sigma": 0.1, "truncate": [2.0, 2.1], "provenance": "assumed",
                                 "generation": "none", "source": "TEST"}
-    p = realize(load(d), 50, 0, variation="off", thermal_hook=None)
+    p = realize(io_load_device(d), 50, 0, variation="off", thermal_hook=None)
     assert np.all((p.world["dark"] >= 2.0) & (p.world["dark"] <= 2.1))
     assert np.unique(p.world["dark"]).size == 50
 
@@ -229,7 +229,7 @@ def test_geometry_jacobian_correlation():
     d["ring"]["geometry"]["jacobian"]["value"] = {
         "d": ["width_nm", "gap_drop_nm"],
         "of": {"lambda_res_nm_per_nm": [j1, 0.0], "ln_kappa2_drop_per_nm": [j2, j3]}}
-    cfg = load(d)
+    cfg = io_load_device(d)
     p = realize(cfg, 3000, 0, uncertainty="nominal", thermal_hook=None)
     off = p.optics.resonance_offset_m.ravel() * 1e9
     # K_d^2 of each device is the nominal device's times exp(J dg) (mini has no drop dispersion); ln Q_d = ln(omega
@@ -254,14 +254,14 @@ def test_geometry_jacobian_cannot_move_a_free_member():
     d["ring"]["optics"]["n_g"] = {"value": None, "provenance": "derived"}
     d["ring"]["geometry"]["jacobian"]["value"]["of"]["n_g_per_nm"] = [0.001, 0.0]
     with pytest.raises(RealizeError, match="n_g"):
-        realize(load(d), 4, 0, thermal_hook=None)
+        realize(io_load_device(d), 4, 0, thermal_hook=None)
 
 
 def test_timing_rules():
     d = _mini_dict()
     d["ring"]["monitor"]["integration_window_s"]["value"] = 5e-6       # longer than the 4 us ADC period
     with pytest.raises(RealizeError, match="integration_window"):
-        realize(load(d), 1, 0, thermal_hook=None)
+        realize(io_load_device(d), 1, 0, thermal_hook=None)
 
 
 def test_selfheat_lag_bound():
@@ -272,7 +272,7 @@ def test_selfheat_lag_bound():
     ring_thermal["xt_nearest_frac"]["value"] = 0.1
     ring_thermal["xt_tau_far_s"]["value"] = 2e-6
     with pytest.raises(RealizeError, match="per-substep gain"):
-        realize(load(d), 1, 0, uncertainty="nominal", variation="off", thermal_hook=None)
+        realize(io_load_device(d), 1, 0, uncertainty="nominal", variation="off", thermal_hook=None)
 
 
 def test_thermal_inputs_without_hook(cfg):
@@ -295,8 +295,8 @@ def test_thermal_hook_auto(cfg):
 
 
 def test_numba_disabled_parity(cfg):
-    code = ("import numpy as np; from mrm.params import load, realize;"
-            f"p = realize(load(r'{MINI}'), 6, 4, thermal_hook=None);"
+    code = ("import numpy as np; from mrm.params import io_load_device, realize;"
+            f"p = realize(io_load_device(r'{MINI}'), 6, 4, thermal_hook=None);"
             "print(repr(np.concatenate([p.optics.q_loaded.ravel(), p.heater.r_cold_ohm.ravel(),"
             " p.optics.resonance_offset_m.ravel()]).tolist()))")
     env = dict(os.environ, NUMBA_DISABLE_JIT="1")
@@ -322,16 +322,16 @@ def test_plant_does_not_import_config():
 
 
 def test_alt_selection_survives_sampling():
-    cfg = load(MINI, alts={"ring.optics.q_loaded": "talk"})
+    cfg = io_load_device(MINI, alts={"ring.optics.q_loaded": "talk"})
     p = realize(cfg, 6, 0, variation="off", thermal_hook=None)    # the uncertainty draw does not redraw it
     assert np.all(p.optics.q_loaded == 3500)
 
 
 def test_g26_device_splitting_is_independent_in_each_world():
     path = "ring.optics.backscatter_splitting_ghz"
-    cfg = load("g26")
+    cfg = io_load_device("g26")
     nominal = realize(cfg, 1, 0, uncertainty="nominal", variation="off", thermal_hook=None)
-    other_device = realize(load("g26", alts={path: "aim_ring"}), 1, 0, uncertainty="nominal",
+    other_device = realize(io_load_device("g26", alts={path: "aim_ring"}), 1, 0, uncertainty="nominal",
                            variation="off", thermal_hook=None)
     batch = realize(cfg, 2, 0, grid={path: [0, 7]}, variation="off", thermal_hook=None)
     assert np.all(nominal.optics.backscatter_splitting_hz == 0)
@@ -343,14 +343,14 @@ def test_g26_device_splitting_is_independent_in_each_world():
 def test_backscatter_per_order():
     """Backscatter per longitudinal order: an independent complex beta per order with E|beta|^2 = (splitting/2)^2,
     and rb = 2 pi beta/FSR."""
-    cfg = load(MINI, overrides={"ring.optics.backscatter_splitting_ghz": 4.0})
+    cfg = io_load_device(MINI, overrides={"ring.optics.backscatter_splitting_ghz": 4.0})
     p = realize(cfg, 500, 0, thermal_hook=None)
     rb = p.optics.backscatter_rb
     assert rb.shape == (500, 4, 5) and rb.dtype == np.complex128
     beta = rb * p.optics.fsr_hz[:, :, None] / (2 * np.pi)
     assert np.mean(np.abs(beta) ** 2) == pytest.approx(4e18, rel=0.1)
     assert abs(np.mean(beta)) < 0.1 * 2e9
-    off = realize(load(MINI), 2, 0, thermal_hook=None)
+    off = realize(io_load_device(MINI), 2, 0, thermal_hook=None)
     assert not np.any(off.optics.backscatter_rb)
 
 
@@ -366,13 +366,13 @@ def test_hypothesis_weights_with_numeric_choice_names():
                                  "choices": ["default", 3500, 4000], "nominal": "default",
                                  "weights": {"default": 0.0, 3500: 0.0, 4000: 1.0}, "provenance": "assumed",
                                  "generation": "none", "source": "TEST"}
-    p = realize(load(d), 100, 0, variation="off", thermal_hook=None)
+    p = realize(io_load_device(d), 100, 0, variation="off", thermal_hook=None)
     assert np.all(p.world["q_hyp"] == 2) and np.all(p.optics.q_loaded == 4000)
 
 
 def test_pin_nominal_of_absolute_entry_keeps_the_leaf():
     """An absolute interval without a nominal, pinned to 'nominal', keeps the leaf value (it used to give nan)."""
-    p = realize(load(MINI, alts={"uncertainty.q_loaded": "nominal"}), 3, 0, variation="off", thermal_hook=None)
+    p = realize(io_load_device(MINI, alts={"uncertainty.q_loaded": "nominal"}), 3, 0, variation="off", thermal_hook=None)
     assert np.all(p.optics.q_loaded == 3800)
 
 
@@ -381,11 +381,11 @@ def test_lognormal_dist_truncation_is_exact():
     d["uncertainty"]["dark"] = {"kind": "dist", "target": "ring.monitor.dark_i0_na", "dist": "lognormal",
                                 "mean": 5.0, "sigma": 0.8, "truncate": [1.0, 30.0], "provenance": "assumed",
                                 "generation": "GF", "source": "R01"}
-    x = realize(load(d), 4000, 0, variation="off", thermal_hook=None).world["dark"]
+    x = realize(io_load_device(d), 4000, 0, variation="off", thermal_hook=None).world["dark"]
     assert x.min() >= 1.0 and x.max() <= 30.0
     assert np.median(x) == pytest.approx(5.0, rel=0.05)          # mean is the median of the lognormal
     d["uncertainty"]["dark"].update(dist="normal", mean=10.0, sigma=8.0, truncate=[1.0, 30.0])
-    y = realize(load(d), 4000, 0, variation="off", thermal_hook=None).world["dark"]
+    y = realize(io_load_device(d), 4000, 0, variation="off", thermal_hook=None).world["dark"]
     assert y.min() >= 1.0 and y.max() <= 30.0
 
 
@@ -395,7 +395,7 @@ def test_lag_bound_without_hook_and_without_far_keys():
     d = _mini_dict()
     for k in ("xt_far_um", "xt_tau_far_s"):
         del d["ring"]["thermal"][k]
-    cfg = load(d)
+    cfg = io_load_device(d)
     g_none = realize(cfg, 2, 0, thermal_hook=None).diagnostics["selfheat_lag_gain"]
     g_hook = realize(cfg, 2, 0).diagnostics["selfheat_lag_gain"]
     assert 0 < g_none < SELFHEAT_LAG_GAIN_MAX and 0 < g_hook < SELFHEAT_LAG_GAIN_MAX
@@ -409,7 +409,7 @@ def test_g26_crosstalk_tau_uses_each_rings_radius():
     the nearest neighbour at the 50 um pitch is 1.52 ms (2.85 ms with the centre distance), the own monitor PD at
     25 um 0.38 ms."""
     from mrm.plant import thermal
-    cfg = load("g26")
+    cfg = io_load_device("g26")
     p = realize(cfg, 1, 0, uncertainty="nominal", variation="off")
     system = p.thermal.system
     r = p.optics.radius_m[0] * 1e6
@@ -441,7 +441,7 @@ def test_select_cuts_nested_thermal_objects(cfg):
         assert all(np.asarray(v).shape[0] == 1 for v in tin.scales.values())
         assert all(v.shape == (1, 1) for v in tin.interim.values())
         assert tin.scaling_hypothesis == one.thermal_inputs.scaling_hypothesis
-    assert sel.diagnostics["geometry_draws_nm"]["width"].shape == (1, cfg.n_rings)
+    assert sel.diagnostics["geometry_draws_nm"]["width"].shape == (1, cfg.helper_ring_count)
     with pytest.raises(IndexError):
         big.select(5)
 
@@ -455,7 +455,7 @@ def test_thermal_hypotheses_are_switches_not_scales():
         "kind": "hypothesis", "nominal": "inring", "provenance": "assumed", "generation": "none", "source": "TEST",
         "choices": {"inring": {"ring.thermal.family": "inring_noundercut"},
                     "metal": {"ring.thermal.family": "metal_above"}}}
-    p = realize(load(d), 16, 0)
+    p = realize(io_load_device(d), 16, 0)
     assert set(p.thermal_inputs.scales) == {"time_scale_fast", "time_scale_slow"}
     assert set(np.unique(p.thermal_inputs.family)) == {0, 2}
     np.testing.assert_array_equal(p.thermal_inputs.family[:, 0] == 2, p.world["thermal.family"] == 1)

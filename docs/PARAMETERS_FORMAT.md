@@ -10,7 +10,7 @@ in `mrm/params/table.py`, registered through `mrm/cli.py` (section 12).
 
 ```python
 from mrm import params
-cfg = params.load("g26", overrides=["ring.optics.q_loaded=4000"], alts={"uncertainty.thermo_optic": "H86"})
+cfg = params.io_load_device("g26", overrides=["ring.optics.q_loaded=4000"], alts={"uncertainty.thermo_optic": "H86"})
 pp = params.realize(cfg, batch=64, seeds=0)    # PlantParams (SI arrays)
 nom = params.derive(cfg)                        # B = 1 view + diagnostics
 print(params.explain(cfg, "ring.heater.efficiency_nm_per_mw"))
@@ -169,7 +169,7 @@ Tokens (ARCHITECTURE section 1, plus additions marked +):
 | logarithmic | `db dbm` |
 | operators | `per rt` |
 
-Conversion to SI happens exactly once (`mrm.params.units.to_si`, used by `Config.si` and by `realize`):
+Conversion to SI happens exactly once (`mrm.params.units.to_si`, used by `Config.helper_value_in_si` and by `realize`):
 
 | unit | SI value |
 |---|---|
@@ -226,7 +226,7 @@ plausible span). A child preset removes an inherited alternative whose meaning i
 with `name: null` (g25_test_vehicle restates `laser.power_per_line_dbm` at the ring and drops g26's
 `guide_16_lines`, a laser-module output); `null` naming no inherited alternative is an error. Every leaf with
 alternatives also gets an implicit alternative `default` (its own value), so a world can switch back. Alternatives
-are part of the resolved config and of `Config.hash()`.
+are part of the resolved config and of `Config.helper_device_fingerprint()`. A pin fixes one choice. A restriction can still allow several choices, so the saved device records which ones are available.
 
 **`alts: {path: name}`** (in a file, or the `alts=` argument, or `--alt path=name`):
 - a leaf path selects one of its alternatives: value, provenance, generation and source are replaced, and

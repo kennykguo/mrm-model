@@ -59,9 +59,9 @@ def assembly_run_inputs(
         )
 
     # Names and paths resolve inheritance and units before the first world is drawn.
-    config = params.load(cfg_or_params) if isinstance(cfg_or_params, (str, Path)) else cfg_or_params
-    uncertainty_mode = uncertainty or config.get("experiment.uncertainty") or "sample"
-    variation_mode = variation or config.get("experiment.variation") or "sample"
+    config = params.io_load_device(cfg_or_params) if isinstance(cfg_or_params, (str, Path)) else cfg_or_params
+    uncertainty_mode = uncertainty or config.helper_device_value("experiment.uncertainty") or "sample"
+    variation_mode = variation or config.helper_device_value("experiment.variation") or "sample"
     # Only device and uncertainty seeds affect these arrays. Noise and scenario seeds enter during the run.
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", category=UserWarning)

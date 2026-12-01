@@ -267,7 +267,7 @@ lock on a wrong channel at power-up is a failure my model shows.
 
 1. Write `mrm/params/presets/private/<name>.yaml` (git-ignored by mrm/params/.gitignore; checked with
    `git check-ignore`) with `extends: g26` and `meta: {name, kind: private, description, sources: {LM-PRIV-1: "who,
-   date, how; NDA"}}`. `mrm.params.load("<name>")` finds it by name.
+   date, how; NDA"}}`. `mrm.params.io_load_device("<name>")` finds it by name.
 2. Write each number as `{value, provenance: private, generation: G26 (G25 for the 2025 device), source: LM-PRIV-1,
    note: "conditions"}`. A leaf that changes a parent value must restate provenance and generation. Settings
    (`controller_interface.update_rate_hz`, `ring.monitor.afe_type`, `ring.heater.driver_mode`, `ring.thermal.family`,

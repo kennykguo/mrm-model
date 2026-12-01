@@ -30,7 +30,7 @@ from mrm.units import C0
 def pp():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")          # missing-artefact fallbacks warn until the extraction lands
-        cfg = params.load("g26")
+        cfg = params.io_load_device("g26")
         return params.realize(cfg, 2, seeds=3)
 
 
@@ -202,7 +202,7 @@ def test_rigid_comb_against_the_solver_table():
     p_al = np.polyfit(np.asarray(al["t_c"], float), np.asarray(al["value"], float), 2)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        cfg = params.load("g26")
+        cfg = params.io_load_device("g26")
         pnom = params.realize(cfg, 1, seeds=0, uncertainty="nominal", variation="off")
     phs = phase.PhaseParams.packing_ring_phase_parameters(pnom)
     f = np.asarray(pnom.laser.line_freq_hz)[0]

@@ -64,14 +64,14 @@ def _assemble_thermal(thermal_module, cfg, thermal_inputs: ThermalInputs, vals: 
                 raise RealizeError(f"{p} differs between worlds ({np.min(v):g}..{np.max(v):g} um); the interim "
                                    f"thermal model takes one value per batch: pin the hypothesis that sets it")
             model_options[f] = float(v[0])
-        elif cfg.get(p) is not None:
-            model_options[f] = float(cfg.get(p))
+        elif cfg.helper_device_value(p) is not None:
+            model_options[f] = float(cfg.helper_device_value(p))
     for f in ("pd_offset_um", "temp_sensor_offset_um", "driver_offset_um"):
-        v = cfg.get("ring.thermal." + f)
+        v = cfg.helper_device_value("ring.thermal." + f)
         if v is not None:
             model_options[f] = tuple(float(x) for x in v)
-    model_options["xt_tau_law"] = str(cfg.get("ring.thermal.xt_tau_law"))
-    model_options["crosstalk_dynamics"] = str(cfg.get("ring.thermal.crosstalk_dynamics"))
+    model_options["xt_tau_law"] = str(cfg.helper_device_value("ring.thermal.xt_tau_law"))
+    model_options["crosstalk_dynamics"] = str(cfg.helper_device_value("ring.thermal.crosstalk_dynamics"))
     # each ring's r_ref (R3, (B, N) in um) - the crosstalk tau law takes heat-source-to-victim distances, the centre distance less the ring radii (mrm.plant.thermal.physics_crosstalk_time_constant_s)
     model_options["ring_radius_um"] = np.broadcast_to(np.asarray(vals[relations.P_RADIUS], float), (B, N)) / 1e-6
     rom = thermal_module.InterimRom(**model_options)
@@ -165,7 +165,7 @@ def _selfheat_lag_gain(
     r_um = np.asarray(optics.radius_m, float) * 1e6  # (B,N)
     d_um = np.maximum(dist_m[None] * 1e6 - r_um[:, :, None] - r_um[:, None, :], 0.0)
     far_m = interim_value("xt_far_m")
-    law = str(cfg.get("ring.thermal.xt_tau_law"))
+    law = str(cfg.helper_device_value("ring.thermal.xt_tau_law"))
     try:
         from mrm.plant.thermal import physics_crosstalk_time_constant_s
     except ImportError:  # pragma: no cover - the thermal module is part of the package

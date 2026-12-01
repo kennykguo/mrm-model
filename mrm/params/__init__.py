@@ -14,11 +14,11 @@
 # table.py renders parameter views and serves params CLI commands.
 # example —
 # from mrm import params
-# cfg = params.load("g26")
+# cfg = params.io_load_device("g26")
 # pp = params.realize(cfg, batch=64, seeds=0)
 # nominal = params.derive(cfg)
 # the parameter views expose the rendering functions defined in table.py.
-from mrm.params.config import (ArtefactError, Config, ConfigError, Leaf, UncertaintyEntry, VariationEntry, load,
+from mrm.params.config import (ArtefactError, Config, ConfigError, Leaf, UncertaintyEntry, VariationEntry, io_load_device,
                                helper_evidence_rank, helper_weakest_evidence)
 from mrm.params.derive import Derived, derive, effective_provenance
 from mrm.params.realize import PlantParams, RealizeError, realize
@@ -26,7 +26,7 @@ from mrm.params.relations import OverdeterminedError, UnderdeterminedError, resi
 from mrm.params.table import diff, explain, show, table, validate
 from mrm.params.units import from_si, parse_key, to_si
 
-__all__ = ["load", "Config", "Leaf", "UncertaintyEntry", "VariationEntry", "ConfigError", "ArtefactError", "realize",
+__all__ = ["io_load_device", "Config", "Leaf", "UncertaintyEntry", "VariationEntry", "ConfigError", "ArtefactError", "realize",
            "PlantParams", "RealizeError", "derive", "Derived", "effective_provenance", "OverdeterminedError",
            "UnderdeterminedError", "residuals", "to_si", "from_si", "parse_key", "helper_evidence_rank", "helper_weakest_evidence",
            "explain", "table", "show", "diff", "validate"]

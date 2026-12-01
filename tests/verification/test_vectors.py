@@ -51,7 +51,7 @@ def _aggressor_scenario():
 def cfg():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return params.load("g26")
+        return params.io_load_device("g26")
 
 
 @pytest.fixture(scope="module")
@@ -226,14 +226,14 @@ def test_replay_detects_a_different_controller(recorded, spec):
 def test_replay_needs_the_same_interface(recorded, cfg):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        c2 = params.load("g26", overrides=["controller_interface.bind.tx.bias=controller", "scenario.bias_v=null"])
+        c2 = params.io_load_device("g26", overrides=["controller_interface.bind.tx.bias=controller", "scenario.bias_v=null"])
     with pytest.raises(vectors.VectorError, match="layout"):
         vectors.replay(FxpPi(), recorded.vectors, bridge.spec_for(c2, _aggressor_scenario(), 1))
     with pytest.raises(vectors.VectorError, match="layout"):          # B is part of the layout (dims)
         vectors.replay(FxpPi(), recorded.vectors, bridge.spec_for(cfg, _aggressor_scenario(), 2), check_spec=False)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        c3 = params.load("g26", overrides=["controller_interface.knowledge=[line_grid,ring_to_line,heater_law]"])
+        c3 = params.io_load_device("g26", overrides=["controller_interface.knowledge=[line_grid,ring_to_line,heater_law]"])
     s3 = bridge.spec_for(c3, _aggressor_scenario(), 1)                            # same layout, other knowledge
     with pytest.raises(vectors.VectorError, match="ControllerSpec"):
         vectors.replay(FxpPi(), recorded.vectors, s3)

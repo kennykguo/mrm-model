@@ -1,6 +1,8 @@
 # Build the available channels from the physical sensor and driver configuration.
 from __future__ import annotations
 
+from mrm.core.device_inputs import helper_design_getter
+
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -94,7 +96,7 @@ class ChannelHardware:
     # optional adc_bits and code_zero_c set converter width and the Celsius temperature at code zero.
     @classmethod
     def from_config(cls, cfg) -> "ChannelHardware":
-        has_si = callable(getattr(cfg, "si", None))
+        has_si = callable(helper_design_getter(cfg, si=True))
         to_si = None
         if not has_si:
             try:                                   # plain mapping in config units - convert by key suffix
@@ -105,8 +107,8 @@ class ChannelHardware:
         # the value of one config key - SI for numbers, as given for settings - None if absent.
         def read_key(key, numeric):
             if has_si and numeric:
-                return cfg.si(key, None)
-            v = cfg.get(key, None)
+                return helper_design_getter(cfg, si=True)(key, None)
+            v = helper_design_getter(cfg)(key, None)
             v = v.get("value") if isinstance(v, Mapping) and "value" in v else v
             if v is not None and numeric and to_si is not None:
                 v = to_si(key, v)
@@ -129,7 +131,7 @@ class ChannelHardware:
             else:
                 v = float(v)
             hardware_fields[field_name] = v
-        table = cfg.get("temp_sensors", None)
+        table = helper_design_getter(cfg)("temp_sensors", None)
         if table:
             sensors = []
             for i, s in enumerate(table):

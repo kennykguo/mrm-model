@@ -394,17 +394,27 @@ def imported_function(name):
     return None
 
 
-def forwarded_function(node, functions):
-    """Recognize a second top-level name whose entire implementation calls the first one."""
+def forwarded_function(node, functions, *, method=False):
+    """Recognize a second name that calls the same function or bound method with every original argument."""
     if not isinstance(node, ast.FunctionDef) or node.name.startswith("__"):
         return None
     body = node.body[1:] if ast.get_docstring(node) is not None else node.body
     if len(body) != 1 or not isinstance(body[0], ast.Return):
         return None
     call = body[0].value
-    if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Name) or call.keywords:
+    if not isinstance(call, ast.Call) or call.keywords:
         return None
-    target = functions.get(call.func.id)
+    parameters = node.args.args
+    if method:
+        if (not isinstance(call.func, ast.Attribute) or not isinstance(call.func.value, ast.Name)
+                or not parameters or call.func.value.id != parameters[0].arg
+                or any(isinstance(d, ast.Name) and d.id == "staticmethod" for d in node.decorator_list)):
+            return None
+        target = functions.get(call.func.attr)
+    elif isinstance(call.func, ast.Name):
+        target = functions.get(call.func.id)
+    else:
+        return None
     if target is None or target is node:
         return None
     args = node.args
@@ -415,7 +425,7 @@ def forwarded_function(node, functions):
     if [ast.dump(d) for d in node.decorator_list] != [ast.dump(d) for d in target.decorator_list]:
         return None
     passed = [a.id if isinstance(a, ast.Name) else None for a in call.args]
-    if passed == [a.arg for a in args.args] and len(passed) == len(other.args):
+    if passed == [a.arg for a in parameters[int(method):]] and len(parameters) == len(other.args):
         return target.name
     return None
 
@@ -430,11 +440,12 @@ def check_source(source, path=None):
     limit = RULES["modules"]["max_lines"]
     if line_count > limit:
         checker.report(limit + 1, "module-size", f"{line_count} lines exceed {limit}; split this module by responsibility")
-    defined = {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
-    for node in defined.values():
-        target = forwarded_function(node, defined)
-        if target:
-            checker.report(node.lineno, "function-alias", f"use {target} directly instead of forwarding through {node.name}")
+    for scope in [tree, *(n for n in ast.walk(tree) if isinstance(n, ast.ClassDef))]:
+        defined = {n.name: n for n in scope.body if isinstance(n, ast.FunctionDef)}
+        for node in defined.values():
+            target = forwarded_function(node, defined, method=isinstance(scope, ast.ClassDef))
+            if target:
+                checker.report(node.lineno, "function-alias", f"use {target} directly instead of forwarding through {node.name}")
     package = ""
     if path is not None and path.resolve().is_relative_to(ROOT):
         package = ".".join(path.resolve().parent.relative_to(ROOT).parts)

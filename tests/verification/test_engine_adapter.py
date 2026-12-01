@@ -24,7 +24,7 @@ def _run_reference_engine(ovr=(), B=2, n=60):
     config overrides. Returns (plant, reference engine)."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        cfg = params.load("g26", overrides=["sim.reset_ramp_s=2e-5", *ovr])
+        cfg = params.io_load_device("g26", overrides=["sim.reset_ramp_s=2e-5", *ovr])
         pp = params.realize(cfg, B, seeds=7)
     sc = scenario_registry.from_config(cfg)
     spec = ControllerSpec.from_config(cfg, n_batch=B, nominal=cfg, scenario_drives=sc.drives,

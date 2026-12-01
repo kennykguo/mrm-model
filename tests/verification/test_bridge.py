@@ -60,14 +60,14 @@ SCEN_ARGS = ["--scenario", "aggressor_direct", "--scenario-params",
 def cfg():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return params.load("g26")
+        return params.io_load_device("g26")
 
 
 @pytest.fixture(scope="module")
 def cfg_bias():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return params.load("g26", overrides=["controller_interface.bind.tx.bias=controller", "scenario.bias_v=null"])
+        return params.io_load_device("g26", overrides=["controller_interface.bind.tx.bias=controller", "scenario.bias_v=null"])
 
 
 @pytest.fixture(scope="module")
@@ -261,7 +261,7 @@ def test_layout_fingerprint_covers_the_channel_ranges(spec):
     twin compiled for one range (it clamps to MRMB_ACT_TX_HEATER_MAX) refuses a plant with the other."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        c2 = params.load("g26", overrides=["ring.heater.code_max=60000"])
+        c2 = params.io_load_device("g26", overrides=["ring.heater.code_max=60000"])
     s2 = bridge.spec_for(c2, scenario(), 1)
     assert s2.channels["tx.heater"].max == 60000
     for prof in bridge.PROFILES:
@@ -436,7 +436,7 @@ def test_bias_actuator_over_the_bridge(cfg_bias):
 def test_spec_mismatch_is_refused(cfg, spec):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        c3 = params.load("g26", overrides=["controller_interface.knowledge=[line_grid,ring_to_line,heater_law]"])
+        c3 = params.io_load_device("g26", overrides=["controller_interface.knowledge=[line_grid,ring_to_line,heater_law]"])
     a, b = socket.socketpair()
     th, out = _thread_endpoint(FxpPi(), bridge.spec_for(c3, scenario(), 1), b)
     bc = bridge.BridgeController(bridge.SocketTransport(a))

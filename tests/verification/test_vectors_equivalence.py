@@ -118,7 +118,7 @@ def test_fxp_pi_refuses_a_monitor_wider_than_its_error_register():
     from mrm.sim import bridge
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        c18 = params.load("g26", overrides=["ring.monitor.adc_bits=18"])
+        c18 = params.io_load_device("g26", overrides=["ring.monitor.adc_bits=18"])
     spec = bridge.spec_for(c18, _aggressor_scenario(), 1)
     assert spec.channels["tx.monitor.latest"].max == 2**18 - 1
     with pytest.raises(ValueError, match="17 bits"):
@@ -179,7 +179,7 @@ def float_pi(kp=0.0193, ki=0.0148):
 def cfg():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return params.load("g26")
+        return params.io_load_device("g26")
 
 
 @pytest.fixture(scope="module")

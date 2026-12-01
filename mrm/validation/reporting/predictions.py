@@ -191,7 +191,7 @@ def compute_identifiability(presets: Mapping[str, str], *, params: Sequence[tupl
         g26 = base_cfg["G26"]
         leaf = g26.leaves.get(path)
         info = {"path": path, "identifies": why}
-        if leaf is None or leaf.range is None or leaf.is_free:
+        if leaf is None or leaf.range is None or leaf.helper_needs_relation:
             info["skipped"] = "not a leaf with a prior range in this preset"
             param_info.append(info)
             jac_cols.append(np.full(y0_flat.size, np.nan))
@@ -213,7 +213,7 @@ def compute_identifiability(presets: Mapping[str, str], *, params: Sequence[tupl
                 if k == "G26":
                     continue
                 other_leaf = base_cfg[k].leaves.get(path)
-                other_value = (None if other_leaf is None or other_leaf.is_free
+                other_value = (None if other_leaf is None or other_leaf.helper_needs_relation
                                else np.asarray(other_leaf.value, float).ravel())
                 if other_value is not None and other_value.size == 1 and float(other_value[0]) == float(g26_value[0]):
                     moved.append(k)

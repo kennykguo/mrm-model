@@ -68,7 +68,7 @@ def effective_provenance(path: str, cfg: "Config", derivations: dict, _seen: set
         return "assumed"
     stack = stack | {path}
     leaf = cfg.leaves.get(path)
-    if leaf is not None and not leaf.is_free:
+    if leaf is not None and not leaf.helper_needs_relation:
         return leaf.provenance
     derivation = derivations.get(path)
     if derivation is None:

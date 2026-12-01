@@ -45,7 +45,7 @@ _SETTLE_RING_ROWS = [kernel.RF_P_PREV, kernel.RF_T_RING, kernel.RF_T_HEATER, ker
 def cfg():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return params.load("g26")
+        return params.io_load_device("g26")
 
 
 def _run(cfg, scenario, **kw):

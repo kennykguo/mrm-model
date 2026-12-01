@@ -231,8 +231,8 @@ def test_batch_and_thread_invariance():
 
 
 def test_from_plant_params_mini():
-    from mrm.params import load, realize
-    pp = realize(load(os.path.join(os.path.dirname(__file__), "..", "data", "mini.yaml")), batch=2, seeds=0)
+    from mrm.params import io_load_device, realize
+    pp = realize(io_load_device(os.path.join(os.path.dirname(__file__), "..", "data", "mini.yaml")), batch=2, seeds=0)
     hw = laser.LaserHw.assembly_laser_from_preset(pp)
     assert (hw.B, hw.L) == (2, 4)
     np.testing.assert_allclose(hw.f0_hz, pp.laser.line_freq_hz, rtol=1e-15)

@@ -28,7 +28,7 @@ def _cfg(**alts):
     """The g26 preset with the given alternatives (warnings silenced)."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return params.load("g26", alts=alts or None)
+        return params.io_load_device("g26", alts=alts or None)
 
 
 def test_supply_limit_is_checked_in_solve_locked_steady_state():

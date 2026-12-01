@@ -104,6 +104,11 @@ class ArtefactError(ConfigError):
     pass
 
 
+# Only a missing physical table permits a preset to substitute its declared fallback value.
+class MissingArtefactError(ArtefactError):
+    pass
+
+
 # return the provenance rank, where zero is strongest.
 # use the weakest word found in the base word or its qualifier.
 # for example, `solver(assumed-geometry)` has the rank of `assumed`.

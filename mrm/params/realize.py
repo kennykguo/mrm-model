@@ -23,7 +23,7 @@ import numpy as np
 
 from mrm.params import relations, schema
 from mrm.params.config import Config
-from mrm.params.configuration.choices import _assembly_hypothesis_choices
+from mrm.params.configuration.choices import _assembly_hypothesis_choices, packing_hypothesis_input
 from mrm.params.realization.relation_worlds import solver_world_relations
 from mrm.params.realization.distributions import helper_uncertainty_quantile
 from mrm.params.realization.checks import (
@@ -126,9 +126,9 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
     B = int(batch)
     if B < 1:
         raise RealizeError("batch must be >= 1")
-    N, L = cfg.n_rings, cfg.n_lines
-    uncertainty_mode = uncertainty or cfg.get("experiment.uncertainty", "sample")
-    variation_mode = variation or cfg.get("experiment.variation", "sample")
+    N, L = cfg.helper_ring_count, cfg.helper_line_count
+    uncertainty_mode = uncertainty or cfg.helper_device_value("experiment.uncertainty", "sample")
+    variation_mode = variation or cfg.helper_device_value("experiment.variation", "sample")
     if uncertainty_mode not in ("nominal", "sample", "lhs"):
         raise RealizeError(f"uncertainty mode {uncertainty_mode!r} must be nominal, sample or lhs")
     if variation_mode not in ("off", "sample"):
@@ -144,7 +144,7 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
     tables: dict[str, list] = {}
     for path, leaf in cfg.leaves.items():
         key = schema.lookup(path)
-        if key is None or leaf.is_free:
+        if key is None or leaf.helper_needs_relation:
             continue
         if key.type == "float" and key.level in ("die", "ring", "line"):
             leaf_arrays[path] = _helper_broadcast_device_input(leaf.value, key.level, B, N, L, path)
@@ -153,7 +153,7 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
     switches: dict[str, np.ndarray] = {}                 # per-world enum switches as (B, 1) int codes
     for k in schema.SCHEMA.values():
         if k.per_world:
-            switches[k.path] = np.full((B, 1), schema.enum_code(k.path, cfg.get(k.path)), dtype=np.int64)
+            switches[k.path] = np.full((B, 1), schema.enum_code(k.path, cfg.helper_device_value(k.path)), dtype=np.int64)
     provenance = {p: lf.provenance for p, lf in cfg.leaves.items()}
     world_evidence: dict[str, np.ndarray] = {}
 
@@ -166,9 +166,9 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
         lhs_columns = assembly_latin_hypercube_columns(names, B, int(element_seeds["uncertainty"][0]))
     for name in names:
         entry = cfg.uncertainty[name]
-        if entry.kind == "hypothesis" and entry.follows is not None:
+        if entry.fields.get("kind") == "hypothesis" and entry.helper_leader_name is not None:
             continue                        # derive this label from its leader below
-        if entry.kind == "hypothesis":
+        if entry.fields.get("kind") == "hypothesis":
             # each world choice selects leaf alternatives or switch values.
             choice_map = _assembly_hypothesis_choices(entry)
             choices = list(choice_map)
@@ -204,14 +204,13 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
                         switches[p][mask, 0] = schema.enum_code(p, a)
                         continue
                     if isinstance(a, str):
-                        alternative = cfg.alt_value(p, a)
-                        selected_value, alt_provenance = alternative["value"], alternative["provenance"]
+                        alternative = cfg.packing_input_alternative(p, a)
                     else:
-                        selected_value, alt_provenance = a.get("value"), a.get("provenance",
-                                                                    entry.fields.get("provenance", "assumed"))
+                        alternative = packing_hypothesis_input(a, entry)
+                    selected_value, alt_provenance = alternative["value"], alternative["provenance"]
                     if key.type == "table":
                         for b in np.nonzero(mask)[0]:
-                            tables.setdefault(p, [cfg.get(p)] * B)[b] = selected_value
+                            tables.setdefault(p, [cfg.helper_device_value(p)] * B)[b] = selected_value
                         continue
                     if p not in leaf_arrays:
                         raise RealizeError(f"uncertainty.{name}: {p} is not a realizable numeric leaf")
@@ -228,7 +227,7 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
             if entry.pinned == "nominal" or (entry.pinned is None and uncertainty_mode == "nominal"):
                 nominal_choice_or_value = _helper_nominal_draw(entry, mode)
                 if nominal_choice_or_value is None:   # keep the base value when no absolute nominal is supplied
-                    world[name] = (leaf_arrays[entry.target][:, 0].copy() if entry.target in leaf_arrays
+                    world[name] = (leaf_arrays[entry.fields.get("target")][:, 0].copy() if entry.fields.get("target") in leaf_arrays
                                    else np.full(B, np.nan))
                     continue
                 x = np.full(B, nominal_choice_or_value)
@@ -236,29 +235,29 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
                 x = np.full(B, float(entry.pinned))
             else:
                 u = _helper_uncertainty_uniforms(name, uncertainty_mode, element_seeds["uncertainty"], lhs_columns)
-                x = helper_uncertainty_quantile(entry.fields, entry.kind, u)
+                x = helper_uncertainty_quantile(entry.fields, entry.fields.get("kind"), u)
             world[name] = x
-            if entry.target is not None:
-                if entry.target not in leaf_arrays:
-                    raise RealizeError(f"uncertainty.{name}: target {entry.target} is not a realizable numeric leaf")
+            if entry.fields.get("target") is not None:
+                if entry.fields.get("target") not in leaf_arrays:
+                    raise RealizeError(f"uncertainty.{name}: target {entry.fields.get("target")} is not a realizable numeric leaf")
                 if mode == "absolute":
-                    leaf_arrays[entry.target][...] = x[:, None]
+                    leaf_arrays[entry.fields.get("target")][...] = x[:, None]
                 elif mode == "scale":
-                    leaf_arrays[entry.target] *= x[:, None]
+                    leaf_arrays[entry.fields.get("target")] *= x[:, None]
                 else:
-                    leaf_arrays[entry.target] += x[:, None]
+                    leaf_arrays[entry.fields.get("target")] += x[:, None]
     # assign labels from the joint hypothesis choices already drawn.
     # for example, the calibration fit couples extinction mechanism and coupling regime.
     for name in names:
         entry = cfg.uncertainty[name]
-        if entry.kind != "hypothesis" or entry.follows is None:
+        if entry.fields.get("kind") != "hypothesis" or entry.helper_leader_name is None:
             continue
         choices = list(_assembly_hypothesis_choices(entry))
-        leader_choices = world_choices[entry.follows]
-        choice_index = np.array([choices.index(entry.label_of(leader_choices[i])) for i in world[entry.follows]],
+        leader_choices = world_choices[entry.helper_leader_name]
+        choice_index = np.array([choices.index(entry.helper_label_for_choice(leader_choices[i])) for i in world[entry.helper_leader_name]],
                                 dtype=np.int64)
         if entry.pinned is not None and np.any(choice_index != choices.index(str(entry.pinned))):
-            raise RealizeError(f"uncertainty.{name} is pinned to {entry.pinned!r} but uncertainty.{entry.follows} "
+            raise RealizeError(f"uncertainty.{name} is pinned to {entry.pinned!r} but uncertainty.{entry.helper_leader_name} "
                                f"drew a choice that implies another label")
         world[name] = choice_index
         world_choices[name] = tuple(choices)
@@ -297,7 +296,7 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
     latency_scale = np.ones((B, 1)) if latency_scale is None else np.asarray(latency_scale, float).reshape(B, 1)
     relation_options = dict(tolerance={r: float(d["tolerance_rel"]) for r, d in cfg.relations_cfg.items()
                                   if "tolerance_rel" in d},
-                       dt=float(cfg.si("sim.dt_plant_s")), latency_scale=latency_scale)
+                       dt=float(cfg.helper_value_in_si("sim.dt_plant_s")), latency_scale=latency_scale)
     # The common solver uses this label when the evidence for a parameter agrees across worlds.
     provenance.update({path: str(labels[0]) for path, labels in world_evidence.items()})
     ctx = relations.RelationContext(vals=si_values, given=given, prov=provenance, **relation_options)
@@ -422,21 +421,21 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
                 interim[nm[:-3] + "_m" if nm.endswith("_um") else nm] = per_die(si_values[p])   # SI names (um -> m)
     # untargeted interval/dist draws under uncertainty.thermal.* are ThermalScales factors - hypotheses there (for example thermal.family and thermal.stack) act through their per-world switches and leaves, not as scales
     scales = {n[len("thermal."):]: np.asarray(v) for n, v in world.items() if n.startswith("thermal.")
-              and cfg.uncertainty[n].target is None and cfg.uncertainty[n].kind != "hypothesis"}
+              and cfg.uncertainty[n].fields.get("target") is None and cfg.uncertainty[n].fields.get("kind") != "hypothesis"}
     family_key = schema.SCHEMA["ring.thermal.family"]
     stack_key = schema.SCHEMA["ring.thermal.stack"]
     scaling_key = schema.SCHEMA["ring.thermal.scaling_hypothesis"]
-    sites = dict(cfg.get("layout.sites") or {})
-    sensor_records = list(cfg.get("temp_sensors") or [])
+    sites = dict(cfg.helper_device_value("layout.sites") or {})
+    sensor_records = list(cfg.helper_device_value("temp_sensors") or [])
     thermal_inputs = ThermalInputs(
         model="interim", rom_path=None, interim=interim, z_heater_ring_k_per_w=_freeze(z_h),
         z_opt_ring_k_per_w=_freeze(z_opt), dlambda_dt_s0_m_per_k=_freeze(s0),
         dlambda_dt_beta_per_k=_freeze(beta), dlambda_dt_t0_k=_freeze(t0),
         family=_freeze(switches["ring.thermal.family"]), family_names=family_key.enum,
         stack=_freeze(switches["ring.thermal.stack"]), stack_names=stack_key.enum, scales=scales,
-        dt_s=float(cfg.si("sim.dt_plant_s")),
+        dt_s=float(cfg.helper_value_in_si("sim.dt_plant_s")),
         scaling_hypothesis=tuple(scaling_key.enum[int(c)] for c in switches[scaling_key.path][:, 0]),
-        sites_um=sites, temp_sensors=sensor_records, ring_pitch_um=cfg.get("layout.ring_pitch_um"))
+        sites_um=sites, temp_sensors=sensor_records, ring_pitch_um=cfg.helper_device_value("layout.ring_pitch_um"))
     system = None
     thermal_module = None
     if thermal_hook == "auto":
@@ -458,7 +457,7 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
     heater = _heater(cfg, si_values, switches, optional, per_ring, per_die, BN, B1, element_seeds["device"])
     timing = _timing(cfg, si_values, latency_scale, diagnostics)
     bias = BiasDacParams(
-        bits=int(cfg.get("ring.bias_dac.bits")), v_min_v=per_die(si_values["ring.bias_dac.v_min_v"]),
+        bits=int(cfg.helper_device_value("ring.bias_dac.bits")), v_min_v=per_die(si_values["ring.bias_dac.v_min_v"]),
         v_max_v=per_die(si_values["ring.bias_dac.v_max_v"]),
         update_period_ticks=_period_ticks(cfg, "ring.bias_dac.update_rate_hz", default=1),
         slew_v_per_s=per_die(optional("ring.bias_dac.slew_v_per_s", B1, np.inf, "inf (unlimited)")),
@@ -471,7 +470,7 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
     datapath_default = "nan (mrm.plant.datapath default)"
     datapath = DatapathParams(
         bitrate_hz=per_die(optional("datapath.bitrate_gbps", B1, np.nan, "nan (absent)")),
-        bitstat_window_bits=int(cfg.get("datapath.bitstat_window_bits") or 0),
+        bitstat_window_bits=int(cfg.helper_device_value("datapath.bitstat_window_bits") or 0),
         error_count_period_ticks=_period_ticks(cfg, "datapath.error_count_period_s", default=0, rate=False),
         transition_density=per_die(optional("datapath.transition_density", B1, np.nan, "nan (absent)")),
         driver_output_resistance_ohm=per_die(optional("driver.output_resistance_ohm", B1, np.nan, "nan (absent)")),
@@ -503,7 +502,7 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
         thermal_model=0, junction_model=0,
         backscatter=int(np.any(optics.backscatter_splitting_hz)),
         shot_noise=1,
-        pattern_noise=schema.enum_code("fidelity.pattern_noise", cfg.get("fidelity.pattern_noise")),
+        pattern_noise=schema.enum_code("fidelity.pattern_noise", cfg.helper_device_value("fidelity.pattern_noise")),
         data_modulation=0,
         heater_anchor=1)
 
@@ -527,6 +526,6 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
         batch=B, n_rings=N, n_lines=L, optics=optics, thermal=thermal, junction=junction, heater=heater,
         bias_dac=bias, monitor=monitor, temp_sensors=temp_sensors, datapath=datapath, laser=laser, layout=layout,
         timing=timing, flags=flags, world=frozen_world, world_choices=world_choices,
-        seeds={k: _freeze(v) for k, v in element_seeds.items()}, config_hash=cfg.hash(), values=frozen_values,
+        seeds={k: _freeze(v) for k, v in element_seeds.items()}, config_hash=cfg.helper_device_fingerprint(), values=frozen_values,
         derivations=dict(ctx.derivations), diagnostics=diagnostics, thermal_inputs=thermal_inputs,
         derivations_by_world=tuple(one.derivations for one in individual_solutions))

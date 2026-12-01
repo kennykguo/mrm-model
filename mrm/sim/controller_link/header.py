@@ -40,7 +40,7 @@ def spec_for(cfg, scenario=None, batch: int = 1) -> ControllerSpec:
     from mrm import params
     from mrm.scenarios import registry as scenario_registry
     from mrm.scenarios.generators import Scenario
-    cfg_loaded = params.load(cfg) if isinstance(cfg, str) else cfg
+    cfg_loaded = params.io_load_device(cfg) if isinstance(cfg, str) else cfg
     if scenario is None:
         scenario_object = scenario_registry.from_config(cfg_loaded)
     elif isinstance(scenario, str):
