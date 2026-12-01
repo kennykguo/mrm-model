@@ -161,10 +161,16 @@ def test_drop_over_absorbed_is_kappa_ratio_through_the_optics(pp, phase_params):
     rates = np.array([optics.physics_energy_decay_rates_from_ring(out["k2t"][k, i], out["k2d"][k, i], out["a0"][k, i], out["trt"][k, i])
                       for i in range(lam.shape[0])])
     ratio = out["e0"][k] * rates[:, 0] / rates[:, 2]
-    for method, tol in (("tcmt", 1e-9), ("exact", 0.02)):
-        r = optics.physics_propagate_bus_spectrum(np.full(lam.shape, 1e-3), out["phi0"][sl], out["k2t"][sl], out["k2d"][sl],
-                                 out["a0"][sl], out["trt"][sl], out["e0"][sl], method=method, m_orders=1)
-        np.testing.assert_allclose(r.drop[0] * ratio, r.absorbed[0], rtol=tol)
+    from archive.optics.tcmt import ring_tcmt
+
+    # a single TCMT mode has one energy shared by the drop and intrinsic loss channels.
+    tcmt = ring_tcmt(out["phi0"][k], out["k2t"][k], out["k2d"][k], out["a0"][k], out["trt"][k],
+                     m_orders=1, s_in=np.sqrt(1e-3))
+    np.testing.assert_allclose(tcmt.physics_drop_port_power * ratio, out["e0"][k] * tcmt.p_loss, rtol=1e-9)
+    # Finite round-trip loss and coupling account for the allowed 2% difference in the transfer solution.
+    exact = optics.physics_propagate_bus_spectrum(np.full(lam.shape, 1e-3), out["phi0"][sl], out["k2t"][sl],
+                                                  out["k2d"][sl], out["a0"][sl], out["trt"][sl], out["e0"][sl])
+    np.testing.assert_allclose(exact.drop[0] * ratio, exact.absorbed[0], rtol=0.02)
 
 
 def test_rigid_comb_against_the_solver_table():

@@ -135,8 +135,6 @@ def test_ring_row_input_checks_capacity_before_writing(workspace_buffers):
             np.full(2, 0.95),
             delays,
             np.zeros(1, dtype=np.complex128),
-            False,
-            3,
             True,
             complex_workspace,
             real_workspace,

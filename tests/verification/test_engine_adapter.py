@@ -10,6 +10,7 @@ import pytest
 
 from mrm import params
 from mrm.control.api import ControllerSpec
+from mrm.plant import selfheat
 from mrm.plant import optics
 from mrm.plant import phase
 from mrm.plant.plant import Plant
@@ -230,7 +231,7 @@ def test_engine_solve_reports_a_nan_gain_as_failed():
     af = np.ascontiguousarray(ref.packed_f[0]).copy()
     t_other = float(ref.t_ring[0][0])
     p_ref = kernel.eng_pabs(t_other, 0, af, ai)[0]
-    for g, status in ((np.nan, kernel.STATUS_NAN_GAIN), (0.0, kernel.STATUS_CONVERGED)):
+    for g, status in ((np.nan, selfheat.STATUS_NAN_GAIN), (0.0, selfheat.STATUS_CONVERGED)):
         t, p, d, it, st = kernel._solve_ring_eng(0, af, ai, t_other, g, t_other, 1e-3, 1.0, 10, 1e-9)
         assert t == t_other and p == p_ref and it == 0 and st == status, (g, st)
 

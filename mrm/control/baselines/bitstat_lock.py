@@ -55,7 +55,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from mrm.control.api import BaseController, ControllerSpec, Observation
-from mrm.control.baselines.ramp_acquire import ST_LOCK, RampFSM, RampParams, monitor_mean
+from mrm.control.baselines.ramp_acquire import ST_LOCK, RampFSM, RampParams, monitor_mean, require_simultaneous
 from mrm.control.registry import register
 
 __all__ = ["BitStatParams", "BitStatLock"]
@@ -110,6 +110,7 @@ class BitStatLock(BaseController):
 
     def reset(self, spec: ControllerSpec) -> None:
         super().reset(spec)
+        require_simultaneous(spec, self.name)
         if "datapath.bitstat_threshold" not in spec.actuators:
             raise ValueError("BitStatLock needs datapath.bitstat_threshold bound to the controller")
         for ch in ("datapath.bitstat_above", "tx.ones_count", "tx.bits"):

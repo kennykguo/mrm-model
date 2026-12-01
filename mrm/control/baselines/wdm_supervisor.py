@@ -66,7 +66,7 @@ import numpy as np
 
 from mrm.control.api import BaseController, ControllerSpec, Observation
 from mrm.control.baselines.ramp_acquire import (ST_FAIL, ST_HOLD, ST_LOCK, RampFSM, RampParams,
-                                                monitor_mean)
+                                                monitor_mean, require_simultaneous)
 from mrm.control.calibration import (FactoryCalTable, code_of_w, drop_first, fsr_prior_hz, heater_current_a,
                                      heater_power_w, label_bank_by_pattern, label_lines_by_pattern, law_exponents,
                                      with_first)
@@ -140,6 +140,7 @@ class WdmSupervisor(BaseController):
     # ------------------------------------------------------------------------------------------------ reset
     def reset(self, spec: ControllerSpec) -> None:
         super().reset(spec)
+        require_simultaneous(spec, self.name)
         p = self.params
         if p.policy not in ("fixed", "cyclic", "any"):
             raise ValueError(f"WdmSupervisor: policy {p.policy!r} must be fixed, cyclic or any")
@@ -244,7 +245,8 @@ class WdmSupervisor(BaseController):
             h = (self.table.height[b, n] - self.table.floor[b, n])[sel][o]     # rise above the floor, as a map
             if w.size > 1:
                 fl[1:] = w[:-1] + 0.4 * np.diff(w)            # the table has no floor drives: 40 % into the gap
-            fl[0] = max(w[0] - 0.6 * (np.diff(w).min() if w.size > 1 else 0.05), 0.0) if w.size else 0.0
+            if w.size:
+                fl[0] = max(w[0] - 0.6 * (np.diff(w).min() if w.size > 1 else 0.05), 0.0)
             shift = self._table_shift(b)
             return w + shift, ln, np.maximum(fl + shift, 0.0), h
         return self.events[b][n], self.labels[b][n], self.ev_floor_w[b][n], self.ev_height[b][n]
@@ -261,6 +263,8 @@ class WdmSupervisor(BaseController):
     def _target_index(self, b, n, line, w_min=None, w_below=None):
         """Index of the resonance of ``line`` to acquire: the lowest at or above w_min (default: the headroom floor
         ``w_min_target``), or (w_below) the highest below that drive."""
+        if line < 0:
+            return -1
         if w_min is None:
             w_min = self.w_min_target
         w, ln, _, _ = self._ring_events(b, n)
@@ -322,7 +326,7 @@ class WdmSupervisor(BaseController):
         self.shift[b] = shift
         self.target_line[b] = lines
         self.assigned[b] = lines
-        self.target_ev[b] = evi[np.arange(N), np.clip(lines, 0, L - 1)]
+        self.target_ev[b] = np.where(lines >= 0, evi[np.arange(N), np.clip(lines, 0, L - 1)], -1)
 
     def _start_ring(self, b, n, from_zero: bool = False) -> bool:
         """Start the acquisition of ring n of element b in a window around its target resonance k.

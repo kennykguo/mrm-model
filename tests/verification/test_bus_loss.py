@@ -69,12 +69,12 @@ def test_bus_t2_from_plant_params(g26, seg):
         assert np.all(phase.physics_bus_segment_power_transmission(_nominal_pp(_cfg(ov))) == 1.0)
 
 
-@pytest.mark.parametrize("self_heating", ["on", "off"])
-def test_engine_applies_the_bus_segment_loss(g26, seg, self_heating):
+@pytest.mark.parametrize("splitting_ghz", [0.0, 7.0])
+def test_engine_applies_the_bus_segment_loss(seg, splitting_ghz):
     """Every ring's bus input is the previous ring's through output times the segment transmission, on every line.
     The bus output is the last ring's through output (there is no output segment). Without the loss every ratio
     would be 1.0."""
-    cfg = g26 if self_heating == "on" else _cfg("fidelity.self_heating=off")
+    cfg = _cfg(f"ring.optics.backscatter_splitting_ghz={splitting_ghz}")
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         r = runner.run(cfg, None, "static", duration_s=20e-6, uncertainty="nominal", variation="off")

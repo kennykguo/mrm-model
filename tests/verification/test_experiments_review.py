@@ -290,11 +290,17 @@ def test_cli_usage_names_existing_experiment_files():
     assert paths and all((ROOT / q).exists() for q in paths), paths
 
 
-def test_experiments_handoff_states_the_integrated_loader():
-    text = (ROOT / "docs" / "handoff" / "experiments.md").read_text()
-    sec3 = text.split("## 3. Experiment files")[1].split("## 4. Kinds")[0]
-    assert "fails today" not in sec3 and "stripped temp copy" not in sec3
-    assert "mrm.params.load('exp.yaml')" in sec3
+def test_worked_device_resolves_from_the_engine_guide():
+    """Follow the device example linked from the current guide and resolve its inherited input."""
+    guide = ROOT / "docs" / "ENGINE.md"
+    match = re.search(r"\[Device preset\]\(([^)]+)\)", guide.read_text())
+    assert match, "the run overview should link the actual worked device"
+    device = (guide.parent / match.group(1)).resolve()
+    assert device == ROOT / "experiments" / "worked" / "device.yaml"
+    from mrm import params
+    cfg = params.load(device)
+    assert cfg.n_rings == 8
+    assert cfg.get("ring.optics.backscatter_splitting_ghz") == 0.0
 
 
 def test_controller_readme_states_the_swing_of_its_a1_number():
