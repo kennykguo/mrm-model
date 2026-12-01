@@ -67,7 +67,7 @@ function derive(meta, m, scn, spec, therm) {
 
   // lock error = detuning minus the ring's lock reference (its operating point, or 0 = the declared line)
   const dRef = scn.lock_reference.d_ref_pm;
-  const err = R.detuning_pm.map((row) => row.map((v, r) => v - dRef[r]));
+  const err = R.detuning_pm.map((row) => row.map((v, r) => v == null || dRef[r] == null ? null : v - dRef[r]));
   const thr = scn.summary.lock_threshold_pm;
 
   // fixed colour ranges per scenario

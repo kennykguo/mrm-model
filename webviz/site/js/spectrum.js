@@ -8,7 +8,7 @@ import { cat } from './ui.js';
 
 const Y_MIN = -50;
 
-// the exact notch bottom (resonance_level_nm, notch_level_db) inserted into the 12.5 pm grid
+// the transmission at the phase resonance (resonance_level_nm, notch_level_db) inserted into the 12.5 pm grid
 function withNotch(lam, y, lr, nd) {
   if (lr == null || nd == null || lr <= lam[0] || lr >= lam[lam.length - 1]) return [lam, y];
   let i = 0;
@@ -150,7 +150,7 @@ export class SpectrumView {
     const deep = [0, 1].filter((l) => notch[l] != null && notch[l] < Y_MIN && inWin(resl[l]));
     if (deep.length) {
       ann.push({ x: lres, xref: 'x', y: Y_MIN, yref: 'y', yanchor: 'bottom', xanchor: 'center', showarrow: false, bgcolor: token('--surface-1'),
-        text: deep.map((l) => `bit ${l} notch ${notch[l].toFixed(0)} dB ↓`).join(' · '), font: { size: 11, color: ink2 } });
+        text: deep.map((l) => `bit ${l} at resonance ${notch[l].toFixed(0)} dB ↓`).join(' · '), font: { size: 11, color: ink2 } });
     }
     const layout = {
       paper_bgcolor: b.paper_bgcolor, plot_bgcolor: b.plot_bgcolor, font: b.font, hoverlabel: b.hoverlabel,

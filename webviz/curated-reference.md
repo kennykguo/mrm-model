@@ -540,7 +540,9 @@ below the hot-branch fold to 0.6 loop widths above the cold-branch fold and back
 
 ## How the data was checked
 
-Numbers from checks.json for commit ee381af, generated 2026-10-17. Regenerated on 2026-10-21 at commit 0738712 (working
+The site data generated on December 1, 2026 identify their source as commit `4e638c0` with working-tree edits. The full independent check compared the steady case and the A1 and cold-start key frames with fresh runs, then checked the full A1 metrics and derived curves. All 107 checks passed with their specified tolerances. To repeat them from the repository root, run `.venv/bin/python webviz/check_data.py all`. [Generation record](site/data/checks.json) · [Independent checks](check_data.py)
+
+The detailed comparison below records the development of the checker. Its numerical examples belong to their stated revisions. The original numbers are from checks.json for commit ee381af, generated 2026-10-17. Regenerated on 2026-10-21 at commit 0738712 (working
 tree modified): items 1-5 give the same numbers as on 2026-10-17. Regenerated again on 2026-10-23 at commit 0738712
 (working tree modified, after the readability pass): checks.json gives the same numbers, except the wall times; the
 scenario files changed only in the text of the input descriptions.

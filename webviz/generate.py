@@ -59,7 +59,6 @@ ROOT = Path(__file__).resolve().parents[1]
 SITE_DATA = ROOT / "webviz" / "site" / "data"
 
 from mrm import params  # noqa: E402
-from mrm.sim.experiments import case_plan
 from mrm.plant import electrical  # noqa: E402
 from mrm.plant import optics  # noqa: E402
 from mrm.plant import phase  # noqa: E402
@@ -69,6 +68,7 @@ from mrm.plant.plant import Plant  # noqa: E402
 from mrm.scenarios import generators  # noqa: E402
 from mrm.scenarios import registry as scenario_registry  # noqa: E402
 from mrm.sim import experiment  # noqa: E402
+from mrm.sim.experiments import case_plan  # noqa: E402
 from mrm.sim import kernel  # noqa: E402
 from mrm.sim import metrics  # noqa: E402
 from mrm.sim import runner  # noqa: E402
@@ -751,9 +751,7 @@ class Spectra:
         self.phs = phase.PhaseParams.packing_ring_phase_parameters(pp)
         if int(pp.flags.optics_model) != 0:
             raise RuntimeError("the spectra assume the exact-ring optics model (g26 default)")
-        rb = np.asarray(pp.optics.backscatter_rb)
-        if np.any(rb != 0):
-            raise RuntimeError("the spectra assume no backscatter (g26 nominal)")
+        self.backscatter = np.asarray(pp.optics.backscatter_rb)[0]
         self.offsets_m = np.linspace(-SPECTRUM_HALF_NM, SPECTRUM_HALF_NM, SPECTRUM_POINTS) * 1e-9
 
     def levels(self, truth):
@@ -781,10 +779,14 @@ class Spectra:
         return o
 
     def ring_response(self, o, k, sl):
-        """The exact-ring response of ring k at NRZ level 0 and level 1, on the wavelength slice sl of the rows o."""
-        r0 = optics.physics_evaluate_exact_ring_response(o["phi0"][k, sl], o["k2t"][k, sl], o["k2d"][k, sl], o["a0"][k, sl], o["trt"][k, sl])
-        r1 = optics.physics_evaluate_exact_ring_response(o["phi1"][k, sl], o["k2t"][k, sl], o["k2d"][k, sl], o["a1"][k, sl], o["trt"][k, sl])
-        return r0, r1
+        """Solve each data level with the same order-dependent mode splitting as the replayed ring."""
+        responses = []
+        for level in (0, 1):
+            responses.append(optics.physics_evaluate_exact_ring_response(
+                o[f"phi{level}"][k, sl], o["k2t"][k, sl], o["k2d"][k, sl],
+                o[f"a{level}"][k, sl], o["trt"][k, sl], rb=self.backscatter[k],
+            ))
+        return responses
 
     def frame(self, truth, centers_m):
         """(thru0, thru1, drop_avg) (N, G) power transmissions on the windows centred at centers_m (N,)."""
@@ -798,7 +800,7 @@ class Spectra:
         for k in range(N):
             sl = slice(k * G, (k + 1) * G)
             r0, r1 = self.ring_response(o, k, sl)
-            t0[k], t1[k] = r0.p_thru, r1.p_thru
+            t0[k], t1[k] = r0.physics_through_port_power, r1.physics_through_port_power
             dr[k] = rho[k] * np.abs(r1.drop) ** 2 + (1.0 - rho[k]) * np.abs(r0.drop) ** 2
         return t0, t1, dr
 
@@ -810,7 +812,7 @@ class Spectra:
         out = {k: np.zeros((N, L)) for k in ("t0", "t1", "d0", "d1", "l0", "l1")}
         for k in range(N):
             r0, r1 = self.ring_response(o, k, slice(0, L))
-            out["t0"][k], out["t1"][k] = r0.p_thru, r1.p_thru
+            out["t0"][k], out["t1"][k] = r0.physics_through_port_power, r1.physics_through_port_power
             out["d0"][k], out["d1"][k] = np.abs(r0.drop) ** 2, np.abs(r1.drop) ** 2
             out["l0"][k], out["l1"][k] = r0.p_loss, r1.p_loss
         out["e0"], out["e1"] = o["e0"], o["e1"]
@@ -831,9 +833,9 @@ class Spectra:
             lam_r = lam_line + d
             o2 = self.phase_rows(truth, np.array([lam_r]))
             rr = optics.physics_evaluate_exact_ring_response(np.array([2 * math.pi * m]), o2["k2t"][k, :1], o2["k2d"][k, :1],
-                                   o2[f"a{lvl}"][k, :1], o2["trt"][k, :1])
+                                   o2[f"a{lvl}"][k, :1], o2["trt"][k, :1], rb=self.backscatter[k])
             res.append(lam_r)
-            notch.append(float(rr.p_thru[0]))
+            notch.append(float(rr.physics_through_port_power[0]))
         return res, notch
 
 
@@ -990,7 +992,7 @@ def spectra_json(R, spec: Spectra, checks):
             "ones_density) x level 0, which is what the monitor and the lock see. The NRZ-averaged through port "
             "is the same average of thru0 and thru1 in linear units. Computed with the model's phase model "
             "(mrm.plant.phase) and exact ring (mrm.plant.optics.physics_evaluate_exact_ring_response) at the ring's state at t_s (ring "
-            "and heater-resistor temperature, bias levels): rigid-comb phase model, no backscatter (g26)."
+            "and heater-resistor temperature, bias levels): rigid-comb phase model and the realized mode splitting."
         ),
     }
     return out
@@ -1255,8 +1257,8 @@ def capture_thermal_inputs(cfg, uncertainty="nominal", variation="off", seeds=No
         cap.update(rom=rom, layout=layout, n=n, scales=scales, kw=kw)
         return thermal.assembly_thermal_system(rom, layout, n, scales, **kw)
     hook = types.SimpleNamespace(__name__="webviz_capture", ThermalScales=thermal.ThermalScales,
-                                 InterimRom=thermal.InterimRom, load_rom=thermal.io_load_rom, assemble=assemble,
-                                 selfheat_dc_k_per_w=thermal.physics_self_heating_dc_gain_k_per_w)
+                                 InterimRom=thermal.InterimRom, io_load_rom=thermal.io_load_rom, assembly_thermal_system=assemble,
+                                 physics_self_heating_dc_gain_k_per_w=thermal.physics_self_heating_dc_gain_k_per_w)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         pp = params.realize(cfg, 1, seeds={"device": sd["device"], "uncertainty": sd["uncertainty"]},
@@ -1520,8 +1522,8 @@ def static_s_curve(pp, sysm, truth, u_now, ring=0, t_below_k=75.0, t_above_k=20.
                 fl,
             )
             k = ring
-            r0 = optics.physics_evaluate_exact_ring_response(o["phi0"][k], o["k2t"][k], o["k2d"][k], o["a0"][k], o["trt"][k])
-            r1 = optics.physics_evaluate_exact_ring_response(o["phi1"][k], o["k2t"][k], o["k2d"][k], o["a1"][k], o["trt"][k])
+            r0 = optics.physics_evaluate_exact_ring_response(o["phi0"][k], o["k2t"][k], o["k2d"][k], o["a0"][k], o["trt"][k], rb=pp.optics.backscatter_rb[0, ring])
+            r1 = optics.physics_evaluate_exact_ring_response(o["phi1"][k], o["k2t"][k], o["k2d"][k], o["a1"][k], o["trt"][k], rb=pp.optics.backscatter_rb[0, ring])
             p_abs = float(np.sum(p_in * (rho * o["e1"][k] * r1.p_loss + (1 - rho) * o["e0"][k] * r0.p_loss)))
             drop = float(np.sum(p_in * (rho * np.abs(r1.drop) ** 2 + (1 - rho) * np.abs(r0.drop) ** 2)))
             p_h = (T[i] - t_base - G[ro, ws] * p_abs - rest_r) / G[ro, hs]
@@ -1998,7 +2000,8 @@ def meta_json(date, results, cap, pp, sysm, specs):
                    "power_per_line_dbm_at_laser": jnum(float(params.load("g26").get("laser.power_per_line_dbm"))),
                    "note": "line 0 is the reddest; ring n is designed for line n (ring_to_line); the cold start's "
                            "supervisor may assign another line (declared_line in the traces)"},
-        "rings": {"fsr_nm": js(fsr_nm, 6), "fwhm_pm": js(fwhm_pm, 5),
+        "rings": {"backscatter_splitting_ghz": js(pp.optics.backscatter_splitting_hz[0] * 1e-9, 6),
+                  "fsr_nm": js(fsr_nm, 6), "fwhm_pm": js(fwhm_pm, 5),
                   "cold_resonance_nm": js(np.asarray(pp.optics.lambda_res_cold_m)[0] * 1e9, 9),
                   "cold_resonance_note": "resonance at 25 degC, 0 V bias, heater off (the design is 7.6 nm blue of "
                                          "its line)"},
@@ -2028,6 +2031,7 @@ def meta_json(date, results, cap, pp, sysm, specs):
             "The thermal map is the model's lumped point-site law (one pole per source and distance), not a 3-D "
             "field solve; it is exact at the monitor PDs (same law) and under-reads near and inside a ring, whose "
             "temperature is its own lumped observer (ring_rise_k).",
+            "G26 mode splitting has no direct measurement in the preset. Its nominal runs assume an unsplit ring. A separate 7 GHz estimate comes from a different silicon ring (Bahadori 2018).",
             "The heat dynamics come from imec measurements and assumptions (natural-convection package); G26's own "
             "time constants and crosstalk are unknown.",
             "Spectra use the model's rigid-comb phase model: a heated ring keeps its cold FSR (the locked order is "

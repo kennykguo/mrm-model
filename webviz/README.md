@@ -34,6 +34,8 @@ The curated viewer ships four nominal G26 demonstrations. It also shows spectra 
 npm --prefix webviz run dev
 ```
 
-In **Run overview**, pick the A1 heating experiment and ring 0. Follow aggressor power, then look at the ring's heater and lock error. A trace point summarizes a recording window. A spectrum or thermal map uses the nearest saved instantaneous state, whose time appears on the panel. **Lock performance** summarizes the scoring interval. The curated site's first visit needs internet access for the plotting libraries.
+In **Run overview**, pick the A1 heating experiment and ring 0. Scrub to **66 ms**. The mean detuning for the latest 0.25 ms window is 502.667 pm. Ring 0’s reference is 125.30 pm, so the plotted lock error is about **+377.37 pm**. At the last complete window, 135.5 ms, the error has fallen to about +0.15 pm. The score still reports a 454.86 pm peak because it includes the earlier excursion. All eight rings ended locked. [Frame values, reference and scores](site/data/scenario_a1_aggressor.json)
+
+A spectrum or thermal map uses the nearest saved instantaneous state. Its time appears on the panel. **Lock performance** summarizes the scoring interval. The curated site's first visit needs internet access for the plotting libraries.
 
 To reproduce a curated plot or inspect the assumptions behind it, use the [data and verification reference](curated-reference.md). To make a disturbance of your own, edit the [worked ramp](../experiments/worked/recovery_ramp.py).

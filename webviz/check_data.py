@@ -4,7 +4,7 @@
     .venv/bin/python tools/memguard.py -- .venv/bin/python webviz/check_data.py steady     # also a1_key, cold_key, a1_full
 
   steady  : fresh mrm.run of steady_pi_lock.yaml (40 ms): metrics vs scenario_steady.json's summary; the final Truth vs
-            the last key frame (spectra levels, resonance, thermal observers); spectra recomputed with a closed-form
+            the last key frame (spectra levels, resonance, thermal observers); spectra recomputed with an independent four-port
             add-drop ring written here (not optics.physics_evaluate_exact_ring_response) and a 1 fm scan for notch position and depth; the thermal
             map at the last key frame against the documented site law evaluated here (sum of c(d) Z0 P).
   a1_key  : a1_pi_lock.yaml cut at the key frame nearest 66 ms (near the hot cusp): Truth vs that key frame.
@@ -102,16 +102,34 @@ def metrics_compare(m, scn):
     need(not bad, f"per-ring metrics equal the exported summary within 5e-5 relative ({len(worst)} metrics)")
 
 
-def ring_closed_form(phi, k2t, k2d, a):
-    """Through and drop power of an add-drop ring (Bogaerts 2012 eqs. 2-3), written here, not optics.physics_evaluate_exact_ring_response.
-
-    phi: round-trip phase (rad); k2t, k2d: power couplings of the through and drop couplers; a: round-trip
-    amplitude transmission."""
-    t1, t2 = np.sqrt(1 - k2t), np.sqrt(1 - k2d)
-    den = 1 - 2 * t1 * t2 * a * np.cos(phi) + (t1 * t2 * a) ** 2
-    thru = (t2 ** 2 * a ** 2 - 2 * t1 * t2 * a * np.cos(phi) + t1 ** 2) / den
-    drop = (1 - t1 ** 2) * (1 - t2 ** 2) * a / den
-    return thru, drop
+def ring_powers(phi, k2t, k2d, a, rb):
+    """Solve the four junctions of the ring independently at each wavelength for unit incident power."""
+    # Each half ring contains one reciprocal scatterer. Reflection varies smoothly between measured orders.
+    order = np.floor(phi / (2 * np.pi)).astype(int)
+    weight = np.sin((phi - order * 2 * np.pi) / 4) ** 2
+    sign = np.where(order % 2, -1, 1)
+    reflection = -0.5j * sign * np.conj((1 - weight) * rb[order % rb.size] - weight * rb[(order + 1) % rb.size])
+    transmission = np.sqrt(1 - abs(reflection) ** 2)
+    quarter = a ** 0.25 * np.exp(-0.25j * phi)
+    # Unknowns at each junction are the clockwise and counterclockwise outgoing fields.
+    # A field arriving from either neighbour has travelled one quarter of a round trip.
+    matrix = np.broadcast_to(np.eye(8, dtype=complex), (len(phi), 8, 8)).copy()
+    for j, t in enumerate((np.sqrt(1 - k2t), transmission, np.sqrt(1 - k2d), transmission)):
+        cw, ccw = 2 * j, 2 * j + 1
+        prev_cw, next_ccw = 2 * ((j - 1) % 4), 2 * ((j + 1) % 4) + 1
+        matrix[:, cw, prev_cw] -= t * quarter
+        matrix[:, ccw, next_ccw] -= t * quarter
+        if j in (1, 3):
+            matrix[:, cw, next_ccw] += np.conj(reflection) * quarter
+            matrix[:, ccw, prev_cw] -= reflection * quarter
+    drive = np.zeros((len(phi), 8, 1), complex)
+    drive[:, 0, 0] = -1j * np.sqrt(k2t)
+    fields = np.linalg.solve(matrix, drive)[:, :, 0]
+    through = abs(np.sqrt(1 - k2t) - 1j * np.sqrt(k2t) * quarter * fields[:, 6]) ** 2
+    drop = k2d * abs(quarter * fields[:, 2]) ** 2
+    reflected = k2t * abs(quarter * fields[:, 3]) ** 2
+    added = k2d * abs(quarter * fields[:, 7]) ** 2
+    return through, drop, 1 - (through + drop + reflected + added)
 
 
 def phase_rows(pp, truth, lam, t_ring=None):
@@ -152,8 +170,8 @@ def spectra_check(pp, truth, sp, k, label):
         cen = sp["center_nm"][k][r] * 1e-9
         lam = cen + off
         o = phase_rows(pp, truth, lam)
-        t0, d0 = ring_closed_form(o["phi0"][r], o["k2t"][r], o["k2d"][r], o["a0"][r])
-        t1, d1 = ring_closed_form(o["phi1"][r], o["k2t"][r], o["k2d"][r], o["a1"][r])
+        t0, d0, _ = ring_powers(o["phi0"][r], o["k2t"][r], o["k2d"][r], o["a0"][r], pp.optics.backscatter_rb[0, r])
+        t1, d1, _ = ring_powers(o["phi1"][r], o["k2t"][r], o["k2d"][r], o["a1"][r], pp.optics.backscatter_rb[0, r])
         drop = rho[r] * d1 + (1 - rho[r]) * d0
         for mine, key in ((t0, "thru0_db"), (t1, "thru1_db")):
             ex_db = np.array(sp[key][k][r], float)
@@ -181,7 +199,7 @@ def spectra_check(pp, truth, sp, k, label):
             x0, mm = best
             fine = x0 + np.linspace(-2e-12, 2e-12, 4001)          # +-2 pm at 1 fm
             of = phase_rows(pp, truth, fine)
-            tf, _ = ring_closed_form(of[f"phi{lvl}"][r], of["k2t"][r], of["k2d"][r], of[f"a{lvl}"][r])
+            tf, _, _ = ring_powers(of[f"phi{lvl}"][r], of["k2t"][r], of["k2d"][r], of[f"a{lvl}"][r], pp.optics.backscatter_rb[0, r])
             i = int(np.argmin(tf))
             f2 = of[f"phi{lvl}"][r] - 2 * np.pi * mm
             j = int(np.argmin(np.abs(f2)))
@@ -189,19 +207,19 @@ def spectra_check(pp, truth, sp, k, label):
             ex_res = sp["resonance_level_nm"][k][r][lvl] * 1e-9
             ex_notch = sp["notch_level_db"][k][r][lvl]
             worst["res_pm"] = max(worst["res_pm"], abs(fine[j] - ex_res) * 1e12)
-            worst["notch_db"] = max(worst["notch_db"], abs(10 * np.log10(tf[i]) - ex_notch))
+            worst["notch_db"] = max(worst["notch_db"], abs(10 * np.log10(tf[j]) - ex_notch))
             if r in (0, 4) and lvl == 0:
                 print(f"    R{r} bit0: resonance fresh {fine[j] * 1e9:.6f} nm (fine-scan min at {fine[i] * 1e9:.6f}) "
-                      f"exported {ex_res * 1e9:.6f}; notch fresh {10 * np.log10(tf[i]):.2f} dB exported {ex_notch} dB")
+                      f"exported {ex_res * 1e9:.6f}; at resonance fresh {10 * np.log10(tf[j]):.2f} dB exported {ex_notch} dB")
         mean = 0.5 * (res_lv[0] + res_lv[1])
         worst["mean_res_vs_truth_pm"] = max(worst["mean_res_vs_truth_pm"],
                                             abs(mean - truth.fields["lam_res_m"][0, r]) * 1e12)
-    print("    worst: grid curves (above -40 dB) %.3f dB, drop %.3f dB, resonance per level %.4f pm, notch depth "
+    print("    worst: grid curves (above -40 dB) %.3f dB, drop %.3f dB, resonance per level %.4f pm, transmission at resonance "
           "%.3f dB, mean of levels vs Truth lam_res %.4f pm" % (worst["curve_db"], worst["drop_db"], worst["res_pm"],
                                                              worst["notch_db"], worst["mean_res_vs_truth_pm"]))
     need(worst["curve_db"] < 0.02 and worst["drop_db"] < 0.02, f"{label}: spectra curves within 0.02 dB")
     need(worst["res_pm"] < 0.01 and worst["mean_res_vs_truth_pm"] < 0.01, f"{label}: resonances within 0.01 pm")
-    need(worst["notch_db"] < 0.02, f"{label}: notch depth within 0.02 dB")
+    need(worst["notch_db"] < 0.02, f"{label}: transmission at resonance within 0.02 dB")
     return worst
 
 
@@ -342,27 +360,29 @@ def devices_check(plant, truth, dev, scn, meta, f, k, label):
         np.add.at(fresh, lag_src[mm], x[mm])
         worst = max(worst, float(np.max(np.abs(fresh - ex_split[i]) - 1e-3 * np.abs(fresh))))
     need(worst < 1e-4, f"ring rise split by heat source equals the fresh lag states (excess over 0.1 %: {worst:.1e} K)")
-    # self-heating loop gain written here: closed-form ring, loss = 1 - through - drop, heat fraction eta
+    # self-heating loop gain written here: four-port ring, loss = 1 - total outgoing power, heat fraction eta
     lam = np.asarray(truth.lam_m[0], float)
     from mrm.plant import optics
     p_in = np.asarray(truth.out_rl[0, optics.RING_LINE_OUTPUT_ROW_INPUT_POWER], float)
     rho = np.asarray(truth.conditions[0].rho, float)
     t0 = truth.fields["t_ring_k"][0]
 
+    pp = plant.pp
+
     def pabs(t):
         o = phase_rows(plant.pp, truth, lam, t)
         out = np.zeros(plant.N)
         for r in range(plant.N):
-            t0_, d0 = ring_closed_form(o["phi0"][r], o["k2t"][r], o["k2d"][r], o["a0"][r])
-            t1_, d1 = ring_closed_form(o["phi1"][r], o["k2t"][r], o["k2d"][r], o["a1"][r])
-            out[r] = np.sum(p_in[r] * (rho[r] * o["e1"][r] * (1 - t1_ - d1) + (1 - rho[r]) * o["e0"][r] * (1 - t0_ - d0)))
+            _, _, loss0 = ring_powers(o["phi0"][r], o["k2t"][r], o["k2d"][r], o["a0"][r], pp.optics.backscatter_rb[0, r])
+            _, _, loss1 = ring_powers(o["phi1"][r], o["k2t"][r], o["k2d"][r], o["a1"][r], pp.optics.backscatter_rb[0, r])
+            out[r] = np.sum(p_in[r] * (rho[r] * o["e1"][r] * loss1 + (1 - rho[r]) * o["e0"][r] * loss0))
         return out
     z = thermal.physics_self_heating_dc_gain_k_per_w(sysm)[0]
     lg = z * (pabs(t0 + 0.01) - pabs(t0 - 0.01)) / 0.02
     ex_lg = np.array(dev["key"]["selfheat_loop_gain"][k], float)
     d = np.max(np.abs(lg - ex_lg) - 1e-3 * np.abs(lg))
     print("    loop gain fresh", np.round(lg, 3), "exported", ex_lg)
-    need(d < 0.01, f"self-heating loop gain equals the closed-form recomputation ({d:.1e} beyond 0.1 %)")
+    need(d < 0.01, f"self-heating loop gain equals the four-port recomputation ({d:.1e} beyond 0.1 %)")
 
 
 def _none_to_nan(v):

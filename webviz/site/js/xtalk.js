@@ -241,7 +241,7 @@ export class CrosstalkView {
       + '(a background the controller cannot tell from its own line) and heats the ring. Each ring also takes some light of every line from the bus, '
       + 'so the rings later on the bus get less (see Parts › Laser, WDM and bus).</p>'
       + '<p><b>What the model does not have.</b> No data crosstalk between channels: the BER of a line uses its OMA at the bus output with the data of every other ring '
-      + 'averaged, so one ring\'s data never shows as noise on another line. No backscatter (g26) and no coherent (interferometric) crosstalk.</p>';
+      + 'averaged, so one ring\'s data never shows as noise on another line. Each ring includes local backscatter. The bus model omits coherent interference between rings.</p>';
   }
 
   slowUpdate(force = false) {

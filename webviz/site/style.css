@@ -472,3 +472,14 @@ table.tau thead th:nth-child(3) { text-align: left; }
   .ring-grid, .grid2, .grid2.tight { gap: 24px; }
   .nav a { font-size: 12px; padding: 8px; }
 }
+
+#cardScn h1 { margin: 0 0 12px; font-size: clamp(22px, 3vw, 34px); line-height: 1.2; }
+#cardScn .lead { max-width: 78ch; }
+.run-outcome, .frame-values { display: flex; flex-wrap: wrap; gap: 12px 36px; margin: 20px 0; }
+.run-outcome dt, .frame-values dt { color: var(--text-secondary); font-size: 13px; }
+.run-outcome dd, .frame-values dd { margin: 4px 0 0; font-size: 19px; font-variant-numeric: tabular-nums; }
+.run-setup { padding-top: 12px; border-top: 1px solid var(--grid); }
+.run-setup .facts { margin: 16px 0; overflow-wrap: anywhere; }
+.run-setup summary, #cardSignals summary { cursor: pointer; font-weight: 600; }
+.run-setup a, .event-time { color: var(--text-primary); text-decoration: underline; text-underline-offset: 3px; }
+.event-time { background: transparent; border: 0; padding: 4px 0; cursor: pointer; }

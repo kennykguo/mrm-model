@@ -3,7 +3,7 @@
 // timing diagram of one controller step, the events and every scenario input signal with its value.
 
 import { relayoutPlot, token } from './theme.js';
-import { TimeStack, esc, cat, colOf, fmt, K0 } from './ui.js';
+import { TimeStack, esc, cat, colOf, fmt, sgn, K0 } from './ui.js';
 import { fmtNum } from './traces.js';
 
 // plain names of the plant's scenario inputs (mrm.scenarios.generators.SIGNALS)
@@ -56,6 +56,7 @@ export class ScenarioView {
     this.root = root;
     this.para = root.querySelector('[data-role=para]');
     this.facts = root.querySelector('[data-role=facts]');
+    this.response = new TimeStack(root.querySelector('#cardResponse .plotwrap'), { onSeek });
     this.zoomNote = root.querySelector('[data-role=zoom]');
     this.stack = new TimeStack(root.querySelector('#cardInputs .plotwrap'), { onSeek, height: 96 });
     this.timing = root.querySelector('[data-role=timing]');
@@ -64,8 +65,8 @@ export class ScenarioView {
     this.signals = root.querySelector('[data-role=signals]');
     this.onSeek = onSeek;
     this.events.addEventListener('click', (e) => {
-      const tr = e.target.closest('tr[data-t]');
-      if (tr) onSeek(Number(tr.dataset.t));
+      const button = e.target.closest('button[data-t]');
+      if (button) onSeek(Number(button.dataset.t));
     });
     this.zoomBound = false;
   }
@@ -78,16 +79,40 @@ export class ScenarioView {
     this.ins = ins;
     this.para.textContent = S.scn.plain_description || S.m.description;
     const lr = S.scn.lock_reference;
-    const facts = [
-      ['Controller', `${sm.controller}${sm.controller_path ? ` (${sm.controller_path} path)` : ''}`],
-      ['Start', sm.start === 'warm' ? 'warm: settled at the lock before t = 0' : sm.start === 'cold' ? 'cold: heaters at code 0, lasers off at t = 0' : (sm.start || '–')],
-      ['Length', `${fmt(sm.duration_s * 1e3)} ms, ${S.nF} frames of ${fmt(S.frameMs)} ms, ${S.keys.length} key frames`],
-      ['Scored', sm.score_from_s ? `from ${fmt(sm.score_from_s * 1e3)} ms (the start-up before it is not counted)` : 'from the start'],
-      ['Lock band', `±${fmt(sm.lock_threshold_pm)} pm (hysteresis ${fmt(sm.hysteresis_pm)} pm) about ${lr.kind === 'line' ? 'the declared line' : "each ring's own operating point"}`],
-      ['World', 'g26 preset, nominal world (no sampled uncertainty, no device variation), one simulation tick = 1 µs'],
-      ['Driven inputs', Object.values(ins).filter((s) => s.active).map((s) => (SIG[s.name] || [s.name])[0]).join(', ') || 'none'],
+    this.root.querySelector('[data-role=run-title]').textContent = S.m.title;
+    const results = [
+      ['Locked at the end', sm.unlocked_rings == null ? '–' : `${S.nR - sm.unlocked_rings} of ${S.nR} rings`],
+      ['On a foreign line at the end', sm.wrong_line_rings == null ? '–' : String(sm.wrong_line_rings)],
+      ['Largest scored lock error', fmt(sm.max_abs_lock_error_pm, 'pm')],
     ];
+    this.root.querySelector('[data-role=outcome]').innerHTML = results.map(([label, value]) =>
+      `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('');
+    const reference = lr.kind === 'line' ? 'the assigned laser line' : "each ring’s reference operating point";
+    const facts = [
+      ['Experiment file', S.scn.experiment_file],
+      ['Overrides applied', S.scn.overrides?.join(' · ') || 'None'],
+      ['Device and controller', `${S.scn.preset} · ${sm.controller}`],
+      ['Starting state', sm.start === 'warm' ? 'Settled at the operating point' : sm.start === 'cold' ? 'Heaters at minimum, lasers starting up' : sm.start],
+      ['Recording', `${fmt(sm.duration_s * 1e3)} ms in ${S.nF} frames. Spectra and heat maps are saved at ${S.keys.length} of those frames.`],
+      ['Scoring starts', fmt((sm.score_from_s || 0) * 1e3, 'ms')],
+      ['Lock reference', `±${fmt(sm.lock_threshold_pm)} pm around ${reference}. Relock threshold ±${fmt(sm.lock_threshold_pm - sm.hysteresis_pm)} pm.`],
+      ['Driven inputs', Object.values(ins).filter((signal) => signal.active).map((signal) => (SIG[signal.name] || [signal.name])[0]).join(', ') || 'None'],
+    ];
+    const splitting = S.meta.rings.backscatter_splitting_ghz?.[ring];
+    if (splitting != null) {
+      const detail = splitting === 0 ? 'The run assumes one resonance. G26 has no measured splitting in the preset.'
+        : 'The physical input sets the separation between the two resonances.';
+      facts.push([`Ring ${ring} mode splitting`, `${fmt(splitting, 'GHz')}. ${detail}`]);
+    }
     this.facts.innerHTML = facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('');
+    this.root.querySelector('[data-role=source]').href = `data/${S.m.files.scenario}`;
+    this.root.querySelector('[data-role=ring-heading]').textContent = `Ring ${ring} during the run`;
+    this.response.render(S, [{
+      title: 'Lock error (pm)',
+      description: `Distance in wavelength from ${reference}. Positive values are toward longer wavelengths. Dashed lines mark the ±${fmt(S.thr)} pm lock band.`,
+      traces: [{ name: `Ring ${ring}`, y: colOf(S.err, ring), color: cat(ring), unit: 'pm' }],
+      hlines: [{ y: S.thr, dash: 'dash' }, { y: -S.thr, dash: 'dash' }],
+    }], { ring });
     this.renderPlot();
     this.renderTiming();
     this.renderEvents();
@@ -212,7 +237,7 @@ export class ScenarioView {
     let h = '<thead><tr><th scope="col">Time (ms)</th><th scope="col">Event</th></tr></thead><tbody>';
     for (const e of evs) {
       const t = e.t_s * 1e3;
-      h += `<tr data-t="${t}" tabindex="0"><td>${t.toFixed(3)}</td><td>${esc(e.label)}${e.value != null ? ` (${fmtNum(e.value)} ${esc(e.unit || '')})` : ''}</td></tr>`;
+      h += `<tr><td><button class="event-time" type="button" data-t="${t}" aria-label="Replay ${esc(e.label)} at ${t.toFixed(3)} milliseconds">${t.toFixed(3)}</button></td><td>${esc(e.label)}${e.value != null ? ` (${fmtNum(e.value)} ${esc(e.unit || '')})` : ''}</td></tr>`;
     }
     this.events.innerHTML = `${h}</tbody>`;
   }
@@ -229,5 +254,18 @@ export class ScenarioView {
     this.signals.innerHTML = `${h}</tbody>`;
   }
 
-  setTime(t) { this.stack.setTime(t); }
+  setFrame(frame) {
+    const { scn, err, tMs } = this.S;
+    const ring = this.ring;
+    const temperature = scn.rings.t_ring_k[frame][ring];
+    const error = err[frame][ring];
+    const time = tMs[frame];
+    this.root.querySelector('[data-role=frame-note]').textContent =
+      `Frame averages ending at ${fmt(time, 'ms', 3)} · ${time < (scn.summary.score_from_s || 0) * 1e3 ? 'before scoring' : 'scoring active at frame end'}`;
+    this.root.querySelector('[data-role=temperature]').textContent = fmt(temperature == null ? null : temperature - K0, '°C', 2);
+    this.root.querySelector('[data-role=heater]').textContent = fmt(scn.rings.p_heater_mw[frame][ring], 'mW', 3);
+    this.root.querySelector('[data-role=error]').textContent = error == null ? '–' : `${sgn(error)} pm`;
+    this.stack.setTime(time);
+    this.response.setTime(time);
+  }
 }

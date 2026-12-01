@@ -150,7 +150,7 @@ async function main() {
   $('#prov').textContent = `Preset ${meta.preset} · model commit ${meta.git_commit}${meta.tracked_files_modified ? ' (modified)' : ''} · data generated ${meta.generated} by ${meta.generator} · nominal world, 25 °C. Details: webviz/README.md.`;
 
   // views
-  const seek = (tMs) => seekMs(tMs);
+  const seek = (tMs) => { setPlaying(false); seekMs(tMs); };
   V.scenario = new ScenarioView($('[data-view=scenario]'), { onSeek: seek });
   V.spectrum = new SpectrumView($('#cardSpec'));
   V.heat = new HeatmapView($('#cardHeat'), meta);
@@ -361,6 +361,7 @@ function setFrame(f, force = false) {
   state.frame = f;
   $('#scrub').value = String(f);
   const t = S.tMs[f];
+  $('#scrub').setAttribute('aria-valuetext', `${ms(t)} milliseconds, frame ${f + 1} of ${S.nF}`);
   $('#time').textContent = `t = ${ms(t)} ms / ${ms(S.m.duration_s * 1e3)} ms`;
   const v = state.view;
   if (v === 'die') {
@@ -369,7 +370,7 @@ function setFrame(f, force = false) {
     const k = S.nearestKey[f];
     $('#keynote').textContent = `rings, heaters, PDs, aggressor: frame ${ms(t)} ms · map, bus light: key frame ${ms(S.tMs[S.keys[k]])} ms`;
     if (state.hover) showTooltip(state.hover);
-  } else if (v === 'scenario') V.scenario.setTime(t);
+  } else if (v === 'scenario') V.scenario.setFrame(f);
   else if (v === 'parts') V.parts.setFrame(f);
   else if (v === 'metrics') { V.metrics.setTime(t); V.ber.setTime(t); }
   else if (v === 'limits') V.limits.setTime(t);
@@ -461,7 +462,7 @@ function loop(ts) {
 function onKey(e) {
   const tag = e.target.tagName;
   if (tag === 'SELECT' || tag === 'TEXTAREA' || (tag === 'INPUT' && e.target.type !== 'range')) return;
-  if (e.key === ' ' && tag !== 'BUTTON' && tag !== 'A') { e.preventDefault(); setPlaying(!state.playing); return; }
+  if (e.key === ' ' && tag !== 'BUTTON' && tag !== 'A' && tag !== 'SUMMARY') { e.preventDefault(); setPlaying(!state.playing); return; }
   if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && tag !== 'INPUT' && state.S) {
     e.preventDefault();
     setPlaying(false);
