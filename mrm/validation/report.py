@@ -106,7 +106,7 @@ from mrm.validation.reporting.target_table import (
 from mrm.validation.reporting.uncertainty import (
     _assembly_sensitivity_experiment_yaml,
     assembly_sensitivity_study,
-    physics_evaluate_worlds,
+    assembly_world_summaries,
 )
 
 __all__ = [
@@ -168,7 +168,7 @@ __all__ = [
     'assembly_sensitivity_study',
     'helper_report_assets',
     'helper_default_report_path',
-    'physics_evaluate_worlds',
+    'assembly_world_summaries',
     'io_generate_report',
     'io_validation_input_hashes',
     'io_load_report_data',
@@ -233,7 +233,7 @@ def helper_render_report(data: Mapping, *, preset: str, g25_preset: str | None =
             "[4 uncertainty](#uncertainty) . [5 ranking](#ranking) . [6 generation mix](#generation) . "
             "[7 textbook](#textbook) . [contamination warnings](#contamination)", ""]
     out += _helper_section_targets(data, presets, chart_dir, charts, report_dir)
-    out += _helper_section_closure(cfg, derived, data)
+    out += _helper_section_closure(cfg, derived, _io_load_cfg(g25), data)
     out += _helper_section_identifiability(cfg, data, preset, chart_dir, charts, report_dir)
     out += _helper_section_uncertainty(data, chart_dir, charts, report_dir)
     out += _helper_section_ranking(data)

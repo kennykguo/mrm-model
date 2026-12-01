@@ -1,6 +1,6 @@
 # Open a run, inspect its inputs or compare the HDF5 datasets with a repeat.
 # The writer finishes trace.h5, metrics.json and report.txt before publishing manifest.json.
-# Non-preset parents and corner files are saved as inputs/_extends_<i>_<name> and inputs/_corner_<i>_<name>.
+# Local parents and all selected corner files are saved as inputs/_extends_<i>_<name> and inputs/_corner_<i>_<name>.
 # A time-compressed experiment also saves its comparison with real time in convergence.json.
 from mrm.core.files import io_sha256_file
 from .records.identity import CODE_ENVIRONMENT, REPO_ROOT, DATA_ROOT, io_git_identity, io_numerical_environment, io_engine_fingerprint, io_engine_input_files

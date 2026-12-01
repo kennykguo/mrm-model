@@ -9,7 +9,8 @@ from mrm.scenarios.definition import Scenario
 from mrm.scenarios.registry import assembly_scenario_from_config
 from .case_inputs import assembly_case_inputs, assembly_controller_entry, assembly_device_controller_entry, helper_case_controller_ticks, helper_case_start
 from .cases import Case
-from .configuration import Experiment, _helper_experiment_corners, _helper_grid_axis_corners
+from .configuration import Experiment
+from .corners import helper_corner_name_and_alts, helper_experiment_corners
 from .overrides import packing_override_argument
 from .recording import assembly_experiment_records
 from .settings import NAMED_CORNERS, ExperimentError
@@ -98,7 +99,7 @@ def assembly_sweep_grid(
             assignment[k] = v
             # A corner selects a collection of physical hypotheses together.
             if k == "corner":
-                alts.update(_helper_grid_axis_corners([v], exp)[0][1])
+                alts.update(helper_corner_name_and_alts(exp, v)[1])
             # A controller axis selects a named implementation and may carry its own bindings.
             elif k == "controller":
                 controller_entry = assembly_controller_entry(v)
@@ -201,7 +202,7 @@ def _assembly_comparison_cases(
         # Require the controller whose performance the study is supposed to measure.
         raise ExperimentError("robust needs a controller section")
     # Acceptance runs only requested corners. Comparison and robustness use the named G26 corners by default.
-    corners = _helper_experiment_corners(exp, () if acceptance else NAMED_CORNERS)
+    corners = helper_experiment_corners(exp, () if acceptance else NAMED_CORNERS)
     # Use the explicit population size, else 256 for comparing controllers and zero for a simple acceptance case.
     count = exp.helper_monte_carlo_count if exp.helper_monte_carlo_count is not None else (0 if acceptance else 256)
     cases = []

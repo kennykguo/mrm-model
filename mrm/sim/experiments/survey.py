@@ -7,7 +7,8 @@ from typing import Any, Callable
 import numpy as np
 
 from mrm.params.config import Config
-from .configuration import Experiment, _helper_experiment_corners
+from .configuration import Experiment
+from .corners import helper_experiment_corners
 from .case_plan import helper_world_settings
 from .cases import CaseResult
 from .reporting import helper_report_number, assembly_report_header, validation_report_criteria
@@ -127,7 +128,7 @@ def assembly_survey_experiment(
     u, v = helper_world_settings(exp, default_unc="nominal", default_var="off")
     # A named corner repeats the same operating grid with specific alternative device values.
     cases = [("locked_steady_state", {})] + [(f"locked_steady_state/corner/{cn}", calts)
-                                             for cn, calts in _helper_experiment_corners(exp, ())]
+                                             for cn, calts in helper_experiment_corners(exp, ())]
     results, per, arrays_all = [], {}, {}
     # Save each corner under its own case name so coverage and optical range can be compared.
     for label, calts in cases:

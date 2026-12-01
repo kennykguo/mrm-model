@@ -11,7 +11,7 @@ its cases and estimates its cost. No engine runs here: test_experiment_runs.py r
 from __future__ import annotations
 
 from mrm.sim.experiments.source_files import io_prepare_experiment_inputs
-from mrm.sim.experiments import case_inputs, case_plan, configuration, protocols, reference, scoring
+from mrm.sim.experiments import case_inputs, case_plan, corners, protocols, reference, scoring
 import math
 import textwrap
 import warnings
@@ -546,13 +546,13 @@ def test_corners_from_presets_and_maps(tmp_path):
     p = _write(tmp_path, "e.yaml", BASE_YAML)
     exp = experiment.io_load_experiment(p, overrides=[
         "experiment.corners=[g26_h86, {name: hot, alts: {uncertainty.q_loaded: low_q}}]"])
-    c = configuration._helper_experiment_corners(exp, ())
+    c = corners.helper_experiment_corners(exp, ())
     assert c[0] == ("g26_h86", {"uncertainty.thermo_optic": "H86"})
     assert c[1] == ("hot", {"uncertainty.q_loaded": "low_q"})
-    assert ([n for n, _ in configuration._helper_experiment_corners(experiment.io_load_experiment(p), experiment.NAMED_CORNERS)]
+    assert ([n for n, _ in corners.helper_experiment_corners(experiment.io_load_experiment(p), experiment.NAMED_CORNERS)]
             == list(experiment.NAMED_CORNERS))
     with pytest.raises(experiment.ExperimentError, match="not a corner preset"):
-        configuration._helper_experiment_corners(experiment.io_load_experiment(p, overrides=["experiment.corners=[g26]"]), ())
+        corners.helper_experiment_corners(experiment.io_load_experiment(p, overrides=["experiment.corners=[g26]"]), ())
 
 
 def test_named_corners_exist():

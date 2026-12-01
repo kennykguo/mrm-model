@@ -17,13 +17,11 @@ from mrm.sim.experiments.case_plan import assembly_experiment_cases
 from mrm.sim.experiments.cases import Case, CaseResult, ExperimentResult
 from mrm.sim.experiments.certificates import io_read_compression_certificate, helper_plant_fingerprint
 from mrm.params.config import helper_parse_overrides
-from mrm.sim.experiments.options import validation_run_options
+from mrm.sim.experiments.corners import helper_experiment_corners
 from mrm.sim.experiments.overrides import packing_override_arguments
 from mrm.sim.experiments.source_files import io_prepare_experiment_inputs
 from mrm.sim.experiments.configuration import (
     Experiment,
-    _helper_experiment_corners,
-    _io_snapshot_corner_files,
     helper_config_fingerprint_without_options,
     assembly_experiment_from_config,
     io_load_experiment,
@@ -64,25 +62,14 @@ __all__ = [
 # run
 # an Experiment from a path, a Config or an Experiment, with the extra overrides, alts and options.
 def _assembly_experiment(
-    x,
+    x: str | Path | Config | Experiment,
     overrides=None,
     alts=None,
     options=None,
 ) -> Experiment:
-    if isinstance(x, Experiment):
-        e = io_load_experiment(x, overrides, alts) if (overrides or alts) else x
-    elif isinstance(x, Config):
-        if overrides or alts:
-            raise ExperimentError("pass a file path to apply overrides; a Config is already resolved")
-        e = assembly_experiment_from_config(x, options)
-        options = None
-    else:
-        e = io_load_experiment(x, overrides, alts)
-    if options:
-        opts = dict(e.options)
-        opts.update(options)
-        e = dataclasses.replace(e, options=validation_run_options(opts), _cache=e._cache)
-    return e
+    experiment = io_load_experiment(x, overrides, alts, options=options)
+    # The manifest lists the devices consulted by this run. Cached variants from an earlier run do not belong there.
+    return dataclasses.replace(experiment, source=dict(experiment.source), _cache={})
 
 
 # run an experiment and normally write `<runs_dir>/<UTC>_<hash8>/`.
@@ -235,7 +222,7 @@ def _io_write_run_directory(
         "argv": list(argv) if argv is not None else list(sys.argv),
         "seeds": exp.helper_experiment_seeds, "source": {"path": src.get("path"), "overrides": list(src.get("overrides") or []),
                                        "alts": dict(src.get("alts") or {}), "chain": src.get("chain") or [],
-                                       "inputs": inputs},
+                                       "inputs": inputs, "options_given": tree["_source"]["options_given"]},
         "options": {k: v["value"] for k, v in exp.helper_resolved_extension_options().items()},
         "artefacts": arts,
         "cases": {lab: {"manifest_inputs": r.manifest_inputs, "wall_s": r.wall_s, "warnings": r.warnings,
@@ -313,15 +300,21 @@ def io_rerun_experiment(
         raise ExperimentError(f"{d}: the run has no copied experiment file (it was run from a Config without a "
                               f"source file); it cannot be rerun")
     path = d / ins[0]["file"]
+    given = src.get("options_given")
+    # Older run directories store explicit option names in the resolved YAML alone.
+    if given is None and old.get("resolved_yaml"):
+        import yaml
+        given = (yaml.safe_load(old["resolved_yaml"]).get("_source") or {}).get("options_given")
     opts = {}
-    for k, v in (man.get("options") or {}).items():
-        if k in _EXTENSION_BY_NAME and v is not None and v != _EXTENSION_BY_NAME[k].default:
-            opts[k] = v
+    # Passing None for an implicit default clears a conflicting declaration in the original input file.
+    for key, value in (man.get("options") or {}).items():
+        # Ignore retired options when reading an older manifest. The experiment hash still checks physical identity.
+        if key in _EXTENSION_BY_NAME:
+            explicit = key in given if given is not None else value != _EXTENSION_BY_NAME[key].default
+            opts[key] = value if explicit else None
     corner_files = {e["corner"]: d / e["file"] for e in ins if e.get("corner") is not None}
-    exp = io_load_experiment(path, overrides=src.get("overrides") or None, alts=src.get("alts") or None, corner_files=corner_files)
-    exp = dataclasses.replace(exp, options=validation_run_options({**exp.options, **opts}), _cache={})
-    exp.source["path"] = str(path)
-    _io_snapshot_corner_files(exp, corner_files)
+    exp = io_load_experiment(path, overrides=src.get("overrides") or None, alts=src.get("alts") or None,
+                             corner_files=corner_files, options=opts)
     conv = d / "convergence.json"
     if exp.helper_extension_option("convergence_certificate") and conv.exists():
         with open(conv) as f:
@@ -437,7 +430,7 @@ def assembly_run_estimate(
         A = len(g.get("ambient_c", np.arange(0.0, 105.0 + 1e-9, 5.0)))
         V = len(g.get("bias_v", np.arange(1.0, 3.75 + 1e-9, 0.25)))
         wall = A * V * exp.helper_batch_size * perf["locked_steady_state_s_per_point_world"]
-        for lab in ["locked_steady_state"] + [f"locked_steady_state/corner/{cn}" for cn, _ in _helper_experiment_corners(exp, ())]:
+        for lab in ["locked_steady_state"] + [f"locked_steady_state/corner/{cn}" for cn, _ in helper_experiment_corners(exp, ())]:
             rows.append({"case": lab, "B": exp.helper_batch_size, "ticks": 0, "points": A * V, "path": "static",
                          "ram_gb": perf["ram_base_gb"] + exp.helper_batch_size * perf["ram_mb_per_world"] / 1e3,
                          "wall_s": wall})

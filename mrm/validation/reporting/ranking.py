@@ -22,18 +22,21 @@ from mrm.validation.reporting.provenance import (
 # run experiments/examples/compare_locks.yaml on `preset` with `n_mc` Latin-hypercube worlds.
 # if `compare_run` is supplied, read that existing run's summary instead.
 def assembly_controller_ranking(
-    preset: str,
+    preset: str,  # preset = device (1) - preset name or device file that the compare experiment extends - type str
     *,
-    n_mc: int = 256,
-    compare_run: str | Path | None = None,
-    n_threads: int = 4,
-    log: Callable[[str], None] = _io_log_to_stderr,
-) -> dict:
+    n_mc: int = 256,  # n_mc = worlds (1) - Latin-hypercube worlds in a new compare run - type int scalar
+    compare_run: str | Path | None = None,  # compare_run = run (1) - saved compare run directory to import, or None to run the experiment - type str | Path | None
+    n_threads: int = 4,  # n_threads = threads (1) - kernel threads for a new compare run - type int scalar
+    log: Callable[[str], None] = _io_log_to_stderr,  # log = progress (1) - callback that receives progress messages - type Callable[[str], None]
+) -> dict:  # return = ranking (mixed units) - meta, rank_metrics, rank_stability and a summary for each controller - type dict
     t0 = time.perf_counter()
+    # read the existing run's summary when compare_run is supplied.
     if compare_run is not None:
         run_dir = Path(compare_run)
+        # read the run's metrics and manifest from its directory.
         metrics = json.loads((run_dir / "metrics.json").read_text())
         manifest = json.loads((run_dir / "manifest.json").read_text())
+        # only a run of kind compare holds the controller ranking summary.
         if metrics.get("kind") != "compare" or manifest.get("kind") != "compare":
             raise ValueError(f"{run_dir} is not a compare run")
         # Each saved case belongs to the run that produced it. Use its inputs even when imported into another study.
@@ -50,6 +53,7 @@ def assembly_controller_ranking(
         metadata = {"computed_utc": manifest.get("created_utc"), "git": run_git, "wall_s": manifest.get("wall_s"),
                     "config_hash": {"source run": manifest.get("config_hash")}, "source": source, "imported": True}
     else:
+        # otherwise run compare_locks.yaml on the preset with n_mc worlds.
         import yaml
 
         from mrm.sim import experiment
@@ -58,7 +62,9 @@ def assembly_controller_ranking(
         doc["extends"] = str(Path(preset).resolve()) if Path(preset).is_file() else preset
         doc.setdefault("meta", {})["name"] = f"report_compare_{preset}"
         doc["experiment"]["n_mc"] = int(n_mc)
+        # write the re-based experiment to a temporary file and run it without saving a run directory.
         with tempfile.TemporaryDirectory(prefix="mrm_report_") as td:
+            # place the experiment file inside the temporary directory.
             f = Path(td) / "compare.yaml"
             f.write_text(yaml.safe_dump(doc, sort_keys=False))
             res = experiment.io_run_experiment(str(f), write=False, log=log, options={"n_threads": int(n_threads)})
@@ -67,6 +73,7 @@ def assembly_controller_ranking(
                   "experiment_hash": res.experiment_hash[:16]}
         metadata = _packing_part_meta({"G26": preset}, t0, source=source, code_sha256=io_validation_input_hashes("ranking"))
     controllers = {}
+    # copy the nominal, worst-corner and quantile summaries of each controller.
     for label, ctrl in summary.get("controllers", {}).items():
         controllers[label] = {"nominal": ctrl.get("nominal"), "worst_corner_overall": ctrl.get("worst_corner_overall"),
                               "worst_corner": {k: v for k, v in (ctrl.get("worst_corner") or {}).items()},

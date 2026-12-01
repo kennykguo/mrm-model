@@ -6,19 +6,18 @@ import hashlib
 import json
 import os
 import warnings
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 from mrm.params.config import Config, helper_parse_overrides
-from mrm.sim.experiments.source_files import helper_is_shipped_preset, helper_unique_input_name, io_prepare_experiment_inputs
+from mrm.sim.experiments.source_files import io_prepare_experiment_inputs
 from mrm.sim.experiments.overrides import packing_override_arguments, packing_routed_overrides
 from mrm.sim.experiments.options import packing_device_run_options, validation_run_options
 from mrm.sim.experiments.settings import (
     _EXTENSION_BY_NAME,
     EXTENSION_KEYS,
     KIND_ALIASES,
-    NAMED_CORNERS,
     ExperimentError,
 )
 
@@ -153,7 +152,8 @@ class Experiment:
         from mrm.sim.manifest import packing_json_value
         blob_d: dict = {"config": helper_config_fingerprint_without_options(self.cfg, kind_word=kind_word),
                         "options": packing_json_value(opts)}
-        corners = _helper_hashed_corner_contents(self)
+        from .corners import helper_hashed_corner_contents
+        corners = helper_hashed_corner_contents(self)
         if corners:
             blob_d["corner_alts"] = packing_json_value(corners)
         blob = json.dumps(blob_d, sort_keys=True)
@@ -178,24 +178,32 @@ def io_load_experiment(
     alts=None,
     *,
     corner_files: Mapping[str, str | Path] | None = None,
+    options: Mapping | None = None,
 ) -> Experiment:
     from mrm import params
     from mrm.params.config import _io_find_preset
+    from .corners import io_capture_corner_inputs
     # Capture a command-line iterator once so the manifest receives the same overrides as the run.
     replacements = helper_parse_overrides(overrides)
     if isinstance(source, Experiment):
         if not replacements and not alts:
-            return source
+            # An already loaded experiment owns the corner files it has seen. Options may request a different set.
+            if options is None and corner_files is None:
+                return source
+            updated = replace(source, options=validation_run_options({**source.options, **dict(options or {})}),
+                              source=dict(source.source), _cache={})
+            io_capture_corner_inputs(updated, corner_files)
+            return updated
         if source.source.get("path") is None:
             raise ExperimentError("cannot re-load an experiment without a source file")
         ov = list(source.source.get("overrides") or []) + packing_override_arguments(replacements)
         al = dict(source.source.get("alts") or {})
         al.update(dict(alts or {}))
-        return io_load_experiment(source.source["path"], ov, al)
+        return io_load_experiment(source.source["path"], ov, al, corner_files=corner_files, options=options)
     if isinstance(source, Config):
         if replacements or alts:
             raise ExperimentError("pass a file path to apply overrides; a Config is already resolved")
-        return assembly_experiment_from_config(source)
+        return assembly_experiment_from_config(source, options)
     if isinstance(source, Mapping):
         raise ExperimentError("an experiment needs a file (extends: and run reproduction); write the mapping to a "
                               "YAML file")
@@ -220,12 +228,12 @@ def io_load_experiment(
             opts[k] = merged
         else:
             opts[k] = v
-    options = validation_run_options(opts)
-    exp = Experiment(cfg=cfg, options=options,
+    resolved = validation_run_options({**opts, **dict(options or {})})
+    exp = Experiment(cfg=cfg, options=resolved,
                      source={"path": str(path), "stripped": str(stripped), "overrides": packing_override_arguments(
                          replacements), "param_overrides": plain, "alts": dict(alts_d), "chain": inputs.chain,
                          "input_copies": inputs.copies}, _input_origins=inputs.origins)
-    _io_snapshot_corner_files(exp, corner_files)
+    io_capture_corner_inputs(exp, corner_files)
     return exp
 
 
@@ -256,8 +264,8 @@ def assembly_experiment_from_config(
                        input_copies=inputs.copies)
             origins = inputs.origins
     exp = Experiment(cfg=cfg, options=opts, source=src, _input_origins=origins)
-    if src.get("path"):
-        _io_snapshot_corner_files(exp)
+    from .corners import io_capture_corner_inputs
+    io_capture_corner_inputs(exp)
     return exp
 
 
@@ -281,133 +289,3 @@ def helper_config_fingerprint_without_options(
         if not sec:
             tree.pop("experiment")
     return hashlib.sha256(json.dumps(tree, sort_keys=True, default=str).encode()).hexdigest()
-
-
-# the parsed YAML of a corner file (preset or path).
-def _io_read_corner_file(path) -> dict:
-    import yaml
-    return yaml.safe_load(Path(path).read_text()) or {}
-
-
-# return the original path and parsed YAML for a corner.
-# read non-preset files from the snapshot taken at load time.
-# read presets from their current files.
-def _io_read_corner_source(
-    exp: Experiment,
-    given: str,
-) -> tuple[
-    Path,
-    dict,
-]:
-    import yaml
-    snap = (exp.source.get("corner_copies") or {}).get(str(given))
-    if snap is not None:
-        return (
-            Path(snap["original"]),
-            yaml.safe_load(snap["text"]) or {},
-        )
-    from mrm.params.config import _io_find_preset
-    p = _io_find_preset(str(given))
-    return (
-        p,
-        _io_read_corner_file(p),
-    )
-
-
-# every corner given by name or path (experiment.corners, a grid `corner` axis), in order.
-def _helper_corner_references(exp: Experiment) -> list[str]:
-    out = [str(it) for it in (exp.helper_extension_option("corners") or []) if not isinstance(it, Mapping)]
-    g = exp.helper_sweep_grid.get("corner")
-    if isinstance(g, (list, tuple)):
-        out += [str(v) for v in g if not isinstance(v, Mapping)]
-    return list(dict.fromkeys(out))
-
-
-# snapshot non-preset corner files so the run directory can reproduce them elsewhere.
-# fill exp.source['corner_copies'] and add an inputs/ entry `_corner_<i>_<name>` for each file.
-# Take copies now so edits during a run cannot change its inputs.
-# `corner_files` redirects recorded names to rerun copies.
-def _io_snapshot_corner_files(
-    exp: Experiment,
-    corner_files: Mapping[str, str | Path] | None = None,
-) -> None:
-    from mrm.params.config import _io_find_preset
-    copies = exp.source.setdefault("input_copies", [])
-    snaps = exp.source.setdefault("corner_copies", {})
-    for given in _helper_corner_references(exp):
-        if given in snaps:
-            continue
-        src = (corner_files or {}).get(given)
-        try:
-            p = Path(src) if src is not None else _io_find_preset(given)
-        except Exception:                                       # noqa: BLE001 - _helper_experiment_corners reports a missing corner
-            continue
-        if src is None and helper_is_shipped_preset(p):
-            continue
-        raw = p.read_bytes()
-        name = helper_unique_input_name(f"_corner_{len(copies)}_{p.name}", copies)
-        c = {"name": name, "text": raw.decode(), "original": str(p.resolve()),
-             "sha256": hashlib.sha256(raw).hexdigest(), "corner": given}
-        copies.append(c)
-        snaps[given] = c
-
-
-# (name, alts) of one experiment.corners item - a {name, alts} mapping, a corner preset name or a corner file.
-def _helper_corner_name_and_alts(
-    exp: Experiment,
-    it,
-) -> tuple[
-    str,
-    dict,
-]:
-    if isinstance(it, Mapping):
-        if "name" not in it or "alts" not in it:
-            raise ExperimentError(f"corner {it!r}: needs name and alts")
-        return (
-            str(it["name"]),
-            dict(it["alts"]),
-        )
-    p, data = _io_read_corner_source(exp, str(it))
-    if (data.get("meta") or {}).get("kind") != "corner" or set(data) - {"extends", "meta", "alts"}:
-        raise ExperimentError(f"corner {it!r}: {p} is not a corner preset (meta.kind corner, only alts)")
-    return (
-        str(it),
-        dict(data.get("alts") or {}),
-    )
-
-
-# [(name, alts)] of experiment.corners (preset names, corner files or {name, alts}), or the defaults.
-def _helper_experiment_corners(
-    exp: Experiment,
-    default: Sequence[str],
-) -> list[tuple[str, dict]]:
-    spec = exp.helper_extension_option("corners")
-    items = list(default) if spec is None else list(spec)
-    return [_helper_corner_name_and_alts(exp, it) for it in items]
-
-
-# [[name, alts]] of every corner a case of the experiment runs (Experiment.helper_experiment_fingerprint) - experiment.corners or the NAMED_CORNERS (compare, robust), and a sweep's grid `corner` axis.
-def _helper_hashed_corner_contents(exp: Experiment) -> list[list]:
-    kind = exp.helper_experiment_kind
-    out: list[list] = []
-    if kind in ("compare", "robust", "acceptance", "locked_steady_state"):
-        out += [[n, a] for n, a in _helper_experiment_corners(exp, NAMED_CORNERS if kind in ("compare", "robust") else ())]
-    if kind == "sweep":
-        g = exp.helper_sweep_grid.get("corner")
-        if isinstance(g, (list, tuple)):
-            out += [[n, a] for n, a in _helper_grid_axis_corners(g, exp)]
-    return out
-
-
-# [(name, alts)] of a grid `corner` axis (corner preset names or corner files).
-def _helper_grid_axis_corners(
-    names,
-    exp: Experiment,
-) -> list[tuple[str, dict]]:
-    out = []
-    for n in names:
-        _, data = _io_read_corner_source(exp, str(n))
-        if (data.get("meta") or {}).get("kind") != "corner":
-            raise ExperimentError(f"grid corner {n!r} is not a corner preset")
-        out.append((str(n), dict(data.get("alts") or {})))
-    return out

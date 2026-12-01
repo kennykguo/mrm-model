@@ -133,7 +133,7 @@ In the saved window ending at 9 ms, ring 0's relative modulation is 0.115401. Wi
 \sub{Find the evidence for a result}
 \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{.31\linewidth}>{\raggedright\arraybackslash}X@{}}
 \toprule File in your run & What it tells you\\\midrule
-\key{inputs/} & Copies of your experiment and its local parent files.\\
+\key{inputs/} & Your experiment, its local parents and the named corner files actually used. A corner groups physical alternatives for one case.\\
 \key{experiment.resolved.yaml} & Merged device settings and run options. Under \key{_source.files}, find the original YAML files in inheritance order.\\
 \key{manifest.json} & Code revision, seeds, case settings and world choices. Each \key{source.inputs} entry pairs an original input with its replay copy. Its SHA-256 identifies the original bytes.\\
 \key{trace.h5} & Signals sampled over time, grouped by case. Array axes are sample, world and ring.\\

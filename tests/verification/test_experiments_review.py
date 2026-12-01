@@ -10,7 +10,7 @@ comparison; corner contents in the experiment hash and in inputs/; and doc strin
 """
 from __future__ import annotations
 
-from mrm.sim.experiments import case_inputs, configuration, scoring, settings
+from mrm.sim.experiments import case_inputs, corners, scoring, settings
 import json
 import inspect
 import re
@@ -237,6 +237,25 @@ def test_corner_contents_reach_the_hash_and_the_run_directory(tmp_path, monkeypa
     assert r2.experiment_hash == res.experiment_hash
 
 
+def test_runtime_corner_and_default_override_replay_from_saved_inputs(tmp_path, monkeypatch):
+    """A Python option can replace the YAML corner list and restore a scoring option to its default."""
+    root = tmp_path / "setup"
+    root.mkdir()
+    custom = root / "bench.yaml"
+    custom.write_text("meta: {name: bench, kind: corner}\nalts: {uncertainty.thermo_optic: H86}\n")
+    file = _write(root, "experiment.yaml", SURVEY_CORNER_YAML.replace("CORNER", "unselected.yaml")
+                  .replace("corners: [unselected.yaml]", "corners: [unselected.yaml]\n      n_threads: 3"))
+    monkeypatch.chdir(tmp_path)
+    run = experiment.io_run_experiment(file, options={"corners": ["bench.yaml"], "n_threads": None},
+                                       runs_dir=tmp_path / "runs", **QUIET)
+    custom.unlink()
+    manifest = json.loads((run.run_dir / "manifest.json").read_text())
+    assert [row["corner"] for row in manifest["source"]["inputs"] if "corner" in row] == ["bench.yaml"]
+    assert "n_threads" not in manifest["source"]["options_given"]
+    repeated, comparison = experiment.io_rerun_experiment(run.run_dir, runs_dir=tmp_path / "runs", **QUIET)
+    assert comparison["identical"] and repeated.experiment_hash == run.experiment_hash
+
+
 def test_named_corner_presets_reach_the_compare_hash(tmp_path, monkeypatch):
     """compare / robust run the NAMED_CORNERS by default: an edit of a shipped corner preset changes the hash."""
     p = _write(tmp_path, "cmp.yaml", """\
@@ -248,15 +267,20 @@ def test_named_corner_presets_reach_the_compare_hash(tmp_path, monkeypatch):
         """)
     exp = experiment.io_load_experiment(p)
     h0 = exp.helper_experiment_fingerprint
-    real = configuration._io_read_corner_file
+    real = corners._io_find_preset
+    original = real("g26_hot_selfheat")
+    replacement = tmp_path / original.name
+    import yaml
+    data = yaml.safe_load(original.read_bytes())
+    data.setdefault("alts", {})["uncertainty.thermo_optic"] = "H86"
+    replacement.write_text(yaml.safe_dump(data))
 
-    def edited(path):
-        data = real(path)
-        if Path(path).stem == "g26_hot_selfheat":
-            data = dict(data, alts=dict(data.get("alts") or {}, **{"uncertainty.thermo_optic": "H86"}))
-        return data
-    monkeypatch.setattr(configuration, "_io_read_corner_file", edited)
-    assert exp.helper_experiment_fingerprint != h0
+    def edited(name, base=None):
+        return replacement if name == "g26_hot_selfheat" else real(name, base)
+    monkeypatch.setattr(corners, "_io_find_preset", edited)
+    assert exp.helper_experiment_fingerprint == h0
+    assert experiment.io_load_experiment(p).helper_experiment_fingerprint != h0
+    assert set(exp.source["corner_copies"]) == set(experiment.NAMED_CORNERS)
     # an experiment without corners keeps the hash formula of the recorded runs (config + options)
     q = _write(tmp_path, "run.yaml", """\
         extends: g26

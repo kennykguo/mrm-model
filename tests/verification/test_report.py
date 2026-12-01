@@ -59,6 +59,35 @@ def test_fast_report_keeps_target_register_and_writes_portable_links(tmp_path, m
     assert report.helper_default_report_path("/tmp/a/device.yaml") != report.helper_default_report_path("/tmp/b/device.yaml")
 
 
+def test_report_reads_the_drop_fraction_from_the_selected_bench(tmp_path):
+    """The G25 closure row must use the setup paired with the G25 measurements."""
+    bench = tmp_path / "bench.yaml"
+    bench.write_text("extends: g25_test_vehicle\nmeta: {name: custom_bench}\n"
+                     "ring: {optics: {kappa_d_over_kappa: {value: 0.015, provenance: assumed, generation: none}}}\n")
+    text = report.helper_render_report({}, preset="g26", g25_preset=str(bench), stamp=STAMP, charts=False)
+    row = next(line for line in text.splitlines() if 'id="closure-g25-topology"' in line)
+    assert "G25 bench `custom_bench` uses a drop-port fraction of 0.015" in row
+
+
+def test_report_distinguishes_a_mean_response_time_from_a_thermal_pole():
+    """Two lags with different gains have a mean time that need not be either pole."""
+    from types import SimpleNamespace
+    from mrm.validation.reporting.closure import _helper_crosstalk_model
+
+    system = SimpleNamespace(
+        n_rings=2, meta={"model": "interim"}, ring_obs=[0, 1], heater_src=[0, 1],
+        lag_obs=np.array([0, 0, 0]), lag_src=np.array([0, 1, 1]),
+        res_k_per_w=np.array([[10., 3., 1.]]), taus_s=np.array([[.005, .001, .009]]),
+    )
+    layout = SimpleNamespace(ring_distance_m=np.array([[0., 120e-6], [120e-6, 0.]]))
+    derived = SimpleNamespace(params=SimpleNamespace(thermal=SimpleNamespace(system=system), layout=layout))
+    cfg = SimpleNamespace(leaves={})
+    text = _helper_crosstalk_model(cfg, derived, "test")
+    assert "40%" in text and "mean response time is 3 ms" in text and "120 µm centre to centre" in text
+    system.res_k_per_w[0, 1:] = 0
+    assert "zero steady-state coupling" in _helper_crosstalk_model(cfg, derived, "test")
+
+
 def test_frozen_block_is_copied_verbatim(tmp_path):
     doc = report.DOC_PATH.read_text()
     block = report._helper_frozen_block(doc)
@@ -288,7 +317,7 @@ def test_cached_sensitivity_is_consistent():
 
 
 def test_sensitivity_chunks_give_every_row_its_own_seeds(monkeypatch):
-    """physics_evaluate_worlds runs each chunk as its own experiment. The seed bases of a chunk are offset by its first row,
+    """assembly_world_summaries runs each chunk as its own experiment. The seed bases of a chunk are offset by its first row,
     so row i of the design has noise seed 300 + i for any chunk size (a Saltelli row and its AB_i partner must not
     share noise). No engine run: the experiment is replaced by a stub that reads the seeds of each chunk file."""
     from types import SimpleNamespace
@@ -307,7 +336,7 @@ def test_sensitivity_chunks_give_every_row_its_own_seeds(monkeypatch):
     monkeypatch.setattr(experiment, "io_run_experiment", fake_run)
     monkeypatch.setattr(sensitivity, "validation_check_injection", lambda space, U: {"ok": True})
     U = np.tile(sensitivity.UncertaintySpace(report._io_load_cfg("g26")).helper_nominal_u(), (5, 1))
-    worlds = report.physics_evaluate_worlds("g26", U, chunk=2, log=lambda s: None)
+    worlds = report.assembly_world_summaries("g26", U, chunk=2, log=lambda s: None)
     assert worlds["m"].shape == (5,)
     assert noise_seeds == [300, 301, 302, 303, 304]
 
@@ -345,7 +374,7 @@ def test_injected_worlds_run_on_the_engine():
     i = space.names.index("thermo_optic")
     u1 = u0.copy()
     u1[i] = space.axes["thermo_optic"].helper_u_of_value("H86")
-    world_metrics = report.physics_evaluate_worlds("g26", np.vstack([u0, u1]), n_threads=2)
+    world_metrics = report.assembly_world_summaries("g26", np.vstack([u0, u1]), n_threads=2)
     import tempfile
     with tempfile.TemporaryDirectory() as td:
         f = Path(td) / "nom.yaml"
