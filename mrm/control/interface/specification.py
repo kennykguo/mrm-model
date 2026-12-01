@@ -25,11 +25,11 @@ from mrm.core.channels import (
     ChannelError,
     ChannelHardware,
     ChannelSpec,
-    assign_channel_ids,
-    build_v1_channels,
-    make_abi_layout,
-    resolve_bindings,
-    samples_per_step,
+    assembly_channel_ids,
+    assembly_hardware_channels,
+    assembly_packet_layout,
+    assembly_actuator_owners,
+    helper_sample_capacity,
 )
 from mrm.core.timing import TimingError, validation_timing_table
 
@@ -131,7 +131,7 @@ class ControllerSpec:
             raise UndeclaredChannelError(
                 f"channel {channel!r} is not declared for this controller (declared: {sorted(self.channels)})"
             )
-        return self.channels[channel].resolve_shape(self.dims)
+        return self.channels[channel].helper_channel_shape(self.dims)
 
     # return the ring index allowed to update, or -1 for all rings.
     # with round_robin, update j selects ring j % n_rings.
@@ -174,7 +174,7 @@ class ControllerSpec:
     # convert periods and delays to whole simulation ticks.
     # one TimingError lists all values that cannot fit the tick grid.
     # update jitter must be smaller than the update interval.
-    # hw defaults to ChannelHardware() - channels defaults to build_v1_channels(hw, n_lines).
+    # hw defaults to ChannelHardware() - channels defaults to assembly_hardware_channels(hw, n_lines).
     # bind, scenario_drives, and scenario_offsets determine actuator ownership.
     # expose limits readable sensors - None exposes all of them.
     # a sample block also exposes its sample count.
@@ -263,12 +263,12 @@ class ControllerSpec:
                 f"period ({controller_period_ticks} ticks), or edges could reorder"
             )
         # with jitter J, two actual edges can be up to period + J ticks apart
-        max_monitor_samples = samples_per_step(
+        max_monitor_samples = helper_sample_capacity(
             controller_period_ticks + edge_jitter_ticks, timing_ticks["ring.monitor.adc_rate_hz"]
         )
 
         # filter design knowledge, resolve actuator ownership, then select exposed sensors
-        all_channels = dict(build_v1_channels(hw, n_lines=n_lines) if channels is None else channels)
+        all_channels = dict(assembly_hardware_channels(hw, n_lines=n_lines) if channels is None else channels)
         knowledge_tokens = tuple(knowledge)
         if not ({"monitor_nominal", "model_nominal"} & set(knowledge_tokens)):
             # ADC scale in A per code requires monitor_nominal or model_nominal - see mrm.control.calibration without this permission, the monitor channels carry codes only
@@ -277,7 +277,7 @@ class ControllerSpec:
                     all_channels[channel_name] = dataclasses.replace(
                         all_channels[channel_name], scale=None, offset=None, phys_unit=None
                     )
-        bindings = resolve_bindings(
+        bindings = assembly_actuator_owners(
             all_channels, bind, scenario_drives=scenario_drives, scenario_offsets=scenario_offsets
         )
         expose_set = None if expose is None else set(expose)
@@ -310,10 +310,10 @@ class ControllerSpec:
             "M": max_monitor_samples,
             "S": len(hw.temp_sensors),
         }
-        sensor_channel_ids, actuator_channel_ids = assign_channel_ids(
+        sensor_channel_ids, actuator_channel_ids = assembly_channel_ids(
             all_channels
         )  # assign IDs from the full set - expose never renumbers a channel
-        array_layout = make_abi_layout(
+        array_layout = assembly_packet_layout(
             spec_channels,
             channel_dimensions,
             bindings,
@@ -325,7 +325,7 @@ class ControllerSpec:
         heater_dac_facts = DacFacts(
             bits=hw.heater_dac_bits,
             code_min=int(hw.heater_code_min),
-            code_max=int(hw.heater_max),
+            code_max=int(hw.helper_max_heater_code),
             latency_ticks=timing_ticks["ring.heater.latency_s"],
             update_period_ticks=timing_ticks.get("ring.heater.dac_max_update_hz"),
         )
@@ -462,14 +462,14 @@ class ControllerSpec:
             )
             return default if config_value is None else config_value
 
-        hardware = ChannelHardware.from_config(cfg)
+        hardware = ChannelHardware.assembly_channel_hardware(cfg)
         n_rings = int(read_config_value("array.n_rings"))
         n_lines = getattr(cfg, "n_lines", None)
         if n_lines is None:
             lines = read_config_value("channel_plan.lines")
             n_lines = len(lines) if lines else int(read_config_value("channel_plan.n_lines", 1))
         actuator_bindings = {}
-        for channel_name in build_v1_channels(hardware, n_lines=int(n_lines)):
+        for channel_name in assembly_hardware_channels(hardware, n_lines=int(n_lines)):
             actuator_owner = read_config_value(f"controller_interface.bind.{channel_name}")
             if isinstance(actuator_owner, str):
                 actuator_bindings[channel_name] = actuator_owner
@@ -533,9 +533,9 @@ class ControllerSpec:
             raise TimingError(
                 f"tick jitter {self.tick_jitter_ticks} ticks must be below the period {period_ticks}"
             )
-        max_monitor_samples = samples_per_step(period_ticks + self.tick_jitter_ticks, self.adc.period_ticks)
+        max_monitor_samples = helper_sample_capacity(period_ticks + self.tick_jitter_ticks, self.adc.period_ticks)
         channel_dimensions = dict(self.dims, M=max_monitor_samples)
-        layout = make_abi_layout(
+        layout = assembly_packet_layout(
             self.channels,
             channel_dimensions,
             self.bindings,
@@ -563,7 +563,7 @@ class ControllerSpec:
                     for channel_name, channel_spec in field_value.items()
                 }
             elif field.name == "layout":
-                serialized_spec[field.name] = field_value.describe()
+                serialized_spec[field.name] = field_value.packing_layout_rows()
             elif dataclasses.is_dataclass(field_value):
                 serialized_spec[field.name] = dataclasses.asdict(field_value)
             elif field.name == "temp_sensors":

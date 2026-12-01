@@ -134,8 +134,8 @@ def _synthetic_obs(spec, K, rng):
     the latched heater register at a random start code."""
     lay = spec.layout
     obs = np.zeros((K, 1, lay.obs_size), dtype=np.int64)
-    f_lat, f_new = lay.obs_field("tx.monitor.latest"), lay.new_field("tx.monitor.latest")
-    f_val, f_app = lay.obs_field("monitor_valid"), lay.obs_field("tx.heater.applied")
+    f_lat, f_new = lay.helper_sensor_field("tx.monitor.latest"), lay.helper_arrival_field("tx.monitor.latest")
+    f_val, f_app = lay.helper_sensor_field("monitor_valid"), lay.helper_sensor_field("tx.heater.applied")
     u0 = rng.integers(0, 65536, size=8)
     u0[:4] = (0, 3, 65532, 65535)                    # rings whose integrator clamp is tighter than the accumulator
     y = 30000 + np.cumsum(rng.integers(-3000, 3001, size=(K, 8)), axis=0)
@@ -159,7 +159,7 @@ def test_synthetic_stress_stream_c_equals_python(build, spec, rnd):
     c.reset(spec)
     p, pf, s, sf = fxp.fxp_pi_init(c.spec_i64, c.spec_f64)
     act = c.initial_act(spec)[0].copy()
-    f_act = spec.layout.act_field("tx.heater")
+    f_act = spec.layout.helper_actuator_field("tx.heater")
     exp = np.zeros((obs.shape[0], 1, 8), dtype=np.int64)
     # FxpPi's state array: a start flag, then blocks of one value per ring (8 rings); one block holds the integrators
     integrators = slice(fxp._S_BLOCKS + fxp._S_INTEGRATOR * 8, fxp._S_BLOCKS + (fxp._S_INTEGRATOR + 1) * 8)
@@ -176,7 +176,7 @@ def test_synthetic_stress_stream_c_equals_python(build, spec, rnd):
     acc_hi = (1 << 25) - 1                             # largest value of the 26-bit signed accumulator
     mid = integ_seen[:, 4:]                            # rings 4-7 start at random codes: the accumulator limit binds
     assert (mid == acc_hi).any() and (mid == -acc_hi - 1).any()
-    u0 = obs[0, 0, spec.layout.obs_field("tx.heater.applied").offset:][:4]
+    u0 = obs[0, 0, spec.layout.helper_sensor_field("tx.heater.applied").offset:][:4]
     lim_lo, lim_hi = (0 - u0) << 20, (65535 - u0) << 20     # integrator clamp: output range, 20 fraction bits
     edge = integ_seen[:, :4]                           # rings 0-3 start within 3 codes of a rail: the clamp binds
     assert ((edge == lim_lo) | (edge == lim_hi)).any(axis=0).all()

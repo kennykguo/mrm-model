@@ -478,7 +478,7 @@ class Plant:
         # without new inputs the held actuators remain in effect throughout the open-loop run.
         if inputs:
             acts = self.validator.validate(dict(inputs))
-            self.spec.layout.pack_act(acts, self.S.act[:, :self.maps.act_size])
+            self.spec.layout.packing_actions(acts, self.S.act[:, :self.maps.act_size])
             # apply the digital computation latency before any physical DAC dynamics.
             latch = np.int64(self.tick + self.controller_latency_ticks)
             # each sampled device has its own queue of pending actions.
@@ -528,7 +528,7 @@ class Plant:
         dict,  # return[0] = y (channel units) - channel values at the last released edge - type dict
         dict,  # return[1] = new (1) - freshness flags keyed by channel name - type dict
     ]:
-        _, _, sensors, new = self.spec.layout.unpack_obs(self.S.obs)
+        _, _, sensors, new = self.spec.layout.packing_sensor_views(self.S.obs)
         return (
             sensors,
             new,

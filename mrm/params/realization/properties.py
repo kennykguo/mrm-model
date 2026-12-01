@@ -255,8 +255,8 @@ class TempSensorParams(_Frozen):
     offset_k: np.ndarray               # (B,S) drawn per device from offset_sigma_k
     gain_error_frac: np.ndarray        # (B,S) drawn per device from gain_error_sigma_frac
     self_heating_k: np.ndarray         # (B,S)
-    adc_bits: np.ndarray | None = None  # (S,) int64 converter bits (0 when absent)
-    code_zero_k: np.ndarray | None = None  # (S,) absolute temperature that code 0 reads (nan when absent)
+    adc_bits: np.ndarray | None = None  # (S,) converter width, assumed 12 bits when omitted in the device table
+    code_zero_k: np.ndarray | None = None  # (S,) temperature at code zero, assumed 233.15 K when omitted in the device table
 
 
 # data path (bit statistics, error counter, BER) and the data-activity heat inputs — the junction CV^2 heat in the ring (swing, transition density, R_drv) and the driver's own heat (static power, energy per transition).

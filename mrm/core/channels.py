@@ -2,22 +2,22 @@
 # ChannelSpec describes a channel's shape, integer dtype, range, unit, rate, and latency.
 # Python controllers use dictionaries of arrays.
 # compiled controllers use flat int64 observation and action vectors per world.
-# make_abi_layout generates both layouts from the same channel specifications.
+# assembly_packet_layout generates both layouts from the same channel specifications.
 # B means worlds, N rings, L laser lines, S temperature sensors, and M monitor samples per step.
 # every channel shape starts with B.
 # codes remain integers through the interface.
 # V1_CHANNEL_TABLE defines the channel list.
-# build_v1_channels fills its hardware-dependent fields from ChannelHardware, usually loaded from config.
+# assembly_hardware_channels fills its hardware-dependent fields from ChannelHardware, usually loaded from config.
 # fallback values retain their provenance below.
 # the table's doc strings are serialized metadata and remain fixed for fingerprints and golden vectors.
-# resolve_bindings gives each actuator one absolute-command owner — controller or scenario.
+# assembly_actuator_owners gives each actuator one absolute-command owner — controller or scenario.
 # a scenario can still add an offset.
 # conflicting absolute commands raise a binding error.
 # read ChannelSpec, ChannelHardware, channel construction, binding, then AbiLayout.
 from __future__ import annotations
 
 from mrm.core.channel_layout.bindings import (
-    resolve_bindings,
+    assembly_actuator_owners,
 )
 from mrm.core.channel_layout.channel import (
     AGG_RULES,
@@ -29,8 +29,8 @@ from mrm.core.channel_layout.channel import (
     BindingError,
     ChannelError,
     ChannelSpec,
-    resolve_shape,
-    samples_per_step,
+    helper_axis_sizes,
+    helper_sample_capacity,
 )
 from mrm.core.channel_layout.hardware import (
     DEFAULT_BINDINGS,
@@ -38,7 +38,7 @@ from mrm.core.channel_layout.hardware import (
     V1_CHANNEL_TABLE,
     ChannelHardware,
     TempSensorHw,
-    build_v1_channels,
+    assembly_hardware_channels,
 )
 from mrm.core.channel_layout.packets import (
     ABI_VERSION,
@@ -52,8 +52,8 @@ from mrm.core.channel_layout.packets import (
     ActId,
     Field,
     ObsId,
-    assign_channel_ids,
-    make_abi_layout,
+    assembly_channel_ids,
+    assembly_packet_layout,
 )
 
 __all__ = [
@@ -82,10 +82,10 @@ __all__ = [
     'TEMP_ID_BASE',
     'TempSensorHw',
     'V1_CHANNEL_TABLE',
-    'assign_channel_ids',
-    'build_v1_channels',
-    'make_abi_layout',
-    'resolve_bindings',
-    'resolve_shape',
-    'samples_per_step',
+    'assembly_channel_ids',
+    'assembly_hardware_channels',
+    'assembly_packet_layout',
+    'assembly_actuator_owners',
+    'helper_axis_sizes',
+    'helper_sample_capacity',
 ]

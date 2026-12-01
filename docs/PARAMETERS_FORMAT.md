@@ -35,6 +35,8 @@ In a preset, give each physical value its source. `provenance` describes how the
 
 A `from` entry identifies a value saved by an offline calculation. For example, `extracted/modes_rib160.json:n_g` selects the group index from the rib-waveguide study. The loader verifies the file’s checksum against its sidecar. An `at` entry interpolates along one tabulated coordinate within its saved range. A preset can declare a fallback if a file is missing. A damaged file or failed lookup raises an error. [Solver table reader](../mrm/params/configuration/artifacts.py) · [Optical extraction](handoff/extract_modes.md)
 
+The `temp_sensors` table lists the thermometers installed on the device. An empty list gives you no temperature channels. A row named `probe` creates `temp.probe`. If the row only gives a name and location, its assumed converter has 12 bits, 0.0625 K per code, and code zero at −40 °C. It samples every millisecond and delivers the value one millisecond later at nominal timing. Set the row’s converter fields to use your own measurements. [Converter defaults](../mrm/core/channel_layout/thermometer.py) · [Custom device test](../tests/verification/test_params_realize.py)
+
 ## What changes from one world to the next?
 
 | Physical question | What to edit |

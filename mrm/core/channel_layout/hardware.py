@@ -1,13 +1,14 @@
 # Build the available channels from the physical sensor and driver configuration.
 from __future__ import annotations
 
-from mrm.core.device_inputs import helper_design_getter
-
-import re
 from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
+
+from mrm.core.channel_layout.thermometer import TempSensorHw, assembly_sensor_hardware
+from mrm.core.device_inputs import helper_design_getter
 
 from mrm.core.channel_layout.channel import (
     INT32_MAX,
@@ -15,24 +16,6 @@ from mrm.core.channel_layout.channel import (
     ChannelError,
     ChannelSpec,
 )
-
-
-# one on-die temperature sensor as seen through its converter (one entry of the `temp_sensors` config table).
-# code = round((T_measured_c - offset_c) / lsb_k), clipped to 0 .. 2**bits - 1.
-@dataclass(frozen=True)
-class TempSensorHw:
-    name: str = "die"
-    bits: int = 12            # assumed - typical on-die sensor converter width (no Lightmatter data)
-    lsb_k: float = 0.0625     # assumed (config key temp_sensors[].resolution_k) - K per code
-    offset_c: float = -40.0   # assumed - code 0 at -40 degC, so 12 bits x 0.0625 K span -40 .. 216 degC
-    rate_hz: float = 1e3      # assumed - on-die sensors are slow converters, with millisecond conversion
-    latency_s: float = 1e-3   # assumed - one millisecond conversion, as for rate_hz
-    site: str = "die"
-    type: str = "diode"
-
-    def __post_init__(self):
-        if not re.match(r"^[a-z][a-z0-9_]*$", self.name):
-            raise ChannelError(f"temperature sensor name {self.name!r} must be a lower-case identifier")
 
 
 # hardware facts that set the channel ranges, rates and latencies.
@@ -84,75 +67,85 @@ class ChannelHardware:
 
     # largest heater code - `heater_code_max`, or 2**bits - 1 when it is None.
     @property
-    def heater_max(self) -> int:
+    def helper_max_heater_code(
+        self: ChannelHardware,  # self = hardware (mixed units) - installed converters and their nominal limits - type ChannelHardware
+    ) -> (
+        int  # return = maximum (codes) - largest permitted command for the heater converter - type int scalar
+    ):
+        # The maximum of a b-bit unsigned DAC is 2**b minus one unless hardware imposes a narrower command range.
         return (1 << self.heater_dac_bits) - 1 if self.heater_code_max is None else int(self.heater_code_max)
 
     # read channel hardware from Config or a mapping of dotted config keys.
     # Config supplies numbers through si and settings through get.
     # plain mappings use key-suffix unit conversion from mrm.params.units.
-    # missing keys retain the defaults.
+    # Missing converter specifications use their declared defaults. The sensor table lists installed thermometers.
     # HARDWARE_KEYS defines the mapping.
     # temp_sensors supplies names, sites/attachments, types, rates, latency, and resolution.
     # optional adc_bits and code_zero_c set converter width and the Celsius temperature at code zero.
     @classmethod
-    def from_config(cls, cfg) -> "ChannelHardware":
-        has_si = callable(helper_design_getter(cfg, si=True))
-        helper_to_si = None
-        if not has_si:
-            try:                                   # plain mapping in config units - convert by key suffix
-                from mrm.params.units import helper_to_si
-            except ImportError:                    # pragma: no cover - params layer absent
-                helper_to_si = None
-
-        # the value of one config key - SI for numbers, as given for settings - None if absent.
-        def read_key(key, numeric):
-            if has_si and numeric:
-                return helper_design_getter(cfg, si=True)(key, None)
-            v = helper_design_getter(cfg)(key, None)
-            v = v.get("value") if isinstance(v, Mapping) and "value" in v else v
-            if v is not None and numeric and helper_to_si is not None:
-                v = helper_to_si(key, v)
-            return v
-
-        hardware_fields: dict[str, object] = {}
+    def assembly_channel_hardware(
+        cls: type[ChannelHardware],  # cls = record (1) - channel hardware type to construct - type type[ChannelHardware]
+        cfg: Any,  # cfg = device (declared units) - validated preset, nominal design view or mapping of device properties - type Any
+    ) -> (
+        'ChannelHardware'  # return = hardware (mixed units) - nominal channel settings and installed temperature sensors - type ChannelHardware
+    ):
+        hardware_fields = {}
+        # Each published channel property uses the matching preset value when the device supplies it.
         for field_name, key in HARDWARE_KEYS.items():
-            numeric = field_name not in _NON_NUMERIC_FIELDS
-            v = read_key(key, numeric)
-            if v is None:
-                continue
-            if field_name in _INT_FIELDS:
-                v = int(v)
-            elif field_name in _BOOL_FIELDS:
-                v = bool(v)
-            elif field_name == "pga_gains":
-                v = tuple(float(g) for g in np.atleast_1d(v))
-            elif field_name == "afe_type":
-                v = str(v)
-            else:
-                v = float(v)
-            hardware_fields[field_name] = v
-        table = helper_design_getter(cfg)("temp_sensors", None)
-        if table:
-            sensors = []
-            for i, s in enumerate(table):
-                s = {k: (v.get("value") if isinstance(v, Mapping) and "value" in v else v) for k, v in s.items()}
-                default = TempSensorHw()
-
-                def pick(k, fallback, s=s):
-                    v = s.get(k)
-                    return fallback if v is None else v
-                sensors.append(TempSensorHw(
-                    name=str(pick("name", f"t{i}")), bits=int(pick("adc_bits", default.bits)),
-                    lsb_k=float(pick("resolution_k", default.lsb_k)),
-                    offset_c=float(pick("code_zero_c", default.offset_c)),
-                    rate_hz=float(pick("sample_rate_hz", default.rate_hz)),
-                    latency_s=float(pick("latency_s", default.latency_s)),
-                    site=str(pick("site", pick("attach", default.site))), type=str(pick("type", default.type))))
-            hardware_fields["temp_sensors"] = tuple(sensors)
+            value = _helper_device_hardware_value(cfg, key, field_name)
+            # The hardware record defines fallback values for absent converter specifications.
+            if value is not None:
+                hardware_fields[field_name] = value
+        rows = helper_design_getter(cfg)("temp_sensors", None) or ()
+        # Match the plant sensor table exactly. An empty table describes a device without thermometers.
+        hardware_fields["temp_sensors"] = tuple(assembly_sensor_hardware(row, i) for i, row in enumerate(rows))
         return cls(**hardware_fields)
 
 
-# how ChannelHardware.from_config converts each field
+# Read one converter property, using the dimensions of its configuration key for numerical conversions.
+def _helper_device_hardware_value(
+    cfg: Any,  # cfg = device (declared units) - validated preset, nominal design view or mapping of device properties - type Any
+    key: str,  # key = path (1) - device setting that supplies the hardware value - type str scalar
+    field_name: str,  # field_name = field (1) - destination property used to choose its storage and conversion - type str scalar
+) -> (
+    Any  # return = value (field units) - hardware property in its expected units and storage or None when absent - type Any
+):
+    numeric = field_name not in _NON_NUMERIC_FIELDS
+    si_lookup = helper_design_getter(cfg, si=True)
+    # A resolved preset already provides physical values in SI.
+    if numeric and callable(si_lookup):
+        # Using its SI lookup directly avoids applying the unit scale twice.
+        return si_lookup(key, None)
+    value = helper_design_getter(cfg)(key, None)
+    # A bare mapping may carry source evidence alongside the numerical value.
+    if isinstance(value, Mapping) and "value" in value:
+        value = value["value"]
+    # An omitted hardware property leaves its documented fallback in effect.
+    if value is None:
+        # The caller installs only properties supplied by the device.
+        return None
+    # Raw physical numbers carry the unit in the key, such as milliamps.
+    if numeric:
+        from mrm.params.units import helper_to_si
+
+        # Converting the native number here puts a mapping on the same scale as a resolved preset.
+        return float(helper_to_si(key, value))
+    # Widths and integer limits describe discrete hardware settings.
+    if field_name in _INT_FIELDS:
+        # The channel table needs these quantities in integer form.
+        return int(value)
+    # Presence flags control which optional signals are visible.
+    if field_name in _BOOL_FIELDS:
+        # A false flag removes the optional channel from this device.
+        return bool(value)
+    # Each programmable gain has a fixed index that appears in the command channel.
+    if field_name == "pga_gains":
+        # A single gain and a list of gains both become an ordered gain table.
+        return tuple(float(gain) for gain in np.atleast_1d(value))
+    return str(value)
+
+
+# how ChannelHardware.assembly_channel_hardware converts each field
 _INT_FIELDS = frozenset({"heater_dac_bits", "heater_code_min", "heater_code_max", "bias_dac_bits", "adc_bits",
                          "adc_channels_per_adc", "readback_adc_bits", "bitstat_window_bits", "laser_tune_bits"})
 
@@ -280,106 +273,170 @@ DEFAULT_BINDINGS: dict[str, str] = {
 # the v1 channel set for `hw`, in table order (temperature channels in sensor order).
 # `n_lines` (L) bounds `tx.assignment`.
 # Optional channels whose hardware is absent are left out.
-def build_v1_channels(hw: ChannelHardware | None = None, *, n_lines: int = 1) -> dict[str, ChannelSpec]:
+def assembly_hardware_channels(
+    hw: ChannelHardware | None = None,  # hw = hardware (mixed units) - converter and actuator settings used to define the channels - type ChannelHardware | None
+    *,
+    n_lines: int = 1,  # n_lines = lines (1) - number of available laser frequencies - type int scalar
+) -> (
+    dict[str, ChannelSpec]  # return = channels (mixed units) - descriptions of each available sensor and actuator indexed by name - type dict[str, ChannelSpec]
+):
+    # Standalone interface fixtures can use the nominal hardware description when a device is omitted.
     hw = ChannelHardware() if hw is None else hw
+    # Line assignments need at least one physical frequency.
     if n_lines < 1:
+        # An empty grid leaves no valid assigned index.
         raise ChannelError(f"n_lines must be >= 1, got {n_lines}")
     out: dict[str, ChannelSpec] = {}
+    # Table order fixes the layout shared by reader and writer.
     for row in V1_CHANNEL_TABLE:
+        # Some rows exist only when the corresponding hardware is installed.
         if "present" in row and not getattr(hw, row["present"]):
+            # An absent converter cannot produce samples or accept commands.
             continue
-        if "{t}" in row["name"]:
-            for ts in hw.temp_sensors:
-                spec = _channel_from_row(row, hw, n_lines, ts)
-                out[spec.name] = spec
-        else:
-            spec = _channel_from_row(row, hw, n_lines, None)
-            out[spec.name] = spec
-    names = [s.name for s in out.values()]
-    if len(set(names)) != len(names):
-        raise ChannelError(f"duplicate channel names in {names}")
+        # A temperature row expands once per installed thermometer. Each other row names one channel.
+        sensors = hw.temp_sensors if "{t}" in row["name"] else (None,)
+        # Give each expanded row its own converter and channel name.
+        for sensor in sensors:
+            channel = _assembly_channel_from_row(row, hw, n_lines, sensor)
+            # Two rows with the same name would overwrite a physical reading in the result.
+            if channel.name in out:
+                # Reject the collision before installing either reading under the wrong identity.
+                raise ChannelError(f"duplicate channel name {channel.name!r}")
+            out[channel.name] = channel
     return out
 
 
 # Resolve one table entry - a literal (or None) as is, 'temp' from the sensor `ts`, 'error_count' as the error-count rate (1/s), else the ChannelHardware attribute named `ref`.
 # `what` is 'bits', 'rate' or 'latency'.
-def _hardware_value(hw: ChannelHardware, ref, ts: TempSensorHw | None, what: str):
+def _helper_hardware_value(
+    hw: ChannelHardware,  # hw = hardware (mixed units) - converter and actuator settings used to define the channels - type ChannelHardware
+    ref: str | int | float | None,  # ref = reference (field units) - a literal value or the named hardware property in the channel table - type str | int | float | None
+    ts: TempSensorHw | None,  # ts = sensor (mixed units) - installed temperature converter for a temperature-channel row - type TempSensorHw | None
+    what: str,  # what = quantity (1) - bits, sample rate or latency requested by the row - type str scalar
+) -> (
+    int | float | None  # return = setting (field units) - converter width in bits, rate in hertz or delivery latency in seconds - type int | float | None
+):
+    # A literal table entry already carries the required timing or bit width.
     if ref is None or isinstance(ref, (int, float)):
+        # None means the hardware has no applicable value for this field.
         return ref
+    # Thermometers can use different converters at different locations.
     if ref == "temp":
+        # Use this sensor’s own width, sample rate or latency.
         return {"bits": ts.bits, "rate": ts.rate_hz, "latency": ts.latency_s}[what]
+    # The error counter reports once during each configured counting interval.
     if ref == "error_count":
+        # One event per interval gives the rate in inverse seconds.
         return 1.0 / hw.error_count_period_s
     return getattr(hw, ref)
 
 
 # the ChannelSpec of one V1_CHANNEL_TABLE row (for temperature sensor `ts` when the name has "{t}").
-def _channel_from_row(row: dict, hw: ChannelHardware, n_lines: int, ts: TempSensorHw | None) -> ChannelSpec:
+def _assembly_channel_from_row(
+    row: dict,  # row = channel (mixed units) - one row of the hardware-channel table - type dict
+    hw: ChannelHardware,  # hw = hardware (mixed units) - converter and actuator settings used to define the channels - type ChannelHardware
+    n_lines: int,  # n_lines = lines (1) - number of available laser frequencies - type int scalar
+    ts: TempSensorHw | None,  # ts = sensor (mixed units) - installed temperature converter for a temperature-channel row - type TempSensorHw | None
+) -> (
+    ChannelSpec  # return = channel (mixed units) - bounds, storage, timing and unit conversion for one device signal - type ChannelSpec
+):
+    # Temperature channels substitute the device’s actual sensor name into the table template.
     name = row["name"].replace("{t}", ts.name) if ts is not None else row["name"]
-    bits = _hardware_value(hw, row["bits"], ts, "bits")
+    bits = _helper_hardware_value(hw, row["bits"], ts, "bits")
     rule = row["range"]
+    # The heater can have command limits narrower than the full converter span.
     if rule == "heater":
-        lo, hi = int(hw.heater_code_min), int(hw.heater_max)
+        lo, hi = int(hw.heater_code_min), int(hw.helper_max_heater_code)
+        # A b-bit converter addresses codes from zero through 2**b minus one.
         if hi > (1 << hw.heater_dac_bits) - 1:
+            # A configured upper limit beyond the converter would promise an unreachable command.
             raise ChannelError(f"ring.heater.code_max {hi} exceeds the {hw.heater_dac_bits}-bit DAC")
     elif rule == "unsigned":
+        # There are 2**bits nonnegative code words including zero.
         lo, hi = 0, (1 << int(bits)) - 1
     elif rule == "signed":
+        # Two’s-complement storage assigns half the words to negative codes and retains a code for zero.
         lo, hi = -(1 << (int(bits) - 1)), (1 << (int(bits) - 1)) - 1
     elif rule == "line_index":
+        # The largest zero-based index selects the last line. Minus one records an unassigned ring.
         lo, hi = -1, n_lines - 1
     elif rule == "pga_index":
+        # Gain commands select an entry in the ordered amplifier gain table.
         lo, hi = 0, len(hw.pga_gains) - 1
-    elif rule == "tick":
+    elif rule in ("tick", "nonneg"):
+        # Nonnegative event totals and tick timestamps use the full signed 64-bit positive range.
         lo, hi = 0, INT64_MAX
     elif rule == "count":
+        # A sample-block count is stored in a narrower signed 32-bit field.
         lo, hi = 0, INT32_MAX
-    elif rule == "nonneg":
-        lo, hi = 0, INT64_MAX
     elif rule == "bitstat":
+        # At most one above-threshold count is possible per bit in the window.
         lo, hi = 0, int(hw.bitstat_window_bits)
     elif rule == "flag":
+        # Hardware validity and saturation signals have two possible states.
         lo, hi = 0, 1
     else:
+        # Every channel range must specify which integer codes can occur.
         raise ChannelError(f"{name}: unknown range rule {rule!r}")
+    # Storage marked unsigned must hold the full nonnegative converter range.
     if row["dtype"] == "u:bits":
-        dtype = _unsigned_dtype(int(bits))
+        dtype = _helper_unsigned_storage(int(bits))
+    # Some observation and tuning fields use signed storage even when their legal codes are nonnegative.
     elif row["dtype"] == "i:bits":
         # a signed w-bit code has w - 1 magnitude bits - an unsigned w-bit code needs w (int32 holds 31)
-        dtype = _signed_dtype(int(bits) - (1 if rule == "signed" else 0))
+        dtype = _helper_signed_storage(int(bits) - (1 if rule == "signed" else 0))
     else:
+        # A row with a fixed type retains its wire representation.
         dtype = row["dtype"]
     # nominal linear conversion physical = offset + scale * code (left None for converters without one)
     scale = offset = phys_unit = None
     scale_kind = row.get("scale")
+    # Bias code zero and full scale are tied to the two calibrated voltage limits.
     if scale_kind == "bias":
+        # Voltage span divided by the number of code intervals gives volts per code.
         scale = (hw.bias_v_max_v - hw.bias_v_min_v) / ((1 << hw.bias_dac_bits) - 1)
         offset, phys_unit = hw.bias_v_min_v, "V"
     elif scale_kind == "laser":
+        # Each signed trim code adds a fixed frequency increment around zero.
         scale, offset, phys_unit = hw.laser_tune_lsb_hz, 0.0, "Hz"
     elif scale_kind == "adc" and hw.adc_full_scale_a is not None:
+        # Monitor full-scale amperes divided by the largest code gives amps per ADC count.
         scale, offset, phys_unit = hw.adc_full_scale_a / ((1 << hw.adc_bits) - 1), 0.0, "A"
     elif scale_kind == "temp":
+        # The thermometer supplies both the kelvins per count and the Celsius temperature at code zero.
         scale, offset, phys_unit = ts.lsb_k, ts.offset_c, "degC"
     elif scale_kind == "readback_v":
+        # Divide the voltage full scale by the largest readback code to get volts per count.
         scale, offset, phys_unit = hw.readback_v_full_scale_v / ((1 << hw.readback_adc_bits) - 1), 0.0, "V"
     elif scale_kind == "readback_i":
+        # The current readback uses its own full-scale amperes and the same converter width.
         scale, offset, phys_unit = hw.readback_i_full_scale_a / ((1 << hw.readback_adc_bits) - 1), 0.0, "A"
-    rate = _hardware_value(hw, row["rate"], ts, "rate")
-    latency = _hardware_value(hw, row["latency"], ts, "latency")
+    rate = _helper_hardware_value(hw, row["rate"], ts, "rate")
+    latency = _helper_hardware_value(hw, row["latency"], ts, "latency")
+    # Each channel carries its legal codes and nominal scale. A missing rate means the controller edge sets the cadence.
     return ChannelSpec(
         name=name, kind=row["kind"], shape=row["shape"], dtype=dtype, bits=None if bits is None else int(bits),
         min=lo, max=hi, unit=row["unit"], rate_hz=None if rate is None else float(rate),
         latency_s=float(latency or 0.0), agg=row["agg"], count_channel=row.get("count"),
-        init=int(row.get("init", max(lo, 0) if lo <= 0 <= hi else lo)), scale=scale, offset=offset,
+        init=int(row.get("init", max(lo, 0))), scale=scale, offset=offset,
         phys_unit=phys_unit, optional="present" in row, doc=row["doc"])
 
 
 # Dtype of a `bits`-wide unsigned code - uint16 up to 16 bits (all v1 converters), uint32 up to 32 bits, else int64.
-def _unsigned_dtype(bits: int) -> str:
+def _helper_unsigned_storage(
+    bits: int,  # bits = width (bits) - number of value bits in the unsigned code - type int scalar
+) -> (
+    str  # return = dtype (1) - NumPy storage name that can hold every nonnegative converter code - type str scalar
+):
+    # Choose storage large enough for the maximum code. At most 63 value bits fit the signed packet word.
     return "uint16" if bits <= 16 else "uint32" if bits <= 32 else "int64"
 
 
 # Signed dtype for a code with `magnitude_bits` value bits (sign excluded) - int32 up to 31 bits, else int64.
-def _signed_dtype(magnitude_bits: int) -> str:
+def _helper_signed_storage(
+    magnitude_bits: int,  # magnitude_bits = width (bits) - number of value bits excluding the sign bit - type int scalar
+) -> (
+    str  # return = dtype (1) - signed NumPy storage name with room for the requested magnitude - type str scalar
+):
+    # An int32 reserves one bit for the sign and holds up to 31 magnitude bits.
     return "int32" if magnitude_bits <= 31 else "int64"

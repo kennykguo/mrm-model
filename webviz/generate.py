@@ -641,7 +641,7 @@ def scenario_json(R):
 
 def _heater_field(plant):
     """(offset, size) of the tx.heater channel in the plant's action vector."""
-    f = plant.spec.layout.act_field("tx.heater")
+    f = plant.spec.layout.helper_actuator_field("tx.heater")
     return int(f.offset), int(f.size)
 
 

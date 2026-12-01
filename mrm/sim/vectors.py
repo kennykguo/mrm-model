@@ -26,7 +26,7 @@ in-kernel path) or call :func:`run_recorded`, then :func:`record_vectors`::
 What is recorded per controller edge k (K edges, B worlds)
 ----------------------------------------------------------
 - ``ticks[k]``: the edge tick (int64);
-- ``obs[k, b]``: the observation vector obs_i64 (``spec.layout.pack_obs``: header [tick, active_ring, 0, 0], the
+- ``obs[k, b]``: the observation vector obs_i64 (``spec.layout.packing_observations``: header [tick, active_ring, 0, 0], the
   sensor values, the new-sample flags), exactly what a compiled controller's ``step`` receives;
 - ``act[k, b]``: the controller's output act_i64 after the step, BEFORE the plant's range check (07 P1-19), as int64
   (for a channel the controller did not return: the held value, or 0 when it is unknown);
@@ -231,7 +231,7 @@ class VectorRecorder:
         self._spec_arrays = None
 
     def reset(self, spec: ControllerSpec) -> None:
-        if self.spec is None or spec.layout.fingerprint() != self.spec.layout.fingerprint():
+        if self.spec is None or spec.layout.helper_layout_fingerprint() != self.spec.layout.helper_layout_fingerprint():
             if self.spec is not None and self._ticks:
                 raise VectorError("the controller was reset with a different ABI layout mid-run")
         self.spec = spec
@@ -269,7 +269,7 @@ class VectorRecorder:
         lay = spec.layout
         B = spec.n_batch
         record = self.max_steps is None or len(self._ticks) < self.max_steps
-        o = lay.pack_obs(obs.tick, obs.sensors, obs.new, obs.active_ring) if record else None
+        o = lay.packing_observations(obs.tick, obs.sensors, obs.new, obs.active_ring) if record else None
         compiled = isinstance(self.inner, CompiledController)
         act_in = self._held_before(obs) if compiled else None
         actions = self.inner.step(obs)
@@ -514,7 +514,7 @@ def observation_from_flat(spec: ControllerSpec, obs_i64: np.ndarray, tick: int |
     o = np.asarray(obs_i64, dtype=np.int64)
     if o.ndim == 1:
         o = o[None, :]
-    t, active_ring, sensors, new = spec.layout.unpack_obs(o)
+    t, active_ring, sensors, new = spec.layout.packing_sensor_views(o)
     active = None
     if active_ring >= 0:
         active = np.zeros(spec.n_rings, dtype=bool)
@@ -536,8 +536,8 @@ class ReplayResult:
 
 
 def _check_layout(spec: ControllerSpec, vec: VectorStream, check_spec: bool) -> None:
-    if spec.layout.fingerprint() != vec.layout_fingerprint:
-        raise VectorError(f"layout {spec.layout.fingerprint()} of this spec != {vec.layout_fingerprint} of the "
+    if spec.layout.helper_layout_fingerprint() != vec.layout_fingerprint:
+        raise VectorError(f"layout {spec.layout.helper_layout_fingerprint()} of this spec != {vec.layout_fingerprint} of the "
                           f"vectors")
     if check_spec and spec.fingerprint() != vec.spec_fingerprint:
         raise VectorError(f"ControllerSpec {spec.fingerprint()} != {vec.spec_fingerprint} of the vectors (pass "

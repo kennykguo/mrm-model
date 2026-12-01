@@ -325,7 +325,7 @@ class MRMEnv(VectorEnv):
         if self.ctrl_spec.tick_jitter_ticks > 0:
             raise NotImplementedError("MRMEnv steps on the engine's Python-controller path, which needs controller "
                                       "edges shared by every world (controller_interface.tick_jitter_s = 0)")
-        self._layout_fp = self.ctrl_spec.layout.fingerprint()
+        self._layout_fp = self.ctrl_spec.layout.helper_layout_fingerprint()
         self.frame_skip_ticks = int(self.ctrl_spec.period_ticks)
         self.dt_s = float(self.ctrl_spec.tick_s)
         self.step_s = self.frame_skip_ticks * self.dt_s
@@ -368,8 +368,8 @@ class MRMEnv(VectorEnv):
         # the ABI packs the monitor block ring-major, M samples per ring (_observe and mlp_policy_step read it so)
         for name, size in (("tx.monitor.samples", N * M), ("tx.monitor.count", N), ("tx.monitor.latest", N),
                            ("tx.heater.applied", N), ("tx.bias.applied", N)):
-            if name in names and spec.layout.obs_field(name).size != size:
-                raise ValueError(f"MRMEnv: ABI field {name} has {spec.layout.obs_field(name).size} elements, "
+            if name in names and spec.layout.helper_sensor_field(name).size != size:
+                raise ValueError(f"MRMEnv: ABI field {name} has {spec.layout.helper_sensor_field(name).size} elements, "
                                  f"expected {size}")
         rows.append(("tx.heater.applied", (N,)))
         if "tx.bias.applied" in names:
@@ -518,7 +518,7 @@ class MRMEnv(VectorEnv):
                                           uncertainty=self.uncertainty, variation=self.variation)
         spec = ControllerSpec.from_config(self.cfg, n_batch=B, nominal=self.cfg, scenario_drives=scenario.drives,
                                           scenario_offsets=scenario.offsets)
-        if spec.layout.fingerprint() != self._layout_fp:
+        if spec.layout.helper_layout_fingerprint() != self._layout_fp:
             raise ValueError("the scenario of this reset changes the controller interface (channel bindings); the "
                              "spaces of an env are fixed at construction")
         self.ctrl_spec = spec
@@ -633,9 +633,9 @@ class MRMEnv(VectorEnv):
         B, N = self.num_envs, self.ctrl_spec.n_rings
         M = self.ctrl_spec.samples_per_step
         K = self.history_blocks
-        f_samples = abi.obs_field("tx.monitor.samples")
-        f_count = abi.obs_field("tx.monitor.count")
-        f_latest = abi.obs_field("tx.monitor.latest")
+        f_samples = abi.helper_sensor_field("tx.monitor.samples")
+        f_count = abi.helper_sensor_field("tx.monitor.count")
+        f_latest = abi.helper_sensor_field("tx.monitor.latest")
         samples = released_obs[:, f_samples.offset:f_samples.offset + N * M].reshape(B, N, M)
         count = released_obs[:, f_count.offset:f_count.offset + N]
         latest = released_obs[:, f_latest.offset:f_latest.offset + N]
@@ -653,7 +653,7 @@ class MRMEnv(VectorEnv):
             if codec.name == "tx.monitor.samples":
                 codes = self._hist.reshape(B, -1)
             else:
-                field_info = abi.obs_field(codec.name)
+                field_info = abi.helper_sensor_field(codec.name)
                 codes = released_obs[:, field_info.offset:field_info.offset + field_info.size]
             out[:, codec.offset:codec.offset + codec.size] = (codes - codec.code_offset) * (1.0 / (1 << codec.shift))   # x = (c - c0) 2^-s
         return out

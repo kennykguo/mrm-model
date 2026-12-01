@@ -75,10 +75,10 @@ class _ChildObservationWindow:
         if not self.initialized:
             for channel_name, channel_spec in spec.sensors.items():
                 self.sensor_values[channel_name] = np.zeros(
-                    channel_spec.resolve_shape(spec.dims), dtype=channel_spec.np_dtype
+                    channel_spec.helper_channel_shape(spec.dims), dtype=channel_spec.helper_channel_dtype
                 )
                 self.new_sample_flags[channel_name] = np.zeros(
-                    (spec.n_batch,) + channel_spec.flag_shape(spec.dims), dtype=bool
+                    (spec.n_batch,) + channel_spec.helper_arrival_shape(spec.dims), dtype=bool
                 )
             self.initialized = True
             self._clear_observation_window()

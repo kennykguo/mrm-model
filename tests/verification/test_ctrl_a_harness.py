@@ -829,7 +829,7 @@ class ToyRings:
         B, N, M = spec.n_batch, spec.n_rings, spec.samples_per_step
         sensors = {}
         for name, ch in spec.sensors.items():
-            sensors[name] = np.zeros(ch.resolve_shape(spec.dims), dtype=ch.np_dtype)
+            sensors[name] = np.zeros(ch.helper_channel_shape(spec.dims), dtype=ch.helper_channel_dtype)
         y = self.M / (1.0 + self.x ** 2)
         smp = np.zeros((B, N, M))
         for j in range(self.m):
@@ -847,7 +847,7 @@ class ToyRings:
         sensors["tx.heater.applied"][...] = self.heater
         if "tx.bias.applied" in sensors:
             sensors["tx.bias.applied"][...] = self.bias
-        new = {name: np.ones((B,) + ch.flag_shape(spec.dims), bool) for name, ch in spec.sensors.items()}
+        new = {name: np.ones((B,) + ch.helper_arrival_shape(spec.dims), bool) for name, ch in spec.sensors.items()}
         return Observation(self.tick, spec.tick_s, sensors, new)
 
     def run(self, ctrl, n_steps: int, *, validator=None, on_step=None):

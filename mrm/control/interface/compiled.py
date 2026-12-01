@@ -70,9 +70,9 @@ def pack_controller_spec_arrays(
 ) -> tuple[np.ndarray, np.ndarray]:
     layout = spec.layout
     sensor_offsets, new_sample_offsets, actuator_offsets = (
-        layout.obs_table(),
-        layout.new_table(),
-        layout.act_table(),
+        layout.packing_sensor_offsets(),
+        layout.packing_arrival_offsets(),
+        layout.packing_actuator_offsets(),
     )
     integer_parameters = np.asarray(params_i64, dtype=np.int64).ravel()
     float_parameters = np.asarray(params_f64, dtype=np.float64).ravel()
@@ -241,7 +241,7 @@ class CompiledController:
                         np.asarray(obs.sensors[readback_channel]).reshape(spec.n_batch, -1)
                     )
             self._act_synced = True
-        obs_i64 = spec.layout.pack_obs(obs.tick, obs.sensors, obs.new, obs.active_ring)
+        obs_i64 = spec.layout.packing_observations(obs.tick, obs.sensors, obs.new, obs.active_ring)
         integer_parameters, float_parameters, integer_state, float_state = self.state
         if isinstance(self.step_fn, Dispatcher):
             run_compiled_step_for_each_world(
@@ -264,4 +264,4 @@ class CompiledController:
                     self.act[world_index],
                 )
         # keep signed int64 until ActionValidator can clip and count commands outside the channel limits casting now could wrap -5 to 65531 for a uint16 heater
-        return spec.layout.unpack_act(self.act, cast=False)
+        return spec.layout.packing_action_views(self.act, cast=False)

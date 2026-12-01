@@ -95,7 +95,7 @@ class ActionValidator:
                     )
                 self.counts[name] += outside_limits
                 integer_commands = np.clip(integer_commands, channel_spec.min, channel_spec.max)
-            validated_actions[name] = integer_commands.astype(channel_spec.np_dtype)
+            validated_actions[name] = integer_commands.astype(channel_spec.helper_channel_dtype)
         return validated_actions
 
 
@@ -125,7 +125,7 @@ def merge_round_robin(
             if command_array.dtype != np.uint64
             else np.minimum(command_array, np.uint64(INT64_MAX)).astype(np.int64)
         )
-        actuator_field = spec.layout.act_field(name)  # where this channel sits in the held act vector
+        actuator_field = spec.layout.helper_actuator_field(name)  # where this channel sits in the held act vector
         command_array[:, inactive_rings] = np.asarray(held)[
             :, actuator_field.offset : actuator_field.offset + actuator_field.size
         ][:, inactive_rings]

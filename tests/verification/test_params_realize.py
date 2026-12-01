@@ -599,3 +599,28 @@ def test_worlds_set_the_strength_and_speed_of_heat_reaching_the_monitor():
                          uncertainty="nominal", variation="off")
         np.testing.assert_array_equal(heat.res_k_per_w[index], single.thermal.system.res_k_per_w[0])
         np.testing.assert_array_equal(heat.taus_s[index], single.thermal.system.taus_s[0])
+
+
+@pytest.mark.parametrize("rows", [[], [{"name": "probe", "attach": "die"}]])
+def test_thermometer_channels_match_the_physical_converters_on_a_custom_device(rows):
+    """The recorder, controller and physical thermometer must agree on the sensor list, code scale and timing."""
+    from mrm.control.api import ControllerSpec
+    from mrm.plant.sensing import TempSensorsHw
+
+    record = _mini_dict()
+    record["temp_sensors"]["value"] = rows
+    cfg = io_load_device(record)
+    world = assembly_device_worlds(cfg, batch=2, uncertainty="nominal", variation="off")
+    spec = ControllerSpec.from_config(cfg, n_batch=2)
+    physical = TempSensorsHw.assembly_temperature_hardware_from_plant(world)
+    assert world.temp_sensors.names == tuple(sensor.name for sensor in spec.temp_sensors)
+    assert physical.S == len(rows)
+    assert set(name for name in spec.channels if name.startswith("temp.")) == {"temp." + r["name"] for r in rows}
+    if rows:
+        channel = spec.channels["temp.probe"]
+        assert channel.scale == 0.0625 and channel.offset == -40.0
+        np.testing.assert_equal(world.temp_sensors.resolution_k, np.full((2, 1), channel.scale))
+        np.testing.assert_allclose(world.temp_sensors.code_zero_k, [273.15 + channel.offset])
+        assert int(physical.period_ticks[0]) == spec.temp_sensors[0].period_ticks == 1000
+        np.testing.assert_equal(physical.latency_ticks, np.full((2, 1), spec.temp_sensors[0].latency_ticks))
+        assert int(physical.code_max[0]) == channel.max == 4095

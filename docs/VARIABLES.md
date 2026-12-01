@@ -382,9 +382,9 @@ Config sources are read from the device draw in mrm/params/realize.py and the gr
 | `monitor.ref_tap_responsivity_a_per_w` |  | (B,1) nan = the drop PD's | absent in the preset: `ring.monitor.reference_tap.responsivity_a_per_w` |
 | `monitor.responsivity_a_per_w` | $\mathcal{R}$ | (B,N) | `ring.monitor.responsivity_a_per_w` |
 | `monitor.stuck_flagged` |  | a stuck converter clears monitor_valid | absent in the preset: `ring.monitor.stuck_flagged` |
-| `temp_sensors.adc_bits` |  | (S,) int64 converter bits (0 when absent) | `temp_sensors` |
+| `temp_sensors.adc_bits` |  | (S,) converter width, assumed 12 bits when omitted in the device table | `temp_sensors` |
 | `temp_sensors.attach` |  | (S,) attach strings ('' when a site is given) | `temp_sensors` |
-| `temp_sensors.code_zero_k` |  | (S,) absolute temperature that code 0 reads (nan when absent) | `temp_sensors` |
+| `temp_sensors.code_zero_k` |  | (S,) temperature at code zero, assumed 233.15 K when omitted in the device table | `temp_sensors` |
 | `temp_sensors.flicker_corner_hz` |  | (B,S) | `temp_sensors` |
 | `temp_sensors.gain_error_frac` |  | (B,S) drawn per device from gain_error_sigma_frac | `temp_sensors` |
 | `temp_sensors.latency_ticks` |  | (B,S) int64 (scaled by the latency uncertainty) | `sim.dt_plant_s`, `temp_sensors`, `unc.timing.latency_scale` |

@@ -169,9 +169,9 @@ class FrameLayout:
 
         for channel_name in obs_names:
             channel = channels[channel_name]
-            element_shape = channel.element_shape(dims)
-            flag_shape = channel.flag_shape(dims)
-            if channel.np_dtype.kind == "b":
+            element_shape = channel.helper_world_shape(dims)
+            flag_shape = channel.helper_arrival_shape(dims)
+            if channel.helper_channel_dtype.kind == "b":
                 group = group_of(element_shape, channel_name)
                 bits[group].append(FlagBit(channel_name, "value", group, len(bits[group])))
             else:
@@ -194,7 +194,7 @@ class FrameLayout:
         offset = 0
         for channel_name in act_names:
             channel = channels[channel_name]
-            element_shape = channel.element_shape(dims)
+            element_shape = channel.helper_world_shape(dims)
             count = int(np.prod(element_shape)) if element_shape else 1
             act_fields.append(WireField(channel_name, _wire_int(int(channel.min), int(channel.max), channel_name),
                 count, offset, tuple(element_shape)))
@@ -288,7 +288,7 @@ class FrameLayout:
                 continue
             channel = self.channels[field_info.name]
             value_fields.append((field_info.name, np.dtype(field_info.dtype), field_info.count, field_info.offset,
-                field_info.nbytes, (B,) + field_info.shape, channel.np_dtype))
+                field_info.nbytes, (B,) + field_info.shape, channel.helper_channel_dtype))
         lo = np.concatenate([np.full(v[2], int(self.channels[v[0]].min),
             np.int64) for v in value_fields]) if value_fields \
             else np.zeros(0, np.int64)
@@ -305,7 +305,7 @@ class FrameLayout:
                     continue
                 shape = (B, field_info.count)
                 if b.what == "value":
-                    shape = (B,) + self.channels[b.channel].element_shape({"B": B, "N": self.n_rings, "M": 1, "L": 1,
+                    shape = (B,) + self.channels[b.channel].helper_world_shape({"B": B, "N": self.n_rings, "M": 1, "L": 1,
                                                                            "S": 1})
                 bits.append((b.what, b.channel, np.uint64(b.bit), shape))
             shifts = np.array([int(b[2]) for b in bits], dtype=np.uint64)
@@ -315,7 +315,7 @@ class FrameLayout:
         for field_info in self.act_fields:
             channel = self.channels[field_info.name]
             action_fields.append((field_info.name, np.dtype(field_info.dtype), field_info.count, field_info.offset,
-                field_info.nbytes, (B,) + field_info.shape, channel.np_dtype,
+                field_info.nbytes, (B,) + field_info.shape, channel.helper_channel_dtype,
                          int(channel.min), int(channel.max)))
         return {"vals": value_fields, "lo": lo, "hi": hi, "groups": groups, "acts": action_fields}
 

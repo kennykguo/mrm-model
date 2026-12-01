@@ -122,7 +122,7 @@ class ChannelMaps:
         sensor_rows = []
         # pair each value field with its delivery flag using the controller’s observation layout.
         for f in layout.obs:
-            new_field = layout.new_field(f.name)
+            new_field = layout.helper_arrival_field(f.name)
             if f.name in SRC_NAMES:
                 # built-in sensors use the same source selector for every ring.
                 source, aux = SRC_NAMES[f.name], 0

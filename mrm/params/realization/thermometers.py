@@ -4,6 +4,8 @@ from __future__ import annotations
 import numpy as np
 
 from mrm.core import rng
+from mrm.core.channel_layout.thermometer import assembly_sensor_hardware
+from mrm.core.timing import validation_duration_ticks, validation_rate_period_ticks
 from mrm.params.config import Config
 from mrm.params.realization.properties import LayoutParams, RealizeError, TempSensorParams
 from mrm.params.realization.world_draws import _helper_world_normals
@@ -49,12 +51,17 @@ def _assembly_thermometers(
     records = cfg.helper_device_value("temp_sensors") or []
     S = len(records)
 
-    names, types, site_indices, attach, period_ticks, latency_ticks = [], [], [], [], [], np.zeros((B, S),
-        dtype=np.int64)
+    hardware = [assembly_sensor_hardware(row, i) for i, row in enumerate(records)]
+    names = [sensor.name for sensor in hardware]
+    # Each published temperature channel must identify exactly one physical converter.
+    if len(set(names)) != S:
+        raise RealizeError(f"duplicate temperature sensor names in {names}")
+    types, site_indices, attach, period_ticks = [], [], [], []
+    latency_ticks = np.zeros((B, S), dtype=np.int64)
     # One thermometer may be attached to a named thermal site or to a general part of the die.
     for i, r in enumerate(records):
-        names.append(str(r.get("name", f"t{i}")))
-        types.append(_SENSOR_TYPES.index(r.get("type", "diode")))
+        sensor = hardware[i]
+        types.append(_SENSOR_TYPES.index(sensor.type))
         s = r.get("site")
         # An explicit site refers to a particular thermal observer in the layout.
         if s is not None:
@@ -67,13 +74,11 @@ def _assembly_thermometers(
             # A die or package attachment is identified by name with no separate site index.
             site_indices.append(-1)
             attach.append(str(r.get("attach", "die")))
-        rate = r.get("sample_rate_hz")
-        # Sampling frequency in hertz gives a period in ticks. Zero marks a sensor without a scheduled rate.
-        period_ticks.append(int(round(1.0 / (float(rate) * dt))) if rate else 0)
-        # Only the latency varies with this world’s timing multiplier.
-        if r.get("latency_s") is not None:
-            # Divide the scaled seconds by seconds per tick to get the nearest release tick.
-            latency_ticks[:, i] = np.rint(float(r["latency_s"]) * latency_scale[:, 0] / dt).astype(np.int64)
+        # Each nominal conversion ends on a plant tick. Check the requested period before making a channel.
+        period_ticks.append(validation_rate_period_ticks(sensor.rate_hz, dt, f"temp_sensors[{i}].sample_rate_hz"))
+        nominal_delay = validation_duration_ticks(sensor.latency_s, dt, f"temp_sensors[{i}].latency_s")
+        # Manufacturing timing spread changes the delivery tick for each die, rounded to the nearest tick.
+        latency_ticks[:, i] = np.rint(nominal_delay * latency_scale[:, 0]).astype(np.int64)
     # Offset and gain spread are fixed on each manufactured thermometer, independent of measurement noise.
     if variation_mode == "sample":
         stream = int(rng.Stream.VARIATION)
@@ -83,15 +88,15 @@ def _assembly_thermometers(
         # The center of either calibration-error distribution is zero, even for a nonzero quoted tolerance.
         z_offset = np.zeros((B, S))
         z_gain = np.zeros((B, S))
-    # An unspecified ADC zero point has no absolute-temperature calibration, so it is stored as NaN.
+    # Repeat nominal resolution for each device. Offset and gain errors below are drawn separately for each die.
+    resolution = np.broadcast_to([sensor.lsb_k for sensor in hardware], (B, S)).copy()
     return TempSensorParams(
         names=tuple(names), type=np.asarray(types, dtype=np.int64), site_index=np.asarray(site_indices, dtype=np.int64),
         attach=tuple(attach), sample_period_ticks=np.asarray(period_ticks, dtype=np.int64), latency_ticks=latency_ticks,
         noise_rms_k=_packing_sensor_column(records, "noise_rms_k", B), flicker_corner_hz=_packing_sensor_column(records, "flicker_corner_hz", B),
-        resolution_k=_packing_sensor_column(records, "resolution_k", B),
+        resolution_k=resolution,
         offset_k=_packing_sensor_column(records, "offset_sigma_k", B) * z_offset,
         gain_error_frac=_packing_sensor_column(records, "gain_error_sigma_frac", B) * z_gain,
         self_heating_k=_packing_sensor_column(records, "self_heating_k", B),
-        adc_bits=np.asarray([int(r.get("adc_bits") or 0) for r in records], dtype=np.int64),
-        code_zero_k=np.asarray([float(helper_to_si("code_zero_c", r["code_zero_c"])) if r.get("code_zero_c") is not None
-                                else np.nan for r in records], dtype=float))
+        adc_bits=np.asarray([sensor.bits for sensor in hardware], dtype=np.int64),
+        code_zero_k=np.asarray([float(helper_to_si("code_zero_c", sensor.offset_c)) for sensor in hardware]))

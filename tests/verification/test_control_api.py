@@ -42,12 +42,12 @@ def rand_obs(spec, tick, r, *, count=None):
     """A random but self-consistent observation: counts <= M, samples beyond the count are zero."""
     sensors, new = {}, {}
     for n, c in spec.sensors.items():
-        shp = c.resolve_shape(spec.dims)
-        if c.np_dtype == bool:
+        shp = c.helper_channel_shape(spec.dims)
+        if c.helper_channel_dtype == bool:
             sensors[n] = r.integers(0, 2, shp).astype(bool)
         else:
-            sensors[n] = r.integers(max(c.min, 0), min(c.max, 5000) + 1, shp).astype(c.np_dtype)
-        new[n] = r.integers(0, 2, (spec.n_batch,) + c.flag_shape(spec.dims)).astype(bool)
+            sensors[n] = r.integers(max(c.min, 0), min(c.max, 5000) + 1, shp).astype(c.helper_channel_dtype)
+        new[n] = r.integers(0, 2, (spec.n_batch,) + c.helper_arrival_shape(spec.dims)).astype(bool)
     m = spec.samples_per_step
     cnt = r.integers(0, m + 1, (spec.n_batch, spec.n_rings)) if count is None else np.full(
         (spec.n_batch, spec.n_rings), count)
@@ -121,8 +121,8 @@ def test_with_period_recomputes_m_and_layout():
     s = make_spec()
     t = s.with_period(100)
     assert t.samples_per_step == 25 and t.period_ticks == 100
-    assert t.layout.obs_field("tx.monitor.samples").size == 4 * 25
-    assert s.layout.fingerprint() != t.layout.fingerprint()
+    assert t.layout.helper_sensor_field("tx.monitor.samples").size == 4 * 25
+    assert s.layout.helper_layout_fingerprint() != t.layout.helper_layout_fingerprint()
 
 
 def test_spec_from_config_mapping():
@@ -549,9 +549,9 @@ def test_spec_arrays_tables():
     si, sf = api.pack_controller_spec_arrays(s, [7, 8, 9], [0.5], latency_ticks=3)
     assert si[api.SPEC_I_N_RINGS] == 4 and si[api.SPEC_I_M] == 3 and si[api.SPEC_I_LATENCY_TICKS] == 3
     assert si[api.SPEC_I_OBS_SIZE] == s.layout.obs_size and si[api.SPEC_I_ACT_SIZE] == s.layout.act_size
-    assert api.helper_sensor_channel_offset(si, LATEST) == s.layout.obs_field("tx.monitor.latest").offset
-    assert api.helper_new_sample_flags_offset(si, int(ObsId.TX_MONITOR_COUNT)) == s.layout.new_field("tx.monitor.count").offset
-    assert api.helper_actuator_channel_offset(si, int(ActId.TX_BIAS)) == s.layout.act_field("tx.bias").offset
+    assert api.helper_sensor_channel_offset(si, LATEST) == s.layout.helper_sensor_field("tx.monitor.latest").offset
+    assert api.helper_new_sample_flags_offset(si, int(ObsId.TX_MONITOR_COUNT)) == s.layout.helper_arrival_field("tx.monitor.count").offset
+    assert api.helper_actuator_channel_offset(si, int(ActId.TX_BIAS)) == s.layout.helper_actuator_field("tx.bias").offset
     assert api.helper_actuator_channel_offset(si, int(ActId.TX_ASSIGNMENT)) == -1 and api.helper_sensor_channel_offset(si, 999) == -1
     assert [api.helper_integer_controller_parameter(si, k) for k in range(3)] == [7, 8, 9] and api.helper_float_controller_parameter(sf, 0) == 0.5
     assert sf[api.SPEC_F_TICK_S] == 1e-6 and sf[api.SPEC_F_PERIOD_S] == pytest.approx(1e-5)
@@ -622,7 +622,7 @@ def test_compiled_controller_in_numba_loop():
     s = make_spec(n_batch=1)
     cc = CompiledController("ic", integrator_init, integrator_step, params_i64=[30000, 1, 3], params_f64=[0.0])
     cc.reset(s)
-    lo, ho = s.layout.obs_field("tx.monitor.latest").offset, s.layout.act_field("tx.heater").offset
+    lo, ho = s.layout.helper_sensor_field("tx.monitor.latest").offset, s.layout.helper_actuator_field("tx.heater").offset
     final = toy_loop(integrator_init, integrator_step, cc.spec_i64, cc.spec_f64, 400, lo, ho, 4)
     # Python reference of the same loop
     acc = np.zeros(4, dtype=np.int64)
@@ -640,11 +640,11 @@ def test_call_step_batch_matches_rows():
     cc = CompiledController("ic", integrator_init, integrator_step, params_i64=[100, 1, 0], params_f64=[0.0])
     cc.reset(s)
     obs = np.zeros((2, s.layout.obs_size), dtype=np.int64)
-    obs[1, s.layout.obs_field("tx.monitor.latest").offset] = 40
+    obs[1, s.layout.helper_sensor_field("tx.monitor.latest").offset] = 40
     act = cc.initial_act(s)
     p_i, p_f, s_i, s_f = (x.copy() for x in cc.state)
     api.run_compiled_step_for_each_world(integrator_step, p_i, p_f, s_i, s_f, obs, act)
-    ho = s.layout.act_field("tx.heater").offset
+    ho = s.layout.helper_actuator_field("tx.heater").offset
     assert act[0, ho] == 100 and act[1, ho] == 60
 
 
@@ -673,8 +673,8 @@ MINI = ROOT / "tests" / "data" / "mini.yaml"
 
 
 def _zero_obs(spec, tick=0):
-    sens = {n: np.zeros(c.resolve_shape(spec.dims), c.np_dtype) for n, c in spec.sensors.items()}
-    new = {n: np.zeros((spec.n_batch,) + c.flag_shape(spec.dims), bool) for n, c in spec.sensors.items()}
+    sens = {n: np.zeros(c.helper_channel_shape(spec.dims), c.helper_channel_dtype) for n, c in spec.sensors.items()}
+    new = {n: np.zeros((spec.n_batch,) + c.helper_arrival_shape(spec.dims), bool) for n, c in spec.sensors.items()}
     return Observation(tick, spec.tick_s, sens, new)
 
 
@@ -706,10 +706,10 @@ def test_expose_keeps_channel_ids_and_block_counts():
     assert "tx.monitor.count" in s.channels                                   # exposed with its block
     si, _ = api.pack_controller_spec_arrays(s)
     assert api.helper_sensor_channel_offset(si, TEMP_ID_BASE) == -1                             # temp.bank hidden
-    assert api.helper_sensor_channel_offset(si, TEMP_ID_BASE + 1) == s.layout.obs_field("temp.die").offset
+    assert api.helper_sensor_channel_offset(si, TEMP_ID_BASE + 1) == s.layout.helper_sensor_field("temp.die").offset
     assert [t.name for t in s.temp_sensors][1] == "die"                       # index s of TEMP_ID_BASE + s
     t = s.with_period(40)
-    assert t.layout.obs_field("temp.die").ch_id == TEMP_ID_BASE + 1
+    assert t.layout.helper_sensor_field("temp.die").ch_id == TEMP_ID_BASE + 1
 
 
 

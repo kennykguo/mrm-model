@@ -143,7 +143,7 @@ def test_stream_content(recorded, spec):
     assert np.array_equal(v.obs[:, 0, 0], v.ticks)                      # obs header: tick
     assert v.reset_before[0] and not v.reset_before[1:].any()
     assert v.written.all()                                              # a CompiledController returns every channel
-    assert v.layout_fingerprint == spec.layout.fingerprint() and v.spec_fingerprint == spec.fingerprint()
+    assert v.layout_fingerprint == spec.layout.helper_layout_fingerprint() and v.spec_fingerprint == spec.fingerprint()
     # held command on entry = the previous output (FxpPi never leaves the channel ranges, so no clip)
     assert np.array_equal(v.act_in[1:], v.act[:-1])
     # the first held heater command is the latched register (warm start)

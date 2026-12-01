@@ -135,8 +135,8 @@ for name, ctrl in (("lqg", kalman_lqg.CompiledLqg()), ("mpc", mpc.CompiledMpc())
         for s in spec.sensors:
             if s not in sens:
                 ch = spec.channels[s]
-                sens[s] = np.zeros(spec.shape_of(s), ch.np_dtype)
-        new = {s: np.ones((1,) + spec.channels[s].flag_shape(spec.dims), bool) for s in spec.sensors}
+                sens[s] = np.zeros(spec.shape_of(s), ch.helper_channel_dtype)
+        new = {s: np.ones((1,) + spec.channels[s].helper_arrival_shape(spec.dims), bool) for s in spec.sensors}
         act = ctrl.step(Observation(10 * (k + 1), 1e-6, sens, new))
         codes.append(np.asarray(act["tx.heater"]).tolist())
     out[name] = codes

@@ -22,12 +22,12 @@ from mrm.sim.controller_link.wire import (
 def restrict_spec(spec: ControllerSpec, sensors: Sequence[str]) -> ControllerSpec:
     import dataclasses
 
-    from mrm.core.channels import make_abi_layout
+    from mrm.core.channels import assembly_packet_layout
     keep = set(sensors)
     channels = {n: c for n, c in spec.channels.items() if c.kind == "actuator" or n in keep}
     if len(channels) == len(spec.channels):
         return spec
-    abi = make_abi_layout(channels, spec.dims, spec.bindings, obs_ids={f.name: f.ch_id for f in spec.layout.obs},
+    abi = assembly_packet_layout(channels, spec.dims, spec.bindings, obs_ids={f.name: f.ch_id for f in spec.layout.obs},
                           act_ids={f.name: f.ch_id for f in spec.layout.act})
     return dataclasses.replace(spec, channels=channels, layout=abi)
 

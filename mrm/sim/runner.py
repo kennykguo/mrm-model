@@ -402,7 +402,7 @@ def _run_python(plant: Plant, ctrl, spec, n_ticks: int, fast, bind: bool = True)
             # validate only the active ring's per-ring commands, matching kernel enforcement.
             actions = merge_round_robin(spec, actions, held_edge, active_ring)
         checked = plant.validator.validate(actions)
-        spec.layout.pack_act(checked, plant.S.act[:, :action_width])
+        spec.layout.packing_actions(checked, plant.S.act[:, :action_width])
         if held is not None and held is not plant.S.act:
             held[...] = plant.S.act[:, :action_width]
         resume = True

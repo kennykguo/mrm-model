@@ -180,7 +180,7 @@ def _random_obs(spec, rng):
     for f in spec.layout.obs:
         ch = spec.channels[f.name]
         shape = (B,) + f.shape
-        if ch.np_dtype.kind == "b":
+        if ch.helper_channel_dtype.kind == "b":
             sensors[f.name] = rng.random(shape) < 0.5
         else:
             hi = min(int(ch.max), 2**62)
@@ -206,7 +206,7 @@ def test_codec_round_trip(cfg, profile):
         assert t2 == tick
         assert sorted(s2) == sorted(lay.sensors)
         for k, v in s2.items():
-            assert v.dtype == spec3.channels[k].np_dtype and np.array_equal(v, sensors[k]), k
+            assert v.dtype == spec3.channels[k].helper_channel_dtype and np.array_equal(v, sensors[k]), k
         for k, v in n2.items():
             assert np.array_equal(v, new[k]), k
         assert set(n2) == set(lay.sensors)
@@ -396,7 +396,7 @@ def test_out_of_range_compiled_controller_is_bit_identical(cfg):
     assert h.max() == 65535 and h[-1].max() < 65535 - 20000          # it hit the rail and came back down
     assert_same_run(ref, py)
     assert_same_run(ref, res)
-    f = bridge.spec_for(cfg, scenario(), 1).layout.act_field("tx.heater")
+    f = bridge.spec_for(cfg, scenario(), 1).layout.helper_actuator_field("tx.heater")
     sat_kernel = int(np.asarray(ref.diagnostics["saturation_counts"])[:, f.offset:f.offset + f.size].sum())
     sat_python = int(np.sum(py.diagnostics["saturation_counts_python"]["tx.heater"]))
     sat_ext = int(np.sum(out["stats"]["saturation_counts"]["tx.heater"]))

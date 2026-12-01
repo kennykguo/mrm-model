@@ -175,7 +175,7 @@ def test_python_controller_parity():
 
     class Spy(PyStair):
         def step(self, obs):
-            seen[obs.tick] = spec.layout.pack_obs(obs.tick, obs.sensors, obs.new)
+            seen[obs.tick] = spec.layout.packing_observations(obs.tick, obs.sensors, obs.new)
             return super().step(obs)
     c = Spy()
     c.reset(spec)

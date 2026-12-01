@@ -450,7 +450,7 @@ def test_released_sensors_match_the_controller_channels(g26_setup):
         assert sensors[name].shape == shape, (name, sensors[name].shape, shape)
         assert np.dtype(sensors[name].dtype) == np.dtype(ch.dtype), (name, sensors[name].dtype, ch.dtype)
         assert name in new
-    obs = spec.layout.pack_obs(3 * spec.period_ticks, sensors, new)
+    obs = spec.layout.packing_observations(3 * spec.period_ticks, sensors, new)
     assert obs.shape == (pp.batch, spec.layout.obs_size)
     # the monitor delivered every ADC sample of the period (M = ceil(period / ADC period))
     assert np.all(sensors["tx.monitor.count"] >= spec.period_ticks // pp.monitor.adc_period_ticks)

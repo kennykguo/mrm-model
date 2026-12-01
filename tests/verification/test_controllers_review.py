@@ -219,7 +219,7 @@ def test_round_robin_applies_only_the_active_rings_command(schedule, per_ring):
         r = _run(cfg, ctrl, 400e-6, path=path, heater_code="locked_steady_state", settle=True,
                  record=[RecordSpec("heater_code", 1, "last")])
         start = np.asarray(r.manifest_inputs["warm_start"]["heater_code"])[0]
-        off = int(ctrl.spec.layout.act_field("tx.heater").offset)
+        off = int(ctrl.spec.layout.helper_actuator_field("tx.heater").offset)
         held = ctrl.act[0, off:off + _N]
         s = ctrl.state[2][0]
         if schedule == "round_robin":

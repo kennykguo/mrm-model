@@ -250,7 +250,7 @@ class ReferenceEngine:
         sensors, new = self._release(k)
         # round-robin edge j serves ring j modulo N.
         active_ring = self.edge_j % self.N if self.spec.schedule == "round_robin" else -1
-        obs = self.spec.layout.pack_obs(k, sensors, new, active_ring)
+        obs = self.spec.layout.packing_observations(k, sensors, new, active_ring)
         self.obs_log[k] = obs
         if controller is None:
             return
@@ -268,7 +268,7 @@ class ReferenceEngine:
         # round robin - only the active ring's element of every per-ring (B, N) channel is applied (the others keep the held command of the edge), then validated, clipped and counted as in the kernel
         actions = merge_round_robin(self.spec, actions, held, active_ring)
         validated_actions = self.plant.validator.validate(actions)
-        self.spec.layout.pack_act(validated_actions, command_vector)
+        self.spec.layout.packing_actions(validated_actions, command_vector)
         if getattr(controller, "act", None) is not None and controller.act.shape == command_vector.shape:
             controller.act[...] = command_vector              # the held command is the clipped one, as in the kernel
         self.act.io_enqueue_controller_actions(k, self.act.act)

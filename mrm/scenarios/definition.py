@@ -156,7 +156,7 @@ class Scenario:
     def signals_used(self) -> set[str]:
         return {c.signal for c in self.all_components} | set(self.defaults)
 
-    # Actuator channels the scenario sets ABSOLUTELY (for mrm.core.channels.resolve_bindings `scenario_drives`) - `tx.bias` when tx.bias_v is set.
+    # Actuator channels the scenario sets ABSOLUTELY (for mrm.core.channels.assembly_actuator_owners `scenario_drives`) - `tx.bias` when tx.bias_v is set.
     @property
     def drives(self) -> tuple[str, ...]:
         used = self.signals_used()
