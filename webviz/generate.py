@@ -413,7 +413,7 @@ def load_case(sd):
             "laser.power_delta_db", sd["step_s"], 10.0 * math.log10(1.1), label="laser_step_10pct",
             provenance="assumed", source="", note="webviz: +10 % on every laser line (as tools/perf_scenarios.py)"),),
             description=f"+10 % laser power on every line at {sd['step_s']} s")
-        sc = base + step
+        sc = generators.assembly_scenario_stack([base, step])
     return exp, case, sc
 
 

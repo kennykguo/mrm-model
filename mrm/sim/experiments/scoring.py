@@ -275,6 +275,10 @@ def validation_experiment_criteria(
                 continue
             # A missing or inapplicable metric is a failed observation in this case.
             try:
+                # This survey spans the whole bank at each bias voltage, so selecting rings would select the wrong axis.
+                if c.rings is not None and c.metric == "bnd4_reloma_variation_db":
+                    # A wavelength-channel selection cannot identify a point on a bias-voltage grid.
+                    raise ExperimentError(f"criterion {c.id}: BND-4 has world and bias axes. It has no ring axis.")
                 # An interval condition needs both measured extrema.
                 if c.op.startswith("band"):
                     # Reduce the lowest and highest observations over the selected rings independently.

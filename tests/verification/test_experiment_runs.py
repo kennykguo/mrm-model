@@ -306,6 +306,7 @@ def test_compare_reports_corners_quantiles_and_rank_stability(tmp_path):
         assert d["worst_corner_overall"]["corner"] in ("g26_h86", "g26_slow_thermal")
         assert d["quantiles"]["oma_penalty_db_worst"]["n"] == 3
     rs = s["rank_stability"]["oma_penalty_db_worst"]
+    assert (rs["n_sampled"], rs["n_corners"]) == (3, 2)
     assert rs["n_worlds"] == 5 and set(rs["nominal_order"]) == {"pi_lock_c", "kalman_lqg_c"}
     assert "Ranking stability" in res.report
     # metrics only for the worlds: no traces recorded
@@ -389,6 +390,7 @@ def test_locked_steady_state_survey_with_a_corner(tmp_path):
     assert s["code_range_coverage"] == [1.0] and s["fsr_hop_risk_points"] == 0
     assert set(s["cases"]) == {"locked_steady_state", "locked_steady_state/corner/g26_heater_loss"}
     # only a heater-temperature loss mechanism moves the oracle relOMA over ambient (the BND-4 bound)
+    assert res.cases["locked_steady_state"].metrics["bnd4_reloma_variation_db"].shape == (1, 2)  # world, bias
     assert s["cases"]["locked_steady_state"]["bnd4_max_db"] < 1e-6
     assert s["cases"]["locked_steady_state/corner/g26_heater_loss"]["bnd4_max_db"] > 1e-3
     assert res.passed is True

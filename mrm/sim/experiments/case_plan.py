@@ -367,7 +367,7 @@ def _uncertainty_variation(exp: Experiment, *, default_unc: str, default_var: st
 # `acceptance` uses a main case with batch worlds, then only the corners and n_mc worlds requested.
 # these kinds default to metrics only.
 # return no cases for locked_steady_state because its handler uses a static grid.
-# `_kind_run` adds convergence cases when compression needs validation.
+# `assembly_single_run` adds convergence cases when compression needs validation.
 # `estimate` includes their cost separately.
 def _plan(exp: Experiment) -> list[Case]:
     kind = exp.kind

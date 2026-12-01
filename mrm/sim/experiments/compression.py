@@ -14,7 +14,7 @@ from mrm.scenarios.convergence import (
 from mrm.scenarios.definition import Scenario
 from mrm.scenarios.signals import CompressionError
 from mrm.sim import manifest
-from .case_plan import Case, CaseResult, _execute, _scenario, _worlds_of, load_certificate, plant_fingerprint
+from .case_plan import Case, CaseResult, _case_config, _execute, _scenario, _worlds_of, load_certificate, plant_fingerprint
 from .configuration import Experiment
 
 
@@ -27,7 +27,8 @@ def assembly_convergence_cases(
     list[Case]  # return = cases (mixed units) - ordered runs sharing the main devices and start with one physical cycle per speed - type list[Case]
 ):
     comparisons = assembly_convergence_plan(scenario, exp.option("compression_factors"))
-    tick_s = float(exp.cfg.helper_device_value("sim.dt_plant_s"))
+    cfg, _, _, _ = _case_config(exp, main)
+    tick_s = float(cfg.helper_device_value("sim.dt_plant_s"))
     cases = []
     # The physical cycle is shared but its simulated duration and sampled clock grid vary with speed.
     for factor, (waveform, duration_s) in comparisons.items():
@@ -140,7 +141,9 @@ def validation_compressed_case(
     list[str],  # return[3] = messages (1) - reason for the accepted speed or the refusal - type list[str]
 ]:
     # A planned case may carry its own disturbance. Otherwise resolve the YAML with this case's overrides.
-    scenario = main.scenario if main.scenario is not None else _scenario(exp.config(tuple(main.overrides), main.alts))
+    cfg, entry, _, _ = _case_config(exp, main)
+    # Convergence cases carry a specific waveform. Other cases inherit the resolved device scenario.
+    scenario = main.scenario if main.scenario is not None else _scenario(cfg)
     # Real time supplies its own physical reference.
     if scenario.time_compression == 1.0:
         # No auxiliary runs or comparison reports are needed at ordinary speed.
@@ -151,9 +154,15 @@ def validation_compressed_case(
             [],
         )
     # Include device, software, start, scoring settings and worlds when deciding whether saved evidence can be reused.
-    plant_id = plant_fingerprint(exp.cfg, main.start, _worlds_of(exp, main))
+    worlds = _worlds_of(exp, main)
+    # Controller choice can be supplied on the case itself, independently of the controller section on the device.
+    worlds["controller"] = None if entry is None else {"name": entry["name"], "params": entry.get("params", {})}
+    worlds["self_reference"] = main.self_reference
+    worlds["oracle"] = exp.option("oracle")
+    plant_id = plant_fingerprint(cfg, main.start, worlds)
     engine_id = manifest.io_engine_fingerprint()
     path = exp.option("convergence_certificate")
+    # Reused certificates need no new comparison cases. A fresh comparison records every executed case here.
     results = []
     # An explicitly supplied certificate is an instruction to reuse measured evidence for this setup.
     if path:

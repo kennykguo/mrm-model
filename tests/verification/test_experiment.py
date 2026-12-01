@@ -649,3 +649,37 @@ def test_a4_ber_requires_a_window_with_traffic_on_every_lane():
     for peak, passed in [([0, 1e-9], True), ([1.01e-9, 0], False), ([0, np.nan], False)]:
         readings = {"max_window_ber": np.array([peak]), "ber_windows_over_limit": np.array([[0, 0]])}
         assert scoring.validation_experiment_criteria(rule, {"soak": readings})[0]["pass"] is passed
+
+def test_dry_run_uses_each_grid_points_plant_clock(tmp_path):
+    """Changing the tick from 1 to 0.1 microseconds multiplies plant ticks but preserves controller time."""
+    p = _write(tmp_path, "clocks.yaml", BASE_YAML)
+    rows = experiment.estimate(p, overrides=["experiment.kind=sweep", "experiment.grid={sim.dt_plant_s: [1e-6, 1e-7]}"])["cases"]
+    assert [row["ticks"] for row in rows] == [3000, 30000]
+    assert [row["controller_edges"] for row in rows] == [300, 300]
+
+
+def test_a_sweep_cannot_accelerate_one_point_without_comparing_it(tmp_path, monkeypatch):
+    """A speed chosen inside a grid must pass the same check as one requested in the base experiment."""
+    p = _write(tmp_path, "speeds.yaml", BASE_YAML.replace("scenario: {name: static}", "scenario: {name: soak}"))
+    def unexpected_run(*args, **kwargs):
+        pytest.fail("a case ran before the accelerated grid point was checked")
+    monkeypatch.setattr(protocols, "_execute", unexpected_run)
+    overrides = ["experiment.kind=sweep", "experiment.grid={scenario.time_compression: [1, 2]}"]
+    for operation in (experiment.run, experiment.estimate):
+        with pytest.raises(experiment.ExperimentError, match="point_001.*2× time compression"):
+            operation(p, overrides=overrides)
+
+
+def test_survey_optical_span_needs_every_ring_and_requested_temperature():
+    """The bank averages simultaneous linear powers. A missing ring leaves the temperature-span bound unmeasured."""
+    from mrm.sim.steady_state import packing_survey_contrast
+    ratios = np.array([[[[1.0, 0.1]]], [[[0.01, 0.1]]]])
+    bank, span = packing_survey_contrast(ratios)
+    np.testing.assert_allclose(bank[:, 0, 0], 10 * np.log10([0.55, 0.055]))
+    np.testing.assert_allclose(span, [[10]])
+    ratios[1, 0, 0, 0] = np.nan
+    bank, span = packing_survey_contrast(ratios)
+    assert np.isnan(bank[1, 0, 0]) and np.isnan(span[0, 0])
+    rule = scoring.assembly_criteria([dict(metric="bnd4_reloma_variation_db", rings=[0], op="<", value=1)])
+    result = scoring.validation_experiment_criteria(rule, {"survey": {"bnd4_reloma_variation_db": [[0.0, 0.0]]}})
+    assert not result[0]["pass"] and "no ring axis" in result[0]["per_case"]["survey"]["error"]

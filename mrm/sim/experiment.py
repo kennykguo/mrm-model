@@ -20,7 +20,6 @@ from mrm.sim.experiments.case_plan import (
     _make_controller,
     _period_ticks,
     _plan,
-    _scenario,
     load_certificate,
     plant_fingerprint,
 )
@@ -35,6 +34,8 @@ from mrm.sim.experiments.configuration import (
     from_config,
     load,
 )
+from mrm.core.timing import validation_duration_ticks
+from mrm.sim.experiments.preflight import validation_experiment_cases
 from mrm.sim.experiments.protocols import (
     _KIND_RUNNERS,
 )
@@ -354,11 +355,10 @@ def estimate(experiment, *, overrides=None, alts=None, kind: str | None = None,
     n_threads = exp.n_threads
     rows = []
     cases = _plan(exp)
-    sc = _scenario(cfg)
-    if exp.kind in ("run", "acceptance") and cases and float(sc.time_compression) != 1.0 \
-            and not exp.option("convergence_certificate"):
+    accelerated = validation_experiment_cases(exp, cases)
+    if accelerated is not None and not exp.option("convergence_certificate"):
         from mrm.sim.experiments.compression import assembly_convergence_cases
-        cases = assembly_convergence_cases(exp, cases[0], sc) + cases
+        cases = assembly_convergence_cases(exp, cases[0], accelerated) + cases
     for c in cases:
         # each case can have a different controller and update rate.
         cfg_c, entry, _, _ = _case_config(exp, c)
@@ -366,17 +366,18 @@ def estimate(experiment, *, overrides=None, alts=None, kind: str | None = None,
         rate_c = cfg_c.helper_device_value("controller_interface.update_rate_hz")
         policy_c = str(cfg_c.helper_device_value("sim.substep_policy", "fixed"))
         path = "open" if ctrl is None else ("compiled" if isinstance(ctrl, CompiledController) else "python")
-        n_ticks = int(round(c.duration_s / dt))
-        pre_ticks = int(round(float((c.self_reference or {}).get("duration_s", 0.02)) / dt)) if c.self_reference \
-            else 0
+        case_tick_s = float(cfg_c.helper_device_value("sim.dt_plant_s"))
+        n_ticks = validation_duration_ticks(c.duration_s, case_tick_s, "experiment.duration_s")
+        pre_ticks = validation_duration_ticks(float(c.self_reference.get("duration_s", 0.02)), case_tick_s,
+                                              "experiment.self_reference.duration_s") if c.self_reference is not None else 0
         B = int(c.batch)
         # estimate wall time per tick in us from the larger of two limits - aggregate throughput and the serial groups of worlds assigned to each thread
         us_per_tick = max(B * perf["us_per_world_tick_parallel"],
                           math.ceil(B / n_threads) * perf["us_per_tick_b1_fixed"])
-        edges = (n_ticks + pre_ticks) * dt * float(rate_c) if (rate_c and path == "python") else 0.0
+        edges = (n_ticks + pre_ticks) * case_tick_s * float(rate_c) if (rate_c and path == "python") else 0.0
         t_py = edges * (perf["python_us_per_edge"] + perf["python_us_per_edge_per_world"] * B) * 1e-6
-        t_setup = perf["setup_s"] * (2 if c.self_reference else 1) + (
-            perf["locked_steady_state_s_per_point_world"] * B * (2 if c.self_reference else 1)
+        t_setup = perf["setup_s"] * (2 if c.self_reference is not None else 1) + (
+            perf["locked_steady_state_s_per_point_world"] * B * (2 if c.self_reference is not None else 1)
             if c.start == "warm" else 0.0)
         wall = (n_ticks + pre_ticks) * us_per_tick * 1e-6 + t_py + t_setup
         rec = c.record if c.record is not None else (assembly_standard_records(n_ticks, _period_ticks(cfg_c))
@@ -387,9 +388,9 @@ def estimate(experiment, *, overrides=None, alts=None, kind: str | None = None,
                + B * (perf["ram_mb_per_world"]
                       + (perf["ram_mb_per_world_histogram"] if exp.option("histogram") else 0.0)) / 1e3
                + rec_bytes / 1e9)
-        rows.append({"case": c.label, "B": B, "ticks": n_ticks, "pre_ticks": pre_ticks,
+        rows.append({"case": c.label, "B": B, "ticks": n_ticks, "dt_s": case_tick_s, "pre_ticks": pre_ticks,
                      "controller": None if entry is None else entry["name"], "path": path,
-                     "controller_edges": int(round((n_ticks + pre_ticks) * dt * float(rate_c))) if rate_c and ctrl
+                     "controller_edges": int(round((n_ticks + pre_ticks) * case_tick_s * float(rate_c))) if rate_c and ctrl
                      else 0, "policy": policy_c, "start": c.start, "records": len(rec),
                      "record_mb": rec_bytes / 1e6, "ram_gb": ram, "wall_s": wall})
     if exp.kind == "locked_steady_state":

@@ -55,6 +55,26 @@ class LockedSteadyStateResult:
     supply_scale: np.ndarray | None = None
     supply_limited: np.ndarray | None = None
     order_hopped: np.ndarray | None = None
+    oracle_reloma_bank_db: np.ndarray | None = None
+
+
+# Average simultaneous ring contrasts in linear power and measure the full ambient swing at each bias.
+def packing_survey_contrast(
+    relative_modulation: np.ndarray,  # relative_modulation = contrast (1) - through-port modulation over input power, shape (temperatures, biases, worlds, rings) - type np.ndarray
+) -> tuple[
+    np.ndarray,  # return[0] = bank (dB) - ring-averaged optical contrast at each operating point, shape (temperatures, biases, worlds) - type np.ndarray
+    np.ndarray,  # return[1] = span (dB) - largest minus smallest bank contrast over the requested ambient temperatures, shape (biases, worlds) - type np.ndarray
+]:
+    # Zero optical contrast has a level of minus infinity. A span with both endpoints there is undefined.
+    with np.errstate(divide="ignore", invalid="ignore"):
+        # Each ring contributes equally to a bank measurement. A missing ring makes its bank mean unavailable.
+        bank_db = 10.0 * np.log10(np.mean(relative_modulation, axis=3))
+        # The temperature bound requires every requested ambient point at this bias and world.
+        span_db = np.max(bank_db, axis=0) - np.min(bank_db, axis=0)
+    return (
+        bank_db,
+        span_db,
+    )
 
 
 # survey stable lock targets and their required heater codes without advancing time.
@@ -396,8 +416,7 @@ def solve_locked_steady_state(cfg_or_params, *, ambient_c=None, bias_v=None, bat
         rel_db = 10 * np.log10(out["rel"])
         relu_db = 10 * np.log10(out["relu"])
     coverage = code_ok.all(axis=3).mean(axis=(0, 1))                      # (B,)
-    bank_db = 10 * np.log10(np.nanmean(out["rel"], axis=3))            # (A, V, B)
-    reloma_variation_db = np.nanmax(bank_db, axis=0) - np.nanmin(bank_db, axis=0)     # (V, B)
+    bank_db, reloma_variation_db = packing_survey_contrast(out["rel"])
     data_note = "data averaged with ones density 0.5 and transition density of the config"
     worlds_in_data_state = np.flatnonzero(data_arrays["differs"]).tolist()
     if worlds_in_data_state:
@@ -412,4 +431,4 @@ def solve_locked_steady_state(cfg_or_params, *, ambient_c=None, bias_v=None, bat
                                    notes=("static thermal gains (DC of the thermal system); single-pass bus; "
                                           f"{data_note}; array heater supply limit checked at the lock codes",),
                                    supply_scale=supply_scale, supply_limited=supply_scale < 1.0,
-                                   order_hopped=hopped_all)
+                                   order_hopped=hopped_all, oracle_reloma_bank_db=bank_db)
