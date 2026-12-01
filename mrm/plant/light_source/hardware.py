@@ -131,7 +131,7 @@ class LaserHw:
 # Per-tick line frequencies and powers for B worlds (the Python state over physics_emit_laser_lines).
 # Usage - -
 # hw = LaserHw.assembly_laser_hardware(B, 1e-6, assembly_interleaved_g26_grid().helper_select_direction('tx'), power_w=10e-3, rin_per_hz=10**(-14.5))
-# bank = LaserBank(hw, scenario_seeds=rng.batch_seeds(3, B), time_compression=1.0)
+# bank = LaserBank(hw, scenario_seeds=rng.assembly_world_seeds(3, B), time_compression=1.0)
 # f_hz, p_w = bank.physics_emit_tick(k, enable=..., f_offset_hz=..., p_scale=..., tune_codes=...)
 class LaserBank:
 

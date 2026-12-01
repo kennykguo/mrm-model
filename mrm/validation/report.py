@@ -55,11 +55,11 @@ G25_DEFAULT = "g25_test_vehicle"                    # G25 bench of g26, and of a
 STAMP_RE = re.compile(r"<!-- report-stamp (\{.*?\}) -->")
 
 # protocol sources whose changes make a cached part stale.
-# kernel parity tests keep the engine bit-identical, so engine sources are not listed.
+# The shared run inputs and measurement implementations are added when recording the calculation.
 CODE_DEPS: dict[str, tuple[str, ...]] = {
-    "predictions": ("mrm/validation/replicas.py",),
-    "identifiability": ("mrm/validation/replicas.py",),
-    "sensitivity": ("mrm/validation/sensitivity.py",),
+    "predictions": ("mrm/validation/replicas.py", "mrm/validation/targets_io.py", "mrm/validation/report.py"),
+    "identifiability": ("mrm/validation/replicas.py", "mrm/validation/targets_io.py", "mrm/validation/report.py"),
+    "sensitivity": ("mrm/validation/sensitivity.py", "mrm/validation/report.py"),
     "ranking": (),
 }
 
@@ -365,10 +365,26 @@ def _target_files_sha() -> dict:
     return {r: targets_io.file_sha256(r) for r in targets_io.TARGET_ROLES}
 
 
-# return the source hashes for one cached part.
-# use 16 hex digits per file in `CODE_DEPS`.
-def _code_sha(part: str) -> dict:
-    return {f: hashlib.sha256((REPO / f).read_bytes()).hexdigest()[:16] for f in CODE_DEPS.get(part, ())}
+# Identify the model, saved inputs and measurement protocol behind a cached result.
+def io_validation_input_hashes(
+    part: str,  # part = part (1) - name of the computed report section - type str scalar
+) -> (
+    dict[str, str]  # return = hashes (1) - repository path and content hash for each input - type dict[str, str]
+):
+    from mrm.sim.manifest import code_fingerprint_files
+
+    # Rankings import an existing experiment whose source run is recorded separately.
+    if not CODE_DEPS.get(part):
+        return {}
+    # The simulated measurement changes when either its protocol or the device calculation changes.
+    paths = set(code_fingerprint_files())
+    paths.update(REPO / filename for filename in CODE_DEPS[part])
+    # Only the prediction and Jacobian sections call the named measurement protocols.
+    if part in ("predictions", "identifiability"):
+        paths.update((REPO / "mrm/validation/measurements").glob("*.py"))
+    # Sorting paths gives stable metadata and the same SHA-256 prefix as older reports.
+    return {path.relative_to(REPO).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()[:16]
+            for path in sorted(paths)}
 
 
 # build metadata for a computed part.
@@ -484,7 +500,7 @@ def compute_predictions(presets: Mapping[str, str], *, corners: Sequence[str] | 
                            "note": (res.notes or [""])[0] if res.status != "ok" else ""}
         corner_preds[corner] = preds
         log(f"  corner {corner}: {time.perf_counter() - t1:.1f} s")
-    return {"meta": _part_meta(presets, t0, corners=list(corners), code_sha256=_code_sha("predictions")),
+    return {"meta": _part_meta(presets, t0, corners=list(corners), code_sha256=io_validation_input_hashes("predictions")),
             "corner_alts": alts_of, "records": records,
             "corners": corner_preds}
 
@@ -654,7 +670,7 @@ def compute_identifiability(presets: Mapping[str, str], *, params: Sequence[tupl
         ev = targets_io.evaluate(t, p) if p is not None else None
         base_eval.append({"id": t.id, "level": ev.level if ev else "blocked", "z": ev.z if ev else None})
     return {"meta": _part_meta(presets, t0, rel_step=rel_step, n_evaluations=1 + 2 * len(used),
-                               code_sha256=_code_sha("identifiability")),
+                               code_sha256=io_validation_input_hashes("identifiability")),
             "targets": target_values, "residual_labels": labels, "scales": scale, "base_prediction": y0_flat,
             "jacobian": J, "params": param_info, "svd": ident, "base_evaluation": base_eval}
 
@@ -811,7 +827,7 @@ def compute_sensitivity(preset: str, *, n_base: int = 128, top: int = SENS_TOP, 
                                n_sobol_worlds=int(U_sobol.shape[0]), n_base=int(n_base), seed=int(seed),
                                chunk=int(chunk), n_threads=int(n_threads),
                                sobol_wall_s=round(time.perf_counter() - t2, 1), n_boot=int(n_boot),
-                               n_noise_replicates=int(n_rep), code_sha256=_code_sha("sensitivity")),
+                               n_noise_replicates=int(n_rep), code_sha256=io_validation_input_hashes("sensitivity")),
             "metrics": [{"key": m, "unit": u, "transform": tr} for m, u, tr in SENS_METRICS],
             "entries": {n: {"kind": space.axes[n].kind, "pinned": space.axes[n].pinned,
                             "nominal": space.axes[n].nominal,
@@ -1067,10 +1083,17 @@ def _staleness(data: Mapping, presets: Mapping[str, str]) -> list[str]:
         for r, h in (meta.get("targets_sha256") or {}).items():
             if target_sha_now.get(r) != h:
                 out.append(f"{p}: targets file {r}.yaml changed since it was computed")
-        code_sha_now = _code_sha(p)
-        for f, h in (meta.get("code_sha256") or {}).items():
-            if f in code_sha_now and code_sha_now[f] != h:
-                out.append(f"{p}: {f} changed since it was computed")
+        code_sha_now = io_validation_input_hashes(p)
+        recorded = meta.get("code_sha256") or {}
+        missing = sorted(code_sha_now.keys() - recorded.keys())
+        if missing:
+            out.append(f"{p}: the cached report lacks hashes for {len(missing)} current inputs "
+                       f"(including {missing[0]}). Recompute this section before quoting it for the current model.")
+        for filename, old_hash in recorded.items():
+            if filename not in code_sha_now:
+                out.append(f"{p}: {filename} was removed from the inputs since this section was computed")
+            elif old_hash != code_sha_now[filename]:
+                out.append(f"{p}: {filename} changed since it was computed")
     return out
 
 

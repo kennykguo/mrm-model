@@ -38,7 +38,7 @@ from mrm.control.api import BaseController, Observation
 from mrm.core.channels import ActId
 from mrm.control.fxp import FxpPi
 from mrm.scenarios import library
-from mrm.sim import bridge, runner, vectors
+from mrm.sim import bridge, runner
 from mrm.sim.metrics import RecordSpec
 
 RUN = dict(uncertainty="nominal", variation="off", seeds=0, heater_code="locked_steady_state", settle=True)

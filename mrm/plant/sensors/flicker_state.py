@@ -33,7 +33,7 @@ def physics_update_flicker_poles(
     # each independent pole contributes one component of the detector's low-frequency noise.
     for j in range(coef.shape[0]):
         # two independent normal draws generate the correlated increments of pole and filtered output.
-        z1, z2 = rng.normal2(key, ring, tick, slot0 + j)
+        z1, z2 = rng.helper_normal_pair(key, ring, tick, slot0 + j)
         previous_ou_value = fx[j]
         previous_contribution = fc[j]
         # the first transition-matrix row advances the pole state and adds its correlated noise increment.
@@ -72,6 +72,6 @@ def assembly_stationary_flicker_state(
     # draw the initial pole state and filtered contribution from their joint stationary distribution.
     for j in range(coef.shape[0]):
         # a separate counter slot gives each pole a reproducible independent draw.
-        z1, z2 = rng.normal2(key, ring, tick, slot0 + j)
+        z1, z2 = rng.helper_normal_pair(key, ring, tick, slot0 + j)
         fx[j] = coef[j, _FL_S00] * z1
         fc[j] = coef[j, _FL_S10] * z1 + coef[j, _FL_S11] * z2

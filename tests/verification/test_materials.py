@@ -10,7 +10,6 @@ by the code (the JSON copy and the code agree). Units: SI unless a name or comme
 temperatures in K).
 """
 import hashlib
-import json
 import pathlib
 import warnings
 

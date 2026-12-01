@@ -3121,7 +3121,7 @@ def _world_loop(
                     bi_vmax[electrical.helper_shared_axis_index(bi_vmax, n)] - bi_vmin[electrical.helper_shared_axis_index(bi_vmin, n)]
                 ) / bi_code_max
                 amp = bi_noise[electrical.helper_shared_axis_index(bi_noise, n)]
-                ring_float[RF_BI_HOLD, n] = amp * lsb * rng.normal(bi_key, n, k, 0) if amp != 0.0 else 0.0
+                ring_float[RF_BI_HOLD, n] = amp * lsb * rng.helper_normal_draw(bi_key, n, k, 0) if amp != 0.0 else 0.0
         for n in range(n_r):
             ring_float[RF_BI_VT, n] = ring_float[RF_BI_VT0, n] + ring_float[RF_BI_HOLD, n]
         electrical.physics_slew_and_settle_row(

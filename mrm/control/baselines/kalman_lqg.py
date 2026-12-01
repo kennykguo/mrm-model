@@ -55,7 +55,6 @@ A compiled numba version with the flat ABI (07 P0-9) is :func:`compiled_kalman_l
 """
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass, field
 
 import numba as nb
@@ -64,7 +63,7 @@ import scipy.linalg as sla
 
 from mrm.control import models as M
 from mrm.control.api import (
-    SPEC_I_HEATER_MAX, SPEC_I_HEATER_MIN, SPEC_I_M, SPEC_I_N_RINGS, BaseController, CompiledController, ControllerSpec,
+    SPEC_I_M, SPEC_I_N_RINGS, BaseController, CompiledController, ControllerSpec,
     Observation, act_offset, obs_offset, user_f64, user_i64,
 )
 from mrm.control.registry import register

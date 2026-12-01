@@ -73,7 +73,7 @@ def assembly_world_stream_keys(
     NDArray[np.uint64]  # return = keys (1) - counter random keys for each world - type uint64 ndarray, shape (B,)
 ):
     seeds = helper_broadcast_world_values(seeds, B, "seeds", np.int64)
-    return np.array([rng.stream_key(int(s), int(stream)) for s in seeds], dtype=np.uint64)
+    return np.array([rng.helper_world_stream_key(int(s), int(stream)) for s in seeds], dtype=np.uint64)
 
 
 # return device-seeded uniform draws for every world/line and world/module pair.
@@ -92,9 +92,9 @@ def helper_device_uniform_draws(
     seeds = np.atleast_1d(np.asarray(device_seeds, dtype=np.int64))
     n_worlds, n_lines, n_modules = seeds.size, lines.helper_line_count, lines.helper_source_module_count
     keys = assembly_world_stream_keys(seeds, n_worlds, rng.Stream.VARIATION)
-    line_draws = np.array([[rng.uniform(keys[b], l, tag, slot) for l in range(n_lines)] for b in range(n_worlds)])
+    line_draws = np.array([[rng.helper_uniform_draw(keys[b], l, tag, slot) for l in range(n_lines)] for b in range(n_worlds)])
     # module-level random draws use indices after all line-level draws to keep the streams independent.
-    module_draws = np.array([[rng.uniform(keys[b], n_lines + m, tag,
+    module_draws = np.array([[rng.helper_uniform_draw(keys[b], n_lines + m, tag,
         slot) for m in range(n_modules)] for b in range(n_worlds)])
     return (
         line_draws,

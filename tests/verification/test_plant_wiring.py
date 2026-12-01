@@ -70,9 +70,9 @@ class ReferencePlant:
         self.arr = self.sc.compile(dt_s=self.dt, n_rings=N, n_lines=L, batch=B, seed=scenario_seed,
                                    aggressor_sites=agg_names)
         self.cache = self.arr.new_cache()
-        self.laser = LaserBank(LaserHw.assembly_laser_from_preset(pp), scenario_seeds=rng.batch_seeds(scenario_seed, B),
+        self.laser = LaserBank(LaserHw.assembly_laser_from_preset(pp), scenario_seeds=rng.assembly_world_seeds(scenario_seed, B),
                                time_compression=self.sc.time_compression)
-        nseeds = rng.batch_seeds(noise_seed, B)
+        nseeds = rng.assembly_world_seeds(noise_seed, B)
         self.mon = MonitorBank(MonitorHw.assembly_monitor_from_plant(pp), nseeds, pop_period_ticks=pop_period)
         self.temps = TempSensorBank(TempSensorsHw.assembly_temperature_hardware_from_plant(pp), nseeds, pop_period_ticks=pop_period)
         self.dp = DatapathBank(DatapathHw.assembly_datapath_from_preset(pp), nseeds, pop_period_ticks=pop_period)
@@ -150,7 +150,7 @@ class ReferencePlant:
         rho = self.dp.physics_transmit_bits(k, density=ev0["data.ones_density"], traffic_on=ev0["data.driver_enable"])
         # 3. bias DAC (the scenario owns tx.bias in g26; z from the counter RNG, stream dac_bias)
         z = np.zeros((B, N))
-        rng.fill_normal(z, self.noise_seeds, np.int64(rng.stream_id("dac_bias")), np.int64(k), np.int64(0))
+        rng.assembly_normal_draws(z, self.noise_seeds, np.int64(rng.helper_stream_id("dac_bias")), np.int64(k), np.int64(0))
         v_set = ev0["tx.bias_v"]
         cmd_b = self.bias_p.physics_bias_code_for_voltage(np.where(np.isfinite(v_set), v_set, self.bias_p.v_min_v))
         bout = self.bias.physics_bias_tick(k, cmd=cmd_b, z=z, v_offset=ev0["tx.bias_offset_v"])

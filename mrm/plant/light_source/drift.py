@@ -38,7 +38,7 @@ def physics_brownian_path_at_node(
     b = top
     wa = 0.0
     # a walk across this many unit intervals has variance equal to the interval count.
-    wb = math.sqrt(float(top)) * rng.normal(key, ring, 0, slot)
+    wb = math.sqrt(float(top)) * rng.helper_normal_draw(key, ring, 0, slot)
     # h is the binary tree node used to reproduce the midpoint noise draw.
     h = np.int64(1)
     # descend only the half-interval containing the requested node.
@@ -47,7 +47,7 @@ def physics_brownian_path_at_node(
         # m is the midpoint grid index of the current interval.
         m = (a + b) >> 1
         # the Brownian bridge midpoint has mean (wa + wb)/2 and conditional variance (b - a)/4.
-        wm = 0.5 * (wa + wb) + math.sqrt((b - a) / 4.0) * rng.normal(key, ring, h, slot)
+        wm = 0.5 * (wa + wb) + math.sqrt((b - a) / 4.0) * rng.helper_normal_draw(key, ring, h, slot)
         # a midpoint draw is the requested value when the node indices agree.
         if j == m:
             return wm

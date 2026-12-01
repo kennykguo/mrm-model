@@ -144,7 +144,7 @@ def assembly_reset_device_state(
         for b in range(B):
             # lane-specific keys prevent different rings from transmitting the same PRBS segment.
             for n in range(N):
-                u = rng.uniform(P.dp_key_pat[b], n, 0, SLOT_PRBS_PHASE)
+                u = rng.helper_uniform_draw(P.dp_key_pat[b], n, 0, SLOT_PRBS_PHASE)
                 # map the uniform draw into the discrete PRBS period.
                 ri[b, kernel.RI_DP_BITPOS, n] = int(u * P.dp_period)
     # sensors — flags stay valid until a fault.
@@ -232,13 +232,13 @@ def assembly_measurement_noise_streams(
     None  # return = None - replace measurement-noise keys and invalidate the bound runner - type None
 ):
     B = plant.B
-    nseeds = rng.batch_seeds(plant.noise_seed, B)
+    nseeds = rng.assembly_world_seeds(plant.noise_seed, B)
     plant._nseeds = nseeds
     u64 = np.uint64
     mon_hw = plant.monitor_hw
     plant.P = plant.P._replace(
-        key_sched=packing_contiguous_kernel_array([rng.stream_key(int(s), int(rng.Stream.SCHEDULE)) for s in nseeds], u64),
-        las_key_rin=packing_contiguous_kernel_array([rng.stream_key(int(s), int(rng.Stream.LASER_RIN)) for s in nseeds], u64),
+        key_sched=packing_contiguous_kernel_array([rng.helper_world_stream_key(int(s), int(rng.Stream.SCHEDULE)) for s in nseeds], u64),
+        las_key_rin=packing_contiguous_kernel_array([rng.helper_world_stream_key(int(s), int(rng.Stream.LASER_RIN)) for s in nseeds], u64),
         dp_key_pat=packing_contiguous_kernel_array(sensing.assembly_sensor_stream_keys(nseeds, B, "pattern"), u64),
         dp_key_dp=packing_contiguous_kernel_array(sensing.assembly_sensor_stream_keys(nseeds, B, "datapath"), u64),
         bi_key=packing_contiguous_kernel_array(sensing.assembly_sensor_stream_keys(nseeds, B, "dac_bias"), u64),

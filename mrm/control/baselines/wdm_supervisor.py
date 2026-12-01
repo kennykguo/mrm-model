@@ -60,13 +60,12 @@ budget, FSR window for the pattern fit). Truth and sampled parameters are never 
 """
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass
 
 import numpy as np
 
 from mrm.control.api import BaseController, ControllerSpec, Observation
-from mrm.control.baselines.ramp_acquire import (ST_FAIL, ST_HOLD, ST_LOCK, ST_PARK, RampFSM, RampParams,
+from mrm.control.baselines.ramp_acquire import (ST_FAIL, ST_HOLD, ST_LOCK, RampFSM, RampParams,
                                                 monitor_mean)
 from mrm.control.calibration import (FactoryCalTable, code_of_w, drop_first, fsr_prior_hz, heater_current_a,
                                      heater_power_w, label_bank_by_pattern, label_lines_by_pattern, law_exponents,

@@ -103,7 +103,7 @@ def physics_adc_transition_threshold(
     float  # return = c_edge (codes) - displaced analog threshold for entering this code - type float scalar
 ):
     # a converter-specific draw displaces each ideal half-code boundary by a fixed fraction of one LSB.
-    return c - 0.5 + dnl * (rng.uniform(key, ring, c, slot) - 0.5)
+    return c - 0.5 + dnl * (rng.helper_uniform_draw(key, ring, c, slot) - 0.5)
 
 
 # quantize an ideal (real-valued) code v into an integer code with INL and DNL.

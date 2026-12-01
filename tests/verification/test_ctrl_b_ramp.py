@@ -28,7 +28,7 @@ import pytest
 from mrm.control import registry
 from mrm.control.api import Controller, ControllerSpec, validate_telemetry
 from mrm.control.baselines import ramp_acquire
-from mrm.control.baselines.ramp_acquire import RampAcquire, ST_LOCK, ST_DOWN, ST_UP
+from mrm.control.baselines.ramp_acquire import RampAcquire, ST_LOCK, ST_DOWN
 from mrm.scenarios import generators
 
 from test_ctrl_b_plant import CtrlBPlant, load_g26, make_spec, realize, run_closed_loop, excursions

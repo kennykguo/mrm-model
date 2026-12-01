@@ -15,7 +15,6 @@ Run time: about 10 s with a warm numba cache.
 """
 from __future__ import annotations
 
-import math
 import warnings
 
 import numpy as np

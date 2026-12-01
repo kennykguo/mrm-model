@@ -532,7 +532,7 @@ def _entry_id(name: str) -> int:
 # the counter uses a stable entry-name ID, the index along the drawn axis, and `slot` for separate draw components.
 def _uniform(seeds: np.ndarray, stream: int, name: str, k: int, slot: int = 0) -> np.ndarray:
     out = np.empty((seeds.shape[0], k), dtype=np.float64)
-    rng.fill_uniform(out, seeds.astype(np.int64), np.int64(stream), np.int64(_entry_id(name)), np.int64(slot))
+    rng.assembly_uniform_draws(out, seeds.astype(np.int64), np.int64(stream), np.int64(_entry_id(name)), np.int64(slot))
     return out
 
 
@@ -550,7 +550,7 @@ def _seed_arrays(seeds, batch: int, cfg: "Config") -> dict[str, np.ndarray]:
         if s is None:
             s = default
         if isinstance(s, (int, np.integer)):
-            return rng.batch_seeds(int(s), batch)
+            return rng.assembly_world_seeds(int(s), batch)
         seed_array = np.asarray(s, dtype=np.int64).reshape(-1)
         if seed_array.shape[0] != batch:
             raise RealizeError(f"seeds: expected {batch} per-element seeds, got {seed_array.shape[0]}")

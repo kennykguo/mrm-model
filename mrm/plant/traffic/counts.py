@@ -74,7 +74,7 @@ def io_queue_completed_error_count(
 ):
     if period > 0 and (k + 1) % period == 0:
         # sample the accumulated count at the period boundary and schedule its delayed delivery.
-        cnt = rng.poisson(key, n, k + 1, _SLOT_ERR, lam[n])
+        cnt = rng.helper_poisson_count(key, n, k + 1, _SLOT_ERR, lam[n])
         lam[n] = 0.0
         io_enqueue_delayed_value(fv, fr, fm, n, cnt, k + 1 + lat)
         out_new[n] = True

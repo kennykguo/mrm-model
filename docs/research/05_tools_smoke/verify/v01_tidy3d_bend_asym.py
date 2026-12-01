@@ -1,6 +1,5 @@
 """Independent check: does Tidy3D's +R / -R bend asymmetry scale with the grid step (half-cell Jacobian offset)?"""
 import json, time, warnings
-import numpy as np
 import tidy3d as td
 from tidy3d.plugins.mode import ModeSolver
 td.config.logging.level = "ERROR"

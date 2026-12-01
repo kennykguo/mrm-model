@@ -72,8 +72,8 @@ def assembly_sensor_stream_keys(
     NDArray[np.uint64]  # return = key_b (1) - deterministic counter-based stream key per device - type uint64 ndarray, shape (B,)
 ):
     seeds = packing_world_parameter_array(seeds, B, "seeds", np.int64)
-    sid = rng.stream_id(stream_name)
-    return np.array([rng.stream_key(int(s), sid) for s in seeds], dtype=np.uint64)
+    sid = rng.helper_stream_id(stream_name)
+    return np.array([rng.helper_world_stream_key(int(s), sid) for s in seeds], dtype=np.uint64)
 
 
 # dtype of an unsigned ADC-code sensor channel of `bits` (int32 up to 31 bits, else int64 - mrm/core/channels).
@@ -129,5 +129,5 @@ def physics_device_converter_bow(
         # rings served by the same ADC receive the same static nonlinearity.
         for n in range(N):
             # integer division maps a ring to its converter before scaling the centered uniform draw.
-            out[b, n] = inl[b] * (2.0 * rng.uniform(keys[b], n // cpa, 0, _SLOT_INL) - 1.0)
+            out[b, n] = inl[b] * (2.0 * rng.helper_uniform_draw(keys[b], n // cpa, 0, _SLOT_INL) - 1.0)
     return out

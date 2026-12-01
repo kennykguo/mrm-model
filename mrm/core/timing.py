@@ -291,7 +291,7 @@ def helper_first_observable_response_tick(
 
 
 # return a repeatable whole-tick edge delay in [0, max_jitter_ticks].
-# use floor(u*(J+1)), with u=rng.uniform(key, ring=0, tick=edge_idx, slot=0).
+# use floor(u*(J+1)), with u=rng.helper_uniform_draw(key, ring=0, tick=edge_idx, slot=0).
 # key comes from the world's SCHEDULE stream.
 # edge_idx must be non-negative.
 # the nominal edge phase+j*period moves to that tick plus the delay.
@@ -312,7 +312,7 @@ def helper_schedule_edge_delay(
         # the schedule is deterministic when no delay is available.
         return np.int64(0)
     # using the edge index fixes the draw independently of how worlds are scheduled.
-    u = rng.uniform(key, 0, edge_idx, 0)
+    u = rng.helper_uniform_draw(key, 0, edge_idx, 0)
     # partition the unit interval into J+1 equal-probability integer delays.
     return np.int64(u * (max_jitter_ticks + 1))
 

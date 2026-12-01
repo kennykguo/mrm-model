@@ -190,7 +190,7 @@ RF = Block("ring_float", "Per-ring floats S.ring_float", "Float values of each r
       "ring_float.bi_ys ring_float.bi_vt P.bi_settle P.dt",
       init="mrm.plant.bank.initial_state.assembly_reset_device_state: the transfer voltage of the initial bias code"),
     F("bi_hold", "Bias DAC noise voltage. It is drawn on the redraw ticks and held between them.", "V", "state",
-      "bias: rng.normal", "P.bi_noise P.bi_vmin P.bi_vmax P.bi_bits P.bi_key P.bi_noise_per"),
+      "bias: rng.helper_normal_draw", "P.bi_noise P.bi_vmin P.bi_vmax P.bi_bits P.bi_key P.bi_noise_per"),
     F("bi_vt", "Target voltage of the bias DAC: the code transfer plus the held noise.", "V", "tick",
       "bias: kernel._world_loop", "ring_float.bi_vt0 ring_float.bi_hold"),
     F("bi_vavg", "Tick-average bias voltage at the junction, with the scenario bias offset (reverse positive).", "V",

@@ -117,7 +117,7 @@ class DatapathBank:
             for b in range(hw.B):
                 # each lane may start at a different phase even within the same device.
                 for n in range(hw.N):
-                    u = rng.uniform(self.key_pattern[b], n, 0, SLOT_PRBS_PHASE)
+                    u = rng.helper_uniform_draw(self.key_pattern[b], n, 0, SLOT_PRBS_PHASE)
                     # map the uniform draw to a valid discrete bit position.
                     self.bitpos[b, n] = int(u * self.period)
 

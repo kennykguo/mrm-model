@@ -527,7 +527,7 @@ Order of work:
    plant's own crosstalk-pole law `mrm.plant.thermal.physics_crosstalk_time_constant_s`: nearest neighbour `xt_nearest_frac`, second
    rank `xt_next_frac` (else the floor), every other ring `xt_floor_frac`).
 
-**Seeds and streams.** `seeds` is an int s (element b uses s + b, `mrm.core.rng.batch_seeds`), a (B,) array, or
+**Seeds and streams.** `seeds` is an int s (element b uses s + b, `mrm.core.rng.assembly_world_seeds`), a (B,) array, or
 `{"device": ..., "uncertainty": ...}` with either form. Worlds use `Stream.UNCERTAINTY`, devices `Stream.VARIATION`,
 each keyed by (seed_b, stream) with the Philox counter (tick = crc32(entry name) & 0x7fffffff, ring = element
 index, slot = component). Consequences: element b of a batch equals a B = 1 run with seed `seeds[b]`; adding or

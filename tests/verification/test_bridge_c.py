@@ -26,7 +26,7 @@ import numpy as np
 import pytest
 
 from mrm import params
-from mrm.control import api, fxp
+from mrm.control import fxp
 from mrm.control.fxp import FxpPi, Rounding
 from mrm.scenarios import library
 from mrm.sim import bridge, runner, vectors

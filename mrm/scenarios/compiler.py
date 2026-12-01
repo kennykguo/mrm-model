@@ -458,12 +458,12 @@ def _compile_scenario(sc: Scenario, *, dt_s: float, n_rings: int, n_lines: int, 
 
     tab_f64 = np.concatenate(tables, axis=1) if tables else np.zeros((bs, 0))
     # counter-RNG keys - one per batch element and component, from the batch seed and the component's stream
-    seeds = rng.batch_seeds(seed, batch)
+    seeds = rng.assembly_world_seeds(seed, batch)
     keys = np.zeros((batch, C), dtype=np.uint64)
     for ci, (c, *_r) in enumerate(entries):
-        sid = rng.stream_id(c.stream)
+        sid = rng.helper_stream_id(c.stream)
         for b in range(batch):
-            keys[b, ci] = rng.stream_key(np.int64(seeds[b]), np.int64(sid))
+            keys[b, ci] = rng.helper_world_stream_key(np.int64(seeds[b]), np.int64(sid))
     cache0 = np.zeros((batch, cache_off), dtype=np.float64)
     for ci, (c, lo, hi, _) in enumerate(entries):
         if c.is_random:

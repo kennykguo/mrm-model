@@ -80,7 +80,7 @@ def physics_heater_readback_tick_row(
         zi = 0.0
         # independent voltage and current noise draws are needed only for a noisy converter.
         if noise_codes > 0.0:
-            zv, zi = rng.normal2(key, n, s_tick, _SLOT_WHITE)
+            zv, zi = rng.helper_normal_pair(key, n, s_tick, _SLOT_WHITE)
         # divide voltage by volts per code before adding noise in code units.
         cv = helper_round_to_unsigned_code(v_read / lsb_v + noise_codes * zv, code_max)
         # apply the current converter's own ampere-per-code scale.

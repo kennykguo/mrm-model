@@ -15,7 +15,7 @@ what a closed loop needs:
 - latched heater and bias registers that the controller writes;
 - fast-kernel offsets, added to those registers before the DAC FIFO;
 - the bias actuator when it is bound to the controller;
-- a serial bias-noise draw. The library's ``rng.fill_normal`` is a parallel kernel whose thread start-up costs
+- a serial bias-noise draw. The library's ``rng.assembly_normal_draws`` is a parallel kernel whose thread start-up costs
   ~0.3 ms per call; the serial loop gives the same numbers;
 - Truth recorded per tick, for the TESTS only: the detuning of every ring to its assigned line (pm) and the OMA at
   the bus output.
@@ -59,11 +59,11 @@ HYSTERESIS_PM = 1.0              # g26 metrics.hysteresis_pm
 
 @nb.njit(cache=True)
 def _fill_normal_serial(out, seeds, stream, tick, slot):
-    """Serial twin of mrm.core.rng.fill_normal (same keys, same counters, same values)."""
+    """Serial twin of mrm.core.rng.assembly_normal_draws (same keys, same counters, same values)."""
     for b in range(out.shape[0]):
-        key = rng.stream_key(seeds[b], stream)
+        key = rng.helper_world_stream_key(seeds[b], stream)
         for i in range(out.shape[1]):
-            out[b, i] = rng.normal(key, i, tick, slot)
+            out[b, i] = rng.helper_normal_draw(key, i, tick, slot)
 
 
 def load_cfg(overrides=(), preset: str = "g26", alts=None):
@@ -108,7 +108,7 @@ class LoopPlant(ReferencePlant):
         self.off_bias = np.zeros((B, N), np.int64)
         self.h_lo, self.h_hi = int(pp.heater.code_min), int(pp.heater.code_max)
         self.b_hi = int(self.bias_p.helper_maximum_bias_code)
-        self.sid_bias = np.int64(rng.stream_id("dac_bias"))
+        self.sid_bias = np.int64(rng.helper_stream_id("dac_bias"))
         self.line = np.asarray(pp.layout.ring_to_line)
         rp = self.phase.ring
         self.lam_res = rp[:, :, phase.RP_LAM_RES]
@@ -958,10 +958,10 @@ def nominal_plant():
 
 
 def test_serial_noise_matches_library(nominal_plant):
-    seeds = rng.batch_seeds(11, 2)
+    seeds = rng.assembly_world_seeds(11, 2)
     a, b = np.zeros((2, 8)), np.zeros((2, 8))
-    sid = np.int64(rng.stream_id("dac_bias"))
-    rng.fill_normal(a, seeds, sid, np.int64(123), np.int64(0))
+    sid = np.int64(rng.helper_stream_id("dac_bias"))
+    rng.assembly_normal_draws(a, seeds, sid, np.int64(123), np.int64(0))
     _fill_normal_serial(b, seeds, sid, np.int64(123), np.int64(0))
     assert np.array_equal(a, b)
 

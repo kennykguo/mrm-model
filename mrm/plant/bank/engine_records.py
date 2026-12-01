@@ -34,8 +34,8 @@ def assembly_engine_records(
     pp, spec, sysm = plant.pp, plant.spec, plant.sys
     B, N, L = plant.B, plant.N, plant.L
     dt = plant.dt
-    nseeds = rng.batch_seeds(plant.noise_seed, B)
-    sseeds = rng.batch_seeds(plant.scenario_seed, B)
+    nseeds = rng.assembly_world_seeds(plant.noise_seed, B)
+    sseeds = rng.assembly_world_seeds(plant.scenario_seed, B)
     plant._nseeds, plant._sseeds = nseeds, sseeds
     # phase / junction
     # pack optics and junction tables once so the tick loop reads contiguous parameters.
@@ -165,7 +165,7 @@ def assembly_engine_records(
         period=period,
         phase=int(spec.phase_ticks),
         jitter=int(spec.tick_jitter_ticks),
-        key_sched=packing_contiguous_kernel_array([rng.stream_key(int(s), int(rng.Stream.SCHEDULE)) for s in nseeds], u64),
+        key_sched=packing_contiguous_kernel_array([rng.helper_world_stream_key(int(s), int(rng.Stream.SCHEDULE)) for s in nseeds], u64),
         ctrl_latency=int(plant.controller_latency_ticks),
         reset_protocol=int(pp.timing.reset_protocol),
         ramp_ticks=int(pp.timing.reset_ramp_ticks),
@@ -206,8 +206,8 @@ def assembly_engine_records(
         las_grid_s=float(las_hw.grid_s),
         las_depth=int(las_hw.depth),
         las_tcomp=float(plant.scenario.time_compression),
-        las_key_drift=packing_contiguous_kernel_array([rng.stream_key(int(s), int(rng.Stream.LASER_DRIFT)) for s in sseeds], u64),
-        las_key_rin=packing_contiguous_kernel_array([rng.stream_key(int(s), int(rng.Stream.LASER_RIN)) for s in nseeds], u64),
+        las_key_drift=packing_contiguous_kernel_array([rng.helper_world_stream_key(int(s), int(rng.Stream.LASER_DRIFT)) for s in sseeds], u64),
+        las_key_rin=packing_contiguous_kernel_array([rng.helper_world_stream_key(int(s), int(rng.Stream.LASER_RIN)) for s in nseeds], u64),
         las_tune_lsb=float(las_hw.tune_lsb_hz),
         las_input_t=packing_world_parameter_vector(pp.laser.input_transmission, B),
         # data path (ones count, bit statistics, BER and error counter) and the data driver

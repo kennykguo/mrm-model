@@ -31,7 +31,6 @@ import datetime as _dt
 import hashlib
 import json
 import math
-import os
 import platform
 import sys
 import time
@@ -303,7 +302,6 @@ class ModeSol:
 
     # ---- fields at quadrature points
     def _region_basis(self, region):
-        from skfem import Basis
         key = ("rb", region)
         if key not in self._cache:
             b = self.basis.with_elements(region) if region is not None else self.basis
@@ -548,20 +546,20 @@ class FemProblem:
         sigma = k0 ** 2 * (n_guess ** 2 if n_guess else nmax ** 2 * 1.1)
         from scipy.sparse.linalg import ArpackError, ArpackNoConvergence
 
-        def _eig(ncv=None, sig=sigma):
+        def _eig(stiffness, mass, ncv=None, sig=sigma):
             kw = {"k": num_modes, "sigma": sig}
             if ncv:
                 kw["ncv"] = ncv
             if metallic:
-                return solve(*condense(-A, -B, D=self.basis.get_dofs(), x=self.basis.zeros(dtype=complex)),
+                return solve(*condense(-stiffness, -mass, D=self.basis.get_dofs(), x=self.basis.zeros(dtype=complex)),
                              solver=solver_eigen_scipy(**kw))
-            return solve(-A, -B, solver=solver_eigen_scipy(**kw))
+            return solve(-stiffness, -mass, solver=solver_eigen_scipy(**kw))
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             try:
-                lams, xs = _eig()
+                lams, xs = _eig(A, B)
             except (ArpackError, ArpackNoConvergence):      # crowded PML spectra: larger Krylov space, nudged shift
-                lams, xs = _eig(ncv=max(4 * num_modes + 20, 40), sig=sigma * (1 + 1e-4))
+                lams, xs = _eig(A, B, ncv=max(4 * num_modes + 20, 40), sig=sigma * (1 + 1e-4))
         del A, B
         zi = self.basis.split_indices()[1]
         out = []

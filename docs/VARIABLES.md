@@ -879,7 +879,7 @@ One plant step [k, k + h) runs these parts in this order (kernel._world_loop). E
 | value | symbol | kind | meaning | unit | shape | updated by | depends on |
 |---|---|---|---|---|---|---|---|
 | `S.bi_fifo` |  | state | Bias DAC latency FIFO (ring buffer by tick). Initial value: mrm.plant.bank.initial_state.assembly_reset_device_state: the initial bias code. | code | (B, N, D) | electrical.physics_delay_register_row | `ring_int.bi_eff` |
-| `ring_float.bi_hold` |  | state | Bias DAC noise voltage. It is drawn on the redraw ticks and held between them. | V | (B, N) | rng.normal | `P.bi_bits` `P.bi_key` `P.bi_noise` `P.bi_noise_per` `P.bi_vmax` `P.bi_vmin` |
+| `ring_float.bi_hold` |  | state | Bias DAC noise voltage. It is drawn on the redraw ticks and held between them. | V | (B, N) | rng.helper_normal_draw | `P.bi_bits` `P.bi_key` `P.bi_noise` `P.bi_noise_per` `P.bi_vmax` `P.bi_vmin` |
 | `ring_float.bi_vavg` | $V_{\mathrm{bias}}$ | tick | Tick-average bias voltage at the junction, with the scenario bias offset (reverse positive). Initial value: mrm.plant.bank.initial_state.assembly_reset_device_state: the transfer voltage of the initial bias code. | V | (B, N) | electrical.physics_slew_and_settle_row | `P.bi_settle` `P.bi_slew` `P.dt` `ring_float.bi_vt` `ring_float.bi_yo` `ring_float.bi_ys` `ring_float.boff` |
 | `ring_float.bi_vend` |  | tick | Bias voltage at the end of the tick, with the scenario bias offset. Written, not read by the kernel. | V | (B, N) | kernel._world_loop | `ring_float.bi_yo` `ring_float.boff` |
 | `ring_float.bi_vt` |  | tick | Target voltage of the bias DAC: the code transfer plus the held noise. | V | (B, N) | kernel._world_loop | `ring_float.bi_hold` `ring_float.bi_vt0` |

@@ -107,7 +107,7 @@ def test_bitstat_window_draws_at_the_scenario_density_in_binomial_mode():
     win = int(plant.P.dp_win_bits)
     keys = plant.P.dp_key_dp
     for tick, n1, _ in seen:
-        want = np.array([[rng.binomial(keys[b], n, tick, _SLOT_BS_N1, win, 0.5) for n in range(plant.N)]
+        want = np.array([[rng.helper_binomial_count(keys[b], n, tick, _SLOT_BS_N1, win, 0.5) for n in range(plant.N)]
                          for b in range(plant.B)])
         np.testing.assert_array_equal(n1, want, err_msg=f"edge {tick}")
 

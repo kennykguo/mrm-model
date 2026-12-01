@@ -50,7 +50,7 @@ pp.laser.rin_per_hz)`, then
 with the channel names of `mrm/core/channels.py` and their dtypes: `latest` channels hold their value, `sum`
 channels report only the time since the last release, and every channel has a new-sample flag.
 
-Seeds: noise banks take `rng.batch_seeds(experiment.seeds.noise, B)`. The DNL thresholds, the INL bow and the laser
+Seeds: noise banks take `rng.assembly_world_seeds(experiment.seeds.noise, B)`. The DNL thresholds, the INL bow and the laser
 static errors and drift rates take `pp.seeds["device"]`. The laser random walk takes the scenario seeds. `reset(seed)`
 re-keys the noise and never redraws a device property (07 P1-13).
 

@@ -126,7 +126,7 @@ def physics_emit_laser_lines_for_world(
             if l % 2 == 0:                      # one Box-Muller pair per two lines (ring word = line pair l // 2)
                 # two adjacent lines share a counter index and receive separate independent normal draws.
                 # z is the first of two standard normal draws for neighboring lines.
-                z, z_next = rng.normal2(key_rin, l >> 1, k, _SLOT_RIN)
+                z, z_next = rng.helper_normal_pair(key_rin, l >> 1, k, _SLOT_RIN)
             else:
                 # the second line consumes the unused member of the same independent Gaussian pair.
                 z = z_next

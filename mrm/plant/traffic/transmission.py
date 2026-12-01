@@ -77,7 +77,7 @@ def physics_transmitted_ones_in_window(
     # use the exact sequence only when a table exists and the traffic requests normal PRBS density.
     if mode == PATTERN_PRBS and period > 0 and abs(rho - 0.5) < 1e-12:
         return helper_count_prbs_window_ones(words, pre, period, start, n)
-    return rng.binomial(key, ring, tick, slot, n, rho)
+    return rng.helper_binomial_count(key, ring, tick, slot, n, rho)
 
 
 # tick kernels

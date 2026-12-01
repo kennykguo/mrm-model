@@ -82,8 +82,8 @@ def assembly_world_stream_keys(
 ):
     seeds = helper_broadcast_world_values(seeds, B, "seeds", np.int64)
     # seed strings identify the same counter streams as their numeric identifiers.
-    sid = rng.stream_id(stream) if isinstance(stream, str) else int(stream)
-    return np.array([rng.stream_key(int(s), sid) for s in seeds], dtype=np.uint64)
+    sid = rng.helper_stream_id(stream) if isinstance(stream, str) else int(stream)
+    return np.array([rng.helper_world_stream_key(int(s), sid) for s in seeds], dtype=np.uint64)
 
 
 # Realized data-path settings for B worlds and N lanes.

@@ -49,7 +49,7 @@ def _run_monitor(hw, n_ticks, p_pd, seeds=0, m_max=None, release_every=None, t_p
     P = hw.period_ticks
     rel_every = P if release_every is None else release_every
     if bank is None:
-        bank = sensing.MonitorBank(hw, rng.batch_seeds(seeds, hw.B), device_seeds=device_seeds,
+        bank = sensing.MonitorBank(hw, rng.assembly_world_seeds(seeds, hw.B), device_seeds=device_seeds,
                                    m_max=m_max or max(1, -(-rel_every // P)), pop_period_ticks=rel_every)
     codes, ticks = [], []
     for k in range(k0, k0 + n_ticks):
@@ -166,7 +166,7 @@ def test_batch_and_thread_invariance():
     for threads in sorted({1, min(4, numba.config.NUMBA_NUM_THREADS)}):
         numba.set_num_threads(threads)
         hw = _monitor_hw(8, 3, **kw)
-        bank = sensing.MonitorBank(hw, rng.batch_seeds(40, 8), m_max=1, pop_period_ticks=4)
+        bank = sensing.MonitorBank(hw, rng.assembly_world_seeds(40, 8), m_max=1, pop_period_ticks=4)
         out = []
         for k in range(80):
             bank.physics_sample_monitor_tick(k, P_MON, 0.0, T25, parallel=True)
@@ -307,7 +307,7 @@ def test_adc_offset_gain_pga_tempco_and_saturation():
 def test_dnl_code_widths_and_monotonicity():
     """DNL: code widths are 1 + d (u_{c+1} - u_c), so |DNL| < d, thresholds monotone, no missing codes for d < 1;
     d = 0 gives exact rounding."""
-    key = rng.stream_key(3, rng.stream_id("adc_monitor_dnl"))
+    key = rng.helper_world_stream_key(3, rng.helper_stream_id("adc_monitor_dnl"))
     v = np.arange(-0.4, 250.0, 0.004)
     for d in (0.0, 0.5, 0.95):
         codes = np.array([sensing.physics_quantize_adc_input(x, 0.0, d, 65535, np.uint64(key), 2, 0)[0] for x in v])
@@ -521,7 +521,7 @@ def test_temperature_sensor_noise_sigma():
     sensors = [dict(name="d", sample_rate_hz=100e3, latency_s=0.0, noise_rms_k=0.3, resolution_k=0.01,
                     adc_bits=16)]
     hw = sensing.TempSensorsHw.assembly_temperature_hardware(200, 1e-6, sensors)
-    bank = sensing.TempSensorBank(hw, rng.batch_seeds(0, 200))
+    bank = sensing.TempSensorBank(hw, rng.assembly_world_seeds(0, 200))
     vals = []
     for k in range(200):
         bank.physics_sample_temperature_tick(k, 330.0)
@@ -540,7 +540,7 @@ def test_temperature_sensor_flicker_variance():
                     adc_bits=24, flicker_corner_hz=fc)]
     hw = sensing.TempSensorsHw.assembly_temperature_hardware(B, 1e-6, sensors)
     assert hw.fl_coef.shape[2] > 0
-    bank = sensing.TempSensorBank(hw, rng.batch_seeds(4, B))
+    bank = sensing.TempSensorBank(hw, rng.assembly_world_seeds(4, B))
     lam, var = sensing.physics_flicker_pole_spectrum(2 * sig ** 2 * T_s, fc, 1e-3, 10 * min(fc, 1 / (2 * T_s)))
     v_fl = _window_mean_var(lam, var, T_s)
     got = []
@@ -578,7 +578,7 @@ def test_reference_tap_has_independent_noise():
     """Reference tap: same AFE/ADC, own responsivity and dark current, own noise stream and slots."""
     hw = _monitor_hw(200, 1, adc_bits=24, input_noise_a_per_rt_hz=50e-12, shot_noise=True)
     ref = hw.assembly_reference_tap(responsivity_a_per_w=0.5, dark_i0_a=0.0)
-    seeds = rng.batch_seeds(9, 200)
+    seeds = rng.assembly_world_seeds(9, 200)
     main = sensing.MonitorBank(hw, seeds, m_max=1, pop_period_ticks=4)
     tap = sensing.MonitorBank(ref, seeds, m_max=1, pop_period_ticks=4, prefix="tx.monitor_ref",
                               valid_name="monitor_ref_valid", overrange_name="adc_ref_overrange")
@@ -702,7 +702,7 @@ def test_from_plant_params_device_seeds_drive_dnl_and_dark_activation_default():
 
 def test_sensing_bank_merges_every_channel():
     """SensingBank.io_release_all_channels returns the monitor, temperature and readback channels with their dtypes and flags."""
-    mon = sensing.MonitorBank(_monitor_hw(2, 3), rng.batch_seeds(0, 2), pop_period_ticks=10)
+    mon = sensing.MonitorBank(_monitor_hw(2, 3), rng.assembly_world_seeds(0, 2), pop_period_ticks=10)
     temps = sensing.TempSensorBank(
         sensing.TempSensorsHw.assembly_temperature_hardware(2, 1e-6, [dict(name="die0", sample_rate_hz=100e3, latency_s=0.0)]), [0, 1],
         pop_period_ticks=10)
@@ -793,7 +793,7 @@ from mrm.plant import sensing
 hw = sensing.MonitorHw.assembly_monitor_hardware(2, 3, 1e-6, responsivity_a_per_w=1.0, adc_full_scale_a=40e-6, adc_bits=20,
                              input_noise_a_per_rt_hz=30e-12, dark_i0_a=5e-9, flicker_corner_hz=1e5, adc_dnl_lsb=0.4,
                              adc_inl_bow_lsb=1.5)
-bank = sensing.MonitorBank(hw, rng.batch_seeds(3, 2), device_seeds=[1, 2], m_max=1, pop_period_ticks=4)
+bank = sensing.MonitorBank(hw, rng.assembly_world_seeds(3, 2), device_seeds=[1, 2], m_max=1, pop_period_ticks=4)
 out = []
 for k in range(64):
     flt = sensing.packing_device_fault_flags(2, 3, adc_stuck=1.0 if 20 <= k < 28 else 0.0,
@@ -807,7 +807,7 @@ out.append(np.concatenate([mu1, mu0, s1, s0], axis=1)[:, :3])
 rc = sensing.MonitorHw.assembly_monitor_hardware(2, 3, 1e-6, responsivity_a_per_w=1.0, adc_full_scale_a=40e-6, adc_bits=20,
                              afe_type="rc", afe_tau_s=3e-6, input_noise_a_per_rt_hz=30e-12, dark_i0_a=5e-9,
                              flicker_corner_hz=1e5)
-bank = sensing.MonitorBank(rc, rng.batch_seeds(3, 2), m_max=1, pop_period_ticks=4)
+bank = sensing.MonitorBank(rc, rng.assembly_world_seeds(3, 2), m_max=1, pop_period_ticks=4)
 for k in range(32):
     bank.physics_sample_monitor_tick(k, 15e-6, 0.0, 300.0)
     if (k + 1) % 4 == 0:

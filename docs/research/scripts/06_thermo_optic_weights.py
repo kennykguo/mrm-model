@@ -12,7 +12,6 @@ Arguments: strip500 | strip400 | rib | bent | all.  Written for docs/research/06
 import sys
 from collections import OrderedDict
 import numpy as np
-import shapely
 from shapely.geometry import box
 from skfem import Basis, ElementTriP0
 from skfem.io.meshio import from_meshio

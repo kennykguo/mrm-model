@@ -174,9 +174,9 @@ def physics_monitor_tick_row(
         if k + 1 != sample_tick:
             continue
         # take the sample - filtered_current_a is the front-end output current in A
-        tia_noise_draw = rng.normal(key_adc, n, sample_tick, slot_base + _SLOT_WHITE)
+        tia_noise_draw = rng.helper_normal_draw(key_adc, n, sample_tick, slot_base + _SLOT_WHITE)
         # shot noise draws use an independent stream so disabling them preserves the amplifier noise sequence.
-        shot_noise_draw = rng.normal(key_shot, n, sample_tick, slot_base) if shot_on else 0.0
+        shot_noise_draw = rng.helper_normal_draw(key_shot, n, sample_tick, slot_base) if shot_on else 0.0
         # the integrating converter reports the mean of the completed window.
         if afe_type == AFE_INTEGRATE_DUMP:
             window_count = sf[n, _SF_ACC_TICKS]

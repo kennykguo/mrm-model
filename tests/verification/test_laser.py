@@ -31,7 +31,7 @@ def _laser_bank(B=1, lines=None, seeds=0, tcomp=1.0, **kw):
     base = dict(power_w=10e-3)
     base.update(kw)
     hw = laser.LaserHw.assembly_laser_hardware(B, DT, lines, **base)
-    return laser.LaserBank(hw, rng.batch_seeds(seeds, B), time_compression=tcomp)
+    return laser.LaserBank(hw, rng.assembly_world_seeds(seeds, B), time_compression=tcomp)
 
 
 # ---------------------------------------------------------------------------------------------------------- line tables
@@ -101,12 +101,12 @@ def test_static_error_bounds_and_module_correlation():
 # -------------------------------------------------------------------------------------------- frequency and power drift
 
 def test_levy_brownian_motion_is_path_independent_with_unit_variance():
-    key = np.uint64(rng.stream_key(3, int(rng.Stream.LASER_DRIFT)))
+    key = np.uint64(rng.helper_world_stream_key(3, int(rng.Stream.LASER_DRIFT)))
     js = [0, 1, 2, 3, 7, 1000, 12345, 2 ** 20 + 17]
     a = [laser.physics_brownian_path_at_node(key, 2, 0, j, 30) for j in js]
     b = [laser.physics_brownian_path_at_node(key, 2, 0, j, 30) for j in reversed(js)][::-1]
     assert a == b and a[0] == 0.0
-    keys = [np.uint64(rng.stream_key(s, int(rng.Stream.LASER_DRIFT))) for s in range(3000)]
+    keys = [np.uint64(rng.helper_world_stream_key(s, int(rng.Stream.LASER_DRIFT))) for s in range(3000)]
     w1 = np.array([laser.physics_brownian_path_at_node(k, 0, 0, 100, 30) for k in keys])
     w2 = np.array([laser.physics_brownian_path_at_node(k, 0, 0, 300, 30) for k in keys])
     assert w1.var() == pytest.approx(100, rel=0.08) and (w2 - w1).var() == pytest.approx(200, rel=0.08)
@@ -175,7 +175,7 @@ def test_rin_per_tick_and_window_average_are_dt_invariant():
     for dt in (0.25e-6, 1e-6):
         B = 2000
         hw = laser.LaserHw.assembly_laser_hardware(B, dt, laser.assembly_uniform_frequency_grid(2.29e14, 400e9, 2), power_w=1e-3, rin_per_hz=rin)
-        bank = laser.LaserBank(hw, rng.batch_seeds(5, B))
+        bank = laser.LaserBank(hw, rng.assembly_world_seeds(5, B))
         nw = int(round(2e-6 / dt))
         ps = np.array([bank.physics_emit_tick(k)[1].copy() for k in range(nw)])
         rel = ps / 1e-3 - 1.0
@@ -249,7 +249,7 @@ from mrm.core import rng
 from mrm.plant import laser
 hw = laser.LaserHw.assembly_laser_hardware(2, 1e-6, laser.assembly_interleaved_g26_grid(), power_w=5e-3, f_rw_hz_per_rt_s=1e6, p_rw_per_rt_s=1e-4,
                          rho_f=0.4, rin_per_hz=1e-14, depth=30)
-bank = laser.LaserBank(hw, rng.batch_seeds(4, 2))
+bank = laser.LaserBank(hw, rng.assembly_world_seeds(4, 2))
 out = [np.concatenate(bank.physics_emit_tick(k), axis=1).copy() for k in range(0, 20000, 1999)]
 np.save(OUT, np.array(out))
 """

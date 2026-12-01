@@ -22,7 +22,6 @@ from mrm.control.baselines.bitstat_lock import BitStatLock
 from mrm.control.baselines.ramp_acquire import RampAcquire, ST_LOCK
 from mrm.control.baselines.wdm_supervisor import PH_TRACK, WdmSupervisor
 from mrm.scenarios import library
-from mrm.units import C0
 
 from test_ctrl_b_plant import load_g26
 

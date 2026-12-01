@@ -124,11 +124,11 @@ def _random_walk_value(x, knot, sd, mu, key, rng_elem, slot, cache, cache_off):
     else:                                                    # start again from W_0 = 0
         k0 = np.int64(0)
         v0 = 0.0
-        v1 = mu + sd * rng.normal(key, rng_elem, np.int64(0), slot)
+        v1 = mu + sd * rng.helper_normal_draw(key, rng_elem, np.int64(0), slot)
     while k0 < j:
         k0 += 1
         v0 = v1
-        v1 = v0 + mu + sd * rng.normal(key, rng_elem, k0, slot)
+        v1 = v0 + mu + sd * rng.helper_normal_draw(key, rng_elem, k0, slot)
     cache[cache_off] = float(k0)
     cache[cache_off + 1] = v0
     cache[cache_off + 2] = v1
@@ -151,15 +151,15 @@ def _random_level_value(x, interval, dist, a, b, lo, hi, key, rng_elem, slot, ta
     if cache[cache_off] == float(j):
         return cache[cache_off + 1]
     if dist == DIST_NORMAL:
-        v = a + b * rng.normal(key, rng_elem, j, slot)
+        v = a + b * rng.helper_normal_draw(key, rng_elem, j, slot)
     elif dist == DIST_CHOICE:
-        u = rng.uniform(key, rng_elem, j, slot)
+        u = rng.helper_uniform_draw(key, rng_elem, j, slot)
         i = np.int64(math.floor(u * n))
         if i > n - 1:
             i = n - 1
         v = tab[tab_off + i]
     else:
-        u = rng.uniform(key, rng_elem, j, slot)
+        u = rng.helper_uniform_draw(key, rng_elem, j, slot)
         v = a + (b - a) * u
     if v < lo:
         v = lo

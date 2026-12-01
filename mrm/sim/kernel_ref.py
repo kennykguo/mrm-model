@@ -99,8 +99,8 @@ class ReferenceEngine:
         self.sys = thermal_system = plant.sys  # the thermal system (mrm.plant.thermal)
         self.spec = plant.spec
         self.maps = plant.maps
-        noise_seeds = rng.batch_seeds(plant.noise_seed, B)
-        scenario_seeds = rng.batch_seeds(plant.scenario_seed, B)
+        noise_seeds = rng.assembly_world_seeds(plant.noise_seed, B)
+        scenario_seeds = rng.assembly_world_seeds(plant.scenario_seed, B)
         self.phase = phase.PhaseParams.packing_ring_phase_parameters(pp)
         self.heater = electrical.HeaterBank(
             plant.heater_params, initial_code=plant.S.ring_int[:, kernel.RI_HE_REG]
@@ -138,7 +138,7 @@ class ReferenceEngine:
         )
         self.nseeds = noise_seeds
         self.bias_key = np.array(
-            [rng.stream_key(int(s), rng.stream_id("dac_bias")) for s in noise_seeds], np.uint64
+            [rng.helper_world_stream_key(int(s), rng.helper_stream_id("dac_bias")) for s in noise_seeds], np.uint64
         )
         # thermal + self-heating state
         self.coef = thermal_system.physics_linear_hold_coefficients(self.dt)
@@ -325,7 +325,7 @@ class ReferenceEngine:
         z = np.zeros((B, N))
         for b in range(B):
             for n in range(N):
-                z[b, n] = rng.normal(self.bias_key[b], n, k, 0)
+                z[b, n] = rng.helper_normal_draw(self.bias_key[b], n, k, 0)
         if P.bias_ctrl == 0:
             bias_params = self.plant.bias_params
             scenario_bias_v = ev0["tx.bias_v"]

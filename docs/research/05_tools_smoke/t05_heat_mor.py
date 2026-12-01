@@ -15,7 +15,6 @@ Run:
 """
 import json, os, time
 import numpy as np
-import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 from skfem import MeshTri, MeshTet, Basis, ElementTriP1, ElementTetP1, BilinearForm, LinearForm, condense
 from skfem.helpers import dot, grad

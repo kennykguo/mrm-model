@@ -71,8 +71,8 @@ def physics_monitor_bit_window_for_world(
         # remove the window’s ones to obtain the number of level-zero trials.
         zeros_count = n_win - ones_count
         # sample threshold crossings separately because the two levels have different means and noise.
-        above_from_ones = rng.binomial(key, n, edge, _SLOT_BS_A1, ones_count, physics_monitor_threshold_probability(mu1[n], sig1[n], thr[n]))
-        above_from_zeros = rng.binomial(key, n, edge, _SLOT_BS_A0, zeros_count, physics_monitor_threshold_probability(mu0[n], sig0[n], thr[n]))
+        above_from_ones = rng.helper_binomial_count(key, n, edge, _SLOT_BS_A1, ones_count, physics_monitor_threshold_probability(mu1[n], sig1[n], thr[n]))
+        above_from_zeros = rng.helper_binomial_count(key, n, edge, _SLOT_BS_A0, zeros_count, physics_monitor_threshold_probability(mu0[n], sig0[n], thr[n]))
         # add crossings from the disjoint zero-bit and one-bit trials.
         out_above[n] = above_from_ones + above_from_zeros
         out_n1[n] = ones_count

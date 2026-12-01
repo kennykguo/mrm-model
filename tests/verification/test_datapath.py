@@ -100,7 +100,7 @@ def test_pattern_binomial_statistics():
     """pattern_noise binomial: n1 ~ Binomial(n, rho) per tick; mean n rho, variance n rho (1 - rho)."""
     B, N = 200, 4
     hw = _datapath_hw(B, N, pattern_noise="binomial")
-    bank = datapath.DatapathBank(hw, rng.batch_seeds(1, B))
+    bank = datapath.DatapathBank(hw, rng.assembly_world_seeds(1, B))
     dens = np.array([0.5, 0.25, 0.9, 0.5])
     n1 = []
     for k in range(20):
@@ -192,7 +192,7 @@ def test_error_count_poisson_mean_and_delivery():
     from scipy.special import erfcinv
     ber = lam_target / (50000 * 1000)
     oma = math.sqrt(2) * erfcinv(2 * ber) / hw.q_ref * hw.oma_sens_w[0]
-    bank = datapath.DatapathBank(hw, rng.batch_seeds(17, B))
+    bank = datapath.DatapathBank(hw, rng.assembly_world_seeds(17, B))
     counts, deliveries = [], []
     for k in range(3000 + 60):
         bank.physics_transmit_bits(k, 0.5)
@@ -220,7 +220,7 @@ def test_bitstat_expectation_equals_analytic(mode):
     B, N = 3000, 3
     n_win = 64
     hw = _datapath_hw(B, N, pattern_noise=mode, bitstat_window_bits=n_win)
-    bank = datapath.DatapathBank(hw, rng.batch_seeds(2, B))
+    bank = datapath.DatapathBank(hw, rng.assembly_world_seeds(2, B))
     bank.physics_transmit_bits(0, 0.5)
     mu1 = np.array([1000.0, 1000.0, 520.0])
     mu0 = np.array([200.0, 600.0, 480.0])
@@ -288,7 +288,7 @@ def test_bitstat_sampler_noise_override_and_reset():
     def monitor(b):
         return sensing.MonitorBank(sensing.MonitorHw.assembly_monitor_hardware(b, 1, DT, responsivity_a_per_w=1.0, adc_full_scale_a=40e-6,
                                                            input_noise_a_per_rt_hz=1e-12, shot_noise=False),
-                                   rng.batch_seeds(0, b))
+                                   rng.assembly_world_seeds(0, b))
     hw = _datapath_hw(B, 1, pattern_noise="off", bitstat_window_bits=64, bitstat_noise_a_per_rt_hz=20e-12)
     assert hw.bitstat_noise_a_per_rt_hz == 20e-12
     mon = monitor(1)
@@ -296,7 +296,7 @@ def test_bitstat_sampler_noise_override_and_reset():
     mu1, _, s1, _ = mon.physics_binary_level_statistics(14e-6, 5e-6, tau_s=hw.bitstat_tau_s, noise_a_per_rt_hz=20e-12)
     p1 = 0.5 * erfc((thr + 0.5 - mu1[0, 0]) / (s1[0, 0] * math.sqrt(2)))
     assert 0.6 < p1 < 0.99                                   # the 20 pA/rtHz sampler blurs the '1' level
-    bank = datapath.DatapathBank(hw, rng.batch_seeds(0, B))
+    bank = datapath.DatapathBank(hw, rng.assembly_world_seeds(0, B))
     bank.physics_transmit_bits(0, 0.5)
     above = bank.physics_sample_monitor_window(1, monitor(B), 14e-6, 5e-6, thr, 0.5).astype(float)
     assert above.mean() == pytest.approx(32 * p1, rel=0.02)   # the 32 zeros never read above
@@ -312,7 +312,7 @@ def test_batch_invariance():
     """Element b of a B = 3 run equals the B = 1 run with seed base + b: each world has its own random stream."""
     def run(B, base):
         hw = _datapath_hw(B, 2, pattern_noise="binomial", error_count_period_s=20e-6)
-        bank = datapath.DatapathBank(hw, rng.batch_seeds(base, B))
+        bank = datapath.DatapathBank(hw, rng.assembly_world_seeds(base, B))
         out = []
         for k in range(60):
             out.append(bank.physics_transmit_bits(k, 0.4).copy())
@@ -345,7 +345,7 @@ import numpy as np
 from mrm.core import rng
 from mrm.plant import datapath
 hw = datapath.DatapathHw.assembly_datapath_hardware(2, 3, 1e-6, bitrate_hz=50e9, pattern_noise="binomial", error_count_period_s=20e-6)
-bank = datapath.DatapathBank(hw, rng.batch_seeds(9, 2))
+bank = datapath.DatapathBank(hw, rng.assembly_world_seeds(9, 2))
 out = []
 for k in range(80):
     out.append(bank.physics_transmit_bits(k, 0.45).copy())

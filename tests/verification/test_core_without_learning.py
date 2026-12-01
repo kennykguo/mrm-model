@@ -26,12 +26,9 @@ def _verify_import_boundary() -> None:
                 raise ImportError("learning imports are disabled for this check - " + fullname)
 
     sys.meta_path.insert(0, BlockLearningImports())
-    import mrm.cli
-    import mrm.control.cli
-    import mrm.sim.cli
+    for module in ("mrm.cli", "mrm.control.cli", "mrm.sim.cli", "mrm.plant.plant", "mrm.sim.kernel", "mrm.sim.runner"):
+        importlib.import_module(module)
     from mrm.control import fxp, registry
-    from mrm.plant.plant import Plant
-    from mrm.sim import kernel, runner
 
     names = registry.available()
     for name in names:

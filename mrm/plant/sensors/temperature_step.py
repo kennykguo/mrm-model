@@ -98,7 +98,7 @@ def physics_temperature_sensor_tick_row(
         st[i, 0] = 0.0
         st[i, 1] = 0.0
         # scale a standard normal draw by the sensor's RMS temperature noise.
-        noise = tp[i, _TP_NOISE] * rng.normal(key, i, s_tick, _SLOT_WHITE)
+        noise = tp[i, _TP_NOISE] * rng.helper_normal_draw(key, i, s_tick, _SLOT_WHITE)
         # add correlated low-frequency noise only for a configured pole bank.
         if fl_coef.shape[1] > 0:
             # add the summed low-frequency pole noise to the white temperature noise.

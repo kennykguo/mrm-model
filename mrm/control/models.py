@@ -77,8 +77,7 @@ Units: SI everywhere (m, s, W, K), heater input in DAC codes, monitor output in 
 from __future__ import annotations
 
 import math
-import warnings
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 

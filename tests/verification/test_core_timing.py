@@ -8,7 +8,6 @@ seconds), and the events of a tick happen in a fixed order. The tests check the 
 controller edges, the first tick at which a command can be seen, and the latency FIFOs (test_fifo_depth: the
 capacity is tight).
 """
-import math
 import inspect
 
 import numba as nb
@@ -259,12 +258,12 @@ def test_tick_counts_beyond_int64_rejected():
 def test_edge_jitter_is_bounded_reproducible_and_uniform():
     """Controller-edge jitter: d_j is in 0..J ticks, a pure function of (key, j), about uniform, and 0 when J = 0."""
     from mrm.core import rng
-    key = rng.stream_key(9, int(rng.Stream.SCHEDULE))
+    key = rng.helper_world_stream_key(9, int(rng.Stream.SCHEDULE))
     d = np.array([timing.helper_schedule_edge_delay(key, j, 3) for j in range(4000)])
     assert d.min() == 0 and d.max() == 3
     assert np.array_equal(d, [timing.helper_schedule_edge_delay(key, j, 3) for j in range(4000)])
     counts = np.bincount(d, minlength=4)
     assert np.all(np.abs(counts - 1000) < 5 * np.sqrt(1000 * 0.75))
     assert all(timing.helper_schedule_edge_delay(key, j, 0) == 0 for j in range(10))
-    other = rng.stream_key(10, int(rng.Stream.SCHEDULE))
+    other = rng.helper_world_stream_key(10, int(rng.Stream.SCHEDULE))
     assert not np.array_equal(d[:200], [timing.helper_schedule_edge_delay(other, j, 3) for j in range(200)])

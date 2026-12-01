@@ -14,7 +14,6 @@ charts must exist and the cached parts must match the current presets and target
 """
 from __future__ import annotations
 
-import json
 import warnings
 from pathlib import Path
 
@@ -115,6 +114,21 @@ def test_scoring_uses_the_frozen_tolerance(tmp_path):
     row1 = next(ln for ln in text.splitlines() if ln.startswith("| VAL-1 |"))
     row3 = next(ln for ln in text.splitlines() if ln.startswith("| VAL-3a |"))
     assert "| pass |" in row1 and "| fail |" in row3
+
+
+def test_cached_prediction_tracks_the_ring_equations_and_measurement_protocol():
+    hashes = report.io_validation_input_hashes("predictions")
+    ring = "mrm/plant/optical/ring.py"
+    measurement = "mrm/validation/measurements/spectrum.py"
+    assert ring in hashes and measurement in hashes
+    assert any(path.startswith("mrm/data/extracted/") for path in hashes)
+    cached = {"predictions": {"meta": {"code_sha256": dict(hashes)}}}
+    assert report._staleness(cached, {}) == []
+    cached["predictions"]["meta"]["code_sha256"][ring] = "old"
+    del cached["predictions"]["meta"]["code_sha256"][measurement]
+    warnings = report._staleness(cached, {})
+    assert any(ring in warning and "changed" in warning for warning in warnings)
+    assert any(measurement in warning and "lacks hashes" in warning for warning in warnings)
 
 
 def test_staleness_is_detected():

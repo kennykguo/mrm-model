@@ -18,7 +18,7 @@ import numpy as np
 import pytest
 
 from mrm.control import registry
-from mrm.control.api import ControllerSpec, validate_telemetry
+from mrm.control.api import validate_telemetry
 from mrm.control.baselines.bitstat_lock import BitStatLock, BitStatParams
 from mrm.control.baselines.ramp_acquire import ST_LOCK
 from mrm.plant import optics
