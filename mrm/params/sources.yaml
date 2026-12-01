@@ -80,9 +80,9 @@ sources:
   D07: "docs/research/07_design_critique.md (decisions D1-D22, P0/P1/P2 changes, section 4 validation plan and uncertainty set)."
   VAL-TARGETS: "mrm/validation/targets/*.yaml and docs/handoff/validation_targets.md (frozen calibration / held-out split; BND-1 window correction)."
   # ------------------------------------------------------------------------------------------------- extraction artefacts (mrm/data/extracted/)
-  X-MODES: "mrm/data/extracted/modes_<xsec>.json (schema modes/1, mrm.extraction.modes): bent-mode n_eff, n_g, dlambda/dT(T), index weights, Jacobian, bend radiation. Geometry inputs are assumed (solver(assumed-geometry))."
-  X-COUPLING: "mrm/data/extracted/coupling_<xsec>.json (schema coupling/1, mrm.extraction.coupling): K^2 per pass, dln K^2/dlambda, dln K^2/dgap of the through and drop couplers."
-  X-THERMAL: "mrm/data/extracted/thermal_rom_<family>_<film>.npz + .json (schema thermal_rom/1, mrm.extraction.thermal_fem): FEM Foster ROM; summary z_ratio_opt_heater, rom_dc_scale table."
+  X-MODES: "mrm/data/extracted/modes_<xsec>.json (schema modes/1, mrm.params.extraction.modes): bent-mode n_eff, n_g, dlambda/dT(T), index weights, Jacobian, bend radiation. Geometry inputs are assumed (solver(assumed-geometry))."
+  X-COUPLING: "mrm/data/extracted/coupling_<xsec>.json (schema coupling/1, mrm.params.extraction.coupling): K^2 per pass, dln K^2/dlambda, dln K^2/dgap of the through and drop couplers."
+  X-THERMAL: "mrm/data/extracted/thermal_rom_<family>_<film>.npz + .json (schema thermal_rom/1, mrm.params.extraction.thermal_fem): FEM Foster ROM; summary z_ratio_opt_heater, rom_dc_scale table."
   # ------------------------------------------------------------------------------------------------- textbook
   textbook-REF: "Kenny's textbook REF table, /Users/kenny/interactive-textbooks/lightmatter-capstone/src/physics/index.ts (HEAD 02c9c54), where no source tag is attached to the row; also its derived helpers (HEATER_OHM_COLD, heaterSelfHeatPerMw)."
   textbook: "Kenny's textbook chapters (lightmatter-capstone/src/chapters), e.g. Ch11 heater DAC full scale 1.6 V, Ch17 plant model."

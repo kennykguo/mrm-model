@@ -1,5 +1,7 @@
 # Handoff: extract_modes (`mrm/extraction/common.py`, `modes.py`, `coupling.py`)
 
+To reproduce this study in the current checkout, use the modules under `mrm.params.extraction`. The commands and paths below describe the original run.
+
 Status (second resumed run, 2026-10-09): finished from the results that existed when a session restart stopped the
 first run. The data files are committed (0a9941e, df1f69e; `modes_study_bend.json` in 812fd1c) and are unchanged.
 Neither resumed run started a solver (no femwell, Tidy3D, scikit-fem or Meep). The second resumed run filled

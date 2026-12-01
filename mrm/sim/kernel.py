@@ -4,7 +4,7 @@ Owner: engine. Contract: docs/research/07_design_critique.md P0-6 (integer ticks
 order), P0-7 (named channels, compiled controllers with the flat ABI, the optional fast_kernel once per ADC sample),
 P0-8 (streaming metrics, record specs), P0-9 (``@njit(parallel=True, cache=True) run_block`` with prange over B only
 and many controller ticks per call; every parameter an array argument; no frozen globals), P0-10 (substep_policy
-fixed | auto), P0-1 (implicit self-heating), docs/handoff/ENGINE_BRIEF.md sections 3-4 (the leaf calls).
+fixed | auto), P0-1 (implicit self-heating), archive/docs/handoff/ENGINE_BRIEF.md sections 3-4 (the leaf calls).
 
 Entry point
 -----------

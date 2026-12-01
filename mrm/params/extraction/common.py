@@ -1,7 +1,7 @@
 """Shared geometry, materials, meshing, mode solvers and artefact helpers for the offline extraction scripts.
 
 Never imported by runtime code (ARCHITECTURE section 2). GPL tools (femwell, gmsh) are imported lazily, inside the
-functions that need them, so that ``import mrm.extraction.common`` stays cheap for the tests.
+functions that need them, so that ``import mrm.params.extraction.common`` stays cheap for the tests.
 
 Contents
 --------

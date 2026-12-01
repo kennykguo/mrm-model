@@ -130,7 +130,7 @@ window.OPTICS_DIAGRAMS = [
     "slug": "21-model-and-evidence",
     "title": "what establishes accuracy?",
     "subtitle": "calculation checks establish consistency - measurements test agreement with the device",
-    "code": "tests/verification/test_optics.py; docs/KNOWN_ISSUES.md; docs/OPTICS_CONSOLIDATION.md"
+    "code": "tests/verification/test_optics.py; docs/KNOWN_ISSUES.md; archive/docs/OPTICS_CONSOLIDATION.md"
   },
   {
     "slug": "22-one-control-interval",

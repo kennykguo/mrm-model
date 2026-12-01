@@ -1,4 +1,4 @@
-"""Checks the mode and coupler extraction (mrm.extraction.modes, mrm.extraction.coupling) and its artefacts.
+"""Checks the mode and coupler extraction (mrm.params.extraction.modes, mrm.params.extraction.coupling) and its artefacts.
 
 Read this first
 ---------------
@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from mrm.extraction import common
+from mrm.params.extraction import common
 
 DATA = common.DATA_DIR
 XSECS_MODES = ("rib160", "rib200", "strip400x200")
@@ -178,7 +178,7 @@ def test_production_mesh_bias(xs):
     """discretization_error is the error of the FINEST level; the reported values come from the coarser production
     mesh. The sidecar records their bias f(production) - f0, recomputed here from the stored series, and it must stay
     small against the geometry uncertainty (< 0.1 nm of resonance, < 1e-3 in n_g)."""
-    from mrm.extraction import modes
+    from mrm.params.extraction import modes
     d, side, _ = _load_artefact(f"modes_{xs}")
     conv = side["validation"]["mesh_convergence"]
     rec = side["validation"]["production_mesh_bias"]
@@ -231,7 +231,7 @@ def test_memory_record(name):
 def test_tidy3d_crosscheck_uncertainty_recorded(xs):
     """The n_eff cross-check is only as sharp as Tidy3D's own extrapolation: the sidecar records it (recomputed
     here from the stored crosscheck block), and |delta| lies inside the conservative bound |finest - f0|."""
-    from mrm.extraction import modes
+    from mrm.params.extraction import modes
     d, side, _ = _load_artefact(f"modes_{xs}")
     rec = side["validation"]["crosscheck_tidy3d_uncertainty"]
     fem_f0 = side["validation"]["mesh_convergence"]["n_eff_bent"]["f0"]
@@ -259,7 +259,7 @@ def test_unranged_assumptions_labelled():
 
 def test_cli_rejects_production_scale_outside_convergence_series(tmp_path):
     """production_mesh_bias needs the production level in the series: the CLI refuses before any solve."""
-    from mrm.extraction import modes
+    from mrm.params.extraction import modes
     with pytest.raises(SystemExit):
         modes.main(["--quick", "--study", "no", "--xsec", "strip400x200", "--mesh-scale", "1.0", "--out",
                     str(tmp_path)])
@@ -359,7 +359,7 @@ def test_bend_study_meep_order_sensitivity():
     """The verdict's +-0.23 nm omits the order uncertainty. Free-order fits of every consecutive triple give the
     wider range (recomputed here); the exact prediction stays inside it and needs an order inside the observed
     range, the isotropic one needs an order outside it."""
-    from mrm.extraction import modes
+    from mrm.params.extraction import modes
     d, side, _ = _load_artefact("modes_study_bend")
     m = d["meep_cylindrical"]
     rec = side["validation"]["meep_order_sensitivity"]
@@ -409,7 +409,7 @@ def test_coupling_table_monotone(xs):
 
 @pytest.mark.parametrize("xs", XSECS_COUPLING)
 def test_coupling_design_consistent(xs):
-    from mrm.extraction.coupling import q_to_k2
+    from mrm.params.extraction.coupling import q_to_k2
     d, _, _ = _load_artefact(f"coupling_{xs}")
     des = d["design"]
     lam = d["lambda0_nm"] * 1e-3
@@ -444,7 +444,7 @@ def test_overlap_reports_the_grid_ring_power_at_z0():
     """cmt_overlap's ring_self_power_z0_grid is the ring's own power integrated on the grid at the plane nearest
     z = 0. It is not None, and it is not the 1.0 that the P matrix assumes: a ring sample scaled to 0.81 of unit
     power gives about 0.81. No FEM solve: two Gaussian TE fields on the 2-D (y-uniform) coupler grid."""
-    from mrm.extraction.coupling import CouplerGeom, Sampled, cmt_overlap
+    from mrm.params.extraction.coupling import CouplerGeom, Sampled, cmt_overlap
     lam_um, n_eff, radius_um, width_um, gap_um = 1.31, 2.5, 5.0, 0.4, 0.2
     beta = 2 * math.pi * n_eff / lam_um                                # 1/um
     nmat = {"si": 3.48, "clad": 1.44, "box": 1.44, "air": 1.0}
@@ -477,7 +477,7 @@ def test_solver_reproduces_femwell_and_bessel():
     2-D Bessel eigenvalue."""
     from skfem import Basis, ElementTriP0
     from femwell.maxwell.waveguide import compute_modes
-    from mrm.extraction import modes
+    from mrm.params.extraction import modes
     xs = common.XSECS["strip400x200"]
     n = common.indices(xs, 1.31, 298.15)
     dom = common.Domain(-1.5, 2.5, -1.0, 1.0)
@@ -500,7 +500,7 @@ def test_solver_reproduces_femwell_and_bessel():
 
 @pytest.mark.slow
 def test_modes_quick_rerun(tmp_path):
-    r = subprocess.run([sys.executable, "-m", "mrm.extraction.modes", "--quick", "--study", "no", "--xsec",
+    r = subprocess.run([sys.executable, "-m", "mrm.params.extraction.modes", "--quick", "--study", "no", "--xsec",
                         "strip400x200", "--out", str(tmp_path)], capture_output=True, text=True, timeout=1800)
     assert r.returncode == 0, r.stderr[-2000:]
     d = json.loads((tmp_path / "modes_strip400x200.json").read_text())
@@ -516,7 +516,7 @@ def test_modes_quick_rerun(tmp_path):
 
 @pytest.mark.slow
 def test_coupling_quick_rerun(tmp_path):
-    r = subprocess.run([sys.executable, "-m", "mrm.extraction.coupling", "--quick", "--xsec", "rib160", "--out",
+    r = subprocess.run([sys.executable, "-m", "mrm.params.extraction.coupling", "--quick", "--xsec", "rib160", "--out",
                         str(tmp_path)], capture_output=True, text=True, timeout=1800)
     assert r.returncode == 0, r.stderr[-2000:]
     d = json.loads((tmp_path / "coupling_rib160.json").read_text())

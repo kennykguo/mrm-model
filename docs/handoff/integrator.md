@@ -3,7 +3,7 @@
 Scope: make the eight foundation modules (core/control API, params machinery, params content, validation targets,
 plant optics, plant thermal + selfheat, plant electrical, plant sensing/datapath/laser, scenarios) fit together,
 resolve the handoff requests that could be resolved now, and brief the engine owner
-(docs/handoff/ENGINE_BRIEF.md). The CHANGELOG entry of 2026-10-09 lists every contract change.
+(archive/docs/handoff/ENGINE_BRIEF.md). The CHANGELOG entry of 2026-10-09 lists every contract change.
 
 ## 1. Files written or changed
 
@@ -12,7 +12,7 @@ New:
   P1-7, P0-2, P0-3 R1). No leaf module did this; the kernel calls `ring_optics_row` per world.
 - `tests/verification/test_phase.py` (6 tests), `tests/verification/test_plant_wiring.py` (9 tests plus one per
   shipped preset; its `ReferencePlant` is the worked example of the whole plant tick in Python).
-- `docs/CHANGELOG.md`, `docs/handoff/ENGINE_BRIEF.md`, this file.
+- `docs/CHANGELOG.md`, `archive/docs/handoff/ENGINE_BRIEF.md`, this file.
 
 Changed in other owners' files (each change is small and keeps the module's design):
 - `mrm/params/config.py`: artefact fallback (params_content request, section 1; exact patch as requested) and
@@ -151,7 +151,7 @@ Changed: `mrm/plant/plant.py` (`reset(..., settle=)`, `settle()`, `_reset`), `mr
 `mrm/sim/metrics.py` (`from_config` reads `metrics.lock_target_pm`), `mrm/params/schema.py` (`metrics.lock_reference`,
 `metrics.lock_target_pm`), `mrm/control/baselines/__init__.py` (imports every baseline), `mrm/params/presets/g26.yaml`
 (loss budget, 6.2 item 2), `pyproject.toml` (`perf` marker), `docs/PARAMETERS.md` and the PARAMETERS_FORMAT.md key
-appendix (regenerated), `docs/handoff/ENGINE_BRIEF.md` (superseded header), `docs/CHANGELOG.md`; test bounds in
+appendix (regenerated), `archive/docs/handoff/ENGINE_BRIEF.md` (superseded header), `docs/CHANGELOG.md`; test bounds in
 `tests/validation/test_replicas_static.py` and `tests/verification/test_ctrl_b_robust.py` (6.2 item 3);
 `tests/verification/test_plant_wiring.py` (ReferencePlant.release docstring, controllers_b request);
 `tests/verification/test_ctrl_b_wdm_slow.py` (one xfail, 6.4); `mrm/validation/latest_predictions.json`

@@ -1,5 +1,7 @@
 # Handoff: extract_thermal (`mrm/extraction/thermal_fem.py`, `mrm/extraction/mor.py`)
 
+To reproduce this study in the current checkout, use the modules under `mrm.params.extraction`. The commands and paths below describe the original run.
+
 Status (2026-10-09, resumed run): finished from the committed results. This pass ran no solver. It checked the
 artefacts against ARCHITECTURE 5.3 and the runtime reader, completed the sidecars from numbers they already held,
 added the VAL-8 sidecar, fixed the fast tests, and recorded what is not done ("Not done") and what the former 3 GB

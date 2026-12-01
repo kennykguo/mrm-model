@@ -13,3 +13,4 @@ archive/
 /archive/*
 !/archive/extracted-junction/
 !/archive/heater-pwm/
+!/archive/docs/

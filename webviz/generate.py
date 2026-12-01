@@ -91,7 +91,7 @@ GRID_Y = -61.25 + 2.5 * np.arange(50)          # -61.25 .. 61.25 um
 RIB_W_UM = 0.400                                # ring.geometry.width_nm
 GAP_THROUGH_UM = 0.1831                         # coupling_rib160.json through.gap_nm (edge to edge)
 GAP_DROP_UM = 0.3819                            # coupling_rib160.json drop.gap_nm
-HEATER_GAP_UM = 2.0                             # mrm.extraction.thermal_fem.ThermalConfig.heater_gap_um (assumed)
+HEATER_GAP_UM = 2.0                             # mrm.params.extraction.thermal_fem.ThermalConfig.heater_gap_um (assumed)
 HEATER_W_UM = 1.0                               # ThermalConfig.heater_width_um (assumed)
 
 #: the per-ring trace records of every scenario: (Truth field, reducer over the frame, export name, scale, unit).
@@ -1808,7 +1808,7 @@ def _finite_num(v):
 def layout_extras(R0, pp, sysm, ring_xy, pd_xy, drv_xy, agg, ts, r_um):
     """Heater structure of the preset's heater family (the FEM extraction's geometry), the extraction's site sizes,
     and the distances between the model's site positions (all from the preset; every position is assumed)."""
-    from mrm.extraction import thermal_fem
+    from mrm.params.extraction import thermal_fem
     cfg = R0["exp"].cfg
     tin = getattr(pp.thermal, "inputs", pp.thermal)            # realize's ThermalInputs
     fam = tuple(tin.family_names)[int(np.ravel(tin.family)[0])]
@@ -1836,7 +1836,7 @@ def layout_extras(R0, pp, sysm, ring_xy, pd_xy, drv_xy, agg, ts, r_um):
         "heater_structure": {
             "family": fam, "rects": rects, "film_um": jnum(film * 1e-3),
             "note": ("the heater body of the preset's heater family (ring.thermal.family) as the model's FEM "
-                     "extraction draws it (mrm.extraction.thermal_fem.ThermalConfig.heater_rects: axisymmetric "
+                     "extraction draws it (mrm.params.extraction.thermal_fem.ThermalConfig.heater_rects: axisymmetric "
                      "annuli, r from the ring centre, z from the bottom of the silicon film), at the model's ring "
                      "radius r_ref. Assumed: the G26 heater type and position are unpublished (preset "
                      "coverage 'metal/heater geometry'). The plant treats the heater as a lumped source.")},

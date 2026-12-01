@@ -99,4 +99,4 @@ Code (the same order as the package docstrings and docs/ARCHITECTURE.md):
 ```
 
 The first is the fast test suite. The second checks that the plant still gives the committed golden traces.
-[docs/RENAMES.md](docs/RENAMES.md) lists the names that changed in the readability pass.
+[archive/docs/RENAMES.md](archive/docs/RENAMES.md) lists the names that changed in the readability pass.

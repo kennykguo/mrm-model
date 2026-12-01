@@ -2928,7 +2928,7 @@ def _load_artefact(name: str) -> dict | None:
 
 
 # VAL-7a/b - read the mode solve for the de Cea et al. 2019 cross-section.
-# read modes_decea2019.json from mrm.extraction.modes with xsec decea2019.
+# read modes_decea2019.json from mrm.params.extraction.modes with xsec decea2019.
 # output='n_g' returns group
 # index at the 10 um outer radius used for the published FSR.
 # output='confinement_poynting_si' returns
@@ -2941,7 +2941,7 @@ def mode_solve_published_geometry(plant=None, target=None, **kw) -> ReplicaResul
     d = _load_artefact("modes_decea2019.json")
     if d is None or "replication" not in d:
         return _blocked("mode_solve_published_geometry", target, unit,
-                        "modes_decea2019.json (mrm.extraction.modes --xsec decea2019) is not extracted yet",
+                        "modes_decea2019.json (mrm.params.extraction.modes --xsec decea2019) is not extracted yet",
                         paper=a.get("paper"))
     mn = d["replication"]["model_nominal"]
     output = a.get("output", "n_g")
@@ -2968,7 +2968,7 @@ def self_heating_time_constant(plant=None, target=None, **kw) -> ReplicaResult:
     d = _load_artefact("thermal_val7_decea.json")
     if d is None:
         return _blocked("self_heating_time_constant", target, unit,
-                        "no de Cea thermal stack in mrm/extraction/thermal_fem.py and no thermal_val7_decea.json",
+                        "no de Cea thermal stack in mrm/params/extraction/thermal_fem.py and no thermal_val7_decea.json",
                         paper="DEC19")
     out = ReplicaResult("self_heating_time_constant", float(d["tau_us"]), unit, target_id=getattr(target, "id", None))
     out.conditions = {"artefact": "thermal_val7_decea.json"}
@@ -2980,7 +2980,7 @@ _VAL8_TARGET_IDS = {("heater_resistor", None): "VAL-8a", ("ring_mode_weighted", 
 
 
 # VAL-8a-e - read thermal-step predictions for the published imec stack.
-# read comparison[target id].predicted from thermal_val8_imec.json, produced by python -m mrm.extraction.thermal_fem --stage val8.
+# read comparison[target id].predicted from thermal_val8_imec.json, produced by python -m mrm.params.extraction.thermal_fem --stage val8.
 # Without a target, output, observer and undercut
 # select the entry through _VAL8_TARGET_IDS.
 # return a blocked result when an entry is absent.
@@ -2991,7 +2991,7 @@ def thermal_step_published_stack(plant=None, target=None, **kw) -> ReplicaResult
     d = _load_artefact("thermal_val8_imec.json")
     if d is None:
         return _blocked("thermal_step_published_stack", target, unit,
-                        "thermal_val8_imec.json (python -m mrm.extraction.thermal_fem --stage val8) is not "
+                        "thermal_val8_imec.json (python -m mrm.params.extraction.thermal_fem --stage val8) is not "
                         "extracted yet", paper=a.get("paper"))
     if tid is None:
         out_ = a.get("output")

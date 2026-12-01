@@ -7,7 +7,7 @@ decisions that deviate from them. Newest first. Each entry names the reason and 
 - 2026-10-28 - consolidate optical heating on one general two-direction field calculation; retire Airy selection, polynomial rotation, and far-line hold. Physical parameters and core field equations are unchanged.
 - golden: tests/golden/g26__a1_slide10_aggressor.npz updated (data sha256 d64aa451446a): consolidate all rings on the general two-direction field solver; equivalent zero-backscatter algebra changes floating-point rounding
 - golden: tests/golden/g26__static.npz updated (data sha256 b05d86be891d): consolidate all rings on the general two-direction field solver; equivalent zero-backscatter algebra changes floating-point rounding
-- 2026-10-23: readability pass over the whole code base (comments, docstrings, names, file layout, the living docs, a new README.md): planning codes replaced by the rules they stand for, cryptic names renamed (old -> new in docs/RENAMES.md), named constants for index positions. No YAML key, CLI command, trace, metric or golden key changed; the golden traces are unchanged and the engine is bit-identical (tools/perf_compare.py: zero difference on every signal of tools/perf_scenarios.py).
+- 2026-10-23: readability pass over the whole code base (comments, docstrings, names, file layout, the living docs, a new README.md): planning codes replaced by the rules they stand for, cryptic names renamed (old -> new in archive/docs/RENAMES.md), named constants for index positions. No YAML key, CLI command, trace, metric or golden key changed; the golden traces are unchanged and the engine is bit-identical (tools/perf_compare.py: zero difference on every signal of tools/perf_scenarios.py).
 - 2026-10-23: test fix: `test_runs_identically_with_jit_disabled` (tests/verification/test_optics.py) checks the exit code of the JIT subprocess, as it does for the no-JIT one; a crash of the JIT run failed with IndexError on the empty output and its error text was lost. Engine results unchanged.
 - 2026-10-23: test fix: `test_extension_schema_is_strict` (tests/verification/test_experiment.py) expects an ExperimentError only; it also accepted any Exception, so a loader crash whose text matched the pattern (for example KeyError('op')) passed. Engine results unchanged.
 - 2026-10-23: test fix: `test_reward_can_leave_out_rings_without_a_warm_start_code` (tests/verification/test_gym_env.py) closes its two envs before it skips; the skip came first, so on that path the envs stayed open. Engine results unchanged.
@@ -1028,7 +1028,7 @@ Integrator changes (details in docs/handoff/integrator.md section 6 and docs/ENG
   bound "other lines add > 3 % heat" became "> 2 % per ring and > 8 % on the first rings" (measured 2.9 % on ring 7,
   last on the bus, whose foreign line was partly dropped by the ring that owns it; 9 % on rings 0-2).
 - pytest marker `perf` registered (engine handoff).
-- **docs/ENGINE.md** replaces docs/handoff/ENGINE_BRIEF.md as the engine reference (the brief is kept for its
+- **docs/ENGINE.md** replaces archive/docs/handoff/ENGINE_BRIEF.md as the engine reference (the brief is kept for its
   leaf-signature tables).
 
 ## 2026-10-09: foundation-stage integration

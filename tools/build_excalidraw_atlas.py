@@ -548,7 +548,7 @@ def build():
     d.text(140,1410,"schematic Gaussian receiver model - fast waveform distortion is not resolved by the slow loop")
 
     d = Drawing("21-model-and-evidence", "what establishes accuracy?",
-                "calculation checks establish consistency - measurements test agreement with the device", "tests/verification/test_optics.py; docs/KNOWN_ISSUES.md; docs/OPTICS_CONSOLIDATION.md")
+                "calculation checks establish consistency - measurements test agreement with the device", "tests/verification/test_optics.py; docs/KNOWN_ISSUES.md; archive/docs/OPTICS_CONSOLIDATION.md")
     d.text(150,300,"check the mathematical implementation")
     d.circle(600,670,160)
     d.text(600,625,"ring\ncalculation",True)

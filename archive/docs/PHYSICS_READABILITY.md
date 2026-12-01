@@ -26,7 +26,7 @@ reader annotation markers are checked separately and preserved.
 - seven engine, compiled/reference parity, and self-heating integration checks passed.
 - 17 representative checks also passed with JIT disabled.
 - interface checks cover all 151 functions, including nested helpers and variable keyword arguments.
-- detailed thermal assumptions and artifact conventions are retained in [thermal implementation notes](THERMAL_IMPLEMENTATION_NOTES.md).
+- detailed thermal assumptions and artifact conventions are retained in [thermal implementation notes](../../docs/THERMAL_IMPLEMENTATION_NOTES.md).
 
 ## function inventory
 

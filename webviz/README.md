@@ -123,7 +123,7 @@ Preset, git commit (and whether tracked files were modified), the date, and:
 ### meta.json additions (device panels)
 
 - `geometry.heater_structure`: the heater body of the preset's heater family (`inring_noundercut`: one doped-silicon
-  annulus r = 3.53-4.53 um, z = 0-0.16 um, inside the rib) from `mrm.extraction.thermal_fem.ThermalConfig.heater_rects`
+  annulus r = 3.53-4.53 um, z = 0-0.16 um, inside the rib) from `mrm.params.extraction.thermal_fem.ThermalConfig.heater_rects`
   at the model's r_ref. Assumed (the G26 heater is unpublished).
 - `geometry.site_sizes_um`: the radii the FEM extraction gives the sites (PD 3 um, driver 5 um, aggressor 10 um);
   assumed; the plant uses point sites.

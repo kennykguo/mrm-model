@@ -144,7 +144,7 @@ for the cross-lag gain assertion. If the ring field depends on upstream rings, u
 An inexact dP/dT (finite differences) or a low d2p_max does not stall the solve (it falls back to secant/bisection
 inside the sign bracket, tested), but then the no-skip guarantee near a fold is lost.
 
-## 4. For the extraction owner (`mrm/extraction/thermal_fem.py`)
+## 4. For the extraction owner (`mrm/params/extraction/thermal_fem.py`)
 
 `load_rom` reads your `write_artefact` output natively (checked in the review against a real quick-run artefact):
 `site_names` + `site_offsets_um` in the .npz (also `inputs.config.site_offsets_um` in the sidecar), the sidecar

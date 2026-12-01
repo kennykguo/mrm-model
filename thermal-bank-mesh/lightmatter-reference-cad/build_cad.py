@@ -3,7 +3,7 @@ from pathlib import Path
 import json
 
 import cadquery as cq
-from mrm.extraction.thermal_fem import bank_geometry3d, default_config
+from mrm.params.extraction.thermal_fem import bank_geometry3d, default_config
 
 OUT = Path(__file__).resolve().parent
 config = default_config("inring_noundercut", 160.0, bottom_bc="dirichlet", sub_um=200.0)
@@ -80,7 +80,7 @@ assert abs(bounds.zlen - .212) < 1e-6
 
 record = {
     "model": "Existing eight-ring FEM bank geometry",
-    "source_function": "mrm.extraction.thermal_fem.bank_geometry3d",
+    "source_function": "mrm.params.extraction.thermal_fem.bank_geometry3d",
     "configuration": config.to_dict(),
     "cad_units": "mm",
     "bounding_dimensions_mm": [bounds.xlen, bounds.ylen, bounds.zlen],

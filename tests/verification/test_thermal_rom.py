@@ -2,8 +2,8 @@
 
 Read this first
 ---------------
-mrm/extraction/thermal_fem.py solves the heat equation of one ring (FEM), reduces it (rational Krylov, in
-mrm/extraction/mor.py) and fits a common-pole Foster sum: residues r_k (K/W) per (source, observer) and time constants
+mrm/params/extraction/thermal_fem.py solves the heat equation of one ring (FEM), reduces it (rational Krylov, in
+mrm/params/extraction/mor.py) and fits a common-pole Foster sum: residues r_k (K/W) per (source, observer) and time constants
 tau_k (s), for the ring's own sites and as a function of distance for the neighbours. The artefact format is in
 docs/ARCHITECTURE.md, "5.3 Thermal ROM". The tests check the contract shapes, the identities (residues sum to the FEM
 DC gain, reciprocity, monotone collocated steps), the recorded verification numbers (time error < 2 % of DC, < 0.3 dB
@@ -18,8 +18,8 @@ import numpy as np
 import pytest
 import scipy.sparse as sp
 
-from mrm.extraction import mor
-from mrm.extraction import thermal_fem
+from mrm.params.extraction import mor
+from mrm.params.extraction import thermal_fem
 
 ALL = [(f, film) for f in thermal_fem.FAMILIES for film in thermal_fem.FILMS]       # (heater family, film nm)
 # the (family, film) pairs whose artefact (.npz and sidecar) is committed

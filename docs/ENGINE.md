@@ -28,7 +28,7 @@ The engine implements these requirements of the design review
   validated time compression.
 - A pure-NumPy reference of the tick gives the same results bit for bit.
 
-This guide replaces `docs/handoff/ENGINE_BRIEF.md`. That brief remains useful for its tables of
+This guide replaces `archive/docs/handoff/ENGINE_BRIEF.md`. That brief remains useful for its tables of
 physics-kernel signatures and `PlantParams` consumers in sections 2, 4 and 5. Design decisions and
 review records are in [handoff/engine.md](handoff/engine.md); contract changes are in
 [CHANGELOG.md](CHANGELOG.md).

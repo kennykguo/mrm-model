@@ -1,6 +1,6 @@
 """Ring-bus couplers: through and drop (ARCHITECTURE 5.2, 07 P1-5, P1-9, D1, D7).
 
-Run:  python -m mrm.extraction.coupling [--quick] [--xsec rib160 rib200 strip400x200] [--out DIR]
+Run:  python -m mrm.params.extraction.coupling [--quick] [--xsec rib160 rib200 strip400x200] [--out DIR]
       (through tools/memguard.py --heavy: 6 GB cap). --quick writes into a temporary directory unless --out.
 
 Geometry (ASSUMED, nothing is public): a straight bus of the ring's own cross-section (same rib, the slab continuous
@@ -42,8 +42,8 @@ from pathlib import Path
 import numpy as np
 from scipy.linalg import expm
 
-from mrm.extraction import common as C
-from mrm.extraction import modes as MO
+from mrm.params.extraction import common as C
+from mrm.params.extraction import modes as MO
 
 SCHEMA = "coupling/1"
 K0C = 273.15

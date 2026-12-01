@@ -5,12 +5,12 @@ never imported by runtime code.
 
 Run::
 
-    python -m mrm.extraction.thermal_fem                     # every family x film, 3-D bank, VAL-8 (hours)
-    python -m mrm.extraction.thermal_fem --family inring_noundercut --film 160
-    python -m mrm.extraction.thermal_fem --quick             # cheap run used by the tests (temporary output)
-    python -m mrm.extraction.thermal_fem --stage val8        # imec replication only
-    python -m mrm.extraction.thermal_fem --stage propagate   # no solver: refresh diagnostics, copy shared records
-    python -m mrm.extraction.thermal_fem --stage 3d --h3d-levels 0.5 0.35 0.25 --h3d-bank 0.25   # finer 3-D
+    python -m mrm.params.extraction.thermal_fem                     # every family x film, 3-D bank, VAL-8 (hours)
+    python -m mrm.params.extraction.thermal_fem --family inring_noundercut --film 160
+    python -m mrm.params.extraction.thermal_fem --quick             # cheap run used by the tests (temporary output)
+    python -m mrm.params.extraction.thermal_fem --stage val8        # imec replication only
+    python -m mrm.params.extraction.thermal_fem --stage propagate   # no solver: refresh diagnostics, copy shared records
+    python -m mrm.params.extraction.thermal_fem --stage 3d --h3d-levels 0.5 0.35 0.25 --h3d-bank 0.25   # finer 3-D
 
 Run every solver job through ``tools/memguard.py --heavy`` (6 GB default cap for heavy jobs since commit 812fd1c;
 the committed artefacts were produced under the earlier 3 GB cap: see docs/handoff/extract_thermal.md, "Memory
@@ -83,7 +83,7 @@ import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
 from mrm import materials as mt
-from mrm.extraction import mor
+from mrm.params.extraction import mor
 
 SCHEMA = "thermal_rom/1"
 SCHEMA_VAL8 = "thermal_val8/1"
@@ -95,7 +95,7 @@ RING_SOURCES = ("heater", "waveguide_absorption", "junction")
 SITE_SOURCES = ("driver", "aggressor")
 CROSS_R_UM = (20.0, 25.0, 30.0, 35.0, 40.0, 50.0, 60.0, 70.0, 80.0, 100.0, 120.0, 150.0, 200.0, 250.0, 300.0, 400.0,
               500.0, 700.0, 1000.0, 1500.0, 2000.0)
-OUT_DIR = pathlib.Path(__file__).resolve().parents[1] / "data" / "extracted"
+OUT_DIR = pathlib.Path(__file__).resolve().parents[2] / "data" / "extracted"
 REPO = pathlib.Path(__file__).resolve().parents[2]
 # Not in mrm.materials: air in the undercut cavity (handbook, 300 K). The cavity carries < 1 % of the heat either way.
 AIR_K_W_PER_M_K = 0.026
@@ -2935,7 +2935,7 @@ def stage_val8(fams, films, opts, out):
 
 
 def write_val8_sidecar(path) -> pathlib.Path:
-    """ARCHITECTURE 5 sidecar ``thermal_val8_imec.sidecar.json`` (the mrm/extraction/common.py naming for a .json
+    """ARCHITECTURE 5 sidecar ``thermal_val8_imec.sidecar.json`` (the mrm/params/extraction/common.py naming for a .json
     artefact): schema, sha256 of the data file, inputs, tool versions, mesh, validation numbers, created_utc, all
     taken from the data file itself (so it can also be written after the fact, without a solver)."""
     path = pathlib.Path(path)
@@ -3078,7 +3078,7 @@ def stage_propagate(fams, films, opts, out):
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(prog="python -m mrm.extraction.thermal_fem", description=__doc__.split("\n")[0])
+    ap = argparse.ArgumentParser(prog="python -m mrm.params.extraction.thermal_fem", description=__doc__.split("\n")[0])
     ap.add_argument("--family", choices=FAMILIES, action="append")
     ap.add_argument("--film", type=int, choices=FILMS, action="append")
     ap.add_argument("--stage", choices=STAGES + ("all",), action="append")

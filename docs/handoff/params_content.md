@@ -1,5 +1,7 @@
 # Handoff: params content (presets, sources, schema key list, PARAMETERS.md)
 
+To reproduce this study in the current checkout, use the modules under `mrm.params.extraction`. The commands and paths below describe the original run.
+
 Owner files: `mrm/params/presets/*.yaml` (g26, g25_test_vehicle, teaching_basic and the 12 corners of 07 4.8),
 `mrm/params/sources.yaml`, `mrm/params/schema.py` (key-list additions only, format unchanged), `docs/PARAMETERS.md`
 (generated), `tests/closure/test_presets.py`. Also regenerated, on the machinery owner's request (their handoff

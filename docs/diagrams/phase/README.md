@@ -29,7 +29,7 @@ each topic has an editable file and SVG/PNG exports. the complete atlas uses nam
 | [16 — rigid resonance comb](drawings/16-rigid-resonance-comb.excalidraw) | shared shift for every order and omitted thermal change in spacing |
 | [17 — optical-input handoff](drawings/17-optical-input-handoff.excalidraw) | `evaluate_ring_optical_inputs` |
 
-source — [phase.py](../../../mrm/plant/phase.py), [junction lookup](../../../mrm/plant/electrical.py), [coupling extraction](../../../mrm/extraction/coupling.py).
+source — [phase.py](../../../mrm/plant/phase.py), [junction lookup](../../../mrm/plant/electrical.py), [coupling extraction](../../../mrm/params/extraction/coupling.py).
 
 ## how to use the drawings
 

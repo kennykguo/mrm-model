@@ -1,6 +1,6 @@
 """Bent-mode extraction for the MRM cross-sections (ARCHITECTURE 5.1, 07 P1-6, D21, P0-3, P1-16, P2-3, VAL-7).
 
-Run:  python -m mrm.extraction.modes [--quick] [--xsec rib160 rib200 strip400x200 decea2019] [--out DIR]
+Run:  python -m mrm.params.extraction.modes [--quick] [--xsec rib160 rib200 strip400x200 decea2019] [--out DIR]
       (through tools/memguard.py --heavy: 6 GB cap). --quick uses a coarse mesh and few points and, unless --out
       is given, writes into a temporary directory (it never overwrites the committed artefacts).
 
@@ -10,7 +10,7 @@ Tidy3D disagreement of 05 section 5.4. ``--assemble-study QUICK_STUDY_JSON MEEP_
 stored results without any solver run (how the committed study was made; see :func:`assemble_bend_study`).
 
 Method (all numbers derived; materials only from mrm.materials):
-- primary solver: the full-vector FEM of :mod:`mrm.extraction.common` (femwell's formulation and meshing,
+- primary solver: the full-vector FEM of :mod:`mrm.params.extraction.common` (femwell's formulation and meshing,
   scikit-fem), with the EXACT bend transform (anisotropic eps and mu). femwell's own isotropic conformal map
   eps (1 + x/R)^2 is reported alongside, as the formulation it replaces;
 - r_ref: the radius at which the bent-mode group index gives the 1.8 THz design FSR, iterated to self-consistency;
@@ -43,7 +43,7 @@ from pathlib import Path
 
 import numpy as np
 
-from mrm.extraction import common as C
+from mrm.params.extraction import common as C
 
 SCHEMA = "modes/1"
 SCHEMA_STUDY = "modes_bend_study/1"
@@ -721,7 +721,7 @@ def extract_xsec(xs: C.XSec, st: Settings, out_dir: Path) -> dict:
     # 10. de Cea replication block
     if is_decea:
         res["replication"] = decea_compare(ex, R, n_b, ng_b, iw, fr)
-    res["solver"] = {"primary": "FEM, exact bend transform (mrm.extraction.common.FemProblem; femwell mesh and "
+    res["solver"] = {"primary": "FEM, exact bend transform (mrm.params.extraction.common.FemProblem; femwell mesh and "
                                 "formulation, scikit-fem)", "nsolves": ex.nsolves,
                      "solve_seconds": round(ex.solve_seconds, 1)}
     sidecar = {"schema": SCHEMA, "xsec": xs.name,
@@ -1331,9 +1331,9 @@ def assemble_bend_study(quick_study_json: str | Path, meep_cyl_json: str | Path,
                      "meep_resolution_px_per_um": sorted({r["res"] for r in mrows})},
             "validation": {**verdict, "meep_order_sensitivity": meep_order_sensitivity(series.get("averaging"), pred)},
             "assembly": {"method": "assemble_bend_study(): no solver run; arithmetic on stored results",
-                         "command": "python -m mrm.extraction.modes --assemble-study QUICK_STUDY_JSON MEEP_CYL_JSON",
+                         "command": "python -m mrm.params.extraction.modes --assemble-study QUICK_STUDY_JSON MEEP_CYL_JSON",
                          "full_study_command": "MRM_MEEP_CYL_JSON=<meep rows> .venv/bin/python tools/memguard.py "
-                                               "--heavy -- .venv/bin/python -m mrm.extraction.modes --study only "
+                                               "--heavy -- .venv/bin/python -m mrm.params.extraction.modes --study only "
                                                "[--meep-pred-scale 0.7071]",
                          "not_done": not_done}}
     C.write_artefact("modes_study_bend", out, side, out_dir=out_dir)

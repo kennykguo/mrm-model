@@ -126,7 +126,7 @@ using their previous values delays that coupling by one step.
 
 ## save_rom
 
-write a `thermal_rom/1` artefact and its sidecar `<stem>.sidecar.json` with the sha256 of the .npz (the same sidecar naming as mrm/extraction/common.write_artefact).
+write a `thermal_rom/1` artefact and its sidecar `<stem>.sidecar.json` with the sha256 of the .npz (the same sidecar naming as mrm/params/extraction/common.write_artefact).
 
 the .npz holds taus_s, sources, observers, self_res, cross_r_um, cross_res, site_offset_names, site_offsets_um.
 
@@ -146,7 +146,7 @@ warn=True — RuntimeWarning when the sidecar's validation errors exceed the ext
 
 (step < 2 % of steady state, |dH| < 0.3 dB and < 3 deg to 1 MHz, superposition < 10 %) or are missing, or when the pole set lacks a sub-us pole (waveguide self-heating) or a millisecond pole (crosstalk).
 
-both writers are read — save_rom (flat validation keys) and mrm/extraction/thermal_fem.write_artefact (`<stem>.json`, nested validation report, offsets also in `inputs.config.site_offsets_um`).
+both writers are read — save_rom (flat validation keys) and mrm/params/extraction/thermal_fem.write_artefact (`<stem>.json`, nested validation report, offsets also in `inputs.config.site_offsets_um`).
 
 see rom_validation_numbers.
 
@@ -158,7 +158,7 @@ both write the site names as `site_offset_names`.
 
 the four acceptance numbers of a ROM sidecar — {step_max_rel_err, freq_max_db_err, freq_max_deg_err, superposition_rel_err} (None when absent).
 
-read from flat keys `validation.<key>` (save_rom), or from the nested report that mrm/extraction/thermal_fem.verify writes (`validation.{self, nearest_neighbour}.{max_time_err_frac_of_dc, max_db, max_deg}`. the targets apply to the self and the nearest-neighbour terms, so the worse of the two is used).
+read from flat keys `validation.<key>` (save_rom), or from the nested report that mrm/params/extraction/thermal_fem.verify writes (`validation.{self, nearest_neighbour}.{max_time_err_frac_of_dc, max_db, max_deg}`. the targets apply to the self and the nearest-neighbour terms, so the worse of the two is used).
 
 the superposition error is also looked up in `stages.<stage>.superposition_rel_err` (thermal_fem.update_sidecar).
 

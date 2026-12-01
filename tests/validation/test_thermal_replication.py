@@ -2,7 +2,7 @@
 
 Read this first. The stack is the imec metal-heater ring of Coenen et al., JLT 2022. The targets are frozen as
 VAL-8a..e in mrm/validation/targets/validation.yaml. The FEM results come from the artefact thermal_val8_imec.json
-(mrm.extraction.thermal_fem); these tests read it and are skipped when it is missing.
+(mrm.params.extraction.thermal_fem); these tests read it and are skipped when it is missing.
 
 Targets: heater-node tau 5.0 us (VAL-8a) and waveguide tau 10.0 us (VAL-8b), 63 % times, +/-30 %; heater efficiency
 222 pm/mW without undercut (VAL-8c, +/-25 %) and 843 pm/mW with full undercut (VAL-8d, +/-30 %); the two-pole fit
@@ -17,7 +17,7 @@ import json
 
 import pytest
 
-from mrm.extraction import thermal_fem
+from mrm.params.extraction import thermal_fem
 
 PATH = thermal_fem.OUT_DIR / "thermal_val8_imec.json"
 

@@ -1,7 +1,7 @@
 """Pure-NumPy reference of the kernel (07 P1-18), ported from tests/verification/test_plant_wiring.py::ReferencePlant.
 
 Owner: engine. :class:`ReferenceEngine` advances the same B worlds as mrm.sim.kernel, in the same event order
-(docs/handoff/ENGINE_BRIEF.md section 3; mrm/core/timing.py), but written independently: a per-tick Python loop over
+(archive/docs/handoff/ENGINE_BRIEF.md section 3; mrm/core/timing.py), but written independently: a per-tick Python loop over
 the leaf modules' Python bank classes (HeaterBank, BiasBank, MonitorBank, TempSensorBank, ReadbackBank,
 DatapathBank, LaserBank), the batched thermal / self-heating kernels, the io.ActuatorBank controller pipeline, a
 NumPy Truth, a NumPy oracle (mrm.plant.optics.ring_exact) and NumPy metrics computed from the full trace

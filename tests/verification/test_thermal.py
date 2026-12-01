@@ -502,7 +502,7 @@ def test_rom_quality_warnings(tmp_path):
 
 def test_rom_assembly_superposition():
     """Same-ring pairs use self_res; other pairs interpolate cross_res at the source-centre to observer-centre
-    distance (docs/ARCHITECTURE.md, "5.3 Thermal ROM", the convention of mrm/extraction/thermal_fem.py)."""
+    distance (docs/ARCHITECTURE.md, "5.3 Thermal ROM", the convention of mrm/params/extraction/thermal_fem.py)."""
     rom = synthetic_rom()
     xy = np.array([[0.0, 0.0], [40.0, 0.0], [100.0, 0.0]])
     lay = thermal.LayoutSites(xy, aggressor_xy_um=[[0.0, 60.0]], temp_sensor_xy_um=[[0, 0], [300.0, 0.0]],
@@ -577,11 +577,11 @@ def test_k_temp_residue_scale():
 # ----------------------------------------------------------------------------------------------------- review additions
 
 def test_rom_loads_the_extraction_artefact_format(tmp_path):
-    """load_rom reads what mrm/extraction/thermal_fem.write_artefact writes: ``site_offset_names`` in the .npz, the
+    """load_rom reads what mrm/params/extraction/thermal_fem.write_artefact writes: ``site_offset_names`` in the .npz, the
     sidecar ``<stem>.json`` with the nested verify() report, and site offsets that place the PD and sensor
     (docs/ARCHITECTURE.md, "5.3 Thermal ROM")."""
     from types import SimpleNamespace
-    thermal_fem = pytest.importorskip("mrm.extraction.thermal_fem")
+    thermal_fem = pytest.importorskip("mrm.params.extraction.thermal_fem")
     rom = synthetic_rom()
     S, O = len(thermal_fem.SOURCES), len(thermal_fem.OBSERVERS)
     K, D = rom.taus_s.size, rom.cross_r_um.size

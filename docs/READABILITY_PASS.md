@@ -292,7 +292,7 @@ the 20 contract checks pass with JIT enabled and with JIT disabled.
 the focused integration run passes 191 tests with one expected failure and the previously reproduced lossless-ring exception failure.
 no new numerical failures were found.
 benchmarks remain about 4.6 us for one level, 8.4 us for two levels, and 13.5 us with phase derivatives.
-see [optics input and output types](OPTICS_TYPES.md) for the data layouts and validation boundary.
+see [optics input and output types](../archive/docs/OPTICS_TYPES.md) for the data layouts and validation boundary.
 
 ## optics comment placement - 27 october 2026
 
@@ -457,7 +457,7 @@ zero-backscatter absorbed-power differences stay below 1.9e-16 W.
 two golden records changed only at rounding level and are documented in docs/CHANGELOG.md.
 a warmed one-ring, eight-line NRZ heating call takes about 0.25 us in the archived specialization
 and 1.70 us in the general path. this is an inner-call measurement, not a whole-run timing.
-see docs/OPTICS_CONSOLIDATION.md and /tmp/mrm-optics-shortcut-retirement-20261028/validation.json.
+see archive/docs/OPTICS_CONSOLIDATION.md and /tmp/mrm-optics-shortcut-retirement-20261028/validation.json.
 the next walkthrough can skip the retired optimization helpers entirely.
 
 ## remaining optics interfaces - 28 october 2026
@@ -550,7 +550,7 @@ detailed thermal equations and assumptions are retained in docs/THERMAL_IMPLEMEN
 the normalized calculation AST matches the starting source in all three files.
 272 physics checks pass with one expected failure and the separately reproduced legacy TCMT-requesting phase failure.
 seven engine and self-heating integration checks pass.
-see docs/PHYSICS_READABILITY.md for the complete function inventory.
+see archive/docs/PHYSICS_READABILITY.md for the complete function inventory.
 work folder - the path in /tmp/mrm-physics-readability-workdir.
 
 ## voltage-induced resonance shift - 29 october 2026

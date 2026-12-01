@@ -857,7 +857,7 @@ with grep, for example `grep -n 'def _airy_line' mrm/plant/optics.py`.
 
 physical intermediates now distinguish propagation, attenuation exponents, field coefficients, power fractions, and rates.
 derivative names identify both quantities.
-see [physical quantity names](QUANTITY_NAMES.md) for examples and the compatibility rules.
+see [physical quantity names](../../docs/QUANTITY_NAMES.md) for examples and the compatibility rules.
 the function-by-function mapping is in the work folder named by `/tmp/mrm-quantity-names-workdir`.
 
 ## explicit optics storage indices - 26 october 2026
