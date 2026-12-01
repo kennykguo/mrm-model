@@ -470,8 +470,10 @@ def _fake_ladder(monkeypatch, errors_by_rung: dict):
         return {"self": self_err, "nearest_neighbour": nn_err, "pass_self": ok(self_err),
                 "pass_nearest_neighbour": ok(nn_err)}
 
-    monkeypatch.setattr(thermal_fem, "fit_models", fake_fit_models)
-    monkeypatch.setattr(thermal_fem, "verify", fake_verify)
+    from mrm.params.extraction.heat_study import extraction
+
+    monkeypatch.setattr(extraction, "fit_models", fake_fit_models)
+    monkeypatch.setattr(extraction, "verify", fake_verify)
 
 
 def test_fit_ladder_keeps_the_first_passing_rung(monkeypatch):

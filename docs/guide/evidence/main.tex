@@ -49,7 +49,7 @@ The experiment planner reads the compact mode and coupler data above. The Meep r
 
 \sub{Thermal FEM produced a candidate heat response}
 Finite-element analysis (FEM or FEA) divides the thermal geometry into small elements and solves heat diffusion. The reduction step compresses these responses into a few decaying modes. Six saved heater-family and film-thickness combinations describe how heat injected at one place would reach the ring or its neighbors.
-\file{mrm/params/extraction/thermal_fem.py}{FEM implementation} \quad \file{mrm/params/extraction/mor.py}{Model reduction}
+\file{mrm/params/extraction/thermal_fem.py}{FEM stages} \quad \file{mrm/params/extraction/heat_study/bank_check.py}{Eight-ring comparison} \quad \file{mrm/params/extraction/mor.py}{Model reduction}
 
 In the eight-ring check, the largest specified relative discrepancy between the assembled response and the modeled bank was 13.89\%, above the 10\% gate. There was also disagreement with the external imec targets. For VAL-8a the model gave 1.13 microseconds against 5.0; for VAL-8b it gave 3.12 against 10.0. Normal experiments therefore use the measurement-anchored three-pole response. Its cross-ring dynamics and the G26 package still have uncertainty. \file{mrm/data/extracted/thermal_rom_inring_noundercut_160.json}{Bank check}
 \quad \file{mrm/data/extracted/thermal_val8_imec.json}{Target comparisons}
@@ -57,7 +57,7 @@ In the eight-ring check, the largest specified relative discrepancy between the 
 \newpage
 \parttitle{CHECKS AGAINST HARDWARE \hfill 3 / 3}{What does a passing test establish?}
 \sub{Calibration fits a device to selected targets}
-The files under \file{mrm/validation/targets}{\key{mrm/validation/targets/}} record values, populations, units, measurement conditions, allowed error and citation. \key{calibration.yaml} identifies what can constrain a fit. A replica in \file{mrm/validation/replicas.py}{\key{replicas.py}} simulates the measurement protocol. A fit compares its predictions with the calibration targets and estimates parameter ranges consistent with those targets.
+The files under \file{mrm/validation/targets}{\key{mrm/validation/targets/}} record values, populations, units, measurement conditions, allowed error and citation. \key{calibration.yaml} identifies what can constrain a fit. Each target names a measurement to repeat. For example, the \file{mrm/validation/measurements/spectrum.py}{linewidth measurement} sweeps the simulated laser across a resonance. The \file{mrm/validation/replicas.py}{protocol register} locates the calculation for each target. A fit compares its predictions with the calibration targets and estimates parameter ranges consistent with those targets.
 
 The fitter lives in \file{mrm/calibration}{\key{mrm/calibration/}}. \key{latest_fit.json} records the saved fit. \key{g26_calibrated.yaml} is a separate child preset. The committed fit predates later parameter and physics changes, as its header records. The worked experiment explicitly extends \key{g26}. Check which preset and fit revision a claim used before attributing an improvement to calibration.
 
