@@ -1,0 +1,75 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=0.84in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,booktabs,tabularx,xcolor,hyperref,fancyvrb}
+\definecolor{ink}{HTML}{164F52}
+\hypersetup{colorlinks=true,urlcolor=ink,linkcolor=ink}
+\setlength{\parindent}{0pt}\setlength{\parskip}{6pt}
+\newcommand{\parttitle}[2]{\noindent{\small\bfseries\color{ink}#1}\par{\LARGE\bfseries #2}\par\medskip}
+\newcommand{\sub}[1]{\par\smallskip{\large\bfseries #1}\par}
+\newcommand{\key}[1]{\nolinkurl{#1}}
+\newcommand{\file}[2]{\href{run:../../../#1}{#2}}
+\DefineVerbatimEnvironment{cmd}{Verbatim}{fontsize=\small,formatcom=\color{ink}}
+\begin{document}
+\parttitle{MODEL EVIDENCE \hfill 1 / 3}{Where did this number come from?}
+Start with a number that affects your experiment. In the drive-pulse example, the width of the resonance helps determine how voltage changes become changes in optical power. The G26 preset uses a nominal loaded quality factor of 3850. How much confidence should you place in it?
+\begin{cmd}
+.venv/bin/mrm params explain g26 ring.optics.q_loaded
+\end{cmd}
+Read the value, provenance, generation, source key and note together. This value is inferred from \textbf{G25}. The talk reported 3500 and its linewidth plot suggests 3900--4200. The model uses the midpoint of 3500--4200. Calling the experiment G26 identifies a bank configuration. It does not make every number a G26 measurement. Source key \key{LM-T} resolves in \file{mrm/params/sources.yaml}{the source register}.
+
+\sub{How to read the inputs to a run}
+\begin{tabularx}{\linewidth}{@{}p{.22\linewidth}X@{}}
+\toprule Quantity & Evidence and consequence\\\midrule
+Channel plan & The G26 publication supplies the 400 GHz grid. Ring-to-line assignment in the preset is an assumption. Confirm the assigned line before reading its detuning.\\
+Resonance and coupling & Measured linewidth constrains total loss. Individual through coupling, drop coupling and internal loss still require hypotheses. Several combinations can produce a similar linewidth.\\
+Temperature shift & The nominal rib-mode calculation gives 65.075 pm/K at 25 degrees Celsius. This depends on the assumed cross-section. The preset also records an 86 pm/K hypothesis from a published aside.\\
+Heater and thermal paths & G25 heater data constrain the power for one free spectral range. Material properties, optical temperature sensitivity and the thermal response connect that measurement to a change in resonance. Transient and cross-ring behavior rely on additional evidence.\\
+Drive, sensing and noise & Drive swing, responsivity and some population variation borrow G25 data. Other electronics settings and noise levels include assumptions. Read the leaf for the exact quantity before interpreting a controller or error-rate limit.\\
+Resonance splitting & Unknown on G26. The nominal assumption is 0 GHz. An estimate from an AIM ring gives the 7 GHz sensitivity case. The worked sweep uses one optical law at both values.\\
+\bottomrule
+\end{tabularx}
+
+\textbf{Follow a saved result.} The base values are in \key{experiment.resolved.yaml}. In \key{manifest.json}, the case records overrides, selected world choices, seeds and artifact provenance. For a printed value, follow the cited source. For a fitted value, find the target and fit record. For solver output, read its sidecar and geometry. For an assumption, run a sensitivity case.
+
+\newpage
+\parttitle{OFFLINE SOLVERS \hfill 2 / 3}{Which calculations reach the running model?}
+\sub{Optical modes and couplers supply parameter tables}
+The mode solver finds how an optical field propagates through an assumed waveguide cross-section and how its phase changes with wavelength and temperature. The coupler calculation estimates power transfer between nearby waveguides and how fabrication changes it. Open \file{mrm/params/extraction/modes.py}{\key{mrm/params/extraction/modes.py}} or \file{mrm/params/extraction/coupling.py}{\key{coupling.py}} to see how those tables were made.
+
+The committed results are in \file{mrm/data/extracted}{\key{mrm/data/extracted/}}. For example, \key{modes_rib160.json} contains the temperature grid behind the 65.075 pm/K value. \key{coupling_rib160.json} includes the geometry sensitivities used when a device's coupler gaps vary. The preset's \key{from} entries name the table and field to read. A normal run loads saved values; it has no reason to solve Maxwell's equations again. Accurate numerical solutions for an assumed geometry can still describe a different chip.
+
+\sub{Meep checked an isolated resonance}
+Finite-difference time-domain simulation (FDTD) advances electromagnetic fields on a grid. This study used Meep's cylindrical coordinates for an isolated ring with a 7.5 micrometer radius. The saved 80-pixels-per-micrometer run found a resonance at 1.32903 micrometers. Coarser grids give different answers. The study reports about 5 nm uncertainty in its extrapolation. This limits what that comparison can resolve about a small resonance shift.
+
+The experiment planner reads the compact mode and coupler data above. The Meep runs are independent numerical checks. Their geometry and numerical convergence limit the comparison to the physical transmitter. \file{docs/research/05_tools_smoke/t03_meep_cyl_ring.py}{Meep setup} \quad
+\file{docs/research/05_tools_smoke/out/t03_meep_cyl_res80_m89.json}{Saved resonance} \quad
+\file{docs/research/05_tools.md}{Resolution study}
+
+\sub{Thermal FEM produced a candidate heat response}
+Finite-element analysis (FEM or FEA) divides the thermal geometry into small elements and solves heat diffusion. The reduction step compresses these responses into a few decaying modes. Six saved heater-family and film-thickness combinations describe how heat injected at one place would reach the ring or its neighbors.
+\file{mrm/params/extraction/thermal_fem.py}{FEM implementation} \quad \file{mrm/params/extraction/mor.py}{Model reduction}
+
+In the eight-ring check, the largest specified relative discrepancy between the assembled response and the modeled bank was 13.89\%, above the 10\% gate. There was also disagreement with the external imec targets. For VAL-8a the model gave 1.13 microseconds against 5.0; for VAL-8b it gave 3.12 against 10.0. Normal experiments therefore use the measurement-anchored three-pole response. Its cross-ring dynamics and the G26 package still have uncertainty. \file{mrm/data/extracted/thermal_rom_inring_noundercut_160.json}{Bank check}
+\quad \file{mrm/data/extracted/thermal_val8_imec.json}{Target comparisons}
+
+\newpage
+\parttitle{CHECKS AGAINST HARDWARE \hfill 3 / 3}{What does a passing test establish?}
+\sub{Calibration fits a device to selected targets}
+The files under \file{mrm/validation/targets}{\key{mrm/validation/targets/}} record values, populations, units, measurement conditions, allowed error and citation. \key{calibration.yaml} identifies what can constrain a fit. A replica in \file{mrm/validation/replicas.py}{\key{replicas.py}} simulates the measurement protocol. A fit compares its predictions with the calibration targets and estimates parameter ranges consistent with those targets.
+
+The fitter lives in \file{mrm/calibration}{\key{mrm/calibration/}}. \key{latest_fit.json} records the saved fit. \key{g26_calibrated.yaml} is a separate child preset. The committed fit predates later parameter and physics changes, as its header records. The worked experiment explicitly extends \key{g26}. Check which preset and fit revision a claim used before attributing an improvement to calibration.
+
+\sub{Held-out validation asks a different question}
+\key{validation.yaml} records targets withheld from fitting. Compare predictions against each target's tolerance and conditions. \key{bounds.yaml} records bounds checks. The \file{mrm/validation/targets/README.md}{target register} explains frozen hashes, data overlap and comparisons that only check one solver against another. The \file{docs/VALIDATION.md}{validation report} lists the revision and computation date for its sections, including older results.
+
+One comparison tried 0 and 7 GHz splitting against eight held-out targets (VAL-2a through VAL-5, including lettered targets). Only VAL-3b passed its tolerance at either setting. VAL-4c measured a 0.9 dB spread in relative optical modulation on G26. The two modeled spreads were 3.233 and 3.234 dB. Both overstate that spread. This observation gives little leverage for choosing a splitting. A successful numerical rerun of the worked pulse provides no further hardware measurement.
+
+\sub{How to investigate a surprising score}
+\begin{enumerate}
+\item Find the world and ring. Compare its trace and the scoring window with the per-ring metric. Verify the signal definition and the lock reference.
+\item Check the device settings and their sources. For a solver-derived input, inspect the saved table, sidecar and assumed geometry. Check whether an uncertainty choice changed that input.
+\item Pick a check that addresses your question. Energy balance checks a physical constraint. Comparing the compiled and reference engines checks implementation agreement. Replaying a golden result checks reproducibility. A held-out measurement checks agreement with hardware under the conditions in its target.
+\item Record the test identifier and its output. Follow the \file{tests/README.md}{test guide} to rerun one check and save a searchable report. Use \file{docs/KNOWN_ISSUES.md}{the known limitations} for open measurement gaps that can change interpretation.
+\end{enumerate}
+\end{document}

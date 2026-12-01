@@ -1,0 +1,136 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=0.84in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,booktabs,tabularx,xcolor,hyperref,fancyvrb}
+\definecolor{ink}{HTML}{164F52}
+\hypersetup{colorlinks=true,urlcolor=ink,linkcolor=ink}
+\setlength{\parindent}{0pt}\setlength{\parskip}{6pt}
+\newcommand{\parttitle}[2]{\noindent{\small\bfseries\color{ink}#1}\par{\LARGE\bfseries #2}\par\medskip}
+\newcommand{\sub}[1]{\par\smallskip{\large\bfseries #1}\par}
+\newcommand{\key}[1]{\nolinkurl{#1}}
+\newcommand{\file}[2]{\href{run:../../../#1}{#2}}
+\DefineVerbatimEnvironment{cmd}{Verbatim}{fontsize=\small,formatcom=\color{ink}}
+\begin{document}
+\parttitle{EXPERIMENT GUIDE \hfill 1 / 4}{What happens when one ring loses its drive?}
+Briefly remove ring 0's electrical swing while its driver stays enabled. If the two optical output levels become equal, their difference should fall to zero. Watch ring 1 as a neighbor on the same bus. Then ask how much the answer changes on another device.
+
+\sub{Choose the device}
+Open \file{experiments/worked/device.yaml}{\key{experiments/worked/device.yaml}}. The setting \key{extends: g26} loads the shipped eight-ring bank. The child file sets \key{ring.optics.backscatter_splitting_ghz} to 0.0. This is the frequency separation in GHz between the two resonances caused by backscattering. G26 has no direct measurement for this property. The sweep on page 3 tests a value inferred from a different device.
+
+To make your own setup, copy the four YAML files in \key{experiments/worked/} into a new folder together. Edit the property in \key{device.yaml} and record its source and uncertainty. The key suffix gives the input unit. The model converts physical quantities to SI internally. The copied experiments' relative \key{extends} paths make them share your new device.
+
+\sub{Write the disturbance}
+Open \file{experiments/worked/pulse.yaml}{\key{experiments/worked/pulse.yaml}}. The named scenario \key{squelch} changes the fraction of normal drive swing during a time window.
+\begin{cmd}
+scenario:
+  name: squelch
+  params:
+    rings: [0]
+    t_on_s: 0.006
+    t_off_s: 0.008
+    residual_swing: 0.0
+\end{cmd}
+The swing factor starts at one, drops to zero at 6 ms and returns to one at 8 ms. To design a different disturbance, try \key{rings: [2]}, \key{t_off_s: 0.009} and \key{residual_swing: 0.25}. That leaves ring 2 with one quarter of its usual electrical swing for 3 ms. Measure the resulting optical swing. Its dependence on voltage can be nonlinear.
+
+\sub{Run the original example first}
+From the repository root, after installing the development environment:
+\begin{cmd}
+.venv/bin/mrm run experiments/worked/pulse.yaml --threads 2
+\end{cmd}
+Copy the directory printed at the end. Set the shell variable \key{RUN} to that directory for the next commands. For example:
+\begin{cmd}
+RUN=runs/20261201T065558Z_bbf15ab8
+\end{cmd}
+Your timestamp will differ. Keep the original run when you change the setup.
+
+\newpage
+\parttitle{READ ONE RUN \hfill 2 / 4}{Follow ring 0 into the replay}
+\begin{cmd}
+.venv/bin/python webviz/export_run.py "$RUN"
+\end{cmd}
+Open the HTML path it prints. Choose \textbf{Relative optical modulation} and \textbf{Ring 0}. Move the slider. The value is the difference in optical power between the two data levels at the ring's through port divided by the power entering that ring. It is a linear ratio.
+\begin{center}\begin{tabular}{lrr}
+\toprule Window ending at & Ring 0 & Ring 1\\\midrule
+5.5 ms, before the pulse & 0.242469 & 0.242125\\
+7.0 ms, during the pulse & 0.000000 & 0.242121\\
+10.5 ms, after the pulse & 0.242473 & 0.242135\\\bottomrule
+\end{tabular}\end{center}
+\key{reloma@100:mean} saves a tick-weighted mean over 100 ticks. Here one tick is 1 microsecond. The point at 7 ms summarizes the window starting at 6.9 ms. Only complete windows are saved. The detuning records save the minimum and maximum in each window. The heater code record saves the last value.
+
+\sub{Why does the last frame look healthy?}
+The run lasts 12 ms. Scoring starts at 5 ms to exclude initial settling. Ring 0's scored mean relative modulation was \textbf{0.173103}, including its 2 ms outage. Its last window reached 0.242473. The score card reports a peak absolute lock error of \textbf{17.6918 pm} and a final lock state of \textbf{yes}.
+
+Detuning is resonance wavelength minus assigned laser wavelength. This experiment measures error relative to each ring's steady operating detuning. A separate 20 ms reference run takes the median of complete window means within its last 5 ms. Ring 0's reference was 125.30105 pm. Subtract that from its detuning to get signed lock error. The reported peak is the largest absolute error during scoring.
+\sub{Check the number independently}
+Launch \key{.venv/bin/python}. Substitute your run directory below.
+\begin{cmd}
+import h5py, json
+from pathlib import Path
+run = Path("runs/YOUR_RUN")
+with h5py.File(run / "trace.h5") as f:
+    rec = f["trace/main/reloma@100:mean"]
+    ends = rec["t_s"][:]
+    signal = rec["value"][:, 0, 0]       # sample, world, ring
+    print(signal[69], signal[ends > 0.005].mean())
+scores = json.loads((run / "metrics.json").read_text())
+print(scores["cases"]["main"]["mean_reloma"][0][0])
+\end{cmd}
+The two means agree within $10^{-14}$. Both scoring boundaries align with equal recording windows. Means of saved points can differ from the engine score with partial windows or a different reducer.
+
+\newpage
+\parttitle{ASK THE SAME QUESTION OF MANY DEVICES \hfill 3 / 4}{A sweep or a Monte Carlo run?}
+A \textbf{ring} is one of eight devices on a shared bus. Its neighbors affect it through light, heat and the electrical supply. A \textbf{world} is an entire bank with its own parameters, state and random streams. Worlds evolve independently. A \textbf{case} groups worlds that use one experimental setup.
+
+\sub{A sweep answers a deliberate comparison}
+\begin{cmd}
+.venv/bin/mrm run experiments/worked/pulse_sweep.yaml --threads 2
+\end{cmd}
+The \key{grid} sets splitting to 0 and 7 GHz in turn. The seeds, other inputs and equations stay the same. Case \key{point_000} gave ring 0 a scored mean of 0.173103. Case \key{point_001} gave 0.171313. Both reached zero during the interruption. The difference measures sensitivity to the assumed splitting.
+
+\sub{Monte Carlo samples devices from a stated distribution}
+\begin{cmd}
+.venv/bin/mrm run experiments/worked/pulse_mc.yaml --threads 2
+\end{cmd}
+This experiment asks for eight worlds. \key{uncertainty: sample} draws shared assumptions for each world, such as the nominal loaded quality factor. \key{variation: sample} adds fabrication spread, which can include both die-wide shifts and local ring differences. Correlated properties can move together. All eight worlds see the same prescribed swing pulse. Their spread depends on the distributions in the preset.
+
+Four base seeds control fabrication variation, uncertain parameters, simulation noise and randomized disturbances. For independent draws the overall world index offsets the base seed. The compiled runner divides the worlds into contiguous groups across at most the requested number of threads. Each world advances its coupled rings together. Large Monte Carlo runs split into cases at \key{experiment.max_worlds_per_plant}. Latin hypercube sampling stratifies draws across the entire batch and must fit in a single case.
+
+\sub{Read one device, then read the population}
+Set \key{RUN} to the Monte Carlo output directory.
+\begin{cmd}
+.venv/bin/python webviz/export_run.py "$RUN" --list
+.venv/bin/python webviz/export_run.py "$RUN" --case worlds --world 7
+\end{cmd}
+Across these draws, ring 0's scored mean ranged from 0.006746 to 0.186849. World 7 gave 0.006746. In \key{metrics.json}, \key{cases.worlds.mean_reloma[7][0]} selects that result. World indices restart at zero inside each case. Find the case's overall starting index in the manifest.
+
+The population table in \key{report.txt} summarizes each bank first. For \key{mean_reloma_db}, it averages ring scores in dB, then takes percentiles across worlds. Its p50 was $-12.6401$ dB. The engine uses the empirical quantile without interpolation. Eight draws tell you little about rare failures. Repeating this example with one and two threads produced identical values for all 98 saved HDF5 datasets.
+
+\newpage
+\parttitle{DESIGN YOUR NEXT RUN \hfill 4 / 4}{Which part should I change?}
+\sub{Change the experiment}
+The \key{experiment} section of \key{pulse.yaml} sets duration, scoring start, initial state, seeds and records. A warm start initializes heater codes and temperature near steady operation. The controller still takes time to settle. A cold start asks a startup question. The controller reads sampled sensors and returns commands at its update times. The recorder can also see ground-truth power and wavelength.
+
+To try open loop under the same disturbance and start from cold:
+\begin{cmd}
+.venv/bin/mrm run experiments/worked/pulse.yaml \
+  --set 'controller.name=""' --set experiment.start=cold
+\end{cmd}
+For another controller, change \key{controller.name} in your YAML. The \file{examples/controllers/template_python_controller.py}{Python controller template} defines the inputs and outputs.
+
+\sub{Change the waveform}
+The example specifies a pulse in YAML. For a new signal shape, consult \file{mrm/scenarios/library.py}{\key{mrm/scenarios/library.py}} for scenario builders. A builder returns a \key{Scenario} with named signal components. The \file{mrm/scenarios/generators.py}{generator module} defines signals, units, ring or line indexing, and pulse and ramp primitives. Set \key{scenario.name} to a registered name or an importable \key{module:function}. Keep the Python builder with your setup under version control.
+\sub{Find the evidence for a result}
+\begin{tabularx}{\linewidth}{@{}p{.31\linewidth}X@{}}
+\toprule File in your run & What it tells you\\\midrule
+\key{inputs/} & Copies of your experiment and its local parent files.\\
+\key{experiment.resolved.yaml} & Merged base configuration, input provenance and run options. Sweep assignments and world draws also appear in the case manifest.\\
+\key{manifest.json} & Code revision, seeds, artifact hashes, case settings and world choices.\\
+\key{trace.h5} & Signals sampled over time, grouped by case. Array axes are sample, world and ring.\\
+\key{metrics.json}, \key{report.txt} & Per-world, per-ring scores and summaries across cases or worlds.\\
+\bottomrule
+\end{tabularx}
+
+Use \key{.venv/bin/mrm rerun} followed by your run directory to reproduce the saved arrays. The nominal example reproduced all 101 HDF5 datasets bit for bit. The evidence guide explains which comparisons check agreement with hardware.
+
+The portable replay includes the signals your experiment recorded. Set \key{experiment.record} if a run would otherwise only save metrics. The curated 3-D viewer includes additional geometry, spectra and maps computed for its four example runs.
+\end{document}

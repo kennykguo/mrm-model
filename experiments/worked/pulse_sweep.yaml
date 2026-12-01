@@ -1,0 +1,7 @@
+# Try two explicit resonance splittings under the same drive disturbance.
+extends: pulse.yaml
+meta: {kind: experiment, name: swing_pulse_sweep}
+experiment:
+  kind: sweep
+  grid:
+    ring.optics.backscatter_splitting_ghz: [0.0, 7.0]

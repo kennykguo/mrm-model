@@ -1,5 +1,20 @@
 # mrm: a control-oriented model of a silicon microring-modulator bank
 
+## Run and read your first experiment
+
+What happens to the light when ring 0 loses its drive swing for two milliseconds? Start with the nominal bank, replay its recorded response, then run the same disturbance on eight sampled devices. Run these commands from the repository root after installing the development environment.
+
+```sh
+.venv/bin/mrm run experiments/worked/pulse.yaml --threads 2
+# Replace RUN with the directory printed above. Open the HTML file this command prints.
+.venv/bin/python webviz/export_run.py RUN
+.venv/bin/mrm run experiments/worked/pulse_mc.yaml --threads 2
+```
+
+To design your own setup, copy `experiments/worked/`. Edit `device.yaml` for the device and `pulse.yaml` for the disturbance, duration and recorded signals. The guide follows ring 0 from its input to a plotted point and a reported score. [Experiment guide (PDF)](docs/guide/experiment/main.pdf) · [Editable source](docs/guide/experiment/main.tex) · [Worked setup](experiments/worked/)
+
+To understand the rest of the repository, start with the map. To judge a result, follow its parameter sources, the conditions of the measurement and the known misses. [Repository map](docs/README.md) · [Model evidence (PDF)](docs/guide/evidence/main.pdf) · [Editable source](docs/guide/evidence/main.tex)
+
 `mrm` simulates a bank of eight silicon microring modulators on one bus waveguide, the heaters and converters around
 them, and the outside disturbances (aggressor heaters, package temperature, laser drift, traffic), tick by tick. Its
 purpose is to design and score heater wavelength-lock controllers. A controller sees only what the real hardware

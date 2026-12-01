@@ -1,5 +1,18 @@
 # webviz: the mrm model, running
 
+## Replay the experiment you just ran
+
+From the repository root, use the directory printed by `mrm run`. This reads the existing trace and writes one HTML file you can open offline.
+
+```sh
+.venv/bin/python webviz/export_run.py RUN --list
+.venv/bin/python webviz/export_run.py RUN --case CASE --world 0
+```
+
+A case with a single world uses index 0. Omit `--case` when there is only one case. Once the file opens, select the ring, signal and window. The score card covers the scored interval. The details show the HDF5 path and array indices behind the reading. A metrics-only run must be repeated with `experiment.record` set to save a trace. [Worked experiment](../docs/guide/experiment/main.pdf)
+
+## Explore the four curated G26 runs
+
 A website that shows the g26 plant model running: 8 silicon microring modulators (MRMs) on one bus waveguide, each
 with an in-ring heater, a PN junction for the data and a monitor photodiode (PD) on its drop port; 8 laser lines on
 a 400 GHz grid near 1310 nm; a heater lock holding each ring on its line while disturbances push it. Every number

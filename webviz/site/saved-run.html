@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Saved experiment replay</title>
+<style>
+:root {color-scheme:light; font:16px/1.5 system-ui,sans-serif; color:#182c36; background:#f6f7f4}
+* {box-sizing:border-box} body {margin:0} main {max-width:64rem;margin:auto;padding:2.5rem clamp(1rem,4vw,3rem)}
+h1,h2,p {margin:0 0 .65rem} h1 {font-size:clamp(1.7rem,4vw,2.5rem);overflow-wrap:anywhere} h2 {font-size:1.25rem}
+.card {background:white;border:1px solid #cbd4cf;border-radius:.55rem;padding:1.25rem;margin:.9rem 0}
+.row,dl {display:flex;gap:1rem;flex-wrap:wrap;align-items:end} label,dt,summary {font-weight:600}
+dt {font-size:.9rem} dd {margin:0;font-size:1.2rem;font-variant-numeric:tabular-nums}
+dl {gap:1.6rem;margin:.8rem 0} select,button,input {font:inherit} select,button {padding:.35rem .6rem;border:1px solid #829790;border-radius:.3rem;background:white;color:inherit}
+select {max-width:100%;display:block} button {background:#135a55;color:white;cursor:pointer}
+canvas {width:100%;height:17rem;display:block;cursor:crosshair} input[type=range] {min-width:8rem;flex:1;accent-color:#135a55}
+output {font-variant-numeric:tabular-nums;font-weight:700} code,pre {font-family:ui-monospace,monospace;overflow-wrap:anywhere} pre {white-space:pre-wrap;background:#eef3f1;padding:.8rem}
+small {color:#455c60} details {margin:1rem 0} details p {margin:.4rem 0}
+</style>
+<main>
+  <h1 id="title">Replay a saved experiment</h1>
+  <section id="instructions" class="card">
+    <p>Run this command from the repository root. Replace <code>RUN</code> with the directory printed by your experiment.</p>
+    <pre>.venv/bin/python webviz/export_run.py RUN</pre>
+    <p>Open the HTML file it prints. It contains the recorded signals and scores for one world and works offline.</p>
+    <p>For runs with several cases, list the choices and export one. World indices start at zero inside each case.</p>
+    <pre>.venv/bin/python webviz/export_run.py RUN --list
+.venv/bin/python webviz/export_run.py RUN --case CASE --world 0</pre>
+    <p>If the case has no records, add a signal such as <code>reloma@100:mean</code> to <code>experiment.record</code> and run it again.</p>
+  </section>
+  <div id="viewer" hidden>
+    <p id="identity"></p>
+    <section class="card">
+      <div class="row">
+        <label>Recorded signal<select id="channel"></select></label>
+        <label>Ring<select id="ring"></select></label>
+      </div>
+      <p id="meaning" style="margin-top:1rem"></p>
+      <canvas id="chart" role="img" aria-label="Recorded signal over time. Use the time slider to read the values."></canvas>
+      <div class="row"><button type="button" id="play">Play</button><input id="frame" type="range" min="0" value="0" step="1" aria-label="Recorded window"><output for="frame" id="reading"></output></div>
+      <small id="window"></small>
+    </section>
+    <section class="card">
+      <h2>Score for the selected ring</h2>
+      <p id="score"></p>
+      <dl id="metrics"></dl>
+      <p id="reference"></p>
+    </section>
+    <details><summary>Run and source data</summary><p id="source"></p><code id="h5path"></code></details>
+  </div>
+</main>
+<script type="application/json" id="record">null</script>
+<script>
+"use strict";
+const el = id => document.getElementById(id);
+const run = JSON.parse(el("record").textContent);
+if (run) start(run);
+
+function start(run) {
+  el("instructions").hidden = true;
+  el("viewer").hidden = false;
+  el("title").textContent = run.name;
+  const globalWorld = run.first_world == null ? "" : " · overall world " + (run.first_world + run.world);
+  el("identity").textContent = "Case " + run.case + " · world " + run.world + globalWorld +
+    " · " + run.n_rings + " rings · scenario " + run.scenario + " · controller " + (run.controller || "open loop");
+  // Stored arrays keep their original units. Scale only the displayed values.
+  const fields = {
+    reloma:["Relative optical modulation","ratio",1,"Difference between the two optical power levels at this ring’s through port, divided by the power entering it."],
+    detuning_m:["Resonance detuning","pm",1e12,"Ring resonance wavelength minus its assigned laser wavelength. Positive means the resonance lies at a longer wavelength."],
+    detuning_hwhm:["Resonance detuning","half-linewidths",1,"Detuning expressed in units of half the resonance linewidth."],
+    heater_code:["Heater DAC register","codes",1], monitor_code:["Monitor ADC reading","codes",1],
+    t_ring_k:["Ring temperature","K",1], t_heater_k:["Heater temperature","K",1], t_pd_k:["Photodiode temperature","K",1],
+    t_base_k:["Die base temperature","K",1], p_heater_w:["Heater power","mW",1e3], p_abs_w:["Absorbed optical power","mW",1e3],
+    lam_res_m:["Resonance wavelength","nm",1e9], p_drop_w:["Optical power at the monitor","µW",1e6],
+    i_monitor_a:["Monitor current","µA",1e6], p_in_w:["Optical input on the assigned line","mW",1e3],
+    oma_w:["Bus output optical modulation amplitude","µW",1e6], er_db:["Extinction ratio","dB",1],
+    il_db:["Insertion loss","dB",1], bias_v:["Junction bias","V",1], order:["Resonance order","index",1],
+    line_on:["Line near resonance","index",1,"A value of −1 means no line is inside the model’s wrong-line window."],
+    oracle_reloma:["Best stable relative modulation","ratio",1], ber:["Estimated bit error rate","probability",1],
+    declared_line:["Assigned laser line","index",1]
+  };
+  const reducers = {mean:"tick-weighted mean",min:"minimum",max:"maximum",last:"last value"};
+  const info = key => {
+    const [name, spec] = key.split("@");
+    const [ticks, reducer] = spec.split(":");
+    const [label, unit, scale, meaning] = fields[name] || [name,"stored units",1];
+    return {label, unit, scale, meaning, ticks:Number(ticks), reducer};
+  };
+  const fmt = v => v == null ? "unavailable" : Number(v.toPrecision(6)).toString();
+  const ms = t => fmt(t * 1000);
+  const select = el("channel"), ring = el("ring"), frame = el("frame"), canvas = el("chart");
+  const keys = Object.keys(run.channels);
+  for (const key of keys) {
+    const meta = info(key);
+    select.add(new Option(meta.label + " · " + reducers[meta.reducer] + " (" + meta.unit + ")",key));
+  }
+  select.value = keys.find(k => k.startsWith("reloma@") && k.endsWith(":mean")) || keys[0];
+  for (let i = 0; i < run.n_rings; i++) ring.add(new Option(String(i),i));
+  let selectedTime = 0, timer, graph;
+  el("source").textContent = "Run " + run.run_id + " · experiment hash " + run.experiment_hash;
+  el("score").textContent = "The engine scored the interval from " + ms(run.score_from_s) + " to " +
+    ms(run.duration_s) + " ms. These metrics cover the scoring interval even when the cursor shows an earlier window.";
+  function stop() { clearInterval(timer); timer = null; el("play").textContent = "Play"; }
+  function draw() {
+    const {times, values, min, max, meta} = graph;
+    const ctx = canvas.getContext("2d"), w = canvas.clientWidth, h = canvas.clientHeight;
+    const pixelRatio = window.devicePixelRatio || 1;
+    canvas.width = Math.round(w*pixelRatio); canvas.height = Math.round(h*pixelRatio);
+    ctx.setTransform(pixelRatio,0,0,pixelRatio,0,0);
+    const left = 68, right = w-14, top = 26, bottom = h-38;
+    const x = t => left + (right-left)*t/run.duration_s, y = v => bottom - (bottom-top)*(v-min)/(max-min);
+    ctx.fillStyle = "#eef4ef"; ctx.fillRect(x(run.score_from_s),top,right-x(run.score_from_s),bottom-top);
+    ctx.font = "12px system-ui"; ctx.fillStyle = "#354a4b"; ctx.textAlign = "left";
+    ctx.fillText(meta.unit,4,16);
+    for (let i=0;i<=4;i++) {
+      const value=min+(max-min)*i/4;
+      ctx.textAlign="right"; ctx.fillText(Number(value.toPrecision(4)).toString(),left-5,y(value)+4);
+      ctx.beginPath();ctx.strokeStyle="#ced9d5";ctx.moveTo(left,y(value));ctx.lineTo(right,y(value));ctx.stroke();
+      ctx.textAlign="center";ctx.fillText(ms(run.duration_s*i/4),x(run.duration_s*i/4),bottom+15);
+    }
+    ctx.fillText("Time (ms)",(left+right)/2,h-3);
+    ctx.strokeStyle="#14685e";ctx.lineWidth=2;ctx.beginPath();
+    for (let i=0;i<times.length;i++) {
+      if (values[i] == null) continue;
+      // Horizontal marks show a window summary. Joining across gaps would invent data.
+      ctx.moveTo(x(times[i]-meta.ticks*run.dt_s),y(values[i]));ctx.lineTo(x(times[i]),y(values[i]));
+    }
+    ctx.stroke();
+    const i = Number(frame.value);
+    ctx.strokeStyle="#bd4722";ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(x(times[i]),top);ctx.lineTo(x(times[i]),bottom);ctx.stroke();
+    if (values[i] != null) {
+      ctx.beginPath();ctx.fillStyle="#bd4722";ctx.arc(x(times[i]),y(values[i]),4,0,2*Math.PI);ctx.fill();
+    }
+    selectedTime = times[i];
+    el("reading").textContent=ms(times[i])+" ms · "+fmt(values[i])+" "+meta.unit;
+    el("window").textContent="Window "+ms(times[i]-meta.ticks*run.dt_s)+"–"+ms(times[i])+" ms · "+reducers[meta.reducer]+
+      " over "+meta.ticks+" ticks. Green shading marks the scoring interval.";
+  }
+  function loadChannel() {
+    stop();
+    const key = select.value, saved = run.channels[key], r = Number(ring.value), meta = info(key);
+    const values = saved.value.map(row => row[r] == null ? null : row[r]*meta.scale);
+    let low=Infinity, high=-Infinity;
+    for (const v of values) if (v != null) {low=Math.min(low,v);high=Math.max(high,v);}
+    if (!Number.isFinite(low)) {low=0;high=1;}
+    const pad=(high-low)*.06 || Math.max(Math.abs(low)*.002,1e-9);
+    graph={values,times:saved.t_s,min:low-pad,max:high+pad,meta};
+    frame.max=values.length-1;
+    const i=saved.t_s.findIndex(t => t >= selectedTime);
+    frame.value=i<0 ? frame.max : i;
+    el("meaning").textContent=meta.meaning || meta.label+" in "+meta.unit+".";
+    el("h5path").textContent="trace.h5 → trace/"+run.case.replaceAll("/","|")+"/"+key+"/value[sample, "+run.world+", "+r+"]";
+    el("metrics").replaceChildren();
+    for (const [key,label,unit] of [["mean_reloma","Mean relative modulation",""],["max_abs_lock_error_pm","Peak absolute lock error"," pm"],["locked_final","Locked at the end",""]]) {
+      if (!run.metrics[key]) continue;
+      const value=run.metrics[key][r], div=document.createElement("div"), dt=document.createElement("dt"), dd=document.createElement("dd");
+      dt.textContent=label;dd.textContent=value==null?"unavailable":key==="locked_final"?(value?"yes":"no"):fmt(value)+unit;
+      div.append(dt,dd);el("metrics").append(div);
+    }
+    const ref = run.metrics.lock_reference_pm?.[r];
+    const text = run.reference==="oracle" ? "The reference follows the model’s best stable modulation point at each oracle evaluation." :
+      run.reference==="line" ? "The reference is zero detuning, where the resonance coincides with its assigned laser line." :
+      "The fixed target for this ring is "+fmt(ref)+" pm of detuning."+(run.self_reference?" It comes from a separate steady pre-run.":"");
+    el("reference").textContent="Lock error is detuning minus its reference. "+text;
+    draw();
+  }
+  select.onchange=ring.onchange=loadChannel;
+  frame.oninput=()=>{stop();draw();};
+  canvas.onclick=event=>{
+    stop();const rect=canvas.getBoundingClientRect();
+    const t=(event.clientX-rect.left-68)/(canvas.clientWidth-82)*run.duration_s;
+    const i=graph.times.findIndex(end=>end>=t);frame.value=i<0?frame.max:i; draw();
+  };
+  el("play").onclick=()=>{
+    if(timer){stop();return;}
+    if(Number(frame.value)>=Number(frame.max))frame.value=0;
+    draw();el("play").textContent="Pause";
+    timer=setInterval(()=>{if(Number(frame.value)>=Number(frame.max)){stop();return;} frame.stepUp();draw();},90);
+  };
+  loadChannel();window.addEventListener("resize",draw);
+}
+</script>
+</html>
