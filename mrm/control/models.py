@@ -309,7 +309,7 @@ def bank_optics(pp, b: int, t_ring_k, t_heater_k, cond: Conditions, lam_m=None):
                            rb=rb if np.any(rb != 0) else None,
                            nrz={"p1": np.ascontiguousarray(cond.rho, dtype=float), "phi1": o["phi1"], "a1": o["a1"],
                                 "eta1": o["e1"]},
-                           method=method, m_orders=int(pp.optics.tcmt_orders))
+                           )
     c_eff = np.zeros(N)
     el.physics_effective_swing_capacitance_row(np.ascontiguousarray(cond.v_lo, dtype=float),
                                       np.ascontiguousarray(cond.v_hi, dtype=float), P.grid, P.capacitance[r],

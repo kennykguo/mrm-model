@@ -587,7 +587,6 @@ uncertainty_mode, variation_mode}; `thermal_inputs`.
 | `alpha_l_per_k`, `alpha_l_slope_per_k2` | 1/K, 1/K^2 | B,1 | length expansion at T0 and its slope (slope 0 for order 1) |
 | `backscatter_splitting_hz` | Hz | B,N | CW/CCW mode splitting 2\|beta\|/2pi (0 unless `fidelity.backscatter: on`) |
 | `backscatter_rb` | 1 (complex128) | B,N,M_b | rb_n = 2 pi beta_n/FSR per longitudinal order (applied as order n mod M_b, M_b = `ring.optics.backscatter_orders`); beta_n complex Gaussian with E\|beta_n\|^2 = (splitting/2)^2, uniform phase, per device; beta_n = splitting/2 with variation off; zeros when off |
-| `tcmt_orders` | int | | reserved legacy count, unused by exact optics (`ring.optics.tcmt_orders`) |
 | `fwhm_hz` | Hz | B,N | c/(lambda_res Q_L) |
 
 Temperature model (R1): the resonance at ring temperature T (heater off, reference bias) is
@@ -724,7 +723,7 @@ the `sim.*` settings the kernel needs: `reset_protocol` (0 laser_ramp, 1 branch_
 
 ### flags (`FidelityFlags`)
 
-Ints `self_heating, thermo_optic_order, thermal_model, junction_model, optics_model, backscatter, shot_noise,
+Ints `self_heating, thermo_optic_order, thermal_model, junction_model, backscatter, shot_noise,
 pattern_noise, data_modulation, heater_anchor`; `as_array()` gives the int32 array in
 `FidelityFlags.ORDER`.
 
@@ -877,7 +876,6 @@ is current.
 | `ring.optics.alpha_l_slope_per_k2` | float | die | per_k2 | required | d alpha_L / dT |
 | `ring.optics.backscatter_splitting_ghz` | float | ring | ghz |  | CW/CCW mode splitting 2\|beta\|/2pi (not the coupling rate) |
 | `ring.optics.backscatter_orders` | int |  |  | setting; default 5 | M_b: number of independent complex beta values, one per longitudinal order, repeated periodically over the orders (use 5 or more) |
-| `ring.optics.tcmt_orders` | int |  |  | setting; default 3 | reserved legacy setting - unused by exact ring optics |
 | `ring.thermal.dlambda_dt_pm_per_k` | float | ring | pm_per_k | required | s0 = dlambda/dT at the ring temperature T0: the single thermo-optic anchor (R1) |
 | `ring.thermal.dlambda_dt_ref_ring_temp_c` | float | die | c | required | T0 of s0 |
 | `ring.thermal.dlambda_dt_beta_per_k` | float | die | per_k | required | beta of s(T) = s0*(1+beta*(T-T0)) |

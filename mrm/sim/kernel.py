@@ -632,8 +632,6 @@ def _eng_pabs_general(t, k, packed_f, packed_i):
         rbk,
         line_rows[optics.SELF_HEATING_RING_LINE_ROW_PHASE_RESONANCE_WAVELENGTH_DERIVATIVE],
         two,
-        packed_i[optics.SELF_HEATING_HEADER_INDEX_RESERVED_MODEL_FLAG] != 0,
-        packed_i[optics.SELF_HEATING_HEADER_INDEX_RESERVED_MODE_ORDER_COUNT],
         True,
         orl,
         orr,
@@ -1917,7 +1915,7 @@ def _oracle(P, S, b):
     _oracle_a(P.n_rings, S.ring_float[b], S.ring_int[b], S.selfheat_float[b], P.selfheat_int[b], S.oracle_phi[b],
               S.oracle_k2t[b], S.oracle_k2d[b], S.oracle_amp[b], S.oracle_trt[b], S.oracle_psi[b], S.oracle_res0[b],
               S.oracle_res1[b], S.oracle_cw[b], S.oracle_fw[b], S.line_float[b], P.ph_ring[b], S.junction[b],
-              P.fwhm_hz[b], P.z_opt_self[b], P.use_tcmt, P.m_orders, P.lock_ref_mode, S.m_ref[b])
+              P.fwhm_hz[b], P.z_opt_self[b], P.lock_ref_mode, S.m_ref[b])
 
 
 # run `_oracle` on one world's arrays without the numba runtime.
@@ -1947,8 +1945,6 @@ def _oracle_a(
     junction,
     fwhm_b,
     z_opt_b,
-    use_tcmt,
-    m_orders,
     lock_ref_mode,
     m_ref,
 ):
@@ -2019,8 +2015,6 @@ def _oracle_a(
                 ra,
                 rtrt,
                 rbk[n],
-                use_tcmt != 0,
-                m_orders,
                 True,
                 cw,
                 fw,
@@ -3768,8 +3762,6 @@ def _world_loop(
                 junction,
                 fwhm_b,
                 P.z_opt_self[b],
-                P.use_tcmt,
-                P.m_orders,
                 P.lock_ref_mode,
                 S.m_ref[b],
             )

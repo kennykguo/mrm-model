@@ -37,8 +37,6 @@ from mrm.plant.optical.layout import (
     SELF_HEATING_HEADER_INDEX_LAST_EVALUATION_CACHE_OFFSET,
     SELF_HEATING_HEADER_INDEX_NO_BACKSCATTER_FLAGS_OFFSET,
     SELF_HEATING_HEADER_INDEX_REAL_WORKSPACE_OFFSET,
-    SELF_HEATING_HEADER_INDEX_RESERVED_MODE_ORDER_COUNT,
-    SELF_HEATING_HEADER_INDEX_RESERVED_MODEL_FLAG,
     SELF_HEATING_HEADER_INDEX_RING_COUNT,
     SELF_HEATING_HEADER_INDEX_RING_LINE_OUTPUTS_OFFSET,
     SELF_HEATING_HEADER_INDEX_RING_LINE_PARAMETER_BLOCK_OFFSET,
@@ -93,8 +91,6 @@ def packing_build_self_heating_optical_state(
     psi: ArrayLike | None = None,  # psi = psi (rad) - additional coupler phase - type scalar, sequence, NumPy array, or None, broadcast to (N, L)
     rb: ArrayLike | None = None,  # rb = r_b (1) - complex round-trip backscatter coupling by resonance order - type scalar, sequence, NumPy array, or None, shape (orders,) or (N, orders)
     nrz: BinaryDataLevels | None = None,  # nrz = data_levels (mixed units) - optional p1 (1), phi1 (rad), a1 (1), and eta1 (1) fields - type BinaryDataLevels dict or None
-    method: str = "exact",  # method = model (1) - must be exact - type str
-    m_orders: int = 3,  # m_orders = reserved count (1) - retained for existing call layouts - type int scalar
     commit_slope: bool = False,  # commit_slope = slope_enabled (1) - write phase and resonance-wavelength derivatives on commit - type bool scalar
 ) -> tuple[
     PackedOpticalValues,  # packed_f = optics_state (mixed units) - SELF_HEATING_HEADER_* blocks with typed parameters, caches, and outputs - type float64 ndarray, shape (packed_value_count,)
@@ -122,12 +118,6 @@ def packing_build_self_heating_optical_state(
         backscatter_by_ring,
         use_two_data_levels,
     ) = prepared_inputs
-    # the packed state uses the exact-model coefficient layout.
-    if method != "exact":
-        raise ValueError("only exact ring optics is supported - TCMT is archived")
-    # the scatterer table needs at least one longitudinal order.
-    if int(m_orders) < 1:
-        raise ValueError("m_orders must be >= 1")
     ring_count, line_count = level0_phase.shape
     backscatter_order_count = backscatter_by_ring.shape[1]
     # broadcast line wavelengths to match the phase of each ring and laser pair.
@@ -178,15 +168,7 @@ def packing_build_self_heating_optical_state(
         packed_i[SELF_HEATING_HEADER_INDEX_LASER_LINE_COUNT],
         packed_i[SELF_HEATING_HEADER_INDEX_BACKSCATTER_ORDER_COUNT],
     ) = (ring_count, line_count, backscatter_order_count)
-    (
-        packed_i[SELF_HEATING_HEADER_INDEX_TWO_DATA_LEVELS_FLAG],
-        packed_i[SELF_HEATING_HEADER_INDEX_RESERVED_MODEL_FLAG],
-        packed_i[SELF_HEATING_HEADER_INDEX_RESERVED_MODE_ORDER_COUNT],
-    ) = (
-        int(use_two_data_levels),
-        0,
-        int(m_orders),
-    )
+    packed_i[SELF_HEATING_HEADER_INDEX_TWO_DATA_LEVELS_FLAG] = int(use_two_data_levels)
     packed_i[SELF_HEATING_HEADER_INDEX_COMMIT_OPTICAL_DERIVATIVES_FLAG] = int(bool(commit_slope))
     packed_i[SELF_HEATING_HEADER_INDEX_FAR_LINE_HOLD_ENABLED_FLAG] = 0
     block_offset = 0

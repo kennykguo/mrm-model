@@ -119,7 +119,7 @@ def test_energy_balance_exact_all_ports():
         r = optics.physics_evaluate_exact_ring_response(phi, k2t, k2d, a, trt, rb=rb, psi_rad=0.3, s_in=s[0], s_thru_in=s[1], s_drop_in=s[2],
                               s_add=s[3])
         pin = np.sum(np.abs(s) ** 2, axis=0)
-        pout = r.physics_reflected_power + r.physics_through_port_power + r.p_drop + r.p_add_out + r.p_loss
+        pout = r.physics_reflected_power + r.physics_through_port_power + r.physics_drop_port_power + r.physics_add_port_power + r.p_loss
         assert np.max(np.abs(pout - pin) / pin) < 1e-12
 
 
@@ -157,12 +157,12 @@ def test_airy_closed_forms_notch_and_drop_peak():
         r = optics.physics_evaluate_exact_ring_response(phi, k2t, k2d, a, trt)
         th, dr = _airy_powers(phi, t1, t2, a)
         np.testing.assert_allclose(r.physics_through_port_power, th, atol=1e-13)
-        np.testing.assert_allclose(r.p_drop, dr, atol=1e-14)
-        assert np.all(r.physics_reflected_power == 0) and np.all(r.p_add_out == 0)
+        np.testing.assert_allclose(r.physics_drop_port_power, dr, atol=1e-14)
+        assert np.all(r.physics_reflected_power == 0) and np.all(r.physics_add_port_power == 0)
         res = optics.physics_evaluate_exact_ring_response(2 * math.pi * N0, k2t, k2d, a, trt)
-        assert math.isclose(float(res.p_thru), ((t2 * a - t1) / (1 - t1 * t2 * a)) ** 2, rel_tol=1e-10,
+        assert math.isclose(float(res.physics_through_port_power), ((t2 * a - t1) / (1 - t1 * t2 * a)) ** 2, rel_tol=1e-10,
                             abs_tol=1e-15)
-        assert math.isclose(float(res.p_drop), (1 - t1 ** 2) * (1 - t2 ** 2) * a / (1 - t1 * t2 * a) ** 2,
+        assert math.isclose(float(res.physics_drop_port_power), (1 - t1 ** 2) * (1 - t2 ** 2) * a / (1 - t1 * t2 * a) ** 2,
                             rel_tol=1e-12)
 
 
@@ -173,18 +173,18 @@ def test_all_pass_special_case():
     phi = 2 * math.pi * N0 + np.linspace(-math.pi, math.pi, 1001)
     rb = np.array([0.02 + 0.01j, -0.03j])
     r = optics.physics_evaluate_exact_ring_response(phi, k2t, 0.0, a, trt, rb=rb)
-    assert np.all(r.p_drop == 0) and np.all(r.p_add_out == 0)
+    assert np.all(r.physics_drop_port_power == 0) and np.all(r.physics_add_port_power == 0)
     np.testing.assert_allclose(r.physics_through_port_power + r.physics_reflected_power + r.p_loss, 1.0, atol=1e-13)
     r0 = optics.physics_evaluate_exact_ring_response(phi, k2t, 0.0, a, trt)
     allpass = (a * a - 2 * a * t1 * np.cos(phi) + t1 * t1) / (1 - 2 * a * t1 * np.cos(phi) + (a * t1) ** 2)
-    np.testing.assert_allclose(r0.p_thru, allpass, atol=1e-13)
+    np.testing.assert_allclose(r0.physics_through_port_power, allpass, atol=1e-13)
     crit = optics.physics_evaluate_exact_ring_response(2 * math.pi * N0, 1 - a * a, 0.0, a, trt)        # t1 = a: critical coupling
-    assert float(crit.p_thru) < 1e-25
+    assert float(crit.physics_through_port_power) < 1e-25
     assert math.isclose(float(crit.p_loss), 1.0, rel_tol=1e-12)
     bus = optics.physics_propagate_bus_spectrum(np.ones(3), np.full((1, 3), 2 * math.pi * N0) + [[0.0, 0.1, 1.0]], k2t, 0.0, a, trt,
                                1.0)
     np.testing.assert_allclose(bus.thru[0], optics.physics_evaluate_exact_ring_response(2 * math.pi * N0 + np.array([0.0, 0.1, 1.0]), k2t, 0.0,
-                                                              a, trt).p_thru, rtol=1e-12, atol=1e-16)
+                                                              a, trt).physics_through_port_power, rtol=1e-12, atol=1e-16)
 
 
 def test_fsr_periodicity_and_per_order_backscatter():
@@ -202,9 +202,9 @@ def test_fsr_periodicity_and_per_order_backscatter():
     rb3 = np.array([0.01, 0.03 + 0.02j, 0.05j])
     b3 = optics.physics_evaluate_exact_ring_response(phi, k2t, k2d, a, trt, rb=rb3)
     s3 = optics.physics_evaluate_exact_ring_response(phi + 2 * math.pi * 3, k2t, k2d, a, trt, rb=rb3)
-    np.testing.assert_allclose(s3.p_refl, b3.p_refl, rtol=1e-9)
+    np.testing.assert_allclose(s3.physics_reflected_power, b3.physics_reflected_power, rtol=1e-9)
     s1 = optics.physics_evaluate_exact_ring_response(phi + 2 * math.pi, k2t, k2d, a, trt, rb=rb3)
-    assert np.max(np.abs(s1.p_refl - b3.p_refl)) > 1e-3 * np.max(b3.p_refl)
+    assert np.max(np.abs(s1.physics_reflected_power - b3.physics_reflected_power)) > 1e-3 * np.max(b3.physics_reflected_power)
 
 
 def test_constant_scatterer_matches_independent_solver():
@@ -265,7 +265,7 @@ def test_tcmt_single_order_closed_forms():
     r = archived_tcmt.ring_tcmt(phi, k2t, k2d, a, trt, m_orders=1)
     lor = delta ** 2 + kap ** 2 / 4
     np.testing.assert_allclose(r.physics_through_port_power, 1 - ke * (ki + kd) / lor, rtol=1e-12, atol=1e-15)
-    np.testing.assert_allclose(r.p_drop, ke * kd / lor, rtol=1e-12)
+    np.testing.assert_allclose(r.physics_drop_port_power, ke * kd / lor, rtol=1e-12)
     np.testing.assert_allclose(r.u_cw, ke / lor, rtol=1e-12)
     np.testing.assert_allclose(r.p_loss, ki * ke / lor, rtol=1e-12)
     g = 0.2 * kap * np.exp(0.4j)
@@ -304,9 +304,9 @@ def test_tcmt_vs_exact_within_1pct(m_orders, q_min):
             k2t, k2d, a, trt, _ = ring_params(q_l, ke_f, kd_f)
             e = optics.physics_evaluate_exact_ring_response(phi, k2t, k2d, a, trt)
             t = archived_tcmt.ring_tcmt(phi, k2t, k2d, a, trt, m_orders=m_orders)
-            assert np.max(np.abs(t.p_thru - e.p_thru)) < 0.01
+            assert np.max(np.abs(t.physics_through_port_power - e.physics_through_port_power)) < 0.01
             if kd_f > 0:
-                assert np.max(np.abs(t.p_drop - e.p_drop)) < 0.01 * e.p_drop.max()
+                assert np.max(np.abs(t.physics_drop_port_power - e.physics_drop_port_power)) < 0.01 * e.physics_drop_port_power.max()
             assert np.max(np.abs(t.p_loss - e.p_loss)) < 0.01 * e.p_loss.max()
 
 
@@ -323,13 +323,13 @@ def test_tcmt_deviation_scales_as_inverse_finesse_squared():
             if quantity == "thru_drop":
                 e = optics.physics_evaluate_exact_ring_response(phi, k2t, k2d, a, trt)
                 t = archived_tcmt.ring_tcmt(phi, k2t, k2d, a, trt, m_orders=1)
-                dev = max(np.abs(t.p_thru - e.p_thru).max(), np.abs(t.p_drop - e.p_drop).max())
+                dev = max(np.abs(t.physics_through_port_power - e.physics_through_port_power).max(), np.abs(t.physics_drop_port_power - e.physics_drop_port_power).max())
             else:
                 rb = 0.15 * kap * trt * beta_shape                      # |g|/kappa fixed at 0.15 x O(1)
                 e = optics.physics_evaluate_exact_ring_response(phi, k2t, k2d, a, trt, rb=rb)
                 t = archived_tcmt.ring_tcmt(phi, k2t, k2d, a, trt, rb=rb, m_orders=1)
-                dev = max(np.abs(t.p_refl - e.p_refl).max() / e.p_refl.max(),
-                          np.abs(t.p_add_out - e.p_add_out).max() / e.p_add_out.max(),
+                dev = max(np.abs(t.physics_reflected_power - e.physics_reflected_power).max() / e.physics_reflected_power.max(),
+                          np.abs(t.physics_add_port_power - e.physics_add_port_power).max() / e.physics_add_port_power.max(),
                           np.abs(t.u_ccw - e.u_ccw).max() / e.u_ccw.max())
             scaled.append(dev * f * f)
         scaled = np.array(scaled)
@@ -346,11 +346,11 @@ def test_single_scatterer_would_be_first_order():
         g = 0.15 * kap * np.exp(0.7j)
         rb = np.array([g * trt])
         phis = 2 * math.pi * N0 + np.linspace(-3, 3, 61) * kap * trt / 2
-        tc = archived_tcmt.ring_tcmt(phis, k2t, k2d, a, trt, rb=rb, m_orders=1).p_refl
+        tc = archived_tcmt.ring_tcmt(phis, k2t, k2d, a, trt, rb=rb, m_orders=1).physics_reflected_power
         rho_single = -1j * np.exp(1j * 2 * math.pi * N0 * 0.5) * np.conj(rb[0])
         single = np.array([abs(_dense_loop_solve(p, t1, k1, t2, k2, a, [(0.25, rho_single)])["refl"]) ** 2
                            for p in phis])
-        pair = optics.physics_evaluate_exact_ring_response(phis, k2t, k2d, a, trt, rb=rb).p_refl
+        pair = optics.physics_evaluate_exact_ring_response(phis, k2t, k2d, a, trt, rb=rb).physics_reflected_power
         out[q_l] = (np.abs(single - tc).max() / tc.max(), np.abs(pair - tc).max() / tc.max())
     ratio_single = out[3500][0] / out[14000][0]          # ~4 for O(1/F)
     ratio_pair = out[3500][1] / out[14000][1]            # ~16 for O(1/F^2)
@@ -369,8 +369,8 @@ def test_tcmt_order_window_is_centred_on_the_line():
     for m in range(1, 7):
         up = archived_tcmt.ring_tcmt(2 * math.pi * (N0 + x), k2t, k2d, a, trt, m_orders=m)
         dn = archived_tcmt.ring_tcmt(2 * math.pi * (N0 - x), k2t, k2d, a, trt, m_orders=m)
-        np.testing.assert_allclose(up.p_drop, dn.p_drop, rtol=1e-11)
-        np.testing.assert_allclose(up.p_thru, dn.p_thru, rtol=1e-11)
+        np.testing.assert_allclose(up.physics_drop_port_power, dn.physics_drop_port_power, rtol=1e-11)
+        np.testing.assert_allclose(up.physics_through_port_power, dn.physics_through_port_power, rtol=1e-11)
         for xi, pu in zip(x, up.drop):
             lo = math.floor(N0 + xi + 0.5 - (m - 1) / 2)
             orders = np.arange(lo, lo + m)
@@ -413,12 +413,12 @@ def test_lorentzian_limit_of_the_exact_ring():
     delta = (phi - 2 * math.pi * N0) / trt
     lor = delta ** 2 + kap ** 2 / 4
     e = optics.physics_evaluate_exact_ring_response(phi, k2t, k2d, a, trt)
-    np.testing.assert_allclose(e.p_thru, 1 - ke * (ki + kd) / lor, atol=2e-4)
-    np.testing.assert_allclose(e.p_drop, ke * kd / lor, rtol=5e-4)
+    np.testing.assert_allclose(e.physics_through_port_power, 1 - ke * (ki + kd) / lor, atol=2e-4)
+    np.testing.assert_allclose(e.physics_drop_port_power, ke * kd / lor, rtol=5e-4)
     np.testing.assert_allclose(e.u_cw, ke / lor, rtol=5e-4)
     np.testing.assert_allclose(e.p_loss, ki * ke / lor, rtol=5e-4)
-    assert math.isclose(float(e.p_thru[200]), ((ki + kd - ke) / kap) ** 2, abs_tol=2e-4)   # notch depth
-    assert math.isclose(float(e.p_drop[200]), 4 * ke * kd / kap ** 2, rel_tol=2e-4)       # drop peak
+    assert math.isclose(float(e.physics_through_port_power[200]), ((ki + kd - ke) / kap) ** 2, abs_tol=2e-4)   # notch depth
+    assert math.isclose(float(e.physics_drop_port_power[200]), 4 * ke * kd / kap ** 2, rel_tol=2e-4)       # drop peak
 
 
 def test_tcmt_tail_underestimate_400ghz():
@@ -435,12 +435,12 @@ def test_tcmt_tail_underestimate_400ghz():
         e = optics.physics_evaluate_exact_ring_response(ph, k2t, k2d, a, trt)
         t1 = archived_tcmt.ring_tcmt(ph, k2t, k2d, a, trt, m_orders=1)
         t7 = archived_tcmt.ring_tcmt(ph, k2t, k2d, a, trt, m_orders=7)
-        assert abs(db(e.p_thru) - th_a) < 0.03 and abs(db(t1.p_thru) - th_t) < 0.03
-        assert abs(db(e.p_drop) - dr_a) < 0.03 and abs(db(t1.p_drop) - dr_t) < 0.03
-        assert abs(db(t7.p_drop) - db(e.p_drop)) < 0.11      # notes: "within 0.1 dB"; 0.106 dB at exactly FSR/2
+        assert abs(db(e.physics_through_port_power) - th_a) < 0.03 and abs(db(t1.physics_through_port_power) - th_t) < 0.03
+        assert abs(db(e.physics_drop_port_power) - dr_a) < 0.03 and abs(db(t1.physics_drop_port_power) - dr_t) < 0.03
+        assert abs(db(t7.physics_drop_port_power) - db(e.physics_drop_port_power)) < 0.11      # notes: "within 0.1 dB"; 0.106 dB at exactly FSR/2
     ph = 2 * math.pi * N0 + 2 * math.pi * 400e9 * trt
-    under = 1 - float(archived_tcmt.ring_tcmt(ph, k2t, k2d, a, trt, m_orders=1).p_drop) / float(
-        optics.physics_evaluate_exact_ring_response(ph, k2t, k2d, a, trt).p_drop)
+    under = 1 - float(archived_tcmt.ring_tcmt(ph, k2t, k2d, a, trt, m_orders=1).physics_drop_port_power) / float(
+        optics.physics_evaluate_exact_ring_response(ph, k2t, k2d, a, trt).physics_drop_port_power)
     assert 0.13 < under < 0.17
 
 
@@ -451,7 +451,7 @@ def test_backscatter_reflection_table():
     for rbs, ref in ((0.003, -31.6), (0.0124, -19.4), (0.03, -12.2)):
         for res in (optics.physics_evaluate_exact_ring_response(2 * math.pi * N0, k2t, 0.0, a, trt, rb=np.array([rbs])),
                     archived_tcmt.ring_tcmt(2 * math.pi * N0, k2t, 0.0, a, trt, rb=np.array([rbs]), m_orders=1)):
-            assert abs(10 * math.log10(float(res.p_refl)) - ref) < 0.1
+            assert abs(10 * math.log10(float(res.physics_reflected_power)) - ref) < 0.1
 
 
 # -------------------------------------------------------------------------------------------- reciprocity and unitarity
@@ -486,11 +486,11 @@ def test_backward_input_equals_mirrored_ring(method):
             return archived_tcmt.ring_tcmt(*args, m_orders=3, **kw)
     b = f(ph, k2t, k2d, a, trt, rb=rb, psi_rad=0.2, s_in=0.0, s_thru_in=1.0)
     m = f(ph, k2t, k2d, a, trt, rb=np.conj(rb), psi_rad=0.2)
-    for x, y in ((b.p_thru, m.p_refl), (b.p_refl, m.p_thru), (b.p_add_out, m.p_drop), (b.p_drop, m.p_add_out),
+    for x, y in ((b.physics_through_port_power, m.physics_reflected_power), (b.physics_reflected_power, m.physics_through_port_power), (b.physics_add_port_power, m.physics_drop_port_power), (b.physics_drop_port_power, m.physics_add_port_power),
                  (b.u_ccw, m.u_cw), (b.u_cw, m.u_ccw), (b.p_loss, m.p_loss)):
         np.testing.assert_allclose(x, y, rtol=1e-12, atol=1e-15 * np.max(np.abs(x)))
     nb = f(ph, k2t, k2d, a, trt, psi_rad=0.2, s_in=0.0, s_thru_in=1.0)
-    assert np.max(nb.p_drop) == 0.0
+    assert np.max(nb.physics_drop_port_power) == 0.0
 
 
 # -------------------------- doublet resolution (compact-model notes, section 2.8, as corrected in its verification log)
@@ -521,7 +521,7 @@ def test_doublet_resolution_thresholds():
                         r = archived_tcmt.ring_tcmt(2 * math.pi * N0 + dphi, k2t, k2d, a, trt, rb=rb, m_orders=1)
                     else:
                         r = optics.physics_evaluate_exact_ring_response(2 * math.pi * N0 + dphi, k2t, k2d, a, trt, rb=rb)
-                    return float(r.p_drop if port == "drop" else r.physics_through_port_power)
+                    return float(r.physics_drop_port_power if port == "drop" else r.physics_through_port_power)
                 curv = _curvature_at_zero(fun, h)
                 # drop: a dip means a local MIN at 0 (curv > 0); through: a split notch means a local MAX (curv < 0)
                 has_dip = curv > 0 if port == "drop" else curv < 0
@@ -537,9 +537,9 @@ def test_monitor_tracks_intracavity_energy():
     ki, ke, kd = optics.physics_exact_ring_to_coupled_mode_parameters(k2t, k2d, a, trt)
     phi = 2 * math.pi * N0 + np.linspace(-1, 1, 41) * kap * trt
     t = archived_tcmt.ring_tcmt(phi, k2t, k2d, a, trt, m_orders=1)
-    np.testing.assert_allclose(t.p_drop * ki / kd, t.p_loss, rtol=1e-12)
+    np.testing.assert_allclose(t.physics_drop_port_power * ki / kd, t.p_loss, rtol=1e-12)
     e = optics.physics_evaluate_exact_ring_response(phi, k2t, k2d, a, trt)
-    np.testing.assert_allclose(e.p_drop * ki / kd, e.p_loss, rtol=1e-2)
+    np.testing.assert_allclose(e.physics_drop_port_power * ki / kd, e.p_loss, rtol=1e-2)
 
 
 @pytest.mark.parametrize("method,rb", [("exact", None), ("exact", np.array([0.05 + 0.02j, -0.03j, 0.04])),
@@ -552,14 +552,13 @@ def test_phase_derivatives_against_finite_differences(method, rb):
     h = 1e-6
     r, rp, rm = f(phi), f(phi + h), f(phi - h)
     for an, num in ((r.dloss_dphi, (rp.p_loss - rm.p_loss) / (2 * h)),
-                    (r.dthru_dphi, (rp.p_thru - rm.p_thru) / (2 * h)),
-                    (r.ddrop_dphi, (rp.p_drop - rm.p_drop) / (2 * h))):
+                    (r.dthru_dphi, (rp.physics_through_port_power - rm.physics_through_port_power) / (2 * h)),
+                    (r.ddrop_dphi, (rp.physics_drop_port_power - rm.physics_drop_port_power) / (2 * h))):
         assert np.max(np.abs(an - num)) < 1e-6 * np.max(np.abs(num))
 
 
-@pytest.mark.parametrize("method,with_bs,nrz", [("exact", True, True), ("exact", False, True),
-                                                ("exact", True, False)])
-def test_dpabs_dlambda_res_against_finite_differences(method, with_bs, nrz):
+@pytest.mark.parametrize("with_bs,nrz", [(True, True), (False, True), (True, False)])
+def test_dpabs_dlambda_res_against_finite_differences(with_bs, nrz):
     """The slope that the Newton step of the implicit self-heating solve uses: dP_abs/d lambda_res of every ring
     (input held fixed), from dpabs_dlambda_res and from the bus pass with slopes, against a central difference of
     P_abs under a rigid resonance shift."""
@@ -570,8 +569,8 @@ def test_dpabs_dlambda_res_against_finite_differences(method, with_bs, nrz):
     phi = 2 * math.pi * N0 + rng.uniform(-1.0, 1.0, (n, nl))
     rb = (rng.normal(size=(n, 3)) + 1j * rng.normal(size=(n, 3))) * 0.04 if with_bs else None
     nz = dict(p1=np.array([0.3, 0.5, 0.8]), phi1=phi + 0.1, a1=a * 0.997, eta1=0.9) if nrz else None
-    bus = optics.physics_propagate_bus_spectrum(np.full(nl, 2e-3), phi, k2t, k2d, a, trt, 0.85, rb=rb, nrz=nz, method=method, lam_m=lam)
-    pabs, slope = optics.physics_absorbed_power_and_resonance_slope(bus.p_in, phi, k2t, k2d, a, trt, 0.85, lam, rb=rb, nrz=nz, method=method)
+    bus = optics.physics_propagate_bus_spectrum(np.full(nl, 2e-3), phi, k2t, k2d, a, trt, 0.85, rb=rb, nrz=nz, lam_m=lam)
+    pabs, slope = optics.physics_absorbed_power_and_resonance_slope(bus.p_in, phi, k2t, k2d, a, trt, 0.85, lam, rb=rb, nrz=nz, )
     np.testing.assert_allclose(pabs, bus.abs_sum, rtol=1e-12)
     np.testing.assert_allclose(slope, bus.dabs_dlam, rtol=1e-10)
     dpl = optics.physics_phase_sensitivity_to_resonance_shift(trt, lam)
@@ -580,7 +579,7 @@ def test_dpabs_dlambda_res_against_finite_differences(method, with_bs, nrz):
     def pabs_at(shift):
         nz2 = None if nz is None else dict(nz, phi1=nz["phi1"] + shift * dpl)
         return optics.physics_absorbed_power_and_resonance_slope(bus.p_in, phi + shift * dpl, k2t, k2d, a, trt, 0.85, lam, rb=rb, nrz=nz2,
-                                        method=method)[0]
+                                        )[0]
     fd = (pabs_at(dl) - pabs_at(-dl)) / (2 * dl)
     np.testing.assert_allclose(slope, fd, rtol=1e-5, atol=1e-8 * np.max(np.abs(fd)))
 
@@ -679,8 +678,8 @@ def test_bus_single_ring_equals_ring_exact(rb):
     phi = 2 * math.pi * N0 + np.linspace(-2, 2, 9)
     bus = optics.physics_propagate_bus_spectrum(np.full(9, 1.5e-3), phi[None, :], k2t, k2d, a, trt, 0.8, rb=rb, psi=0.1)
     r = optics.physics_evaluate_exact_ring_response(phi, k2t, k2d, a, trt, rb=rb, psi_rad=0.1)
-    for got, want in ((bus.thru[0], r.physics_through_port_power), (bus.drop[0], r.p_drop), (bus.refl[0], r.physics_reflected_power),
-                      (bus.add_out[0], r.p_add_out), (bus.loss[0], r.p_loss), (bus.u_cw[0], r.u_cw),
+    for got, want in ((bus.thru[0], r.physics_through_port_power), (bus.drop[0], r.physics_drop_port_power), (bus.refl[0], r.physics_reflected_power),
+                      (bus.add_out[0], r.physics_add_port_power), (bus.loss[0], r.p_loss), (bus.u_cw[0], r.u_cw),
                       (bus.u_ccw[0], r.u_ccw)):
         np.testing.assert_allclose(got, 1.5e-3 * want, rtol=1e-11, atol=1e-30)
     np.testing.assert_allclose(bus.absorbed[0], 0.8 * bus.loss[0], rtol=1e-14)
@@ -701,7 +700,7 @@ def test_bus_order_and_cascade():
             p = p * t2[k]
             np.testing.assert_allclose(b.p_in[k], p, rtol=1e-14)
             single = optics.physics_evaluate_exact_ring_response(phi[k], k2t, k2d, a, trt)
-            np.testing.assert_allclose(b.thru[k], p * single.p_thru, rtol=1e-12, atol=1e-12 * p.max())
+            np.testing.assert_allclose(b.thru[k], p * single.physics_through_port_power, rtol=1e-12, atol=1e-12 * p.max())
             p = b.thru[k]
         np.testing.assert_allclose(b.p_out, p * 0.95, rtol=1e-14)
     with pytest.raises(ValueError):
@@ -857,8 +856,6 @@ def test_input_validation():
     with pytest.raises(ValueError):
         optics.physics_evaluate_exact_ring_response(float("nan"), k2t, k2d, a, trt)
     with pytest.raises(ValueError):
-        optics.physics_ring_scattering_matrix(0.0, k2t, k2d, a, trt, method="airy")
-    with pytest.raises(ValueError):
         optics.physics_propagate_bus_spectrum(np.ones(2), np.zeros((1, 3)), k2t, k2d, a, trt, 0.8)
     ph = np.zeros((2, 3))
     for kw in (dict(eta=1.2), dict(eta=0.8, bus_t2=[1.0, 1.1]), dict(eta=0.8, bus_t2_out=-0.1),
@@ -886,8 +883,8 @@ def test_dark_lines_and_open_segments_give_zeros_not_nans():
     assert b.refl_in[1] == 0 and b.refl_in[0] > 0
 
 
-@pytest.mark.parametrize("method,with_bs", [("exact", True), ("exact", False)])
-def test_kernel_walk_reproduces_bus_propagate(method, with_bs):
+@pytest.mark.parametrize("with_bs", [True, False])
+def test_kernel_walk_reproduces_bus_propagate(with_bs):
     """The integration recipe of the compiled engine: walk bus_order with dpabs_dlambda_res_nb (the Newton
     evaluation) and evaluate_ring_optical_outputs (the commit; its through output times bus_t2 of the next ring is that ring's
     input), then bus_finalize_nb. The compiled kernel API, preallocated workspaces, reused across calls, must give
@@ -921,11 +918,10 @@ def test_kernel_walk_reproduces_bus_propagate(method, with_bs):
         rb,
         dpl,
     )
-    tc = method == "tcmt"
     ref_rl, ref_r, ref_l = optics.assembly_bus_outputs(n, nl)
     cw, fw, work = optics.assembly_ring_field_workspace(nl)
     optics.physics_propagate_bus_optical_power_into_output_buffers(
-        p_in, order, t2, 0.95, p1, *ring_arrays, True, tc, 3, True, ref_rl, ref_r, ref_l, work, cw, fw
+        p_in, order, t2, 0.95, p1, *ring_arrays, True, True, ref_rl, ref_r, ref_l, work, cw, fw
     )
     out_rl, out_r, out_l = optics.assembly_bus_outputs(n, nl)
     out_rl[:] = np.nan  # every field must be written
@@ -934,8 +930,8 @@ def test_kernel_walk_reproduces_bus_propagate(method, with_bs):
     pin = p_in.copy()
     for k in order:
         pin *= t2[k]
-        pabs, slope = optics.physics_evaluate_ring_absorbed_power_and_resonance_wavelength_derivative(k, pin, p1[k], *ring_arrays, True, tc, 3, cw, fw)
-        optics.physics_evaluate_ring_optical_outputs(k, pin, p1[k], *ring_arrays, True, tc, 3, True, out_rl, out_r, pin, cw, fw)
+        pabs, slope = optics.physics_evaluate_ring_absorbed_power_and_resonance_wavelength_derivative(k, pin, p1[k], *ring_arrays, True, cw, fw)
+        optics.physics_evaluate_ring_optical_outputs(k, pin, p1[k], *ring_arrays, True, True, out_rl, out_r, pin, cw, fw)
         assert math.isclose(pabs, out_r[optics.RING_OUTPUT_ROW_TOTAL_ABSORBED_POWER, k], rel_tol=1e-13)
         assert math.isclose(
             slope,
@@ -951,7 +947,7 @@ def test_kernel_walk_reproduces_bus_propagate(method, with_bs):
 
 # -------------------------------------------------------------------------- self-heating adapter for mrm.plant.selfheat
 
-def _selfheat_case(method="exact", nrz=True, power=2e-3):
+def _selfheat_case(nrz=True, power=2e-3):
     """A 3-ring, 4-line bus packed for the self-heating adapter (pack_selfheat_args), power W per line.
 
     Returns (packed_f, packed_i, (p_in, phi_ref, k2t, k2d, a, trt, lam, bus keywords, thermo-optic law)). The law is
@@ -963,7 +959,7 @@ def _selfheat_case(method="exact", nrz=True, power=2e-3):
     phi = 2 * math.pi * N0 + rng.uniform(-1.5, 0.3, (n, nl))         # mostly blue of resonance (heating red-shifts)
     rb = (rng.normal(size=(n, 5)) + 1j * rng.normal(size=(n, 5))) * 0.03
     lam = LAM0 + np.arange(nl) * 2.3e-9
-    kw = dict(bus_order=[2, 0, 1], bus_t2=[0.99, 0.98, 0.97], bus_t2_out=0.95, rb=rb, method=method,
+    kw = dict(bus_order=[2, 0, 1], bus_t2=[0.99, 0.98, 0.97], bus_t2_out=0.95, rb=rb,
               nrz=dict(p1=[0.5, 0.4, 0.6], phi1=phi + 0.05, a1=a * 0.998, eta1=0.88) if nrz else None)
     law = dict(t_ref=np.array([300.0, 301.0, 299.5]), s0=np.array([80e-12, 75e-12, 85e-12]),
                beta=np.array([1e-3, 2e-3, 0.0]))
@@ -980,8 +976,8 @@ def _phases_at(t, phi_ref, trt, lam, law):
     return phi_ref + optics.physics_phase_sensitivity_to_resonance_shift(trt, lam)[None, :] * shift[:, None]
 
 
-@pytest.mark.parametrize("method,nrz", [("exact", True), ("exact", False)])
-def test_selfheat_adapter_solves_the_implicit_bank(method, nrz):
+@pytest.mark.parametrize("nrz", [True, False])
+def test_selfheat_adapter_solves_the_implicit_bank(nrz):
     """selfheat_pabs / selfheat_commit / selfheat_bounds driven by mrm.plant.selfheat.solver_ring_temperature in bus
     order (as implicit_step_b does): every ring converges, its root satisfies T_k = T_other,k + g_k P_abs,k(T_k)
     with P_abs from an independent bus_propagate at the solved phases, and the packed outputs equal that
@@ -990,7 +986,7 @@ def test_selfheat_adapter_solves_the_implicit_bank(method, nrz):
     within the 10 evaluations that the design review allows per ring (the test asserts at most 3)."""
     from mrm.plant.selfheat import solver_ring_temperature
 
-    packed_f, packed_i, (p_in, phi, k2t, k2d, a, trt, lam, kw, law) = _selfheat_case(method, nrz)
+    packed_f, packed_i, (p_in, phi, k2t, k2d, a, trt, lam, kw, law) = _selfheat_case(nrz)
     n = phi.shape[0]
     p_max, d2p_max, dpdt_max = np.zeros(n), np.zeros(n), np.zeros(n)
     optics.physics_bound_absorbed_power_temperature_response(packed_f, packed_i, 200.0, p_max, d2p_max, dpdt_max)
@@ -1061,7 +1057,7 @@ def test_selfheat_adapter_solves_the_implicit_bank(method, nrz):
 def test_selfheat_adapter_derivative_and_temperature_bounds():
     """dP_abs/dT of selfheat_pabs against a central difference in T, and the temperature-unit bounds of
     selfheat_bounds (P, |dP/dT|, |d2P/dT2|) over a 40 K scan of the first ring in bus order (input fixed)."""
-    packed_f, packed_i, (p_in, phi, k2t, k2d, a, trt, lam, kw, law) = _selfheat_case("exact", True, power=3e-3)
+    packed_f, packed_i, (p_in, phi, k2t, k2d, a, trt, lam, kw, law) = _selfheat_case( True, power=3e-3)
     n = phi.shape[0]
     p_max, d2p_max, dpdt_max = np.zeros(n), np.zeros(n), np.zeros(n)
     optics.physics_bound_absorbed_power_temperature_response(packed_f, packed_i, 200.0, p_max, d2p_max, dpdt_max)
@@ -1090,12 +1086,11 @@ rb = (rng.normal(size=(n, 3)) + 1j*rng.normal(size=(n, 3)))*0.04
 rb[1] = 0
 lam = 1310e-9 + np.array([-1e-9, 0, 1e-9])
 out = {}
-for m, mo in (("exact", 3),):
-    b = optics.physics_propagate_bus_spectrum(np.array([1e-3, 2e-3, 1e-3]), phi, 0.1, 0.002, 0.95, 1/1.8e12, 0.85, rb=rb,
-                             method=m, m_orders=mo, nrz=dict(p1=[0.4, 0.6], phi1=phi + 0.1, a1=0.94, eta1=0.9),
-                             lam_m=lam, bus_t2=[0.99, 0.98])
-    out[m + str(mo)] = np.concatenate([b.thru.ravel(), b.drop.ravel(), b.refl.ravel(), b.absorbed.ravel(),
-                                       b.u_cw.ravel(), b.dabs_dlam, b.pout1.ravel(), b.bound, b.refl_in]).tolist()
+b = optics.physics_propagate_bus_spectrum(np.array([1e-3, 2e-3, 1e-3]), phi, 0.1, 0.002, 0.95, 1/1.8e12, 0.85, rb=rb,
+                         nrz=dict(p1=[0.4, 0.6], phi1=phi + 0.1, a1=0.94, eta1=0.9),
+                         lam_m=lam, bus_t2=[0.99, 0.98])
+out["bus"] = np.concatenate([b.thru.ravel(), b.drop.ravel(), b.refl.ravel(), b.absorbed.ravel(),
+                                   b.u_cw.ravel(), b.dabs_dlam, b.pout1.ravel(), b.bound, b.refl_in]).tolist()
 r = optics.physics_evaluate_exact_ring_response(phi[0], 0.1, 0.002, 0.95, 1/1.8e12, rb=rb[0])
 out["ring"] = np.concatenate([r.physics_through_port_power, r.physics_reflected_power, r.dloss_dphi]).tolist()
 one = np.ones((2, 3))
@@ -1160,23 +1155,22 @@ def test_benchmark_bus_propagate_n8_l8_m3(capsys):
             np.zeros(shape), np.full(shape, k2t), np.full(shape, k2d), np.full(shape, trt), rb, dpl)
 
     @njit
-    def loop(nrep, a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, two, tc, ws,
+    def loop(nrep, a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, two, ws,
              orl, orr, ol, w, c, f):
         acc = 0.0
         for _ in range(nrep):
-            optics.physics_propagate_bus_optical_power_into_output_buffers(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, two, tc,
-                                    3, ws, orl, orr, ol, w, c, f)
+            optics.physics_propagate_bus_optical_power_into_output_buffers(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, two, ws, orl, orr, ol, w, c, f)
             acc += orr[0, 0]
         return acc
 
     timings = {}
-    for label, two, tc, ws in (("exact", False, False, False), ("exact, NRZ two-level", True, False, False),
-                               ("exact, NRZ, with slope", True, False, True)):
-        loop(1, *args, two, tc, ws, out_rl, out_r, out_l, work, cw, fw)
+    for label, two, ws in (("exact", False, False), ("exact, NRZ two-level", True, False),
+                               ("exact, NRZ, with slope", True, True)):
+        loop(1, *args, two, ws, out_rl, out_r, out_l, work, cw, fw)
         best = 1e9
         for _ in range(3):
             t = time.perf_counter()
-            loop(2000, *args, two, tc, ws, out_rl, out_r, out_l, work, cw, fw)
+            loop(2000, *args, two, ws, out_rl, out_r, out_l, work, cw, fw)
             best = min(best, (time.perf_counter() - t) / 2000)
         timings[label] = best
     with capsys.disabled():
@@ -1185,23 +1179,14 @@ def test_benchmark_bus_propagate_n8_l8_m3(capsys):
     assert timings["exact"] < 200e-6
 
 
-# reject archived model requests instead of silently substituting a calculation
-@pytest.mark.parametrize("entry_point", ["matrix", "bus", "slope", "selfheat", "compiled"])
-def test_archived_tcmt_cannot_be_selected(entry_point):
-    k2t, k2d, a, trt, _ = ring_params(3500, 0.5, 0.05)
-    phi = np.full((1, 1), 2 * math.pi * N0 + 0.1)
-    with pytest.raises(ValueError, match="TCMT is archived"):
-        if entry_point == "matrix":
-            optics.physics_ring_scattering_matrix(float(phi[0, 0]), k2t, k2d, a, trt, method="tcmt")
-        elif entry_point == "bus":
-            optics.physics_propagate_bus_spectrum([1e-3], phi, k2t, k2d, a, trt, 0.85, method="tcmt")
-        elif entry_point == "slope":
-            optics.physics_absorbed_power_and_resonance_slope([[1e-3]], phi, k2t, k2d, a, trt, 0.85, LAM0,
-                                                      method="tcmt")
-        elif entry_point == "selfheat":
-            _selfheat_case(method="tcmt")
-        else:
-            cw, fw, _ = optics.assembly_ring_field_workspace(1)
-            res = np.empty((optics.RING_RESPONSE_ROW_COUNT, 1))
-            optics.physics_evaluate_ring_response_per_input_watt(phi[0], np.zeros(1), np.array([k2t]), np.array([k2d]), np.array([a]),
-                               np.array([trt]), np.zeros(1, complex), True, 3, False, cw, fw, res)
+# Inspect the callable interfaces used by experiments and by the compiled plant.
+@pytest.mark.parametrize("fn", [
+    optics.physics_ring_scattering_matrix,
+    optics.physics_propagate_bus_spectrum,
+    optics.physics_absorbed_power_and_resonance_slope,
+    optics.packing_build_self_heating_optical_state,
+    optics.physics_evaluate_ring_response_per_input_watt,
+])
+def test_archived_tcmt_cannot_be_selected(fn):
+    import inspect
+    assert {"method", "m_orders", "use_tcmt"}.isdisjoint(inspect.signature(fn).parameters)

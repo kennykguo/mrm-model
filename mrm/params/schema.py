@@ -124,6 +124,7 @@ ENUM_ALIASES = {
 }
 # keys that were deleted or renamed - a file that still uses one gets this message instead of a did-you-mean
 DELETED = {
+    "ring.optics.tcmt_orders": "the exact optical field calculation uses the physical backscatter table",
     "ring.thermal.rom_file": "FEM artefacts are evaluated by the offline thermal validation tools",
     "ring.optics.absorbed_fraction": "deleted: the heat fraction now comes from ring.optics.loss_budget",
     "ring.optics.d2n_eff_dt2_per_k2": "deleted: relation R1 derives d2n_eff/dT2 from s(T) = s0*(1 + beta*(T - T0)); "
@@ -333,7 +334,6 @@ _KEYS: list[Key] = [
       level="ring", bounds=(0.0, 100.0)),
     S("ring.optics.backscatter_orders", "int", "M_b: number of independent complex beta values, one per longitudinal "
       "order, repeated periodically over the orders (use 5 or more)", default=5, bounds=(1, 64)),
-    S("ring.optics.tcmt_orders", "int", "reserved legacy setting - unused by exact ring optics", default=3, bounds=(1, 63)),
 
     # ring.thermal
     P("ring.thermal.dlambda_dt_pm_per_k", doc="s0 = dlambda/dT at the ring temperature T0: the single thermo-optic "

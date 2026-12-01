@@ -625,7 +625,6 @@ ring:
         aim_ring: {value: 7.0, provenance: inferred, generation: none, source: BAH18,
                    note: "Bahadori 2018 reports r_bs = 0.0124 per round trip for an AIM ring. At FSR 1.8 THz this implies about 7 GHz separation of the two resonances. Prior study range 1–10 GHz."}
     backscatter_orders: 5
-    tcmt_orders: 3
   thermal:
     dlambda_dt_pm_per_k:
       value: {from: "extracted/modes_rib160.json:dlambda_dt_pm_per_k", at: {t_c: 25.0}}

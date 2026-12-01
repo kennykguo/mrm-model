@@ -219,8 +219,6 @@ def physics_propagate_bus_optical_power_into_output_buffers(
     rb: Complex128Matrix,  # rb = r_b (1) - complex round-trip backscatter coupling by resonance order - type complex128 ndarray, shape (N, backscatter_order_count)
     dphi_dlamres: Float64Matrix,  # dphi_dlamres = dphi/dlambda_r (rad/m) - phase slope for a resonance shift - type float64 ndarray, shape (N, L)
     two_level: bool,  # two_level = nrz_enabled (1) - evaluate and average both binary data levels - type bool scalar
-    use_tcmt: bool,  # use_tcmt = reserved flag (1) - must be false to preserve the compiled call layout - type bool scalar
-    m_orders: int,  # m_orders = reserved count (1) - retained for existing call layouts - type int scalar
     with_slope: bool,  # with_slope = slope_enabled (1) - also calculate absorbed-power slopes - type bool scalar
     out_rl: RingLineOutputs,  # out_rl = Y_ring,line (mixed units) - RING_LINE_OUTPUT_* powers (W), energies (J), and power slope (W/rad) - type float64 ndarray, shape (16, N, L)
     out_r: RingOutputs,  # out_r = Y_ring (mixed units) - RING_OUTPUT_* powers (W) and resonance-wavelength slope (W/m) - type float64 ndarray, shape (6, N)
@@ -259,8 +257,6 @@ def physics_propagate_bus_optical_power_into_output_buffers(
             rb,
             dphi_dlamres,
             two_level,
-            use_tcmt,
-            m_orders,
             with_slope,
             out_rl,
             out_r,

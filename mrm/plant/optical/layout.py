@@ -223,11 +223,7 @@ SELF_HEATING_HEADER_INDEX_BACKSCATTER_ORDER_COUNT = 2
 # enabled (1) - evaluate and average both binary data levels.
 SELF_HEATING_HEADER_INDEX_TWO_DATA_LEVELS_FLAG = 3
 
-# reserved (1) - must remain zero for exact optics.
-SELF_HEATING_HEADER_INDEX_RESERVED_MODEL_FLAG = 4
-
-# reserved (1) - unused legacy mode-order count.
-SELF_HEATING_HEADER_INDEX_RESERVED_MODE_ORDER_COUNT = 5
+# slots 4 and 5 are unused in the stored header layout.
 
 # enabled (1) - write absorbed-power phase and resonance-wavelength derivatives on commit.
 SELF_HEATING_HEADER_INDEX_COMMIT_OPTICAL_DERIVATIVES_FLAG = 6

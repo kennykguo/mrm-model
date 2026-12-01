@@ -269,6 +269,17 @@ def test_interval_corner_pin():
     assert cfg.uncertainty["q_loaded"].pinned == 2600
 
 
+def test_older_preset_can_record_the_retired_optical_order_count():
+    source = _mini_dict()
+    source.setdefault("ring", {}).setdefault("optics", {})["tcmt_orders"] = 5
+    with pytest.warns(UserWarning, match="retired setting"):
+        cfg = load(source)
+    assert cfg.get("fidelity.optics_model") == "exact"
+    assert "ring.optics.tcmt_orders" not in cfg.leaves
+    with pytest.raises(ConfigError, match="tcmt_orders"):
+        load(_mini_dict(), overrides=["ring.optics.tcmt_orders=5"])
+
+
 def test_overrides_dict_and_strings():
     cfg = load(MINI, overrides={"ring.optics.q_loaded": 4100, "sim.dt_plant_s": 1e-6})
     lf = cfg.leaf("ring.optics.q_loaded")

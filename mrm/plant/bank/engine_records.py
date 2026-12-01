@@ -43,9 +43,6 @@ def assembly_engine_records(
     plant.phase = phase_prm
     # self-heating rows (mrm.plant.optics.packing_build_self_heating_optical_state), one per world.
     # the bus segment transmissions are constants of the world (mrm.plant.phase equation 6), every other row entry is rewritten by the kernel
-    if int(pp.flags.optics_model):
-        raise ValueError("TCMT is archived - use exact ring optics")
-    method = "exact"
     # converting carrier frequency to vacuum wavelength sets the inputs for the absorption bounds.
     lam0 = C0 / np.asarray(pp.laser.line_freq_hz, float)
     bus_t2 = phase.physics_bus_segment_power_transmission(pp)
@@ -75,9 +72,7 @@ def assembly_engine_records(
                     "a1": np.full((N, L), 0.99),
                     "eta1": np.full((N, L), 0.5),
                 },
-                method=method,
-                m_orders=int(pp.optics.tcmt_orders),
-            )
+                )
         )
     # extend the packed optical storage with columns used by the compiled engine.
     packed_f0, packed_i = kernel.extend_selfheat_rows(
@@ -167,8 +162,6 @@ def assembly_engine_records(
         n_lines=L,
         dt=dt,
         self_heating=int(pp.flags.self_heating),
-        use_tcmt=int(pp.flags.optics_model),
-        m_orders=int(pp.optics.tcmt_orders),
         period=period,
         phase=int(spec.phase_ticks),
         jitter=int(spec.tick_jitter_ticks),

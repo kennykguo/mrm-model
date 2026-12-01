@@ -6,6 +6,8 @@ For a current experiment, start with the [repository map](../docs/README.md). Th
 
 | Archived document | Why it was moved | Current reference |
 | --- | --- | --- |
+| [Optical integration note](docs/handoff/plant_optics.md) | Its function signatures and model switches describe the earlier optical implementation. | [Current coupler phase convention](../docs/handoff/plant_optics.md) and [ring optics](../mrm/plant/optics.py) |
+| [Parameter integration note](docs/handoff/params_machinery.md) | The implementation now connects the device configuration, solver inputs and plant directly. The note records the original assignments and unresolved choices. | [Parameter format](../docs/PARAMETERS_FORMAT.md) and [evidence guide](../docs/guide/evidence/main.pdf) |
 | [October model review](docs/model_review_2026_10.md) | The 51 numbered findings belong to the October hardware comparisons and implementation review. | [Current limitations and checked measurements](../docs/KNOWN_ISSUES.md) |
 | [Engine brief](docs/handoff/ENGINE_BRIEF.md) | The integrated engine guide replaced the original brief. | [Engine guide](../docs/ENGINE.md) |
 | [October textbook guide (PDF)](docs/guide/mrm_guide.pdf) and [LaTeX source](docs/guide/mrm_guide.tex) | Its worked equations remain available here. Line numbers, API names and run instructions describe the October checkout. | [Current experiment guide](../docs/guide/experiment/main.pdf) and [evidence guide](../docs/guide/evidence/main.pdf) |

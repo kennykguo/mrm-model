@@ -257,7 +257,7 @@ RF = Block("ring_float", "Per-ring floats S.ring_float", "Float values of each r
       "selfheat.p_in selfheat.p1 selfheat.tref selfheat.s0 selfheat.beta "
       "selfheat.phi0r selfheat.phi1r selfheat.a0 selfheat.a1 selfheat.e0 selfheat.e1 selfheat.k2t selfheat.k2d "
       "selfheat.trt selfheat.dpl selfheat.psi selfheat.t2 P.th_a P.th_c0 P.th_c1 "
-      "P.th_ring_obs P.bus_order P.sh_max_iter P.sh_tol P.sh_n_outer P.au_n_outer P.use_tcmt P.m_orders",
+      "P.th_ring_obs P.bus_order P.sh_max_iter P.sh_tol P.sh_n_outer P.au_n_outer",
       note="Not converged: the power that puts the ring at the returned temperature (counted in world_int.n_fail)."),
     F("t_new", "Ring temperature solved in this step (root of the implicit self-heating equation).", "K", "tick",
       "thermal: kernel._implicit_step_eng, kernel._solve_ring_eng",
@@ -265,7 +265,7 @@ RF = Block("ring_float", "Per-ring floats S.ring_float", "Float values of each r
       "selfheat.p_in selfheat.p1 selfheat.tref selfheat.s0 selfheat.beta "
       "selfheat.phi0r selfheat.phi1r selfheat.a0 selfheat.a1 selfheat.e0 selfheat.e1 selfheat.k2t selfheat.k2d "
       "selfheat.trt selfheat.dpl selfheat.psi selfheat.t2 P.th_a P.th_c0 P.th_c1 "
-      "P.th_ring_obs P.bus_order P.sh_max_iter P.sh_tol P.sh_n_outer P.au_n_outer P.use_tcmt P.m_orders",
+      "P.th_ring_obs P.bus_order P.sh_max_iter P.sh_tol P.sh_n_outer P.au_n_outer",
       init="mrm.plant.bank.initial_state.assembly_reset_device_state: the base temperature"),
     F("pmax", "Upper bound of the absorbed power. It brackets the self-heating root.", "W", "tick",
       "optics_in: optics.physics_bound_absorbed_power_temperature_response",
@@ -345,13 +345,13 @@ RF = Block("ring_float", "Per-ring floats S.ring_float", "Float values of each r
       "oracle: kernel._oracle_a",
       "ring_float.t_ring ring_float.rho ring_int.decl line_float.lam selfheat.phi0r selfheat.phi1r selfheat.a0 "
       "selfheat.a1 selfheat.e0 selfheat.e1 selfheat.psi selfheat.k2t selfheat.k2d selfheat.trt selfheat.dpl "
-      "selfheat.s0 selfheat.beta selfheat.tref selfheat.rl_pin P.fwhm_hz P.z_opt_self P.use_tcmt P.m_orders "
+      "selfheat.s0 selfheat.beta selfheat.tref selfheat.rl_pin P.fwhm_hz P.z_opt_self "
       "P.oracle_on P.oracle_period",
       note="Evaluated every P.oracle_period ticks; held between."),
     F("oracle_unr", "Oracle relOMA without the stability restriction.", "1", "truth", "oracle: kernel._oracle_a",
       "ring_float.t_ring ring_float.rho ring_int.decl line_float.lam selfheat.phi0r selfheat.phi1r selfheat.a0 "
       "selfheat.a1 selfheat.psi selfheat.k2t selfheat.k2d selfheat.trt selfheat.dpl "
-      "P.fwhm_hz P.use_tcmt P.m_orders P.oracle_on P.oracle_period"),
+      "P.fwhm_hz P.oracle_on P.oracle_period"),
     F("det", "Detuning of the declared line: resonance (order nearest the line, mean of the two NRZ levels) minus "
       "the line wavelength. Positive is red of the line.", "m", "truth", "truth: kernel._truth_a",
       "ring_float.t_ring selfheat.tref selfheat.s0 selfheat.beta selfheat.phi0r selfheat.phi1r selfheat.dpl "
@@ -727,11 +727,11 @@ SH_ROWS = (
     R("r_drop_sum", "optics.RING_OUTPUT_ROW_TOTAL_CLOCKWISE_DROP_POWER", "(B, N)", "W", "tick", "thermal: kernel.eng_commit",
       "selfheat.p_in selfheat.t2 selfheat.p1 selfheat.phi0r selfheat.phi1r selfheat.a0 selfheat.a1 selfheat.k2t "
       "selfheat.k2d selfheat.trt selfheat.psi ring_float.t_new P.bus_order "
-      "P.use_tcmt P.m_orders", sym=r"P_{\mathrm{drop}}"),
+      "", sym=r"P_{\mathrm{drop}}"),
     R("r_abs_sum", "optics.RING_OUTPUT_ROW_TOTAL_ABSORBED_POWER", "(B, N)", "W", "tick", "thermal: kernel.eng_commit",
       "selfheat.p_in selfheat.t2 selfheat.p1 selfheat.phi0r selfheat.phi1r selfheat.a0 selfheat.a1 selfheat.e0 "
       "selfheat.e1 selfheat.k2t selfheat.k2d selfheat.trt selfheat.psi ring_float.t_new "
-      "P.bus_order P.use_tcmt P.m_orders", sym=r"P_{\mathrm{abs}}"),
+      "P.bus_order", sym=r"P_{\mathrm{abs}}"),
     R("r_drop_sum1", "optics.RING_OUTPUT_ROW_LEVEL_ONE_TOTAL_CLOCKWISE_DROP_POWER", "(B, N)", "W", "tick", "thermal: kernel.eng_commit",
       "selfheat.p_in selfheat.t2 selfheat.phi1r selfheat.a1 selfheat.k2t selfheat.k2d selfheat.trt selfheat.psi "
       "ring_float.t_new P.bus_order"),
@@ -990,10 +990,10 @@ KSTATE = (
       "oracle: kernel._oracle_a", "selfheat.psi"),
     A("oracle_res0", "Oracle scan: ring response at level 0 (RING_RESPONSE_* rows; scratch).", "1", "(B, RING_RESPONSE_ROW_COUNT, n_pts)", "tick",
       "oracle: optics.physics_evaluate_ring_response_per_input_watt",
-      "S.oracle_phi S.oracle_k2t S.oracle_k2d S.oracle_amp S.oracle_trt S.oracle_psi P.use_tcmt P.m_orders"),
+      "S.oracle_phi S.oracle_k2t S.oracle_k2d S.oracle_amp S.oracle_trt S.oracle_psi"),
     A("oracle_res1", "Oracle scan: ring response at level 1 (RING_RESPONSE_* rows; scratch).", "1", "(B, RING_RESPONSE_ROW_COUNT, n_pts)", "tick",
       "oracle: optics.physics_evaluate_ring_response_per_input_watt",
-      "S.oracle_phi S.oracle_k2t S.oracle_k2d S.oracle_amp S.oracle_trt S.oracle_psi P.use_tcmt P.m_orders"),
+      "S.oracle_phi S.oracle_k2t S.oracle_k2d S.oracle_amp S.oracle_trt S.oracle_psi"),
     A("oracle_cw", "Oracle scan: complex workspace (scratch).", "", "(B, COMPLEX_WORKSPACE_ROW_COUNT, n_pts)", "tick",
       "oracle: optics.physics_evaluate_ring_response_per_input_watt", ""),
     A("oracle_fw", "Oracle scan: float workspace (scratch).", "", "(B, REAL_WORKSPACE_ROW_COUNT, n_pts)", "tick",
@@ -1055,8 +1055,6 @@ KPARAM_GROUPS = (
         K("dt", "Plant tick.", "s", "()", "pp.timing.dt_s", sym=r"\Delta t"),
         K("self_heating", "1: the implicit self-heating solve runs; 0: an explicit optics walk.", "flag", "()",
           "pp.flags.self_heating"),
-        K("use_tcmt", "reserved model flag - zero for exact ring optics.", "flag", "()", "pp.flags.optics_model"),
-        K("m_orders", "reserved legacy count - unused by exact ring optics.", "count", "()", "pp.optics.tcmt_orders"),
         K("period", "Controller period.", "tick", "()", "spec.period_ticks pp.timing.controller_period_ticks"),
         K("phase", "Tick of controller edge 0.", "tick", "()", "spec.phase_ticks"),
         K("jitter", "Largest controller edge jitter.", "tick", "()", "spec.tick_jitter_ticks"),
@@ -1104,7 +1102,7 @@ KPARAM_GROUPS = (
           "pp.junction.capacitance_at_0v_f pp.junction.fill_fraction pp.optics.length_m pp.junction.v_bi_v pp.junction.depletion_exponent",
           note="kernel.cumulative_capacitance(jt_grid, jt_c)."),
         K("selfheat_int", "Integer header of the self-heating rows: sizes, offsets, flags, bus order.", "index",
-          "(B, n_i)", "pp.layout.bus_order pp.flags.optics_model pp.optics.tcmt_orders"),
+          "(B, n_i)", "pp.layout.bus_order"),
         K("bus_order", "Ring index at each bus position.", "index", "(N,)", "pp.layout.bus_order"),
         K("ring_to_line", "Assigned line of each ring (channel_plan.ring_to_line).", "index", "(N,)",
           "pp.layout.ring_to_line"),

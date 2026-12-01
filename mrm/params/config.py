@@ -670,6 +670,10 @@ def _flatten_file(data: dict, fname: str, errs: list[str]) -> _FlatTree:
 
 # flatten one section — stop at a provenance leaf, a table, an open subtree or a bare value.
 def _flatten_tree(v: Any, path: str, flat: _FlatTree, fname: str, errs: list[str]) -> None:
+    # Older resolved presets recorded the number of terms in the retired optical approximation.
+    if path == "ring.optics.tcmt_orders":
+        warnings.warn(f"{fname}: {path} is a retired setting and has no effect on exact ring optics", stacklevel=2)
+        return
     key = schema.lookup(path)
     if schema.is_open(path) or (key is not None and key.type == "map" and not key.physical):
         flat.nodes[path] = _FlatNode(bare=copy.deepcopy(v), is_bare=True, origin=[fname])

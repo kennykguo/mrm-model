@@ -281,7 +281,6 @@ def _validation_check_and_broadcast_bus_inputs(
 # psi adds coupler phase.
 # rb holds per-order backscatter.
 # nrz supplies p1 and level-one phi1/a1/eta1 - None uses one fixed data level.
-# method must be exact - m_orders is retained for call compatibility.
 # supply lam_m, in m, to request absorbed-power derivatives as well.
 # multiply upstream through power by the intervening bus transmission.
 # average independent binary data before passing power on.
@@ -310,8 +309,6 @@ def physics_propagate_bus_spectrum(
     psi: ArrayLike | None = None,  # psi = psi (rad) - additional coupler phase - type scalar, sequence, NumPy array, or None, broadcast to (N, L)
     rb: ArrayLike | None = None,  # rb = r_b (1) - complex round-trip backscatter coupling by resonance order - type scalar, sequence, NumPy array, or None, shape (orders,) or (N, orders)
     nrz: BinaryDataLevels | None = None,  # nrz = data_levels (mixed units) - optional p1 (1), phi1 (rad), a1 (1), and eta1 (1) fields - type BinaryDataLevels dict or None
-    method: str = "exact",  # method = model (1) - must be exact - type str
-    m_orders: int = 3,  # m_orders = reserved count (1) - retained for existing call layouts - type int scalar
     lam_m: ArrayLike | None = None,  # lam_m = lambda_L (m) - laser wavelength - type scalar, sequence, NumPy array, or None
 ) -> (
     BusResult  # return = BusResult (mixed units) - powers (W), energies (J), slopes (W/rad and W/m), and bound (1) - type BusResult record
@@ -339,12 +336,6 @@ def physics_propagate_bus_spectrum(
         use_two_data_levels,
     ) = prepared_inputs
     ring_count, line_count = level0_phase.shape
-    # bus propagation uses the exact ring transfer solution.
-    if method != "exact":
-        raise ValueError("only exact ring optics is supported - TCMT is archived")
-    # each ring needs at least one entry in its backscatter order table.
-    if int(m_orders) < 1:
-        raise ValueError("m_orders must be >= 1")
     with_slope = lam_m is not None
     # a wavelength slope needs wavelength and phase sensitivity for the chain rule.
     if with_slope:
@@ -377,8 +368,6 @@ def physics_propagate_bus_spectrum(
         backscatter_by_ring,
         d_phase_d_resonance_wavelength,
         use_two_data_levels,
-        False,
-        int(m_orders),
         with_slope,
         ring_line_outputs,
         ring_outputs,
@@ -437,15 +426,10 @@ def physics_absorbed_power_and_resonance_slope(
     psi: ArrayLike | None = None,  # psi = psi (rad) - additional coupler phase - type scalar, sequence, NumPy array, or None, broadcast to (N, L)
     rb: ArrayLike | None = None,  # rb = r_b (1) - complex round-trip backscatter coupling by resonance order - type scalar, sequence, NumPy array, or None, shape (orders,) or (N, orders)
     nrz: BinaryDataLevels | None = None,  # nrz = data_levels (mixed units) - optional p1 (1), phi1 (rad), a1 (1), and eta1 (1) fields - type BinaryDataLevels dict or None
-    method: str = "exact",  # method = model (1) - must be exact - type str
-    m_orders: int = 3,  # m_orders = reserved count (1) - retained for existing call layouts - type int scalar
 ) -> tuple[
     Float64Vector,  # absorbed_power_w = P_abs (W) - absorbed power per ring - type float64 ndarray, shape (N,)
     Float64Vector,  # d_absorbed_power_d_resonance_wavelength = dP_abs/dlambda_r (W/m) - rigid resonance-shift derivative - type float64 ndarray, shape (N,)
 ]:
-    # the thermal derivative is evaluated with the exact ring solution.
-    if method != "exact":
-        raise ValueError("only exact ring optics is supported - TCMT is archived")
     p_in_ring_w = np.ascontiguousarray(np.asarray(p_in_ring_w, dtype=np.float64))
     # the incident spectrum has separate physical-ring and laser-line axes.
     if p_in_ring_w.ndim != 2:
@@ -505,8 +489,6 @@ def physics_absorbed_power_and_resonance_slope(
                 backscatter_by_ring,
                 d_phase_d_resonance_wavelength,
                 use_two_data_levels,
-                False,
-                int(m_orders),
                 complex_workspace,
                 real_workspace,
             )

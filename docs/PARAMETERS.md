@@ -30,7 +30,6 @@ Provenance ranks, strongest first: printed > private > read-off > calibrated > i
 | `ring.monitor.adc_ref_site` | package_base |
 | `ring.monitor.afe_type` | integrate_dump |
 | `ring.optics.backscatter_orders` | 5 |
-| `ring.optics.tcmt_orders` | 3 |
 | `ring.thermal.family` | inring_noundercut |
 | `ring.thermal.scaling_hypothesis` | resistance |
 | `ring.thermal.stack` | side_by_side |

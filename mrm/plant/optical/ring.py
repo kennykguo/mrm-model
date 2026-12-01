@@ -23,7 +23,7 @@ from mrm.plant.optical.layout import (
 
 
 # Python API - one ring with the general steady-state field solve
-# the loop of `_physics_evaluate_ring_response` over flattened inputs.
+# evaluate each flattened input for physics_evaluate_exact_ring_response.
 # out_c stores four outgoing port fields in sqrt(W).
 # out_f stores two energies in J, intrinsic loss in W, and three phase derivatives in W/rad.
 # x
@@ -39,16 +39,11 @@ def physics_evaluate_ring_response_for_input_samples(
     s1: Complex128Vector,  # s1 = s_in,1 (sqrt(W)) - incoming field at port 1 - type complex128 ndarray, shape (evaluation_count,)
     s2: Complex128Vector,  # s2 = s_in,2 (sqrt(W)) - incoming field at port 2 - type complex128 ndarray, shape (evaluation_count,)
     s3: Complex128Vector,  # s3 = s_in,3 (sqrt(W)) - incoming field at port 3 - type complex128 ndarray, shape (evaluation_count,)
-    use_tcmt: bool,  # use_tcmt = reserved flag (1) - must be false to preserve the compiled call layout - type bool scalar
-    m_orders: int,  # m_orders = reserved count (1) - retained for existing call layouts - type int scalar
     out_c: Complex128Matrix,  # out_c = S_out (sqrt(W)) - complex outgoing fields at ports zero through three - type complex128 ndarray, shape (4, evaluation_count)
     out_f: Float64Matrix,  # out_f = R_out (mixed units) - rows U_cw/U_ccw (J), P_loss (W), then three power slopes (W/rad) - type float64 ndarray, shape (6, evaluation_count)
 ) -> (
     None  # return = None - write complex port fields to out_c and the real energy and loss quantities to out_f - type None
 ):
-    # the sampled field solver implements the exact transfer equations.
-    if use_tcmt:
-        raise ValueError("TCMT is archived - use exact ring optics")
     evaluation_count = phi.shape[0]
     # each sample has its own incident fields and ring coefficients.
     for evaluation_index in range(evaluation_count):
@@ -183,24 +178,34 @@ def _validation_backscatter_array(
         raise ValueError("|r_b| must be < 2 (each scatterer of the pair has |rho| = |r_b|/2 < 1)")
     return rb
 
-# broadcast inputs to a shared shape, validate them, solve, and return RingResponse.
-# x
-def _physics_evaluate_ring_response(
-    phi_rad: ArrayLike,  # phi_rad = phi (rad) - round-trip phase before adding coupler phase - type scalar, sequence, or NumPy array, broadcast sample shape
+
+# solve the settled, two-direction response of one add-drop ring.
+# inputs follow NumPy broadcasting, and k2_dr=0 gives an all-pass ring.
+# solve a 2x2 complex system with no resonance-order truncation.
+# the drop coupler is halfway around the ring.
+# reciprocal scatterers at one-quarter and three-quarters of a trip preserve energy.
+# outgoing power plus intrinsic loss equals total incoming power to rounding.
+# the scattering matrix is reciprocal and is unitary when a_rt=1.
+# the scatterer pair gives near-resonance TCMT differences of order 1/finesse^2.
+# use absolute phase to keep the correct rb entry for each resonance order.
+# cos^2/sin^2 interpolation is flat at each resonance and preserves energy.
+# re-anchoring by 2*pi*len(rb) preserves the order assignment.
+# see docs/research/03_mrm_compact_models.md for the equivalent-scatterer assumptions.
+# (todo) - what's the point of this function if we can just wrap the other function in here?
+def physics_evaluate_exact_ring_response(
+    phi_rad: ArrayLike,  # phi_rad = phi (rad) - absolute round-trip phase - type scalar, sequence, or NumPy array, broadcast sample shape
     k2_th: ArrayLike,  # k2_th = K_th^2 (1) - through-coupler power fraction - type scalar, sequence, or NumPy array, broadcast sample shape
     k2_dr: ArrayLike,  # k2_dr = K_dr^2 (1) - drop-coupler power fraction - type scalar, sequence, or NumPy array, broadcast sample shape
     a_rt: ArrayLike,  # a_rt = a (1) - retained round-trip field amplitude - type scalar, sequence, or NumPy array, broadcast sample shape
     t_rt_s: ArrayLike,  # t_rt_s = T_rt (s) - round-trip group delay - type scalar, sequence, or NumPy array, broadcast sample shape
-    rb: ArrayLike | None,  # rb = r_b (1) - complex round-trip backscatter coupling by resonance order - type scalar, sequence, NumPy array, or None, shape (orders,)
-    psi_rad: ArrayLike,  # psi_rad = psi (rad) - additional coupler phase - type scalar, sequence, or NumPy array, broadcast sample shape
-    s_in: ArrayLike,  # s_in = s_in,0 (sqrt(W)) - incoming field at port 0 - type scalar, sequence, or NumPy array, broadcast sample shape
-    s_thru_in: ArrayLike,  # s_thru_in = s_in,1 (sqrt(W)) - incoming field at port 1 - type scalar, sequence, or NumPy array, broadcast sample shape
-    s_drop_in: ArrayLike,  # s_drop_in = s_in,2 (sqrt(W)) - incoming field at port 2 - type scalar, sequence, or NumPy array, broadcast sample shape
-    s_add: ArrayLike,  # s_add = s_in,3 (sqrt(W)) - incoming field at port 3 - type scalar, sequence, or NumPy array, broadcast sample shape
-    use_tcmt: bool,  # use_tcmt = reserved flag (1) - must be false to preserve the compiled call layout - type bool scalar
-    m_orders: int,  # m_orders = reserved count (1) - retained for existing call layouts - type int scalar
+    rb: ArrayLike | None = None,  # rb = r_b (1) - optional complex backscatter by resonance order - type scalar, sequence, NumPy array, or None, shape (orders,)
+    psi_rad: ArrayLike = 0.0,  # psi_rad = psi (rad) - additional coupler phase - type scalar, sequence, or NumPy array, broadcast sample shape
+    s_in: ArrayLike = 1.0,  # s_in = s_0 (sqrt(W)) - incoming field at port 0 - type scalar, sequence, or NumPy array, broadcast sample shape
+    s_thru_in: ArrayLike = 0.0,  # s_thru_in = s_1 (sqrt(W)) - incoming field at port 1 - type scalar, sequence, or NumPy array, broadcast sample shape
+    s_drop_in: ArrayLike = 0.0,  # s_drop_in = s_2 (sqrt(W)) - incoming field at port 2 - type scalar, sequence, or NumPy array, broadcast sample shape
+    s_add: ArrayLike = 0.0,  # s_add = s_3 (sqrt(W)) - incoming field at port 3 - type scalar, sequence, or NumPy array, broadcast sample shape
 ) -> (
-    RingResponse  # return = RingResponse (mixed units) - fields (sqrt(W)), energies (J), loss (W), and power slopes (W/rad) - type RingResponse record
+    RingResponse  # return = RingResponse (mixed units) - outgoing fields in sqrt(W), stored energies in J, intrinsic loss in W and power slopes in W/rad - type RingResponse record
 ):
     broadcast_inputs = np.broadcast_arrays(
         np.asarray(phi_rad, float),
@@ -269,8 +274,6 @@ def _physics_evaluate_ring_response(
         backward_through_field,
         backward_drop_field,
         add_field,
-        bool(use_tcmt),
-        int(m_orders),
         outgoing_fields,
         power_energy_and_slopes,
     )
@@ -290,39 +293,6 @@ def _physics_evaluate_ring_response(
         scalar_outputs[5],
     )
 
-# solve the settled, two-direction response of one add-drop ring.
-# inputs follow NumPy broadcasting, and k2_dr=0 gives an all-pass ring.
-# solve a 2x2 complex system with no resonance-order truncation.
-# the drop coupler is halfway around the ring.
-# reciprocal scatterers at one-quarter and three-quarters of a trip preserve energy.
-# outgoing power plus intrinsic loss equals total incoming power to rounding.
-# the scattering matrix is reciprocal and is unitary when a_rt=1.
-# the scatterer pair gives near-resonance TCMT differences of order 1/finesse^2.
-# use absolute phase to keep the correct rb entry for each resonance order.
-# cos^2/sin^2 interpolation is flat at each resonance and preserves energy.
-# re-anchoring by 2*pi*len(rb) preserves the order assignment.
-# see docs/research/03_mrm_compact_models.md for the equivalent-scatterer assumptions.
-# (todo) - what's the point of this function if we can just wrap the other function in here?
-def physics_evaluate_exact_ring_response(
-    phi_rad: ArrayLike,  # phi_rad = phi (rad) - absolute round-trip phase - type scalar, sequence, or NumPy array, broadcast sample shape
-    k2_th: ArrayLike,  # k2_th = K_th^2 (1) - through-coupler power fraction - type scalar, sequence, or NumPy array, broadcast sample shape
-    k2_dr: ArrayLike,  # k2_dr = K_dr^2 (1) - drop-coupler power fraction - type scalar, sequence, or NumPy array, broadcast sample shape
-    a_rt: ArrayLike,  # a_rt = a (1) - retained round-trip field amplitude - type scalar, sequence, or NumPy array, broadcast sample shape
-    t_rt_s: ArrayLike,  # t_rt_s = T_rt (s) - round-trip group delay - type scalar, sequence, or NumPy array, broadcast sample shape
-    rb: ArrayLike | None = None,  # rb = r_b (1) - optional complex backscatter by resonance order - type scalar, sequence, NumPy array, or None, shape (orders,)
-    psi_rad: ArrayLike = 0.0,  # psi_rad = psi (rad) - additional coupler phase - type scalar, sequence, or NumPy array, broadcast sample shape
-    s_in: ArrayLike = 1.0,  # s_in = s_0 (sqrt(W)) - incoming field at port 0 - type scalar, sequence, or NumPy array, broadcast sample shape
-    s_thru_in: ArrayLike = 0.0,  # s_thru_in = s_1 (sqrt(W)) - incoming field at port 1 - type scalar, sequence, or NumPy array, broadcast sample shape
-    s_drop_in: ArrayLike = 0.0,  # s_drop_in = s_2 (sqrt(W)) - incoming field at port 2 - type scalar, sequence, or NumPy array, broadcast sample shape
-    s_add: ArrayLike = 0.0,  # s_add = s_3 (sqrt(W)) - incoming field at port 3 - type scalar, sequence, or NumPy array, broadcast sample shape
-) -> (
-    RingResponse  # return = RingResponse (mixed units) - outgoing fields in sqrt(W), stored energies in J, intrinsic loss in W and power slopes in W/rad - type RingResponse record
-):
-    # broadcast the incident port fields and solve the steady circulating fields at each requested phase.
-    return _physics_evaluate_ring_response(
-        phi_rad, k2_th, k2_dr, a_rt, t_rt_s, rb, psi_rad, s_in, s_thru_in, s_drop_in, s_add, False, 1
-    )
-
 # return S[output_port, input_port], the 4×4 complex field scattering matrix.
 # excite one port at a time with unit amplitude.
 # ports follow the module's 0–3 order.
@@ -336,14 +306,9 @@ def physics_ring_scattering_matrix(
     t_rt_s: float,  # t_rt_s = T_rt (s) - round-trip group delay - type float scalar
     rb: ArrayLike | None = None,  # rb = r_b (1) - complex round-trip backscatter coupling by resonance order - type scalar, sequence, NumPy array, or None, shape (orders,)
     psi_rad: float = 0.0,  # psi_rad = psi (rad) - additional coupler phase - type float scalar
-    method: str = "exact",  # method = model (1) - must be exact - type str
-    m_orders: int = 3,  # m_orders = reserved count (1) - retained for existing call layouts - type int scalar
 ) -> (
     Complex128Matrix  # scattering_matrix = S (1) - output field divided by input field at each port pair - type complex128 ndarray, shape (4, 4)
 ):
-    # the scattering matrix uses the exact four-port ring solution.
-    if method != "exact":
-        raise ValueError("only exact ring optics is supported - TCMT is archived")
     scattering_matrix = np.empty((4, 4), np.complex128)
     # excite one port at a time to obtain consecutive columns of the scattering matrix.
     for input_port, input_argument in enumerate(("s_in", "s_thru_in", "s_drop_in", "s_add")):

@@ -112,7 +112,6 @@ from mrm.plant.optical.heat_setup import (
 # Evaluate an isolated ring for a set of incident fields and return its four port responses.
 from mrm.plant.optical.ring import (
     RingResponse,
-    _physics_evaluate_ring_response as _physics_evaluate_ring_response,
     _validation_backscatter_array as _validation_backscatter_array,
     physics_evaluate_exact_ring_response,
     physics_evaluate_ring_response_for_input_samples,
@@ -250,8 +249,6 @@ from mrm.plant.optical.layout import (
     SELF_HEATING_HEADER_INDEX_LAST_EVALUATION_CACHE_OFFSET,
     SELF_HEATING_HEADER_INDEX_NO_BACKSCATTER_FLAGS_OFFSET,
     SELF_HEATING_HEADER_INDEX_REAL_WORKSPACE_OFFSET,
-    SELF_HEATING_HEADER_INDEX_RESERVED_MODEL_FLAG,
-    SELF_HEATING_HEADER_INDEX_RESERVED_MODE_ORDER_COUNT,
     SELF_HEATING_HEADER_INDEX_RING_COUNT,
     SELF_HEATING_HEADER_INDEX_RING_LINE_OUTPUTS_OFFSET,
     SELF_HEATING_HEADER_INDEX_RING_LINE_PARAMETER_BLOCK_OFFSET,
@@ -438,8 +435,6 @@ __all__ = [
     'SELF_HEATING_HEADER_INDEX_LAST_EVALUATION_CACHE_OFFSET',
     'SELF_HEATING_HEADER_INDEX_NO_BACKSCATTER_FLAGS_OFFSET',
     'SELF_HEATING_HEADER_INDEX_REAL_WORKSPACE_OFFSET',
-    'SELF_HEATING_HEADER_INDEX_RESERVED_MODEL_FLAG',
-    'SELF_HEATING_HEADER_INDEX_RESERVED_MODE_ORDER_COUNT',
     'SELF_HEATING_HEADER_INDEX_RING_COUNT',
     'SELF_HEATING_HEADER_INDEX_RING_LINE_OUTPUTS_OFFSET',
     'SELF_HEATING_HEADER_INDEX_RING_LINE_PARAMETER_BLOCK_OFFSET',

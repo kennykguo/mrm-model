@@ -86,8 +86,6 @@ def physics_evaluate_ring_response_per_input_watt(
     a_row: Float64Vector,  # a_row = a (1) - retained round-trip field amplitude - type float64 ndarray, shape (L,)
     trt_row: Float64Vector,  # trt_row = T_rt (s) - round-trip group delay - type float64 ndarray, shape (L,)
     rbk: Complex128Vector,  # rbk = r_b (1) - complex round-trip backscatter coupling by resonance order - type complex128 ndarray, shape (backscatter_order_count,)
-    use_tcmt: bool,  # use_tcmt = reserved flag (1) - must be false to preserve the compiled call layout - type bool scalar
-    m_orders: int,  # m_orders = reserved count (1) - retained for existing call layouts - type int scalar
     with_d: bool,  # with_d = slope_enabled (1) - also calculate the intrinsic-loss phase slope - type bool scalar
     complex_workspace: ComplexWorkspace,  # complex_workspace = C_work (mixed units) - COMPLEX_WORKSPACE_* factors, fields, and field phase slopes - type complex128 ndarray, capacity at least (8, L)
     real_workspace: RealWorkspace,  # real_workspace = F_work (mixed units) - REAL_WORKSPACE_* factors, powers, slopes, and RING_RESPONSE_* response blocks - type float64 ndarray, capacity at least (27, L)
@@ -96,9 +94,6 @@ def physics_evaluate_ring_response_per_input_watt(
     None  # return = None - fill res with powers and energies normalized to one incident watt - type None
 ):
     line_count = phi_row.shape[0]
-    # this workspace stores the exact ring response. the archived approximation uses a different model.
-    if use_tcmt:
-        raise ValueError("TCMT is archived - use exact ring optics")
     _validation_ring_workspace_buffers(
         line_count,
         complex_workspace,
@@ -178,8 +173,6 @@ def physics_evaluate_ring_optical_outputs(
     rb: Complex128Matrix,  # rb = r_b (1) - complex round-trip backscatter coupling by resonance order - type complex128 ndarray, shape (N, backscatter_order_count)
     dphi_dlamres: Float64Matrix,  # dphi_dlamres = dphi/dlambda_r (rad/m) - phase slope for a resonance shift - type float64 ndarray, shape (N, L)
     two_level: bool,  # two_level = nrz_enabled (1) - evaluate and average both binary data levels - type bool scalar
-    use_tcmt: bool,  # use_tcmt = reserved flag (1) - must be false to preserve the compiled call layout - type bool scalar
-    m_orders: int,  # m_orders = reserved count (1) - retained for existing call layouts - type int scalar
     with_slope: bool,  # with_slope = slope_enabled (1) - also calculate absorbed-power slopes - type bool scalar
     out_rl: RingLineOutputs,  # out_rl = Y_ring,line (mixed units) - RING_LINE_OUTPUT_* powers (W), energies (J), and power slope (W/rad) - type float64 ndarray, shape (16, N, L)
     out_r: RingOutputs,  # out_r = Y_ring (mixed units) - RING_OUTPUT_* powers (W) and resonance-wavelength slope (W/m) - type float64 ndarray, shape (6, N)
@@ -209,8 +202,6 @@ def physics_evaluate_ring_optical_outputs(
         a0[k],
         t_rt[k],
         ring_backscatter,
-        use_tcmt,
-        m_orders,
         with_slope,
         complex_workspace,
         real_workspace,
@@ -226,8 +217,6 @@ def physics_evaluate_ring_optical_outputs(
             a1[k],
             t_rt[k],
             ring_backscatter,
-            use_tcmt,
-            m_orders,
             with_slope,
             complex_workspace,
             real_workspace,
@@ -432,8 +421,6 @@ def physics_evaluate_ring_absorbed_power_and_resonance_wavelength_derivative(
     rb: Complex128Matrix,  # rb = r_b (1) - complex round-trip backscatter coupling by resonance order - type complex128 ndarray, shape (N, backscatter_order_count)
     dphi_dlamres: Float64Matrix,  # dphi_dlamres = dphi/dlambda_r (rad/m) - phase slope for a resonance shift - type float64 ndarray, shape (N, L)
     two_level: bool,  # two_level = nrz_enabled (1) - evaluate and average both binary data levels - type bool scalar
-    use_tcmt: bool,  # use_tcmt = reserved flag (1) - must be false to preserve the compiled call layout - type bool scalar
-    m_orders: int,  # m_orders = reserved count (1) - retained for existing call layouts - type int scalar
     complex_workspace: ComplexWorkspace,  # complex_workspace = C_work (mixed units) - COMPLEX_WORKSPACE_* factors, fields, and field phase slopes - type complex128 ndarray, capacity at least (8, L)
     real_workspace: RealWorkspace,  # real_workspace = F_work (mixed units) - REAL_WORKSPACE_* factors, powers, slopes, and RING_RESPONSE_* response blocks - type float64 ndarray, capacity at least (27, L)
 ) -> tuple[
@@ -459,8 +446,6 @@ def physics_evaluate_ring_absorbed_power_and_resonance_wavelength_derivative(
         a0[k],
         t_rt[k],
         ring_backscatter,
-        use_tcmt,
-        m_orders,
         True,
         complex_workspace,
         real_workspace,
@@ -477,8 +462,6 @@ def physics_evaluate_ring_absorbed_power_and_resonance_wavelength_derivative(
             a1[k],
             t_rt[k],
             ring_backscatter,
-            use_tcmt,
-            m_orders,
             True,
             complex_workspace,
             real_workspace,

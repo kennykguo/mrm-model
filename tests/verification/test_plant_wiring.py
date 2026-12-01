@@ -94,7 +94,6 @@ class ReferencePlant:
         self.u_heater = np.zeros((B, N))
         # optics: one packed self-heating row per world (mrm.plant.optics.packing_build_self_heating_optical_state), with the bus segment
         # loss between rings (mrm.plant.phase.physics_bus_segment_power_transmission)
-        self.method = "tcmt" if pp.flags.optics_model else "exact"
         lam0 = C0 / np.asarray(pp.laser.line_freq_hz, float)
         self.bus_t2 = phase.physics_bus_segment_power_transmission(pp)
         rows = []
@@ -105,7 +104,7 @@ class ReferencePlant:
                 self.t_ring[b], np.ones(N) * 7e-11, 0.0, bus_order=pp.layout.bus_order, bus_t2=self.bus_t2[b],
                 rb=np.asarray(pp.optics.backscatter_rb[b]), nrz={"p1": np.full(N, 0.5), "phi1": out["phi1"],
                                                                  "a1": out["a1"], "eta1": out["e1"]},
-                method=self.method, m_orders=int(pp.optics.tcmt_orders)))
+                ))
         self.packed_f = np.ascontiguousarray(np.stack([r[0] for r in rows]))
         self.packed_i = np.ascontiguousarray(np.stack([r[1] for r in rows]))
         self.p_max = np.zeros((B, N))

@@ -148,7 +148,6 @@ class OpticsParams(_Frozen):
     fwhm_hz: np.ndarray                # (B,N) c/(lambda Q_L)
     alpha_fca_per_m: np.ndarray        # (B,N) junction FCA loss at the reference bias (nan without a loss budget)
     backscatter_rb: np.ndarray         # (B,N,M_b) complex128 rb_n = 2 pi beta_n/FSR per order (zeros for an unsplit ring)
-    tcmt_orders: int                   # reserved legacy count - unused by exact optics
 
 
 # temperature sensitivity, DC thermal gains, and the optional dynamic system.
@@ -408,14 +407,13 @@ class FidelityFlags(_Frozen):
     thermo_optic_order: int  # 1 or 2
     thermal_model: int       # 0 interim, 1 rom
     junction_model: int      # reserved packed flag - zero for the analytic junction
-    optics_model: int        # reserved model flag - zero for exact optics
     backscatter: int         # 0 off, 1 on
     shot_noise: int          # 1 on, 0 off
     pattern_noise: int       # index in the schema enum (0 off)
     data_modulation: int     # 0 mean, 1 lut
     heater_anchor: int       # 0 lock_slope, 1 fsr_integral
 
-    ORDER = ("self_heating", "thermo_optic_order", "thermal_model", "junction_model", "optics_model", "backscatter",
+    ORDER = ("self_heating", "thermo_optic_order", "thermal_model", "junction_model", "backscatter",
              "shot_noise", "pattern_noise", "data_modulation", "heater_anchor")
 
     # int32 array in the order of `FidelityFlags.ORDER`.
@@ -1019,7 +1017,6 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
         alpha_fca_per_m=per_ring(si_values[relations.P_A_FCA]) if relations.P_A_FCA in si_values else np.full(BN,
             np.nan),
         backscatter_rb=_backscatter_rb(cfg, si_values, element_seeds["device"], variation_mode, B, N),
-        tcmt_orders=int(cfg.get("ring.optics.tcmt_orders")),
     )
     s_lock = per_ring(si_values["derived.thermal.s_lock_m_per_k"])     # m/K - dlambda/dT at the lock temperature
     z_h = per_ring(si_values[relations.P_Z])                           # K/W - Z_heater->ring(0)
@@ -1119,7 +1116,6 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
         self_heating=1,
         thermo_optic_order=2,
         thermal_model=0, junction_model=0,
-        optics_model=0,
         backscatter=int(np.any(optics.backscatter_splitting_hz)),
         shot_noise=1,
         pattern_noise=schema.enum_code("fidelity.pattern_noise", cfg.get("fidelity.pattern_noise")),
