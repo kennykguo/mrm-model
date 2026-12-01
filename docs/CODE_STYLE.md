@@ -30,7 +30,7 @@ sentences (close to ASD-STE100: one idea per sentence, active voice, no chains o
   For example, `# g = g (K/W) - temperature response to absorbed power over this substep - type float scalar`.
 - Do not cite internal planning codes such as "07 P0-9", "perf.md R2-1" or "ENGINE_BRIEF section 3". Say the rule
   itself. If a design document really holds the details, name the file and the section title once:
-  "see docs/ENGINE.md, section 4 'What happens in one tick'". This applies to code comments, docstrings and the
+  "see docs/ENGINE.md, 'How do the device and disturbance meet?'". This applies to code comments, docstrings and the
   living docs (docs/*.md, README.md). The historical records in docs/handoff/ and docs/research/ keep their
   codes.
 - Keep physics sources in a readable form (author and year, for example "de Cea 2019"). Keep the test and

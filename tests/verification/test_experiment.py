@@ -529,7 +529,7 @@ def test_estimate_uses_the_measured_engine_speed(tmp_path):
     (row,) = est["cases"]
     assert row["B"] == 1 and row["ticks"] == 3000 and row["path"] == "compiled" and row["controller_edges"] == 300
     assert est["est_wall_s"] > 0 and est["est_peak_ram_gb"] > 0.2
-    assert "docs/handoff/perf.md section 8" in est["basis"]
+    assert "archive/docs/handoff/perf.md section 8" in est["basis"]
     soak = experiment.estimate(ROOT / "experiments" / "acceptance" / "a4_soak.yaml")
     labels = [r["case"] for r in soak["cases"]]
     assert labels == ["convergence_c1", "convergence_c10", "convergence_c100", "main"]

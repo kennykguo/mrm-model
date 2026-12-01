@@ -13,7 +13,7 @@ Scenarios (g26 nominal world, B = 1 unless stated, fixed 1 us ticks unless state
   agg_edge_pi      pi_lock_c under a direct square aggressor (0.5 W, 4 ms period: instantaneous edges), 16 ms, at
                    the default g26 site (0, -30) um. The old outputs in runs/review_r1/*_adv were recorded with the
                    earlier site (0, 30) um, 5 um from ring 0's PD: record a new baseline before you compare
-                   agg_edge_pi again (docs/handoff/perf.md, "Layout change of 2026-10-10")
+                   agg_edge_pi again (archive/docs/handoff/perf.md, "Layout change of 2026-10-10")
   laser_move_pi    pi_lock_c while the lines move: a 5 GHz ramp of every line over 8 ms, then a 10 GHz step of
                    line 0 (in-solve rotation up to PHASE_ROTATION_POLYNOMIAL_MAX_ANGLE_RAD), a 30 GHz step of line 3 (beyond PHASE_ROTATION_POLYNOMIAL_MAX_ANGLE_RAD: the libm path)
                    and a line switched off and on again (K^2 cache, Truth FWHM cache, incremental cos/sin cache)

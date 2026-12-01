@@ -255,7 +255,7 @@ def test_superposition_recorded_consistently():
         assert ("pending" in v["superposition_note"]) is pending
 
 
-@pytest.mark.xfail(strict=True, reason="docs/handoff/extract_thermal.md#not-done: 8-ring bank superposition error "
+@pytest.mark.xfail(strict=True, reason="archive/docs/handoff/extract_thermal.md#not-done: 8-ring bank superposition error "
                                        "13.9 % > 10 % (one 3-D mesh level at 0.4 um; discretization/multibody split "
                                        "pending)")
 def test_superposition_meets_target():

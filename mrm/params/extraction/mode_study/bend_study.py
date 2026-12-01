@@ -168,7 +168,7 @@ def assemble_bend_study(quick_study_json: str | Path, meep_cyl_json: str | Path,
             "oxide all round, constant indices (materials values at 1310 nm, 25 C)",
             "fem_pred_lambda_um": pred,
             "fem_pred_provenance": "recorded: meep_check() of the interrupted run (exact and isotropic maps, h_core "
-                                   "10 nm); the numbers are in docs/handoff/extract_modes.md, the output file was not "
+                                   "10 nm); the numbers are in archive/docs/handoff/extract_modes.md, the output file was not "
                                    "kept. Not recomputed (the resumed task forbids FEM runs)",
             "fem_pred_difference_nm": (pred["isotropic"] - pred["exact"]) * 1e3,
             "fem_pred_difference_consistency": {

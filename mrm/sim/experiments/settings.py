@@ -59,9 +59,9 @@ RANKABLE = ("oma_penalty_db_worst", "oma_penalty_db_mean", "excursion_count", "e
 
 
 # measured speed and memory used by estimate - 8-core M2 on AC power with a warm numba cache, g26, histogram
-# off/on. See docs/handoff/perf.md, section 8.5, and docs/ENGINE.md, section 9.
+# off/on. See archive/docs/handoff/perf.md, section 8.5, and archive/docs/engine_reference.md, section 9.
 PERF_REFERENCE = {
-    "source": "docs/handoff/perf.md section 8.5 (round 2, 2026-10-10) and docs/ENGINE.md sections 5 and 9",
+    "source": "archive/docs/handoff/perf.md section 8.5 (round 2, 2026-10-10) and archive/docs/engine_reference.md sections 5 and 9",
     "us_per_tick_b1_fixed": 9.3,          # B = 1, fixed 1 us tick - 9.1-9.4 us
     "us_per_world_tick_parallel": 2.1,    # B = 64, 8 threads - 2.0-2.3 us per world-tick
     "python_us_per_edge": 300.0,          # Python controller path - ~100-300 us per edge (ENGINE.md 5 - pi_lock ~0.3 ms measured from the scorecard) - controller dependent - wdm_supervisor at B = 8 measured ~2 ms per edge (acceptance B5)

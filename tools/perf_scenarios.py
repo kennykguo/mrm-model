@@ -14,7 +14,7 @@ Scenarios (g26 preset, B = 1 nominal world unless stated, fixed 1 us ticks, seed
   a1_pi           pi_lock_c under the A1 slide-10 aggressor (phase P/2, default g26 site: 55 um from ring 0's PD),
                   one period (130.7 ms). The old baseline in runs/perf_baseline was recorded with the earlier site
                   (0, 30) um and the PD on the far side (ring.thermal.pd_offset_um=[0,-25]): record a new baseline
-                  before you compare a1_pi again (docs/handoff/perf.md, "Layout change of 2026-10-10")
+                  before you compare a1_pi again (archive/docs/handoff/perf.md, "Layout change of 2026-10-10")
   laser_step      open loop at the settled steady-state codes, +10 % laser power on every line at 5 ms, 25 ms
   heater_sweep    cold start (branch_low, settled at code 0), heater ramp 0 -> 1.15 x lock code over 40 ms per
                   ring (Python ramp controller): crosses the self-heating fold (and foreign lines)

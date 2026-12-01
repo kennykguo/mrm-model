@@ -129,7 +129,7 @@ CLOSURE_ROWS: tuple[tuple[str, str, str], ...] = (
 FIT_RECORD_PRESETS = ("g26", "g26_calibrated")
 
 # calibrated-preset flags - preserve the report text about protocol differences and unmet targets.
-# see docs/handoff/calibration.md, 'Results' and 'Deviations (please review)'.
+# see archive/docs/handoff/calibration.md, 'Results' and 'Deviations (please review)'.
 CALIBRATED_FLAGS: dict[str, str] = {
     "CAL-2": "the fit adds an instrument notch-floor nuisance that the replica protocol does not model (calibration "
              "handoff 4.2): fails here, passes with the fitted floor; the fitted nominal world passes critical "

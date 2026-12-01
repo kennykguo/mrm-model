@@ -64,7 +64,7 @@ Bias controllers need `controller_interface.bind.tx.bias: controller` (and no ab
   monitor PD; the heater dither cannot follow it (~120 pm). The full A1 (the 88.5 K swing of
   `experiments/acceptance/a1_slide10_aggressor.yaml`, on the engine) is not held at the default site: ring 0's
   heater sits at code 0 for ~15 ms at the hot cusp (heater authority, not loop gain) and the ring leaves its point by
-  ~455 pm (2026-10-16; rings 1-7 within 15 pm), as in the controller scorecard and docs/ENGINE.md section 5. In the
+  ~455 pm (2026-10-16; rings 1-7 within 15 pm), as in the controller scorecard and archive/docs/engine_reference.md section 5. In the
   stress scenario
   `a1_slide10_aggressor_pd_adjacent` (the aggressor 5 um from ring 0's monitor PD; not a realistic layout, and not
   the g26 default since 2026-10-10) the full A1 trajectory heats the monitor PD ~6x more than the ring; its dark

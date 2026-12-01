@@ -21,7 +21,7 @@ from mrm.units import T0_K
 # the cylindrical-Meep check - radius (um), azimuthal order and first wavelength guess (um) of the resonance
 MEEP_CYL_R_UM, MEEP_CYL_M, MEEP_CYL_LAM_GUESS_UM = 3.0, 36, 1.3075
 # FEM predictions of the cylindrical-Meep resonance (strip 400 x 200 nm with the constant indices of meep_check - n_Si 3.50535, n_ox 1.45003 - R = 3 um, m = 36) with the exact and the isotropic map.
-# meep_check() computed them in the run of 2026-10-09 that a session restart interrupted - docs/handoff/extract_modes.md recorded them, but the output file was not kept.
+# meep_check() computed them in the run of 2026-10-09 that a session restart interrupted - archive/docs/handoff/extract_modes.md recorded them, but the output file was not kept.
 # Only assemble_bend_study() uses them, because it may not run the FEM.
 MEEP_CYL_FEM_PRED_RECORDED_UM = {"exact": 1.30750, "isotropic": 1.30954}
 # Stored Tidy3D runs of the tool smoke tests (docs/research/05_tools.md) - the +R/-R mean bend shift of the 400 x 200 nm strip at R = 7.5 um (verification check V1), and the constant-index straight strip (its group index has no material dispersion, like the Meep runs).

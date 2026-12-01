@@ -32,5 +32,5 @@ testpaths = ["tests", "linting/tests"]
 # archived feature tests run only when their paths are selected explicitly.
 norecursedirs = ["archive", ".*", "*.egg", "_darcs", "build", "CVS", "dist", "node_modules", "venv"]
 markers = ["slow: long-running test (solver or long simulation)",
-           "perf: performance measurement against the compute budget of docs/ENGINE.md section 9 (machine dependent)",
+           "perf: performance measurement against the compute budget of archive/docs/engine_reference.md section 9 (machine dependent)",
            "calibration: calibration fit residuals (reported, not CI-blocking; run pytest -m calibration)"]

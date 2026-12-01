@@ -51,7 +51,7 @@ def test_dry_run_prints_the_estimate(exp_file, capsys):
     out = capsys.readouterr().out
     assert "dry run: cli_exp" in out and "| main | 1 | 3000 |" in out
     assert "estimated wall time" in out and "estimated peak RAM" in out
-    assert "docs/handoff/perf.md section 8" in out          # the estimate names the speed measurement it scales
+    assert "archive/docs/handoff/perf.md section 8" in out          # the estimate names the speed measurement it scales
 
 
 def test_run_then_rerun_is_bit_identical(exp_file, tmp_path, capsys):

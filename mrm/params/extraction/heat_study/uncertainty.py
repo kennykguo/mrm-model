@@ -38,7 +38,7 @@ SWEEPS = {"bottom": [{"bottom_bc": "dirichlet"}, {"h_bottom_w_per_m2_k": 1e5}, {
           "air_k": [{"air_k_w_per_m_k": 1e-4}]}
 T_SCALE_K = (300.0, 325.0, 350.0, 375.0, 400.0)     # temperatures of the quasi-static k(T) scaling, K
 # assumed values that no Jacobian or sweep explores - a plausible range (labelled, never used in a computation), so every assumption carries one.
-# their sensitivity is unknown (docs/handoff/extract_thermal.md, "Not done")
+# their sensitivity is unknown (archive/docs/handoff/extract_thermal.md, "Not done")
 NOT_SWEPT_RANGES = {
     "slab_in_um": ((1.0, 3.0), "slab extent inside the rib (in-ring/undercut families extend it to the heater)"),
     "beol_lo_um": ((1.5, 4.0), "lower (thin-Cu, low-k) BEOL level thickness; 9 levels printed, total not public"),

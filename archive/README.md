@@ -24,12 +24,17 @@ For a current experiment, start with the [repository map](../docs/README.md). Th
 | [Optics consolidation](docs/OPTICS_CONSOLIDATION.md) | Records the retirement of earlier implementations and their comparisons. | [Optical evidence](../docs/guide/evidence/main.pdf) and [optics tests](../tests/verification/test_optics.py) |
 | [Integration log](docs/handoff/integrator.md), [report handoff](docs/handoff/report.md) and [final review](docs/handoff/final_review.md) | Preserve the design decisions, test outcomes and unresolved questions from October. | [Run guide](../docs/guide/experiment/main.pdf), [validation report](../docs/VALIDATION.md) and [known issues](../docs/KNOWN_ISSUES.md) |
 | [Feedback controllers](docs/handoff/controllers_a.md), [acquisition and supervision](docs/handoff/controllers_b.md), [model-based controllers](docs/handoff/controllers_c.md) and [control interface review](docs/handoff/core_control_api.md) | The original implementation reviews include controller internals, old test counts and comparisons for particular commits. | [Controller interface](../examples/controllers/template_python_controller.py), [engine scorecard](../docs/handoff/controller_scorecard.md) and [test guide](../tests/README.md) |
+| [Optical extraction](docs/handoff/extract_modes.md) and [thermal extraction](docs/handoff/extract_thermal.md) | The original solver settings, mesh convergence, failed comparisons and memory studies are preserved here. | [Repeat an optical calculation](../docs/handoff/extract_modes.md) and [check the heat response](../docs/handoff/extract_thermal.md) |
+| [Calibration study](docs/handoff/calibration.md) and [target selection](docs/handoff/validation_targets.md) | The fit and target split were made on earlier revisions. | [Fit and preset](../docs/handoff/calibration.md) and [held-out measurements](../docs/handoff/validation_targets.md) |
+| [Original timings](docs/handoff/perf.md) | Older layouts and software revisions were used for the benchmark comparisons. | [Estimate or measure a run](../docs/handoff/perf.md) |
+| [Waveform study](docs/handoff/waveform.md) and [materials handoff](docs/handoff/materials.md) | These preserve detailed convergence checks, parameter ranges and integration notes. | [Waveform checks](../docs/handoff/waveform.md) and [current material data](../docs/handoff/materials.md) |
 | [Learning handoff pointer](docs/handoff/rl.md) | Points to the implementation history of the retired learning environment. | [Learning archive](rl/README.md) |
 
 The [numbered engine reference](docs/engine_reference.md) preserves the older execution options, timing studies and controller comparisons cited by past experiments. The [current engine guide](../docs/ENGINE.md) follows the device, world, time window and score in a saved run.
 
 ### Retired implementations
 
+- [Preset fallback test adapter](testing/preset_fallback.md) previously replaced the production loader during tests. The [current check](../tests/closure/test_presets.py) verifies the value, source and warning produced by the loader itself.
 - [heater DAC and PWM](heater-pwm/README.md) - retired driver, switching waveform and historical comparisons.
 - [extracted junction](extracted-junction/README.md) - offline 160 nm PN-junction study, voltage tables and calibration comparison.
 - [optics](optics/README.md) - retired optical comparisons and approximations.

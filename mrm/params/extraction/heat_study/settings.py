@@ -22,7 +22,7 @@ class RunOptions:
     polish: bool = True                 # variable-projection polish of the poles
     # 3-D stage mesh sizes at the rings, um.
     # the defaults reproduce the committed crosscheck_3d record (made under the earlier 3 GB cap).
-    # Under the 6 GB heavy cap, (0.5, 0.35, 0.25) / 0.25 is estimated to fit (bank ~1.5 M tets, <= 5.4 GB. docs/handoff/extract_thermal.md, "Memory cap").
+    # Under the 6 GB heavy cap, (0.5, 0.35, 0.25) / 0.25 is estimated to fit (bank ~1.5 M tets, <= 5.4 GB. archive/docs/handoff/extract_thermal.md, "Memory cap").
     h3d_levels: tuple = (0.5, 0.35)
     h3d_bank: float = 0.4
 

@@ -28,7 +28,7 @@ class Settings:
     conv_scales: tuple = (3.0, 2.0, 1.5, 1.0)   # mesh scales of the convergence series (must include mesh_scale)
     # the production mesh was chosen for a former 3 GB memory cap.
     # a finer alternative fits the 6 GB heavy cap — --mesh-scale 1.0 --conv-scales 2.0 1.4142 1.0 0.7071.
-    # see docs/handoff/extract_modes.md for measured memory use and production bias.
+    # see archive/docs/handoff/extract_modes.md for measured memory use and production bias.
     lam_grid_nm: tuple = LAM_GRID_NM
     t_list_c: tuple = T_LIST_C
     dlam_um: float = 0.002                  # FD step for n_g, um (with one Richardson step h, h/2)
@@ -42,7 +42,7 @@ class Settings:
     alt_radius_um: float = common.R_PDK_UM  # second radius for the alt_radius block, um (the GF PDK radius)
     # FEM mesh scale of meep_check's predictions of the cylindrical-Meep resonance.
     # the first design used 0.7071 (7.07 nm) - it was set to 1.0 after a light job hit its 1.5 GB cap.
-    # the effect is about 0.005 nm against the +-0.23 nm Meep uncertainty (docs/handoff/extract_modes.md, "Memory cap") - 0.7071 fits the 6 GB heavy cap.
+    # the effect is about 0.005 nm against the +-0.23 nm Meep uncertainty (archive/docs/handoff/extract_modes.md, "Memory cap") - 0.7071 fits the 6 GB heavy cap.
     meep_pred_scale: float = 1.0
 
     # coarse settings for --quick (tests) — coarse mesh, few points, no Tidy3D, PML or mode families.
