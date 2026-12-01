@@ -84,7 +84,7 @@ def test_warm_start_from_the_factory_table():
 
         def __call__(self, scenario):
             p = Plant(pp, scenario, spec, cfg=cfg)
-            p.reset(protocol="branch_low")
+            p.assembly_reset_trajectory(protocol="branch_low")
             p.spec = spec
             return p
     tab = factory_cal(Station(), FactoryProcedure())

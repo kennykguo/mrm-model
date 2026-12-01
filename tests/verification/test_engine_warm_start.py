@@ -2,7 +2,7 @@
 
 Read this first
 ---------------
-A run needs a defined start state. These tests cover the settled warm start (Plant.settle,
+A run needs a defined start state. These tests cover the settled warm start (Plant.solver_settled_thermal_state,
 ``run(..., settle=True)``: the plant starts in the thermal steady state of its start codes), the locked-steady-state
 warm-start codes (``heater_code='locked_steady_state'``), the factory-table hand-off (``run(..., factory_table=...)``
 calls the controller's load_factory_cal before its reset), and the baseline registry (every baseline controller is
@@ -80,12 +80,12 @@ def test_settle_equals_the_long_open_loop_limit(cfg):
     open loop from cold lags (11 x the slowest pole of g26, 9 ms): ring, heater and PD temperatures within 5 mK
     (after 30 ms the 9 ms lags still miss ~4 %: 7-21 mK)."""
     a = _plant(cfg)
-    a.reset(protocol="branch_low", settle=True)
+    a.assembly_reset_trajectory(protocol="branch_low", settle=True)
     assert a.settle_info["converged"], a.settle_info
     t_settled = a.S.ring_float[:, [kernel.RF_T_RING, kernel.RF_T_HEATER, kernel.RF_T_PD], :].copy()
     b = _plant(cfg)
-    b.reset(protocol="branch_low")
-    b.run(100_000, mode=kernel.MODE_OPEN)
+    b.assembly_reset_trajectory(protocol="branch_low")
+    b.physics_run_ticks(100_000, mode=kernel.MODE_OPEN)
     t_long = b.S.ring_float[:, [kernel.RF_T_RING, kernel.RF_T_HEATER, kernel.RF_T_PD], :]
     assert np.max(np.abs(t_settled - t_long)) < 5e-3, np.max(np.abs(t_settled - t_long))
     # data heat and absorption warm it
@@ -95,7 +95,7 @@ def test_settle_equals_the_long_open_loop_limit(cfg):
 def test_settle_needs_the_lasers_on(cfg):
     p = _plant(cfg)
     with pytest.raises(ValueError, match="laser_ramp"):
-        p.reset(protocol="laser_ramp", settle=True)
+        p.assembly_reset_trajectory(protocol="laser_ramp", settle=True)
     with pytest.raises(ValueError, match="heater_code mode"):
         runner.warm_start_codes(p, cfg, mode="nope")
 
@@ -152,7 +152,7 @@ def test_locked_steady_state_codes_fall_back_to_code_min_in_sampled_worlds(cfg):
 
 def test_settle_reports_its_largest_step_against_the_selfheat_bound(cfg):
     """The self-heating bounds cover |T - T_ref| <= KParams.dt_max_k = 50 K for every step (no auto substep scales
-    it). The first DC iterations of Plant.settle move further (~100 K from branch_low, ~240 K from branch_high at the
+    it). The first DC iterations of Plant.solver_settled_thermal_state move further (~100 K from branch_low, ~240 K from branch_high at the
     g26 nominal), so settle() reports its largest step and the bound. Those solves are not certified by the bound
     alone; the settled states of g26 equal those of a plant whose bound covers every step (dt_max_k 400 K), so no
     root was skipped."""
@@ -165,9 +165,9 @@ def test_settle_reports_its_largest_step_against_the_selfheat_bound(cfg):
             pl = _plant(cfg)
             if dt_max is not None:
                 pl.P = pl.P._replace(dt_max_k=float(dt_max))
-            pl.reset(protocol=protocol)
+            pl.assembly_reset_trajectory(protocol=protocol)
             codes = runner.warm_start_codes(pl, c)
-            pl.reset(protocol=protocol, heater_code=codes, settle=True)
+            pl.assembly_reset_trajectory(protocol=protocol, heater_code=codes, settle=True)
             info = pl.settle_info
             assert info["converged"] and info["sh_dt_max_k"] == (dt_max or DEFAULT_SH_DT_MAX_K), info
             out[protocol, dt_max] = (pl.S.ring_float[:, kernel.RF_T_RING, :].copy(), info["max_step_k"])
@@ -189,13 +189,13 @@ def test_selfheat_bound_is_one_value_for_both_substep_policies(cfg):
         pl = Plant(pp, sc, spec, substep_policy=policy)
         assert float(pl.P.dt_max_k) == DEFAULT_SH_DT_MAX_K, policy
     pl = _plant(cfg)
-    pl.reset(protocol="branch_low", heater_code=np.zeros((1, pp.n_rings), np.int64), settle=True)
+    pl.assembly_reset_trajectory(protocol="branch_low", heater_code=np.zeros((1, pp.n_rings), np.int64), settle=True)
     t_prev = pl.S.ring_float[:, kernel.RF_T_RING, :].copy()
     full = int(np.asarray(pp.heater.code_max).max())
-    pl.reset(protocol="branch_low", heater_code=np.full((1, pp.n_rings), full, np.int64))
+    pl.assembly_reset_trajectory(protocol="branch_low", heater_code=np.full((1, pp.n_rings), full, np.int64))
     step = 0.0
     for _ in range(200):
-        pl.run(1, mode=kernel.MODE_OPEN)
+        pl.physics_run_ticks(1, mode=kernel.MODE_OPEN)
         t_now = pl.S.ring_float[:, kernel.RF_T_RING, :]
         step = max(step, float(np.max(np.abs(t_now - t_prev))))
         t_prev = t_now.copy()

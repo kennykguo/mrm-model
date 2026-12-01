@@ -824,7 +824,7 @@ is current.
 | `sim.substep_policy` | enum |  |  | setting; enum: fixed; default fixed | update heat, optical fields and measurements on every plant tick |
 | `sim.min_samples_per_dither_period` | int |  |  | setting; default 8 | auto substeps: least number of samples per dither period while a dither is active (a rule of the auto-substep design; realize() keeps it in TimingParams, but the current kernel does not read it) |
 | `sim.max_detuning_step_pm` | float |  | pm | setting; default 0.2 | auto substeps: the largest resonance move in one substep |
-| `sim.reset_protocol` | enum |  |  | setting; enum: laser_ramp, branch_low, branch_high; default laser_ramp | start-up history of Plant.reset(): laser_ramp (the lasers turn on over sim.reset_ramp_s with every heater at code_min), branch_low (lasers on at once, cold branch) or branch_high (lasers on at once, hot self-locked branch) |
+| `sim.reset_protocol` | enum |  |  | setting; enum: laser_ramp, branch_low, branch_high; default laser_ramp | start-up history of Plant.assembly_reset_trajectory(): laser_ramp (the lasers turn on over sim.reset_ramp_s with every heater at code_min), branch_low (lasers on at once, cold branch) or branch_high (lasers on at once, hot self-locked branch) |
 | `sim.reset_ramp_s` | float |  | s | setting | laser turn-on ramp of laser_ramp (>= 10 tau_slow) |
 | `channel_plan.center_thz` | float | global | thz |  | centre of the per-direction grid |
 | `channel_plan.spacing_ghz` | float | global | ghz |  | line spacing seen by one ring bank |

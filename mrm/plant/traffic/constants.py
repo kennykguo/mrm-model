@@ -23,7 +23,7 @@ BITSTAT_WINDOW_BITS_DEFAULT = 64  # assumed - inside the 16-128 bits of Sun et a
 
 # counter-RNG slots
 _SLOT_PATTERN = 0       # Stream.PATTERN - the ones count of a tick
-SLOT_PRBS_PHASE = 1     # Stream.PATTERN, tick 0 - the PRBS start phase of a lane (public - Plant._reset draws it too)
+SLOT_PRBS_PHASE = 1     # Stream.PATTERN, tick 0 - the PRBS start phase of a lane (public - mrm.plant.bank.initial_state.assembly_reset_device_state draws it too)
 _SLOT_BS_N1 = 1         # Stream.DATAPATH - the ones in a bit-statistics window (when not exact)
 _SLOT_BS_A1 = 2         # Stream.DATAPATH - '1' bits read above the threshold
 _SLOT_BS_A0 = 3         # Stream.DATAPATH - '0' bits read above the threshold

@@ -104,7 +104,7 @@ def _assert_parity(plant, ref, n_ticks):
     """Assert that the plant and the reference agree. The COMPARED Truth fields agree bit for bit (ber to 1e-12
     relative). oracle_reloma, the lock error, the lock reference, the expected errors and the OMA penalty agree to
     1e-9 relative, and the other metrics to 1e-12 relative."""
-    tr = plant.traces()
+    tr = plant.io_recorded_traces()
     for f in COMPARED:
         k = tr[f"{f}@1:last"]["value"]
         r = ref.stacked(f)
@@ -115,7 +115,7 @@ def _assert_parity(plant, ref, n_ticks):
             np.testing.assert_array_equal(k, r, err_msg=f)
     np.testing.assert_allclose(tr["oracle_reloma@1:last"]["value"], ref.stacked("oracle_reloma"), rtol=1e-9,
                                atol=1e-15)
-    mk, mr = plant.metrics(), ref.metrics()
+    mk, mr = plant.helper_summarize_metrics(), ref.metrics()
     for key in ("max_abs_detuning_pm", "mean_detuning_pm", "excursion_count", "time_unlocked_s", "first_lock_s",
                 "wrong_line_events", "fsr_hop_events", "order_changes", "heater_energy_j", "code_max_used",
                 "peak_slew_codes_per_s", "mean_reloma", "mean_p_abs_w", "heater_sat_s"):
@@ -136,7 +136,7 @@ def test_open_loop_parity():
     cfg, spec, plant = _setup(n_ticks=n)
     ref = ReferenceEngine(plant)
     ref.run(n)
-    plant.advance(None, n)
+    plant.physics_advance_with_commands(None, n)
     _assert_parity(plant, ref, n)
     last = max(ref.obs_log)
     np.testing.assert_array_equal(ref.obs_log[last], plant.S.obs)
@@ -144,23 +144,23 @@ def test_open_loop_parity():
 
 def test_open_loop_raises_when_voltage_heater_has_no_real_power():
     _, _, plant = _setup(B=1, n_ticks=24, ovr=["ring.heater.driver_mode=voltage"])
-    plant.reset(protocol="branch_low")
+    plant.assembly_reset_trajectory(protocol="branch_low")
     # Use a negative TCR here because the nominal G26 heaters all have positive TCR.
     plant.P = plant.P._replace(he_alpha=np.full_like(plant.P.he_alpha, -0.009))
     full_drive = np.full((plant.B, plant.N), plant.P.he_hi, np.int64)
     with pytest.raises(ValueError, match="heater power has no real solution"):
-        plant.advance({"tx.heater": full_drive}, 24)
+        plant.physics_advance_with_commands({"tx.heater": full_drive}, 24)
 
 
 def test_open_loop_raises_when_current_heater_has_no_finite_power():
     _, _, plant = _setup(B=1, n_ticks=24, ovr=["ring.heater.driver_mode=current"])
-    plant.reset(protocol="branch_low")
+    plant.assembly_reset_trajectory(protocol="branch_low")
     # Force the requested current above the thermal feedback threshold with no voltage ceiling.
     plant.P = plant.P._replace(he_ifs=np.full_like(plant.P.he_ifs, 0.25),
                                he_vcomp=np.full_like(plant.P.he_vcomp, np.inf))
     full_drive = np.full((plant.B, plant.N), plant.P.he_hi, np.int64)
     with pytest.raises(ValueError, match="current-driven heater has no finite positive power solution"):
-        plant.advance({"tx.heater": full_drive}, 24)
+        plant.physics_advance_with_commands({"tx.heater": full_drive}, 24)
 
 
 def test_python_controller_parity():
@@ -197,8 +197,8 @@ def test_compiled_controller_parity():
     ref.run(n, c_ref)
     c = CompiledController("integ", integrator_init, integrator_step, params_i64=[2000, 3])
     c.reset(spec)
-    plant.bind_compiled(c)
-    plant.run(n, mode=kernel.MODE_COMPILED, step_fn=c.step_fn)
+    plant.packing_bind_controller_buffers(c)
+    plant.physics_run_ticks(n, mode=kernel.MODE_COMPILED, step_fn=c.step_fn)
     _assert_parity(plant, ref, n)
     np.testing.assert_array_equal(plant.S.obs, ref.obs_log[max(ref.obs_log)])
     np.testing.assert_array_equal(c.state[2], c_ref.state[2])
@@ -244,12 +244,12 @@ def test_compiled_controller_parity_through_a_controller_reset():
     ref.run(n, c_ref)
     c = CompiledController("integ", integrator_init, integrator_step, params_i64=[2000, 3])
     c.reset(spec)
-    plant.bind_compiled(c)
-    plant.run(n, mode=kernel.MODE_COMPILED, step_fn=c.step_fn)
+    plant.packing_bind_controller_buffers(c)
+    plant.physics_run_ticks(n, mode=kernel.MODE_COMPILED, step_fn=c.step_fn)
     _assert_parity(plant, ref, n)
     np.testing.assert_array_equal(c.state[2], c_ref.state[2])
     # the reset is visible: the integrator restarts at the edge after 210.5 us
-    h = plant.traces()["heater_code@1:last"]["value"][:, 0, 0]
+    h = plant.io_recorded_traces()["heater_code@1:last"]["value"][:, 0, 0]
     assert abs(float(h[220]) - float(h[219])) > 1000.0, h[215:225]
 
 
@@ -273,8 +273,8 @@ def test_parity_with_every_scenario_path(ctrl):
         ref.run(n, c_ref)
         c = CompiledController("integ", integrator_init, integrator_step, params_i64=[2000, 3])
         c.reset(spec)
-        plant.bind_compiled(c)
-        plant.run(n, mode=kernel.MODE_COMPILED, step_fn=c.step_fn)
+        plant.packing_bind_controller_buffers(c)
+        plant.physics_run_ticks(n, mode=kernel.MODE_COMPILED, step_fn=c.step_fn)
     _assert_parity(plant, ref, n)
     np.testing.assert_array_equal(plant.S.obs, ref.obs_log[max(ref.obs_log)])
 
@@ -303,8 +303,8 @@ def test_round_robin_parity(ctrl):
         ref.run(n, c_ref)
         c = CompiledController("integ", integrator_init, integrator_step, params_i64=[2000, 3])
         c.reset(spec)
-        plant.bind_compiled(c)
-        plant.run(n, mode=kernel.MODE_COMPILED, step_fn=c.step_fn)
+        plant.packing_bind_controller_buffers(c)
+        plant.physics_run_ticks(n, mode=kernel.MODE_COMPILED, step_fn=c.step_fn)
         np.testing.assert_array_equal(c.act, c_ref.act)
         sat_k = plant.S.sat[:, :plant.maps.act_size]
         assert sat_k.sum() == sum(v.sum() for v in plant.validator.saturation_counts().values())
@@ -349,7 +349,7 @@ def test_parity_fidelity_variants(ovr, metrics_kw):
     _run_python(plant, c, spec, n, None)
     _assert_parity(plant, ref, n)
     if metrics_kw.get("lock_reference") == "oracle":
-        assert np.all(np.abs(plant.metrics()["lock_reference_pm"]) > 1.0)        # the operating point is off-line
+        assert np.all(np.abs(plant.helper_summarize_metrics()["lock_reference_pm"]) > 1.0)        # the operating point is off-line
 
 
 
@@ -385,7 +385,7 @@ def test_kernel_is_disk_cacheable():
     """cache=True: the compiled chunk function has no dynamic globals (dispatcher addresses embedded in the
     code would make numba refuse to cache it, and every process would compile the plant again)."""
     cfg, spec, plant = _setup(B=1, n_ticks=0)
-    plant.advance(None, 2)
+    plant.physics_advance_with_commands(None, 2)
     if not kernel._RUN_CHUNKS:
         pytest.skip("NUMBA_DISABLE_JIT")
     for chunk in kernel._RUN_CHUNKS.values():
@@ -399,8 +399,8 @@ def test_parity_with_general_optics():
     cfg, spec, plant = _setup(n_ticks=n)
     ref = ReferenceEngine(plant)
     ref.run(n)
-    plant.advance(None, n)
-    tr = plant.traces()
+    plant.physics_advance_with_commands(None, n)
+    tr = plant.io_recorded_traces()
     exact = ("heater_code", "order", "line_on", "declared_line")
     for f in COMPARED:
         k = tr[f"{f}@1:last"]["value"]
@@ -446,20 +446,20 @@ def test_kernel_releases_every_array(ovr, plant_kw):
     and resumes at every edge) and with a fast_kernel, and over Truth."""
     n = 300
     cfg, spec, plant = _setup(n_ticks=n, ovr=ovr, plant_kw=plant_kw)
-    plant.advance(None, 20)                                         # compile and warm up
+    plant.physics_advance_with_commands(None, 20)                                         # compile and warm up
     before = _array_refcounts(plant)
-    plant.advance(None, n)
-    plant.truth()
+    plant.physics_advance_with_commands(None, n)
+    plant.io_snapshot_physical_state()
     assert _array_refcounts(plant) == before
     if plant_kw or ovr:
         return
     cfg, spec, plant = _setup(n_ticks=n, plant_kw={"fast_kernel": True})
     c = CompiledController("integ", integrator_init, integrator_step, params_i64=[2000, 3], fast_fn=_count_samples_fast)
     c.reset(spec)
-    plant.bind_compiled(c)
-    plant.run(20, mode=kernel.MODE_COMPILED, step_fn=c.step_fn, fast_fn=c.fast_fn)
+    plant.packing_bind_controller_buffers(c)
+    plant.physics_run_ticks(20, mode=kernel.MODE_COMPILED, step_fn=c.step_fn, fast_fn=c.fast_fn)
     before = _array_refcounts(plant)
-    plant.run(n, mode=kernel.MODE_COMPILED, step_fn=c.step_fn, fast_fn=c.fast_fn)
+    plant.physics_run_ticks(n, mode=kernel.MODE_COMPILED, step_fn=c.step_fn, fast_fn=c.fast_fn)
     assert _array_refcounts(plant) == before
     assert int(plant.S.world_int[0, kernel.WI_FAST_CALLS]) > 0
     cfg, spec, plant = _setup(n_ticks=n, lat=1)
@@ -481,7 +481,7 @@ def test_full_optics_outputs_after_every_block(ovr):
     ref = ReferenceEngine(plant)
     for m in blocks:
         ref.run(m)
-        plant.advance(None, m)
+        plant.physics_advance_with_commands(None, m)
         for b in range(plant.B):
             vk = optics.packing_view_self_heating_optical_state(plant.S.selfheat_float[b], plant.P.selfheat_int[b])
             vr = optics.packing_view_self_heating_optical_state(ref.packed_f[b], ref.packed_i[b])

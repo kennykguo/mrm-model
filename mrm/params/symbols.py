@@ -268,7 +268,7 @@ INTENTIONAL_SHARED: dict[str, str] = {
     r"R_s": "the junction series resistance: the preset value (and its PlantParams field) and the run-time value at "
             "the two NRZ levels (S.ring_float)",
     r"R_{\mathrm{th,opt}}": "the DC thermal resistance from the absorbed light to the ring: the PlantParams value and "
-                            "the kernel's value, which Plant._build takes from the thermal system",
+                            "the kernel's value, which mrm.plant.bank.engine_records.assembly_engine_records takes from the thermal system",
 }
 
 # LaTeX check

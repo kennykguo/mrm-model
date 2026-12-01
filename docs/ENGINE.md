@@ -332,7 +332,7 @@ of its line. Corners `g26_low_eta` and `g26_fsr_edge` reach the limit at 0 °C, 
 
 ### Settling the thermal state
 
-`Plant.settle`, also available through `Plant.reset(..., settle=True)`, initializes the thermal
+`Plant.solver_settled_thermal_state`, also available through `Plant.assembly_reset_trajectory(..., settle=True)`, initializes the thermal
 state as well as the commands. Without settling, all thermal lags start at zero. Even the correct
 lock codes leave the ring about 100 K too cold for the first 10–50 µs and several K too cold for
 tens of milliseconds; G26 crosstalk poles extend to 9 ms. A ring intended for the hot branch can
@@ -428,7 +428,7 @@ boundaries and oracle ticks. A scenario event forces a one-tick step, and step s
 double from one step to the next. The thermal step is exact for any h; sensors still run every
 plant tick. See `docs/handoff/engine.md` section 3, item 10.
 
-A block boundary—one `Plant.run` call—also ends a substep. Growth then restarts from that shortened
+A block boundary—one `Plant.physics_run_ticks` call—also ends a substep. Growth then restarts from that shortened
 step, so **automatic trajectories can depend on where blocks end**.
 
 A substep never crosses a controller edge. With no tick jitter, `runner._block_end` therefore ends
@@ -438,7 +438,7 @@ paths. The Python path already stops at every edge. `chunk_ticks` defaults to 1e
 
 With `tick_jitter_s > 0`, edges differ across worlds. Block boundaries and `chunk_ticks` can then
 change the automatic step sequence, producing another valid sequence within the policy's error.
-Direct `Plant.run` calls with blocks ending away from controller edges have the same dependence.
+Direct `Plant.physics_run_ticks` calls with blocks ending away from controller edges have the same dependence.
 
 Before 2026-10-16, blocks ended every `chunk_ticks` ticks regardless of edges. In nominal G26 with
 `pi_lock_c` over 20 ms, chunk sizes 13 versus 1e5 produced 11426 versus 10582 substeps and readings
@@ -455,7 +455,7 @@ B worlds. Edges must be shared by every world, so this path does not support `ti
 Its overhead is about 100–300 µs per edge, in addition to the plant calculation.
 
 A `CompiledController` can also run here with `path='python'`. Following a
-`fault.controller_reset`, `Plant.restart_compiled` puts its new initial state in the kernel's
+`fault.controller_reset`, `Plant.packing_restore_controller_buffers` puts its new initial state in the kernel's
 state rows and refills held commands from latched DAC registers. `fast_kernel` and `step` again
 share one state. Before 2026-10-16, the fast kernel kept the old state, stopping `bias_dither`'s
 lock-in after a reset on this path.
@@ -509,7 +509,7 @@ reason: their sweeps and lock loops move every ring's heater at every edge.
 ### Special controller interfaces
 
 **Truth-fed controllers** have `truth_fed = True`; only `mrm.validation.oracle.Oracle` uses this.
-They are called as `step(obs, truth=plant.truth())`. Truth includes lag states `x`,
+They are called as `step(obs, truth=plant.io_snapshot_physical_state())`. Truth includes lag states `x`,
 `heater_applied` and per-world `conditions`. The controller registry refuses these controllers.
 
 **Composite controllers** use `CompositeController`, registry name `composite`, with parameters
@@ -664,7 +664,7 @@ kind `quasi_static`, remain accepted aliases.
 
 ### Array layout and compilation
 
-`Plant._build` combines `PlantParams`, `Scenario` and `ControllerSpec` into two namedtuples of
+`mrm.plant.bank.engine_records.assembly_engine_records` combines `PlantParams`, `Scenario` and `ControllerSpec` into two namedtuples of
 arrays: `KParams` (about 180 fields) and `KState` (about 90). Every array is a writable,
 C-contiguous copy. This keeps Numba's types independent of the config. `_check_kernel_arrays`
 rejects read-only arrays and strided views, which would introduce a new type and trigger recompilation.
@@ -756,7 +756,7 @@ Lags whose source input and state are both exactly zero are skipped until an inp
 
 The calculation is bit-identical to `selfheat.solver_coupled_temperatures_for_world` and `thermal.physics_separate_known_heat_and_source_gain_for_observer`.
 Rebuild tables that depend on `KParams` for every block. Do not cache them across calls:
-`Plant.settle` swaps coefficient tables.
+`Plant.solver_settled_thermal_state` swaps coefficient tables.
 
 ### NumPy reference and parity
 
@@ -790,11 +790,11 @@ Use the following change points so that the compiled engine, reference and docum
 
 | Addition | Required changes |
 |---|---|
-| State row, `KState` array or `KParams` field | Define it only in `mrm/sim/state_spec.py`, with name, meaning, unit, kind, `updated_by` and `depends_on`. Fill it in `Plant._build` / `Plant._reset` and write it in the kernel. |
+| State row, `KState` array or `KParams` field | Define it only in `mrm/sim/state_spec.py`, with name, meaning, unit, kind, `updated_by` and `depends_on`. Fill it in `mrm.plant.bank.engine_records.assembly_engine_records` / `mrm.plant.bank.initial_state.assembly_reset_device_state` and write it in the kernel. |
 | Truth field or record channel | Append to `TRUTH_FIELDS`; never reorder it. Write it in `kernel.truth_row` and `kernel_ref`, and extend the parity test. |
 | Sensor or actuator channel | Declare it in `mrm/core/channels.py`; IDs are append-only. Produce sensors in `kernel._release_a`; consume actuators in `_world_loop` (interval inputs) / `apply_act_row`. Add the reference implementation. `ChannelMaps.packing_channel_maps` maps names to kernel slots. |
 | Scenario signal | Add it in `mrm.scenarios.generators`, with an append-only signal ID. Read it in `_world_loop`, using `_signal_offset` obtained once per block in `_world_block`. Choose its auto-substep class: linear FOH or held. |
-| Kernel cache | Key the cached value on its inputs and invalidate it in `Plant._reset`, as with `RI_HE_TCODE`, `LF_PDB_KEY` and the optics adapter's NaN keys. Never assume an input stays constant. |
+| Kernel cache | Key the cached value on its inputs and invalidate it in `mrm.plant.bank.initial_state.assembly_reset_device_state`, as with `RI_HE_TCODE`, `LF_PDB_KEY` and the optics adapter's NaN keys. Never assume an input stays constant. |
 | Fidelity switch | Add an integer `KParams` field from `PlantParams` flags and branch inside the kernel. Never use a module-level constant. |
 | Controller | Copy a Python, per-ring or compiled template from `examples/controllers/`. Register it with `@register("name")` in a module imported by `mrm/control/baselines/__init__.py`. Add it to `CASES` in `tests/validation/test_controllers_on_engine.py`. |
 
@@ -864,7 +864,7 @@ steps move its temperature by that amount.
 
 Since 2026-10-16, each ring after the first sees 0.99916 times the preceding ring's through output:
 G26's printed 0.073 dB/mm over the assumed 50 µm spacing. Ring 7 gets 0.59% less light than ring 0.
-Previously, `Plant._build` supplied no `bus_t2`, so the engine, `solve_locked_steady_state` and
+Previously, `mrm.plant.bank.engine_records.assembly_engine_records` supplied no `bus_t2`, so the engine, `solve_locked_steady_state` and
 `mrm.control.models` used lossless segments, while `derive` and replicas applied the loss.
 
 ### Crosstalk: two possible packages

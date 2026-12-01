@@ -138,14 +138,14 @@ def test_a1_through_the_cusp_engine(which):
     engine's Truth refers to that line. ``bitstat``: the bit-statistics lock (same acquisition and inner loop, its
     set-point from the eye statistics)."""
     runner = pytest.importorskip("mrm.sim.runner")
-    from mrm.plant.plant import prepare_scenario
+    from mrm.plant.plant import assembly_calibrated_scenario
     from test_ctrl_b_engine import WithAssignment
     cfg = load_g26(overrides=["controller_interface.bind.tx.assignment=controller"], knowledge=KNOW)
     spec = make_spec(cfg, 1)
     _, pp, _ = runner.load_inputs(cfg, batch=1, uncertainty="nominal", variation="off")
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        csc, _ = prepare_scenario(library.a1_slide10_aggressor(), pp)
+        csc, _ = assembly_calibrated_scenario(library.a1_slide10_aggressor(), pp)
     period = csc.aggressors[0].power[0].period_s
     t_min = 2e-3
     aggs = tuple(dataclasses.replace(a, power=tuple(dataclasses.replace(c, phase_s=period / 2 - t_min)

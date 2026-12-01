@@ -300,7 +300,7 @@ def main(argv=None):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         plant = perf_bench.bench_plant(1, {}, locked=opts.locked)
-    run_block = plant._fn()
+    run_block = plant.cache_compiled_run_block()
     done = np.zeros(1, np.int64)             # ticks advanced per world (written by the kernel)
     run_block(kernel.null_step, kernel.null_step, plant.P, plant.S, np.int64(plant.tick), np.int64(WARMUP_TICKS),
               np.int64(kernel.MODE_OPEN), np.int64(0), done)

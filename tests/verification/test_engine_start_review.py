@@ -4,7 +4,7 @@ Read this first
 ---------------
 Each group of tests pins one rule of docs/ENGINE.md, "Start states", that an engine review found broken:
 
-1. ``Plant.settle`` iterates at the scenario inputs of the reset tick. If every DC iteration advanced the scenario
+1. ``Plant.solver_settled_thermal_state`` iterates at the scenario inputs of the reset tick. If every DC iteration advanced the scenario
    clock by one tick, an input that changes inside the first ~20 ticks (an aggressor switched on at 10 us) would be
    settled as if it were already on: ring 0 would start 18.7 K hot and +1554 pm red instead of at its lock
    (+121 pm), and the settle would still report converged.
@@ -98,11 +98,11 @@ def test_a_settled_world_does_not_depend_on_its_batch(cfg):
     (heater codes 10,000 higher) equals the same world settled alone (noise seed base + 0),
     bit for bit in every thermal state the settle keeps."""
     one = _nominal_plant(cfg, 1)
-    one.reset(protocol="branch_high")
+    one.assembly_reset_trajectory(protocol="branch_high")
     codes = runner.warm_start_codes(one, cfg)
-    one.reset(protocol="branch_high", heater_code=codes, settle=True)
+    one.assembly_reset_trajectory(protocol="branch_high", heater_code=codes, settle=True)
     two = _nominal_plant(cfg, 2)
-    two.reset(protocol="branch_high", heater_code=np.stack([codes[0], codes[0] + 10000]), settle=True)
+    two.assembly_reset_trajectory(protocol="branch_high", heater_code=np.stack([codes[0], codes[0] + 10000]), settle=True)
     for name in _SETTLE_STATE_ARRAYS:
         np.testing.assert_array_equal(getattr(two.S, name)[0], getattr(one.S, name)[0], err_msg=name)
     np.testing.assert_array_equal(two.S.ring_float[0][_SETTLE_RING_ROWS], one.S.ring_float[0][_SETTLE_RING_ROWS])
@@ -112,8 +112,8 @@ def test_a_settled_world_does_not_depend_on_its_batch(cfg):
     assert it2[0] == it1[0] and it2[1] > it2[0], (it1, it2)   # the worlds stop at their own iteration
     assert i2["iterations"] == max(it2) and list(i2["converged_per_world"]) == [True, True]
     # and the next ticks of the plant are the same plant
-    one.run(50, mode=kernel.MODE_OPEN)
-    two.run(50, mode=kernel.MODE_OPEN)
+    one.physics_run_ticks(50, mode=kernel.MODE_OPEN)
+    two.physics_run_ticks(50, mode=kernel.MODE_OPEN)
     np.testing.assert_array_equal(two.S.ring_float[0, kernel.RF_T_RING], one.S.ring_float[0, kernel.RF_T_RING])
 
 

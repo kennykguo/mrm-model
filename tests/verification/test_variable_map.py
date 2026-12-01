@@ -43,13 +43,13 @@ def _sources(*globs):
 
 
 def _plant_call_keywords(name):
-    """Keyword names and expressions of the kernel.<name>(...) call in Plant._build (mrm/plant/plant.py)."""
-    tree = ast.parse((ROOT / "mrm" / "plant" / "plant.py").read_text())
+    """Keyword names and expressions of the kernel.<name>(...) call in the bank setup."""
+    tree = ast.parse((ROOT / "mrm" / "plant" / "bank" / "engine_records.py").read_text())
     for node in ast.walk(tree):
         if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == name
                 and isinstance(node.func.value, ast.Name) and node.func.value.id in ("K", "kernel")):
             return {kw.arg: kw.value for kw in node.keywords}
-    raise AssertionError(f"no kernel.{name}(...) call in mrm/plant/plant.py")
+    raise AssertionError(f"no kernel.{name}(...) call in mrm/plant/bank/engine_records.py")
 
 
 # ------------------------------------------------------------------------------------------------ (a) code <-> registry
@@ -77,10 +77,10 @@ def test_compiled_kernel_has_the_registry_layout():
 
 @pytest.mark.parametrize("what, names", [("KParams", state_spec.KPARAMS_NAMES), ("KState", state_spec.KSTATE_NAMES)])
 def test_plant_builds_exactly_the_registry_fields(what, names):
-    """Every field Plant._build fills has a registry entry and every registry entry is filled."""
+    """Every field mrm.plant.bank.engine_records.assembly_engine_records fills has a registry entry and every registry entry is filled."""
     kws = set(_plant_call_keywords(what))
     assert not kws - set(names), f"{what} fields without a registry entry (add them to mrm/sim/state_spec.py)"
-    assert not set(names) - kws, f"registry {what} entries that Plant._build does not fill"
+    assert not set(names) - kws, f"registry {what} entries that mrm.plant.bank.engine_records.assembly_engine_records does not fill"
 
 
 def test_every_index_constant_in_the_code_is_registered():
@@ -101,14 +101,21 @@ def test_every_index_constant_in_the_code_is_registered():
 def test_unused_rows_are_unused_and_every_other_row_is_used():
     """kind 'unused' means no code reads or writes the row; every other row is referenced by code."""
     texts = _sources("mrm/**/*.py")
+    # A row is used when an expression loads its index. Binding the registry index to a name does not access the row.
+    used = set()
+    for source in texts.values():
+        for node in ast.walk(ast.parse(source)):
+            if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
+                used.add(node.id)
+            elif isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Load):
+                used.add(node.attr)
     for b in state_spec.BLOCKS:
         for f in b.fields:
             c = b.const(f)
-            n = sum(len(re.findall(r"\b" + c + r"\b", t)) for t in texts.values())
             if f.kind == "unused":
-                assert n == 0, f"{b.key}.{f.name} is marked unused but {c} appears in the code: update its entry"
+                assert c not in used, f"{b.key}.{f.name} is marked unused but {c} appears in the code: update its entry"
             else:
-                assert n > 0, f"{b.key}.{f.name} ({c}) is not referenced by any code: mark it unused or remove it"
+                assert c in used, f"{b.key}.{f.name} ({c}) is not referenced by any code: mark it unused or remove it"
     for a in state_spec.KSTATE:
         if a.kind == "unused":
             n = sum(len(re.findall(r"\." + a.name + r"\b", t)) for t in texts.values())
@@ -197,7 +204,7 @@ def test_depends_on_names_exist():
 
 def test_self_heating_rows_exist_and_have_a_meaning():
     gen = _gen()
-    comments = gen._comments(ROOT / "mrm" / "plant" / "optics.py", r"^([A-Z][A-Z0-9_]*) = \d+\s*#\s*(.*)$")
+    comments = gen._constant_comments(ROOT / "mrm" / "plant" / "optical" / "layout.py")
     for r in state_spec.SH_ROWS:
         mod, _, name = r.const.partition(".")
         assert isinstance(getattr(importlib.import_module(state_spec.MODULES[mod]), name), int), r.const
@@ -217,7 +224,7 @@ def test_output_maps_cover_the_channels_and_truth_fields():
 
 def test_kparam_sources_exist_and_cover_plant_build():
     """pp.* sources are PlantParams fields, cfg.* sources schema keys, unc.* g26 uncertainty entries; every
-    pp.<group>.<field> that Plant._build reads directly for a KParams field is among that field's sources."""
+    pp.<group>.<field> that mrm.plant.bank.engine_records.assembly_engine_records reads directly for a KParams field is among that field's sources."""
     from mrm import params
     from mrm.params import schema
     realize_module = importlib.import_module("mrm.params.realize")
@@ -253,7 +260,7 @@ def test_kparam_sources_exist_and_cover_plant_build():
                     reads.add("pp." + ".".join(chain[:2]))
         src = set(dict(zip(state_spec.KPARAMS_NAMES, (p.src for p in state_spec.KPARAMS)))[name])
         missing = {r for r in reads if r not in src and not any(s.startswith(r + ".") for s in src)}
-        assert not missing, f"P.{name}: Plant._build reads {sorted(missing)}; add them to its src in state_spec"
+        assert not missing, f"P.{name}: mrm.plant.bank.engine_records.assembly_engine_records reads {sorted(missing)}; add them to its src in state_spec"
 
 
 # -------------------------------------------------------------------------------------------------- (c) generated files
@@ -324,7 +331,7 @@ def test_box_symbol_svgs_are_current(model):
 
 def test_map_is_connected_from_the_constants(model):
     """Every frozen parameter and every per-tick value that code writes reaches back to the model's inputs or to a
-    run setting (no orphan), except the listed constants of Plant._build."""
+    run setting (no orphan), except the listed constants of mrm.plant.bank.engine_records.assembly_engine_records."""
     nodes = {n["id"]: n for n in model["nodes"]}
     pred = {}
     for a, b, _t in model["edges"]:

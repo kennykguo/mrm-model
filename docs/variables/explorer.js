@@ -109,7 +109,7 @@ export async function createExplorer(data, ui) {
       if(n.value && n.family!=='code constant')bottom.append(el('span',{class:'note'},`recorded reference value · ${n.value}`));
       if(values.has(id))bottom.append(math(science(values.get(id))));
       if(n.unit)bottom.append(unit(n.unit));
-      if(values.has(id))bottom.append(el('span',{class:'note'},'enabled-backscatter example'));
+      if(values.has(id))bottom.append(el('span',{class:'note'},'nominal preset value'));
       if(bottom.children.length)card.append(bottom);
       if(id===selected&&n.equivalent)card.append(math(n.equivalent,true));
       if(id===selected){const source=sourceDetails(n);if(source)card.append(source);}
@@ -200,8 +200,10 @@ export async function createExplorer(data, ui) {
     renderInspector();
     $('nominal-example').hidden=!values.has(selected);
     if(values.has(selected)) {
-      const box=$('nominal-example');box.replaceChildren(el('h4',{},'what would the numbers be with backscatter enabled?'),el('p',{class:'note'},'use the g26 coefficient anchors with backscatter explicitly on and device variation off. this differs from the indexed reference, which disables backscatter. these are illustrative calculations, not the current playback state.'));
-      box.append(math(rawExample(nominal),true));
+      const box = $('nominal-example');
+      box.replaceChildren(el('h4', {}, 'What does the nominal preset predict?'),
+        el('p', {class:'note'}, 'The resonance separation comes from the preset. Zero separation gives zero coupling between the two directions.'),
+        math(rawExample(nominal), true));
     }
   }
 

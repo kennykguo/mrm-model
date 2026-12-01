@@ -279,9 +279,9 @@ class _TapPlant(Plant):
     records the result (taps_bit_identical). The Python path stops at every controller edge already."""
     tap: _Tap | None = None
 
-    def reset(self, *a, **kw):
+    def assembly_reset_trajectory(self, *a, **kw):
         self._armed = False
-        out = super().reset(*a, **kw)
+        out = super().assembly_reset_trajectory(*a, **kw)
         if int(self.P.policy) != kernel.POLICY_FIXED:
             raise RuntimeError("the taps need the fixed substep policy (block ends would change an auto run)")
         if int(self.P.jitter) != 0 or int(self.P.period) % SAMPLE or int(self.P.phase) % SAMPLE:
@@ -296,7 +296,7 @@ class _TapPlant(Plant):
         self.xt_sum, self.xt_n = {}, {}                  # frame -> sum of the splits at its controller edges, count
         self.dev.append(self._device_row())
         if int(self.tick) in self.tap.snap_ticks:
-            self.snaps[int(self.tick)] = (self.truth(), self.S.th_u1[0].copy())
+            self.snaps[int(self.tick)] = (self.io_snapshot_physical_state(), self.S.th_u1[0].copy())
         self.tap.plants.append(self)
         self._armed = True
         return out
@@ -329,7 +329,7 @@ class _TapPlant(Plant):
         return row
 
     def _capture(self):
-        """Record what the taps read at the present tick (called after every block that run() hands to Plant.run)."""
+        """Record what the taps read at the present tick (called after every block that run() hands to Plant.physics_run_ticks)."""
         k = int(self.tick)
         if k != self.u_ticks[-1]:
             self.u_ticks.append(k)
@@ -341,22 +341,22 @@ class _TapPlant(Plant):
                 self.msnaps[k] = (S.m_af[0].copy(), S.m_ai[0].copy(), S.m_runhist[0].copy(),
                                   None if S.m_ref is None else S.m_ref[0].copy())
         if k in self.tap.snap_ticks and k not in self.snaps:
-            self.snaps[k] = (self.truth(), self.S.th_u1[0].copy())
+            self.snaps[k] = (self.io_snapshot_physical_state(), self.S.th_u1[0].copy())
 
-    def run(self, n_ticks, *, mode=kernel.MODE_OPEN, step_fn=None, fast_fn=None, resume=False, n_threads=None):
-        """Plant.run, cut into blocks that end on multiples of SAMPLE ticks once the taps are armed."""
+    def physics_run_ticks(self, n_ticks, *, mode=kernel.MODE_OPEN, step_fn=None, fast_fn=None, resume=False, n_threads=None):
+        """Plant.physics_run_ticks, cut into blocks that end on multiples of SAMPLE ticks once the taps are armed."""
         if not getattr(self, "_armed", False):
-            return super().run(n_ticks, mode=mode, step_fn=step_fn, fast_fn=fast_fn, resume=resume,
+            return super().physics_run_ticks(n_ticks, mode=mode, step_fn=step_fn, fast_fn=fast_fn, resume=resume,
                                n_threads=n_threads)
         if mode == kernel.MODE_PYTHON:
-            d = super().run(n_ticks, mode=mode, step_fn=step_fn, fast_fn=fast_fn, resume=resume, n_threads=n_threads)
+            d = super().physics_run_ticks(n_ticks, mode=mode, step_fn=step_fn, fast_fn=fast_fn, resume=resume, n_threads=n_threads)
             self._capture()
             return d
         end = self.tick + int(n_ticks)
         done = 0
         while self.tick < end:
             nxt = min(end, (self.tick // SAMPLE + 1) * SAMPLE)
-            done += super().run(nxt - self.tick, mode=mode, step_fn=step_fn, fast_fn=fast_fn, resume=resume,
+            done += super().physics_run_ticks(nxt - self.tick, mode=mode, step_fn=step_fn, fast_fn=fast_fn, resume=resume,
                                 n_threads=n_threads)
             resume = False
             self._capture()
@@ -647,7 +647,7 @@ def _heater_field(plant):
 
 def _sat_counts(cr, plant):
     """Clipped heater commands per ring over the whole run (start-up included): the engine's own counters
-    (Plant.diagnostics saturation_counts; on the Python controller path the ActionValidator counts, which clip
+    (Plant.io_run_diagnostics saturation_counts; on the Python controller path the ActionValidator counts, which clip
     before the kernel sees the command)."""
     diag = cr.manifest_inputs.get("diagnostics") or {}
     o, n = _heater_field(plant)
@@ -662,7 +662,7 @@ def _sat_counts(cr, plant):
         tot = tot + np.asarray(py["tx.heater"])[0]
         out["source"] = "ActionValidator (Python controller path) + kernel clip counter"
     else:
-        out["source"] = "kernel clip counter (S.sat, Plant.diagnostics)"
+        out["source"] = "kernel clip counter (S.sat, Plant.io_run_diagnostics)"
     out["tx_heater"] = [int(x) for x in tot]
     return out
 

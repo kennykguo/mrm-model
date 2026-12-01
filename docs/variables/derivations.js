@@ -3,13 +3,12 @@ import {MODEL_CONTEXTS} from './model-context.js';
 
 const raw = String.raw;
 export const BACKSCATTER_TARGET = 'equation.backscatter_rate';
-const fn = name => `fn:mrm.plant.optics.${name}`;
 const cfg = name => `cfg.${name}`;
 const CODE_LABELS={'P.th_ring_obs':'ring temperature observer index','obs.tx.monitor.latest':'released monitor ADC code'};
 
 // These equations follow the nominal preset path; equivalent identities are displayed separately.
 export const DEFINITIONS = [
-  {id:'constant.pi',name:'circle constant',symbol:raw`\pi`,unit:'1',family:'mathematical constant',value:'3.141592653589793',meaning:'the ratio of a circle’s circumference to its diameter',aliases:['pi','math.pi'],source_ids:['const:mrm.plant.optics.TWO_PI'],inputs:[]},
+  {id:'constant.pi',name:'circle constant',symbol:raw`\pi`,unit:'1',family:'mathematical constant',value:'3.141592653589793',meaning:'the ratio of a circle’s circumference to its diameter',aliases:['pi','math.pi'],source_ids:['const:mrm.plant.optical.layout.TWO_PI'],inputs:[]},
   {id:'constant.c',name:'speed of light in vacuum',symbol:'c',unit:'m/s',family:'physical constant',value:'299792458',meaning:'the exact SI speed of light in vacuum',aliases:['c','c0','C0'],source_ids:['const:mrm.units.C0'],inputs:[]},
   {id:'constant.qe',name:'elementary charge',symbol:'q_e',unit:'C',family:'physical constant',value:'1.602176634e-19',meaning:'the exact SI elementary charge',aliases:['q_e','Q_E'],source_ids:['const:mrm.units.Q_E'],inputs:[]},
   {id:'constant.h',name:'Planck constant',symbol:'h',unit:'J s',family:'physical constant',value:'6.62607015e-34',meaning:'the exact SI Planck constant',aliases:['h','H_PLANCK'],source_ids:['const:mrm.units.H_PLANCK'],inputs:[]},
@@ -21,16 +20,16 @@ export const DEFINITIONS = [
     aliases:['FSR','fsr_hz','free spectral range'],inputs:[cfg('ring.optics.fsr_thz')],source_ids:['fn:mrm.params.relations._solve_r3_geometry'],records:['cfg.derived.optics.fsr_hz','pp.optics.fsr_hz']},
   {id:'equation.splitting_si',name:'configured mode splitting in hertz',symbol:raw`\Delta f_{\mathrm{split}}`,unit:'Hz',family:'equation',
     formula_tex:raw`\Delta f_{\mathrm{split}}=(10^9\,\mathrm{Hz/GHz})\,\Delta f_{\mathrm{split,GHz}}`,
-    meaning:'convert the configured splitting anchor from GHz. disabling backscatter suppresses the realized coupling even when this configured anchor is nonzero.',
+    meaning:'convert the device’s resonance separation from GHz to Hz. A zero separation gives an unsplit resonance.',
     aliases:['splitting','mode splitting','backscatter_splitting_hz'],inputs:[cfg('ring.optics.backscatter_splitting_ghz')],source_ids:['fn:mrm.params.realize._backscatter_rb']},
   {id:'equation.beta_nominal',name:'nominal complex coupling in cycles per second',symbol:raw`\beta_n`,unit:'Hz',family:'equation',
-    formula_tex:raw`\beta_n=\begin{cases}0&\text{backscatter off}\\\Delta f_{\mathrm{split}}/2&\text{backscatter on, variation off}\end{cases}`,
-    meaning:'when backscatter is enabled and variation is off, each resonance order has the same real half-splitting. disabling backscatter gives an effective zero coupling. with variation on, the code draws complex coefficients with the stated RMS magnitude instead.',
-    aliases:['beta','beta_hz','half_splitting_hz','beta_n'],inputs:['equation.splitting_si','cfg.fidelity.backscatter'],source_ids:['fn:mrm.params.realize._backscatter_rb'],scope:'the nonzero numerical example explicitly enables backscatter and disables device variation; n identifies the resonance order'},
+    formula_tex:raw`\beta_n=\Delta f_{\mathrm{split}}/2`,
+    meaning:'each nominal resonance order uses half the device splitting. When sampling device variation, the complex coefficient has that root-mean-square magnitude.',
+    aliases:['beta','beta_hz','half_splitting_hz','beta_n'],inputs:['equation.splitting_si'],source_ids:['fn:mrm.params.realize._backscatter_rb'],scope:'n identifies the resonance order. The nominal calculation uses the preset value before device variation.'},
   {id:'equation.round_trip_backscatter',name:'complex coupling per round trip',symbol:raw`r_{b,n}`,unit:'1',family:'equation',
     formula_tex:raw`r_{b,n}=\frac{2\pi\beta_n}{\Delta f_{\mathrm{FSR}}}`,
     meaning:'convert the complex coupling rate in Hz to a dimensionless coupling per ring trip',
-    aliases:['r_b','rb','rb_n','round trip backscatter','backscatter_rb'],inputs:['constant.pi','equation.beta_nominal','equation.fsr_si'],source_ids:[fn('backscatter_hz_to_round_trip_coupling'),'fn:mrm.params.realize._backscatter_rb'],records:['pp.optics.backscatter_rb']},
+    aliases:['r_b','rb','rb_n','round trip backscatter','backscatter_rb'],inputs:['constant.pi','equation.beta_nominal','equation.fsr_si'],source_ids:['fn:mrm.plant.optical.coupling.physics_backscatter_hz_to_round_trip_coupling','fn:mrm.params.realize._backscatter_rb'],records:['pp.optics.backscatter_rb']},
   {id:'equation.round_trip_delay',name:'round-trip group delay',symbol:raw`t_{\mathrm{rt}}`,unit:'s',family:'equation',
     formula_tex:raw`t_{\mathrm{rt}}=\frac{n_g L}{c}`,
     equivalent:raw`t_{\mathrm{rt}}=\tau_{\mathrm{rt}}=T_{\mathrm{rt}}=\frac{1}{\Delta f_{\mathrm{FSR}}}`,
@@ -40,10 +39,10 @@ export const DEFINITIONS = [
     formula_tex:raw`g_n=\frac{r_{b,n}}{t_{\mathrm{rt}}}`,
     equivalent:raw`g_n=2\pi\beta_n`,
     meaning:'divide coupling per trip by seconds per trip to get the continuous-time angular coupling rate. the complex phase is retained; this is a coupling amplitude, not a probability or a power fraction.',
-    aliases:['g','g_n','g=rb/trt',raw`g=\frac{r_b}{t_\mathrm{rt}}`,'tcmt_backscatter_rate','backscatter_rate'],inputs:['equation.round_trip_backscatter','equation.round_trip_delay'],source_ids:[fn('tcmt_backscatter_rate')],scope:'the helper defines the conversion. the archived steady-state TCMT comparison also performs this division directly. the exact scattering model uses the round-trip coefficient instead.'},
-  {id:'equation.energy_decay_intrinsic',name:'intrinsic energy decay rate',symbol:raw`\kappa_i`,unit:'1/s',family:'equation',formula_tex:raw`\kappa_i=-\frac{2\ln a}{t_{\mathrm{rt}}}`,meaning:'field retention a becomes energy retention a squared; equate it to exponential energy decay over one round trip',aliases:['kappa_i','intrinsic_decay_rate'],inputs:['cfg.derived.optics.round_trip_amplitude','equation.round_trip_delay'],source_ids:[fn('energy_decay_rates_from_ring'),fn('exact_to_tcmt')]},
-  {id:'equation.energy_decay_through',name:'energy leakage rate to the bus',symbol:raw`\kappa_e`,unit:'1/s',family:'equation',formula_tex:raw`\kappa_e=-\frac{\ln(1-\kappa_t^2)}{t_{\mathrm{rt}}}`,meaning:'convert the energy retained after the through coupler to exponential energy decay per second',aliases:['kappa_e','through_coupling_decay_rate'],inputs:['cfg.derived.optics.kappa2_through','equation.round_trip_delay'],source_ids:[fn('energy_decay_rates_from_ring'),fn('exact_to_tcmt')],scope:'the symbol kappa with subscript t squared is a dimensionless power fraction; kappa with subscript e is a rate'},
-  {id:'equation.energy_decay_drop',name:'energy leakage rate to the drop guide',symbol:raw`\kappa_d^{(\mathrm{rate})}`,unit:'1/s',family:'equation',formula_tex:raw`\kappa_d^{(\mathrm{rate})}=-\frac{\ln(1-\kappa_d^2)}{t_{\mathrm{rt}}}`,meaning:'convert the energy retained after the drop coupler to exponential energy decay per second',aliases:['kappa_d','drop_coupling_decay_rate'],inputs:['cfg.derived.optics.kappa2_drop','equation.round_trip_delay'],source_ids:[fn('energy_decay_rates_from_ring'),fn('exact_to_tcmt')],scope:'the rate superscript distinguishes the TCMT decay rate from the dimensionless coupler power fraction'},
+    aliases:['g','g_n','g=rb/trt',raw`g=\frac{r_b}{t_\mathrm{rt}}`,'tcmt_backscatter_rate','backscatter_rate'],inputs:['equation.round_trip_backscatter','equation.round_trip_delay'],source_ids:['fn:mrm.plant.optical.coupling.physics_coupled_mode_backscatter_rate'],scope:'the helper defines the conversion. the archived steady-state TCMT comparison also performs this division directly. the exact scattering model uses the round-trip coefficient instead.'},
+  {id:'equation.energy_decay_intrinsic',name:'intrinsic energy decay rate',symbol:raw`\kappa_i`,unit:'1/s',family:'equation',formula_tex:raw`\kappa_i=-\frac{2\ln a}{t_{\mathrm{rt}}}`,meaning:'field retention a becomes energy retention a squared; equate it to exponential energy decay over one round trip',aliases:['kappa_i','intrinsic_decay_rate'],inputs:['cfg.derived.optics.round_trip_amplitude','equation.round_trip_delay'],source_ids:['fn:mrm.plant.optical.coupling.physics_energy_decay_rates_from_ring','fn:mrm.plant.optical.coupling.physics_exact_ring_to_coupled_mode_parameters']},
+  {id:'equation.energy_decay_through',name:'energy leakage rate to the bus',symbol:raw`\kappa_e`,unit:'1/s',family:'equation',formula_tex:raw`\kappa_e=-\frac{\ln(1-\kappa_t^2)}{t_{\mathrm{rt}}}`,meaning:'convert the energy retained after the through coupler to exponential energy decay per second',aliases:['kappa_e','through_coupling_decay_rate'],inputs:['cfg.derived.optics.kappa2_through','equation.round_trip_delay'],source_ids:['fn:mrm.plant.optical.coupling.physics_energy_decay_rates_from_ring','fn:mrm.plant.optical.coupling.physics_exact_ring_to_coupled_mode_parameters'],scope:'the symbol kappa with subscript t squared is a dimensionless power fraction; kappa with subscript e is a rate'},
+  {id:'equation.energy_decay_drop',name:'energy leakage rate to the drop guide',symbol:raw`\kappa_d^{(\mathrm{rate})}`,unit:'1/s',family:'equation',formula_tex:raw`\kappa_d^{(\mathrm{rate})}=-\frac{\ln(1-\kappa_d^2)}{t_{\mathrm{rt}}}`,meaning:'convert the energy retained after the drop coupler to exponential energy decay per second',aliases:['kappa_d','drop_coupling_decay_rate'],inputs:['cfg.derived.optics.kappa2_drop','equation.round_trip_delay'],source_ids:['fn:mrm.plant.optical.coupling.physics_energy_decay_rates_from_ring','fn:mrm.plant.optical.coupling.physics_exact_ring_to_coupled_mode_parameters'],scope:'the rate superscript distinguishes the TCMT decay rate from the dimensionless coupler power fraction'},
 ];
 
 export function searchKey(value) {
@@ -78,10 +77,12 @@ export function buildGraph(data, sourceIndex) {
     for(const record of definition.records||[])if(nodes.has(record))edges.push({from:definition.id,to:record,kind:'defined by'});
     for(const consumer of definition.applies_to||[])if(nodes.has(consumer))edges.push({from:definition.id,to:consumer,kind:definition.family==='numerical method'?'numerical method':'model assumption'});
   }
-  const setting=path=>String(nodes.get('cfg.'+path)?.value||'not recorded');
-  const backscatter=nodes.get(BACKSCATTER_TARGET);
-  backscatter.scope+=' indexed reference settings — optics '+setting('fidelity.optics_model')+', backscatter '+setting('fidelity.backscatter')+'. the nonzero numerical example explicitly changes backscatter to on.';
-  if(setting('fidelity.backscatter')==='off')backscatter.reference_formula=raw`r_{b,n}=0\quad\Longrightarrow\quad g_n=0`;
+  const nominal = nominalBackscatter(data);
+  const backscatter = nodes.get(BACKSCATTER_TARGET);
+  if (nominal && nominal.split === 0) {
+    backscatter.scope += ' This preset assumes an unsplit resonance.';
+    backscatter.reference_formula = raw`r_{b,n}=0\quad\Longrightarrow\quad g_n=0`;
+  }
   nodes.get('equation.round_trip_delay').scope='the inverse-FSR identity uses the local group-delay spacing of relation R3. finite spacing between adjacent resonances can vary with dispersion.';
 
   // Keep the actual preset derivation path; link constants when the stored equation names them.
@@ -111,6 +112,8 @@ export function searchGraph(graph, query, category='all') {
     const contains=words.every(word=>n.search_text.includes(word));
     if(rawQuery && !exact && (!contains || full.length<2))continue;
     let score=exact?100:0;
+    // a named physical constant wins an exact alias match over a local coefficient with the same spelling.
+    if(exact && n.family==='physical constant')score+=15;
     if(n.family==='equation')score+=25;
     if(n.physics)score+=10;
     if(compact(n.name).startsWith(full))score+=5;
@@ -155,7 +158,7 @@ export function traceGraph(graph,id,includeImplementation=false) {
 }
 
 export function nominalBackscatter(data) {
-  const value=id=>Number(String(data.nodes.find(n=>n.id===id)?.value||'').split(' ')[0]);
+  const value = id => parseFloat(data.nodes.find(node => node.id === id)?.value);
   const fsr=value(cfg('ring.optics.fsr_thz'))*1e12,split=value(cfg('ring.optics.backscatter_splitting_ghz'))*1e9;
   if(!(fsr>0&&split>=0))return null;
   const beta=split/2,delay=1/fsr,rb=2*Math.PI*beta/fsr,g=rb/delay;

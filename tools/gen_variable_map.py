@@ -62,7 +62,7 @@ LAYERS = (
                   "marked on the inputs they change."),
     (2, "Derived constants", "Values that mrm.params.realize computes from the inputs with the relations R1-R5."),
     (3, "Frozen per-run parameters", "PlantParams (realize output, SI arrays) and the kernel parameters KParams "
-                                     "(Plant._build). Fixed for a run."),
+                                     "(mrm.plant.bank.engine_records.assembly_engine_records). Fixed for a run."),
     (4, "Per-tick state", "Values the kernel writes in each plant step, grouped by the part of the step that writes "
                           "them (event order, top to bottom)."),
     (5, "Outputs", "What the controller sees (observations), what it writes (commands), and Truth and the metrics "
@@ -614,7 +614,7 @@ def build(preset: str = "g26") -> dict:
         for s in present:
             edges.add((cfg_ref(s), pid, "dep"))
     for gp in state_spec.KPARAM_GROUPS:
-        g = group("P:" + gp.key, 3, f"KParams: {gp.title}", "Kernel parameters built by Plant._build (frozen "
+        g = group("P:" + gp.key, 3, f"KParams: {gp.title}", "Kernel parameters built by mrm.plant.bank.engine_records.assembly_engine_records (frozen "
                   "for a run; mrm/sim/state_spec.py KPARAM_GROUPS).")
         for prm in gp.params:
             pp_src = [s for s in prm.src if s.startswith("pp.") and s in nodes]
@@ -943,7 +943,7 @@ def render_markdown(model: dict) -> str:
                 s += (", " if s else "") + "absent in the preset: " + ", ".join(f"`{x}`" for x in
                                                                                  n["absent_sources"])
             out.append(f"| `{n['id'][3:]}` | {_md_math(n.get('symbol'))} | {_md_cell(n.get('meaning', ''))} | {s} |")
-    out += ["", "### KParams (Plant._build; registry: state_spec.KPARAM_GROUPS)", ""]
+    out += ["", "### KParams (mrm.plant.bank.engine_records.assembly_engine_records; registry: state_spec.KPARAM_GROUPS)", ""]
     for gp in state_spec.KPARAM_GROUPS:
         out += [f"#### {gp.title}", "", "| field | symbol | meaning | unit | shape | from |",
                 "|---|---|---|---|---|---|"]

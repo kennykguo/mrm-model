@@ -168,7 +168,7 @@ def _run_with_timing(step_policy, cfg_or_params, controller=None, scenario=None,
     warm_mode = warm_start_mode(heater_code) if isinstance(heater_code, str) else None
     if isinstance(heater_code, str):
         heater_code, no_code, supply_limited, hopped = _warm_start_codes(plant, cfg, heater_code)
-    plant.reset(protocol=protocol, heater_code=heater_code, settle=settle)
+    plant.assembly_reset_trajectory(protocol=protocol, heater_code=heater_code, settle=settle)
     n_threads = options.get("n_threads")
     plant.n_threads = n_threads
     if controller_object is not None:
@@ -190,7 +190,7 @@ def _run_with_timing(step_policy, cfg_or_params, controller=None, scenario=None,
         raise NotImplementedError("the Python controller path needs edges shared by every world (no tick "
                                   "jitter); use a CompiledController")
     if controller_object is not None and compiled:
-        plant.bind_compiled(controller_object)
+        plant.packing_bind_controller_buffers(controller_object)
     for segment_index, segment_ticks in enumerate(segments):
         if segment_index == 1:
             # restart metric accumulators while preserving the trajectory, records, oracle lock reference, and previous controller latch.
@@ -201,7 +201,7 @@ def _run_with_timing(step_policy, cfg_or_params, controller=None, scenario=None,
         elif compiled:
             end_tick = plant.tick + segment_ticks
             while plant.tick < end_tick:
-                plant.run(_block_end(plant, end_tick, chunk_ticks) - plant.tick, mode=kernel.MODE_COMPILED,
+                plant.physics_run_ticks(_block_end(plant, end_tick, chunk_ticks) - plant.tick, mode=kernel.MODE_COMPILED,
                           step_fn=controller_object.step_fn, fast_fn=fast_kernel)
                 if controller_spec.on_out_of_range == "error":
                     _raise_if_clipped(plant, controller_spec)
@@ -213,11 +213,11 @@ def _run_with_timing(step_policy, cfg_or_params, controller=None, scenario=None,
     # 4.
     # results and the manifest inputs
     wall_s = time.perf_counter() - started_at
-    summary = plant.metrics()
-    diagnostics = plant.diagnostics()
+    summary = plant.helper_summarize_metrics()
+    diagnostics = plant.io_run_diagnostics()
     if not compiled and controller_object is not None:
         diagnostics["saturation_counts_python"] = plant.validator.saturation_counts()
-    trace = plant.traces() if record else None
+    trace = plant.io_recorded_traces() if record else None
     manifest_inputs = {
         "config_fingerprint": cfg.fingerprint() if hasattr(cfg, "fingerprint") else None,
         "config_hash": getattr(plant_params, "config_hash", None), "seeds": seed_bases, "batch": B,
@@ -246,7 +246,7 @@ def _run_with_timing(step_policy, cfg_or_params, controller=None, scenario=None,
     if score_tick is not None:
         manifest_inputs["score_from_tick"] = int(score_tick)
         manifest_inputs["score_from_s"] = float(score_tick * dt_s)
-    return RunResult(metrics=summary, trace=trace, truth_final=plant.truth(), manifest_inputs=manifest_inputs,
+    return RunResult(metrics=summary, trace=trace, truth_final=plant.io_snapshot_physical_state(), manifest_inputs=manifest_inputs,
                      diagnostics=diagnostics, wall_s=wall_s, plant=plant)
 
 
@@ -446,7 +446,7 @@ def _block_end(plant: Plant, k_end: int, chunk: int) -> int:
 def _run_open(plant: Plant, n_ticks: int, n_threads=None, chunk: int = DEFAULT_CHUNK_TICKS) -> None:
     end_tick = plant.tick + n_ticks
     while plant.tick < end_tick:
-        plant.run(_block_end(plant, end_tick, chunk) - plant.tick, mode=kernel.MODE_OPEN)
+        plant.physics_run_ticks(_block_end(plant, end_tick, chunk) - plant.tick, mode=kernel.MODE_OPEN)
 
 
 # raise for the earliest out-of-range compiled-controller command.
@@ -487,10 +487,10 @@ def _run_python(plant: Plant, ctrl, spec, n_ticks: int, fast, bind: bool = True)
     truth_fed = bool(getattr(ctrl, "truth_fed", False))
     held = getattr(ctrl, "act", None) if isinstance(ctrl, CompiledController) else None
     if isinstance(ctrl, CompiledController) and bind:
-        plant.bind_compiled(ctrl)
+        plant.packing_bind_controller_buffers(ctrl)
     action_width = plant.maps.act_size
     while plant.tick < end_tick:
-        plant.run(end_tick - plant.tick, mode=kernel.MODE_PYTHON, resume=resume,
+        plant.physics_run_ticks(end_tick - plant.tick, mode=kernel.MODE_PYTHON, resume=resume,
                   step_fn=None, fast_fn=fast)
         resume = False
         if plant.tick >= end_tick:
@@ -508,15 +508,15 @@ def _run_python(plant: Plant, ctrl, spec, n_ticks: int, fast, bind: bool = True)
                 # refill the held command from latched registers, as in a kernel restart.
                 # otherwise fast_kernel would continue to update the old controller state.
                 # the held command is clipped from now on.
-                plant.restart_compiled(ctrl)
+                plant.packing_restore_controller_buffers(ctrl)
                 held = getattr(ctrl, "act", None)
-        sensors, is_new = plant.sample_sensors()
+        sensors, is_new = plant.io_sample_sensors()
         active = None
         if active_ring >= 0:
             active = np.zeros(spec.n_rings, dtype=bool)
             active[active_ring] = True
         observation = Observation(plant.tick, plant.dt, sensors, is_new, active)
-        actions = ctrl.step(observation, truth=plant.truth()) if truth_fed else ctrl.step(observation)
+        actions = ctrl.step(observation, truth=plant.io_snapshot_physical_state()) if truth_fed else ctrl.step(observation)
         if active_ring >= 0:
             # validate only the active ring's per-ring commands, matching kernel enforcement.
             actions = merge_round_robin(spec, actions, held_edge, active_ring)

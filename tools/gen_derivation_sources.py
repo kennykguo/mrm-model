@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+from functools import cache
 import json
 import re
 from pathlib import Path
@@ -144,6 +145,7 @@ def source_record(path, lines, node):
 
 def build():
     records, imports, functions, constants = {}, {}, {}, {}
+    function_aliases = {}
     paths = sorted((ROOT / "mrm").rglob("*.py"))
     for path in paths:
         relative = path.relative_to(ROOT).as_posix()
@@ -226,6 +228,17 @@ def build():
                         visit(nested, parents)
 
         visit(tree.body)
+        # callers and recorded writers can still use a public alias of a renamed implementation.
+        for owner in [tree, *(node for node in tree.body if isinstance(node, ast.ClassDef))]:
+            prefix = module if owner is tree else f"{module}.{owner.name}"
+            for binding in owner.body:
+                if not isinstance(binding, ast.Assign) or not isinstance(binding.value, ast.Name):
+                    continue
+                implementation = f"{prefix}.{binding.value.id}"
+                if implementation in functions:
+                    for target in binding.targets:
+                        if isinstance(target, ast.Name):
+                            function_aliases[f"{prefix}.{target.id}"] = implementation
         for node in tree.body:
             if not isinstance(node, (ast.Assign, ast.AnnAssign)) or node.value is None:
                 continue
@@ -298,15 +311,41 @@ def build():
                 if identity in known:
                     record_sources.setdefault(identity, []).append(record["id"])
 
+    @cache
+    def definition_at(name):
+        # A package can expose the same function through several modules. Follow
+        # those imports until the recorded implementation or an import cycle.
+        bindings = set()
+        while name.startswith("mrm."):
+            if name in functions or name in constants:
+                return name
+            if name in function_aliases:
+                return function_aliases[name]
+            parts = name.split(".")
+            for index in range(len(parts) - 1, 0, -1):
+                binding = (".".join(parts[:index]), parts[index])
+                imported = imports.get(binding[0], {}).get(binding[1])
+                if imported:
+                    if binding in bindings:
+                        return ""
+                    bindings.add(binding)
+                    name = ".".join([imported, *parts[index + 1:]])
+                    break
+            else:
+                break
+        return ""
+
     def resolve(name, module, parents):
         parts = name.split(".")
         for size in range(len(parents), -1, -1):
             candidate = ".".join((module, *parents[:size], name))
+            if candidate in function_aliases:
+                return function_aliases[candidate]
             if candidate in functions or candidate in constants:
                 return candidate
         if parts[0] in imports[module]:
-            return ".".join((imports[module][parts[0]], *parts[1:]))
-        return name if name.startswith("mrm.") else ""
+            name = ".".join((imports[module][parts[0]], *parts[1:]))
+        return definition_at(name)
 
     for qualified, (module, parents, node) in functions.items():
         record = records[f"fn:{qualified}"]
@@ -335,9 +374,16 @@ def build():
     for record in variables["nodes"]:
         for writer in record.get("updated_by", []) if isinstance(record.get("updated_by"), list) else []:
             candidates = [q for q in functions if q == writer or q.endswith(f".{writer}")]
+            candidates = set(candidates) | {target for alias, target in function_aliases.items()
+                                            if alias == writer or alias.endswith(f".{writer}")}
+            # Writers in the registry may name a public module or its short name.
+            direct = definition_at(writer if writer.startswith("mrm.") else "mrm.plant." + writer)
+            if direct:
+                candidates.add(direct)
             if len(candidates) == 1:
-                edges.add((f"fn:{candidates[0]}", record["id"], "written by"))
-                record_sources.setdefault(record["id"], []).append(f"fn:{candidates[0]}")
+                source = f"fn:{next(iter(candidates))}"
+                edges.add((source, record["id"], "written by"))
+                record_sources.setdefault(record["id"], []).append(source)
 
     quantities = []
     for record in list(records.values()):

@@ -11,6 +11,13 @@ const data=JSON.parse(readFileSync(root+'docs/variables/data.json'));
 const sources=JSON.parse(readFileSync(root+'docs/variables/source-index.json'));
 const graph=buildGraph(data,sources);
 
+test('the engine and the dark-current measurement link to the renamed diode equation',()=>{
+  const diode='fn:mrm.plant.sensors.conversion.physics_photodiode_dark_current';
+  for(const [target,kind] of [['fn:mrm.sim.kernel._truth_a','call'],['ring_float.i_dark','written by']]){
+    assert.ok(sources.edges.some(([from,to,relation])=>from===diode&&to===target&&relation===kind),target);
+  }
+});
+
 test('all original records and source definitions remain searchable',()=>{
   for(const n of [...data.nodes,...sources.nodes])assert.ok(graph.nodes.has(n.id),n.id);
   for(const q of ['g','g=\\frac{r_b}{t_\\mathrm{rt}}','tcmt_backscatter_rate'])assert.equal(searchGraph(graph,q)[0].id,BACKSCATTER_TARGET);
@@ -32,12 +39,19 @@ test('backscatter traces to preset anchors, geometry, and physical constants',()
 });
 
 test('nominal values close the per-trip and per-second identities',()=>{
-  const {fsr,split,beta,delay,rb,g}=nominalBackscatter(data);
-  assert.equal(beta,split/2);
-  assert.ok(Math.abs(fsr*delay-1)<1e-14);
-  assert.ok(Math.abs(g/(2*Math.PI*beta)-1)<1e-14);
-  assert.ok(Math.abs(rb-g*delay)<1e-14);
-  assert.ok(Math.abs(delay-5.555555555555556e-13)<1e-25);
+  const id = 'cfg.ring.optics.backscatter_splitting_ghz';
+  assert.equal(nominalBackscatter(data).split, 0);
+  for (const splittingGHz of [0, 7]) {
+    const nodes = data.nodes.map(node => node.id === id ? {...node, value: splittingGHz} : node);
+    const {fsr,split,beta,delay,rb,g} = nominalBackscatter({nodes});
+    assert.equal(split, splittingGHz * 1e9);
+    assert.equal(beta, split / 2);
+    assert.ok(Math.abs(fsr * delay - 1) < 1e-14);
+    if (beta === 0) assert.equal(g, 0);
+    else assert.ok(Math.abs(g / (2 * Math.PI * beta) - 1) < 1e-14);
+    assert.ok(Math.abs(rb - g * delay) < 1e-14);
+    assert.ok(Math.abs(delay - 5.555555555555556e-13) < 1e-25);
+  }
 });
 
 test('reviewed equations point to real source locations',()=>{
@@ -45,7 +59,7 @@ test('reviewed equations point to real source locations',()=>{
     for(const id of [...d.inputs,...d.source_ids||[]])assert.ok(graph.nodes.has(id),`${d.id} -> ${id}`);
     for(const id of d.source_ids||[]){const n=graph.nodes.get(id),lines=readFileSync(root+n.source_ref.path,'utf8').split('\n');assert.ok(lines[n.source_ref.line-1].includes(n.name),id);}
   }
-  const g=graph.nodes.get('fn:mrm.plant.optics.tcmt_backscatter_rate');
+  const g=graph.nodes.get('fn:mrm.plant.optical.coupling.physics_coupled_mode_backscatter_rate');
   assert.match(g.source_ref.code,/return rb \/ t_rt_s/);
   const delay=graph.nodes.get('cfg.derived.optics.round_trip_time_s');
   assert.ok(delay.source_ids.includes('fn:mrm.params.relations._solve_r3_geometry'));
@@ -67,7 +81,7 @@ test('all authored, recorded, and extracted mathematical notation renders',()=>{
     const tex=normalizeTex(n[key]).replace(/\\mathrm\b/g,String.raw`\mathtt`);
     assert.doesNotThrow(()=>katex.renderToString(String.raw`\mathtt{`+tex+'}',{throwOnError:true,trust:false}),`${n.id} ${key}`);
   }
-  const contract=graph.nodes.get('contract:mrm.plant.optics.tcmt_backscatter_rate:return');
+  const contract=graph.nodes.get('contract:mrm.plant.optical.coupling.physics_coupled_mode_backscatter_rate:return');
   assert.ok(contract.physics);
   assert.match(contract.formula_tex,/\\frac/);
   assert.equal(inputsFor(graph,contract.id).length,2);

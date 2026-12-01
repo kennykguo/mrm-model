@@ -710,7 +710,7 @@ def eng_pabs(t, k, packed_f, packed_i):
 # write ring k's outputs at t (K) and pass its through power to the next ring on the bus.
 # reuse the last evaluation when it was for ring k at t.
 # full only controls final reflection diagnostics; optical ring outputs are always available.
-# the last step of each block uses full = True because Plant.truth and parity checks read every output after the block.
+# the last step of each block uses full = True because Plant.io_snapshot_physical_state and parity checks read every output after the block.
 # mrm.plant.optics.physics_commit_optics_at_solved_temperature defines the reference behavior.
 @njit(cache=True, _nrt=False)
 def eng_commit(t, k, packed_f, packed_i, full):
@@ -2394,7 +2394,7 @@ def _world_block(step_fn, fast_fn, b, k0, n_ticks, mode, resume, P, S):
     th_a = _world_row(P.th_a, b)
     th_c0 = _world_row(P.th_c0, b)
     th_c1 = _world_row(P.th_c1, b)
-    # lag-pass tables (see "thermal lag-pass tables" above) - the lag lists now, the gains of each substep length on first use (P may change between blocks - Plant.settle swaps the coefficient tables).
+    # lag-pass tables (see "thermal lag-pass tables" above) - the lag lists now, the gains of each substep length on first use (P may change between blocks - Plant.solver_settled_thermal_state swaps the coefficient tables).
     th_idx_exo, th_idx_cross, th_idx_ax, th_unit, th_hs_lo, th_hs_hi = _lag_lists(
         P.th_lag_src, P.th_lag_kind, P.th_obs_ptr, P.th_heater_obs, P.th_heater_src, P.th_src_scale
     )
@@ -3492,7 +3492,7 @@ def _world_loop(
             u0[s_heater] = ring_float[RF_HE_P, n]
             u1[s_heater] = ring_float[RF_HE_P, n]
         # commit every optics output before returning a block or stopping at a Python controller edge.
-        # Plant.truth and the parity test read all outputs then.
+        # Plant.io_snapshot_physical_state and the parity test read all outputs then.
         # earlier steps need only tick-loop outputs.
         last_step = k + h >= k_end or (mode == MODE_PYTHON and k + h >= world_int[WI_EDGE_NEXT])
         # 14. [thermal] implicit thermal and self-heating step. the optics walk along the bus runs inside it (commit_fn)

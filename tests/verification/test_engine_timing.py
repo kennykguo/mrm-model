@@ -324,7 +324,7 @@ def test_pipeline_with_edge_jitter_drops_nothing():
 
 
 def test_advance_keeps_every_command():
-    """Plant.advance issued more often than the controller period with a controller latency: every command latches
+    """Plant.physics_advance_with_commands issued more often than the controller period with a controller latency: every command latches
     exactly latency ticks after it was issued (the pipeline grows; a fixed one would drop three of four commands)."""
     from mrm.control.api import ControllerSpec
     from mrm.plant.plant import Plant
@@ -338,19 +338,19 @@ def test_advance_keeps_every_command():
                                       scenario_offsets=sc.offsets)
     pl = Plant(pp, sc, spec, controller_latency_ticks=3, oracle=False, histogram=False,
                record=[("heater_code", 1, "last")], record_ticks=40)
-    pl.reset(protocol="branch_low")
+    pl.assembly_reset_trajectory(protocol="branch_low")
     for i in range(40):
-        pl.advance({"tx.heater": np.full((1, 8), 1000 + i, np.int64)}, 1)
-    reg = pl.traces()["heater_code@1:last"]["value"][:, 0, 0]
+        pl.physics_advance_with_commands({"tx.heater": np.full((1, 8), 1000 + i, np.int64)}, 1)
+    reg = pl.io_recorded_traces()["heater_code@1:last"]["value"][:, 0, 0]
     np.testing.assert_array_equal(reg[3:], 1000 + np.arange(37))
     assert np.all(reg[:3] == 0)
-    assert pl.diagnostics()["fifo_capacities"]["pipeline"] >= 4
+    assert pl.io_run_diagnostics()["fifo_capacities"]["pipeline"] >= 4
 
 
 # ----------------------------------------------------------------------------------------------- Plant and registry API
 
 def test_reset_repeats_an_episode_with_a_bound_compiled_controller():
-    """Plant.reset() restarts a bound compiled controller from its post-init state (the state fault.controller_reset
+    """Plant.assembly_reset_trajectory() restarts a bound compiled controller from its post-init state (the state fault.controller_reset
     restores), so a second episode after reset() equals the first exactly (gym-style reuse of one Plant). reset()
     must not overwrite the saved post-init state with the end-of-episode state."""
     from mrm.control.api import ControllerSpec
@@ -369,14 +369,14 @@ def test_reset_repeats_an_episode_with_a_bound_compiled_controller():
                record_ticks=300)
     c = CompiledController("count", count_init, count_step)
     c.reset(spec)
-    pl.bind_compiled(c)
+    pl.packing_bind_controller_buffers(c)
     out = []
     for _ in range(2):
-        pl.reset()
-        pl.run(300, mode=kernel.MODE_COMPILED, step_fn=c.step_fn)
-        tr = pl.traces()
+        pl.assembly_reset_trajectory()
+        pl.physics_run_ticks(300, mode=kernel.MODE_COMPILED, step_fn=c.step_fn)
+        tr = pl.io_recorded_traces()
         out.append((tr["heater_code@1:last"]["value"].copy(), tr["t_ring_k@1:last"]["value"].copy(),
-                    c.state[2].copy(), pl.metrics()["heater_energy_j"].copy()))
+                    c.state[2].copy(), pl.helper_summarize_metrics()["heater_energy_j"].copy()))
     for a, b in zip(out[0], out[1]):
         np.testing.assert_array_equal(a, b)
     assert int(out[0][2][0, 0]) == 30

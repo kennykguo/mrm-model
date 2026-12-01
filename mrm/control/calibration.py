@@ -594,9 +594,9 @@ class CalBench(Protocol):
     (:meth:`FactoryProcedure.scenario`)."""
     spec: Any
 
-    def advance(self, inputs: Mapping[str, Any] | None = None, n_ticks: int = 1) -> None: ...
+    def physics_advance_with_commands(self, inputs: Mapping[str, Any] | None = None, n_ticks: int = 1) -> None: ...
 
-    def sample_sensors(self) -> tuple[dict, dict]: ...
+    def io_sample_sensors(self) -> tuple[dict, dict]: ...
 
 
 @dataclass(frozen=True)
@@ -806,9 +806,9 @@ def factory_cal(plant, procedure: FactoryProcedure | None = None) -> FactoryCalT
     active = None
     k_period = 0
     while k_period < pl["total_periods"]:
-        bench.advance({"tx.heater": codes}, per)
+        bench.physics_advance_with_commands({"tx.heater": codes}, per)
         k_period += 1
-        sensors, new = bench.sample_sensors()
+        sensors, new = bench.io_sample_sensors()
         obs = Observation(int(k_period * per), spec.tick_s, {c: sensors[c] for c in spec.sensors},
                           {c: new[c] for c in spec.sensors})
         y, valid, clip = monitor_mean(obs, y_prev)

@@ -20,7 +20,7 @@ Conditions (the same for every controller; they are written into the scorecard):
   (KNOWLEDGE below; g26 itself releases only line_grid and ring_to_line). Bias owners (bias_dither, midranging):
   ``controller_interface.bind.tx.bias=controller``. wdm_supervisor: ``bind.tx.assignment=controller``.
 - Start. ``warm``: heaters at the steady-state oracle lock codes of each ring (mrm.sim.runner.warm_start_codes) with
-  the thermal state settled (Plant.settle, reset protocol branch_high): a steady lock, not a cold-lag start.
+  the thermal state settled (Plant.solver_settled_thermal_state, reset protocol branch_high): a steady lock, not a cold-lag start.
   ``cold``: heaters at code 0, lasers on at t = 0, thermal state settled at code 0 from the cold branch (branch_low).
   Each controller runs its own start-up from there (map, capture, ramp, probe, or lock at once).
 - Lock error e = d - d_ref, with d the engine Truth detuning of the ring's resonance (order nearest its DECLARED
@@ -317,7 +317,7 @@ def _write_scorecard(results: dict) -> str:
              "- Knowledge: every token a baseline reads (" + ", ".join(KNOWLEDGE) + "); g26 alone releases only "
              "line_grid and ring_to_line.",
              "- Start `warm`: heaters at the steady-state oracle lock codes (mrm.sim.runner.warm_start_codes), thermal "
-             "state settled (Plant.settle, branch_high). Start `cold`: heaters at code 0, lasers on at t = 0, "
+             "state settled (Plant.solver_settled_thermal_state, branch_high). Start `cold`: heaters at code 0, lasers on at t = 0, "
              "thermal state settled at code 0 (branch_low). Each controller then runs its own start-up.",
              f"- Steady: static scenario, 25 degC, {STEADY_S * 1e3:.0f} ms. Lock point d_ref = median detuning of "
              "the last 5 ms (to the order nearest the declared line); locked = |e| <= 5 pm from some time on AND a "

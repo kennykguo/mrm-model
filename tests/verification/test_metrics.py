@@ -272,14 +272,14 @@ def plant_run():
     codes = np.zeros((2, 8), np.int64)
     for i in range(10):
         codes[:] = 2000 * i
-        plant.advance({"tx.heater": codes}, n // 10)
+        plant.physics_advance_with_commands({"tx.heater": codes}, n // 10)
     return plant, n
 
 
 def test_accumulators_equal_trace_metrics_plant(plant_run):
     """The accumulators of a 10 ms plant run equal the metrics computed from its full trace."""
     plant, n = plant_run
-    tr = plant.traces()
+    tr = plant.io_recorded_traces()
 
     def recorded(f):
         return tr[f"{f}@1:last"]["value"]
@@ -289,7 +289,7 @@ def test_accumulators_equal_trace_metrics_plant(plant_run):
     # latches: the staircase commands latch at 1000 i (+ controller latency 0)
     popped = np.zeros_like(reg, bool)
     popped[np.arange(0, n, n // 10)] = True
-    acc = plant.metrics()
+    acc = plant.helper_summarize_metrics()
     st = plant.metrics_state
     bits_zero = np.zeros_like(det)
     ber = recorded("ber")

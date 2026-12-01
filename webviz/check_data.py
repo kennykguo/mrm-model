@@ -336,7 +336,7 @@ def devices_check(plant, truth, dev, scn, meta, f, k, label):
     d = np.max(np.abs(fs - np.array(pd["full_scale_ua"][f])) / fs)
     need(d < 2e-3, f"ADC full scale = code_max x LSB / PGA gain ({d:.1e})")
     # running metrics at this frame against the fresh run's metrics (the fresh run ends at this frame's end)
-    m = plant.metrics()
+    m = plant.helper_summarize_metrics()
     run = dev["running"]
     worst = 0.0
     for key in ("max_abs_lock_error_pm", "rms_lock_error_pm", "excursion_count", "time_unlocked_s", "heater_energy_j",
@@ -561,7 +561,7 @@ def main(which):
         rr = RUNS[-1]
         print("steady: fresh mrm.run, main-run ticks", rr.plant.tick)
         metrics_compare(res.cases["main"].metrics, scn)
-        truth = rr.plant.truth()
+        truth = rr.plant.io_snapshot_physical_state()
         k = len(sp["frames"]) - 1
         assert abs(sp["t_s"][k] - truth.t_s) < 1e-9, (sp["t_s"][k], truth.t_s)
         spectra_check(rr.plant.pp, truth, sp, k, "the last key frame (40 ms)")
@@ -592,7 +592,7 @@ def main(which):
         experiment.run(str(ROOT / "experiments/examples/a1_pi_lock.yaml"), overrides=[f"experiment.duration_s={dur}"],
                        write=False, log=lambda s: None)
         rr = RUNS[-1]
-        truth = rr.plant.truth()
+        truth = rr.plant.io_snapshot_physical_state()
         print(f"a1 cut at {dur * 1e3:.3f} ms (key frame {k}); tick {truth.tick}")
         print("  ring 0 detuning fresh %.3f pm" % (truth.fields["detuning_m"][0, 0] * 1e12))
         spectra_check(rr.plant.pp, truth, sp, k, f"key frame {k}")
@@ -610,7 +610,7 @@ def main(which):
                        log=lambda s: None)
         rr = RUNS[-1]
         scn_c = load("scenario_cold_start.json")
-        truth = rr.plant.truth()
+        truth = rr.plant.io_snapshot_physical_state()
         print(f"cold start cut at {dur * 1e3:.3f} ms (key frame {k}); tick {truth.tick}; declared",
               truth.fields["declared_line"][0].astype(int), "line_on", truth.fields["line_on"][0].astype(int))
         spectra_check(rr.plant.pp, truth, sp, k, f"key frame {k}")

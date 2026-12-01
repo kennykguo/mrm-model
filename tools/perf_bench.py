@@ -62,7 +62,7 @@ def bench_plant(n_worlds, plant_kw, *, locked=False, policy="fixed"):
         plant = Plant(pp, scenario, spec, substep_policy=policy, histogram=False, **plant_kw)
         if locked:
             codes = runner.warm_start_codes(plant, cfg, mode="locked_steady_state")
-            plant.reset(protocol="branch_high", heater_code=codes, settle=True)
+            plant.assembly_reset_trajectory(protocol="branch_high", heater_code=codes, settle=True)
     return plant
 
 
@@ -85,7 +85,7 @@ def measure(case, reps, n_ticks, plant_kw):
     n_worlds = 64 if case == "b64" else 1
     n_threads = 8 if n_worlds > 1 else 1
     plant = bench_plant(n_worlds, plant_kw, locked=(case == "b1lock"))
-    run_block = plant._fn()
+    run_block = plant.cache_compiled_run_block()
     done = np.zeros(n_worlds, np.int64)          # ticks advanced per world (written by the kernel)
 
     def advance(n):

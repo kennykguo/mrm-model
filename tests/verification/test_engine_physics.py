@@ -73,7 +73,7 @@ def _plant(cfg, scenario=None, *, record=(), n_rec=0, seeds=1, protocol="branch_
     spec = ControllerSpec.from_config(cfg, n_batch=B, nominal=cfg, scenario_drives=sc.drives,
                                       scenario_offsets=sc.offsets)
     pl = Plant(pp, sc, spec, record=list(record), record_ticks=n_rec, oracle=oracle, histogram=False, **kw)
-    pl.reset(protocol=protocol, heater_code=heater_code)
+    pl.assembly_reset_trajectory(protocol=protocol, heater_code=heater_code)
     return pl
 
 
@@ -147,10 +147,10 @@ def _lock_code(cfg, bias=1.05):
 def _settle_on_upper_branch(pl, code, n_up=300, n_ramp=300, n_hold=300, over=1.3):
     """Reach the self-locked (upper, red-side) branch at ``code``: start above the up-fold, ramp down, hold."""
     hi = int(min(pl.P.he_hi, code * over))
-    pl.advance({"tx.heater": np.full((pl.B, pl.N), hi, np.int64)}, n_up)
+    pl.physics_advance_with_commands({"tx.heater": np.full((pl.B, pl.N), hi, np.int64)}, n_up)
     for c in np.linspace(hi, code, 30).astype(np.int64):
-        pl.advance({"tx.heater": np.full((pl.B, pl.N), c, np.int64)}, n_ramp // 30)
-    pl.advance({"tx.heater": np.full((pl.B, pl.N), code, np.int64)}, n_hold)
+        pl.physics_advance_with_commands({"tx.heater": np.full((pl.B, pl.N), c, np.int64)}, n_ramp // 30)
+    pl.physics_advance_with_commands({"tx.heater": np.full((pl.B, pl.N), code, np.int64)}, n_hold)
 
 
 # ------------------------------------------------ self-heating: lock, hysteresis, dt convergence, stability, power step
@@ -171,7 +171,7 @@ def test_locked_steady_state_lock_holds_open_loop(one_ring_lock):
     assert qs.code_ok[0, 0, 0, 0]
     pl = _plant(cfg)
     _settle_on_upper_branch(pl, code)
-    tr = pl.truth()
+    tr = pl.io_snapshot_physical_state()
     li = _line_inputs(pl)
     d_target = qs.detuning_target_m[0, 0, 0, 0]
     # the code is the smallest one reaching the target power: one code step is ~0.5 pm
@@ -185,7 +185,7 @@ def _heater_staircase(pl, c0, c1, ticks_per_step, step=1):
     codes = np.arange(c0, c1 + 1, step) if c1 >= c0 else np.arange(c0, c1 - 1, -step)
     det, pab, lis = [], [], []
     for c in codes:
-        pl.advance({"tx.heater": np.full((1, 1), c, np.int64)}, ticks_per_step)
+        pl.physics_advance_with_commands({"tx.heater": np.full((1, 1), c, np.int64)}, ticks_per_step)
         det.append(pl.S.ring_float[0, kernel.RF_DET, 0])
         pab.append(pl.S.ring_float[0, kernel.RF_P_ABS, 0])
         lis.append(_line_inputs(pl))
@@ -227,7 +227,7 @@ def test_selfheat_hysteresis_and_fold_edges(one_ring_lock):
     cfg, qs, code = one_ring_lock
     pl = _plant(cfg)
     lo, hi = code - 2500, code + 2500
-    pl.advance({"tx.heater": np.full((1, 1), lo, np.int64)}, 300)
+    pl.physics_advance_with_commands({"tx.heater": np.full((1, 1), lo, np.int64)}, 300)
     hw = 0.5 * _line_inputs(pl)["fwhm"]
     cu, du, pu, lu = _heater_staircase(pl, lo, hi, 40, 2)
     cd, dd, pd, ld = _heater_staircase(pl, hi, lo, 40, 2)
@@ -250,7 +250,7 @@ def test_selfheat_hysteresis_and_fold_edges(one_ring_lock):
     low = _scenario_plus(cfg, generators.const("laser.power_delta_db", -14.0))
     pl2 = _plant(cfg, low)
     a, b = code + 3000, code + 5200
-    pl2.advance({"tx.heater": np.full((1, 1), a, np.int64)}, 300)
+    pl2.physics_advance_with_commands({"tx.heater": np.full((1, 1), a, np.int64)}, 300)
     _, d2u, _, _ = _heater_staircase(pl2, a, b, 30, 2)
     _, d2d, _, _ = _heater_staircase(pl2, b, a, 30, 2)
     assert d2u.min() < -1.0 * hw and d2u.max() > 1.0 * hw       # the sweep crosses the line
@@ -273,7 +273,7 @@ def test_selfheat_dt_convergence():
         _settle_on_upper_branch(pl, code, n_up=200 * per_us, n_ramp=300 * per_us, n_hold=200 * per_us)
         out = []
         for c in np.linspace(code, int(code * 1.04), 200).astype(np.int64):
-            pl.advance({"tx.heater": np.full((1, 1), c, np.int64)}, per_us)
+            pl.physics_advance_with_commands({"tx.heater": np.full((1, 1), c, np.int64)}, per_us)
             out.append(pl.S.ring_float[0, kernel.RF_DET, 0])
         traces[dt] = np.array(out)
     rms = np.sqrt(np.mean((traces[1e-6] - traces[1e-8]) ** 2))
@@ -317,8 +317,8 @@ def test_selfheat_no_oscillation_on_stable_branch(one_ring_lock):
     assert kslope < 0                                                  # stable (red) side
     assert a - (1 - a) * r[f] * abs(kslope) < -1.0
     for dc in (+300, -600):
-        pl.advance({"tx.heater": np.full((1, 1), c9 + dc, np.int64)}, 200)
-    d = pl.traces()["detuning_m@1:last"]["value"][:, 0, 0]
+        pl.physics_advance_with_commands({"tx.heater": np.full((1, 1), c9 + dc, np.int64)}, 200)
+    d = pl.io_recorded_traces()["detuning_m@1:last"]["value"][:, 0, 0]
     for start in (1000, 1200):
         seg = np.diff(d[start:start + 120])
         assert np.max(np.abs(seg)) > 1e-12                               # the step moved the resonance
@@ -353,7 +353,7 @@ def _optics_rows_slope(pl, t, dT=1e-4):
     out = []
     for d in (dT, 0.0):
         S.ring_float[0, kernel.RF_T_RING, 0] += d
-        pl.advance(None, 1)
+        pl.physics_advance_with_commands(None, 1)
         out.append(kernel.eng_pabs(t, 0, S.selfheat_float[0], pl.P.selfheat_int[0])[0])
         for arr, c in zip(S, snap):
             arr[...] = c
@@ -422,7 +422,7 @@ def test_selfheat_divergence_rate(dt):
     per_us = int(round(1e-6 / dt))
     pl = _plant(cfg, sh_tol_k=1e-11)                          # upper branch at c_sel (rows near t_mid)
     _settle_on_upper_branch(pl, code, n_up=300 * per_us, n_ramp=300 * per_us, n_hold=300 * per_us)
-    pl.advance({"tx.heater": np.full((1, 1), c_sel, np.int64)}, 300 * per_us)
+    pl.physics_advance_with_commands({"tx.heater": np.full((1, 1), c_sel, np.int64)}, 300 * per_us)
     S, P = pl.S, pl.P
     thermal_sys = pl.sys
     ro = thermal_sys.ring_obs[0]
@@ -460,7 +460,7 @@ def test_selfheat_divergence_rate(dt):
         S.ring_float[0, kernel.RF_T_HEATER, 0] = S.th_t_obs[0, thermal_sys.heater_obs[0]]
         if final:
             break
-        pl.advance(None, 1)
+        pl.physics_advance_with_commands(None, 1)
     assert final, mids
     k_rows = _optics_rows_slope(pl, t_mid)
     assert abs(k_rows) < 0.05 * kslope
@@ -468,7 +468,7 @@ def test_selfheat_divergence_rate(dt):
     assert 1.2 < z_or * kslope < 2.0                          # open-loop unstable, resolvable at 1 us
     temps = []
     for _ in range(int(round(1e-6 / dt)) * 40):
-        pl.advance(None, 1)
+        pl.physics_advance_with_commands(None, 1)
         temps.append(S.ring_float[0, kernel.RF_T_RING, 0])
     d = np.array(temps) - t_mid
     assert d[0] > 0 and np.all(np.diff(d[d < 0.05]) > 0)      # monotone growth, no oscillation
@@ -523,7 +523,7 @@ def test_power_step_formula():
         # mean resonance only to second order in the 25 pm level split, ~0.2 fm of detuning)
         assert p_chk[0] == pytest.approx(p0, rel=2e-5)
         assert pl.tick < t_step
-        pl.advance(None, 600)
+        pl.physics_advance_with_commands(None, 600)
         d1 = pl.S.ring_float[0, kernel.RF_DET, 0]
         G = li["G"]
         exact = _static_detuning(li, G, d0 - G * p0, d0, 1.0 + frac) - d0
@@ -557,13 +557,13 @@ def test_neighbour_lock_steps_by_cross_residue():
     for name, comps in (("light", off + (generators.step("laser.line_enable", t0 * 1e-6, 1.0, elements=(0,)),)),
                         ("dark", off)):
         pl = _plant(cfg, _scenario_plus(cfg, *comps), record=rec, n_rec=n, heater_code=np.array([[code0, c1]]))
-        pl.advance(None, t0)
-        pl.advance({"tx.heater": np.array([[int(code0 * 1.3), c1]])}, 300)
+        pl.physics_advance_with_commands(None, t0)
+        pl.physics_advance_with_commands({"tx.heater": np.array([[int(code0 * 1.3), c1]])}, 300)
         for c in np.linspace(int(code0 * 1.3), code0, 30).astype(np.int64):
-            pl.advance({"tx.heater": np.array([[c, c1]])}, 10)
-        pl.advance({"tx.heater": np.array([[code0, c1]])}, n - pl.tick)
+            pl.physics_advance_with_commands({"tx.heater": np.array([[c, c1]])}, 10)
+        pl.physics_advance_with_commands({"tx.heater": np.array([[code0, c1]])}, n - pl.tick)
         assert pl.tick == n
-        tr = pl.traces()
+        tr = pl.io_recorded_traces()
         runs[name] = (pl, tr["t_ring_k@1:last"]["value"][:, 0, :], tr["p_abs_w@1:last"]["value"][:, 0, :],
                       tr["p_heater_w@1:last"]["value"][:, 0, :])
     pl, T, Pa, Ph = runs["light"]
@@ -608,8 +608,8 @@ def test_bias_step_instant_shift_then_selfheat_relaxation(one_ring_lock):
     _settle_on_upper_branch(pl, code, n_up=300, n_ramp=300, n_hold=t0 - 600)
     pre = {k: pl.S.ring_float[0, i, 0]
            for k, i in (("pabs", kernel.RF_P_ABS), ("pj", kernel.RF_PJ), ("pd", kernel.RF_PD))}
-    pl.advance(None, 1500)
-    tr = pl.traces()
+    pl.physics_advance_with_commands(None, 1500)
+    tr = pl.io_recorded_traces()
     d = tr["detuning_m@1:last"]["value"][:, 0, 0]
     v = tr["bias_v@1:last"]["value"][:, 0, 0]
     k_on = int(np.flatnonzero(np.abs(np.diff(v)) > 0.1)[0]) + 1          # first interval at the new bias
@@ -666,7 +666,7 @@ def test_traffic_enable_step_and_transition_density(one_ring_lock):
     li = _line_inputs(pl)
     _, dp, _, _ = _pabs_curve(li, np.array([d0]))
     assert pl.S.ring_float[0, kernel.RF_PJ, 0] == 0.0
-    pl.advance(None, 45000)                                   # the driver site path has ms poles
+    pl.physics_advance_with_commands(None, 45000)                                   # the driver site path has ms poles
     pj, pd = pl.S.ring_float[0, kernel.RF_PJ, 0], pl.S.ring_float[0, kernel.RF_PD, 0]
     assert pj > 0 and pd > 0
     thermal_sys = pl.sys
@@ -679,8 +679,8 @@ def test_traffic_enable_step_and_transition_density(one_ring_lock):
     cfg_h = _g26_config(*ONE_RING, *DRIVER_ON, "datapath.transition_density=0.25")
     pl_h = _plant(cfg_h)
     pl_f = _plant(_g26_config(*ONE_RING, *DRIVER_ON, "datapath.transition_density=0.5"))
-    pl_h.advance(None, 5)
-    pl_f.advance(None, 5)
+    pl_h.physics_advance_with_commands(None, 5)
+    pl_f.physics_advance_with_commands(None, 5)
     assert pl_h.S.ring_float[0, kernel.RF_PJ, 0] == pytest.approx(0.5 * pl_f.S.ring_float[0, kernel.RF_PJ, 0], rel=1e-9)
 
 
@@ -694,8 +694,8 @@ def test_monitor_tracks_intracavity_energy():
     pl = _plant(cfg, sc)
     mhw = pl.monitor_hw
     for code in (0, 15000, 22000, 26000):
-        pl.advance({"tx.heater": np.full((1, 1), code, np.int64)}, 150)
-        tr = pl.truth()
+        pl.physics_advance_with_commands({"tx.heater": np.full((1, 1), code, np.int64)}, 150)
+        tr = pl.io_snapshot_physical_state()
         li = _line_inputs(pl)
         assert li["phi0"] == li["phi1"]
         _, i_dark = mhw.physics_signal_and_dark_currents(0.0, 0.0, tr.t_pd_k)
@@ -708,8 +708,8 @@ def test_monitor_tracks_intracavity_energy():
     i_m = []
     for code in (0, 30000):
         pl2 = _plant(cfg, dark, heater_code=np.full((1, 1), code))
-        pl2.advance(None, 400)
-        tr = pl2.truth()
+        pl2.physics_advance_with_commands(None, 400)
+        tr = pl2.io_snapshot_physical_state()
         _, i_d = mhw.physics_signal_and_dark_currents(0.0, 0.0, tr.t_pd_k)
         assert tr.i_monitor_a[0, 0] == pytest.approx(i_d[0, 0], rel=1e-12)
         i_m.append((tr.t_pd_k[0, 0], tr.i_monitor_a[0, 0]))
@@ -727,11 +727,11 @@ def test_monitor_noise_sigma_invariant_to_dt():
                           f"sim.dt_plant_s={dt}")
         per_us = int(round(1e-6 / dt))
         pl = _plant(cfg)
-        pl.advance({"tx.heater": np.zeros((1, 8), np.int64)}, 300 * per_us)
+        pl.physics_advance_with_commands({"tx.heater": np.zeros((1, 8), np.int64)}, 300 * per_us)
         series = [[] for _ in range(8)]
         for _ in range(1200):
-            pl.advance(None, 10 * per_us)                 # one controller period: the block of the last edge
-            s, _ = pl.sample_sensors()
+            pl.physics_advance_with_commands(None, 10 * per_us)                 # one controller period: the block of the last edge
+            s, _ = pl.io_sample_sensors()
             cnt = s["tx.monitor.count"][0]
             for n in range(8):
                 series[n].extend(int(c) for c in s["tx.monitor.samples"][0, n, :cnt[n]])
@@ -771,7 +771,7 @@ def _nonlinear_magnitudes(beta_m_per_w, tau_fc_s, n2_m2_per_w, a_eff_m2=0.094e-1
     plant's T_rt; also alpha_i (dB/cm) from the round-trip amplitude a."""
     cfg = _g26_config(*ONE_RING, *CLEAN)
     pl = _plant(cfg)
-    pl.advance(None, 3)
+    pl.physics_advance_with_commands(None, 3)
     li = _line_inputs(pl)
     p_ring = 10 ** (p_dbm / 10) * 1e-3
     r = optics.physics_evaluate_exact_ring_response(2 * math.pi * 1000.0, li["k2t"], li["k2d"], li["a0"], li["trt"])
@@ -861,8 +861,8 @@ def test_auto_substeps_match_fixed():
         pl = _plant(cfg, sc, record=[("detuning_m", 100, "mean"), ("t_ring_k", 100, "last")], n_rec=6500,
                     substep_policy=pol)
         _settle_on_upper_branch(pl, code, n_up=300, n_ramp=300, n_hold=900)
-        pl.advance(None, 5000)
-        res[pol] = (pl.traces(), pl.metrics(), pl.diagnostics())
+        pl.physics_advance_with_commands(None, 5000)
+        res[pol] = (pl.io_recorded_traces(), pl.helper_summarize_metrics(), pl.io_run_diagnostics())
     tf, ta = res["fixed"][0], res["auto"][0]
     d_f = tf["detuning_m@100:mean"]["value"][15:, 0, 0]
     d_a = ta["detuning_m@100:mean"]["value"][15:, 0, 0]
@@ -896,11 +896,11 @@ def test_auto_substeps_resolve_disturbance_steps():
             _settle_on_upper_branch(pl, code, n_up=300, n_ramp=300, n_hold=900)
             blocks = []
             while pl.tick < 2600:
-                pl.advance(None, 100)
-                s, _ = pl.sample_sensors()
+                pl.physics_advance_with_commands(None, 100)
+                s, _ = pl.io_sample_sensors()
                 c = int(s["tx.monitor.count"][0, 0])
                 blocks.append(np.asarray(s["tx.monitor.samples"][0, 0, :c], float))
-            res[pol] = (np.concatenate(blocks), pl.diagnostics())
+            res[pol] = (np.concatenate(blocks), pl.io_run_diagnostics())
         f, a = res["fixed"][0], res["auto"][0]
         assert f.shape == a.shape
         assert np.max(f) - np.min(f) > 300                         # the step is visible
@@ -922,14 +922,14 @@ def test_truth_detuning_is_the_phase_model_resonance():
     and 3.6 pm off at +300 pm.) Also: the in-tick thermo-optic phase slope of the optics rows is that exact slope."""
     cfg = _g26_config()
     pl = _plant(cfg, heater_code=np.full((1, 8), 30000))
-    pl.advance(None, 300)
+    pl.physics_advance_with_commands(None, 300)
     rp = pl.phase.ring[0]
     r = pl.phase.helper_junction_table_row(0)
     N = pl.N
     seen = []
     for code in (30000, 36000, 40000):
-        pl.advance({"tx.heater": np.full((1, 8), code, np.int64)}, 400)
-        tr = pl.truth()
+        pl.physics_advance_with_commands({"tx.heater": np.full((1, 8), code, np.int64)}, 400)
+        tr = pl.io_snapshot_physical_state()
         S = pl.S
         t_ring, t_h = S.ring_float[0, kernel.RF_T_RING].copy(), S.ring_float[0, kernel.RF_T_HEATER].copy()
         vlo, vhi = S.ring_float[0, kernel.RF_V_LO].copy(), S.ring_float[0, kernel.RF_V_HI].copy()
@@ -968,7 +968,7 @@ def test_truth_detuning_is_the_phase_model_resonance():
             assert abs(2 * math.pi * C0 * trt / lam_l ** 2 / want - 1.0) > 2e-3
     seen = np.asarray(seen)
     assert seen.min() < -2.5e-9 and seen.max() > 2e-10                  # the range the test claims
-    tr = pl.truth()
+    tr = pl.io_snapshot_physical_state()
     assert tr.x.shape == (1, pl.sys.lag_src.shape[0]) and len(tr.conditions) == 1
     assert np.array_equal(tr.conditions[0].lam_m, pl.S.line_float[0, kernel.LF_LAM])
     np.testing.assert_array_equal(tr.heater_applied, tr.heater_code)
@@ -1010,7 +1010,7 @@ def test_metrics_invariant_to_dt(splitting_ghz):
         per_us = int(round(1e-6 / dt))
         pl = _plant(cfg)
         _settle_on_upper_branch(pl, code, n_up=300 * per_us, n_ramp=300 * per_us, n_hold=600 * per_us)
-        out.append(pl.metrics())
+        out.append(pl.helper_summarize_metrics())
     # (max |detuning| is left out: the heater sweeps the cold ring through half an FSR, where the nearest order
     # changes and |d| peaks at ~FSR/2 for one sample; that sample's value depends on where the tick grid falls)
     for key in ("mean_detuning_pm", "rms_detuning_pm", "mean_reloma", "mean_p_abs_w", "heater_energy_j"):

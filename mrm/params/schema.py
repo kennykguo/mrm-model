@@ -228,7 +228,7 @@ _KEYS: list[Key] = [
       "a dither is active (a rule of the auto-substep design; realize() keeps it in TimingParams, but the current "
       "kernel does not read it)", default=8),
     S("sim.max_detuning_step_pm", "float", "auto substeps: the largest resonance move in one substep", default=0.2),
-    S("sim.reset_protocol", "enum", "start-up history of Plant.reset(): laser_ramp (the lasers turn on over "
+    S("sim.reset_protocol", "enum", "start-up history of Plant.assembly_reset_trajectory(): laser_ramp (the lasers turn on over "
       "sim.reset_ramp_s with every heater at code_min), branch_low (lasers on at once, cold branch) or branch_high "
       "(lasers on at once, hot self-locked branch)", enum=("laser_ramp", "branch_low", "branch_high"),
       default="laser_ramp"),

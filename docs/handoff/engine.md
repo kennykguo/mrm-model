@@ -65,7 +65,7 @@ Record specs: `[(channel, decimation_ticks, reducer)]` with reducer mean | min |
 
 ## 2. How it is built (read before extending)
 
-- `Plant._build` turns PlantParams + Scenario + ControllerSpec into two namedtuples of arrays, `KParams` (178
+- `mrm.plant.bank.engine_records.assembly_engine_records` turns PlantParams + Scenario + ControllerSpec into two namedtuples of arrays, `KParams` (178
   fields) and `KState` (90 fields); every array is a writeable C-contiguous copy so that the numba types never
   depend on the config (a read-only view is another type and would recompile the plant; `_check_kernel_arrays`
   raises instead).
@@ -213,13 +213,13 @@ Record specs: `[(channel, decimation_ticks, reducer)]` with reducer mean | min |
     key yet (`metrics.lock_reference` is read when present): params owner, please add it.
 22. **Controller pipeline** (review): sized with the closest edge spacing, period - tick_jitter (it used the
     nominal period: with J = 5, latency 9, 65-71 of 200 commands were silently dropped, counted only in
-    diagnostics). `Plant.advance` grows the pipeline when commands are issued faster than the controller period
+    diagnostics). `Plant.physics_advance_with_commands` grows the pipeline when commands are issued faster than the controller period
     (it dropped 3 of 4 commands at latency 3, uncounted).
-23. **Plant.reset()** (review) restores a bound compiled controller to its post-init state (it overwrote the saved
+23. **Plant.assembly_reset_trajectory()** (review) restores a bound compiled controller to its post-init state (it overwrote the saved
     post-init copy with the end-of-episode state, so a second episode and fault.controller_reset used stale state),
     and sets the registers of datapath.bitstat_threshold, monitor.pga_select and laser.tune to their channel init
     values (only tx.assignment was set).
-24. **PRBS pattern** (review): `Plant._build` overwrote the PRBS period with the controller period (variable
+24. **PRBS pattern** (review): `mrm.plant.bank.engine_records.assembly_engine_records` overwrote the PRBS period with the controller period (variable
     shadowing), so `fidelity.pattern_noise: prbs<k>` ran a wrong pattern (ring temperatures 6 K off the reference engine).
 
 ## 4. Performance (07 P0-9)
@@ -387,8 +387,8 @@ Every item below was reproduced first (a probe or a test that failed), then fixe
 | 2 | major | kernel `_auto_h` | the 07 P0-10 auto rules look only backward: the first substep after a laser, traffic, bias or fault step was up to 64 ticks and the controller's monitor samples showed a linear ramp instead of the step (2300 codes wrong) | forced tick at scenario events (held change, FOH kink), step doubling limit, BER-window, bias-noise-period and finished-record handling |
 | 3 | major | plant `_build` | PRBS period overwritten by the controller period (shadowed variable): `pattern_noise: prbs<k>` ran a wrong pattern | renamed; parity test variant |
 | 4 | major | plant pipeline capacity | sized with the nominal period: with tick jitter 5 and latency 9, 65-71 of 200 commands silently dropped | capacity from period - jitter |
-| 5 | major | `Plant.advance` | commands issued faster than the controller period with a latency were dropped (3 of 4), not even counted | the pipeline grows |
-| 6 | minor | `Plant.reset` | overwrote the compiled controller's saved post-init state with the end state (second episode and fault.controller_reset wrong); non-DAC registers not set to channel init | restore from the post-init copy; registers from init |
+| 5 | major | `Plant.physics_advance_with_commands` | commands issued faster than the controller period with a latency were dropped (3 of 4), not even counted | the pipeline grows |
+| 6 | minor | `Plant.assembly_reset_trajectory` | overwrote the compiled controller's saved post-init state with the end state (second episode and fault.controller_reset wrong); non-DAC registers not set to channel init | restore from the post-init copy; registers from init |
 | 7 | minor | runner `_make_controller` | `registry.create(name, **params)`, but create takes a mapping: any `controller_params` raised TypeError | `create(name, params)` |
 | 8 | minor | kernel_ref oracle | exact ring even when the plant runs TCMT (parity failed under `optics_model: tcmt`) | the plant's model |
 | 9 | minor | solve_locked_steady_state | exact ring under TCMT; optimum quantized to the 3 pm grid with P_abs at the grid point | plant's model; parabola-refined optimum, ring re-evaluated there |

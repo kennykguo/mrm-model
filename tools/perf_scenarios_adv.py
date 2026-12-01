@@ -22,17 +22,16 @@ Scenarios (g26 nominal world, B = 1 unless stated, fixed 1 us ticks unless state
                    ring falls off the self-heating fold)
   fold_down        from the settled hot branch: heater ramp down to 0.6 x and back
   traffic_idle_pi  pi_lock_c, traffic on at 4 ms and off (idle, no swing) at 12 ms, 100 kHz bias ripple of 5 mV
-  auto_pi10k       pi_lock_c at a 10 kHz controller rate under substep_policy auto (multi-tick substeps), 30 ms
+  auto_pi10k       pi_lock_c at a 10 kHz controller rate on the historical multi-tick schedule, 30 ms
   faults_pi        pi_lock_c with a +40-code heater DAC glitch on rings 0-3 (6-9 ms), an ADC drop on ring 5, the
                    the er_db / il_db records on
-  backscatter_pi   pi_lock_c with fidelity.backscatter on (the general optics path of the engine adapter), 10 ms
-  mc8_auto         B = 8 sampled worlds (seeds 2000), pi_lock_c at 10 kHz, substep_policy auto, 8 ms
+  backscatter_pi   pi_lock_c with 7 GHz of resonance splitting, 10 ms
+  mc8_auto         B = 8 sampled worlds (seeds 2000), pi_lock_c at 10 kHz on the historical multi-tick schedule, 8 ms
 """
 from __future__ import annotations
 
 import argparse
 import json
-import math
 import os
 import sys
 import time
@@ -47,7 +46,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from perf_scenarios import FIELDS, load_g26, record_specs  # noqa: E402
 
-from mrm import params  # noqa: E402
 from mrm.control import registry  # noqa: E402
 from mrm.scenarios import generators  # noqa: E402
 from mrm.scenarios import library  # noqa: E402
@@ -143,8 +141,8 @@ def run_one(name: str, plant_kw: dict):
                          **warm, **common)
     elif name == "auto_pi10k":
         cfg = load_g26(("controller_interface.update_rate_hz=10000.0",))
-        res = runner.run(cfg, registry.create("pi_lock_c", {}), library.static(), duration_s=30e-3,
-                         record=record_specs(10), substep_policy="auto", **warm, **common)
+        res = runner._run_with_timing("auto", cfg, registry.create("pi_lock_c", {}), library.static(), duration_s=30e-3,
+                         record=record_specs(10), **warm, **common)
     elif name == "faults_pi":
         cfg = load_g26()
         scenario = library.static() + generators.Scenario(name="faults", components=(
@@ -154,14 +152,14 @@ def run_one(name: str, plant_kw: dict):
         res = runner.run(cfg, registry.create("pi_lock_c", {}), scenario, duration_s=12e-3,
                          record=record_specs(1, fields=FIELDS + ("er_db", "il_db")), **warm, **common)
     elif name == "backscatter_pi":
-        cfg = load_g26(('fidelity.backscatter="on"',))
+        cfg = load_g26(("ring.optics.backscatter_splitting_ghz=7.0",))
         res = runner.run(cfg, registry.create("pi_lock_c", {}), library.static(), duration_s=10e-3,
                          record=record_specs(1), **warm, **common)
     elif name == "mc8_auto":
         cfg = load_g26(("controller_interface.update_rate_hz=10000.0",))
         common.update(uncertainty="sample", variation="sample", seeds=2000, batch=8)
-        res = runner.run(cfg, registry.create("pi_lock_c", {}), library.static(), duration_s=8e-3,
-                         record=record_specs(10, "mean"), substep_policy="auto", **warm,
+        res = runner._run_with_timing("auto", cfg, registry.create("pi_lock_c", {}), library.static(), duration_s=8e-3,
+                         record=record_specs(10, "mean"), **warm,
                          n_threads=int(os.environ.get("MRM_PERF_THREADS", "4")), **common)
     else:
         raise KeyError(name)

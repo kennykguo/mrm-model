@@ -249,14 +249,14 @@ class RefBench:
         self.k = 0
         self._last = None
 
-    def advance(self, inputs=None, n_ticks: int = 1):
+    def physics_advance_with_commands(self, inputs=None, n_ticks: int = 1):
         cmd = None if not inputs else inputs.get("tx.heater")
         for i in range(int(n_ticks)):
             self.plant.tick(self.k, None if (cmd is None or i) else np.asarray(cmd, np.int64))
             self.k += 1
         self._last = self.plant.release(self.k)
 
-    def sample_sensors(self):
+    def io_sample_sensors(self):
         return self._last
 
 

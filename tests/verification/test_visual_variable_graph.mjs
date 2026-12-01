@@ -56,7 +56,7 @@ test('a selected derivation retains all ancestors and marks model conditions',()
   const selectedEdges=edges.filter(e=>ids.has(e.from)&&ids.has(e.to)&&e.kind!=='source definition');
   const selected=layoutDerivation(graph,trace.order,selectedEdges);
   assert.equal(selected.positions.size,trace.order.length);noOverlap(selected.positions);
-  assert.ok(ids.has('model.tcmt'));assert.ok(ids.has('cfg.fidelity.backscatter'));
+  assert.ok(ids.has('model.tcmt'));assert.ok(ids.has('cfg.ring.optics.backscatter_splitting_ghz'));
   assert.match(graph.nodes.get(BACKSCATTER_TARGET).reference_formula,/=0/);
   assert.ok(!edges.some(e=>e.from==='equation.splitting_si'&&e.to==='pp.optics.backscatter_splitting_hz'&&e.kind==='defined by'));
   for(const context of MODEL_CONTEXTS)for(const id of [...context.inputs,...context.source_ids,...context.applies_to])assert.ok(graph.nodes.has(id),context.id+' -> '+id);
@@ -89,10 +89,10 @@ test('the focused backscatter view separates operands, assumptions, and source b
   const index=buildRelationshipIndex(graph),g=relationshipsFor(graph,index,BACKSCATTER_TARGET);
   assert.deepEqual(g.inputs.map(item=>item.id).sort(),['equation.round_trip_backscatter','equation.round_trip_delay'].sort());
   assert.deepEqual(g.conditions.map(item=>item.id),['model.tcmt']);
-  assert.ok(g.sources.some(item=>item.id==='fn:mrm.plant.optics.tcmt_backscatter_rate'));
+  assert.ok(g.sources.some(item=>item.id==='fn:mrm.plant.optical.coupling.physics_coupled_mode_backscatter_rate'));
   assert.ok(!g.inputs.some(item=>item.id.startsWith('fn:')||item.id.startsWith('model.')));
   const rb=relationshipsFor(graph,index,'equation.round_trip_backscatter');
   assert.ok(rb.uses.some(item=>item.id===BACKSCATTER_TARGET));
   const beta=relationshipsFor(graph,index,'equation.beta_nominal');
-  assert.ok(beta.codeInputs.some(item=>item.id==='cfg.fidelity.backscatter'));
+  assert.ok(beta.inputs.some(item=>item.id==='equation.splitting_si'));
 });

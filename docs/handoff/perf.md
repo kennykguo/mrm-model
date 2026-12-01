@@ -98,7 +98,7 @@ the incremental cos/sin cache within 2e-14 of libm over 3 x 4096 updates).
 P8. The kernel's lag pass branched on the lag kind at every one of the 945 lags; it now runs three loops over index
 lists (exogenous, cross-ring, a x only). The per-lag gain src_scale (c0 + c1), the implicit gain of each observer and
 the heater split's gain are the same expressions in the same order as `selfheat.implicit_step_b` and
-`thermal.physics_separate_known_heat_and_source_gain_for_observer`, built once per block and substep power (Plant.settle swaps the coefficient tables between
+`thermal.physics_separate_known_heat_and_source_gain_for_observer`, built once per block and substep power (Plant.solver_settled_thermal_state swaps the coefficient tables between
 blocks, so they are not cached in KParams). The reference still runs the original functions; parity is bit for bit.
 
 P10. `electrical.helper_voltage_interval_index` returns np.searchsorted(grid, x) - 1 by guessing the bracket from the mean spacing and
@@ -116,7 +116,7 @@ P12. The Newton update of `cold_coordinate` is a function of x alone, so once it
 iteration returns x again: stopping there is bit-identical to the five fixed iterations. er_db / il_db are read by no
 kernel computation (metrics use reloma; the auto policy lam_res), so `_truth_a` writes them only when a record reads
 them and at the last step of a block (k + h = the block end, or the next controller edge on the Python path, where the
-block returns), so Plant.truth() is always complete. The PD dark current (one exp per ring) is computed once per tick
+block returns), so Plant.io_snapshot_physical_state() is always complete. The PD dark current (one exp per ring) is computed once per tick
 and passed to `sensing.physics_monitor_tick_row` (new optional argument) and Truth.
 
 P13. The optical-lag pass added each lag's power step into t_obs[lag_obs[m]] in memory: a store-to-load round trip
@@ -420,7 +420,7 @@ NUMBA_DISABLE_JIT=1 it is a plain index. Every cast index is a non-negative offs
 
 R2-3. The engine passes `full = last_step` (`k + h` reaches the block end, or the next edge on the Python path) to
 `eng_commit` -> `sh_fast_outputs` / `sh_pass_on`. Within a block no kernel computation reads the other fields; after
-a block every output is the full set of its last step, which is what Plant.truth(), the reference parity and the
+a block every output is the full set of its last step, which is what Plant.io_snapshot_physical_state(), the reference parity and the
 adversarial scenarios' final arrays compare.
 
 R2-5. Per block, `_th_dead_init` marks the sources whose lags are all LAG_EXOGENOUS and exactly +0.0 (sign bit
@@ -575,7 +575,7 @@ changes, run in both trees and compared bit for bit (0 differing arrays): the st
 `_th_dead_init`), both sites driven with a Python controller (blocks end at every edge, R2-3), a Python controller
 under the auto policy with lines moving and aggressor edges, `optics_far_hold=True` and `sh_tol_k=1e-6` with lines
 moving and aggressor edges, traffic on/off and a bias step with a Python controller, and a sampled B = 2 open loop
-run in irregular blocks (1 to 1000 ticks) with `Plant.truth()` out_rl / out_r / out_l saved after every block.
+run in irregular blocks (1 to 1000 ticks) with `Plant.io_snapshot_physical_state()` out_rl / out_r / out_l saved after every block.
 Chunking (chunk_ticks 1e5 / 777 / 13 / 1, also under the auto policy) and the thread count (B = 8: 1, 3 and 8
 threads) change nothing, bit for bit. **Correction (2026-10-16, engine review engine-4):** the chunking half is
 false for a compiled controller under the auto policy: a block end caps the substep in flight and the growth limit

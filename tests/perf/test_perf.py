@@ -49,7 +49,7 @@ def _plant(n_worlds, policy, *overrides, oracle=True):
 def measure(n_worlds, policy, n_ticks, *overrides, n_threads=None, oracle=True):
     """Simulated seconds per wall second (whole bank) and wall us per world-tick, after a warm-up, open loop."""
     plant = _plant(n_worlds, policy, *overrides, oracle=oracle)
-    run_block = plant._fn()
+    run_block = plant.cache_compiled_run_block()
     done = np.zeros(n_worlds, np.int64)          # ticks advanced per world (written by the kernel)
 
     def advance(n):
@@ -61,7 +61,7 @@ def measure(n_worlds, policy, n_ticks, *overrides, n_threads=None, oracle=True):
     advance(n_ticks)
     wall_s = time.perf_counter() - t
     sim_s = n_ticks * plant.dt
-    diag = plant.diagnostics()
+    diag = plant.io_run_diagnostics()
     return {"B": n_worlds, "policy": policy, "sim_s_per_wall_s": sim_s / wall_s,
             "us_per_world_tick": wall_s / (n_ticks * n_worlds) * 1e6,
             "substeps_per_tick": float(diag["substeps"].mean()) / max(float(diag["ticks"].mean()), 1.0),
