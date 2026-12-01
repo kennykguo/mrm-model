@@ -16,7 +16,7 @@ from mrm.control.baselines.proportional_integral.design import (
     ST_MAP,
     ST_RECAPTURE,
     ST_RETURN,
-    sigma_schedule,
+    helper_gain_schedule,
 )
 from mrm.core.channels import OBS_ACTIVE_RING, ActId, ObsId
 
@@ -42,7 +42,7 @@ _IP_DELAY = 17           # start delay, controller steps
 _IP_INIT_CODES = 18      # the per-ring hand-off codes start here - then off_overrange (-1 - absent), ADC full scale
 _N_USER_I = 11           # user int parameters before the hand-off codes (start .. delay)
 
-# p_f64, float parameters - the user floats (same order as PiLock._cfg), the code range, span, then per-ring tables
+# p_f64, float parameters - the user floats (same order as PiLock._packing_ring_step_settings), the code range, span, then per-ring tables
 _FP_FRACTION = 0         # f, set-point fraction of the peak
 _FP_K_C = 1              # k_c, PI gain
 _FP_T_RATIO = 2          # T / T_i
@@ -106,7 +106,7 @@ _OVER = int(ObsId.ADC_OVERRANGE)
 
 # compiled init - the parameter arrays from the spec arrays and PiLockCompiled's user parameters, and the state.
 @nb.njit(cache=True)
-def pi_init(
+def packing_pi_lock_initial_arrays(
     spec_i64,
     spec_f64,
 ):
@@ -151,9 +151,9 @@ def pi_init(
     )
 
 
-# compiled twin of _pi_error.
+# compiled twin of _helper_pi_error.
 @nb.njit(cache=True)
-def _pi_error_c(
+def _helper_pi_error_compiled(
     y,
     u,
     u_ref,
@@ -167,12 +167,12 @@ def _pi_error_c(
     s = abs(slope)
     if not (s > 0.0) or math.isinf(s):
         s = 1.0
-    return (y - f * peak) / s * sigma_schedule(law, u, u_ref, smin, smax)
+    return (y - f * peak) / s * helper_gain_schedule(law, u, u_ref, smin, smax)
 
 
-# compiled twin of _fit_slope (same operations, same order) - bu, by - offsets of the record in sf.
+# compiled twin of _helper_fit_slope (same operations, same order) - bu, by - offsets of the record in sf.
 @nb.njit(cache=True)
-def _fit_slope_c(
+def _helper_fit_slope_compiled(
     sf,
     bu,
     by,
@@ -236,9 +236,9 @@ def _fit_slope_c(
     )
 
 
-# compiled twin of _fit_tail (same operations, same order).
+# compiled twin of _helper_fit_tail (same operations, same order).
 @nb.njit(cache=True)
-def _fit_tail_c(
+def _helper_fit_tail_compiled(
     sf,
     bu,
     by,
@@ -276,14 +276,14 @@ def _fit_tail_c(
     )
 
 
-# run the compiled twin of _pi_ring_step with the same operations and ordering.
+# run the compiled twin of _helper_pi_ring_step with the same operations and ordering.
 # integer_base selects a ring's state block in s.
 # float_base selects its block in sf.
 # code_buffer/monitor_buffer select MAP arrays within that block.
 # constants below define the ABI.
-# shared _fit_slope_c/_fit_tail_c mirror the Python fits without creating array views.
+# shared _helper_fit_slope_compiled/_helper_fit_tail_compiled mirror the Python fits without creating array views.
 @nb.njit(cache=True)
-def pi_step(
+def helper_pi_lock_compiled_step(
     p,
     pf,
     s,
@@ -412,7 +412,7 @@ def pi_step(
                 if clip:
                     pk = float(p[_IP_INIT_CODES + n_r + 1])  # the ADC full scale
                     sf[float_base + _FS_PEAK] = pk
-                    monitor_response_per_heater_code, reference_code = _fit_slope_c(
+                    monitor_response_per_heater_code, reference_code = _helper_fit_slope_compiled(
                         sf, code_buffer, monitor_buffer, map_count, target_fraction, pk, K
                     )
                     sf[float_base + _FS_SLOPE] = monitor_response_per_heater_code
@@ -428,7 +428,7 @@ def pi_step(
                     s[integer_base + _IS_LOCK_CNT] = 0
                 elif ymax > 0.0 and (ymax - y) > fall_frac * ymax:
                     sf[float_base + _FS_PEAK] = ymax
-                    monitor_response_per_heater_code, reference_code = _fit_slope_c(
+                    monitor_response_per_heater_code, reference_code = _helper_fit_slope_compiled(
                         sf, code_buffer, monitor_buffer, map_count - 1, target_fraction, ymax, K
                     )
                     sf[float_base + _FS_SLOPE] = monitor_response_per_heater_code
@@ -442,7 +442,7 @@ def pi_step(
                     )
                 elif s[integer_base + _IS_FINE_SEEN] == 1 and (ymax - y) > drop_frac * ymax:
                     sf[float_base + _FS_PEAK] = ymax
-                    monitor_response_per_heater_code, reference_code = _fit_slope_c(
+                    monitor_response_per_heater_code, reference_code = _helper_fit_slope_compiled(
                         sf, code_buffer, monitor_buffer, map_count, target_fraction, ymax, K
                     )
                     sf[float_base + _FS_SLOPE] = monitor_response_per_heater_code
@@ -484,7 +484,7 @@ def pi_step(
                     map_count += 1
                     s[integer_base + _IS_MAP_N] = map_count
                 if (not clip) and y < target_fraction * sf[float_base + _FS_PEAK]:
-                    monitor_response_per_heater_code, reference_code = _fit_tail_c(
+                    monitor_response_per_heater_code, reference_code = _helper_fit_tail_compiled(
                         sf,
                         code_buffer,
                         monitor_buffer,
@@ -528,7 +528,7 @@ def pi_step(
                     sf[float_base + _FS_U_GUARD] = u + sf[float_base + _FS_GUARD]
                     sf[float_base + _FS_Y_MAX] = 0.0
                 else:
-                    e = _pi_error_c(
+                    e = _helper_pi_error_compiled(
                         y,
                         u,
                         sf[float_base + _FS_U_REF],

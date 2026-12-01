@@ -181,7 +181,7 @@ def test_production_mesh_bias(xs):
     d, side, _ = _load_artefact(f"modes_{xs}")
     conv = side["validation"]["mesh_convergence"]
     rec = side["validation"]["production_mesh_bias"]
-    again = modes.production_mesh_bias(conv, side["inputs"]["settings"]["mesh_scale"], d["lambda0_nm"], d["n_g"])
+    again = modes.validation_production_mesh_bias(conv, side["inputs"]["settings"]["mesh_scale"], d["lambda0_nm"], d["n_g"])
     assert json.loads(json.dumps(again)) == rec
     q = rec["quantities"]
     assert q["n_eff_bent"]["production_value"] == pytest.approx(d["n_eff"], abs=1e-12)
@@ -234,7 +234,7 @@ def test_tidy3d_crosscheck_uncertainty_recorded(xs):
     d, side, _ = _load_artefact(f"modes_{xs}")
     rec = side["validation"]["crosscheck_tidy3d_uncertainty"]
     fem_f0 = side["validation"]["mesh_convergence"]["n_eff_bent"]["f0"]
-    again = modes.tidy3d_crosscheck_uncertainty(d["crosscheck"], d["lambda0_nm"], d["n_g"], fem_f0)
+    again = modes.validation_tidy3d_crosscheck_uncertainty(d["crosscheck"], d["lambda0_nm"], d["n_g"], fem_f0)
     assert json.loads(json.dumps(again)) == rec
     assert rec["delta_fitted_order"] == pytest.approx(d["crosscheck"]["delta"], abs=1e-15)
     assert abs(rec["delta_fitted_order"]) < abs(rec["tidy3d_finest_minus_f0"])
@@ -249,7 +249,7 @@ def test_unranged_assumptions_labelled():
     for name in [f"modes_{x}" for x in XSECS_MODES + ("decea2019",)] + [f"coupling_{x}" for x in XSECS_COUPLING]:
         _, side, _ = _load_artefact(name)
         g = side["inputs"]["geometry"]
-        assert g["ranges_not_assigned"] == common.unranged_assumptions(common.XSECS[g["name"]]), name
+        assert g["ranges_not_assigned"] == common.packing_unranged_assumptions(common.XSECS[g["name"]]), name
         assert "sidewall_deg" in g["ranges_not_assigned"] and "clad" in g["ranges_not_assigned"], name
         for k, v in g["provenance_by_field"].items():
             if k != "note" and str(v).startswith("assumed"):
@@ -260,10 +260,10 @@ def test_cli_rejects_production_scale_outside_convergence_series(tmp_path):
     """production_mesh_bias needs the production level in the series: the CLI refuses before any solve."""
     from mrm.params.extraction import modes
     with pytest.raises(SystemExit):
-        modes.main(["--quick", "--study", "no", "--xsec", "strip400x200", "--mesh-scale", "1.0", "--out",
+        modes.io_modes_command(["--quick", "--study", "no", "--xsec", "strip400x200", "--mesh-scale", "1.0", "--out",
                     str(tmp_path)])
     with pytest.raises(SystemExit):
-        modes.main(["--study", "no", "--xsec", "rib160", "--mesh-scale", "1.0", "--conv-scales", "2.0", "1.5",
+        modes.io_modes_command(["--study", "no", "--xsec", "rib160", "--mesh-scale", "1.0", "--conv-scales", "2.0", "1.5",
                     "--out", str(tmp_path)])
     assert not any(tmp_path.iterdir())
 
@@ -373,7 +373,7 @@ def test_bend_study_meep_order_sensitivity():
     d, side, _ = _load_artefact("modes_study_bend")
     m = d["meep_cylindrical"]
     rec = side["validation"]["meep_order_sensitivity"]
-    again = modes.meep_order_sensitivity(m["series"]["averaging"], m["fem_pred_lambda_um"])
+    again = modes.validation_meep_order_sensitivity(m["series"]["averaging"], m["fem_pred_lambda_um"])
     assert json.loads(json.dumps(again)) == rec
     assert rec["half_range_nm"] > m["verdict"]["extrapolation_uncertainty_nm"]
     assert rec["inside_f0_range"]["exact"] and not rec["inside_f0_range"]["isotropic"]
@@ -419,13 +419,13 @@ def test_coupling_table_monotone(xs):
 
 @pytest.mark.parametrize("xs", XSECS_COUPLING)
 def test_coupling_design_consistent(xs):
-    from mrm.params.extraction.coupling import q_to_k2
+    from mrm.params.extraction.coupling import physics_power_coupling_for_q
     d, _, _ = _load_artefact(f"coupling_{xs}")
     des = d["design"]
     lam = d["lambda0_nm"] * 1e-3
     fsr = d["fsr_design_thz"] * 1e12
     crit = des["critical"]
-    assert crit["kappa2"] == pytest.approx(q_to_k2(crit["q_e"], lam, fsr), rel=1e-12)
+    assert crit["kappa2"] == pytest.approx(physics_power_coupling_for_q(crit["q_e"], lam, fsr), rel=1e-12)
     assert d["through"]["kappa2_per_pass"] == pytest.approx(crit["kappa2"], rel=0.02)
     # mirror (same Q_L and notch depth): the over-coupled branch needs a smaller gap than the under-coupled one
     assert des["over"]["nominal"]["gap_nm"] < des["under"]["nominal"]["gap_nm"]
@@ -467,7 +467,7 @@ def test_overlap_reports_the_grid_ring_power_at_z0():
         e_y = e_y * math.sqrt(power / (0.5 * n_eff * np.sum(e_y ** 2) * (u[1] - u[0])))
         zero = np.zeros((1, len(u)), dtype=complex)
         e_y = e_y[None, :].astype(complex)
-        eps = (geom.eps_bus if kind == "bus" else geom.eps_ring_local)(u[None, :], np.zeros((1, len(u))))
+        eps = (geom.physics_bus_permittivity if kind == "bus" else geom.physics_ring_permittivity_local)(u[None, :], np.zeros((1, len(u))))
         return Sampled(kind, u, np.array([0.0]), (zero, e_y, zero), (-n_eff * e_y, zero, zero), beta,
                        radius_um if kind == "ring" else None, eps, complex(n_eff), power, 1.0)
 
@@ -489,11 +489,11 @@ def test_solver_reproduces_femwell_and_bessel():
     from femwell.maxwell.waveguide import compute_modes
     from mrm.params.extraction import modes
     xs = common.XSECS["strip400x200"]
-    n = common.indices(xs, 1.31, 298.15)
+    n = common.physics_material_indices(xs, 1.31, 298.15)
     dom = common.Domain(-1.5, 2.5, -1.0, 1.0)
-    mesh = common.build_mesh(xs, dom, common.MeshSpec(scale=3.0))
+    mesh = common.assembly_mesh(xs, dom, common.MeshSpec(scale=3.0))
     fem = common.FemProblem(mesh)
-    mi = common.pick_mode(fem.solve(n, 1.31, radius_um=7.5, formulation="isotropic", num_modes=2), "TE0")
+    mi = common.helper_pick_mode(fem.solver_modes(n, 1.31, radius_um=7.5, formulation="isotropic", num_modes=2), "TE0")
     b0 = Basis(mesh, ElementTriP0())
     eps = b0.zeros() + n["clad"] ** 2
     eps[b0.get_dofs(elements="box")] = n["box"] ** 2
@@ -501,7 +501,7 @@ def test_solver_reproduces_femwell_and_bessel():
     femwell_modes = compute_modes(b0, eps, wavelength=1.31, num_modes=2, order=2, radius=7.5)
     te = max([m for m in femwell_modes if m.te_fraction > 0.5], key=lambda m: m.n_eff.real)
     assert np.real(mi.n_eff) == pytest.approx(np.real(te.n_eff), abs=1e-10)
-    bb = modes.bessel_benchmark(modes.Settings.assembly_quick_settings())
+    bb = modes.validation_bessel_benchmark(modes.Settings.assembly_quick_settings())
     for r in bb["rows"]:
         if r["h_nm"] == 10.0:
             assert abs(r["err_exact"]) < 1e-6

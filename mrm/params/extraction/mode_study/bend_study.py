@@ -14,12 +14,12 @@ from mrm.params.extraction.mode_study.bend_checks import (
     MEEP_CYL_R_UM,
     TIDY3D_T01_JSON,
     TIDY3D_V01_JSON,
-    bessel_benchmark,
-    meep_check,
-    meep_order_sensitivity,
-    meep_series_verdict,
+    validation_bessel_benchmark,
+    validation_meep_check,
+    validation_meep_order_sensitivity,
+    validation_meep_series_verdict,
     validation_matching_ring_rows,
-    pml_benchmark_2d,
+    validation_pml_benchmark_2d,
 )
 from mrm.params.extraction.mode_study.extractor import Extractor
 from mrm.params.extraction.mode_study.settings import SCHEMA_STUDY, Settings
@@ -30,37 +30,37 @@ from mrm.units import T0_K
 # writes `modes_study_bend.json` and its sidecar into `out_dir`.
 # it settles the disagreement of the tool smoke tests — femwell's isotropic map gives a bend shift of +0.0014 at R = 7.5 um, Tidy3D +0.00038.
 # the 400 x 200 nm strip is solved at 3, 5 and 7.5 um with the exact and the isotropic map (and Tidy3D), then the analytic 2-D benchmarks (Bessel, PML against Hankel) and, unless `meep=False` or --quick, cylindrical Meep (rows from $MRM_MEEP_CYL_JSON if set).
-def bend_study(
+def io_bend_study(
     st: Settings,
     out_dir: Path,
     *,
     meep: bool = True,
 ) -> dict:
-    common.log("=== bend formulation study")
+    common.io_log_progress("=== bend formulation study")
     xs = common.XSECS["strip400x200"]
     ex = Extractor(xs, st)
     t_k = common.T_REF_C + T0_K
     rows = []
     radii = (3.0, 5.0, 7.5) if not st.quick else (7.5,)
     for R in radii:
-        r = {"R_um": R, "straight": ex.neff(), "exact": ex.neff(R=R), "isotropic": ex.neff(R=R, form="isotropic")}
+        r = {"R_um": R, "straight": ex.physics_effective_index(), "exact": ex.physics_effective_index(R=R), "isotropic": ex.physics_effective_index(R=R, form="isotropic")}
         if st.tidy3d:
-            td = common.tidy3d_mode(xs, xs.lam0_um, t_k, radius_um=R, dl_fine_um=0.005)
-            ts = common.tidy3d_mode(xs, xs.lam0_um, t_k, dl_fine_um=0.005)
+            td = common.solver_tidy3d_mode(xs, xs.lam0_um, t_k, radius_um=R, dl_fine_um=0.005)
+            ts = common.solver_tidy3d_mode(xs, xs.lam0_um, t_k, dl_fine_um=0.005)
             r.update(tidy3d_straight=float(np.real(ts["n_eff"])), tidy3d_mean=float(np.real(td["n_eff"])),
                      tidy3d_plus=float(np.real(td["n_eff_plus"])), tidy3d_minus=float(np.real(td["n_eff_minus"])))
             r["tidy3d_shift"] = r["tidy3d_mean"] - r["tidy3d_straight"]
         r["exact_shift"] = r["exact"] - r["straight"]
         r["isotropic_shift"] = r["isotropic"] - r["straight"]
         rows.append(r)
-        common.log(f"  bend {r}")
+        common.io_log_progress(f"  bend {r}")
     out = {"schema": SCHEMA_STUDY,
            "question": "docs/research/05_tools.md, '5. Disagreements found': femwell's isotropic "
            "conformal map gives +0.0014 at R = 7.5 um, Tidy3D's exact transform +0.00038. Which is right?",
-           "strip_bend_shift": rows, "bessel_2d": bessel_benchmark(st), "pml_hankel_2d": pml_benchmark_2d(st)}
+           "strip_bend_shift": rows, "bessel_2d": validation_bessel_benchmark(st), "pml_hankel_2d": validation_pml_benchmark_2d(st)}
     if meep and not st.quick:
         try:
-            out["meep_cylindrical"] = meep_check(st, precomputed=os.environ.get("MRM_MEEP_CYL_JSON"))
+            out["meep_cylindrical"] = validation_meep_check(st, precomputed=os.environ.get("MRM_MEEP_CYL_JSON"))
         except Exception as e:
             out["meep_cylindrical"] = {"error": repr(e)[:400]}
     b = out["bessel_2d"]["rows"]
@@ -74,12 +74,12 @@ def bend_study(
                       "approximates the conformal coordinate ln(r/R) by x/R and drops the mu tensor. modes.py uses "
                       "the exact transform."}
     mc = out.get("meep_cylindrical") or {}
-    side = {"schema": SCHEMA_STUDY, "inputs": {"materials": common.materials_input(),
-                                               "geometry": common.geometry_input(xs)},
-            "mesh": common.MeshSpec(scale=st.mesh_scale).as_dict(),
-            "validation": {**out["verdict"], "meep_order_sensitivity": meep_order_sensitivity(
+    side = {"schema": SCHEMA_STUDY, "inputs": {"materials": common.packing_materials_input(),
+                                               "geometry": common.packing_geometry_input(xs)},
+            "mesh": common.MeshSpec(scale=st.mesh_scale).packing_artefact_record(),
+            "validation": {**out["verdict"], "meep_order_sensitivity": validation_meep_order_sensitivity(
                 (mc.get("series") or {}).get("averaging"), mc["fem_pred_lambda_um"]) if mc.get("series") else None}}
-    common.write_artefact("modes_study_bend", out, side, out_dir=out_dir)
+    common.io_write_artefact("modes_study_bend", out, side, out_dir=out_dir)
     return out
 
 
@@ -88,7 +88,7 @@ def bend_study(
 # each block names its source.
 # the sidecar records input hashes and checks that a full study would add.
 # stored results retain their original resolution limits.
-def assemble_bend_study(
+def assembly_stored_bend_study(
     quick_study_json: str | Path,
     meep_cyl_json: str | Path,
     *,
@@ -113,13 +113,13 @@ def assemble_bend_study(
                               "what": "Tidy3D straight strip, constant indices: waveguide-only group index"}}
     arts = {}
     for x in ("strip400x200", "rib160", "rib200"):
-        d, side = common.load_artefact(f"modes_{x}")
+        d, side = common.io_load_artefact(f"modes_{x}")
         arts[x] = d
         sources[f"modes_{x}"] = {"file": f"mrm/data/extracted/modes_{x}.json", "sha256": side["sha256"]}
 
     # 1. 3-D bend shifts - FEM exact / isotropic against Tidy3D's exact transform (+R/-R mean)
     # the bend-shift row of cross-section x at its r_ref, from the committed modes artefact.
-    def r_ref_row(x: str) -> dict:
+    def packing_r_ref_row(x: str) -> dict:
         d = arts[x]
         cc = d["crosscheck"]
         st0 = d["straight"]["n_eff"]
@@ -138,7 +138,7 @@ def assemble_bend_study(
     v01 = json.loads(TIDY3D_V01_JSON.read_text())
     t3_75 = {k: v["mean_shift7p5"] for k, v in v01.items()}
     q75 = [r for r in quick["strip_bend_shift"] if abs(r["R_um"] - 7.5) < 1e-12]
-    rows = [r_ref_row("strip400x200"),
+    rows = [packing_r_ref_row("strip400x200"),
             {"xsec": "strip400x200", "R_um": 7.5, "straight": strip["straight"]["n_eff"],
              "exact": strip["alt_radius"]["n_eff"], "isotropic": strip["alt_radius"]["n_eff_isotropic"],
              "exact_shift": strip["alt_radius"]["n_eff"] - strip["straight"]["n_eff"],
@@ -152,7 +152,7 @@ def assemble_bend_study(
     for r in q75:
         rows.append(dict(r, xsec="strip400x200", source="--quick study (mesh h_core 30 nm): coarse-mesh repeat of "
                                                         "the 7.5 um row, no Tidy3D"))
-    rib_rows = [r_ref_row("rib160"), r_ref_row("rib200")]
+    rib_rows = [packing_r_ref_row("rib160"), packing_r_ref_row("rib200")]
     # the isotropic map's excess shift scales as 1/R^2 (the smoke-test check V1 found the same for Tidy3D's mean shift) - rows[0] is at r_ref, rows[1] at 7.5 um
     ex_ref, ex_75 = (rows[0]["isotropic_shift"] - rows[0]["exact_shift"],
                      rows[1]["isotropic_shift"] - rows[1]["exact_shift"])
@@ -162,14 +162,14 @@ def assemble_bend_study(
 
     # 2.
     # cylindrical Meep (3-D vectorial ring, one azimuthal order) against the recorded FEM predictions
-    n = common.indices(common.XSECS["strip400x200"], 1.31, common.T_REF_C + T0_K)
+    n = common.physics_material_indices(common.XSECS["strip400x200"], 1.31, common.T_REF_C + T0_K)
     nsi, nox = n["si"], n["clad"]
     allrows = json.loads(mpath.read_text())
     mrows = validation_matching_ring_rows(allrows, MEEP_CYL_R_UM, MEEP_CYL_M, nsi, nox)
     if not mrows or len(mrows) != len(allrows):
         raise ValueError(f"{mpath}: supply Meep rows for the 400 by 200 nm strip with matching radius, order and indices")
     pred = dict(MEEP_CYL_FEM_PRED_RECORDED_UM)
-    series, mverdict = meep_series_verdict(mrows, pred)
+    series, mverdict = validation_meep_series_verdict(mrows, pred)
     t01 = json.loads(TIDY3D_T01_JSON.read_text())
     ng_const = t01["straight"]["n_g"]
     pred_diff_scaled_nm = ex_75 * (7.5 / MEEP_CYL_R_UM) ** 2 * 1.3075 / ng_const * 1e3
@@ -191,7 +191,7 @@ def assemble_bend_study(
                     "erratic (not used). No new Meep run was made for this artefact (Kenny, 2026-10-09)."}
 
     # 3.
-    # verdict (the same quantities as bend_study)
+    # verdict (the same quantities as io_bend_study)
     b = quick["bessel_2d"]["rows"]
     fin = [r for r in b if r["h_nm"] == min(rr["h_nm"] for rr in b)]
     t3 = [r for r in rows + rib_rows if "tidy3d_shift" in r]
@@ -226,20 +226,20 @@ def assemble_bend_study(
         "FEM predictions of the Meep resonance re-run and stored (recorded values used)",
         "a finer Meep resolution (160 px/um) to tighten the first-order extrapolation (Meep not run, per Kenny)"]
     side = {"schema": SCHEMA_STUDY,
-            "inputs": {"materials": common.materials_input(),
-                       "geometry": common.geometry_input(common.XSECS["strip400x200"]),
+            "inputs": {"materials": common.packing_materials_input(),
+                       "geometry": common.packing_geometry_input(common.XSECS["strip400x200"]),
                        "sources": sources},
             "mesh": {"bessel_2d_h_nm": sorted({r["h_nm"] for r in b}),
                      "pml_hankel_2d": "core h 10 nm, outside 30 nm; four PML/window settings",
                      "strip_rows": "production FEM mesh h_core 15 nm (modes_<xsec>.json); quick row h_core 30 nm",
                      "tidy3d_grids_nm": {"r_ref": [10.0, 5.0, 2.5], "7.5um": [20.0, 10.0, 5.0]},
                      "meep_resolution_px_per_um": sorted({r["res"] for r in mrows})},
-            "validation": {**verdict, "meep_order_sensitivity": meep_order_sensitivity(series.get("averaging"), pred)},
-            "assembly": {"method": "assemble_bend_study(): no solver run; arithmetic on stored results",
+            "validation": {**verdict, "meep_order_sensitivity": validation_meep_order_sensitivity(series.get("averaging"), pred)},
+            "assembly": {"method": "assembly_stored_bend_study: calculated from saved solver outputs",
                          "command": "python -m mrm.params.extraction.modes --assemble-study QUICK_STUDY_JSON MEEP_CYL_JSON",
                          "full_study_command": "MRM_MEEP_CYL_JSON=<meep rows> .venv/bin/python tools/memguard.py "
                                                "--heavy -- .venv/bin/python -m mrm.params.extraction.modes --study only "
                                                "[--meep-pred-scale 0.7071]",
                          "not_done": not_done}}
-    common.write_artefact("modes_study_bend", out, side, out_dir=out_dir)
+    common.io_write_artefact("modes_study_bend", out, side, out_dir=out_dir)
     return out

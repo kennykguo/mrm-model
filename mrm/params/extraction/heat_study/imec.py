@@ -9,13 +9,13 @@ import numpy as np
 from mrm import materials
 from mrm.params.extraction import mor
 
-from mrm.params.extraction.heat_study.artifacts import _jsonable, io_sha256_file, tool_versions
+from mrm.params.extraction.heat_study.artifacts import _helper_jsonable, io_sha256_file, helper_tool_versions
 from mrm.params.extraction.heat_study.device import (
-    AIR_RHO_C_J_PER_M3_K, SCHEMA_VAL8, ThermalConfig, log, material_table,
+    AIR_RHO_C_J_PER_M3_K, SCHEMA_VAL8, ThermalConfig, io_log_progress, physics_material_table,
 )
 from mrm.params.extraction.heat_study.diffusion import AxisymFEM
-from mrm.params.extraction.heat_study.mesh import Rect, mesh_axisym, mesh_spec_for, ring_geometry
-from mrm.params.extraction.heat_study.observations import ModeWeight, _mode_weight_impl, mode_weight
+from mrm.params.extraction.heat_study.mesh import Rect, assembly_axisym_mesh, assembly_mesh_spec, assembly_ring_geometry
+from mrm.params.extraction.heat_study.observations import ModeWeight, _physics_mode_weight_points, physics_mode_weight
 from mrm.params.extraction.heat_study.reduction import F_FIT_HZ
 
 
@@ -61,7 +61,7 @@ IMEC_UCUT = (float(np.sqrt(27.0 * 45.0 / np.pi)), 17.5)
 
 
 # ThermalConfig of the imec ring (the assumed geometry listed above), with any field overridden by `over`.
-def imec_config(
+def assembly_imec_config(
     **over,
 ) -> ThermalConfig:
     base = dict(family="metal_above", film_nm=220.0, lam_m=1.55e-6, width_nm=450.0, slab_nm=70.0, slab_in_um=1.5,
@@ -73,9 +73,9 @@ def imec_config(
     return ThermalConfig(**base)
 
 
-# the material table from Table I of Coenen 2022 (CO22-JLT), in the form of `material_table`.
+# the material table from Table I of Coenen 2022 (CO22-JLT), in the form of `physics_material_table`.
 # a variant only - the nominal replication uses mrm.materials.
-def imec_material_table(
+def physics_imec_material_table(
     cfg: ThermalConfig,
 ) -> dict:
     rc = lambda rho, cp: rho * cp  # noqa: E731
@@ -92,27 +92,27 @@ def imec_material_table(
 
 
 # n_eff of the rib TE0 (bent at R) from femwell with mrm.materials indices at (lambda, T).
-def _neff_femwell(
+def _physics_neff_femwell(
     cfg: ThermalConfig,
     lam_m: float,
     t_k: float,
 ) -> float:
     c2 = dataclasses.replace(cfg, lam_m=lam_m, t_k=t_k, mode_weight="femwell")
-    return float(_mode_weight_impl(c2).info["n_eff"])
+    return float(_physics_mode_weight_points(c2).info["n_eff"])
 
 
 # dlambda/dT of the ring from femwell n_eff by central differences (+/-10 K and +/-5 nm).
 # dlambda/dT = (lambda / n_g) (dn_eff/dT + n_eff alpha_L), with n_g = n_eff - lambda dn_eff/dlambda and alpha_L the linear thermal expansion of Si (1/K).
 # results in pm/K.
-def _dlambda_dt_arrays(
+def _physics_dlambda_dt_arrays(
     cfg: ThermalConfig,
 ) -> dict:
     lam, T = cfg.lam_m, cfg.t_k
-    n0 = _neff_femwell(cfg, lam, T)
+    n0 = _physics_neff_femwell(cfg, lam, T)
     dT = 10.0
-    dn_dT = (_neff_femwell(cfg, lam, T + dT) - _neff_femwell(cfg, lam, T - dT)) / (2 * dT)
+    dn_dT = (_physics_neff_femwell(cfg, lam, T + dT) - _physics_neff_femwell(cfg, lam, T - dT)) / (2 * dT)
     dl = 5e-9
-    dn_dl = (_neff_femwell(cfg, lam + dl, T) - _neff_femwell(cfg, lam - dl, T)) / (2 * dl)
+    dn_dl = (_physics_neff_femwell(cfg, lam + dl, T) - _physics_neff_femwell(cfg, lam - dl, T)) / (2 * dl)
     ng = n0 - lam * dn_dl
     a_l = float(materials.physics_silicon_expansion_coefficient(T))
     return {"n_eff": n0, "n_g": ng, "dneff_dt_per_k": dn_dT, "alpha_l_per_k": a_l,
@@ -122,22 +122,22 @@ def _dlambda_dt_arrays(
                       cfg.radius_um}
 
 
-# Our own dlambda/dT of a ring cross-section (see `_dlambda_dt_arrays`), run in a subprocess so that the femwell memory goes back to the OS.
-def mode_dlambda_dt(
+# Our own dlambda/dT of a ring cross-section (see `_physics_dlambda_dt_arrays`), run in a subprocess so that the femwell memory goes back to the OS.
+def physics_mode_dlambda_dt(
     cfg: ThermalConfig,
 ) -> dict:
     import concurrent.futures as cf
     import multiprocessing as mp
     with cf.ProcessPoolExecutor(max_workers=1, mp_context=mp.get_context("spawn")) as ex:
-        return ex.submit(_dlambda_dt_arrays, cfg).result()
+        return ex.submit(_physics_dlambda_dt_arrays, cfg).result()
 
 
 # one axisymmetric FEM run of the imec ring - the heater source and the VAL-8 observers.
-# material_set - "mrm" (mrm.materials) or "imec_table1" (`imec_material_table`).
+# material_set - "mrm" (mrm.materials) or "imec_table1" (`physics_imec_material_table`).
 # undercut - (radius, depth), um, of an air cavity under the ring, or None.
 # Observers - the rib volume average (imec's waveguide node), the heater, and with `mw` the mode-weighted ring observer (then that one is the waveguide).
 # returns the gains (C/mW), the 63 % times (us), the heater-to-waveguide coupling and, with two_pole, a two-pole Foster fit.
-def imec_run(
+def physics_imec_response(
     cfg: ThermalConfig,
     scale: float,
     material_set: str = "mrm",
@@ -145,24 +145,24 @@ def imec_run(
     mw: ModeWeight | None = None,
     two_pole: bool = True,
 ) -> dict:
-    rects = ring_geometry(cfg)
+    rects = assembly_ring_geometry(cfg)
     if undercut is not None:
         r_uc, depth = undercut
         rects.append(Rect("undercut", 0.0, r_uc, -cfg.box_um - depth, -cfg.box_um, "air", 6))
-    spec = mesh_spec_for(cfg, rects, scale, "ring")
-    p, t, reg = mesh_axisym(rects, spec)
-    mats = imec_material_table(cfg) if material_set == "imec_table1" else material_table(cfg)
-    fem = AxisymFEM(p, t, reg, rects, mats, cfg.z_bot, cfg.bottom_bc, cfg.h_bottom_w_per_m2_k)
-    b_heater = fem.restrict(fem.region_vector({"heater0": 1.0}))
-    rows = [fem.region_vector({"rib": 1.0}), fem.region_vector({"heater0": 1.0})]   # imec - rib volume average
+    spec = assembly_mesh_spec(cfg, rects, scale, "ring")
+    p, t, reg = assembly_axisym_mesh(rects, spec)
+    mats = physics_imec_material_table(cfg) if material_set == "imec_table1" else physics_material_table(cfg)
+    fem = AxisymFEM(p, t, reg, rects, mats, cfg.helper_substrate_bottom_um, cfg.bottom_bc, cfg.h_bottom_w_per_m2_k)
+    b_heater = fem.helper_restrict_free_dofs(fem.assembly_region_vector({"heater0": 1.0}))
+    rows = [fem.assembly_region_vector({"rib": 1.0}), fem.assembly_region_vector({"heater0": 1.0})]   # imec - rib volume average
     if mw is not None:
-        rows.append(fem.point_vector(np.vstack([mw.r, mw.z]), mw.w_obs * mw.r))
-    C = np.vstack([fem.restrict(r) for r in rows])
+        rows.append(fem.assembly_point_vector(np.vstack([mw.r, mw.z]), mw.w_obs * mw.r))
+    C = np.vstack([fem.helper_restrict_free_dofs(r) for r in rows])
     B = b_heater[:, None]
-    dc = fem.dc(B, C)
-    fem.release()
-    fm = fem.krylov_modal(B, C, per_decade=3.0)
-    t63 = fm.t_frac()
+    dc = fem.solver_dc_gains(B, C)
+    fem.cache_release_dc_factorization()
+    fm = fem.assembly_krylov_rom(B, C, per_decade=3.0)
+    t63 = fm.physics_time_to_fraction()
     out = {"eta_h_rib_c_per_mw": dc[0, 0] * 1e-3, "r_h_c_per_mw": dc[1, 0] * 1e-3,
            "tau_wg_rib_us": t63[0, 0] * 1e6, "tau_heater_us": t63[1, 0] * 1e6, "dofs": int(fem.n), "scale": scale,
            "materials": material_set}
@@ -173,9 +173,9 @@ def imec_run(
     if two_pole:
         tt = np.logspace(-8, -2, 241)
         ff = F_FIT_HZ[F_FIT_HZ <= 1e7]
-        y = fm.step(tt)[row_wg, 0]
+        y = fm.physics_step_response(tt)[row_wg, 0]
         # two poles, started log-spaced over [1 us, 100 us], fitted to the waveguide response of this run
-        taus2, res2, _ = mor.fit_common_foster(ff, fm.freq(ff)[row_wg], tt, y[None], np.array([dc[row_wg, 0]]), 2,
+        taus2, res2, _ = mor.solver_fit_common_foster(ff, fm.physics_frequency_response(ff)[row_wg], tt, y[None], np.array([dc[row_wg, 0]]), 2,
                                                1e-6, 1e-4, polish=True, vf_iter=20)
         order = np.argsort(taus2)
         out["two_pole_fit"] = {"tau_us": (taus2[order] * 1e6).tolist(),
@@ -189,24 +189,24 @@ def imec_run(
 # VAL-8e - the two-pole fit (a cross-check only).
 # Full runs add the sweeps of the unprinted geometry and a bounded geometry search.
 # Writes thermal_val8_imec.json and its sidecar into `out` and returns the comparison.
-def stage_val8(
+def io_stage_val8(
     fams,
     films,
     opts,
     out,
 ):
     scales = (2.0, 1.414, 1.0) if not opts.quick else (3.0,)
-    cfg0 = imec_config(mode_weight="uniform_core" if opts.quick else "femwell")
-    mw = mode_weight(cfg0) if not opts.quick else None
-    dlambda_dt = (mode_dlambda_dt(cfg0) if not opts.quick
+    cfg0 = assembly_imec_config(mode_weight="uniform_core" if opts.quick else "femwell")
+    mw = physics_mode_weight(cfg0) if not opts.quick else None
+    dlambda_dt = (physics_mode_dlambda_dt(cfg0) if not opts.quick
                   else {"dlambda_dt_pm_per_k": 74.2, "method": "quick: imec 74.2"})
-    log(f"VAL-8 imec rib (our materials): {dlambda_dt}")
+    io_log_progress(f"VAL-8 imec rib (our materials): {dlambda_dt}")
     levels = {}
     for sc in scales:
-        levels[sc] = imec_run(cfg0, sc, mw=mw)
-        log(f"VAL-8 nominal scale {sc}: {levels[sc]}")
+        levels[sc] = physics_imec_response(cfg0, sc, mw=mw)
+        io_log_progress(f"VAL-8 nominal scale {sc}: {levels[sc]}")
     nominal = levels[scales[-1]]
-    ucut = imec_run(cfg0, scales[-1], undercut=IMEC_UCUT, mw=mw)
+    ucut = physics_imec_response(cfg0, scales[-1], undercut=IMEC_UCUT, mw=mw)
     pm_per_k = dlambda_dt["dlambda_dt_pm_per_k"]
     pred = {"VAL-8a_tau_heater_us": nominal["tau_heater_us"], "VAL-8b_tau_wg_us": nominal["tau_wg_us"],
             "VAL-8c_eff_no_ucut_pm_per_mw": nominal["eta_h_c_per_mw"] * pm_per_k,
@@ -238,11 +238,11 @@ def stage_val8(
                   "with_metal_tbr": dict(tbr_shell_um=0.02), "beol_4um": dict(beol_lo_um=4.0)}
         for name, over in sweeps.items():
             mats = "imec_table1" if name == "imec_table1_materials" else "mrm"
-            variants[name] = imec_run(imec_config(**over), scales[-1], material_set=mats, mw=mw, two_pole=False)
+            variants[name] = physics_imec_response(assembly_imec_config(**over), scales[-1], material_set=mats, mw=mw, two_pole=False)
             v = variants[name]
-            log(f"VAL-8 {name}: tau_h {v['tau_heater_us']:.2f} tau_wg {v['tau_wg_us']:.2f} us, "
+            io_log_progress(f"VAL-8 {name}: tau_h {v['tau_heater_us']:.2f} tau_wg {v['tau_wg_us']:.2f} us, "
                 f"eta {v['eta_h_c_per_mw']:.2f} C/mW")
-        variants["imec_table1_full_ucut"] = imec_run(imec_config(), scales[-1], material_set="imec_table1",
+        variants["imec_table1_full_ucut"] = physics_imec_response(assembly_imec_config(), scales[-1], material_set="imec_table1",
                                                      undercut=IMEC_UCUT, mw=mw, two_pole=False)
         # search assumed geometry for stacks that reproduce both measured times and tuning efficiency.
         # this diagnostic does not feed the Lightmatter model.
@@ -255,7 +255,7 @@ def stage_val8(
                     for blo in (1.5, 4.0):
                         over = dict(metal_width_um=wh, metal_gap_um=gap, keepout_um=ko, beol_lo_um=blo,
                                     metal_thick_um=0.15)
-                        r = imec_run(imec_config(**over), 2.0, mw=mw, two_pole=False)
+                        r = physics_imec_response(assembly_imec_config(**over), 2.0, mw=mw, two_pole=False)
                         r["override"] = over
                         r["score"] = float(np.sqrt(np.mean(np.log([
                             r["tau_heater_us"] / targets["VAL-8a_tau_heater_us"],
@@ -270,21 +270,21 @@ def stage_val8(
                                     max(g["eta_h_c_per_mw"] for g in grid) * pm_per_k],
             "best": [{k: g[k] for k in ("override", "score", "tau_heater_us", "tau_wg_us", "eta_h_c_per_mw",
                                         "r_h_c_per_mw")} for g in grid[:5]]}
-        log(f"VAL-8 geometry search: {variants['geometry_search']}")
+        io_log_progress(f"VAL-8 geometry search: {variants['geometry_search']}")
     payload = {"schema": SCHEMA_VAL8, "target_ids": ["VAL-8a", "VAL-8b", "VAL-8c", "VAL-8d", "VAL-8e"],
                "source": "Coenen et al., JLT 40(13) 4357 (2022), Tables I-IV, Figs. 6, 10, 16; CO22-TCPMT Table I",
                "targets": targets, "predicted": pred, "comparison": comp, "nominal": nominal, "mesh_levels": levels,
                "dlambda_dt": dlambda_dt, "variants": variants,
                "assumptions": "replication with mrm.materials on the printed geometry and boundary conditions; the "
-                              "dimensions imec does not print are assumed (imec_config) and swept; tau = 63 % time of "
+                              "unpublished dimensions are assumed in assembly_imec_config and varied in the sweep; tau = 63 % time of "
                               "the step response; heater node = heater_resistor observer, waveguide = femwell TE0 "
                               "mode-weighted ring observer (the rib volume average is also given)",
-               "config": imec_config().to_dict(), "tool_versions": tool_versions(),
+               "config": assembly_imec_config().packing_config_record(), "tool_versions": helper_tool_versions(),
                "created_utc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
     path = pathlib.Path(out) / "thermal_val8_imec.json"
-    path.write_text(json.dumps(_jsonable(payload), indent=1))
-    write_val8_sidecar(path)
-    log(f"VAL-8: {comp}")
+    path.write_text(json.dumps(_helper_jsonable(payload), indent=1))
+    io_write_val8_sidecar(path)
+    io_log_progress(f"VAL-8: {comp}")
     return comp
 
 
@@ -292,7 +292,7 @@ def stage_val8(
 # copy the schema, file hash, inputs, solver versions, mesh and validation from the stored data file.
 # read current material provenance separately.
 # no solver is required.
-def write_val8_sidecar(
+def io_write_val8_sidecar(
     path,
 ) -> pathlib.Path:
     path = pathlib.Path(path)
@@ -322,5 +322,5 @@ def write_val8_sidecar(
         "note": "07 VAL-8 replication (validation, not calibration); the data file holds the variants and the bounded "
                 "geometry search"}
     sp = path.with_name(path.stem + ".sidecar.json")
-    sp.write_text(json.dumps(_jsonable(side), indent=1) + "\n")
+    sp.write_text(json.dumps(_helper_jsonable(side), indent=1) + "\n")
     return sp

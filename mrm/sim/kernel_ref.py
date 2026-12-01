@@ -19,7 +19,7 @@ from collections import namedtuple
 
 import numpy as np
 
-from mrm.control.api import Observation, merge_round_robin
+from mrm.control.api import Observation, helper_merge_round_robin
 from mrm.core import rng
 from mrm.plant import electrical, optics, phase, selfheat, thermal
 from mrm.plant.datapath import DatapathBank
@@ -246,8 +246,8 @@ class ReferenceEngine:
             active[active_ring] = True
         actions = controller.step(Observation(k, self.dt, sensors, new, active))
         # round robin - only the active ring's element of every per-ring (B, N) channel is applied (the others keep the held command of the edge), then validated, clipped and counted as in the kernel
-        actions = merge_round_robin(self.spec, actions, held, active_ring)
-        validated_actions = self.plant.validator.validate(actions)
+        actions = helper_merge_round_robin(self.spec, actions, held, active_ring)
+        validated_actions = self.plant.validator.validation_actions(actions)
         self.spec.layout.packing_actions(validated_actions, command_vector)
         if getattr(controller, "act", None) is not None and controller.act.shape == command_vector.shape:
             controller.act[...] = command_vector              # the held command is the clipped one, as in the kernel

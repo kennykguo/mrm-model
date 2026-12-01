@@ -27,8 +27,8 @@ from mrm.core.channels import INT64_MAX, BindingError, ChannelError
 class ActionValidator:
 
     def __init__(
-        self: ActionValidator,
-        spec: ControllerSpec,
+        self: ActionValidator,  # self = validator (mixed units) - per-channel limits and actuator ownership for the controller - type ActionValidator
+        spec: ControllerSpec,  # spec = spec (mixed units) - controller channel layout, sensor names and allowed actuator ranges - type ControllerSpec
         on_out_of_range: str | None = None,
     ) -> None:
         self.spec = spec
@@ -36,22 +36,26 @@ class ActionValidator:
         if self.mode not in ON_OUT_OF_RANGE:
             raise ValueError(f"on_out_of_range = {self.mode!r}: must be one of {ON_OUT_OF_RANGE}")
         self.counts = {
-            channel_name: np.zeros(spec.shape_of(channel_name), dtype=np.int64)
-            for channel_name in spec.actuators
+            channel_name: np.zeros(spec.helper_shape_of_channel(channel_name), dtype=np.int64)
+            for channel_name in spec.helper_actuator_channels
         }
 
     # set the clip counts to zero.
-    def reset(self: ActionValidator) -> None:
+    def helper_reset_clip_counts(
+        self: ActionValidator,  # self = validator (mixed units) - per-channel limits and actuator ownership for the controller - type ActionValidator
+    ) -> None:  # return = None - set the clip counts to zero - type None
         for clip_counts in self.counts.values():
             clip_counts[...] = 0
 
     # Per channel, per element - number of steps in which the command was clipped.
-    def saturation_counts(self: ActionValidator) -> dict[str, np.ndarray]:
+    def helper_saturation_counts(
+        self: ActionValidator,  # self = validator (mixed units) - per-channel limits and actuator ownership for the controller - type ActionValidator
+    ) -> dict[str, np.ndarray]:
         return {channel_name: clip_counts.copy() for channel_name, clip_counts in self.counts.items()}
 
     # check command ownership, shapes, integer types, and limits - return converted copies.
-    def validate(
-        self: ActionValidator,
+    def validation_actions(
+        self: ActionValidator,  # self = validator (mixed units) - per-channel limits and actuator ownership for the controller - type ActionValidator
         actions: Mapping[str, Any],
     ) -> dict[str, np.ndarray]:
         if not isinstance(actions, Mapping):
@@ -67,7 +71,7 @@ class ActionValidator:
                     raise ChannelError(f"controller wrote {name!r}, which is a sensor channel")
                 raise UndeclaredChannelError(
                     f"controller wrote unknown channel {name!r}; actuators bound to the "
-                    f"controller: {sorted(spec.actuators)}"
+                    f"controller: {sorted(spec.helper_actuator_channels)}"
                 )
             if spec.bindings[name] != "controller":
                 raise BindingError(
@@ -76,7 +80,7 @@ class ActionValidator:
                 )
             channel_spec = spec.channels[name]
             command_array = np.asarray(command_values)
-            expected_shape = spec.shape_of(name)
+            expected_shape = spec.helper_shape_of_channel(name)
             if command_array.shape != expected_shape:
                 raise ChannelError(
                     f"{name}: expected shape {expected_shape} {channel_spec.shape}, got {command_array.shape}"
@@ -112,8 +116,8 @@ class ActionValidator:
 # Other channels pass through unchanged, as do invalid commands that ActionValidator must reject.
 # a negative active_ring updates all rings.
 # Merge before validation so only commands actually applied are range-checked and counted.
-def merge_round_robin(
-    spec: ControllerSpec,
+def helper_merge_round_robin(
+    spec: ControllerSpec,  # spec = spec (mixed units) - controller channel layout, sensor names and allowed actuator ranges - type ControllerSpec
     actions: Mapping[str, Any],
     held: np.ndarray,
     active_ring: int,
@@ -128,7 +132,7 @@ def merge_round_robin(
         if channel_spec is None or channel_spec.kind != "actuator" or tuple(channel_spec.shape) != ("B", "N"):
             continue
         command_array = np.asarray(command_values)
-        if command_array.shape != spec.shape_of(name) or command_array.dtype.kind not in "biu":
+        if command_array.shape != spec.helper_shape_of_channel(name) or command_array.dtype.kind not in "biu":
             continue
         command_array = (
             command_array.astype(np.int64)
@@ -156,9 +160,9 @@ TELEMETRY_KEYS: dict[str, str] = {
 # check diagnostic arrays and return float64 copies.
 # each value must have shape (B, N) and a numeric or boolean type.
 # Standard names are listed in TELEMETRY_KEYS - other names are also allowed.
-def validate_telemetry(
+def validation_telemetry(
     tel: Mapping[str, Any],
-    spec: ControllerSpec,
+    spec: ControllerSpec,  # spec = spec (mixed units) - controller channel layout, sensor names and allowed actuator ranges - type ControllerSpec
 ) -> dict[str, np.ndarray]:
     validated_telemetry = {}
     expected_shape = (spec.n_batch, spec.n_rings)

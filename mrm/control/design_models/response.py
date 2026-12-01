@@ -194,7 +194,7 @@ class LinearModel:
         self: LinearModel,  # self = model (mixed units) - linearization of one ring at its nominal operating point - type LinearModel
     ) -> float:  # return = self-heating factor (1) - denominator reducing static tuning gain on the negative-feedback flank - type float
         # select this ring’s factor 1 minus its optical thermal loop gain.
-        return float(self.op.selfheat_factor[self.ring])
+        return float(self.op.physics_selfheat_factor[self.ring])
 
     # the whole loop delay tau = tau_u + tau_m in seconds (fraction included).
     @property

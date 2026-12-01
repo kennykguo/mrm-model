@@ -38,15 +38,15 @@ from dataclasses import dataclass
 import numpy as np
 
 from mrm.control.api import ControllerSpec, Observation
-from mrm.control.baselines.pi_lock import (ST_LOCK, PiLock, _pi_error, _pi_ring_step, block_inputs, _START)
-from mrm.control.registry import register
+from mrm.control.baselines.pi_lock import (ST_LOCK, PiLock, _helper_pi_error, _helper_pi_ring_step, helper_block_inputs, _START)
+from mrm.control.registry import assembly_register_controller
 
 __all__ = ["MidRanging", "M_ID_PLUS", "M_ID_MINUS", "M_RUN"]
 
 M_ID_PLUS, M_ID_MINUS, M_RUN = 0, 1, 2
 
 
-@register("midranging")
+@assembly_register_controller("midranging")
 class MidRanging(PiLock):
     """Bias fast / heater slow mid-ranging lock (module docstring). Writes ``tx.heater`` and ``tx.bias``.
 
@@ -66,8 +66,8 @@ class MidRanging(PiLock):
         saturation_fallback: bool = True   # bias at a rail: the heater also runs the PI on the error (docstring)
 
     def reset(
-        self: MidRanging,
-        spec: ControllerSpec,
+        self: MidRanging,  # self = controller (mixed units) - fast bias correction and slower heater correction for each ring - type MidRanging
+        spec: ControllerSpec,  # spec = spec (mixed units) - controller channel layout, sensor names and allowed actuator ranges - type ControllerSpec
     ) -> None:
         if spec.bindings.get("tx.bias") != "controller":
             raise ValueError(f"{self.name}: needs controller_interface.bind.tx.bias: controller")
@@ -92,12 +92,12 @@ class MidRanging(PiLock):
         self.resettle = np.zeros(sh, bool)     # after a fall: the PI settles at the set-point before RUN again
 
     def step(
-        self: MidRanging,
+        self: MidRanging,  # self = controller (mixed units) - fast bias correction and slower heater correction for each ring - type MidRanging
         obs: Observation,
     ) -> dict[str, np.ndarray]:
-        spec = self._require_controller_spec()
+        spec = self._validation_reset_spec()
         p = self.params
-        y, ok = block_inputs(obs, self.y)
+        y, ok = helper_block_inputs(obs, self.y)
         self.y = y
         u0 = None
         if self.first:
@@ -116,9 +116,9 @@ class MidRanging(PiLock):
                 settling = (r.st == ST_LOCK and (np.isnan(self.s_b[bb, n]) or self.resettle[bb, n])
                             and self.mcount[bb, n] == 0 and r.lock_cnt < p.lock_steps)
                 if r.st != ST_LOCK or self.first or not ok[bb, n] or settling:
-                    out_h[bb, n] = int(_pi_ring_step(r, float(y[bb, n]), bool(ok[bb, n]), self.first,
-                                                     0.0 if u0 is None else float(u0[bb, n]), start, self.cfg,
-                                                     bool(over[bb, n])))
+                    out_h[bb, n] = int(_helper_pi_ring_step(r, float(y[bb, n]), bool(ok[bb, n]), self.first,
+                                                            0.0 if u0 is None else float(u0[bb, n]), start, self.cfg,
+                                                            bool(over[bb, n])))
                     if r.st != ST_LOCK:
                         self.b[bb, n] = self.b_mid
                         self.mstate[bb, n] = M_ID_PLUS if np.isnan(self.s_b[bb, n]) else M_RUN
@@ -131,7 +131,7 @@ class MidRanging(PiLock):
                 # the PI's fall-off detection still applies; while running, the PI integrator is replaced
                 hmax = max(r.hist[:r.hist_n]) if r.hist_n else yv
                 if r.hist_n >= 1 and (hmax - yv) > p.fall_frac * r.peak and yv < p.fall_level * r.peak:
-                    out_h[bb, n] = int(_pi_ring_step(r, yv, True, False, 0.0, start, self.cfg))
+                    out_h[bb, n] = int(_helper_pi_ring_step(r, yv, True, False, 0.0, start, self.cfg))
                     self.b[bb, n] = self.b_mid
                     continue
                 ms = self.mstate[bb, n]
@@ -161,7 +161,7 @@ class MidRanging(PiLock):
                         sh_ = r.slope if (r.slope < 0.0 and math.isfinite(r.slope)) else -1.0
                         du = p.outer_gain * (sb / sh_) * (self.b[bb, n] - self.b_mid)
                         r.y = yv
-                        e = _pi_error(r, f, self.law, p.sigma_min, p.sigma_max)
+                        e = _helper_pi_error(r, f, self.law, p.sigma_min, p.sigma_max)
                         if p.saturation_fallback and (self.b[bb, n] <= self.b_lo or self.b[bb, n] >= self.b_hi):
                             du += self.k_c * ((e - r.e_prev) + self.t_ratio * e)
                         r.e_prev = e
@@ -183,7 +183,9 @@ class MidRanging(PiLock):
         self.first = False
         return {"tx.heater": out_h, "tx.bias": np.rint(self.b).astype(np.int64)}
 
-    def telemetry(self: MidRanging) -> dict[str, np.ndarray]:
+    def telemetry(
+        self: MidRanging,  # self = controller (mixed units) - fast bias correction and slower heater correction for each ring - type MidRanging
+    ) -> dict[str, np.ndarray]:
         t = super().telemetry()
         t.update(bias_codes=self.b.copy(), bias_slope_per_code=self.s_b.copy(),
                  mid_state=self.mstate.astype(float), bias_offset_codes=self.b - self.b_mid)

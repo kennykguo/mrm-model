@@ -6,17 +6,17 @@
 # KNOWLEDGE_TOKENS and FIELD_TOKENS define the coarse and fine knowledge vocabularies used here.
 # nominal_design collects permitted design values.
 # heater_power_w estimates nominal heater power.
-# w_of_code maps codes to w=(code/code_max)^q, with q=2 for voltage/current and q=1 for power.
+# helper_drive_from_code maps codes to w=(code/code_max)^q, with q=2 for voltage/current and q=1 for power.
 # w is proportional to ideal cold-resistance power.
 # sweeps use uniform steps in w.
-# label_lines_by_pattern labels resonances from one sweep spanning a full FSR.
+# solver_label_lines_by_pattern labels resonances from one sweep spanning a full FSR.
 # it fits the nominal line-grid pattern while searching uncertain FSR, cyclic starting line, curvature, and drive law.
 # the g26 8-line, 400 GHz grid has a distinctive gap between lines 4 and 3 for FSR 1.6–2.0 THz.
 # factory_cal drives a CalBench with sensor/actuator access.
 # an all-lines sweep supplies resonance positions.
 # binary line-enable sweeps cross-check labels.
 # the table stores noisy measured positions, monitor levels, and die temperature.
-# predict_w adjusts a warm-start drive for another die temperature when nominal tuning is available.
+# physics_predicted_drive adjusts a warm-start drive for another die temperature when nominal tuning is available.
 # see FactoryProcedure for timing and supply grouping.
 from __future__ import annotations
 
@@ -31,22 +31,22 @@ from mrm.control.startup.design import (
     FIELD_TOKENS,
     KNOWLEDGE_TOKENS,
     NominalDesign,
-    drive_exponent,
-    has_knowledge,
-    nominal_design,
+    helper_drive_exponent,
+    validation_has_knowledge,
+    assembly_nominal_design,
 )
 from mrm.control.startup.line_labels import (
-    code_of_w,
-    drop_first,
-    fsr_prior_hz,
-    heater_current_a,
-    heater_power_w,
-    label_bank_by_pattern,
-    label_lines_by_pattern,
-    law_exponents,
-    predicted_pattern,
-    w_of_code,
-    with_first,
+    helper_code_from_drive,
+    helper_drop_first_resonance,
+    helper_fsr_prior_hz,
+    physics_heater_current_a,
+    physics_heater_power_w,
+    solver_label_bank_by_pattern,
+    solver_label_lines_by_pattern,
+    helper_law_exponents,
+    physics_predicted_crossing_pattern,
+    helper_drive_from_code,
+    helper_with_first_resonance,
 )
 
 __all__ = [
@@ -56,35 +56,35 @@ __all__ = [
     'FactoryProcedure',
     'KNOWLEDGE_TOKENS',
     'NominalDesign',
-    'code_of_w',
-    'drive_exponent',
-    'drop_first',
-    'factory_cal',
-    'fsr_prior_hz',
-    'has_knowledge',
-    'heater_current_a',
-    'heater_power_w',
-    'label_bank_by_pattern',
-    'label_lines_by_pattern',
-    'law_exponents',
-    'nominal_design',
-    'predicted_pattern',
-    'w_of_code',
-    'with_first',
+    'helper_code_from_drive',
+    'helper_drive_exponent',
+    'helper_drop_first_resonance',
+    'assembly_factory_cal_table',
+    'helper_fsr_prior_hz',
+    'validation_has_knowledge',
+    'physics_heater_current_a',
+    'physics_heater_power_w',
+    'solver_label_bank_by_pattern',
+    'solver_label_lines_by_pattern',
+    'helper_law_exponents',
+    'assembly_nominal_design',
+    'physics_predicted_crossing_pattern',
+    'helper_drive_from_code',
+    'helper_with_first_resonance',
 ]
 
 
 # 4. factory calibration
 # What `factory_cal` needs from a test station - the controller spec, and the sensor/actuator access of mrm.plant.plant.Plant (`advance(inputs, n_ticks)`, `sample_sensors() -> (sensors, new)` at the last controller edge).
-# the station's scenario must contain the procedure's laser line schedule (`FactoryProcedure.scenario`).
+# the station's scenario must contain the procedure's laser line schedule (`FactoryProcedure.assembly_station_scenario`).
 @runtime_checkable
 class CalBench(Protocol):
     spec: Any
 
     def physics_advance_with_commands(
         self: CalBench,
-        inputs: Mapping[str, Any] | None = None,
-        n_ticks: int = 1,
+        inputs: Mapping[str, Any] | None = None,  # inputs = u (codes) - named actuator arrays with a leading world axis - type Mapping[str, Any] or None
+        n_ticks: int = 1,  # n_ticks = n (ticks) - requested duration of the update - type int scalar
     ) -> None: ...
 
     def io_sample_sensors(
@@ -124,8 +124,8 @@ class FactoryProcedure:
     seed: int = 0
 
     # Enabled-line masks (L,) of the sweeps of one group - all lines, then one per bit of the line index.
-    def line_sets(
-        self: FactoryProcedure,
+    def helper_line_sets(
+        self: FactoryProcedure,  # self = procedure (mixed units) - heater sweep, sample timing and conditions for factory calibration - type FactoryProcedure
         n_lines: int,
     ) -> list[np.ndarray]:
         sets = [np.ones(n_lines, bool)]
@@ -136,22 +136,22 @@ class FactoryProcedure:
         return sets
 
     # timing of the procedure in controller periods - groups, sweep length, schedule of line sets.
-    def plan(
-        self: FactoryProcedure,
+    def assembly_procedure_plan(
+        self: FactoryProcedure,  # self = procedure (mixed units) - heater sweep, sample timing and conditions for factory calibration - type FactoryProcedure
         spec,
         design: NominalDesign | None = None,
     ) -> dict:
-        design_values = nominal_design(spec) if design is None else design
+        design_values = assembly_nominal_design(spec) if design is None else design
         n_rings, n_lines = spec.n_rings, spec.n_lines
-        dw = self.dw if self.dw is not None else ((design_values.fwhm_w / 3.5) if design_values.fwhm_w else 0.004)
+        dw = self.dw if self.dw is not None else ((design_values.physics_fwhm_w / 3.5) if design_values.physics_fwhm_w else 0.004)
         steps = int(math.ceil(self.w_max / dw)) + 3
         group_size = self.group_size
         if group_size is None:
             group_size = 1
             if design_values.supply_power_max_w is not None and design_values.heater_law is not None:
-                code = code_of_w(self.w_max, design_values.code_max, design_values.drive_q or 2)
-                single_power_w, single_current_a = float(heater_power_w(code,
-                    design_values)), float(heater_current_a(code, design_values))
+                code = helper_code_from_drive(self.w_max, design_values.code_max, design_values.drive_q or 2)
+                single_power_w, single_current_a = float(physics_heater_power_w(code,
+                    design_values)), float(physics_heater_current_a(code, design_values))
                 group_size = int(max(1, min(n_rings,
                     math.floor(0.9 * min(design_values.supply_power_max_w / max(single_power_w, 1e-12),
                                                               design_values.supply_current_max_a / max(single_current_a, 1e-12))))))
@@ -160,7 +160,7 @@ class FactoryProcedure:
         controller_ticks = spec.period_ticks
         settle = int(math.ceil(self.settle_s / spec.tick_s / controller_ticks))
         cool = int(math.ceil(self.cool_s / spec.tick_s / controller_ticks))
-        sets = self.line_sets(n_lines)
+        sets = self.helper_line_sets(n_lines)
         schedule = []                          # (start period, end period, group index, line set index)
         t = settle
         # every group's all-lines sweep first (in bus order), then the line-coding sweeps - a ring's all-lines sweep must start from the state of the laser turn-on, which line toggling would change
@@ -172,13 +172,13 @@ class FactoryProcedure:
                 "cool": cool, "total_periods": t, "period_ticks": controller_ticks}
 
     # the station scenario - ambient, and the laser line enables of `plan` (mrm.scenarios).
-    def scenario(
-        self: FactoryProcedure,
+    def assembly_station_scenario(
+        self: FactoryProcedure,  # self = procedure (mixed units) - heater sweep, sample timing and conditions for factory calibration - type FactoryProcedure
         spec,
         design: NominalDesign | None = None,
     ):
         from mrm.scenarios import generators  # scenario builders only - no plant import
-        pl = self.plan(spec, design)
+        pl = self.assembly_procedure_plan(spec, design)
         dt = spec.tick_s * pl["period_ticks"]
         n_l = spec.n_lines
         t_k, vals = [0.0], [np.ones(n_l)]
@@ -230,8 +230,8 @@ class FactoryCalTable:
     notes: list = field(default_factory=list)
 
     # (w (K,), line (K,)) of the recorded resonances of ring n, sorted by drive.
-    def events(
-        self: FactoryCalTable,
+    def helper_sorted_ring_events(
+        self: FactoryCalTable,  # self = calibration (mixed units) - measured heater crossings and inferred optical-line labels - type FactoryCalTable
         b: int,
         n: int,
     ) -> tuple[
@@ -249,8 +249,8 @@ class FactoryCalTable:
     # Drive of the lowest-order resonance of `line` for ring n at or above `w_min` (NaN if none).
     # the drive is shifted for the die temperature - dw = -(t_die - t_cal) s0 / (dlambda/dw), with s0 and the tuning from the nominal design (dlambda_dt_nominal, heater_nominal, optics_nominal).
     # Without them there is no shift.
-    def predict_w(
-        self: FactoryCalTable,
+    def physics_predicted_drive(
+        self: FactoryCalTable,  # self = calibration (mixed units) - measured heater crossings and inferred optical-line labels - type FactoryCalTable
         b: int,
         n: int,
         line: int,
@@ -259,18 +259,18 @@ class FactoryCalTable:
         design: NominalDesign | None = None,
         w_min: float = 0.0,
     ) -> float:
-        w, line_labels = self.events(b, n)
+        w, line_labels = self.helper_sorted_ring_events(b, n)
         shift = 0.0
         if (t_die_c is not None and design is not None and np.isfinite(self.t_cal_c[b]) and design.s0_m_per_k
-                and design.tuning_m_per_w_drive):
-            shift = -(t_die_c - float(self.t_cal_c[b])) * design.s0_m_per_k / design.tuning_m_per_w_drive
+                and design.physics_tuning_m_per_w_drive):
+            shift = -(t_die_c - float(self.t_cal_c[b])) * design.s0_m_per_k / design.physics_tuning_m_per_w_drive
         candidates = w[(line_labels == line)] + shift
         candidates = candidates[candidates >= w_min]
         return float(candidates.min()) if candidates.size else float("nan")
 
 
 # decode the first temperature sensor to a per-world Celsius array, or scalar NaN without a sensor.
-def _die_temp_c(
+def _helper_die_temperature_c(
     sensors,
     spec,
 ) -> float:
@@ -285,7 +285,7 @@ def _die_temp_c(
 # max_shift (the ms thermal tail of the previous sweep warms the ring, so a later sweep finds every resonance at a slightly lower drive).
 # the shift matches the most events - ties go to the smaller |d|.
 # max_shift must stay below half the smallest resonance spacing, or a shift by one resonance aliases the labels.
-def _match_shifted(
+def _helper_match_shifted_events(
     w_ref: np.ndarray,
     w_sub: np.ndarray,
     tol: float,
@@ -314,14 +314,14 @@ def _match_shifted(
 # park swept rings between lines, approached from below.
 # a ring left at zero can self-heat onto a foreign line and dim downstream light.
 # unswept rings hold zero.
-# jointly fit all-lines crossings after drop_first removes captured-start landings when possible.
+# jointly fit all-lines crossings after helper_drop_first_resonance removes captured-start landings when possible.
 # line-coding sweeps identify enabled crossings within 0.3 of the smallest spacing after a shared shift.
 # thermal tails can shift or hide crossings, so coding is a cross-check.
 # a confident pattern fit supplies labels.
 # otherwise retain coding labels and leave the ring not ok.
 # report disagreements in notes.
 # additional table noise uses procedure.seed.
-def factory_cal(
+def assembly_factory_cal_table(
     plant,
     procedure: FactoryProcedure | None = None,
 ) -> FactoryCalTable:
@@ -330,19 +330,19 @@ def factory_cal(
         ST_HOLD,
         RampFSM,
         RampParams,
-        monitor_mean,
+        helper_monitor_mean_with_clip_flag,
     )
     procedure_values = FactoryProcedure() if procedure is None else procedure
     if callable(plant) and not isinstance(plant, CalBench):
         spec_probe = getattr(plant, "spec", None)
         if spec_probe is None:
             raise TypeError("factory_cal: a bench factory must carry the ControllerSpec as .spec")
-        bench = plant(procedure_values.scenario(spec_probe))
+        bench = plant(procedure_values.assembly_station_scenario(spec_probe))
     else:
         bench = plant
     spec = bench.spec
-    design = nominal_design(spec)
-    plan = procedure_values.plan(spec, design)
+    design = assembly_nominal_design(spec)
+    plan = procedure_values.assembly_procedure_plan(spec, design)
     B, N, L = spec.n_batch, spec.n_rings, spec.n_lines
     n_events = procedure_values.n_events if procedure_values.n_events is not None else L + 1
     acquisition = RampFSM(spec, RampParams(dw_up=plan["dw"], start_delay_s=0.0), design)
@@ -361,20 +361,20 @@ def factory_cal(
         bench.physics_advance_with_commands({"tx.heater": codes}, controller_ticks)
         k_period += 1
         sensors, new = bench.io_sample_sensors()
-        obs = Observation(int(k_period * controller_ticks), spec.tick_s, {c: sensors[c] for c in spec.sensors},
-                          {c: new[c] for c in spec.sensors})
-        y, valid, clip = monitor_mean(obs, y_prev)
+        obs = Observation(int(k_period * controller_ticks), spec.tick_s, {c: sensors[c] for c in spec.helper_sensor_channels},
+                          {c: new[c] for c in spec.helper_sensor_channels})
+        y, valid, clip = helper_monitor_mean_with_clip_flag(obs, y_prev)
         y_prev = y
-        die_temp_c = _die_temp_c(sensors, spec)
+        die_temp_c = _helper_die_temperature_c(sensors, spec)
         if np.all(np.isfinite(die_temp_c)) and np.any(die_temp_c != spec.temp_sensors[0].offset_c):
             t_cal.append(die_temp_c)
         if k_period in schedule:
             a, b_end, gi, si = schedule[k_period]
             mask = np.zeros((B, N), bool)
             mask[:, plan["groups"][gi]] = True
-            acquisition.start_map(mask, w_from=0.0, w_hi=procedure_values.w_max, n_events=n_events)
+            acquisition.helper_start_map_sweep(mask, w_from=0.0, w_hi=procedure_values.w_max, n_events=n_events)
             active = (gi, si, b_end, mask)
-        codes = acquisition.step(y, valid, clip)
+        codes = acquisition.helper_update_acquisition(y, valid, clip)
         if active is not None:
             gi, si, b_end, mask = active
             done = np.all((acquisition.state[mask] == ST_HOLD)) or k_period >= b_end
@@ -388,7 +388,7 @@ def factory_cal(
                             floor_drives = acquisition.ev_wfloor[b, n]
                             park[b, n] = float(floor_drives[1]) if acquisition.ev_n[b,
                                 n] >= 2 and np.isfinite(floor_drives[1]) else 0.0
-                acquisition.park_from_below(mask, park)
+                acquisition.helper_park_rings_from_below(mask, park)
                 active = None
     # decode the recorded sweeps into the table
     stored_drive = np.full((B, N, E), np.nan)
@@ -412,9 +412,9 @@ def factory_cal(
                 all_lines_record = sweep_records.get((gi, 0))
                 e = all_lines_record[0][b, n] if all_lines_record is not None else np.zeros(0)
                 ring_events.append(np.sort(e[np.isfinite(e)]))
-            fits = label_bank_by_pattern(drop_first(ring_events, L), grid, fsr_range_hz=fsr_prior_hz(design),
-                                         exponents=law_exponents(design, acquisition.q))
-            bank[b] = [with_first(fits[n], ring_events[n], grid) for n in range(N)]
+            fits = solver_label_bank_by_pattern(helper_drop_first_resonance(ring_events, L), grid, fsr_range_hz=helper_fsr_prior_hz(design),
+                                         exponents=helper_law_exponents(design, acquisition.q))
+            bank[b] = [helper_with_first_resonance(fits[n], ring_events[n], grid) for n in range(N)]
     for gi, rings in enumerate(plan["groups"]):
         rec = sweep_records.get((gi, 0))
         if rec is None:
@@ -431,9 +431,9 @@ def factory_cal(
                 stored_height[b, n, :k] = base_y[b, n][sel][o]
                 stored_floor[b, n, :k] = base_f[b, n][sel][o]
                 if procedure_values.table_noise_codes > 0:
-                    cd = code_of_w(w_all, design.code_max, acquisition.q) + rng.normal(0.0,
+                    cd = helper_code_from_drive(w_all, design.code_max, acquisition.q) + rng.normal(0.0,
                         procedure_values.table_noise_codes, k)
-                    w_all = np.sort(w_of_code(np.clip(cd, 0, design.code_max), design.code_max, acquisition.q))
+                    w_all = np.sort(helper_drive_from_code(np.clip(cd, 0, design.code_max), design.code_max, acquisition.q))
                 stored_drive[b, n, :k] = w_all
                 sp = np.diff(w_all)
                 tol = 0.3 * (sp.min() if sp.size else 0.05)
@@ -443,7 +443,7 @@ def factory_cal(
                     if e is None:
                         continue
                     we = e[0][b, n][np.isfinite(e[0][b, n])]
-                    hit = _match_shifted(w_all, we, tol, 0.45 * (sp.min() if sp.size else 0.05))
+                    hit = _helper_match_shifted_events(w_all, we, tol, 0.45 * (sp.min() if sp.size else 0.05))
                     coding_labels |= hit.astype(np.int64) << (si - 1)
                 coding_labels = np.where(coding_labels < L, coding_labels, -1)
                 line[b, n, :k] = coding_labels if procedure_values.line_coding else -1
@@ -466,7 +466,7 @@ def factory_cal(
                                      f"ambiguity {fit['ambiguity']:.3g}) -> {'pattern' if ok[b, n] else 'unresolved'}")
                 else:
                     ok[b, n] = procedure_values.line_coding
-    code = np.where(np.isfinite(stored_drive), code_of_w(np.nan_to_num(stored_drive), design.code_max,
+    code = np.where(np.isfinite(stored_drive), helper_code_from_drive(np.nan_to_num(stored_drive), design.code_max,
         acquisition.q), -1)
     calibration_temp_c = np.nanmean(np.array(t_cal), axis=0) if t_cal else np.full(B, np.nan)
     return FactoryCalTable(code=code, w=stored_drive, line=line, order=order, height=stored_height,

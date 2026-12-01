@@ -1,10 +1,10 @@
 """Controller registry: name -> class, or a lazy "module:Class" string (07 P1-17).
 
-``controller: {name, params}`` in an experiment file resolves through :func:`create`. A name is either registered
-here (by :func:`register`, usually as a decorator in the controller's module) or a ``"package.module:Class"`` path,
+``controller: {name, params}`` in an experiment file resolves through :func:`assembly_controller`. A name is either registered
+here (by :func:`assembly_register_controller`, usually as a decorator in the controller's module) or a ``"package.module:Class"`` path,
 so a student's controller outside the package works without registration.
 
-Built-in baselines register themselves when ``mrm.control.baselines`` is imported; :func:`resolve` imports that
+Built-in baselines register themselves when ``mrm.control.baselines`` is imported; :func:`helper_resolve_controller` imports that
 package once on the first miss. The oracle (``mrm.validation.oracle``) is Truth-fed and must never be registered
 (07 P1-1): any class with a true ``truth_fed`` attribute is refused.
 """
@@ -15,7 +15,7 @@ import re
 from collections.abc import Callable, Mapping
 from typing import Any
 
-__all__ = ["RegistryError", "register", "unregister", "resolve", "create", "available"]
+__all__ = ["RegistryError", "assembly_register_controller", "helper_unregister_controller", "helper_resolve_controller", "assembly_controller", "helper_available_controllers"]
 
 _NAME_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 _REGISTRY: dict[str, Any] = {
@@ -29,7 +29,9 @@ _BASELINES_PACKAGE = "mrm.control.baselines"     # imported once, on the first r
 class RegistryError(KeyError):
     """Unknown, duplicate or forbidden registry entry."""
 
-    def __str__(self: RegistryError) -> str:
+    def __str__(
+        self: RegistryError,  # self = error (mixed units) - lookup or registration failure reported to the controller author - type RegistryError
+    ) -> str:
         return str(self.args[0]) if self.args else ""
 
 
@@ -42,7 +44,7 @@ def _validation_not_truth_fed(
                             f"controller (07 P1-1)")
 
 
-def register(
+def assembly_register_controller(
     name: str,
     target: Any = None,
     *,
@@ -50,8 +52,9 @@ def register(
 ) -> Callable | Any:
     """Register ``target`` (a class, a factory or a "module:Class" string) under ``name``.
 
-    Use as ``register("pi", PIController)`` or as a decorator ``@register("pi")``. Raises RegistryError for a bad
-    name, a different target already registered under the name (unless ``overwrite``), or a Truth-fed target.
+    Use as ``assembly_register_controller("pi", PIController)`` or as a decorator
+    ``@assembly_register_controller("pi")``. Raises RegistryError for a bad name, a different target
+    already registered under the name (unless ``overwrite``), or a Truth-fed target.
     """
     if not isinstance(name, str) or not _NAME_RE.match(name):
         raise RegistryError(f"controller name {name!r} must be a lower-case identifier")
@@ -71,13 +74,15 @@ def register(
     return _do(target)
 
 
-def unregister(name: str) -> None:
+def helper_unregister_controller(
+    name: str,
+) -> None:  # return = None - remove name (no error if absent) - type None
     """Remove ``name`` (no error if absent)."""
     _REGISTRY.pop(name, None)
     _RESOLVED.pop(name, None)
 
 
-def _import_path(path: str) -> Any:
+def _helper_import_path(path: str) -> Any:
     mod_name, _, attr = path.partition(":")
     if not mod_name or not attr:
         raise RegistryError(f"{path!r}: expected 'package.module:Class'")
@@ -94,7 +99,8 @@ def _import_path(path: str) -> Any:
     return obj
 
 
-def _load_builtins() -> None:
+def _io_load_builtins(
+) -> None:  # return = None - import baselines once so their registration decorators run - type None
     global _BUILTINS_LOADED
     if _BUILTINS_LOADED:
         return
@@ -109,7 +115,7 @@ def _load_builtins() -> None:
             raise
 
 
-def resolve(name_or_path: str) -> Any:
+def helper_resolve_controller(name_or_path: str) -> Any:
     """The class (or factory) for a registered name or a "module:Class" path."""
     if not isinstance(name_or_path, str) or not name_or_path:
         raise RegistryError(f"controller name must be a non-empty string, got {name_or_path!r}")
@@ -117,21 +123,21 @@ def resolve(name_or_path: str) -> Any:
         return _RESOLVED[name_or_path]
     target = _REGISTRY.get(name_or_path)
     if target is None and ":" not in name_or_path:
-        _load_builtins()
+        _io_load_builtins()
         target = _REGISTRY.get(name_or_path)
     if target is None:
         if ":" in name_or_path:
             target = name_or_path
         else:
-            raise RegistryError(f"unknown controller {name_or_path!r}; registered: {available()}; or give "
+            raise RegistryError(f"unknown controller {name_or_path!r}; registered: {helper_available_controllers()}; or give "
                                 f"'package.module:Class'")
-    obj = _import_path(target) if isinstance(target, str) else target
+    obj = _helper_import_path(target) if isinstance(target, str) else target
     _validation_not_truth_fed(name_or_path, obj)
     _RESOLVED[name_or_path] = obj
     return obj
 
 
-def create(
+def assembly_controller(
     name_or_path: str,
     params: Mapping[str, Any] | None = None,
 ) -> Any:
@@ -141,7 +147,7 @@ def create(
     ``cls(params)`` (its Params dataclass validates the keys); anything else gets ``cls(**params)``.
     """
     from mrm.control.api import BaseController
-    obj = resolve(name_or_path)
+    obj = helper_resolve_controller(name_or_path)
     params = dict(params or {})
     if hasattr(obj, "from_params") and callable(obj.from_params):
         ctrl = obj.from_params(params)
@@ -153,7 +159,7 @@ def create(
     return ctrl
 
 
-def available() -> list[str]:
+def helper_available_controllers() -> list[str]:
     """Registered names, built-ins included, sorted."""
-    _load_builtins()
+    _io_load_builtins()
     return sorted(_REGISTRY)

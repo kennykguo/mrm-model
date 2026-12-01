@@ -5,13 +5,13 @@ import dataclasses
 import numpy as np
 
 from mrm.params.extraction.heat_study.artifacts import (
-    HEATER_EFFICIENCY_NM_PER_MW, dlambda_dt_hypotheses, update_sidecar,
+    HEATER_EFFICIENCY_NM_PER_MW, physics_dlambda_dt_hypotheses, io_update_sidecar,
 )
-from mrm.params.extraction.heat_study.convergence import key_metrics
+from mrm.params.extraction.heat_study.convergence import physics_key_metrics
 from mrm.params.extraction.heat_study.device import (
-    ASSUMPTIONS, CROSS_R_UM, ThermalConfig, default_config, log,
+    ASSUMPTIONS, CROSS_R_UM, ThermalConfig, assembly_default_config, io_log_progress,
 )
-from mrm.params.extraction.heat_study.observations import build_ring_model, build_site_model, mode_weight
+from mrm.params.extraction.heat_study.observations import assembly_ring_model, assembly_site_model, physics_mode_weight
 from mrm.params.extraction.heat_study.settings import RunOptions
 
 
@@ -64,11 +64,11 @@ FAMILY_FIELDS = {"inring_noundercut": ("heater_gap_um", "heater_width_um", "heat
 # table covers pitch and site offsets through the radial cross_res table.
 # not swept uses NOT_SWEPT_RANGES where available, with unknown sensitivity.
 # numerical marks tbr_shell_um as a numerical shell thickness rather than physical geometry.
-def assumption_ranges(
+def packing_assumption_ranges(
     family: str,
     film_nm: float,
 ) -> dict:
-    cfg = default_config(family, film_nm)
+    cfg = assembly_default_config(family, film_nm)
     jac = {p: (step, sig) for p, step, sig in JAC_COMMON + JAC_FAMILY[family]}
     sweep_vals: dict = {}
     for name, variants in SWEEPS.items():
@@ -129,18 +129,18 @@ def assumption_ranges(
                     "reading (radius) or of the process (BOX)"}
 
 
-# key_metrics of one configuration at mesh level `scale` (a new mode weight unless `mw` is given).
-def _metrics_for(
+# physics_key_metrics of one configuration at mesh level `scale` (a new mode weight unless `mw` is given).
+def _physics_metrics_for(
     cfg: ThermalConfig,
     scale: float,
     t_k=None,
     mw=None,
 ):
-    mw = mw or mode_weight(cfg)
-    mw_coarse = mw.coarse(0.1)
-    ring_model = build_ring_model(cfg, scale, mw, mw_coarse, cross_r=(cfg.pitch_um,), t_k=t_k)
-    site_model = build_site_model(cfg, scale, mw_coarse, cross_r=(cfg.pitch_um,), t_k=t_k)
-    return key_metrics(ring_model, site_model, cfg.pitch_um)
+    mw = mw or physics_mode_weight(cfg)
+    mw_coarse = mw.helper_coarse_weights(0.1)
+    ring_model = assembly_ring_model(cfg, scale, mw, mw_coarse, cross_r=(cfg.pitch_um,), t_k=t_k)
+    site_model = assembly_site_model(cfg, scale, mw_coarse, cross_r=(cfg.pitch_um,), t_k=t_k)
+    return physics_key_metrics(ring_model, site_model, cfg.pitch_um)
 
 
 # estimate geometry sensitivity and material-temperature scaling for one family and film.
@@ -148,18 +148,18 @@ def _metrics_for(
 # recompute DC gains and 63 % times at T_SCALE_K, in K, and store ratios to 300 K.
 # this holds material values fixed within each solve.
 # use a coarse mesh because ratios converge faster than absolute metrics.
-def uncertainty(
+def physics_uncertainty_study(
     family: str,
     film_nm: float,
     opts: RunOptions,
 ) -> dict:
     scale = 2.0 if not opts.quick else 3.0
-    base_cfg = default_config(family, film_nm)
+    base_cfg = assembly_default_config(family, film_nm)
     if opts.quick:
         base_cfg.mode_weight = "uniform_core"
-    mw0 = mode_weight(base_cfg)
-    base = _metrics_for(base_cfg, scale, mw=mw0)
-    log(f"uncertainty {family} {film_nm}: base Z_hr {base['z_heater_ring_k_per_mw']:.4f} K/mW")
+    mw0 = physics_mode_weight(base_cfg)
+    base = _physics_metrics_for(base_cfg, scale, mw=mw0)
+    io_log_progress(f"uncertainty {family} {film_nm}: base Z_hr {base['z_heater_ring_k_per_mw']:.4f} K/mW")
     params = JAC_COMMON + JAC_FAMILY[family]
     if opts.quick:
         params = params[:2]
@@ -167,14 +167,14 @@ def uncertainty(
     # contrib - |d ln(metric)/d param| x sigma (1-sigma share in ln)
     jac, contrib = {}, {}
     for (pname, step, sig) in params:
-        cfg = default_config(family, film_nm, **{pname: getattr(base_cfg, pname) + step})
+        cfg = assembly_default_config(family, film_nm, **{pname: getattr(base_cfg, pname) + step})
         cfg.mode_weight = base_cfg.mode_weight
         mw = mw0 if pname not in ("width_nm", "slab_nm", "radius_um", "slab_out_um") else None   # new mode if moved
-        m = _metrics_for(cfg, scale, mw=mw)
+        m = _physics_metrics_for(cfg, scale, mw=mw)
         d = {k: (np.log(abs(m[k])) - np.log(abs(base[k]))) / step for k in base if base[k] and m.get(k)}
         jac[pname] = {"step": step, "sigma_assumed": sig, "base_value": getattr(base_cfg, pname), "d_ln_dparam": d}
         contrib[pname] = {k: abs(v) * sig for k, v in d.items()}
-        log(f"  jac {pname}: dlnZ_hr {d['z_heater_ring_k_per_mw']:+.4f}, dln t63 {d['t63_heater_ring_s']:+.4f}")
+        io_log_progress(f"  jac {pname}: dlnZ_hr {d['z_heater_ring_k_per_mw']:+.4f}, dln t63 {d['t63_heater_ring_s']:+.4f}")
     sig_tot = {k: float(np.sqrt(sum(c[k] ** 2 for c in contrib.values() if k in c))) for k in base}   # root sum square
     dominant = {k: max(contrib, key=lambda p: contrib[p].get(k, 0.0)) for k in base}
     sweeps = {}
@@ -182,13 +182,13 @@ def uncertainty(
     for name, variants in sweep_set.items():
         recs = []
         for over in variants:
-            cfg = default_config(family, film_nm, **over)
+            cfg = assembly_default_config(family, film_nm, **over)
             if opts.quick:
                 cfg.mode_weight = "uniform_core"
-            m = _metrics_for(cfg, scale)
+            m = _physics_metrics_for(cfg, scale)
             recs.append({"override": over, "metrics": m,
                          "ratio_to_base": {k: m[k] / base[k] for k in base if base[k] and m.get(k)}})
-            log(f"  sweep {over}: Z_hr ratio {recs[-1]['ratio_to_base']['z_heater_ring_k_per_mw']:.4f}")
+            io_log_progress(f"  sweep {over}: Z_hr ratio {recs[-1]['ratio_to_base']['z_heater_ring_k_per_mw']:.4f}")
         sweeps[name] = recs
     # G25 consistency - which unpublished choices reach the measured heater efficiency, and at what time constants
     g25 = []
@@ -200,21 +200,21 @@ def uncertainty(
             for fill in ((0.15, 0.30), (0.0, 0.0)):
                 for ko in (5.0, 20.0):
                     over = {fam_knob[0]: v, "fill_lo": fill[0], "fill_hi": fill[1], "keepout_um": ko}
-                    cfg = default_config(family, film_nm, **over)
-                    m = _metrics_for(cfg, scale, mw=mw0)
+                    cfg = assembly_default_config(family, film_nm, **over)
+                    m = _physics_metrics_for(cfg, scale, mw=mw0)
                     req = {h: HEATER_EFFICIENCY_NM_PER_MW["fsr_1p80thz_window_b"] * 1e3 / dv["pm_per_k"] for h, dv in
-                           dlambda_dt_hypotheses(film_nm).items()}
+                           physics_dlambda_dt_hypotheses(film_nm).items()}
                     g25.append({"override": over, "z_heater_ring_k_per_mw": m["z_heater_ring_k_per_mw"],
                                 "t63_heater_ring_s": m["t63_heater_ring_s"], "xt_frac_at_pitch": m["xt_frac_at_pitch"],
                                 "z_opt_ring_k_per_mw": m["z_opt_ring_k_per_mw"],
                                 "rom_dc_scale_by_hypothesis": {h: r / m["z_heater_ring_k_per_mw"]
                                                                for h, r in req.items()}})
-        log(f"  G25 consistency: Z_hr range {min(g['z_heater_ring_k_per_mw'] for g in g25):.3f} .. "
+        io_log_progress(f"  G25 consistency: Z_hr range {min(g['z_heater_ring_k_per_mw'] for g in g25):.3f} .. "
             f"{max(g['z_heater_ring_k_per_mw'] for g in g25):.3f} K/mW")
     temps = T_SCALE_K if not opts.quick else (300.0, 400.0)
     k_temp_points = []
     for T in temps:
-        m = base if T == 300.0 else _metrics_for(base_cfg, scale, t_k=T, mw=mw0)
+        m = base if T == 300.0 else _physics_metrics_for(base_cfg, scale, t_k=T, mw=mw0)
         k_temp_points.append({"t_k": T, "ratio_to_300k": {k: m[k] / base[k] for k in base if base[k] and m.get(k)}})
     # suggested ranges for the preset's uncertainty.thermal block - +/- 2 sigma of the geometry Jacobian propagation
     suggestion = {
@@ -236,15 +236,15 @@ def uncertainty(
                                          "and taus by the t63 ratio", "points": k_temp_points},
             "uncertainty_thermal_suggestion": suggestion,
             "g25_consistency": {"efficiency_nm_per_mw": HEATER_EFFICIENCY_NM_PER_MW["fsr_1p80thz_window_b"],
-                                "dlambda_dt_hypotheses": dlambda_dt_hypotheses(film_nm),
+                                "dlambda_dt_hypotheses": physics_dlambda_dt_hypotheses(film_nm),
                                 "note": "rom_dc_scale = (FSR/P_FSR) / (Z * dlambda/dT) per variant; 1 means the "
                                         "variant reproduces the G25 median efficiency under that hypothesis",
                                 "variants": g25}}
 
 
-# Stage "uncertainty" - run `uncertainty` for every family and film and merge it into the sidecars.
+# Stage "uncertainty" - run `physics_uncertainty_study` for every family and film and merge it into the sidecars.
 # it also writes the top-level k_temp_scaling record - per pair, the DC ratio and the tau ratio against T (K).
-def stage_uncertainty(
+def io_stage_uncertainty(
     fams,
     films,
     opts,
@@ -253,8 +253,8 @@ def stage_uncertainty(
     res = {}
     for fam in fams:
         for film in films:
-            u = uncertainty(fam, film, opts)
-            update_sidecar(fam, film, "uncertainty", u, out)
+            u = physics_uncertainty_study(fam, film, opts)
+            io_update_sidecar(fam, film, "uncertainty", u, out)
             pts = u["k_temp_scaling"]["points"]
             kts = {"t_k": [p_["t_k"] for p_ in pts],
                    "dc_ratio": {"heater->ring_mode_weighted": [p_["ratio_to_300k"]["z_heater_ring_k_per_mw"] for p_ in pts],
@@ -269,7 +269,7 @@ def stage_uncertainty(
                                      [p_["ratio_to_300k"]["t63_opt_ring_s"] for p_ in pts]},
                    "note": "quasi-static scaling: multiply residues by dc_ratio(T) and taus by tau_ratio(T) "
                            "(T = mean temperature of the conduction path, K); k(T), rho c(T) from mrm.materials"}
-            update_sidecar(fam, film, "top", {"k_temp_scaling": kts}, out)
+            io_update_sidecar(fam, film, "top", {"k_temp_scaling": kts}, out)
             res[f"{fam}_{film}"] = {"sigma_ln_total": u["sigma_ln_total"],
                                     "suggestion": u["uncertainty_thermal_suggestion"]}
     return res

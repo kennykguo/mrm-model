@@ -41,13 +41,13 @@ def _plant(cfg, record=None, ticks=0):
     """A Plant of one nominal world with the config's scenario, not reset. record / ticks: trace specs and length."""
     c, pp, _ = runner.assembly_run_inputs(cfg, uncertainty="nominal", variation="off")
     sc = run_inputs.assembly_run_scenario(None, c)
-    spec = ControllerSpec.from_config(c, n_batch=1, nominal=c, scenario_drives=sc.helper_owned_actuators, scenario_offsets=sc.helper_offset_actuators)
+    spec = ControllerSpec.assembly_from_config(c, n_batch=1, nominal=c, scenario_drives=sc.helper_owned_actuators, scenario_offsets=sc.helper_offset_actuators)
     return Plant(pp, sc, spec, record=record, record_ticks=ticks)
 
 
 def test_registry_finds_every_baseline_without_an_import():
     """The registry imports mrm.control.baselines once; every baseline module registers itself there."""
-    names = registry.available()
+    names = registry.helper_available_controllers()
     missing = [n for n in BASELINES if n not in names]
     assert not missing, missing
     assert "composite" in names
@@ -128,7 +128,7 @@ def test_factory_table_is_loaded_before_the_reset(cfg):
     assert ctrl.calls[:2] == [("load", table), ("reset", None)]
     assert r.manifest_inputs["warm_start"]["factory_table"] is True
     with pytest.raises(TypeError, match="load_factory_cal"):
-        runner.run(cfg, registry.create("pi_lock"), None, duration_s=20e-6, uncertainty="nominal",
+        runner.run(cfg, registry.assembly_controller("pi_lock"), None, duration_s=20e-6, uncertainty="nominal",
                    variation="off", factory_table=table)
 
 
@@ -184,7 +184,7 @@ def test_selfheat_bound_is_one_value_for_both_substep_policies(cfg):
     a settled cold start moves a ring by less than the bound in one tick."""
     c, pp, _ = runner.assembly_run_inputs(cfg, uncertainty="nominal", variation="off")
     sc = run_inputs.assembly_run_scenario(None, c)
-    spec = ControllerSpec.from_config(c, n_batch=1, nominal=c, scenario_drives=sc.helper_owned_actuators, scenario_offsets=sc.helper_offset_actuators)
+    spec = ControllerSpec.assembly_from_config(c, n_batch=1, nominal=c, scenario_drives=sc.helper_owned_actuators, scenario_offsets=sc.helper_offset_actuators)
     for policy in ("fixed", "auto"):
         pl = Plant(pp, sc, spec, substep_policy=policy)
         assert float(pl.P.dt_max_k) == DEFAULT_SH_DT_MAX_K, policy

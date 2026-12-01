@@ -153,7 +153,7 @@ class Rig:
 
     def detuning_m(self) -> np.ndarray:
         """TRUTH: (B, N) detuning of every ring at the current plant state."""
-        return np.stack([models.resonance_detuning_m(self.pp, b, self.plant.t_ring[b], self.conditions(b))
+        return np.stack([models.physics_resonance_detuning_m(self.pp, b, self.plant.t_ring[b], self.conditions(b))
                          for b in range(self.B)])
 
     def oma_w(self) -> np.ndarray:
@@ -200,7 +200,7 @@ def build_rig(cfg, *, B=1, uncertainty="nominal", variation="off", seeds=7, scen
     pp = realize(cfg, B, uncertainty, variation, seeds) if pp is None else pp
     sc = quiet_scenario() if scenario is None else scenario
     sc = calibrate(with_config_defaults(sc, cfg), pp)
-    spec = ControllerSpec.from_config(cfg, n_batch=pp.batch, nominal=cfg, scenario_drives=sc.helper_owned_actuators,
+    spec = ControllerSpec.assembly_from_config(cfg, n_batch=pp.batch, nominal=cfg, scenario_drives=sc.helper_owned_actuators,
                                       scenario_offsets=sc.helper_offset_actuators)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -266,13 +266,13 @@ def warm_start(rig: Rig, detuning_m="oracle", aggressor_presettle_ticks: int = 0
             xa[agg[1]] = agg[0][b]
             extra = sysm.physics_observer_temperatures(xa[None], 0.0)[0]
             cond = models.Conditions(**{**cond.__dict__, "aggressor_w": None, "t_extra_obs_k": extra})
-        d_opt, oma_opt, _, _ = models.oma_optimal_detuning(pp, b, cond=cond)
+        d_opt, oma_opt, _, _ = models.solver_oma_optimal_detuning(pp, b, cond=cond)
         rig.oracle_oma_w[b] = oma_opt
         rig.oracle_detuning_m[b] = d_opt
         tgt = d_opt if isinstance(detuning_m, str) else np.broadcast_to(np.asarray(detuning_m, float), (B, N))[b]
-        sp = models.static_point(pp, b, tgt, cond=cond)
+        sp = models.solver_static_point(pp, b, tgt, cond=cond)
         rig.static.append(sp)
-        t_pd_quiet[b] = models.static_point(pp, b, tgt, cond=quiet, with_slopes=False).t_pd_k
+        t_pd_quiet[b] = models.solver_static_point(pp, b, tgt, cond=quiet, with_slopes=False).t_pd_k
         targets[b] = sp.detuning_m
         u[b, sysm.heater_src] = sp.heater_power_w
         u[b, sysm.wg_src] = sp.p_abs_w
@@ -339,7 +339,7 @@ def run_loop(rig: Rig, ctrl, n_ticks: int, *, reset: bool = True, record_every: 
             ctrl.reset(spec)
     val = ActionValidator(spec)
     lat = int(ctrl.latency_ticks)
-    sensors_declared = set(spec.sensors)
+    sensors_declared = set(spec.helper_sensor_channels)
     pending: dict[int, np.ndarray] = {}
     T = n_ticks // record_every
     det = np.zeros((T, rig.B, rig.N))
@@ -357,7 +357,7 @@ def run_loop(rig: Rig, ctrl, n_ticks: int, *, reset: bool = True, record_every: 
             new = {n: v for n, v in new.items() if n in sensors_declared}
             obs = Observation(k, spec.tick_s, sensors, new)
             t0 = time.perf_counter()
-            act = val.validate(ctrl.step(obs, rig.truth_state()) if truth_fed else ctrl.step(obs))
+            act = val.validation_actions(ctrl.step(obs, rig.truth_state()) if truth_fed else ctrl.step(obs))
             wall += time.perf_counter() - t0
             if "tx.heater" in act:
                 pending[k + lat] = act["tx.heater"].astype(np.int64)
@@ -379,7 +379,7 @@ def run_loop(rig: Rig, ctrl, n_ticks: int, *, reset: bool = True, record_every: 
             ref[j] = rig.reference_detuning_m()
     return Trace(ticks=ticks, detuning_m=det, oma_w=oma, ref_m=ref, edge_ticks=np.array(e_ticks),
                  heater_codes=np.array(codes), y_latest=np.array(ylat),
-                 telemetry={k: np.array(v) for k, v in tel.items()}, saturation=val.saturation_counts(),
+                 telemetry={k: np.array(v) for k, v in tel.items()}, saturation=val.helper_saturation_counts(),
                  step_wall_s=wall)
 
 
@@ -444,7 +444,7 @@ def test_warm_start_is_a_fixed_point_of_the_plant(nominal_rig):
     assert np.all(np.abs(err_pm[-1]) < 2.0), err_pm[-1]
     # and the oracle detuning sits on the stable side (resonance red of the laser) with a self-heating factor > 1
     assert np.all(rig.oracle_detuning_m > 0)
-    assert np.all(rig.static[0].selfheat_factor > 1.0)
+    assert np.all(rig.static[0].physics_selfheat_factor > 1.0)
 
 
 def test_plant_runs_at_the_controllers_nominal_conditions(nominal_rig):
@@ -453,15 +453,15 @@ def test_plant_runs_at_the_controllers_nominal_conditions(nominal_rig):
     DAC latency. (Before this was fixed the plant sat at the bias DAC's v_min = 1.0 V: the warm-start target moved by
     0.2 pm and the monitor code by ~110 codes, which every set-point lock read as a 0.6 pm offset.)"""
     rig = nominal_rig
-    pp_nom = models.nominal_plant_params(rig.cfg)
-    nom = models.conditions_from_config(pp_nom, 0, cfg=rig.cfg)
+    pp_nom = models.assembly_nominal_plant_params(rig.cfg)
+    nom = models.assembly_conditions_from_config(pp_nom, 0, cfg=rig.cfg)
     tru = rig.conditions(0)
     np.testing.assert_allclose(tru.v_lo, nom.v_lo, atol=2e-3)          # bias DAC quantization + noise only
     np.testing.assert_allclose(tru.v_hi, nom.v_hi, atol=2e-3)
     assert tru.t_base_k == pytest.approx(nom.t_base_k)
     np.testing.assert_allclose(tru.lam_m, nom.lam_m, rtol=1e-12)
     np.testing.assert_allclose(tru.p_chip_w, nom.p_chip_w, rtol=1e-3)  # RIN
-    lm = models.linearize_bank(rig.cfg, models.OperatingPoint(), latency_ticks=1)[0]
+    lm = models.assembly_linear_bank_models(rig.cfg, models.OperatingPoint(), latency_ticks=1)[0]
     np.testing.assert_allclose(rig.static[0].y_code, lm.op.y_code, atol=10.0)       # codes (~0.05 pm)
     np.testing.assert_allclose(rig.targets_m[0], lm.op.detuning_m, atol=0.02e-12)
 
@@ -478,7 +478,7 @@ def test_loop_delay_of_the_model_matches_the_plant():
     k_edge = rig.k
     assert k_edge % spec.period_ticks == 0
     lat_c = 1
-    lm = models.linearize(cfg, models.OperatingPoint(ring=0), latency_ticks=lat_c)
+    lm = models.assembly_linear_model(cfg, models.OperatingPoint(ring=0), latency_ticks=lat_c)
     pending = {k_edge + lat_c: np.array(rig.plant.heater.io_latched_heater_codes) + 400}
     seen = None
     for i in range(80):

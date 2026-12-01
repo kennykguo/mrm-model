@@ -19,8 +19,8 @@ from mrm.sim.tick.charge import (
     physics_swing_capacitance_row,
 )
 from mrm.sim.tick.delivery import (
-    _sync_act_a,
-    release_row,
+    _io_sync_held_command_a,
+    io_release_world_observation,
 )
 from mrm.sim.tick.drive import (
     physics_prepare_ring_drive,
@@ -29,13 +29,13 @@ from mrm.sim.tick.endpoint import (
     io_record_world_endpoint,
 )
 from mrm.sim.tick.heat_paths import (
-    _find_dead_sources,
-    _lag_lists,
-    _lag_pair_tables,
-    _live_lags,
-    _pack_lag_coefs,
-    _pack_source_inputs,
-    _thermal_gains,
+    _helper_find_dead_sources,
+    _assembly_lag_lists,
+    _assembly_lag_pair_tables,
+    _helper_live_lags,
+    _packing_lag_coefs,
+    _packing_source_inputs,
+    _physics_thermal_gains,
 )
 from mrm.sim.tick.heat_step import (
     _solver_coupled_temperatures_for_tick,
@@ -272,8 +272,8 @@ from mrm.sim.tick.layout import (
     KParams,
     KState,
     _as_unsigned_array_index,
-    _layout_sig,
-    null_step,
+    _cache_layout_signature,
+    helper_null_controller_step,
 )
 from mrm.sim.tick.optical_state import (
     E_FWHM,
@@ -296,10 +296,10 @@ from mrm.sim.tick.sensors import (
     io_sample_world_sensors,
 )
 from mrm.sim.tick.step_length import (
-    _auto_substep_a,
+    _helper_auto_substep_a,
 )
 from mrm.sim.tick.timeline import (
-    _world_loop,
+    _physics_advance_world_steps,
 )
 from mrm.sim.tick.truth import (
     _physics_evaluate_world_truth,
@@ -310,7 +310,7 @@ from mrm.sim.tick.views import (
     _helper_world_row,
 )
 from mrm.sim.tick.world import (
-    _world_block,
+    _physics_advance_world_block,
 )
 
 __all__ = [
@@ -543,23 +543,23 @@ __all__ = [
     '_WF_NAMES',
     '_WI_NAMES',
     '_as_unsigned_array_index',
-    '_auto_substep_a',
-    '_find_dead_sources',
+    '_helper_auto_substep_a',
+    '_helper_find_dead_sources',
     '_solver_coupled_temperatures_for_tick',
-    '_lag_lists',
-    '_lag_pair_tables',
-    '_layout_sig',
-    '_live_lags',
+    '_assembly_lag_lists',
+    '_assembly_lag_pair_tables',
+    '_cache_layout_signature',
+    '_helper_live_lags',
     '_physics_record_oracle_for_world',
-    '_pack_lag_coefs',
-    '_pack_source_inputs',
+    '_packing_lag_coefs',
+    '_packing_source_inputs',
     '_assembly_world_scenario_values',
     '_solver_ring_temperature_for_tick',
-    '_sync_act_a',
-    '_thermal_gains',
+    '_io_sync_held_command_a',
+    '_physics_thermal_gains',
     '_physics_evaluate_world_truth',
-    '_world_block',
-    '_world_loop',
+    '_physics_advance_world_block',
+    '_physics_advance_world_steps',
     '_helper_world_row',
     'cache_update_laser_wavelengths',
     'solver_cold_phase_coordinate',
@@ -572,10 +572,10 @@ __all__ = [
     'io_apply_world_inputs',
     'io_record_world_endpoint',
     'io_sample_world_sensors',
-    'null_step',
+    'helper_null_controller_step',
     'physics_apply_heater_drive',
     'physics_prepare_ring_drive',
-    'release_row',
+    'io_release_world_observation',
     'physics_resonance_detuning',
     'physics_swing_capacitance_row',
     'physics_record_world_truth',
@@ -598,7 +598,7 @@ def _run_chunk_py(
     done,
 ) -> None:
     for b in range(b0, b1):
-        done[b] = _world_block(step_fn, fast_fn, b, k0, n_ticks, mode, resume, P, S)
+        done[b] = _physics_advance_world_block(step_fn, fast_fn, b, k0, n_ticks, mode, resume, P, S)
 
 
 _RUN_CHUNKS: dict = {}
@@ -626,7 +626,7 @@ def get_run_block(
     if DISABLE_JIT:
         chunk = _run_chunk_py
     else:
-        if _layout_sig() != _LAYOUT_SIG:
+        if _cache_layout_signature() != _LAYOUT_SIG:
             raise RuntimeError("the numba cache of mrm/sim/kernel.py was compiled with another state layout "
                                "(mrm/sim/state_spec.py changed): run tools/clear_numba_cache.py")
         sig = types.void(STEP_FT, STEP_FT, nb.typeof(P), nb.typeof(S), types.int64, types.int64, types.int64,

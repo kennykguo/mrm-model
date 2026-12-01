@@ -25,8 +25,8 @@ from mrm.control.api import (
     CompiledController,
     ControllerSpec,
     Observation,
-    controller_fast_kernel,
-    merge_round_robin,
+    helper_controller_fast_kernel,
+    helper_merge_round_robin,
 )
 from mrm.core.channels import OBS_ACTIVE_RING
 from mrm.core.timing import validation_duration_ticks
@@ -181,10 +181,10 @@ def _run_with_timing(
             if k in options:
                 metric_overrides[k] = options[k]
         metrics_spec = MetricsSpec.assembly_scoring_settings(cfg, **metric_overrides)
-    controller_spec = ControllerSpec.from_config(cfg, n_batch=B, nominal=cfg, scenario_drives=scenario_object.helper_owned_actuators,
+    controller_spec = ControllerSpec.assembly_from_config(cfg, n_batch=B, nominal=cfg, scenario_drives=scenario_object.helper_owned_actuators,
                                            scenario_offsets=scenario_object.helper_offset_actuators)
     latency_ticks = int(getattr(controller_object, "latency_ticks", 0) or 0) if controller_object is not None else 0
-    fast_kernel = controller_fast_kernel(controller_object) if controller_object is not None else None
+    fast_kernel = helper_controller_fast_kernel(controller_object) if controller_object is not None else None
     path = options.get("path", "auto")
     compiled = isinstance(controller_object, CompiledController) and path in ("auto", "compiled")
     if path == "compiled" and not isinstance(controller_object, CompiledController):
@@ -256,7 +256,7 @@ def _run_with_timing(
     summary = plant.helper_summarize_metrics()
     diagnostics = plant.io_run_diagnostics()
     if not compiled and controller_object is not None:
-        diagnostics["saturation_counts_python"] = plant.validator.saturation_counts()
+        diagnostics["saturation_counts_python"] = plant.validator.helper_saturation_counts()
     trace = plant.io_recorded_traces() if record else None
     manifest_inputs = {
         "config_fingerprint": helper_design_fingerprint(cfg),
@@ -268,7 +268,7 @@ def _run_with_timing(
             "time_compression": float(scenario_object.time_compression),
         "aggressor_calibration": plant.aggressor_calibration, "controller": controller_name,
         "controller_path": None if controller_object is None else ("compiled" if compiled else "python"),
-        "controller_latency_ticks": latency_ticks, "spec_fingerprint": controller_spec.fingerprint(),
+        "controller_latency_ticks": latency_ticks, "spec_fingerprint": controller_spec.helper_spec_fingerprint(),
         "metrics_settings": summary.get("settings"), "world": getattr(plant_params, "world", None),
         "world_choices": getattr(plant_params, "world_choices", None),
         "records": [r.packing_record_key for r in plant.records_state.specs], "diagnostics": diagnostics, "chunk_ticks": chunk_ticks,
@@ -453,8 +453,8 @@ def _run_python(
         actions = ctrl.step(observation, truth=plant.io_snapshot_physical_state()) if truth_fed else ctrl.step(observation)
         if active_ring >= 0:
             # validate only the active ring's per-ring commands, matching kernel enforcement.
-            actions = merge_round_robin(spec, actions, held_edge, active_ring)
-        checked = plant.validator.validate(actions)
+            actions = helper_merge_round_robin(spec, actions, held_edge, active_ring)
+        checked = plant.validator.validation_actions(actions)
         spec.layout.packing_actions(checked, plant.S.act[:, :action_width])
         if held is not None and held is not plant.S.act:
             held[...] = plant.S.act[:, :action_width]

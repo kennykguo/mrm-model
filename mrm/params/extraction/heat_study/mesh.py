@@ -24,7 +24,7 @@ class Rect:
     priority: int = 0
 
     # Boolean mask of the points (r, z) inside the rect (edges included).
-    def contains(
+    def helper_contains_points(
         self: Rect,
         r,
         z,
@@ -35,23 +35,23 @@ class Rect:
 # build model A - a ring rib, slabs, heater and optional cavity in the full stack.
 # the ring sits at cfg.radius_um from the axis.
 # overlapping rectangles encode material priority.
-def ring_geometry(
+def assembly_ring_geometry(
     cfg: ThermalConfig,
 ) -> list[Rect]:
-    R, w, tf, ts = cfg.radius_um, cfg.rib_width_um, cfg.film_thick_um, cfg.slab_thick_um
-    Rd = cfg.die_radius_um
-    rects = _stack_rects(cfg, keepout_r=R + cfg.keepout_um)
-    s_in, s_out = cfg.slab_extents()
+    R, w, tf, ts = cfg.radius_um, cfg.helper_rib_width_um, cfg.helper_film_thickness_um, cfg.helper_slab_thickness_um
+    Rd = cfg.helper_die_radius_um
+    rects = _assembly_stack_rects(cfg, keepout_r=R + cfg.keepout_um)
+    s_in, s_out = cfg.helper_slab_extents()
     rects += [Rect("slab_in", R - w / 2 - s_in, R - w / 2, 0.0, ts, "si_slab", 2),
               Rect("slab_out", R + w / 2, R + w / 2 + s_out, 0.0, ts, "si_slab", 2),
               Rect("rib", R - w / 2, R + w / 2, 0.0, tf, "si_film", 3)]
-    for i, (r0, r1, z0, z1, m) in enumerate(cfg.heater_rects()):
+    for i, (r0, r1, z0, z1, m) in enumerate(cfg.assembly_heater_rects()):
         rects.append(Rect(f"heater{i}", r0, r1, z0, z1, m, 5))
         if m == "metal" and cfg.tbr_shell_um > 0:
             d = cfg.tbr_shell_um
             rects.append(Rect(f"tbr{i}", r0 - d, r1 + d, z0 - d, z1 + d, "tbr", 4))
     if cfg.family == "silicide_undercut":
-        rects.append(Rect("undercut", 0.0, cfg.undercut_radius_um(), -cfg.box_um - cfg.undercut_depth_um, -cfg.box_um,
+        rects.append(Rect("undercut", 0.0, cfg.helper_undercut_radius_um(), -cfg.box_um - cfg.undercut_depth_um, -cfg.box_um,
                           "air", 6))
     assert all(r.r1 <= Rd for r in rects)
     return rects
@@ -62,11 +62,11 @@ def ring_geometry(
 # the driver heats the inner disk.
 # the aggressor heats both the inner disk and the outer annulus.
 # their separate physical sites enter through observer distances.
-def site_geometry(
+def assembly_site_geometry(
     cfg: ThermalConfig,
 ) -> list[Rect]:
     tc = cfg.cmos_film_nm * 1e-3
-    rects = _stack_rects(cfg, keepout_r=None)
+    rects = _assembly_stack_rects(cfg, keepout_r=None)
     rects += [Rect("drv", 0.0, cfg.driver_radius_um, 0.0, tc, "si_cmos", 2),
               Rect("agg", cfg.driver_radius_um, cfg.aggressor_radius_um, 0.0, tc, "si_cmos", 2)]
     return rects
@@ -75,20 +75,20 @@ def site_geometry(
 # build stack rectangles across the full die radius.
 # keepout_r in um replaces BEOL metal with dielectric inside that radius.
 # None disables the keep-out.
-def _stack_rects(
+def _assembly_stack_rects(
     cfg: ThermalConfig,
     keepout_r,
 ) -> list[Rect]:
-    Rd = cfg.die_radius_um
-    rects = [Rect("sub", 0.0, Rd, cfg.z_bot, -cfg.box_um, "si_sub"),
+    Rd = cfg.helper_die_radius_um
+    rects = [Rect("sub", 0.0, Rd, cfg.helper_substrate_bottom_um, -cfg.box_um, "si_sub"),
              Rect("box", 0.0, Rd, -cfg.box_um, 0.0, "box"),
-             Rect("clad", 0.0, Rd, 0.0, cfg.z_beol0, "clad"),
-             Rect("beol_lo", 0.0, Rd, cfg.z_beol0, cfg.z_beol1, "beol_lo"),
-             Rect("beol_hi", 0.0, Rd, cfg.z_beol1, cfg.z_beol2, "beol_hi"),
-             Rect("pass", 0.0, Rd, cfg.z_beol2, cfg.z_top, "pass")]
+             Rect("clad", 0.0, Rd, 0.0, cfg.helper_lower_beol_bottom_um, "clad"),
+             Rect("beol_lo", 0.0, Rd, cfg.helper_lower_beol_bottom_um, cfg.helper_beol_boundary_um, "beol_lo"),
+             Rect("beol_hi", 0.0, Rd, cfg.helper_beol_boundary_um, cfg.helper_upper_beol_top_um, "beol_hi"),
+             Rect("pass", 0.0, Rd, cfg.helper_upper_beol_top_um, cfg.helper_stack_top_um, "pass")]
     if keepout_r is not None and cfg.keepout_um > 0:
-        rects += [Rect("ko_lo", 0.0, keepout_r, cfg.z_beol0, cfg.z_beol1, "beol_lo_ko", 1),
-                  Rect("ko_hi", 0.0, keepout_r, cfg.z_beol1, cfg.z_beol2, "beol_hi_ko", 1)]
+        rects += [Rect("ko_lo", 0.0, keepout_r, cfg.helper_lower_beol_bottom_um, cfg.helper_beol_boundary_um, "beol_lo_ko", 1),
+                  Rect("ko_hi", 0.0, keepout_r, cfg.helper_beol_boundary_um, cfg.helper_upper_beol_top_um, "beol_hi_ko", 1)]
     return rects
 
 
@@ -96,7 +96,7 @@ def _stack_rects(
 # highest priority wins.
 # a later rectangle wins a tie.
 # points outside every rectangle receive -1.
-def classify(
+def helper_classify_points(
     rects: list[Rect],
     r,
     z,
@@ -106,7 +106,7 @@ def classify(
     region_indices = np.full(r.shape, -1, int)
     best_priority = np.full(r.shape, -10 ** 9)
     for i, rect in enumerate(rects):
-        matches = rect.contains(r, z) & (rect.priority >= best_priority)
+        matches = rect.helper_contains_points(r, z) & (rect.priority >= best_priority)
         region_indices[matches] = i
         best_priority[matches] = rect.priority
     return region_indices
@@ -131,22 +131,22 @@ class MeshSpec:
 
 
 # Mesh controls for model "ring" or "site" - size boxes around the rib, the film structures, the heater (and its shell) and the site disks, plus a band through the thin layers.
-def mesh_spec_for(
+def assembly_mesh_spec(
     cfg: ThermalConfig,
     rects: list[Rect],
     scale: float,
     model: str,
 ) -> MeshSpec:
     spec = MeshSpec(scale=scale)
-    tf = cfg.film_thick_um
+    tf = cfg.helper_film_thickness_um
     if model == "ring":
-        R, w = cfg.radius_um, cfg.rib_width_um
+        R, w = cfg.radius_um, cfg.helper_rib_width_um
         spec.centre = (R, tf / 2)
         spec.boxes.append((R - w / 2 - 0.25, R + w / 2 + 0.25, -0.15, tf + 0.15, spec.h_core))
         film_r = [rect for rect in rects if rect.material in ("si_slab", "si_film", "si_heater")]
         r0 = min(rect.r0 for rect in film_r)
         r1 = max(rect.r1 for rect in film_r)
-        h_film = min(spec.h_film, cfg.slab_thick_um / 1.5)
+        h_film = min(spec.h_film, cfg.helper_slab_thickness_um / 1.5)
         spec.boxes.append((r0 - 0.2, r1 + 0.2, -0.1, tf + 0.1, h_film))
         for rect in rects:
             if rect.material == "tbr":
@@ -160,15 +160,15 @@ def mesh_spec_for(
         spec.centre = (0.0, tc / 2)
         spec.boxes.append((0.0, cfg.aggressor_radius_um + 0.5, -0.1, tc + 0.1, min(spec.h_film, tc / 1.5) * 1.5))
     # thin-layer band (BOX, cladding, BEOL) out to the last cross-term distance - keep elements near-isotropic
-    r_band = min(cfg.die_radius_um, max(CROSS_R_UM) + 100.0)
-    spec.boxes.append((0.0, r_band, -cfg.box_um - 0.3, cfg.z_top, 2.0))
+    r_band = min(cfg.helper_die_radius_um, max(CROSS_R_UM) + 100.0)
+    spec.boxes.append((0.0, r_band, -cfg.box_um - 0.3, cfg.helper_stack_top_um, 2.0))
     return spec
 
 
 # mesh the rectangle union with conforming gmsh triangles.
 # return p with shape (2, N) for node coordinates (r, z) in um, t with shape (3, E) for counter-clockwise node indices, and region with shape (E,) for rectangle indices.
 # classify assigns material by centroid.
-def mesh_axisym(
+def assembly_axisym_mesh(
     rects: list[Rect],
     spec: MeshSpec,
     verbose: bool = False,
@@ -238,7 +238,7 @@ def mesh_axisym(
     clockwise = (a[0] * b[1] - a[1] * b[0]) < 0
     t[1, clockwise], t[2, clockwise] = t[2, clockwise].copy(), t[1, clockwise].copy()
     centroids_um = p[:, t].mean(axis=1)
-    region = classify(rects, centroids_um[0], centroids_um[1])
+    region = helper_classify_points(rects, centroids_um[0], centroids_um[1])
     if np.any(region < 0):
         raise RuntimeError("unclassified elements")
     return (

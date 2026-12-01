@@ -1,5 +1,5 @@
 # estimate thermal state and disturbances, then regulate heater code with nominal-model LQG.
-# design_lqg builds steady-state Kalman and LQR gains from control.models.linearize_bank.
+# assembly_lqg_design builds steady-state Kalman and LQR gains from control.models.assembly_linear_bank_models.
 # KalmanLQG measures, corrects its estimate, selects a command, and predicts the next state.
 # CompiledLqg implements warm-start lock only.
 # MPC reuses the estimator with a constrained control law.
@@ -16,7 +16,7 @@
 # 'cold' ramps toward nominal heater code plus margin, then probes and returns to the stable flank.
 # this one-time acquisition does not arbitrate foreign lines.
 # it does not run again after a later loss.
-# see Acquisition/_acq_step for transition details and KalmanLQG for setpoint limitations.
+# see Acquisition/_helper_acquisition_step for transition details and KalmanLQG for setpoint limitations.
 # only simultaneous controller scheduling is supported.
 # tests are in test_ctrl_c_kalman_lqg.py.
 from __future__ import annotations
@@ -52,9 +52,9 @@ from mrm.control.baselines.lqg.compiled import (
     _SAMPLES,
     _VALID,
     CompiledLqg,
-    compiled_kalman_lqg,
-    lqg_init,
-    lqg_step,
+    assembly_compiled_kalman_lqg,
+    packing_lqg_initial_arrays,
+    helper_lqg_compiled_step,
 )
 from mrm.control.baselines.lqg.design import (
     _PM,
@@ -65,13 +65,13 @@ from mrm.control.baselines.lqg.design import (
     ST_RAMP,
     ST_RELOCK,
     LqgDesign,
-    closed_loop_spectral_radius,
-    design_lqg,
+    physics_closed_loop_spectral_radius,
+    assembly_lqg_design,
 )
 from mrm.control.baselines.lqg.observer import (
     KalmanLQG,
 )
-from mrm.control.registry import register
+from mrm.control.registry import assembly_register_controller
 
 __all__ = [
     'Acquisition',
@@ -111,12 +111,12 @@ __all__ = [
     '_S_INNOV',
     '_S_U',
     '_VALID',
-    'closed_loop_spectral_radius',
-    'compiled_kalman_lqg',
-    'design_lqg',
-    'lqg_init',
-    'lqg_step',
+    'physics_closed_loop_spectral_radius',
+    'assembly_compiled_kalman_lqg',
+    'assembly_lqg_design',
+    'packing_lqg_initial_arrays',
+    'helper_lqg_compiled_step',
 ]
 
 
-register("kalman_lqg_c", CompiledLqg)
+assembly_register_controller("kalman_lqg_c", CompiledLqg)

@@ -71,7 +71,7 @@ def test_g26_midranging_steady():
 def test_checks():
     with pytest.raises(ValueError, match="bind.tx.bias"):
         MidRanging().reset(harness.toy_spec(1, 2))
-    assert isinstance(registry.create("midranging", {"outer_gain": 0.01}), MidRanging)
+    assert isinstance(registry.assembly_controller("midranging", {"outer_gain": 0.01}), MidRanging)
 
 
 def test_toy_fall_in_run_resettles_the_pi_before_midranging():

@@ -19,7 +19,7 @@ from mrm.units import C0
 
 
 # python, platform and solver package versions, for the sidecar.
-def tool_versions() -> dict:
+def helper_tool_versions() -> dict:
     from importlib.metadata import PackageNotFoundError, version
     out = {"python": sys.version.split()[0], "platform": platform.platform()}
     for p in ("numpy", "scipy", "femwell", "scikit-fem", "gmsh", "shapely", "tidy3d", "meshio"):
@@ -37,19 +37,19 @@ def tool_versions() -> dict:
 # non-finite Python floats become None.
 # containers are copied recursively.
 # numpy floating scalars are cast to float.
-def _jsonable(
+def _helper_jsonable(
     o,
 ):
     if isinstance(o, dict):
-        return {str(k): _jsonable(v) for k, v in o.items()}
+        return {str(k): _helper_jsonable(v) for k, v in o.items()}
     if isinstance(o, (list, tuple)):
-        return [_jsonable(v) for v in o]
+        return [_helper_jsonable(v) for v in o]
     if isinstance(o, (np.floating,)):
         return float(o)
     if isinstance(o, (np.integer,)):
         return int(o)
     if isinstance(o, np.ndarray):
-        return _jsonable(o.tolist())
+        return _helper_jsonable(o.tolist())
     if isinstance(o, complex):
         return {"re": o.real, "im": o.imag}
     if isinstance(o, float) and not math.isfinite(o):
@@ -60,7 +60,7 @@ def _jsonable(
 # write `<name>.json` and its sidecar `<name>.sidecar.json`.
 # returns both paths.
 # the sidecar holds the schema, the sha256 of the data file, the inputs, the tool versions, the mesh or resolution, the validation numbers and created_utc (docs/ARCHITECTURE.md, '5. Artefact formats').
-def write_artefact(
+def io_write_artefact(
     name: str,
     data: Mapping,
     sidecar: Mapping,
@@ -73,14 +73,14 @@ def write_artefact(
     directory = Path(out_dir) if out_dir is not None else DATA_DIR
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / f"{name}.json"
-    path.write_text(json.dumps(_jsonable(dict(data)), indent=1, sort_keys=False) + "\n")
-    sidecar_data = dict(_jsonable(dict(sidecar)))
+    path.write_text(json.dumps(_helper_jsonable(dict(data)), indent=1, sort_keys=False) + "\n")
+    sidecar_data = dict(_helper_jsonable(dict(sidecar)))
     sidecar_data["sha256"] = io_sha256_file(path)
     sidecar_data["data_file"] = path.name
     sidecar_data.setdefault("created_utc", datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
-    sidecar_data.setdefault("tool_versions", tool_versions())
+    sidecar_data.setdefault("tool_versions", helper_tool_versions())
     sidecar_path = directory / f"{name}.sidecar.json"
-    sidecar_path.write_text(json.dumps(_jsonable(sidecar_data), indent=1) + "\n")
+    sidecar_path.write_text(json.dumps(_helper_jsonable(sidecar_data), indent=1) + "\n")
     return (
         path,
         sidecar_path,
@@ -97,21 +97,21 @@ GEOMETRY_PROVENANCE_NOTE = ("one provenance word for the whole cross-section (th
 # the whole cross-section is labelled assumed because some dimensions are not public.
 # retain each field's provenance and list assumptions without ranges.
 # the runtime loader uses this record to label values from the artifact.
-def geometry_input(
+def packing_geometry_input(
     xs: XSec,
 ) -> dict:
-    d = xs.as_dict()
+    d = xs.packing_artefact_record()
     d["provenance_by_field"] = d.pop("provenance")
     d["provenance"] = "assumed"
     d["provenance_note"] = GEOMETRY_PROVENANCE_NOTE
-    d["ranges_not_assigned"] = unranged_assumptions(xs)
+    d["ranges_not_assigned"] = packing_unranged_assumptions(xs)
     return d
 
 
 # the assumed geometry values that have NO range in `ranges_nm`.
 # Neither a Jacobian nor `realize` propagates their uncertainty.
 # they are the sidewall angle, every other field whose provenance starts with 'assumed', and the cladding stack.
-def unranged_assumptions(
+def packing_unranged_assumptions(
     xs: XSec,
 ) -> dict:
     prov = dict(xs.provenance)
@@ -130,14 +130,14 @@ def unranged_assumptions(
 
 
 # sidecar `inputs.materials` — the mrm.materials record with the provenance word 'literature'.
-def materials_input() -> dict:
+def packing_materials_input() -> dict:
     from mrm import materials
     return {**materials.packing_material_sources(), "provenance": "literature"}
 
 
 # read `<name>.json` and its sidecar.
 # with `verify`, raise ValueError if the sha256 does not match.
-def load_artefact(
+def io_load_artefact(
     name: str,
     *,
     verify: bool = True,
@@ -158,7 +158,7 @@ def load_artefact(
 
 
 # ring radius, um, that gives the FSR (Hz) — the round-trip length is L = c / (n_g FSR), and r = L / (2 pi).
-def r_for_fsr_um(
+def physics_radius_for_fsr_um(
     n_g: float,
     fsr_hz: float = FSR_DESIGN_HZ,
 ) -> float:
@@ -166,7 +166,7 @@ def r_for_fsr_um(
 
 
 # print a progress line with the wall-clock time.
-def log(
+def io_log_progress(
     msg: str,
 ) -> None:
     print(f"[{time.strftime('%H:%M:%S')}] {msg}", flush=True)

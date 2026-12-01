@@ -63,13 +63,13 @@ def _replay(cfg, py_ctrl, c_ctrl, n_ticks=1200, B=2):
     val = ActionValidator(rig.spec)
     codes_c = []
     for obs in rec.obs:
-        codes_c.append(val.validate(c_ctrl.step(obs))["tx.heater"].astype(np.int64))
+        codes_c.append(val.validation_actions(c_ctrl.step(obs))["tx.heater"].astype(np.int64))
     return tr, np.array(codes_c), rec
 
 
 def test_compiled_lqg_matches_python(cfg):
     py = kalman_lqg.KalmanLQG()
-    cc = registry.create("kalman_lqg_c")
+    cc = registry.assembly_controller("kalman_lqg_c")
     assert isinstance(cc, kalman_lqg.CompiledLqg) and cc.latency_ticks == py.latency_ticks
     tr, codes_c, _ = _replay(cfg, py, cc)
     np.testing.assert_array_equal(codes_c, tr.heater_codes)
@@ -77,7 +77,7 @@ def test_compiled_lqg_matches_python(cfg):
     d = cc.design
     _, _, s_i, s_f = cc.state
     B, N = s_f.shape[0], d.Phi.shape[0]
-    z_c = s_f[:, :N * (d.nz + 2)].reshape(B, N, d.nz + 2)[..., :d.nz]
+    z_c = s_f[:, :N * (d.helper_state_count + 2)].reshape(B, N, d.helper_state_count + 2)[..., :d.helper_state_count]
     np.testing.assert_allclose(z_c, py.z, rtol=1e-7, atol=1e-9 * np.max(np.abs(py.z)))
     tel = cc.telemetry()
     np.testing.assert_allclose(tel["detuning_est_pm"], py.telemetry()["detuning_est_pm"], atol=1e-6)
@@ -86,7 +86,7 @@ def test_compiled_lqg_matches_python(cfg):
 
 def test_compiled_mpc_matches_python(cfg):
     py = mpc.LinearMPC()
-    cc = registry.create("mpc_c")
+    cc = registry.assembly_controller("mpc_c")
     tr, codes_c, _ = _replay(cfg, py, cc, n_ticks=1000)
     diff = np.abs(codes_c - tr.heater_codes)
     # same ADMM, per-ring stopping, float64; the summation order differs, so a command may round differently when
@@ -101,7 +101,7 @@ def test_compiled_controllers_lock_in_closed_loop(cfg):
     for name in ("kalman_lqg_c", "mpc_c"):
         rig = build_rig(cfg)
         hold(rig, 30)
-        tr = run_loop(rig, registry.create(name), 800)
+        tr = run_loop(rig, registry.assembly_controller(name), 800)
         err = (tr.detuning_m[200:] - rig.targets_m[None]) * 1e12
         assert np.max(np.abs(err)) < 2.0, (name, np.max(np.abs(err)))
 
@@ -115,7 +115,7 @@ from test_ctrl_c_harness import load_cfg
 from mrm.control.api import ControllerSpec, Observation
 from mrm.control.baselines import kalman_lqg, mpc
 cfg = load_cfg()
-spec = ControllerSpec.from_config(cfg, n_batch=1, nominal=cfg)
+spec = ControllerSpec.assembly_from_config(cfg, n_batch=1, nominal=cfg)
 out = {}
 for name, ctrl in (("lqg", kalman_lqg.CompiledLqg()), ("mpc", mpc.CompiledMpc())):
     ctrl.reset(spec)
@@ -131,12 +131,12 @@ for name, ctrl in (("lqg", kalman_lqg.CompiledLqg()), ("mpc", mpc.CompiledMpc())
                 "monitor_valid": np.ones((1, N), bool), "adc_overrange": np.zeros((1, N), bool),
                 "tx.heater.applied": np.rint(d.u0)[None].astype(np.uint16),
                 "tx.bias.applied": np.zeros((1, N), np.uint16)}
-        sens = {k: v for k, v in sens.items() if k in spec.sensors}
-        for s in spec.sensors:
+        sens = {k: v for k, v in sens.items() if k in spec.helper_sensor_channels}
+        for s in spec.helper_sensor_channels:
             if s not in sens:
                 ch = spec.channels[s]
-                sens[s] = np.zeros(spec.shape_of(s), ch.helper_channel_dtype)
-        new = {s: np.ones((1,) + spec.channels[s].helper_arrival_shape(spec.dims), bool) for s in spec.sensors}
+                sens[s] = np.zeros(spec.helper_shape_of_channel(s), ch.helper_channel_dtype)
+        new = {s: np.ones((1,) + spec.channels[s].helper_arrival_shape(spec.helper_dimensions), bool) for s in spec.helper_sensor_channels}
         act = ctrl.step(Observation(10 * (k + 1), 1e-6, sens, new))
         codes.append(np.asarray(act["tx.heater"]).tolist())
     out[name] = codes

@@ -1,5 +1,5 @@
 """Controller and hardware utilities of the ``mrm`` command line: ``mrm golden``, ``mrm bridge``, ``mrm vectors``
-(07 P1-21, section 4.9). Registered through ``mrm.cli.PROVIDERS`` (``mrm.control.cli:register_cli``).
+(07 P1-21, section 4.9). Registered through ``mrm.cli.PROVIDERS`` (``mrm.control.cli:assembly_register_control_commands``).
 
 Golden traces (07 4.9, 4.1)
 ---------------------------
@@ -56,10 +56,10 @@ from typing import Any, Callable, Mapping, Sequence
 
 import numpy as np
 
-__all__ = ["register_cli", "GOLDEN_FORMAT", "CONFIG_SCENARIO", "GoldenRun", "GoldenCase", "GoldenData",
-           "GOLDEN_CASES", "DEFAULT_RUN_KWARGS", "RTOL", "ATOL_SCALE", "golden_dir", "golden_path", "run_golden_case",
-           "save_golden", "load_golden", "compare_golden", "check_golden", "update_golden", "changelog_line",
-           "changelog_path", "flatten_metrics", "data_sha256"]
+__all__ = ["assembly_register_control_commands", "GOLDEN_FORMAT", "CONFIG_SCENARIO", "GoldenRun", "GoldenCase", "GoldenData",
+           "GOLDEN_CASES", "DEFAULT_RUN_KWARGS", "RTOL", "ATOL_SCALE", "io_golden_directory", "io_golden_path", "assembly_golden_case_data",
+           "io_save_golden", "io_load_golden", "validation_compare_golden", "validation_check_golden", "io_update_golden", "helper_changelog_line",
+           "io_changelog_path", "packing_flat_metrics", "io_data_sha256"]
 
 GOLDEN_FORMAT = "mrm.golden/1"
 RTOL = 1e-9
@@ -103,7 +103,9 @@ class GoldenCase:
     description: str = ""
     pending: str | None = None
 
-    def definition(self: GoldenCase) -> dict:
+    def packing_case_definition(
+        self: GoldenCase,  # self = case (mixed units) - chosen preset, scenario, duration and checks for a saved regression case - type GoldenCase
+    ) -> dict:
         """JSON-serializable definition (stored in the file; a changed definition is reported by the check)."""
         d = asdict(self)
         d["runs"] = [asdict(r) if not isinstance(r, dict) else r for r in self.runs]
@@ -150,30 +152,30 @@ class GoldenData:
 
 
 # ------------------------------------------------------------------------------------------------ paths
-def _repo_root() -> Path:
+def _io_repository_root() -> Path:
     import mrm
     return Path(mrm.__file__).resolve().parents[1]
 
 
-def golden_dir() -> Path:
+def io_golden_directory() -> Path:
     """``$MRM_GOLDEN_DIR`` or ``<repo>/tests/golden``."""
     env = os.environ.get("MRM_GOLDEN_DIR")
-    return Path(env) if env else _repo_root() / "tests" / "golden"
+    return Path(env) if env else _io_repository_root() / "tests" / "golden"
 
 
-def golden_path(
+def io_golden_path(
     name: str,
     directory: Path | str | None = None,
 ) -> Path:
-    return Path(directory or golden_dir()) / f"{name}.npz"
+    return Path(directory or io_golden_directory()) / f"{name}.npz"
 
 
-def changelog_path() -> Path:
-    return _repo_root() / "docs" / "CHANGELOG.md"
+def io_changelog_path() -> Path:
+    return _io_repository_root() / "docs" / "CHANGELOG.md"
 
 
 # ------------------------------------------------------------------------------------------------ data
-def flatten_metrics(
+def packing_flat_metrics(
     m: Mapping[str, Any],
     prefix: str = "",
 ) -> tuple[
@@ -185,7 +187,7 @@ def flatten_metrics(
     for k, v in m.items():
         key = f"{prefix}{k}"
         if isinstance(v, Mapping):
-            a, t = flatten_metrics(v, key + "/")
+            a, t = packing_flat_metrics(v, key + "/")
             arrays.update(a)
             text.update(t)
         elif v is None or isinstance(v, str):
@@ -199,7 +201,7 @@ def flatten_metrics(
     return arrays, text
 
 
-def data_sha256(
+def io_data_sha256(
     arrays: Mapping[str, np.ndarray],
     text: Mapping[str, Any],
 ) -> str:
@@ -213,14 +215,14 @@ def data_sha256(
     return h.hexdigest()
 
 
-def _environment() -> dict:
+def _helper_environment_versions() -> dict:
     import numba
     import llvmlite
     return {"python": platform.python_version(), "numpy": np.__version__, "numba": numba.__version__,
             "llvmlite": llvmlite.__version__, "machine": platform.machine(), "system": platform.system()}
 
 
-def run_golden_case(
+def assembly_golden_case_data(
     case: GoldenCase,
     *,
     progress: Callable[[str], None] | None = None,
@@ -256,11 +258,11 @@ def run_golden_case(
             sc = scen_registry.assembly_scenario_from_config(cfg)
         else:
             sc = scen_registry.assembly_named_scenario(case.scenario, **dict(case.scenario_params))
-        ctrl = None if r.controller is None else registry.create(r.controller, dict(r.controller_params))
+        ctrl = None if r.controller is None else registry.assembly_controller(r.controller, dict(r.controller_params))
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", category=UserWarning)
             res = runner._run_with_timing(policy, cfg, ctrl, sc, duration_s=case.duration_s, **dict(case.run_kwargs))
-        a, t = flatten_metrics(res.metrics, f"{r.label}/")
+        a, t = packing_flat_metrics(res.metrics, f"{r.label}/")
         arrays.update(a)
         text.update(t)
         mi = res.manifest_inputs
@@ -273,8 +275,8 @@ def run_golden_case(
                               "wall_s": round(time.perf_counter() - t0, 3)}
         if progress:
             progress(f"{case.name}/{r.label}: {time.perf_counter() - t0:.1f} s")
-    meta = {"format": GOLDEN_FORMAT, "case": case.definition(), "runs": runs_meta, "environment": _environment(),
-            "data_sha256": data_sha256(arrays, text), "tolerance": {"rtol": RTOL, "atol_scale": ATOL_SCALE}}
+    meta = {"format": GOLDEN_FORMAT, "case": case.packing_case_definition(), "runs": runs_meta, "environment": _helper_environment_versions(),
+            "data_sha256": io_data_sha256(arrays, text), "tolerance": {"rtol": RTOL, "atol_scale": ATOL_SCALE}}
     return GoldenData(arrays=arrays, text=text, meta=meta)
 
 
@@ -285,7 +287,7 @@ def _helper_jsonable(
                                  (o.item() if isinstance(o, np.generic) else repr(o))))
 
 
-def save_golden(
+def io_save_golden(
     path: Path | str,
     data: GoldenData,
     *,
@@ -303,7 +305,7 @@ def save_golden(
     return p
 
 
-def load_golden(path: Path | str) -> GoldenData:
+def io_load_golden(path: Path | str) -> GoldenData:
     """Read a golden file; checks the format and the data hash."""
     p = Path(path)
     with np.load(p, allow_pickle=False) as z:
@@ -312,13 +314,13 @@ def load_golden(path: Path | str) -> GoldenData:
         arrays = {k[2:]: np.array(z[k]) for k in z.files if k.startswith("m:")}
     if meta.get("format") != GOLDEN_FORMAT:
         raise ValueError(f"{p}: format {meta.get('format')!r}, expected {GOLDEN_FORMAT!r}")
-    if data_sha256(arrays, text) != meta.get("data_sha256"):
+    if io_data_sha256(arrays, text) != meta.get("data_sha256"):
         raise ValueError(f"{p}: the metric arrays do not match the recorded data_sha256 (edited by hand?); "
                          f"regenerate with `mrm golden --update`")
     return GoldenData(arrays=arrays, text=text, meta=meta)
 
 
-def compare_golden(
+def validation_compare_golden(
     ref: GoldenData,
     new: GoldenData,
     *,
@@ -381,7 +383,7 @@ def compare_golden(
     return out
 
 
-def changelog_line(
+def helper_changelog_line(
     name: str,
     data: GoldenData,
     reason: str,
@@ -400,7 +402,7 @@ def _select(names: Sequence[str] | None) -> list[GoldenCase]:
     return [GOLDEN_CASES[n] for n in names]
 
 
-def check_golden(
+def validation_check_golden(
     names: Sequence[str] | None = None,
     directory: Path | str | None = None,
     *,
@@ -413,15 +415,15 @@ def check_golden(
         if case.pending:
             out[case.name] = f"pending: {case.pending}"
             continue
-        p = golden_path(case.name, directory)
+        p = io_golden_path(case.name, directory)
         if not p.exists():
             out[case.name] = f"missing: {p} (create it with `mrm golden --update --case {case.name} --reason ...`)"
             continue
-        out[case.name] = compare_golden(load_golden(p), run_golden_case(case, progress=progress))
+        out[case.name] = validation_compare_golden(io_load_golden(p), assembly_golden_case_data(case, progress=progress))
     return out
 
 
-def update_golden(
+def io_update_golden(
     names: Sequence[str] | None,
     reason: str,
     directory: Path | str | None = None,
@@ -438,26 +440,26 @@ def update_golden(
             if names:
                 raise RuntimeError(f"golden case {case.name} is pending: {case.pending}")
             continue
-        p = golden_path(case.name, directory)
-        old = load_golden(p) if p.exists() else None
-        data = run_golden_case(case, progress=progress)
+        p = io_golden_path(case.name, directory)
+        old = io_load_golden(p) if p.exists() else None
+        data = assembly_golden_case_data(case, progress=progress)
         if old is not None and old.meta.get("data_sha256") == data.meta["data_sha256"]:
             if old.meta.get("case") != json.loads(json.dumps(data.meta.get("case"))):
                 # same metrics, new case definition (e.g. a description): rewrite the metadata; the CHANGELOG
                 # already names this data hash, so no new line is needed
-                save_golden(p, data, reason=f"{old.meta.get('reason', '')} [definition updated: {reason}]")
+                io_save_golden(p, data, reason=f"{old.meta.get('reason', '')} [definition updated: {reason}]")
                 if progress:
                     progress(f"{case.name}: data unchanged, case definition updated in the file")
             elif progress:
                 progress(f"{case.name}: unchanged (data sha256 {data.meta['data_sha256'][:12]})")
             continue
-        save_golden(p, data, reason=reason)
-        lines.append(changelog_line(case.name, data, reason))
+        io_save_golden(p, data, reason=reason)
+        lines.append(helper_changelog_line(case.name, data, reason))
     return lines
 
 
 # ------------------------------------------------------------------------------------------------ commands
-def _golden_setup(ap: argparse.ArgumentParser) -> None:
+def _assembly_golden_options(ap: argparse.ArgumentParser) -> None:
     ap.add_argument("--update", action="store_true", help="recompute and rewrite the golden files")
     ap.add_argument("--reason", default=None, help="why the golden files change (required with --update)")
     ap.add_argument("--case", action="append", default=None, help="limit to these cases (repeatable)")
@@ -465,12 +467,12 @@ def _golden_setup(ap: argparse.ArgumentParser) -> None:
     ap.add_argument("--dir", default=None, help="golden directory (default tests/golden or $MRM_GOLDEN_DIR)")
 
 
-def _golden_run(args: argparse.Namespace) -> int:
+def _io_golden_command(args: argparse.Namespace) -> int:
     def prog(msg):
         print(msg, file=sys.stderr, flush=True)
     if args.list:
         for c in GOLDEN_CASES.values():
-            state = f"PENDING ({c.pending})" if c.pending else str(golden_path(c.name, args.dir))
+            state = f"PENDING ({c.pending})" if c.pending else str(io_golden_path(c.name, args.dir))
             print(f"{c.name}: {c.description} [{', '.join(r.label for r in c.runs)}] -> {state}")
         return 0
     if args.update:
@@ -478,14 +480,14 @@ def _golden_run(args: argparse.Namespace) -> int:
             print("mrm golden --update needs --reason \"...\" (it is recorded with the CHANGELOG line)",
                   file=sys.stderr)
             return 2
-        lines = update_golden(args.case, args.reason, args.dir, progress=prog)
+        lines = io_update_golden(args.case, args.reason, args.dir, progress=prog)
         if lines:
             print("Add these lines to docs/CHANGELOG.md (tests/golden/test_golden.py checks for the hashes):")
             print("\n".join(lines))
         else:
             print("golden files unchanged")
         return 0
-    res = check_golden(args.case, args.dir, progress=prog)
+    res = validation_check_golden(args.case, args.dir, progress=prog)
     bad = 0
     for name, r in res.items():
         if isinstance(r, str):
@@ -501,17 +503,17 @@ def _golden_run(args: argparse.Namespace) -> int:
     return 1 if bad else 0
 
 
-def _bridge_setup(ap: argparse.ArgumentParser) -> None:
+def _assembly_bridge_options(ap: argparse.ArgumentParser) -> None:
     from mrm.sim import bridge
     bridge.add_arguments(ap)
 
 
-def _bridge_run(args: argparse.Namespace) -> int:
+def _io_bridge_command(args: argparse.Namespace) -> int:
     from mrm.sim import bridge
     return bridge.run_command(args)
 
 
-def _vectors_setup(ap: argparse.ArgumentParser) -> None:
+def _assembly_vectors_options(ap: argparse.ArgumentParser) -> None:
     sub = ap.add_subparsers(dest="vectors_cmd", required=True)
     r = sub.add_parser("record", help="run a controller on the engine and write its golden vectors")
     r.add_argument("--preset", default="g26")
@@ -533,7 +535,7 @@ def _vectors_setup(ap: argparse.ArgumentParser) -> None:
     h.add_argument("--out", default=None, help="output stem (default: next to the .npz)")
 
 
-def _vectors_run(args: argparse.Namespace) -> int:
+def _io_vectors_command(args: argparse.Namespace) -> int:
     from mrm.control import registry
     from mrm.sim import vectors
     if args.vectors_cmd == "record":
@@ -544,7 +546,7 @@ def _vectors_run(args: argparse.Namespace) -> int:
             cfg = params.io_load_device(args.preset, overrides=list(args.override) or None)
         sc = scen_registry.assembly_named_scenario(args.scenario, **(json.loads(args.scenario_params) if args.scenario_params
                                                     else {}))
-        ctrl = registry.create(args.controller, json.loads(args.params) if args.params else {})
+        ctrl = registry.assembly_controller(args.controller, json.loads(args.params) if args.params else {})
         kw = dict(uncertainty="nominal", variation="off", seeds=args.seeds)
         if not args.cold:
             kw.update(heater_code="quasi_static", settle=True)
@@ -555,7 +557,7 @@ def _vectors_run(args: argparse.Namespace) -> int:
         return 0
     if args.vectors_cmd == "replay":
         vec = vectors.load_vectors(args.vectors)
-        ctrl = registry.create(args.controller, json.loads(args.params) if args.params else {})
+        ctrl = registry.assembly_controller(args.controller, json.loads(args.params) if args.params else {})
         if not hasattr(ctrl, "init_fn") or vec.spec_i64 is None:
             print("mrm vectors replay needs a CompiledController and vectors recorded from one (spec arrays)",
                   file=sys.stderr)
@@ -585,9 +587,9 @@ def _ctrl_spec_i64(ctrl, vec) -> np.ndarray:
     return si
 
 
-def register_cli(register: Callable) -> None:
+def assembly_register_control_commands(register: Callable) -> None:
     """``mrm golden``, ``mrm bridge``, ``mrm vectors`` (mrm.cli provider)."""
-    register("golden", "check or update the golden traces (tests/golden; 07 4.9)", _golden_setup, _golden_run)
+    register("golden", "check or update the golden traces (tests/golden; 07 4.9)", _assembly_golden_options, _io_golden_command)
     register("bridge", "binary lockstep bridge: serve a controller, generate the C header (07 P1-21)",
-             _bridge_setup, _bridge_run)
-    register("vectors", "golden vectors: record, replay, hex (07 P1-21)", _vectors_setup, _vectors_run)
+             _assembly_bridge_options, _io_bridge_command)
+    register("vectors", "golden vectors: record, replay, hex (07 P1-21)", _assembly_vectors_options, _io_vectors_command)

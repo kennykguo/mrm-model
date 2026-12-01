@@ -55,8 +55,8 @@ from dataclasses import dataclass
 import numpy as np
 
 from mrm.control.api import BaseController, ControllerSpec, Observation
-from mrm.control.baselines.ramp_acquire import ST_LOCK, RampFSM, RampParams, monitor_mean, require_simultaneous
-from mrm.control.registry import register
+from mrm.control.baselines.ramp_acquire import ST_LOCK, RampFSM, RampParams, helper_monitor_mean_with_clip_flag, validation_simultaneous_schedule
+from mrm.control.registry import assembly_register_controller
 
 __all__ = ["BitStatParams", "BitStatLock"]
 
@@ -98,7 +98,7 @@ class BitStatParams(RampParams):
     step_max_frac: float = 0.1
 
 
-@register("bitstat_lock")
+@assembly_register_controller("bitstat_lock")
 class BitStatLock(BaseController):
     """Sun-style bit-statistics lock (module docstring). Writes ``tx.heater`` and ``datapath.bitstat_threshold``.
 
@@ -109,15 +109,15 @@ class BitStatLock(BaseController):
     Params = BitStatParams
 
     def reset(
-        self: BitStatLock,
-        spec: ControllerSpec,
+        self: BitStatLock,  # self = controller (mixed units) - heater commands and eye-comparator thresholds - type BitStatLock
+        spec: ControllerSpec,  # spec = spec (mixed units) - controller channel layout, sensor names and allowed actuator ranges - type ControllerSpec
     ) -> None:
         super().reset(spec)
-        require_simultaneous(spec, self.name)
-        if "datapath.bitstat_threshold" not in spec.actuators:
+        validation_simultaneous_schedule(spec, self.name)
+        if "datapath.bitstat_threshold" not in spec.helper_actuator_channels:
             raise ValueError("BitStatLock needs datapath.bitstat_threshold bound to the controller")
         for ch in ("datapath.bitstat_above", "tx.ones_count", "tx.bits"):
-            if ch not in spec.sensors:
+            if ch not in spec.helper_sensor_channels:
                 raise ValueError(f"BitStatLock needs the {ch} sensor channel")
         p = self.params
         self.fsm = RampFSM(spec, p)
@@ -167,14 +167,14 @@ class BitStatLock(BaseController):
         self.alpha_floor = max(p.alpha_min, 0.55) if p.mode == "ratio" else p.alpha_min
 
     # ---- threshold trackers
-    def _update_tracker(
-        self: BitStatLock,
+    def _helper_update_threshold_tracker(
+        self: BitStatLock,  # self = controller (mixed units) - heater commands and eye-comparator thresholds - type BitStatLock
         sel,
         which,
         above,
         target,
         amp,
-    ) -> None:
+    ) -> None:  # return = None - move one threshold toward a class median using the sign of above-target - type None
         t = self.t_hi if which == 0 else self.t_lo
         s = self.s_hi if which == 0 else self.s_lo
         run = self.run_hi if which == 0 else self.run_lo
@@ -192,12 +192,12 @@ class BitStatLock(BaseController):
         run[...] = np.where(sel, new_run, run)
 
     def step(
-        self: BitStatLock,
+        self: BitStatLock,  # self = controller (mixed units) - heater commands and eye-comparator thresholds - type BitStatLock
         obs: Observation,
     ) -> dict[str, np.ndarray]:
         p = self.params
         f = self.fsm
-        y, valid, clip = monitor_mean(obs, None if np.all(np.isnan(self.y)) else self.y)
+        y, valid, clip = helper_monitor_mean_with_clip_flag(obs, None if np.all(np.isnan(self.y)) else self.y)
         self.y = y
         if self.t0 is None:
             self.t0 = int(obs.tick)
@@ -205,8 +205,8 @@ class BitStatLock(BaseController):
             app = np.asarray(obs.sensors["tx.heater.applied"], dtype=np.int64)
             f.code = np.where(f.active, f.code, app)
             if obs.tick - self.t0 < self.delay_ticks:
-                return {"tx.heater": f.code.copy(), "datapath.bitstat_threshold": self._thr_codes()}
-            f.start(np.ones((f.B, f.N), bool))
+                return {"tx.heater": f.code.copy(), "datapath.bitstat_threshold": self._helper_threshold_codes()}
+            f.helper_start_search(np.ones((f.B, f.N), bool))
             self.started = True
         ones = np.asarray(obs.sensors["tx.ones_count"], dtype=np.float64)
         bits = np.asarray(obs.sensors["tx.bits"], dtype=np.float64)
@@ -244,8 +244,8 @@ class BitStatLock(BaseController):
         n_lo = self.W - n_hi
         meas = self.hist[0]                                    # tracker whose threshold this window used
         upd = locked & rho_ok & new_bs & (meas >= 0)
-        self._update_tracker(upd & (meas == 0), 0, above, 0.5 * n_hi, amp)
-        self._update_tracker(upd & (meas == 1), 1, above, n_hi + 0.5 * n_lo, amp)
+        self._helper_update_threshold_tracker(upd & (meas == 0), 0, above, 0.5 * n_hi, amp)
+        self._helper_update_threshold_tracker(upd & (meas == 1), 1, above, n_hi + 0.5 * n_lo, amp)
         # eye estimate
         d = self.t_hi - self.t_lo
         self.eye = np.where(locked, d, np.nan)
@@ -297,23 +297,27 @@ class BitStatLock(BaseController):
         r_y = r_c + (self.rho - 0.5) * sign * np.nan_to_num(self.eye_last)
         f.setpoint = np.where(settled_eye, r_y, f.setpoint)
 
-        f.auto_rearm()
-        code = f.step(y, valid, clip)
+        f.helper_auto_rearm_failed()
+        code = f.helper_update_acquisition(y, valid, clip)
 
         # threshold for the next window: alternate the trackers
         nxt = np.where(self.sent == 0, 1, 0)
         self.thr = np.where(locked, np.where(nxt == 0, self.t_hi, self.t_lo), self.thr)
         self.sent = np.where(locked, nxt, -1)
         self.hist = np.concatenate([self.hist[1:], self.sent[None]], axis=0)
-        return {"tx.heater": code, "datapath.bitstat_threshold": self._thr_codes()}
+        return {"tx.heater": code, "datapath.bitstat_threshold": self._helper_threshold_codes()}
 
-    def _thr_codes(self: BitStatLock) -> np.ndarray:
+    def _helper_threshold_codes(
+        self: BitStatLock,  # self = controller (mixed units) - heater commands and eye-comparator thresholds - type BitStatLock
+    ) -> np.ndarray:
         return np.clip(np.rint(np.nan_to_num(self.thr)), 0, self.thr_max).astype(np.int64)
 
-    def telemetry(self: BitStatLock) -> dict[str, np.ndarray]:
+    def telemetry(
+        self: BitStatLock,  # self = controller (mixed units) - heater commands and eye-comparator thresholds - type BitStatLock
+    ) -> dict[str, np.ndarray]:
         f = self.fsm
         return {"state": f.state.astype(float), "locked": f.locked.astype(float),
-                "detuning_est_pm": f.detuning_est_pm(self.y), "integrator": f.u.copy(),
+                "detuning_est_pm": f.physics_detuning_estimate_pm(self.y), "integrator": f.u.copy(),
                 "integrator_saturated": f.saturated.astype(float), "eye_codes": self.eye.copy(),
                 "eye_center": self.center.copy(), "alpha_eye": self.alpha_eye.copy(), "thr_hi": self.t_hi.copy(),
                 "thr_lo": self.t_lo.copy(), "rho": self.rho.copy(), "data_ok": self.data_ok.astype(float),

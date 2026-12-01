@@ -12,7 +12,7 @@
 # in the recorded nominal run, es_sine never falls and parks at the drop peak after 100–160 ms.
 # es_po falls once on rings 4–7, then remains near the peak.
 # these are case results, not guarantees.
-# read each controller's _update for its law and class comments for numerical details.
+# read each controller's _helper_update_ring for its law and class comments for numerical details.
 from __future__ import annotations
 
 import math
@@ -21,8 +21,8 @@ from dataclasses import dataclass
 import numpy as np
 
 from mrm.control.api import BaseController, ControllerSpec, Observation
-from mrm.control.baselines.pi_lock import block_inputs, per_ring
-from mrm.control.registry import register
+from mrm.control.baselines.pi_lock import helper_block_inputs, helper_broadcast_per_ring
+from mrm.control.registry import assembly_register_controller
 
 __all__ = ["ExtremumSeekingPO", "ExtremumSeekingSine", "E_RUN", "E_RECAPTURE", "E_FAULT"]
 
@@ -62,15 +62,15 @@ class _EsRing:
         self.n_fall = 0
 
     # add a block mean to the fall-off history (newest first, J entries).
-    def push(
+    def helper_push_history(
         self: _EsRing,
         y,
-    ) -> None:
+    ) -> None:  # return = None - add a block mean to the fall-off history (newest first, J entries) - type None
         self.hist.insert(0, y)
         del self.hist[self.J:]
 
     # True when y fell by more than fall_frac x DC below the recent maximum and is below fall_level x DC.
-    def fell(
+    def validation_fall_detected(
         self: _EsRing,
         y,
         p,
@@ -79,7 +79,7 @@ class _EsRing:
             return False
         return (max(self.hist) - y) > p.fall_frac * self.y_dc and y < p.fall_level * self.y_dc
 
-    def start_recapture(
+    def helper_start_recapture(
         self: _EsRing,
         p,
     ) -> None:
@@ -89,7 +89,7 @@ class _EsRing:
         self.y_seen = 0.0
 
     # one RECAPTURE step - True when the ring is red of the peak again.
-    def recapture(
+    def helper_recapture_step(
         self: _EsRing,
         y,
         p,
@@ -109,7 +109,7 @@ class _EsRing:
 
 
 # share handoff, monitor block means, per-ring updates, recovery, and telemetry.
-# subclasses supply _new_ring, _start, _restart, _command, and _update.
+# subclasses supply _assembly_ring_state, _helper_start_ring, _helper_restart_probe, _helper_heater_command, and _helper_update_ring.
 # missing or invalid samples hold state.
 # all outputs are rounded and clipped to heater code limits.
 class _EsBase(BaseController):
@@ -123,13 +123,13 @@ class _EsBase(BaseController):
 
     def reset(
         self: _EsBase,
-        spec: ControllerSpec,
+        spec: ControllerSpec,  # spec = spec (mixed units) - controller channel layout, sensor names and allowed actuator ranges - type ControllerSpec
     ) -> None:
         super().reset(spec)
         shape = (spec.n_batch, spec.n_rings)
         self.code_lo, self.code_hi = float(spec.heater_dac.code_min), float(spec.heater_dac.code_max)
-        self.init_codes = per_ring(self.params.init_codes, shape, "init_codes")
-        self.rings = [[self._new_ring() for _ in range(shape[1])] for _ in range(shape[0])]
+        self.init_codes = helper_broadcast_per_ring(self.params.init_codes, shape, "init_codes")
+        self.rings = [[self._assembly_ring_state() for _ in range(shape[1])] for _ in range(shape[0])]
         self.first = True
         self.y = np.zeros(shape)
 
@@ -137,8 +137,8 @@ class _EsBase(BaseController):
         self: _EsBase,
         obs: Observation,
     ) -> dict[str, np.ndarray]:
-        spec = self._require_controller_spec()
-        y, ok = block_inputs(obs, self.y)
+        spec = self._validation_reset_spec()
+        y, ok = helper_block_inputs(obs, self.y)
         self.y = y
         if self.first:
             applied = (np.asarray(obs.sensors["tx.heater.applied"], dtype=float) if "tx.heater.applied" in obs.sensors
@@ -146,7 +146,7 @@ class _EsBase(BaseController):
             u0 = applied if self.init_codes is None else self.init_codes
             for b in range(spec.n_batch):
                 for n in range(spec.n_rings):
-                    self._start(self.rings[b][n], float(u0[b, n]), n)
+                    self._helper_start_ring(self.rings[b][n], float(u0[b, n]), n)
             self.first = False
         out = np.zeros((spec.n_batch, spec.n_rings), dtype=np.int64)
         for b in range(spec.n_batch):
@@ -154,37 +154,37 @@ class _EsBase(BaseController):
                 ring_state = self.rings[b][n]
                 if ok[b, n]:
                     monitor_code = float(y[b, n])
-                    if ring_state.st == E_RUN and ring_state.fell(monitor_code, self.params):
-                        ring_state.start_recapture(self.params)
+                    if ring_state.st == E_RUN and ring_state.validation_fall_detected(monitor_code, self.params):
+                        ring_state.helper_start_recapture(self.params)
                     elif ring_state.st == E_RECAPTURE:
-                        if ring_state.recapture(monitor_code, self.params, self.code_hi):
-                            self._restart(ring_state)
+                        if ring_state.helper_recapture_step(monitor_code, self.params, self.code_hi):
+                            self._helper_restart_probe(ring_state)
                     elif ring_state.st == E_RUN:
-                        self._update(ring_state, monitor_code)
-                    ring_state.push(monitor_code)
-                out[b, n] = int(np.rint(min(max(self._command(ring_state), self.code_lo), self.code_hi)))
+                        self._helper_update_ring(ring_state, monitor_code)
+                    ring_state.helper_push_history(monitor_code)
+                out[b, n] = int(np.rint(min(max(self._helper_heater_command(ring_state), self.code_lo), self.code_hi)))
         return {"tx.heater": out}
 
-    def ring_values(
+    def helper_ring_values(
         self: _EsBase,
         attr,
     ) -> np.ndarray:
         return np.array([[float(getattr(r, attr)) for r in row] for row in self.rings])
 
     def telemetry(self: _EsBase) -> dict[str, np.ndarray]:
-        st = self.ring_values("st")
-        u = self.ring_values("u")
+        st = self.helper_ring_values("st")
+        u = self.helper_ring_values("u")
         run = st == E_RUN
-        return {"state": st, "locked": run & (self.ring_values("conv") > 0), "detuning_est_pm": np.full(st.shape,
+        return {"state": st, "locked": run & (self.helper_ring_values("conv") > 0), "detuning_est_pm": np.full(st.shape,
                 np.nan), "integrator": u, "integrator_saturated": run & ((u <= self.code_lo) | (u >= self.code_hi)),
-                "dc_codes": self.ring_values("y_dc"), "fall_count": self.ring_values("n_fall")}
+                "dc_codes": self.helper_ring_values("y_dc"), "fall_count": self.helper_ring_values("n_fall")}
 
 
 # perturb and observe
 
 class _PoRing(_EsRing):
     def __init__(
-        self: _PoRing,
+        self: _PoRing,  # self = ring (mixed units) - accumulated readings at the three heater levels for one ring - type _PoRing
         J,
     ) -> None:
         super().__init__(J)
@@ -208,7 +208,7 @@ class _PoRing(_EsRing):
 # fold crossing was sensitive to roughly 2% changes in tuning/droop.
 # see test_ctrl_a_es.py and runs/params_fix/es_long.log.
 # these are historical case results, not guarantees.
-@register("es_po")
+@assembly_register_controller("es_po")
 class ExtremumSeekingPO(_EsBase):
     name = "es_po"
 
@@ -224,7 +224,7 @@ class ExtremumSeekingPO(_EsBase):
         conv_codes: float = 4.0          # |move| below this -> telemetry 'locked'
 
     def __init__(
-        self: ExtremumSeekingPO,
+        self: ExtremumSeekingPO,  # self = controller (mixed units) - monitor readings at three heater levels per probe round - type ExtremumSeekingPO
         params=None,
         **overrides,
     ) -> None:
@@ -232,26 +232,28 @@ class ExtremumSeekingPO(_EsBase):
         if self.params.mode not in ("argmax", "newton"):
             raise ValueError(f"{self.name}: mode must be argmax | newton")
 
-    def _new_ring(self: ExtremumSeekingPO):
+    def _assembly_ring_state(
+        self: ExtremumSeekingPO,  # self = controller (mixed units) - monitor readings at three heater levels per probe round - type ExtremumSeekingPO
+    ):
         return _PoRing(int(self.params.jump_steps))
 
-    def _start(
-        self: ExtremumSeekingPO,
+    def _helper_start_ring(
+        self: ExtremumSeekingPO,  # self = controller (mixed units) - monitor readings at three heater levels per probe round - type ExtremumSeekingPO
         r,
         u0,
         n,
     ) -> None:
         r.u = u0
 
-    def _restart(
-        self: ExtremumSeekingPO,
+    def _helper_restart_probe(
+        self: ExtremumSeekingPO,  # self = controller (mixed units) - monitor readings at three heater levels per probe round - type ExtremumSeekingPO
         r,
     ) -> None:
         r.k = 0
         r.acc = [0.0, 0.0, 0.0]
 
-    def _command(
-        self: ExtremumSeekingPO,
+    def _helper_heater_command(
+        self: ExtremumSeekingPO,  # self = controller (mixed units) - monitor readings at three heater levels per probe round - type ExtremumSeekingPO
         r,
     ):
         if r.st != E_RUN:
@@ -266,11 +268,11 @@ class ExtremumSeekingPO(_EsBase):
     # otherwise move toward the larger probe.
     # curv_floor_frac, gain, and max_step_codes are design hyperparameters.
     # reset probe sums each round.
-    def _update(
-        self: ExtremumSeekingPO,
+    def _helper_update_ring(
+        self: ExtremumSeekingPO,  # self = controller (mixed units) - monitor readings at three heater levels per probe round - type ExtremumSeekingPO
         r,
         y,
-    ) -> None:
+    ) -> None:  # return = None - average three probes, then take a bounded argmax or damped Newton move - type None
         params = self.params
         dwell = params.settle_steps + params.avg_steps
         phase, dwell_step = divmod(r.k, dwell)
@@ -301,7 +303,7 @@ class ExtremumSeekingPO(_EsBase):
 
 class _SineRing(_EsRing):
     def __init__(
-        self: _SineRing,
+        self: _SineRing,  # self = ring (mixed units) - probe phase and filtered monitor signal for one ring - type _SineRing
         J,
     ) -> None:
         super().__init__(J)
@@ -325,7 +327,7 @@ class _SineRing(_EsRing):
 # OMA penalty there was about 13 dB.
 # shorter runs saw a transient and were labelled drifting in controller_scorecard.md.
 # these results describe that run and parameter set.
-@register("es_sine")
+@assembly_register_controller("es_sine")
 class ExtremumSeekingSine(_EsBase):
     name = "es_sine"
 
@@ -340,22 +342,24 @@ class ExtremumSeekingSine(_EsBase):
         conv_tol: float = 2e-4            # |filtered xi| below this -> telemetry 'locked'
 
     def reset(
-        self: ExtremumSeekingSine,
-        spec: ControllerSpec,
+        self: ExtremumSeekingSine,  # self = controller (mixed units) - sinusoidal heater probe and its monitor demodulator - type ExtremumSeekingSine
+        spec: ControllerSpec,  # spec = spec (mixed units) - controller channel layout, sensor names and allowed actuator ranges - type ControllerSpec
     ) -> None:
         super().reset(spec)
         params = self.params
-        controller_period_s = spec.period_s
+        controller_period_s = spec.helper_period_s
         self.w = 2.0 * math.pi * params.dither_hz * controller_period_s
         if not 0.0 < self.w < math.pi / 2:
             raise ValueError(f"{self.name}: dither_hz {params.dither_hz} needs at least 4 controller steps per period")
         self.a_lp = 1.0 - math.exp(-2.0 * math.pi * params.hpf_hz * controller_period_s)
 
-    def _new_ring(self: ExtremumSeekingSine):
+    def _assembly_ring_state(
+        self: ExtremumSeekingSine,  # self = controller (mixed units) - sinusoidal heater probe and its monitor demodulator - type ExtremumSeekingSine
+    ):
         return _SineRing(int(self.params.jump_steps))
 
-    def _start(
-        self: ExtremumSeekingSine,
+    def _helper_start_ring(
+        self: ExtremumSeekingSine,  # self = controller (mixed units) - sinusoidal heater probe and its monitor demodulator - type ExtremumSeekingSine
         r,
         u0,
         n,
@@ -364,14 +368,14 @@ class ExtremumSeekingSine(_EsBase):
         if self.params.stagger:
             r.k = int(round(n * (2.0 * math.pi / self.w) / max(self.spec.n_rings, 1)))
 
-    def _restart(
-        self: ExtremumSeekingSine,
+    def _helper_restart_probe(
+        self: ExtremumSeekingSine,  # self = controller (mixed units) - sinusoidal heater probe and its monitor demodulator - type ExtremumSeekingSine
         r,
     ) -> None:
         r.y_lp = 0.0
 
-    def _command(
-        self: ExtremumSeekingSine,
+    def _helper_heater_command(
+        self: ExtremumSeekingSine,  # self = controller (mixed units) - sinusoidal heater probe and its monitor demodulator - type ExtremumSeekingSine
         r,
     ):
         if r.st != E_RUN:
@@ -383,11 +387,11 @@ class ExtremumSeekingSine(_EsBase):
     # xi_lp supports lock telemetry.
     # the centre update uses the current normalized xi, not xi_lp.
     # clip the centre to hardware limits.
-    def _update(
-        self: ExtremumSeekingSine,
+    def _helper_update_ring(
+        self: ExtremumSeekingSine,  # self = controller (mixed units) - sinusoidal heater probe and its monitor demodulator - type ExtremumSeekingSine
         r,
         y,
-    ) -> None:
+    ) -> None:  # return = None - filter DC, demodulate the monitor, and update the heater centre - type None
         params = self.params
         if r.y_lp <= 0.0:
             r.y_lp = y

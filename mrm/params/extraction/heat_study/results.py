@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from mrm.params.extraction.heat_study.artifacts import _jsonable
+from mrm.params.extraction.heat_study.artifacts import _helper_jsonable
 
 
 # Save the named comparison alongside the per-device response files so independent studies keep independent results.
@@ -19,4 +19,4 @@ def io_write_comparison(
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     # Include the comparison name so the analytic and three-dimensional checks can coexist.
-    (out / f"{name}.json").write_text(json.dumps(_jsonable(payload), indent=2) + "\n")
+    (out / f"{name}.json").write_text(json.dumps(_helper_jsonable(payload), indent=2) + "\n")

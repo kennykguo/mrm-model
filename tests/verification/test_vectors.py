@@ -63,7 +63,7 @@ def recorded(cfg):
 
 @pytest.fixture(scope="module")
 def spec(cfg):
-    return bridge.spec_for(cfg, _aggressor_scenario(), 1)
+    return bridge.assembly_controller_spec(cfg, _aggressor_scenario(), 1)
 
 
 def test_recording_is_transparent(cfg, recorded):
@@ -143,7 +143,7 @@ def test_stream_content(recorded, spec):
     assert np.array_equal(v.obs[:, 0, 0], v.ticks)                      # obs header: tick
     assert v.reset_before[0] and not v.reset_before[1:].any()
     assert v.written.all()                                              # a CompiledController returns every channel
-    assert v.layout_fingerprint == spec.layout.helper_layout_fingerprint() and v.spec_fingerprint == spec.fingerprint()
+    assert v.layout_fingerprint == spec.layout.helper_layout_fingerprint() and v.spec_fingerprint == spec.helper_spec_fingerprint()
     # held command on entry = the previous output (FxpPi never leaves the channel ranges, so no clip)
     assert np.array_equal(v.act_in[1:], v.act[:-1])
     # the first held heater command is the latched register (warm start)
@@ -228,13 +228,13 @@ def test_replay_needs_the_same_interface(recorded, cfg):
         warnings.simplefilter("ignore")
         c2 = params.io_load_device("g26", overrides=["controller_interface.bind.tx.bias=controller", "scenario.bias_v=null"])
     with pytest.raises(vectors.VectorError, match="layout"):
-        vectors.replay(FxpPi(), recorded.vectors, bridge.spec_for(c2, _aggressor_scenario(), 1))
+        vectors.replay(FxpPi(), recorded.vectors, bridge.assembly_controller_spec(c2, _aggressor_scenario(), 1))
     with pytest.raises(vectors.VectorError, match="layout"):          # B is part of the layout (dims)
-        vectors.replay(FxpPi(), recorded.vectors, bridge.spec_for(cfg, _aggressor_scenario(), 2), check_spec=False)
+        vectors.replay(FxpPi(), recorded.vectors, bridge.assembly_controller_spec(cfg, _aggressor_scenario(), 2), check_spec=False)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         c3 = params.io_load_device("g26", overrides=["controller_interface.knowledge=[line_grid,ring_to_line,heater_law]"])
-    s3 = bridge.spec_for(c3, _aggressor_scenario(), 1)                            # same layout, other knowledge
+    s3 = bridge.assembly_controller_spec(c3, _aggressor_scenario(), 1)                            # same layout, other knowledge
     with pytest.raises(vectors.VectorError, match="ControllerSpec"):
         vectors.replay(FxpPi(), recorded.vectors, s3)
     assert vectors.replay(FxpPi(), recorded.vectors, s3, check_spec=False).ok

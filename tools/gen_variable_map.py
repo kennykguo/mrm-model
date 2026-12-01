@@ -667,7 +667,7 @@ def build(preset: str = "g26") -> dict:
 
     for b in state_spec.BLOCKS:
         for i, f in enumerate(b.fields):
-            state_node(f"{b.key}.{f.name}", f"S.{b.key}[:, {b.const(f)}] (row {i})", f.kind, f.meaning, f.unit,
+            state_node(f"{b.key}.{f.name}", f"S.{b.key}[:, {b.helper_index_constant_name(f)}] (row {i})", f.kind, f.meaning, f.unit,
                        b.shape, f.updated_by, f.depends_on, f.note, f.init, f.symbol)
     for r in state_spec.SH_ROWS:
         cname = r.const.split(".", 1)[1]
@@ -977,7 +977,7 @@ def render_markdown(model: dict) -> str:
 
     # layer 4
     out += ["## 4. Per-tick state", "", "One plant step [k, k + h) runs these parts in this order "
-            "(mrm.sim.tick.timeline._world_loop). Each table lists the values the part writes.", "",
+            "(mrm.sim.tick.timeline._physics_advance_world_steps). Each table lists the values the part writes.", "",
             "| # | key | part | what it does |", "|---|---|---|---|"]
     for i, s in enumerate(model["sections"]):
         out.append(f"| {i} | `{s['key']}` | {s['title']} | {_md_cell(s['what'])} |")

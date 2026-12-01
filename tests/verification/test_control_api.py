@@ -35,19 +35,19 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 def make_spec(**kw):
     args = dict(n_batch=2, n_rings=4, n_lines=4, tick_s=1e-6, update_rate_hz=100e3)
     args.update(kw)
-    return ControllerSpec.build(**args)
+    return ControllerSpec.assembly_build(**args)
 
 
 def rand_obs(spec, tick, r, *, count=None):
     """A random but self-consistent observation: counts <= M, samples beyond the count are zero."""
     sensors, new = {}, {}
-    for n, c in spec.sensors.items():
-        shp = c.helper_channel_shape(spec.dims)
+    for n, c in spec.helper_sensor_channels.items():
+        shp = c.helper_channel_shape(spec.helper_dimensions)
         if c.helper_channel_dtype == bool:
             sensors[n] = r.integers(0, 2, shp).astype(bool)
         else:
             sensors[n] = r.integers(max(c.min, 0), min(c.max, 5000) + 1, shp).astype(c.helper_channel_dtype)
-        new[n] = r.integers(0, 2, (spec.n_batch,) + c.helper_arrival_shape(spec.dims)).astype(bool)
+        new[n] = r.integers(0, 2, (spec.n_batch,) + c.helper_arrival_shape(spec.helper_dimensions)).astype(bool)
     m = spec.samples_per_step
     cnt = r.integers(0, m + 1, (spec.n_batch, spec.n_rings)) if count is None else np.full(
         (spec.n_batch, spec.n_rings), count)
@@ -63,15 +63,15 @@ def rand_obs(spec, tick, r, *, count=None):
 
 def test_spec_build_defaults():
     s = make_spec()
-    assert (s.period_ticks, s.samples_per_step) == (10, 3) and s.rate_hz == pytest.approx(100e3, rel=1e-12)
+    assert (s.period_ticks, s.samples_per_step) == (10, 3) and s.helper_rate_hz == pytest.approx(100e3, rel=1e-12)
     assert (s.adc.period_ticks, s.adc.latency_ticks, s.adc.integration_window_ticks) == (4, 2, 2)
     assert s.adc.full_scale_codes == 65535 and s.heater_dac.code_max == 65535
     assert s.bias_dac.phys_min == 1.0 and s.bias_dac.phys_max == 3.75
     assert s.temp_sensors[0].period_ticks == 1000 and s.temp_sensors[0].latency_ticks == 1000
     assert s.error_count_period_ticks == 2_000_000
-    assert s.samples_per_tick == s.samples_per_step
-    assert set(s.actuators) == {"tx.heater", "datapath.bitstat_threshold", "monitor.pga_select"}
-    assert s.dims == {"B": 2, "N": 4, "L": 4, "M": 3, "S": 1}
+    assert s.helper_samples_per_tick == s.samples_per_step
+    assert set(s.helper_actuator_channels) == {"tx.heater", "datapath.bitstat_threshold", "monitor.pga_select"}
+    assert s.helper_dimensions == {"B": 2, "N": 4, "L": 4, "M": 3, "S": 1}
     assert not hasattr(s, "extras")
 
 
@@ -103,23 +103,23 @@ def test_spec_fingerprint_and_knowledge_filter():
     grid = [229.0e12 + 0.4e12 * i for i in range(4)]
     a = make_spec(line_grid_hz=grid, knowledge=("ring_to_line",), nominal={"dlambda_dt_nominal_pm_per_k": 70.0})
     b = make_spec(line_grid_hz=grid, knowledge=("ring_to_line",), nominal={"dlambda_dt_nominal_pm_per_k": 70.0})
-    assert a == b and a.fingerprint() == b.fingerprint()
+    assert a == b and a.helper_spec_fingerprint() == b.helper_spec_fingerprint()
     assert a.line_grid_hz is None                                   # line_grid not in knowledge
     c = make_spec(line_grid_hz=grid, knowledge=("line_grid",), nominal={"dlambda_dt_nominal_pm_per_k": 70.0})
-    assert c.line_grid_hz == tuple(grid) and c.fingerprint() != a.fingerprint()
+    assert c.line_grid_hz == tuple(grid) and c.helper_spec_fingerprint() != a.helper_spec_fingerprint()
     # The nominal design enters the fingerprint only through what the knowledge list releases. A released key that
     # differs changes the fingerprint; a withheld key does not. So the spec is the same in every world and for every
     # seed.
     d = make_spec(line_grid_hz=grid, knowledge=("ring_to_line",), nominal={"dlambda_dt_nominal_pm_per_k": 86.0})
-    assert d.fingerprint() == a.fingerprint()
+    assert d.helper_spec_fingerprint() == a.helper_spec_fingerprint()
     e1, e2 = (make_spec(line_grid_hz=grid, knowledge=("ring_to_line",), nominal={"channel_plan.ring_to_line": r2l})
               for r2l in ([0, 1, 2, 3], [3, 2, 1, 0]))
-    assert e1.fingerprint() != e2.fingerprint()
+    assert e1.helper_spec_fingerprint() != e2.helper_spec_fingerprint()
 
 
 def test_with_period_recomputes_m_and_layout():
     s = make_spec()
-    t = s.with_period(100)
+    t = s.assembly_with_period(100)
     assert t.samples_per_step == 25 and t.period_ticks == 100
     assert t.layout.helper_sensor_field("tx.monitor.samples").size == 4 * 25
     assert s.layout.helper_layout_fingerprint() != t.layout.helper_layout_fingerprint()
@@ -130,9 +130,9 @@ def test_spec_from_config_mapping():
            "controller_interface.update_rate_hz": 50e3, "controller_interface.bind.tx.bias": "controller",
            "controller_interface.knowledge": ["ring_to_line"], "channel_plan.ring_to_line": list(range(8)),
            "controller_interface.on_out_of_range": "error", "ring.monitor.adc_rate_hz": 1e6}
-    s = ControllerSpec.from_config(cfg, n_batch=3)
+    s = ControllerSpec.assembly_from_config(cfg, n_batch=3)
     assert (s.n_batch, s.n_rings, s.n_lines, s.period_ticks, s.samples_per_step) == (3, 8, 8, 20, 20)
-    assert s.bindings["tx.bias"] == "controller" and "tx.bias" in s.actuators
+    assert s.bindings["tx.bias"] == "controller" and "tx.bias" in s.helper_actuator_channels
     assert s.ring_to_line == tuple(range(8)) and s.on_out_of_range == "error"
 
 
@@ -141,22 +141,22 @@ def test_spec_from_config_mapping():
 def test_observation_is_strict_and_read_only():
     s = make_spec()
     obs = rand_obs(s, 1234, np.random.default_rng(0))
-    assert obs.tick == 1234 and obs.t_s == 1234 * 1e-6
+    assert obs.tick == 1234 and obs.helper_time_s == 1234 * 1e-6
     with pytest.raises(UndeclaredChannelError, match="not declared"):
         obs["truth.detuning_pm"]
     with pytest.raises(KeyError):                                   # also a KeyError for generic code
         obs.new["ring.q_loaded"]
     with pytest.raises(ValueError):
         obs.sensors["tx.monitor.latest"][0, 0] = 1
-    assert obs.active_ring == -1
+    assert obs.helper_active_ring == -1
     o2 = Observation(5, 1e-6, {"tx.monitor.latest": np.zeros((1, 4))}, active=np.array([0, 0, 1, 0], bool))
-    assert o2.active_ring == 2
+    assert o2.helper_active_ring == 2
 
 
 def test_spec_without_exposed_sensor_hides_it():
     s = make_spec(expose=["tx.monitor.latest", "tx.monitor.count", "tx.monitor.samples", "tx.monitor.sample_ticks"])
     assert "temp.die" not in s.channels
-    si, _ = api.pack_controller_spec_arrays(s)
+    si, _ = api.packing_controller_spec_arrays(s)
     assert api.helper_sensor_channel_offset(si, TEMP_ID_BASE) == -1
 
 
@@ -173,7 +173,7 @@ class VecI(BaseController):
 
     def reset(self, spec):
         super().reset(spec)
-        self.acc = self.zeros("B", "N", dtype=np.int64)
+        self.acc = self.assembly_zeros("B", "N", dtype=np.int64)
 
     def step(self, obs):
         x = obs["tx.monitor.samples"].astype(np.int64)
@@ -223,7 +223,7 @@ def test_base_controller_params():
     with pytest.raises(TypeError, match="allowed"):
         VecI({"gain": 1.0})
     with pytest.raises(RuntimeError):
-        VecI().zeros("B", "N")
+        VecI().assembly_zeros("B", "N")
 
 
 def test_per_ring_and_per_die_equal_vectorized():
@@ -286,16 +286,16 @@ def test_per_ring_rejects_bad_writes():
 def test_validator_clip_counts_and_casts():
     s = make_spec()
     v = ActionValidator(s)
-    out = v.validate({"tx.heater": np.array([[70000, -5, 2, 3], [0, 1, 2, 65535]])})
+    out = v.validation_actions({"tx.heater": np.array([[70000, -5, 2, 3], [0, 1, 2, 65535]])})
     assert out["tx.heater"].dtype == np.uint16
     assert out["tx.heater"].tolist() == [[65535, 0, 2, 3], [0, 1, 2, 65535]]
-    v.validate({"tx.heater": np.full((2, 4), 99999)})
-    cnt = v.saturation_counts()["tx.heater"]
+    v.validation_actions({"tx.heater": np.full((2, 4), 99999)})
+    cnt = v.helper_saturation_counts()["tx.heater"]
     assert cnt.tolist() == [[2, 2, 1, 1], [1, 1, 1, 1]]
-    v.reset()
-    assert not v.saturation_counts()["tx.heater"].any()
+    v.helper_reset_clip_counts()
+    assert not v.helper_saturation_counts()["tx.heater"].any()
     big = np.full((2, 4), 2**63, dtype=np.uint64)
-    assert v.validate({"tx.heater": big})["tx.heater"].max() == 65535
+    assert v.validation_actions({"tx.heater": big})["tx.heater"].max() == 65535
 
 
 @pytest.mark.parametrize("actions, err, match", [
@@ -308,26 +308,26 @@ def test_validator_clip_counts_and_casts():
 ])
 def test_validator_errors(actions, err, match):
     with pytest.raises(err, match=match):
-        ActionValidator(make_spec()).validate(actions)
+        ActionValidator(make_spec()).validation_actions(actions)
 
 
 def test_validator_error_mode():
     v = ActionValidator(make_spec(on_out_of_range="error"))
     with pytest.raises(ActionRangeError, match=r"tx\.heater\[1, 2\] = 70000"):
-        v.validate({"tx.heater": np.array([[0, 0, 0, 0], [0, 0, 70000, 0]])})
-    assert v.validate({"monitor.pga_select": np.zeros((2, 4), dtype=np.int32)})["monitor.pga_select"].dtype == np.int32
+        v.validation_actions({"tx.heater": np.array([[0, 0, 0, 0], [0, 0, 70000, 0]])})
+    assert v.validation_actions({"monitor.pga_select": np.zeros((2, 4), dtype=np.int32)})["monitor.pga_select"].dtype == np.int32
 
 
 def test_validate_telemetry():
     s = make_spec()
-    t = api.validate_telemetry({"locked": np.ones((2, 4), bool), "integrator": np.zeros((2, 4))}, s)
+    t = api.validation_telemetry({"locked": np.ones((2, 4), bool), "integrator": np.zeros((2, 4))}, s)
     assert t["locked"].dtype == np.float64
     with pytest.raises(ChannelError):
-        api.validate_telemetry({"state": np.zeros(4)}, s)
+        api.validation_telemetry({"state": np.zeros(4)}, s)
     with pytest.raises(TypeError):
-        api.validate_telemetry({"state": np.array([["a"] * 4] * 2)}, s)
+        api.validation_telemetry({"state": np.array([["a"] * 4] * 2)}, s)
     assert set(api.TELEMETRY_KEYS) >= {"state", "locked", "detuning_est_pm", "integrator"}
-    assert api.controller_telemetry(object()) == {} and api.controller_fast_kernel(object()) is None
+    assert api.helper_controller_telemetry(object()) == {} and api.helper_controller_fast_kernel(object()) is None
 
 
 # -------------------------------------------------------------------------------------------------- CompositeController
@@ -371,7 +371,7 @@ def test_composite_multirate_accumulation():
     s = make_spec()
     fast, slow = Recorder({"value": 0}), Recorder({"value": 1000})
     comp = CompositeController([(fast, 100e3), (slow, 10e3)])
-    assert comp.base_period_ticks(1e-6) == 10
+    assert comp.helper_base_period_ticks(1e-6) == 10
     comp.reset(s)
     r = np.random.default_rng(4)
     obs_list = [rand_obs(s, 10 * k, r) for k in range(21)]
@@ -420,43 +420,43 @@ def test_composite_timing_checks():
         CompositeController([(Recorder(), 30e3)]).reset(s)          # 33.3 ticks
     with pytest.raises(TimingError, match="base grid"):
         CompositeController([(Recorder(), 40e3)]).reset(s)          # 25 ticks, not a multiple of 10
-    assert CompositeController([(Recorder(), 40e3), (Recorder(), 100e3)]).base_period_ticks(1e-6) == 5
+    assert CompositeController([(Recorder(), 40e3), (Recorder(), 100e3)]).helper_base_period_ticks(1e-6) == 5
     with pytest.raises(TypeError):
         CompositeController([(object(), 1e3)])
 
 
 def test_composite_from_registry():
-    registry.register("test_recorder", Recorder, overwrite=True)
+    registry.assembly_register_controller("test_recorder", Recorder, overwrite=True)
     try:
-        comp = registry.create("composite", {"children": [{"name": "test_recorder", "rate_hz": 100e3,
+        comp = registry.assembly_controller("composite", {"children": [{"name": "test_recorder", "rate_hz": 100e3,
                                                             "params": {"value": 5}}], "schedule": "simultaneous"})
         assert isinstance(comp, CompositeController) and comp.children[0][0].params.value == 5
     finally:
-        registry.unregister("test_recorder")
+        registry.helper_unregister_controller("test_recorder")
 
 
 # ------------------------------------------------------------------------------------------------------------- registry
 
 def test_registry_register_resolve_create():
-    registry.register("test_vec_i", VecI)
+    registry.assembly_register_controller("test_vec_i", VecI)
     try:
-        assert registry.resolve("test_vec_i") is VecI
-        c = registry.create("test_vec_i", {"ref": 3})
+        assert registry.helper_resolve_controller("test_vec_i") is VecI
+        c = registry.assembly_controller("test_vec_i", {"ref": 3})
         assert isinstance(c, VecI) and c.params.ref == 3
-        assert "test_vec_i" in registry.available() and "composite" in registry.available()
+        assert "test_vec_i" in registry.helper_available_controllers() and "composite" in registry.helper_available_controllers()
         with pytest.raises(registry.RegistryError, match="already registered"):
-            registry.register("test_vec_i", Recorder)
-        registry.register("test_vec_i", Recorder, overwrite=True)
-        assert registry.resolve("test_vec_i") is Recorder
+            registry.assembly_register_controller("test_vec_i", Recorder)
+        registry.assembly_register_controller("test_vec_i", Recorder, overwrite=True)
+        assert registry.helper_resolve_controller("test_vec_i") is Recorder
     finally:
-        registry.unregister("test_vec_i")
-    assert registry.resolve("mrm.control.api:CompositeController") is CompositeController
+        registry.helper_unregister_controller("test_vec_i")
+    assert registry.helper_resolve_controller("mrm.control.api:CompositeController") is CompositeController
     with pytest.raises(registry.RegistryError, match="unknown controller"):
-        registry.resolve("no_such_controller")
+        registry.helper_resolve_controller("no_such_controller")
     with pytest.raises(registry.RegistryError, match="cannot import"):
-        registry.resolve("no_such_module_xyz:Thing")
+        registry.helper_resolve_controller("no_such_module_xyz:Thing")
     with pytest.raises(registry.RegistryError, match="lower-case"):
-        registry.register("Bad Name", VecI)
+        registry.assembly_register_controller("Bad Name", VecI)
 
 
 def test_registry_refuses_truth_fed_controllers():
@@ -464,8 +464,8 @@ def test_registry_refuses_truth_fed_controllers():
         truth_fed = True
 
     with pytest.raises(registry.RegistryError, match="Truth-fed"):
-        registry.register("oracle", Oracle)
-    assert "oracle" not in registry.available()
+        registry.assembly_register_controller("oracle", Oracle)
+    assert "oracle" not in registry.helper_available_controllers()
 
 
 def test_control_core_modules_do_not_import_truth():
@@ -546,7 +546,7 @@ def integrator_reference(latest_seq, setpoint, ki, shift):
 
 def test_spec_arrays_tables():
     s = make_spec(bind={"tx.bias": "controller"})
-    si, sf = api.pack_controller_spec_arrays(s, [7, 8, 9], [0.5], latency_ticks=3)
+    si, sf = api.packing_controller_spec_arrays(s, [7, 8, 9], [0.5], latency_ticks=3)
     assert si[api.SPEC_I_N_RINGS] == 4 and si[api.SPEC_I_M] == 3 and si[api.SPEC_I_LATENCY_TICKS] == 3
     assert si[api.SPEC_I_OBS_SIZE] == s.layout.obs_size and si[api.SPEC_I_ACT_SIZE] == s.layout.act_size
     assert api.helper_sensor_channel_offset(si, LATEST) == s.layout.helper_sensor_field("tx.monitor.latest").offset
@@ -572,7 +572,7 @@ def test_compiled_controller_python_path_matches_reference():
         assert np.array_equal(a, b)
     assert np.all(cc.state[2][:, 0] == 20) and np.allclose(cc.state[3][:, 0], 5.0)
     assert outs[0].dtype == np.int64                    # unvalidated: ActionValidator clips, counts and casts
-    assert ActionValidator(s).validate({"tx.heater": outs[0]})["tx.heater"].dtype == np.uint16
+    assert ActionValidator(s).validation_actions({"tx.heater": outs[0]})["tx.heater"].dtype == np.uint16
 
 
 @nb.njit
@@ -641,9 +641,9 @@ def test_call_step_batch_matches_rows():
     cc.reset(s)
     obs = np.zeros((2, s.layout.obs_size), dtype=np.int64)
     obs[1, s.layout.helper_sensor_field("tx.monitor.latest").offset] = 40
-    act = cc.initial_act(s)
+    act = cc.packing_initial_actions(s)
     p_i, p_f, s_i, s_f = (x.copy() for x in cc.state)
-    api.run_compiled_step_for_each_world(integrator_step, p_i, p_f, s_i, s_f, obs, act)
+    api.helper_run_compiled_step_for_each_world(integrator_step, p_i, p_f, s_i, s_f, obs, act)
     ho = s.layout.helper_actuator_field("tx.heater").offset
     assert act[0, ho] == 100 and act[1, ho] == 60
 
@@ -673,8 +673,8 @@ MINI = ROOT / "tests" / "data" / "mini.yaml"
 
 
 def _zero_obs(spec, tick=0):
-    sens = {n: np.zeros(c.helper_channel_shape(spec.dims), c.helper_channel_dtype) for n, c in spec.sensors.items()}
-    new = {n: np.zeros((spec.n_batch,) + c.helper_arrival_shape(spec.dims), bool) for n, c in spec.sensors.items()}
+    sens = {n: np.zeros(c.helper_channel_shape(spec.helper_dimensions), c.helper_channel_dtype) for n, c in spec.helper_sensor_channels.items()}
+    new = {n: np.zeros((spec.n_batch,) + c.helper_arrival_shape(spec.helper_dimensions), bool) for n, c in spec.helper_sensor_channels.items()}
     return Observation(tick, spec.tick_s, sens, new)
 
 
@@ -686,17 +686,17 @@ def test_from_config_with_the_mini_preset():
     from mrm.params.realize import assembly_line_frequencies_hz
     know = ["controller_interface.knowledge=[line_grid, ring_to_line]"]
     cfg = params.io_load_device(MINI, overrides=know)
-    s = ControllerSpec.from_config(cfg, n_batch=2)
+    s = ControllerSpec.assembly_from_config(cfg, n_batch=2)
     assert s.n_rings == cfg.helper_ring_count and s.n_lines == cfg.helper_line_count
     assert np.allclose(s.line_grid_hz, assembly_line_frequencies_hz(cfg)[0], rtol=0, atol=1.0)
     assert s.ring_to_line == tuple(range(s.n_rings))
     assert s.adc.rate_hz == cfg.helper_value_in_si("ring.monitor.adc_rate_hz") and s.adc.period_ticks == 4
     assert s.temp_sensors[0].name == "die0" and "temp.die0" in s.channels
-    s2 = ControllerSpec.from_config(params.io_load_device(MINI, overrides=know), n_batch=2)
-    s3 = ControllerSpec.from_config(params.io_load_device(MINI, overrides=know, alts={"ring.optics.fsr_thz": "window_a"}),
+    s2 = ControllerSpec.assembly_from_config(params.io_load_device(MINI, overrides=know), n_batch=2)
+    s3 = ControllerSpec.assembly_from_config(params.io_load_device(MINI, overrides=know, alts={"ring.optics.fsr_thz": "window_a"}),
                                     n_batch=2)
-    assert s.fingerprint() == s2.fingerprint() == s3.fingerprint()
-    plain = ControllerSpec.from_config(params.io_load_device(MINI), n_batch=2)
+    assert s.helper_spec_fingerprint() == s2.helper_spec_fingerprint() == s3.helper_spec_fingerprint()
+    plain = ControllerSpec.assembly_from_config(params.io_load_device(MINI), n_batch=2)
     assert plain.line_grid_hz is None and plain.ring_to_line is None          # not in knowledge: withheld
 
 
@@ -704,11 +704,11 @@ def test_expose_keeps_channel_ids_and_block_counts():
     hw = ChannelHardware(temp_sensors=(TempSensorHw("bank"), TempSensorHw("die")))
     s = make_spec(hw=hw, expose=["temp.die", "tx.monitor.samples"])
     assert "tx.monitor.count" in s.channels                                   # exposed with its block
-    si, _ = api.pack_controller_spec_arrays(s)
+    si, _ = api.packing_controller_spec_arrays(s)
     assert api.helper_sensor_channel_offset(si, TEMP_ID_BASE) == -1                             # temp.bank hidden
     assert api.helper_sensor_channel_offset(si, TEMP_ID_BASE + 1) == s.layout.helper_sensor_field("temp.die").offset
     assert [t.name for t in s.temp_sensors][1] == "die"                       # index s of TEMP_ID_BASE + s
-    t = s.with_period(40)
+    t = s.assembly_with_period(40)
     assert t.layout.helper_sensor_field("temp.die").ch_id == TEMP_ID_BASE + 1
 
 
@@ -732,11 +732,11 @@ def test_compiled_out_of_range_command_is_clipped_not_wrapped():
     cc.reset(s)
     raw = cc.step(_zero_obs(s))
     v = ActionValidator(s)
-    out = v.validate(raw)["tx.heater"]
+    out = v.validation_actions(raw)["tx.heater"]
     assert out.tolist() == [[65535, 0]] and out.dtype == np.uint16
-    assert v.saturation_counts()["tx.heater"].tolist() == [[1, 1]]
+    assert v.helper_saturation_counts()["tx.heater"].tolist() == [[1, 1]]
     with pytest.raises(ActionRangeError):
-        ActionValidator(s, "error").validate(raw)
+        ActionValidator(s, "error").validation_actions(raw)
 
 
 def test_tick_jitter_spec_and_composite():
@@ -749,7 +749,7 @@ def test_tick_jitter_spec_and_composite():
         make_spec(tick_jitter_s=10e-6)
     s = make_spec(tick_jitter_s=3e-6)
     assert s.tick_jitter_ticks == 3 and s.samples_per_step == 4                # ceil((10 + 3) / 4)
-    si, _ = api.pack_controller_spec_arrays(s)
+    si, _ = api.packing_controller_spec_arrays(s)
     assert si[api.SPEC_I_TICK_JITTER_TICKS] == 3 and si[api.SPEC_I_ADC_WINDOW_TICKS] == 2
     assert si[api.SPEC_I_BIAS_MAX] == 4095 and si[api.SPEC_I_HEATER_LATENCY_TICKS] == 0
     fast, slow = Recorder(), Recorder()
@@ -792,12 +792,12 @@ def test_registry_refuses_truth_fed_instances_and_surfaces_broken_baselines(monk
             super().__init__(params)
             self.truth_fed = True
 
-    registry.register("test_factory_oracle", Oracle)
+    registry.assembly_register_controller("test_factory_oracle", Oracle)
     try:
         with pytest.raises(registry.RegistryError, match="Truth-fed"):
-            registry.create("test_factory_oracle")
+            registry.assembly_controller("test_factory_oracle")
     finally:
-        registry.unregister("test_factory_oracle")
+        registry.helper_unregister_controller("test_factory_oracle")
 
     pkg = tmp_path / "mrm_test_broken_baselines"
     pkg.mkdir()
@@ -806,8 +806,8 @@ def test_registry_refuses_truth_fed_instances_and_surfaces_broken_baselines(monk
     monkeypatch.setattr(registry, "_BUILTINS_LOADED", False)
     monkeypatch.setattr(registry, "_BASELINES_PACKAGE", "mrm_test_broken_baselines")
     with pytest.raises(ModuleNotFoundError, match="mrm_test_missing_dependency_xyz"):
-        registry.resolve("some_baseline")                     # a broken baseline is not reported as "unknown"
+        registry.helper_resolve_controller("some_baseline")                     # a broken baseline is not reported as "unknown"
     monkeypatch.setattr(registry, "_BUILTINS_LOADED", False)
     monkeypatch.setattr(registry, "_BASELINES_PACKAGE", "mrm_test_absent_baselines_xyz")
     with pytest.raises(registry.RegistryError, match="unknown controller"):
-        registry.resolve("some_baseline")                     # an absent package stays silent
+        registry.helper_resolve_controller("some_baseline")                     # an absent package stays silent

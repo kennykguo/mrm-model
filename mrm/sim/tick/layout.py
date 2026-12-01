@@ -16,7 +16,7 @@ MODE_OPEN = 0            # open loop - sensors release at the edges, nothing is 
 MODE_COMPILED = 1        # the compiled controller steps inside the kernel
 MODE_PYTHON = 2          # the kernel stops at each controller edge for a Python controller
 POLICY_FIXED = 0         # substep policy - every step is one tick
-POLICY_AUTO = 1          # substep policy - a step may span a power of two ticks (_auto_substep_a)
+POLICY_AUTO = 1          # substep policy - a step may span a power of two ticks (_helper_auto_substep_a)
 _TWO_PI = 2.0 * math.pi
 _INF = math.inf
 
@@ -24,7 +24,7 @@ _INF = math.inf
 # use this cast only when construction guarantees a nonnegative offset, as in mrm.plant.optics._as_unsigned_array_index.
 _as_unsigned_array_index = np.uint64
 
-# the per-lag thermal coefficients of one substep length, packed per lag (_pack_lag_coefs) - coef[4 m + _COEF_*].
+# the per-lag thermal coefficients of one substep length, packed per lag (_packing_lag_coefs) - coef[4 m + _COEF_*].
 _COEF_STRIDE = 4         # values per lag
 _COEF_A = 0              # a - lag decay factor exp(-h / tau) over the step (1)
 _COEF_C0 = 1             # c0 - input gain of the source power at the start of the step (K/W)
@@ -41,7 +41,7 @@ _TRIPLE_STRIDE = 3       # values per optical-lag triple
 _TRIPLE_LAG = 0          # the lag index m
 _TRIPLE_OBS = 1          # the observer that lag m feeds
 _TRIPLE_RING = 2         # the ring whose absorbed power drives lag m
-# the source powers side by side (_pack_source_inputs) - uu[2 s + _UU_*].
+# the source powers side by side (_packing_source_inputs) - uu[2 s + _UU_*].
 _UU_STRIDE = 2           # values per source
 _UU_START = 0            # power of source s at the start of the step (W)
 _UU_END = 1              # power of source s at the end of the step (W)
@@ -61,20 +61,20 @@ _REC_SAMPLES = 4         # samples the record holds
 # docs/VARIABLES.md and docs/variables/ are generated from it.
 # change row names or order there, then run tools/clear_numba_cache.py for the new layout.
 # each block below maps its row names to indices.
-_RF_NAMES = state_spec.RF.names
-RF = state_spec.RF.index          # per-ring floats S.ring_float (B, NRF, N)
-_RI_NAMES = state_spec.RI.names
-RI = state_spec.RI.index          # per-ring int64 S.ring_int (B, NRI, N)
-_R8_NAMES = state_spec.R8.names
-R8 = state_spec.R8.index          # per-ring int8 flags S.ring_int8 (B, NR8, N)
-_RB_NAMES = state_spec.RB.names
-RB = state_spec.RB.index          # per-ring booleans S.ring_bool (B, NRB, N)
-_WI_NAMES = state_spec.WI.names
-WI = state_spec.WI.index          # per-world int64 S.world_int (B, NWI)
-_WF_NAMES = state_spec.WF.names
-WF = state_spec.WF.index          # per-world floats S.world_float (B, NWF)
-_LF_NAMES = state_spec.LF.names
-LF = state_spec.LF.index          # per-line floats S.line_float (B, NLF, L)
+_RF_NAMES = state_spec.RF.helper_row_names
+RF = state_spec.RF.helper_row_index          # per-ring floats S.ring_float (B, NRF, N)
+_RI_NAMES = state_spec.RI.helper_row_names
+RI = state_spec.RI.helper_row_index          # per-ring int64 S.ring_int (B, NRI, N)
+_R8_NAMES = state_spec.R8.helper_row_names
+R8 = state_spec.R8.helper_row_index          # per-ring int8 flags S.ring_int8 (B, NR8, N)
+_RB_NAMES = state_spec.RB.helper_row_names
+RB = state_spec.RB.helper_row_index          # per-ring booleans S.ring_bool (B, NRB, N)
+_WI_NAMES = state_spec.WI.helper_row_names
+WI = state_spec.WI.helper_row_index          # per-world int64 S.world_int (B, NWI)
+_WF_NAMES = state_spec.WF.helper_row_names
+WF = state_spec.WF.helper_row_index          # per-world floats S.world_float (B, NWF)
+_LF_NAMES = state_spec.LF.helper_row_names
+LF = state_spec.LF.helper_row_index          # per-line floats S.line_float (B, NLF, L)
 
 # Numba compiles row indices as integer constants. Look up each field by its registry name.
 NRF = len(RF)
@@ -257,7 +257,7 @@ LF_PDB_KEY = LF["pdb_key"]
 LF_PDB_POW = LF["pdb_pow"]
 
 # the compiled layout (state_spec.layout_signature).
-# _layout_sig returns its compiled value.
+# _cache_layout_signature returns its compiled value.
 _LAYOUT_SIG = state_spec.layout_signature()
 
 # rows of the truth array S.truth (B, N_TR, N) - mrm.sim.metrics.TRUTH_FIELDS.
@@ -324,7 +324,7 @@ STEP_FT = types.FunctionType(STEP_SIG)
 
 # leave controller state and commands unchanged for an inactive controller or fast kernel.
 @njit(STEP_SIG, cache=True)
-def null_step(
+def helper_null_controller_step(
     p_i64,
     p_f64,
     s_i64,
@@ -340,5 +340,5 @@ def null_step(
 # changes to row names in mrm/sim/state_spec.py can leave cached index constants stale.
 # `get_run_block` checks this value before it uses cached code.
 @njit(cache=True)
-def _layout_sig():
+def _cache_layout_signature():
     return _LAYOUT_SIG

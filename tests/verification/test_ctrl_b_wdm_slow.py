@@ -16,7 +16,7 @@ runner = pytest.importorskip("mrm.sim.runner")
 
 from mrm.control.baselines.ramp_acquire import ST_LOCK
 from mrm.control.baselines.wdm_supervisor import PH_TRACK, WdmSupervisor
-from mrm.control.calibration import FactoryProcedure, factory_cal, heater_current_a, nominal_design
+from mrm.control.calibration import FactoryProcedure, assembly_factory_cal_table, physics_heater_current_a, assembly_nominal_design
 from mrm.scenarios import library
 
 from test_ctrl_b_plant import load_g26, make_spec
@@ -48,8 +48,8 @@ def test_barrel_shift_under_a_tight_supply():
     assert not np.any(res.metrics["wrong_line_final"])
     det = np.asarray(res.truth_final["detuning_m"])[0] * 1e12
     assert np.all((det > 80.0) & (det < 260.0)), det
-    d = nominal_design(ctrl.spec)
-    i_tot = float(heater_current_a(ctrl.fsm.code[0], d).sum())
+    d = assembly_nominal_design(ctrl.spec)
+    i_tot = float(physics_heater_current_a(ctrl.fsm.code[0], d).sum())
     print(f"\nbarrel shift {s}: lines {ctrl.assigned[0].tolist()}, detuning {np.round(det, 1).tolist()} pm, "
           f"nominal supply current {i_tot * 1e3:.1f} mA of 100 mA")
     assert i_tot < 0.10
@@ -65,8 +65,8 @@ def test_fixed_map_under_a_tight_supply():
     locked = ctrl.fsm.state[0] == ST_LOCK
     print(f"\nfixed map, 0.10 A: locked {locked.astype(int).tolist()}, supply-limited {lim.astype(int).tolist()}")
     assert lim.sum() >= 1 and np.all(locked | lim)
-    d = nominal_design(ctrl.spec)
-    assert float(heater_current_a(ctrl.fsm.code[0], d).sum()) < 0.10
+    d = assembly_nominal_design(ctrl.spec)
+    assert float(physics_heater_current_a(ctrl.fsm.code[0], d).sum()) < 0.10
     assert not np.any(res.metrics["wrong_line_final"][0][locked])
 
 
@@ -87,7 +87,7 @@ def test_warm_start_from_the_factory_table():
             p.assembly_reset_trajectory(protocol="branch_low")
             p.spec = spec
             return p
-    tab = factory_cal(Station(), FactoryProcedure())
+    tab = assembly_factory_cal_table(Station(), FactoryProcedure())
     assert np.all(tab.ok[0]), tab.notes
     ctrl = WdmSupervisor(factory_table=tab)
     res = _run(cfg, ctrl, 14e-3, record=[("detuning_m", 10, "mean")])

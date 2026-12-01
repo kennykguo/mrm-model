@@ -59,7 +59,7 @@ from mrm.sim.tick.views import (
 # h can at most double from the previous step.
 # after reset, start with one tick while the rate estimate develops.
 @njit(cache=True)
-def _auto_substep(
+def _helper_auto_substep(
     P,
     S,
     b,
@@ -67,7 +67,7 @@ def _auto_substep(
     k_end,
 ):
     bb = b if P.sc_comp_f.shape[0] > 1 else 0
-    return _auto_substep_a(k, k_end, P.n_rings, P.fast_on, P.au_max_pow, P.reset_protocol, P.ramp_ticks, P.oracle_on,
+    return _helper_auto_substep_a(k, k_end, P.n_rings, P.fast_on, P.au_max_pow, P.reset_protocol, P.ramp_ticks, P.oracle_on,
                            P.bi_noise_per, _helper_world_row(P.bi_noise, b), P.au_max_det, P.au_pabs_tol,
                            S.world_int[b], S.world_float[b], S.ring_int[b], S.ring_int8[b], S.ring_float[b],
                            S.ring_bool[b], S.pipe_meta[b], S.pipe_ticks[b], S.he_fifo[b], S.bi_fifo[b], P.sc_sig_i,
@@ -76,11 +76,11 @@ def _auto_substep(
                            S.rec_cnt[b], P.mp_i, S.m_ai[b])
 
 
-# apply `_auto_substep` rules to one world's arrays in the same order.
+# apply `_helper_auto_substep` rules to one world's arrays in the same order.
 # the held-signal check evaluates the scenario with generators.assembly_world_disturbances, as `_assembly_world_scenario_values` does.
 # the array interface avoids copying KParams and KState descriptors each tick.
 @njit(cache=True, _nrt=False)
-def _auto_substep_a(
+def _helper_auto_substep_a(
     k,
     k_end,
     n_rings,

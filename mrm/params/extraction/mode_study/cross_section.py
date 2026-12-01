@@ -10,22 +10,22 @@ import numpy as np
 from mrm.params.extraction import common
 from mrm.params.extraction.mode_study.extractor import Extractor
 from mrm.params.extraction.mode_study.mesh_checks import (
-    find_r_ref,
-    mesh_convergence,
-    production_mesh_bias,
-    tidy3d_crosscheck_uncertainty,
+    solver_reference_radius,
+    validation_mesh_convergence,
+    validation_production_mesh_bias,
+    validation_tidy3d_crosscheck_uncertainty,
 )
 from mrm.params.extraction.mode_study.properties import (
-    decea_compare,
-    family_block,
-    fractions_block,
-    index_weight_block,
-    jacobian_block,
-    lambda_sweep,
-    radiation_loss,
-    slab_sweep,
-    thermal_sweep,
-    tidy3d_block,
+    validation_decea_comparison,
+    validation_mode_families,
+    physics_fractions_block,
+    physics_index_weight_block,
+    physics_jacobian_block,
+    physics_wavelength_sweep,
+    physics_radiation_loss,
+    physics_slab_sweep,
+    physics_thermal_sweep,
+    validation_tidy3d_block,
 )
 from mrm.params.extraction.mode_study.settings import (
     R_REF_RULE,
@@ -41,7 +41,7 @@ from mrm.params.extraction.mode_study.settings import (
 # record numerical errors separately from material and geometry uncertainty.
 # normal cross-sections also get a Tidy3D comparison, geometry derivatives, parasitic-mode checks, and an alternative radius.
 # the de Cea case instead compares the model with the published ring.
-def extract_xsec(
+def io_extract_cross_section(
     xs: common.XSec,
     st: Settings,
     out_dir: Path,
@@ -49,45 +49,45 @@ def extract_xsec(
     from mrm import materials
     t_start = time.time()
     extractor = Extractor(xs, st)
-    common.log(f"=== {xs.name}: {xs.as_dict()}")
+    common.io_log_progress(f"=== {xs.name}: {xs.packing_artefact_record()}")
     lam0_nm = xs.lam0_um * 1e3
     is_decea = xs.name == "decea2019"
 
     # 1.
     # straight
-    straight_mode = extractor.mode()
-    n_s, ng_s, ng_s_err = extractor.ng(rich=True)
-    straight = {"n_eff": n_s, "n_g": ng_s, "dneff_dt_per_k": extractor.dndt(), **fractions_block(straight_mode, xs),
-                "index_weights": index_weight_block(extractor, None)}
-    common.log(f"straight: n_eff {n_s:.6f} n_g {ng_s:.5f}")
+    straight_mode = extractor.solver_mode()
+    n_s, ng_s, ng_s_err = extractor.physics_group_index(rich=True)
+    straight = {"n_eff": n_s, "n_g": ng_s, "dneff_dt_per_k": extractor.physics_thermo_optic_slope(), **physics_fractions_block(straight_mode, xs),
+                "index_weights": physics_index_weight_block(extractor, None)}
+    common.io_log_progress(f"straight: n_eff {n_s:.6f} n_g {ng_s:.5f}")
 
     # 2.
     # r_ref
     if is_decea:
         r_ref_info = {"r_ref_um": 10.0 - xs.width_nm * 5e-4, "note": "centreline of the printed 10 um outer radius"}
     else:
-        r_ref_info = find_r_ref(extractor)
+        r_ref_info = solver_reference_radius(extractor)
     R = r_ref_info["r_ref_um"]
-    common.log(f"r_ref = {R:.5f} um")
+    common.io_log_progress(f"r_ref = {R:.5f} um")
 
     # 3.
     # bent at r_ref, T_ref
-    bent_mode = extractor.mode(R=R)
-    n_b, ng_b, ng_b_err = extractor.ng(R=R, rich=True)
-    lam_sweep = lambda_sweep(extractor, R)
+    bent_mode = extractor.solver_mode(R=R)
+    n_b, ng_b, ng_b_err = extractor.physics_group_index(R=R, rich=True)
+    lam_sweep = physics_wavelength_sweep(extractor, R)
     c = lam_sweep["poly2"]
     ngd = ng_b
     dng_dl = None
     # dn_g/dlambda from the local second difference (more accurate than the global fit) -
     # n_g = n - lambda dn/dlambda, so dn_g/dlambda = -lambda d2n/dlambda2 (per nm)
     h = 0.005
-    n_minus, n_centre, n_plus = (extractor.neff(lam=xs.lam0_um - h, R=R), n_b, extractor.neff(lam=xs.lam0_um + h, R=R))
+    n_minus, n_centre, n_plus = (extractor.physics_effective_index(lam=xs.lam0_um - h, R=R), n_b, extractor.physics_effective_index(lam=xs.lam0_um + h, R=R))
     d2 = (n_plus - 2 * n_centre + n_minus) / (h * 1e3) ** 2                 # per nm^2
     dng_dl = -xs.lam0_um * 1e3 * d2
-    thermal = thermal_sweep(extractor, R)
-    weights = index_weight_block(extractor, R)
-    fractions = fractions_block(bent_mode, xs)
-    result = {"schema": SCHEMA, "xsec": xs.as_dict(), "r_ref_um": R, "lambda0_nm": lam0_nm, "t_ref_c": common.T_REF_C,
+    thermal = physics_thermal_sweep(extractor, R)
+    weights = physics_index_weight_block(extractor, R)
+    fractions = physics_fractions_block(bent_mode, xs)
+    result = {"schema": SCHEMA, "xsec": xs.packing_artefact_record(), "r_ref_um": R, "lambda0_nm": lam0_nm, "t_ref_c": common.T_REF_C,
            "n_eff": n_b, "n_eff_poly_lambda": c, "n_eff_poly_note": "n_eff_bent(lambda) = c0 + c1*(lam-lam0) + "
            "c2*(lam-lam0)^2, lam in nm, at t_ref_c, referenced to r_ref_um",
            "n_g": ng_b, "n_g_from_poly": c[0] - lam0_nm * c[1], "dn_g_dlambda_per_nm": dng_dl,
@@ -136,29 +136,29 @@ def extract_xsec(
     result["te_fraction"] = fractions["te_fraction"]
     result["power_centroid_x_um"] = fractions["power_centroid_x_um"]
     result["straight"] = straight
-    result["materials_at_ref"] = {"n": common.indices(xs, xs.lam0_um, extractor.t_ref_k),
-                               "n_g": common.group_indices(xs, xs.lam0_um, extractor.t_ref_k),
-                               "dn_dt": common.dn_dt(xs, xs.lam0_um, extractor.t_ref_k)}
+    result["materials_at_ref"] = {"n": common.physics_material_indices(xs, xs.lam0_um, extractor.t_ref_k),
+                               "n_g": common.physics_material_group_indices(xs, xs.lam0_um, extractor.t_ref_k),
+                               "dn_dt": common.physics_material_thermo_optic_slopes(xs, xs.lam0_um, extractor.t_ref_k)}
     # the alternative Si index level - the Li 1980 level instead of the Frey/Franta level (they differ by about 4.1e-3 in n_Si) - the result is the resonance shift that this choice makes
-    n_li = extractor.neff(R=R, si_level="li")
+    n_li = extractor.physics_effective_index(R=R, si_level="li")
     result["si_level_alternative"] = {"n_eff_li_level": n_li, "delta_n_eff": n_li - n_b,
                                    "delta_lambda_res_nm": lam0_nm / ng_b * (n_li - n_b)}
-    common.log(f"bent: n_eff {n_b:.6f} n_g {ng_b:.5f} "
+    common.io_log_progress(f"bent: n_eff {n_b:.6f} n_g {ng_b:.5f} "
                f"dl/dT(25C) {t_rows[min(1, len(t_rows) - 1)]['dlambda_dt_pm_per_k']:.3f}")
 
     validation = {}
     # 4.
     # mesh convergence at r_ref
-    conv = mesh_convergence(extractor, R)
+    conv = validation_mesh_convergence(extractor, R)
     validation["mesh_convergence"] = conv
     result["discretization_error"] = {k: conv[k]["err"] for k in ("n_eff_bent", "n_g_bent", "dneff_dt_bent",
         "w_si_pert")}
-    validation["production_mesh_bias"] = production_mesh_bias(conv, st.mesh_scale, lam0_nm, ng_b)
+    validation["production_mesh_bias"] = validation_production_mesh_bias(conv, st.mesh_scale, lam0_nm, ng_b)
 
     # 5.
     # radiation loss at r_ref (TE0)
     if st.pml:
-        rad_loss = radiation_loss(extractor, R)
+        rad_loss = physics_radiation_loss(extractor, R)
         result["alpha_rad_db_per_cm"] = rad_loss.get("alpha_rad_db_per_cm")
         result["alpha_rad"] = rad_loss
         rad_loss["second_method"] = ("Tidy3D's local mode solver with bend_radius and PML returned only PML modes "
@@ -173,58 +173,58 @@ def extract_xsec(
     # 6.
     # Tidy3D cross-check of n_eff at the same r_ref
     if st.tidy3d and not is_decea:
-        fem_iso = extractor.neff(R=R, form="isotropic")
+        fem_iso = extractor.physics_effective_index(R=R, form="isotropic")
         try:
-            result["crosscheck"] = tidy3d_block(extractor, R, n_b, n_s, fem_iso)
+            result["crosscheck"] = validation_tidy3d_block(extractor, R, n_b, n_s, fem_iso)
         except Exception as e:
             result["crosscheck"] = {"error": repr(e)[:400]}
     else:
-        result["crosscheck"] = {"femwell_n_eff": n_b, "femwell_isotropic_n_eff": extractor.neff(R=R, form="isotropic"),
+        result["crosscheck"] = {"femwell_n_eff": n_b, "femwell_isotropic_n_eff": extractor.physics_effective_index(R=R, form="isotropic"),
                              "tidy3d_n_eff": None, "same_r_ref": True, "note": "tidy3d skipped"}
     # 7.
     # geometry Jacobian (and, for a rib, the slab sweep)
     if not is_decea:
-        result["jacobian"] = jacobian_block(extractor, R, {"n_g": ng_b})
-        if xs.is_rib and st.pml and not st.quick:
-            result["slab_sweep"] = slab_sweep(extractor, R)
+        result["jacobian"] = physics_jacobian_block(extractor, R, {"n_g": ng_b})
+        if xs.validation_is_rib and st.pml and not st.quick:
+            result["slab_sweep"] = physics_slab_sweep(extractor, R)
     # 8.
     # the parasitic mode families TM0 and TE1
     if st.families and not is_decea:
-        result["mode_families"] = family_block(extractor, R)
+        result["mode_families"] = validation_mode_families(extractor, R)
     # 9.
     # a second radius, settings.alt_radius_um (by default the 7.5 um GF PDK radius)
     if not is_decea and st.alt_radius_um:
         r_alt = st.alt_radius_um
-        n_a, ng_a, _ = extractor.ng(R=r_alt)
-        dndt_a = extractor.dndt(R=r_alt)
+        n_a, ng_a, _ = extractor.physics_group_index(R=r_alt)
+        dndt_a = extractor.physics_thermo_optic_slope(R=r_alt)
         alpha_l = float(materials.physics_silicon_expansion_coefficient(extractor.t_ref_k))
         alt_block = {"r_um": r_alt, "n_eff": n_a, "n_g": ng_a, "dneff_dt_per_k": dndt_a,
                      "dlambda_dt_pm_per_k": xs.lam0_um * 1e3 / ng_a * (dndt_a + n_a * alpha_l) * 1e3,
                      "fsr_thz": common.C0 / (ng_a * 2 * math.pi * r_alt * 1e-6) / 1e12,
                      "fsr_nm": (xs.lam0_um * 1e-6) ** 2 / (ng_a * 2 * math.pi * r_alt * 1e-6) * 1e9,
-                     "n_eff_isotropic": extractor.neff(R=r_alt, form="isotropic")}
+                     "n_eff_isotropic": extractor.physics_effective_index(R=r_alt, form="isotropic")}
         if st.pml:
-            alt_block["alpha_rad_db_per_cm"] = radiation_loss(extractor, r_alt, full=False).get("alpha_rad_db_per_cm")
+            alt_block["alpha_rad_db_per_cm"] = physics_radiation_loss(extractor, r_alt, full=False).get("alpha_rad_db_per_cm")
         result["alt_radius"] = alt_block
     # 10.
     # VAL-7 - the comparison with de Cea 2019
     if is_decea:
-        result["replication"] = decea_compare(extractor, R, n_b, ng_b, weights, fractions)
+        result["replication"] = validation_decea_comparison(extractor, R, n_b, ng_b, weights, fractions)
     result["solver"] = {"primary": "FEM, exact bend transform (mrm.params.extraction.common.FemProblem; femwell mesh and "
                                 "formulation, scikit-fem)", "nsolves": extractor.nsolves,
                      "solve_seconds": round(extractor.solve_seconds, 1)}
     sidecar = {"schema": SCHEMA, "xsec": xs.name,
-               "inputs": {"geometry": common.geometry_input(xs), "materials": common.materials_input(),
+               "inputs": {"geometry": common.packing_geometry_input(xs), "materials": common.packing_materials_input(),
                           "film_nm": xs.film_nm, "lambda0_nm": lam0_nm, "t_ref_c": common.T_REF_C,
                           "fsr_design_thz": common.FSR_DESIGN_HZ / 1e12, "r_ref_rule": R_REF_RULE_DECEA if is_decea
                           else R_REF_RULE, "settings": {k: v for k, v in st.__dict__.items()}},
-               "mesh": {"production": common.MeshSpec(scale=st.mesh_scale).as_dict(),
-                        "window_bent": extractor.window(bent=True).as_dict(),
+               "mesh": {"production": common.MeshSpec(scale=st.mesh_scale).packing_artefact_record(),
+                        "window_bent": extractor.assembly_window(bent=True).packing_artefact_record(),
                         "elements": "2nd-order Nedelec (transverse) x 2nd-order Lagrange (longitudinal)"},
                "validation": {**validation,
                               "index_weight_identity_residual": weights["identity_residual"],
                               "crosscheck_delta_tidy3d": result.get("crosscheck", {}).get("delta"),
-                              "crosscheck_tidy3d_uncertainty": tidy3d_crosscheck_uncertainty(
+                              "crosscheck_tidy3d_uncertainty": validation_tidy3d_crosscheck_uncertainty(
                                   result.get("crosscheck"), lam0_nm, ng_b, conv["n_eff_bent"]["f0"]),
                               "bend_formulation": "exact transform; see modes_study_bend.json"},
                "assumptions": {
@@ -237,6 +237,6 @@ def extract_xsec(
                    "geometry": xs.provenance},
                "runtime_s": round(time.time() - t_start, 1)}
     name = f"modes_{xs.name}"
-    p, sp = common.write_artefact(name, result, sidecar, out_dir=out_dir)
-    common.log(f"wrote {p} ({time.time() - t_start:.0f} s, {extractor.nsolves} solves)")
+    p, sp = common.io_write_artefact(name, result, sidecar, out_dir=out_dir)
+    common.io_log_progress(f"wrote {p} ({time.time() - t_start:.0f} s, {extractor.nsolves} solves)")
     return result

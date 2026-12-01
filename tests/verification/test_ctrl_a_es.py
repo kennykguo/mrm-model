@@ -123,8 +123,8 @@ def test_engine_sine_parks_at_the_drop_peak():
 
 
 def test_registry():
-    assert isinstance(registry.create("es_po", {"delta_codes": 8.0}), ExtremumSeekingPO)
-    assert isinstance(registry.create("es_sine", {"dither_hz": 1000.0}), ExtremumSeekingSine)
+    assert isinstance(registry.assembly_controller("es_po", {"delta_codes": 8.0}), ExtremumSeekingPO)
+    assert isinstance(registry.assembly_controller("es_sine", {"dither_hz": 1000.0}), ExtremumSeekingSine)
     with pytest.raises(ValueError):
         ExtremumSeekingPO(mode="nope")
     with pytest.raises(ValueError):

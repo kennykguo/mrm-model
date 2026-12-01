@@ -25,8 +25,8 @@ MAP       cold start with a remapping policy (cyclic / any) only: the bank map t
           at the floor after its first resonance, between lines (a drive below the first resonance is
           history-dependent: a line whose hot branch reaches w = 0 holds the ring after the heater drops). Upstream
           rings are therefore off-line while a downstream ring maps; a ring captured on a foreign line at turn-on is
-          released by its own sweep. The maps are labelled jointly (label_bank_by_pattern: one FSR and curvature
-          for the bank).
+          released by its own sweep. The maps are labelled jointly (solver_label_bank_by_pattern: one FSR and
+          curvature for the bank).
 ASSIGN    policy ``fixed`` (spec.ring_to_line), ``cyclic`` (PAT-1 barrel shifts of the declared map: the declared
           map when the predicted lock currents fit the supply budget, else the feasible shift with the smallest
           total drive, lock-to-cyclic) or ``any`` (minimum total drive, a linear assignment). ``cyclic``/``any`` need
@@ -44,8 +44,8 @@ ACQUIRE   rings in bus order, one at a time. Cold start: a FRESH map of the ring
           flagged ``supply_limited``. Verification (wrong line, [HAT24]): the acquired peak must reach
           ``verify_height_frac`` of the mapped height of that resonance (a line taken upstream shows a small peak),
           else the ring is flagged ``wrong_line`` and re-acquired once on the next order of its line; and the lock
-          and the resonance passed just below it must sit where the map put them (:meth:`_verify_lock`), else the
-          lock is not vouched for. Telemetry ``line_confident`` is the only flag that vouches for a ring's line
+          and the resonance passed just below it must sit where the map put them (:meth:`_validation_fresh_lock`),
+          else the lock is not vouched for. Telemetry ``line_confident`` is the only flag that vouches for a ring's line
           (07 P1-20); in sampled worlds about half the rings end on a foreign line, never vouched for
           (archive/docs/handoff/controllers_b.md section 6).
 TRACK     every ring on its red-side loop. PAT-1 online: when a locked ring's heater stays above
@@ -65,12 +65,14 @@ import numpy as np
 
 from mrm.control.api import BaseController, ControllerSpec, Observation
 from mrm.control.baselines.ramp_acquire import (ST_FAIL, ST_HOLD, ST_LOCK, RampFSM,
-                                                monitor_mean, require_simultaneous)
-from mrm.control.calibration import (FactoryCalTable, code_of_w, drop_first, fsr_prior_hz, heater_current_a,
-                                     heater_power_w, label_bank_by_pattern, label_lines_by_pattern, law_exponents,
-                                     with_first)
+                                                helper_monitor_mean_with_clip_flag,
+                                                validation_simultaneous_schedule)
+from mrm.control.calibration import (FactoryCalTable, helper_code_from_drive, helper_drop_first_resonance,
+                                     helper_fsr_prior_hz, physics_heater_current_a, physics_heater_power_w,
+                                     solver_label_bank_by_pattern, solver_label_lines_by_pattern,
+                                     helper_law_exponents, helper_with_first_resonance)
 from mrm.control.baselines.wdm_parameters import WdmParams
-from mrm.control.registry import register
+from mrm.control.registry import assembly_register_controller
 
 __all__ = ["WdmParams", "WdmSupervisor", "PH_WAIT", "PH_MAP", "PH_ASSIGN", "PH_ACQUIRE", "PH_TRACK", "PHASE_NAMES"]
 
@@ -80,7 +82,7 @@ PHASE_NAMES = ("wait", "map", "assign", "acquire", "track")
 
 
 
-@register("wdm_supervisor")
+@assembly_register_controller("wdm_supervisor")
 class WdmSupervisor(BaseController):
     """WDM bank supervisor (module docstring). Writes ``tx.heater`` and, when bound, ``tx.assignment``.
 
@@ -97,7 +99,7 @@ class WdmSupervisor(BaseController):
     Params = WdmParams
 
     def __init__(
-        self: WdmSupervisor,
+        self: WdmSupervisor,  # self = controller (mixed units) - ring acquisition and optical-line assignments for the bank - type WdmSupervisor
         params=None,
         *,
         factory_table: FactoryCalTable | None = None,
@@ -108,25 +110,25 @@ class WdmSupervisor(BaseController):
 
     @classmethod
     def from_params(
-        cls: type[WdmSupervisor],
+        cls: type[WdmSupervisor],  # cls = factory (1) - class constructed by this factory - type type[WdmSupervisor]
         params,
     ) -> "WdmSupervisor":
         return cls(dict(params or {}))
 
     def load_factory_cal(
-        self: WdmSupervisor,
+        self: WdmSupervisor,  # self = controller (mixed units) - ring acquisition and optical-line assignments for the bank - type WdmSupervisor
         table: FactoryCalTable | None,
-    ) -> None:
+    ) -> None:  # return = None - use this factory table at the next reset (None = cold start) - type None
         """Warm start (07 P1-1): use this factory table at the next reset (None = cold start)."""
         self.table = table
 
     # ------------------------------------------------------------------------------------------------ reset
     def reset(
-        self: WdmSupervisor,
-        spec: ControllerSpec,
+        self: WdmSupervisor,  # self = controller (mixed units) - ring acquisition and optical-line assignments for the bank - type WdmSupervisor
+        spec: ControllerSpec,  # spec = spec (mixed units) - controller channel layout, sensor names and allowed actuator ranges - type ControllerSpec
     ) -> None:
         super().reset(spec)
-        require_simultaneous(spec, self.name)
+        validation_simultaneous_schedule(spec, self.name)
         p = self.params
         if p.policy not in ("fixed", "cyclic", "any"):
             raise ValueError(f"WdmSupervisor: policy {p.policy!r} must be fixed, cyclic or any")
@@ -134,12 +136,12 @@ class WdmSupervisor(BaseController):
         self.d = f.design
         B, N, L = spec.n_batch, spec.n_rings, spec.n_lines
         self.B, self.N, self.L = B, N, L
-        self.bound_assignment = "tx.assignment" in spec.actuators
+        self.bound_assignment = "tx.assignment" in spec.helper_actuator_channels
         self.policy = p.policy if self.bound_assignment else "fixed"
         r2l = spec.ring_to_line if spec.ring_to_line is not None else tuple(range(N))
         self.declared = np.array([int(x) % L for x in r2l], dtype=np.int64)
         self.order = [int(x) for x in spec.bus_order]
-        self.dw_map = float(p.map_dw) if p.map_dw is not None else (self.d.fwhm_w / 2.5 if self.d.fwhm_w else 0.006)
+        self.dw_map = float(p.map_dw) if p.map_dw is not None else (self.d.physics_fwhm_w / 2.5 if self.d.physics_fwhm_w else 0.006)
         # the acquisition's up-search passes several resonances (COUNT search) at the map's step; the peak itself
         # is measured on the slower DOWN scan (dw_down)
         self.dw_acq = max(f.dw_up0, self.dw_map) if p.dw_up is None else f.dw_up0
@@ -148,7 +150,7 @@ class WdmSupervisor(BaseController):
         self._synced = False                          # codes taken from tx.heater.applied at the first step
         self.fits: list = [None] * B                  # bank pattern fit of each world (cyclic / any cold start)
         self.fresh_fits: list = [[] for _ in range(B)]   # (fsr, exponent, curvature) of confident fresh-map fits
-        self.exponents = law_exponents(self.d, f.q)   # drive-law exponents tried by the pattern fits
+        self.exponents = helper_law_exponents(self.d, f.q)   # drive-law exponents tried by the pattern fits
         self.w_min_target = float(p.w_min_target)
         z = lambda v=0.0, dt=np.float64: np.full((B, N), v, dtype=dt)
         self.phase = np.full(B, PH_WAIT, np.int64)
@@ -179,7 +181,7 @@ class WdmSupervisor(BaseController):
         self.fresh = z(False, bool)                   # the ring's map was taken right before its acquisition
         self.mapping = z(False, bool)
         self.map_capped = z(False, bool)              # the fresh map was cut short by the supply budget
-        self.drift_meas = z(np.nan)                   # comb drift measured at the lock (_verify_lock)
+        self.drift_meas = z(np.nan)                   # comb drift measured at the lock (_validation_fresh_lock)
         self.acq_uncertain = z(False, bool)           # the lock does not sit where the map says (not vouched)
         self.y = z(np.nan)
         self.t_die_c = np.full(B, np.nan)
@@ -187,28 +189,28 @@ class WdmSupervisor(BaseController):
         f.state[:] = ST_HOLD
 
     # ------------------------------------------------------------------------------------------------ helpers
-    def _power(
-        self: WdmSupervisor,
+    def _physics_heater_power_w(
+        self: WdmSupervisor,  # self = controller (mixed units) - ring acquisition and optical-line assignments for the bank - type WdmSupervisor
         codes,
     ) -> np.ndarray | None:
-        if self.d.heater_law is None or self.d.p_drive_fs_w is None:
+        if self.d.heater_law is None or self.d.physics_p_drive_fs_w is None:
             return None
-        return heater_power_w(codes, self.d)
+        return physics_heater_power_w(codes, self.d)
 
-    def _current(
-        self: WdmSupervisor,
+    def _physics_heater_current_a(
+        self: WdmSupervisor,  # self = controller (mixed units) - ring acquisition and optical-line assignments for the bank - type WdmSupervisor
         codes,
     ) -> np.ndarray | None:
         if self.d.heater_law is None or not self.d.r_cold_ohm:
             return None
-        return heater_current_a(codes, self.d)
+        return physics_heater_current_a(codes, self.d)
 
-    def _budget_ok(
-        self: WdmSupervisor,
+    def _validation_supply_budget(
+        self: WdmSupervisor,  # self = controller (mixed units) - ring acquisition and optical-line assignments for the bank - type WdmSupervisor
         codes_b: np.ndarray,
     ) -> bool:
         """Nominal supply estimate of one element's heater codes against the margin x limit (True if unknown)."""
-        p, i = self._power(codes_b), self._current(codes_b)
+        p, i = self._physics_heater_power_w(codes_b), self._physics_heater_current_a(codes_b)
         ok = True
         if p is not None and self.d.supply_power_max_w is not None:
             ok &= float(np.sum(p)) <= self.params.supply_margin * self.d.supply_power_max_w
@@ -216,8 +218,8 @@ class WdmSupervisor(BaseController):
             ok &= float(np.sum(i)) <= self.params.supply_margin * self.d.supply_current_max_a
         return bool(ok)
 
-    def _w_cap(
-        self: WdmSupervisor,
+    def _helper_supply_drive_cap(
+        self: WdmSupervisor,  # self = controller (mixed units) - ring acquisition and optical-line assignments for the bank - type WdmSupervisor
         b,
         n,
         w_max: float,
@@ -229,20 +231,20 @@ class WdmSupervisor(BaseController):
         ws = np.linspace(0.0, w_max, 41)
         ok_w = 0.0
         for w in ws:
-            codes[n] = int(code_of_w(w, f.code_max, f.q))
-            if not self._budget_ok(codes):
+            codes[n] = int(helper_code_from_drive(w, f.code_max, f.q))
+            if not self._validation_supply_budget(codes):
                 break
             ok_w = float(w)
         return ok_w
 
-    def _ring_events(
-        self: WdmSupervisor,
+    def _helper_ring_events(
+        self: WdmSupervisor,  # self = controller (mixed units) - ring acquisition and optical-line assignments for the bank - type WdmSupervisor
         b,
         n,
     ):
         """(w (K,), line (K,), floor_w (K,), height (K,)) of ring n: factory table or own map."""
         if self.table is not None:
-            w, ln = self.table.events(b, n)
+            w, ln = self.table.helper_sorted_ring_events(b, n)
             fl = np.full(w.size, np.nan)
             sel = np.isfinite(self.table.w[b, n])
             o = np.argsort(self.table.w[b, n][sel])
@@ -251,24 +253,24 @@ class WdmSupervisor(BaseController):
                 fl[1:] = w[:-1] + 0.4 * np.diff(w)            # the table has no floor drives: 40 % into the gap
             if w.size:
                 fl[0] = max(w[0] - 0.6 * (np.diff(w).min() if w.size > 1 else 0.05), 0.0)
-            shift = self._table_shift(b)
+            shift = self._physics_table_drive_shift(b)
             return w + shift, ln, np.maximum(fl + shift, 0.0), h
         return self.events[b][n], self.labels[b][n], self.ev_floor_w[b][n], self.ev_height[b][n]
 
-    def _table_shift(
-        self: WdmSupervisor,
+    def _physics_table_drive_shift(
+        self: WdmSupervisor,  # self = controller (mixed units) - ring acquisition and optical-line assignments for the bank - type WdmSupervisor
         b,
     ) -> float:
         """Drive shift of the factory table to the present die temperature (nominal dlambda/dT and tuning)."""
         t = self.table
         d = self.d
         if (t is None or not np.isfinite(self.t_die_c[b]) or not np.isfinite(t.t_cal_c[b]) or not d.s0_m_per_k
-                or not d.tuning_m_per_w_drive):
+                or not d.physics_tuning_m_per_w_drive):
             return 0.0
-        return -(self.t_die_c[b] - float(t.t_cal_c[b])) * d.s0_m_per_k / d.tuning_m_per_w_drive
+        return -(self.t_die_c[b] - float(t.t_cal_c[b])) * d.s0_m_per_k / d.physics_tuning_m_per_w_drive
 
-    def _target_index(
-        self: WdmSupervisor,
+    def _helper_target_index(
+        self: WdmSupervisor,  # self = controller (mixed units) - ring acquisition and optical-line assignments for the bank - type WdmSupervisor
         b,
         n,
         line,
@@ -281,7 +283,7 @@ class WdmSupervisor(BaseController):
             return -1
         if w_min is None:
             w_min = self.w_min_target
-        w, ln, _, _ = self._ring_events(b, n)
+        w, ln, _, _ = self._helper_ring_events(b, n)
         idx = np.flatnonzero(ln == line)
         if idx.size == 0:
             return -1
@@ -291,18 +293,18 @@ class WdmSupervisor(BaseController):
         cand = idx[w[idx] >= w_min]
         return int(cand[np.argmin(w[cand])]) if cand.size else -1
 
-    def _plan_assignment(
-        self: WdmSupervisor,
+    def _helper_plan_line_assignment(
+        self: WdmSupervisor,  # self = controller (mixed units) - ring acquisition and optical-line assignments for the bank - type WdmSupervisor
         b,
-    ) -> None:
+    ) -> None:  # return = None - choose target lines and resonance events for world b - type None
         """Choose the map (policy) and the target resonance of every ring for element b."""
         N, L = self.N, self.L
         cost = np.full((N, L), np.inf)
         evi = np.full((N, L), -1, np.int64)
         for n in range(N):
-            w, ln, _, _ = self._ring_events(b, n)
+            w, ln, _, _ = self._helper_ring_events(b, n)
             for m in range(L):
-                k = self._target_index(b, n, m)
+                k = self._helper_target_index(b, n, m)
                 if k >= 0:
                     cost[n, m] = w[k]
                     evi[n, m] = k
@@ -311,8 +313,8 @@ class WdmSupervisor(BaseController):
             if np.any(~np.isfinite(cost[np.arange(N), lines])):
                 return False
             # the lock sits a little above the resonance found by the up-search: same margin as ACQUIRE's check
-            codes = code_of_w(cost[np.arange(N), lines] + 2.0 * self.dw_acq, self.fsm.code_max, self.fsm.q)
-            return self._budget_ok(codes)
+            codes = helper_code_from_drive(cost[np.arange(N), lines] + 2.0 * self.dw_acq, self.fsm.code_max, self.fsm.q)
+            return self._validation_supply_budget(codes)
 
         lines = self.declared.copy()
         shift = 0
@@ -345,8 +347,8 @@ class WdmSupervisor(BaseController):
         self.assigned[b] = lines
         self.target_ev[b] = np.where(lines >= 0, evi[np.arange(N), np.clip(lines, 0, L - 1)], -1)
 
-    def _start_ring(
-        self: WdmSupervisor,
+    def _helper_start_ring_search(
+        self: WdmSupervisor,  # self = controller (mixed units) - ring acquisition and optical-line assignments for the bank - type WdmSupervisor
         b,
         n,
         from_zero: bool = False,
@@ -363,7 +365,7 @@ class WdmSupervisor(BaseController):
         """
         f = self.fsm
         k = int(self.target_ev[b, n])
-        w, _, _, _ = self._ring_events(b, n)
+        w, _, _, _ = self._helper_ring_events(b, n)
         if k < 0 or k >= w.size:
             return False
         sp = np.diff(w)
@@ -386,18 +388,18 @@ class WdmSupervisor(BaseController):
         cur = float(f.w[b, n])
         start = max(lo - 0.5 * below, 0.0)
         if from_zero:
-            f.start(mask, w_from=0.0, w_lo=lo, w_hi=hi)
+            f.helper_start_search(mask, w_from=0.0, w_lo=lo, w_hi=hi)
         else:
-            f.start(mask, w_from=cur if start <= cur < lo else start, w_lo=lo, w_hi=hi)
+            f.helper_start_search(mask, w_from=cur if start <= cur < lo else start, w_lo=lo, w_hi=hi)
         self.moved[b, n] = True
         self.acq_uncertain[b, n] = False
         return True
 
-    def _verify_lock(
-        self: WdmSupervisor,
+    def _validation_fresh_lock(
+        self: WdmSupervisor,  # self = controller (mixed units) - ring acquisition and optical-line assignments for the bank - type WdmSupervisor
         b,
         n,
-    ) -> None:
+    ) -> None:  # return = None - check a fresh lock of ring n against its map (cold start) or table (warm start) and set acq_uncertain - type None
         """Check a fresh lock of ring n against its map (cold start) or table (warm start); sets ``acq_uncertain``.
 
         Under a common drift d of the ring's comb since the map, the resonance found must sit at w[k] + d and the
@@ -413,7 +415,7 @@ class WdmSupervisor(BaseController):
         in review: moving the window broke worlds that the fixed window gets right)."""
         f = self.fsm
         k = int(self.target_ev[b, n])
-        w, _, _, _ = self._ring_events(b, n)
+        w, _, _, _ = self._helper_ring_events(b, n)
         if k < 0 or k >= w.size or not np.isfinite(f.w_event[b, n]):
             return
         sp = np.diff(w)
@@ -437,12 +439,12 @@ class WdmSupervisor(BaseController):
 
     # ------------------------------------------------------------------------------------------------ step
     def step(
-        self: WdmSupervisor,
+        self: WdmSupervisor,  # self = controller (mixed units) - ring acquisition and optical-line assignments for the bank - type WdmSupervisor
         obs: Observation,
     ) -> dict[str, np.ndarray]:
         p = self.params
         f = self.fsm
-        y, valid, clip = monitor_mean(obs, None if np.all(np.isnan(self.y)) else self.y)
+        y, valid, clip = helper_monitor_mean_with_clip_flag(obs, None if np.all(np.isnan(self.y)) else self.y)
         self.y = y
         if self.spec.temp_sensors:
             ts = self.spec.temp_sensors[0]
@@ -466,19 +468,19 @@ class WdmSupervisor(BaseController):
                     self.cursor[b] = 0
                     self.busy[b] = False
             if self.phase[b] == PH_MAP:
-                self._map_step(b, y)
+                self._helper_map_step(b, y)
             if self.phase[b] == PH_ASSIGN:
                 if self.table is None and self.policy != "fixed":
-                    self._label(b)
+                    self._helper_label_bank(b)
                 if self.table is None and self.policy == "fixed":
                     self.target_line[b] = self.declared
                     self.assigned[b] = self.declared
                     self.target_ev[b] = -1                      # found in the ring's fresh map
                 else:
-                    self._plan_assignment(b)
+                    self._helper_plan_line_assignment(b)
                 if self.table is not None:
                     self.map_ok[b] = np.asarray(self.table.ok[b], bool)     # the factory labels are the map
-                f.dw_up[b] = self.dw_acq
+                f.helper_up_sweep_step[b] = self.dw_acq
                 # cold start: the rings stay at their map parks (between lines, low power), the state their count
                 # refers to; warm start: they have not moved since the laser turn-on
                 self.drift[b] = 0.0
@@ -486,20 +488,20 @@ class WdmSupervisor(BaseController):
                 self.cursor[b] = 0
                 self.busy[b] = False
             if self.phase[b] == PH_ACQUIRE:
-                self._acquire_step(b)
+                self._helper_acquire_step(b)
             if self.phase[b] == PH_TRACK:
-                self._track_step(b)
-        codes = f.step(y, valid, clip)
+                self._helper_track_step(b)
+        codes = f.helper_update_acquisition(y, valid, clip)
         out = {"tx.heater": codes}
         if self.bound_assignment:
             out["tx.assignment"] = self.assigned.astype(np.int64)
         return out
 
-    def _map_step(
-        self: WdmSupervisor,
+    def _helper_map_step(
+        self: WdmSupervisor,  # self = controller (mixed units) - ring acquisition and optical-line assignments for the bank - type WdmSupervisor
         b,
         y,
-    ) -> None:
+    ) -> None:  # return = None - map one ring at a time in bus order, then park it between lines from below - type None
         f = self.fsm
         if self.cursor[b] >= self.N:
             self.phase[b] = PH_ASSIGN
@@ -508,27 +510,27 @@ class WdmSupervisor(BaseController):
         mask = np.zeros((self.B, self.N), bool)
         mask[b, n] = True
         if not self.busy[b]:
-            f.dw_up[b] = self.dw_map
-            f.start_map(mask, w_from=0.0, w_hi=self.params.map_w_max, n_events=self.L + 2)
+            f.helper_up_sweep_step[b] = self.dw_map
+            f.helper_start_map_sweep(mask, w_from=0.0, w_hi=self.params.map_w_max, n_events=self.L + 2)
             self.busy[b] = True
             return
         if f.map_done[b, n] and f.state[b, n] == ST_HOLD:
-            k = self._take_map(b, n)
+            k = self._helper_take_ring_map(b, n)
             # park between lines, approached from below: at the floor before the SECOND resonance. The state at a
             # drive below the first resonance depends on history (a line whose hot branch reaches w = 0 holds the
             # ring after the heater drops), while the floor after the first resonance is reached on that line's far
             # red tail from any state at w = 0
             fw = self.ev_floor_w[b][n]
             park = float(fw[1]) if k >= 2 and np.isfinite(fw[1]) else 0.0
-            f.park_from_below(mask, park)
+            f.helper_park_rings_from_below(mask, park)
             self.moved[b, n] = True
             self.cursor[b] += 1
             self.busy[b] = False
             if self.cursor[b] >= self.N:
                 self.phase[b] = PH_ASSIGN
 
-    def _take_map(
-        self: WdmSupervisor,
+    def _helper_take_ring_map(
+        self: WdmSupervisor,  # self = controller (mixed units) - ring acquisition and optical-line assignments for the bank - type WdmSupervisor
         b,
         n,
     ) -> int:
@@ -549,11 +551,11 @@ class WdmSupervisor(BaseController):
         self.captured[b, n] |= bool(np.isfinite(ys) and ys - fl > 0.3 * hmed)
         return k
 
-    def _label_fresh(
-        self: WdmSupervisor,
+    def _helper_label_fresh_map(
+        self: WdmSupervisor,  # self = controller (mixed units) - ring acquisition and optical-line assignments for the bank - type WdmSupervisor
         b,
         n,
-    ) -> None:
+    ) -> None:  # return = None - label a just-measured ring map with the most specific trusted prior available - type None
         """Line labels of ring n's fresh map: the bank fit's FSR, exponent and curvature narrow the search when a
         bank map was taken (cyclic / any); else, once two rings of this world have confident fresh-map fits, their
         median FSR, exponent and curvature narrow it (one design, one heater family: the same narrowing as the bank
@@ -570,7 +572,7 @@ class WdmSupervisor(BaseController):
             self.map_ok[b, n] = False
             return
         bank = self.fits[b]
-        wf = drop_first([w], self.L)[0]
+        wf = helper_drop_first_resonance([w], self.L)[0]
         ref = None
         if bank is not None and bank[n].get("ok", False) and np.isfinite(bank[n].get("fsr_hz", np.nan)):
             ref = (float(bank[n]["fsr_hz"]), float(bank[n].get("exponent", 1.0)), float(bank[n]["curvature"]))
@@ -583,18 +585,18 @@ class WdmSupervisor(BaseController):
             # narrowed around this world's confident fits; a fit on the narrow window's border is a guess, as on the
             # prior's border (require_interior, the default)
             fsr, gm, c = ref
-            fit = label_lines_by_pattern(wf, grid, fsr_range_hz=(0.985 * fsr, 1.015 * fsr), n_fsr=61,
-                                         curvature_range=(c - 0.15, c + 0.15), n_curv=13, exponents=(gm,))
+            fit = solver_label_lines_by_pattern(wf, grid, fsr_range_hz=(0.985 * fsr, 1.015 * fsr), n_fsr=61,
+                                                curvature_range=(c - 0.15, c + 0.15), n_curv=13, exponents=(gm,))
         else:
-            fit = label_lines_by_pattern(wf, grid, fsr_range_hz=fsr_prior_hz(self.d), exponents=self.exponents)
+            fit = solver_label_lines_by_pattern(wf, grid, fsr_range_hz=helper_fsr_prior_hz(self.d), exponents=self.exponents)
         if fit["ok"] and bank is None:
             self.fresh_fits[b].append((float(fit["fsr_hz"]), float(fit["exponent"]), float(fit["curvature"])))
-        fit = with_first(fit, w, grid)
+        fit = helper_with_first_resonance(fit, w, grid)
         self.labels[b][n] = np.asarray(fit["lines"], np.int64)
         self.map_ok[b, n] = bool(fit["ok"])
 
-    def _label(
-        self: WdmSupervisor,
+    def _helper_label_bank(
+        self: WdmSupervisor,  # self = controller (mixed units) - ring acquisition and optical-line assignments for the bank - type WdmSupervisor
         b,
     ) -> None:
         grid = self.spec.line_grid_hz
@@ -604,18 +606,18 @@ class WdmSupervisor(BaseController):
             for n in range(self.N):
                 self.labels[b][n] = np.full(evs[n].size, -1, np.int64)
             return
-        fits = label_bank_by_pattern(drop_first(evs, self.L), grid, fsr_range_hz=fsr_prior_hz(self.d),
-                                     exponents=self.exponents)
-        fits = [with_first(fits[n], evs[n], grid) for n in range(self.N)]
+        fits = solver_label_bank_by_pattern(helper_drop_first_resonance(evs, self.L), grid, fsr_range_hz=helper_fsr_prior_hz(self.d),
+                                            exponents=self.exponents)
+        fits = [helper_with_first_resonance(fits[n], evs[n], grid) for n in range(self.N)]
         for n in range(self.N):
             self.labels[b][n] = np.asarray(fits[n]["lines"], np.int64)
             self.map_ok[b, n] = bool(fits[n]["ok"])
         self.fits[b] = fits
 
-    def _acquire_step(
-        self: WdmSupervisor,
+    def _helper_acquire_step(
+        self: WdmSupervisor,  # self = controller (mixed units) - ring acquisition and optical-line assignments for the bank - type WdmSupervisor
         b,
-    ) -> None:
+    ) -> None:  # return = None - acquire the cursor ring, verify it, then advance in bus order - type None
         f = self.fsm
         if self.cursor[b] >= self.N:
             self.phase[b] = PH_TRACK
@@ -628,7 +630,7 @@ class WdmSupervisor(BaseController):
             # half a spacing between a bank map and an acquisition, too much for a window or a count)
             if not self.mapping[b, n]:
                 # supply sequencing: the map sweep may only climb as high as the budget left by the rings held now
-                w_cap = self._w_cap(b, n, self.params.map_w_max)
+                w_cap = self._helper_supply_drive_cap(b, n, self.params.map_w_max)
                 if w_cap < 0.1:
                     self.supply_limited[b, n] = True
                     self.cursor[b] += 1
@@ -636,42 +638,42 @@ class WdmSupervisor(BaseController):
                 self.map_capped[b, n] = w_cap < self.params.map_w_max
                 mask = np.zeros((self.B, self.N), bool)
                 mask[b, n] = True
-                f.dw_up[b] = self.dw_map
-                f.start_map(mask, w_from=0.0, w_hi=w_cap, n_events=self.L + 2)
+                f.helper_up_sweep_step[b] = self.dw_map
+                f.helper_start_map_sweep(mask, w_from=0.0, w_hi=w_cap, n_events=self.L + 2)
                 self.mapping[b, n] = True
                 return
             if not (f.map_done[b, n] and f.state[b, n] == ST_HOLD):
                 return
             self.mapping[b, n] = False
-            self._take_map(b, n)
-            self._label_fresh(b, n)
-            f.dw_up[b] = self.dw_acq
+            self._helper_take_ring_map(b, n)
+            self._helper_label_fresh_map(b, n)
+            f.helper_up_sweep_step[b] = self.dw_acq
             self.fresh[b, n] = True
-            k = self._target_index(b, n, int(self.target_line[b, n]))
+            k = self._helper_target_index(b, n, int(self.target_line[b, n]))
             self.target_ev[b, n] = k
             if k < 0:
                 self.supply_limited[b, n] |= bool(self.map_capped[b, n])
                 self.assigned[b, n] = -1 if self.bound_assignment else self.assigned[b, n]
                 mask = np.zeros((self.B, self.N), bool)
                 mask[b, n] = True
-                f.park(mask, 0.0)
+                f.helper_park_rings(mask, 0.0)
                 self.cursor[b] += 1
                 return
         if not self.busy[b]:
             # projected supply: rings already acquired at their codes + this ring at its target
             codes = f.code[b].copy()
             k = int(self.target_ev[b, n])
-            w, _, _, _ = self._ring_events(b, n)
+            w, _, _, _ = self._helper_ring_events(b, n)
             if 0 <= k < w.size:
-                codes[n] = int(code_of_w(w[k] + 2 * f.dw_up[b, n], f.code_max, f.q))
-            if not self._budget_ok(codes) or k < 0:
+                codes[n] = int(helper_code_from_drive(w[k] + 2 * f.helper_up_sweep_step[b, n], f.code_max, f.q))
+            if not self._validation_supply_budget(codes) or k < 0:
                 self.supply_limited[b, n] = k >= 0
                 self.assigned[b, n] = -1 if k < 0 else self.assigned[b, n]
                 self.cursor[b] += 1
                 return
             # from 0 after a fresh map or from a table (the up-search meets the target from blue, as the map did);
             # after an online barrel shift from the held code (the ring keeps the heat its drift was measured with)
-            if self._start_ring(b, n, from_zero=not self.retarget[b]):
+            if self._helper_start_ring_search(b, n, from_zero=not self.retarget[b]):
                 self.busy[b] = True
             else:
                 self.cursor[b] += 1
@@ -679,7 +681,7 @@ class WdmSupervisor(BaseController):
         st = f.state[b, n]
         if st == ST_LOCK:
             # wrong-line check: the acquired peak against the mapped height of that resonance
-            w, ln, _, h = self._ring_events(b, n)
+            w, ln, _, h = self._helper_ring_events(b, n)
             k = int(self.target_ev[b, n])
             h_map = float(h[k]) if 0 <= k < h.size and np.isfinite(h[k]) else np.nan
             h_now = float(f.y_pk[b, n] - f.y_bg[b, n])
@@ -688,14 +690,14 @@ class WdmSupervisor(BaseController):
             if low and not self.retried[b, n]:
                 self.retried[b, n] = True
                 # occupied or wrong resonance: try the next order of the same line
-                k2 = self._target_index(b, n, int(self.target_line[b, n]), w_min=w[k] + 1e-9)
+                k2 = self._helper_target_index(b, n, int(self.target_line[b, n]), w_min=w[k] + 1e-9)
                 if k2 >= 0:
                     self.target_ev[b, n] = k2
-                    self._start_ring(b, n, from_zero=True)
+                    self._helper_start_ring_search(b, n, from_zero=True)
                     return
-            self._verify_lock(b, n)
+            self._validation_fresh_lock(b, n)
             k = int(self.target_ev[b, n])
-            w, _, _, _ = self._ring_events(b, n)
+            w, _, _, _ = self._helper_ring_events(b, n)
             if 0 <= k < w.size and np.isfinite(f.w_event[b, n]):
                 dk = float(f.w_event[b, n] - w[k])
                 sp = np.diff(w)
@@ -712,10 +714,10 @@ class WdmSupervisor(BaseController):
             self.cursor[b] += 1
             self.busy[b] = False
 
-    def _track_step(
-        self: WdmSupervisor,
+    def _helper_track_step(
+        self: WdmSupervisor,  # self = controller (mixed units) - ring acquisition and optical-line assignments for the bank - type WdmSupervisor
         b,
-    ) -> None:
+    ) -> None:  # return = None - rearm assigned failures and rotate a cyclic map after sustained excessive heater demand - type None
         f = self.fsm
         p = self.params
         # a ring that lost its lock in TRACK and whose re-search failed (no light for a while: a line failover gap,
@@ -726,10 +728,10 @@ class WdmSupervisor(BaseController):
             if np.any(again):
                 mask = np.zeros((self.B, self.N), bool)
                 mask[b] = again
-                f.rearm(mask)
+                f.helper_rearm_search(mask)
         locked = f.state[b] == ST_LOCK
         hot = np.any(locked & (f.code[b] >= p.excess_code_frac * f.code_max))
-        over = not self._budget_ok(np.where(locked, f.code[b], 0))
+        over = not self._validation_supply_budget(np.where(locked, f.code[b], 0))
         self.excess[b] = self.excess[b] + 1 if (hot or over) else 0
         if self.excess[b] < p.excess_steps:
             return
@@ -747,7 +749,7 @@ class WdmSupervisor(BaseController):
         self.drift_ring[b] = drift
         new = (self.target_line[b] + 1) % self.L
         for n in range(self.N):
-            k = self._target_index(b, n, int(new[n]), w_below=float(f.w[b, n] - drift[n]))
+            k = self._helper_target_index(b, n, int(new[n]), w_below=float(f.w[b, n] - drift[n]))
             self.target_ev[b, n] = k
         self.shift[b] = (self.shift[b] + 1) % self.L
         self.target_line[b] = new
@@ -763,11 +765,13 @@ class WdmSupervisor(BaseController):
         self.busy[b] = False
 
     # ------------------------------------------------------------------------------------------------ telemetry
-    def telemetry(self: WdmSupervisor) -> dict[str, np.ndarray]:
+    def telemetry(
+        self: WdmSupervisor,  # self = controller (mixed units) - ring acquisition and optical-line assignments for the bank - type WdmSupervisor
+    ) -> dict[str, np.ndarray]:
         f = self.fsm
-        p_est = self._power(f.code)
+        p_est = self._physics_heater_power_w(f.code)
         return {"state": f.state.astype(float), "phase": np.repeat(self.phase[:, None], self.N, 1).astype(float),
-                "locked": f.locked.astype(float), "detuning_est_pm": f.detuning_est_pm(self.y),
+                "locked": f.locked.astype(float), "detuning_est_pm": f.physics_detuning_estimate_pm(self.y),
                 "integrator": f.u.copy(), "integrator_saturated": f.saturated.astype(float),
                 "target_line": self.target_line.astype(float), "assigned_line": self.assigned.astype(float),
                 "map_events": self.map_events.astype(float), "map_ok": self.map_ok.astype(float),

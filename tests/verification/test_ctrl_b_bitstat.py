@@ -18,7 +18,7 @@ import numpy as np
 import pytest
 
 from mrm.control import registry
-from mrm.control.api import validate_telemetry
+from mrm.control.api import validation_telemetry
 from mrm.control.baselines.bitstat_lock import BitStatLock, BitStatParams
 from mrm.control.baselines.ramp_acquire import ST_LOCK
 from mrm.plant import optics
@@ -40,10 +40,10 @@ def nominal():
 
 def test_registered_and_needs_the_threshold(nominal):
     cfg, _, spec = nominal
-    c = registry.create("bitstat_lock", {"po_step": 0.02})
+    c = registry.assembly_controller("bitstat_lock", {"po_step": 0.02})
     assert isinstance(c, BitStatLock) and c.params.po_step == 0.02
     c.reset(spec)
-    validate_telemetry(c.telemetry(), spec)
+    validation_telemetry(c.telemetry(), spec)
     cfg2 = load_g26(overrides=["controller_interface.bind.datapath.bitstat_threshold=scenario"], knowledge=KNOW)
     spec2 = make_spec(cfg2, 1)
     with pytest.raises(ValueError, match="bitstat_threshold"):
@@ -73,7 +73,7 @@ def test_threshold_trackers_find_the_level_medians(nominal):
         p_lo = 1.0 - norm.cdf((t[0, 0] + 0.5 - mu_lo) / s)
         above = rng.binomial(int(W / 2), p_hi) + rng.binomial(int(W / 2), p_lo)
         target = 0.25 * W if which == 0 else 0.75 * W
-        c._update_tracker(sel, which, np.full((1, spec.n_rings), float(above)), target, amp)
+        c._helper_update_threshold_tracker(sel, which, np.full((1, spec.n_rings), float(above)), target, amp)
     assert abs(c.t_hi[0, 0] - mu_hi) < 0.5 * s
     assert abs(c.t_lo[0, 0] - mu_lo) < 0.5 * s
 

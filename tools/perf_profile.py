@@ -10,7 +10,7 @@ after that each component on the evolving state, in its own compiled loop (n cal
   substep constants (cache_refresh_engine_optics), the self-heating bounds, the swing capacitance and the data heat;
 - the implicit self-heating step of the bank, and physics_trial_absorption_for_tick on every ring (one ring evaluation each);
 - the sensors of a tick (monitor, errors, temperature, readback) and the monitor alone, physics_record_world_truth, the oracle, the
-  metrics and the controller edge (release_row).
+  metrics and the controller edge (io_release_world_observation).
 
 Each loop runs one component again and again on a state that the other components do not advance. So a number is
 the cost of the component, not a simulation. The harness compiles the kernel components again: several minutes.
@@ -145,28 +145,28 @@ def p_swing_heat(P, S, b, n):
 
 
 def implicit_tables(P, S, b):
-    """The per-block tables that kernel._world_block builds for _solver_coupled_temperatures_for_tick (fixed policy, substep power 0).
+    """The per-block tables that kernel._physics_advance_world_block builds for _solver_coupled_temperatures_for_tick (fixed policy, substep power 0).
 
     Returns the arguments of p_implicit after b: (coef, uu, ms_exo, ms_cross, idx_ax, opt_tab, obs_end, gobs, unit)."""
     ta = _helper_world_row(P.th_a, b)[0]
     tc0 = _helper_world_row(P.th_c0, b)[0]
     tc1 = _helper_world_row(P.th_c1, b)[0]
-    idx_exo, idx_cross, idx_ax, unit, hs_lo, hs_hi = kernel._lag_lists(P.th_lag_src, P.th_lag_kind, P.th_obs_ptr,
+    idx_exo, idx_cross, idx_ax, unit, hs_lo, hs_hi = kernel._assembly_lag_lists(P.th_lag_src, P.th_lag_kind, P.th_obs_ptr,
                                                                   P.th_heater_obs, P.th_heater_src, P.th_src_scale)
     m_tot, n_obs, n_src = ta.shape[0], P.th_obs_ptr.shape[0] - 1, P.th_src_scale.shape[0]
     w, gobs, gsplit = np.empty(m_tot), np.empty(n_obs), np.empty(P.n_rings)
-    kernel._thermal_gains(tc0, tc1, P.th_lag_src, P.th_lag_kind, P.th_obs_ptr, P.th_heater_obs, P.th_heater_src,
+    kernel._physics_thermal_gains(tc0, tc1, P.th_lag_src, P.th_lag_kind, P.th_obs_ptr, P.th_heater_obs, P.th_heater_src,
                      P.th_src_scale, w, gobs, gsplit)
     coef = np.empty(4 * m_tot)
-    kernel._pack_lag_coefs(ta, tc0, tc1, w, coef)
-    ms_cross, opt_tab = kernel._lag_pair_tables(idx_cross, P.th_opt_lags, P.th_lag_src, P.th_lag_obs, P.th_src_ring)
+    kernel._packing_lag_coefs(ta, tc0, tc1, w, coef)
+    ms_cross, opt_tab = kernel._assembly_lag_pair_tables(idx_cross, P.th_opt_lags, P.th_lag_src, P.th_lag_obs, P.th_src_ring)
     dead = np.empty(n_src, np.bool_)
-    kernel._find_dead_sources(S.th_x[b], P.th_lag_src, P.th_lag_kind, n_src, dead)
+    kernel._helper_find_dead_sources(S.th_x[b], P.th_lag_src, P.th_lag_kind, n_src, dead)
     ms_exo = np.empty(2 * idx_exo.shape[0], np.int64)
     obs_end = np.empty(n_obs, np.int64)
-    n_exo = kernel._live_lags(dead, P.th_lag_src, P.th_obs_ptr, idx_exo, ms_exo, obs_end)
+    n_exo = kernel._helper_live_lags(dead, P.th_lag_src, P.th_obs_ptr, idx_exo, ms_exo, obs_end)
     uu = np.empty(2 * n_src)
-    kernel._pack_source_inputs(S.th_u0[b], S.th_u1[b], uu)
+    kernel._packing_source_inputs(S.th_u0[b], S.th_u1[b], uu)
     return coef, uu, ms_exo[:2 * n_exo].copy(), ms_cross, idx_ax, opt_tab, obs_end, gobs, unit
 
 
@@ -276,7 +276,7 @@ def p_metrics(P, S, b, k0, n):
 @njit(cache=True)
 def p_release(P, S, b, k0, n):
     for i in range(n):
-        kernel.release_row(P, S, b, k0 + 10 * i)
+        kernel.io_release_world_observation(P, S, b, k0 + 10 * i)
 
 
 # --------------------------------------------------------------------------------------------------------------- timing
@@ -302,7 +302,7 @@ def main(argv=None):
         plant = perf_bench.bench_plant(1, {}, locked=opts.locked)
     run_block = plant.cache_compiled_run_block()
     done = np.zeros(1, np.int64)             # ticks advanced per world (written by the kernel)
-    run_block(kernel.null_step, kernel.null_step, plant.P, plant.S, np.int64(plant.tick), np.int64(WARMUP_TICKS),
+    run_block(kernel.helper_null_controller_step, kernel.helper_null_controller_step, plant.P, plant.S, np.int64(plant.tick), np.int64(WARMUP_TICKS),
               np.int64(kernel.MODE_OPEN), np.int64(0), done)
     plant.tick += int(done[0])
     P, S = plant.P, plant.S
@@ -315,7 +315,7 @@ def main(argv=None):
     for _ in range(REPEATS):
         it0 = int(S.world_int[0, kernel.WI_SH_ITER])
         t = time.perf_counter()
-        run_block(kernel.null_step, kernel.null_step, P, S, np.int64(plant.tick), np.int64(n),
+        run_block(kernel.helper_null_controller_step, kernel.helper_null_controller_step, P, S, np.int64(plant.tick), np.int64(n),
                   np.int64(kernel.MODE_OPEN), np.int64(0), done)
         walls.append((time.perf_counter() - t) / n * 1e6)
         plant.tick += int(done[0])

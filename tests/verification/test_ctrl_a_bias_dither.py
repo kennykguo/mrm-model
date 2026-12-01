@@ -20,7 +20,7 @@ import test_ctrl_a_harness as harness
 from mrm.control import registry
 from mrm.control.api import ActionValidator, helper_fast_action_size, helper_fast_observation_size
 from mrm.control.baselines import bias_dither
-from mrm.control.baselines.bias_dither import BiasDither, bias_fast, demod_reference
+from mrm.control.baselines.bias_dither import BiasDither, helper_bias_dither_fast_kernel, helper_reference_demodulation
 
 
 def report(tag, m: harness.LockMetrics, **extra):
@@ -50,14 +50,14 @@ def test_fast_kernel_equals_python_reference_bit_for_bit():
         fobs[2 + N:2 + 2 * N] = codes[t]
         fobs[2 + 2 * N:2 + 3 * N] = 4 * t
         before = [int(s_i[1 + bias_dither._IS_PER_RING * i + bias_dither._IS_CYCLES]) for i in range(N)]
-        bias_fast(p_i, p_f, s_i, s_f, fobs, fact)
+        helper_bias_dither_fast_kernel(p_i, p_f, s_i, s_f, fobs, fact)
         for i in range(N):
             if int(s_i[1 + bias_dither._IS_PER_RING * i + bias_dither._IS_CYCLES]) != before[i]:
                 b = i * R
                 got[i].append((s_f[b + bias_dither._FS_S1], s_f[b + bias_dither._FS_S2],
                                s_f[b + bias_dither._FS_Y0], s_f[b + bias_dither._FS_RATIO]))
     for i in range(N):
-        want = demod_reference(codes[:, i], 3, 1, 200.0, start_phase=i % 4)
+        want = helper_reference_demodulation(codes[:, i], 3, 1, 200.0, start_phase=i % 4)
         assert len(want) == len(got[i]) > 20
         for g, w in zip(got[i], want):
             assert g == w, (i, g, w)                       # bit-identical, not approximately equal
@@ -89,7 +89,7 @@ def toy_fast_loop(ctrl, spec, toy: harness.ToyRings, n_steps: int, m: int = 3, d
                 fobs[b, 0], fobs[b, 1] = toy.tick, N
                 fobs[b, 2:2 + N] = 1
                 fobs[b, 2 + N:2 + 2 * N] = code[b]
-                bias_fast(p_i[b], p_f[b], s_i[b], s_f[b], fobs[b], fact[b])
+                helper_bias_dither_fast_kernel(p_i[b], p_f[b], s_i[b], s_f[b], fobs[b], fact[b])
             off = fact[:, N:].copy()                        # fast action: [heater offset[N], bias offset[N]]
             toy.tick += 3
         obs = toy.observation()
@@ -98,7 +98,7 @@ def toy_fast_loop(ctrl, spec, toy: harness.ToyRings, n_steps: int, m: int = 3, d
         sens["tx.monitor.samples"][..., :m] = blocks
         sens["tx.monitor.count"][...] = m
         from mrm.control.api import Observation
-        act = v.validate(ctrl.step(Observation(toy.tick, spec.tick_s, sens, dict(obs.new))) or {})
+        act = v.validation_actions(ctrl.step(Observation(toy.tick, spec.tick_s, sens, dict(obs.new))) or {})
         toy.heater = act["tx.heater"].astype(np.int64)
         toy.bias = act["tx.bias"].astype(np.int64)
         xs.append(toy.x.copy())
@@ -163,7 +163,7 @@ def test_requires_bias_binding_and_checks():
         BiasDither(nope=1)
     with pytest.raises(ValueError, match="range"):
         BiasDither(bias_v=1.05).reset(harness.toy_spec(1, 2, bias=True))
-    assert isinstance(registry.create("bias_dither", {"gain": 0.2}), BiasDither)
+    assert isinstance(registry.assembly_controller("bias_dither", {"gain": 0.2}), BiasDither)
 
 
 def test_fall_during_identification_recaptures_and_keeps_r_set():
@@ -185,7 +185,7 @@ def test_fall_during_identification_recaptures_and_keeps_r_set():
     def drift(t, k):
         if k == 40:
             t.u0 += 3000.0
-        states.append(int(ctrl.ring_values(0, True)[0, 0]))
+        states.append(int(ctrl.helper_ring_values(0, True)[0, 0]))
     xs = toy_fast_loop(ctrl, spec, toy, 1500, drift=drift)
     assert states[40] in (bias_dither.B_IDP, bias_dither.B_IDM)              # the kick fell inside the identification
     tel = ctrl.telemetry()

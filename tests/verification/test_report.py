@@ -304,7 +304,7 @@ def test_sensitivity_chunks_give_every_row_its_own_seeds(monkeypatch):
         n = int(exp["n_mc"])
         noise_seeds.extend(int(exp["seeds"]["noise"]) + b for b in range(n))     # world b of a chunk: base + b
         return SimpleNamespace(summary={"world_summary": {"m": [0.0] * n}})
-    monkeypatch.setattr(experiment, "run", fake_run)
+    monkeypatch.setattr(experiment, "io_run_experiment", fake_run)
     monkeypatch.setattr(sensitivity, "validation_check_injection", lambda space, U: {"ok": True})
     U = np.tile(sensitivity.UncertaintySpace(report._io_load_cfg("g26")).helper_nominal_u(), (5, 1))
     worlds = report.physics_evaluate_worlds("g26", U, chunk=2, log=lambda s: None)
@@ -351,7 +351,7 @@ def test_injected_worlds_run_on_the_engine():
         f = Path(td) / "nom.yaml"
         f.write_text(report._assembly_sensitivity_experiment_yaml("g26", 1).replace("kind: mc", "kind: run").replace(
             "uncertainty: lhs", "uncertainty: nominal").replace("  n_mc: 1\n", "  batch: 1\n"))
-        res = experiment.run(str(f), write=False, log=lambda s: None, options={"n_threads": 2, "record": []})
+        res = experiment.io_run_experiment(str(f), write=False, log=lambda s: None, options={"n_threads": 2, "record": []})
     nom = experiment.packing_world_scores(res.cases["main"].metrics)
     for k in ("oma_penalty_db_worst", "mean_reloma_db", "excursion_count", "wrong_line_rings"):
         assert world_metrics[k][0] == pytest.approx(float(nom[k][0]), rel=1e-6, abs=1e-9), k

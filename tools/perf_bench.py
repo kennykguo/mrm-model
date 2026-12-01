@@ -57,7 +57,7 @@ def bench_plant(n_worlds, plant_kw, *, locked=False, policy="fixed"):
             cfg = params.io_load_device("g26", overrides=["sim.reset_ramp_s=1e-4"])
             pp = params.assembly_device_worlds(cfg, n_worlds, seeds=7)
         scenario = scenario_registry.assembly_scenario_from_config(cfg)
-        spec = ControllerSpec.from_config(cfg, n_batch=n_worlds, nominal=cfg, scenario_drives=scenario.helper_owned_actuators,
+        spec = ControllerSpec.assembly_from_config(cfg, n_batch=n_worlds, nominal=cfg, scenario_drives=scenario.helper_owned_actuators,
                                           scenario_offsets=scenario.helper_offset_actuators)
         plant = Plant(pp, scenario, spec, substep_policy=policy, histogram=False, **plant_kw)
         if locked:
@@ -89,8 +89,8 @@ def measure(case, reps, n_ticks, plant_kw):
     done = np.zeros(n_worlds, np.int64)          # ticks advanced per world (written by the kernel)
 
     def advance(n):
-        """n open-loop ticks with no controller (both step functions are the kernel's null_step)."""
-        run_block(kernel.null_step, kernel.null_step, plant.P, plant.S, np.int64(plant.tick), np.int64(n),
+        """n open-loop ticks with no controller (both step functions are the kernel's helper_null_controller_step)."""
+        run_block(kernel.helper_null_controller_step, kernel.helper_null_controller_step, plant.P, plant.S, np.int64(plant.tick), np.int64(n),
                   np.int64(kernel.MODE_OPEN), np.int64(0), done, n_threads=n_threads)
         plant.tick += int(done[0])
     advance(WARMUP_TICKS)

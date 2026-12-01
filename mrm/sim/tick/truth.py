@@ -284,7 +284,7 @@ def _physics_evaluate_world_truth(
         truth[TR_DECL, n] = dl
         truth[TR_BER, n] = ring_float[
             RF_BER, n
-        ]  # ber_from_oma of ring_float[RF_OMA], set with it (_world_loop)
+        ]  # ber_from_oma of ring_float[RF_OMA], set with it (_physics_advance_world_steps)
     # wrong line against the declared assignment (metrics.allowed_assignments)
     for n in range(n_r):
         lo_ = ring_int[RI_LINE_ON, n]

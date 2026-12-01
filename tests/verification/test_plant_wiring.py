@@ -391,7 +391,7 @@ class ReferencePlant:
         Kept as is on purpose: the bit-statistics sampler gets threshold 0, not the ``datapath.bitstat_threshold``
         actuator. Benches that need the actuator (tests/verification/test_ctrl_b_plant.py) override this method. The
         caller must call it once per controller period (``pop_period``), or the monitor FIFO overflows and ``latest``
-        goes stale. The engine (mrm.sim.kernel.release_row) uses the actuator threshold and releases at every edge."""
+        goes stale. The engine (mrm.sim.kernel.io_release_world_observation) uses the actuator threshold and releases at every edge."""
         rel = self.mon.io_release_samples(k)
         sensors, new = self.mon.packing_monitor_channels(rel)
         s2, n2 = self.temps.io_release_sensor_channels(k)
@@ -419,7 +419,7 @@ def g26_setup():
         warnings.simplefilter("ignore")       # missing-artefact fallbacks warn until the extraction lands
         cfg = params.io_load_device("g26")
         pp = params.assembly_device_worlds(cfg, 2, seeds=7)
-    spec = ControllerSpec.from_config(cfg, n_batch=2, nominal=cfg)
+    spec = ControllerSpec.assembly_from_config(cfg, n_batch=2, nominal=cfg)
     plant = ReferencePlant(pp, cfg, pop_period=spec.period_ticks)
     return cfg, pp, spec, plant
 
@@ -642,7 +642,7 @@ def test_every_preset_builds_every_leaf(preset):
     DatapathHw.assembly_datapath_from_preset(pp)
     LaserHw.assembly_laser_from_preset(pp)
     assert hp.law.shape == (3,)
-    spec = ControllerSpec.from_config(cfg, n_batch=3, nominal=cfg)
+    spec = ControllerSpec.assembly_from_config(cfg, n_batch=3, nominal=cfg)
     assert spec.period_ticks >= 1
     sc = scenario_registry.assembly_scenario_from_config(cfg)
     sc.assembly_scenario_arrays(dt_s=pp.timing.dt_s, n_rings=pp.n_rings, n_lines=pp.n_lines, batch=3,

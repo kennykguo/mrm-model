@@ -2,7 +2,7 @@
 # start with runner.run for one batch run or a static locked-state survey.
 # kernel_ref.ReferenceEngine.step shows one tick in readable NumPy code.
 # state_spec defines packed arrays and row meanings.
-# kernel._world_loop is the compiled tick loop.
+# kernel._physics_advance_world_steps is the compiled tick loop.
 # metrics tracks performance without full traces.
 # experiment loads YAML cases and writes results.
 # manifest handles provenance, stored arrays, and reproduction checks.

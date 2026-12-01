@@ -36,7 +36,7 @@ def physics_aggressor_feasibility(
     if not names:
         return _assembly_blocked_result("aggressor_feasibility", target, unit, "no controllers listed in replica_args",
                         controllers=names, aggressor=a.get("aggressor"))
-    have = set(registry.available())
+    have = set(registry.helper_available_controllers())
     missing = [c for c in names if c not in have]
     if missing:
         return _assembly_blocked_result("aggressor_feasibility", target, unit,

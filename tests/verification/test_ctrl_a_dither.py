@@ -143,8 +143,8 @@ def test_peak_mode_on_g26_sits_next_to_the_fold():
 
 
 def test_registry_and_checks():
-    assert registry.resolve("dither_lockin") is DitherLockin
-    assert isinstance(registry.create("dither_lockin_c", {"mode": "peak"}), DitherLockinCompiled)
+    assert registry.helper_resolve_controller("dither_lockin") is DitherLockin
+    assert isinstance(registry.assembly_controller("dither_lockin_c", {"mode": "peak"}), DitherLockinCompiled)
     with pytest.raises(ValueError):
         DitherLockin(mode="third")
     with pytest.raises(ValueError):

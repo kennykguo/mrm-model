@@ -87,8 +87,8 @@ def assembly_report_header(
 ):
     # The thermal-response caveat applies when a controller’s performance is being judged.
     lines = [Q1_CAVEAT] if controller_report else []
-    lines += [f"experiment {exp.name} (kind {exp.kind}), config {exp.cfg.helper_device_fingerprint()[:12]}, experiment hash "
-              f"{exp.hash[:12]}", f"files: {', '.join(exp.cfg.files)}"]
+    lines += [f"experiment {exp.helper_experiment_name} (kind {exp.helper_experiment_kind}), config {exp.cfg.helper_device_fingerprint()[:12]}, experiment hash "
+              f"{exp.helper_experiment_fingerprint[:12]}", f"files: {', '.join(exp.cfg.files)}"]
     return lines
 
 
@@ -103,7 +103,7 @@ def validation_report_criteria(
     bool | None,  # return[0] = passed (1) - overall result of requested criteria, or None when the run has no decision - type bool | None
     str,  # return[1] = status (1) - outcome of this experiment, including refused compression or failed acceptance - type str scalar
 ]:
-    crit = assembly_criteria(exp.option("acceptance"))
+    crit = assembly_criteria(exp.helper_extension_option("acceptance"))
     # Without a requested criterion the scores describe the run, with no pass or fail judgment.
     if not crit:
         # Return a successful execution status separately from that absent judgment.

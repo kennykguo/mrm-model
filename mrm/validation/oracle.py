@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from mrm.control import models as linear_models
-from mrm.control.baselines.kalman_lqg import design_lqg
+from mrm.control.baselines.kalman_lqg import assembly_lqg_design
 
 __all__ = ["TruthState", "OracleTarget", "physics_oracle_target", "physics_oma_penalty_db", "physics_reloma_db", "validation_reachable", "Oracle"]
 
@@ -98,7 +98,7 @@ def validation_reachable(
 
 
 # the oracle's target in every world of the TRUE PlantParams `pp`.
-# conditions — one Conditions per world, or None to take each world's nominal conditions from `cfg` (`models.conditions_from_config`).
+# conditions — one Conditions per world, or None to take each world's nominal conditions from `cfg` (`models.assembly_conditions_from_config`).
 # stable_margin — the target's loop gain must be below 1 - stable_margin.
 def physics_oracle_target(
     pp,
@@ -113,11 +113,11 @@ def physics_oracle_target(
     reachable_points = np.zeros((B, N), bool)
     statics = []
     for b in range(B):
-        world_conditions = (linear_models.conditions_from_config(pp, b,
+        world_conditions = (linear_models.assembly_conditions_from_config(pp, b,
             cfg=cfg) if conditions is None else conditions[b])
-        det_m, oma_w, oma_u_w, det_u_m = linear_models.oma_optimal_detuning(pp, b, cond=world_conditions,
+        det_m, oma_w, oma_u_w, det_u_m = linear_models.solver_oma_optimal_detuning(pp, b, cond=world_conditions,
                                                                            stable_margin=stable_margin)
-        operating_point = linear_models.static_point(pp, b, det_m, cond=world_conditions)
+        operating_point = linear_models.solver_static_point(pp, b, det_m, cond=world_conditions)
         statics.append(operating_point)
         (out["detuning_m"][b], out["oma_w"][b], out["oma_unrestricted_w"][b],
          out["detuning_unrestricted_m"][b]) = det_m, oma_w, oma_u_w, det_u_m
@@ -205,15 +205,15 @@ class Oracle:
     ) -> None:
         pp, spec = self.pp, self.spec
         N = int(pp.n_rings)
-        optimal_detuning, oma, _, _ = linear_models.oma_optimal_detuning(pp, b, cond=cond,
+        optimal_detuning, oma, _, _ = linear_models.solver_oma_optimal_detuning(pp, b, cond=cond,
             stable_margin=self.stable_margin)
-        ring_models = linear_models.linearize_bank(self.cfg, linear_models.OperatingPoint(detuning_m=optimal_detuning),
-                                                   spec.period_s, latency_ticks=self.latency_ticks,
+        ring_models = linear_models.assembly_linear_bank_models(self.cfg, linear_models.OperatingPoint(detuning_m=optimal_detuning),
+                                                   spec.helper_period_s, latency_ticks=self.latency_ticks,
                                                    measurement="none", pp=pp, b=b, cond=cond)
-        design = design_lqg(ring_models, q_pm=self.q_pm, r_codes=self.r_codes, kalman=False)   # full state - no filter
+        design = assembly_lqg_design(ring_models, q_pm=self.q_pm, r_codes=self.r_codes, kalman=False)   # full state - no filter
         old_design = self.designs[b]
         self.designs[b] = design
-        self.lag_maps[b] = [linear_models.ring_block_lags(pp, b, n) for n in range(N)]
+        self.lag_maps[b] = [linear_models.helper_ring_block_lags(pp, b, n) for n in range(N)]
         # c_R - ring temperature (K) per grouped thermal state = (detuning per state) / (detuning per kelvin)
         self.ring_k_per_state[b] = [ring_model.Cc[_Y_DETUNING] / ring_model.Dc[_Y_DETUNING,
             _U_DISTURBANCE] for ring_model in ring_models]
@@ -329,13 +329,13 @@ class Oracle:
             op_point = design.models[0].op
             n_thermal = design.models[0].Ac.shape[0]
             z_world = np.zeros((N, n_thermal))
-            detuning_m = linear_models.resonance_detuning_m(self.pp, b, truth.t_ring_k[b], truth.conditions[b])
+            detuning_m = linear_models.physics_resonance_detuning_m(self.pp, b, truth.t_ring_k[b], truth.conditions[b])
             for n in range(N):
                 lag_index, residue, source = self.lag_maps[b][n]
                 z_lag = truth.x[b, lag_index] / residue
                 z_op = np.where(source == 0, op_point.heater_power_w[n], op_point.p_abs_w[n])
                 z_world[n, :lag_index.size] = z_lag - z_op
-                if n_thermal > lag_index.size:          # heater settle-filter state (models._model_for_ring) - its
+                if n_thermal > lag_index.size:          # heater settle-filter state (models._assembly_ring_model) - its
                     z_world[n, lag_index.size:] = self.delay_line[b][n, -1]  # input is the code leaving the line
                 shift_m_per_k = design.models[n].Dc[_Y_DETUNING, _U_DISTURBANCE]
                 disturbance_k = ((detuning_m[n] - self.det_target[b, n]) / shift_m_per_k
@@ -374,7 +374,7 @@ class Oracle:
                     self._last_retarget[b] = truth.tick
                     self.n_retargets += 1
         z_dev, d_pm, err_pm = self._physics_disturbance_pm(truth)
-        period_ms = self.spec.period_s * 1e3
+        period_ms = self.spec.helper_period_s * 1e3
         d_rate_pm_per_ms = np.where(np.isfinite(self._d_prev_pm), (d_pm - self._d_prev_pm) / period_ms, 0.0)
         d_rate_pm_per_ms = np.where(self.bumpless[:, None], 0.0, d_rate_pm_per_ms)
         self._d_prev_pm = d_pm
@@ -395,7 +395,7 @@ class Oracle:
             # the augmented state stacks thermal states, delay registers, d + I, and the disturbance rate.
             # trim the vector to the design size.
             z_full = np.concatenate([z_dev[b], self.delay_line[b], (d_pm[b] + self.integral_pm[b])[:, None],
-                                     d_rate_pm_per_ms[b][:, None]], axis=1)[:, :design.nz]
+                                     d_rate_pm_per_ms[b][:, None]], axis=1)[:, :design.helper_state_count]
             code_deviation = -np.einsum("nz,nz->n", design.Kf, z_full)
             # an unreachable target (validation_reachable() - beyond the code range, no heater authority, bank over the supply) is not regulated - the oracle holds the code nearest to it (the range end) instead of winding up
             requested_code = np.where(self.reach[b], design.u0 + code_deviation, design.u0)

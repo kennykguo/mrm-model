@@ -20,54 +20,54 @@ import sys
 import tempfile
 
 from mrm.params.extraction.heat_study.artifacts import (
-    HEATER_EFFICIENCY_NM_PER_MW, _jsonable, artefact_paths, dlambda_dt_hypotheses, load_rom, rom_dc_scale,
-    io_sha256_file, tool_versions, update_sidecar, write_artefact,
+    HEATER_EFFICIENCY_NM_PER_MW, _helper_jsonable, io_artefact_paths, physics_dlambda_dt_hypotheses, io_load_rom_artefact, physics_rom_dc_scale,
+    io_sha256_file, helper_tool_versions, io_update_sidecar, io_write_artefact,
 )
 from mrm.params.extraction.heat_study.bank_check import (
-    SUPERPOSITION_TARGET, bank_driven_rings, stage_three_d, superposition_record,
+    SUPERPOSITION_TARGET, helper_bank_driven_rings, io_stage_three_d, packing_superposition_record,
 )
 from mrm.params.extraction.heat_study.convergence import (
-    CONV_CROSS, MESH_NOISE_REL, conservative_mesh_bound, convergence_study, key_metrics, richardson,
+    CONV_CROSS, MESH_NOISE_REL, validation_conservative_mesh_bound, validation_mesh_convergence_study, physics_key_metrics, validation_richardson_mesh_error,
 )
 from mrm.params.extraction.heat_study.device import (
     AIR_K_W_PER_M_K, AIR_RHO_C_J_PER_M3_K, ASSUMPTIONS, CROSS_R_UM, FAMILIES, FILMS, OBSERVERS, OUT_DIR,
-    PERMC, REPO, RING_SOURCES, SCHEMA, SCHEMA_VAL8, SITE_SOURCES, SOURCES, ThermalConfig, _LOG_T0, _film_k,
-    default_config, log, material_table,
+    PERMC, REPO, RING_SOURCES, SCHEMA, SCHEMA_VAL8, SITE_SOURCES, SOURCES, ThermalConfig, _LOG_T0, _physics_film_conductivity,
+    assembly_default_config, io_log_progress, physics_material_table,
 )
 from mrm.params.extraction.heat_study.diffusion import AxisymFEM
-from mrm.params.extraction.heat_study.extraction import TAUS_NOTE, extract, fit_ladder, stage_extract
+from mrm.params.extraction.heat_study.extraction import TAUS_NOTE, io_extract_thermal_rom, solver_fit_ladder, io_stage_extract
 from mrm.params.extraction.heat_study.imec import (
-    IMEC_TARGETS, IMEC_UCUT, _dlambda_dt_arrays, _neff_femwell, imec_config, imec_material_table, imec_run,
-    mode_dlambda_dt, stage_val8, write_val8_sidecar,
+    IMEC_TARGETS, IMEC_UCUT, _physics_dlambda_dt_arrays, _physics_neff_femwell, assembly_imec_config, physics_imec_material_table, physics_imec_response,
+    physics_mode_dlambda_dt, io_stage_val8, io_write_val8_sidecar,
 )
 from mrm.params.extraction.heat_study.layered_check import (
-    LayeredAnalytic, _graded_nodes, _layered_rects, layered_check_config, layered_tensor_mesh,
-    stage_analytic,
+    LayeredAnalytic, _assembly_graded_nodes, _assembly_layered_rects, assembly_layered_check_config, assembly_layered_tensor_mesh,
+    io_stage_analytic,
 )
 from mrm.params.extraction.heat_study.mesh import (
-    MeshSpec, Rect, _stack_rects, classify, mesh_axisym, mesh_spec_for, ring_geometry, site_geometry,
+    MeshSpec, Rect, _assembly_stack_rects, helper_classify_points, assembly_axisym_mesh, assembly_mesh_spec, assembly_ring_geometry, assembly_site_geometry,
 )
 from mrm.params.extraction.heat_study.mesh3d import (
-    Fem3D, Shape3, amg_factory, bank_geometry3d, locate_tets, mesh_3d, ring_points_3d, run_3d,
+    Fem3D, Shape3, solver_amg_factory, assembly_bank_geometry_3d, helper_locate_tets, assembly_mesh_3d, helper_ring_observer_points_3d, physics_three_d_response,
 )
 from mrm.params.extraction.heat_study.observations import (
-    ModeWeight, ModelSet, _annulus_points, _bin_points, _disk_points, _heater_section_points,
-    _mode_weight_arrays, _mode_weight_impl, _site_dist, build_ring_model, build_site_model,
-    film_structures, mode_weight, observer_points, pair_list,
+    ModeWeight, ModelSet, _helper_annulus_points, _helper_bin_points, _helper_disk_points, _helper_heater_section_points,
+    _physics_mode_weight_arrays, _physics_mode_weight_points, _helper_site_distance, assembly_ring_model, assembly_site_model,
+    assembly_film_structures, physics_mode_weight, helper_observer_points, helper_pair_list,
 )
 from mrm.params.extraction.heat_study.reduction import (
     CANCEL_CROSS, CANCEL_SELF, F_FIT_HZ, F_VER_HZ, FitResult, NONCOLLOCATED_BAND_FLOOR, T_FIT_S,
-    _collocated, _fit_from_responses, _pair_model, _responses, build_roms, fit_models, reference_data,
-    verify,
+    _validation_collocated_pair, _solver_fit_from_responses, _assembly_pair_model, _packing_responses, assembly_roms, solver_fit_models, solver_reference_data,
+    validation_rom_against_fem,
 )
 from mrm.params.extraction.heat_study.results import io_write_comparison
 from mrm.params.extraction.heat_study.settings import RunOptions
 from mrm.params.extraction.heat_study.sidecars import (
-    analytic_disagreements, derive_sidecar_fields, g25_rom_dc_scales, stage_propagate,
+    validation_analytic_disagreements, packing_derived_sidecar_fields, physics_g25_rom_dc_scales, io_stage_propagate,
 )
 from mrm.params.extraction.heat_study.uncertainty import (
-    FAMILY_FIELDS, JAC_COMMON, JAC_FAMILY, NOT_SWEPT_RANGES, SWEEPS, T_SCALE_K, _metrics_for,
-    assumption_ranges, stage_uncertainty, uncertainty,
+    FAMILY_FIELDS, JAC_COMMON, JAC_FAMILY, NOT_SWEPT_RANGES, SWEEPS, T_SCALE_K, _physics_metrics_for,
+    packing_assumption_ranges, io_stage_uncertainty, physics_uncertainty_study,
 )
 
 __all__ = [
@@ -77,21 +77,21 @@ __all__ = [
     'LayeredAnalytic', 'MESH_NOISE_REL', 'MeshSpec', 'ModeWeight', 'ModelSet', 'NONCOLLOCATED_BAND_FLOOR',
     'NOT_SWEPT_RANGES', 'OBSERVERS', 'OUT_DIR', 'PERMC', 'REPO', 'RING_SOURCES', 'Rect', 'RunOptions',
     'SCHEMA', 'SCHEMA_VAL8', 'SITE_SOURCES', 'SOURCES', 'STAGES', 'SUPERPOSITION_TARGET', 'SWEEPS',
-    'Shape3', 'TAUS_NOTE', 'T_FIT_S', 'T_SCALE_K', 'ThermalConfig', '_LOG_T0', '_annulus_points',
-    '_bin_points', '_collocated', '_disk_points', '_dlambda_dt_arrays', '_film_k', '_fit_from_responses',
-    '_graded_nodes', '_heater_section_points', '_jsonable', '_layered_rects', '_metrics_for',
-    '_mode_weight_arrays', '_mode_weight_impl', '_neff_femwell', '_pair_model', '_responses', '_site_dist',
-    '_stack_rects', 'io_write_comparison', 'amg_factory', 'analytic_disagreements', 'artefact_paths',
-    'assumption_ranges', 'bank_driven_rings', 'bank_geometry3d', 'build_ring_model', 'build_roms',
-    'build_site_model', 'classify', 'conservative_mesh_bound', 'convergence_study', 'default_config',
-    'derive_sidecar_fields', 'dlambda_dt_hypotheses', 'extract', 'film_structures', 'fit_ladder',
-    'fit_models', 'g25_rom_dc_scales', 'imec_config', 'imec_material_table', 'imec_run', 'key_metrics',
-    'layered_check_config', 'layered_tensor_mesh', 'load_rom', 'locate_tets', 'log', 'main',
-    'material_table', 'mesh_3d', 'mesh_axisym', 'mesh_spec_for', 'mode_dlambda_dt', 'mode_weight',
-    'observer_points', 'pair_list', 'reference_data', 'richardson', 'ring_geometry', 'ring_points_3d',
-    'rom_dc_scale', 'run_3d', 'io_sha256_file', 'site_geometry', 'stage_analytic', 'stage_extract',
-    'stage_propagate', 'stage_three_d', 'stage_uncertainty', 'stage_val8', 'superposition_record',
-    'tool_versions', 'uncertainty', 'update_sidecar', 'verify', 'write_artefact', 'write_val8_sidecar',
+    'Shape3', 'TAUS_NOTE', 'T_FIT_S', 'T_SCALE_K', 'ThermalConfig', '_LOG_T0', '_helper_annulus_points',
+    '_helper_bin_points', '_validation_collocated_pair', '_helper_disk_points', '_physics_dlambda_dt_arrays', '_physics_film_conductivity', '_solver_fit_from_responses',
+    '_assembly_graded_nodes', '_helper_heater_section_points', '_helper_jsonable', '_assembly_layered_rects', '_physics_metrics_for',
+    '_physics_mode_weight_arrays', '_physics_mode_weight_points', '_physics_neff_femwell', '_assembly_pair_model', '_packing_responses', '_helper_site_distance',
+    '_assembly_stack_rects', 'io_write_comparison', 'solver_amg_factory', 'validation_analytic_disagreements', 'io_artefact_paths',
+    'packing_assumption_ranges', 'helper_bank_driven_rings', 'assembly_bank_geometry_3d', 'assembly_ring_model', 'assembly_roms',
+    'assembly_site_model', 'helper_classify_points', 'validation_conservative_mesh_bound', 'validation_mesh_convergence_study', 'assembly_default_config',
+    'packing_derived_sidecar_fields', 'physics_dlambda_dt_hypotheses', 'io_extract_thermal_rom', 'assembly_film_structures', 'solver_fit_ladder',
+    'solver_fit_models', 'physics_g25_rom_dc_scales', 'assembly_imec_config', 'physics_imec_material_table', 'physics_imec_response', 'physics_key_metrics',
+    'assembly_layered_check_config', 'assembly_layered_tensor_mesh', 'io_load_rom_artefact', 'helper_locate_tets', 'io_log_progress', 'io_thermal_fem_command',
+    'physics_material_table', 'assembly_mesh_3d', 'assembly_axisym_mesh', 'assembly_mesh_spec', 'physics_mode_dlambda_dt', 'physics_mode_weight',
+    'helper_observer_points', 'helper_pair_list', 'solver_reference_data', 'validation_richardson_mesh_error', 'assembly_ring_geometry', 'helper_ring_observer_points_3d',
+    'physics_rom_dc_scale', 'physics_three_d_response', 'io_sha256_file', 'assembly_site_geometry', 'io_stage_analytic', 'io_stage_extract',
+    'io_stage_propagate', 'io_stage_three_d', 'io_stage_uncertainty', 'io_stage_val8', 'packing_superposition_record',
+    'helper_tool_versions', 'physics_uncertainty_study', 'io_update_sidecar', 'validation_rom_against_fem', 'io_write_artefact', 'io_write_val8_sidecar',
 ]
 
 
@@ -102,7 +102,7 @@ STAGES = ("extract", "uncertainty", "analytic", "3d", "val8", "propagate")
 
 
 # Command line - run the chosen stages (default - all) for the chosen families and films.
-def main(
+def io_thermal_fem_command(
     argv: list[str] | None = None,
 ) -> int:
     ap = argparse.ArgumentParser(prog="python -m mrm.params.extraction.thermal_fem", description='Heat-conduction FEM of a ring modulator in its chip stack, reduced to the thermal ROM that the simulator reads.')
@@ -128,15 +128,15 @@ def main(
         opts = dataclasses.replace(opts, h3d_bank=float(a.h3d_bank))
     out = a.out or (pathlib.Path(tempfile.gettempdir()) / "mrm_thermal_quick" if a.quick else OUT_DIR)
     out.mkdir(parents=True, exist_ok=True)
-    log(f"stages {stages}, families {fams}, films {films}, out {out}")
+    io_log_progress(f"stages {stages}, families {fams}, films {films}, out {out}")
     results = {}
     for st in stages:
-        fn = globals()[f"stage_{st.replace('3d', 'three_d')}"]        # stage "3d" -> stage_three_d
+        fn = globals()[f"io_stage_{st.replace('3d', 'three_d')}"]        # stage "3d" -> io_stage_three_d
         results[st] = fn(fams, films, opts, out)
-    log("done")
-    print(json.dumps(_jsonable({k: v for k, v in results.items() if k != "extract"}), indent=1)[:4000])
+    io_log_progress("done")
+    print(json.dumps(_helper_jsonable({k: v for k, v in results.items() if k != "extract"}), indent=1)[:4000])
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(io_thermal_fem_command())

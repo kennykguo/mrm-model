@@ -43,8 +43,8 @@ import numpy as np
 import pytest
 
 from mrm import params
-from mrm.control.api import ActionValidator, ControllerSpec, Observation, controller_fast_kernel, \
-    controller_telemetry, helper_fast_action_size, helper_fast_observation_size, validate_telemetry
+from mrm.control.api import ActionValidator, ControllerSpec, Observation, helper_controller_fast_kernel, \
+    helper_controller_telemetry, helper_fast_action_size, helper_fast_observation_size, validation_telemetry
 from mrm.core import rng
 from mrm.core.timing import helper_is_schedule_edge
 from mrm.plant import electrical, optics, phase, selfheat, thermal
@@ -84,7 +84,7 @@ def realize(cfg, batch: int = 1, *, nominal: bool = True, seeds: int = 0):
 
 def make_spec(cfg, batch: int, scenario=None) -> ControllerSpec:
     sc = scenario_registry.assembly_scenario_from_config(cfg) if scenario is None else scenario
-    return ControllerSpec.from_config(cfg, n_batch=batch, nominal=cfg, scenario_drives=sc.helper_owned_actuators,
+    return ControllerSpec.assembly_from_config(cfg, n_batch=batch, nominal=cfg, scenario_drives=sc.helper_owned_actuators,
                                       scenario_offsets=sc.helper_offset_actuators)
 
 
@@ -601,7 +601,7 @@ class ClosedLoop:
         self.plant, self.spec, self.ctrl = plant, spec, ctrl
         self.validator = ActionValidator(spec)
         ctrl.reset(spec)
-        self.fast_fn = controller_fast_kernel(ctrl)
+        self.fast_fn = helper_controller_fast_kernel(ctrl)
         if self.fast_fn is not None and not plant.fast_monitor:
             raise ValueError("a fast_kernel controller needs LoopPlant(fast_monitor=True)")
         self.latency = int(getattr(ctrl, "latency_ticks", 0))
@@ -705,8 +705,8 @@ class ClosedLoop:
             blk["over"][:] = False
         else:
             sensors, new = plant.release(k)
-        sens = {n: sensors[n] for n in self.spec.sensors}
-        nw = {n: new[n] for n in self.spec.sensors}
+        sens = {n: sensors[n] for n in self.spec.helper_sensor_channels}
+        nw = {n: new[n] for n in self.spec.helper_sensor_channels}
         return Observation(k, plant.dt, sens, nw)
 
     def run(self, n_ticks: int, *, record_every: int = 1):
@@ -727,11 +727,11 @@ class ClosedLoop:
                 self._fast_release_no_kernel(k)
             if helper_is_schedule_edge(k, spec.period_ticks, spec.phase_ticks):
                 obs = self._edge_obs(k)
-                act = self.validator.validate(self.ctrl.step(obs) or {})
+                act = self.validator.validation_actions(self.ctrl.step(obs) or {})
                 self.pipe.append((k + self.latency, act))
                 self.n_steps += 1
                 if self.check_telemetry and self.n_steps % 50 == 1:
-                    self.tel_last = validate_telemetry(controller_telemetry(self.ctrl), spec)
+                    self.tel_last = validation_telemetry(helper_controller_telemetry(self.ctrl), spec)
                     tel.append((k, {kk: vv.copy() for kk, vv in self.tel_last.items()}))
             while self.pipe and self.pipe[0][0] <= k:
                 _, act = self.pipe.popleft()
@@ -749,7 +749,7 @@ class ClosedLoop:
                 rec["bias"][j] = plant.lat_bias + plant.off_bias
                 j += 1
         rec["telemetry"] = tel
-        rec["saturation"] = self.validator.saturation_counts()
+        rec["saturation"] = self.validator.helper_saturation_counts()
         return rec
 
     def _fast_release_no_kernel(self, k):
@@ -828,8 +828,8 @@ class ToyRings:
         spec = self.spec
         B, N, M = spec.n_batch, spec.n_rings, spec.samples_per_step
         sensors = {}
-        for name, ch in spec.sensors.items():
-            sensors[name] = np.zeros(ch.helper_channel_shape(spec.dims), dtype=ch.helper_channel_dtype)
+        for name, ch in spec.helper_sensor_channels.items():
+            sensors[name] = np.zeros(ch.helper_channel_shape(spec.helper_dimensions), dtype=ch.helper_channel_dtype)
         y = self.M / (1.0 + self.x ** 2)
         smp = np.zeros((B, N, M))
         for j in range(self.m):
@@ -847,7 +847,7 @@ class ToyRings:
         sensors["tx.heater.applied"][...] = self.heater
         if "tx.bias.applied" in sensors:
             sensors["tx.bias.applied"][...] = self.bias
-        new = {name: np.ones((B,) + ch.helper_arrival_shape(spec.dims), bool) for name, ch in spec.sensors.items()}
+        new = {name: np.ones((B,) + ch.helper_arrival_shape(spec.helper_dimensions), bool) for name, ch in spec.helper_sensor_channels.items()}
         return Observation(self.tick, spec.tick_s, sensors, new)
 
     def run(self, ctrl, n_steps: int, *, validator=None, on_step=None):
@@ -857,7 +857,7 @@ class ToyRings:
         for k in range(n_steps):
             if on_step is not None:
                 on_step(self, k)
-            act = v.validate(ctrl.step(self.observation()) or {})
+            act = v.validation_actions(ctrl.step(self.observation()) or {})
             if "tx.heater" in act:
                 self.heater = act["tx.heater"].astype(np.int64)
             if "tx.bias" in act:
@@ -872,7 +872,7 @@ class ToyRings:
 def toy_spec(n_batch: int = 2, n_rings: int = 3, *, bias: bool = False, **kw) -> ControllerSpec:
     """A small spec for the toy loops (core defaults: 100 kHz controller, 250 kHz ADC)."""
     bind = {"tx.bias": "controller"} if bias else None
-    return ControllerSpec.build(n_batch=n_batch, n_rings=n_rings, n_lines=n_rings, tick_s=1e-6, update_rate_hz=1e5,
+    return ControllerSpec.assembly_build(n_batch=n_batch, n_rings=n_rings, n_lines=n_rings, tick_s=1e-6, update_rate_hz=1e5,
                                 bind=bind, **kw)
 
 

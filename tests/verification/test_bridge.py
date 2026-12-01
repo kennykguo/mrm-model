@@ -72,7 +72,7 @@ def cfg_bias():
 
 @pytest.fixture(scope="module")
 def spec(cfg):
-    return bridge.spec_for(cfg, scenario(), 1)
+    return bridge.assembly_controller_spec(cfg, scenario(), 1)
 
 
 @pytest.fixture(scope="module")
@@ -124,7 +124,7 @@ def test_minimal_profile_is_the_07_frame(spec, cfg_bias):
     The generated frame maps it as follows. adc = tx.monitor.latest. temp = temp.* (12-bit codes, so u16). Then come
     the latched registers of the framed actions, flags[N] (u8) and dflags (u8). dac = tx.heater. bias is in the frame
     only when tx.bias is bound to the controller."""
-    lay = bridge.FrameLayout.from_spec(spec, "minimal")
+    lay = bridge.FrameLayout.assembly_from_spec(spec, "minimal")
     assert _name_dtype_count(lay.obs_fields) == [("tx.monitor.latest", "<u2", 8), ("temp.die0", "<u2", 1),
                                                  ("tx.heater.applied", "<u2", 8), ("flags", "<u1", 8),
                                                  ("dflags", "<u1", 1)]
@@ -134,18 +134,18 @@ def test_minimal_profile_is_the_07_frame(spec, cfg_bias):
         ("monitor_valid", "new", "flags", 2), ("adc_overrange", "value", "flags", 3),
         ("adc_overrange", "new", "flags", 4), ("tx.heater.applied", "new", "flags", 5),
         ("temp.die0", "new", "dflags", 0)]
-    assert lay.obs_record_bytes == 16 + 2 + 16 + 8 + 1 and lay.obs_payload_bytes == 8 + 43
-    assert lay.act_payload_bytes == 16 + 16
-    lb = bridge.FrameLayout.from_spec(bridge.spec_for(cfg_bias, scenario(), 1), "minimal")
+    assert lay.obs_record_bytes == 16 + 2 + 16 + 8 + 1 and lay.packing_obs_payload_bytes == 8 + 43
+    assert lay.packing_act_payload_bytes == 16 + 16
+    lb = bridge.FrameLayout.assembly_from_spec(bridge.assembly_controller_spec(cfg_bias, scenario(), 1), "minimal")
     assert _name_dtype_count(lb.act_fields) == [("tx.heater", "<u2", 8), ("tx.bias", "<u2", 8)]
     assert ("tx.bias.applied", "<u2", 8) in _name_dtype_count(lb.obs_fields)
 
 
 def test_full_profile_covers_the_spec(spec):
-    lay = bridge.FrameLayout.from_spec(spec, "full")
+    lay = bridge.FrameLayout.assembly_from_spec(spec, "full")
     sensors = [f.name for f in spec.layout.obs]
-    assert lay.sensors == sensors
-    assert lay.actuators == [f.name for f in spec.layout.act]
+    assert lay.helper_framed_sensors == sensors
+    assert lay.helper_framed_actuators == [f.name for f in spec.layout.act]
     types = {f.name: (f.dtype, f.count) for f in lay.obs_fields}
     assert types["tx.monitor.samples"] == ("<u2", 8 * spec.samples_per_step)
     assert types["tx.monitor.sample_ticks"] == ("<u8", 8 * spec.samples_per_step)
@@ -156,22 +156,22 @@ def test_full_profile_covers_the_spec(spec):
     assert {f.name: f.dtype for f in lay.act_fields} == {"tx.heater": "<u2", "datapath.bitstat_threshold": "<u2",
                                                          "monitor.pga_select": "<u1"}
     assert len({b.bit for b in lay.flag_bits if b.group == "flags"}) == 16
-    assert lay.fingerprint() != bridge.FrameLayout.from_spec(spec, "minimal").fingerprint()
+    assert lay.helper_layout_fingerprint() != bridge.FrameLayout.assembly_from_spec(spec, "minimal").helper_layout_fingerprint()
 
 
 def test_a_block_channel_brings_its_count(spec):
     """A sample block brings its count channel, a framed action its latched register (the warm-start held command
     of a CompiledController; without it FxpPi's u0 would be the channel init, not the plant's register)."""
-    lay = bridge.FrameLayout.from_spec(spec, sensors=["tx.monitor.samples"], actuators=["tx.heater"])
+    lay = bridge.FrameLayout.assembly_from_spec(spec, sensors=["tx.monitor.samples"], actuators=["tx.heater"])
     order = [f.name for f in spec.layout.obs]
     want = {"tx.monitor.samples", "tx.monitor.count", "tx.heater.applied"}
-    assert lay.profile == "custom" and lay.sensors == [n for n in order if n in want]
-    lay2 = bridge.FrameLayout.from_spec(spec, sensors=["tx.monitor.latest"], actuators=["monitor.pga_select"])
-    assert lay2.sensors == ["tx.monitor.latest"]                 # pga_select has no latched readback
+    assert lay.profile == "custom" and lay.helper_framed_sensors == [n for n in order if n in want]
+    lay2 = bridge.FrameLayout.assembly_from_spec(spec, sensors=["tx.monitor.latest"], actuators=["monitor.pga_select"])
+    assert lay2.helper_framed_sensors == ["tx.monitor.latest"]                 # pga_select has no latched readback
     with pytest.raises(bridge.BridgeError, match="not sensors"):
-        bridge.FrameLayout.from_spec(spec, sensors=["tx.monitor.nope"])
+        bridge.FrameLayout.assembly_from_spec(spec, sensors=["tx.monitor.nope"])
     with pytest.raises(bridge.BridgeError, match="profile"):
-        bridge.FrameLayout.from_spec(spec, "tiny")
+        bridge.FrameLayout.assembly_from_spec(spec, "tiny")
 
 
 def _random_obs(spec, rng):
@@ -194,49 +194,49 @@ def _random_obs(spec, rng):
 
 @pytest.mark.parametrize("profile", ["minimal", "full"])
 def test_codec_round_trip(cfg, profile):
-    spec3 = bridge.spec_for(cfg, scenario(), 3)
-    lay = bridge.FrameLayout.from_spec(spec3, profile)
+    spec3 = bridge.assembly_controller_spec(cfg, scenario(), 3)
+    lay = bridge.FrameLayout.assembly_from_spec(spec3, profile)
     rng = np.random.default_rng(7)
     for _ in range(20):
         sensors, new = _random_obs(spec3, rng)
         tick = int(rng.integers(0, 2**62))
-        p = lay.encode_obs(tick, sensors, new)
-        assert len(p) == lay.obs_payload_bytes
-        t2, s2, n2 = lay.decode_obs(p)
+        p = lay.packing_encode_obs(tick, sensors, new)
+        assert len(p) == lay.packing_obs_payload_bytes
+        t2, s2, n2 = lay.packing_decode_obs(p)
         assert t2 == tick
-        assert sorted(s2) == sorted(lay.sensors)
+        assert sorted(s2) == sorted(lay.helper_framed_sensors)
         for k, v in s2.items():
             assert v.dtype == spec3.channels[k].helper_channel_dtype and np.array_equal(v, sensors[k]), k
         for k, v in n2.items():
             assert np.array_equal(v, new[k]), k
-        assert set(n2) == set(lay.sensors)
+        assert set(n2) == set(lay.helper_framed_sensors)
     acts = {f.name: rng.integers(spec3.channels[f.name].min, spec3.channels[f.name].max, size=(3,) + f.shape,
-                                 endpoint=True) for f in spec3.layout.act if f.name in lay.actuators}
+                                 endpoint=True) for f in spec3.layout.act if f.name in lay.helper_framed_actuators}
     sub = dict(list(acts.items())[:1])
-    t, mask, back = lay.decode_act(lay.encode_act(99, sub))
+    t, mask, back = lay.packing_decode_act(lay.packing_encode_act(99, sub))
     assert t == 99 and mask == 1 and list(back) == list(sub)
     assert np.array_equal(back["tx.heater"], sub["tx.heater"]) and back["tx.heater"].dtype == np.uint16
-    t, mask, back = lay.decode_act(lay.encode_act(5, acts))
+    t, mask, back = lay.packing_decode_act(lay.packing_encode_act(5, acts))
     assert mask == (1 << len(acts)) - 1
 
 
 def test_codec_refuses_out_of_range_and_bad_sizes(spec):
-    lay = bridge.FrameLayout.from_spec(spec, "minimal")
+    lay = bridge.FrameLayout.assembly_from_spec(spec, "minimal")
     rng = np.random.default_rng(1)
     sensors, new = _random_obs(spec, rng)
     sensors["tx.monitor.latest"] = sensors["tx.monitor.latest"].astype(np.int64)
     sensors["tx.monitor.latest"][0, 3] = 70000
     with pytest.raises(bridge.BridgeError, match="tx.monitor.latest"):
-        lay.encode_obs(0, sensors, new)
+        lay.packing_encode_obs(0, sensors, new)
     with pytest.raises(bridge.BridgeError, match="tx.heater"):
-        lay.encode_act(0, {"tx.heater": np.full((1, 8), -5)})
+        lay.packing_encode_act(0, {"tx.heater": np.full((1, 8), -5)})
     with pytest.raises(bridge.BridgeError, match="integer"):
-        lay.encode_act(0, {"tx.heater": np.full((1, 8), 5.0)})
+        lay.packing_encode_act(0, {"tx.heater": np.full((1, 8), 5.0)})
     with pytest.raises(bridge.BridgeError, match="payload"):
-        lay.decode_obs(b"\0" * 10)
+        lay.packing_decode_obs(b"\0" * 10)
     bad = struct.pack("<QII", 0, 0b10, 0) + b"\0" * lay.act_record_bytes
     with pytest.raises(bridge.BridgeError, match="write_mask"):
-        lay.decode_act(bad)
+        lay.packing_decode_act(bad)
 
 
 def test_frames_are_checked(spec):
@@ -244,15 +244,15 @@ def test_frames_are_checked(spec):
     ta, tb = bridge.SocketTransport(a), bridge.SocketTransport(b)
     ta.send(struct.pack("<2sBBI", b"MB", 2, 3, 0))
     with pytest.raises(bridge.BridgeError, match="protocol 2"):
-        bridge.read_frame(tb)
+        bridge.io_read_frame(tb)
     ta.send(struct.pack("<2sBBI", b"XX", 1, 3, 0))
     with pytest.raises(bridge.BridgeError, match="magic"):
-        bridge.read_frame(tb)
-    bridge.write_frame(ta, bridge.KIND["ERROR"], b"boom")
+        bridge.io_read_frame(tb)
+    bridge.io_write_frame(ta, bridge.KIND["ERROR"], b"boom")
     with pytest.raises(bridge.BridgeError, match="peer error: boom"):
-        bridge.read_frame(tb)
+        bridge.io_read_frame(tb)
     ta.close()
-    assert bridge.read_frame(tb, eof_ok=True) is None
+    assert bridge.io_read_frame(tb, eof_ok=True) is None
     tb.close()
 
 
@@ -262,22 +262,22 @@ def test_layout_fingerprint_covers_the_channel_ranges(spec):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         c2 = params.io_load_device("g26", overrides=["ring.heater.code_max=60000"])
-    s2 = bridge.spec_for(c2, scenario(), 1)
+    s2 = bridge.assembly_controller_spec(c2, scenario(), 1)
     assert s2.channels["tx.heater"].max == 60000
     for prof in bridge.PROFILES:
-        a, b = bridge.FrameLayout.from_spec(spec, prof), bridge.FrameLayout.from_spec(s2, prof)
+        a, b = bridge.FrameLayout.assembly_from_spec(spec, prof), bridge.FrameLayout.assembly_from_spec(s2, prof)
         assert [f.dtype for f in a.act_fields] == [f.dtype for f in b.act_fields]
-        assert a.fingerprint() != b.fingerprint(), prof
-    row = bridge.FrameLayout.from_spec(s2, "minimal").describe()["act"][0]
+        assert a.helper_layout_fingerprint() != b.helper_layout_fingerprint(), prof
+    row = bridge.FrameLayout.assembly_from_spec(s2, "minimal").packing_layout_description()["act"][0]
     assert (row["name"], row["min"], row["max"]) == ("tx.heater", 0, 60000)
 
 
 def test_hello_round_trip(spec):
-    lay = bridge.FrameLayout.from_spec(spec, "full")
-    h = bridge._hello_for(spec, lay, 3)
-    h2 = bridge.Hello.unpack(h.pack())
+    lay = bridge.FrameLayout.assembly_from_spec(spec, "full")
+    h = bridge._assembly_hello(spec, lay, 3)
+    h2 = bridge.Hello.packing_unpack_hello(h.packing_hello_payload())
     assert h2 == h
-    assert struct.unpack_from("<I", h.pack(), 48)[0] == 1 and struct.unpack_from("<i", h.pack(), 88)[0] == 3
+    assert struct.unpack_from("<I", h.packing_hello_payload(), 48)[0] == 1 and struct.unpack_from("<i", h.packing_hello_payload(), 88)[0] == 3
 
 
 # --------------------------------------------------------------------------------------------------------- closed loops
@@ -287,7 +287,7 @@ def _thread_endpoint(ctrl, spec_ext, sock):
 
     def target():
         try:
-            out["stats"] = bridge.serve(ctrl, spec_ext, bridge.SocketTransport(sock))
+            out["stats"] = bridge.io_serve_controller(ctrl, spec_ext, bridge.SocketTransport(sock))
         except Exception as e:                        # noqa: BLE001 - reported to the test
             out["error"] = e
     th = threading.Thread(target=target, daemon=True)
@@ -310,7 +310,7 @@ def test_thread_endpoint_is_bit_identical(cfg, spec, reference, profile):
 
 @pytest.mark.parametrize("profile", ["full", "minimal"])
 def test_python_process_over_pipes_is_bit_identical(cfg, reference, profile):
-    with bridge.BridgeController(bridge.spawn(SERVE + SCEN_ARGS), profile=profile, keep_times=True) as bc:
+    with bridge.BridgeController(bridge.io_spawn_peer(SERVE + SCEN_ARGS), profile=profile, keep_times=True) as bc:
         res = run_bridged(cfg, bc)
     assert_same_run(reference, res)
     rt = np.median(bc.rt_samples[10:]) * 1e6
@@ -319,7 +319,7 @@ def test_python_process_over_pipes_is_bit_identical(cfg, reference, profile):
 
 
 def test_python_process_over_tcp_is_bit_identical(cfg, reference):
-    srv = bridge.listen("127.0.0.1", 0)
+    srv = bridge.io_listen_socket("127.0.0.1", 0)
     port = srv.getsockname()[1]
     proc = subprocess.Popen(SERVE + SCEN_ARGS + ["--connect", f"127.0.0.1:{port}"])
     try:
@@ -340,13 +340,13 @@ def test_custom_frame_is_bit_identical(cfg, reference):
     """An explicit two-channel frame (monitor sample + its valid flag -> heater): the heater's latched register comes
     along (the warm-start u0 of FxpPi), so even this frame reproduces the in-kernel run."""
     a, b = socket.socketpair()
-    th, out = _thread_endpoint(FxpPi(), bridge.spec_for(cfg, scenario(), 1), b)
+    th, out = _thread_endpoint(FxpPi(), bridge.assembly_controller_spec(cfg, scenario(), 1), b)
     with bridge.BridgeController(bridge.SocketTransport(a), sensors=["tx.monitor.latest", "monitor_valid"],
                                  actuators=["tx.heater"]) as bc:
         res = run_bridged(cfg, bc)
     th.join(30)
     assert "error" not in out, out.get("error")
-    assert bc.layout.profile == "custom" and "tx.heater.applied" in bc.layout.sensors
+    assert bc.layout.profile == "custom" and "tx.heater.applied" in bc.layout.helper_framed_sensors
     assert_same_run(reference, res)
 
 
@@ -385,7 +385,7 @@ def test_out_of_range_compiled_controller_is_bit_identical(cfg):
         ref = runner.run(cfg, ctrl(), scenario(), duration_s=0.3e-3, record=rec, **RUN)
         py = runner.run(cfg, ctrl(), scenario(), duration_s=0.3e-3, record=rec, path="python", **RUN)
     a, b = socket.socketpair()
-    th, out = _thread_endpoint(ctrl(), bridge.spec_for(cfg, scenario(), 1), b)
+    th, out = _thread_endpoint(ctrl(), bridge.assembly_controller_spec(cfg, scenario(), 1), b)
     with bridge.BridgeController(bridge.SocketTransport(a), profile="minimal") as bc:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
@@ -396,7 +396,7 @@ def test_out_of_range_compiled_controller_is_bit_identical(cfg):
     assert h.max() == 65535 and h[-1].max() < 65535 - 20000          # it hit the rail and came back down
     assert_same_run(ref, py)
     assert_same_run(ref, res)
-    f = bridge.spec_for(cfg, scenario(), 1).layout.helper_actuator_field("tx.heater")
+    f = bridge.assembly_controller_spec(cfg, scenario(), 1).layout.helper_actuator_field("tx.heater")
     sat_kernel = int(np.asarray(ref.diagnostics["saturation_counts"])[:, f.offset:f.offset + f.size].sum())
     sat_python = int(np.sum(py.diagnostics["saturation_counts_python"]["tx.heater"]))
     sat_ext = int(np.sum(out["stats"]["saturation_counts"]["tx.heater"]))
@@ -413,7 +413,7 @@ def test_bias_actuator_over_the_bridge(cfg_bias):
             code = 1000 if obs.tick < 1000 else 3000
             return {"tx.bias": np.full((1, 8), code, dtype=np.int64)}
 
-    spec_b = bridge.spec_for(cfg_bias, scenario(), 1)
+    spec_b = bridge.assembly_controller_spec(cfg_bias, scenario(), 1)
     a, b = socket.socketpair()
     th, out = _thread_endpoint(BiasStep(), spec_b, b)
     rec = [RecordSpec("bias_v", 100, "last")]
@@ -438,7 +438,7 @@ def test_spec_mismatch_is_refused(cfg, spec):
         warnings.simplefilter("ignore")
         c3 = params.io_load_device("g26", overrides=["controller_interface.knowledge=[line_grid,ring_to_line,heater_law]"])
     a, b = socket.socketpair()
-    th, out = _thread_endpoint(FxpPi(), bridge.spec_for(c3, scenario(), 1), b)
+    th, out = _thread_endpoint(FxpPi(), bridge.assembly_controller_spec(c3, scenario(), 1), b)
     bc = bridge.BridgeController(bridge.SocketTransport(a))
     with pytest.raises(bridge.BridgeError, match="ControllerSpec"):
         bc.reset(spec)
@@ -478,14 +478,14 @@ def test_controller_error_reaches_the_plant(spec):
 def test_lockstep_tick_is_checked(spec):
     """An ACT for another tick (a peer that lost a frame) is an error, never a silent shift."""
     a, b = socket.socketpair()
-    lay = bridge.FrameLayout.from_spec(spec, "full")
+    lay = bridge.FrameLayout.assembly_from_spec(spec, "full")
 
     def fake():
         tb = bridge.SocketTransport(b)
-        bridge.read_frame(tb)
-        bridge.write_frame(tb, bridge.KIND["READY"], bridge._READY.pack(lay.fingerprint().encode(), 0, 0, b"x"))
-        bridge.read_frame(tb)
-        bridge.write_frame(tb, bridge.KIND["ACT"], lay.encode_act(12, {}))
+        bridge.io_read_frame(tb)
+        bridge.io_write_frame(tb, bridge.KIND["READY"], bridge._READY.pack(lay.helper_layout_fingerprint().encode(), 0, 0, b"x"))
+        bridge.io_read_frame(tb)
+        bridge.io_write_frame(tb, bridge.KIND["ACT"], lay.packing_encode_act(12, {}))
     th = threading.Thread(target=fake, daemon=True)
     th.start()
     with bridge.BridgeController(bridge.SocketTransport(a)) as bc:
@@ -497,7 +497,7 @@ def test_lockstep_tick_is_checked(spec):
 
 
 def test_a_dead_peer_is_reported(spec):
-    tr = bridge.spawn([sys.executable, "-c", "import sys; sys.exit(3)"])
+    tr = bridge.io_spawn_peer([sys.executable, "-c", "import sys; sys.exit(3)"])
     bc = bridge.BridgeController(tr)
     with pytest.raises(bridge.BridgeError, match="closed the stream"):
         bc.reset(spec)
@@ -563,7 +563,7 @@ def test_unframed_warm_start_register_is_refused(spec):
 def test_fast_kernel_and_truth_fed_controllers_are_refused(spec):
     """Their behaviour is not in the edge frame: refused at the handshake, never run without it."""
     fast = FxpPi()
-    fast.fast_fn = _swing_step                     # any function: the bridge must refuse a fast kernel outright
+    fast.fast_kernel = _swing_step                     # any function: the bridge must refuse a fast kernel outright
 
     class TruthFed(BaseController):
         name, truth_fed = "tf", True
@@ -593,7 +593,7 @@ def test_silent_socket_peer_times_out(spec):
 
 
 def test_stdio_endpoint_keeps_prints_off_the_frame_stream(cfg, reference, tmp_path):
-    """The external Python side may print: stdio() points fd 1 at stderr, frames use a private descriptor."""
+    """The external Python side may print: io_stdio_transport() points fd 1 at stderr, frames use a private descriptor."""
     mod = tmp_path / "noisy_ctrl.py"
     mod.write_text("from mrm.control.fxp import FxpPi\n"
                    "class Noisy(FxpPi):\n"
@@ -606,7 +606,7 @@ def test_stdio_endpoint_keeps_prints_off_the_frame_stream(cfg, reference, tmp_pa
     cmd = [sys.executable, "-m", "mrm.sim.bridge", "serve", "--preset", "g26", "--controller", "noisy_ctrl:Noisy",
            *SCEN_ARGS]
     env = dict(os.environ, PYTHONPATH=f"{tmp_path}{os.pathsep}{os.environ.get('PYTHONPATH', '')}")
-    with bridge.BridgeController(bridge.spawn(cmd, env=env, stderr=subprocess.DEVNULL)) as bc:
+    with bridge.BridgeController(bridge.io_spawn_peer(cmd, env=env, stderr=subprocess.DEVNULL)) as bc:
         res = run_bridged(cfg, bc)
     assert_same_run(reference, res)
 
@@ -617,7 +617,7 @@ def test_batch_of_worlds_over_the_bridge(cfg):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         ref = runner.run(cfg, FxpPi(), scenario(), duration_s=1e-3, record=REC, **kw)
-    spec2 = bridge.spec_for(cfg, scenario(), 2)
+    spec2 = bridge.assembly_controller_spec(cfg, scenario(), 2)
     a, b = socket.socketpair()
     th, out = _thread_endpoint(FxpPi(), spec2, b)
     with bridge.BridgeController(bridge.SocketTransport(a), profile="minimal") as bc:
@@ -626,7 +626,7 @@ def test_batch_of_worlds_over_the_bridge(cfg):
             res = runner.run(cfg, bc, scenario(), duration_s=1e-3, record=REC, **kw)
     th.join(30)
     assert "error" not in out, out.get("error")
-    assert bc.layout.n_batch == 2 and bc.layout.obs_payload_bytes == 8 + 2 * bc.layout.obs_record_bytes
+    assert bc.layout.n_batch == 2 and bc.layout.packing_obs_payload_bytes == 8 + 2 * bc.layout.obs_record_bytes
     assert_same_run(ref, res)
     h = np.asarray(res.trace["heater_code@10:last"]["value"])
     assert not np.array_equal(h[:, 0], h[:, 1])                      # two different worlds
@@ -637,7 +637,7 @@ def test_cli_commands(tmp_path, spec):
     p = tmp_path / "mrm_bridge.h"
     assert cli.io_run_command(["bridge", "c-header", "--profile", "minimal", "--scenario", "aggressor_direct", "--out",
                      str(p)]) == 0
-    assert bridge.FrameLayout.from_spec(spec, "minimal").fingerprint() in p.read_text()
+    assert bridge.FrameLayout.assembly_from_spec(spec, "minimal").helper_layout_fingerprint() in p.read_text()
     q = tmp_path / "fxp_pi.c"
     assert cli.io_run_command(["bridge", "c-example", "--out", str(q)]) == 0 and q.read_text() == bridge.C_FXP_PI_SOURCE
     gv = str(Path(__file__).resolve().parents[2] / "tests" / "golden" / "vectors" / "fxp_pi__g26__aggressor_square.npz")

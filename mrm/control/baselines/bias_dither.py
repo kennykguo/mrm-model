@@ -1,8 +1,8 @@
 # sense resonance with fast bias dither and correct it with the heater.
 # junction bias moves resonance electro-optically without heater thermal lag.
 # the nominal scale is about 50 pm/V, or 0.14 nm across the printed 1.0–3.75 V axis.
-# bias_fast dithers and demodulates once per released monitor sample.
-# bias_step adjusts heater code at controller updates.
+# helper_bias_dither_fast_kernel dithers and demodulates once per released monitor sample.
+# helper_bias_dither_compiled_step adjusts heater code at controller updates.
 # this controller uses bias for sensing - midranging instead uses it as a fast correcting actuator.
 # default ratio mode holds r=S1*A/DC, measured during handoff or supplied as r_set.
 # a common laser-power or monitor-gain factor cancels in this ratio.
@@ -12,7 +12,7 @@
 # an ideal Lorentzian has equal ratios at normalized detunings x and 1/x, and its ratio slope changes sign at x=1.
 # inflection mode seeks a 2f curvature zero.
 # its signal is weak — bias tuning is about 0.03 pm/code — so the measured lock is noisy.
-# see bias_step for identification and update equations.
+# see helper_bias_dither_compiled_step for identification and update equations.
 # default four samples per phase at 250 kHz gives a 64 us cycle, about 15.6 kHz.
 # the four bias offsets are +A, zero, -A, zero.
 # blank initial samples whose integration windows straddle the bias change.
@@ -21,7 +21,7 @@
 # default bias is 1.8 V with about +/-0.4 V dither, leaving room above the printed 1.0 V floor.
 # this costs OMA compared with the 1.05 V relOMA optimum.
 # bind tx.bias to controller.
-# read bias_fast, bias_step, then demod_reference.
+# read helper_bias_dither_fast_kernel, helper_bias_dither_compiled_step, then helper_reference_demodulation.
 # units are codes and s.
 # source notes are thermal/control C5, PAT-3, and the named-I/O section of the design critique.
 from __future__ import annotations
@@ -34,12 +34,12 @@ import numpy as np
 
 from mrm.control import api
 from mrm.control.api import CompiledController, ControllerSpec
-from mrm.control.baselines.pi_lock import NominalModel, _ring_list, make_params
+from mrm.control.baselines.pi_lock import NominalModel, _helper_broadcast_ring_table, assembly_controller_params
 from mrm.control.baselines.dither_lockin import INFLECTION_SLOPE, INFLECTION_WIDTH
-from mrm.control.registry import register
+from mrm.control.registry import assembly_register_controller
 from mrm.core.channels import ActId, ObsId
 
-__all__ = ["BiasDither", "bias_init", "bias_step", "bias_fast", "demod_reference", "B_HOLD", "B_IDP", "B_IDM",
+__all__ = ["BiasDither", "packing_bias_dither_initial_arrays", "helper_bias_dither_compiled_step", "helper_bias_dither_fast_kernel", "helper_reference_demodulation", "B_HOLD", "B_IDP", "B_IDM",
            "B_LOCK", "B_RECAP", "B_FAULT"]
 
 # ring states
@@ -145,7 +145,7 @@ _HEATER, _BIAS = int(ActId.TX_HEATER), int(ActId.TX_BIAS)
 
 # compiled init - the parameter arrays from the spec arrays and the user parameters, and the state.
 @nb.njit(cache=True)
-def bias_init(
+def packing_bias_dither_initial_arrays(
     spec_i64,
     spec_f64,
 ):
@@ -193,11 +193,11 @@ def bias_init(
 # for an ideal Lorentzian, ratio=-(A_delta/HWHM)*2*x/(1+x^2).
 # A_delta includes dynamic relief.
 @nb.njit(cache=True)
-def _cycle_update(
+def _helper_update_cycle_estimates(
     sf,
     fb,
     a,
-) -> None:
+) -> None:  # return = None - write slope, curvature, DC, ratio, and normalized curvature for a completed cycle - type None
     s1 = (sf[fb + _FS_YQ0] - sf[fb + _FS_YQ1] - sf[fb + _FS_YQ2] + sf[fb + _FS_YQ3]) / (2.0 * a)
     y0 = 0.5 * (sf[fb + _FS_YQ1] + sf[fb + _FS_YQ3])
     s2 = (sf[fb + _FS_P2] - 2.0 * sf[fb + _FS_P3] + 2.0 * sf[fb + _FS_YQ0] - 2.0 * sf[fb + _FS_YQ1]
@@ -221,14 +221,14 @@ def _cycle_update(
 # the offset written at release tick r acts after bias DAC latency, so integration windows can straddle that change.
 # blank_samples is a timing design choice.
 @nb.njit(cache=True)
-def bias_fast(
+def helper_bias_dither_fast_kernel(
     p,
     pf,
     s,
     sf,
     fobs,
     fact,
-) -> None:
+) -> None:  # return = None - dither junction bias and accumulate phase means once per released monitor sample - type None
     n_r = fobs[api.FO_N]
     phase_samples = p[_IP_PHASE_SAMPLES]
     blank = p[_IP_BLANK]
@@ -257,7 +257,7 @@ def bias_fast(
                     sf[float_base + _FS_P2] = sf[float_base + _FS_YQ2]          # prime the previous cycle
                     sf[float_base + _FS_P3] = sf[float_base + _FS_YQ3]
                 elif phase == 3 and s[integer_base + _IS_NPH] >= 8:
-                    _cycle_update(sf, float_base, amplitude_codes)
+                    _helper_update_cycle_estimates(sf, float_base, amplitude_codes)
                     s[integer_base + _IS_CYCLES] += 1
                 s[integer_base + _IS_PHASE] = (phase + 1) % 4
         phase = s[integer_base + _IS_PHASE]
@@ -290,14 +290,14 @@ def bias_fast(
 # integer_base and float_base select state blocks.
 # history_base selects recent block means.
 @nb.njit(cache=True)
-def bias_step(
+def helper_bias_dither_compiled_step(
     p,
     pf,
     s,
     sf,
     obs,
     act,
-) -> None:
+) -> None:  # return = None - advance handoff, sensitivity identification, heater lock, and guarded recovery - type None
     n_r = p[_IP_N_RINGS]
     m_max = p[_IP_M]
     J = p[_IP_J]
@@ -458,8 +458,8 @@ def bias_step(
 
 
 # Python reference of the fast-kernel demodulator - the per-cycle (S1, S2, y0, r) of one ring's sample sequence.
-# same operations in the same order as `bias_fast`, so a test can ask for bit-identical accumulators.
-def demod_reference(
+# same operations in the same order as `helper_bias_dither_fast_kernel`, so a test can ask for bit-identical accumulators.
+def helper_reference_demodulation(
     codes,
     samples_per_phase: int,
     blank: int,
@@ -526,7 +526,7 @@ class _BiasDitherParams:
 
 # run compiled bias-dither sensing with heater correction.
 # write tx.heater and the DC tx.bias code.
-# bias_fast adds the dither offset.
+# helper_bias_dither_fast_kernel adds the dither offset.
 # telemetry uses (B, N) arrays for state, heater code, ratio/target, measured gains, DC, falls, and cycles.
 # detuning_est_pm is NaN because these measurements do not establish absolute detuning.
 class BiasDither(CompiledController):
@@ -534,11 +534,11 @@ class BiasDither(CompiledController):
     Params = _BiasDitherParams
 
     def __init__(
-        self: BiasDither,
+        self: BiasDither,  # self = controller (mixed units) - bias probes and heater correction state - type BiasDither
         params=None,
         **overrides,
     ) -> None:
-        self.params = make_params(_BiasDitherParams, params, overrides, self.name)
+        self.params = assembly_controller_params(_BiasDitherParams, params, overrides, self.name)
         p = self.params
         if p.mode not in ("ratio", "inflection"):
             raise ValueError(f"{self.name}: mode must be ratio | inflection, got {p.mode!r}")
@@ -546,24 +546,24 @@ class BiasDither(CompiledController):
             raise ValueError(f"{self.name}: need 0 <= blank_samples < samples_per_phase")
         if p.id_cycles < 2 or p.hold_cycles < 1 or p.dither_codes <= 0 or p.id_codes <= 0:
             raise ValueError(f"{self.name}: id_cycles >= 2, hold_cycles >= 1, dither_codes and id_codes > 0")
-        super().__init__(self.name, bias_init, bias_step, latency_ticks=int(p.latency_ticks), fast_fn=bias_fast)
+        super().__init__(self.name, packing_bias_dither_initial_arrays, helper_bias_dither_compiled_step, latency_ticks=int(p.latency_ticks), fast_fn=helper_bias_dither_fast_kernel)
 
     @classmethod
     def from_params(
-        cls: type[BiasDither],
+        cls: type[BiasDither],  # cls = factory (1) - class constructed by this factory - type type[BiasDither]
         params,
     ) -> "BiasDither":
         return cls(params)
 
     def reset(
-        self: BiasDither,
-        spec: ControllerSpec,
+        self: BiasDither,  # self = controller (mixed units) - bias probes and heater correction state - type BiasDither
+        spec: ControllerSpec,  # spec = spec (mixed units) - controller channel layout, sensor names and allowed actuator ranges - type ControllerSpec
     ) -> None:
         p = self.params
         if spec.bindings.get("tx.bias") != "controller":
             raise ValueError(f"{self.name}: needs controller_interface.bind.tx.bias: controller (the scenario owns "
                              f"the bias in this config)")
-        self.nominal = NominalModel.from_spec(spec)
+        self.nominal = NominalModel.assembly_from_spec(spec)
         bias_dac = spec.bias_dac
         v_lo, v_hi = (bias_dac.phys_min or 1.0), (bias_dac.phys_max or 3.75)
         code = int(round((p.bias_v - v_lo) / (v_hi - v_lo) * bias_dac.code_max))
@@ -572,7 +572,7 @@ class BiasDither(CompiledController):
             raise ValueError(f"{self.name}: bias_v {p.bias_v} V +- {amplitude_codes} codes leaves the bias DAC range")
         self.bias_dc_code = code
         self.code_lo, self.code_hi = float(spec.heater_dac.code_min), float(spec.heater_dac.code_max)
-        init = _ring_list(p.init_codes, spec.n_rings, "init_codes", 0.0, self.name)
+        init = _helper_broadcast_ring_table(p.init_codes, spec.n_rings, "init_codes", 0.0, self.name)
         modes = {"ratio": 0, "inflection": 1}
         # user ints in p_i64 order from _IP_PHASE_SAMPLES, then the hand-off codes - user floats in p_f64 order
         self.params_i64 = np.concatenate([[p.samples_per_phase, p.blank_samples, p.jump_steps,
@@ -584,8 +584,8 @@ class BiasDither(CompiledController):
         super().reset(spec)
 
     # (B, N) values of per-ring state slot k (a _FS_* slot, or an _IS_* slot with ints=True).
-    def ring_values(
-        self: BiasDither,
+    def helper_ring_values(
+        self: BiasDither,  # self = controller (mixed units) - bias probes and heater correction state - type BiasDither
         k: int,
         ints: bool = False,
     ) -> np.ndarray:
@@ -596,17 +596,19 @@ class BiasDither(CompiledController):
         R = _FS_HIST + int(p_i[0, _IP_J])
         return np.stack([s_f[:, i * R + k] for i in range(n)], axis=1)
 
-    def telemetry(self: BiasDither) -> dict[str, np.ndarray]:
-        st = self.ring_values(_IS_STATE, True)
-        u = self.ring_values(_FS_UC)
+    def telemetry(
+        self: BiasDither,  # self = controller (mixed units) - bias probes and heater correction state - type BiasDither
+    ) -> dict[str, np.ndarray]:
+        st = self.helper_ring_values(_IS_STATE, True)
+        u = self.helper_ring_values(_FS_UC)
         lock = st == B_LOCK
-        r, rs = self.ring_values(_FS_RATIO), self.ring_values(_FS_R_SET)
+        r, rs = self.helper_ring_values(_FS_RATIO), self.helper_ring_values(_FS_R_SET)
         return {"state": st, "locked": lock & (np.abs(r - rs) < 0.1 * np.abs(rs) + 1e-12), "detuning_est_pm":
                 np.full(st.shape, np.nan), "integrator": u,
                 "integrator_saturated": lock & ((u <= self.code_lo) | (u >= self.code_hi)), "ratio": r,
-                "ratio_set": rs, "eps": self.ring_values(_FS_EPS), "g_ratio_per_code": self.ring_values(_FS_G_R),
-                "g_dc_per_code": self.ring_values(_FS_G_Y), "dc_codes": self.ring_values(_FS_Y0),
-                "fall_count": self.ring_values(_IS_N_FALL, True), "cycles": self.ring_values(_IS_CYCLES, True)}
+                "ratio_set": rs, "eps": self.helper_ring_values(_FS_EPS), "g_ratio_per_code": self.helper_ring_values(_FS_G_R),
+                "g_dc_per_code": self.helper_ring_values(_FS_G_Y), "dc_codes": self.helper_ring_values(_FS_Y0),
+                "fall_count": self.helper_ring_values(_IS_N_FALL, True), "cycles": self.helper_ring_values(_IS_CYCLES, True)}
 
 
-register("bias_dither", BiasDither)
+assembly_register_controller("bias_dither", BiasDither)

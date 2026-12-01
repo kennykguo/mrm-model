@@ -83,7 +83,7 @@ def physics_evaluate_worlds(
             f.write_text(_assembly_sensitivity_experiment_yaml(preset, U_chunk.shape[0], first_world=i0))
             t1 = time.perf_counter()
             with sensitivity.assembly_use_world_design(U_chunk):
-                res = experiment.run(str(f), write=False, log=lambda s: None,
+                res = experiment.io_run_experiment(str(f), write=False, log=lambda s: None,
                                      options={"n_threads": int(n_threads),
                                               "max_worlds_per_plant": max(512, U_chunk.shape[0])})
             for k, v in res.summary["world_summary"].items():

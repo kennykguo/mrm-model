@@ -579,8 +579,8 @@ def test_k_temp_residue_scale():
 # ----------------------------------------------------------------------------------------------------- review additions
 
 def test_rom_loads_the_extraction_artefact_format(tmp_path):
-    """load_rom reads what mrm/params/extraction/thermal_fem.write_artefact writes: ``site_offset_names`` in the .npz, the
-    sidecar ``<stem>.json`` with the nested verify() report, and site offsets that place the PD and sensor
+    """load_rom reads what mrm/params/extraction/thermal_fem.io_write_artefact writes: ``site_offset_names`` in the .npz, the
+    sidecar ``<stem>.json`` with the nested validation_rom_against_fem() report, and site offsets that place the PD and sensor
     (docs/ARCHITECTURE.md, "5.3 Thermal ROM")."""
     from types import SimpleNamespace
     thermal_fem = pytest.importorskip("mrm.params.extraction.thermal_fem")
@@ -602,7 +602,7 @@ def test_rom_loads_the_extraction_artefact_format(tmp_path):
             "nearest_neighbour": {"max_db": 0.2, "max_deg": 2.5, "max_time_err_frac_of_dc": 0.015}}
     side = {"family": cfg.family, "film_nm": 160.0, "validation": good, "inputs": {"config": {"site_offsets_um": offs}},
             "stages": {"3d": {"superposition_rel_err": 0.04}}}
-    npz, js = thermal_fem.write_artefact(cfg, fr, side, out_dir=tmp_path)
+    npz, js = thermal_fem.io_write_artefact(cfg, fr, side, out_dir=tmp_path)
     assert js.name == npz.stem + ".json"
     with np.load(npz) as z:                              # the names key the load_rom docstring documents
         assert "site_offset_names" in z.files and "site_names" not in z.files

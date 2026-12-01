@@ -9,10 +9,10 @@ import numpy as np
 from mrm.control.api import ControllerSpec, Observation
 from mrm.control.calibration import (
     NominalDesign,
-    code_of_w,
-    drive_exponent,
-    nominal_design,
-    w_of_code,
+    helper_code_from_drive,
+    helper_drive_exponent,
+    assembly_nominal_design,
+    helper_drive_from_code,
 )
 
 ST_IDLE = 0          # waiting (start delay) - holds the code
@@ -83,7 +83,7 @@ class RampParams:
 
 # Block mean of the monitor samples released since the last step, (B, N) float, with the valid mask (at least one sample and monitor_valid) and the clip flag.
 # Rings without a valid sample keep `prev` (or the latest).
-def monitor_mean(
+def helper_monitor_mean_with_clip_flag(
     obs: Observation,
     prev: np.ndarray | None = None,
 ) -> tuple[
@@ -114,8 +114,8 @@ def monitor_mean(
 # Refuse `controller_interface.schedule = round_robin` for a controller built on `RampFSM`.
 # the FSM moves every ring's heater at every controller edge and reads the next monitor sample as the response at that drive.
 # Under round_robin the engine applies only ring j % N at edge j, so the other rings' commands are never applied, and the sweeps and the lock integrator run on drives that the ring does not have.
-def require_simultaneous(
-    spec: ControllerSpec,
+def validation_simultaneous_schedule(
+    spec: ControllerSpec,  # spec = spec (mixed units) - controller channel layout, sensor names and allowed actuator ranges - type ControllerSpec
     who: str,
 ) -> None:
     if spec.schedule != "simultaneous":
@@ -137,8 +137,8 @@ def _assembly_world_ring_drives(
 # share per-ring acquisition and lock state over (B, N) arrays.
 # start searches a window.
 # park holds a drive.
-# park_from_below preserves up-sweep approach history.
-# start_map records resonance events without lock handoff.
+# helper_park_rings_from_below preserves up-sweep approach history.
+# helper_start_map_sweep records resonance events without lock handoff.
 # step reads monitor block means and returns int64 heater codes.
 # inactive rings preserve code/state.
 # state, peak, background, event records, and code are available to supervisors.
@@ -146,23 +146,23 @@ def _assembly_world_ring_drives(
 class RampFSM:
 
     def __init__(
-        self: RampFSM,
-        spec: ControllerSpec,
+        self: RampFSM,  # self = acquisition (mixed units) - search position, retries and lock state for each world and ring - type RampFSM
+        spec: ControllerSpec,  # spec = spec (mixed units) - controller channel layout, sensor names and allowed actuator ranges - type ControllerSpec
         prm: RampParams,
         design: NominalDesign | None = None,
     ) -> None:
         self.spec = spec
         self.prm = prm
-        nominal = nominal_design(spec) if design is None else design
+        nominal = assembly_nominal_design(spec) if design is None else design
         self.design = nominal
         B, N = spec.n_batch, spec.n_rings
         self.B, self.N = B, N
         self.code_min = int(spec.heater_dac.code_min)
         self.code_max = int(spec.heater_dac.code_max)
-        self.q = nominal.drive_q if nominal.drive_q is not None else drive_exponent(prm.law)
+        self.q = nominal.drive_q if nominal.drive_q is not None else helper_drive_exponent(prm.law)
         full_scale_codes = float(spec.adc.full_scale_codes)
         self.fs = full_scale_codes
-        linewidth_drive = nominal.fwhm_w
+        linewidth_drive = nominal.physics_fwhm_w
         # configured up-sweep step (scalar) - ``dw_up`` is the (B, N) step in use, which a supervisor may set per world
         # or ring (the WDM supervisor maps at one step and acquires at another, world by world)
         self.dw_up0 = float(prm.dw_up if prm.dw_up is not None else (linewidth_drive / 3.5 if linewidth_drive else 0.004))
@@ -172,9 +172,9 @@ class RampFSM:
         self.detect = prm.detect_frac * full_scale_codes
         self.jump = prm.jump_frac * full_scale_codes
         self.drop_min = 0.01 * full_scale_codes
-        self.g_loop = 2.0 * math.pi * prm.lock_bw_hz * spec.period_s
+        self.g_loop = 2.0 * math.pi * prm.lock_bw_hz * spec.helper_period_s
         if self.g_loop >= 1.0:
-            raise ValueError(f"lock_bw_hz = {prm.lock_bw_hz} is too high for the {spec.rate_hz:.4g} Hz controller")
+            raise ValueError(f"lock_bw_hz = {prm.lock_bw_hz} is too high for the {spec.helper_rate_hz:.4g} Hz controller")
         self.state = np.full((B, N), ST_IDLE, np.int64)
         self.active = np.full((B, N), True, bool)
         if prm.rings is not None:
@@ -183,13 +183,13 @@ class RampFSM:
         # each world starts from the same ring settings and then updates its own writable copy.
         self.w = _assembly_world_ring_drives(prm.w_start, B, N)
         self.w_meas = self.w.copy()           # drive that the current measurement reflects (one period of lag)
-        self.code = code_of_w(self.w, self.code_max, self.q, self.code_min)
+        self.code = helper_code_from_drive(self.w, self.code_max, self.q, self.code_min)
         self.u = self.code.astype(np.float64)  # lock integrator (codes)
         self.w_lo = _assembly_world_ring_drives(prm.w_lo, B, N)
         self.w_hi = _assembly_world_ring_drives(prm.w_hi, B, N)
         self.w_up0 = self.w.copy()
         self.park_w = self.w.copy()
-        self.dw_down_max = 6.0 * nominal.fwhm_w if nominal.fwhm_w else 0.1   # longest red branch scanned down (strong self-heating - G P_peak up to ~5 FWHM)
+        self.dw_down_max = 6.0 * nominal.physics_fwhm_w if nominal.physics_fwhm_w else 0.1   # longest red branch scanned down (strong self-heating - G P_peak up to ~5 FWHM)
         self.y_prev = np.full((B, N), np.nan)
         self.y_floor = np.full((B, N), np.inf)
         self.floor_at_max = np.full((B, N), np.inf)
@@ -220,7 +220,7 @@ class RampFSM:
         self.w_hi_full = self.w_hi.copy()     # window top of the search (a lock-loss search narrows w_hi)
         self.relock = np.full((B, N), False, bool)          # the running search follows a loss of lock (height-checked)
         self.rise_ref = np.full((B, N), np.nan)             # peak height above background of the lock that was lost
-        controller_period_s = spec.period_s
+        controller_period_s = spec.helper_period_s
         self.retry_reset_steps = max(int(round(prm.retry_reset_s / controller_period_s)), 1)
         self.rearm_steps = (None if prm.fail_rearm_s is None
                             else max(int(round(prm.fail_rearm_s / controller_period_s)), 1))
@@ -251,12 +251,12 @@ class RampFSM:
     # Up-sweep (and park) step per controller period in drive units, (B, N).
     # Assigning a scalar or an array sets every element - `fsm.dw_up[b] = x` sets one world.
     @property
-    def dw_up(self: RampFSM) -> np.ndarray:
+    def helper_up_sweep_step(self: RampFSM) -> np.ndarray:
         return self._dw_up
 
-    @dw_up.setter
-    def dw_up(
-        self: RampFSM,
+    @helper_up_sweep_step.setter
+    def helper_up_sweep_step(
+        self: RampFSM,  # self = acquisition (mixed units) - search position, retries and lock state for each world and ring - type RampFSM
         v,
     ) -> None:
         self._dw_up = np.broadcast_to(np.asarray(v, dtype=np.float64), (self.B, self.N)).copy()
@@ -265,14 +265,14 @@ class RampFSM:
     # Begin a search (UP) on the rings in `mask`.
     # the search starts at drive `w_from` (default - their current drive) inside [w_lo, w_hi] (default - the params' window) and passes `skip` resonances before taking one.
     # this COUNT search is robust to a drift of the whole resonance comb, as long as the start state is the one the count refers to.
-    def start(
-        self: RampFSM,
+    def helper_start_search(
+        self: RampFSM,  # self = acquisition (mixed units) - search position, retries and lock state for each world and ring - type RampFSM
         mask,
         w_from=None,
         w_lo=None,
         w_hi=None,
         skip=0,
-    ) -> None:
+    ) -> None:  # return = None - begin a search (UP) on the rings in mask - type None
         m = np.asarray(mask, dtype=bool) & self.active
         self.skip = np.where(m, skip, self.skip)
         if w_from is not None:
@@ -286,21 +286,21 @@ class RampFSM:
         self.w = np.where(m, np.maximum(self.w, 0.0), self.w)
         if not getattr(self, "_mapping_call", False):
             self.map_mode = np.where(m, False, self.map_mode)
-        self._enter_up(m)
+        self._helper_enter_up_sweep(m)
         self.retries = np.where(m, 0, self.retries)
         self.jumps = np.where(m, 0, self.jumps)
-        self._apply_code(m)
+        self._helper_apply_drive_code(m)
 
     # Begin a MAP sweep on the rings in `mask`.
     # the sweep ramps up from `w_from` and records every resonance passed (drive `ev_w`, landing level `ev_y`, floor before it `ev_floor`).
     # it stops when `n_events` are recorded (default L + 1 - one full FSR) or the drive passes `w_hi`, and then holds with `map_done`.
-    def start_map(
-        self: RampFSM,
+    def helper_start_map_sweep(
+        self: RampFSM,  # self = acquisition (mixed units) - search position, retries and lock state for each world and ring - type RampFSM
         mask,
         w_from=0.0,
         w_hi=None,
         n_events=None,
-    ) -> None:
+    ) -> None:  # return = None - begin a MAP sweep on the rings in mask - type None
         m = np.asarray(mask, dtype=bool) & self.active
         self.map_mode = np.where(m, True, self.map_mode)
         self.map_done = np.where(m, False, self.map_done)
@@ -313,47 +313,47 @@ class RampFSM:
         self.y_start = np.where(m, np.nan, self.y_start)
         self._mapping_call = True
         try:
-            self.start(m, w_from=w_from, w_lo=0.0, w_hi=1.0 if w_hi is None else w_hi)
+            self.helper_start_search(m, w_from=w_from, w_lo=0.0, w_hi=1.0 if w_hi is None else w_hi)
         finally:
             self._mapping_call = False
 
     # hold the rings in `mask` at drive `w` (state HOLD).
-    def park(
-        self: RampFSM,
+    def helper_park_rings(
+        self: RampFSM,  # self = acquisition (mixed units) - search position, retries and lock state for each world and ring - type RampFSM
         mask,
         w,
-    ) -> None:
+    ) -> None:  # return = None - hold the rings in mask at drive w (state HOLD) - type None
         m = np.asarray(mask, dtype=bool)
         self.w = np.where(m, w, self.w)
         self.state = np.where(m, ST_HOLD, self.state)
         self.locked = np.where(m, False, self.locked)
-        self._apply_code(m)
+        self._helper_apply_drive_code(m)
 
     # Move the rings in `mask` to drive `w` approaching from below - drop to 0 if above, then ramp up by dw_up per step (state PARK, then HOLD).
     # Under self-heating bistability the state reached depends on the approach direction - from below it is the state an up-sweep recorded at `w`.
-    def park_from_below(
-        self: RampFSM,
+    def helper_park_rings_from_below(
+        self: RampFSM,  # self = acquisition (mixed units) - search position, retries and lock state for each world and ring - type RampFSM
         mask,
         w,
-    ) -> None:
+    ) -> None:  # return = None - move the rings in mask to drive w approaching from below - type None
         m = np.asarray(mask, dtype=bool) & self.active
         self.park_w = np.where(m, w, self.park_w)
         self.w = np.where(m & (self.w > w), 0.0, self.w)
         self.state = np.where(m, ST_PARK, self.state)
         self.locked = np.where(m, False, self.locked)
         self.map_mode = np.where(m, False, self.map_mode)
-        self._apply_code(m)
+        self._helper_apply_drive_code(m)
 
-    def _apply_code(
-        self: RampFSM,
+    def _helper_apply_drive_code(
+        self: RampFSM,  # self = acquisition (mixed units) - search position, retries and lock state for each world and ring - type RampFSM
         m,
     ) -> None:
-        codes = code_of_w(self.w, self.code_max, self.q, self.code_min)
+        codes = helper_code_from_drive(self.w, self.code_max, self.q, self.code_min)
         self.code = np.where(m, codes, self.code)
         self.u = np.where(m, self.code.astype(np.float64), self.u)
 
-    def _enter_up(
-        self: RampFSM,
+    def _helper_enter_up_sweep(
+        self: RampFSM,  # self = acquisition (mixed units) - search position, retries and lock state for each world and ring - type RampFSM
         m,
     ) -> None:
         self.state = np.where(m, ST_UP, self.state)
@@ -370,10 +370,10 @@ class RampFSM:
         self.sk_n = np.where(m, 0, self.sk_n)
 
     # Restart the search of the rings in `mask` (normally rings in FAIL, see `fail_steps`) with a fresh retry count, from the start drive of their last search and in their last window.
-    def rearm(
-        self: RampFSM,
+    def helper_rearm_search(
+        self: RampFSM,  # self = acquisition (mixed units) - search position, retries and lock state for each world and ring - type RampFSM
         mask,
-    ) -> None:
+    ) -> None:  # return = None - restart the search of the rings in mask with a fresh retry count - type None
         m = np.asarray(mask, dtype=bool) & self.active
         if not np.any(m):
             return
@@ -382,11 +382,11 @@ class RampFSM:
         self.relock = np.where(m, False, self.relock)            # and its height test - take what is there now
         self.retries = np.where(m, 0, self.retries)
         self.fail_steps = np.where(m, 0, self.fail_steps)
-        self._enter_up(m)
-        self._apply_code(m)
+        self._helper_enter_up_sweep(m)
+        self._helper_apply_drive_code(m)
 
-    def _enter_down(
-        self: RampFSM,
+    def _helper_enter_down_scan(
+        self: RampFSM,  # self = acquisition (mixed units) - search position, retries and lock state for each world and ring - type RampFSM
         m,
     ) -> None:
         self.state = np.where(m, ST_DOWN, self.state)
@@ -401,34 +401,34 @@ class RampFSM:
         self.buf_n = np.where(m, 0, self.buf_n)
         self.steps = np.where(m, 0, self.steps)
 
-    def _enter_reapproach(
-        self: RampFSM,
+    def _helper_enter_reapproach(
+        self: RampFSM,  # self = acquisition (mixed units) - search position, retries and lock state for each world and ring - type RampFSM
         m,
     ) -> None:
-        self._set_peak(m)
+        self._helper_set_peak_target(m)
         self.state = np.where(m, ST_REAPPROACH, self.state)
         self.rail = np.where(m, 0, self.rail)
 
     # save the DOWN-scan maximum, background, target, and negative lock-point slope.
     # setpoint=background+alpha*(peak-background).
     # alpha is a configurable fraction, not a physical constant.
-    def _set_peak(
-        self: RampFSM,
+    def _helper_set_peak_target(
+        self: RampFSM,  # self = acquisition (mixed units) - search position, retries and lock state for each world and ring - type RampFSM
         m,
-    ) -> None:
+    ) -> None:  # return = None - save the DOWN-scan maximum, background, target, and negative lock-point slope - type None
         self.y_pk = np.where(m, self.y_max, self.y_pk)
         self.w_pk = np.where(m, self.w_max, self.w_pk)
         self.y_bg = np.where(m, np.minimum(self.y_bg, self.y_floor), self.y_bg)
         self.setpoint = np.where(m, self.y_bg + self.prm.alpha * (self.y_pk - self.y_bg), self.setpoint)
         if np.any(m):
-            self._measure_slope(m)
+            self._helper_measure_lock_slope(m)
         self.jumped = np.where(m, False, self.jumped)
         self.y_max = np.where(m, -np.inf, self.y_max)
         self.steps = np.where(m, 0, self.steps)
 
     # dy/dcode at the set-point from the DOWN scan points on the red side (before the maximum).
-    def _measure_slope(
-        self: RampFSM,
+    def _helper_measure_lock_slope(
+        self: RampFSM,  # self = acquisition (mixed units) - search position, retries and lock state for each world and ring - type RampFSM
         m,
     ) -> None:
         for b, n in zip(*np.nonzero(m)):
@@ -467,8 +467,8 @@ class RampFSM:
             self.slope_code[b, n] = s_code
             self.ki[b, n] = self.g_loop / abs(s_code)
 
-    def _enter_lock(
-        self: RampFSM,
+    def _helper_enter_lock(
+        self: RampFSM,  # self = acquisition (mixed units) - search position, retries and lock state for each world and ring - type RampFSM
         m,
     ) -> None:
         self.state = np.where(m, ST_LOCK, self.state)
@@ -476,12 +476,12 @@ class RampFSM:
         self.lost = np.where(m, 0, self.lost)
         self.locked = np.where(m, True, self.locked)
         self.steps = np.where(m, 0, self.steps)
-        self.w_lock_in = np.where(m, w_of_code(self.code, self.code_max, self.q), self.w_lock_in)
+        self.w_lock_in = np.where(m, helper_drive_from_code(self.code, self.code_max, self.q), self.w_lock_in)
         self.w_good = np.where(m, self.w_lock_in, self.w_good)
         self.relock = np.where(m, False, self.relock)
 
-    def _enter_fail(
-        self: RampFSM,
+    def _helper_enter_fail(
+        self: RampFSM,  # self = acquisition (mixed units) - search position, retries and lock state for each world and ring - type RampFSM
         m,
     ) -> None:
         self.state = np.where(m, ST_FAIL, self.state)
@@ -489,39 +489,41 @@ class RampFSM:
         self.fail_steps = np.where(m, 0, self.fail_steps)
 
     # Search again from a little below the current drive (a lost peak), FAIL after max_retries.
-    def _retry(
-        self: RampFSM,
+    def _helper_retry_below_drive(
+        self: RampFSM,  # self = acquisition (mixed units) - search position, retries and lock state for each world and ring - type RampFSM
         m,
-    ) -> None:
+    ) -> None:  # return = None - search again from a little below the current drive, FAIL after max_retries - type None
         retry = m & (self.retries < self.prm.max_retries)
         fail = m & ~retry
         self.retries = np.where(retry, self.retries + 1, self.retries)
-        self.w = np.where(retry, np.maximum(self.w - 4.0 * self.dw_up, self.w_lo), self.w)
-        self._enter_up(retry)
-        self._enter_fail(fail)
+        self.w = np.where(retry, np.maximum(self.w - 4.0 * self.helper_up_sweep_step, self.w_lo), self.w)
+        self._helper_enter_up_sweep(retry)
+        self._helper_enter_fail(fail)
         self.w = np.where(fail, self.w_lo, self.w)            # FAIL parks at the window's low edge, as below
 
     # the search passed its window without a resonance - repeat it from the window's low edge, FAIL after max_retries (parked at w_lo).
     # retrying from w_up0 repeats a large drop to half a spacing below the new window.
     # after an online PAT-1 rotation, that drop repeats the transient that caused the first miss.
     # five of eight rings failed with that retry rule in test_ctrl_b_wdm_slow.py.
-    def _fail_or_retry(
-        self: RampFSM,
+    def _helper_retry_from_window_edge(
+        self: RampFSM,  # self = acquisition (mixed units) - search position, retries and lock state for each world and ring - type RampFSM
         m,
-    ) -> None:
+    ) -> None:  # return = None - repeat the search from the window's low edge, FAIL after max_retries (parked at w_lo) - type None
         retry = m & (self.retries < self.prm.max_retries)
         fail = m & ~retry
         self.retries = np.where(retry, self.retries + 1, self.retries)
         self.w = np.where(retry, self.w_lo, self.w)
-        self._enter_up(retry)
-        self._enter_fail(fail)
+        self._helper_enter_up_sweep(retry)
+        self._helper_enter_fail(fail)
         self.w = np.where(fail, self.w_lo, self.w)
 
     # Re-arm the rings that have been in FAIL for `fail_rearm_s` (standalone controllers call it before `step` - a supervisor decides itself which rings to re-arm).
     # no-op when `fail_rearm_s` is None.
-    def auto_rearm(self: RampFSM) -> None:
+    def helper_auto_rearm_failed(
+        self: RampFSM,  # self = acquisition (mixed units) - search position, retries and lock state for each world and ring - type RampFSM
+    ) -> None:  # return = None - re-arm the rings that have been in FAIL for fail_rearm_s - type None
         if self.rearm_steps is not None:
-            self.rearm((self.state == ST_FAIL) & (self.fail_steps >= self.rearm_steps))
+            self.helper_rearm_search((self.state == ST_FAIL) & (self.fail_steps >= self.rearm_steps))
 
     # one controller step
     # advance active rings by one controller period using monitor block means in ADC codes.
@@ -546,14 +548,14 @@ class RampFSM:
     # loss counts as a retry.
     # sustained lock clears retries.
     # exhausting retries parks at the low window edge.
-    # standalone auto_rearm can restart after light returns.
+    # standalone helper_auto_rearm_failed can restart after light returns.
     # w_meas associates this observation with the previous command.
     # sweep logic must not label a sample with a heater value it has just requested.
     # state updates and output conversion retain their order.
     # PARK ramps from below even without a new monitor sample.
     # its history sets the final thermal branch.
-    def step(
-        self: RampFSM,
+    def helper_update_acquisition(
+        self: RampFSM,  # self = acquisition (mixed units) - search position, retries and lock state for each world and ring - type RampFSM
         y: np.ndarray,
         valid: np.ndarray,
         clipped: np.ndarray | None = None,
@@ -592,7 +594,7 @@ class RampFSM:
             drop = np.maximum(self.drop_min, prm.drop_frac * rise)
             # the maximum must come from the sweep, not from a transient at its start
             inside_window = ((self.w_max >= self.w_lo) & (self.w_max <= self.w_hi)
-                     & (self.w_max >= self.w_up0 + 1.5 * self.dw_up))
+                     & (self.w_max >= self.w_up0 + 1.5 * self.helper_up_sweep_step))
             found = state_mask & (rise >= self.detect) & (y <= self.y_max - drop) & inside_window
             self.y_start = np.where(state_mask & np.isnan(self.y_start), y, self.y_start)
             # COUNT search - pass this resonance and keep going
@@ -627,7 +629,7 @@ class RampFSM:
                 found = found & ~mapped
             # a passed resonance outside the window - forget it and keep searching
             skip = state_mask & (rise >= self.detect) & (y <= self.y_max - drop) & ~inside_window
-            record_crossing = skip & (self.w_max >= self.w_up0 + 1.5 * self.dw_up)    # not a transient at the search start
+            record_crossing = skip & (self.w_max >= self.w_up0 + 1.5 * self.helper_up_sweep_step)    # not a transient at the search start
             if np.any(record_crossing):
                 world_indices, ring_indices = np.nonzero(record_crossing)
                 kk = np.minimum(self.sk_n[world_indices, ring_indices], self.sk_w.shape[2] - 1)
@@ -637,19 +639,19 @@ class RampFSM:
             self.w_max = np.where(skip, measured_drive, self.w_max)
             self.floor_at_max = np.where(skip, y, self.floor_at_max)
             self.y_floor = np.where(skip, y, self.y_floor)
-            self._enter_down(found)
+            self._helper_enter_down_scan(found)
             continuing = state_mask & ~found & (self.state == ST_UP)
-            self.w = np.where(continuing, self.w + self.dw_up, self.w)
+            self.w = np.where(continuing, self.w + self.helper_up_sweep_step, self.w)
             # a maximum inside the window needs a few more steps for its fall to be confirmed.
             # the drive is clipped
             # to w = 1 at the end of every step, so a window reaching full scale (the default w_hi = 1) is ended by the steps spent at the rail - without that count, a search that finds nothing (no light, a resonance out of reach) would hold the heater at full scale for ever
             self.rail = np.where(continuing & (self.w > 1.0), self.rail + 1, np.where(continuing, 0, self.rail))
             over = continuing & ((self.w > self.w_hi + np.where(self.map_mode, 0.0,
-                3.0 * self.dw_up)) | (self.rail > 3))
+                3.0 * self.helper_up_sweep_step)) | (self.rail > 3))
             map_over = over & self.map_mode
             self.state = np.where(map_over, ST_HOLD, self.state)
             self.map_done |= map_over
-            self._fail_or_retry(over & ~self.map_mode)
+            self._helper_retry_from_window_edge(over & ~self.map_mode)
 
         # DOWN - true peak on the red branch
         state_mask = valid_updates & (self.state == ST_DOWN) & (self.steps > 1)
@@ -676,17 +678,17 @@ class RampFSM:
             # use continuous re-approach - a jump search would wait for a jump that never occurs.
             # only a long hot branch can hand the DOWN scan to the hot branch of another line (whose red flank the continuous rule would take), and a long branch keeps the jump rule.
             # (A test on the size of the final fall does not work - the block-mean monitor smears a fold over two steps, and on g26 nominal ring 2 the DOWN scan of line 2 continues onto line 7's hot branch, tests/verification/test_ctrl_b_wdm.py.)
-            long_branch = (self.w_event - self.w_max) > 2.0 * self.dw_up
+            long_branch = (self.w_event - self.w_max) > 2.0 * self.helper_up_sweep_step
             self.bistable = np.where(peak, self.bistable & long_branch, self.bistable)
             # after lock loss, accept only a resonance at least relock_height_frac times the lost peak.
             # a lower peak can be another line during laser failover, or an occupied line.
             # skip it and continue upward without spending a retry.
             weak = peak & self.relock & ((self.y_max - self.y_bg) < prm.relock_height_frac * self.rise_ref)
             if np.any(weak):
-                self.w = np.where(weak, self.w_event + self.dw_up, self.w)
-                self._enter_up(weak)
+                self.w = np.where(weak, self.w_event + self.helper_up_sweep_step, self.w)
+                self._helper_enter_up_sweep(weak)
                 peak = peak & ~weak
-            self._enter_reapproach(peak)
+            self._helper_enter_reapproach(peak)
             continuing = state_mask & ~peak & (self.state == ST_DOWN)
             # the heater cannot cool - when the red branch reaches w = 0 (or runs longer than dw_down_max) before its peak, the ring is still on the red side - take the highest point seen as a partial peak and lock
             end = continuing & ((self.w - self.dw_down < 0.0) | (self.w - self.dw_down < self.w_event - self.dw_down_max))
@@ -694,9 +696,9 @@ class RampFSM:
             rising &= ~(self.relock & ((self.y_max - self.y_bg) < prm.relock_height_frac * self.rise_ref))
             if np.any(rising):
                 self.partial = np.where(rising, True, self.partial)
-                self._set_peak(rising)
-                self._enter_lock(rising)
-            self._retry(end & ~rising)
+                self._helper_set_peak_target(rising)
+                self._helper_enter_lock(rising)
+            self._helper_retry_below_drive(end & ~rising)
             continuing = continuing & ~end
             self.w = np.where(continuing, self.w - self.dw_down, self.w)
 
@@ -705,7 +707,7 @@ class RampFSM:
         # Continuous case - a high maximum near w_pk, then a fall.
         state_mask = valid_updates & (self.state == ST_REAPPROACH)
         if np.any(state_mask):
-            tol = 4.0 * self.dw_up
+            tol = 4.0 * self.helper_up_sweep_step
             bistable_capture = state_mask & self.bistable & new_jump & (measured_drive >= self.w_jump_ev - tol)
             near = state_mask & ~self.bistable & (measured_drive >= self.w_pk - 2.0 * self.dw_re)
             new_maximum = near & (y > self.y_max)
@@ -713,13 +715,13 @@ class RampFSM:
             high = self.y_max >= self.y_bg + 0.6 * (self.y_pk - self.y_bg)
             continuous_capture = near & high & (y < self.y_max - self.drop_min)
             red = (bistable_capture | continuous_capture) & (self.steps > 1)
-            self._enter_lock(red)
+            self._helper_enter_lock(red)
             continuing = state_mask & ~red
             self.w = np.where(continuing, self.w + self.dw_re, self.w)
             limit = np.where(self.bistable, self.w_jump_ev, self.w_pk) + tol
             self.rail = np.where(continuing & (self.w > 1.0), self.rail + 1, np.where(continuing, 0, self.rail))
             over = continuing & ((self.w > limit) | (self.rail > 3))      # a peak near full scale - the limit is unreachable
-            self._retry(over)
+            self._helper_retry_below_drive(over)
 
         # LOCK - integral loop on the red side
         state_mask = valid_updates & (self.state == ST_LOCK)
@@ -730,7 +732,7 @@ class RampFSM:
             self.saturated = np.where(state_mask, (self.u <= lo) | (self.u >= hi), self.saturated)
             self.u = np.where(state_mask, np.clip(self.u, lo, hi), self.u)
             self.code = np.where(state_mask, np.rint(self.u).astype(np.int64), self.code)
-            self.w = np.where(state_mask, w_of_code(self.code, self.code_max, self.q), self.w)
+            self.w = np.where(state_mask, helper_drive_from_code(self.code, self.code_max, self.q), self.w)
             low = state_mask & (y < self.y_bg + prm.lost_frac * (self.y_pk - self.y_bg))
             self.lost = np.where(low, self.lost + 1, np.where(state_mask, 0, self.lost))
             # drive of the last step in lock (monitor within 0.2 of the peak height of its set-point) - the drift the loop tracked since the lock entry is w_good - w_lock_in.
@@ -753,32 +755,32 @@ class RampFSM:
                 self.w_jump_ev = np.where(gone, self.w_jump_ev + tracked_drift, self.w_jump_ev)
                 # the immediate re-search covers only this resonance (up to its up-sweep event + 6 steps) - a search that ran while the light was gone (a dropout longer than a few steps) would otherwise climb past it in the dark and take the next resonance up, a foreign line.
                 # a re-arm after FAIL restores the full window (w_hi_full)
-                top = np.fmax(self.w_pk, self.w_jump_ev) + 6.0 * self.dw_up
+                top = np.fmax(self.w_pk, self.w_jump_ev) + 6.0 * self.helper_up_sweep_step
                 self.w_hi = np.where(gone, np.minimum(self.w_hi_full, top), self.w_hi)
                 self.locked = np.where(gone, False, self.locked)
                 self.relock = np.where(gone, True, self.relock)
                 self.rise_ref = np.where(gone, self.y_pk - self.y_bg, self.rise_ref)
                 # a loss counts as a retry - past max_retries the ring FAILs (parked at w_lo) instead of cycling for ever, e.g. a set-point beyond full scale (lock -> rail -> loss -> search -> lock ...)
                 again = gone & (self.retries < prm.max_retries)
-                lo_w = np.maximum(self.w_pk - 6.0 * self.dw_up, 0.0)
+                lo_w = np.maximum(self.w_pk - 6.0 * self.helper_up_sweep_step, 0.0)
                 self.w = np.where(again, lo_w, self.w)
                 self.retries = np.where(again, self.retries + 1, self.retries)
-                self._enter_up(again)
-                self._enter_fail(gone & ~again)
+                self._helper_enter_up_sweep(again)
+                self._helper_enter_fail(gone & ~again)
                 self.w = np.where(gone & ~again, self.w_lo, self.w)
                 self.w_up0 = np.where(gone, lo_w, self.w_up0)          # a re-arm starts from the moved peak too
 
         # PARK - ramp up to the park drive
         state_mask = self.active & (self.state == ST_PARK)
         if np.any(state_mask):
-            self.w = np.where(state_mask, np.minimum(self.w + self.dw_up, self.park_w), self.w)
+            self.w = np.where(state_mask, np.minimum(self.w + self.helper_up_sweep_step, self.park_w), self.w)
             self.state = np.where(state_mask & (self.w >= self.park_w), ST_HOLD, self.state)
 
         # drive -> code for the sweeping states
         sweep = (valid_updates & np.isin(self.state, (ST_UP, ST_DOWN, ST_REAPPROACH, ST_FAIL))) | state_mask
         sweep |= self.active & (self.state == ST_HOLD) & state_mask
         self.w = np.clip(self.w, 0.0, 1.0)
-        codes = code_of_w(self.w, self.code_max, self.q, self.code_min)
+        codes = helper_code_from_drive(self.w, self.code_max, self.q, self.code_min)
         self.code = np.where(sweep, codes, self.code)
         self.w_meas = np.where(valid_updates, self.w, self.w_meas)
         self.y_prev = np.where(valid_updates, y, self.y_prev)
@@ -786,11 +788,11 @@ class RampFSM:
 
     # estimates for telemetry
     # resonance-minus-line detuning estimate (pm) of locked rings on the red side, from the Lorentzian - (y - y_bg)/(y_pk - y_bg) = 1/(1 + x^2), x = 2 delta / FWHM - needs the nominal linewidth (else NaN).
-    def detuning_est_pm(
-        self: RampFSM,
+    def physics_detuning_estimate_pm(
+        self: RampFSM,  # self = acquisition (mixed units) - search position, retries and lock state for each world and ring - type RampFSM
         y: np.ndarray,
     ) -> np.ndarray:
-        linewidth_m = self.design.fwhm_m
+        linewidth_m = self.design.physics_fwhm_m
         if linewidth_m is None:
             return np.full((self.B, self.N), np.nan)
         normalized_monitor = np.clip((y - self.y_bg) / np.maximum(self.y_pk - self.y_bg, 1.0), 1e-3, 1.0)

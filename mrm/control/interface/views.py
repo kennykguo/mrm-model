@@ -13,7 +13,7 @@ from mrm.control.interface.facts import (
 from mrm.control.interface.observations import (
     BaseController,
     Observation,
-    controller_telemetry,
+    helper_controller_telemetry,
 )
 from mrm.control.interface.specification import (
     ControllerSpec,
@@ -53,10 +53,10 @@ class _ControllerChannelSlice(Mapping):
     )
 
     def __init__(
-        self: _ControllerChannelSlice,
+        self: _ControllerChannelSlice,  # self = channels (mixed units) - views of the selected world or ring within the bank’s channel arrays - type _ControllerChannelSlice
         source_channels: Mapping,
-        spec: ControllerSpec,
-        world_index: int,
+        spec: ControllerSpec,  # spec = spec (mixed units) - controller channel layout, sensor names and allowed actuator ranges - type ControllerSpec
+        world_index: int,  # world_index = b (1) - world index - type int scalar
         ring_index: int | None,
         contains_sample_flags: bool,
     ) -> None:
@@ -69,7 +69,7 @@ class _ControllerChannelSlice(Mapping):
         ) = source_channels, spec, world_index, ring_index, contains_sample_flags
 
     def __getitem__(
-        self: _ControllerChannelSlice,
+        self: _ControllerChannelSlice,  # self = channels (mixed units) - views of the selected world or ring within the bank’s channel arrays - type _ControllerChannelSlice
         name: str,
     ):
         channel_values = self._source_channels[name]  # raises UndeclaredChannelError for undeclared names
@@ -96,10 +96,14 @@ class _ControllerChannelSlice(Mapping):
             selected_values = selected_values[:valid_sample_count]
         return selected_values
 
-    def __iter__(self: _ControllerChannelSlice):
+    def __iter__(
+        self: _ControllerChannelSlice,  # self = channels (mixed units) - views of the selected world or ring within the bank’s channel arrays - type _ControllerChannelSlice
+    ):
         return iter(self._source_channels)
 
-    def __len__(self: _ControllerChannelSlice) -> int:
+    def __len__(
+        self: _ControllerChannelSlice,  # self = channels (mixed units) - views of the selected world or ring within the bank’s channel arrays - type _ControllerChannelSlice
+    ) -> int:
         return len(self._source_channels)
 
 
@@ -119,7 +123,9 @@ class RingObservation:
     new: Mapping
 
     @property
-    def t_s(self: RingObservation) -> float:
+    def helper_time_s(
+        self: RingObservation,  # self = sample (mixed units) - sensor readings and sample flags for one ring in one world - type RingObservation
+    ) -> float:
         return self.tick * self.dt_s
 
 
@@ -138,7 +144,9 @@ class DieObservation:
     active: np.ndarray | None
 
     @property
-    def t_s(self: DieObservation) -> float:
+    def helper_time_s(
+        self: DieObservation,  # self = sample (mixed units) - sensor readings and sample flags from one simulated world - type DieObservation
+    ) -> float:
         return self.tick * self.dt_s
 
 
@@ -151,16 +159,16 @@ def _validation_has_integer_dtype(value) -> bool:
 # keep previous actuator commands when a controller writes only part of its output.
 class _HeldCommandMixin:
 
-    def _reset_held_commands(self: _HeldCommandMixin) -> None:
+    def _helper_reset_held_commands(self: _HeldCommandMixin) -> None:
         self._held_commands: dict[str, np.ndarray] = {}
 
     # get the stored commands for an actuator channel.
     # at first use, copy its exposed .applied readback if available.
     # Otherwise use its configured initial command.
     # Reject channels that are not actuators assigned to this controller.
-    def _get_held_command(
+    def _helper_held_command(
         self: _HeldCommandMixin,
-        spec: ControllerSpec,
+        spec: ControllerSpec,  # spec = spec (mixed units) - controller channel layout, sensor names and allowed actuator ranges - type ControllerSpec
         obs: Observation,
         channel_name: str,
     ) -> np.ndarray:
@@ -168,14 +176,14 @@ class _HeldCommandMixin:
             if channel_name not in spec.channels or spec.channels[channel_name].kind != "actuator":
                 raise UndeclaredChannelError(
                     f"{channel_name!r} is not an actuator bound to this controller "
-                    f"(bound: {sorted(spec.actuators)})"
+                    f"(bound: {sorted(spec.helper_actuator_channels)})"
                 )
             readback_channel = channel_name + ".applied"
             if readback_channel in spec.channels:
                 self._held_commands[channel_name] = np.array(obs.sensors[readback_channel], dtype=np.int64)
             else:
                 self._held_commands[channel_name] = np.full(
-                    spec.shape_of(channel_name), spec.channels[channel_name].init, dtype=np.int64
+                    spec.helper_shape_of_channel(channel_name), spec.channels[channel_name].init, dtype=np.int64
                 )
         return self._held_commands[channel_name]
 
@@ -191,7 +199,7 @@ class PerRing(BaseController, _HeldCommandMixin):
     name = "per_ring"
 
     def __init__(
-        self: PerRing,
+        self: PerRing,  # self = controller (mixed units) - per-ring algorithm instances across the simulated worlds - type PerRing
         factory: Callable[[RingContext], Any],
         *,
         name: str | None = None,
@@ -205,21 +213,21 @@ class PerRing(BaseController, _HeldCommandMixin):
         self._controller_instances: list[list[Any]] = []
 
     def reset(
-        self: PerRing,
-        spec: ControllerSpec,
+        self: PerRing,  # self = controller (mixed units) - per-ring algorithm instances across the simulated worlds - type PerRing
+        spec: ControllerSpec,  # spec = spec (mixed units) - controller channel layout, sensor names and allowed actuator ranges - type ControllerSpec
     ) -> None:
         super().reset(spec)
-        self._reset_held_commands()
+        self._helper_reset_held_commands()
         self._controller_instances = [
             [self.factory(RingContext(spec, world_index, ring_index)) for ring_index in range(spec.n_rings)]
             for world_index in range(spec.n_batch)
         ]
 
     def step(
-        self: PerRing,
+        self: PerRing,  # self = controller (mixed units) - per-ring algorithm instances across the simulated worlds - type PerRing
         obs: Observation,
     ) -> dict[str, np.ndarray]:
-        spec = self._require_controller_spec()
+        spec = self._validation_reset_spec()
         written_channels: set[str] = set()
         for world_index in range(spec.n_batch):
             for ring_index in range(spec.n_rings):
@@ -237,7 +245,7 @@ class PerRing(BaseController, _HeldCommandMixin):
                     self._controller_instances[world_index][ring_index].step(ring_observation) or {}
                 )
                 for channel_name, command_value in ring_actions.items():
-                    held_commands = self._get_held_command(spec, obs, channel_name)
+                    held_commands = self._helper_held_command(spec, obs, channel_name)
                     if spec.channels[channel_name].shape != ("B", "N"):
                         raise ChannelError(
                             f"PerRing can only write (B, N) channels; {channel_name} is {spec.channels[channel_name].shape}"
@@ -251,12 +259,14 @@ class PerRing(BaseController, _HeldCommandMixin):
         return {channel_name: self._held_commands[channel_name].copy() for channel_name in written_channels}
 
     # every instance's telemetry as (B, N) arrays (NaN where an instance does not report a key).
-    def telemetry(self: PerRing) -> dict[str, np.ndarray]:
-        spec = self._require_controller_spec()
+    def telemetry(
+        self: PerRing,  # self = controller (mixed units) - per-ring algorithm instances across the simulated worlds - type PerRing
+    ) -> dict[str, np.ndarray]:
+        spec = self._validation_reset_spec()
         telemetry_arrays: dict[str, np.ndarray] = {}
         for world_index in range(spec.n_batch):
             for ring_index in range(spec.n_rings):
-                for metric_name, metric_value in controller_telemetry(
+                for metric_name, metric_value in helper_controller_telemetry(
                     self._controller_instances[world_index][ring_index]
                 ).items():
                     if metric_name not in telemetry_arrays:
@@ -274,7 +284,7 @@ class PerDie(BaseController, _HeldCommandMixin):
     name = "per_die"
 
     def __init__(
-        self: PerDie,
+        self: PerDie,  # self = controller (mixed units) - per-world algorithm instances and their held commands - type PerDie
         factory: Callable[[DieContext], Any],
         *,
         name: str | None = None,
@@ -288,20 +298,20 @@ class PerDie(BaseController, _HeldCommandMixin):
         self._controller_instances: list[Any] = []
 
     def reset(
-        self: PerDie,
-        spec: ControllerSpec,
+        self: PerDie,  # self = controller (mixed units) - per-world algorithm instances and their held commands - type PerDie
+        spec: ControllerSpec,  # spec = spec (mixed units) - controller channel layout, sensor names and allowed actuator ranges - type ControllerSpec
     ) -> None:
         super().reset(spec)
-        self._reset_held_commands()
+        self._helper_reset_held_commands()
         self._controller_instances = [
             self.factory(DieContext(spec, world_index)) for world_index in range(spec.n_batch)
         ]
 
     def step(
-        self: PerDie,
+        self: PerDie,  # self = controller (mixed units) - per-world algorithm instances and their held commands - type PerDie
         obs: Observation,
     ) -> dict[str, np.ndarray]:
-        spec = self._require_controller_spec()
+        spec = self._validation_reset_spec()
         written_channels: set[str] = set()
         for world_index in range(spec.n_batch):
             world_observation = DieObservation(
@@ -314,7 +324,7 @@ class PerDie(BaseController, _HeldCommandMixin):
             )
             world_actions = self._controller_instances[world_index].step(world_observation) or {}
             for channel_name, command_values in world_actions.items():
-                held_commands = self._get_held_command(spec, obs, channel_name)
+                held_commands = self._helper_held_command(spec, obs, channel_name)
                 command_array = np.asarray(command_values)
                 if command_array.shape != held_commands.shape[1:]:
                     raise ChannelError(
@@ -329,11 +339,13 @@ class PerDie(BaseController, _HeldCommandMixin):
         return {channel_name: self._held_commands[channel_name].copy() for channel_name in written_channels}
 
     # every instance's telemetry as (B, N) arrays (NaN where an instance does not report a key).
-    def telemetry(self: PerDie) -> dict[str, np.ndarray]:
-        spec = self._require_controller_spec()
+    def telemetry(
+        self: PerDie,  # self = controller (mixed units) - per-world algorithm instances and their held commands - type PerDie
+    ) -> dict[str, np.ndarray]:
+        spec = self._validation_reset_spec()
         telemetry_arrays: dict[str, np.ndarray] = {}
         for world_index in range(spec.n_batch):
-            for metric_name, metric_values in controller_telemetry(
+            for metric_name, metric_values in helper_controller_telemetry(
                 self._controller_instances[world_index]
             ).items():
                 if metric_name not in telemetry_arrays:

@@ -82,29 +82,29 @@ from mrm.sim.tick.views import (
 # controller edge and sensors
 # release world b's sensor FIFOs at controller edge k and pack obs_i64.
 # release monitor, temperature, heater-readback and error-counter data, then run the bit-statistics window.
-# `_release_a` supplies the array-based implementation.
-# `_active_ring` selects the ring written to the observation header at this edge.
+# `_io_release_world_observation_a` supplies the array-based implementation.
+# `_helper_active_ring` selects the ring written to the observation header at this edge.
 @njit(cache=True)
-def release_row(
+def io_release_world_observation(
     P,
     S,
     b,
     k,
 ) -> None:
-    _release_a(k, P.n_rings, _helper_world_row(P.mo_lat, b), S.mo_fv[b], S.mo_fr[b], S.mo_fm[b], S.mo_samples[b],
+    _io_release_world_observation_a(k, P.n_rings, _helper_world_row(P.mo_lat, b), S.mo_fv[b], S.mo_fr[b], S.mo_fm[b], S.mo_samples[b],
                S.mo_ticks[b], S.ring_float[b], S.ring_int[b], S.ring_bool[b], S.world_int[b], S.ts_fv[b], S.ts_fr[b],
                S.ts_fm[b], S.ts_latest[b], S.ts_new[b], P.rb_on, S.rb_fv[b], S.rb_fr[b], S.rb_fm[b], S.dp_fv[b],
                S.dp_fr[b], S.dp_fm[b], S.selfheat_float[b], P.selfheat_int[b], P.mo_pr[b], P.mo_pw[b], P.mo_pga,
                P.mo_shot, P.dp_bs_tau, P.dp_bs_stia, P.dp_rin[b], P.dp_win_bits, P.dp_mode, P.dp_words, P.dp_pre,
-               P.dp_period, P.dp_key_dp[b], S.obs[b], P.obs_map, _active_ring(S.world_int[b], P.schedule, P.n_rings))
+               P.dp_period, P.dp_key_dp[b], S.obs[b], P.obs_map, _helper_active_ring(S.world_int[b], P.schedule, P.n_rings))
 
 
 # release sensors and pack the observation for one world's arrays.
-# preserve `release_row` call order.
+# preserve `io_release_world_observation` call order.
 # active selects the updated ring under round_robin, or -1 for all rings.
 # pack it into observation-header field OBS_ACTIVE_RING.
 @njit(cache=True, _nrt=False)
-def _release_a(
+def _io_release_world_observation_a(
     k,
     n_r,
     mo_lat,
@@ -264,23 +264,23 @@ def _release_a(
 # add offsets to latched registers before the DAC FIFOs.
 # keep samples queued for the controller edge's sensor release.
 @njit(cache=True)
-def _fast_tick(
+def _io_deliver_fast_samples(
     fast_fn,
     P,
     S,
     b,
     k,
 ) -> None:
-    _fast_tick_a(fast_fn, k, P.n_rings, _helper_world_row(P.mo_lat, b), S.fobs[b], S.ring_int[b], S.mo_fv[b], S.mo_fr[b],
+    _io_deliver_fast_samples_a(fast_fn, k, P.n_rings, _helper_world_row(P.mo_lat, b), S.fobs[b], S.ring_int[b], S.mo_fv[b], S.mo_fr[b],
                  S.mo_fm[b], _helper_world_row(S.ctrl_p_i64, b), _helper_world_row(S.ctrl_p_f64, b), S.ctrl_s_i64[b], S.ctrl_s_f64[b],
                  S.fact[b], S.world_int[b])
 
 
-# run `_fast_tick` on one world's arrays without the numba runtime.
+# run `_io_deliver_fast_samples` on one world's arrays without the numba runtime.
 # fv, fr and fm hold FIFO values, release ticks and [head, count].
 # fo is the fast observation.
 @njit(cache=True, _nrt=False)
-def _fast_tick_a(
+def _io_deliver_fast_samples_a(
     fast_fn,
     k,
     n_r,
@@ -333,7 +333,7 @@ def _fast_tick_a(
 # copy latched heater and bias registers (codes) into held command act after a controller reset.
 # mrm.control.api requires the held command to match these registers before the next step.
 @njit(cache=True, _nrt=False)
-def _sync_act_a(
+def _io_sync_held_command_a(
     act,
     act_map,
     he_reg,
@@ -352,7 +352,7 @@ def _sync_act_a(
 # write its tick, act_i64 index and value to world_int[WI_SAT_FIRST_*].
 # the runner uses them to raise ActionRangeError when the experiment sets `on_out_of_range: error`.
 @njit(cache=True, _nrt=False)
-def _first_out_of_range_a(
+def _validation_record_first_out_of_range_a(
     act,
     act_map,
     world_int,
@@ -376,7 +376,7 @@ def _first_out_of_range_a(
 # also record the first out-of-range element in world_int[WI_SAT_FIRST_*].
 # a full pipeline increments WI_PIPE_OVER.
 @njit(cache=True, _nrt=False)
-def _push_act_a(
+def _io_push_held_command_a(
     act,
     act_map,
     sat,
@@ -388,7 +388,7 @@ def _push_act_a(
     latency,
 ) -> None:
     if world_int[WI_SAT_FIRST_TICK] < 0:
-        _first_out_of_range_a(act, act_map, world_int, k)
+        _validation_record_first_out_of_range_a(act, act_map, world_int, k)
     world_int[WI_SAT_TOTAL] += validation_clip_actuator_codes(act, act_map, sat)
     if not io_enqueue_command_vector(pipe_vals, pipe_ticks, pipe_meta, act, k + latency):
         world_int[WI_PIPE_OVER] += 1
@@ -399,7 +399,7 @@ def _push_act_a(
 # simultaneous scheduling updates all rings.
 # controller_interface.schedule selects the mode.
 @njit(cache=True, _nrt=False)
-def _active_ring(
+def _helper_active_ring(
     world_int,
     schedule,
     n_r,
@@ -413,7 +413,7 @@ def _active_ring(
 # save is S.act_popped[b].
 # its pipeline-pop use comes after the edge, so this storage is free.
 @njit(cache=True, _nrt=False)
-def _round_robin_save_a(
+def _helper_round_robin_save_a(
     act,
     save,
 ) -> None:
@@ -426,7 +426,7 @@ def _round_robin_save_a(
 # restore every other ring's saved command.
 # apply line and global channels in full, as mrm.control.api.CompositeController does.
 @njit(cache=True, _nrt=False)
-def _round_robin_apply_a(
+def _helper_round_robin_apply_a(
     act,
     save,
     act_map,
@@ -445,7 +445,7 @@ def _round_robin_apply_a(
 # increment edge index j first.
 # mrm.core.timing.helper_schedule_edge_delay supplies the keyed jitter.
 @njit(cache=True, _nrt=False)
-def _advance_edge_a(
+def _helper_schedule_next_edge_a(
     world_int,
     phase_tick,
     period,

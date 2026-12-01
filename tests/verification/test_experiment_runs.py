@@ -21,7 +21,7 @@ import yaml
 from mrm.sim import experiment
 from mrm.sim import manifest
 
-QUIET = {"log": lambda s: None}   # keyword arguments that silence experiment.run / rerun
+QUIET = {"log": lambda s: None}   # keyword arguments that silence experiment.io_run_experiment / rerun
 
 
 def _write(tmp_path: Path, name: str, text: str) -> Path:
@@ -51,7 +51,7 @@ RUN_YAML = """\
 
 def test_run_writes_a_complete_run_directory_and_reruns_bit_for_bit(tmp_path):
     p = _write(tmp_path, "run.yaml", RUN_YAML)
-    res = experiment.run(p, runs_dir=tmp_path / "runs", argv=["mrm", "run", str(p)], **QUIET)
+    res = experiment.io_run_experiment(p, runs_dir=tmp_path / "runs", argv=["mrm", "run", str(p)], **QUIET)
     d = res.run_dir
     assert d.name.endswith("_" + res.experiment_hash[:8]) and d.parent == tmp_path / "runs"
     names = {x.name for x in d.iterdir()}
@@ -80,7 +80,7 @@ def test_run_writes_a_complete_run_directory_and_reruns_bit_for_bit(tmp_path):
     assert tr["truth_final"]["main"]["detuning_m"].shape == (2, 8)
     assert res.report.splitlines()[0] == experiment.Q1_CAVEAT
     # rerun from the directory: a new directory, every array of trace.h5 identical
-    res2, cmp = experiment.rerun(d, runs_dir=tmp_path / "runs", **QUIET)
+    res2, cmp = experiment.io_rerun_experiment(d, runs_dir=tmp_path / "runs", **QUIET)
     assert res2.run_dir != d and cmp["identical"], cmp["differing"][:5]
     assert cmp["n_compared"] >= 90
     man2 = json.loads((res2.run_dir / "manifest.json").read_text())
@@ -89,7 +89,7 @@ def test_run_writes_a_complete_run_directory_and_reruns_bit_for_bit(tmp_path):
     txt = (d / "inputs" / "run.yaml").read_text().replace("duration_s: 0.004", "duration_s: 0.005")
     (d / "inputs" / "run.yaml").write_text(txt)
     with pytest.raises(experiment.ExperimentError, match="experiment hash"):
-        experiment.rerun(d, runs_dir=tmp_path / "runs", **QUIET)
+        experiment.io_rerun_experiment(d, runs_dir=tmp_path / "runs", **QUIET)
 
 
 def test_mrm_run_on_a_loaded_config(tmp_path):
@@ -103,10 +103,10 @@ def test_mrm_run_on_a_loaded_config(tmp_path):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         cfg = params.io_load_device(p)
-    res = mrm.run(cfg, runs_dir=tmp_path / "runs", **QUIET)
+    res = mrm.io_run_experiment(cfg, runs_dir=tmp_path / "runs", **QUIET)
     assert res.status == "ok" and res.metrics["max_abs_detuning_pm"].shape == (1, 8)
     assert res.report.splitlines()[0] != experiment.Q1_CAVEAT          # open loop: not a controller report
-    res2, cmp = experiment.rerun(res.run_dir, runs_dir=tmp_path / "runs", **QUIET)
+    res2, cmp = experiment.io_rerun_experiment(res.run_dir, runs_dir=tmp_path / "runs", **QUIET)
     assert cmp["identical"]
 
 
@@ -191,7 +191,7 @@ def test_self_reference_judges_the_lock_about_its_own_point(tmp_path):
         "uncertainty: sample", "uncertainty: nominal").replace("variation: sample", "variation: \"off\"").replace(
         "duration_s: 0.004", "duration_s: 0.0083").replace(
         "score_from_s: 0.001", "score_from_s: 0.004\n      record: ['i_monitor_a@1:mean']"))
-    res = experiment.run(p, write=False, **QUIET)            # scored after pi_lock's ~3 ms peak map
+    res = experiment.io_run_experiment(p, write=False, **QUIET)            # scored after pi_lock's ~3 ms peak map
     m = res.metrics
     case = res.cases["main"]
     ref = case.reference["d_ref_pm"]
@@ -214,7 +214,7 @@ def test_self_reference_refuses_a_driven_base_temperature(tmp_path):
     p = _write(tmp_path, "sr.yaml", RUN_YAML.replace("scenario: {name: static}", "scenario: {name: soak}").replace(
         "start: warm", "start: warm\n      self_reference: {duration_s: 0.002, window_s: 0.001}"))
     with pytest.raises(experiment.ExperimentError, match="drives the base temperature"):
-        experiment.run(p, write=False, **QUIET)
+        experiment.io_run_experiment(p, write=False, **QUIET)
 
 
 # a 0.2 s soak (two 0.5 K cycles) at time compression 2, with the convergence cases at compression 1 and 2
@@ -237,7 +237,7 @@ MINI_SOAK_YAML = """\
 
 def test_compressed_run_needs_and_reuses_a_convergence_certificate(tmp_path):
     p = _write(tmp_path, "soak.yaml", MINI_SOAK_YAML)
-    res = experiment.run(p, runs_dir=tmp_path / "runs", **QUIET)
+    res = experiment.io_run_experiment(p, runs_dir=tmp_path / "runs", **QUIET)
     assert res.status == "ok"
     assert [k for k in res.cases] == ["convergence_c1", "convergence_c2", "main"]
     assert res.cases["convergence_c1"].manifest_inputs["n_ticks"] == 200_000          # one 0.2 s cycle
@@ -245,16 +245,16 @@ def test_compressed_run_needs_and_reuses_a_convergence_certificate(tmp_path):
     conv = json.loads((res.run_dir / "convergence.json").read_text())
     assert conv["passed"] and conv["max_validated_factor"] == 2.0 and conv["certificate"]
     # the whole compressed run (convergence cases included) reruns bit for bit
-    res_r, cmp = experiment.rerun(res.run_dir, runs_dir=tmp_path / "runs", **QUIET)
+    res_r, cmp = experiment.io_rerun_experiment(res.run_dir, runs_dir=tmp_path / "runs", **QUIET)
     assert cmp["identical"], cmp["differing"][:5]
     assert "convergence_c1" in manifest.io_read_trace(res_r.run_dir / "trace.h5")["metrics"]
     # the certificate of that run validates the same plant, controller and scenario in another experiment
-    res2 = experiment.run(p, overrides=[f"experiment.convergence_certificate={res.run_dir}",
+    res2 = experiment.io_run_experiment(p, overrides=[f"experiment.convergence_certificate={res.run_dir}",
                                         "experiment.duration_s=0.05"], write=False, **QUIET)
     assert res2.status == "ok" and list(res2.cases) == ["main"]
     # ... but not another plant, nor other worlds
     for ov in ("ring.optics.q_loaded=4000", "experiment.seeds.noise=9"):
-        res3 = experiment.run(p, overrides=[f"experiment.convergence_certificate={res.run_dir}", ov],
+        res3 = experiment.io_run_experiment(p, overrides=[f"experiment.convergence_certificate={res.run_dir}", ov],
                               runs_dir=tmp_path / "runs", **QUIET)
         assert res3.status == "refused" and "different plant" in res3.report
         assert not res3.cases
@@ -262,15 +262,15 @@ def test_compressed_run_needs_and_reuses_a_convergence_certificate(tmp_path):
     # runs
     from mrm.scenarios import CompressionError
     with pytest.raises(CompressionError, match="time_compression rule"):
-        experiment.run(p, overrides=["scenario.time_compression=5"], write=False, **QUIET)
+        experiment.io_run_experiment(p, overrides=["scenario.time_compression=5"], write=False, **QUIET)
 
 
 def test_requested_soak_speed_is_measured_and_appears_in_the_estimate(tmp_path):
     """A 1.5x experiment needs its own comparison even when the YAML lists only 1x and 2x."""
     path = _write(tmp_path, "soak.yaml", MINI_SOAK_YAML)
     opts = ["scenario.time_compression=1.5"]
-    estimated = {row["case"]: row["ticks"] for row in experiment.estimate(path, overrides=opts)["cases"]}
-    result = experiment.run(path, overrides=opts, write=False, **QUIET)
+    estimated = {row["case"]: row["ticks"] for row in experiment.assembly_run_estimate(path, overrides=opts)["cases"]}
+    result = experiment.io_run_experiment(path, overrides=opts, write=False, **QUIET)
     measured = {label: case.manifest_inputs["n_ticks"] for label, case in result.cases.items()}
     assert result.status == "ok", result.report
     assert measured == estimated
@@ -296,7 +296,7 @@ def test_compare_reports_corners_quantiles_and_rank_stability(tmp_path):
           corners: [g26_h86, g26_slow_thermal]
           controllers: [pi_lock_c, kalman_lqg_c]
         """)
-    res = experiment.run(p, runs_dir=tmp_path / "runs", **QUIET)
+    res = experiment.io_run_experiment(p, runs_dir=tmp_path / "runs", **QUIET)
     lines = res.report.splitlines()
     assert lines[0] == experiment.Q1_CAVEAT
     s = res.summary
@@ -312,7 +312,7 @@ def test_compare_reports_corners_quantiles_and_rank_stability(tmp_path):
     # metrics only for the worlds: no traces recorded
     tr = manifest.io_read_trace(res.run_dir / "trace.h5")
     assert "pi_lock_c|worlds" in tr["metrics"] and not tr.get("trace")
-    res2, cmp = experiment.rerun(res.run_dir, runs_dir=tmp_path / "runs", **QUIET)
+    res2, cmp = experiment.io_rerun_experiment(res.run_dir, runs_dir=tmp_path / "runs", **QUIET)
     assert cmp["identical"]
 
 
@@ -334,7 +334,7 @@ def test_sweep_points_and_criteria(tmp_path):
             "alt:uncertainty.thermo_optic": [H_solver, H86]
           acceptance: [{id: line, metric: wrong_line_rings, op: "==", value: 0}]
         """)
-    res = experiment.run(p, write=False, **QUIET)
+    res = experiment.io_run_experiment(p, write=False, **QUIET)
     pts = res.summary["points"]
     assert len(pts) == 4 and pts[1]["assignment"] == {"controller.params.fraction": 0.6,
                                                       "alt:uncertainty.thermo_optic": "H86"}
@@ -362,8 +362,8 @@ def test_mc_chunks_reproduce_one_plant(tmp_path):
           variation: sample
           seeds: {device: 11, uncertainty: 12, noise: 13, scenario: 14}
         """)
-    one = experiment.run(p, write=False, **QUIET)
-    chunked = experiment.run(p, overrides=["experiment.max_worlds_per_plant=2"], write=False, **QUIET)
+    one = experiment.io_run_experiment(p, write=False, **QUIET)
+    chunked = experiment.io_run_experiment(p, overrides=["experiment.max_worlds_per_plant=2"], write=False, **QUIET)
     assert list(one.cases) == ["worlds"] and list(chunked.cases) == ["worlds_00", "worlds_01"]
     a = one.cases["worlds"].metrics["max_abs_detuning_pm"]
     b = np.concatenate([chunked.cases["worlds_00"].metrics["max_abs_detuning_pm"],
@@ -385,7 +385,7 @@ def test_locked_steady_state_survey_with_a_corner(tmp_path):
           corners: [g26_heater_loss]
           acceptance: [{id: cov, metric: code_range_coverage, op: ">=", value: 1.0, cases: [locked_steady_state]}]
         """)
-    res = experiment.run(p, runs_dir=tmp_path / "runs", **QUIET)
+    res = experiment.io_run_experiment(p, runs_dir=tmp_path / "runs", **QUIET)
     s = res.summary
     assert s["code_range_coverage"] == [1.0] and s["fsr_hop_risk_points"] == 0
     assert set(s["cases"]) == {"locked_steady_state", "locked_steady_state/corner/g26_heater_loss"}
@@ -397,7 +397,7 @@ def test_locked_steady_state_survey_with_a_corner(tmp_path):
     tr = manifest.io_read_trace(res.run_dir / "trace.h5")
     assert tr["locked_steady_state"]["locked_steady_state"]["heater_code"].shape == (2, 2, 1, 8)
     # the same trace.h5 layout without corners (/locked_steady_state/<case>/<array>)
-    res1 = experiment.run(p, overrides=["experiment.corners=[]"], runs_dir=tmp_path / "runs", **QUIET)
+    res1 = experiment.io_run_experiment(p, overrides=["experiment.corners=[]"], runs_dir=tmp_path / "runs", **QUIET)
     tr1 = manifest.io_read_trace(res1.run_dir / "trace.h5")
     assert set(k for k in tr1["locked_steady_state"] if not k.startswith("@")) == {"locked_steady_state"}
     assert tr1["locked_steady_state"]["locked_steady_state"]["heater_code"].tobytes() == \
@@ -414,7 +414,7 @@ def test_open_loop_acceptance_is_not_a_controller_report(tmp_path):
           record: []
           acceptance: [{id: line, metric: wrong_line_rings, op: "==", value: 0}]
         """)
-    res = experiment.run(p, write=False, **QUIET)
+    res = experiment.io_run_experiment(p, write=False, **QUIET)
     assert res.report.splitlines()[0] == "RESULT: PASS" and experiment.Q1_CAVEAT not in res.report
 
 
@@ -430,13 +430,13 @@ def test_a_run_directory_reruns_without_the_original_files(tmp_path):
         meta: {name: t_child, kind: experiment}
         experiment: {duration_s: 0.003, batch: 1, record: []}
         """)
-    res = experiment.run(child, runs_dir=tmp_path / "runs", **QUIET)
+    res = experiment.io_run_experiment(child, runs_dir=tmp_path / "runs", **QUIET)
     names = sorted(x.name for x in (res.run_dir / "inputs").iterdir())
     assert names == ["_extends_1_parent.yaml", "child.yaml"]
     man = json.loads((res.run_dir / "manifest.json").read_text())
     assert [i["file"] for i in man["source"]["inputs"]] == ["inputs/child.yaml", "inputs/_extends_1_parent.yaml"]
     parent.write_text(parent.read_text().replace("pi_lock_c", "mpc_c"))    # the original changes afterwards
-    res2, cmp = experiment.rerun(res.run_dir, runs_dir=tmp_path / "runs", **QUIET)
+    res2, cmp = experiment.io_rerun_experiment(res.run_dir, runs_dir=tmp_path / "runs", **QUIET)
     assert cmp["identical"], cmp["differing"][:5]
 
 
@@ -483,7 +483,7 @@ def test_manifest_records_the_code_that_ran(tmp_path, monkeypatch):
         meta: {name: t_git, kind: experiment}
         experiment: {kind: run, duration_s: 0.001, uncertainty: nominal, variation: "off", record: []}
         """)
-    res = experiment.run(p, runs_dir=tmp_path / "runs", **QUIET)
+    res = experiment.io_run_experiment(p, runs_dir=tmp_path / "runs", **QUIET)
     assert json.loads((res.run_dir / "manifest.json").read_text())["git"]["commit"] == "at-start"
 
 
@@ -499,7 +499,7 @@ def test_swept_clock_and_start_match_recorded_device(tmp_path):
           record: ["heater_code@auto:last"]
           grid: {sim.dt_plant_s: [0.000001, 0.0000001], scenario.name: [warm_start, cold_start]}
         """)
-    result = experiment.run(path, write=False, **QUIET)
+    result = experiment.io_run_experiment(path, write=False, **QUIET)
     for case in result.cases.values():
         assignment = case.meta["assignment"]
         width = round(1e-5 / assignment["sim.dt_plant_s"])
@@ -522,7 +522,7 @@ def test_monitor_scores_include_the_last_partial_trace_window(tmp_path):
           self_reference: {duration_s: 0.008, window_s: 0.002}
           record: ["i_monitor_a@1:mean"]
         """)
-    case = experiment.run(path, write=False, **QUIET).cases["main"]
+    case = experiment.io_run_experiment(path, write=False, **QUIET).cases["main"]
     current = case.trace["i_monitor_a@1:mean"]["value"][5000:]
     reference = case.reference["i_monitor_ref_a"]
     assert np.all(current[-1] < 0.01 * current[-2])

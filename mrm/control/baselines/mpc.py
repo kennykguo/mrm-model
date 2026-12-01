@@ -48,9 +48,9 @@ from mrm.control.api import (
 from mrm.control.baselines.kalman_lqg import (
     _APPLIED, _COUNT, _HEATER, _OVER, _SAMPLES, _VALID, ST_INIT, ST_LOCK, KalmanLQG, LqgDesign,
 )
-from mrm.control.registry import register
+from mrm.control.registry import assembly_register_controller
 
-__all__ = ["LinearMPC", "MpcDesign", "design_mpc", "admm_box_qp", "mpc_equivalent_gain", "CompiledMpc"]
+__all__ = ["LinearMPC", "MpcDesign", "assembly_mpc_design", "solver_admm_box_qp", "helper_mpc_equivalent_gain", "CompiledMpc"]
 
 
 @dataclass(frozen=True)
@@ -75,13 +75,13 @@ class MpcDesign:
     extra: dict = field(default_factory=dict)
 
 
-def _diff_matrix(nu: int) -> np.ndarray:
+def _assembly_difference_matrix(nu: int) -> np.ndarray:
     D = np.eye(nu)
     D[1:, :-1] -= np.eye(nu - 1)
     return D
 
 
-def design_mpc(
+def assembly_mpc_design(
     lqg: LqgDesign,
     *,
     Np: int = 20,
@@ -96,8 +96,8 @@ def design_mpc(
     """Prediction and QP matrices of every ring (module docstring). Np >= Nu >= 1."""
     if not (Np >= Nu >= 1):
         raise ValueError(f"need Np >= Nu >= 1, got Np={Np}, Nu={Nu}")
-    N, nz = lqg.Phi.shape[0], lqg.nz
-    D = _diff_matrix(Nu)
+    N, nz = lqg.Phi.shape[0], lqg.helper_state_count
+    D = _assembly_difference_matrix(Nu)
     A = np.concatenate([np.eye(Nu), D], axis=0)
     F = np.zeros((N, Np, nz))
     H = np.zeros((N, Np, Nu))
@@ -138,7 +138,7 @@ def design_mpc(
                      sigma=float(sigma), alpha=float(alpha), slew=float(slew_codes))
 
 
-def admm_box_qp(
+def solver_admm_box_qp(
     P,
     q,
     A,
@@ -199,7 +199,7 @@ def admm_box_qp(
     return x, z, y, iters, rp, rd
 
 
-def mpc_equivalent_gain(
+def helper_mpc_equivalent_gain(
     md: MpcDesign,
     ring: int,
 ):
@@ -210,11 +210,11 @@ def mpc_equivalent_gain(
     return kz, kp
 
 
-def mpc_closed_loop_spectral_radius(md: MpcDesign, ring: int, plant: M.LinearModel, gain: float = 1.0) -> float:
+def physics_mpc_closed_loop_spectral_radius(md: MpcDesign, ring: int, plant: M.LinearModel, gain: float = 1.0) -> float:
     """Spectral radius of the unconstrained MPC + Kalman filter (nominal design) with another linear plant."""
     d = md.lqg
     Phi, Gz, Cy, Lk = d.Phi[ring], d.Gz[ring], d.Cy[ring], d.Lk[ring]
-    kz, kp = mpc_equivalent_gain(md, ring)
+    kz, kp = helper_mpc_equivalent_gain(md, ring)
     Pp, Gp, _, Cp, _, _ = plant.delayed()
     Cpy = Cp[0]
     npl, nz = Pp.shape[0], Phi.shape[0]
@@ -237,7 +237,7 @@ def mpc_closed_loop_spectral_radius(md: MpcDesign, ring: int, plant: M.LinearMod
     return float(np.max(np.abs(np.linalg.eigvals(Acl))))
 
 
-@register("mpc")
+@assembly_register_controller("mpc")
 class LinearMPC(KalmanLQG):
     """Kalman filter + constrained linear MPC with code and slew limits (module docstring)."""
 
@@ -255,30 +255,30 @@ class LinearMPC(KalmanLQG):
         qp_rho_scale: float = 0.1
         qp_alpha: float = 1.6
 
-    def build_mpc(
-        self: LinearMPC,
-        spec: ControllerSpec,
+    def assembly_mpc_controller_design(
+        self: LinearMPC,  # self = controller (mixed units) - state estimate and constrained heater command for each ring - type LinearMPC
+        spec: ControllerSpec,  # spec = spec (mixed units) - controller channel layout, sensor names and allowed actuator ranges - type ControllerSpec
     ) -> MpcDesign:
         p = self.params
-        lqg = self.build_design(spec)
+        lqg = self.assembly_estimator_design(spec)
         slew = float(p.slew_codes_per_step)
         try:
-            hw = M._cfg_si(spec.nominal, "ring.heater.slew_codes_per_s", None)
+            hw = M._helper_config_si_value(spec.nominal, "ring.heater.slew_codes_per_s", None)
         except Exception:      # noqa: BLE001
             hw = None
         if hw is not None and np.isfinite(hw) and hw > 0:
-            slew = min(slew, float(hw) * spec.period_s)
+            slew = min(slew, float(hw) * spec.helper_period_s)
         # commands are whole codes: a fractional limit would let the rounded command step past it (Python path) or
         # leave a fractional command in the compiled filter state; floor it (at least 1 code per step)
         slew = max(1.0, math.floor(slew + 1e-9))
-        return design_mpc(lqg, Np=p.horizon_steps, Nu=p.control_moves, q_pm=p.q_pm, r_codes=p.r_du_codes,
-                          slew_codes=slew, rho_scale=p.qp_rho_scale, alpha=p.qp_alpha)
+        return assembly_mpc_design(lqg, Np=p.horizon_steps, Nu=p.control_moves, q_pm=p.q_pm, r_codes=p.r_du_codes,
+                                   slew_codes=slew, rho_scale=p.qp_rho_scale, alpha=p.qp_alpha)
 
     def reset(
-        self: LinearMPC,
-        spec: ControllerSpec,
+        self: LinearMPC,  # self = controller (mixed units) - state estimate and constrained heater command for each ring - type LinearMPC
+        spec: ControllerSpec,  # spec = spec (mixed units) - controller channel layout, sensor names and allowed actuator ranges - type ControllerSpec
     ) -> None:
-        self.mpc = md = self.build_mpc(spec)
+        self.mpc = md = self.assembly_mpc_controller_design(spec)
         super().reset(spec)
         B, N = spec.n_batch, spec.n_rings
         Nu = md.Nu
@@ -291,14 +291,19 @@ class LinearMPC(KalmanLQG):
         self.slew_active = np.zeros((B, N), bool)
         self.bound_active = np.zeros((B, N), bool)
 
-    def build_design(self, spec):         # KalmanLQG.reset calls this; reuse the estimator part of the MPC design
+    def assembly_estimator_design(  # KalmanLQG.reset calls this; reuse the estimator part of the MPC design
+        self,  # self = controller (mixed units) - state estimate and constrained heater command for each ring - type LinearMPC
+        spec,
+    ):
         md = getattr(self, "mpc", None)
         if md is not None and getattr(self, "_mpc_spec", None) is spec:
             return md.lqg
         self._mpc_spec = spec
-        return super().build_design(spec)
+        return super().assembly_estimator_design(spec)
 
-    def _bounds(self: LinearMPC):
+    def _helper_qp_bounds(
+        self: LinearMPC,  # self = controller (mixed units) - state estimate and constrained heater command for each ring - type LinearMPC
+    ):
         md = self.mpc
         d = md.lqg
         p = self.params
@@ -316,14 +321,14 @@ class LinearMPC(KalmanLQG):
         hi[..., Nu] += uprev
         return lo, hi, uprev
 
-    def _control(
-        self: LinearMPC,
+    def _helper_heater_command(
+        self: LinearMPC,  # self = controller (mixed units) - state estimate and constrained heater command for each ring - type LinearMPC
         lock: np.ndarray,
     ) -> np.ndarray:
         md = self.mpc
         d = md.lqg
         p = self.params
-        lo, hi, uprev = self._bounds()
+        lo, hi, uprev = self._helper_qp_bounds()
         q = np.einsum("nuz,bnz->bnu", md.Fq, self.z) + md.gprev[None] * uprev[..., None]
         # warm start: shift the previous solution by one move
         x0 = np.concatenate([self._x[..., 1:], self._x[..., -1:]], axis=-1)
@@ -331,9 +336,9 @@ class LinearMPC(KalmanLQG):
         x0 = np.where(fresh[..., None] | ~lock[..., None], uprev[..., None], x0)
         y0 = np.where(fresh[..., None], 0.0, self._yq)
         self._was_locked = lock.copy()
-        x, zq, yq, it, rp, rd = admm_box_qp(md.P[None], q, md.A, lo, hi, md.Minv[None], md.rho[None], md.sigma,
-                                            md.alpha, x0=x0, z0=None, y0=y0, max_iter=p.qp_max_iter,
-                                            tol=p.qp_tol)
+        x, zq, yq, it, rp, rd = solver_admm_box_qp(md.P[None], q, md.A, lo, hi, md.Minv[None], md.rho[None], md.sigma,
+                                                   md.alpha, x0=x0, z0=None, y0=y0, max_iter=p.qp_max_iter,
+                                                   tol=p.qp_tol)
         self._x = np.where(lock[..., None], x, self._x)
         self._yq = np.where(lock[..., None], yq, self._yq)
         self.qp_iter = np.where(lock, it, 0)
@@ -347,7 +352,9 @@ class LinearMPC(KalmanLQG):
                                     (u >= self.code_max - p.code_margin - tol))
         return u
 
-    def telemetry(self: LinearMPC) -> dict[str, np.ndarray]:
+    def telemetry(
+        self: LinearMPC,  # self = controller (mixed units) - state estimate and constrained heater command for each ring - type LinearMPC
+    ) -> dict[str, np.ndarray]:
         t = super().telemetry()
         B, N = self.u.shape
         t["qp_iterations"] = self.qp_iter.astype(float)
@@ -384,7 +391,7 @@ def _packing_mpc(
     code_margin: float,
 ) -> np.ndarray:
     d = md.lqg
-    N, nz, nu = d.Phi.shape[0], d.nz, md.Nu
+    N, nz, nu = d.Phi.shape[0], d.helper_state_count, md.Nu
     per = _packing_mpc_ring_block(nz, nu)
     out = np.zeros(_MHDR + N * per)
     out[:_MHDR] = [N, nz, d.nc, d.nw, 1.0 if mode_latest else 0.0, code_min, code_max, lock_pm, md.Np, nu,
@@ -399,7 +406,7 @@ def _packing_mpc(
 
 
 @nb.njit(cache=True)
-def mpc_init(
+def packing_mpc_initial_arrays(
     spec_i64,
     spec_f64,
 ):
@@ -428,7 +435,7 @@ def mpc_init(
 
 
 @nb.njit(cache=True)
-def mpc_step(
+def helper_mpc_compiled_step(
     p_i,
     p_f,
     s_i,
@@ -437,7 +444,7 @@ def mpc_step(
     act,
 ) -> None:
     """Compiled step (warm start, lock only): Kalman update as kalman_lqg, then the ADMM QP of LinearMPC (per-ring
-    stopping rule, as admm_box_qp)."""
+    stopping rule, as solver_admm_box_qp)."""
     N = p_i[0]
     nz = p_i[1]
     m = p_i[8]
@@ -621,7 +628,7 @@ class CompiledMpc(CompiledController):
     name = "mpc_c"
 
     def __init__(
-        self: CompiledMpc,
+        self: CompiledMpc,  # self = controller (mixed units) - compiled bank of finite-horizon heater controllers - type CompiledMpc
         params=None,
         **kw,
     ) -> None:
@@ -629,22 +636,22 @@ class CompiledMpc(CompiledController):
         p = self._py.params
         if p.start != "warm" or p.probe_peak:
             raise ValueError("mpc_c implements the lock (warm start) only; use mpc for acquisition")
-        super().__init__("mpc_c", mpc_init, mpc_step, latency_ticks=p.latency_ticks)
+        super().__init__("mpc_c", packing_mpc_initial_arrays, helper_mpc_compiled_step, latency_ticks=p.latency_ticks)
         self.params = p
 
     @classmethod
     def from_params(
-        cls: type[CompiledMpc],
+        cls: type[CompiledMpc],  # cls = factory (1) - class constructed by this factory - type type[CompiledMpc]
         params,
     ) -> "CompiledMpc":
         return cls(params)
 
     def reset(
-        self: CompiledMpc,
-        spec: ControllerSpec,
+        self: CompiledMpc,  # self = controller (mixed units) - compiled bank of finite-horizon heater controllers - type CompiledMpc
+        spec: ControllerSpec,  # spec = spec (mixed units) - controller channel layout, sensor names and allowed actuator ranges - type ControllerSpec
     ) -> None:
         self._py.spec = spec
-        md = self._py.build_mpc(spec)
+        md = self._py.assembly_mpc_controller_design(spec)
         self.mpc = md
         p = self.params
         self.params_f64 = _packing_mpc(md, p.measurement == "latest", float(spec.heater_dac.code_min),
@@ -653,11 +660,13 @@ class CompiledMpc(CompiledController):
         self.params_i64 = np.array([1 if p.measurement == "latest" else 0], np.int64)
         super().reset(spec)
 
-    def telemetry(self: CompiledMpc) -> dict[str, np.ndarray]:
+    def telemetry(
+        self: CompiledMpc,  # self = controller (mixed units) - compiled bank of finite-horizon heater controllers - type CompiledMpc
+    ) -> dict[str, np.ndarray]:
         d = self.mpc.lqg
         _, _, s_i, s_f = self.state
         B = s_f.shape[0]
-        N, nz, nu = d.Phi.shape[0], d.nz, self.mpc.Nu
+        N, nz, nu = d.Phi.shape[0], d.helper_state_count, self.mpc.Nu
         blk = s_f[:, :N * (nz + 2 + 3 * nu)].reshape(B, N, nz + 2 + 3 * nu)
         z = blk[..., :nz]
         det = np.einsum("nz,bnz->bn", d.Cd, z)
@@ -668,4 +677,4 @@ class CompiledMpc(CompiledController):
                 "qp_iterations": s_i[:, 1 + N:1 + 2 * N].astype(float)}
 
 
-register("mpc_c", CompiledMpc)
+assembly_register_controller("mpc_c", CompiledMpc)

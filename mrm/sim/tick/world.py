@@ -6,11 +6,11 @@ from numba import njit
 
 from mrm.plant import optics, phase
 from mrm.sim.tick.heat_paths import (
-    _find_dead_sources,
-    _heater_split_table,
-    _lag_lists,
-    _lag_pair_tables,
-    _live_lags,
+    _helper_find_dead_sources,
+    _assembly_heater_split_table,
+    _assembly_lag_lists,
+    _assembly_lag_pair_tables,
+    _helper_live_lags,
 )
 from mrm.sim.tick.layout import (
     _COEF_STRIDE,
@@ -44,7 +44,7 @@ from mrm.sim.tick.optical_state import (
     _packing_extension_offset,
 )
 from mrm.sim.tick.timeline import (
-    _world_loop,
+    _physics_advance_world_steps,
 )
 from mrm.sim.tick.views import (
     _packing_optical_input_views,
@@ -55,11 +55,11 @@ from mrm.sim.tick.views import (
 
 # the world block
 # passing KParams and KState copies about 270 array descriptors.
-# take the tuples once in _world_block, which allocates views, tables and scratch arrays with the numba runtime.
-# pass these arrays to _world_loop and its per-tick helpers.
+# take the tuples once in _physics_advance_world_block, which allocates views, tables and scratch arrays with the numba runtime.
+# pass these arrays to _physics_advance_world_steps and its per-tick helpers.
 # tuple wrappers remain for external callers and to document the array interfaces.
 #
-# _world_loop and its hot helpers use _nrt=False to avoid per-call array reference counting.
+# _physics_advance_world_steps and its hot helpers use _nrt=False to avoid per-call array reference counting.
 # follow these rules -
 # allocate only in setup functions with the numba runtime.
 # inline view-returning helpers so a runtime-free caller does not retain an unreleased array reference.
@@ -69,9 +69,9 @@ from mrm.sim.tick.views import (
 # test_kernel_releases_every_array in tests/verification/test_kernel_parity.py checks array reference release.
 # advance world b from k0 by up to n_ticks ticks and return the count advanced.
 # prepare this world's array views, thermal tables and scratch arrays once per block.
-# then call `_world_loop` for the plant event order.
+# then call `_physics_advance_world_steps` for the plant event order.
 @njit(cache=True)
-def _world_block(
+def _physics_advance_world_block(
     step_fn,
     fast_fn,
     b,
@@ -163,7 +163,7 @@ def _world_block(
     th_c0 = _helper_world_row(P.th_c0, b)
     th_c1 = _helper_world_row(P.th_c1, b)
     # lag-pass tables (see "thermal lag-pass tables" above) - the lag lists now, the gains of each substep length on first use (P may change between blocks - Plant.solver_settled_thermal_state swaps the coefficient tables).
-    th_idx_exo, th_idx_cross, th_idx_ax, th_unit, th_hs_lo, th_hs_hi = _lag_lists(
+    th_idx_exo, th_idx_cross, th_idx_ax, th_unit, th_hs_lo, th_hs_hi = _assembly_lag_lists(
         P.th_lag_src, P.th_lag_kind, P.th_obs_ptr, P.th_heater_obs, P.th_heater_src, P.th_src_scale
     )
     th_npow = th_a.shape[0]
@@ -175,23 +175,23 @@ def _world_block(
     th_sums = np.empty(n_r)
     th_pcross = np.empty(n_r)
     # sources without input whose lags are all +0.0 stay so.
-    # they are skipped while that lasts (_find_dead_sources)
+    # they are skipped while that lasts (_helper_find_dead_sources)
     th_dead = np.empty(P.th_src_scale.shape[0], np.bool_)
-    th_ndead = _find_dead_sources(x_th, P.th_lag_src, P.th_lag_kind, P.th_src_scale.shape[0], th_dead)
+    th_ndead = _helper_find_dead_sources(x_th, P.th_lag_src, P.th_lag_kind, P.th_src_scale.shape[0], th_dead)
     th_exo_buf = np.empty(_PAIR_STRIDE * th_idx_exo.shape[0], np.int64)
     th_obs_end = np.empty(P.th_obs_ptr.shape[0] - 1, np.int64)
-    th_nexo = _live_lags(th_dead, P.th_lag_src, P.th_obs_ptr, th_idx_exo, th_exo_buf, th_obs_end)
+    th_nexo = _helper_live_lags(th_dead, P.th_lag_src, P.th_obs_ptr, th_idx_exo, th_exo_buf, th_obs_end)
     th_exo = th_exo_buf[: _PAIR_STRIDE * th_nexo]
     th_hs_max = 0
     for n in range(n_r):
         th_hs_max = max(th_hs_max, P.th_obs_ptr[P.th_heater_obs[n] + 1] - P.th_obs_ptr[P.th_heater_obs[n]])
     th_hs_tab = np.empty(_PAIR_STRIDE * th_hs_max * n_r, np.int64)
-    th_hln = _heater_split_table(
+    th_hln = _assembly_heater_split_table(
         P.th_obs_ptr, th_obs_end, P.th_lag_src, P.th_heater_obs, P.th_heater_src, th_hs_tab
     )
     # per-lag coefficients (a, c0, c1, w) of each substep length, index pairs, source powers side by side
     th_coef = np.empty((th_npow, _COEF_STRIDE * th_a.shape[1]))
-    th_ms_cross, th_opt_tab = _lag_pair_tables(
+    th_ms_cross, th_opt_tab = _assembly_lag_pair_tables(
         th_idx_cross, P.th_opt_lags, P.th_lag_src, P.th_lag_obs, P.th_src_ring
     )
     th_uu = np.empty(_UU_STRIDE * u0.shape[0])
@@ -244,7 +244,7 @@ def _world_block(
     for r in range(P.rec_i.shape[0]):
         if P.rec_i[r, _REC_FIELD] == TR_ER or P.rec_i[r, _REC_FIELD] == TR_IL:
             rec_db = True
-    return _world_loop(
+    return _physics_advance_world_steps(
         step_fn,
         fast_fn,
         b,

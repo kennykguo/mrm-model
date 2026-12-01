@@ -9,7 +9,7 @@ from mrm.scenarios.definition import Scenario
 from mrm.scenarios.registry import assembly_scenario_from_config
 from .case_inputs import assembly_case_inputs, assembly_controller_entry, assembly_device_controller_entry, helper_case_controller_ticks, helper_case_start
 from .cases import Case
-from .configuration import Experiment, _corners, _corners_from_names
+from .configuration import Experiment, _helper_experiment_corners, _helper_grid_axis_corners
 from .overrides import packing_override_argument
 from .recording import assembly_experiment_records
 from .settings import NAMED_CORNERS, ExperimentError
@@ -53,9 +53,9 @@ def helper_world_settings(
     str,  # return[1] = variation (1) - resolved manufacturing variation policy - type str scalar
 ]:
     # Explicit uncertainty in the file takes precedence over the protocol's sampling design.
-    u = exp.get("experiment.uncertainty") if exp.given("experiment.uncertainty") else default_unc
+    u = exp.helper_device_value("experiment.uncertainty") if exp.validation_contains_input("experiment.uncertainty") else default_unc
     # Manufacturing variation has its own switch and can be chosen independently of uncertainty.
-    v = exp.get("experiment.variation") if exp.given("experiment.variation") else default_var
+    v = exp.helper_device_value("experiment.variation") if exp.validation_contains_input("experiment.variation") else default_var
     return (
         str(u),
         str(v),
@@ -73,7 +73,7 @@ def assembly_sweep_grid(
 ) -> (
     list[tuple[dict, list[str], dict, dict | None]]  # return = points (mixed units) - ordered assignments with their device overrides, alternatives and optional controller - type list[tuple[dict, list[str], dict, dict | None]]
 ):
-    grid = exp.grid
+    grid = exp.helper_sweep_grid
     # A sweep needs at least one named input to vary deliberately.
     if not grid:
         # Explain how to supply the missing sweep axis in YAML.
@@ -98,7 +98,7 @@ def assembly_sweep_grid(
             assignment[k] = v
             # A corner selects a collection of physical hypotheses together.
             if k == "corner":
-                alts.update(_corners_from_names([v], exp)[0][1])
+                alts.update(_helper_grid_axis_corners([v], exp)[0][1])
             # A controller axis selects a named implementation and may carry its own bindings.
             elif k == "controller":
                 controller_entry = assembly_controller_entry(v)
@@ -128,15 +128,15 @@ def _assembly_case_schedule(
     duration_s = helper_case_duration(cfg, scenario, tick_s)
     ticks = validation_duration_ticks(duration_s, tick_s, "experiment.duration_s")
     # Choose the recorder after resolving the clock and duration of this particular setup.
-    requests = exp.option("record")
+    requests = exp.helper_extension_option("record")
     population_metrics_only = case.meta.get("set") == "worlds"
     records = None
     # A comparison's sampled population saves scores. Other conditions retain requested channels.
     if requests is not None and not population_metrics_only:
         records = assembly_experiment_records(requests, n_ticks=ticks, period_ticks=helper_case_controller_ticks(cfg))
     return replace(case, controller=controller, scenario=scenario, duration_s=duration_s,
-                   start=helper_case_start(exp, controller, scenario), self_reference=exp.option("self_reference"),
-                   record=records, record_default=exp.kind == "run" and requests is None)
+                   start=helper_case_start(exp, controller, scenario), self_reference=exp.helper_extension_option("self_reference"),
+                   record=records, record_default=exp.helper_experiment_kind == "run" and requests is None)
 
 
 # Divide independent random draws into batches while keeping a Latin hypercube together.
@@ -148,8 +148,8 @@ def _assembly_sample_batches(
 ) -> (
     list[Case]  # return = batches (mixed units) - world batches with reproducible seeds and population offsets - type list[Case]
 ):
-    count = exp.n_mc or exp.batch
-    cap = int(exp.option("max_worlds_per_plant"))
+    count = exp.helper_monte_carlo_count or exp.helper_batch_size
+    cap = int(exp.helper_extension_option("max_worlds_per_plant"))
     # A population of identical nominal parameter values cannot sample the requested uncertainty.
     if uncertainty == "nominal":
         # Require the author to choose independent draws or a stratified Latin hypercube design.
@@ -163,7 +163,7 @@ def _assembly_sample_batches(
     # Each batch owns a contiguous range of global world numbers.
     for batch, first_world in enumerate(range(0, count, cap)):
         # Offsetting every base seed keeps a given world reproducible when independent draws are divided into batches.
-        seeds = {name: seed + first_world for name, seed in exp.seeds.items()}
+        seeds = {name: seed + first_world for name, seed in exp.helper_experiment_seeds.items()}
         # A single batch uses the short label. Multiple batches need distinct paths for their saved scores.
         label = f"worlds_{batch:02d}" if count > cap else "worlds"
         cases.append(Case(label, controller=controller, batch=min(cap, count - first_world), seeds=seeds,
@@ -179,11 +179,11 @@ def _assembly_comparison_cases(
 ) -> (
     list[Case]  # return = conditions (mixed units) - nominal setups, named corners and sampled worlds grouped by controller - type list[Case]
 ):
-    acceptance = exp.kind == "acceptance"
+    acceptance = exp.helper_experiment_kind == "acceptance"
     entries = [controller]
     # A comparison may name several alternatives to run on the same physical conditions.
-    if exp.kind == "compare":
-        entries = [assembly_controller_entry(item) for item in exp.get("experiment.controllers") or []]
+    if exp.helper_experiment_kind == "compare":
+        entries = [assembly_controller_entry(item) for item in exp.helper_device_value("experiment.controllers") or []]
         # With no comparison list, the device's own controller supplies the single alternative.
         if not entries:
             # Open loop supplies no controller name for this particular protocol to compare.
@@ -197,13 +197,13 @@ def _assembly_comparison_cases(
             # Two entries with that label would overwrite measurements in the same result group.
             raise ExperimentError(f"compare: duplicate controller labels {labels}; set label: on the entries")
     # A robustness study tests one controller as the device properties vary.
-    elif exp.kind == "robust" and controller is None:
+    elif exp.helper_experiment_kind == "robust" and controller is None:
         # Require the controller whose performance the study is supposed to measure.
         raise ExperimentError("robust needs a controller section")
     # Acceptance runs only requested corners. Comparison and robustness use the named G26 corners by default.
-    corners = _corners(exp, () if acceptance else NAMED_CORNERS)
+    corners = _helper_experiment_corners(exp, () if acceptance else NAMED_CORNERS)
     # Use the explicit population size, else 256 for comparing controllers and zero for a simple acceptance case.
-    count = exp.n_mc if exp.n_mc is not None else (0 if acceptance else 256)
+    count = exp.helper_monte_carlo_count if exp.helper_monte_carlo_count is not None else (0 if acceptance else 256)
     cases = []
     # Repeat the same physical conditions for each controller to make comparisons interpretable.
     for entry in entries:
@@ -212,7 +212,7 @@ def _assembly_comparison_cases(
         # An acceptance run applies its criteria to the main device or batch specified by the author.
         if acceptance:
             uncertainty, variation = helper_world_settings(exp, default_unc="nominal", default_var="off")
-            cases.append(Case("main", controller=entry, batch=exp.batch, uncertainty=uncertainty, variation=variation,
+            cases.append(Case("main", controller=entry, batch=exp.helper_batch_size, uncertainty=uncertainty, variation=variation,
                               group=group, meta={"set": "main"}))
         else:
             # The nominal comparison supplies one common baseline device with fabrication variation off.
@@ -223,11 +223,11 @@ def _assembly_comparison_cases(
                               meta={"set": "corner", "corner": name}))
         # A positive sample count adds a population to the deliberate corner tests.
         if count:
-            uncertainty, variation = helper_world_settings(exp, default_unc="lhs", default_var=str(exp.get("experiment.variation")))
+            uncertainty, variation = helper_world_settings(exp, default_unc="lhs", default_var=str(exp.helper_device_value("experiment.variation")))
             # Repeating nominal values would give no evidence about the population spread.
             if uncertainty == "nominal":
                 # State which choices actually generate a distribution of devices.
-                raise ExperimentError(f"{exp.kind}: n_mc worlds need experiment.uncertainty lhs or sample")
+                raise ExperimentError(f"{exp.helper_experiment_kind}: n_mc worlds need experiment.uncertainty lhs or sample")
             cases.append(Case(f"{group}/worlds", controller=entry, batch=count, uncertainty=uncertainty,
                               variation=variation, group=group, meta={"set": "worlds"}))
     return cases
@@ -239,24 +239,24 @@ def assembly_experiment_cases(
 ) -> (
     list[Case]  # return = cases (mixed units) - chronologically independent conditions in the order used by the report and cost estimate - type list[Case]
 ):
-    kind = exp.kind
+    kind = exp.helper_experiment_kind
     # A steady-state survey solves a bias and ambient grid directly.
     if kind == "locked_steady_state":
         # It has no time-domain cases for the trajectory runner to plan.
         return []
     controller = assembly_device_controller_entry(exp.cfg)
-    uncertainty = str(exp.get("experiment.uncertainty"))
-    variation = str(exp.get("experiment.variation"))
+    uncertainty = str(exp.helper_device_value("experiment.uncertainty"))
+    variation = str(exp.helper_device_value("experiment.variation"))
     # A single run keeps all requested devices under the same disturbance and case label.
     if kind == "run":
-        cases = [Case("main", controller=controller, batch=exp.batch, uncertainty=uncertainty, variation=variation)]
+        cases = [Case("main", controller=controller, batch=exp.helper_batch_size, uncertainty=uncertainty, variation=variation)]
     # An ordinary Monte Carlo run divides independent draws into reproducible world batches.
     elif kind == "mc":
         cases = _assembly_sample_batches(exp, controller, uncertainty, variation)
     # Each explicit set of parameter choices receives a separately identifiable grid point.
     elif kind == "sweep":
         cases = [Case(f"point_{i:03d}", controller=entry or controller, overrides=tuple(overrides), alts=alts,
-                      batch=exp.batch, uncertainty=uncertainty, variation=variation,
+                      batch=exp.helper_batch_size, uncertainty=uncertainty, variation=variation,
                       group="sweep", meta={"assignment": assignment})
                  for i, (assignment, overrides, alts, entry) in enumerate(assembly_sweep_grid(exp))]
     # These protocols use matched conditions for nominal, corner and sampled measurements.

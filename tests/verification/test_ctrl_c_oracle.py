@@ -33,10 +33,10 @@ def cfg():
 def test_registry_refuses_the_oracle():
     assert oracle.Oracle.truth_fed is True
     with pytest.raises(registry.RegistryError, match="Truth-fed"):
-        registry.register("oracle", oracle.Oracle)
+        registry.assembly_register_controller("oracle", oracle.Oracle)
     with pytest.raises(registry.RegistryError, match="Truth-fed"):
-        registry.create("mrm.validation.oracle:Oracle")
-    assert "oracle" not in registry.available()
+        registry.assembly_controller("mrm.validation.oracle:Oracle")
+    assert "oracle" not in registry.helper_available_controllers()
 
 
 def test_target_is_the_stable_oma_optimum(cfg):
@@ -44,7 +44,7 @@ def test_target_is_the_stable_oma_optimum(cfg):
     tgt = oracle.physics_oracle_target(pp, None, cfg=cfg)
     assert np.all(tgt.detuning_m > 0)                    # resonance red of the laser: the self-locked side
     assert np.all(tgt.loop_gain < 1.0)
-    d, oma, lg, _, _ = models.oma_curve(pp, 0, np.linspace(-300e-12, 400e-12, 141), cond=models.conditions_from_config(
+    d, oma, lg, _, _ = models.physics_oma_curve(pp, 0, np.linspace(-300e-12, 400e-12, 141), cond=models.assembly_conditions_from_config(
         pp, 0, cfg=cfg))
     best_stable = np.max(np.where(lg < 1.0, oma, 0.0), axis=0)
     # the refinement moves every ring at once, so a ring's OMA also feels the others' insertion loss (1e-5 level)

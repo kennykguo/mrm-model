@@ -50,21 +50,21 @@ BASE_YAML = """\
 
 
 def test_load_strips_and_validates_extension_keys(tmp_path):
-    exp = experiment.load(_write(tmp_path, "e.yaml", BASE_YAML))
-    assert exp.kind == "run" and exp.name == "base_exp"
+    exp = experiment.io_load_experiment(_write(tmp_path, "e.yaml", BASE_YAML))
+    assert exp.helper_experiment_kind == "run" and exp.helper_experiment_name == "base_exp"
     assert exp.options["start"] == "warm" and exp.options["score_from_s"] == 0.001
-    assert exp.option("histogram") is False and exp.option("compression_factors") == (1.0, 10.0, 100.0)
-    assert exp.get("controller.name") == "pi_lock_c"
+    assert exp.helper_extension_option("histogram") is False and exp.helper_extension_option("compression_factors") == (1.0, 10.0, 100.0)
+    assert exp.helper_device_value("controller.name") == "pi_lock_c"
     assert str(tmp_path / "e.yaml") in exp.cfg.files            # the original, not the stripped temp copy
-    # mrm.params knows the extension keys: the file loads directly, and mrm.run(mrm.params.io_load_device(file))
+    # mrm.params knows the extension keys: the file loads directly, and mrm.io_run_experiment(mrm.params.io_load_device(file))
     # (from_config) sees the same options and has the same experiment hash
     from mrm import params
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         cfg = params.io_load_device(tmp_path / "e.yaml")
     assert cfg.helper_device_value("experiment.start") == "warm" and cfg.helper_device_value("experiment.record")[0] == "detuning_m@10:envelope"
-    exp2 = experiment.from_config(cfg)
-    assert exp2.options == exp.options and exp2.hash == exp.hash
+    exp2 = experiment.assembly_experiment_from_config(cfg)
+    assert exp2.options == exp.options and exp2.helper_experiment_fingerprint == exp.helper_experiment_fingerprint
 
 
 def test_experiment_hash_does_not_count_the_extension_keys_twice(tmp_path):
@@ -73,23 +73,23 @@ def test_experiment_hash_does_not_count_the_extension_keys_twice(tmp_path):
     knew them still rerun)."""
     import hashlib
     import json
-    exp = experiment.load(_write(tmp_path, "e.yaml", BASE_YAML))
+    exp = experiment.io_load_experiment(_write(tmp_path, "e.yaml", BASE_YAML))
     tree = exp.cfg.packing_device_tree()
     assert tree["experiment"]["start"] == "warm"                # the Config holds them now
     for k in experiment.EXTENSION_KEYS:
         tree["experiment"].pop(k.name, None)
-    assert experiment.config_hash_without_options(exp.cfg) == hashlib.sha256(
+    assert experiment.helper_config_fingerprint_without_options(exp.cfg) == hashlib.sha256(
         json.dumps(tree, sort_keys=True, default=str).encode()).hexdigest()
-    assert experiment.config_hash_without_options(exp.cfg) != exp.cfg.helper_device_fingerprint()
+    assert experiment.helper_config_fingerprint_without_options(exp.cfg) != exp.cfg.helper_device_fingerprint()
     # an option change still changes the experiment hash (through the options part)
-    assert (experiment.load(_write(tmp_path, "f.yaml", BASE_YAML.replace("start: warm", "start: cold"))).hash
-            != exp.hash)
+    assert (experiment.io_load_experiment(_write(tmp_path, "f.yaml", BASE_YAML.replace("start: warm", "start: cold"))).helper_experiment_fingerprint
+            != exp.helper_experiment_fingerprint)
 
 
 def test_dotted_override_refines_a_map_option_from_the_file(tmp_path):
     p = _write(tmp_path, "e.yaml", BASE_YAML.replace("score_from_s: 0.001", "score_from_s: 0.001\n"
                                                      "      self_reference: {duration_s: 0.01, window_s: 0.004}"))
-    exp = experiment.load(p, overrides=["experiment.self_reference.window_s=0.002"])
+    exp = experiment.io_load_experiment(p, overrides=["experiment.self_reference.window_s=0.002"])
     assert exp.options["self_reference"] == {"duration_s": 0.01, "window_s": 0.002}
 
 
@@ -118,19 +118,19 @@ def test_old_kind_name_loads_as_locked_steady_state(tmp_path):
     """The kind quasi_static was renamed locked_steady_state: an old file loads as the new kind, its
     criteria select the new case labels, and a --set with the old name works too. The hash under the old name is
     kept (legacy_hashes), so a run directory recorded under it still reruns."""
-    old = experiment.load(_write(tmp_path, "old.yaml", OLD_KIND_YAML))
-    new = experiment.load(_write(tmp_path, "new.yaml",
+    old = experiment.io_load_experiment(_write(tmp_path, "old.yaml", OLD_KIND_YAML))
+    new = experiment.io_load_experiment(_write(tmp_path, "new.yaml",
                                  OLD_KIND_YAML.replace("kind: quasi_static", "kind: locked_steady_state")
                                  .replace("cases: [quasi_static]", "cases: [locked_steady_state]")
                                  .replace('"quasi_static/corner/*"', '"locked_steady_state/corner/*"')))
-    assert old.kind == new.kind == "locked_steady_state"
-    assert len(old.legacy_hashes()) == 1 and old.legacy_hashes() != [old.hash]
-    crit = scoring.assembly_criteria(old.option("acceptance"))
+    assert old.helper_experiment_kind == new.helper_experiment_kind == "locked_steady_state"
+    assert len(old.helper_legacy_fingerprints()) == 1 and old.helper_legacy_fingerprints() != [old.helper_experiment_fingerprint]
+    crit = scoring.assembly_criteria(old.helper_extension_option("acceptance"))
     assert crit[0].cases == ["locked_steady_state"] and crit[1].cases == "locked_steady_state/corner/*"
     assert scoring.validation_case_selected(crit[1], "locked_steady_state/corner/g26_h86")
-    assert experiment.load(_write(tmp_path, "run.yaml", BASE_YAML),
-                           overrides=["experiment.kind=quasi_static"]).kind == "locked_steady_state"
-    assert experiment.load(_write(tmp_path, "run2.yaml", BASE_YAML)).legacy_hashes() == []
+    assert experiment.io_load_experiment(_write(tmp_path, "run.yaml", BASE_YAML),
+                           overrides=["experiment.kind=quasi_static"]).helper_experiment_kind == "locked_steady_state"
+    assert experiment.io_load_experiment(_write(tmp_path, "run2.yaml", BASE_YAML)).helper_legacy_fingerprints() == []
     assert experiment.helper_current_case_label("quasi_static/corner/x") == "locked_steady_state/corner/x"
     assert experiment.helper_current_case_label("pi_lock_c/corner/x") == "pi_lock_c/corner/x"
 
@@ -149,13 +149,13 @@ def test_compare_runs_maps_old_kind_names():
 
 def test_extension_overrides_and_nested_options(tmp_path):
     p = _write(tmp_path, "e.yaml", BASE_YAML)
-    exp = experiment.load(p, overrides=["experiment.start=cold_settled", "experiment.self_reference.duration_s=0.01",
+    exp = experiment.io_load_experiment(p, overrides=["experiment.start=cold_settled", "experiment.self_reference.duration_s=0.01",
                                         "controller.params.fraction=0.6", "experiment.duration_s=0.004"])
     assert exp.options["start"] == "cold_settled"
     assert exp.options["self_reference"] == {"duration_s": 0.01}
-    assert exp.duration_s == 0.004
+    assert exp.helper_duration_s == 0.004
     assert case_inputs.assembly_device_controller_entry(exp.cfg)["params"]["fraction"] == 0.6
-    assert exp.hash != experiment.load(p).hash
+    assert exp.helper_experiment_fingerprint != experiment.io_load_experiment(p).helper_experiment_fingerprint
 
 
 @pytest.mark.parametrize("bad, match", [
@@ -169,23 +169,23 @@ def test_extension_overrides_and_nested_options(tmp_path):
 def test_extension_schema_is_strict(tmp_path, bad, match):
     p = _write(tmp_path, "e.yaml", BASE_YAML)
     with pytest.raises(experiment.ExperimentError, match=match):
-        experiment.load(p, overrides=[bad])
+        experiment.io_load_experiment(p, overrides=[bad])
 
 
 def test_unknown_experiment_key_names_both_key_sets(tmp_path):
     p = _write(tmp_path, "e.yaml", BASE_YAML)
     with pytest.raises(experiment.ExperimentError, match="did you mean 'duration_s'"):
-        experiment.load(p, overrides=["experiment.duraton_s=1"])
+        experiment.io_load_experiment(p, overrides=["experiment.duraton_s=1"])
     bad = _write(tmp_path, "bad.yaml", BASE_YAML.replace("start: warm", "strat: warm"))
     with pytest.raises(experiment.ExperimentError, match="did you mean 'start'"):
-        experiment.load(bad)
+        experiment.io_load_experiment(bad)
 
 
 def test_unknown_core_key_is_still_a_params_error(tmp_path):
     from mrm.params.config import ConfigError
     p = _write(tmp_path, "e.yaml", BASE_YAML)
     with pytest.raises(ConfigError, match="q_loadd"):
-        experiment.load(p, overrides=["ring.optics.q_loadd=1"])
+        experiment.io_load_experiment(p, overrides=["ring.optics.q_loadd=1"])
 
 
 def test_extension_keys_merge_through_extends_chain(tmp_path):
@@ -197,11 +197,11 @@ def test_extension_keys_merge_through_extends_chain(tmp_path):
           start: cold
           n_threads: 2
         """)
-    exp = experiment.load(child)
-    assert exp.name == "child_exp"
+    exp = experiment.io_load_experiment(child)
+    assert exp.helper_experiment_name == "child_exp"
     assert exp.options["start"] == "cold"                    # the child wins
     assert exp.options["score_from_s"] == 0.001              # inherited from the parent
-    assert exp.n_threads == 2 and exp.duration_s == 0.003
+    assert exp.helper_thread_count == 2 and exp.helper_duration_s == 0.003
     files = exp.cfg.files
     assert str(tmp_path / "parent.yaml") in files and str(tmp_path / "child.yaml") in files
 
@@ -217,9 +217,9 @@ def test_from_config_without_extension_keys(tmp_path):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         cfg = params.io_load_device(p)
-    exp = experiment.from_config(cfg)
+    exp = experiment.assembly_experiment_from_config(cfg)
     assert exp.source["path"] == str(p) and exp.options == {}
-    assert exp.hash == experiment.load(p).hash
+    assert exp.helper_experiment_fingerprint == experiment.io_load_experiment(p).helper_experiment_fingerprint
 
 
 def test_input_copies_carry_the_whole_extends_chain(tmp_path):
@@ -244,7 +244,7 @@ def test_input_copies_carry_the_whole_extends_chain(tmp_path):
     out.mkdir()
     for c in cps:
         (out / c["name"]).write_text(c["text"])
-    assert experiment.load(out / "child.yaml").hash == experiment.load(child).hash
+    assert experiment.io_load_experiment(out / "child.yaml").helper_experiment_fingerprint == experiment.io_load_experiment(child).helper_experiment_fingerprint
     # a preset given by path is named by its preset name in the copy
     from mrm.params.config import PRESET_DIR
     bypath = _write(tmp_path, "bypath.yaml",
@@ -256,7 +256,7 @@ def test_input_copies_carry_the_whole_extends_chain(tmp_path):
 
 def test_input_copies_are_taken_when_the_experiment_is_loaded(tmp_path):
     p = _write(tmp_path, "e.yaml", BASE_YAML)
-    exp = experiment.load(p)
+    exp = experiment.io_load_experiment(p)
     p.write_text(p.read_text().replace("duration_s: 0.003", "duration_s: 0.004"))     # edited during a long run
     (c0,) = exp.source["input_copies"]
     assert "duration_s: 0.003" in c0["text"]
@@ -271,8 +271,8 @@ def test_matching_parent_names_preserve_each_parameter_source(tmp_path):
                           "ring: {optics: {backscatter_splitting_ghz: 1.5}}\n")
     child = _write(tmp_path, "run.yaml", "extends: [left/setup.yaml, right/setup.yaml]\n"
                                          "meta: {name: run, kind: experiment}\n")
-    exp = experiment.load(child)
-    for model in (exp.cfg, exp.config(overrides=["experiment.batch=2"])):
+    exp = experiment.io_load_experiment(child)
+    for model in (exp.cfg, exp.io_load_device_variant(overrides=["experiment.batch=2"])):
         assert [p for p in model.files if str(tmp_path.resolve()) in p] == [str(p.resolve()) for p in [*parents, child]]
         history = model.leaves["ring.optics.backscatter_splitting_ghz"].origin
         for parent in parents:
@@ -286,7 +286,7 @@ def test_source_hashes_include_the_shipped_device_under_a_bench_preset(tmp_path)
     from mrm.params.config import PRESET_DIR
 
     child = _write(tmp_path, "bench.yaml", "extends: g25_test_vehicle\nmeta: {name: bench, kind: experiment}\n")
-    exp = experiment.load(child)
+    exp = experiment.io_load_experiment(child)
     parents = [PRESET_DIR / name for name in ("g25_test_vehicle.yaml", "g26.yaml")]
     assert exp.source["chain"] == [{"file": str(p.resolve()), "sha256": hashlib.sha256(p.read_bytes()).hexdigest()}
                                    for p in (child, *parents)]
@@ -299,7 +299,7 @@ def test_parent_copy_cannot_overwrite_the_experiment_entry(tmp_path, entry_name)
     """A custom entry may already use the filename normally chosen for its parent."""
     parent = _write(tmp_path, "device.yaml", "extends: g26\nmeta: {name: device, kind: experiment}\n")
     child = _write(tmp_path, entry_name, "extends: device.yaml\nmeta: {name: request, kind: experiment}\n")
-    exp = experiment.load(child)
+    exp = experiment.io_load_experiment(child)
     entry, copied_parent = exp.source["input_copies"]
     assert copied_parent["original"] == str(parent.resolve())
     assert entry["name"] == child.name and entry["name"].casefold() != copied_parent["name"].casefold()
@@ -307,24 +307,24 @@ def test_parent_copy_cannot_overwrite_the_experiment_entry(tmp_path, entry_name)
     replay.mkdir()
     for record in exp.source["input_copies"]:
         (replay / record["name"]).write_text(record["text"])
-    assert experiment.load(replay / entry["name"]).hash == exp.hash
+    assert experiment.io_load_experiment(replay / entry["name"]).helper_experiment_fingerprint == exp.helper_experiment_fingerprint
 
 
 def test_replay_preserves_overrides_from_a_single_use_iterator(tmp_path):
     """The device and the saved rerun must both receive arguments from a command-line iterator."""
     p = _write(tmp_path, "e.yaml", BASE_YAML)
     overrides = iter(["experiment.n_threads=3", 'controller.params.label="001"'])
-    exp = experiment.load(p, overrides=overrides)
-    repeated = experiment.load(p, overrides=exp.source["overrides"])
-    assert repeated.hash == exp.hash
-    assert repeated.n_threads == 3
-    assert repeated.get("controller.params")["label"] == "001"
+    exp = experiment.io_load_experiment(p, overrides=overrides)
+    repeated = experiment.io_load_experiment(p, overrides=exp.source["overrides"])
+    assert repeated.helper_experiment_fingerprint == exp.helper_experiment_fingerprint
+    assert repeated.helper_thread_count == 3
+    assert repeated.helper_device_value("controller.params")["label"] == "001"
 
 
 def test_nonfinite_device_override_is_rejected_before_it_can_become_null(tmp_path):
     p = _write(tmp_path, "e.yaml", BASE_YAML)
     with pytest.raises(experiment.ExperimentError, match="finite"):
-        experiment.load(p, overrides={"ring.optics.backscatter_splitting_ghz": float("nan")})
+        experiment.io_load_experiment(p, overrides={"ring.optics.backscatter_splitting_ghz": float("nan")})
 
 
 def test_parse_records():
@@ -433,7 +433,7 @@ def test_self_reference_values_are_validated(tmp_path, sr, match):
     import json
     p = _write(tmp_path, "e.yaml", BASE_YAML)
     with pytest.raises(experiment.ExperimentError, match=match):
-        experiment.load(p, overrides=[f"experiment.self_reference={json.dumps(sr)}"])
+        experiment.io_load_experiment(p, overrides=[f"experiment.self_reference={json.dumps(sr)}"])
 
 
 def test_reference_intervals_from_yaml_use_the_execution_defaults(tmp_path):
@@ -441,25 +441,25 @@ def test_reference_intervals_from_yaml_use_the_execution_defaults(tmp_path):
     from mrm.sim.experiments.options import validation_reference_times
 
     request = BASE_YAML.replace("score_from_s: 0.001", "self_reference: {duration_s: null, window_s: null}")
-    planned = experiment.load(_write(tmp_path, "reference.yaml", request))
-    assert validation_reference_times(planned.option("self_reference")) == (0.020, 0.005)
+    planned = experiment.io_load_experiment(_write(tmp_path, "reference.yaml", request))
+    assert validation_reference_times(planned.helper_extension_option("self_reference")) == (0.020, 0.005)
     invalid = request.replace("duration_s: null", "duration_s: .inf")
     with pytest.raises(experiment.ExperimentError, match="finite"):
-        experiment.load(_write(tmp_path, "reference.yaml", invalid))
+        experiment.io_load_experiment(_write(tmp_path, "reference.yaml", invalid))
 
 
 def test_rank_metrics_must_be_lower_is_better_world_metrics(tmp_path):
     p = _write(tmp_path, "e.yaml", BASE_YAML)
-    assert experiment.load(p, overrides=["experiment.rank_metrics=[excursion_count]"]).option("rank_metrics") == [
+    assert experiment.io_load_experiment(p, overrides=["experiment.rank_metrics=[excursion_count]"]).helper_extension_option("rank_metrics") == [
         "excursion_count"]
     for bad in ("[mean_reloma_db]", "[excursion_cnt]", "[]"):
         with pytest.raises(experiment.ExperimentError, match="rank_metrics"):
-            experiment.load(p, overrides=[f"experiment.rank_metrics={bad}"])
+            experiment.io_load_experiment(p, overrides=[f"experiment.rank_metrics={bad}"])
 
 
 def test_artefacts_are_merged_over_every_case_config(tmp_path, monkeypatch):
     from mrm.sim import manifest
-    exp = experiment.load(_write(tmp_path, "e.yaml", BASE_YAML))
+    exp = experiment.io_load_experiment(_write(tmp_path, "e.yaml", BASE_YAML))
     corner = object()
     exp._cache[("corner",)] = corner
     table = {id(exp.cfg): [{"file": "a.json", "used_by": ["p"], "selected": True, "sha256": "1"},
@@ -467,15 +467,15 @@ def test_artefacts_are_merged_over_every_case_config(tmp_path, monkeypatch):
              id(corner): [{"file": "b.json", "used_by": ["q"], "selected": True, "sha256": "2"},
                           {"file": "c.npz", "used_by": ["ring.thermal.rom_file"], "selected": True, "sha256": "3"}]}
     monkeypatch.setattr(manifest, "io_run_artifacts", lambda cfg, pp=None, **kw: [dict(a) for a in table[id(cfg)]])
-    arts = {a["file"]: a for a in experiment._artefacts_of_cases(exp)}
+    arts = {a["file"]: a for a in experiment._helper_merged_case_artefacts(exp)}
     assert set(arts) == {"a.json", "b.json", "c.npz"}
     assert arts["b.json"]["selected"] and arts["b.json"]["used_by"] == ["q#alt", "q"]
 
 
 def test_estimate_takes_options_and_each_case_controller(tmp_path):
     p = _write(tmp_path, "e.yaml", BASE_YAML)
-    assert experiment.estimate(p, options={"n_threads": 3})["n_threads"] == 3
-    sw = experiment.estimate(p, overrides=["experiment.kind=sweep",
+    assert experiment.assembly_run_estimate(p, options={"n_threads": 3})["n_threads"] == 3
+    sw = experiment.assembly_run_estimate(p, overrides=["experiment.kind=sweep",
                                            "experiment.grid={controller.name: [pi_lock_c, pi_lock]}"])
     assert [(r["controller"], r["path"]) for r in sw["cases"]] == [("pi_lock_c", "compiled"), ("pi_lock", "python")]
 
@@ -483,7 +483,7 @@ def test_estimate_takes_options_and_each_case_controller(tmp_path):
 def test_estimate_record_memory_uses_each_case_ring_count(tmp_path):
     """The record memory of a case scales with that case's own ring count (a sweep over array.n_rings)."""
     p = _write(tmp_path, "e.yaml", BASE_YAML)
-    est = experiment.estimate(p, overrides=["experiment.kind=sweep", "experiment.grid={array.n_rings: [4, 8]}"])
+    est = experiment.assembly_run_estimate(p, overrides=["experiment.kind=sweep", "experiment.grid={array.n_rings: [4, 8]}"])
     four, eight = est["cases"]
     assert four["records"] == eight["records"] > 0
     assert eight["record_mb"] == pytest.approx(2.0 * four["record_mb"])
@@ -496,7 +496,7 @@ def test_a_bad_sweep_point_fails_before_any_case_runs(tmp_path, monkeypatch):
     for grid in ("{ring.optics.q_loaded: [3600, -1]}", "{corner: [g26_h86, g26]}",
                  "{controller: [pi_lock_c, {name: pi_lock_c, params: {no_such_param: 1}}]}"):
         with pytest.raises(Exception):
-            experiment.run(p, overrides=["experiment.kind=sweep", f"experiment.grid={grid}"], write=False,
+            experiment.io_run_experiment(p, overrides=["experiment.kind=sweep", f"experiment.grid={grid}"], write=False,
                            log=lambda s: None)
     assert calls == []
 
@@ -530,11 +530,11 @@ def test_rank_stability_kendall_tau():
 
 def test_plant_fingerprint_covers_plant_controller_and_start_only(tmp_path):
     p = _write(tmp_path, "e.yaml", BASE_YAML)
-    a = experiment.load(p)
-    b = experiment.load(p, overrides=["experiment.duration_s=0.5", "scenario.time_compression=10"])
-    c = experiment.load(p, overrides=["controller.params.fraction=0.6"])
-    d = experiment.load(p, overrides=["ring.optics.q_loaded=4000"])
-    w = {"batch": 1, "uncertainty": "nominal", "variation": "off", "seeds": a.seeds}
+    a = experiment.io_load_experiment(p)
+    b = experiment.io_load_experiment(p, overrides=["experiment.duration_s=0.5", "scenario.time_compression=10"])
+    c = experiment.io_load_experiment(p, overrides=["controller.params.fraction=0.6"])
+    d = experiment.io_load_experiment(p, overrides=["ring.optics.q_loaded=4000"])
+    w = {"batch": 1, "uncertainty": "nominal", "variation": "off", "seeds": a.helper_experiment_seeds}
     fa = experiment.helper_plant_fingerprint(a.cfg, "warm", w)
     assert fa == experiment.helper_plant_fingerprint(b.cfg, "warm", w)          # experiment section and compression excluded
     assert fa != experiment.helper_plant_fingerprint(a.cfg, "cold", w)
@@ -544,15 +544,15 @@ def test_plant_fingerprint_covers_plant_controller_and_start_only(tmp_path):
 
 def test_corners_from_presets_and_maps(tmp_path):
     p = _write(tmp_path, "e.yaml", BASE_YAML)
-    exp = experiment.load(p, overrides=[
+    exp = experiment.io_load_experiment(p, overrides=[
         "experiment.corners=[g26_h86, {name: hot, alts: {uncertainty.q_loaded: low_q}}]"])
-    c = configuration._corners(exp, ())
+    c = configuration._helper_experiment_corners(exp, ())
     assert c[0] == ("g26_h86", {"uncertainty.thermo_optic": "H86"})
     assert c[1] == ("hot", {"uncertainty.q_loaded": "low_q"})
-    assert ([n for n, _ in configuration._corners(experiment.load(p), experiment.NAMED_CORNERS)]
+    assert ([n for n, _ in configuration._helper_experiment_corners(experiment.io_load_experiment(p), experiment.NAMED_CORNERS)]
             == list(experiment.NAMED_CORNERS))
     with pytest.raises(experiment.ExperimentError, match="not a corner preset"):
-        configuration._corners(experiment.load(p, overrides=["experiment.corners=[g26]"]), ())
+        configuration._helper_experiment_corners(experiment.io_load_experiment(p, overrides=["experiment.corners=[g26]"]), ())
 
 
 def test_named_corners_exist():
@@ -563,7 +563,7 @@ def test_named_corners_exist():
 
 def test_plan_compare_and_sweep(tmp_path):
     p = _write(tmp_path, "e.yaml", BASE_YAML)
-    exp = experiment.load(p, overrides=["experiment.kind=compare", "experiment.controllers=[pi_lock_c, kalman_lqg_c]",
+    exp = experiment.io_load_experiment(p, overrides=["experiment.kind=compare", "experiment.controllers=[pi_lock_c, kalman_lqg_c]",
                                         "experiment.n_mc=4", "experiment.corners=[g26_h86]",
                                         "experiment.uncertainty=lhs"])
     labels = [c.label for c in case_plan.assembly_experiment_cases(exp)]
@@ -571,7 +571,7 @@ def test_plan_compare_and_sweep(tmp_path):
                       "kalman_lqg_c/nominal", "kalman_lqg_c/corner/g26_h86", "kalman_lqg_c/worlds"]
     worlds = [c for c in case_plan.assembly_experiment_cases(exp) if c.label.endswith("worlds")][0]
     assert worlds.batch == 4 and worlds.uncertainty == "lhs"
-    sw = experiment.load(p, overrides=["experiment.kind=sweep",
+    sw = experiment.io_load_experiment(p, overrides=["experiment.kind=sweep",
                                        "experiment.grid={ring.optics.q_loaded: [3600, 4000], "
                                        "'alt:uncertainty.thermo_optic': [H_solver, H86], "
                                        "controller: [pi_lock_c, mpc_c]}"])
@@ -584,12 +584,12 @@ def test_plan_compare_and_sweep(tmp_path):
 
 def test_mc_chunks_and_lhs_limit(tmp_path):
     p = _write(tmp_path, "e.yaml", BASE_YAML)
-    exp = experiment.load(p, overrides=["experiment.kind=mc", "experiment.n_mc=5", "experiment.uncertainty=sample",
+    exp = experiment.io_load_experiment(p, overrides=["experiment.kind=mc", "experiment.n_mc=5", "experiment.uncertainty=sample",
                                         "experiment.max_worlds_per_plant=2", "experiment.seeds.noise=7"])
     cases = case_plan.assembly_experiment_cases(exp)
     assert [c.batch for c in cases] == [2, 2, 1]
     assert [c.seeds["noise"] for c in cases] == [7, 9, 11]
-    lhs = experiment.load(p, overrides=["experiment.kind=mc", "experiment.n_mc=5", "experiment.uncertainty=lhs",
+    lhs = experiment.io_load_experiment(p, overrides=["experiment.kind=mc", "experiment.n_mc=5", "experiment.uncertainty=lhs",
                                         "experiment.max_worlds_per_plant=2"])
     with pytest.raises(experiment.ExperimentError, match="Latin hypercube"):
         case_plan.assembly_experiment_cases(lhs)
@@ -597,20 +597,20 @@ def test_mc_chunks_and_lhs_limit(tmp_path):
 
 def test_compressed_scenario_only_in_run_and_acceptance(tmp_path):
     p = _write(tmp_path, "e.yaml", BASE_YAML)
-    exp = experiment.load(p, overrides=["experiment.kind=mc", "experiment.n_mc=2", "experiment.uncertainty=sample",
+    exp = experiment.io_load_experiment(p, overrides=["experiment.kind=mc", "experiment.n_mc=2", "experiment.uncertainty=sample",
                                         "scenario.name=soak", "scenario.time_compression=10"])
     with pytest.raises(experiment.ExperimentError, match="convergence certificate per plant"):
-        experiment.run(exp, write=False, log=lambda s: None)
+        experiment.io_run_experiment(exp, write=False, log=lambda s: None)
 
 
 def test_estimate_uses_the_measured_engine_speed(tmp_path):
     p = _write(tmp_path, "e.yaml", BASE_YAML)
-    est = experiment.estimate(p)
+    est = experiment.assembly_run_estimate(p)
     (row,) = est["cases"]
     assert row["B"] == 1 and row["ticks"] == 3000 and row["path"] == "compiled" and row["controller_edges"] == 300
     assert est["est_wall_s"] > 0 and est["est_peak_ram_gb"] > 0.2
     assert "archive/docs/handoff/perf.md section 8" in est["basis"]
-    soak = experiment.estimate(ROOT / "experiments" / "acceptance" / "a4_soak.yaml")
+    soak = experiment.assembly_run_estimate(ROOT / "experiments" / "acceptance" / "a4_soak.yaml")
     labels = [r["case"] for r in soak["cases"]]
     assert labels == ["convergence_c1", "convergence_c10", "convergence_c100", "main"]
     assert soak["cases"][0]["ticks"] == 1_218_000_000 and soak["cases"][-1]["ticks"] == 1_096_200_000
@@ -627,16 +627,16 @@ def test_every_shipped_experiment_file_loads_and_estimates():
         if cfg.kind == "preset":
             continue
         assert cfg.kind == "experiment", f
-        exp = experiment.load(f)
-        assert exp.kind in experiment.KINDS
+        exp = experiment.io_load_experiment(f)
+        assert exp.helper_experiment_kind in experiment.KINDS
         if f.parent.name == "acceptance":
-            assert exp.option("acceptance"), f"{f.name}: an acceptance file without criteria"
-        est = experiment.estimate(exp)
+            assert exp.helper_extension_option("acceptance"), f"{f.name}: an acceptance file without criteria"
+        est = experiment.assembly_run_estimate(exp)
         assert est["cases"], f.name
 
 
 def test_every_shipped_experiment_file_loads_through_mrm_params():
-    """mrm.run(mrm.params.io_load_device('exp.yaml')) is the same experiment as mrm.run('exp.yaml') for every shipped file
+    """mrm.io_run_experiment(mrm.params.io_load_device('exp.yaml')) is the same experiment as mrm.io_run_experiment('exp.yaml') for every shipped file
     (every experiment key is a schema key)."""
     from mrm import params
     files = sorted((ROOT / "experiments").glob("*/*.yaml"))
@@ -644,8 +644,8 @@ def test_every_shipped_experiment_file_loads_through_mrm_params():
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             cfg = params.io_load_device(f)
-        a, b = experiment.from_config(cfg), experiment.load(f)
-        assert a.options == b.options and a.hash == b.hash, f.name
+        a, b = experiment.assembly_experiment_from_config(cfg), experiment.io_load_experiment(f)
+        assert a.options == b.options and a.helper_experiment_fingerprint == b.helper_experiment_fingerprint, f.name
 
 
 def test_extension_keys_known_to_the_schema_are_read_from_the_config(tmp_path, monkeypatch):
@@ -656,7 +656,7 @@ def test_extension_keys_known_to_the_schema_are_read_from_the_config(tmp_path, m
     monkeypatch.setitem(schema.SCHEMA, "experiment.start", key)
     monkeypatch.setattr(schema, "OPEN_PREFIXES", schema.OPEN_PREFIXES + ("experiment.self_reference",))
     text = BASE_YAML.replace("score_from_s: 0.001", "score_from_s: 0.001\n      self_reference: {duration_s: 0.01}")
-    exp = experiment.load(_write(tmp_path, "e.yaml", text))
+    exp = experiment.io_load_experiment(_write(tmp_path, "e.yaml", text))
     assert exp.cfg.helper_device_value("experiment.start") == "warm"                # validated by mrm.params now
     assert exp.options["start"] == "warm" and exp.options["self_reference"] == {"duration_s": 0.01}
 
@@ -733,7 +733,7 @@ def test_a4_ber_requires_a_window_with_traffic_on_every_lane():
 def test_dry_run_uses_each_grid_points_plant_clock(tmp_path):
     """Changing the tick from 1 to 0.1 microseconds multiplies plant ticks but preserves controller time."""
     p = _write(tmp_path, "clocks.yaml", BASE_YAML)
-    rows = experiment.estimate(p, overrides=["experiment.kind=sweep", "experiment.grid={sim.dt_plant_s: [1e-6, 1e-7]}"])["cases"]
+    rows = experiment.assembly_run_estimate(p, overrides=["experiment.kind=sweep", "experiment.grid={sim.dt_plant_s: [1e-6, 1e-7]}"])["cases"]
     assert [row["ticks"] for row in rows] == [3000, 30000]
     assert [row["controller_edges"] for row in rows] == [300, 300]
 
@@ -745,7 +745,7 @@ def test_a_sweep_cannot_accelerate_one_point_without_comparing_it(tmp_path, monk
         pytest.fail("a case ran before the accelerated grid point was checked")
     monkeypatch.setattr(protocols, "assembly_case_result", unexpected_run)
     overrides = ["experiment.kind=sweep", "experiment.grid={scenario.time_compression: [1, 2]}"]
-    for operation in (experiment.run, experiment.estimate):
+    for operation in (experiment.io_run_experiment, experiment.assembly_run_estimate):
         with pytest.raises(experiment.ExperimentError, match="point_001.*2× time compression"):
             operation(p, overrides=overrides)
 
@@ -774,5 +774,5 @@ def test_swept_scenario_supplies_each_runs_duration(tmp_path):
           kind: sweep
           grid: {scenario.params.n_cycles: [1, 3]}
         """)
-    result = experiment.estimate(path)
+    result = experiment.assembly_run_estimate(path)
     assert [case["ticks"] for case in result["cases"]] == [10_000_000, 30_000_000]

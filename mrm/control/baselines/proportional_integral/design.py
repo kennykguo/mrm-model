@@ -25,7 +25,7 @@ _LAMBDA_DEFAULT_M = 1310e-9      # O-band grid centre (printed G26), used only w
 
 # one value of `spec.nominal` (a Config with `si`/`get`, or a mapping of dotted keys in config units).
 # Numbers come back in SI, settings as given - None when absent.
-def _nominal_value(
+def _helper_nominal_value(
     nominal,
     key: str,
     setting: bool = False,
@@ -91,18 +91,18 @@ class NominalModel:
     lambda_m: float = _LAMBDA_DEFAULT_M
 
     @classmethod
-    def from_spec(
-        cls: type[NominalModel],
-        spec: ControllerSpec,
+    def assembly_from_spec(
+        cls: type[NominalModel],  # cls = factory (1) - class constructed by this factory - type type[NominalModel]
+        spec: ControllerSpec,  # spec = spec (mixed units) - controller channel layout, sensor names and allowed actuator ranges - type ControllerSpec
     ) -> "NominalModel":
         tokens = set(spec.knowledge or ())
         nominal_design = spec.nominal
         centre_wavelength_m = _SPEED_OF_LIGHT_M_PER_S / float(np.mean(spec.line_grid_hz)) if spec.line_grid_hz else _LAMBDA_DEFAULT_M
         model_fields: dict = {"tokens": tuple(sorted(tokens & set(KNOWLEDGE_KEYS))), "lambda_m": centre_wavelength_m}
 
-        numeric_value = partial(_nominal_value, nominal_design)
+        numeric_value = partial(_helper_nominal_value, nominal_design)
         if "heater_law" in tokens:
-            law = _nominal_value(nominal_design, "ring.heater.driver_mode", setting=True)
+            law = _helper_nominal_value(nominal_design, "ring.heater.driver_mode", setting=True)
             model_fields.update(law=None if law is None else str(law), v_fs_v=numeric_value("ring.heater.full_scale_v"),
                       i_fs_a=numeric_value("ring.heater.full_scale_a"), p_fs_w=numeric_value("ring.heater.full_scale_w"),
                       r_cold_ohm=numeric_value("ring.heater.r_cold_ohm"))
@@ -135,8 +135,8 @@ class NominalModel:
         return cls(**model_fields)
 
     # nominal dP/dcode (W per code) at `code` - None without the `heater_law` token.
-    def dp_dcode_w(
-        self: NominalModel,
+    def physics_power_per_code_w(
+        self: NominalModel,  # self = design (mixed units) - nominal device quantities the controller is allowed to use - type NominalModel
         code,
     ) -> np.ndarray | None:
         if self.law is None or self.dac_bits is None:
@@ -153,11 +153,11 @@ class NominalModel:
 
     # Open-loop heater tuning (pm per code - no self-heating relief, no TCR).
     # None unless both `heater_law` and `heater_efficiency` are known.
-    def pm_per_code(
-        self: NominalModel,
+    def physics_tuning_pm_per_code(
+        self: NominalModel,  # self = design (mixed units) - nominal device quantities the controller is allowed to use - type NominalModel
         code,
     ) -> np.ndarray | None:
-        d = self.dp_dcode_w(code)
+        d = self.physics_power_per_code_w(code)
         if d is None or self.pm_per_mw is None:
             return None
         return d * 1e3 * self.pm_per_mw
@@ -171,7 +171,7 @@ LAW_NONE, LAW_QUADRATIC, LAW_LINEAR = 0, 1, 2
 # 'auto' takes the nominal driver law when the `heater_law` token is given (voltage/current -> quadratic, power -> linear).
 # Without the token it assumes a quadratic law (voltage or current drive - the designer's assumption - the design review lists both as hypotheses).
 # the other values are 'quadratic' | 'linear' | 'none'.
-def law_code(
+def helper_schedule_law_code(
     schedule: str,
     nominal: NominalModel,
 ) -> int:
@@ -188,7 +188,7 @@ def law_code(
 # other laws give one.
 # this compensates driver slope changes, about 1.9 times over the G26 voltage-drive range.
 @nb.njit(cache=True)
-def sigma_schedule(
+def helper_gain_schedule(
     law,
     code,
     code_ref,
@@ -209,7 +209,7 @@ def sigma_schedule(
 # Mean monitor code of the samples released since the last step, (B, N) float64, and the has-new-data mask.
 # Rings without a sample keep `y_prev`.
 # Integer codes sum exactly in float64, so this equals a sequential loop bit for bit (the compiled controllers' arithmetic).
-def monitor_block_mean(
+def helper_monitor_block_mean(
     obs: Observation,
     y_prev: np.ndarray,
 ) -> tuple[
@@ -228,14 +228,14 @@ def monitor_block_mean(
 
 
 # (y, ok) - block mean (held without new data) and the update mask = new data & monitor_valid & active ring.
-def block_inputs(
+def helper_block_inputs(
     obs: Observation,
     y_prev: np.ndarray,
 ) -> tuple[
     np.ndarray,
     np.ndarray,
 ]:
-    y, has = monitor_block_mean(obs, y_prev)
+    y, has = helper_monitor_block_mean(obs, y_prev)
     ok = has.copy()
     if "monitor_valid" in obs.sensors:
         ok &= np.asarray(obs.sensors["monitor_valid"], dtype=bool)
@@ -248,7 +248,7 @@ def block_inputs(
 
 
 # Broadcast a scalar, a per-ring list (N,) or a (B, N) array to `shape` = (B, N) - None stays None.
-def per_ring(
+def helper_broadcast_per_ring(
     value,
     shape,
     name: str,
@@ -268,7 +268,7 @@ def per_ring(
 
 # a `pcls` dataclass from a mapping (or an instance) plus keyword overrides.
 # Unknown keys raise TypeError - BaseController's rule, for the compiled controllers that do not derive from it.
-def make_params(
+def assembly_controller_params(
     pcls,
     params,
     overrides,
@@ -291,8 +291,8 @@ def make_params(
 # T is controller period.
 # the nominal loop approximation is k_c/(T_i*s)*exp(-s*delay), giving the chosen crossover.
 # g26's total sensing/controller/actuation delay is about 12 us, motivating the 2.5 kHz default.
-def design_pi_gains(
-    spec: ControllerSpec,
+def assembly_pi_gains(
+    spec: ControllerSpec,  # spec = spec (mixed units) - controller channel layout, sensor names and allowed actuator ranges - type ControllerSpec
     nominal: NominalModel,
     crossover_hz: float,
     ti_s: float | None,
@@ -305,7 +305,7 @@ def design_pi_gains(
         raise ValueError("ti_s and crossover_hz must be > 0")
     return (
         2.0 * math.pi * float(crossover_hz) * integral_time_s,
-        spec.period_s / integral_time_s,
+        spec.helper_period_s / integral_time_s,
     )
 
 

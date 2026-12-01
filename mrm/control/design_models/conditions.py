@@ -7,8 +7,8 @@ from dataclasses import dataclass
 import numpy as np
 
 from mrm.control.design_models.knowledge import (
-    _cfg_si,
-    _model_config,
+    _helper_config_si_value,
+    _helper_model_config,
 )
 
 
@@ -68,14 +68,14 @@ class Conditions:
 # bias comes from op.bias_v, scenario.bias_v, or the reference bias.
 # nrz_levels_row maps bias and datapath.swing_pp_v to the two data levels.
 # data statistics come from op.
-def conditions_from_config(
+def assembly_conditions_from_config(
     pp,
     b: int = 0,
     *,
     cfg=None,
     op: OperatingPoint | None = None,
 ) -> Conditions:
-    cfg = _model_config(cfg)
+    cfg = _helper_model_config(cfg)
     from mrm.plant import electrical
     from mrm.units import C0
     op = OperatingPoint() if op is None else op
@@ -84,8 +84,8 @@ def conditions_from_config(
     chip_powers_w = np.asarray(pp.laser.power_w, float)[b] * float(np.asarray(pp.laser.input_transmission,
         float).reshape(-1)[
         b if np.size(pp.laser.input_transmission) > 1 else 0]) * float(op.laser_power_scale)
-    t_base = op.t_base_k if op.t_base_k is not None else _cfg_si(cfg, "scenario.ambient_c", 298.15)
-    bias_v = op.bias_v if op.bias_v is not None else _cfg_si(cfg, "scenario.bias_v", None)
+    t_base = op.t_base_k if op.t_base_k is not None else _helper_config_si_value(cfg, "scenario.ambient_c", 298.15)
+    bias_v = op.bias_v if op.bias_v is not None else _helper_config_si_value(cfg, "scenario.bias_v", None)
     if bias_v is None:
         bias_v = float(np.asarray(pp.optics.bias_ref_v, float).reshape(-1)[0])
     swing = np.broadcast_to(np.asarray(pp.datapath.swing_pp_v, float)[b] if np.ndim(pp.datapath.swing_pp_v) > 0
@@ -98,7 +98,7 @@ def conditions_from_config(
     rho = np.full(N, float(op.ones_density))
     transition_density = op.transition_density
     if transition_density is None:
-        transition_density = _cfg_si(cfg, "datapath.transition_density", None)
+        transition_density = _helper_config_si_value(cfg, "datapath.transition_density", None)
     if transition_density is None:
         transition_density = 2.0 * op.ones_density * (1.0 - op.ones_density)
     return Conditions(lam_m=np.ascontiguousarray(line_wavelengths_m), p_chip_w=np.ascontiguousarray(chip_powers_w),
@@ -108,7 +108,7 @@ def conditions_from_config(
 
 # static laws of the bank (resonance, optics, data heat)
 # the plant's PhaseParams of `pp` (cached on `pp` when it allows a new attribute).
-def _phase_params(pp):
+def _cache_phase_parameters(pp):
     from mrm.plant import phase
     cache = getattr(pp, "_control_phase_params", None)
     if cache is None:
@@ -122,7 +122,7 @@ def _phase_params(pp):
 
 # delta = lambda_res - lambda_line (N,) m for ring temperatures t_ring_k (N,) - lambda_res is the mean of the two
 # NRZ levels' resonances (mrm.plant.phase eq. 1), lambda_line the ring's assigned line (`layout.ring_to_line`).
-def resonance_detuning_m(
+def physics_resonance_detuning_m(
     pp,
     b: int,
     t_ring_k,
@@ -130,7 +130,7 @@ def resonance_detuning_m(
     line_of_ring=None,
 ) -> np.ndarray:
     from mrm.plant import phase
-    P = _phase_params(pp)
+    P = _cache_phase_parameters(pp)
     rp = P.ring[b]
     r = P.helper_junction_table_row(b)
     N = rp.shape[0]
@@ -145,7 +145,7 @@ def resonance_detuning_m(
 
 
 # Ring temperatures (N,) that put every ring at the detuning target (N,) m (Newton on the smooth R1 law).
-def _ring_temperature_for(
+def _solver_ring_temperature_for_detuning(
     pp,
     b,
     target_m,
@@ -156,9 +156,9 @@ def _ring_temperature_for(
     target_detuning = np.broadcast_to(np.asarray(target_m, float), (N,))
     t = np.full(N, 400.0) if t0 is None else np.array(t0, float)
     for _ in range(50):
-        detuning_error = resonance_detuning_m(pp, b, t, cond) - target_detuning
+        detuning_error = physics_resonance_detuning_m(pp, b, t, cond) - target_detuning
         d_detuning_dtemp_m_per_k = (
-            resonance_detuning_m(pp, b, t + 1e-2, cond) - resonance_detuning_m(pp, b, t - 1e-2, cond)
+            physics_resonance_detuning_m(pp, b, t + 1e-2, cond) - physics_resonance_detuning_m(pp, b, t - 1e-2, cond)
         ) / 2e-2
         temp_step_k = detuning_error / d_detuning_dtemp_m_per_k
         t = t - temp_step_k
@@ -169,7 +169,7 @@ def _ring_temperature_for(
 
 # exact bus optics of world b at ring/heater temperatures (N,) - returns (BusResult, rs (N,) ohm, cj_eff (N,) F).
 # Uses mrm.plant.phase.physics_evaluate_ring_optical_inputs and mrm.plant.optics.physics_propagate_bus_spectrum (NRZ-averaged with cond.rho, bus segment loss from mrm.plant.phase.physics_bus_segment_power_transmission), the same laws as the plant tick.
-def bank_optics(
+def physics_bank_optics(
     pp,
     b: int,
     t_ring_k,
@@ -178,7 +178,7 @@ def bank_optics(
     lam_m=None,
 ):
     from mrm.plant import electrical, optics, phase
-    P = _phase_params(pp)
+    P = _cache_phase_parameters(pp)
     rp = P.ring[b]
     r = P.helper_junction_table_row(b)
     N = rp.shape[0]
@@ -230,7 +230,7 @@ def _packing_driver_ring_row(
 
 
 # Data-activity heat of world b (N,) - (junction power W, driver power W), from the NRZ swing and the transition density (`electrical.physics_switching_heat_row`).
-def _data_heat(
+def _physics_data_heat(
     pp,
     b,
     cond: Conditions,

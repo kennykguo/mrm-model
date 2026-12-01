@@ -12,11 +12,11 @@ import numpy as np
 from mrm.control.design_models.conditions import (
     Conditions,
     OperatingPoint,
-    _data_heat,
-    _ring_temperature_for,
-    bank_optics,
-    conditions_from_config,
-    resonance_detuning_m,
+    _physics_data_heat,
+    _solver_ring_temperature_for_detuning,
+    physics_bank_optics,
+    assembly_conditions_from_config,
+    physics_resonance_detuning_m,
 )
 from mrm.control.design_models.knowledge import (
     _FD_CODE_STEP,
@@ -24,10 +24,10 @@ from mrm.control.design_models.knowledge import (
     _FD_TEMP_STEP_K,
 )
 from mrm.control.design_models.optical_target import (
-    _heater_t_for,
-    _solve_heaters,
-    _thermal_dc_gain,
-    oma_optimal_detuning,
+    _solver_heater_temperatures,
+    _solver_heater_powers,
+    _physics_world_thermal_dc_gain,
+    solver_oma_optimal_detuning,
 )
 
 
@@ -76,8 +76,8 @@ def _physics_optical_temperature_slopes(
         upper_heater += step_k
         # bracket the operating point symmetrically to cancel first-order truncation error.
         lower_heater -= step_k
-    upper = bank_optics(pp, b, upper_ring, upper_heater, cond)[0]
-    lower = bank_optics(pp, b, lower_ring, lower_heater, cond)[0]
+    upper = physics_bank_optics(pp, b, upper_ring, upper_heater, cond)[0]
+    lower = physics_bank_optics(pp, b, lower_ring, lower_heater, cond)[0]
     # the two optical probes differ by twice the applied temperature increment.
     return (
         (upper.abs_sum - lower.abs_sum) / (2 * step_k),
@@ -102,8 +102,8 @@ class _HeaterLaw:
     code_max: int
 
     @classmethod
-    def from_pp(
-        cls: type[_HeaterLaw],
+    def assembly_from_plant_params(
+        cls: type[_HeaterLaw],  # cls = factory (1) - class constructed by this factory - type type[_HeaterLaw]
         pp,
         b: int = 0,
     ) -> "_HeaterLaw":
@@ -118,8 +118,8 @@ class _HeaterLaw:
                    code_max=int(h.code_max))
 
     # Ideal-DAC drive u (N,) for float codes (linear interpolation between integer codes).
-    def drive(
-        self: _HeaterLaw,
+    def physics_dac_drive(
+        self: _HeaterLaw,  # self = heater (mixed units) - nominal conversion between command code and electrical heater drive - type _HeaterLaw
         code,
     ) -> np.ndarray:
         from mrm.plant import electrical
@@ -137,16 +137,16 @@ class _HeaterLaw:
         return (lower_drive + fraction.reshape(-1) * (upper_drive - lower_drive)).reshape(codes.shape)
 
     # Heater power (N,) W at float codes (N,) and heater-resistor temperatures (N,) K (g_self = 0).
-    def power(
-        self: _HeaterLaw,
+    def physics_heater_power(
+        self: _HeaterLaw,  # self = heater (mixed units) - nominal conversion between command code and electrical heater drive - type _HeaterLaw
         code,
         t_heater_k,
     ) -> np.ndarray:
-        return self.power_current(code, t_heater_k)[0]
+        return self.physics_heater_power_and_current(code, t_heater_k)[0]
 
     # (power W, current A) (N,) at float codes and heater-resistor temperatures (g_self = 0).
-    def power_current(
-        self: _HeaterLaw,
+    def physics_heater_power_and_current(
+        self: _HeaterLaw,  # self = heater (mixed units) - nominal conversion between command code and electrical heater drive - type _HeaterLaw
         code,
         t_heater_k,
     ) -> tuple[
@@ -154,7 +154,7 @@ class _HeaterLaw:
         np.ndarray,
     ]:
         from mrm.plant import electrical
-        u = np.ascontiguousarray(np.broadcast_to(self.drive(code), self.r0.shape), dtype=float)
+        u = np.ascontiguousarray(np.broadcast_to(self.physics_dac_drive(code), self.r0.shape), dtype=float)
         n = u.shape[0]
         out = [np.zeros(n) for _ in range(4)]
         fl = np.zeros(n, np.int8)
@@ -167,8 +167,8 @@ class _HeaterLaw:
         )
 
     # Float codes (N,) giving heater power p_w (N,) at heater temperatures (N,) (bisection - clipped to the code range, where the result is the range end).
-    def code_for_power(
-        self: _HeaterLaw,
+    def solver_code_for_power(
+        self: _HeaterLaw,  # self = heater (mixed units) - nominal conversion between command code and electrical heater drive - type _HeaterLaw
         p_w,
         t_heater_k,
     ) -> np.ndarray:
@@ -177,7 +177,7 @@ class _HeaterLaw:
         hi = np.full(target_power_w.shape, float(self.code_max))
         for _ in range(60):
             mid = 0.5 * (lo + hi)
-            increase_code = self.power(mid, t_heater_k) < target_power_w
+            increase_code = self.physics_heater_power(mid, t_heater_k) < target_power_w
             lo = np.where(increase_code, mid, lo)
             hi = np.where(increase_code, hi, mid)
         return 0.5 * (lo + hi)
@@ -245,14 +245,16 @@ class StaticPoint:
 
     # 1 - Z_opt(0) dP_abs/dT_R - the factor that divides the heater-to-detuning DC gain (self-heating).
     @property
-    def selfheat_factor(self: StaticPoint) -> np.ndarray:
+    def physics_selfheat_factor(
+        self: StaticPoint,  # self = operating_point (mixed units) - equilibrium temperatures, optical powers and actuator settings for the bank - type StaticPoint
+    ) -> np.ndarray:
         return 1.0 - self.loop_gain_opt
 
 
 # solve one world's bank at target detuning and estimate its small-signal slopes.
 # pp is nominal for a controller, or a known world for verification/oracle use.
-# cond defaults to conditions_from_config.
-# missing detuning_m uses oma_optimal_detuning.
+# cond defaults to assembly_conditions_from_config.
+# missing detuning_m uses solver_oma_optimal_detuning.
 # 1.
 # invert the R1 thermo-optic law to get target ring temperatures.
 # 2.
@@ -268,7 +270,7 @@ class StaticPoint:
 # with_slopes adds finite differences in ring temperature, heater temperature, rigid detuning, and code.
 # return StaticPoint.
 # its arrays describe every ring, even when linearize later selects only one.
-def static_point(
+def solver_static_point(
     pp,
     b: int = 0,
     detuning_m=None,
@@ -282,21 +284,21 @@ def static_point(
     from mrm.plant.sensing import MonitorHw
 
     N = int(pp.n_rings)
-    cond = conditions_from_config(pp, b, cfg=cfg, op=op) if cond is None else cond
+    cond = assembly_conditions_from_config(pp, b, cfg=cfg, op=op) if cond is None else cond
     if detuning_m is None:
-        detuning_m = oma_optimal_detuning(pp, b, cond=cond)[0]
+        detuning_m = solver_oma_optimal_detuning(pp, b, cond=cond)[0]
     target = np.ascontiguousarray(np.broadcast_to(np.asarray(detuning_m, float), (N,)))
     thermal_system = pp.thermal.system
-    ring_temp_k = _ring_temperature_for(pp, b, target, cond)
+    ring_temp_k = _solver_ring_temperature_for_detuning(pp, b, target, cond)
     heater_temp_k = ring_temp_k.copy()
     for _ in range(4):  # the loss may depend on the heater temperature (er_mechanism heater_t_loss)
-        optical_response, junction_series_resistance_ohm, effective_junction_capacitance_f = bank_optics(
+        optical_response, junction_series_resistance_ohm, effective_junction_capacitance_f = physics_bank_optics(
             pp, b, ring_temp_k, heater_temp_k, cond
         )
-        junction_heat_w, driver_heat_w = _data_heat(
+        junction_heat_w, driver_heat_w = _physics_data_heat(
             pp, b, cond, junction_series_resistance_ohm, effective_junction_capacitance_f
         )
-        heater_power_w, observer_temp_k = _solve_heaters(
+        heater_power_w, observer_temp_k = _solver_heater_powers(
             pp, b, cond, ring_temp_k, optical_response.abs_sum, junction_heat_w, driver_heat_w
         )
         updated_heater_temp_k = observer_temp_k[thermal_system.heater_obs]
@@ -304,15 +306,15 @@ def static_point(
             heater_temp_k = updated_heater_temp_k
             break
         heater_temp_k = updated_heater_temp_k
-    optical_response, junction_series_resistance_ohm, effective_junction_capacitance_f = bank_optics(
+    optical_response, junction_series_resistance_ohm, effective_junction_capacitance_f = physics_bank_optics(
         pp, b, ring_temp_k, heater_temp_k, cond
     )
     photodiode_temp_k = (
         observer_temp_k[thermal_system.pd_obs] if np.all(thermal_system.pd_obs >= 0) else ring_temp_k
     )
-    law = _HeaterLaw.from_pp(pp, b)
-    code = law.code_for_power(heater_power_w, heater_temp_k)
-    commanded_heater_power_w, heater_current_a = law.power_current(code, heater_temp_k)
+    law = _HeaterLaw.assembly_from_plant_params(pp, b)
+    code = law.solver_code_for_power(heater_power_w, heater_temp_k)
+    commanded_heater_power_w, heater_current_a = law.physics_heater_power_and_current(code, heater_temp_k)
     supply_power_limit_w = float(
         np.asarray(getattr(pp.heater, "supply_power_max_w", math.inf), float).reshape(-1)[0]
     )
@@ -354,7 +356,7 @@ def static_point(
     monitor_noise_sigma_codes = np.sqrt(
         white_sigma_codes**2 + 1.0 / 12.0
     )  # plus the quantization noise of 1 code - 1/12 code^2
-    thermal_dc_gain_k_per_w = _thermal_dc_gain(pp, b)
+    thermal_dc_gain_k_per_w = _physics_world_thermal_dc_gain(pp, b)
     optical_self_heating_gain_k_per_w = thermal_dc_gain_k_per_w[
         thermal_system.ring_obs, thermal_system.wg_src
     ]
@@ -368,28 +370,28 @@ def static_point(
         d_absorbed_power_d_heater_temp, d_drop_power_d_heater_temp = temperature_slopes(vary_ring=False)
         # rigid detuning d - every line moves by -d (ring-own effect - other rings see the same shift of their lines)
         h = _FD_DETUNING_STEP_M
-        upper_probe_response = bank_optics(pp, b, ring_temp_k, heater_temp_k, cond, lam_m=cond.lam_m - h)[0]
-        lower_probe_response = bank_optics(pp, b, ring_temp_k, heater_temp_k, cond, lam_m=cond.lam_m + h)[0]
+        upper_probe_response = physics_bank_optics(pp, b, ring_temp_k, heater_temp_k, cond, lam_m=cond.lam_m - h)[0]
+        lower_probe_response = physics_bank_optics(pp, b, ring_temp_k, heater_temp_k, cond, lam_m=cond.lam_m + h)[0]
         d_absorbed_power_d_detuning = (upper_probe_response.abs_sum - lower_probe_response.abs_sum) / (2 * h)
         d_drop_power_d_detuning = (upper_probe_response.drop_sum - lower_probe_response.drop_sum) / (2 * h)
         d_detuning_d_ring_temp = (
-            resonance_detuning_m(pp, b, ring_temp_k + _FD_TEMP_STEP_K, cond)
-            - resonance_detuning_m(pp, b, ring_temp_k - _FD_TEMP_STEP_K, cond)
+            physics_resonance_detuning_m(pp, b, ring_temp_k + _FD_TEMP_STEP_K, cond)
+            - physics_resonance_detuning_m(pp, b, ring_temp_k - _FD_TEMP_STEP_K, cond)
         ) / (2 * _FD_TEMP_STEP_K)
-        # one-sided at the ends of the code range (a centred step past code_max would read the clipped DAC and halve the slope) - a point beyond the range (code_for_power clipped) keeps the slope at the range end
+        # one-sided at the ends of the code range (a centred step past code_max would read the clipped DAC and halve the slope) - a point beyond the range (solver_code_for_power clipped) keeps the slope at the range end
         upper_probe_code = np.minimum(code + _FD_CODE_STEP, float(law.code_max))
         lower_probe_code = np.maximum(upper_probe_code - 2 * _FD_CODE_STEP, float(law.code_min))
         upper_probe_code = np.minimum(lower_probe_code + 2 * _FD_CODE_STEP, float(law.code_max))
         d_heater_power_d_code = (
-            law.power(upper_probe_code, heater_temp_k) - law.power(lower_probe_code, heater_temp_k)
+            law.physics_heater_power(upper_probe_code, heater_temp_k) - law.physics_heater_power(lower_probe_code, heater_temp_k)
         ) / np.maximum(upper_probe_code - lower_probe_code, 1e-12)
         d_heater_power_d_heater_temp = (
-            law.power(code, heater_temp_k + _FD_TEMP_STEP_K)
-            - law.power(code, heater_temp_k - _FD_TEMP_STEP_K)
+            law.physics_heater_power(code, heater_temp_k + _FD_TEMP_STEP_K)
+            - law.physics_heater_power(code, heater_temp_k - _FD_TEMP_STEP_K)
         ) / (2 * _FD_TEMP_STEP_K)
-        ring_temp_at_peak_k = _ring_temperature_for(pp, b, np.zeros(N), cond, t0=ring_temp_k)
-        peak_drop_power_w = bank_optics(
-            pp, b, ring_temp_at_peak_k, _heater_t_for(pp, b, ring_temp_at_peak_k, cond), cond
+        ring_temp_at_peak_k = _solver_ring_temperature_for_detuning(pp, b, np.zeros(N), cond, t0=ring_temp_k)
+        peak_drop_power_w = physics_bank_optics(
+            pp, b, ring_temp_at_peak_k, _solver_heater_temperatures(pp, b, ring_temp_at_peak_k, cond), cond
         )[0].drop_sum
         slope_fields = dict(
             s_m_per_k=d_detuning_d_ring_temp,
@@ -431,7 +433,7 @@ def static_point(
             slope_fields["p_drop_peak_w"] - optical_response.drop_sum
         )
     return StaticPoint(
-        detuning_m=resonance_detuning_m(pp, b, ring_temp_k, cond),
+        detuning_m=physics_resonance_detuning_m(pp, b, ring_temp_k, cond),
         t_ring_k=ring_temp_k,
         t_heater_k=heater_temp_k,
         t_pd_k=np.asarray(photodiode_temp_k, float),

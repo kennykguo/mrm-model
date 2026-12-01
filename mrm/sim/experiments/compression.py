@@ -30,7 +30,7 @@ def assembly_convergence_cases(
 ) -> (
     list[Case]  # return = cases (mixed units) - ordered runs sharing the main devices and start with one physical cycle per speed - type list[Case]
 ):
-    comparisons = assembly_convergence_plan(scenario, exp.option("compression_factors"))
+    comparisons = assembly_convergence_plan(scenario, exp.helper_extension_option("compression_factors"))
     cfg, _, _, _ = assembly_case_inputs(exp, main)
     tick_s = float(cfg.helper_device_value("sim.dt_plant_s"))
     cases = []
@@ -159,15 +159,15 @@ def validation_compressed_case(
         )
     # Include device, software, start, scoring settings and worlds when deciding whether saved evidence can be reused.
     worlds = {"batch": main.batch, "uncertainty": main.uncertainty, "variation": main.variation,
-              "seeds": dict(main.seeds if main.seeds is not None else exp.seeds),
-              "score_from_s": float(exp.option("score_from_s") or 0.0)}
+              "seeds": dict(main.seeds if main.seeds is not None else exp.helper_experiment_seeds),
+              "score_from_s": float(exp.helper_extension_option("score_from_s") or 0.0)}
     # Controller choice can be supplied on the case itself, independently of the controller section on the device.
     worlds["controller"] = None if entry is None else {"name": entry["name"], "params": entry.get("params", {})}
     worlds["self_reference"] = main.self_reference
-    worlds["oracle"] = exp.option("oracle")
+    worlds["oracle"] = exp.helper_extension_option("oracle")
     plant_id = helper_plant_fingerprint(cfg, main.start, worlds)
     engine_id = manifest.io_engine_fingerprint()
-    path = exp.option("convergence_certificate")
+    path = exp.helper_extension_option("convergence_certificate")
     # Reused certificates need no new comparison cases. A fresh comparison records every executed case here.
     results = []
     # An explicitly supplied certificate is an instruction to reuse measured evidence for this setup.

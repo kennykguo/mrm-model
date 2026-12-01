@@ -189,13 +189,13 @@ def test_capture_start_single_ring():
 def test_nominal_model_is_knowledge_gated():
     cfg = harness.load_cfg()
     spec = harness.make_spec(cfg, 1)
-    nm = NominalModel.from_spec(spec)          # g26: knowledge = [line_grid, ring_to_line]
-    assert nm.law is None and nm.pm_per_mw is None and nm.fwhm_pm is None and nm.pm_per_code(30000) is None
+    nm = NominalModel.assembly_from_spec(spec)          # g26: knowledge = [line_grid, ring_to_line]
+    assert nm.law is None and nm.pm_per_mw is None and nm.fwhm_pm is None and nm.physics_tuning_pm_per_code(30000) is None
     assert nm.lambda_m == pytest.approx(1310e-9, rel=0.01)
     know = ["controller_interface.knowledge=[line_grid, ring_to_line, heater_law, heater_efficiency, linewidth, "
             "thermal_dynamics, dlambda_dt_nominal]"]
     spec2 = harness.make_spec(harness.load_cfg(know), 1)
-    nm2 = NominalModel.from_spec(spec2)
+    nm2 = NominalModel.assembly_from_spec(spec2)
     assert nm2.law == "voltage" and nm2.tau_slow_s == pytest.approx(13.01e-6)
     assert nm2.fwhm_pm == pytest.approx(1310.0 / 3850 * 1e3, rel=0.01)
     assert nm2.dlambda_dt_pm_per_k == pytest.approx(66.0, rel=0.03)      # the H_solver nominal (si of the leaf)
@@ -210,11 +210,11 @@ def test_nominal_model_is_knowledge_gated():
     # derive's heater_pm_per_code uses the slope at the lock temperature (beta > 0), the anchor ratio FSR/P_FSR is
     # the sweep average: they differ by a few per cent
     want = float(np.mean(dg["heater_pm_per_code"][2]))          # at code 32768
-    assert float(nm2.pm_per_code(32768.0)) == pytest.approx(want, rel=0.06)
+    assert float(nm2.physics_tuning_pm_per_code(32768.0)) == pytest.approx(want, rel=0.06)
     # the PI zero follows the nominal slow pole when the token is given
     c = PiLock()
     c.reset(spec2)
-    assert c.t_ratio == pytest.approx(spec2.period_s / 13.01e-6)
+    assert c.t_ratio == pytest.approx(spec2.helper_period_s / 13.01e-6)
 
 
 def test_controller_modules_do_not_import_truth():
@@ -236,8 +236,8 @@ def test_controller_modules_do_not_import_truth():
 
 
 def test_registry_and_parameter_checks():
-    assert registry.resolve("pi_lock") is PiLock
-    c = registry.create("pi_lock_c", {"fraction": 0.6})
+    assert registry.helper_resolve_controller("pi_lock") is PiLock
+    c = registry.assembly_controller("pi_lock_c", {"fraction": 0.6})
     assert isinstance(c, PiLockCompiled) and c.params.fraction == 0.6
     with pytest.raises(TypeError):
         PiLock(unknown=1)
@@ -252,7 +252,7 @@ def test_registry_and_parameter_checks():
     toy = harness.ToyRings(spec, u0=30000, u_init=31000)
     c = PiLock(init_codes=31000)
     c.reset(spec)
-    out = a.validate(c.step(toy.observation()))
+    out = a.validation_actions(c.step(toy.observation()))
     assert out["tx.heater"].dtype == np.uint16
 
 

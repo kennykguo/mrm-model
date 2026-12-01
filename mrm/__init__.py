@@ -4,7 +4,7 @@
 # true temperature, detuning, and power are reserved for scoring.
 # run an experiment from the repository root —
 # .venv/bin/python tools/memguard.py -- .venv/bin/mrm run experiments/examples/steady_pi_lock.yaml
-# or call `mrm.run('experiments/examples/steady_pi_lock.yaml')`.
+# or call `mrm.io_run_experiment('experiments/examples/steady_pi_lock.yaml')`.
 # terms used throughout the package —
 # world — one sampled device.
 # B worlds run in a batch.
@@ -38,7 +38,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 __version__ = "0.1.0"
-__all__ = ["run", "__version__"]
+__all__ = ["io_run_experiment", "__version__"]
 
 
 # Load the experiment engine when Python first requests the public run function.
@@ -46,9 +46,9 @@ def __getattr__(
     name: str,  # name = attribute (1) - missing name requested from the mrm package - type str scalar
 ) -> Callable:  # return = run (1) - the experiment entry point - type callable
     # Most imports only need one part of the model. Running an experiment needs the planner and its writers.
-    if name == "run":
-        from mrm.sim.experiment import run
+    if name == "io_run_experiment":
+        from mrm.sim.experiment import io_run_experiment
         # Return the function itself so both import paths have the same signature and implementation.
-        return run
+        return io_run_experiment
     # AttributeError lets Python continue looking for a package submodule or report the unknown attribute.
     raise AttributeError(f"module 'mrm' has no attribute {name!r}")

@@ -1,7 +1,8 @@
 """What a controller may know (07 D13, P1-1): the knowledge vocabulary and the filtered view ``ControllerSpec.nominal``.
 
 ``controller_interface.knowledge`` lists tokens. Each token releases a set of config keys of the UNSAMPLED design
-(:func:`token_keys`): the two vocabularies in use, the coarse one of :data:`mrm.control.calibration.KNOWLEDGE_TOKENS`
+(:func:`helper_token_keys`): the two vocabularies in use, the coarse one of
+:data:`mrm.control.calibration.KNOWLEDGE_TOKENS`
 (heater_nominal, optics_nominal, dlambda_dt_nominal, monitor_nominal, line_grid, ring_to_line) and the fine one of
 :data:`FINE_TOKENS` (the controllers-A helpers: heater_law, heater_r_nominal, heater_efficiency, dlambda_dt_nominal,
 linewidth, thermal_dynamics, bias_efficiency; ``mrm.control.baselines.pi_lock.KNOWLEDGE_KEYS``). The token
@@ -11,12 +12,13 @@ section and the scenario section, whose nominal operating point (``scenario.ambi
 ``scenario.bias_offset_v``) it keeps.
 
 :class:`NominalView` is what ``ControllerSpec.nominal`` holds (``ControllerSpec`` wraps any nominal design it is
-given): ``get`` / ``si`` of a released key delegate to the design; any other key raises :class:`KnowledgeError`, so a
-controller cannot read a nominal number its knowledge does not grant, nor the experiment's seeds and world choices,
-from which the sampled worlds (Truth) could be rebuilt. ``model_config()`` (only with ``model_nominal``) is the
-design without the experiment section and without the scenario section beyond its operating point.
-``fingerprint()`` covers the tokens and the released values only, so the spec is identical across seeds and
-uncertainty worlds, also when those are config leaves (07 D13).
+given): ``helper_device_value`` / ``helper_value_in_si`` of a released key delegate to the design; any other key
+raises :class:`KnowledgeError`, so a controller cannot read a nominal number its knowledge does not grant, nor the
+experiment's seeds and world choices, from which the sampled worlds (Truth) could be rebuilt.
+``assembly_nominal_model_config()`` (only with ``model_nominal``) is the design without the experiment section and
+without the scenario section beyond its operating point. ``helper_device_fingerprint()`` covers the tokens and the
+released values only, so the spec is identical across seeds and uncertainty worlds, also when those are config
+leaves (07 D13).
 """
 from __future__ import annotations
 
@@ -30,7 +32,7 @@ from typing import Any
 from mrm.control.calibration import KNOWLEDGE_TOKENS
 
 __all__ = ["KnowledgeError", "MODEL_NOMINAL", "FINE_TOKENS", "MODEL_EXCLUDED_PREFIXES", "MODEL_SCENARIO_KEYS",
-           "token_keys", "released_keys", "NominalView", "knowledge_view"]
+           "helper_token_keys", "helper_released_keys", "NominalView", "assembly_knowledge_view"]
 
 #: the token that releases the whole nominal model (mrm.control.models.KNOWLEDGE_TOKEN)
 MODEL_NOMINAL = "model_nominal"
@@ -60,7 +62,7 @@ class KnowledgeError(PermissionError):
     """The controller asked for nominal-model knowledge that controller_interface.knowledge does not grant."""
 
 
-def token_keys() -> dict[str, tuple[str, ...]]:
+def helper_token_keys() -> dict[str, tuple[str, ...]]:
     """token -> the config keys it releases (both vocabularies merged; model_nominal is not listed: it releases the
     whole design but the excluded sections)."""
     out: dict[str, tuple[str, ...]] = {}
@@ -71,9 +73,9 @@ def token_keys() -> dict[str, tuple[str, ...]]:
     return out
 
 
-def released_keys(knowledge: Iterable[str]) -> frozenset:
+def helper_released_keys(knowledge: Iterable[str]) -> frozenset:
     """The config keys the tokens of ``knowledge`` release (without model_nominal's whole design)."""
-    tk = token_keys()
+    tk = helper_token_keys()
     out: set[str] = set()
     for t in knowledge or ():
         out.update(tk.get(t, ()))
@@ -85,7 +87,7 @@ def _validation_model_excluded(key: str) -> bool:
 
 
 def _helper_who_releases(key: str) -> list[str]:
-    return sorted(t for t, keys in token_keys().items() if key in keys)
+    return sorted(t for t, keys in helper_token_keys().items() if key in keys)
 
 
 def _plain(v):
@@ -102,15 +104,16 @@ class NominalView:
     """The knowledge-filtered view of the unsampled design (module docstring; 07 D13, P1-1).
 
     ``design`` is an ``mrm.params`` Config (``get``, ``si``, ``leaves``) or a plain mapping of dotted keys in config
-    units; ``knowledge`` the granted tokens. Read with ``get(key, default)`` and ``si(key, default)`` (SI); a key
-    that no granted token releases raises :class:`KnowledgeError`. ``leaves`` is the design's leaves of the released
-    keys (their declared ranges). ``model_config()`` needs ``model_nominal``.
+    units; ``knowledge`` the granted tokens. Read with ``helper_device_value(key, default)`` and
+    ``helper_value_in_si(key, default)`` (SI); a key that no granted token releases raises :class:`KnowledgeError`.
+    ``leaves`` is the design's leaves of the released keys (their declared ranges).
+    ``assembly_nominal_model_config()`` needs ``model_nominal``.
     """
 
     __slots__ = ("_design", "_knowledge", "_keys", "_model", "_model_cfg", "_fp")
 
     def __init__(
-        self: NominalView,
+        self: NominalView,  # self = design (mixed units) - permitted nominal device values exposed to the controller - type NominalView
         design: Any,
         knowledge: Iterable[str] = (),
     ) -> None:
@@ -119,17 +122,19 @@ class NominalView:
         self._design = design
         self._knowledge = tuple(knowledge or ())
         self._model = MODEL_NOMINAL in self._knowledge
-        self._keys = released_keys(self._knowledge)
+        self._keys = helper_released_keys(self._knowledge)
         self._model_cfg = None
         self._fp = None
 
     # -- access
     @property
-    def knowledge(self: NominalView) -> tuple:
+    def helper_knowledge_tokens(
+        self: NominalView,  # self = design (mixed units) - permitted nominal device values exposed to the controller - type NominalView
+    ) -> tuple:
         return self._knowledge
 
-    def released(
-        self: NominalView,
+    def validation_key_released(
+        self: NominalView,  # self = design (mixed units) - permitted nominal device values exposed to the controller - type NominalView
         key: str,
     ) -> bool:
         """True if a granted token releases ``key``."""
@@ -137,11 +142,11 @@ class NominalView:
             return True
         return self._model and not _validation_model_excluded(key)
 
-    def _check(
-        self: NominalView,
+    def _validation_require_released(
+        self: NominalView,  # self = design (mixed units) - permitted nominal device values exposed to the controller - type NominalView
         key: str,
     ) -> None:
-        if not self.released(key):
+        if not self.validation_key_released(key):
             who = _helper_who_releases(key)
             if _validation_model_excluded(key):
                 why = ("the experiment section (seeds, world choices) and the scenario are never part of the nominal "
@@ -153,29 +158,29 @@ class NominalView:
             raise KnowledgeError(f"spec.nominal: {key!r} is not released by controller_interface.knowledge "
                                  f"{list(self._knowledge)}: {why} (07 D13, P1-1)")
 
-    def get(
-        self: NominalView,
+    def helper_device_value(
+        self: NominalView,  # self = design (mixed units) - permitted nominal device values exposed to the controller - type NominalView
         key: str,
         default: Any = None,
     ) -> Any:
         """The design's value of a released key (config units, as the design's own ``get``)."""
-        self._check(key)
+        self._validation_require_released(key)
         get = helper_design_getter(self._design)
         if not callable(get):
             return default
         return get(key, default)
 
-    def si(
-        self: NominalView,
+    def helper_value_in_si(
+        self: NominalView,  # self = design (mixed units) - permitted nominal device values exposed to the controller - type NominalView
         key: str,
         default: Any = None,
     ):
         """The design's value of a released key in SI."""
-        self._check(key)
+        self._validation_require_released(key)
         si = helper_design_getter(self._design, si=True)
         if callable(si):
             return si(key, default)
-        v = self.get(key, None)
+        v = self.helper_device_value(key, None)
         if isinstance(v, Mapping) and "value" in v:
             v = v["value"]
         if v is None:
@@ -184,14 +189,18 @@ class NominalView:
         return helper_to_si(key, v)
 
     @property
-    def leaves(self: NominalView) -> dict:
+    def leaves(
+        self: NominalView,  # self = design (mixed units) - permitted nominal device values exposed to the controller - type NominalView
+    ) -> dict:
         """The design's leaves of the released keys (a Config's ``Leaf`` objects, with their ranges)."""
         lv = getattr(self._design, "leaves", None)
         if not isinstance(lv, Mapping):
             return {}
-        return {k: v for k, v in lv.items() if self.released(k)}
+        return {k: v for k, v in lv.items() if self.validation_key_released(k)}
 
-    def model_config(self: NominalView):
+    def assembly_nominal_model_config(
+        self: NominalView,  # self = design (mixed units) - permitted nominal device values exposed to the controller - type NominalView
+    ):
         """The nominal model for ``mrm.params.realize`` (``model_nominal`` only): the design without the experiment
         section and without the scenario section beyond its operating point (cached)."""
         if not self._model:
@@ -210,13 +219,15 @@ class NominalView:
         return self._model_cfg
 
     # -- identity
-    def fingerprint(self: NominalView) -> str:
+    def helper_device_fingerprint(
+        self: NominalView,  # self = design (mixed units) - permitted nominal device values exposed to the controller - type NominalView
+    ) -> str:
         """sha256 (16 hex) of the tokens and of what they release (the model config's hash under model_nominal):
         independent of the experiment section, so of the seeds and world choices (07 D13)."""
         if self._fp is None:
             body: dict[str, Any] = {"knowledge": sorted(self._knowledge)}
             if self._model:
-                m = self.model_config()
+                m = self.assembly_nominal_model_config()
                 h = getattr(m, "helper_device_fingerprint", None) or getattr(m, "hash", None)
                 body["model"] = h() if callable(h) else json.dumps(_plain(m), sort_keys=True, default=str)
             vals = {}
@@ -233,11 +244,13 @@ class NominalView:
             self._fp = hashlib.sha256(blob.encode()).hexdigest()[:16]
         return self._fp
 
-    def to_dict(self: NominalView) -> dict:
-        return {"knowledge": list(self._knowledge), "fingerprint": self.fingerprint()}
+    def packing_view_dict(
+        self: NominalView,  # self = design (mixed units) - permitted nominal device values exposed to the controller - type NominalView
+    ) -> dict:
+        return {"knowledge": list(self._knowledge), "fingerprint": self.helper_device_fingerprint()}
 
     def __eq__(
-        self: NominalView,
+        self: NominalView,  # self = design (mixed units) - permitted nominal device values exposed to the controller - type NominalView
         other,
     ) -> bool:
         """Equal views: the same tokens over equal designs (a Config compares by identity)."""
@@ -246,14 +259,18 @@ class NominalView:
         return self._knowledge == other._knowledge and (self._design is other._design
                                                         or self._design == other._design)
 
-    def __hash__(self: NominalView) -> int:
-        return hash((self._knowledge, self.fingerprint()))
+    def __hash__(
+        self: NominalView,  # self = design (mixed units) - permitted nominal device values exposed to the controller - type NominalView
+    ) -> int:
+        return hash((self._knowledge, self.helper_device_fingerprint()))
 
-    def __repr__(self: NominalView) -> str:
+    def __repr__(
+        self: NominalView,  # self = design (mixed units) - permitted nominal device values exposed to the controller - type NominalView
+    ) -> str:
         return f"NominalView(knowledge={list(self._knowledge)}, design={type(self._design).__name__})"
 
 
-def knowledge_view(
+def assembly_knowledge_view(
     design: Any,
     knowledge: Iterable[str],
 ) -> NominalView | None:
@@ -261,6 +278,6 @@ def knowledge_view(
     if design is None:
         return None
     know = tuple(knowledge or ())
-    if isinstance(design, NominalView) and design.knowledge == know:
+    if isinstance(design, NominalView) and design.helper_knowledge_tokens == know:
         return design
     return NominalView(design, know)

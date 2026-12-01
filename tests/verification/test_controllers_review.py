@@ -73,10 +73,10 @@ class _Probe(BaseController):
 
 def test_config_expose_limits_the_sensor_channels():
     cfg = _cfg("controller_interface.expose=[tx.monitor.samples,temp.die0]")
-    spec = ControllerSpec.from_config(cfg, n_batch=1, nominal=cfg)
+    spec = ControllerSpec.assembly_from_config(cfg, n_batch=1, nominal=cfg)
     want = ("temp.die0", "tx.monitor.count", "tx.monitor.samples")      # a block exposes its count
-    assert tuple(sorted(spec.sensors)) == want
-    si, _ = api.pack_controller_spec_arrays(spec)
+    assert tuple(sorted(spec.helper_sensor_channels)) == want
+    si, _ = api.packing_controller_spec_arrays(spec)
     assert api.helper_sensor_channel_offset(si, int(ObsId.TX_HEATER_APPLIED)) == -1
     assert api.helper_sensor_channel_offset(si, int(ObsId.TX_MONITOR_SAMPLES)) >= 0
     # the runner's controller sees exactly those channels
@@ -84,41 +84,41 @@ def test_config_expose_limits_the_sensor_channels():
     _run(cfg, probe, 50e-6)
     assert probe.seen and set(probe.seen) == {want} and probe.hidden_raises
     # the default (no expose) still exposes every sensor channel
-    full = ControllerSpec.from_config(_cfg(), n_batch=1, nominal=None)
-    assert "tx.heater.applied" in full.sensors and len(full.sensors) > len(want)
+    full = ControllerSpec.assembly_from_config(_cfg(), n_batch=1, nominal=None)
+    assert "tx.heater.applied" in full.helper_sensor_channels and len(full.helper_sensor_channels) > len(want)
     with pytest.raises(ChannelError, match="no.such.channel"):
         c = _cfg("controller_interface.expose=[no.such.channel]")
-        ControllerSpec.from_config(c, n_batch=1, nominal=c)
+        ControllerSpec.assembly_from_config(c, n_batch=1, nominal=c)
 
 
 # ----------------------------------------------------------- the nominal design a controller sees is knowledge-filtered
 def test_spec_nominal_is_the_knowledge_filtered_design():
     from mrm.control.models import KnowledgeError
     cfg = _cfg()                                                     # g26: line_grid, ring_to_line
-    spec = ControllerSpec.from_config(cfg, n_batch=1, nominal=cfg)
+    spec = ControllerSpec.assembly_from_config(cfg, n_batch=1, nominal=cfg)
     nom = spec.nominal
-    assert nom.get("channel_plan.spacing_ghz") == cfg.helper_device_value("channel_plan.spacing_ghz")         # line_grid
-    assert nom.get("channel_plan.ring_to_line") == cfg.helper_device_value("channel_plan.ring_to_line")       # ring_to_line
+    assert nom.helper_device_value("channel_plan.spacing_ghz") == cfg.helper_device_value("channel_plan.spacing_ghz")         # line_grid
+    assert nom.helper_device_value("channel_plan.ring_to_line") == cfg.helper_device_value("channel_plan.ring_to_line")       # ring_to_line
     for key in ("ring.optics.q_loaded", "ring.thermal.dlambda_dt_pm_per_k", "ring.monitor.adc_full_scale_ua",
                 "experiment.seeds.uncertainty", "experiment.uncertainty", "scenario.ambient_c"):
         with pytest.raises(KnowledgeError):
-            nom.si(key)
+            nom.helper_value_in_si(key)
         with pytest.raises(KnowledgeError):
-            nom.get(key)
+            nom.helper_device_value(key)
     with pytest.raises(KnowledgeError):
-        nom.model_config()
+        nom.assembly_nominal_model_config()
     # a granted token releases its keys
     c2 = _cfg("controller_interface.knowledge=[line_grid,ring_to_line,linewidth]")
-    assert ControllerSpec.from_config(c2, n_batch=1, nominal=c2).nominal.si("ring.optics.q_loaded") == 3850.0
+    assert ControllerSpec.assembly_from_config(c2, n_batch=1, nominal=c2).nominal.helper_value_in_si("ring.optics.q_loaded") == 3850.0
     # model_nominal: the whole design (for linearize), but never the experiment section (seeds, world choices)
     c3 = _cfg("controller_interface.knowledge=[line_grid,ring_to_line,model_nominal]",
               "experiment.seeds.uncertainty=1000")
-    n3 = ControllerSpec.from_config(c3, n_batch=1, nominal=c3).nominal
-    assert n3.si("ring.thermal.dlambda_dt_pm_per_k") == c3.helper_value_in_si("ring.thermal.dlambda_dt_pm_per_k")
-    assert n3.si("scenario.ambient_c") == c3.helper_value_in_si("scenario.ambient_c")
+    n3 = ControllerSpec.assembly_from_config(c3, n_batch=1, nominal=c3).nominal
+    assert n3.helper_value_in_si("ring.thermal.dlambda_dt_pm_per_k") == c3.helper_value_in_si("ring.thermal.dlambda_dt_pm_per_k")
+    assert n3.helper_value_in_si("scenario.ambient_c") == c3.helper_value_in_si("scenario.ambient_c")
     with pytest.raises(KnowledgeError):
-        n3.get("experiment.seeds.uncertainty")
-    mc = n3.model_config()
+        n3.helper_device_value("experiment.seeds.uncertainty")
+    mc = n3.assembly_nominal_model_config()
     assert not any(k.startswith("experiment.") for k in (*mc.leaves, *mc.settings, *mc.open_values))
     assert mc.helper_device_value("ring.optics.q_loaded") == c3.helper_device_value("ring.optics.q_loaded")
 
@@ -130,23 +130,23 @@ def test_spec_fingerprint_does_not_depend_on_the_experiment_section():
         for extra in (("experiment.seeds.uncertainty=1000",), ("experiment.seeds.uncertainty=2000",),
                       ("experiment.uncertainty=lhs", "experiment.variation=off", "experiment.seeds.device=7")):
             c = _cfg(*know, *extra)
-            fps.add(ControllerSpec.from_config(c, n_batch=1, nominal=c).fingerprint())
+            fps.add(ControllerSpec.assembly_from_config(c, n_batch=1, nominal=c).helper_spec_fingerprint())
         assert len(fps) == 1, (know, fps)
 
 
 def test_model_based_design_unchanged_by_the_filtered_view():
     from mrm.control import models
     c = _cfg("controller_interface.knowledge=[line_grid,ring_to_line,model_nominal]")
-    spec = ControllerSpec.from_config(c, n_batch=1, nominal=c)
-    a = models.linearize_bank(spec.nominal, None, spec.period_s)
-    b = models.linearize_bank(c, None, spec.period_s)
+    spec = ControllerSpec.assembly_from_config(c, n_batch=1, nominal=c)
+    a = models.assembly_linear_bank_models(spec.nominal, None, spec.helper_period_s)
+    b = models.assembly_linear_bank_models(c, None, spec.helper_period_s)
     for ma, mb in zip(a, b):
         for f in ("A", "B", "C", "D"):
             np.testing.assert_array_equal(getattr(ma, f), getattr(mb, f))
         assert ma.delay_ticks == mb.delay_ticks
     with pytest.raises(models.KnowledgeError):
         g = _cfg()
-        models.linearize_bank(ControllerSpec.from_config(g, n_batch=1, nominal=g).nominal, None, spec.period_s)
+        models.assembly_linear_bank_models(ControllerSpec.assembly_from_config(g, n_batch=1, nominal=g).nominal, None, spec.helper_period_s)
 
 
 # ------------------------------------------------------------------------- monitor ampere scale needs monitor knowledge
@@ -154,7 +154,7 @@ def test_monitor_ampere_scale_needs_monitor_knowledge():
     for know, scaled in (("line_grid,ring_to_line", False), ("line_grid,ring_to_line,monitor_nominal", True),
                          ("line_grid,ring_to_line,model_nominal", True)):
         c = _cfg(f"controller_interface.knowledge=[{know}]")
-        spec = ControllerSpec.from_config(c, n_batch=1, nominal=c)
+        spec = ControllerSpec.assembly_from_config(c, n_batch=1, nominal=c)
         for ch in ("tx.monitor.samples", "tx.monitor.latest"):
             cs = spec.channels[ch]
             if scaled:
@@ -235,7 +235,7 @@ def test_composite_refuses_an_interface_round_robin():
     """A composite time-multiplexes its children with its own ``schedule``; the interface schedule would multiplex
     its output a second time."""
     cfg = _cfg("controller_interface.schedule=round_robin")
-    spec = ControllerSpec.from_config(cfg, n_batch=1, nominal=cfg)
+    spec = ControllerSpec.assembly_from_config(cfg, n_batch=1, nominal=cfg)
     comp = api.CompositeController([(_Probe(), 100e3)])
     with pytest.raises(ValueError, match="schedule"):
         comp.reset(spec)

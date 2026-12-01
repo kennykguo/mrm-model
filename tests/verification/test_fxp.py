@@ -265,24 +265,24 @@ def test_matvec_dense_layer():
 
 def test_every_tabulated_mask_is_maximal():
     for width, mask in lfsr.MAXIMAL_MASKS.items():
-        assert lfsr.is_maximal(width, mask), width
+        assert lfsr.validation_maximal_period(width, mask), width
     assert set(lfsr.MAXIMAL_MASKS) == set(range(2, 64))
 
 
 @pytest.mark.parametrize("width", range(2, 13 if JIT_OFF else 19))
 def test_bruteforce_period(width):
-    period = lfsr.lfsr_period_bruteforce(lfsr.MAXIMAL_MASKS[width], 1, 2**width)
+    period = lfsr.helper_lfsr_period_bruteforce(lfsr.MAXIMAL_MASKS[width], 1, 2**width)
     assert period == 2**width - 1
 
 
 def test_order_test_rejects_non_maximal_masks():
     # width 4: x^4 + x^2 + 1 = (x^2 + x + 1)^2 is reducible; check against brute force for every 4-bit mask
     for mask in range(8, 16):
-        brute = lfsr.lfsr_period_bruteforce(mask, 1, 64) == 15
-        assert lfsr.is_maximal(4, mask) == brute
+        brute = lfsr.helper_lfsr_period_bruteforce(mask, 1, 64) == 15
+        assert lfsr.validation_maximal_period(4, mask) == brute
     for mask in range(1 << 7, 1 << 8):
-        brute = lfsr.lfsr_period_bruteforce(mask, 1, 600) == 255
-        assert lfsr.is_maximal(8, mask) == brute
+        brute = lfsr.helper_lfsr_period_bruteforce(mask, 1, 600) == 255
+        assert lfsr.validation_maximal_period(8, mask) == brute
 
 
 def test_lfsr_recurrence_and_wrapper():
@@ -294,9 +294,9 @@ def test_lfsr_recurrence_and_wrapper():
         b = s & 1
         s = (s >> 1) ^ (m if b else 0)
         ref_bits.append(b)
-    assert [g.step() for _ in range(200)] == ref_bits
+    assert [g.helper_next_bit() for _ in range(200)] == ref_bits
     g2 = lfsr.Lfsr(w, seed=0xACE1)
-    v = g2.bits(16)
+    v = g2.helper_next_bits(16)
     assert v == sum(b << i for i, b in enumerate(ref_bits[:16]))
     with pytest.raises(ValueError):
         lfsr.Lfsr(8, seed=0)
@@ -310,7 +310,7 @@ def test_dither_balance_over_one_period():
     acc = np.zeros(3, dtype=np.int64)
     out = np.zeros(3, dtype=np.int64)
     for _ in range(2**w - 1):
-        lfsr.lfsr_fill_pm1(st, lfsr.MAXIMAL_MASKS[w], out)
+        lfsr.helper_lfsr_fill_pm1(st, lfsr.MAXIMAL_MASKS[w], out)
         acc += out
     assert list(acc) == [1, 1, 1]            # 2**(w-1) ones and 2**(w-1) - 1 zeros per period
     assert list(st) == [1, 5, 77]
@@ -327,7 +327,7 @@ out = {
   "rs": [int(fxp.helper_fixed_round_shift(int(x), s, m)) for x in a for s in (0, 3, 9) for m in range(5)],
   "q": [int(fxp.packing_fixed_from_float(float(v), 16, 8, True, m, 0)) for v in r.normal(0, 200, 40) for m in range(5)],
   "wrap": [int(fxp.helper_fixed_cast(int(x), 0, 12, 4, True, 2, 0)) for x in a],
-  "lfsr": int(lfsr.lfsr_bits(np.int64(0x1234), np.int64(lfsr.MAXIMAL_MASKS[31]), 40)[1]),
+  "lfsr": int(lfsr.helper_lfsr_bits(np.int64(0x1234), np.int64(lfsr.MAXIMAL_MASKS[31]), 40)[1]),
 }
 print(json.dumps(out))
 """

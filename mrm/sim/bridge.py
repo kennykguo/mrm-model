@@ -3,8 +3,8 @@
 # it sends an observation frame and waits for one action frame for that same tick.
 # the peer can be Python, C, an RTL simulator, or hardware behind a socket.
 # wall-clock delay affects run speed, while simulation time advances by ticks.
-# `serve` implements the Python peer.
-# `c_header` generates the C layout and `C_FXP_PI_SOURCE` supplies a matching fixed-point PI example.
+# `io_serve_controller` implements the Python peer.
+# `assembly_c_header` generates the C layout and `C_FXP_PI_SOURCE` supplies a matching fixed-point PI example.
 # the handshake sends HELLO and requires READY before observations.
 # both peers must agree on protocol version, channel layout, interface, and controller latency.
 # the latency is declared before the runner sizes its command pipeline.
@@ -46,26 +46,26 @@ from typing import Sequence
 from mrm.sim.controller_link.handshake import (
     BridgeController,
     Hello,
-    _hello_for,
-    serve,
+    _assembly_hello,
+    io_serve_controller,
 )
 from mrm.sim.controller_link.header import (
     C_FXP_PI_SOURCE,
-    _cname,
-    c_header,
-    restrict_spec,
-    spec_for,
+    _helper_c_macro_name,
+    assembly_c_header,
+    assembly_controller_spec,
+    assembly_framed_spec,
 )
 from mrm.sim.controller_link.transport import (
     SocketTransport,
     StreamTransport,
     Transport,
-    connect,
-    listen,
-    read_frame,
-    spawn,
-    stdio,
-    write_frame,
+    io_connect_peer,
+    io_listen_socket,
+    io_read_frame,
+    io_spawn_peer,
+    io_stdio_transport,
+    io_write_frame,
 )
 from mrm.sim.controller_link.wire import (
     _READY,
@@ -95,21 +95,21 @@ __all__ = [
     'Transport',
     'WireField',
     '_READY',
-    '_cname',
-    '_hello_for',
+    '_assembly_hello',
+    '_helper_c_macro_name',
     'add_arguments',
-    'c_header',
-    'connect',
-    'listen',
+    'assembly_c_header',
+    'assembly_controller_spec',
+    'assembly_framed_spec',
+    'io_connect_peer',
+    'io_listen_socket',
+    'io_read_frame',
+    'io_serve_controller',
+    'io_spawn_peer',
+    'io_stdio_transport',
+    'io_write_frame',
     'main',
-    'read_frame',
-    'restrict_spec',
     'run_command',
-    'serve',
-    'spawn',
-    'spec_for',
-    'stdio',
-    'write_frame',
 ]
 
 
@@ -149,7 +149,7 @@ def add_arguments(ap: argparse.ArgumentParser) -> None:
     serve_parser.add_argument("--batch", type=int, default=1)
     serve_parser.add_argument("--controller", required=True, help="registry name or package.module:Class")
     serve_parser.add_argument("--params", default=None, help="JSON controller parameters")
-    serve_parser.add_argument("--connect", default=None, help="host:port of a plant waiting with bridge.listen()")
+    serve_parser.add_argument("--connect", default=None, help="host:port of a plant waiting with bridge.io_listen_socket()")
     for nm, what in (("c-header", "write mrm_bridge.h for a config"), ("c-example", "write the C FxpPi twin")):
         output_parser = commands.add_parser(nm, help=what)
         output_parser.add_argument("--preset", default="g26")
@@ -165,22 +165,22 @@ def add_arguments(ap: argparse.ArgumentParser) -> None:
 def run_command(args: argparse.Namespace) -> int:
     cfg = _io_load_cfg(args.preset, args.override)
     scenario_object = _scenario(args.scenario, args.scenario_params)
-    spec = spec_for(cfg, scenario_object, args.batch)
+    spec = assembly_controller_spec(cfg, scenario_object, args.batch)
     if args.bridge_cmd == "serve":
         from mrm.control import registry
-        controller = registry.create(args.controller, json.loads(args.params) if args.params else {})
+        controller = registry.assembly_controller(args.controller, json.loads(args.params) if args.params else {})
         if args.connect:
             host, _, port = args.connect.rpartition(":")
-            transport: Transport = connect(host or "127.0.0.1", int(port))
+            transport: Transport = io_connect_peer(host or "127.0.0.1", int(port))
         else:
-            transport = stdio()
-        stats = serve(controller, spec, transport)
+            transport = io_stdio_transport()
+        stats = io_serve_controller(controller, spec, transport)
         transport.close()
         print(json.dumps({"bridge_serve": {k: v for k, v in stats.items() if k != "saturation_counts"}}),
               file=sys.stderr)
         return 0
-    layout = FrameLayout.from_spec(spec, args.profile)
-    text = c_header(layout, spec_fingerprint=spec.fingerprint()) if args.bridge_cmd == "c-header" else C_FXP_PI_SOURCE
+    layout = FrameLayout.assembly_from_spec(spec, args.profile)
+    text = assembly_c_header(layout, spec_fingerprint=spec.helper_spec_fingerprint()) if args.bridge_cmd == "c-header" else C_FXP_PI_SOURCE
     if args.out == "-":
         sys.stdout.write(text)
     else:

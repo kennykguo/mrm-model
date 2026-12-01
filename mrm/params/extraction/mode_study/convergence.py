@@ -10,7 +10,7 @@ import numpy as np
 # returns f0, the order p, the error estimate of the finest value err = |f_finest - f0| and the full table.
 # when the changes are not monotone, f0 is the finest value and err the larger of the two changes between the three finest levels.
 # when no order p in [0.05, 12] fits, f0 is the finest value and err the finest change.
-def richardson(
+def validation_richardson_extrapolation(
     h: Sequence[float],
     f: Sequence[float],
     p: float | None = None,
@@ -56,7 +56,7 @@ def richardson(
 
 
 # central difference with one Richardson step (h, h/2) — returns (derivative, error estimate).
-def central_diff(
+def physics_central_difference(
     fun: Callable[[float], float],
     x0: float,
     h: float,

@@ -399,7 +399,7 @@ def test_feasibility_is_blocked_until_controllers_and_engine_exist(targets):
     from mrm.control import registry
     names = targets["BND-3a"].replica_args["controllers"]
     r = replicas.assembly_target_prediction(targets["BND-3a"])
-    if not set(names) <= set(registry.available()):
+    if not set(names) <= set(registry.helper_available_controllers()):
         assert r.status == "blocked" and "controllers" in r.notes[0]
     else:
         assert r.status in ("ok", "blocked")
@@ -820,7 +820,7 @@ def test_other_lines_match_the_control_models_static_point(pps):
     two operating points (the bank's oracle lock against 107 pm on every ring), hence the looser bound."""
     models = pytest.importorskip("mrm.control.models")
     pp = pps["g26"]
-    if not all(hasattr(models, f) for f in ("conditions_from_config", "static_point")):
+    if not all(hasattr(models, f) for f in ("assembly_conditions_from_config", "solver_static_point")):
         pytest.skip("control models API not available")
     cond = models.conditions_from_config(pp, 0)
     sp = models.static_point(pp, 0, np.full(pp.n_rings, 107e-12), cond=cond)

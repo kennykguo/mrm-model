@@ -36,7 +36,7 @@ MEEP_PYTHON = os.environ.get("MRM_MEEP_PYTHON") or (
 # provenance — "printed" or "assumed" (with its source) per field.
 # saved in the sidecars.
 # ranges_nm — the assumed (min, max) of each ranged field, nm.
-# they are saved in the artefacts, and the Jacobians and `realize` propagate them (see `unranged_assumptions` for the fields without a range).
+# they are saved in the artefacts, and the Jacobians and `realize` propagate them (see `packing_unranged_assumptions` for the fields without a range).
 @dataclass(frozen=True)
 class XSec:
 
@@ -55,20 +55,20 @@ class XSec:
 
     # true for a rib (a slab stays beside the core), False for a strip.
     @property
-    def is_rib(
+    def validation_is_rib(
         self: XSec,
     ) -> bool:
         return self.slab_nm > 0.0
 
     # a copy with some fields changed (for sweeps and Jacobians).
-    def replace(
+    def assembly_modified_section(
         self: XSec,
         **kw,
     ) -> "XSec":
         return dataclasses.replace(self, **kw)
 
     # the cross-section as the `xsec` record of the artefacts.
-    def as_dict(
+    def packing_artefact_record(
         self: XSec,
     ) -> dict:
         return {"name": self.name, "width_nm": self.width_nm, "film_nm": self.film_nm, "slab_nm": self.slab_nm,
@@ -124,7 +124,7 @@ XSECS: dict[str, XSec] = {
 # refractive index of each region at (lambda in um, T in K), from `mrm.materials` (the only allowed source).
 # Regions — si (core and slab), box, clad (top cladding), air.
 # `dn` adds a perturbation to some regions (used for the index weights dn_eff/dn_i).
-def indices(
+def physics_material_indices(
     xs: XSec,
     lam_um: float,
     t_k: float,
@@ -148,8 +148,8 @@ def indices(
     return index_by_material
 
 
-# material group index n_g,i = n - lambda dn/dlambda of each region (same models as `indices`).
-def group_indices(
+# material group index n_g,i = n - lambda dn/dlambda of each region (same models as `physics_material_indices`).
+def physics_material_group_indices(
     xs: XSec,
     lam_um: float,
     t_k: float,
@@ -168,7 +168,7 @@ def group_indices(
 
 
 # thermo-optic coefficient dn_i/dT of each region, 1/K (from mrm.materials).
-def dn_dt(
+def physics_material_thermo_optic_slopes(
     xs: XSec,
     lam_um: float,
     t_k: float,
@@ -188,7 +188,7 @@ def dn_dt(
 # the Si polygon (shapely) of a rib or strip centred at x0_um, with the film bottom at y = 0.
 # units — um.
 # the width is taken at mid-height of the sidewall, so a sloped wall widens the bottom and narrows the top by the same amount.
-def si_polygons(
+def assembly_si_polygon(
     xs: XSec,
     x0_um: float = 0.0,
     width_nm: float | None = None,

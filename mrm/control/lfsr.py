@@ -21,7 +21,7 @@ Tap table
 ---------
 :data:`MAXIMAL_MASKS` holds one mask per width 2..63 (int64-backed state). Provenance: computed, not copied from a
 published table: for each width the first primitive trinomial x^n + x^k + 1 in increasing k, else the first
-primitive pentanomial in lexicographic order. :func:`is_maximal` re-checks every entry in the tests by the order
+primitive pentanomial in lexicographic order. :func:`validation_maximal_period` re-checks every entry in the tests by the order
 test above (factorization of 2^n - 1 by trial division, Miller-Rabin and Pollard rho).
 """
 from __future__ import annotations
@@ -33,8 +33,8 @@ import numba as nb
 import numpy as np
 
 __all__ = [
-    "MAXIMAL_MASKS", "Lfsr", "lfsr_step", "lfsr_bits", "lfsr_pm1", "lfsr_fill_pm1", "lfsr_period_bruteforce",
-    "is_maximal", "charpoly", "default_mask",
+    "MAXIMAL_MASKS", "Lfsr", "helper_lfsr_step", "helper_lfsr_bits", "helper_lfsr_pm1", "helper_lfsr_fill_pm1", "helper_lfsr_period_bruteforce",
+    "validation_maximal_period", "helper_characteristic_polynomial", "helper_default_mask",
 ]
 
 # Galois toggle masks, width -> mask (computed and verified, see module docstring).
@@ -53,7 +53,7 @@ MAXIMAL_MASKS: dict[int, int] = {
 }
 
 
-def default_mask(width: int) -> int:
+def helper_default_mask(width: int) -> int:
     """The tabulated maximal-length mask for ``width`` bits (2..63)."""
     if width not in MAXIMAL_MASKS:
         raise ValueError(f"LFSR width must be in 2..63, got {width}")
@@ -63,7 +63,7 @@ def default_mask(width: int) -> int:
 # ---- per-step kernels (numba; int64 state, mask < 2**63) -------------------------------------------------------
 
 @nb.njit(cache=True)
-def lfsr_step(
+def helper_lfsr_step(
     state,
     mask,
 ):
@@ -76,7 +76,7 @@ def lfsr_step(
 
 
 @nb.njit(cache=True)
-def lfsr_bits(
+def helper_lfsr_bits(
     state,
     mask,
     k,
@@ -88,36 +88,36 @@ def lfsr_bits(
     v = np.int64(0)
     s = state
     for i in range(k):
-        s, b = lfsr_step(s, mask)
+        s, b = helper_lfsr_step(s, mask)
         v |= np.int64(b) << i
     return s, v
 
 
 @nb.njit(cache=True)
-def lfsr_pm1(
+def helper_lfsr_pm1(
     state,
     mask,
 ):
     """One step, mapped to a dither sign: returns (new_state, +1 or -1). Output bit 1 -> +1, 0 -> -1."""
-    s, b = lfsr_step(state, mask)
+    s, b = helper_lfsr_step(state, mask)
     return s, 2 * b - 1
 
 
 @nb.njit(cache=True)
-def lfsr_fill_pm1(
+def helper_lfsr_fill_pm1(
     states,
     mask,
     out,
-) -> None:
+) -> None:  # return = None - for each i, advance states[i] one step and write the sign to out[i] in place - type None
     """Vector form: for each i, advance states[i] one step and write the sign to out[i]. In place."""
     for i in range(states.shape[0]):
-        s, sgn = lfsr_pm1(states[i], mask)
+        s, sgn = helper_lfsr_pm1(states[i], mask)
         states[i] = s
         out[i] = sgn
 
 
 @nb.njit(cache=True)
-def lfsr_period_bruteforce(
+def helper_lfsr_period_bruteforce(
     mask,
     seed,
     max_steps,
@@ -125,7 +125,7 @@ def lfsr_period_bruteforce(
     """Steps until the state returns to ``seed`` (or -1 after max_steps). Test helper for small widths."""
     s = seed
     for k in range(1, max_steps + 1):
-        s, _b = lfsr_step(s, mask)
+        s, _b = helper_lfsr_step(s, mask)
         if s == seed:
             return k
     return -1
@@ -134,17 +134,17 @@ def lfsr_period_bruteforce(
 class Lfsr:
     """Python convenience wrapper around the kernels above (same bits as the numba form).
 
-    Parameters: width (2..63), seed (non-zero, < 2**width), mask (default: :func:`default_mask`).
+    Parameters: width (2..63), seed (non-zero, < 2**width), mask (default: :func:`helper_default_mask`).
     """
 
     def __init__(
-        self: Lfsr,
+        self: Lfsr,  # self = register (mixed units) - feedback shift register holding the current repeatable bit sequence state - type Lfsr
         width: int,
         seed: int = 1,
         mask: int | None = None,
     ) -> None:
         self.width = int(width)
-        self.mask = default_mask(self.width) if mask is None else int(mask)
+        self.mask = helper_default_mask(self.width) if mask is None else int(mask)
         if not (self.mask >> (self.width - 1)) & 1 or self.mask >= (1 << self.width):
             raise ValueError(f"mask 0x{self.mask:X} must have bit {self.width - 1} set and fit in {self.width} bits")
         seed = int(seed)
@@ -153,35 +153,41 @@ class Lfsr:
         self.state = seed
 
     @property
-    def period(self: Lfsr) -> int:
-        """2**width - 1 when the mask is maximal (see :func:`is_maximal`)."""
+    def helper_period(
+        self: Lfsr,  # self = register (mixed units) - feedback shift register holding the current repeatable bit sequence state - type Lfsr
+    ) -> int:
+        """2**width - 1 when the mask is maximal (see :func:`validation_maximal_period`)."""
         return (1 << self.width) - 1
 
-    def step(self: Lfsr) -> int:
+    def helper_next_bit(
+        self: Lfsr,  # self = register (mixed units) - feedback shift register holding the current repeatable bit sequence state - type Lfsr
+    ) -> int:
         """Advance one step and return the output bit."""
-        s, b = lfsr_step(np.int64(self.state), np.int64(self.mask))
+        s, b = helper_lfsr_step(np.int64(self.state), np.int64(self.mask))
         self.state = int(s)
         return int(b)
 
-    def bits(
-        self: Lfsr,
+    def helper_next_bits(
+        self: Lfsr,  # self = register (mixed units) - feedback shift register holding the current repeatable bit sequence state - type Lfsr
         k: int,
     ) -> int:
         """Advance k steps (1 <= k <= 62) and return the k output bits, LSB-first."""
         if not 1 <= int(k) <= 62:
             raise ValueError(f"Lfsr.bits: k must be in 1..62 (an int64 holds the result), got {k}")
-        s, v = lfsr_bits(np.int64(self.state), np.int64(self.mask), int(k))
+        s, v = helper_lfsr_bits(np.int64(self.state), np.int64(self.mask), int(k))
         self.state = int(s)
         return int(v)
 
-    def pm1(self: Lfsr) -> int:
+    def helper_next_sign(
+        self: Lfsr,  # self = register (mixed units) - feedback shift register holding the current repeatable bit sequence state - type Lfsr
+    ) -> int:
         """Advance one step and return a dither sign (+1 or -1)."""
-        return 2 * self.step() - 1
+        return 2 * self.helper_next_bit() - 1
 
 
 # ---- verification utilities (plain Python integers) -----------------------------------------------------------
 
-def charpoly(
+def helper_characteristic_polynomial(
     width: int,
     mask: int,
 ) -> int:
@@ -295,14 +301,14 @@ def _helper_x_pow_mod(
     return r
 
 
-def is_maximal(
+def validation_maximal_period(
     width: int,
     mask: int,
 ) -> bool:
     """True iff the Galois register (width, mask) has period 2**width - 1 (order test on its characteristic poly)."""
     if not (mask >> (width - 1)) & 1 or mask >= (1 << width):
         return False
-    p = charpoly(width, mask)
+    p = helper_characteristic_polynomial(width, mask)
     order = (1 << width) - 1
     if _helper_x_pow_mod(order, p, width) != 1:
         return False

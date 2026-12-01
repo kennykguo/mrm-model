@@ -92,7 +92,7 @@ def _setup(B=2, n_ticks=400, lat=0, ovr=(), plant_kw=None, scenario=None, **metr
     sc = scenario_registry.assembly_scenario_from_config(cfg)
     if scenario is not None:
         sc = assembly_scenario_stack([sc, scenario])
-    spec = ControllerSpec.from_config(cfg, n_batch=B, nominal=cfg, scenario_drives=sc.helper_owned_actuators,
+    spec = ControllerSpec.assembly_from_config(cfg, n_batch=B, nominal=cfg, scenario_drives=sc.helper_owned_actuators,
                                       scenario_offsets=sc.helper_offset_actuators)
     plant = Plant(pp, sc, spec, noise_seed=3, scenario_seed=5, controller_latency_ticks=lat,
                   record=[(f, 1, "last") for f in TRUTH_FIELDS], record_ticks=n_ticks,
@@ -203,7 +203,7 @@ def test_compiled_controller_parity():
     np.testing.assert_array_equal(plant.S.obs, ref.obs_log[max(ref.obs_log)])
     np.testing.assert_array_equal(c.state[2], c_ref.state[2])
     sat_k = plant.S.sat[:, :plant.maps.act_size]
-    assert sat_k.sum() == sum(v.sum() for v in plant.validator.saturation_counts().values())
+    assert sat_k.sum() == sum(v.sum() for v in plant.validator.helper_saturation_counts().values())
 
 
 def _reset_pulse(t_s=210.5e-6):
@@ -312,7 +312,7 @@ def test_round_robin_parity(ctrl):
         plant.physics_run_ticks(n, mode=kernel.MODE_COMPILED, step_fn=c.step_fn)
         np.testing.assert_array_equal(c.act, c_ref.act)
         sat_k = plant.S.sat[:, :plant.maps.act_size]
-        assert sat_k.sum() == sum(v.sum() for v in plant.validator.saturation_counts().values())
+        assert sat_k.sum() == sum(v.sum() for v in plant.validator.helper_saturation_counts().values())
     _assert_parity(plant, ref, n)
     for k, o in ref.obs_log.items():
         assert o[0, 1] == ((k - spec.phase_ticks) // spec.period_ticks) % spec.n_rings      # OBS_ACTIVE_RING
@@ -437,7 +437,7 @@ def _array_refcounts(pl):
 
 @pytest.mark.parametrize("ovr,plant_kw", [
     ((), {}),                                                       # Airy path, oracle every 50 ticks
-    ((), {"substep_policy": "auto"}),                               # auto policy (_auto_substep_a)
+    ((), {"substep_policy": "auto"}),                               # auto policy (_helper_auto_substep_a)
     (('ring.optics.backscatter_splitting_ghz=7',), {}),   # the general optics path
     (('ring.optics.backscatter_splitting_ghz=0',), {}),                        # unsplit ideal ring
 ], ids=["airy", "auto", "exact_backscatter", "unsplit"])
@@ -462,9 +462,9 @@ def test_kernel_releases_every_array(ovr, plant_kw):
     c = CompiledController("integ", integrator_init, integrator_step, params_i64=[2000, 3], fast_fn=_count_samples_fast)
     c.reset(spec)
     plant.packing_bind_controller_buffers(c)
-    plant.physics_run_ticks(20, mode=kernel.MODE_COMPILED, step_fn=c.step_fn, fast_fn=c.fast_fn)
+    plant.physics_run_ticks(20, mode=kernel.MODE_COMPILED, step_fn=c.step_fn, fast_fn=c.fast_kernel)
     before = _array_refcounts(plant)
-    plant.physics_run_ticks(n, mode=kernel.MODE_COMPILED, step_fn=c.step_fn, fast_fn=c.fast_fn)
+    plant.physics_run_ticks(n, mode=kernel.MODE_COMPILED, step_fn=c.step_fn, fast_fn=c.fast_kernel)
     assert _array_refcounts(plant) == before
     assert int(plant.S.world_int[0, kernel.WI_FAST_CALLS]) > 0
     cfg, spec, plant = _setup(n_ticks=n, lat=1)

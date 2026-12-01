@@ -47,7 +47,7 @@ def cfg():
 
 @pytest.fixture(scope="module")
 def models(cfg):
-    return control_models.linearize_bank(cfg, control_models.OperatingPoint(), 1e-5, latency_ticks=1)
+    return control_models.assembly_linear_bank_models(cfg, control_models.OperatingPoint(), 1e-5, latency_ticks=1)
 
 
 def _report(name, m):
@@ -56,14 +56,14 @@ def _report(name, m):
 
 # ------------------------------------------------------------------------------------------------------- API and design
 def test_registered_and_refuses_without_knowledge(cfg):
-    assert registry.resolve("kalman_lqg") is kalman_lqg.KalmanLQG
-    ctrl = registry.create("kalman_lqg", {"q_pm": 2.0})
+    assert registry.helper_resolve_controller("kalman_lqg") is kalman_lqg.KalmanLQG
+    ctrl = registry.assembly_controller("kalman_lqg", {"q_pm": 2.0})
     assert ctrl.params.q_pm == 2.0 and ctrl.latency_ticks == 1
     bare = load_cfg(knowledge=False)
-    spec = ControllerSpec.from_config(bare, n_batch=1, nominal=bare)
+    spec = ControllerSpec.assembly_from_config(bare, n_batch=1, nominal=bare)
     with pytest.raises(control_models.KnowledgeError, match="model_nominal"):
         kalman_lqg.KalmanLQG().reset(spec)
-    spec2 = ControllerSpec.from_config(cfg, n_batch=1, nominal=None)
+    spec2 = ControllerSpec.assembly_from_config(cfg, n_batch=1, nominal=None)
     with pytest.raises(ValueError, match="nominal"):
         kalman_lqg.KalmanLQG().reset(spec2)
 
@@ -71,16 +71,16 @@ def test_registered_and_refuses_without_knowledge(cfg):
 def test_design_is_robustly_stable_on_the_nominal_model(models):
     """The LQG designed on the nominal model is stable against the same model with the heater gain scaled 0.3 to 6
     (dP/dcode alone varies 1.9-4.6x over the code range; self-heating changes the loop gain with power)."""
-    d = kalman_lqg.design_lqg(models)
+    d = kalman_lqg.assembly_lqg_design(models)
     for g in (0.3, 0.5, 1.0, 2.0, 4.0, 6.0):
-        rho = kalman_lqg.closed_loop_spectral_radius(d, 0, models[0], gain=g)
+        rho = kalman_lqg.physics_closed_loop_spectral_radius(d, 0, models[0], gain=g)
         assert rho < 0.9999, (g, rho)
     # regulator equations: zero steady error to a step and a ramp of d in the nominal model
     lm = models[0]
     Pp, Gp, Gdp, Cp, Ddp, _ = lm.assembly_delayed_model()
     s_pm = lm.Dc[1, 1] * 1e12
     zt = np.zeros(Pp.shape[0])
-    zp = np.zeros(d.nz)
+    zp = np.zeros(d.helper_state_count)
     errs = []
     for k in range(1500):
         dk = 2.0 * max(k - 100, 0) * 0.01 / s_pm        # ramp of 2 pm/ms of open-loop shift, in K
@@ -103,10 +103,10 @@ def test_design_flags_a_ring_without_heater_authority(models):
     Bc = lm0.Bc.copy()
     Bc[:, 0] = 0.0
     dead = replace(lm0, Bc=Bc)
-    d = kalman_lqg.design_lqg([dead, models[1]])
+    d = kalman_lqg.assembly_lqg_design([dead, models[1]])
     assert d.regulated.tolist() == [False, True]
     assert np.all(d.Kf[0] == 0.0) and np.any(d.Kf[1] != 0.0)
-    d_ok = kalman_lqg.design_lqg(models[1:2])
+    d_ok = kalman_lqg.assembly_lqg_design(models[1:2])
     np.testing.assert_allclose(d.Kf[1], d_ok.Kf[0], rtol=1e-9)
 
 
@@ -116,15 +116,15 @@ def test_design_is_stable_on_sampled_worlds(cfg, models):
     FEASIBLE world must be stable. A world is infeasible for ring 0 when the heater power its OMA point needs is not
     positive (the ring already sits red of the target with the heater off: the low end of the heater range, a
     property of the world, not of the controller); the count is reported."""
-    d = kalman_lqg.design_lqg(models)
+    d = kalman_lqg.assembly_lqg_design(models)
     pp = realize(cfg, 16, uncertainty="lhs", variation="sample", seeds=3)
     rhos, infeasible = [], []
     for b in range(pp.batch):
-        lm_b = control_models.linearize_bank(cfg, control_models.OperatingPoint(), 1e-5, latency_ticks=1, pp=pp, b=b)[0]
+        lm_b = control_models.assembly_linear_bank_models(cfg, control_models.OperatingPoint(), 1e-5, latency_ticks=1, pp=pp, b=b)[0]
         if lm_b.op.heater_power_w[0] <= 5e-4 or lm_b.helper_equilibrium_heater_code >= 0.999 * 65535:
             infeasible.append(b)
             continue
-        rhos.append(kalman_lqg.closed_loop_spectral_radius(d, 0, lm_b))
+        rhos.append(kalman_lqg.physics_closed_loop_spectral_radius(d, 0, lm_b))
     print(f"\nspectral radius over {len(rhos)} feasible LHS worlds (infeasible {infeasible}):", np.round(rhos, 5))
     assert len(rhos) >= 10
     assert max(rhos) < 1.0
@@ -243,7 +243,7 @@ def test_refuses_round_robin_schedule():
     """The design assumes every ring's command acts at every edge; under round_robin only one ring's command is
     applied per edge, so the predictor would run on commands that never reached the heater: refused at reset."""
     cfg_rr = load_cfg(overrides=["controller_interface.schedule=round_robin"])
-    spec = ControllerSpec.from_config(cfg_rr, n_batch=1, nominal=cfg_rr)
+    spec = ControllerSpec.assembly_from_config(cfg_rr, n_batch=1, nominal=cfg_rr)
     assert spec.schedule == "round_robin"
     with pytest.raises(ValueError, match="round_robin"):
         kalman_lqg.KalmanLQG().reset(spec)
@@ -358,7 +358,7 @@ def test_cold_start_acquisition_single_line(cfg):
     ctrl = kalman_lqg.KalmanLQG(start="cold", ramp_step=80.0, probe_step=20.0)
     tr = run_loop(rig, ctrl, 14000, record_every=10)
     st = tr.telemetry["state"][-1, 0, 0]
-    target = control_models.oma_optimal_detuning(rig.pp, 0, cond=rig.conditions(0))[0][0]
+    target = control_models.solver_oma_optimal_detuning(rig.pp, 0, cond=rig.conditions(0))[0][0]
     err = (tr.detuning_m[-50:, 0, 0].mean() - target) * 1e12
     i_lock = int(np.argmax(tr.telemetry["state"][:, 0, 0] == kalman_lqg.ST_LOCK))
     print(f"\n[lqg cold start, line 0 only] state {st:.0f}, lock error {err:.2f} pm, hand-over at "

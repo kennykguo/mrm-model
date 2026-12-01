@@ -70,6 +70,10 @@ from the repository root, run the default scope or pass the path to one Python f
 
 a finding gives the file, line, rule and reason. the exit code is 0 for a clean run, 1 for findings and 2 for invalid input.
 
+## Which names belong to an interface?
+
+Python calls methods such as `__iter__` and `__enter__` by name. The public controller interface does the same for `reset`, `step`, `telemetry`, the `from_params` class factory and the `load_factory_cal` hook. Keep those names when implementing the interface. The checker follows controller base classes through package imports and recognizes the composite controller, bridge and vector recorder that implement the same protocol. An unrelated class with a method called `step` still needs a name that describes the calculation. All input, result and explanation rules apply to the interface methods. The truth-fed validation controller also implements the runner’s three lifecycle methods. A Sobol sensitivity result provides the run writer’s `to_dict` method to store its index estimates and confidence intervals. A custom byte transport supplies the three methods the bridge calls to send, receive and close a stream. The controller’s restricted device view exposes the same `leaves` property as a device configuration for readers of parameter ranges. [Python controller template](../../examples/controllers/template_python_controller.py)
+
 ## How large should a module be?
 
 The checker reports `module-size` after 800 physical lines, including comments and blank lines. Split around a responsibility a reader can name, such as recording traces, planning a sweep, or fitting a thermal response. Keep the explanatory comments with their calculations.

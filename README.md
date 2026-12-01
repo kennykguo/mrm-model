@@ -39,6 +39,8 @@ Copy the worked folder. Its YAML files define the device and experiments. One sh
 .venv/bin/mrm run experiments/worked/pulse_mc.yaml --threads 2
 ```
 
+From Python, `mrm.io_run_experiment("experiments/worked/pulse.yaml")` runs the same experiment and returns its metrics, cases and output directory. Earlier checkouts called this entry point `mrm.run`.
+
 For either result, `webviz/export_run.py RUN --list` lists case names, world indices and available records. Invoke it with the environment's Python. Add `--case CASE --world N` to export that world. The four curated G26 demonstrations also include a 3-D die, spectra and thermal maps. Start them with `npm --prefix webviz run dev` and open the address it prints. [Viewer guide](webviz/README.md)
 
 ## Where should I look next?

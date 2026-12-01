@@ -31,7 +31,7 @@ def assembly_controller_comparison(
     str,  # return[4] = status (1) - outcome of this experiment, including refused compression or failed acceptance - type str scalar
     dict,  # return[5] = extras (mixed units) - additional saved survey arrays or convergence evidence - type dict
 ]:
-    kind = exp.kind
+    kind = exp.helper_experiment_kind
     cases = assembly_experiment_cases(exp)
     accelerated = validation_experiment_cases(exp, cases)
     results = []
@@ -70,7 +70,7 @@ def assembly_controller_comparison(
             group[condition] = scores
     # Describe the executed setup before presenting the bank scores that belong to it.
     lines = assembly_report_header(exp, any(case.controller is not None for case in cases)) + pre_lines
-    rank_keys = tuple(exp.option("rank_metrics") or RANK_METRICS)
+    rank_keys = tuple(exp.helper_extension_option("rank_metrics") or RANK_METRICS)
     summary: dict = {"controllers": {}, "rank_metrics": list(rank_keys)}
     # Each controller gets its own set of results with identical condition labels for comparisons.
     for controller, group in by_group.items():

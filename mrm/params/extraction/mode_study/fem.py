@@ -8,14 +8,14 @@ from typing import Callable, Iterable, Mapping, Sequence
 import numpy as np
 
 from mrm.params.extraction.mode_study.fields import ModeSol
-from mrm.params.extraction.mode_study.mesh import Domain, region_material
+from mrm.params.extraction.mode_study.mesh import Domain, helper_region_material
 
 
 # pML stretch s(x) = 1 - j a u^2 (u = depth into the PML / its thickness) and the stretched coordinate
 # x~ = int s dx.
 # Inside the PML the bend factor must use x~ — rho = 1 + x~/R (the analytic continuation of the radius).
 # with a real rho the PML is not passive, and spurious gain modes appear.
-def _pml_stretch(
+def _physics_pml_stretch(
     x: np.ndarray,
     dom: Domain | None,
 ) -> tuple[
@@ -52,7 +52,7 @@ def _pml_stretch(
 # isotropic — eps' = eps rho^2 diag(1/s, s, s),    mu' = diag(1/s, s, s)   (femwell's conformal approximation)
 # with rho = 1 + x~/R (x~ the PML-stretched coordinate) and the PML stretch s(x).
 # returns (eps_x, eps_y, eps_s, 1/mu_x, 1/mu_y, 1/mu_s).
-def make_coeff(
+def assembly_material_tensor_function(
     radius_um: float | None,
     formulation: str,
     dom: Domain | None,
@@ -61,8 +61,8 @@ def make_coeff(
     if formulation not in ("exact", "isotropic"):
         raise ValueError("formulation must be 'exact' or 'isotropic'")
 
-    def coeff(xq, epsq):
-        s, xt = _pml_stretch(xq, dom)
+    def physics_material_tensors(xq, epsq):
+        s, xt = _physics_pml_stretch(xq, dom)
         rho = np.ones_like(xt) if straight else 1.0 + xt / radius_um
         if formulation == "exact" or straight:
             ex, ey, es = epsq * rho / s, epsq * rho * s, epsq * s / rho
@@ -78,26 +78,26 @@ def make_coeff(
             1.0 / my,
             1.0 / msz,
         )
-    return coeff
+    return physics_material_tensors
 
 
 # replace skfem's point locator by matplotlib's trapezoid-map triangle finder.
 # skfem's locator allocates n_points x n_candidate_elements arrays, which runs out of memory for large probe sets.
-def install_fast_finder(
+def helper_install_fast_finder(
     mesh,
 ) -> None:
     import matplotlib.tri as mtri
     tri = mtri.Triangulation(mesh.p[0], mesh.p[1], mesh.t.T)
     tf = tri.get_trifinder()
 
-    def element_finder(mapping=None):
-        def finder(x, y, _search_all=False):
+    def helper_element_finder(mapping=None):
+        def helper_find_elements(x, y, _search_all=False):
             c = np.asarray(tf(np.asarray(x, float), np.asarray(y, float)))
             if np.any(c < 0):
                 raise ValueError("probe point outside the mesh")
             return c.astype(np.int64)
-        return finder
-    object.__setattr__(mesh, "element_finder", element_finder)
+        return helper_find_elements
+    object.__setattr__(mesh, "element_finder", helper_element_finder)
 
 
 # reuse a mesh and field bases across wavelength and temperature solves.
@@ -118,7 +118,7 @@ class FemProblem:
             ElementTriP1,
             ElementTriP2,
         )
-        install_fast_finder(mesh)
+        helper_install_fast_finder(mesh)
         self.mesh = mesh
         el = ElementTriN2() * ElementTriP2() if order == 2 else ElementTriN1() * ElementTriP1()
         b0 = Basis(mesh, ElementTriP0())
@@ -130,26 +130,26 @@ class FemProblem:
         self.ntri = int(mesh.nelements)
 
     # complex permittivity eps = n^2 per element (P0) from the index of each material.
-    def eps_vector(
+    def physics_permittivity_vector(
         self: FemProblem,
         n_by_material: Mapping[str, complex],
     ) -> np.ndarray:
         eps = self.basis0.zeros(dtype=complex)
         for r in self.regions:
-            eps[self._dofs0[r]] = complex(n_by_material[region_material(r)]) ** 2
+            eps[self._dofs0[r]] = complex(n_by_material[helper_region_material(r)]) ** 2
         return eps
 
     # the `num_modes` modes nearest the shift, sorted by Re(n_eff), highest first.
-    # n_by_material — the index of each material (see `indices`).
+    # n_by_material — the index of each material (see `physics_material_indices`).
     # lam_um — the wavelength, um.
     # radius_um — the bend radius, um (None = straight).
     # dom — the window, with its PML if any.
     # n_guess — the index to search near.
     # the default shift is n^2 = 1.1 x (the largest index)^2.
     # metallic — set the boundary DOFs to zero (a perfect-conductor wall).
-    # the weak form is femwell's generalized eigenproblem A x = beta^2 B x, written with the diagonal tensors of `make_coeff`.
+    # the weak form is femwell's generalized eigenproblem A x = beta^2 B x, written with the diagonal tensors of `assembly_material_tensor_function`.
     # ARPACK shift-invert finds the eigenvalues beta^2 nearest the shift k0^2 n^2.
-    def solve(
+    def solver_modes(
         self: FemProblem,
         n_by_material: Mapping[str, complex],
         lam_um: float,
@@ -165,11 +165,11 @@ class FemProblem:
         from skfem.helpers import curl, grad
         from skfem.utils import solver_eigen_scipy
         k0 = 2 * math.pi / lam_um
-        eps = self.eps_vector(n_by_material)
-        coeff = make_coeff(radius_um, formulation, dom if (dom and (dom.pml_left_um or dom.pml_right_um)) else None)
+        eps = self.physics_permittivity_vector(n_by_material)
+        coeff = assembly_material_tensor_function(radius_um, formulation, dom if (dom and (dom.pml_left_um or dom.pml_right_um)) else None)
 
         @BilinearForm(dtype=complex)
-        def aform(e_t, e_z, v_t, v_z, w):
+        def physics_stiffness_form(e_t, e_z, v_t, v_z, w):
             ex, ey, es, imux, imuy, imus = coeff(w.x[0], w.epsilon)
             ge, gv = grad(e_z), grad(v_z)
             return (imus * curl(e_t) * curl(v_t) / k0 ** 2
@@ -179,18 +179,18 @@ class FemProblem:
                     - es * e_z * v_z * k0 ** 2)
 
         @BilinearForm(dtype=complex)
-        def bform(e_t, e_z, v_t, v_z, w):
+        def physics_mass_form(e_t, e_z, v_t, v_z, w):
             ex, ey, es, imux, imuy, imus = coeff(w.x[0], w.epsilon)
             return -(imuy * e_t[0] * v_t[0] + imux * e_t[1] * v_t[1]) / k0 ** 2
 
         epsq = self.basis0.interpolate(eps)
-        A = aform.assemble(self.basis, epsilon=epsq)
-        B = bform.assemble(self.basis, epsilon=epsq)
+        A = physics_stiffness_form.assemble(self.basis, epsilon=epsq)
+        B = physics_mass_form.assemble(self.basis, epsilon=epsq)
         nmax = max(abs(complex(v)) for v in n_by_material.values())
         sigma = k0 ** 2 * (n_guess ** 2 if n_guess else nmax ** 2 * 1.1)
         from scipy.sparse.linalg import ArpackError, ArpackNoConvergence
 
-        def _eig(stiffness, mass, ncv=None, sig=sigma):
+        def solver_eigenpairs(stiffness, mass, ncv=None, sig=sigma):
             kw = {"k": num_modes, "sigma": sig}
             if ncv:
                 kw["ncv"] = ncv
@@ -201,9 +201,9 @@ class FemProblem:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             try:
-                eigenvalues, eigenvectors = _eig(A, B)
+                eigenvalues, eigenvectors = solver_eigenpairs(A, B)
             except (ArpackError, ArpackNoConvergence):      # crowded PML spectra - larger Krylov space, nudged shift
-                eigenvalues, eigenvectors = _eig(A, B, ncv=max(4 * num_modes + 20, 40), sig=sigma * (1 + 1e-4))
+                eigenvalues, eigenvectors = solver_eigenpairs(A, B, ncv=max(4 * num_modes + 20, 40), sig=sigma * (1 + 1e-4))
         del A, B
         ez_dofs = self.basis.split_indices()[1]       # DOFs of the longitudinal component
         modes = []
@@ -226,7 +226,7 @@ class FemProblem:
 # with `near`, prefer candidates with little field in the absorbing PML, then the closest index.
 # otherwise sort by index and take the family member.
 # `max_neff` makes this last choice the highest remaining index instead.
-def pick_mode(
+def helper_pick_mode(
     modes: Sequence[ModeSol],
     family: str = "TE0",
     core_regions: Iterable[str] = ("core",),
@@ -238,8 +238,8 @@ def pick_mode(
 ) -> ModeSol:
     candidates = []
     for m in modes:
-        te = m.te_fraction()
-        core_power = sum(m.power_fraction(r) for r in core_regions if r in m.regions)
+        te = m.physics_te_fraction()
+        core_power = sum(m.physics_power_fraction(r) for r in core_regions if r in m.regions)
         candidates.append((m, te, core_power))
     pol = "TE" if family.startswith("TE") else "TM"
     selected = [(m, te, core_power) for (m, te, core_power) in candidates
@@ -249,7 +249,7 @@ def pick_mode(
         close = [t for t in selected if abs(np.real(t[0].n_eff) - near) < near_tol]
         if close:
             # with a PML the spectrum near the target is crowded by PML modes - take the candidate with the least field inside the PML (then the closest index)
-            pml_fractions = [t[0].pml_fraction() for t in close]
+            pml_fractions = [t[0].physics_pml_fraction() for t in close]
             best = min(pml_fractions)
             close = [t for t, p in zip(close, pml_fractions) if p <= max(2 * best, best + 1e-3)]
             return min(close, key=lambda t: abs(np.real(t[0].n_eff) - near))[0]

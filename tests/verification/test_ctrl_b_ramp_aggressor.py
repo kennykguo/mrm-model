@@ -47,11 +47,11 @@ def _window(ctrl_spec, offset_nm=None, jump_nm=0.5):
     """Search window of the target resonance from the nominal design (heater_nominal + optics_nominal knowledge):
     the up-sweep meets the resonance ``jump_nm`` before the line (the cold-branch fold of the self-heating jump,
     ~0.4-0.6 nm at g26 nominal), at drive w with w P_fs = P (1 + y P) (heater droop), +-0.035."""
-    from mrm.control.calibration import nominal_design
-    d = nominal_design(ctrl_spec)
+    from mrm.control.calibration import assembly_nominal_design
+    d = assembly_nominal_design(ctrl_spec)
     off = (d.offset_m if offset_nm is None else offset_nm * 1e-9) - jump_nm * 1e-9
-    w0 = off / d.tuning_m_per_w_drive                  # ideal law, no droop
-    w_pred = w0 * (1.0 + d.y_per_w * d.p_drive_fs_w * w0)
+    w0 = off / d.physics_tuning_m_per_w_drive                  # ideal law, no droop
+    w_pred = w0 * (1.0 + d.y_per_w * d.physics_p_drive_fs_w * w0)
     return max(w_pred - 0.035, 0.0), w_pred + 0.035
 
 

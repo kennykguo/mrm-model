@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 
 # a space-separated name list as a tuple ("" gives ()).
-def _split(s: str) -> tuple:
+def _helper_split_names(s: str) -> tuple:
     return tuple(s.split()) if s else ()
 
 
@@ -37,7 +37,7 @@ class Var:
 # `by` gives the writer description.
 # `deps` is a space-separated list of dependency names.
 # the helper turns that list into an immutable tuple.
-def F(
+def assembly_state_row(
     name,
     meaning,
     unit,
@@ -49,7 +49,7 @@ def F(
     const=None,
     sym="",
 ) -> Var:
-    return Var(name, meaning, unit, kind, by, _split(deps), note, init, const, sym)
+    return Var(name, meaning, unit, kind, by, _helper_split_names(deps), note, init, const, sym)
 
 
 # named rows inside one KState array with a shared dtype and element shape.
@@ -69,11 +69,11 @@ class Block:
 
     # the row names in layout order.
     @property
-    def names(self: Block) -> tuple:
+    def helper_row_names(self: Block) -> tuple:
         return tuple(f.name for f in self.fields)
 
     # return the row index name, using its explicit override or this block prefix.
-    def const(
+    def helper_index_constant_name(
         self: Block,
         f: Var,
     ) -> str:
@@ -81,8 +81,8 @@ class Block:
 
     # map each row name to its position in the block.
     @property
-    def index(self: Block) -> dict:
-        return {n: i for i, n in enumerate(self.names)}
+    def helper_row_index(self: Block) -> dict:
+        return {n: i for i, n in enumerate(self.helper_row_names)}
 
 
 # self-heating rows
@@ -105,7 +105,7 @@ class ShRow:
 
 
 # build a packed self-heating row and split its dependency names into a tuple.
-def R(
+def assembly_self_heating_row(
     name,
     const,
     shape,
@@ -117,7 +117,7 @@ def R(
     note="",
     sym="",
 ) -> ShRow:
-    return ShRow(name, const, shape, unit, kind, by, _split(deps), meaning, note, sym)
+    return ShRow(name, const, shape, unit, kind, by, _helper_split_names(deps), meaning, note, sym)
 
 
 # KState arrays
@@ -141,7 +141,7 @@ class Arr:
 
 
 # build a KState array record and split its dependency names into a tuple.
-def A(
+def assembly_state_array(
     name,
     meaning,
     unit,
@@ -154,7 +154,7 @@ def A(
     block=None,
     sym="",
 ) -> Arr:
-    return Arr(name, meaning, unit, shape, kind, by, _split(deps), note, init, block, sym)
+    return Arr(name, meaning, unit, shape, kind, by, _helper_split_names(deps), note, init, block, sym)
 
 
 # KParams
@@ -182,7 +182,7 @@ class ParamGroup:
 
 
 # build a fixed kernel parameter and split its source names into a tuple.
-def K(
+def assembly_kernel_parameter(
     name,
     meaning,
     unit,
@@ -191,4 +191,4 @@ def K(
     note="",
     sym="",
 ) -> Param:
-    return Param(name, meaning, unit, shape, _split(src), note, sym)
+    return Param(name, meaning, unit, shape, _helper_split_names(src), note, sym)

@@ -35,7 +35,7 @@ def cfg():
 
 @pytest.fixture(scope="module")
 def lm(cfg):
-    return models.linearize(cfg, models.OperatingPoint(ring=0), latency_ticks=0)
+    return models.assembly_linear_model(cfg, models.OperatingPoint(ring=0), latency_ticks=0)
 
 
 def test_api_shapes_and_knowledge(cfg, lm):
@@ -47,12 +47,12 @@ def test_api_shapes_and_knowledge(cfg, lm):
     assert lm.Ts == pytest.approx(1e-5)
     assert np.all(np.abs(np.linalg.eigvals(A)) < 1.0)                 # the self-locked operating point is stable
     with pytest.raises(models.KnowledgeError):
-        models.linearize(cfg, knowledge=["line_grid", "ring_to_line"])
-    models.check_knowledge(["line_grid", models.KNOWLEDGE_TOKEN])
+        models.assembly_linear_model(cfg, knowledge=["line_grid", "ring_to_line"])
+    models.validation_knowledge_tokens(["line_grid", models.KNOWLEDGE_TOKEN])
     # nominal only: the same model as linearizing the nominal PlantParams explicitly, and independent of any
     # sampled world the experiment draws (the controller never receives one)
-    pp_nom = models.nominal_plant_params(cfg)
-    lm2 = models.linearize_bank(cfg, models.OperatingPoint(), latency_ticks=0, pp=pp_nom, b=0)[0]
+    pp_nom = models.assembly_nominal_plant_params(cfg)
+    lm2 = models.assembly_linear_bank_models(cfg, models.OperatingPoint(), latency_ticks=0, pp=pp_nom, b=0)[0]
     np.testing.assert_allclose(lm2.A, lm.A, rtol=1e-12, atol=1e-15)
     np.testing.assert_allclose(lm2.solver_static_gain(), lm.solver_static_gain(), rtol=1e-12)
     # the operating point: stable side, open-loop stable, monitor inside the ADC range
@@ -66,10 +66,10 @@ def test_selfheating_divides_the_heater_gain(cfg, lm):
     and the closed form below (DC gains of the ring's thermal block) holds to rounding."""
     from dataclasses import replace
     sp = lm.op
-    pp = models.nominal_plant_params(cfg)
+    pp = models.assembly_nominal_plant_params(cfg)
 
     def gain(spx):
-        return models._model_for_ring(spx, pp, 0, 0, lm.Ts, lm.tau_u_ticks, lm.tau_m_ticks, lm.dt_s).solver_static_gain()[1, 0]
+        return models._assembly_ring_model(spx, pp, 0, 0, lm.Ts, lm.tau_u_ticks, lm.tau_m_ticks, lm.dt_s).solver_static_gain()[1, 0]
     z = np.zeros_like(sp.dpabs_dtr)
     no_tcr = replace(sp, dp_dth_heater=z, dpabs_dth=z)
     ratio = gain(replace(no_tcr, dpabs_dtr=z)) / gain(no_tcr)
@@ -78,7 +78,7 @@ def test_selfheating_divides_the_heater_gain(cfg, lm):
     assert lm.helper_selfheat_factor == pytest.approx(factor)
     assert 3.0 < factor < 10.0                                      # g26 nominal at the OMA point: about 6
     # full model: delta/code = s Z_RH k_u / [(1 - Z_RW a_R)(1 - k_T Z_HH) - k_T Z_HW a_R Z_RH]   (a_H = 0 here)
-    A_th, B_th, C_th, _ = models._ring_thermal_block(pp, 0, 0)
+    A_th, B_th, C_th, _ = models._assembly_ring_thermal_block(pp, 0, 0)
     Z = -C_th @ np.linalg.solve(A_th, B_th)                         # [[Z_RH, Z_RW], [Z_HH, Z_HW]] K/W
     (zrh, zrw), (zhh, zhw) = Z
     a_r, k_u, k_t, s = sp.dpabs_dtr[0], sp.dp_dcode[0], sp.dp_dth_heater[0], sp.s_m_per_k[0]
@@ -92,7 +92,7 @@ def test_selfheating_divides_the_heater_gain(cfg, lm):
 
 def test_step_response_matches_the_reference_plant(cfg):
     rig = build_rig(cfg)
-    lm = models.linearize_bank(cfg, models.OperatingPoint(), latency_ticks=0)[0]
+    lm = models.assembly_linear_bank_models(cfg, models.OperatingPoint(), latency_ticks=0)[0]
     base = hold(rig, 200)
     d0 = base[-1, 0, 0]
     cmd = np.array(rig.plant.heater.io_latched_heater_codes)
@@ -111,7 +111,7 @@ def test_step_response_matches_the_reference_plant(cfg):
 
 def test_frequency_response_matches_the_reference_plant(cfg):
     rig = build_rig(cfg)
-    lm = models.linearize_bank(cfg, models.OperatingPoint(), latency_ticks=0)[0]
+    lm = models.assembly_linear_bank_models(cfg, models.OperatingPoint(), latency_ticks=0)[0]
     hold(rig, 100)
     code0 = np.array(rig.plant.heater.io_latched_heater_codes)
     amp = 40
@@ -162,16 +162,16 @@ def test_frequency_response_matches_the_reference_plant(cfg):
 
 
 def test_delay_bookkeeping(cfg):
-    spec = ControllerSpec.from_config(cfg, n_batch=1, nominal=cfg)
+    spec = ControllerSpec.assembly_from_config(cfg, n_batch=1, nominal=cfg)
     lat = 1
-    lm = models.linearize(cfg, latency_ticks=lat)
+    lm = models.assembly_linear_model(cfg, latency_ticks=lat)
     assert lm.tau_u_ticks == lat + spec.heater_dac.latency_ticks
     # g26: controller period 10, ADC period 4, window 2, ADC latency 2: edges alternate 3 and 2 samples, whose mean
     # age (window centre s - (W - 1)/2) is 6.5 ticks at both kinds of edge; the newest sample is 2.5 / 4.5 old
     assert models.helper_measurement_age_ticks(10, 4, 2, 2) == pytest.approx(6.5)
     assert models.helper_measurement_age_ticks(10, 4, 2, 2, mode="latest") == pytest.approx(3.5)
     assert lm.tau_m_ticks == pytest.approx(6.5)
-    lmn = models.linearize_bank(cfg, models.OperatingPoint(), latency_ticks=lat, measurement="none")[0]
+    lmn = models.assembly_linear_bank_models(cfg, models.OperatingPoint(), latency_ticks=lat, measurement="none")[0]
     assert lmn.tau_m_ticks == 0.0
     # exact fractional delay: the delayed discrete model at the sample instants = the continuous step with delay
     Pz, Gu, Gd, C, Dd, nd = lm.assembly_delayed_model()
@@ -195,28 +195,28 @@ def test_adc_mux_gives_each_ring_its_own_measurement_delay():
     from mrm.control.baselines.kalman_lqg import KalmanLQG
     from mrm.plant.sensing import MonitorHw
     cfg4 = load_cfg(overrides=["ring.monitor.adc_mux.channels_per_adc=4", "ring.monitor.integration_window_s=1e-6"])
-    pp = models.nominal_plant_params(cfg4)
+    pp = models.assembly_nominal_plant_params(cfg4)
     phase = MonitorHw.assembly_monitor_from_plant(pp).phase
     assert len(set(phase.tolist())) > 1
-    lms = models.linearize_bank(cfg4, models.OperatingPoint(), latency_ticks=1)
-    spec = ControllerSpec.from_config(cfg4, n_batch=1, nominal=cfg4)
+    lms = models.assembly_linear_bank_models(cfg4, models.OperatingPoint(), latency_ticks=1)
+    spec = ControllerSpec.assembly_from_config(cfg4, n_batch=1, nominal=cfg4)
     W = spec.adc.integration_window_ticks
     for n, lm in enumerate(lms):
         want = models.helper_measurement_age_ticks(spec.period_ticks, spec.adc.period_ticks, spec.adc.latency_ticks, W,
                                             adc_phase_ticks=int(phase[n]))
         assert lm.tau_m_ticks == pytest.approx(want)
     assert len({round(lm.tau_m_ticks, 9) for lm in lms}) > 1
-    d = KalmanLQG().build_design(spec)                       # rings with different delays stack (padded lines)
+    d = KalmanLQG().assembly_estimator_design(spec)                       # rings with different delays stack (padded lines)
     assert d.Phi.shape[0] == spec.n_rings
     assert max(lm.helper_delay_history_length() for lm in lms) == d.nc - lms[0].Ac.shape[0]
     # padding a delay line is harmless: the same commands and the same closed loop
-    from mrm.control.baselines.kalman_lqg import closed_loop_spectral_radius, design_lqg
-    d1 = design_lqg(lms[:2])
-    d3 = design_lqg(lms[:2], n_delay=d1.nc - lms[0].Ac.shape[0] + 2)
-    assert d3.nz == d1.nz + 2
+    from mrm.control.baselines.kalman_lqg import physics_closed_loop_spectral_radius, assembly_lqg_design
+    d1 = assembly_lqg_design(lms[:2])
+    d3 = assembly_lqg_design(lms[:2], n_delay=d1.nc - lms[0].Ac.shape[0] + 2)
+    assert d3.helper_state_count == d1.helper_state_count + 2
     for g in (0.5, 1.0, 3.0):
-        assert closed_loop_spectral_radius(d3, 0, lms[0], g) == pytest.approx(
-            closed_loop_spectral_radius(d1, 0, lms[0], g), rel=1e-6)
+        assert physics_closed_loop_spectral_radius(d3, 0, lms[0], g) == pytest.approx(
+            physics_closed_loop_spectral_radius(d1, 0, lms[0], g), rel=1e-6)
     Pz, Gu, *_ = lms[0].assembly_delayed_model(n_delay=4)
     z = np.zeros(Pz.shape[0])
     z1 = np.zeros(lms[0].assembly_delayed_model()[0].shape[0])
@@ -232,8 +232,8 @@ def test_linearize_sampled_world_and_ring_lag_map(cfg):
     thermal states map onto the plant's lag states (ring_block_lags)."""
     pp = realize(cfg, 3, uncertainty="lhs", variation="sample", seeds=5)
     for b in range(pp.batch):
-        lm = models.linearize_bank(cfg, models.OperatingPoint(), 1e-5, pp=pp, b=b)[3]
-        idx, res, src = models.ring_block_lags(pp, b, 3)
+        lm = models.assembly_linear_bank_models(cfg, models.OperatingPoint(), 1e-5, pp=pp, b=b)[3]
+        idx, res, src = models.helper_ring_block_lags(pp, b, 3)
         assert idx.size == lm.Ac.shape[0] - (1 if "settle" in lm.x_names else 0)
         sysm = pp.thermal.system
         # a steady state from heater power P: the grouped heater states equal P, the waveguide states 0
@@ -271,8 +271,8 @@ def test_design_depends_on_the_nominal_design_only(cfg):
     from mrm.control.baselines.kalman_lqg import KalmanLQG
     d = []
     for B in (1, 3):
-        spec = ControllerSpec.from_config(cfg, n_batch=B, nominal=cfg)
+        spec = ControllerSpec.assembly_from_config(cfg, n_batch=B, nominal=cfg)
         c = KalmanLQG()
-        d.append(c.build_design(spec))
+        d.append(c.assembly_estimator_design(spec))
     np.testing.assert_array_equal(d[0].Kf, d[1].Kf)
     np.testing.assert_array_equal(d[0].Lk, d[1].Lk)

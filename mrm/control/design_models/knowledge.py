@@ -17,12 +17,12 @@ _FD_CODE_STEP = 8.0             # heater code step, codes
 
 
 # the nominal model behind `cfg` - the model config of a `ControllerSpec.nominal` view (needs model_nominal, else KnowledgeError), or `cfg` itself (a Config - verification, the oracle).
-def _model_config(cfg):
-    return cfg.model_config() if isinstance(cfg, NominalView) else cfg
+def _helper_model_config(cfg):
+    return cfg.assembly_nominal_model_config() if isinstance(cfg, NominalView) else cfg
 
 
 # Raise `KnowledgeError` unless every token of `required` is in `knowledge`.
-def check_knowledge(
+def validation_knowledge_tokens(
     knowledge: Iterable[str],
     required: Sequence[str] = (KNOWLEDGE_TOKEN,),
     who: str = "controller",
@@ -42,11 +42,11 @@ _PLANT_PARAMS_CACHE: dict[str, Any] = {}      # config fingerprint -> nominal Pl
 
 # `assembly_device_worlds(cfg, 1, uncertainty="nominal", variation="off")` (cached by the config fingerprint).
 # the nominal design only - every `uncertainty` entry at its nominal choice, no per-device variation.
-def nominal_plant_params(cfg):
+def assembly_nominal_plant_params(cfg):
     from mrm.params.realize import (
         assembly_device_worlds,  # local import - the nominal design, never a sampled world
     )
-    cfg = _model_config(cfg)
+    cfg = _helper_model_config(cfg)
     key = helper_design_fingerprint(cfg)
     if key is not None and key in _PLANT_PARAMS_CACHE:
         return _PLANT_PARAMS_CACHE[key]
@@ -61,7 +61,7 @@ def nominal_plant_params(cfg):
 
 
 # `cfg.helper_value_in_si(key)` in SI, or `default` when the key is absent or `cfg` has no `si`.
-def _cfg_si(
+def _helper_config_si_value(
     cfg,
     key,
     default=None,

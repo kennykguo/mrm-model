@@ -7,7 +7,7 @@ from collections import OrderedDict
 from dataclasses import dataclass
 from typing import Any, Sequence
 
-from mrm.params.extraction.mode_study.geometry import XSec, si_polygons
+from mrm.params.extraction.mode_study.geometry import XSec, assembly_si_polygon
 
 
 # computational window, um — x in [x_min, x_max], y in [y_min, y_max], with an optional lateral PML.
@@ -21,7 +21,7 @@ class Domain:
     pml_right_um: float = 0.0          # PML thickness inside the window at the x_max side
     pml_strength: float = 2.0          # a in the stretch s(x) = 1 - j a u^2, u = depth into the PML / its thickness
 
-    def as_dict(
+    def packing_artefact_record(
         self: Domain,
     ) -> dict:
         return dataclasses.asdict(self)
@@ -38,7 +38,7 @@ class MeshSpec:
     slab_dist: float = 0.15            # the same for the slab
     scale: float = 1.0
 
-    def as_dict(
+    def packing_artefact_record(
         self: MeshSpec,
     ) -> dict:
         record = dataclasses.asdict(self)
@@ -51,7 +51,7 @@ class MeshSpec:
 # the default is one guide at x = 0 with the width of `xs`.
 # with two guides
 # and slab_in_gap=False, the slab between the guides is removed (a fully etched gap).
-def build_mesh(
+def assembly_mesh(
     xs: XSec,
     dom: Domain,
     ms: MeshSpec,
@@ -69,7 +69,7 @@ def build_mesh(
     sizes: dict[str, dict] = {}
     for i, (xc, wn) in enumerate(guides):
         name = "core" if len(guides) == 1 else f"core{i}"
-        polys[name] = si_polygons(xs, xc, wn)
+        polys[name] = assembly_si_polygon(xs, xc, wn)
         sizes[name] = {"resolution": ms.h_core * scale, "distance": ms.core_dist, "SizeMax": ms.h_max * scale}
     film_um, slab_um = xs.film_nm * 1e-3, xs.slab_nm * 1e-3
     if slab_um > 0:
@@ -94,7 +94,7 @@ def build_mesh(
 
 # material key of a mesh subdomain — every core and the slab are 'si'.
 # other regions are their own material.
-def region_material(
+def helper_region_material(
     name: str,
 ) -> str:
     if name.startswith("core") or name == "slab":

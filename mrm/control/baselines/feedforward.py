@@ -2,7 +2,7 @@
 # PiLock keeps correcting monitor error through its heater-code state u.
 # this controller adds u_ff from a temperature sensor, so the applied code is u+u_ff.
 # a rising die temperature reduces needed heater power.
-# _ff_codes applies that correction through the nominal linear or quadratic heater law.
+# _physics_feedforward_codes applies that correction through the nominal linear or quadratic heater law.
 # use calibrated ff_codes_per_k at a reference code, or nominal dlambda/dT plus heater law/efficiency.
 # without either, disable feedforward and run the original PI.
 # ff_active reports that choice.
@@ -28,7 +28,7 @@ import numpy as np
 
 from mrm.control.api import ControllerSpec, Observation
 from mrm.control.baselines.pi_lock import ST_LOCK, PiLock
-from mrm.control.registry import register
+from mrm.control.registry import assembly_register_controller
 
 __all__ = ["FeedForwardPI"]
 
@@ -48,7 +48,7 @@ __all__ = ["FeedForwardPI"]
 # ff_scale trims it.
 # self-heating softens both base-temperature and heater effects, so their gain ratio does not require a separate relief factor.
 # die-wide ramp tests found roughly +/-10–20% changes to residual errors already below 1 pm.
-@register("feedforward_pi")
+@assembly_register_controller("feedforward_pi")
 class FeedForwardPI(PiLock):
     name = "feedforward_pi"
 
@@ -62,8 +62,8 @@ class FeedForwardPI(PiLock):
         slope_tau_s: float = 2e-3          # filter of the sensor slope (s)
 
     def reset(
-        self: FeedForwardPI,
-        spec: ControllerSpec,
+        self: FeedForwardPI,  # self = controller (mixed units) - temperature compensation and heater feedback state - type FeedForwardPI
+        spec: ControllerSpec,  # spec = spec (mixed units) - controller channel layout, sensor names and allowed actuator ranges - type ControllerSpec
     ) -> None:
         super().reset(spec)
         params = self.params
@@ -80,9 +80,9 @@ class FeedForwardPI(PiLock):
         self.k_nominal = None
         if params.ff_codes_per_k is None and nominal.dlambda_dt_pm_per_k is not None:
             self.k_nominal = nominal.dlambda_dt_pm_per_k          # pm/K - divided by pm/code at run time
-        # any code works here - this only asks whether pm_per_code is available (it needs the heater_law and heater_efficiency tokens)
+        # any code works here - this only asks whether physics_tuning_pm_per_code is available (it needs the heater_law and heater_efficiency tokens)
         self.ff_active = (params.ff_codes_per_k is not None) or (self.k_nominal is not None and
-                                                            nominal.pm_per_code(30000.0) is not None)
+                                                            nominal.physics_tuning_pm_per_code(30000.0) is not None)
         sensor_shape = (spec.n_batch, 1)                         # one die sensor per world
         self.t_ref = np.full((spec.n_batch, spec.n_rings), np.nan)
         self.t_last = np.full(sensor_shape, np.nan)
@@ -97,7 +97,7 @@ class FeedForwardPI(PiLock):
         self.k_ref_code = np.full((spec.n_batch, spec.n_rings), np.nan)
         self.was_locked = np.zeros((spec.n_batch, spec.n_rings), bool)
         self.horizon_s = (sensor.latency_ticks + 0.5 * sensor.period_ticks) * spec.tick_s
-        # the law _k_ff schedules - 1/code (quadratic) for the calibrated constant, the nominal law otherwise
+        # the law _physics_feedforward_sensitivity schedules - 1/code (quadratic) for the calibrated constant, the nominal law otherwise
         self.ff_quadratic = params.ff_codes_per_k is not None or nominal.law != "power"
 
     # return feedforward sensitivity in heater codes per K at the supplied codes.
@@ -105,8 +105,8 @@ class FeedForwardPI(PiLock):
     # otherwise divide nominal pm/K by nominal pm/code.
     # ff_scale is a gain-trim hyperparameter.
     # floor codes at one.
-    def _k_ff(
-        self: FeedForwardPI,
+    def _physics_feedforward_sensitivity(
+        self: FeedForwardPI,  # self = controller (mixed units) - temperature compensation and heater feedback state - type FeedForwardPI
         code: np.ndarray,
     ) -> np.ndarray:
         params = self.params
@@ -115,7 +115,7 @@ class FeedForwardPI(PiLock):
             reference_code = params.ff_ref_code if params.ff_ref_code is not None else np.where(np.isfinite(self.k_ref_code),
                                                                            self.k_ref_code, gain_code)
             return params.ff_scale * params.ff_codes_per_k * reference_code / gain_code
-        tuning_pm_per_code = self.nominal.pm_per_code(gain_code)
+        tuning_pm_per_code = self.nominal.physics_tuning_pm_per_code(gain_code)
         return params.ff_scale * self.k_nominal / np.maximum(tuning_pm_per_code, 1e-9)
 
     # convert a die-temperature change dT in K to a bounded heater-code correction from PI state u.
@@ -127,21 +127,21 @@ class FeedForwardPI(PiLock):
     # feeding the correction into its own 1/code gain caused earlier large negative runaway.
     # recorded A1 failures reached -7e3 codes at 55 ms and -8e7 at 58 ms on ring zero, then zero heater/FAULT.
     # taking feedforward into state on LOCK exit also prevents stale corrections from disrupting recovery.
-    def _ff_codes(
-        self: FeedForwardPI,
+    def _physics_feedforward_codes(
+        self: FeedForwardPI,  # self = controller (mixed units) - temperature compensation and heater feedback state - type FeedForwardPI
         u: np.ndarray,
         dT: np.ndarray,
     ) -> np.ndarray:
         if self.ff_quadratic:
             gain_code = np.maximum(u, 1.0)
-            ff = np.sqrt(np.maximum(u * u - 2.0 * gain_code * self._k_ff(gain_code) * dT, 0.0)) - u
+            ff = np.sqrt(np.maximum(u * u - 2.0 * gain_code * self._physics_feedforward_sensitivity(gain_code) * dT, 0.0)) - u
         else:
-            ff = -self._k_ff(u) * dT
+            ff = -self._physics_feedforward_sensitivity(u) * dT
         return np.clip(ff, self.code_lo - u, self.code_hi - u)
 
-    # the integrator range in which u + ff (`_ff_codes`) stays inside [code_lo, code_hi].
-    def _u_range(
-        self: FeedForwardPI,
+    # the integrator range in which u + ff (`_physics_feedforward_codes`) stays inside [code_lo, code_hi].
+    def _helper_integrator_limits(
+        self: FeedForwardPI,  # self = controller (mixed units) - temperature compensation and heater feedback state - type FeedForwardPI
         u: np.ndarray,
         dT: np.ndarray,
     ) -> tuple[
@@ -151,12 +151,12 @@ class FeedForwardPI(PiLock):
         lo, hi = self.code_lo, self.code_hi
         if self.ff_quadratic:
             c = np.maximum(u, 1.0)
-            b = 2.0 * c * self._k_ff(c) * dT
+            b = 2.0 * c * self._physics_feedforward_sensitivity(c) * dT
             return (
                 np.sqrt(np.maximum(lo * lo + b, 0.0)),
                 np.sqrt(np.maximum(hi * hi + b, 0.0)),
             )
-        k = self._k_ff(u) * dT
+        k = self._physics_feedforward_sensitivity(u) * dT
         return (
             lo + k,
             hi + k,
@@ -180,10 +180,10 @@ class FeedForwardPI(PiLock):
     # finally compute ff from u and temperature change.
     # PI keeps correcting residual monitor error through u, preserving its gain schedule under quadratic tuning.
     def step(
-        self: FeedForwardPI,
+        self: FeedForwardPI,  # self = controller (mixed units) - temperature compensation and heater feedback state - type FeedForwardPI
         obs: Observation,
     ) -> dict[str, np.ndarray]:
-        spec = self._require_controller_spec()
+        spec = self._validation_reset_spec()
         params = self.params
         # sensor reading (held between deliveries - the new flag marks a delivery)
         code = np.asarray(obs.sensors[self.ts.channel], dtype=float).reshape(spec.n_batch, -1)[:, :1]
@@ -204,7 +204,7 @@ class FeedForwardPI(PiLock):
             self.tick_last = np.where(new_finite, obs.tick, self.tick_last)
         # the PI part (on the integrator u - the feed-forward is added to the output below)
         out = super().step(obs)["tx.heater"].astype(float)
-        state = self.ring_values("st")
+        state = self.helper_ring_values("st")
         locked = (state == ST_LOCK)
         if self.ff_active:
             # a ring that left LOCK (a fall - RECAPTURE) takes its feed-forward into the integrator, bumpless (its recapture and fault codes are then applied codes), and takes a new reference at its next lock
@@ -215,7 +215,7 @@ class FeedForwardPI(PiLock):
             self.t_ref = np.where(locked, self.t_ref, np.nan)
             self.ff = np.where(locked, self.ff, 0.0)
         self.was_locked = locked
-        u = self.ring_values("u")
+        u = self.helper_ring_values("u")
         if self.ff_active:
             # predict to now - latency + half a period + the time since the delivery (a ramp between deliveries, not a staircase of 1 kHz steps that the PI would see as disturbance steps)
             since_delivery_s = np.where(self.tick_last >= 0, (obs.tick - self.tick_last) * spec.tick_s, 0.0)
@@ -234,7 +234,7 @@ class FeedForwardPI(PiLock):
             self.k_ref_code = np.where(entered_lock & np.isnan(self.k_ref_code), u, self.k_ref_code)   # the first lock
             dT = np.where(np.isfinite(self.t_ref), t_hat - self.t_ref, 0.0)
             # anti-windup at the applied code's rails, as the PI's own clamp of u (its type-2 velocity stops there)
-            u_lo, u_hi = self._u_range(u, dT)
+            u_lo, u_hi = self._helper_integrator_limits(u, dT)
             for b, n in zip(*np.nonzero(locked & ((u < u_lo) | (u > u_hi)))):
                 ring_state = self.rings[b][n]
                 if ring_state.u < u_lo[b, n]:
@@ -244,13 +244,15 @@ class FeedForwardPI(PiLock):
                     ring_state.u = float(u_hi[b, n])
                     ring_state.v = min(ring_state.v, 0.0)
                 u[b, n] = ring_state.u
-            self.ff = np.where(locked, self._ff_codes(u, dT), 0.0)
+            self.ff = np.where(locked, self._physics_feedforward_codes(u, dT), 0.0)
             # the PI keeps the integrator - the feed-forward shifts the applied code (bumpless - ff starts at 0)
             out = np.clip(np.rint(u + self.ff), self.code_lo, self.code_hi)
             # the PI integrator u keeps closing the loop on the monitor (it integrates the residual) - its gain schedule u_ref / u stays exact - with the quadratic law the tuning goes as c^2 = u^2 - const dT
         return {"tx.heater": out.astype(np.int64)}
 
-    def telemetry(self: FeedForwardPI) -> dict[str, np.ndarray]:
+    def telemetry(
+        self: FeedForwardPI,  # self = controller (mixed units) - temperature compensation and heater feedback state - type FeedForwardPI
+    ) -> dict[str, np.ndarray]:
         telemetry = super().telemetry()
         shape = telemetry["state"].shape
         dT = np.broadcast_to(np.where(np.isfinite(self.t_ref), self.t_meas - self.t_ref, np.nan), shape)

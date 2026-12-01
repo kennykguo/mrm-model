@@ -100,8 +100,8 @@ def packing_sampled_mode_fields(
     y: np.ndarray,
     eps_fn,
 ) -> Sampled:
-    k0 = m.k0
-    beta = m.beta
+    k0 = m.physics_vacuum_wavenumber
+    beta = m.physics_propagation_constant
     R = m.radius_um if kind == "ring" else None
     U, Y = np.meshgrid(u, y)
     Ex, Ey, Es = (a.reshape(U.shape) for a in _helper_interpolate_mode_fields(m, U, Y))
@@ -119,7 +119,7 @@ def packing_sampled_mode_fields(
     E3, H3 = Es / rho, Hs / rho                       # physical E_phi, H_phi (= E_z, H_z for the bus)
     eps = eps_fn(U, Y)
     # normalize - 1/2 Re int (E x H*).s dA = 1 using the FEM integral (exact quadrature)
-    power = 0.5 * m.power(None)
+    power = 0.5 * m.physics_power(None)
     norm = 1.0 / math.sqrt(power)
     E = (Ex * norm, Ey * norm, E3 * norm)
     H = (Hx * norm, Hy * norm, H3 * norm)
@@ -131,7 +131,7 @@ def packing_sampled_mode_fields(
 
 
 # geometry of one coupler (lengths in um) and the material indices.
-# the methods give the permittivity of each guide alone on any grid that you pass (bg_eps, eps_bus, eps_ring_local).
+# the methods give the permittivity of each guide alone on any grid that you pass (physics_background_permittivity, physics_bus_permittivity, physics_ring_permittivity_local).
 @dataclass
 class CouplerGeom:
     xs: common.XSec
@@ -143,7 +143,7 @@ class CouplerGeom:
     two_d: bool = False        # 2-D model - cores span all y
 
     # background permittivity of both structures (BOX, slab, cladding) as a function of y.
-    def bg_eps(
+    def physics_background_permittivity(
         self: CouplerGeom,
         Y,
     ):
@@ -156,7 +156,7 @@ class CouplerGeom:
         return permittivity
 
     # true at the heights y of the rib core (all y in the 2-D model).
-    def in_core_y(
+    def helper_core_height_mask(
         self: CouplerGeom,
         Y,
     ):
@@ -165,22 +165,22 @@ class CouplerGeom:
         return (Y >= self.core_y[0]) & (Y <= self.core_y[1])
 
     # permittivity of the bus structure alone (bus core centred at x = 0).
-    def eps_bus(
+    def physics_bus_permittivity(
         self: CouplerGeom,
         X,
         Y,
     ):
-        background = self.bg_eps(Y)
-        return np.where((np.abs(X) < self.w_b / 2) & self.in_core_y(Y), self.n["si"] ** 2, background)
+        background = self.physics_background_permittivity(Y)
+        return np.where((np.abs(X) < self.w_b / 2) & self.helper_core_height_mask(Y), self.n["si"] ** 2, background)
 
     # permittivity of the ring structure alone, in the ring's local coordinate u = r - R.
-    def eps_ring_local(
+    def physics_ring_permittivity_local(
         self: CouplerGeom,
         U,
         Y,
     ):
-        background = self.bg_eps(Y)
-        return np.where((np.abs(U) < self.w_r / 2) & self.in_core_y(Y), self.n["si"] ** 2, background)
+        background = self.physics_background_permittivity(Y)
+        return np.where((np.abs(U) < self.w_r / 2) & self.helper_core_height_mask(Y), self.n["si"] ** 2, background)
 
 
 # the CouplerGeom of a cross-section at ring radius R (um), with the indices at (lam_um, t_k) unless `n`.
@@ -191,7 +191,7 @@ def assembly_coupler_geometry(
     t_k: float,
     n: dict | None = None,
 ) -> CouplerGeom:
-    n = n or common.indices(xs, lam_um, t_k)
+    n = n or common.physics_material_indices(xs, lam_um, t_k)
     film_um, slab_um = xs.film_nm * 1e-3, xs.slab_nm * 1e-3
     return CouplerGeom(xs, R, xs.width_nm * 1e-3, xs.width_nm * 1e-3, n, (slab_um, film_um))
 
@@ -231,8 +231,8 @@ def physics_coupling_from_field_overlap(
     Eb = [a[:, in_window] for a in bus.E]
     Hb = [a[:, in_window] for a in bus.H]
     X1, Y1 = np.meshgrid(x, y)
-    core_y_mask = g.in_core_y(Y1)
-    eps_bg = g.bg_eps(Y1)
+    core_y_mask = g.helper_core_height_mask(Y1)
+    eps_bg = g.physics_background_permittivity(Y1)
     d_eps = g.n["si"] ** 2 - eps_bg                          # Delta eps of a rib core at each y
     bus_core = (np.abs(X1) < wb / 2) & core_y_mask
     nu = ring.beta * R
@@ -258,11 +258,11 @@ def physics_coupling_from_field_overlap(
         mask = in_ring_grid.astype(float)
 
         # Linear interpolation of a ring field (n_y, n_u) in u to the bus x cells (0 outside the ring grid).
-        def interp(
+        def helper_interpolate_ring_field(
             F,
         ):
             return (F[:, j] * (1 - w_hi) + F[:, j + 1] * w_hi) * mask
-        Dr_, Ey_, Ep_, Hr_, Hy_, Hp_ = (interp(F) for F in ring_fields)
+        Dr_, Ey_, Ep_, Hr_, Hy_, Hp_ = (helper_interpolate_ring_field(F) for F in ring_fields)
         # ring core coverage of each x cell at this z (exact 1-D overlap) and the field inside the core
         rin, rout = R - wr / 2, R + wr / 2
         if abs(z) < rin:
@@ -288,7 +288,7 @@ def physics_coupling_from_field_overlap(
         Hbx, Hby = Hb[0] * phase_bus, Hb[1] * phase_bus
         dA = dx * dy
 
-        def cross(
+        def physics_cross_power_overlap(
             Ej,
             Hj,
             Ei,
@@ -298,9 +298,9 @@ def physics_coupling_from_field_overlap(
             # z
             return 0.25 * np.sum(np.conj(Ej[0]) * Hi[1] - np.conj(Ej[1]) * Hi[0]
                                  + Ei[0] * np.conj(Hj[1]) - Ei[1] * np.conj(Hj[0])) * dA
-        Prr = cross((Erx, Ery), (Hrx, Hry), (Erx, Ery), (Hrx, Hry))
-        Pbr = cross((Ebx, Eby), (Hbx, Hby), (Erx, Ery), (Hrx, Hry))     # j = b, i = r
-        Prb = cross((Erx, Ery), (Hrx, Hry), (Ebx, Eby), (Hbx, Hby))
+        Prr = physics_cross_power_overlap((Erx, Ery), (Hrx, Hry), (Erx, Ery), (Hrx, Hry))
+        Pbr = physics_cross_power_overlap((Ebx, Eby), (Hbx, Hby), (Erx, Ery), (Hrx, Hry))     # j = b, i = r
+        Prb = physics_cross_power_overlap((Erx, Ery), (Hrx, Hry), (Ebx, Eby), (Hbx, Hby))
         # K_ji = (k0/4) int (eps - eps_i) E_j* .
         # E_i dA - eps - eps_i is the core of the OTHER guide (eta0-scaled H)
         ring_core = core_cover[None, :] * core_y_mask
@@ -360,16 +360,16 @@ def physics_coupling_from_supermodes(
     scale: float,
 ) -> list:
     rows = []
-    n = common.indices(xs, lam_um, t_k)
+    n = common.physics_material_indices(xs, lam_um, t_k)
     w = xs.width_nm * 1e-3
     for g in gaps_um:
         xc = (w + g) / 2
         dom = common.Domain(-xc - w / 2 - 1.6, xc + w / 2 + 1.6, -1.5 if xs.below_box == "sio2" else -1.0, 1.5)
-        mesh = common.build_mesh(xs, dom, common.MeshSpec(scale=scale), guides=[(-xc, xs.width_nm), (xc, xs.width_nm)])
+        mesh = common.assembly_mesh(xs, dom, common.MeshSpec(scale=scale), guides=[(-xc, xs.width_nm), (xc, xs.width_nm)])
         problem = common.FemProblem(mesh)
-        solutions = problem.solve(n, lam_um, num_modes=6, n_guess=getattr(ex, "_neff_guess", None) or 2.5)
-        te_modes = [m for m in solutions if m.te_fraction() > 0.5
-              and (m.power_fraction("core0") + m.power_fraction("core1")) > 0.3]
+        solutions = problem.solver_modes(n, lam_um, num_modes=6, n_guess=getattr(ex, "_neff_guess", None) or 2.5)
+        te_modes = [m for m in solutions if m.physics_te_fraction() > 0.5
+              and (m.physics_power_fraction("core0") + m.physics_power_fraction("core1")) > 0.3]
         te_modes.sort(key=lambda m: -np.real(m.n_eff))
         n_even, n_odd = float(np.real(te_modes[0].n_eff)), float(np.real(te_modes[1].n_eff))
         rows.append({"gap_nm": g * 1e3, "n_even": n_even, "n_odd": n_odd,
@@ -425,8 +425,8 @@ def physics_integrated_supermode_coupling(
 
 
 # cache sampled bus and ring fields for method A at a fixed radius in um.
-# `sampled` returns fields and geometry.
-# `kappa2` uses them for one gap.
+# `cache_sampled_fields` returns fields and geometry.
+# `physics_overlap_coupling` uses them for one gap.
 # the cache holds up to seven entries, then resets on the next new entry.
 class CouplerModel:
 
@@ -444,7 +444,7 @@ class CouplerModel:
 
     # (bus, ring, geometry) at lam_um (um) for the cross-section (or a changed `xs`).
     # up to 7 are cached.
-    def sampled(
+    def cache_sampled_fields(
         self: CouplerModel,
         lam_um: float,
         xs: common.XSec | None = None,
@@ -454,15 +454,15 @@ class CouplerModel:
         if key in self._cache:
             return self._cache[key]
         g = assembly_coupler_geometry(xs, self.R, lam_um, self.t_k)
-        bus_mode = self.ex.mode(lam=lam_um, xs=xs)
-        ring_mode = self.ex.mode(lam=lam_um, xs=xs, R=self.R)
+        bus_mode = self.ex.solver_mode(lam=lam_um, xs=xs)
+        ring_mode = self.ex.solver_mode(lam=lam_um, xs=xs, R=self.R)
         st = self.settings
         y = np.arange(-0.6 + st.dx_um / 2, 0.8, st.dx_um)      # cell centres - interfaces on cell boundaries
         w = xs.width_nm * 1e-3
         x_bus = np.arange(-1.95 + st.dx_um / 2, 1.2, st.dx_um)       # inside the FEM window [-2, 2]
-        bus = packing_sampled_mode_fields(bus_mode, "bus", x_bus, y, g.eps_bus)
+        bus = packing_sampled_mode_fields(bus_mode, "bus", x_bus, y, g.physics_bus_permittivity)
         u_ring = np.arange(-w / 2 - 0.4 + st.du_um / 2, 1.7, st.du_um)
-        ring = packing_sampled_mode_fields(ring_mode, "ring", u_ring, y, g.eps_ring_local)
+        ring = packing_sampled_mode_fields(ring_mode, "ring", u_ring, y, g.physics_ring_permittivity_local)
         self._cache = {key: (bus, ring, g)} if len(self._cache) > 6 else {**self._cache, key: (bus, ring, g)}
         return (
             bus,
@@ -471,12 +471,12 @@ class CouplerModel:
         )
 
     # `physics_coupling_from_field_overlap` at lam_um (um) and gap_nm (nm).
-    def kappa2(
+    def physics_overlap_coupling(
         self: CouplerModel,
         lam_um: float,
         gap_nm: float,
         xs: common.XSec | None = None,
         **kw,
     ) -> dict:
-        bus, ring, g = self.sampled(lam_um, xs)
+        bus, ring, g = self.cache_sampled_fields(lam_um, xs)
         return physics_coupling_from_field_overlap(bus, ring, g, gap_nm * 1e-3, dz=self.settings.dz_um, **kw)

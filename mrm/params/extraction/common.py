@@ -1,7 +1,7 @@
 # shared geometry, field solvers, and artifact I/O for offline optical extraction.
-# follow the calculation in this order — XSECS selects a geometry, `indices` loads material indices, `build_mesh` creates the domain, `FemProblem.solve` returns modes, and `pick_mode` selects the required family.
+# follow the calculation in this order — XSECS selects a geometry, `physics_material_indices` loads material indices, `assembly_mesh` creates the domain, `FemProblem.solver_modes` returns modes, and `helper_pick_mode` selects the required family.
 # `ModeSol` computes field integrals.
-# `write_artefact` saves results with a hash and sidecar.
+# `io_write_artefact` saves results with a hash and sidecar.
 # solver dependencies are imported only where needed.
 # this is not runtime plant code.
 # lengths inside the FEM use um.
@@ -24,24 +24,24 @@ from __future__ import annotations
 
 from mrm.params.extraction.mode_study.artifacts import (
     GEOMETRY_PROVENANCE_NOTE,
-    _jsonable,
-    geometry_input,
-    load_artefact,
-    log,
-    materials_input,
-    r_for_fsr_um,
+    _helper_jsonable,
+    packing_geometry_input,
+    io_load_artefact,
+    io_log_progress,
+    packing_materials_input,
+    physics_radius_for_fsr_um,
     io_sha256_file,
-    tool_versions,
-    unranged_assumptions,
-    write_artefact,
+    helper_tool_versions,
+    packing_unranged_assumptions,
+    io_write_artefact,
 )
-from mrm.params.extraction.mode_study.convergence import central_diff, richardson
+from mrm.params.extraction.mode_study.convergence import physics_central_difference, validation_richardson_extrapolation
 from mrm.params.extraction.mode_study.fem import (
     FemProblem,
-    _pml_stretch,
-    install_fast_finder,
-    make_coeff,
-    pick_mode,
+    _physics_pml_stretch,
+    helper_install_fast_finder,
+    assembly_material_tensor_function,
+    helper_pick_mode,
 )
 from mrm.params.extraction.mode_study.fields import ModeSol
 from mrm.params.extraction.mode_study.geometry import (
@@ -55,26 +55,26 @@ from mrm.params.extraction.mode_study.geometry import (
     T_REF_C,
     XSECS,
     XSec,
-    dn_dt,
-    group_indices,
-    indices,
-    si_polygons,
+    physics_material_thermo_optic_slopes,
+    physics_material_group_indices,
+    physics_material_indices,
+    assembly_si_polygon,
 )
 from mrm.params.extraction.mode_study.mesh import (
     Domain,
     MeshSpec,
-    build_mesh,
-    region_material,
+    assembly_mesh,
+    helper_region_material,
 )
-from mrm.params.extraction.mode_study.tidy3d import _grid_boundaries, tidy3d_mode
+from mrm.params.extraction.mode_study.tidy3d import _assembly_grid_boundaries, solver_tidy3d_mode
 from mrm.units import C0
 
 __all__ = [
     'C0', 'DATA_DIR', 'Domain', 'FSR_DESIGN_HZ', 'FemProblem', 'GEOMETRY_PROVENANCE_NOTE',
     'LAM0_UM', 'MEEP_PYTHON', 'MeshSpec', 'ModeSol', 'ROOT', 'R_PDK_UM', 'T_REF_C', 'XSECS', 'XSec',
-    '_GEOM_NOTE', '_grid_boundaries', '_jsonable', '_pml_stretch', 'build_mesh', 'central_diff',
-    'dn_dt', 'geometry_input', 'group_indices', 'indices', 'install_fast_finder', 'load_artefact',
-    'log', 'make_coeff', 'materials_input', 'pick_mode', 'r_for_fsr_um', 'region_material',
-    'richardson', 'io_sha256_file', 'si_polygons', 'tidy3d_mode', 'tool_versions',
-    'unranged_assumptions', 'write_artefact',
+    '_GEOM_NOTE', '_assembly_grid_boundaries', '_helper_jsonable', '_physics_pml_stretch', 'assembly_mesh', 'physics_central_difference',
+    'physics_material_thermo_optic_slopes', 'packing_geometry_input', 'physics_material_group_indices', 'physics_material_indices', 'helper_install_fast_finder', 'io_load_artefact',
+    'io_log_progress', 'assembly_material_tensor_function', 'packing_materials_input', 'helper_pick_mode', 'physics_radius_for_fsr_um', 'helper_region_material',
+    'validation_richardson_extrapolation', 'io_sha256_file', 'assembly_si_polygon', 'solver_tidy3d_mode', 'helper_tool_versions',
+    'packing_unranged_assumptions', 'io_write_artefact',
 ]

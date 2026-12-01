@@ -12,22 +12,22 @@ each topic has an editable file and SVG/PNG exports. the complete atlas uses nam
 |---|---|
 | [00 — supplied ring reference](drawings/00-supplied-ring-reference.excalidraw) | original 39 elements, preserved unchanged |
 | [01 — reference state](drawings/01-reference-state.excalidraw) | `PhaseParams` and `from_plant_params` |
-| [02 — bus segments](drawings/02-bus-segments.excalidraw) | `calculate_bus_segment_power_transmission` |
-| [03 — thermal tuning](drawings/03-thermal-tuning.excalidraw) | `calculate_thermal_resonance_shift_m` |
-| [04 — rebase the thermal law](drawings/04-rebase-thermal-law.excalidraw) | `rebase_thermal_tuning_coefficients` |
+| [02 — bus segments](drawings/02-bus-segments.excalidraw) | `physics_bus_segment_power_transmission` |
+| [03 — thermal tuning](drawings/03-thermal-tuning.excalidraw) | `physics_thermal_resonance_shift_m` |
+| [04 — rebase the thermal law](drawings/04-rebase-thermal-law.excalidraw) | `physics_rebase_thermal_tuning_coefficients` |
 | [05 — junction device](drawings/05-junction-device.excalidraw) | junction depletion and partial ring coverage |
-| [06 — voltage tables](drawings/06-voltage-tables.excalidraw) | `junction_eval_row`, reference subtraction, and clipping |
-| [07 — combined shifts](drawings/07-combined-shifts.excalidraw) | `evaluate_ring_resonance_shifts_with_workspace` |
-| [08 — loss and heat](drawings/08-loss-and-heat.excalidraw) | temperature multiplier and the loss-budget part of `write_ring_optical_inputs_for_data_level` |
-| [09 — shifted phase curve](drawings/09-shifted-phase-curve.excalidraw) | reference-curve coordinate in `write_ring_optical_inputs_for_data_level` |
+| [06 — voltage tables](drawings/06-voltage-tables.excalidraw) | `physics_junction_properties_row`, reference subtraction, and clipping |
+| [07 — combined shifts](drawings/07-combined-shifts.excalidraw) | `physics_evaluate_ring_resonance_shifts_with_workspace` |
+| [08 — loss and heat](drawings/08-loss-and-heat.excalidraw) | temperature multiplier and the loss-budget part of `physics_write_ring_optical_inputs_for_data_level` |
+| [09 — shifted phase curve](drawings/09-shifted-phase-curve.excalidraw) | reference-curve coordinate in `physics_write_ring_optical_inputs_for_data_level` |
 | [10 — wavelength dispersion](drawings/10-wavelength-dispersion.excalidraw) | quadratic index and linear group-index expansions |
 | [11 — shared delay](drawings/11-shared-delay.excalidraw) | level-zero delay retained for both voltage cases |
-| [12 — two data levels](drawings/12-two-data-levels.excalidraw) | `evaluate_binary_ring_optical_inputs_with_workspace` |
+| [12 — two data levels](drawings/12-two-data-levels.excalidraw) | `physics_evaluate_binary_ring_optical_inputs_with_workspace` |
 | [13 — evanescent overlap](drawings/13-evanescent-overlap.excalidraw) | chapter 3/4 physical picture behind wavelength-sensitive coupling |
 | [14 — coherent power exchange](drawings/14-coherent-power-exchange.excalidraw) | ideal chapter 4 coupler, distinct from the runtime wavelength fit |
-| [15 — local coupling model](drawings/15-local-coupling-model.excalidraw) | `evaluate_coupler_power_fractions` and the offline extracted slope |
+| [15 — local coupling model](drawings/15-local-coupling-model.excalidraw) | `physics_evaluate_coupler_power_fractions` and the offline extracted slope |
 | [16 — rigid resonance comb](drawings/16-rigid-resonance-comb.excalidraw) | shared shift for every order and omitted thermal change in spacing |
-| [17 — optical-input handoff](drawings/17-optical-input-handoff.excalidraw) | `evaluate_ring_optical_inputs` |
+| [17 — optical-input handoff](drawings/17-optical-input-handoff.excalidraw) | `physics_evaluate_ring_optical_inputs` |
 
 source — [phase.py](../../../mrm/plant/phase.py), [junction lookup](../../../mrm/plant/electrical.py), [coupling extraction](../../../mrm/params/extraction/coupling.py).
 

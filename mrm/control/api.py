@@ -21,13 +21,13 @@ from __future__ import annotations
 from mrm.control.interface.actions import (
     TELEMETRY_KEYS,
     ActionValidator,
-    merge_round_robin,
-    validate_telemetry,
+    helper_merge_round_robin,
+    validation_telemetry,
 )
 from mrm.control.interface.compiled import (
     CompiledController,
-    pack_controller_spec_arrays,
-    run_compiled_step_for_each_world,
+    packing_controller_spec_arrays,
+    helper_run_compiled_step_for_each_world,
 )
 from mrm.control.interface.composite import (
     CompositeController,
@@ -46,8 +46,8 @@ from mrm.control.interface.observations import (
     Controller,
     Observation,
     StrictChannels,
-    controller_fast_kernel,
-    controller_telemetry,
+    helper_controller_fast_kernel,
+    helper_controller_telemetry,
 )
 from mrm.control.interface.packet_fields import (
     FO_HEADER,
@@ -105,7 +105,7 @@ from mrm.control.interface.packet_fields import (
 )
 from mrm.control.interface.specification import (
     ControllerSpec,
-    nominal_line_grid_hz,
+    helper_nominal_line_grid_hz,
 )
 from mrm.control.interface.views import (
     DieContext,
@@ -211,8 +211,8 @@ __all__ = [
     'helper_actuator_channel_offset',
     'assembly_channel_ids',
     'assembly_hardware_channels',
-    'controller_fast_kernel',
-    'controller_telemetry',
+    'helper_controller_fast_kernel',
+    'helper_controller_telemetry',
     'helper_fast_action_size',
     'helper_fast_bias_offset_index',
     'helper_fast_heater_offset_index',
@@ -225,15 +225,15 @@ __all__ = [
     'helper_schedule_edge_index',
     'helper_integer_controller_parameter',
     'assembly_packet_layout',
-    'merge_round_robin',
+    'helper_merge_round_robin',
     'helper_new_sample_flags_offset',
-    'nominal_line_grid_hz',
-    'pack_controller_spec_arrays',
+    'helper_nominal_line_grid_hz',
+    'packing_controller_spec_arrays',
     'assembly_actuator_owners',
-    'run_compiled_step_for_each_world',
+    'helper_run_compiled_step_for_each_world',
     'helper_sample_capacity',
     'helper_sensor_channel_offset',
-    'validate_telemetry',
+    'validation_telemetry',
     'validation_rate_period_ticks',
     'validation_timing_table',
 ]

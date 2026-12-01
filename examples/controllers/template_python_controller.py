@@ -19,11 +19,11 @@ from dataclasses import dataclass
 import numpy as np
 
 from mrm.control.api import BaseController, ControllerSpec, Observation
-from mrm.control.baselines.pi_lock import block_inputs
-from mrm.control.registry import register
+from mrm.control.baselines.pi_lock import helper_block_inputs
+from mrm.control.registry import assembly_register_controller
 
 
-@register("my_integral_lock")
+@assembly_register_controller("my_integral_lock")
 class MyIntegralLock(BaseController):
     """u += k_i (y - f M_pk) / M_pk: on the red side dy/du < 0, so a monitor above the set-point raises the heater."""
     name = "my_integral_lock"
@@ -39,19 +39,19 @@ class MyIntegralLock(BaseController):
         super().reset(spec)
         self.latency_ticks = int(self.params.latency_ticks)
         self.u = None                                  # heater code, float (B, N)
-        self.y = self.zeros("B", "N")                  # last block mean of the monitor (B, N)
+        self.y = self.assembly_zeros("B", "N")         # last block mean of the monitor (B, N)
         self.lo, self.hi = float(spec.heater_dac.code_min), float(spec.heater_dac.code_max)
 
     def step(self, obs: Observation) -> dict[str, np.ndarray]:
         p = self.params
         if self.u is None:                             # start from the latched DAC register (warm hand-off)
             self.u = np.asarray(obs["tx.heater.applied"], dtype=float).copy()
-        self.y, ok = block_inputs(obs, self.y)         # mean of the samples since the last step; ok = new & valid
+        self.y, ok = helper_block_inputs(obs, self.y)  # mean of the samples since the last step; ok = new & valid
         e = (self.y - p.fraction * p.peak_codes) / p.peak_codes
         self.u = np.where(ok, np.clip(self.u + p.k_i_codes * e, self.lo, self.hi), self.u)
         return {"tx.heater": np.rint(self.u).astype(np.int64)}
 
     def telemetry(self) -> dict[str, np.ndarray]:
         p = self.params
-        return {"integrator": self.u.copy() if self.u is not None else self.zeros("B", "N"),
+        return {"integrator": self.u.copy() if self.u is not None else self.assembly_zeros("B", "N"),
                 "locked": np.abs(self.y / p.peak_codes - p.fraction) < 0.02}

@@ -33,8 +33,8 @@ def _python_twin(ctrl: CompiledController) -> CompiledController:
     """The same controller with the Python bodies of its numba step / fast kernel (init stays compiled: it only lays
     out arrays)."""
     ctrl.step_fn = _pyfunc(ctrl.step_fn)
-    if ctrl.fast_fn is not None:
-        ctrl.fast_fn = _pyfunc(ctrl.fast_fn)
+    if ctrl.fast_kernel is not None:
+        ctrl.fast_kernel = _pyfunc(ctrl.fast_kernel)
     return ctrl
 
 
@@ -80,12 +80,12 @@ def test_bias_dither_python_bodies_match_the_jitted_kernels():
         if twin:
             _python_twin(c)
         c.reset(spec)
-        saved = bias_dither_tests.bias_fast
-        bias_dither_tests.bias_fast = c.fast_fn                    # the toy loop calls the module-level kernel
+        saved = bias_dither_tests.helper_bias_dither_fast_kernel
+        bias_dither_tests.helper_bias_dither_fast_kernel = c.fast_kernel                    # the toy loop calls the module-level kernel
         try:
             xs.append(bias_dither_tests.toy_fast_loop(c, spec, toy, 400))
         finally:
-            bias_dither_tests.bias_fast = saved
+            bias_dither_tests.helper_bias_dither_fast_kernel = saved
     assert np.array_equal(xs[0], xs[1])
 
 

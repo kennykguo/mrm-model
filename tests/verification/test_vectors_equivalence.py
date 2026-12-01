@@ -119,7 +119,7 @@ def test_fxp_pi_refuses_a_monitor_wider_than_its_error_register():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         c18 = params.io_load_device("g26", overrides=["ring.monitor.adc_bits=18"])
-    spec = bridge.spec_for(c18, _aggressor_scenario(), 1)
+    spec = bridge.assembly_controller_spec(c18, _aggressor_scenario(), 1)
     assert spec.channels["tx.monitor.latest"].max == 2**18 - 1
     with pytest.raises(ValueError, match="17 bits"):
         FxpPi().reset(spec)

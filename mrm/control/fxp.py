@@ -575,7 +575,7 @@ class FxpPi(api.CompiledController):
         user = [self.kp_raw, self.ki_raw, self.frac_bits, acc_fmt.helper_word_width, int(self.rounding), len(setpoints), *setpoints]
         super().__init__(name, assembly_fixed_pi_state, helper_fixed_pi_step, params_i64=user, latency_ticks=latency_ticks)
 
-    # Registry entry point (`mrm.control.registry.create('mrm.control.fxp:FxpPi', params)`).
+    # Registry entry point (`mrm.control.registry.assembly_controller('mrm.control.fxp:FxpPi', params)`).
     @classmethod
     def from_params(
         cls: type[FxpPi],  # cls = constructor (1) - class used to construct the requested FxpPi - type type[FxpPi]

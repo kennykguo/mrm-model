@@ -25,7 +25,22 @@ FUNCTION_NAME = re.compile(r"_?([a-z]+)_([a-z][a-z0-9]*(?:_[a-z0-9]+)*)")
 VERB_CATEGORIES = {verb: category for category, spec in CATEGORIES.items() for verb in spec["exclusive_verbs"]}
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 # Python and dataclasses look up these methods by their protocol name.
-PROTOCOL_METHODS = frozenset({"__init__", "__post_init__", "__getattr__", "__dir__", "__getitem__", "__len__", "__repr__", "__str__"})
+PROTOCOL_METHODS = frozenset({"__init__", "__post_init__", "__getattr__", "__dir__", "__getitem__", "__len__", "__repr__", "__str__",
+                              "__iter__", "__enter__", "__exit__", "__eq__", "__hash__"})
+# The simulator, registry and runner call these methods by name on the published controller classes and their adapters.
+CONTROLLER_CLASSES = frozenset({
+    "mrm.control.interface.observations.Controller", "mrm.control.interface.observations.BaseController",
+    "mrm.control.interface.compiled.CompiledController", "mrm.sim.vectors.VectorRecorder",
+    "mrm.control.interface.composite.CompositeController", "mrm.sim.controller_link.handshake.BridgeController",
+})
+CONTROLLER_METHODS = frozenset({"reset", "step", "telemetry", "load_factory_cal"})
+# These readers call a specific interface by name. Other methods on the same class still require a category.
+NAMED_METHODS = {
+    "mrm.validation.oracle.Oracle": {"reset", "step", "telemetry"},
+    "mrm.validation.sensitivity.SobolResult": {"to_dict"},
+    "mrm.sim.controller_link.handshake.BridgeController": {"close"},
+}
+TRANSPORT_CLASS = frozenset({"mrm.sim.controller_link.transport.Transport"})
 SHAPE = re.compile(r"(?:shape|capacity at least|broadcast to)\s*\(([^)]*)\)")
 AXIS = re.compile(r"\b[A-Z](?:_[a-z]+)?\b")
 NUMERICAL_CALLS = {
@@ -357,41 +372,74 @@ def import_bindings(node, package):
     return {item.asname or item.name: f"{prefix}.{item.name}" for item in node.names}
 
 
+@dataclass
+class ModuleBindings:
+    imports: dict[str, str]
+    functions: set[str]
+    class_bases: dict[str, list[str]]
+
+
 @lru_cache
 def package_bindings(module):
     """Read declarations without importing model code or starting an offline solver."""
     if module.split(".")[0] != "mrm":
-        return {}, set()
+        return ModuleBindings({}, set(), {})
     base = ROOT.joinpath(*module.split("."))
     path = base.with_suffix(".py")
     if not path.is_file():
         path = base / "__init__.py"
     if not path.is_file():
-        return {}, set()
+        return ModuleBindings({}, set(), {})
     package = module if path.name == "__init__.py" else module.rpartition(".")[0]
-    imports, functions = {}, set()
+    imports, functions, classes = {}, set(), {}
     try:
         tree = ast.parse(path.read_bytes())
     except SyntaxError:
-        return {}, set()
+        return ModuleBindings({}, set(), {})
     for node in tree.body:
         if isinstance(node, FUNCTIONS):
             functions.add(node.name)
+        elif isinstance(node, ast.ClassDef):
+            classes[node.name] = [ast.unparse(base) for base in node.bases]
         elif isinstance(node, (ast.Import, ast.ImportFrom)):
             imports.update(import_bindings(node, package))
-    return imports, functions
+    return ModuleBindings(imports, functions, classes)
 
 
-def imported_function(name):
+def imported_definition(name, *, find_class=False):
+    """Follow re-exports until a package module defines the requested function or class."""
     seen = set()
     while name and name not in seen:
         seen.add(name)
         module, _, local = name.rpartition(".")
-        imports, functions = package_bindings(module)
-        if local in functions:
+        bindings = package_bindings(module)
+        declarations = bindings.class_bases if find_class else bindings.functions
+        if local in declarations:
             return name
-        name = imports.get(local)
+        name = bindings.imports.get(local)
     return None
+
+
+def inherits_interface(bases, module, bindings, roots, seen=frozenset()):
+    """Report whether a base resolves through package imports and local subclasses to a specified interface."""
+    for base in bases:
+        head, dot, tail = base.partition(".")
+        # a class defined in this module is followed here. a name that resolves nowhere is not a controller.
+        if base in bindings.class_bases:
+            name, parent = f"{module}.{base}", bindings
+        elif head in bindings.imports:
+            name = imported_definition(bindings.imports[head] + dot + tail, find_class=True)
+            parent = None
+        else:
+            continue
+        if name in roots:
+            return True
+        if name and name not in seen:
+            parent_module, _, local = name.rpartition(".")
+            parent = parent or package_bindings(parent_module)
+            if inherits_interface(parent.class_bases[local], parent_module, parent, roots, seen | {name}):
+                return True
+    return False
 
 
 def forwarded_function(node, functions, *, method=False):
@@ -452,18 +500,40 @@ def check_source(source, path=None):
             target = forwarded_function(node, defined, method=isinstance(scope, ast.ClassDef))
             if target:
                 checker.report(node.lineno, "function-alias", f"use {target} directly instead of forwarding through {node.name}")
-    package = ""
+    package = module = ""
     if path is not None and path.resolve().is_relative_to(ROOT):
         package = ".".join(path.resolve().parent.relative_to(ROOT).parts)
+        module = package if path.stem == "__init__" else f"{package}.{path.stem}"
     imports = {}
     for node in tree.body:
         if isinstance(node, (ast.Import, ast.ImportFrom)):
             imports.update(import_bindings(node, package))
+    # read this source rather than the saved file so fixtures and unsaved edits resolve their own classes.
+    local = ModuleBindings(imports, set(), {node.name: [ast.unparse(base) for base in node.bases]
+                              for node in tree.body if isinstance(node, ast.ClassDef)})
+    for scope in (node for node in ast.walk(tree) if isinstance(node, ast.ClassDef)):
+        bases = [ast.unparse(base) for base in scope.bases]
+        qualified = f"{module}.{scope.name}" if scope in tree.body else None
+        if qualified:
+            hooks = NAMED_METHODS.get(qualified, ())
+            protocol_functions.update(node for node in scope.body if isinstance(node, FUNCTIONS) and node.name in hooks)
+        if qualified == "mrm.control.knowledge.NominalView":
+            # Device inputs expose leaf records as an attribute on Config and on the restricted controller view.
+            protocol_functions.update(node for node in scope.body if isinstance(node, FUNCTIONS) and node.name == "leaves"
+                                      and any(isinstance(d, ast.Name) and d.id == "property" for d in node.decorator_list))
+        if qualified in TRANSPORT_CLASS or inherits_interface(bases, module, local, TRANSPORT_CLASS):
+            protocol_functions.update(node for node in scope.body if isinstance(node, FUNCTIONS)
+                                      and node.name in {"send", "recv_exact", "close"})
+        if qualified in CONTROLLER_CLASSES or inherits_interface(bases, module, local, CONTROLLER_CLASSES):
+            # the registry calls from_params on the class itself, so only a class method keeps that name.
+            protocol_functions.update(node for node in scope.body if isinstance(node, FUNCTIONS) and (
+                node.name in CONTROLLER_METHODS or node.name == "from_params"
+                and any(isinstance(d, ast.Name) and d.id == "classmethod" for d in node.decorator_list)))
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom):
             bindings = import_bindings(node, package)
             for item in node.names:
-                if item.asname and item.name != item.asname and imported_function(bindings.get(item.asname)):
+                if item.asname and item.name != item.asname and imported_definition(bindings.get(item.asname)):
                     checker.report(node.lineno, "function-alias", f"import {item.name} under its own name")
     local_methods = {f"{node.name}.{child.name}" for node in tree.body if isinstance(node, ast.ClassDef)
                      for child in node.body if isinstance(child, FUNCTIONS)}
@@ -476,7 +546,7 @@ def check_source(source, path=None):
             rhs = ast.unparse(statement.value)
             head, dot, tail = rhs.partition(".")
             if rhs not in functions and rhs not in local_methods and (
-                head not in imports or not imported_function(imports[head] + dot + tail)
+                head not in imports or not imported_definition(imports[head] + dot + tail)
             ):
                 continue
             targets = statement.targets if isinstance(statement, ast.Assign) else [statement.target]

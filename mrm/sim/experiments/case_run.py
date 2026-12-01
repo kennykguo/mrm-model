@@ -52,13 +52,13 @@ def assembly_case_result(
     # A normal single run has a standard trace. An explicit list chooses its own signals and window widths.
     records = assembly_standard_records(ticks, helper_case_controller_ticks(cfg)) if case.record_default else list(case.record or [])
     # The steady reference and main run must use the same devices, random seeds, starting state and numerical settings.
-    shared = {"batch": case.batch, "seeds": case.seeds if case.seeds is not None else exp.seeds,
-              "uncertainty": case.uncertainty, "variation": case.variation, "n_threads": exp.n_threads,
-              "histogram": bool(exp.option("histogram")), "oracle": bool(exp.option("oracle")),
+    shared = {"batch": case.batch, "seeds": case.seeds if case.seeds is not None else exp.helper_experiment_seeds,
+              "uncertainty": case.uncertainty, "variation": case.variation, "n_threads": exp.helper_thread_count,
+              "histogram": bool(exp.helper_extension_option("histogram")), "oracle": bool(exp.helper_extension_option("oracle")),
               **assembly_start_options(case.start)}
     reference = None
     scoring = None
-    score_from_s = float(exp.option("score_from_s") or 0.0)
+    score_from_s = float(exp.helper_extension_option("score_from_s") or 0.0)
     # Collect warnings from both trajectories with the case that produced them.
     with warnings.catch_warnings(record=True) as notices:
         warnings.simplefilter("always")

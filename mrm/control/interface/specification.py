@@ -19,7 +19,7 @@ from mrm.control.interface.facts import (
     UndeclaredChannelError,
 )
 from mrm.core.device_inputs import helper_design_fingerprint, helper_design_getter
-from mrm.control.knowledge import knowledge_view
+from mrm.control.knowledge import assembly_knowledge_view
 from mrm.core.channels import (
     AbiLayout,
     ChannelError,
@@ -78,45 +78,61 @@ class ControllerSpec:
     error_count_period_ticks: int | None = None
     tick_jitter_ticks: int = 0
 
-    def __post_init__(self: ControllerSpec) -> None:
+    def __post_init__(
+        self: ControllerSpec,  # self = interface (mixed units) - declared channels, converter limits and sampling schedule - type ControllerSpec
+    ) -> None:
         # a controller reads the design only through the knowledge filter (also after dataclasses.replace)
         object.__setattr__(self, "knowledge", tuple(self.knowledge or ()))
-        object.__setattr__(self, "nominal", knowledge_view(self.nominal, self.knowledge))
+        object.__setattr__(self, "nominal", assembly_knowledge_view(self.nominal, self.knowledge))
 
     # derived facts
     # Controller update rate, 1 / (period_ticks * tick_s).
     @property
-    def rate_hz(self: ControllerSpec) -> float:
+    def helper_rate_hz(
+        self: ControllerSpec,  # self = interface (mixed units) - declared channels, converter limits and sampling schedule - type ControllerSpec
+    ) -> float:
         return 1.0 / (self.period_ticks * self.tick_s)
 
     # Controller period, period_ticks * tick_s (s).
     @property
-    def period_s(self: ControllerSpec) -> float:
+    def helper_period_s(
+        self: ControllerSpec,  # self = interface (mixed units) - declared channels, converter limits and sampling schedule - type ControllerSpec
+    ) -> float:
         return self.period_ticks * self.tick_s
 
     # alias of samples_per_step (M) - maximum monitor samples per ring in one controller update.
     @property
-    def samples_per_tick(self: ControllerSpec) -> int:
+    def helper_samples_per_tick(
+        self: ControllerSpec,  # self = interface (mixed units) - declared channels, converter limits and sampling schedule - type ControllerSpec
+    ) -> int:
         return self.samples_per_step
 
     # Per-ring monitor ADC sample rate (Hz), = adc.rate_hz.
     @property
-    def adc_rate_hz(self: ControllerSpec) -> float:
+    def helper_adc_rate_hz(
+        self: ControllerSpec,  # self = interface (mixed units) - declared channels, converter limits and sampling schedule - type ControllerSpec
+    ) -> float:
         return self.adc.rate_hz
 
     # largest monitor ADC code, = adc.full_scale_codes.
     @property
-    def adc_full_scale_codes(self: ControllerSpec) -> int:
+    def helper_adc_full_scale_codes(
+        self: ControllerSpec,  # self = interface (mixed units) - declared channels, converter limits and sampling schedule - type ControllerSpec
+    ) -> int:
         return self.adc.full_scale_codes
 
     # Monitor ADC conversion latency in ticks, = adc.latency_ticks.
     @property
-    def adc_latency_ticks(self: ControllerSpec) -> int:
+    def helper_adc_latency_ticks(
+        self: ControllerSpec,  # self = interface (mixed units) - declared channels, converter limits and sampling schedule - type ControllerSpec
+    ) -> int:
         return self.adc.latency_ticks
 
     # values of channel shape symbols - B worlds, N rings, L lines, M samples, and S temperature sensors.
     @property
-    def dims(self: ControllerSpec) -> dict[str, int]:
+    def helper_dimensions(
+        self: ControllerSpec,  # self = interface (mixed units) - declared channels, converter limits and sampling schedule - type ControllerSpec
+    ) -> dict[str, int]:
         return {
             "B": self.n_batch,
             "N": self.n_rings,
@@ -126,22 +142,22 @@ class ControllerSpec:
         }
 
     # Concrete (B, ...) shape of a declared channel.
-    def shape_of(
-        self: ControllerSpec,
+    def helper_shape_of_channel(
+        self: ControllerSpec,  # self = interface (mixed units) - declared channels, converter limits and sampling schedule - type ControllerSpec
         channel: str,
     ) -> tuple[int, ...]:
         if channel not in self.channels:
             raise UndeclaredChannelError(
                 f"channel {channel!r} is not declared for this controller (declared: {sorted(self.channels)})"
             )
-        return self.channels[channel].helper_channel_shape(self.dims)
+        return self.channels[channel].helper_channel_shape(self.helper_dimensions)
 
     # return the ring index allowed to update, or -1 for all rings.
     # with round_robin, update j selects ring j % n_rings.
     # a delayed update keeps its original
     # update index - j = (tick - phase_ticks) // period_ticks.
-    def active_ring(
-        self: ControllerSpec,
+    def helper_active_ring_at_tick(
+        self: ControllerSpec,  # self = interface (mixed units) - declared channels, converter limits and sampling schedule - type ControllerSpec
         tick: int,
     ) -> int:
         if self.schedule != "round_robin":
@@ -149,11 +165,11 @@ class ControllerSpec:
         return int((int(tick) - self.phase_ticks) // self.period_ticks) % self.n_rings
 
     # return one True entry for the active ring, or None when all rings can update.
-    def active_mask(
-        self: ControllerSpec,
+    def helper_active_mask_at_tick(
+        self: ControllerSpec,  # self = interface (mixed units) - declared channels, converter limits and sampling schedule - type ControllerSpec
         tick: int,
     ) -> np.ndarray | None:
-        active_ring_index = self.active_ring(tick)
+        active_ring_index = self.helper_active_ring_at_tick(tick)
         if active_ring_index < 0:
             return None
         active_rings = np.zeros(self.n_rings, dtype=bool)
@@ -162,7 +178,9 @@ class ControllerSpec:
 
     # Actuator channels bound to the controller.
     @property
-    def actuators(self: ControllerSpec) -> dict[str, ChannelSpec]:
+    def helper_actuator_channels(
+        self: ControllerSpec,  # self = interface (mixed units) - declared channels, converter limits and sampling schedule - type ControllerSpec
+    ) -> dict[str, ChannelSpec]:
         return {
             channel_name: channel_spec
             for channel_name, channel_spec in self.channels.items()
@@ -171,7 +189,9 @@ class ControllerSpec:
 
     # Sensor channels exposed to the controller.
     @property
-    def sensors(self: ControllerSpec) -> dict[str, ChannelSpec]:
+    def helper_sensor_channels(
+        self: ControllerSpec,  # self = interface (mixed units) - declared channels, converter limits and sampling schedule - type ControllerSpec
+    ) -> dict[str, ChannelSpec]:
         return {
             channel_name: channel_spec
             for channel_name, channel_spec in self.channels.items()
@@ -192,19 +212,19 @@ class ControllerSpec:
     # Without monitor_nominal or model_nominal, monitor channels report codes without a current conversion scale.
     # nominal is always filtered through the same knowledge permissions.
     @classmethod
-    def build(
-        cls: type[ControllerSpec],
+    def assembly_build(
+        cls: type[ControllerSpec],  # cls = factory (1) - class constructed by this factory - type type[ControllerSpec]
         *,
-        n_batch: int,
+        n_batch: int,  # n_batch = B (worlds) - number of independent simulated devices - type int scalar
         n_rings: int,
         n_lines: int,
         tick_s: float,
         update_rate_hz: float,
-        hw: ChannelHardware | None = None,
+        hw: ChannelHardware | None = None,  # hw = hardware (mixed units) - converter and actuator settings used to define the channels - type ChannelHardware | None
         channels: Mapping[str, ChannelSpec] | None = None,
-        bind: Mapping[str, str] | None = None,
-        scenario_drives: Iterable[str] = (),
-        scenario_offsets: Iterable[str] = (),
+        bind: Mapping[str, str] | None = None,  # bind = assignments (1) - explicit owner for selected actuator names - type Mapping[str, str] | None
+        scenario_drives: Iterable[str] = (),  # scenario_drives = absolute (1) - actuators whose absolute command is set by the scenario - type Iterable[str]
+        scenario_offsets: Iterable[str] = (),  # scenario_offsets = offsets (1) - actuators to which the scenario adds a disturbance - type Iterable[str]
         expose: Iterable[str] | None = None,
         bus_order: Sequence[int] | None = None,
         line_grid_hz: Sequence[float] | None = None,
@@ -449,14 +469,14 @@ class ControllerSpec:
     # the grid and ring assignments are still withheld unless knowledge permits them.
     # nominal is the nominal design, never a randomly sampled world.
     @classmethod
-    def from_config(
+    def assembly_from_config(
         cls: type[ControllerSpec],
         cfg,
         *,
-        n_batch: int,
+        n_batch: int,  # n_batch = B (worlds) - number of independent simulated devices - type int scalar
         nominal: object = None,
-        scenario_drives: Iterable[str] = (),
-        scenario_offsets: Iterable[str] = (),
+        scenario_drives: Iterable[str] = (),  # scenario_drives = absolute (1) - actuators whose absolute command is set by the scenario - type Iterable[str]
+        scenario_offsets: Iterable[str] = (),  # scenario_offsets = offsets (1) - actuators to which the scenario adds a disturbance - type Iterable[str]
         expose: Iterable[str] | None = None,
         line_grid_hz: Sequence[float] | None = None,
     ) -> "ControllerSpec":
@@ -473,7 +493,7 @@ class ControllerSpec:
             if isinstance(actuator_owner, str):
                 actuator_bindings[channel_name] = actuator_owner
         if line_grid_hz is None:
-            line_grid_hz = nominal_line_grid_hz(cfg, int(n_lines))
+            line_grid_hz = helper_nominal_line_grid_hz(cfg, int(n_lines))
         supports_si_units = callable(helper_design_getter(cfg, si=True))
         controller_rate_hz = (
             helper_design_getter(cfg, si=True)("controller_interface.update_rate_hz", None)
@@ -498,7 +518,7 @@ class ControllerSpec:
             expose = _helper_config_value(cfg, "controller_interface.expose")
             if isinstance(expose, str):
                 expose = [expose]
-        return cls.build(
+        return cls.assembly_build(
             n_batch=n_batch,
             n_rings=n_rings,
             n_lines=int(n_lines),
@@ -522,8 +542,8 @@ class ControllerSpec:
     # Copy this interface for a different update interval and phase.
     # recalculate sample capacity and array layout - keep channel IDs.
     # CompositeController uses this to give each child its own timing.
-    def with_period(
-        self: ControllerSpec,
+    def assembly_with_period(
+        self: ControllerSpec,  # self = interface (mixed units) - declared channels, converter limits and sampling schedule - type ControllerSpec
         period_ticks: int,
         phase_ticks: int = 0,
     ) -> "ControllerSpec":
@@ -537,7 +557,7 @@ class ControllerSpec:
                 f"tick jitter {self.tick_jitter_ticks} ticks must be below the period {period_ticks}"
             )
         max_monitor_samples = helper_sample_capacity(period_ticks + self.tick_jitter_ticks, self.adc.period_ticks)
-        channel_dimensions = dict(self.dims, M=max_monitor_samples)
+        channel_dimensions = dict(self.helper_dimensions, M=max_monitor_samples)
         layout = assembly_packet_layout(
             self.channels,
             channel_dimensions,
@@ -554,7 +574,9 @@ class ControllerSpec:
         )
 
     # return a serializable description of this interface, including the filtered nominal design.
-    def to_dict(self: ControllerSpec) -> dict:
+    def packing_spec_dict(
+        self: ControllerSpec,  # self = interface (mixed units) - declared channels, converter limits and sampling schedule - type ControllerSpec
+    ) -> dict:
         serialized_spec = {}
         for field in dataclasses.fields(self):
             field_value = getattr(self, field.name)
@@ -579,8 +601,10 @@ class ControllerSpec:
 
     # return a 16-character SHA-256 identifier for this interface.
     # it describes permitted interface facts, so it must not change with random seeds or device draws.
-    def fingerprint(self: ControllerSpec) -> str:
-        serialized_spec = json.dumps(self.to_dict(), sort_keys=True, default=_helper_serialize_json_value)
+    def helper_spec_fingerprint(
+        self: ControllerSpec,  # self = interface (mixed units) - declared channels, converter limits and sampling schedule - type ControllerSpec
+    ) -> str:
+        serialized_spec = json.dumps(self.packing_spec_dict(), sort_keys=True, default=_helper_serialize_json_value)
         return hashlib.sha256(serialized_spec.encode()).hexdigest()[:16]
 
 
@@ -617,7 +641,7 @@ def _helper_config_value(
 # return None if neither description is available.
 # cfg can be a Config or a mapping in configuration units.
 # this repeats the static grid rule so the controller API does not need to import the device realization code.
-def nominal_line_grid_hz(
+def helper_nominal_line_grid_hz(
     cfg,
     n_lines: int,
 ) -> list[float] | None:

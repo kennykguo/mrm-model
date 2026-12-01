@@ -130,7 +130,7 @@ def assembly_case_controller(
     if entry is None:
         # The plant will accept scenario drives without issuing feedback commands.
         return None
-    return registry.create(entry["name"], dict(entry.get("params") or {}))
+    return registry.assembly_controller(entry["name"], dict(entry.get("params") or {}))
 
 
 # resolve one case's Config, controller entry, overrides and alternatives.
@@ -153,7 +153,7 @@ def assembly_case_inputs(
     # Controller-specific alternatives use the same precedence as its numeric assignments.
     if entry:
         alts.update(entry.get("alts") or {})
-    cfg = exp.config(tuple(overrides), alts)
+    cfg = exp.io_load_device_variant(tuple(overrides), alts)
     # Device-derived controller settings may have changed at this point in a sweep.
     if entry is not None and entry.get("from_config"):
         entry = assembly_device_controller_entry(cfg)

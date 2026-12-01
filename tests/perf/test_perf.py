@@ -41,7 +41,7 @@ def _plant(n_worlds, policy, *overrides, oracle=True):
         cfg = params.io_load_device("g26", overrides=["sim.reset_ramp_s=1e-4", *overrides])
         pp = params.assembly_device_worlds(cfg, n_worlds, seeds=7)
     scenario = scenario_registry.assembly_scenario_from_config(cfg)
-    spec = ControllerSpec.from_config(cfg, n_batch=n_worlds, nominal=cfg, scenario_drives=scenario.helper_owned_actuators,
+    spec = ControllerSpec.assembly_from_config(cfg, n_batch=n_worlds, nominal=cfg, scenario_drives=scenario.helper_owned_actuators,
                                       scenario_offsets=scenario.helper_offset_actuators)
     return Plant(pp, scenario, spec, substep_policy=policy, oracle=oracle, histogram=False)
 
@@ -53,7 +53,7 @@ def measure(n_worlds, policy, n_ticks, *overrides, n_threads=None, oracle=True):
     done = np.zeros(n_worlds, np.int64)          # ticks advanced per world (written by the kernel)
 
     def advance(n):
-        run_block(kernel.null_step, kernel.null_step, plant.P, plant.S, np.int64(plant.tick), np.int64(n),
+        run_block(kernel.helper_null_controller_step, kernel.helper_null_controller_step, plant.P, plant.S, np.int64(plant.tick), np.int64(n),
                   np.int64(kernel.MODE_OPEN), np.int64(0), done, n_threads=n_threads)
         plant.tick += int(done[0])
     advance(WARMUP_TICKS)

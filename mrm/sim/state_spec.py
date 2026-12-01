@@ -33,17 +33,17 @@ from mrm.sim.state_layout.arrays import (
     KSTATE_NAMES,
 )
 from mrm.sim.state_layout.fields import (
-    A,
+    assembly_state_array,
     Arr,
     Block,
-    F,
-    K,
+    assembly_state_row,
+    assembly_kernel_parameter,
     Param,
     ParamGroup,
-    R,
+    assembly_self_heating_row,
     ShRow,
     Var,
-    _split,
+    _helper_split_names,
 )
 from mrm.sim.state_layout.heating import (
     SH_ROWS,
@@ -82,15 +82,15 @@ from mrm.sim.state_layout.worlds import (
 )
 
 __all__ = [
-    'A',
+    'assembly_state_array',
     'ACT_SYMBOLS',
     'ACT_TARGETS',
     'Arr',
     'BLOCKS',
     'BLOCK_BY_KEY',
     'Block',
-    'F',
-    'K',
+    'assembly_state_row',
+    'assembly_kernel_parameter',
     'KINDS',
     'KPARAMS',
     'KPARAMS_NAMES',
@@ -104,7 +104,7 @@ __all__ = [
     'OBS_SYMBOLS',
     'Param',
     'ParamGroup',
-    'R',
+    'assembly_self_heating_row',
     'R8',
     'RB',
     'RF',
@@ -119,7 +119,7 @@ __all__ = [
     'Var',
     'WF',
     'WI',
-    '_split',
+    '_helper_split_names',
     'index_constants',
     'layout_signature',
 ]
@@ -137,7 +137,7 @@ def index_constants() -> dict:
     out = {}
     for block in BLOCKS:
         for i, field_info in enumerate(block.fields):
-            constant_name = block.const(field_info)
+            constant_name = block.helper_index_constant_name(field_info)
             if constant_name in out:
                 raise ValueError(f"state_spec: index constant {constant_name} defined twice")
             out[constant_name] = i
@@ -150,7 +150,7 @@ def index_constants() -> dict:
 # the kernel embeds this signature in cached code and checks it before use.
 def layout_signature() -> int:
     import zlib
-    text = "|".join([";".join(b.key + ":" + ",".join(b.names) for b in BLOCKS), ",".join(KPARAMS_NAMES),
+    text = "|".join([";".join(b.key + ":" + ",".join(b.helper_row_names) for b in BLOCKS), ",".join(KPARAMS_NAMES),
                      ",".join(KSTATE_NAMES)])
     crc = zlib.crc32(text.encode())
     checksum = zlib.adler32(text.encode())

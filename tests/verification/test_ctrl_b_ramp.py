@@ -26,7 +26,7 @@ import numpy as np
 import pytest
 
 from mrm.control import registry
-from mrm.control.api import Controller, ControllerSpec, validate_telemetry
+from mrm.control.api import Controller, ControllerSpec, validation_telemetry
 from mrm.control.baselines import ramp_acquire
 from mrm.control.baselines.ramp_acquire import RampAcquire, ST_LOCK, ST_DOWN
 from mrm.scenarios import generators
@@ -72,20 +72,20 @@ def ring0_run(nominal):
 
 def test_registered_and_protocol(nominal):
     _, _, spec = nominal
-    ctrl = registry.create("ramp_acquire", {"alpha": 0.6, "rings": [0, 1]})
+    ctrl = registry.assembly_controller("ramp_acquire", {"alpha": 0.6, "rings": [0, 1]})
     assert isinstance(ctrl, RampAcquire) and isinstance(ctrl, Controller)
     assert ctrl.params.alpha == 0.6
     ctrl.reset(spec)
-    validate_telemetry(ctrl.telemetry(), spec)
+    validation_telemetry(ctrl.telemetry(), spec)
     with pytest.raises(TypeError):
-        registry.create("ramp_acquire", {"no_such": 1})
+        registry.assembly_controller("ramp_acquire", {"no_such": 1})
     # tuning from the nominal linewidth when the knowledge grants it, documented defaults otherwise
-    assert ctrl.fsm.dw_up0 == pytest.approx(ctrl.fsm.design.fwhm_w / 3.5)
-    assert ctrl.fsm.dw_up.shape == (spec.n_batch, spec.n_rings) and np.all(ctrl.fsm.dw_up == ctrl.fsm.dw_up0)
-    bare = ControllerSpec.from_config(load_g26(), n_batch=1, nominal=None)
+    assert ctrl.fsm.dw_up0 == pytest.approx(ctrl.fsm.design.physics_fwhm_w / 3.5)
+    assert ctrl.fsm.helper_up_sweep_step.shape == (spec.n_batch, spec.n_rings) and np.all(ctrl.fsm.helper_up_sweep_step == ctrl.fsm.dw_up0)
+    bare = ControllerSpec.assembly_from_config(load_g26(), n_batch=1, nominal=None)
     c2 = RampAcquire()
     c2.reset(bare)
-    assert c2.fsm.dw_up0 == 0.004 and np.all(c2.fsm.dw_up == 0.004) and c2.fsm.design.fwhm_m is None
+    assert c2.fsm.dw_up0 == 0.004 and np.all(c2.fsm.helper_up_sweep_step == 0.004) and c2.fsm.design.physics_fwhm_m is None
 
 
 def test_upsweep_jumps_over_the_peak(ring0_run):
@@ -104,8 +104,8 @@ def test_upsweep_jumps_over_the_peak(ring0_run):
     sel = rec.ticks <= t_down
     d = rec.det_m[sel, 0, 0] * 1e12
     code = rec.heater[sel, 0, 0]
-    fwhm_pm = f.design.fwhm_m * 1e12
-    step_pm = f.dw_up0 * f.design.tuning_m_per_w_drive * 1e12
+    fwhm_pm = f.design.physics_fwhm_m * 1e12
+    step_pm = f.dw_up0 * f.design.physics_tuning_m_per_w_drive * 1e12
     j = np.flatnonzero((d[:-4] < -0.5 * fwhm_pm) & (d[4:] > 0.25 * fwhm_pm))
     assert j.size, "no jump across the line"
     j = int(j[0])
@@ -137,7 +137,7 @@ def test_steady_lock_metrics(ring0_run):
     # the telemetry's Lorentzian detuning estimate (nominal linewidth) is within 30 % of Truth
     est = rec.telemetry[-1]["detuning_est_pm"][0, 0]
     assert abs(est - m["d_ss_pm"]) < 0.3 * m["d_ss_pm"], (est, m["d_ss_pm"])
-    assert val.saturation_counts()["tx.heater"].sum() == 0
+    assert val.helper_saturation_counts()["tx.heater"].sum() == 0
     print(f"\nramp_acquire ring 0 steady: d_ss {m['d_ss_pm']:.1f} pm, jitter rms {m['rms_pm']:.3f} pm, max "
           f"{m['max_pm']:.2f} pm, excursions {m['excursions']}, time to lock {m['t_lock'] * 1e-3:.3f} ms, OMA "
           f"penalty {pen[0, 0]:.2f} dB (vs the static optimum)")
@@ -212,15 +212,15 @@ def test_partial_peak_below_zero_drive_is_locked():
     spec = make_spec(cfg, 1)
     f = ramp_acquire.RampFSM(spec, ramp_acquire.RampParams())
     m = np.ones((1, spec.n_rings), bool)
-    f.start(m, w_from=0.0)
+    f.helper_start_search(m, w_from=0.0)
     ys = [5000, 5000, 5100, 5000, 30000, 26000]           # floor, then a jump and a fall (event)
     for y in ys:
-        f.step(np.full((1, spec.n_rings), float(y)), m)
+        f.helper_update_acquisition(np.full((1, spec.n_rings), float(y)), m)
     assert np.all(f.state == ST_DOWN)
     y = 26000.0
     for _ in range(40):
         y += 500.0                                          # rising all the way down to w = 0
-        f.step(np.full((1, spec.n_rings), y), m)
+        f.helper_update_acquisition(np.full((1, spec.n_rings), y), m)
         if np.all(f.state == ST_LOCK):
             break
     assert np.all(f.state == ST_LOCK) and np.all(f.partial)
@@ -235,7 +235,7 @@ def test_composition_with_the_pi_lock(nominal):
     cfg, pp, spec = nominal
     plant = CtrlBPlant(pp, cfg, spec)
     plant.assignment[0, 0] = RING0_FIRST_LINE
-    ctrl = registry.create("acquire_then_lock", {"acquire": {"rings": [0]},
+    ctrl = registry.assembly_controller("acquire_then_lock", {"acquire": {"rings": [0]},
                                                  "lock": {"name": "mrm.control.baselines.pi_lock:PiLock",
                                                           "params": {"fraction": 0.7}}})
     rec, val = run_closed_loop(plant, ctrl, 4500)
@@ -256,8 +256,8 @@ def synthetic_obs(spec, tick, y=10000.0, applied=0, **extra):
     from mrm.control.api import Observation
     B, N, M = spec.n_batch, spec.n_rings, spec.samples_per_step
     sensors, new = {}, {}
-    for name in spec.sensors:
-        shp = spec.shape_of(name)
+    for name in spec.helper_sensor_channels:
+        shp = spec.helper_shape_of_channel(name)
         sensors[name] = np.zeros(shp)
         new[name] = np.ones(shp[:2] if len(shp) > 2 else shp, bool)
     sensors["tx.monitor.samples"] = np.full((B, N, M), float(y))
@@ -292,7 +292,7 @@ def test_acquire_then_lock_exposes_the_lock_latency_before_reset():
     """The runner reads Controller.latency_ticks once, BEFORE reset (mrm.sim.runner.run): the sequencer must know
     its lock's pipeline depth at construction (it built the lock at reset, so a lock with latency 3 ran with 0)."""
     pytest.importorskip("mrm.control.baselines.pi_lock")
-    c = registry.create("acquire_then_lock", {"lock": {"name": "mrm.control.baselines.pi_lock:PiLock",
+    c = registry.assembly_controller("acquire_then_lock", {"lock": {"name": "mrm.control.baselines.pi_lock:PiLock",
                                                        "params": {"latency_ticks": 3}}})
     assert c.latency_ticks == 3 and type(c.lock_ctrl).__name__ == "PiLock"
     assert ramp_acquire.AcquireThenLock().latency_ticks == 0        # default lock: the group-A PI lock

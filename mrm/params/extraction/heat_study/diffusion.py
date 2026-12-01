@@ -54,30 +54,30 @@ class AxisymFEM:
         per_qp = lambda a: np.repeat(a[:, None], nq, axis=1)  # noqa: E731
 
         @BilinearForm
-        def stiff(u, v, w):
+        def physics_conduction_form(u, v, w):
             return 2 * np.pi * w.x[0] * (w.kr * u.grad[0] * v.grad[0] + w.kz * u.grad[1] * v.grad[1])
 
         @BilinearForm
-        def mass(u, v, w):
+        def physics_capacity_form(u, v, w):
             return 2 * np.pi * w.x[0] * w.rc * u * v
 
         # the forms are in um (2 pi r dA in um^3, gradients in 1/um) - 1e-6 and 1e-18 turn them into W/K and J/K
-        K = stiff.assemble(self.basis, kr=per_qp(kr) * 1e-6, kz=per_qp(kz) * 1e-6)
-        M = mass.assemble(self.basis, rc=per_qp(rc) * 1e-18)
+        K = physics_conduction_form.assemble(self.basis, kr=per_qp(kr) * 1e-6, kz=per_qp(kz) * 1e-6)
+        M = physics_capacity_form.assemble(self.basis, rc=per_qp(rc) * 1e-18)
         bottom = self.mesh.facets_satisfying(lambda x: np.isclose(x[1], z_bot, atol=1e-9))
         self.bc = bc
         if bc == "robin":
             fb = FacetBasis(self.mesh, elem, facets=bottom)
 
             @BilinearForm
-            def robin(
+            def physics_robin_form(
                 u,
                 v,
                 w,
             ):
                 return 2 * np.pi * w.x[0] * h_bottom * 1e-12 * u * v      # h in W/(m^2 K), area in um^2
 
-            K = K + robin.assemble(fb)
+            K = K + physics_robin_form.assemble(fb)
             self.free = np.arange(self.basis.N)
         elif bc == "dirichlet":
             D = self.basis.get_dofs(facets=bottom).all()
@@ -107,7 +107,7 @@ class AxisymFEM:
     # used as a source column, the vector distributes 1 W.
     # used as an observer row, it gives the same volume-weighted temperature average.
     # restrict removes fixed-temperature DOFs before a solve.
-    def region_vector(
+    def assembly_region_vector(
         self: AxisymFEM,
         regions: dict,
     ) -> np.ndarray:
@@ -117,17 +117,17 @@ class AxisymFEM:
         dens = np.repeat(self._helper_elem_weights(regions)[:, None], nq, axis=1)
 
         @LinearForm
-        def lf(v, w):
+        def physics_region_load_form(v, w):
             return 2 * np.pi * w.x[0] * w.d * v
 
-        b = lf.assemble(self.basis, d=dens)
+        b = physics_region_load_form.assemble(self.basis, d=dens)
         return b / b.sum()
 
     # Observer row of point weights - v_i = sum_p w_p phi_i(x_p), with the weights normalized to sum 1.
     # pts (2, N) - the points (r, z), um.
     # wts (N,) - positive weights.
     # returns the full-DOF vector.
-    def point_vector(
+    def assembly_point_vector(
         self: AxisymFEM,
         pts,
         wts,
@@ -142,7 +142,7 @@ class AxisymFEM:
         return v
 
     # Full-DOF vectors (N,) or (N, m) -> free DOFs.
-    def restrict(
+    def helper_restrict_free_dofs(
         self: AxisymFEM,
         V,
     ) -> np.ndarray:
@@ -152,8 +152,8 @@ class AxisymFEM:
     # solvers
     # exact DC gains C K^-1 B, (O, S) in K/W.
     # B (n, S) and C (O, n) are on the free DOFs.
-    # the factorization of K is cached until `release`.
-    def dc(
+    # the factorization of K is cached until `cache_release_dc_factorization`.
+    def solver_dc_gains(
         self: AxisymFEM,
         B,
         C,
@@ -164,7 +164,7 @@ class AxisymFEM:
         return np.asarray(C @ X)
 
     # drop the cached DC factorization (memory).
-    def release(
+    def cache_release_dc_factorization(
         self: AxisymFEM,
     ) -> None:
         self._lu0 = None
@@ -173,7 +173,7 @@ class AxisymFEM:
     # B has shape (n_free, S), C has shape (O, n_free), and the complex result has shape (O, S, F).
     # omega = 2 pi f in rad/s.
     # each nonzero frequency requires a separate sparse LU factorization.
-    def freq(
+    def solver_frequency_response(
         self: AxisymFEM,
         B,
         C,
@@ -184,7 +184,7 @@ class AxisymFEM:
         out = np.zeros((C.shape[0], B.shape[1], len(f_hz)), complex)
         for i, f in enumerate(f_hz):
             if f == 0:
-                out[:, :, i] = self.dc(B.real, C)
+                out[:, :, i] = self.solver_dc_gains(B.real, C)
                 continue
             lu = spla.splu((self.K + (2j * np.pi * f) * self.M).tocsc(), permc_spec=PERMC)
             out[:, :, i] = C @ lu.solve(B)
@@ -200,7 +200,7 @@ class AxisymFEM:
     # each step first uses the trapezoidal rule to reach t + g dt, then BDF2 to reach t + dt.
     # g = 2 - sqrt(2) makes both stages use M + a dt K, where a = g/2.
     # one LU serves each step-size level.
-    def step(
+    def solver_step_response(
         self: AxisymFEM,
         B,
         C,
@@ -241,7 +241,7 @@ class AxisymFEM:
     # residues have shape (O, S, r) in K/W.
     # real shifts span f_lo to f_hi in Hz, with per_decade shifts per decade plus a zero shift.
     # mor.py builds the basis and projects the matrices.
-    def krylov_modal(
+    def assembly_krylov_rom(
         self: AxisymFEM,
         B,
         C,
@@ -251,9 +251,9 @@ class AxisymFEM:
         n_moments: int = 2,
         log_fn=None,
     ) -> mor.Foster:
-        shifts = mor.log_shifts(f_lo, f_hi, per_decade)
-        V = mor.rational_krylov_basis(self.K, self.M, np.asarray(B, float), shifts, n_moments=n_moments)
-        fm = mor.galerkin_modal(self.K, self.M, B, C, V)
+        shifts = mor.helper_log_shifts(f_lo, f_hi, per_decade)
+        V = mor.assembly_rational_krylov_basis(self.K, self.M, np.asarray(B, float), shifts, n_moments=n_moments)
+        fm = mor.assembly_galerkin_modal(self.K, self.M, B, C, V)
         fm.meta.update({"shift_f_lo_hz": f_lo, "shift_f_hi_hz": f_hi, "shifts_per_decade": per_decade,
                         "n_moments": n_moments, "n_shifts": int(shifts.size)})
         return fm

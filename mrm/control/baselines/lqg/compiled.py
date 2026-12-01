@@ -72,7 +72,7 @@ def _packing_design(
     code_max: float,
     lock_pm: float,
 ) -> np.ndarray:
-    N, nz = d.Phi.shape[0], d.nz
+    N, nz = d.Phi.shape[0], d.helper_state_count
     ring_block_size = _packing_ring_block(nz)
     out = np.zeros(_LQG_HEADER_LEN + N * ring_block_size)
     out[:_LQG_HEADER_LEN] = [N, nz, d.nc, d.nw, 1.0 if mode_latest else 0.0, code_min, code_max, lock_pm]
@@ -94,7 +94,7 @@ _HEATER = int(ActId.TX_HEATER)
 
 # compiled init - unpack the packed design (user float parameters) and the channel offsets.
 @nb.njit(cache=True)
-def lqg_init(
+def packing_lqg_initial_arrays(
     spec_i64,
     spec_f64,
 ):
@@ -128,7 +128,7 @@ def lqg_init(
 # compiled step (warm start, lock only) - identical arithmetic to KalmanLQG in ST_LOCK.
 # o* are the offsets of ring n's design blocks in p_f, and state_offset is the start of its state in s_f.
 @nb.njit(cache=True)
-def lqg_step(
+def helper_lqg_compiled_step(
     p_i,
     p_f,
     s_i,
@@ -227,7 +227,7 @@ def lqg_step(
 
 # the compiled LQG (lock only, warm start - flat ABI of mrm.control.api).
 # same Params as `KalmanLQG`.
-def compiled_kalman_lqg(**params) -> "CompiledLqg":
+def assembly_compiled_kalman_lqg(**params) -> "CompiledLqg":
     return CompiledLqg(params)
 
 
@@ -236,7 +236,7 @@ class CompiledLqg(CompiledController):
     name = "kalman_lqg_c"
 
     def __init__(
-        self: CompiledLqg,
+        self: CompiledLqg,  # self = controller (mixed units) - compiled observer and heater feedback settings for the current bank - type CompiledLqg
         params=None,
         **kw,
     ) -> None:
@@ -244,32 +244,34 @@ class CompiledLqg(CompiledController):
         p = self._py.params
         if p.start != "warm" or p.probe_peak:
             raise ValueError("kalman_lqg_c implements the lock (warm start) only; use kalman_lqg for acquisition")
-        super().__init__("kalman_lqg_c", lqg_init, lqg_step, latency_ticks=p.latency_ticks)
+        super().__init__("kalman_lqg_c", packing_lqg_initial_arrays, helper_lqg_compiled_step, latency_ticks=p.latency_ticks)
         self.params = p
 
     @classmethod
     def from_params(
-        cls: type[CompiledLqg],
+        cls: type[CompiledLqg],  # cls = factory (1) - class constructed by this factory - type type[CompiledLqg]
         params,
     ) -> "CompiledLqg":
         return cls(params)
 
     def reset(
-        self: CompiledLqg,
-        spec: ControllerSpec,
+        self: CompiledLqg,  # self = controller (mixed units) - compiled observer and heater feedback settings for the current bank - type CompiledLqg
+        spec: ControllerSpec,  # spec = spec (mixed units) - controller channel layout, sensor names and allowed actuator ranges - type ControllerSpec
     ) -> None:
-        d = self._py.build_design(spec)
+        d = self._py.assembly_estimator_design(spec)
         self.design = d
         self.params_f64 = _packing_design(d, self.params.measurement == "latest", float(spec.heater_dac.code_min),
                                        float(spec.heater_dac.code_max), float(self.params.lock_pm))
         self.params_i64 = np.array([1 if self.params.measurement == "latest" else 0], np.int64)
         super().reset(spec)
 
-    def telemetry(self: CompiledLqg) -> dict[str, np.ndarray]:
+    def telemetry(
+        self: CompiledLqg,  # self = controller (mixed units) - compiled observer and heater feedback settings for the current bank - type CompiledLqg
+    ) -> dict[str, np.ndarray]:
         d = self.design
         _, _, s_i, s_f = self.state
         B = s_f.shape[0]
-        N, nz = d.Phi.shape[0], d.nz
+        N, nz = d.Phi.shape[0], d.helper_state_count
         blk = s_f[:, :N * (nz + 2)].reshape(B, N, nz + 2)
         z = blk[..., :nz]
         det = np.einsum("nz,bnz->bn", d.Cd, z)

@@ -11,14 +11,14 @@ import numpy as np
 
 from mrm.control.api import ActionValidator, ControllerSpec, Observation
 from mrm.sim.controller_link.header import (
-    restrict_spec,
+    assembly_framed_spec,
 )
 from mrm.sim.controller_link.transport import (
     Transport,
-    _expect,
-    _send_error,
-    read_frame,
-    write_frame,
+    _io_read_expected_frame,
+    _io_send_error_frame,
+    io_read_frame,
+    io_write_frame,
 )
 from mrm.sim.controller_link.wire import (
     _HEADER,
@@ -55,7 +55,7 @@ class Hello:
     layout: dict
 
     # the HELLO payload.
-    def pack(self: Hello) -> bytes:
+    def packing_hello_payload(self: Hello) -> bytes:
         layout_json = json.dumps(self.layout, sort_keys=True).encode()
         return _HELLO_FIXED.pack(self.layout_fingerprint.encode(), self.spec_fingerprint.encode(),
                            self.profile.encode()[:16], self.n_batch, self.n_rings, self.n_lines, self.n_temp,
@@ -65,7 +65,7 @@ class Hello:
 
     # a Hello from a HELLO payload.
     @classmethod
-    def unpack(
+    def packing_unpack_hello(
         cls: type[Hello],
         payload: bytes,
     ) -> "Hello":
@@ -76,22 +76,22 @@ class Hello:
         if len(layout_json) != fields[-1]:
             raise BridgeError("HELLO frame truncated")
 
-        def text(b):
+        def helper_padded_ascii_text(b):
             return b.rstrip(b"\0").decode()
-        return cls(text(fields[0]), text(fields[1]), text(fields[2]), *fields[3:13], fields[13], fields[14],
+        return cls(helper_padded_ascii_text(fields[0]), helper_padded_ascii_text(fields[1]), helper_padded_ascii_text(fields[2]), *fields[3:13], fields[13], fields[14],
             json.loads(layout_json))
 
 
 # the HELLO that the plant sends for `spec` and `layout`.
-def _hello_for(
+def _assembly_hello(
     spec: ControllerSpec,
     layout: FrameLayout,
     latency_ticks: int,
 ) -> Hello:
-    return Hello(layout.fingerprint(), spec.fingerprint(), layout.profile, spec.n_batch, spec.n_rings, spec.n_lines,
+    return Hello(layout.helper_layout_fingerprint(), spec.helper_spec_fingerprint(), layout.profile, spec.n_batch, spec.n_rings, spec.n_lines,
                  len(spec.temp_sensors), spec.samples_per_step, spec.period_ticks, layout.obs_record_bytes,
-                 layout.act_record_bytes, layout.obs_payload_bytes, layout.act_payload_bytes, int(latency_ticks),
-                 float(spec.tick_s), layout.describe())
+                 layout.act_record_bytes, layout.packing_obs_payload_bytes, layout.packing_act_payload_bytes, int(latency_ticks),
+                 float(spec.tick_s), layout.packing_layout_description())
 
 
 # plant side
@@ -137,16 +137,16 @@ class BridgeController:
     ) -> None:
         if self._closed:
             raise BridgeError("bridge already closed")
-        layout = FrameLayout.from_spec(spec, self.profile, sensors=self._sensors, actuators=self._actuators)
-        hello = _hello_for(spec, layout, self.latency_ticks)
-        write_frame(self.transport, KIND["HELLO"], hello.pack())
-        payload = _expect(self.transport, "READY")
+        layout = FrameLayout.assembly_from_spec(spec, self.profile, sensors=self._sensors, actuators=self._actuators)
+        hello = _assembly_hello(spec, layout, self.latency_ticks)
+        io_write_frame(self.transport, KIND["HELLO"], hello.packing_hello_payload())
+        payload = _io_read_expected_frame(self.transport, "READY")
         if len(payload) < _READY.size:
             raise BridgeError("READY frame too short")
         remote_fingerprint, remote_latency, _flags, remote_name = _READY.unpack_from(payload, 0)
         remote_fingerprint = remote_fingerprint.rstrip(b"\0").decode()
-        if remote_fingerprint != layout.fingerprint():
-            raise BridgeError(f"external controller built frame layout {remote_fingerprint}, the plant {layout.fingerprint()}")
+        if remote_fingerprint != layout.helper_layout_fingerprint():
+            raise BridgeError(f"external controller built frame layout {remote_fingerprint}, the plant {layout.helper_layout_fingerprint()}")
         if int(remote_latency) != self.latency_ticks:
             raise BridgeError(f"external controller latency_ticks = {remote_latency}, BridgeController was built with "
                               f"{self.latency_ticks} (the plant's controller pipeline is sized from it)")
@@ -163,13 +163,13 @@ class BridgeController:
         if layout is None:
             raise RuntimeError("BridgeController: call reset(spec) first")
         t0 = time.perf_counter()
-        payload = layout.encode_obs(obs.tick, obs.sensors, obs.new)
+        payload = layout.packing_encode_obs(obs.tick, obs.sensors, obs.new)
         header = _HEADER.pack(MAGIC, PROTOCOL_VERSION, KIND["OBS"], len(payload))
         t1 = time.perf_counter()
         self.transport.send(header + payload)
-        act_payload = _expect(self.transport, "ACT")
+        act_payload = _io_read_expected_frame(self.transport, "ACT")
         t2 = time.perf_counter()
-        tick, _mask, actions = layout.decode_act(act_payload)
+        tick, _mask, actions = layout.packing_decode_act(act_payload)
         if tick != obs.tick:
             raise BridgeError(f"lockstep lost: ACT for tick {tick}, OBS was tick {obs.tick}")
         t3 = time.perf_counter()
@@ -185,7 +185,7 @@ class BridgeController:
 
     # mean wall time of one round trip (OBS write to ACT read), us.
     @property
-    def round_trip_us(self: BridgeController) -> float:
+    def helper_mean_round_trip_us(self: BridgeController) -> float:
         return 1e6 * self.stats["rt_s"] / max(1, self.stats["steps"])
 
     # send BYE and close the transport (waits for a spawned process).
@@ -194,7 +194,7 @@ class BridgeController:
             return
         self._closed = True
         try:
-            write_frame(self.transport, KIND["BYE"])
+            io_write_frame(self.transport, KIND["BYE"])
         except (BridgeError, OSError):
             pass
         self.transport.close()
@@ -211,12 +211,12 @@ class BridgeController:
 
 # controller side
 # refuse a controller whose behaviour the edge frame cannot carry (raises BridgeError).
-def _check_bridgeable(controller: Any) -> None:
-    from mrm.control.api import controller_fast_kernel
+def _validation_bridgeable_controller(controller: Any) -> None:
+    from mrm.control.api import helper_controller_fast_kernel
     if getattr(controller, "truth_fed", False):
         raise BridgeError(f"{getattr(controller, 'name', controller)!r} is Truth-fed (the oracle): Truth never "
                           f"crosses the bridge")
-    if controller_fast_kernel(controller) is not None:
+    if helper_controller_fast_kernel(controller) is not None:
         raise BridgeError(f"{getattr(controller, 'name', controller)!r} has a fast_kernel: its per-sample inputs and "
                           f"offsets are not in the edge frame, so a bridged run would silently drop it; "
                           f"run it in-process")
@@ -224,7 +224,7 @@ def _check_bridgeable(controller: Any) -> None:
 
 # actuators whose plant register starts at a warm-start code instead of the channel init (mrm.plant.plant reset — the heater and bias DAC registers).
 # the other controller-bound actuators start at `ChannelSpec.init`.
-def _warm_start_registers() -> frozenset:
+def _helper_warm_start_registers() -> frozenset:
     from mrm.plant.io import DST_BIAS, DST_HEATER, DST_NAMES
     return frozenset(n for n, d in DST_NAMES.items() if d in (DST_HEATER, DST_BIAS))
 
@@ -240,7 +240,7 @@ def _warm_start_registers() -> frozenset:
 # report errors to the plant before raising them locally.
 # return counts, control step time, and external saturation counts.
 # the plant-side validator sees the already validated commands, so its saturation count remains zero.
-def serve(
+def io_serve_controller(
     controller: Any,
     spec: ControllerSpec,
     transport: Transport,
@@ -254,29 +254,29 @@ def serve(
     framed_spec = spec                      # spec with only the framed sensors exposed (set at each HELLO)
     validator: ActionValidator | None = None
     unframed: dict[str, np.ndarray] = {}    # actions written outside the frame - their value at the first write
-    warm_registers = _warm_start_registers()
+    warm_registers = _helper_warm_start_registers()
     compiled = isinstance(controller, CompiledController)
     try:
         while True:
-            frame = read_frame(transport, eof_ok=True)
+            frame = io_read_frame(transport, eof_ok=True)
             if frame is None:                               # the plant closed the stream at a frame boundary
                 break
             kind, payload = frame
             if kind == KIND["BYE"]:
                 break
             if kind == KIND["HELLO"]:
-                hello = Hello.unpack(payload)
-                if hello.spec_fingerprint != spec.fingerprint():
+                hello = Hello.packing_unpack_hello(payload)
+                if hello.spec_fingerprint != spec.helper_spec_fingerprint():
                     raise BridgeError(f"plant ControllerSpec {hello.spec_fingerprint} != this side's "
-                                      f"{spec.fingerprint()}: build both from the same config, scenario and batch")
-                layout = FrameLayout.from_spec(spec, sensors=hello.layout["sensors"],
+                                      f"{spec.helper_spec_fingerprint()}: build both from the same config, scenario and batch")
+                layout = FrameLayout.assembly_from_spec(spec, sensors=hello.layout["sensors"],
                                                actuators=hello.layout["actuators"]) \
-                    if hello.profile == "custom" else FrameLayout.from_spec(spec, hello.profile)
-                if layout.fingerprint() != hello.layout_fingerprint:
-                    raise BridgeError(f"frame layout {layout.fingerprint()} != the plant's {hello.layout_fingerprint}")
-                _check_bridgeable(controller)
+                    if hello.profile == "custom" else FrameLayout.assembly_from_spec(spec, hello.profile)
+                if layout.helper_layout_fingerprint() != hello.layout_fingerprint:
+                    raise BridgeError(f"frame layout {layout.helper_layout_fingerprint()} != the plant's {hello.layout_fingerprint}")
+                _validation_bridgeable_controller(controller)
                 latency = int(getattr(controller, "latency_ticks", 0) or 0)
-                framed_spec = restrict_spec(spec, layout.sensors)
+                framed_spec = assembly_framed_spec(spec, layout.helper_framed_sensors)
                 if compiled and hidden_warm_start_registers(framed_spec):
                     warnings.warn(f"bridge serve: {hidden_warm_start_registers(framed_spec)} have no exposed "
                                   f"'.applied' readback: the external CompiledController starts its held command from "
@@ -286,23 +286,23 @@ def serve(
                 validator = ActionValidator(framed_spec)
                 unframed = {}
                 name_bytes = str(getattr(controller, "name", type(controller).__name__)).encode()[:32]
-                write_frame(transport, KIND["READY"], _READY.pack(layout.fingerprint().encode(), latency, 0,
+                io_write_frame(transport, KIND["READY"], _READY.pack(layout.helper_layout_fingerprint().encode(), latency, 0,
                                                                   name_bytes))
                 stats["resets"] += 1
                 continue
             if kind != KIND["OBS"] or layout is None:
                 raise BridgeError(f"unexpected {_KIND_NAME[kind]} frame" + ("" if layout else " before HELLO"))
-            tick, sensors, new = layout.decode_obs(payload)
+            tick, sensors, new = layout.packing_decode_obs(payload)
             t0 = time.perf_counter()
             # derive the round-robin active ring from the observation tick.
-            actions = validator.validate(controller.step(Observation(tick, framed_spec.tick_s, sensors, new,
-                                                                  framed_spec.active_mask(tick))))
+            actions = validator.validation_actions(controller.step(Observation(tick, framed_spec.tick_s, sensors, new,
+                                                                  framed_spec.helper_active_mask_at_tick(tick))))
             if compiled:
                 clip_held_command(controller, framed_spec)
             stats["step_s"] += time.perf_counter() - t0
             # an unframed action must match the plant register because no update can reach it.
             for name, v in actions.items():
-                if name in layout.actuators:
+                if name in layout.helper_framed_actuators:
                     continue
                 if name not in unframed:
                     integer_values = np.asarray(v, dtype=np.int64)
@@ -325,16 +325,16 @@ def serve(
                 elif not np.array_equal(unframed[name], v):
                     raise BridgeError(f"the controller changed {name}, which is not in the frame (profile "
                                       f"{layout.profile!r}); use profile='full' or add it to actuators=")
-            write_frame(transport, KIND["ACT"], layout.encode_act(tick, actions))
+            io_write_frame(transport, KIND["ACT"], layout.packing_encode_act(tick, actions))
             stats["steps"] += 1
             if max_steps is not None and stats["steps"] >= max_steps:
                 break
     except BridgeError as e:
-        _send_error(transport, str(e))
+        _io_send_error_frame(transport, str(e))
         raise
     except Exception as e:                                  # report a controller crash to the plant, then re-raise
-        _send_error(transport, f"{type(e).__name__}: {e}")
+        _io_send_error_frame(transport, f"{type(e).__name__}: {e}")
         raise
     if validator is not None:
-        stats["saturation_counts"] = {k: v.tolist() for k, v in validator.saturation_counts().items()}
+        stats["saturation_counts"] = {k: v.tolist() for k, v in validator.helper_saturation_counts().items()}
     return stats

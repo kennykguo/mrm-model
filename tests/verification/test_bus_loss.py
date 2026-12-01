@@ -153,9 +153,9 @@ def test_static_point_sees_the_bus_segment_loss(g26, seg):
     at each ring equals the upstream rings' through transmission times t2 per segment."""
     from mrm.control import models
     pp = _nominal_pp(g26)
-    cond = models.conditions_from_config(pp, 0)
-    sp = models.static_point(pp, 0, np.full(pp.n_rings, 107e-12), cond=cond)
-    sp0 = models.static_point(_nominal_pp(_cfg("optical_path.ring_spacing_on_bus_um=0.0")), 0,
+    cond = models.assembly_conditions_from_config(pp, 0)
+    sp = models.solver_static_point(pp, 0, np.full(pp.n_rings, 107e-12), cond=cond)
+    sp0 = models.solver_static_point(_nominal_pp(_cfg("optical_path.ring_spacing_on_bus_um=0.0")), 0,
                               np.full(pp.n_rings, 107e-12), cond=cond)
     order = np.asarray(pp.layout.bus_order)
     pos = np.argsort(order)

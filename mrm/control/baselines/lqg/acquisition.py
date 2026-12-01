@@ -57,7 +57,7 @@ class Acquisition:
 # relock heats the ring and ignores resonances below fold_code+relock_guard_codes.
 # this guard avoids capture by an adjacent order or a foreign line.
 # RELOCK (heat) - after the resonance is seen (a rise of jump_frac x peak above the running minimum), the first step whose code falls while heating means the stable side - hand over at f* of the peak.
-def _acq_step(
+def _helper_acquisition_step(
     state,
     u,
     y,
@@ -146,7 +146,7 @@ def _acq_step(
 
 
 # (y (B, N) float codes, ok (B, N) bool, n (B, N) samples) from a monitor observation.
-def _measure(
+def _helper_monitor_measurement(
     obs: Observation,
     mode: str,
 ):

@@ -14,7 +14,7 @@ Options:
 Read this first. main() runs the four scenarios of scenario_defs() one after the other. For each scenario,
 run_scenario() runs the experiment's main case twice: once plain and once through two read-only taps (_TapPlant, a
 Plant subclass). checks.json records whether the two runs give bit-identical metrics and traces (taps_bit_identical).
-For steady, a1_aggressor and cold_start, main() also runs the file through experiment.run (the code path of
+For steady, a1_aggressor and cold_start, main() also runs the file through experiment.io_run_experiment (the code path of
 `mrm run <file>`) and compares its metrics with the plain run. Five writers then turn the tapped run into the JSON
 files of that scenario: scenario_json, spectra_json, thermal_json, devices_json and derived.stats_json. After the
 scenarios, bistability() writes bistability.json (the heater sweeps and the static S-curve of ring 0), meta_json()
@@ -404,7 +404,7 @@ def same_metrics(m0, m1):
 def load_case(sd):
     """(experiment, its main case, the scenario to run): the scenario is None (use the file's), except for the
     laser step, which adds a +10 % power step on every line to the file's scenario."""
-    exp = experiment.load(str(ROOT / sd["file"]), overrides=list(sd["overrides"]) or None)
+    exp = experiment.io_load_experiment(str(ROOT / sd["file"]), overrides=list(sd["overrides"]) or None)
     case = case_plan.assembly_experiment_cases(exp)[0]
     sc = None
     if sd["id"] == "laser_step":
@@ -474,8 +474,8 @@ def run_scenario(sd, log):
 
 
 def official_metrics(sd):
-    """`mrm.run(<file>, overrides, write=False)`: the experiment pipeline itself (default records)."""
-    res = experiment.run(str(ROOT / sd["file"]), overrides=list(sd["overrides"]) or None, write=False,
+    """`mrm.io_run_experiment(<file>, overrides, write=False)`: the experiment pipeline itself (default records)."""
+    res = experiment.io_run_experiment(str(ROOT / sd["file"]), overrides=list(sd["overrides"]) or None, write=False,
                          log=lambda s: None)
     return res.cases["main"].metrics
 
@@ -1581,7 +1581,7 @@ def _bistability_scenario(cfg, ring_line, all_lines):
 def bistability(log, quick, checks):
     """bistability.json: for each light level, the static S-curve of ring 0 and an open-loop engine sweep of its
     heater code up and down. Also writes the fold-against-jump checks into checks["bistability"]."""
-    exp = experiment.load(str(ROOT / "experiments/examples/steady_pi_lock.yaml"))
+    exp = experiment.io_load_experiment(str(ROOT / "experiments/examples/steady_pi_lock.yaml"))
     ring = 0
     runs = [(10.0, False), (6.0, False), (2.0, False), (6.0, True)]  # chip input loss (dB), all lines on
     out = {
@@ -1619,7 +1619,7 @@ def bistability(log, quick, checks):
                 sc,
                 duration_s=SAMPLE * 1e-6,
                 batch=1,
-                seeds=exp.seeds,
+                seeds=exp.helper_experiment_seeds,
                 uncertainty="nominal",
                 variation="off",
                 heater_code="locked_steady_state_reachable",
@@ -1664,7 +1664,7 @@ def bistability(log, quick, checks):
             sc,
             duration_s=tk[-1],
             batch=1,
-            seeds=exp.seeds,
+            seeds=exp.helper_experiment_seeds,
             uncertainty="nominal",
             variation="off",
             heater_code=start[None, :],
@@ -1817,9 +1817,9 @@ def layout_extras(R0, pp, sysm, ring_xy, pd_xy, drv_xy, agg, ts, r_um):
     tin = getattr(pp.thermal, "inputs", pp.thermal)            # realize's ThermalInputs
     fam = tuple(tin.family_names)[int(np.ravel(tin.family)[0])]
     film = float(cfg.helper_device_value("ring.geometry.film_nm"))
-    fc = thermal_fem.default_config(fam, film, radius_um=r_um, width_nm=RIB_W_UM * 1e3)
+    fc = thermal_fem.assembly_default_config(fam, film, radius_um=r_um, width_nm=RIB_W_UM * 1e3)
     rects = [{"r_inner_um": jnum(a), "r_outer_um": jnum(b), "z_bottom_um": jnum(z0), "z_top_um": jnum(z1),
-              "material": mat} for a, b, z0, z1, mat in fc.heater_rects()]
+              "material": mat} for a, b, z0, z1, mat in fc.assembly_heater_rects()]
     sites = {nm: np.asarray(xy, float) for nm, xy in agg.items()}
     die = {nm: np.asarray(xy, float) for nm, xy in ts.items()}
     dist = lambda a, b: np.hypot(*(np.asarray(a, float) - np.asarray(b, float)).T)   # noqa: E731
@@ -1840,7 +1840,7 @@ def layout_extras(R0, pp, sysm, ring_xy, pd_xy, drv_xy, agg, ts, r_um):
         "heater_structure": {
             "family": fam, "rects": rects, "film_um": jnum(film * 1e-3),
             "note": ("the heater body of the preset's heater family (ring.thermal.family) as the model's FEM "
-                     "extraction draws it (mrm.params.extraction.thermal_fem.ThermalConfig.heater_rects: axisymmetric "
+                     "extraction draws it (mrm.params.extraction.thermal_fem.ThermalConfig.assembly_heater_rects: axisymmetric "
                      "annuli, r from the ring centre, z from the bottom of the silicon film), at the model's ring "
                      "radius r_ref. Assumed: the G26 heater type and position are unpublished (preset "
                      "coverage 'metal/heater geometry'). The plant treats the heater as a lumped source.")},
@@ -2065,7 +2065,7 @@ def main(argv=None):
         checks = {**old, "generated": a.date, "git": git_state()}
     sizes = {}
     results = []
-    cap, pp_nom = capture_thermal_inputs(experiment.load(str(ROOT / defs[0]["file"])).cfg)
+    cap, pp_nom = capture_thermal_inputs(experiment.io_load_experiment(str(ROOT / defs[0]["file"])).cfg)
     tmap = None
     spec = None
     for sd in defs:
@@ -2079,11 +2079,11 @@ def main(argv=None):
             om = official_metrics(sd)
             ok, bad = same_metrics(om, R["plain"].metrics)
             c["metrics_equal_mrm_run_of_the_file"] = {"equal": bool(ok), "differing": bad}
-            log(f"  metrics equal to mrm.run(<file>): {ok}")
+            log(f"  metrics equal to mrm.io_run_experiment(<file>): {ok}")
         cs = R["case"]
         if (cs.uncertainty, cs.variation) != ("nominal", "off"):
             raise RuntimeError(f"{sd['id']}: the site shows the nominal world, got {cs.uncertainty}/{cs.variation}")
-        cap_s, _ = capture_thermal_inputs(R["exp"].cfg, cs.uncertainty, cs.variation, R["exp"].seeds)
+        cap_s, _ = capture_thermal_inputs(R["exp"].cfg, cs.uncertainty, cs.variation, R["exp"].helper_experiment_seeds)
         if tmap is None:
             tmap = ThermalMap(cap_s, R["plant"].sys, checks)
             log(f"  thermal system with {GRID_X.size * GRID_Y.size} grid observers: {tmap.sys.helper_lag_count} lags "

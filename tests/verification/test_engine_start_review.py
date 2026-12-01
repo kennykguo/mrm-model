@@ -90,7 +90,7 @@ def _nominal_plant(cfg, B):
     """A Plant of B nominal worlds (no variation) with the config's scenario and noise seed 11, not reset."""
     c, pp, _ = runner.assembly_run_inputs(cfg, batch=B, uncertainty="nominal", variation="off")
     sc = run_inputs.assembly_run_scenario(None, c)
-    spec = ControllerSpec.from_config(c, n_batch=B, nominal=c, scenario_drives=sc.helper_owned_actuators, scenario_offsets=sc.helper_offset_actuators)
+    spec = ControllerSpec.assembly_from_config(c, n_batch=B, nominal=c, scenario_drives=sc.helper_owned_actuators, scenario_offsets=sc.helper_offset_actuators)
     return Plant(pp, sc, spec, noise_seed=11)
 
 

@@ -14,12 +14,12 @@ from mrm.control.baselines.proportional_integral.design import (
     ST_MAP,
     ST_RECAPTURE,
     ST_RETURN,
-    sigma_schedule,
+    helper_gain_schedule,
 )
 
 
 # State of one ring, in plain Python floats.
-# the compiled port (`pi_step`) repeats every operation in the same order on the same values, so both return the same codes (tests/verification/test_ctrl_a_pi.py).
+# the compiled port (`helper_pi_lock_compiled_step`) repeats every operation in the same order on the same values, so both return the same codes (tests/verification/test_ctrl_a_pi.py).
 class _PiRing:
 
     __slots__ = ("st", "u", "y", "e_prev", "v", "peak", "slope", "u_ref", "y_max", "u_max", "y_lo", "u_start",
@@ -27,7 +27,7 @@ class _PiRing:
                  "fine_seen", "buf_u", "buf_y")
 
     def __init__(
-        self: _PiRing,
+        self: _PiRing,  # self = ring (mixed units) - acquisition and feedback state for one ring - type _PiRing
         J: int,
         H: int,
     ) -> None:
@@ -63,7 +63,7 @@ class _PiRing:
 # in nominal g26, bistability ratio r is about six and the fold is only w/(3*r), about 9 pm, blue of the peak.
 # approaching the peak too far can end this stable branch.
 # see selfheat.physics_lorentzian_bistability_ratio and docs/research/01_lightmatter_public.md for the GF/G26 lock-side convention.
-def _pi_error(
+def _helper_pi_error(
     r: _PiRing,
     f: float,
     law: int,
@@ -73,14 +73,14 @@ def _pi_error(
     abs_monitor_per_heater_code = abs(r.slope)
     if not (abs_monitor_per_heater_code > 0.0) or math.isinf(abs_monitor_per_heater_code):
         abs_monitor_per_heater_code = 1.0
-    return (r.y - f * r.peak) / abs_monitor_per_heater_code * sigma_schedule(law, r.u, r.u_ref, smin, smax)
+    return (r.y - f * r.peak) / abs_monitor_per_heater_code * helper_gain_schedule(law, r.u, r.u_ref, smin, smax)
 
 
 # (dy/du at the set-point, u there) from the MAP record [0, j_end).
 # a least-squares fit over the points around the last sample at or below f*peak before the maximum.
 # when the record starts above the set-point (a hand-off closer to the peak than f), the slope fitted at the start is scaled to the set-point with the Lorentzian law |dy/dx| = 2 sqrt(M/y - 1) y^2 / M (relief ignored - a documented approximation).
 # Falls back to the chord from the first point to the maximum.
-def _fit_slope(
+def _helper_fit_slope(
     buf_u,
     buf_y,
     j_end: int,
@@ -148,7 +148,7 @@ def _fit_slope(
 
 # (dy/du, u at the last point) from the last 2 K + 1 points of a DECLIP record [0, n).
 # Clipped points (y >= y_clip) are left out - the slope is NaN with fewer than 2 points.
-def _fit_tail(
+def _helper_fit_tail(
     buf_u,
     buf_y,
     n: int,
@@ -231,8 +231,8 @@ def _fit_tail(
 # this handles jumps and smooth non-bistable peaks.
 # at full scale without a crossing, return to start.
 # CAPTURE then maps.
-# a map starting above target uses _fit_slope's Lorentzian scaling approximation.
-def _pi_ring_step(
+# a map starting above target uses _helper_fit_slope's Lorentzian scaling approximation.
+def _helper_pi_ring_step(
     r: _PiRing,
     y_blk: float,
     ok: bool,
@@ -338,7 +338,7 @@ def _pi_ring_step(
         if clip:
             # the monitor clipped at the ADC full scale - the peak cannot be measured - take the full scale as M_pk (the set-point then lies further red than f of the true peak - telemetry peak_codes shows it)
             r.peak = adc_fs
-            r.slope, r.u_ref = _fit_slope(r.buf_u, r.buf_y, r.map_n, target_fraction, r.peak, K)
+            r.slope, r.u_ref = _helper_fit_slope(r.buf_u, r.buf_y, r.map_n, target_fraction, r.peak, K)
             map_span_codes = r.u_start - r.u
             r.guard = guard_frac * map_span_codes if map_span_codes > 0.0 else guard_def
             if r.slope < 0.0:
@@ -352,7 +352,7 @@ def _pi_ring_step(
         elif r.y_max > 0.0 and (r.y_max - y) > fall_frac * r.y_max:
             # fell off - the fold was crossed before the peak was detected
             r.peak = r.y_max
-            r.slope, r.u_ref = _fit_slope(r.buf_u, r.buf_y, r.map_n - 1, target_fraction, r.peak, K)
+            r.slope, r.u_ref = _helper_fit_slope(r.buf_u, r.buf_y, r.map_n - 1, target_fraction, r.peak, K)
             map_span_codes = r.u_start - r.u_max
             r.guard = guard_frac * map_span_codes if map_span_codes > 0.0 else 0.0
             r.u_guard = r.u_max + r.guard
@@ -361,7 +361,7 @@ def _pi_ring_step(
         elif r.fine_seen == 1 and (r.y_max - y) > drop_frac * r.y_max:
             # the peak has been passed while still on the stable branch - hand over to the PI
             r.peak = r.y_max
-            r.slope, r.u_ref = _fit_slope(r.buf_u, r.buf_y, r.map_n, target_fraction, r.peak, K)
+            r.slope, r.u_ref = _helper_fit_slope(r.buf_u, r.buf_y, r.map_n, target_fraction, r.peak, K)
             map_span_codes = r.u_start - r.u_max
             r.guard = guard_frac * map_span_codes if map_span_codes > 0.0 else 0.0
             r.st = ST_LOCK if r.slope < 0.0 else ST_FAULT
@@ -393,7 +393,7 @@ def _pi_ring_step(
             r.buf_y[r.map_n] = y
             r.map_n += 1
         if (not clip) and y < target_fraction * r.peak:
-            r.slope, r.u_ref = _fit_tail(r.buf_u, r.buf_y, r.map_n, K, 0.999 * adc_fs)
+            r.slope, r.u_ref = _helper_fit_tail(r.buf_u, r.buf_y, r.map_n, K, 0.999 * adc_fs)
             r.st = ST_LOCK if r.slope < 0.0 else ST_FAULT
             r.fresh = 1
             r.lock_cnt = 0
@@ -424,7 +424,7 @@ def _pi_ring_step(
             r.u_guard = r.u + r.guard
             r.y_max = 0.0
         else:
-            e = _pi_error(r, target_fraction, law, smin, smax)
+            e = _helper_pi_error(r, target_fraction, law, smin, smax)
             if r.fresh == 1:
                 r.e_prev = e
                 r.v = 0.0

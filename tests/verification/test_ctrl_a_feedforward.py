@@ -88,7 +88,7 @@ def test_without_knowledge_the_feedforward_is_off():
     assert c2.ff_active
     with pytest.raises(ValueError):
         FeedForwardPI(sensor="nope").reset(spec)
-    assert isinstance(registry.create("feedforward_pi", {"ff_scale": 0.9}), FeedForwardPI)
+    assert isinstance(registry.assembly_controller("feedforward_pi", {"ff_scale": 0.9}), FeedForwardPI)
 
 
 class _ToyWithDie(harness.ToyRings):
@@ -171,7 +171,7 @@ def _quad_run(n_steps, *, die_k, t1_tick, ring_sq_per_tick=0.0, jump_step=None, 
 
     def on_step(t, k):
         if k > 0:                                       # the controller's state after step k - 1
-            rec.append((c.ring_values("st")[0, 0], c.ff[0, 0], c.ring_values("u")[0, 0], t.heater[0, 0],
+            rec.append((c.helper_ring_values("st")[0, 0], c.ff[0, 0], c.helper_ring_values("u")[0, 0], t.heater[0, 0],
                         c.telemetry()["sensor_k"][0, 0]))
         t.u0sq[...] = 20000.0 ** 2 - ring_sq_per_tick * (min(max(t.tick, t0), t1_tick) - t0)
         if jump_step is not None and k >= jump_step:

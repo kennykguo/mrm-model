@@ -9,8 +9,8 @@ from mrm.control import models as linear_models
 from mrm.control.api import BaseController, ControllerSpec, Observation
 from mrm.control.baselines.lqg.acquisition import (
     Acquisition,
-    _acq_step,
-    _measure,
+    _helper_acquisition_step,
+    _helper_monitor_measurement,
 )
 from mrm.control.baselines.lqg.design import (
     ST_INIT,
@@ -19,9 +19,9 @@ from mrm.control.baselines.lqg.design import (
     ST_RAMP,
     ST_RELOCK,
     LqgDesign,
-    design_lqg,
+    assembly_lqg_design,
 )
-from mrm.control.registry import register
+from mrm.control.registry import assembly_register_controller
 
 
 # run nominal-model estimation and heater regulation with optional one-time acquisition.
@@ -38,7 +38,7 @@ from mrm.control.registry import register
 # integrator reports disturbance estimate in pm.
 # innovation_codes is the measurement residual.
 # target and noise scales are design choices.
-@register("kalman_lqg")
+@assembly_register_controller("kalman_lqg")
 class KalmanLQG(BaseController):
     name = "kalman_lqg"
 
@@ -68,7 +68,7 @@ class KalmanLQG(BaseController):
         fold_frac: float = 0.6
 
     def __init__(
-        self: KalmanLQG,
+        self: KalmanLQG,  # self = controller (mixed units) - estimated plant state and heater regulation for the bank - type KalmanLQG
         params=None,
         **kw,
     ) -> None:
@@ -76,7 +76,9 @@ class KalmanLQG(BaseController):
         self.latency_ticks = int(self.params.latency_ticks)
 
     # -- design (shared with the MPC and the compiled version)
-    def _operating_point(self: KalmanLQG) -> linear_models.OperatingPoint:
+    def _assembly_operating_point(
+        self: KalmanLQG,  # self = controller (mixed units) - estimated plant state and heater regulation for the bank - type KalmanLQG
+    ) -> linear_models.OperatingPoint:
         p = self.params
         if p.target == "oma_opt":
             return linear_models.OperatingPoint()
@@ -89,24 +91,24 @@ class KalmanLQG(BaseController):
         raise ValueError(f"target {p.target!r}: oma_opt | detuning | frac_of_peak")
 
     # Linearize spec.nominal (only the nominal design, as the knowledge rules allow) and design the Kalman/LQR gains (deterministic in spec).
-    def build_design(
-        self: KalmanLQG,
-        spec: ControllerSpec,
+    def assembly_estimator_design(
+        self: KalmanLQG,  # self = controller (mixed units) - estimated plant state and heater regulation for the bank - type KalmanLQG
+        spec: ControllerSpec,  # spec = spec (mixed units) - controller channel layout, sensor names and allowed actuator ranges - type ControllerSpec
     ) -> LqgDesign:
         params = self.params
-        linear_models.check_knowledge(spec.knowledge, who=self.name)
+        linear_models.validation_knowledge_tokens(spec.knowledge, who=self.name)
         if spec.nominal is None:
             raise ValueError(f"{self.name}: ControllerSpec.nominal is None; a model-based controller needs it")
         if spec.schedule != "simultaneous":
             # round_robin applies one ring's command per edge - the model, the delay line and the gains assume every ring's command acts each period, so the predictor would run on commands that were never applied
             raise ValueError(f"{self.name}: controller_interface.schedule = {spec.schedule!r} is not supported "
                              f"(the design assumes a command for every ring at every edge: simultaneous)")
-        models = linear_models.linearize_bank(spec.nominal, self._operating_point(), spec.period_s,
+        models = linear_models.assembly_linear_bank_models(spec.nominal, self._assembly_operating_point(), spec.helper_period_s,
                                   latency_ticks=self.latency_ticks, measurement=params.measurement)
         if len(models) != spec.n_rings:
             raise ValueError(f"nominal model has {len(models)} rings, the spec {spec.n_rings}")
         samples_per_update = max(1.0, spec.period_ticks / spec.adc.period_ticks) if params.measurement == "mean" else 1.0
-        design = design_lqg(models, q_pm=params.q_pm, r_codes=params.r_codes, q_d_pm=params.q_d_pm,
+        design = assembly_lqg_design(models, q_pm=params.q_pm, r_codes=params.r_codes, q_d_pm=params.q_d_pm,
                        q_rate_pm_per_ms=params.q_rate_pm_per_ms, q_x_pm=params.q_x_pm,
                            sigma_extra_codes=params.sigma_extra_codes,
                        samples_per_step=samples_per_update, ramp=params.ramp)
@@ -116,7 +118,9 @@ class KalmanLQG(BaseController):
                              f"point: code range, driver compliance or an open-loop-unstable target)")
         return design
 
-    def _acquisition(self: KalmanLQG) -> Acquisition:
+    def _assembly_acquisition_settings(
+        self: KalmanLQG,  # self = controller (mixed units) - estimated plant state and heater regulation for the bank - type KalmanLQG
+    ) -> Acquisition:
         p = self.params
         return Acquisition(start=p.start, probe_peak=p.probe_peak, ramp_step=p.ramp_step,
                            ramp_margin_codes=p.ramp_margin_codes, probe_step=p.probe_step,
@@ -124,17 +128,17 @@ class KalmanLQG(BaseController):
                            relock_guard_codes=p.relock_guard_codes, fold_frac=p.fold_frac)
 
     def reset(
-        self: KalmanLQG,
-        spec: ControllerSpec,
+        self: KalmanLQG,  # self = controller (mixed units) - estimated plant state and heater regulation for the bank - type KalmanLQG
+        spec: ControllerSpec,  # spec = spec (mixed units) - controller channel layout, sensor names and allowed actuator ranges - type ControllerSpec
     ) -> None:
         super().reset(spec)
         if self.params.measurement not in ("mean", "latest"):
             raise ValueError("measurement must be mean | latest")
         if self.params.start not in ("warm", "cold"):
             raise ValueError("start must be warm | cold")
-        self.design = d = self.build_design(spec)
-        self.acq = self._acquisition()
-        hyst = self.hysteresis_codes(d)
+        self.design = d = self.assembly_estimator_design(spec)
+        self.acq = self._assembly_acquisition_settings()
+        hyst = self.physics_hysteresis_codes(d)
         if self.acq.ramp_margin_codes is None or self.acq.relock_guard_codes is None:
             from dataclasses import replace
             self.acq = replace(self.acq,
@@ -143,7 +147,7 @@ class KalmanLQG(BaseController):
                             relock_guard_codes=(0.5 * float(np.min(hyst)) if self.acq.relock_guard_codes is None
                                                 else self.acq.relock_guard_codes))
         B, N = spec.n_batch, spec.n_rings
-        self.z = np.zeros((B, N, d.nz))
+        self.z = np.zeros((B, N, d.helper_state_count))
         self.u = np.zeros((B, N))                 # applied command (codes, float)
         self.state = np.full((B, N), ST_INIT, np.int64)
         self.mem = {"ymax": np.zeros((B, N)), "ypk": np.tile(d.y_pk, (B, 1)), "seen": np.zeros((B, N), bool),
@@ -157,7 +161,7 @@ class KalmanLQG(BaseController):
 
     # nominal self-heating hysteresis of every ring in heater codes - the resonance shift G P_abs at the peak, s Z_opt P_abs,peak, over the open-loop (self-heating-free) detuning per code.
     @staticmethod
-    def hysteresis_codes(d: LqgDesign) -> np.ndarray:
+    def physics_hysteresis_codes(d: LqgDesign) -> np.ndarray:
         out = []
         for lm in d.models:
             sp, n = lm.op, lm.ring
@@ -169,8 +173,8 @@ class KalmanLQG(BaseController):
 
     # -- helpers
     # Measurement on the nominal scale (identity until a peak has been measured).
-    def _norm(
-        self: KalmanLQG,
+    def _helper_nominal_scale_measurement(
+        self: KalmanLQG,  # self = controller (mixed units) - estimated plant state and heater regulation for the bank - type KalmanLQG
         y,
     ) -> np.ndarray:
         d = self.design
@@ -179,8 +183,8 @@ class KalmanLQG(BaseController):
         return np.where(ypk == d.y_pk[None], y, d.y_zero[None] + (y - d.y_zero[None]) * scale)
 
     # Steady state that explains the measurement at the applied command (warm hand-over).
-    def _init_filter(
-        self: KalmanLQG,
+    def _solver_initial_filter_state(
+        self: KalmanLQG,  # self = controller (mixed units) - estimated plant state and heater regulation for the bank - type KalmanLQG
         mask,
         y_n,
     ) -> None:
@@ -195,8 +199,8 @@ class KalmanLQG(BaseController):
     # Heater command (B, N) float codes from the posterior estimate (LQG - u0 - Kf z).
     # `lock` marks the rings in ST_LOCK (the others are ignored by the caller).
     # Subclasses (the MPC) replace this law.
-    def _control(
-        self: KalmanLQG,
+    def _helper_heater_command(
+        self: KalmanLQG,  # self = controller (mixed units) - estimated plant state and heater regulation for the bank - type KalmanLQG
         lock: np.ndarray,
     ) -> np.ndarray:
         d = self.design
@@ -204,10 +208,10 @@ class KalmanLQG(BaseController):
         return d.u0[None] + udev
 
     # advance the estimate with the clipped issued command and the modelled delay states.
-    def _predict(
-        self: KalmanLQG,
+    def _physics_advance_estimate(
+        self: KalmanLQG,  # self = controller (mixed units) - estimated plant state and heater regulation for the bank - type KalmanLQG
         mask,
-    ) -> None:
+    ) -> None:  # return = None - advance the estimate with the clipped issued command and the modelled delay states - type None
         d = self.design
         udev = self.u - d.u0[None]
         zp = np.einsum("nij,bnj->bni", d.Phi, self.z) + udev[..., None] * d.Gz[None]
@@ -220,15 +224,15 @@ class KalmanLQG(BaseController):
     # control uses the posterior estimate.
     # round and clip requested heater codes before prediction.
     # delayed states carry them to their modelled actuation time.
-    # acquisition states instead run _acq_step and initialize the filter at handoff.
+    # acquisition states instead run _helper_acquisition_step and initialize the filter at handoff.
     # retain this measurement/control/prediction order.
     def step(
-        self: KalmanLQG,
+        self: KalmanLQG,  # self = controller (mixed units) - estimated plant state and heater regulation for the bank - type KalmanLQG
         obs: Observation,
     ) -> dict[str, np.ndarray]:
-        spec = self._require_controller_spec()
+        spec = self._validation_reset_spec()
         design = self.design
-        y, ok, _ = _measure(obs, self.params.measurement)
+        y, ok, _ = _helper_monitor_measurement(obs, self.params.measurement)
         if not self._started:                    # start from the latched registers (the applied codes)
             try:
                 self.u = np.asarray(obs.sensors["tx.heater.applied"], float).copy()
@@ -243,38 +247,40 @@ class KalmanLQG(BaseController):
             else:
                 initial_state = ST_PROBE if self.acq.probe_peak else ST_LOCK
             if initial_state == ST_LOCK:
-                self._init_filter(go, self._norm(y))
+                self._solver_initial_filter_state(go, self._helper_nominal_scale_measurement(y))
             self.state = np.where(go, initial_state, self.state)
             self.mem["ymax"][...] = np.where(go, 0.0, self.mem["ymax"])
         lock = self.state == ST_LOCK
         # 1-2 - Kalman update on the locked rings
-        y_n = self._norm(y)
+        y_n = self._helper_nominal_scale_measurement(y)
         predicted_monitor = np.einsum("nz,bnz->bn", design.Cy, self.z)
         self.innov = np.where(lock & ok, y_n - design.y0[None] - predicted_monitor, 0.0)
         measurement_mask = lock & ok
         self.z = np.where(measurement_mask[..., None], self.z + self.innov[..., None] * design.Lk[None], self.z)
         # 3 - command
         u_new = self.u.copy()
-        u_lqg = np.clip(np.rint(self._control(lock)), self.code_min, self.code_max)
+        u_lqg = np.clip(np.rint(self._helper_heater_command(lock)), self.code_min, self.code_max)
         u_new = np.where(lock, u_lqg, u_new)
         acquiring = np.isin(self.state, (ST_RAMP, ST_PROBE, ST_RELOCK))
         if np.any(acquiring):
             gyu = np.einsum("nz,nz->n", design.Cy, design.zu)[None]
-            acquisition_state, acquisition_codes, handoff = _acq_step(self.state, self.u, y, ok, self.mem,
-                design.frac[None], design.y_zero[None],
+            acquisition_state, acquisition_codes, handoff = _helper_acquisition_step(self.state, self.u, y, ok, self.mem,
+                design.helper_target_fraction[None], design.y_zero[None],
                                      design.y_pk[None], design.sigma_y[None], gyu, self.acq, self.code_min,
                                          self.code_max)
             u_new = np.where(acquiring, np.rint(acquisition_codes), u_new)
             if np.any(handoff):
-                self._init_filter(handoff, self._norm(y))
+                self._solver_initial_filter_state(handoff, self._helper_nominal_scale_measurement(y))
             self.state = np.where(acquiring, acquisition_state, self.state)
         self.mem["y_prev"][...] = np.where(ok, y, self.mem["y_prev"])
         # 4 - predict with the applied command
         self.u = u_new
-        self._predict(self.state == ST_LOCK)
+        self._physics_advance_estimate(self.state == ST_LOCK)
         return {"tx.heater": u_new.astype(np.int64)}
 
-    def telemetry(self: KalmanLQG) -> dict[str, np.ndarray]:
+    def telemetry(
+        self: KalmanLQG,  # self = controller (mixed units) - estimated plant state and heater regulation for the bank - type KalmanLQG
+    ) -> dict[str, np.ndarray]:
         design = self.design
         lock = self.state == ST_LOCK
         detuning_error_pm = np.einsum("nz,bnz->bn", design.Cd, self.z)          # pm deviation from the target

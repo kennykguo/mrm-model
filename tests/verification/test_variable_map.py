@@ -59,8 +59,8 @@ def test_kernel_layout_comes_from_the_registry():
     from mrm.sim import kernel
     for b in state_spec.BLOCKS:
         short = b.prefix[:-1]                       # RF, RI, ... (the index-constant prefix without "_")
-        assert getattr(kernel, f"_{short}_NAMES") == b.names
-        assert getattr(kernel, short) == b.index
+        assert getattr(kernel, f"_{short}_NAMES") == b.helper_row_names
+        assert getattr(kernel, short) == b.helper_row_index
     assert kernel.KParams._fields == state_spec.KPARAMS_NAMES
     assert kernel.KState._fields == state_spec.KSTATE_NAMES
     for name, value in state_spec.index_constants().items():
@@ -72,7 +72,7 @@ def test_compiled_kernel_has_the_registry_layout():
     """A kernel compiled (and disk-cached) with another layout would use stale index constants: run
     tools/clear_numba_cache.py after changing the order or set of names in mrm/sim/state_spec.py."""
     from mrm.sim import kernel
-    assert kernel._layout_sig() == state_spec.layout_signature(), "stale numba cache: run tools/clear_numba_cache.py"
+    assert kernel._cache_layout_signature() == state_spec.layout_signature(), "stale numba cache: run tools/clear_numba_cache.py"
 
 
 @pytest.mark.parametrize("what, names", [("KParams", state_spec.KPARAMS_NAMES), ("KState", state_spec.KSTATE_NAMES)])
@@ -111,7 +111,7 @@ def test_unused_rows_are_unused_and_every_other_row_is_used():
                 used.add(node.attr)
     for b in state_spec.BLOCKS:
         for f in b.fields:
-            c = b.const(f)
+            c = b.helper_index_constant_name(f)
             if f.kind == "unused":
                 assert c not in used, f"{b.key}.{f.name} is marked unused but {c} appears in the code: update its entry"
             else:

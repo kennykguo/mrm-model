@@ -95,7 +95,7 @@ def make_boards():
     b.label(1880, 1190, "current value", True)
     b.bracket(1320, 1880, 1080, "only the change is added", True)
 
-    b = Board("02-bus-segments", "how much light reaches the next ring?", "calculate_bus_segment_power_transmission",
+    b = Board("02-bus-segments", "how much light reaches the next ring?", "physics_bus_segment_power_transmission",
               "equal supplied spacing and power attenuation; chip input loss handled upstream; final segment unmodeled")
     b.label(160, 290, "chip input loss")
     b.line(180, 540, 2260, 540)
@@ -114,7 +114,7 @@ def make_boards():
     b.graph(230, 1460, 1750, 150, "distance along one segment", "power remaining")
     curve(b, 230, 1460, 1750, 135, lambda t: .95*math.exp(-1.2*t))
 
-    b = Board("03-thermal-tuning", "how does warming move the resonance?", "calculate_thermal_resonance_shift_m",
+    b = Board("03-thermal-tuning", "how does warming move the resonance?", "physics_thermal_resonance_shift_m",
               "quadratic wavelength tuning; the slope anchor and reference resonance temperature need not coincide")
     b.graph(230, 1030, 1850, 620, "ring temperature", "resonance wavelength")
     fn = lambda t: .12+.35*t+.42*t*t
@@ -133,7 +133,7 @@ def make_boards():
     b.label(anchor_x,1290,"slope anchor",True)
     b.label(1050,1390,"the two reference temperatures can differ")
 
-    b = Board("04-rebase-thermal-law", "what changes when we rebase the thermal law?", "rebase_thermal_tuning_coefficients",
+    b = Board("04-rebase-thermal-law", "what changes when we rebase the thermal law?", "physics_rebase_thermal_tuning_coefficients",
               "same quadratic curve and curvature; only the expansion point and coefficient representation change")
     b.graph(230, 1080, 1850, 650, "ring temperature", "resonance wavelength")
     fn = lambda t: .10+.35*t+.42*t*t
@@ -149,7 +149,7 @@ def make_boards():
     b.label(320,260,"one unchanged curve")
     b.label(1240,260,"slope and curvature both retained")
 
-    b = Board("05-junction-device", "what does reverse bias change physically?", "evaluate_ring_resonance_shifts; junction_eval_row",
+    b = Board("05-junction-device", "what does reverse bias change physically?", "physics_evaluate_ring_resonance_shifts; physics_junction_properties_row",
               "voltage tables describe carrier-dependent index, absorption, capacitance, and resistance; fill fraction scales the junction-covered length")
     for x, title, gap in [(180,"lower reverse bias",100),(1320,"higher reverse bias",250)]:
         b.label(x+420,280,title,True)
@@ -175,7 +175,7 @@ def make_boards():
     b.label(900,1430,"capacitance grows with junction length")
     b.label(900,1500,"parallel conduction lowers resistance")
 
-    b = Board("06-voltage-tables", "how does a voltage become device properties?", "junction_eval_row; PhaseParams.packing_ring_phase_parameters",
+    b = Board("06-voltage-tables", "how does a voltage become device properties?", "physics_junction_properties_row; PhaseParams.packing_ring_phase_parameters",
               "piecewise-linear interpolation; values outside the table hold the endpoint and flag clipping; the reference index and loss are subtracted downstream")
     props=[("index change",lambda t:.12+.65*math.sqrt(t)), ("junction loss",lambda t:.9-.62*math.sqrt(t)),
            ("capacitance",lambda t:.86-.65*math.sqrt(t)), ("series resistance",lambda t:.22+.5*t*t)]
@@ -196,7 +196,7 @@ def make_boards():
         if index==1:b.label(x+570,280,"endpoint held")
     b.label(170,1560,"stored reference bias anchors the index and loss changes")
 
-    b = Board("07-combined-shifts", "how do heat and bias move the same resonance?", "evaluate_ring_resonance_shifts_with_workspace",
+    b = Board("07-combined-shifts", "how do heat and bias move the same resonance?", "physics_evaluate_ring_resonance_shifts_with_workspace",
               "thermal and electrical shifts are added; the reference bias contribution is already in the original resonance")
     rows=[(460,.35,"reference state"),(870,.50,"thermal shift"),(1280,.59,"thermal and voltage shifts")]
     for y,center,label in rows:
@@ -212,7 +212,7 @@ def make_boards():
     b.label(750,1430,"wavelength",True)
     b.label(160,1500,"illustrated bias direction matches the configured depletion model")
 
-    b = Board("08-loss-and-heat", "which optical loss becomes heat?", "calculate_intrinsic_loss_temperature_factor; write_ring_optical_inputs_for_data_level",
+    b = Board("08-loss-and-heat", "which optical loss becomes heat?", "physics_intrinsic_loss_temperature_factor; physics_write_ring_optical_inputs_for_data_level",
               "two temperature sensitivities scale total intrinsic loss; nonabsorptive loss stays fixed; negative loss and invalid heat shares are clamped")
     b.ring(480,610,175)
     b.shape("rectangle",350,345,260,60)
@@ -235,7 +235,7 @@ def make_boards():
     b.label(150,1220,"heat fraction follows the loss budget")
     b.label(150,1400,"scattering and radiation do not heat\nthe modeled ring through this budget")
 
-    b = Board("09-shifted-phase-curve", "where does a fixed laser sit on the shifted phase curve?", "write_ring_optical_inputs_for_data_level",
+    b = Board("09-shifted-phase-curve", "where does a fixed laser sit on the shifted phase curve?", "physics_write_ring_optical_inputs_for_data_level",
               "translate the reference phase curve; the physical laser wavelength stays fixed; reference phase already includes coupler phase")
     b.graph(220,1050,1900,640,"wavelength","round-trip phase")
     fn=lambda t:.88-.66*t+.10*t*t
@@ -255,7 +255,7 @@ def make_boards():
     b.bracket(220+1900*lookup,220+1900*laser,1320,"resonance shift")
     b.label(220,1480,"same phase value at two different curve coordinates")
 
-    b = Board("10-wavelength-dispersion", "what wavelength dependence does the reference curve retain?", "write_ring_optical_inputs_for_data_level",
+    b = Board("10-wavelength-dispersion", "what wavelength dependence does the reference curve retain?", "physics_write_ring_optical_inputs_for_data_level",
               "quadratic effective-index expansion and linear group-index expansion about the reference wavelength; these are local wavelength approximations, not time integration")
     b.graph(160,1040,900,620,"reference-curve wavelength","effective index")
     b.graph(1340,1040,900,620,"reference-curve wavelength","group index")
@@ -270,7 +270,7 @@ def make_boards():
     b.label(1350,1380,"group index sets propagation delay")
     b.label(180,1510,"the two expansions are consistent locally, not exact global dispersion curves")
 
-    b = Board("11-shared-delay", "what does sharing the level-zero delay mean?", "evaluate_binary_ring_optical_inputs_with_workspace",
+    b = Board("11-shared-delay", "what does sharing the level-zero delay mean?", "physics_evaluate_binary_ring_optical_inputs_with_workspace",
               "the two voltage cases can sample different group indices; only the level-zero group delay is retained for both")
     for x,title in [(180,"separate delay estimates"),(1340,"current implementation")]:
         b.label(x+430,290,title,True)
@@ -285,7 +285,7 @@ def make_boards():
     b.label(1340,1480,"level-zero delay reused")
     b.label(180,1570,"delay difference is exaggerated here for visibility")
 
-    b = Board("12-two-data-levels", "which inputs differ between zero and one?", "evaluate_binary_ring_optical_inputs_with_workspace",
+    b = Board("12-two-data-levels", "which inputs differ between zero and one?", "physics_evaluate_binary_ring_optical_inputs_with_workspace",
               "same instantaneous temperatures; separate voltage-dependent outputs; probability weighting occurs later in optics.py")
     b.label(1170,270,"shared ring and heater temperatures",True)
     b.line(600,400,1760,400)
@@ -300,7 +300,7 @@ def make_boards():
     b.label(1170,1490,"one common round-trip delay from level zero",True)
     b.label(1170,1580,"the field solver and bit weighting come next",True)
 
-    b = Board("13-evanescent-overlap", "why can wavelength change coupling?", "evaluate_coupler_power_fractions; offline coupling extraction",
+    b = Board("13-evanescent-overlap", "why can wavelength change coupling?", "physics_evaluate_coupler_power_fractions; offline coupling extraction",
               "evanescent overlap motivates wavelength dependence; this picture holds geometry and index factors fixed to isolate the tail mechanism")
     for x,title,spread in [(170,"shorter wavelength",75),(1350,"longer wavelength",150)]:
         b.label(x+420,220,title,True)
@@ -329,7 +329,7 @@ def make_boards():
     b.label(350,1400,"only the fraction at the physical exit is used")
     b.label(350,1490,"spatial power exchange is not exponential wavelength growth")
 
-    b = Board("15-local-coupling-model", "why does runtime coupling use a local exponential?", "evaluate_coupler_power_fractions; extraction.coupler_block",
+    b = Board("15-local-coupling-model", "why does runtime coupling use a local exponential?", "physics_evaluate_coupler_power_fractions; io_extract_coupling.physics_coupler_block",
               "first-order approximation to logarithmic wavelength dependence; matches reference value and slope, but omits changing relative slope")
     b.graph(220,1080,1900,700,"actual laser wavelength","coupled power fraction")
     fn=lambda t:.12+.38*math.sin(1.2*t+.15)**2
@@ -347,7 +347,7 @@ def make_boards():
     b.label(180,1490,"no direct temperature or bias dependence of coupling")
     b.label(180,1570,"the physical laser wavelength is used, not the phase lookup coordinate")
 
-    b = Board("16-rigid-resonance-comb", "what does sliding every resonance together miss?", "write_ring_optical_inputs_for_data_level",
+    b = Board("16-rigid-resonance-comb", "what does sliding every resonance together miss?", "physics_write_ring_optical_inputs_for_data_level",
               "all orders receive one wavelength shift; a fuller thermal-dispersion model also changes spacing; anchoring one order does not verify the others")
     rows=[(490,"reference resonance comb",[.20,.43,.66,.89]),
           (890,"runtime translation",[.26,.49,.72,.95]),
@@ -364,7 +364,7 @@ def make_boards():
     b.label(1450,1050,"other orders can move apart")
     b.label(190,1490,"the selected resonance can agree while neighboring resonances differ")
 
-    b = Board("17-optical-input-handoff", "how do the phase.py calculations connect?", "evaluate_ring_optical_inputs",
+    b = Board("17-optical-input-handoff", "how do the phase.py calculations connect?", "physics_evaluate_ring_optical_inputs",
               "this is an input-assembly map, separate from the physical schematics; time advancement belongs to thermal.py and selfheat.py")
     b.block(130,300,670,170,"ring and heater\ntemperatures")
     b.block(130,650,670,170,"two junction voltages")

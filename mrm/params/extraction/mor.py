@@ -4,20 +4,20 @@ Contract: ARCHITECTURE section 5.3 (``thermal_rom/1``) and 07 P1-2, P1-3. Never 
 
 Pipeline (all real arithmetic except the frequency samples):
 
-1. ``rational_krylov_basis``: block rational Krylov subspace of the FEM pencil (K, M) for the input matrix B, at a set
-   of real shifts sigma_j >= 0 (sigma = 0 matches the DC moments exactly). With K and M symmetric positive definite, the
-   one-sided Galerkin projection keeps the reduced model symmetric, stable and passive (an RC network), and it
-   matches ``n_moments`` moments of every input column at every shift (Grimme 1997, PRIMA).
-2. ``galerkin_modal``: the reduced generalized eigenproblem K_r x = lambda M_r x gives real poles lambda_k > 0, so the
-   reduced transfer matrix is an exact Foster sum  H(s) = sum_k r_k / (1 + s tau_k),  tau_k = 1/lambda_k.  This modal
-   ROM has many poles (one per basis vector).
-3. ``vector_fit_real``: vector fitting with a COMMON real pole set for every source/observer pair (Gustavsen and
-   Semlyen 1999; the fast multi-response QR form of Deschrijver et al. 2008), with real poles enforced because a
-   linear heat-conduction pencil has only real, negative poles.
-4. ``varpro_polish`` (optional): variable-projection refinement of log(tau) on the combined frequency and time
+1. ``assembly_rational_krylov_basis``: block rational Krylov subspace of the FEM pencil (K, M) for the input matrix B,
+   at a set of real shifts sigma_j >= 0 (sigma = 0 matches the DC moments exactly). With K and M symmetric positive
+   definite, the one-sided Galerkin projection keeps the reduced model symmetric, stable and passive (an RC network),
+   and it matches ``n_moments`` moments of every input column at every shift (Grimme 1997, PRIMA).
+2. ``assembly_galerkin_modal``: the reduced generalized eigenproblem K_r x = lambda M_r x gives real poles lambda_k > 0,
+   so the reduced transfer matrix is an exact Foster sum H(s) = sum_k r_k / (1 + s tau_k), tau_k = 1/lambda_k. This
+   modal ROM has many poles (one per basis vector).
+3. ``solver_vector_fit_real``: vector fitting with a COMMON real pole set for every source/observer pair (Gustavsen and
+   Semlyen 1999; the fast multi-response QR form of Deschrijver et al. 2008), with real poles enforced because a linear
+   heat-conduction pencil has only real, negative poles.
+4. ``solver_varpro_polish`` (optional): variable-projection refinement of log(tau) on the combined frequency and time
    residual (Golub and Pereyra 1973), with the residues eliminated by linear least squares.
-5. ``fit_residues``: the final residues of every pair on the shared poles, by linear least squares on frequency and
-   time samples with the DC gain imposed exactly (sum_k r_k = H(0)). Residues may have either sign (non-collocated
+5. ``solver_fit_residues``: the final residues of every pair on the shared poles, by linear least squares on frequency
+   and time samples with the DC gain imposed exactly (sum_k r_k = H(0)). Residues may have either sign (non-collocated
    pairs carry diffusion delay).
 
 Units: frequencies in Hz, times in s, gains in K/W; ``s`` arguments are complex angular frequencies (rad/s).
@@ -32,9 +32,9 @@ import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
 __all__ = [
-    "log_shifts", "rational_krylov_basis", "galerkin_modal", "Foster", "vector_fit_real", "varpro_polish",
-    "fit_residues", "time_errors", "freq_errors", "log_pole_grid", "fit_common_foster", "splu_factory",
-    "separate_poles",
+    "helper_log_shifts", "assembly_rational_krylov_basis", "assembly_galerkin_modal", "Foster", "solver_vector_fit_real", "solver_varpro_polish",
+    "solver_fit_residues", "validation_time_errors", "validation_freq_errors", "helper_log_pole_grid", "solver_fit_common_foster", "solver_splu_factory",
+    "helper_separate_poles",
 ]
 
 
@@ -57,12 +57,12 @@ class Foster:
             raise ValueError("last axis of res must match taus")
 
     @property
-    def dc(
+    def physics_dc_gain(
         self: Foster,
     ) -> np.ndarray:
         return self.res.sum(axis=-1)
 
-    def freq(
+    def physics_frequency_response(
         self: Foster,
         f_hz,
     ) -> np.ndarray:
@@ -71,7 +71,7 @@ class Foster:
         phi = 1.0 / (1.0 + s[None, :] * self.taus[:, None])          # (K, F)
         return self.res @ phi
 
-    def step(
+    def physics_step_response(
         self: Foster,
         t_s,
     ) -> np.ndarray:
@@ -80,7 +80,7 @@ class Foster:
         phi = -np.expm1(-t[None, :] / self.taus[:, None])             # (K, T)
         return self.res @ phi
 
-    def t_frac(
+    def physics_time_to_fraction(
         self: Foster,
         frac: float = 1 - np.exp(-1.0),
         t_lo: float = 1e-11,
@@ -90,8 +90,8 @@ class Foster:
 
         Bisection on a log time axis after a dense scan; NaN where the response never reaches it."""
         t = np.logspace(np.log10(t_lo), np.log10(t_hi), 4001)
-        y = self.step(t)
-        dc = self.dc[..., None]
+        y = self.physics_step_response(t)
+        dc = self.physics_dc_gain[..., None]
         r = y / np.where(dc == 0, np.nan, dc)
         flat = r.reshape(-1, t.size)
         out = np.full(flat.shape[0], np.nan)
@@ -108,7 +108,7 @@ class Foster:
 
 
 # ------------------------------------------------------------------------------------------------- Krylov ROM
-def log_shifts(
+def helper_log_shifts(
     f_lo_hz: float,
     f_hi_hz: float,
     per_decade: float,
@@ -120,7 +120,7 @@ def log_shifts(
     return np.concatenate([[0.0], sig]) if include_zero else sig
 
 
-def splu_factory(
+def solver_splu_factory(
     A,
     permc_spec: str = "MMD_AT_PLUS_A",
 ):
@@ -137,7 +137,7 @@ class _Basis:
         self.V = np.empty((n, cap))
         self.k = 0
 
-    def append(self, X: np.ndarray, tol: float) -> int:
+    def assembly_append_orthonormal(self, X: np.ndarray, tol: float) -> int:
         kept = 0
         for j in range(X.shape[1]):
             x = np.array(X[:, j], float)
@@ -161,13 +161,13 @@ class _Basis:
         return kept
 
 
-def rational_krylov_basis(
+def assembly_rational_krylov_basis(
     K,
     M,
     B,
     shifts,
     n_moments: int = 2,
-    factor=splu_factory,
+    factor=solver_splu_factory,
     tol: float = 1e-9,
     log=None,
 ) -> np.ndarray:
@@ -183,17 +183,17 @@ def rational_krylov_basis(
         A = (K + sig * M) if sig else K
         solve = factor(A)
         X = np.asarray(solve(B), float).reshape(B.shape)
-        kept = basis.append(X, tol)
+        kept = basis.assembly_append_orthonormal(X, tol)
         for _ in range(n_moments - 1):
             X = np.asarray(solve(M @ X), float).reshape(B.shape)
-            kept += basis.append(X, tol)
+            kept += basis.assembly_append_orthonormal(X, tol)
         del solve, A
         if log:
             log(f"  krylov shift {sig:.3e} rad/s: kept {kept}, basis {basis.k}")
     return np.ascontiguousarray(basis.V[:, :basis.k])
 
 
-def galerkin_modal(
+def assembly_galerkin_modal(
     K,
     M,
     B,
@@ -223,7 +223,7 @@ def galerkin_modal(
 
 
 # ------------------------------------------------------------------------------------------------- fitting
-def log_pole_grid(
+def helper_log_pole_grid(
     tau_min: float,
     tau_max: float,
     n: int,
@@ -232,7 +232,7 @@ def log_pole_grid(
     return np.logspace(np.log10(tau_max), np.log10(tau_min), n)
 
 
-def vector_fit_real(
+def solver_vector_fit_real(
     f_hz,
     H,
     weights,
@@ -298,7 +298,7 @@ def _design(taus, f_hz, t_s):
     return Pf, Pt
 
 
-def fit_residues(
+def solver_fit_residues(
     taus,
     f_hz,
     Hf,
@@ -350,7 +350,7 @@ def fit_residues(
     return res, rms
 
 
-def varpro_polish(
+def solver_varpro_polish(
     taus0,
     f_hz,
     Hf,
@@ -374,34 +374,34 @@ def varpro_polish(
 
     lg_min = np.log(min_ratio)
 
-    def unpack(x):
+    def packing_unpack_taus(x):
         return np.exp(x[0] + np.concatenate([[0.0], np.cumsum(x[1:])]))
 
-    def resid(x):
-        taus = unpack(x)
+    def solver_weighted_residual(x):
+        taus = packing_unpack_taus(x)
         Pf, Pt = _design(taus, f_hz, t_s)
-        res, _ = fit_residues(taus, f_hz, Hf, wf, t_s, Yt, wt, dc, nonneg=nonneg)
+        res, _ = solver_fit_residues(taus, f_hz, Hf, wf, t_s, Yt, wt, dc, nonneg=nonneg)
         mf = (res @ Pf.T - Hf) * wf
         mt = (res @ Pt.T - Yt) * wt
         return np.concatenate([mf.real.ravel(), mf.imag.ravel(), mt.ravel()])
 
     t0 = np.sort(np.asarray(taus0, float))
-    t0 = np.sort(separate_poles(t0, min_ratio * 1.0001))
+    t0 = np.sort(helper_separate_poles(t0, min_ratio * 1.0001))
     x0 = np.concatenate([[np.log(t0[0])], np.maximum(np.diff(np.log(t0)), lg_min * 1.0001)])
     lb = np.concatenate([[np.log(tau_bounds[0])], np.full(t0.size - 1, lg_min)])
     ub = np.concatenate([[np.log(tau_bounds[1])], np.full(t0.size - 1, np.log(tau_bounds[1] / tau_bounds[0]))])
     x0 = np.clip(x0, lb + 1e-9, ub - 1e-9)
-    r0 = resid(x0)
-    sol = least_squares(resid, x0, bounds=(lb, ub), max_nfev=max_nfev, x_scale=1.0, diff_step=1e-4)
+    r0 = solver_weighted_residual(x0)
+    sol = least_squares(solver_weighted_residual, x0, bounds=(lb, ub), max_nfev=max_nfev, x_scale=1.0, diff_step=1e-4)
     info = {"cost0": float(0.5 * r0 @ r0), "cost": float(sol.cost), "nfev": int(sol.nfev), "status": int(sol.status),
             "min_ratio": min_ratio}
     if log:
         log(f"  varpro: cost {info['cost0']:.3e} -> {info['cost']:.3e} in {info['nfev']} evaluations")
-    taus = unpack(sol.x) if info["cost"] <= info["cost0"] else unpack(x0)
+    taus = packing_unpack_taus(sol.x) if info["cost"] <= info["cost0"] else packing_unpack_taus(x0)
     return np.sort(taus)[::-1], info
 
 
-def separate_poles(
+def helper_separate_poles(
     taus,
     min_ratio: float = 1.15,
 ) -> np.ndarray:
@@ -421,7 +421,7 @@ def separate_poles(
     return t
 
 
-def time_errors(
+def validation_time_errors(
     model: Foster,
     t_s,
     Yref,
@@ -432,12 +432,12 @@ def time_errors(
     """max_t |y_model - y_ref| / |dc_ref| over t_lo <= t <= t_hi, per pair (leading shape of model.res)."""
     t = np.asarray(t_s, float)
     m = (t >= t_lo * (1 - 1e-9)) & (t <= t_hi * (1 + 1e-9))
-    y = model.step(t[m])
+    y = model.physics_step_response(t[m])
     e = np.max(np.abs(y - np.asarray(Yref)[..., m]), axis=-1) / np.abs(dc_ref)
     return e
 
 
-def freq_errors(
+def validation_freq_errors(
     model: Foster,
     f_hz,
     Href,
@@ -448,7 +448,7 @@ def freq_errors(
 
     If ``band_floor`` is given, only frequencies where |Href| >= band_floor*|dc_ref| count (cross terms: their
     response vanishes into numerical noise long before 1 MHz). Returns (max |dB|, max |deg|, f_max_used)."""
-    Hm = model.freq(f_hz)
+    Hm = model.physics_frequency_response(f_hz)
     Href = np.asarray(Href)
     ratio = Hm / Href
     db = 20 * np.log10(np.abs(ratio))
@@ -464,7 +464,7 @@ def freq_errors(
     return db.max(axis=-1), deg.max(axis=-1), fmax
 
 
-def fit_common_foster(
+def solver_fit_common_foster(
     f_hz,
     Hf,
     t_s,
@@ -496,8 +496,8 @@ def fit_common_foster(
     w_vf = 1.0 / np.maximum(np.abs(Hf), floor_vf * adc)
     w_fit = 1.0 / np.maximum(np.abs(Hf), floor_fit * adc)
     w_t = np.broadcast_to(time_weight / adc, Yt.shape) / np.sqrt(max(Yt.shape[1], 1) / max(Hf.shape[1], 1))
-    taus0 = log_pole_grid(tau_min, tau_max, n_poles)
-    taus_vf, hist = vector_fit_real(f_hz, Hf, w_vf, taus0, n_iter=vf_iter,
+    taus0 = helper_log_pole_grid(tau_min, tau_max, n_poles)
+    taus_vf, hist = solver_vector_fit_real(f_hz, Hf, w_vf, taus0, n_iter=vf_iter,
                                     tau_bounds=(tau_min / 10, tau_max * 10), log=log)
     info = {"vf_iterations": len(hist), "vf_last_change": hist[-1] if hist else None,
             "taus_vf_s": taus_vf.tolist(), "n_poles": int(n_poles)}
@@ -505,13 +505,13 @@ def fit_common_foster(
     if polish:
         idx = np.arange(Hf.shape[0]) if polish_idx is None else np.asarray(polish_idx)
         nn_idx = None if nonneg is None else np.asarray(nonneg, bool)[idx]
-        taus, pinfo = varpro_polish(taus, f_hz, Hf[idx], w_fit[idx], t_s, Yt[idx], w_t[idx], dc[idx],
+        taus, pinfo = solver_varpro_polish(taus, f_hz, Hf[idx], w_fit[idx], t_s, Yt[idx], w_t[idx], dc[idx],
                                     tau_bounds=(tau_min / 10, tau_max * 10), min_ratio=min_ratio, nonneg=nn_idx,
                                     log=log)
         info["varpro"] = pinfo
     else:
-        taus = separate_poles(taus, min_ratio=min_ratio)
-    res, rms = fit_residues(taus, f_hz, Hf, w_fit, t_s, Yt, w_t, dc, nonneg=nonneg)
+        taus = helper_separate_poles(taus, min_ratio=min_ratio)
+    res, rms = solver_fit_residues(taus, f_hz, Hf, w_fit, t_s, Yt, w_t, dc, nonneg=nonneg)
     info["fit_rms_max"] = float(rms.max())
     info["min_pole_ratio"] = float(np.min(np.sort(taus)[1:] / np.sort(taus)[:-1])) if taus.size > 1 else None
     info["max_abs_residue_over_dc"] = float(np.max(np.abs(res).max(axis=1) / np.abs(dc)))

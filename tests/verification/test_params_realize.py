@@ -611,7 +611,7 @@ def test_thermometer_channels_match_the_physical_converters_on_a_custom_device(r
     record["temp_sensors"]["value"] = rows
     cfg = io_load_device(record)
     world = assembly_device_worlds(cfg, batch=2, uncertainty="nominal", variation="off")
-    spec = ControllerSpec.from_config(cfg, n_batch=2)
+    spec = ControllerSpec.assembly_from_config(cfg, n_batch=2)
     physical = TempSensorsHw.assembly_temperature_hardware_from_plant(world)
     assert world.temp_sensors.names == tuple(sensor.name for sensor in spec.temp_sensors)
     assert physical.S == len(rows)

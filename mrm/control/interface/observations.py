@@ -23,7 +23,7 @@ class StrictChannels(Mapping):
     __slots__ = ("_channels_by_name", "_channel_kind")
 
     def __init__(
-        self: StrictChannels,
+        self: StrictChannels,  # self = channels (mixed units) - read-only values of channels visible to this controller - type StrictChannels
         data: Mapping[str, Any],
         what: str = "sensor",
     ) -> None:
@@ -38,7 +38,7 @@ class StrictChannels(Mapping):
         self._channel_kind = what
 
     def __getitem__(
-        self: StrictChannels,
+        self: StrictChannels,  # self = channels (mixed units) - read-only values of channels visible to this controller - type StrictChannels
         name: str,
     ) -> np.ndarray:
         try:
@@ -48,13 +48,19 @@ class StrictChannels(Mapping):
                 f"{self._channel_kind} channel {name!r} is not declared for this controller (declared: {sorted(self._channels_by_name)})"
             ) from None
 
-    def __iter__(self: StrictChannels) -> Iterator[str]:
+    def __iter__(
+        self: StrictChannels,  # self = channels (mixed units) - read-only values of channels visible to this controller - type StrictChannels
+    ) -> Iterator[str]:
         return iter(self._channels_by_name)
 
-    def __len__(self: StrictChannels) -> int:
+    def __len__(
+        self: StrictChannels,  # self = channels (mixed units) - read-only values of channels visible to this controller - type StrictChannels
+    ) -> int:
         return len(self._channels_by_name)
 
-    def __repr__(self: StrictChannels) -> str:
+    def __repr__(
+        self: StrictChannels,  # self = channels (mixed units) - read-only values of channels visible to this controller - type StrictChannels
+    ) -> str:
         return f"StrictChannels({sorted(self._channels_by_name)})"
 
 
@@ -81,7 +87,9 @@ class Observation:
     new: Mapping = dataclasses.field(default_factory=dict)
     active: np.ndarray | None = None
 
-    def __post_init__(self: Observation) -> None:
+    def __post_init__(
+        self: Observation,  # self = sample (mixed units) - released sensor readings, validity flags and applied settings at the controller edge - type Observation
+    ) -> None:
         object.__setattr__(self, "tick", int(self.tick))
         if not isinstance(self.sensors, StrictChannels):
             object.__setattr__(self, "sensors", StrictChannels(self.sensors, "sensor"))
@@ -90,18 +98,22 @@ class Observation:
 
     # derived time in seconds, tick * dt_s (never accumulated).
     @property
-    def t_s(self: Observation) -> float:
+    def helper_time_s(
+        self: Observation,  # self = sample (mixed units) - released sensor readings, validity flags and applied settings at the controller edge - type Observation
+    ) -> float:
         return self.tick * self.dt_s
 
     def __getitem__(
-        self: Observation,
+        self: Observation,  # self = sample (mixed units) - released sensor readings, validity flags and applied settings at the controller edge - type Observation
         name: str,
     ) -> np.ndarray:
         return self.sensors[name]
 
     # index of the single active ring under round_robin, or -1 when all rings are active.
     @property
-    def active_ring(self: Observation) -> int:
+    def helper_active_ring(
+        self: Observation,  # self = sample (mixed units) - released sensor readings, validity flags and applied settings at the controller edge - type Observation
+    ) -> int:
         if self.active is None:
             return -1
         active_ring_indices = np.flatnonzero(self.active)
@@ -120,7 +132,7 @@ class Controller(Protocol):
 
     def reset(
         self: Controller,
-        spec: ControllerSpec,
+        spec: ControllerSpec,  # spec = spec (mixed units) - controller channel layout, sensor names and allowed actuator ranges - type ControllerSpec
     ) -> None: ...
 
     def step(
@@ -130,13 +142,13 @@ class Controller(Protocol):
 
 
 # `ctrl.telemetry()` if it exists, else {}.
-def controller_telemetry(ctrl: Any) -> dict[str, np.ndarray]:
+def helper_controller_telemetry(ctrl: Any) -> dict[str, np.ndarray]:
     telemetry_function = getattr(ctrl, "telemetry", None)
     return dict(telemetry_function()) if callable(telemetry_function) else {}
 
 
 # `ctrl.fast_kernel` if it exists, else None.
-def controller_fast_kernel(ctrl: Any):
+def helper_controller_fast_kernel(ctrl: Any):
     return getattr(ctrl, "fast_kernel", None)
 
 
@@ -162,12 +174,12 @@ class BaseController:
         params: Mapping[str, Any] | Any | None = None,
         **overrides: Any,
     ) -> None:
-        self.params = self._make_params(params, overrides)
+        self.params = self._assembly_controller_params(params, overrides)
         self.spec: ControllerSpec | None = None
 
     # build the declared controller settings, apply overrides, and reject unknown setting names.
     @classmethod
-    def _make_params(
+    def _assembly_controller_params(
         cls: type[BaseController],
         params,
         overrides,
@@ -188,8 +200,8 @@ class BaseController:
     # store the interface description before allocating controller state.
     def reset(
         self: BaseController,
-        spec: ControllerSpec,
-    ) -> None:
+        spec: ControllerSpec,  # spec = spec (mixed units) - controller channel layout, sensor names and allowed actuator ranges - type ControllerSpec
+    ) -> None:  # return = None - store the interface description before allocating controller state - type None
         self.spec = spec
 
     def step(
@@ -202,35 +214,35 @@ class BaseController:
         return {}
 
     # helpers
-    def _require_controller_spec(self: BaseController) -> ControllerSpec:
+    def _validation_reset_spec(self: BaseController) -> ControllerSpec:
         if self.spec is None:
             raise RuntimeError(f"{type(self).__name__}: call reset(spec) first")
         return self.spec
 
 
     # Concrete shape of symbols such as ('B', 'N') from the spec.
-    def shape(
+    def helper_named_shape(
         self: BaseController,
         *symbols,
     ) -> tuple[int, ...]:
-        dimensions = self._require_controller_spec().dims
+        dimensions = self._validation_reset_spec().helper_dimensions
         return tuple(
             dimensions[dimension] if isinstance(dimension, str) else int(dimension) for dimension in symbols
         )
 
     # Create zeros with named dimensions - ("B", "N") means one entry per world and ring.
-    def zeros(
+    def assembly_zeros(
         self: BaseController,
         *symbols,
         dtype=np.float64,
     ) -> np.ndarray:
-        return np.zeros(self.shape(*symbols), dtype=dtype)
+        return np.zeros(self.helper_named_shape(*symbols), dtype=dtype)
 
     # Create an array of fill_value using dimensions such as ("B", "N").
-    def full(
+    def assembly_full(
         self: BaseController,
         *symbols,
         fill_value,
         dtype=np.float64,
     ) -> np.ndarray:
-        return np.full(self.shape(*symbols), fill_value, dtype=dtype)
+        return np.full(self.helper_named_shape(*symbols), fill_value, dtype=dtype)

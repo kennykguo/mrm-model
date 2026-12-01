@@ -7,7 +7,7 @@ from typing import Any, Callable
 import numpy as np
 
 from mrm.params.config import Config
-from .configuration import Experiment, _corners
+from .configuration import Experiment, _helper_experiment_corners
 from .case_plan import helper_world_settings
 from .cases import CaseResult
 from .reporting import helper_report_number, assembly_report_header, validation_report_criteria
@@ -40,11 +40,11 @@ def assembly_operating_point_survey(
     # Save warnings about a particular device and operating grid alongside its measurements.
     with warnings.catch_warnings(record=True) as wl:
         warnings.simplefilter("always")
-        survey = runner.solve_locked_steady_state(cfg, ambient_c=amb, bias_v=bv, batch=exp.batch, seeds=exp.seeds,
-                                                  p_in_w=exp.option("p_in_w"), uncertainty=u, variation=v)
+        survey = runner.solve_locked_steady_state(cfg, ambient_c=amb, bias_v=bv, batch=exp.helper_batch_size, seeds=exp.helper_experiment_seeds,
+                                                  p_in_w=exp.helper_extension_option("p_in_w"), uncertainty=u, variation=v)
     # Measure elapsed wall time separately from the static coordinates, which have no time axis.
     wall = time.perf_counter() - t0
-    log(f"  {label}: {amb.size} ambient x {bv.size} bias x B = {exp.batch}, {wall:.1f} s wall")
+    log(f"  {label}: {amb.size} ambient x {bv.size} bias x B = {exp.helper_batch_size}, {wall:.1f} s wall")
     arrays = {k: np.asarray(getattr(survey, k)) for k in ("ambient_c", "bias_v", "detuning_target_m", "reloma_db",
                                                           "reloma_unrestricted_db", "t_ring_k", "p_abs_w",
                                                           "p_heater_w", "heater_code", "code_ok", "fsr_hop_risk",
@@ -81,8 +81,8 @@ def assembly_operating_point_survey(
                "wrong_line_risk_max": arrays["wrong_line_risk"].max(axis=(0, 1)),
                "no_code_points": (~arrays["code_ok"]).sum(axis=(0, 1))}
     res = CaseResult(label=label, metrics=metrics, trace=None, truth_final={},
-                     manifest_inputs={"locked_steady_state": True, "uncertainty": u, "variation": v, "batch": exp.batch,
-                                      "seeds": exp.seeds, "p_in_w": exp.option("p_in_w"),
+                     manifest_inputs={"locked_steady_state": True, "uncertainty": u, "variation": v, "batch": exp.helper_batch_size,
+                                      "seeds": exp.helper_experiment_seeds, "p_in_w": exp.helper_extension_option("p_in_w"),
                                       "config_hash": cfg.helper_device_fingerprint(), "case_config_hash": cfg.helper_device_fingerprint()},
                      wall_s=wall, warnings=summary["warnings"], group="locked_steady_state")
     return (
@@ -107,7 +107,7 @@ def assembly_survey_experiment(
     str,  # return[4] = status (1) - outcome of this experiment, including refused compression or failed acceptance - type str scalar
     dict,  # return[5] = extras (mixed units) - additional saved survey arrays or convergence evidence - type dict
 ]:
-    g = exp.grid
+    g = exp.helper_sweep_grid
     # Include both endpoint temperatures in the default five-degree grid.
     amb = np.asarray(g.get("ambient_c", np.arange(0.0, 105.0 + 1e-9, 5.0)), float)
     bv = np.asarray(g.get("bias_v", np.arange(1.0, 3.75 + 1e-9, 0.25)), float)
@@ -127,12 +127,12 @@ def assembly_survey_experiment(
     u, v = helper_world_settings(exp, default_unc="nominal", default_var="off")
     # A named corner repeats the same operating grid with specific alternative device values.
     cases = [("locked_steady_state", {})] + [(f"locked_steady_state/corner/{cn}", calts)
-                                             for cn, calts in _corners(exp, ())]
+                                             for cn, calts in _helper_experiment_corners(exp, ())]
     results, per, arrays_all = [], {}, {}
     # Save each corner under its own case name so coverage and optical range can be compared.
     for label, calts in cases:
         # The main case uses the resolved preset. A corner replaces only its specified device inputs.
-        cfg = exp.config((), calts) if calts else exp.cfg
+        cfg = exp.io_load_device_variant((), calts) if calts else exp.cfg
         r, sm, ar = assembly_operating_point_survey(exp, cfg, amb, bv, u, v, label, log)
         results.append(r)
         per[label] = sm
@@ -141,13 +141,13 @@ def assembly_survey_experiment(
     arrays = arrays_all["locked_steady_state"]
     # The printed heat map uses the main case, while separate saved arrays retain every corner and world.
     bank = arrays["oracle_reloma_bank_db"]
-    summary = {"ambient_c": amb.tolist(), "bias_v": bv.tolist(), "batch": exp.batch, "uncertainty": u,
+    summary = {"ambient_c": amb.tolist(), "bias_v": bv.tolist(), "batch": exp.helper_batch_size, "uncertainty": u,
                "variation": v, **main, "cases": {k: {kk: vv for kk, vv in sm.items() if kk != "oracle_reloma_bank_db"}
                                                  for k, sm in per.items()}}
     lines = assembly_report_header(exp, False)
     lines.append(f"locked steady state (validation bound BND-4): {amb.size} ambient points "
                  f"{helper_report_number(amb.min())}..{helper_report_number(amb.max())} degC x {bv.size} bias points {helper_report_number(bv.min())}..{helper_report_number(bv.max())}"
-                 f" V, B = {exp.batch} ({u}, variation {v})")
+                 f" V, B = {exp.helper_batch_size} ({u}, variation {v})")
     lines.append("| case | code-range coverage | points without a code | FSR-hop risk points | supply-limited points "
                  "(min droop) | wrong-line risk max (mean) | heater codes | BND-4 max (dB) |")
     lines.append("|---|---|---|---|---|---|---|---|")

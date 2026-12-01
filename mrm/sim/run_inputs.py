@@ -85,7 +85,7 @@ def assembly_run_controller(
     if not isinstance(controller, str):
         return controller
     from mrm.control import registry
-    return registry.create(controller, dict(controller_params or {}))
+    return registry.assembly_controller(controller, dict(controller_params or {}))
 
 
 # Resolve the disturbance schedule that supplies the plant inputs throughout this run.

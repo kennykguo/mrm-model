@@ -9,7 +9,7 @@ import scipy.sparse.linalg as spla
 from mrm import materials
 from mrm.params.extraction import mor
 
-from mrm.params.extraction.heat_study.device import ThermalConfig, log, material_table
+from mrm.params.extraction.heat_study.device import ThermalConfig, io_log_progress, physics_material_table
 from mrm.params.extraction.heat_study.observations import ModeWeight
 
 
@@ -30,7 +30,7 @@ class Shape3:
     priority: int = 0
 
     # Boolean mask of the points (x, y, z) inside the shape (edges included).
-    def contains(
+    def helper_contains_points(
         self: Shape3,
         x,
         y,
@@ -55,7 +55,7 @@ class Shape3:
 # for the bank test, `leads` adds the heater leads (a via and an M1 Cu line to +y) and `bus` a straight bus waveguide along x.
 # `arcs` = [(centre angle, span)] in rad splits each heater annulus into resistor arcs.
 # the box extends margin_um beyond the rings.
-def bank_geometry3d(
+def assembly_bank_geometry_3d(
     cfg: ThermalConfig,
     centres,
     margin_um: float = 400.0,
@@ -66,22 +66,22 @@ def bank_geometry3d(
     xs = [c[0] for c in centres]
     x0, x1 = min(xs) - margin_um, max(xs) + margin_um
     y0, y1 = -margin_um, margin_um
-    R, w, tf, ts = cfg.radius_um, cfg.rib_width_um, cfg.film_thick_um, cfg.slab_thick_um
-    shapes = [Shape3("sub", "box", (x0, x1, y0, y1, cfg.z_bot, -cfg.box_um), "si_sub"),
+    R, w, tf, ts = cfg.radius_um, cfg.helper_rib_width_um, cfg.helper_film_thickness_um, cfg.helper_slab_thickness_um
+    shapes = [Shape3("sub", "box", (x0, x1, y0, y1, cfg.helper_substrate_bottom_um, -cfg.box_um), "si_sub"),
               Shape3("box", "box", (x0, x1, y0, y1, -cfg.box_um, 0.0), "box"),
-              Shape3("clad", "box", (x0, x1, y0, y1, 0.0, cfg.z_beol0), "clad"),
-              Shape3("beol_lo", "box", (x0, x1, y0, y1, cfg.z_beol0, cfg.z_beol1), "beol_lo"),
-              Shape3("beol_hi", "box", (x0, x1, y0, y1, cfg.z_beol1, cfg.z_beol2), "beol_hi"),
-              Shape3("pass", "box", (x0, x1, y0, y1, cfg.z_beol2, cfg.z_top), "pass")]
-    s_in, s_out = cfg.slab_extents()
+              Shape3("clad", "box", (x0, x1, y0, y1, 0.0, cfg.helper_lower_beol_bottom_um), "clad"),
+              Shape3("beol_lo", "box", (x0, x1, y0, y1, cfg.helper_lower_beol_bottom_um, cfg.helper_beol_boundary_um), "beol_lo"),
+              Shape3("beol_hi", "box", (x0, x1, y0, y1, cfg.helper_beol_boundary_um, cfg.helper_upper_beol_top_um), "beol_hi"),
+              Shape3("pass", "box", (x0, x1, y0, y1, cfg.helper_upper_beol_top_um, cfg.helper_stack_top_um), "pass")]
+    s_in, s_out = cfg.helper_slab_extents()
     for i, (cx, cy) in enumerate(centres):
         keepout_r = R + cfg.keepout_um
         shapes += [
-            Shape3(f"ko_lo{i}", "annulus", (cx, cy, 0.0, keepout_r, cfg.z_beol0, cfg.z_beol1), "beol_lo_ko", 1),
-            Shape3(f"ko_hi{i}", "annulus", (cx, cy, 0.0, keepout_r, cfg.z_beol1, cfg.z_beol2), "beol_hi_ko", 1),
+            Shape3(f"ko_lo{i}", "annulus", (cx, cy, 0.0, keepout_r, cfg.helper_lower_beol_bottom_um, cfg.helper_beol_boundary_um), "beol_lo_ko", 1),
+            Shape3(f"ko_hi{i}", "annulus", (cx, cy, 0.0, keepout_r, cfg.helper_beol_boundary_um, cfg.helper_upper_beol_top_um), "beol_hi_ko", 1),
             Shape3(f"slab{i}", "annulus", (cx, cy, R - w / 2 - s_in, R + w / 2 + s_out, 0.0, ts), "si_slab", 2),
             Shape3(f"rib{i}", "annulus", (cx, cy, R - w / 2, R + w / 2, 0.0, tf), "si_film", 3)]
-        for k, (r0, r1, z0, z1, m) in enumerate(cfg.heater_rects()):
+        for k, (r0, r1, z0, z1, m) in enumerate(cfg.assembly_heater_rects()):
             if arcs is None:
                 shapes.append(Shape3(f"heater{i}_{k}", "annulus", (cx, cy, r0, r1, z0, z1), m, 5))
             else:       # resistor arcs (centre angle, span) in rad, each a separate body of the same heater
@@ -89,21 +89,21 @@ def bank_geometry3d(
                     shapes.append(Shape3(f"heater{i}_{k}_arc{a}", "sector",
                                          (cx, cy, r0, r1, z0, z1, thc - dth / 2, dth), m, 5))
         if cfg.family == "silicide_undercut":
-            shapes.append(Shape3(f"undercut{i}", "annulus", (cx, cy, 0.0, cfg.undercut_radius_um(),
+            shapes.append(Shape3(f"undercut{i}", "annulus", (cx, cy, 0.0, cfg.helper_undercut_radius_um(),
                                                               -cfg.box_um - cfg.undercut_depth_um, -cfg.box_um),
                                  "air", 6))
         if leads:
             # two leads at +/-10 deg from +y on the first heater annulus - a 0.4 um via up to the first BEOL level, then a 0.6 um wide, 0.2 um thick Cu line that runs 60 um past the ring in +y
-            r0, r1, z0, z1, m = cfg.heater_rects()[0]
+            r0, r1, z0, z1, m = cfg.assembly_heater_rects()[0]
             r_via = 0.5 * (r0 + r1)
             for sgn in (-1, 1):
                 ang = np.pi / 2 + sgn * np.radians(10.0)
                 vx, vy = cx + r_via * np.cos(ang), cy + r_via * np.sin(ang)
                 zv0 = z1 if m != "metal" else z1
                 shapes.append(Shape3(f"via{i}_{sgn}", "box",
-                                     (vx - 0.2, vx + 0.2, vy - 0.2, vy + 0.2, zv0, cfg.z_beol0), "cu", 6))
+                                     (vx - 0.2, vx + 0.2, vy - 0.2, vy + 0.2, zv0, cfg.helper_lower_beol_bottom_um), "cu", 6))
                 shapes.append(Shape3(f"m1_{i}_{sgn}", "box",
-                                     (vx - 0.3, vx + 0.3, vy - 0.2, cy + R + 60.0, cfg.z_beol0, cfg.z_beol0 + 0.2),
+                                     (vx - 0.3, vx + 0.3, vy - 0.2, cy + R + 60.0, cfg.helper_lower_beol_bottom_um, cfg.helper_lower_beol_bottom_um + 0.2),
                                      "cu", 6))
     if bus:
         # the bus runs along x below the first ring, with a 0.2 um gap to the rib
@@ -119,7 +119,7 @@ def bank_geometry3d(
 # Size field - h_ring in a box around the film of each ring, 3 h_ring in a wider box from 1 um into the BOX to 0.4 um above the pre-metal oxide, and elsewhere 4 h_ring + `growth` per um of distance from the row of rings, capped at h_far.
 # Leads and bus get their own size boxes.
 # returns p (3, N), t (4, E) and the shape index of each tetrahedron (by its centroid, highest priority wins).
-def mesh_3d(
+def assembly_mesh_3d(
     shapes: list,
     cfg: ThermalConfig,
     centres,
@@ -167,11 +167,11 @@ def mesh_3d(
         # far field - 4 h_ring + growth * (distance from a stadium of radius R + 4 um around the line of ring centres, at film mid-height)
         f = fl.add("MathEval")
         fl.setString(f, "F", f"{1.0 * h_ring / 0.25} + {growth} * Sqrt(Max(Sqrt(Max(Abs(x-{xc})-{half},0)^2 + y^2)"
-                             f" - {R + 4.0}, 0)^2 + (z - {cfg.film_thick_um / 2})^2)")
+                             f" - {R + 4.0}, 0)^2 + (z - {cfg.helper_film_thickness_um / 2})^2)")
         fids.append(f)
         for (cx, cy) in centres:
-            for (rr, z0, z1, h) in [(R + cfg.slab_out_um + 0.6, -0.1, cfg.film_thick_um + 0.1, h_ring),
-                                    (R + 6.0, -1.0, cfg.z_beol0 + 0.4, 3.0 * h_ring)]:
+            for (rr, z0, z1, h) in [(R + cfg.slab_out_um + 0.6, -0.1, cfg.helper_film_thickness_um + 0.1, h_ring),
+                                    (R + 6.0, -1.0, cfg.helper_lower_beol_bottom_um + 0.4, 3.0 * h_ring)]:
                 f = fl.add("Box")
                 fl.setNumber(f, "VIn", h)
                 fl.setNumber(f, "VOut", 1e9)
@@ -218,7 +218,7 @@ def mesh_3d(
     reg = np.full(t.shape[1], -1, int)
     best = np.full(t.shape[1], -10 ** 9)
     for i, shp in enumerate(shapes):
-        m = shp.contains(*cen) & (shp.priority >= best)
+        m = shp.helper_contains_points(*cen) & (shp.priority >= best)
         reg[m] = i
         best[m] = shp.priority
     if np.any(reg < 0):
@@ -235,7 +235,7 @@ def mesh_3d(
 # stiffness-dominated matrices use pyamg smoothed aggregation if its operator complexity is small.
 # otherwise use Jacobi.
 # large 3-D Krylov reductions pass this callable as their factor factory.
-def amg_factory(
+def solver_amg_factory(
     A,
 ):
     import pyamg
@@ -257,7 +257,7 @@ def amg_factory(
     if preconditioner is None:
         preconditioner = sp.diags(1.0 / diagonal)
 
-    def solve(X):
+    def solver_conjugate_gradient_columns(X):
         X = np.asarray(X, float)
         single_rhs = X.ndim == 1
         rhs_columns = X[:, None] if single_rhs else X
@@ -272,7 +272,7 @@ def amg_factory(
                 raise RuntimeError(f"CG did not converge (info {info})")
             out[:, j] = x
         return out[:, 0] if single_rhs else out
-    return solve
+    return solver_conjugate_gradient_columns
 
 
 # P1 tetrahedral heat conduction with k_x = k_y = k_r and independent k_z.
@@ -280,7 +280,7 @@ def amg_factory(
 # K is in W/K and M is in J/K on free DOFs.
 # temperatures are rises above the sink in K.
 # boundaries match AxisymFEM, without its 2 pi r volume factor.
-# region_vector and point_vector return free-DOF vectors, whereas the AxisymFEM versions return full-DOF vectors.
+# assembly_region_vector and assembly_point_vector return free-DOF vectors, whereas the AxisymFEM versions return full-DOF vectors.
 class Fem3D:
 
     def __init__(
@@ -307,28 +307,28 @@ class Fem3D:
         per_qp = lambda a: np.repeat(a[:, None], nq, axis=1)  # noqa: E731
 
         @BilinearForm
-        def stiff(u, v, w):
+        def physics_conduction_form(u, v, w):
             return w.kr * (u.grad[0] * v.grad[0] + u.grad[1] * v.grad[1]) + w.kz * u.grad[2] * v.grad[2]
 
         @BilinearForm
-        def mass(u, v, w):
+        def physics_capacity_form(u, v, w):
             return w.rc * u * v
 
-        K = stiff.assemble(self.basis, kr=per_qp(kr) * 1e-6, kz=per_qp(kz) * 1e-6)
-        M = mass.assemble(self.basis, rc=per_qp(rc) * 1e-18)
+        K = physics_conduction_form.assemble(self.basis, kr=per_qp(kr) * 1e-6, kz=per_qp(kz) * 1e-6)
+        M = physics_capacity_form.assemble(self.basis, rc=per_qp(rc) * 1e-18)
         bottom = self.mesh.facets_satisfying(lambda x: np.isclose(x[2], z_bot, atol=1e-9))
         if bc == "robin":
             fb = FacetBasis(self.mesh, ElementTetP1(), facets=bottom)
 
             @BilinearForm
-            def robin(
+            def physics_robin_form(
                 u,
                 v,
                 w,
             ):
                 return h_bottom * 1e-12 * u * v
 
-            K = K + robin.assemble(fb)
+            K = K + physics_robin_form.assemble(fb)
             self.free = np.arange(self.basis.N)
         else:
             D = self.basis.get_dofs(facets=bottom).all()
@@ -338,7 +338,7 @@ class Fem3D:
         self.n = self.free.size
 
     # Uniform load over the named shapes, normalized to sum 1 (a 1 W source or a volume-average observer).
-    def region_vector(
+    def assembly_region_vector(
         self: Fem3D,
         names,
     ) -> np.ndarray:
@@ -348,16 +348,16 @@ class Fem3D:
         ind = np.repeat(np.isin(self.reg, ids).astype(float)[:, None], nq, axis=1)
 
         @LinearForm
-        def lf(v, w):
+        def physics_region_load_form(v, w):
             return w.ind * v
 
-        b = lf.assemble(self.basis, ind=ind)
+        b = physics_region_load_form.assemble(self.basis, ind=ind)
         return b[self.free] / b.sum()
 
     # Observer row v_i = sum_p w_p phi_i(x_p), with the weights normalized to sum 1.
     # pts (3, N) in um.
-    # P1 interpolation, with a memory-bounded tetrahedron locator (a KD-tree of the centroids, batched barycentric tests over growing candidate lists. see `locate_tets`).
-    def point_vector(
+    # P1 interpolation, with a memory-bounded tetrahedron locator (a KD-tree of the centroids, batched barycentric tests over growing candidate lists. see `helper_locate_tets`).
+    def assembly_point_vector(
         self: Fem3D,
         pts,
         wts,
@@ -365,7 +365,7 @@ class Fem3D:
         pts = np.asarray(pts, float)
         w = np.asarray(wts, float)
         w = w / w.sum()
-        elem, bary = locate_tets(self.mesh.p, self.mesh.t, pts, tree=self._cache_tree())
+        elem, bary = helper_locate_tets(self.mesh.p, self.mesh.t, pts, tree=self._cache_tree())
         v = np.zeros(self.basis.N)
         np.add.at(v, self.mesh.t[:, elem].T.ravel(), (bary * w[:, None]).ravel())
         return v[self.free]
@@ -386,7 +386,7 @@ class Fem3D:
 # multiply the candidate count by four for unlocated points, up to 3072.
 # tol is the allowed negative barycentric coordinate.
 # if no candidate contains a point, use the best tested candidate and clip its negative coordinates before normalizing.
-def locate_tets(
+def helper_locate_tets(
     p,
     t,
     pts,
@@ -444,7 +444,7 @@ def locate_tets(
 
 # the ring_mode_weighted observer of a ring centred at (cx, cy), um - the mode-weight cross-section swept around the ring at nphi angles.
 # returns points (3, N), um, and weights w_obs r.
-def ring_points_3d(
+def helper_ring_observer_points_3d(
     mw_coarse: ModeWeight,
     cfg: ThermalConfig,
     cx: float,
@@ -468,7 +468,7 @@ def ring_points_3d(
 # Sources - the heaters of the rings `driven` (indices into `centres`).
 # Observers, in row order - ring_mode_weighted of every ring, heater_resistor of every ring, then ring_mode_weighted at every `victims` position (probe only - no ring structure there).
 # h_ring - element size at the rings, um.
-def run_3d(
+def physics_three_d_response(
     cfg: ThermalConfig,
     centres,
     driven,
@@ -482,32 +482,32 @@ def run_3d(
     victims=(),
 ):
     t0 = time.time()
-    shapes, _ = bank_geometry3d(cfg, centres, margin_um=margin, leads=leads, bus=bus, arcs=arcs)
+    shapes, _ = assembly_bank_geometry_3d(cfg, centres, margin_um=margin, leads=leads, bus=bus, arcs=arcs)
     if victims:
         margin = max(margin, max(abs(v[0]) for v in victims) + 400.0)
-        shapes, _ = bank_geometry3d(cfg, centres, margin_um=margin, leads=leads, bus=bus, arcs=arcs)
-    mats = dict(material_table(cfg))
+        shapes, _ = assembly_bank_geometry_3d(cfg, centres, margin_um=margin, leads=leads, bus=bus, arcs=arcs)
+    mats = dict(physics_material_table(cfg))
     mats["cu"] = ((float(materials.physics_metal_conductivity("cu_beol", cfg.t_k)),) * 2
                   + (float(materials.physics_volumetric_heat_capacity("cu", cfg.t_k)),))       # the solid Cu of the leads
-    p, t, reg = mesh_3d(shapes, cfg, centres, h_ring)
+    p, t, reg = assembly_mesh_3d(shapes, cfg, centres, h_ring)
     t_mesh = time.time() - t0
-    fem = Fem3D(p, t, reg, shapes, mats, cfg.z_bot, cfg.bottom_bc, cfg.h_bottom_w_per_m2_k)
+    fem = Fem3D(p, t, reg, shapes, mats, cfg.helper_substrate_bottom_um, cfg.bottom_bc, cfg.h_bottom_w_per_m2_k)
     heater_names = lambda i: [s_.name for s_ in shapes if s_.name.startswith(f"heater{i}_")]  # noqa: E731
-    B = np.column_stack([fem.region_vector(heater_names(i)) for i in driven])
-    rows = [fem.point_vector(*ring_points_3d(mw_coarse, cfg, cx, cy)) for (cx, cy) in centres]
-    rows += [fem.region_vector(heater_names(i)) for i in range(len(centres))]
-    rows += [fem.point_vector(*ring_points_3d(mw_coarse, cfg, vx, vy)) for (vx, vy) in victims]   # probe-only rings
+    B = np.column_stack([fem.assembly_region_vector(heater_names(i)) for i in driven])
+    rows = [fem.assembly_point_vector(*helper_ring_observer_points_3d(mw_coarse, cfg, cx, cy)) for (cx, cy) in centres]
+    rows += [fem.assembly_region_vector(heater_names(i)) for i in range(len(centres))]
+    rows += [fem.assembly_point_vector(*helper_ring_observer_points_3d(mw_coarse, cfg, vx, vy)) for (vx, vy) in victims]   # probe-only rings
     C = np.vstack(rows)
-    shifts = mor.log_shifts(1e-2, 1e8, per_decade)
-    V = mor.rational_krylov_basis(fem.K, fem.M, B, shifts, n_moments=2, factor=amg_factory)
-    fm = mor.galerkin_modal(fem.K, fem.M, B, C, V)
-    dc = np.asarray(C @ amg_factory(fem.K)(B))
+    shifts = mor.helper_log_shifts(1e-2, 1e8, per_decade)
+    V = mor.assembly_rational_krylov_basis(fem.K, fem.M, B, shifts, n_moments=2, factor=solver_amg_factory)
+    fm = mor.assembly_galerkin_modal(fem.K, fem.M, B, C, V)
+    dc = np.asarray(C @ solver_amg_factory(fem.K)(B))
     info = {"nodes": int(fem.mesh.nvertices), "tets": int(fem.mesh.nelements), "h_ring_um": h_ring,
             "mesh_seconds": round(t_mesh, 1), "total_seconds": round(time.time() - t0, 1),
             "rom_order": int(fm.taus.size),
-            "rom_dc_rel_err": float(np.max(np.abs(fm.dc - dc) / np.abs(dc))), "leads": leads, "bus": bus,
+            "rom_dc_rel_err": float(np.max(np.abs(fm.physics_dc_gain - dc) / np.abs(dc))), "leads": leads, "bus": bus,
             "margin_um": margin}
-    log(f"3-D model ({len(centres)} rings, h {h_ring}): {info}")
+    io_log_progress(f"3-D model ({len(centres)} rings, h {h_ring}): {info}")
     return (
         dc,
         fm,

@@ -11,9 +11,9 @@ from mrm.control.startup.design import (
 
 
 # Drive coordinate w = (code/code_max)^q (array or scalar).
-def w_of_code(
+def helper_drive_from_code(
     code,
-    code_max: int,
+    code_max: int,  # code_max = c_max (codes) - heater command at the upper end of the drive coordinate - type int scalar
     q: int,
 ):
     x = np.clip(np.asarray(code, dtype=np.float64) / float(code_max), 0.0, 1.0)
@@ -21,11 +21,11 @@ def w_of_code(
 
 
 # Nearest heater code for drive coordinate w (int64), clipped to [code_min, code_max].
-def code_of_w(
+def helper_code_from_drive(
     w,
-    code_max: int,
+    code_max: int,  # code_max = c_max (codes) - heater command at the upper end of the drive coordinate - type int scalar
     q: int,
-    code_min: int = 0,
+    code_min: int = 0,  # code_min = c_min (codes) - lower allowed command code - type int scalar
 ):
     x = np.clip(np.asarray(w, dtype=np.float64), 0.0, 1.0) ** (1.0 / q)
     return np.clip(np.rint(x * code_max), code_min, code_max).astype(np.int64)
@@ -39,34 +39,34 @@ def code_of_w(
 # floor its denominator at 1e-3.
 # power drive uses P=x*P_drive_fs.
 # require nominal heater law and full-scale power.
-def heater_power_w(
+def physics_heater_power_w(
     code,
     d: NominalDesign,
 ):
-    if d.heater_law is None or d.p_drive_fs_w is None:
+    if d.heater_law is None or d.physics_p_drive_fs_w is None:
         raise ValueError("heater_power_w needs the heater_nominal knowledge token")
     code_fraction = np.clip(np.asarray(code, dtype=np.float64) / d.code_max, 0.0, 1.0)
     y = d.y_per_w or 0.0
     if d.heater_law == "voltage":
-        cold_power_w = code_fraction ** 2 * d.p_drive_fs_w
+        cold_power_w = code_fraction ** 2 * d.physics_p_drive_fs_w
         return cold_power_w if y <= 0 else (np.sqrt(1.0 + 4.0 * y * cold_power_w) - 1.0) / (2.0 * y)
     if d.heater_law == "current":
-        cold_power_w = code_fraction ** 2 * d.p_drive_fs_w
+        cold_power_w = code_fraction ** 2 * d.physics_p_drive_fs_w
         return cold_power_w / np.maximum(1.0 - y * cold_power_w, 1e-3)
-    return code_fraction * d.p_drive_fs_w
+    return code_fraction * d.physics_p_drive_fs_w
 
 
 # estimate nominal heater supply current in A, using TCR-adjusted resistance.
 # current drive returns its set current.
 # other laws use sqrt(P/R(T)).
 # for power-linear drive this is RMS current, matching electrical.physics_apply_supply_limits.
-def heater_current_a(
+def physics_heater_current_a(
     code,
     d: NominalDesign,
 ):
     if not d.r_cold_ohm:
         raise ValueError("heater_current_a needs the heater_nominal knowledge token")
-    power_w = heater_power_w(code, d)
+    power_w = physics_heater_power_w(code, d)
     resistance_ohm = d.r_cold_ohm * (1.0 + (d.y_per_w or 0.0) * power_w)       # R(T_h) = R0 (1 + TCR R_th,H P) = R0 (1 + y P)
     code_fraction = np.clip(np.asarray(code, dtype=np.float64) / d.code_max, 0.0, 1.0)
     if d.heater_law == "current" and d.i_fs_a is not None:
@@ -78,7 +78,7 @@ def heater_current_a(
 # Positions (in FSR units, from 0) of the first `k` line crossings of a ring heated from the crossing of `first_line`, with their line indices and relative orders.
 # Heating lowers the resonance frequency - the resonance meets line m (order offset j) when it has moved by frac((f_first - f_m) / FSR) + j FSRs.
 # returns (v (k,), lines (k,), orders (k,)).
-def predicted_pattern(
+def physics_predicted_crossing_pattern(
     line_freq_hz,
     fsr_hz: float,
     first_line: int,
@@ -101,7 +101,7 @@ def predicted_pattern(
 
 # g(w) = w^gamma / (1 + c w^gamma) on the grid (gamma, c) - (G*C, K) rows, and the (gamma, c) of each row.
 # g maps the drive coordinate w of each resonance to its (scaled) resonance shift - gamma is the drive-law exponent and c the curvature (heater-resistor droop and thermo-optic curvature).
-def _drive_shift_map(
+def _assembly_drive_shift_rows(
     w,
     cs,
     gammas,
@@ -126,7 +126,7 @@ def _drive_shift_map(
 # at least L+1 crossings expose a full FSR and its distinctive gap.
 # curvature range [-0.25, 0.75] covers nominal droop y*P_fs about 0.56 and thermo-optic beta of a few 1e-3/K.
 # excluding more strongly bent maps reduces window-A/window-B aliases.
-# law_exponents supplies alternative gamma values when the assumed drive law differs from the actual one.
+# helper_law_exponents supplies alternative gamma values when the assumed drive law differs from the actual one.
 # lines and orders have one entry per sorted crossing.
 # orders are relative to the first FSR.
 # fsr_hz, curvature, exponent, offset, and scale describe the fit.
@@ -141,7 +141,7 @@ def _drive_shift_map(
 # in synthetic window-A/B maps with both drive laws, threshold 1.5 confidently mislabelled about 1%.
 # threshold two produced none and retained about 80% of correct labels.
 # this threshold is a calibration hyperparameter.
-def label_lines_by_pattern(
+def solver_label_lines_by_pattern(
     w_events,
     line_freq_hz,
     *,
@@ -173,12 +173,12 @@ def label_lines_by_pattern(
         return out
     fsr_grid = np.linspace(fsr_range_hz[0], fsr_range_hz[1], n_fsr)
     curvature_grid = np.linspace(curvature_range[0], curvature_range[1], n_curv)
-    x, map_parameters = _drive_shift_map(w, curvature_grid, exponents)  # (G*C, K)
+    x, map_parameters = _assembly_drive_shift_rows(w, curvature_grid, exponents)  # (G*C, K)
     best = (np.inf, None)
     best_by_labelling = {}
     for fsr in fsr_grid:
         for m in range(n_lines):
-            v, line_labels, relative_orders = predicted_pattern(f, fsr, m, n_events)
+            v, line_labels, relative_orders = physics_predicted_crossing_pattern(f, fsr, m, n_events)
             vm = v.mean()
             dv = v - vm
             svv = float(dv @ dv)
@@ -215,7 +215,7 @@ def label_lines_by_pattern(
     r0, (fsr, (gm, c), m, line_labels, relative_orders, a, b) = best
     others = [v for kk, v in best_by_labelling.items() if kk != tuple(line_labels.tolist())]
     ambiguity = (min(others) / max(r0, 1e-9)) if others else np.inf
-    edge = _on_edge(fsr, c, fsr_grid, curvature_grid)
+    edge = _validation_on_search_edge(fsr, c, fsr_grid, curvature_grid)
     out.update(
         lines=line_labels.astype(int),
         orders=relative_orders.astype(int),
@@ -233,7 +233,7 @@ def label_lines_by_pattern(
 
 
 # True when the best FSR or curvature sits on the first or last point of its search grid (a grid of one point has no edge).
-def _on_edge(
+def _validation_on_search_edge(
     fsr,
     c,
     fs,
@@ -249,12 +249,12 @@ def _on_edge(
     return e
 
 
-# Drive-law exponents for the pattern fit (the `exponents` of `label_lines_by_pattern`).
+# Drive-law exponents for the pattern fit (the `exponents` of `solver_label_lines_by_pattern`).
 # the heater law is a hypothesis of the uncertainty set (voltage, current, power).
 # a power-linear driver
 # read in the q = 2 coordinate shows P ~ w^(1/2), and a voltage or current driver read with q = 1 shows P ~ w^2.
 # so both are tried - (1, 1/2) for q = 2 and (1, 2) for q = 1.
-def law_exponents(
+def helper_law_exponents(
     design: "NominalDesign | None",
     q: int,
 ) -> tuple:
@@ -262,7 +262,7 @@ def law_exponents(
 
 
 # the resonances to fit - every map without its lowest resonance when it has at least L + 2 (the first one is often a landing from a state captured at the sweep start, with a different self-heating offset).
-def drop_first(
+def helper_drop_first_resonance(
     events: Sequence,
     n_lines: int,
 ) -> list[np.ndarray]:
@@ -273,8 +273,8 @@ def drop_first(
     return out
 
 
-# Extend a fit made without the lowest resonance (`drop_first`) to every resonance of `w_all` - the dropped one is the crossing just before the first fitted one in the cyclic line order.
-def with_first(
+# Extend a fit made without the lowest resonance (`helper_drop_first_resonance`) to every resonance of `w_all` - the dropped one is the crossing just before the first fitted one in the cyclic line order.
+def helper_with_first_resonance(
     fit: dict,
     w_all,
     line_freq_hz,
@@ -284,7 +284,7 @@ def with_first(
     if k == w.size or k == 0 or not np.isfinite(fit.get("fsr_hz", np.nan)):
         return fit
     f = np.asarray(line_freq_hz, dtype=np.float64)
-    _, cyc, _ = predicted_pattern(f, fit["fsr_hz"], int(fit["lines"][0]), f.size)
+    _, cyc, _ = physics_predicted_crossing_pattern(f, fit["fsr_hz"], int(fit["lines"][0]), f.size)
     out = dict(fit)
     out["lines"] = np.concatenate([[int(cyc[-1])], np.asarray(fit["lines"], int)])
     out["orders"] = np.concatenate([[0], np.asarray(fit["orders"], int) + 1])
@@ -297,7 +297,7 @@ def with_first(
 # a nominal +/-15% window of 1.53-2.07 THz misses a window-A world at 1.47 THz.
 # that restricted fit can confidently assign the wrong pattern.
 # tests/verification/test_ctrl_b_calibration.py checks this case.
-def fsr_prior_hz(
+def helper_fsr_prior_hz(
     design: NominalDesign | None,
     rel: float = 0.2,
     default=(1.3e12, 2.1e12),
@@ -320,8 +320,8 @@ def fsr_prior_hz(
 # minimize summed per-ring squared residuals for the shared parameters, then choose each ring's best first line and ambiguity there.
 # skip rings with fewer than three crossings.
 # a border fit fails every ring when require_interior=True.
-# return one label_lines_by_pattern result dictionary per ring.
-def label_bank_by_pattern(
+# return one solver_label_lines_by_pattern result dictionary per ring.
+def solver_label_bank_by_pattern(
     events: Sequence,
     line_freq_hz,
     *,
@@ -346,12 +346,12 @@ def label_bank_by_pattern(
     for i in use:
         w = ws[i]
         k = w.size
-        x, par = _drive_shift_map(w, cs, exponents)  # (G*C, K)
+        x, par = _assembly_drive_shift_rows(w, cs, exponents)  # (G*C, K)
         xm = x.mean(axis=1, keepdims=True)
         r_all = np.full((n_fsr, n_gc, n_l), np.inf)
         for a, fsr in enumerate(fs):
             for m in range(n_l):
-                v, _, _ = predicted_pattern(f, fsr, m, k)
+                v, _, _ = physics_predicted_crossing_pattern(f, fsr, m, k)
                 dv = v - v.mean()
                 svv = float(dv @ dv)
                 if svv <= 0:
@@ -372,7 +372,7 @@ def label_bank_by_pattern(
     if not use:
         return [
             (
-                label_lines_by_pattern(
+                solver_label_lines_by_pattern(
                     w,
                     f,
                     fsr_range_hz=fsr_range_hz,
@@ -390,7 +390,7 @@ def label_bank_by_pattern(
         ]
     a, j = np.unravel_index(int(np.argmin(tot)), tot.shape)
     fsr, (gm, c) = fs[a], par[j]
-    edge = _on_edge(fsr, c, fs, cs)
+    edge = _validation_on_search_edge(fsr, c, fs, cs)
     for i, w in enumerate(ws):
         if i not in per:
             out.append(
@@ -412,7 +412,7 @@ def label_bank_by_pattern(
         r = per[i][a, j]
         o = np.argsort(r)
         m, r0 = int(o[0]), float(r[o[0]])
-        v, ln, od = predicted_pattern(f, fsr, m, w.size)
+        v, ln, od = physics_predicted_crossing_pattern(f, fsr, m, w.size)
         wg = np.power(np.maximum(w, 0.0), gm)
         x = wg / (1.0 + c * wg)
         dv = v - v.mean()

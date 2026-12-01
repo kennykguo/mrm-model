@@ -61,7 +61,7 @@ def assembly_controller_ranking(
         with tempfile.TemporaryDirectory(prefix="mrm_report_") as td:
             f = Path(td) / "compare.yaml"
             f.write_text(yaml.safe_dump(doc, sort_keys=False))
-            res = experiment.run(str(f), write=False, log=log, options={"n_threads": int(n_threads)})
+            res = experiment.io_run_experiment(str(f), write=False, log=log, options={"n_threads": int(n_threads)})
         summary = res.summary
         source = {"experiment": "experiments/examples/compare_locks.yaml re-based on the preset", "n_mc": int(n_mc),
                   "experiment_hash": res.experiment_hash[:16]}

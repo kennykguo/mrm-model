@@ -297,7 +297,7 @@ class VectorRecorder:
         lay = spec.layout
         B = spec.n_batch
         record = self.max_steps is None or len(self._ticks) < self.max_steps
-        o = lay.packing_observations(obs.tick, obs.sensors, obs.new, obs.active_ring) if record else None
+        o = lay.packing_observations(obs.tick, obs.sensors, obs.new, obs.helper_active_ring) if record else None
         compiled = isinstance(self.inner, CompiledController)
         act_in = self._held_before(obs) if compiled else None
         actions = self.inner.step(obs)
@@ -359,7 +359,7 @@ class VectorRecorder:
             ticks=np.asarray(self._ticks, dtype=np.int64), obs=obs, act=act,
             written=(np.stack(self._written) if K else np.zeros((0, len(lay.act)), bool)),
             reset_before=np.asarray(self._reset, dtype=bool), layout_rows=_json_rows(lay.packing_layout_rows()),
-            layout_fingerprint=lay.helper_layout_fingerprint(), spec_fingerprint=spec.fingerprint(), act_in=act_in,
+            layout_fingerprint=lay.helper_layout_fingerprint(), spec_fingerprint=spec.helper_spec_fingerprint(), act_in=act_in,
             spec_i64=si, spec_f64=sf, meta=m)
 
 
@@ -399,7 +399,7 @@ def run_recorded(
     from mrm.sim import runner
     if isinstance(controller, str):
         from mrm.control import registry
-        controller = registry.create(controller, dict(run_kwargs.pop("controller_params", None) or {}))
+        controller = registry.assembly_controller(controller, dict(run_kwargs.pop("controller_params", None) or {}))
     rec = VectorRecorder(controller, max_steps=max_steps)
     if run_kwargs.get("path", "auto") == "compiled":
         raise ValueError("vectors are recorded on the Python path (path='python' or 'auto')")
@@ -601,8 +601,8 @@ def _check_layout(
     if spec.layout.helper_layout_fingerprint() != vec.layout_fingerprint:
         raise VectorError(f"layout {spec.layout.helper_layout_fingerprint()} of this spec != {vec.layout_fingerprint} of the "
                           f"vectors")
-    if check_spec and spec.fingerprint() != vec.spec_fingerprint:
-        raise VectorError(f"ControllerSpec {spec.fingerprint()} != {vec.spec_fingerprint} of the vectors (pass "
+    if check_spec and spec.helper_spec_fingerprint() != vec.spec_fingerprint:
+        raise VectorError(f"ControllerSpec {spec.helper_spec_fingerprint()} != {vec.spec_fingerprint} of the vectors (pass "
                           f"check_spec=False to replay against another spec with the same layout)")
     if spec.n_batch != vec.n_batch:
         raise VectorError(f"spec B = {spec.n_batch}, vectors B = {vec.n_batch}")

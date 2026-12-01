@@ -4,9 +4,9 @@ from __future__ import annotations
 import time
 import numpy as np
 
-from mrm.params.extraction.heat_study.device import ThermalConfig, log
+from mrm.params.extraction.heat_study.device import ThermalConfig, io_log_progress
 from mrm.params.extraction.heat_study.observations import (
-    ModeWeight, ModelSet, build_ring_model, build_site_model,
+    ModeWeight, ModelSet, assembly_ring_model, assembly_site_model,
 )
 
 
@@ -17,26 +17,26 @@ CONV_CROSS = (50.0, 300.0)      # cross distances (um) whose DC gain the converg
 # Scalar outputs tracked by the mesh-convergence study and the Jacobians (DC gains in K/mW, times in s).
 # t63 and t10 - the times at which a step response reaches 63 % and 10 % of its DC value.
 # xt - crosstalk to the ring at the cross distance nearest pitch_um.
-def key_metrics(
+def physics_key_metrics(
     ring_model: ModelSet,
     site_model: ModelSet | None,
     pitch_um: float,
     per_decade: float = 2.0,
 ) -> dict:
-    dc_ring = ring_model.fem.dc(ring_model.B, ring_model.C)
-    ring_model.fem.release()
-    rom = ring_model.fem.krylov_modal(ring_model.B, ring_model.C, per_decade=per_decade)
-    t63 = rom.t_frac()
-    t10 = rom.t_frac(0.1)
+    dc_ring = ring_model.fem.solver_dc_gains(ring_model.B, ring_model.C)
+    ring_model.fem.cache_release_dc_factorization()
+    rom = ring_model.fem.assembly_krylov_rom(ring_model.B, ring_model.C, per_decade=per_decade)
+    t63 = rom.physics_time_to_fraction()
+    t10 = rom.physics_time_to_fraction(0.1)
     col_heater, col_wg, col_junction = 0, 1, 2          # source columns of the ring model (RING_SOURCES order)
-    row_ring, row_heater = ring_model.row(("self", "ring_mode_weighted")), ring_model.row(("self", "heater_resistor"))
+    row_ring, row_heater = ring_model.helper_row_index(("self", "ring_mode_weighted")), ring_model.helper_row_index(("self", "heater_resistor"))
     d_pitch = min([k[2] for k in ring_model.keys if k[0] == "cross"], key=lambda x: abs(x - pitch_um))
-    row_xt = ring_model.row(("cross", "ring_mode_weighted", d_pitch))
+    row_xt = ring_model.helper_row_index(("cross", "ring_mode_weighted", d_pitch))
     metrics = {"z_heater_ring_k_per_mw": dc_ring[row_ring, col_heater] * 1e-3,
                "z_heater_heater_k_per_mw": dc_ring[row_heater, col_heater] * 1e-3,
                "z_opt_ring_k_per_mw": dc_ring[row_ring, col_wg] * 1e-3,
                "z_junction_ring_k_per_mw": dc_ring[row_ring, col_junction] * 1e-3,
-               "z_heater_pd_k_per_mw": dc_ring[ring_model.row(("self", "monitor_pd")), col_heater] * 1e-3,
+               "z_heater_pd_k_per_mw": dc_ring[ring_model.helper_row_index(("self", "monitor_pd")), col_heater] * 1e-3,
                "xt_frac_at_pitch": dc_ring[row_xt, col_heater] / dc_ring[row_ring, col_heater],
                "t63_heater_ring_s": t63[row_ring, col_heater], "t63_opt_ring_s": t63[row_ring, col_wg],
                "t63_heater_heater_s": t63[row_heater, col_heater],
@@ -44,14 +44,14 @@ def key_metrics(
     for dd in CONV_CROSS:
         key = ("cross", "ring_mode_weighted", dd)
         if key in ring_model.keys:
-            metrics[f"z_heater_ring_at_{int(dd)}um_k_per_mw"] = dc_ring[ring_model.row(key), col_heater] * 1e-3
+            metrics[f"z_heater_ring_at_{int(dd)}um_k_per_mw"] = dc_ring[ring_model.helper_row_index(key), col_heater] * 1e-3
     if site_model is not None:
-        dc_site = site_model.fem.dc(site_model.B, site_model.C)
-        site_model.fem.release()
+        dc_site = site_model.fem.solver_dc_gains(site_model.B, site_model.C)
+        site_model.fem.cache_release_dc_factorization()
         metrics["z_driver_ring_k_per_mw"] = (
-            dc_site[site_model.row(("self", "driver", "ring_mode_weighted")), 0] * 1e-3)
+            dc_site[site_model.helper_row_index(("self", "driver", "ring_mode_weighted")), 0] * 1e-3)
         metrics["z_aggressor_ring_k_per_mw"] = (
-            dc_site[site_model.row(("self", "aggressor", "ring_mode_weighted")), 1] * 1e-3)
+            dc_site[site_model.helper_row_index(("self", "aggressor", "ring_mode_weighted")), 1] * 1e-3)
     return {k: float(v) for k, v in metrics.items()}
 
 
@@ -59,8 +59,8 @@ def key_metrics(
 # infer the order p from successive changes, then clamp p to [1, 6] for extrapolation.
 # gci_rel is the relative error estimate times a safety factor of 1.25.
 # zero or non-finite final changes return without gci_rel.
-# convergence_study supplies that field for its tracked metrics.
-def richardson(
+# validation_mesh_convergence_study supplies that field for its tracked metrics.
+def validation_richardson_mesh_error(
     values,
     ratio: float,
 ) -> dict:
@@ -89,8 +89,8 @@ def richardson(
 
 
 # Key metrics at every mesh level `scales` (the production models `prod` are reused at prod_scale).
-# returns the levels, a Richardson estimate per metric (the error of the production level against the extrapolated value) and, with three or more levels, the conservative bound of `conservative_mesh_bound`.
-def convergence_study(
+# returns the levels, a Richardson estimate per metric (the error of the production level against the extrapolated value) and, with three or more levels, the conservative bound of `validation_conservative_mesh_bound`.
+def validation_mesh_convergence_study(
     cfg: ThermalConfig,
     mw: ModeWeight,
     mw_coarse: ModeWeight,
@@ -104,12 +104,12 @@ def convergence_study(
         if prod is not None and prod_scale is not None and abs(s - prod_scale) < 1e-9:
             ring_model, site_model = prod
         else:
-            ring_model = build_ring_model(cfg, s, mw, mw_coarse, cross_r=sorted(set(CONV_CROSS + (cfg.pitch_um,))))
-            site_model = build_site_model(cfg, s, mw_coarse, cross_r=(cfg.pitch_um,))
-        metrics = key_metrics(ring_model, site_model, cfg.pitch_um)
+            ring_model = assembly_ring_model(cfg, s, mw, mw_coarse, cross_r=sorted(set(CONV_CROSS + (cfg.pitch_um,))))
+            site_model = assembly_site_model(cfg, s, mw_coarse, cross_r=(cfg.pitch_um,))
+        metrics = physics_key_metrics(ring_model, site_model, cfg.pitch_um)
         levels.append({"scale": s, "h_core_um": 0.05 * s, "dofs_ring": ring_model.fem.n,
                        "dofs_site": site_model.fem.n, **metrics, "seconds": round(time.time() - t0, 1)})
-        log(f"convergence level {s}: dofs {ring_model.fem.n}/{site_model.fem.n}, "
+        io_log_progress(f"convergence level {s}: dofs {ring_model.fem.n}/{site_model.fem.n}, "
             f"Z_hr {metrics['z_heater_ring_k_per_mw']:.5f} K/mW, t63 {metrics['t63_heater_ring_s']:.4e} s")
     ratio = scales[0] / scales[1]
     est = {}
@@ -118,7 +118,7 @@ def convergence_study(
         for k in levels[0]:
             if k in ("scale", "h_core_um", "dofs_ring", "dofs_site", "seconds"):
                 continue
-            rich = richardson([lv[k] for lv in levels], ratio)
+            rich = validation_richardson_mesh_error([lv[k] for lv in levels], ratio)
             # error of the PRODUCTION level against the extrapolated value
             f_prod = levels[i_prod][k]
             rich["production_value"] = f_prod
@@ -132,7 +132,7 @@ def convergence_study(
            "note": "rel_err_est is |f(production level) - f(Richardson extrapolation)| / |f_extrapolated| from the "
                    "last three levels (or the last change when convergence is not monotone)"}
     if est:
-        out["conservative_bound"] = conservative_mesh_bound(out)
+        out["conservative_bound"] = validation_conservative_mesh_bound(out)
     return out
 
 
@@ -147,7 +147,7 @@ MESH_NOISE_REL = 1e-4      # level-to-level changes below this are gmsh re-meshi
 # never report less than the Richardson estimate.
 # Richardson clamps the observed order to at least one, which can understate error when convergence is slower.
 # noise is a relative change threshold.
-def conservative_mesh_bound(
+def validation_conservative_mesh_bound(
     conv: dict,
     noise: float = MESH_NOISE_REL,
 ) -> dict:

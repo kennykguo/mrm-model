@@ -36,7 +36,7 @@ PROVIDERS: list[str] = [
     "mrm.params.table:assembly_register_parameter_commands",       # mrm params show | table | explain | diff | keys | validate
     "mrm.sim.cli:register_cli",            # mrm run | sweep | mc | compare | robust | acceptance | rerun
     "mrm.validation.cli:assembly_register_report",     # mrm report (the generated docs/VALIDATION.md)
-    "mrm.control.cli:register_cli",        # mrm golden | bridge | vectors
+    "mrm.control.cli:assembly_register_control_commands",        # mrm golden | bridge | vectors
     "mrm.calibration.cli:assembly_register_calibration",    # mrm calibrate
 ]
 _PROVIDERS_LOADED = False               # True after every provider has registered

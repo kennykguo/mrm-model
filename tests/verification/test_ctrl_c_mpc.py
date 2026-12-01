@@ -28,13 +28,13 @@ def cfg():
 
 @pytest.fixture(scope="module")
 def models(cfg):
-    return control_models.linearize_bank(cfg, control_models.OperatingPoint(), 1e-5, latency_ticks=1)
+    return control_models.assembly_linear_bank_models(cfg, control_models.OperatingPoint(), 1e-5, latency_ticks=1)
 
 
 def test_registered(cfg):
-    assert registry.resolve("mpc") is mpc.LinearMPC
-    assert registry.resolve("mpc_c") is mpc.CompiledMpc
-    c = registry.create("mpc", {"horizon_steps": 12, "control_moves": 3})
+    assert registry.helper_resolve_controller("mpc") is mpc.LinearMPC
+    assert registry.helper_resolve_controller("mpc_c") is mpc.CompiledMpc
+    c = registry.assembly_controller("mpc", {"horizon_steps": 12, "control_moves": 3})
     assert c.params.horizon_steps == 12 and c.params.control_moves == 3
 
 
@@ -48,13 +48,13 @@ def test_admm_matches_slsqp_with_active_constraints(seed):
     G = rng.normal(size=(n, n))
     P = G @ G.T + 0.5 * np.eye(n)
     q = rng.normal(size=n) * 5.0
-    D = mpc._diff_matrix(n)
+    D = mpc._assembly_difference_matrix(n)
     A = np.concatenate([np.eye(n), D])
     lo = np.concatenate([np.full(n, -1.0), np.full(n, -0.4)])
     hi = np.concatenate([np.full(n, 1.5), np.full(n, 0.4)])
     rho = 0.1 * np.mean(np.diag(P))
     Minv = np.linalg.inv(P + 1e-9 * np.eye(n) + rho * A.T @ A)
-    x, z, y, it, rp, rd = mpc.admm_box_qp(P, q, A, lo, hi, Minv, rho, max_iter=20000, tol=1e-9)
+    x, z, y, it, rp, rd = mpc.solver_admm_box_qp(P, q, A, lo, hi, Minv, rho, max_iter=20000, tol=1e-9)
     assert rp < 1e-8 and rd < 1e-8, (it, rp, rd)
 
     def f(v):
@@ -72,24 +72,24 @@ def test_admm_matches_slsqp_with_active_constraints(seed):
     assert np.all(A @ x >= lo - 1e-7) and np.all(A @ x <= hi + 1e-7)
     # batched solve = one at a time (per-problem stopping rule)
     qb = np.stack([q, -q, 0.3 * q])
-    xb, *_ = mpc.admm_box_qp(P[None], qb, A, lo, hi, Minv[None], np.full(3, rho), max_iter=500, tol=1e-6)
+    xb, *_ = mpc.solver_admm_box_qp(P[None], qb, A, lo, hi, Minv[None], np.full(3, rho), max_iter=500, tol=1e-6)
     for i in range(3):
-        xi, *_ = mpc.admm_box_qp(P, qb[i], A, lo, hi, Minv, rho, max_iter=500, tol=1e-6)
+        xi, *_ = mpc.solver_admm_box_qp(P, qb[i], A, lo, hi, Minv, rho, max_iter=500, tol=1e-6)
         np.testing.assert_array_equal(xb[i], xi)
 
 
 def test_unconstrained_mpc_is_stable_nominal_and_sampled(cfg, models):
-    lqg = kalman_lqg.design_lqg(models)
-    md = mpc.design_mpc(lqg)
+    lqg = kalman_lqg.assembly_lqg_design(models)
+    md = mpc.assembly_mpc_design(lqg)
     for g in (0.3, 1.0, 3.0, 6.0):
-        assert mpc.mpc_closed_loop_spectral_radius(md, 0, models[0], g) < 0.9999
+        assert mpc.physics_mpc_closed_loop_spectral_radius(md, 0, models[0], g) < 0.9999
     pp = realize(cfg, 16, uncertainty="lhs", variation="sample", seeds=3)
     rhos = []
     for b in range(pp.batch):
-        lm_b = control_models.linearize_bank(cfg, control_models.OperatingPoint(), 1e-5, latency_ticks=1, pp=pp, b=b)[0]
+        lm_b = control_models.assembly_linear_bank_models(cfg, control_models.OperatingPoint(), 1e-5, latency_ticks=1, pp=pp, b=b)[0]
         if lm_b.op.heater_power_w[0] <= 5e-4:
             continue
-        rhos.append(mpc.mpc_closed_loop_spectral_radius(md, 0, lm_b))
+        rhos.append(mpc.physics_mpc_closed_loop_spectral_radius(md, 0, lm_b))
     print("\nMPC spectral radius over feasible LHS worlds:", np.round(rhos, 5))
     assert len(rhos) >= 10 and max(rhos) < 1.0
 
@@ -99,9 +99,9 @@ def test_fractional_slew_limit_is_whole_codes(cfg):
     floored to whole codes (at least 1), so neither the rounded Python command nor the compiled filter state can step
     past it (the compiled step stored the un-rounded clipped command before this was fixed)."""
     from mrm.control.api import ControllerSpec
-    spec = ControllerSpec.from_config(cfg, n_batch=1, nominal=cfg)
-    assert mpc.LinearMPC(slew_codes_per_step=2.5).build_mpc(spec).slew == 2.0
-    assert mpc.LinearMPC(slew_codes_per_step=0.3).build_mpc(spec).slew == 1.0
+    spec = ControllerSpec.assembly_from_config(cfg, n_batch=1, nominal=cfg)
+    assert mpc.LinearMPC(slew_codes_per_step=2.5).assembly_mpc_controller_design(spec).slew == 2.0
+    assert mpc.LinearMPC(slew_codes_per_step=0.3).assembly_mpc_controller_design(spec).slew == 1.0
     cc = mpc.CompiledMpc(slew_codes_per_step=2.5)
     cc.reset(spec)
     assert cc.mpc.slew == 2.0 and float(cc.params_f64[10]) == 2.0
@@ -150,8 +150,8 @@ def test_mpc_code_limit_binds(cfg):
     limit as soon as the demand falls)."""
     from mrm.scenarios.generators import Scenario, assembly_step
     from mrm.control.api import ControllerSpec
-    spec = ControllerSpec.from_config(cfg, n_batch=1, nominal=cfg)
-    u0 = mpc.LinearMPC().build_mpc(spec).lqg.u0
+    spec = ControllerSpec.assembly_from_config(cfg, n_batch=1, nominal=cfg)
+    u0 = mpc.LinearMPC().assembly_mpc_controller_design(spec).lqg.u0
     margin = int(65535 - np.ceil(u0.max()) - 30)
     sc = Scenario(name="pstep", components=(assembly_step("laser.power_delta_db", 4e-4, 0.5),))
     rig = build_rig(cfg, scenario=sc)

@@ -66,11 +66,13 @@ import numpy as np
 
 from mrm.control import api
 from mrm.control.api import BaseController, CompiledController, ControllerSpec, Observation
-from mrm.control.baselines.pi_lock import NominalModel, block_inputs, per_ring, _ring_list
-from mrm.control.registry import register
+from mrm.control.baselines.pi_lock import (NominalModel, helper_block_inputs, helper_broadcast_per_ring,
+                                           _helper_broadcast_ring_table)
+from mrm.control.registry import assembly_register_controller
 from mrm.core.channels import ActId, ObsId
 
-__all__ = ["DitherLockin", "DitherLockinCompiled", "dither_init", "dither_step", "MODES", "D_LOCK", "D_RECAPTURE",
+__all__ = ["DitherLockin", "DitherLockinCompiled", "packing_dither_lockin_initial_arrays",
+           "helper_dither_lockin_compiled_step", "MODES", "D_LOCK", "D_RECAPTURE",
            "D_FAULT", "INFLECTION_SLOPE", "INFLECTION_WIDTH"]
 
 MODES = {"peak": 0, "inflection": 1}
@@ -124,7 +126,7 @@ class _DRing:
         self.phase = self.kph = self.nacc = self.nph = self.cycles = self.lock_cnt = self.n_fall = self.hist_n = 0
 
 
-def _dither_offset(
+def _helper_dither_offset(
     phase: int,
     a: float,
 ) -> float:
@@ -249,13 +251,13 @@ def _d_ring_step(r: _DRing, y_blk: float, ok: bool, first: bool, u0: float, ring
         r.hist[0] = y
         if r.hist_n < J:
             r.hist_n += 1
-    off = _dither_offset(r.phase, a) if r.st == D_LOCK else 0.0
+    off = _helper_dither_offset(r.phase, a) if r.st == D_LOCK else 0.0
     c = r.uc + off
     c = lo if c < lo else (hi if c > hi else c)
     return float(np.rint(c))
 
 
-@register("dither_lockin")
+@assembly_register_controller("dither_lockin")
 class DitherLockin(BaseController):
     """Heater-dither lock-in, 1f/2f, peak or inflection lock (module docstring); writes ``tx.heater``.
 
@@ -266,7 +268,7 @@ class DitherLockin(BaseController):
     Params = _DParams
 
     def __init__(
-        self: DitherLockin,
+        self: DitherLockin,  # self = controller (mixed units) - heater probes and demodulated monitor readings used for lock - type DitherLockin
         params=None,
         **overrides,
     ) -> None:
@@ -274,12 +276,12 @@ class DitherLockin(BaseController):
         _check(self.params, self.name)
         self.latency_ticks = int(self.params.latency_ticks)
 
-    def _cfg(
-        self: DitherLockin,
+    def _packing_ring_step_settings(
+        self: DitherLockin,  # self = controller (mixed units) - heater probes and demodulated monitor readings used for lock - type DitherLockin
         spec,
     ):
         p = self.params
-        self.nominal = NominalModel.from_spec(spec)
+        self.nominal = NominalModel.assembly_from_spec(spec)
         self.code_lo, self.code_hi = float(spec.heater_dac.code_min), float(spec.heater_dac.code_max)
         return (MODES[p.mode], float(p.dither_codes), int(p.phase_steps), int(p.blank_steps), float(p.gain),
                 float(p.max_step_codes), bool(p.stagger), float(p.fall_frac), float(p.recapture_level),
@@ -287,24 +289,24 @@ class DitherLockin(BaseController):
                 self.code_lo, self.code_hi, float(p.recapture_span_codes))
 
     def reset(
-        self: DitherLockin,
-        spec: ControllerSpec,
+        self: DitherLockin,  # self = controller (mixed units) - heater probes and demodulated monitor readings used for lock - type DitherLockin
+        spec: ControllerSpec,  # spec = spec (mixed units) - controller channel layout, sensor names and allowed actuator ranges - type ControllerSpec
     ) -> None:
         super().reset(spec)
         sh = (spec.n_batch, spec.n_rings)
-        self.cfg = self._cfg(spec)
-        init = per_ring(self.params.init_codes, sh, "init_codes")
+        self.cfg = self._packing_ring_step_settings(spec)
+        init = helper_broadcast_per_ring(self.params.init_codes, sh, "init_codes")
         self.init_codes = None if init is None else np.rint(init)      # whole codes, as the compiled port
         self.rings = [[_DRing(int(self.params.jump_steps)) for _ in range(sh[1])] for _ in range(sh[0])]
         self.first = True
         self.y = np.zeros(sh)
 
     def step(
-        self: DitherLockin,
+        self: DitherLockin,  # self = controller (mixed units) - heater probes and demodulated monitor readings used for lock - type DitherLockin
         obs: Observation,
     ) -> dict[str, np.ndarray]:
-        spec = self._require_controller_spec()
-        y, ok = block_inputs(obs, self.y)
+        spec = self._validation_reset_spec()
+        y, ok = helper_block_inputs(obs, self.y)
         self.y = y
         u0 = None
         if self.first:
@@ -319,16 +321,19 @@ class DitherLockin(BaseController):
         self.first = False
         return {"tx.heater": out}
 
-    def ring_values(
-        self: DitherLockin,
+    def helper_ring_values(
+        self: DitherLockin,  # self = controller (mixed units) - heater probes and demodulated monitor readings used for lock - type DitherLockin
         attr: str,
     ) -> np.ndarray:
         return np.array([[float(getattr(r, attr)) for r in row] for row in self.rings])
 
-    def telemetry(self: DitherLockin) -> dict[str, np.ndarray]:
-        return _d_telemetry(self.params, self.code_lo, self.code_hi, self.ring_values("st"), self.ring_values("uc"),
-                            self.ring_values("s1"), self.ring_values("s2"), self.ring_values("eps"),
-                            self.ring_values("y0"), self.ring_values("lock_cnt"), self.ring_values("n_fall"))
+    def telemetry(
+        self: DitherLockin,  # self = controller (mixed units) - heater probes and demodulated monitor readings used for lock - type DitherLockin
+    ) -> dict[str, np.ndarray]:
+        return _d_telemetry(self.params, self.code_lo, self.code_hi, self.helper_ring_values("st"),
+                            self.helper_ring_values("uc"), self.helper_ring_values("s1"), self.helper_ring_values("s2"),
+                            self.helper_ring_values("eps"), self.helper_ring_values("y0"),
+                            self.helper_ring_values("lock_cnt"), self.helper_ring_values("n_fall"))
 
 
 def _d_telemetry(p, lo, hi, st, uc, s1, s2, eps, y0, lock_cnt, n_fall):
@@ -355,7 +360,7 @@ _VALID, _APPLIED, _HEATER = int(ObsId.MONITOR_VALID), int(ObsId.TX_HEATER_APPLIE
 
 
 @nb.njit(cache=True)
-def dither_init(
+def packing_dither_lockin_initial_arrays(
     spec_i64,
     spec_f64,
 ):
@@ -388,7 +393,7 @@ def dither_init(
 
 
 @nb.njit(cache=True)
-def dither_step(
+def helper_dither_lockin_compiled_step(
     p,
     pf,
     s,
@@ -570,36 +575,36 @@ class DitherLockinCompiled(CompiledController):
     name = "dither_lockin_c"
 
     def __init__(
-        self: DitherLockinCompiled,
+        self: DitherLockinCompiled,  # self = controller (mixed units) - compiled heater-dither settings and per-world state - type DitherLockinCompiled
         params=None,
         **overrides,
     ) -> None:
-        self.params = DitherLockin._make_params(params, overrides)
+        self.params = DitherLockin._assembly_controller_params(params, overrides)
         _check(self.params, self.name)
-        super().__init__(self.name, dither_init, dither_step, latency_ticks=int(self.params.latency_ticks))
+        super().__init__(self.name, packing_dither_lockin_initial_arrays, helper_dither_lockin_compiled_step, latency_ticks=int(self.params.latency_ticks))
 
     @classmethod
     def from_params(
-        cls: type[DitherLockinCompiled],
+        cls: type[DitherLockinCompiled],  # cls = factory (1) - class constructed by this factory - type type[DitherLockinCompiled]
         params,
     ) -> "DitherLockinCompiled":
         return cls(params)
 
     def reset(
-        self: DitherLockinCompiled,
-        spec: ControllerSpec,
+        self: DitherLockinCompiled,  # self = controller (mixed units) - compiled heater-dither settings and per-world state - type DitherLockinCompiled
+        spec: ControllerSpec,  # spec = spec (mixed units) - controller channel layout, sensor names and allowed actuator ranges - type ControllerSpec
     ) -> None:
         p = self.params
-        cfg = DitherLockin._cfg(self, spec)
-        init = _ring_list(p.init_codes, spec.n_rings, "init_codes", 0.0, self.name)
+        cfg = DitherLockin._packing_ring_step_settings(self, spec)
+        init = _helper_broadcast_ring_table(p.init_codes, spec.n_rings, "init_codes", 0.0, self.name)
         self.params_i64 = np.concatenate([[cfg[0], cfg[2], cfg[3], int(cfg[6]), int(p.jump_steps),
                                            0 if p.init_codes is None else 1], np.rint(init)]).astype(np.int64)
         self.params_f64 = np.array([cfg[1], cfg[4], cfg[5], cfg[7], cfg[8], cfg[9], cfg[10], cfg[11], cfg[12],
                                     cfg[15]], dtype=float)
         super().reset(spec)
 
-    def ring_values(
-        self: DitherLockinCompiled,
+    def helper_ring_values(
+        self: DitherLockinCompiled,  # self = controller (mixed units) - compiled heater-dither settings and per-world state - type DitherLockinCompiled
         k: int,
         ints: bool = False,
     ) -> np.ndarray:
@@ -610,10 +615,13 @@ class DitherLockinCompiled(CompiledController):
         R = _D_SF + int(p_i[0, 11])
         return np.stack([s_f[:, i * R + k] for i in range(n)], axis=1)
 
-    def telemetry(self: DitherLockinCompiled) -> dict[str, np.ndarray]:
-        return _d_telemetry(self.params, self.code_lo, self.code_hi, self.ring_values(0, True), self.ring_values(0),
-                            self.ring_values(8), self.ring_values(9), self.ring_values(10), self.ring_values(7),
-                            self.ring_values(6, True), self.ring_values(7, True))
+    def telemetry(
+        self: DitherLockinCompiled,  # self = controller (mixed units) - compiled heater-dither settings and per-world state - type DitherLockinCompiled
+    ) -> dict[str, np.ndarray]:
+        return _d_telemetry(self.params, self.code_lo, self.code_hi, self.helper_ring_values(0, True),
+                            self.helper_ring_values(0), self.helper_ring_values(8), self.helper_ring_values(9),
+                            self.helper_ring_values(10), self.helper_ring_values(7),
+                            self.helper_ring_values(6, True), self.helper_ring_values(7, True))
 
 
-register("dither_lockin_c", DitherLockinCompiled)
+assembly_register_controller("dither_lockin_c", DitherLockinCompiled)

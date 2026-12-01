@@ -8,7 +8,7 @@ from typing import Mapping
 
 import numpy as np
 
-from mrm.params.extraction.mode_study.geometry import XSec, indices
+from mrm.params.extraction.mode_study.geometry import XSec, physics_material_indices
 from mrm.units import C0
 
 
@@ -18,7 +18,7 @@ from mrm.units import C0
 # offset = dl/2 puts those interfaces at cell centres.
 # Outside, the cells grow
 # geometrically (x growth per cell, up to dl_coarse).
-def _grid_boundaries(
+def _assembly_grid_boundaries(
     lo: float,
     hi: float,
     fine_lo: float,
@@ -50,7 +50,7 @@ def _grid_boundaries(
 # for a bend (radius_um), +R and -R are both solved and averaged — the difference between them is a 1/R grid artefact.
 # both values are returned.
 # Lengths in um.
-def tidy3d_mode(
+def solver_tidy3d_mode(
     xs: XSec,
     lam_um: float,
     t_k: float,
@@ -70,7 +70,7 @@ def tidy3d_mode(
     import tidy3d as td
     from tidy3d.plugins.mode import ModeSolver
     td.config.logging.level = "ERROR"
-    n = dict(n_by_material) if n_by_material else indices(xs, lam_um, t_k)
+    n = dict(n_by_material) if n_by_material else physics_material_indices(xs, lam_um, t_k)
     width_um, film_um, slab_um = xs.width_nm * 1e-3, xs.film_nm * 1e-3, xs.slab_nm * 1e-3
     if xs.sidewall_deg < 89.999:
         raise NotImplementedError("tidy3d cross-check implemented for vertical sidewalls only")
@@ -78,8 +78,8 @@ def tidy3d_mode(
     z_lo, z_hi = -half_height_um, half_height_um
     # Interfaces - sidewalls on y grid lines (E_y, the dominant TE component, sits at y cell centres) - horizontal interfaces at z cell centres (E_y sits on z grid lines, so it never samples an interface).
     # Uniform dl within 0.15 um of the core, graded outside (no subpixel smoothing locally).
-    yb = _grid_boundaries(y_lo, y_hi, -width_um / 2 - 0.15, width_um / 2 + 0.15, dl_fine_um, dl_coarse_um, offset=0.0)
-    zb = _grid_boundaries(z_lo, z_hi, -0.15, film_um + 0.15, dl_fine_um, dl_coarse_um, offset=0.5 * dl_fine_um)
+    yb = _assembly_grid_boundaries(y_lo, y_hi, -width_um / 2 - 0.15, width_um / 2 + 0.15, dl_fine_um, dl_coarse_um, offset=0.0)
+    zb = _assembly_grid_boundaries(z_lo, z_hi, -0.15, film_um + 0.15, dl_fine_um, dl_coarse_um, offset=0.5 * dl_fine_um)
     yc, zc = 0.5 * (yb[0] + yb[-1]), 0.5 * (zb[0] + zb[-1])
     Ly, Lz = yb[-1] - yb[0], zb[-1] - zb[0]
     med = lambda nn: td.Medium(permittivity=float(nn) ** 2)
@@ -103,7 +103,7 @@ def tidy3d_mode(
     out = {"grid_cells": [int(len(yb) - 1), int(len(zb) - 1)], "dl_fine_um": dl_fine_um,
            "plane_um": [float(Ly), float(Lz)], "num_pml": list(num_pml)}
 
-    def run(R):
+    def solver_tidy3d_neff(R):
         kw = dict(num_modes=num_modes, num_pml=num_pml, precision="double",
                   filter_pol="te" if family.startswith("TE") else "tm")
         if target_neff is not None:
@@ -125,14 +125,14 @@ def tidy3d_mode(
 
     t0 = time.time()
     if radius_um is None:
-        out["n_eff"] = run(None)
+        out["n_eff"] = solver_tidy3d_neff(None)
     else:
-        npos = run(+radius_um)
+        npos = solver_tidy3d_neff(+radius_um)
         if outer_extra_um > 0:
             out["n_eff_plus"] = npos
             out["n_eff"] = npos       # asymmetric window - only +R has the extra room on its outer side
         else:
-            nneg = run(-radius_um)
+            nneg = solver_tidy3d_neff(-radius_um)
             out["n_eff_plus"], out["n_eff_minus"] = npos, nneg
             out["n_eff"] = 0.5 * (npos + nneg)
     out["seconds"] = round(time.time() - t0, 2)

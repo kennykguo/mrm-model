@@ -92,7 +92,7 @@ def _lock_codes(cfg):
     from mrm.control.api import ControllerSpec
     from mrm.plant.plant import Plant
     _, pp, _ = runner.assembly_run_inputs(cfg, batch=1, seeds=0, uncertainty="nominal", variation="off")
-    spec = ControllerSpec.from_config(cfg, n_batch=1, nominal=cfg)
+    spec = ControllerSpec.assembly_from_config(cfg, n_batch=1, nominal=cfg)
     return np.asarray(runner.warm_start_codes(Plant(pp, None, spec), cfg, mode="locked_steady_state"), float)[0]
 
 
@@ -124,11 +124,11 @@ def run_one(name: str, plant_kw: dict):
             library.assembly_aggressor_direct(waveform="square", power_w=0.5, period_s=4e-3,
                                                                duty=0.5, t0_s=1e-3),
         ])
-        res = runner.run(cfg, registry.create("pi_lock_c", {}), scenario, duration_s=16e-3, record=record_specs(1),
+        res = runner.run(cfg, registry.assembly_controller("pi_lock_c", {}), scenario, duration_s=16e-3, record=record_specs(1),
                          **warm, **common)
     elif name in ("laser_move_pi", "laser_move_open"):
         cfg = load_g26()
-        ctrl = registry.create("pi_lock_c", {}) if name == "laser_move_pi" else None
+        ctrl = registry.assembly_controller("pi_lock_c", {}) if name == "laser_move_pi" else None
         res = runner.run(cfg, ctrl, _line_moves(), duration_s=22e-3, record=record_specs(1), **warm, **common)
     elif name in ("fold_up", "fold_down"):
         cfg = load_g26()
@@ -146,11 +146,11 @@ def run_one(name: str, plant_kw: dict):
             library.assembly_traffic_start_stop(t_start_s=4e-3, t_stop_s=12e-3),
             library.assembly_bias_ripple(),
         ]))
-        res = runner.run(cfg, registry.create("pi_lock_c", {}), scenario, duration_s=16e-3, record=record_specs(1),
+        res = runner.run(cfg, registry.assembly_controller("pi_lock_c", {}), scenario, duration_s=16e-3, record=record_specs(1),
                          **warm, **common)
     elif name == "auto_pi10k":
         cfg = load_g26(("controller_interface.update_rate_hz=10000.0",))
-        res = runner._run_with_timing("auto", cfg, registry.create("pi_lock_c", {}), library.assembly_static(), duration_s=30e-3,
+        res = runner._run_with_timing("auto", cfg, registry.assembly_controller("pi_lock_c", {}), library.assembly_static(), duration_s=30e-3,
                          record=record_specs(10), **warm, **common)
     elif name == "faults_pi":
         cfg = load_g26()
@@ -161,16 +161,16 @@ def run_one(name: str, plant_kw: dict):
                              **PROVENANCE_KW),
             generators.assembly_pulse("fault.adc_drop", 7e-3, 8e-3, 1.0, elements=(5,), label="drop", **PROVENANCE_KW))),
         ])
-        res = runner.run(cfg, registry.create("pi_lock_c", {}), scenario, duration_s=12e-3,
+        res = runner.run(cfg, registry.assembly_controller("pi_lock_c", {}), scenario, duration_s=12e-3,
                          record=record_specs(1, fields=FIELDS + ("er_db", "il_db")), **warm, **common)
     elif name == "backscatter_pi":
         cfg = load_g26(("ring.optics.backscatter_splitting_ghz=7.0",))
-        res = runner.run(cfg, registry.create("pi_lock_c", {}), library.assembly_static(), duration_s=10e-3,
+        res = runner.run(cfg, registry.assembly_controller("pi_lock_c", {}), library.assembly_static(), duration_s=10e-3,
                          record=record_specs(1), **warm, **common)
     elif name == "mc8_auto":
         cfg = load_g26(("controller_interface.update_rate_hz=10000.0",))
         common.update(uncertainty="sample", variation="sample", seeds=2000, batch=8)
-        res = runner._run_with_timing("auto", cfg, registry.create("pi_lock_c", {}), library.assembly_static(), duration_s=8e-3,
+        res = runner._run_with_timing("auto", cfg, registry.assembly_controller("pi_lock_c", {}), library.assembly_static(), duration_s=8e-3,
                          record=record_specs(10, "mean"), **warm,
                          n_threads=int(os.environ.get("MRM_PERF_THREADS", "4")), **common)
     else:

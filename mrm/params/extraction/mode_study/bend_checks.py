@@ -14,15 +14,15 @@ from pathlib import Path
 import numpy as np
 
 from mrm.params.extraction import common
-from mrm.params.extraction.mode_study.extractor import Extractor, slab_neff
+from mrm.params.extraction.mode_study.extractor import Extractor, solver_slab_neff
 from mrm.params.extraction.mode_study.settings import Settings
 from mrm.units import T0_K
 
 # the cylindrical-Meep check - radius (um), azimuthal order and first wavelength guess (um) of the resonance
 MEEP_CYL_R_UM, MEEP_CYL_M, MEEP_CYL_LAM_GUESS_UM = 3.0, 36, 1.3075
-# FEM predictions of the cylindrical-Meep resonance (strip 400 x 200 nm with the constant indices of meep_check - n_Si 3.50535, n_ox 1.45003 - R = 3 um, m = 36) with the exact and the isotropic map.
-# meep_check() computed them in the run of 2026-10-09 that a session restart interrupted - archive/docs/handoff/extract_modes.md recorded them, but the output file was not kept.
-# Only assemble_bend_study() uses them, because it may not run the FEM.
+# FEM predictions of the cylindrical-Meep resonance (strip 400 x 200 nm with the constant indices of validation_meep_check - n_Si 3.50535, n_ox 1.45003 - R = 3 um, m = 36) with the exact and the isotropic map.
+# validation_meep_check() computed them in the run of 2026-10-09 that a session restart interrupted - archive/docs/handoff/extract_modes.md recorded them, but the output file was not kept.
+# Only assembly_stored_bend_study() uses them, because it may not run the FEM.
 MEEP_CYL_FEM_PRED_RECORDED_UM = {"exact": 1.30750, "isotropic": 1.30954}
 # Stored Tidy3D runs of the tool smoke tests (docs/research/05_tools.md) - the +R/-R mean bend shift of the 400 x 200 nm strip at R = 7.5 um (verification check V1), and the constant-index straight strip (its group index has no material dispersion, like the Meep runs).
 TIDY3D_V01_JSON = common.ROOT / "docs" / "research" / "05_tools_smoke" / "verify" / "v01_tidy3d_bend_asym.json"
@@ -32,7 +32,7 @@ TIDY3D_T01_JSON = common.ROOT / "docs" / "research" / "05_tools_smoke" / "out" /
 # 2-D (y-uniform) ring — the exact Bessel-function eigenvalue against the FEM with the exact and isotropic maps.
 # a ring of width 0.4 um, core index 2.9 in index 1.45, at 1.31 um, for both polarizations (H axial = our TE0, E axial = our TM0) and at R = 3 and 6.5 um (3 um only with --quick).
 # the exact n_eff is the largest root of the field-matching determinant over the azimuthal order nu (n_eff = nu / (k0 R)).
-def bessel_benchmark(
+def validation_bessel_benchmark(
     st: Settings,
 ) -> dict:
     import shapely
@@ -44,7 +44,7 @@ def bessel_benchmark(
     k0 = 2 * math.pi / lam
 
     # field-matching determinant of the ring at order nu — J inside, J/Y in the core, Y outside.
-    def fun(nu, R, pol):
+    def physics_field_matching_determinant(nu, R, pol):
         r1, r2 = R - w / 2, R + w / 2
         a = 1.0 if pol == "E" else 1 / n1 ** 2
         b = 1.0 if pol == "E" else 1 / n2 ** 2
@@ -55,15 +55,15 @@ def bessel_benchmark(
         return Fc * b * n2 * yvp(nu, x2o) - dFc * yv(nu, x2o)
 
     # the exact n_eff of the fundamental mode — the largest root of fun over nu, divided by k0 R.
-    def exact(R, pol):
+    def solver_exact_neff(R, pol):
         nus = np.linspace(k0 * n2 * R * 1.3, k0 * n1 * R * 0.999, 3000)
-        v = np.array([fun(x, R, pol) for x in nus])
-        roots = [brentq(fun, nus[i], nus[i + 1], args=(R, pol), xtol=1e-13)
+        v = np.array([physics_field_matching_determinant(x, R, pol) for x in nus])
+        roots = [brentq(physics_field_matching_determinant, nus[i], nus[i + 1], args=(R, pol), xtol=1e-13)
                  for i in range(len(nus) - 1) if np.sign(v[i]) != np.sign(v[i + 1])
                  and abs(v[i]) < 1e3 and abs(v[i + 1]) < 1e3]
         return max(roots) / (k0 * R)
 
-    def mesh2d(h):
+    def assembly_ring_mesh_2d(h):
         polys = OrderedDict(core=shapely.box(-w / 2, -0.05, w / 2, 0.05), clad=shapely.box(-1.5, -0.05, 2.5, 0.05))
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
@@ -73,19 +73,19 @@ def bessel_benchmark(
     hs = (0.02, 0.01) if st.quick else (0.02, 0.01, 0.005)
     for R in ((3.0,) if st.quick else (3.0, 6.5)):
         for pol in ("H", "E"):
-            ref = exact(R, pol)
+            ref = solver_exact_neff(R, pol)
             for h in hs:
-                P = common.FemProblem(mesh2d(h))
+                P = common.FemProblem(assembly_ring_mesh_2d(h))
                 vals = {}
                 for form in ("exact", "isotropic"):
-                    ms = P.solve({"si": n1, "clad": n2, "box": n2}, lam, radius_um=R, formulation=form, num_modes=3,
+                    ms = P.solver_modes({"si": n1, "clad": n2, "box": n2}, lam, radius_um=R, formulation=form, num_modes=3,
                                  n_guess=ref, metallic=(pol == "E"))
-                    sel = [m for m in ms if (m.te_fraction() > 0.5) == (pol == "H")]
+                    sel = [m for m in ms if (m.physics_te_fraction() > 0.5) == (pol == "H")]
                     vals[form] = max(float(np.real(m.n_eff)) for m in sel)
                 rows.append({"R_um": R, "pol": pol, "h_nm": h * 1e3, "bessel": ref, "fem_exact": vals["exact"],
                              "fem_isotropic": vals["isotropic"], "err_exact": vals["exact"] - ref,
                              "err_isotropic": vals["isotropic"] - ref})
-                common.log(f"  bessel {rows[-1]}")
+                common.io_log_progress(f"  bessel {rows[-1]}")
     return {"geometry": {"core_index": n1, "clad_index": n2, "width_um": w, "lambda_um": lam,
                          "pol_H": "H axial (E in the ring plane, our TE0)", "pol_E": "E axial (our TM0)"},
             "method": "exact: Bessel J inside, J/Y in the core, Y outside (real order; radiation negligible), "
@@ -125,7 +125,7 @@ print(json.dumps(dict(res=res, m=m, modes=modes, lam_um=(1 / best["freq"]) if be
 # the cylindrical Meep runs (light — < 0.5 GB, one core), one subprocess per run.
 # each resolution (px/um) runs without and with subpixel averaging, and one more averaged run is made at 120 px/um.
 # returns one row per run (the parsed JSON line, or the error).
-def meep_cyl_runs(
+def physics_meep_cylindrical_runs(
     *,
     R: float,
     m_order: int,
@@ -152,7 +152,7 @@ def meep_cyl_runs(
             d = json.loads(line[-1])
             d.update(wall_s=round(time.time() - t0, 1), eps_averaging=avg, params=par)
             rows.append(d)
-            common.log(f"  meep res {res} avg {avg}: lam {d.get('lam_um')} ({d['wall_s']} s)")
+            common.io_log_progress(f"  meep res {res} avg {avg}: lam {d.get('lam_um')} ({d['wall_s']} s)")
     return rows
 
 
@@ -184,8 +184,8 @@ def validation_matching_ring_rows(
 
 # cylindrical Meep check of the bend formulation — the exact 3-D vectorial ring for one azimuthal order.
 # the 400 x 200 nm strip with constant indices at R = 3 um, at several resolutions with Richardson extrapolation, is compared with the FEM predictions (exact and isotropic maps) of the same resonance.
-# `precomputed` is a JSON file of rows from `meep_cyl_runs`, run outside the heavy lock (a light job).
-def meep_check(
+# `precomputed` is a JSON file of rows from `physics_meep_cylindrical_runs`, run outside the heavy lock (a light job).
+def validation_meep_check(
     st: Settings,
     *,
     R: float = MEEP_CYL_R_UM,
@@ -198,26 +198,26 @@ def meep_check(
         return {"skipped": "meep interpreter not found and no saved rows supplied"}
     lam = 1.31
     xs = common.XSECS["strip400x200"]
-    n = common.indices(xs, lam, common.T_REF_C + T0_K)
+    n = common.physics_material_indices(xs, lam, common.T_REF_C + T0_K)
     nsi, nox = n["si"], n["clad"]
-    ex = Extractor(xs.replace(top_kind="beol", box_kind="beol"), Settings(mesh_scale=st.meep_pred_scale))
+    ex = Extractor(xs.assembly_modified_section(top_kind="beol", box_kind="beol"), Settings(mesh_scale=st.meep_pred_scale))
     const = {"si": nsi, "box": nox, "clad": nox, "air": 1.0}
 
     # bent n_eff at wavelength l (um) with the constant indices, in bend formulation `form`.
-    def neff_const(l, form):
-        dom = ex.window(bent=True)
-        P = ex.problem(ex.xs, dom, st.meep_pred_scale)
-        ms = P.solve(const, l, radius_um=R, formulation=form, dom=dom, num_modes=3)
-        return float(np.real(common.pick_mode(ms, "TE0").n_eff))
+    def solver_constant_index_neff(l, form):
+        dom = ex.assembly_window(bent=True)
+        P = ex.cache_problem(ex.xs, dom, st.meep_pred_scale)
+        ms = P.solver_modes(const, l, radius_um=R, formulation=form, dom=dom, num_modes=3)
+        return float(np.real(common.helper_pick_mode(ms, "TE0").n_eff))
     if m_order is None:
-        m_order = int(round(neff_const(lam, "exact") * 2 * math.pi * R / lam))
+        m_order = int(round(solver_constant_index_neff(lam, "exact") * 2 * math.pi * R / lam))
     # the resonance of order m - n_eff(lambda) 2 pi R = m lambda, solved by 6 Newton steps (FD slope, 1 nm step)
     pred = {}
     for form in ("exact", "isotropic"):
         l = lam
         for _ in range(6):
-            ne = neff_const(l, form)
-            ne2 = neff_const(l + 0.001, form)
+            ne = solver_constant_index_neff(l, form)
+            ne2 = solver_constant_index_neff(l + 0.001, form)
             g = ne * 2 * math.pi * R - m_order * l
             dg = (ne2 - ne) / 0.001 * 2 * math.pi * R - m_order
             l -= g / dg
@@ -232,9 +232,9 @@ def meep_check(
         # A different geometry requires a fresh FDTD calculation.
         if not os.path.isfile(common.MEEP_PYTHON):
             return {"skipped": "no matching saved rows and meep interpreter not found"}
-        rows = meep_cyl_runs(R=R, m_order=m_order, nsi=nsi, nox=nox, lam_guess_um=pred["exact"],
+        rows = physics_meep_cylindrical_runs(R=R, m_order=m_order, nsi=nsi, nox=nox, lam_guess_um=pred["exact"],
                              resolutions=resolutions)
-    series, verdict = meep_series_verdict(rows, pred)
+    series, verdict = validation_meep_series_verdict(rows, pred)
     return {"R_um": R, "m": m_order, "n_si": nsi, "n_ox": nox, "fem_pred_lambda_um": pred,
             "fem_pred_h_core_nm": 10.0 * st.meep_pred_scale, "rows": rows,
             "precomputed_source": src, "series": series, "verdict": verdict,
@@ -249,7 +249,7 @@ def meep_check(
 # the verdict uses the averaged series.
 # Its estimate is the mid-range of the three extrapolations, and its uncertainty their half-range.
 # (The observed order is about 1, so a first-order fit is the model. the half-range measures how far the series is from that asymptote.)
-def meep_series_verdict(
+def validation_meep_series_verdict(
     rows: list,
     pred: dict,
 ) -> tuple[
@@ -266,9 +266,9 @@ def meep_series_verdict(
         f = [r["lam_um"] for r in ok]
         series["averaging" if avg else "no_averaging"] = {
             "res": [r["res"] for r in ok], "lam_um": f,
-            "richardson_free_p_finest3": common.richardson(h[:3], f[:3]) if len(ok) >= 3 else None,
-            "richardson_p1_finest2": common.richardson(h[:2], f[:2], p=1.0),
-            "richardson_p1_next2": common.richardson(h[1:3], f[1:3], p=1.0) if len(ok) >= 3 else None}
+            "richardson_free_p_finest3": common.validation_richardson_extrapolation(h[:3], f[:3]) if len(ok) >= 3 else None,
+            "richardson_p1_finest2": common.validation_richardson_extrapolation(h[:2], f[:2], p=1.0),
+            "richardson_p1_next2": common.validation_richardson_extrapolation(h[1:3], f[1:3], p=1.0) if len(ok) >= 3 else None}
     verdict = None
     a = series.get("averaging", {})
     if a and a.get("richardson_free_p_finest3") and a["richardson_free_p_finest3"].get("p"):
@@ -296,7 +296,7 @@ def meep_series_verdict(
 # the verdict's `extrapolation_uncertainty_nm` is the half-range of three extrapolations that share the finest levels, so it does not include the order uncertainty — the finest run is still about 10 nm from the limit, and 0.1 in the order moves the limit by about 1.2 nm.
 # Here every consecutive triple of the averaged series (finest first) gets its own free-order Richardson fit, and the spread of their limits is the wider uncertainty.
 # it also gives the order that the two finest levels need to land exactly on each FEM prediction.
-def meep_order_sensitivity(
+def validation_meep_order_sensitivity(
     series_avg: dict | None,
     pred: dict,
 ) -> dict | None:
@@ -306,7 +306,7 @@ def meep_order_sensitivity(
     h = [1.0 / r for r in res]
     triples = []
     for i in range(len(h) - 2):
-        r = common.richardson(h[i:i + 3], lam[i:i + 3])
+        r = common.validation_richardson_extrapolation(h[i:i + 3], lam[i:i + 3])
         triples.append({"res": res[i:i + 3], "p": r.get("p"), "f0_um": r["f0"]})
     fit = [t for t in triples if t["p"] is not None]
     if not fit:
@@ -314,17 +314,17 @@ def meep_order_sensitivity(
     q, f1, f2 = h[1] / h[0], lam[0], lam[1]
 
     # limit (um) of the two finest levels for an assumed order p (it increases with p, as f2 > f1).
-    def f0_at(p):
+    def physics_two_level_limit(p):
         return f1 - (f2 - f1) / (q ** p - 1.0)
 
     # the order in [0.2, 5] that puts the two-level limit on `target` (bisection. None if out of range).
-    def p_needed(target):
+    def solver_order_needed(target):
         lo, hi = 0.2, 5.0
-        if (f0_at(lo) - target) * (f0_at(hi) - target) > 0:
+        if (physics_two_level_limit(lo) - target) * (physics_two_level_limit(hi) - target) > 0:
             return None
         for _ in range(200):
             mid = 0.5 * (lo + hi)
-            if (f0_at(lo) - target) * (f0_at(mid) - target) <= 0:
+            if (physics_two_level_limit(lo) - target) * (physics_two_level_limit(mid) - target) <= 0:
                 hi = mid
             else:
                 lo = mid
@@ -333,10 +333,10 @@ def meep_order_sensitivity(
     ps = [t["p"] for t in fit]
     f0s = [t["f0_um"] for t in fit]
     p_lo, p_hi, f_lo, f_hi = min(ps), max(ps), min(f0s), max(f0s)
-    need = {k: p_needed(v) for k, v in pred.items()}
+    need = {k: solver_order_needed(v) for k, v in pred.items()}
     return {"triples": triples, "order_range": [p_lo, p_hi], "f0_range_um": [f_lo, f_hi],
             "half_range_nm": 0.5 * (f_hi - f_lo) * 1e3,
-            "dlimit_dorder_nm": (f0_at(1.05) - f0_at(0.95)) / 0.1 * 1e3,
+            "dlimit_dorder_nm": (physics_two_level_limit(1.05) - physics_two_level_limit(0.95)) / 0.1 * 1e3,
             "order_needed_two_finest": need,
             "inside_f0_range": {k: bool(f_lo <= v <= f_hi) for k, v in pred.items()},
             "order_needed_inside_observed_range": {k: (v is not None and p_lo <= v <= p_hi) for k, v in need.items()},
@@ -351,7 +351,7 @@ def meep_order_sensitivity(
 # the reference is the exact complex resonance frequency of the annulus for a fixed integer azimuthal order m (J inside, J/Y in the core, outgoing Hankel H^(2) outside. scipy with complex argument).
 # the FEM gives a complex n_eff at the real lambda.
 # then Q_FEM = n_g / (2 |Im n_eff|) and Q_exact = Re k / (2 |Im k|).
-def pml_benchmark_2d(
+def validation_pml_benchmark_2d(
     st: Settings,
 ) -> dict:
     import shapely
@@ -359,13 +359,13 @@ def pml_benchmark_2d(
     from scipy.special import h2vp, hankel2, jv, jvp, yv, yvp
     from skfem.io.meshio import from_meshio
     xs = common.XSECS["rib160"]
-    n = common.indices(xs, 1.31, common.T_REF_C + T0_K)
-    n1 = slab_neff(n["box"], n["si"], n["clad"], xs.film_nm * 1e-3, 1.31, "TE")
-    n2 = slab_neff(n["box"], n["si"], n["clad"], xs.slab_nm * 1e-3, 1.31, "TE")
+    n = common.physics_material_indices(xs, 1.31, common.T_REF_C + T0_K)
+    n1 = solver_slab_neff(n["box"], n["si"], n["clad"], xs.film_nm * 1e-3, 1.31, "TE")
+    n2 = solver_slab_neff(n["box"], n["si"], n["clad"], xs.slab_nm * 1e-3, 1.31, "TE")
     w, hy = xs.width_nm * 1e-3, 0.04
 
     # field-matching determinant at complex wavenumber k (1/um) and order m (outgoing wave outside).
-    def det(k, m, R):
+    def physics_outgoing_determinant(k, m, R):
         r1, r2 = R - w / 2, R + w / 2
         a, b = 1 / n1 ** 2, 1 / n2 ** 2
         x1i, x1c, x2c, x2o = k * n2 * r1, k * n1 * r1, k * n1 * r2, k * n2 * r2
@@ -375,11 +375,11 @@ def pml_benchmark_2d(
         return Fc * b * n2 * h2vp(m, x2o) - dFc * hankel2(m, x2o)
 
     # complex root of det near k, by Newton steps with a finite-difference derivative.
-    def solve_k(m, R, k):
+    def solver_complex_resonance(m, R, k):
         k = complex(k)
         for _ in range(80):
-            f = det(k, m, R)
-            df = (det(k + 1e-7, m, R) - det(k - 1e-7, m, R)) / 2e-7
+            f = physics_outgoing_determinant(k, m, R)
+            df = (physics_outgoing_determinant(k + 1e-7, m, R) - physics_outgoing_determinant(k - 1e-7, m, R)) / 2e-7
             dk = f / df
             k -= dk
             if abs(dk) < 1e-13 * abs(k):
@@ -387,7 +387,7 @@ def pml_benchmark_2d(
         return k
 
     # femProblem of the 2-D model (a thin y slice, height hy) on window dom.
-    def problem(dom):
+    def assembly_pml_problem(dom):
         polys = OrderedDict(core=shapely.box(-w / 2, -hy / 2, w / 2, hy / 2),
                             clad=shapely.box(dom.x_min, -hy / 2, dom.x_max, hy / 2))
         with warnings.catch_warnings():
@@ -399,14 +399,14 @@ def pml_benchmark_2d(
     for R in ((4.0,) if st.quick else (3.0, 4.0, 5.0)):
         xmin = max(-1.8, -0.6 * R)
         dom0 = common.Domain(xmin, 3.0, -hy / 2, hy / 2)
-        P0 = problem(dom0)
+        P0 = assembly_pml_problem(dom0)
         # n_eff at wavelength l (um), shift-invert guess g, in the window without PML
-        neff_at = lambda l, g=2.5: float(np.real(common.pick_mode(
-            P0.solve(nmat, l, radius_um=R, dom=dom0, num_modes=6, n_guess=g), "TE0", min_core_power=0.3).n_eff))
+        neff_at = lambda l, g=2.5: float(np.real(common.helper_pick_mode(
+            P0.solver_modes(nmat, l, radius_um=R, dom=dom0, num_modes=6, n_guess=g), "TE0", min_core_power=0.3).n_eff))
         n_res = neff_at(1.31)
         k0 = 2 * math.pi / 1.31
         m = int(round(n_res * k0 * R))
-        k = solve_k(m, R, m / (n_res * R))           # the exact complex resonance of order m
+        k = solver_complex_resonance(m, R, m / (n_res * R))           # the exact complex resonance of order m
         lam = 2 * math.pi / k.real
         n_res = neff_at(lam, n_res)
         ng = n_res - lam * (neff_at(lam + 0.002, n_res) - neff_at(lam - 0.002, n_res)) / 0.004
@@ -415,7 +415,7 @@ def pml_benchmark_2d(
         for extra, p, a in ((0.5, 1.0, 2.0), (0.5, 1.0, 4.0), (1.0, 1.5, 2.0), (1.5, 2.0, 3.0)):
             dom = common.Domain(xmin, x_caustic + extra + p, -hy / 2, hy / 2, pml_right_um=p, pml_strength=a)
             try:
-                mm = common.pick_mode(problem(dom).solve(nmat, lam, radius_um=R, dom=dom, num_modes=10, n_guess=n_res),
+                mm = common.helper_pick_mode(assembly_pml_problem(dom).solver_modes(nmat, lam, radius_um=R, dom=dom, num_modes=10, n_guess=n_res),
                                       "TE0", min_core_power=0.0, near=n_res, near_tol=0.02)
                 cfg.append({"extra_um": extra, "pml_um": p, "strength": a, "n_eff": complex(mm.n_eff),
                             "q_fem": ng / (2 * abs(np.imag(mm.n_eff)))})
@@ -427,7 +427,7 @@ def pml_benchmark_2d(
                      "q_fem_median": float(np.median(q_ok)) if q_ok else None,
                      "rel_err_median": float(np.median(q_ok) / q_exact - 1) if q_ok else None,
                      "alpha_exact_db_per_cm": 10 / math.log(10) * 2 * math.pi * ng / (lam * 1e-4 * q_exact)})
-        common.log(f"  pml benchmark R={R}: Q_exact {q_exact:.1f} Q_fem {[round(q, 1) for q in q_ok]}")
+        common.io_log_progress(f"  pml benchmark R={R}: Q_exact {q_exact:.1f} Q_fem {[round(q, 1) for q in q_ok]}")
     return {"model": {"n_core": n1, "n_clad": n2, "width_um": w, "note": "2-D effective-index model of rib160 (film "
                       "and slab TE slab indices); TE (E in the ring plane)"}, "rows": rows,
             "validity": "the FEM-PML matches the exact Q within 0.2 % for Q_rad > ~2e4 (alpha below ~50 dB/cm); for "

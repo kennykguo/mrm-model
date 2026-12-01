@@ -25,7 +25,7 @@ from mrm.sim import experiment
 from mrm.sim import manifest
 
 ROOT = Path(__file__).resolve().parents[2]
-QUIET = {"log": lambda s: None}   # keyword arguments that silence experiment.run / rerun
+QUIET = {"log": lambda s: None}   # keyword arguments that silence experiment.io_run_experiment / rerun
 
 # the mini soak of test_experiment_runs.py (compression 2, one 0.2 s cycle at factors 1 and 2)
 MINI_SOAK_YAML = """\
@@ -57,7 +57,7 @@ def cert_run(tmp_path_factory):
     """A mini soak that ran its own convergence experiment (its run directory holds the certificate)."""
     d = tmp_path_factory.mktemp("cert")
     p = _write(d, "soak.yaml", MINI_SOAK_YAML)
-    res = experiment.run(p, runs_dir=d / "runs", **QUIET)
+    res = experiment.io_run_experiment(p, runs_dir=d / "runs", **QUIET)
     assert res.status == "ok"
     return res
 
@@ -85,8 +85,8 @@ def test_order_changes_count_a_hop_that_max_detuning_misses():
     assert np.max(np.abs(ring_zero_pm)) == pytest.approx(m["max_abs_detuning_pm"][0, 0])
     assert m["max_abs_detuning_pm"][0, 0] < 5000.0
     assert np.array_equal(m["world"]["order_changes"], m["order_changes"].sum(axis=1))
-    exp = experiment.load(ROOT / "experiments" / "acceptance" / "a4_soak.yaml")
-    crit = [c for c in scoring.assembly_criteria(exp.option("acceptance")) if c.id == "A4-hop"]
+    exp = experiment.io_load_experiment(ROOT / "experiments" / "acceptance" / "a4_soak.yaml")
+    crit = [c for c in scoring.assembly_criteria(exp.helper_extension_option("acceptance")) if c.id == "A4-hop"]
     assert len(crit) == 1 and crit[0].metric == "order_changes"
     ev = experiment.validation_experiment_criteria(crit, {"main": m})
     assert not ev[0]["pass"]
@@ -142,10 +142,10 @@ def test_a_certificate_of_other_engine_code_is_refused(cert_run, tmp_path, monke
     """A certificate made by other engine code (or numerics) does not cover this run."""
     p = _write(tmp_path, "soak.yaml", MINI_SOAK_YAML)
     ov = [f"experiment.convergence_certificate={cert_run.run_dir}", "experiment.duration_s=0.02"]
-    assert experiment.run(p, overrides=ov, write=False, **QUIET).status == "ok"
+    assert experiment.io_run_experiment(p, overrides=ov, write=False, **QUIET).status == "ok"
     real = manifest.io_engine_fingerprint()
     monkeypatch.setattr(manifest, "io_engine_fingerprint", lambda: "f" * 64)
-    r = experiment.run(p, overrides=ov, write=False, **QUIET)
+    r = experiment.io_run_experiment(p, overrides=ov, write=False, **QUIET)
     assert r.status == "refused" and "engine code" in r.report and not r.cases
     monkeypatch.setattr(manifest, "io_engine_fingerprint", lambda: real)
     # a certificate written before it recorded the code (the 2026-10-10 A4 certificate) is refused too
@@ -154,7 +154,7 @@ def test_a_certificate_of_other_engine_code_is_refused(cert_run, tmp_path, monke
     d = json.loads((cert_run.run_dir / "convergence.json").read_text())
     d["certificate"].pop("code_fingerprint")
     (old / "convergence.json").write_text(json.dumps(d))
-    r = experiment.run(p, overrides=[f"experiment.convergence_certificate={old}", "experiment.duration_s=0.02"],
+    r = experiment.io_run_experiment(p, overrides=[f"experiment.convergence_certificate={old}", "experiment.duration_s=0.02"],
                        write=False, **QUIET)
     assert r.status == "refused" and "records no engine-code fingerprint" in r.report
 
@@ -183,7 +183,7 @@ def test_a_certificate_reuse_run_reruns_from_its_own_directory(cert_run, tmp_pat
     shutil.copytree(cert_run.run_dir, w1 / "runs" / "cert")
     monkeypatch.chdir(w1)
     p = _write(w1, "soak.yaml", MINI_SOAK_YAML)
-    r2 = experiment.run(p, overrides=["experiment.convergence_certificate=runs/cert", "experiment.duration_s=0.02"],
+    r2 = experiment.io_run_experiment(p, overrides=["experiment.convergence_certificate=runs/cert", "experiment.duration_s=0.02"],
                         runs_dir=w1 / "out", **QUIET)
     assert r2.status == "ok"
     w2 = tmp_path / "w2"
@@ -191,7 +191,7 @@ def test_a_certificate_reuse_run_reruns_from_its_own_directory(cert_run, tmp_pat
     shutil.copytree(r2.run_dir, w2 / "r2")
     monkeypatch.chdir(w2)
     shutil.rmtree(w1)
-    r3, cmp = experiment.rerun(w2 / "r2", runs_dir=w2 / "out", **QUIET)
+    r3, cmp = experiment.io_rerun_experiment(w2 / "r2", runs_dir=w2 / "out", **QUIET)
     assert r3.status == "ok" and cmp["identical"], cmp["differing"][:5]
     conv = json.loads((r3.run_dir / "convergence.json").read_text())
     assert conv["from"] == "runs/cert" and conv["certificate"] == json.loads(
@@ -219,8 +219,8 @@ def test_corner_contents_reach_the_hash_and_the_run_directory(tmp_path, monkeypa
     corner = lib / "corner.yaml"
     corner.write_text("meta: {name: t_corner, kind: corner}\nalts: {uncertainty.thermo_optic: H86}\n")
     p = _write(tmp_path, "qs.yaml", SURVEY_CORNER_YAML.replace("CORNER", str(corner)))
-    h0 = experiment.load(p).hash
-    res = experiment.run(p, runs_dir=tmp_path / "runs", **QUIET)
+    h0 = experiment.io_load_experiment(p).helper_experiment_fingerprint
+    res = experiment.io_run_experiment(p, runs_dir=tmp_path / "runs", **QUIET)
     names = sorted(x.name for x in (res.run_dir / "inputs").iterdir())
     assert names == ["_corner_1_corner.yaml", "qs.yaml"]
     man = json.loads((res.run_dir / "manifest.json").read_text())
@@ -228,11 +228,11 @@ def test_corner_contents_reach_the_hash_and_the_run_directory(tmp_path, monkeypa
                                           "sha256": manifest.io_sha256_file(corner), "corner": str(corner)}
     # an edit of the corner changes the experiment hash (rerun refuses: the presets changed) ...
     corner.write_text("meta: {name: t_corner, kind: corner}\nalts: {uncertainty.thermo_optic: H86_sensor}\n")
-    assert experiment.load(p).hash != h0
+    assert experiment.io_load_experiment(p).helper_experiment_fingerprint != h0
     # ... and the run directory reruns from its own copy of the corner, also once the original is gone
     corner.unlink()
     monkeypatch.chdir(tmp_path)
-    r2, cmp = experiment.rerun(res.run_dir, runs_dir=tmp_path / "runs", **QUIET)
+    r2, cmp = experiment.io_rerun_experiment(res.run_dir, runs_dir=tmp_path / "runs", **QUIET)
     assert cmp["identical"], cmp["differing"][:5]
     assert r2.experiment_hash == res.experiment_hash
 
@@ -246,29 +246,29 @@ def test_named_corner_presets_reach_the_compare_hash(tmp_path, monkeypatch):
         scenario: {name: static}
         experiment: {kind: robust, duration_s: 0.002, n_mc: 2}
         """)
-    exp = experiment.load(p)
-    h0 = exp.hash
-    real = configuration._corner_file_data
+    exp = experiment.io_load_experiment(p)
+    h0 = exp.helper_experiment_fingerprint
+    real = configuration._io_read_corner_file
 
     def edited(path):
         data = real(path)
         if Path(path).stem == "g26_hot_selfheat":
             data = dict(data, alts=dict(data.get("alts") or {}, **{"uncertainty.thermo_optic": "H86"}))
         return data
-    monkeypatch.setattr(configuration, "_corner_file_data", edited)
-    assert exp.hash != h0
+    monkeypatch.setattr(configuration, "_io_read_corner_file", edited)
+    assert exp.helper_experiment_fingerprint != h0
     # an experiment without corners keeps the hash formula of the recorded runs (config + options)
     q = _write(tmp_path, "run.yaml", """\
         extends: g26
         meta: {name: t_run_hash, kind: experiment}
         experiment: {kind: run, duration_s: 0.001}
         """)
-    e = experiment.load(q)
-    opts = {k.name: e.option(k.name) for k in experiment.EXTENSION_KEYS}
-    blob = json.dumps({"config": experiment.config_hash_without_options(e.cfg), "options": manifest.packing_json_value(opts)},
+    e = experiment.io_load_experiment(q)
+    opts = {k.name: e.helper_extension_option(k.name) for k in experiment.EXTENSION_KEYS}
+    blob = json.dumps({"config": experiment.helper_config_fingerprint_without_options(e.cfg), "options": manifest.packing_json_value(opts)},
                       sort_keys=True)
     import hashlib
-    assert e.hash == hashlib.sha256(blob.encode()).hexdigest()
+    assert e.helper_experiment_fingerprint == hashlib.sha256(blob.encode()).hexdigest()
 
 
 # ----------------------------------------------------------------------------------- doc text that names code behaviour

@@ -62,8 +62,8 @@ from mrm.control.interface.specification import (
 # the integer array holds the SPEC_I_* header, sensor positions, new-sample flag positions, actuator positions, and integer settings.
 # the float array holds the SPEC_F_* header followed by float settings.
 # a position is an array index.
-def pack_controller_spec_arrays(
-    spec: ControllerSpec,
+def packing_controller_spec_arrays(
+    spec: ControllerSpec,  # spec = spec (mixed units) - controller channel layout, sensor names and allowed actuator ranges - type ControllerSpec
     params_i64: Sequence[int] = (),
     params_f64: Sequence[float] = (),
     latency_ticks: int = 0,
@@ -122,7 +122,7 @@ def pack_controller_spec_arrays(
     integer_spec[user_parameters_start:] = integer_parameters
     float_spec = np.zeros(SPEC_F_HEADER + float_parameters.size, dtype=np.float64)
     float_spec[SPEC_F_TICK_S] = spec.tick_s
-    float_spec[SPEC_F_PERIOD_S] = spec.period_s
+    float_spec[SPEC_F_PERIOD_S] = spec.helper_period_s
     float_spec[SPEC_F_ADC_RATE_HZ] = spec.adc.rate_hz
     float_spec[SPEC_F_HEADER:] = float_parameters
     return (
@@ -133,7 +133,7 @@ def pack_controller_spec_arrays(
 
 # run step_fn for each world's parameter, state, observation, and command arrays.
 @nb.njit
-def run_compiled_step_for_each_world(
+def helper_run_compiled_step_for_each_world(
     step_fn,
     p_i64,
     p_f64,
@@ -141,7 +141,7 @@ def run_compiled_step_for_each_world(
     s_f64,
     obs_i64,
     act_i64,
-) -> None:
+) -> None:  # return = None - run step_fn for each world's parameter, state, observation, and command arrays - type None
     for world_index in range(obs_i64.shape[0]):
         step_fn(
             p_i64[world_index],
@@ -184,7 +184,7 @@ def _validation_flat_array(
 class CompiledController:
 
     def __init__(
-        self: CompiledController,
+        self: CompiledController,  # self = controller (mixed units) - kernel callbacks and the arrays carrying each world’s controller state - type CompiledController
         name: str,
         init_fn: Callable,
         step_fn: Callable,
@@ -197,7 +197,7 @@ class CompiledController:
         self.name = name
         self.init_fn = init_fn
         self.step_fn = step_fn
-        self.fast_fn = fast_fn
+        self.fast_kernel = fast_fn
         self.params_i64 = np.asarray(params_i64, dtype=np.int64).ravel()
         self.params_f64 = np.asarray(params_f64, dtype=np.float64).ravel()
         self.latency_ticks = int(latency_ticks)
@@ -207,15 +207,10 @@ class CompiledController:
         self.act: np.ndarray | None = None
         self._act_synced = False
 
-    # the optional fast kernel (numba function with the flat ABI), or None.
-    @property
-    def fast_kernel(self: CompiledController):
-        return self.fast_fn
-
     # (B, act_size) int64 filled with each controller-bound actuator's init value.
-    def initial_act(
-        self: CompiledController,
-        spec: ControllerSpec,
+    def packing_initial_actions(
+        self: CompiledController,  # self = controller (mixed units) - kernel callbacks and the arrays carrying each world’s controller state - type CompiledController
+        spec: ControllerSpec,  # spec = spec (mixed units) - controller channel layout, sensor names and allowed actuator ranges - type ControllerSpec
     ) -> np.ndarray:
         initial_commands = np.zeros((spec.n_batch, spec.layout.act_size), dtype=np.int64)
         for actuator_field in spec.layout.act:
@@ -226,11 +221,11 @@ class CompiledController:
 
     # pack the interface, initialize controller arrays, and give every world its own copy.
     def reset(
-        self: CompiledController,
-        spec: ControllerSpec,
-    ) -> None:
+        self: CompiledController,  # self = controller (mixed units) - kernel callbacks and the arrays carrying each world’s controller state - type CompiledController
+        spec: ControllerSpec,  # spec = spec (mixed units) - controller channel layout, sensor names and allowed actuator ranges - type ControllerSpec
+    ) -> None:  # return = None - pack the interface, initialize controller arrays, and give every world its own copy - type None
         self.spec = spec
-        self.spec_i64, self.spec_f64 = pack_controller_spec_arrays(
+        self.spec_i64, self.spec_f64 = packing_controller_spec_arrays(
             spec, self.params_i64, self.params_f64, self.latency_ticks
         )
         initial_arrays = self.init_fn(self.spec_i64, self.spec_f64)
@@ -249,12 +244,12 @@ class CompiledController:
             np.tile(integer_state, (world_count, 1)),
             np.tile(float_state, (world_count, 1)),
         )
-        self.act = self.initial_act(spec)
+        self.act = self.packing_initial_actions(spec)
         self._act_synced = False
 
     # pack measurements, update each world's compiled controller, and return actuator arrays.
     def step(
-        self: CompiledController,
+        self: CompiledController,  # self = controller (mixed units) - kernel callbacks and the arrays carrying each world’s controller state - type CompiledController
         obs: Observation,
     ) -> dict[str, np.ndarray]:
         spec = self.spec
@@ -268,10 +263,10 @@ class CompiledController:
                         np.asarray(obs.sensors[readback_channel]).reshape(spec.n_batch, -1)
                     )
             self._act_synced = True
-        obs_i64 = spec.layout.packing_observations(obs.tick, obs.sensors, obs.new, obs.active_ring)
+        obs_i64 = spec.layout.packing_observations(obs.tick, obs.sensors, obs.new, obs.helper_active_ring)
         integer_parameters, float_parameters, integer_state, float_state = self.state
         if isinstance(self.step_fn, Dispatcher):
-            run_compiled_step_for_each_world(
+            helper_run_compiled_step_for_each_world(
                 self.step_fn,
                 integer_parameters,
                 float_parameters,

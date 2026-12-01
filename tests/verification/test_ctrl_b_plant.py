@@ -38,7 +38,7 @@ import numpy as np
 import pytest
 
 from mrm import params
-from mrm.control.api import ActionValidator, ControllerSpec, Observation, controller_telemetry
+from mrm.control.api import ActionValidator, ControllerSpec, Observation, helper_controller_telemetry
 from mrm.plant import optics
 from mrm.scenarios import assembly_calibrated_scenario, assembly_heater_responses, generators, library, assembly_scenario_stack
 from mrm.units import C0
@@ -71,7 +71,7 @@ def realize(cfg, batch=1, *, nominal=False, seeds=7):
 def make_spec(cfg, batch, scenario=None):
     drives = scenario.helper_owned_actuators if scenario is not None else ()
     offsets = scenario.helper_offset_actuators if scenario is not None else ()
-    return ControllerSpec.from_config(cfg, n_batch=batch, nominal=cfg, scenario_drives=drives,
+    return ControllerSpec.assembly_from_config(cfg, n_batch=batch, nominal=cfg, scenario_drives=drives,
                                       scenario_offsets=offsets)
 
 
@@ -310,12 +310,12 @@ def run_closed_loop(plant: CtrlBPlant, ctrl, n_ticks: int, *, k0: int = 0, recor
         heater_cmd = None
         if k >= phase and (k - phase) % period == 0:
             sensors, new = plant.release(k)
-            obs = Observation(k, spec.tick_s, {c: sensors[c] for c in spec.sensors},
-                              {c: new[c] for c in spec.sensors})
-            act = val.validate(ctrl.step(obs) or {})
+            obs = Observation(k, spec.tick_s, {c: sensors[c] for c in spec.helper_sensor_channels},
+                              {c: new[c] for c in spec.helper_sensor_channels})
+            act = val.validation_actions(ctrl.step(obs) or {})
             pending.append((k + lat, act))
             rec.edge_ticks.append(k)
-            rec.telemetry.append({kk: np.array(v, float) for kk, v in controller_telemetry(ctrl).items()})
+            rec.telemetry.append({kk: np.array(v, float) for kk, v in helper_controller_telemetry(ctrl).items()})
             rec.actions.append({kk: np.array(v) for kk, v in act.items()})
             if keep_monitor:
                 rec.monitor.append(np.array(sensors["tx.monitor.latest"], float))

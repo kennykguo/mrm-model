@@ -3,7 +3,7 @@
 Read this first
 ---------------
 mrm.sim.bridge.C_FXP_PI_SOURCE is a C twin of mrm.control.fxp.FxpPi. The tests compile it against the header that
-mrm.sim.bridge.c_header generates from the ChannelSpecs, and then check:
+mrm.sim.bridge.assembly_c_header generates from the ChannelSpecs, and then check:
 
 - a closed loop over pipes is bit-identical to FxpPi in the kernel (both frame profiles);
 - the committed golden vectors, replayed through the C program, give every heater action bit-exact;
@@ -53,7 +53,7 @@ def cfg():
 
 @pytest.fixture(scope="module")
 def spec(cfg):
-    return bridge.spec_for(cfg, scenario(), 1)
+    return bridge.assembly_controller_spec(cfg, scenario(), 1)
 
 
 @pytest.fixture(scope="module")
@@ -62,8 +62,8 @@ def build(tmp_path_factory, spec):
     out = {}
     for profile in ("full", "minimal"):
         d = tmp_path_factory.mktemp(f"c_{profile}")
-        (d / "mrm_bridge.h").write_text(bridge.c_header(bridge.FrameLayout.from_spec(spec, profile),
-                                                        spec_fingerprint=spec.fingerprint()))
+        (d / "mrm_bridge.h").write_text(bridge.assembly_c_header(bridge.FrameLayout.assembly_from_spec(spec, profile),
+                                                        spec_fingerprint=spec.helper_spec_fingerprint()))
         (d / "fxp_pi.c").write_text(bridge.C_FXP_PI_SOURCE)
         exe = d / "fxp_pi"
         r = subprocess.run([CC, "-O2", "-std=c99", "-Wall", "-Wextra", "-Werror", "-o", str(exe),
@@ -85,7 +85,7 @@ def test_c_controller_closed_loop_is_bit_identical(cfg, build, profile):
         warnings.simplefilter("ignore")
         ref = runner.run(cfg, FxpPi(), scenario(), duration_s=3e-3, record=REC, **RUN)
     c = FxpPi()
-    with bridge.BridgeController(bridge.spawn([str(build[profile]), *c_args(c)]), profile=profile,
+    with bridge.BridgeController(bridge.io_spawn_peer([str(build[profile]), *c_args(c)]), profile=profile,
                                  keep_times=True) as bc:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
@@ -102,7 +102,7 @@ def _drive(exe_args, spec, obs, ticks, profile="full"):
     (held codes where it wrote none) and the BridgeController."""
     K = obs.shape[0]
     out = np.zeros((K, spec.n_batch, spec.n_rings), dtype=np.int64)
-    bc = bridge.BridgeController(bridge.spawn(exe_args), profile=profile, keep_times=True)
+    bc = bridge.BridgeController(bridge.io_spawn_peer(exe_args), profile=profile, keep_times=True)
     try:
         bc.reset(spec)
         held = None
@@ -118,7 +118,7 @@ def _drive(exe_args, spec, obs, ticks, profile="full"):
 
 def test_golden_vectors_replay_through_c(build, spec):
     v = vectors.load_vectors(GOLDEN_VEC)
-    assert v.spec_fingerprint == spec.fingerprint()
+    assert v.spec_fingerprint == spec.helper_spec_fingerprint()
     got, bc = _drive([str(build["full"]), *c_args(FxpPi())], spec, v.obs, v.ticks)
     exp = v.channel("tx.heater", "act")
     n = int((got != exp).sum())
@@ -158,7 +158,7 @@ def test_synthetic_stress_stream_c_equals_python(build, spec, rnd):
     c = FxpPi(kp=3.7, ki=1.9, gain_format="Q3.20", acc_format="Q5.20", rounding=rnd.name.lower())
     c.reset(spec)
     p, pf, s, sf = fxp.assembly_fixed_pi_state(c.spec_i64, c.spec_f64)
-    act = c.initial_act(spec)[0].copy()
+    act = c.packing_initial_actions(spec)[0].copy()
     f_act = spec.layout.helper_actuator_field("tx.heater")
     exp = np.zeros((obs.shape[0], 1, 8), dtype=np.int64)
     # FxpPi's state array: a start flag, then blocks of one value per ring (8 rings); one block holds the integrators
@@ -189,7 +189,7 @@ def test_c_setpoint_argument(build, spec):
     c = FxpPi(setpoint_codes=31000)
     c.reset(spec)
     p, pf, s, sf = fxp.assembly_fixed_pi_state(c.spec_i64, c.spec_f64)
-    act = c.initial_act(spec)[0].copy()
+    act = c.packing_initial_actions(spec)[0].copy()
     exp = np.zeros((300, 1, 8), dtype=np.int64)
     for k in range(300):
         fxp.helper_fixed_pi_step(p, pf, s, sf, np.ascontiguousarray(obs[k, 0]), act)
@@ -200,13 +200,13 @@ def test_c_setpoint_argument(build, spec):
 
 def test_header_matches_the_python_layout(spec, tmp_path):
     """Compile a probe against the generated header and compare every offset and size with the Python layout."""
-    lay = bridge.FrameLayout.from_spec(spec, "full")
-    (tmp_path / "mrm_bridge.h").write_text(bridge.c_header(lay))
+    lay = bridge.FrameLayout.assembly_from_spec(spec, "full")
+    (tmp_path / "mrm_bridge.h").write_text(bridge.assembly_c_header(lay))
     lines = ['#include <stdio.h>', '#include "mrm_bridge.h"', "int main(void) {",
              'printf("%d %d %d %d\\n", MRMB_OBS_RECORD_BYTES, MRMB_ACT_RECORD_BYTES, MRMB_OBS_PAYLOAD_BYTES, '
              'MRMB_ACT_PAYLOAD_BYTES);']
     for f in lay.obs_fields:
-        n = bridge._cname(f.name)
+        n = bridge._helper_c_macro_name(f.name)
         lines.append(f'printf("{f.name} %d %d %d\\n", MRMB_OBS_{n}_OFF, MRMB_OBS_{n}_COUNT, MRMB_OBS_{n}_BYTES);')
     lines += ['printf("%s\\n", MRMB_LAYOUT_FP);', "return 0; }"]
     (tmp_path / "probe.c").write_text("\n".join(lines))
@@ -215,11 +215,11 @@ def test_header_matches_the_python_layout(spec, tmp_path):
                         str(tmp_path)], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     out = subprocess.run([str(exe)], capture_output=True, text=True).stdout.splitlines()
-    assert out[0].split() == [str(lay.obs_record_bytes), str(lay.act_record_bytes), str(lay.obs_payload_bytes),
-                              str(lay.act_payload_bytes)]
+    assert out[0].split() == [str(lay.obs_record_bytes), str(lay.act_record_bytes), str(lay.packing_obs_payload_bytes),
+                              str(lay.packing_act_payload_bytes)]
     for f, line in zip(lay.obs_fields, out[1:]):
         assert line.split() == [f.name, str(f.offset), str(f.count), str(np.dtype(f.dtype).itemsize)]
-    assert out[-1] == lay.fingerprint()
+    assert out[-1] == lay.helper_layout_fingerprint()
     # every value field also reports its channel range
     h = (tmp_path / "mrm_bridge.h").read_text()
     assert "#define MRMB_ACT_TX_HEATER_MAX INT64_C(65535)" in h and "#define MRMB_ACT_TX_HEATER_MASK_BIT 0" in h
@@ -227,7 +227,7 @@ def test_header_matches_the_python_layout(spec, tmp_path):
 
 def test_c_refuses_another_layout(build, spec):
     """The minimal-profile binary against a full-profile plant: the C side checks the layout fingerprint."""
-    bc = bridge.BridgeController(bridge.spawn([str(build["minimal"]), *c_args(FxpPi())]), profile="full")
+    bc = bridge.BridgeController(bridge.io_spawn_peer([str(build["minimal"]), *c_args(FxpPi())]), profile="full")
     with pytest.raises(bridge.BridgeError, match="fingerprint"):
         bc.reset(spec)
     bc.close()
@@ -239,19 +239,19 @@ def test_c_refuses_another_spec(spec, tmp_path):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         c3 = params.io_load_device("g26", overrides=["controller_interface.knowledge=[line_grid,ring_to_line,heater_law]"])
-    s3 = bridge.spec_for(c3, scenario(), 1)
-    lay = bridge.FrameLayout.from_spec(s3, "minimal")
-    assert lay.fingerprint() == bridge.FrameLayout.from_spec(spec, "minimal").fingerprint()
-    assert s3.fingerprint() != spec.fingerprint()
-    (tmp_path / "mrm_bridge.h").write_text(bridge.c_header(lay, spec_fingerprint=s3.fingerprint()))
+    s3 = bridge.assembly_controller_spec(c3, scenario(), 1)
+    lay = bridge.FrameLayout.assembly_from_spec(s3, "minimal")
+    assert lay.helper_layout_fingerprint() == bridge.FrameLayout.assembly_from_spec(spec, "minimal").helper_layout_fingerprint()
+    assert s3.helper_spec_fingerprint() != spec.helper_spec_fingerprint()
+    (tmp_path / "mrm_bridge.h").write_text(bridge.assembly_c_header(lay, spec_fingerprint=s3.helper_spec_fingerprint()))
     (tmp_path / "fxp_pi.c").write_text(bridge.C_FXP_PI_SOURCE)
     exe = tmp_path / "fxp_pi"
     r = subprocess.run([CC, "-O2", "-std=c99", "-Wall", "-Wextra", "-Werror", "-o", str(exe),
                         str(tmp_path / "fxp_pi.c"), "-I", str(tmp_path)], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
-    bc = bridge.BridgeController(bridge.spawn([str(exe), *c_args(FxpPi())], stderr=subprocess.DEVNULL),
+    bc = bridge.BridgeController(bridge.io_spawn_peer([str(exe), *c_args(FxpPi())], stderr=subprocess.DEVNULL),
                                  profile="minimal")
     with pytest.raises(bridge.BridgeError, match="ControllerSpec fingerprint"):
         bc.reset(spec)
     bc.close()
-    assert f'#define MRMB_SPEC_FP "{s3.fingerprint()}"' in (tmp_path / "mrm_bridge.h").read_text()
+    assert f'#define MRMB_SPEC_FP "{s3.helper_spec_fingerprint()}"' in (tmp_path / "mrm_bridge.h").read_text()

@@ -37,7 +37,7 @@ _DRIVE_EXPONENT_OF_LAW = {"voltage": 2, "current": 2, "power": 1}
 
 # 1. knowledge gate and nominal design
 # True if `token` is in `spec.knowledge`.
-def has_knowledge(
+def validation_has_knowledge(
     spec,
     token: str,
 ) -> bool:
@@ -83,28 +83,36 @@ class NominalDesign:
     # derived (None when an input is missing)
     # FSR in wavelength (m) - FSR_hz lambda0^2 / c.
     @property
-    def fsr_m(self: NominalDesign) -> float | None:
+    def physics_fsr_m(
+        self: NominalDesign,  # self = design (mixed units) - nominal device data and actuator bounds available to this controller - type NominalDesign
+    ) -> float | None:
         if self.fsr_hz is None or self.lambda0_m is None:
             return None
         return self.fsr_hz * self.lambda0_m ** 2 / C0
 
     # Linewidth (m) - lambda0 / Q_L.
     @property
-    def fwhm_m(self: NominalDesign) -> float | None:
+    def physics_fwhm_m(
+        self: NominalDesign,  # self = design (mixed units) - nominal device data and actuator bounds available to this controller - type NominalDesign
+    ) -> float | None:
         if self.q_loaded is None or self.lambda0_m is None:
             return None
         return self.lambda0_m / self.q_loaded
 
     # Heater tuning dlambda/dP_heater = FSR / P_FSR (m/W).
     @property
-    def tuning_m_per_w(self: NominalDesign) -> float | None:
-        if self.p_fsr_w is None or self.fsr_m is None:
+    def physics_tuning_m_per_w(
+        self: NominalDesign,  # self = design (mixed units) - nominal device data and actuator bounds available to this controller - type NominalDesign
+    ) -> float | None:
+        if self.p_fsr_w is None or self.physics_fsr_m is None:
             return None
-        return self.fsr_m / self.p_fsr_w
+        return self.physics_fsr_m / self.p_fsr_w
 
     # Ideal (cold-resistance) heater power at w = 1 - V_fs^2/R0, I_fs^2 R0 or P_fs.
     @property
-    def p_drive_fs_w(self: NominalDesign) -> float | None:
+    def physics_p_drive_fs_w(
+        self: NominalDesign,  # self = design (mixed units) - nominal device data and actuator bounds available to this controller - type NominalDesign
+    ) -> float | None:
         if self.heater_law is None:
             return None
         if self.heater_law == "voltage" and self.v_fs_v is not None and self.r_cold_ohm:
@@ -117,14 +125,18 @@ class NominalDesign:
 
     # resonance shift per unit of the drive coordinate w near w = 0 (m), ideal law - tuning x P_drive_fs.
     @property
-    def tuning_m_per_w_drive(self: NominalDesign) -> float | None:
-        power_tuning, full_scale_power = self.tuning_m_per_w, self.p_drive_fs_w
+    def physics_tuning_m_per_w_drive(
+        self: NominalDesign,  # self = design (mixed units) - nominal device data and actuator bounds available to this controller - type NominalDesign
+    ) -> float | None:
+        power_tuning, full_scale_power = self.physics_tuning_m_per_w, self.physics_p_drive_fs_w
         return None if power_tuning is None or full_scale_power is None else power_tuning * full_scale_power
 
     # Linewidth in drive-coordinate units (first order, no droop).
     @property
-    def fwhm_w(self: NominalDesign) -> float | None:
-        linewidth_m, drive_tuning_m = self.fwhm_m, self.tuning_m_per_w_drive
+    def physics_fwhm_w(
+        self: NominalDesign,  # self = design (mixed units) - nominal device data and actuator bounds available to this controller - type NominalDesign
+    ) -> float | None:
+        linewidth_m, drive_tuning_m = self.physics_fwhm_m, self.physics_tuning_m_per_w_drive
         return None if linewidth_m is None or drive_tuning_m is None else linewidth_m / drive_tuning_m
 
 
@@ -133,7 +145,7 @@ class NominalDesign:
 # plain mappings use Python dictionaries or nested value records.
 # mrm.params.units.helper_to_si converts them once using each key's unit suffix.
 # see docs/ARCHITECTURE.md for units, naming, and provenance.
-def _config_value(
+def _helper_nominal_config_value(
     cfg,
     key,
     numeric=True,
@@ -162,7 +174,7 @@ def _config_value(
 
 
 # the declared `range` of the leaf `key` in SI (low, high), or None - a Config leaf (`cfg.leaves[key].range`) or a plain mapping entry `{key: {value, range}}`.
-def _range_si(
+def _helper_range_si(
     cfg,
     key,
 ):
@@ -202,7 +214,7 @@ FIELD_TOKENS: dict[str, tuple[str, ...]] = {
 
 
 # True if a token of `spec.knowledge` releases the field group `group` (`FIELD_TOKENS`).
-def _knows_group(
+def _validation_knows_group(
     spec,
     group: str,
 ) -> bool:
@@ -215,7 +227,7 @@ def _knows_group(
 # DAC code range is always known.
 # when the inputs exist, derive y=TCR*heater_self_ratio*Z, with Z=FSR_lambda/(s0*P_FSR).
 # this is the first-order inversion of thermal relation R2.
-def nominal_design(spec) -> NominalDesign:
+def assembly_nominal_design(spec) -> NominalDesign:
     cfg = getattr(spec, "nominal", None)
     code_max = int(spec.heater_dac.code_max)
     design_fields: dict[str, Any] = {"code_max": code_max}
@@ -224,41 +236,41 @@ def nominal_design(spec) -> NominalDesign:
         design_fields["lambda0_m"] = C0 / float(np.mean(grid))
     if cfg is None:
         return NominalDesign(**design_fields)
-    if _knows_group(spec, "heater_law"):
-        law = _config_value(cfg, "ring.heater.driver_mode", numeric=False)
-        design_fields.update(heater_law=law, drive_q=drive_exponent(law),
-                  v_fs_v=_config_value(cfg, "ring.heater.full_scale_v"),
-                  i_fs_a=_config_value(cfg, "ring.heater.full_scale_a"),
-                  p_fs_w=_config_value(cfg, "ring.heater.full_scale_w"))
-    if _knows_group(spec, "r_cold"):
-        design_fields.update(r_cold_ohm=_config_value(cfg, "ring.heater.r_cold_ohm"))
-    if _knows_group(spec, "heater_tcr"):
-        design_fields.update(tcr_per_k=_config_value(cfg, "ring.heater.tcr_per_k"),
-                  heater_self_ratio=_config_value(cfg, "ring.thermal.heater_self_ratio"))
-    if _knows_group(spec, "p_fsr"):
-        design_fields.update(p_fsr_w=_config_value(cfg, "ring.heater.p_fsr_mw"))
-    if _knows_group(spec, "supply"):
-        design_fields.update(supply_power_max_w=_config_value(cfg, "array.heater_total_power_max_w"),
-                  supply_current_max_a=_config_value(cfg, "array.heater_supply_current_max_a"))
-    if _knows_group(spec, "q_loaded"):
-        design_fields.update(q_loaded=_config_value(cfg, "ring.optics.q_loaded"))
-    if _knows_group(spec, "fsr"):
-        design_fields.update(fsr_hz=_config_value(cfg, "ring.optics.fsr_thz"), fsr_range_hz=_range_si(cfg,
+    if _validation_knows_group(spec, "heater_law"):
+        law = _helper_nominal_config_value(cfg, "ring.heater.driver_mode", numeric=False)
+        design_fields.update(heater_law=law, drive_q=helper_drive_exponent(law),
+                  v_fs_v=_helper_nominal_config_value(cfg, "ring.heater.full_scale_v"),
+                  i_fs_a=_helper_nominal_config_value(cfg, "ring.heater.full_scale_a"),
+                  p_fs_w=_helper_nominal_config_value(cfg, "ring.heater.full_scale_w"))
+    if _validation_knows_group(spec, "r_cold"):
+        design_fields.update(r_cold_ohm=_helper_nominal_config_value(cfg, "ring.heater.r_cold_ohm"))
+    if _validation_knows_group(spec, "heater_tcr"):
+        design_fields.update(tcr_per_k=_helper_nominal_config_value(cfg, "ring.heater.tcr_per_k"),
+                  heater_self_ratio=_helper_nominal_config_value(cfg, "ring.thermal.heater_self_ratio"))
+    if _validation_knows_group(spec, "p_fsr"):
+        design_fields.update(p_fsr_w=_helper_nominal_config_value(cfg, "ring.heater.p_fsr_mw"))
+    if _validation_knows_group(spec, "supply"):
+        design_fields.update(supply_power_max_w=_helper_nominal_config_value(cfg, "array.heater_total_power_max_w"),
+                  supply_current_max_a=_helper_nominal_config_value(cfg, "array.heater_supply_current_max_a"))
+    if _validation_knows_group(spec, "q_loaded"):
+        design_fields.update(q_loaded=_helper_nominal_config_value(cfg, "ring.optics.q_loaded"))
+    if _validation_knows_group(spec, "fsr"):
+        design_fields.update(fsr_hz=_helper_nominal_config_value(cfg, "ring.optics.fsr_thz"), fsr_range_hz=_helper_range_si(cfg,
             "ring.optics.fsr_thz"))
-    if _knows_group(spec, "offset"):
-        design_fields.update(offset_m=_config_value(cfg, "ring.optics.resonance_offset_nm"),
-                  offset_ref_temp_k=_config_value(cfg, "ring.optics.resonance_offset_ref_temp_c"))
-    if _knows_group(spec, "dlambda_dt"):
-        design_fields.update(s0_m_per_k=_config_value(cfg, "ring.thermal.dlambda_dt_pm_per_k"),
-                  beta_per_k=_config_value(cfg, "ring.thermal.dlambda_dt_beta_per_k"))
-    if _knows_group(spec, "monitor"):
-        design_fields.update(responsivity_a_per_w=_config_value(cfg, "ring.monitor.responsivity_a_per_w"),
-                  adc_full_scale_a=_config_value(cfg, "ring.monitor.adc_full_scale_ua"))
+    if _validation_knows_group(spec, "offset"):
+        design_fields.update(offset_m=_helper_nominal_config_value(cfg, "ring.optics.resonance_offset_nm"),
+                  offset_ref_temp_k=_helper_nominal_config_value(cfg, "ring.optics.resonance_offset_ref_temp_c"))
+    if _validation_knows_group(spec, "dlambda_dt"):
+        design_fields.update(s0_m_per_k=_helper_nominal_config_value(cfg, "ring.thermal.dlambda_dt_pm_per_k"),
+                  beta_per_k=_helper_nominal_config_value(cfg, "ring.thermal.dlambda_dt_beta_per_k"))
+    if _validation_knows_group(spec, "monitor"):
+        design_fields.update(responsivity_a_per_w=_helper_nominal_config_value(cfg, "ring.monitor.responsivity_a_per_w"),
+                  adc_full_scale_a=_helper_nominal_config_value(cfg, "ring.monitor.adc_full_scale_ua"))
     design = NominalDesign(**design_fields)
     # heater-resistor droop y = TCR * heater_self_ratio * Z, Z = FSR / (s0 P_FSR) (first-order inversion of R2)
-    if (design.tcr_per_k is not None and design.heater_self_ratio is not None and design.p_fsr_w and design.fsr_m is not None
+    if (design.tcr_per_k is not None and design.heater_self_ratio is not None and design.p_fsr_w and design.physics_fsr_m is not None
             and design.s0_m_per_k):
-        thermal_resistance_k_per_w = design.fsr_m / (design.s0_m_per_k * design.p_fsr_w)
+        thermal_resistance_k_per_w = design.physics_fsr_m / (design.s0_m_per_k * design.p_fsr_w)
         design = NominalDesign(**{**design.__dict__,
             "y_per_w": design.tcr_per_k * design.heater_self_ratio * thermal_resistance_k_per_w})
     return design
@@ -266,7 +278,7 @@ def nominal_design(spec) -> NominalDesign:
 
 # 2. nominal heater model
 # return q for w=(code/code_max)^q — two for voltage/current, one for power.
-def drive_exponent(
+def helper_drive_exponent(
     law: str | None,
     default: int = 2,
 ) -> int:

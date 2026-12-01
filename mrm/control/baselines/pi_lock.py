@@ -12,9 +12,9 @@
 # invalid, missing, or inactive-ring samples hold state and output.
 # start='lock' skips mapping and uses supplied peak_codes/slope_per_code.
 # start='capture' acquires first.
-# see _pi_ring_step for the state transitions and _pi_error for the feedback sign.
+# see _helper_pi_ring_step for the state transitions and _helper_pi_error for the feedback sign.
 # PiLock is the Python reference.
-# PiLockCompiled uses pi_init/pi_step with the same arithmetic order.
+# PiLockCompiled uses packing_pi_lock_initial_arrays/helper_pi_lock_compiled_step with the same arithmetic order.
 # helpers provide token-filtered NominalModel, monitor block means, and driver-law gain scheduling.
 # dither, feedforward, and midranging controllers reuse them.
 # units are heater/monitor codes and s.
@@ -74,8 +74,8 @@ from mrm.control.baselines.proportional_integral.compiled import (
     _OVER,
     _SAMPLES,
     _VALID,
-    pi_init,
-    pi_step,
+    packing_pi_lock_initial_arrays,
+    helper_pi_lock_compiled_step,
 )
 from mrm.control.baselines.proportional_integral.design import (
     _START,
@@ -93,20 +93,20 @@ from mrm.control.baselines.proportional_integral.design import (
     ST_RETURN,
     STATE_NAMES,
     NominalModel,
-    block_inputs,
-    design_pi_gains,
-    law_code,
-    make_params,
-    monitor_block_mean,
-    per_ring,
-    sigma_schedule,
+    helper_block_inputs,
+    assembly_pi_gains,
+    helper_schedule_law_code,
+    assembly_controller_params,
+    helper_monitor_block_mean,
+    helper_broadcast_per_ring,
+    helper_gain_schedule,
 )
 from mrm.control.baselines.proportional_integral.tracking import (
-    _pi_error,
-    _pi_ring_step,
+    _helper_pi_error,
+    _helper_pi_ring_step,
     _PiRing,
 )
-from mrm.control.registry import register
+from mrm.control.registry import assembly_register_controller
 
 __all__ = [
     'KNOWLEDGE_KEYS',
@@ -165,17 +165,17 @@ __all__ = [
     '_SAMPLES',
     '_START',
     '_VALID',
-    '_pi_error',
-    '_pi_ring_step',
-    'block_inputs',
-    'design_pi_gains',
-    'law_code',
-    'make_params',
-    'monitor_block_mean',
-    'per_ring',
-    'pi_init',
-    'pi_step',
-    'sigma_schedule',
+    '_helper_pi_error',
+    '_helper_pi_ring_step',
+    'helper_block_inputs',
+    'assembly_pi_gains',
+    'helper_schedule_law_code',
+    'assembly_controller_params',
+    'helper_monitor_block_mean',
+    'helper_broadcast_per_ring',
+    'packing_pi_lock_initial_arrays',
+    'helper_pi_lock_compiled_step',
+    'helper_gain_schedule',
 ]
 
 
@@ -208,7 +208,7 @@ def _validation_pi_params(
 # detuning_est_pm uses a Lorentzian inversion when linewidth knowledge is granted, otherwise NaN.
 # integrator telemetry is heater code u.
 # integrator_saturated marks a clamped LOCK output.
-@register("pi_lock")
+@assembly_register_controller("pi_lock")
 class PiLock(BaseController):
     name = "pi_lock"
 
@@ -259,7 +259,7 @@ class PiLock(BaseController):
         latency_ticks: int = 0             # digital pipeline depth, ticks (the command latches this late)
 
     def __init__(
-        self: PiLock,
+        self: PiLock,  # self = controller (mixed units) - heater feedback state and target fraction of the monitor peak - type PiLock
         params=None,
         **overrides,
     ) -> None:
@@ -267,15 +267,15 @@ class PiLock(BaseController):
         _validation_pi_params(self.params, self.name)
         self.latency_ticks = int(self.params.latency_ticks)
 
-    # the per-step settings tuple of `_pi_ring_step` (same order as its unpacking).
-    def _cfg(
-        self: PiLock,
-        spec: ControllerSpec,
+    # the per-step settings tuple of `_helper_pi_ring_step` (same order as its unpacking).
+    def _packing_ring_step_settings(
+        self: PiLock,  # self = controller (mixed units) - heater feedback state and target fraction of the monitor peak - type PiLock
+        spec: ControllerSpec,  # spec = spec (mixed units) - controller channel layout, sensor names and allowed actuator ranges - type ControllerSpec
     ) -> tuple:
         p = self.params
-        self.nominal = NominalModel.from_spec(spec)
-        self.law = law_code(p.schedule, self.nominal)
-        self.k_c, self.t_ratio = design_pi_gains(spec, self.nominal, p.crossover_hz, p.ti_s)
+        self.nominal = NominalModel.assembly_from_spec(spec)
+        self.law = helper_schedule_law_code(p.schedule, self.nominal)
+        self.k_c, self.t_ratio = assembly_pi_gains(spec, self.nominal, p.crossover_hz, p.ti_s)
         self.code_lo, self.code_hi = float(spec.heater_dac.code_min), float(spec.heater_dac.code_max)
         return (
             float(p.fraction),
@@ -305,7 +305,7 @@ class PiLock(BaseController):
             int(p.map_settle_steps),
             int(p.slope_window),
             int(p.ref_steps),
-            int(round(p.start_delay_s / spec.period_s)),
+            int(round(p.start_delay_s / spec.helper_period_s)),
             self.code_lo,
             self.code_hi,
             float(spec.adc.full_scale_codes),
@@ -313,17 +313,17 @@ class PiLock(BaseController):
         )
 
     def reset(
-        self: PiLock,
-        spec: ControllerSpec,
+        self: PiLock,  # self = controller (mixed units) - heater feedback state and target fraction of the monitor peak - type PiLock
+        spec: ControllerSpec,  # spec = spec (mixed units) - controller channel layout, sensor names and allowed actuator ranges - type ControllerSpec
     ) -> None:
         super().reset(spec)
         params = self.params
         shape = (spec.n_batch, spec.n_rings)
-        self.cfg = self._cfg(spec)
-        init = per_ring(params.init_codes, shape, "init_codes")
+        self.cfg = self._packing_ring_step_settings(spec)
+        init = helper_broadcast_per_ring(params.init_codes, shape, "init_codes")
         self.init_codes = None if init is None else np.rint(init)      # whole codes, as the compiled port
-        peak = per_ring(params.peak_codes, shape, "peak_codes")
-        monitor_per_heater_code = per_ring(params.slope_per_code, shape, "slope_per_code")
+        peak = helper_broadcast_per_ring(params.peak_codes, shape, "peak_codes")
+        monitor_per_heater_code = helper_broadcast_per_ring(params.slope_per_code, shape, "slope_per_code")
         if params.start == "lock" and (peak is None or monitor_per_heater_code is None):
             raise ValueError(f"{self.name}: start='lock' needs peak_codes and slope_per_code (the factory table)")
         self.rings = [[_PiRing(int(params.jump_steps),
@@ -338,11 +338,11 @@ class PiLock(BaseController):
         self.y = np.zeros(shape)
 
     def step(
-        self: PiLock,
+        self: PiLock,  # self = controller (mixed units) - heater feedback state and target fraction of the monitor peak - type PiLock
         obs: Observation,
     ) -> dict[str, np.ndarray]:
-        spec = self._require_controller_spec()
-        y, ok = block_inputs(obs, self.y)
+        spec = self._validation_reset_spec()
+        y, ok = helper_block_inputs(obs, self.y)
         self.y = y
         u0 = None
         if self.first:
@@ -355,27 +355,29 @@ class PiLock(BaseController):
                 else np.zeros((spec.n_batch, spec.n_rings), bool))
         for b in range(spec.n_batch):
             for n in range(spec.n_rings):
-                out[b, n] = int(_pi_ring_step(self.rings[b][n], float(y[b, n]), bool(ok[b, n]), self.first,
+                out[b, n] = int(_helper_pi_ring_step(self.rings[b][n], float(y[b, n]), bool(ok[b, n]), self.first,
                                               0.0 if u0 is None else float(u0[b, n]), start, self.cfg,
                                               bool(overrange[b, n])))
         self.first = False
         return {"tx.heater": out}
 
     # (B, N) float array of one per-ring state attribute (u, y, peak, slope, st, ...).
-    def ring_values(
-        self: PiLock,
+    def helper_ring_values(
+        self: PiLock,  # self = controller (mixed units) - heater feedback state and target fraction of the monitor peak - type PiLock
         attr: str,
     ) -> np.ndarray:
         return np.array([[float(getattr(r, attr)) for r in row] for row in self.rings])
 
-    def telemetry(self: PiLock) -> dict[str, np.ndarray]:
-        return _pi_telemetry(self.params, self.nominal, self.code_lo, self.code_hi, self.ring_values("st"),
-                             self.ring_values("u"), self.ring_values("y"), self.ring_values("peak"),
-                             self.ring_values("slope"), self.ring_values("lock_cnt"), self.ring_values("n_fall"))
+    def telemetry(
+        self: PiLock,  # self = controller (mixed units) - heater feedback state and target fraction of the monitor peak - type PiLock
+    ) -> dict[str, np.ndarray]:
+        return _helper_pi_telemetry(self.params, self.nominal, self.code_lo, self.code_hi, self.helper_ring_values("st"),
+                             self.helper_ring_values("u"), self.helper_ring_values("y"), self.helper_ring_values("peak"),
+                             self.helper_ring_values("slope"), self.helper_ring_values("lock_cnt"), self.helper_ring_values("n_fall"))
 
 
 # telemetry of both PiLock forms from the (B, N) state arrays.
-def _pi_telemetry(
+def _helper_pi_telemetry(
     p,
     nominal,
     lo,
@@ -405,7 +407,7 @@ def _pi_telemetry(
 
 
 # a per-ring table of the compiled ABI - (N,) floats from None (`default`), a scalar or N values.
-def _ring_list(
+def _helper_broadcast_ring_table(
     v,
     n: int,
     name: str,
@@ -432,46 +434,46 @@ class PiLockCompiled(CompiledController):
     name = "pi_lock_c"
 
     def __init__(
-        self: PiLockCompiled,
+        self: PiLockCompiled,  # self = controller (mixed units) - compiled monitor feedback and register state per world - type PiLockCompiled
         params=None,
         **overrides,
     ) -> None:
-        self.params = PiLock._make_params(params, overrides)
+        self.params = PiLock._assembly_controller_params(params, overrides)
         _validation_pi_params(self.params, "pi_lock_c")
-        super().__init__("pi_lock_c", pi_init, pi_step, latency_ticks=int(self.params.latency_ticks))
+        super().__init__("pi_lock_c", packing_pi_lock_initial_arrays, helper_pi_lock_compiled_step, latency_ticks=int(self.params.latency_ticks))
 
     @classmethod
     def from_params(
-        cls: type[PiLockCompiled],
+        cls: type[PiLockCompiled],  # cls = factory (1) - class constructed by this factory - type type[PiLockCompiled]
         params,
     ) -> "PiLockCompiled":
         return cls(params)
 
     def reset(
-        self: PiLockCompiled,
-        spec: ControllerSpec,
+        self: PiLockCompiled,  # self = controller (mixed units) - compiled monitor feedback and register state per world - type PiLockCompiled
+        spec: ControllerSpec,  # spec = spec (mixed units) - controller channel layout, sensor names and allowed actuator ranges - type ControllerSpec
     ) -> None:
         p = self.params
         n = spec.n_rings
-        cfg = PiLock._cfg(self, spec)               # sets nominal, law, k_c, t_ratio, code_lo, code_hi
+        cfg = PiLock._packing_ring_step_settings(self, spec)               # sets nominal, law, k_c, t_ratio, code_lo, code_hi
         if p.start == "lock" and (p.peak_codes is None or p.slope_per_code is None):
             raise ValueError(f"{self.name}: start='lock' needs peak_codes and slope_per_code (the factory table)")
-        init = _ring_list(p.init_codes, n, "init_codes", 0.0, self.name)
+        init = _helper_broadcast_ring_table(p.init_codes, n, "init_codes", 0.0, self.name)
         # user ints, in p_i64 order from _IP_START - start, law, J, H, K, has_init, lock_steps, settle, W, n_ref, delay
         self.params_i64 = np.concatenate([[_START[p.start], self.law, int(p.jump_steps), int(p.map_buffer),
                                            int(p.fit_half_width), 0 if p.init_codes is None else 1,
                                            int(p.lock_steps), int(p.map_settle_steps), int(p.slope_window),
-                                           int(p.ref_steps), int(round(p.start_delay_s / spec.period_s))],
+                                           int(p.ref_steps), int(round(p.start_delay_s / spec.helper_period_s))],
                                           np.rint(init).astype(np.int64)]).astype(np.int64)
         # user floats - the first _N_USER_F entries of the settings tuple, span, then the factory tables
         self.params_f64 = np.concatenate([np.asarray(cfg[:_N_USER_F], dtype=float), [float(p.recapture_span_codes)],
-                                          _ring_list(p.peak_codes, n, "peak_codes", 0.0, self.name),
-                                          _ring_list(p.slope_per_code, n, "slope_per_code", math.nan, self.name)])
+                                          _helper_broadcast_ring_table(p.peak_codes, n, "peak_codes", 0.0, self.name),
+                                          _helper_broadcast_ring_table(p.slope_per_code, n, "slope_per_code", math.nan, self.name)])
         super().reset(spec)
 
     # (B, N) values of per-ring state slot k (a _FS_* slot, or an _IS_* slot with ints=True).
-    def ring_values(
-        self: PiLockCompiled,
+    def helper_ring_values(
+        self: PiLockCompiled,  # self = controller (mixed units) - compiled monitor feedback and register state per world - type PiLockCompiled
         k: int,
         ints: bool = False,
     ) -> np.ndarray:
@@ -482,11 +484,13 @@ class PiLockCompiled(CompiledController):
         R = _FS_HIST + int(p_i[0, _IP_J]) + 2 * int(p_i[0, _IP_H])
         return np.stack([s_f[:, i * R + k] for i in range(n)], axis=1)
 
-    def telemetry(self: PiLockCompiled) -> dict[str, np.ndarray]:
-        return _pi_telemetry(self.params, self.nominal, self.code_lo, self.code_hi,
-                             self.ring_values(_IS_STATE, True), self.ring_values(_FS_U), self.ring_values(_FS_Y),
-                             self.ring_values(_FS_PEAK), self.ring_values(_FS_SLOPE),
-                             self.ring_values(_IS_LOCK_CNT, True), self.ring_values(_IS_N_FALL, True))
+    def telemetry(
+        self: PiLockCompiled,  # self = controller (mixed units) - compiled monitor feedback and register state per world - type PiLockCompiled
+    ) -> dict[str, np.ndarray]:
+        return _helper_pi_telemetry(self.params, self.nominal, self.code_lo, self.code_hi,
+                             self.helper_ring_values(_IS_STATE, True), self.helper_ring_values(_FS_U), self.helper_ring_values(_FS_Y),
+                             self.helper_ring_values(_FS_PEAK), self.helper_ring_values(_FS_SLOPE),
+                             self.helper_ring_values(_IS_LOCK_CNT, True), self.helper_ring_values(_IS_N_FALL, True))
 
 
-register("pi_lock_c", PiLockCompiled)
+assembly_register_controller("pi_lock_c", PiLockCompiled)

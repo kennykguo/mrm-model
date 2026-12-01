@@ -334,7 +334,7 @@ def test_advance_keeps_every_command():
         warnings.simplefilter("ignore")
         pp = params.assembly_device_worlds(cfg, 1, seeds=1, uncertainty="nominal", variation="off")
     sc = scenario_registry.assembly_scenario_from_config(cfg)
-    spec = ControllerSpec.from_config(cfg, n_batch=1, nominal=cfg, scenario_drives=sc.helper_owned_actuators,
+    spec = ControllerSpec.assembly_from_config(cfg, n_batch=1, nominal=cfg, scenario_drives=sc.helper_owned_actuators,
                                       scenario_offsets=sc.helper_offset_actuators)
     pl = Plant(pp, sc, spec, controller_latency_ticks=3, oracle=False, histogram=False,
                record=[("heater_code", 1, "last")], record_ticks=40)
@@ -362,7 +362,7 @@ def test_reset_repeats_an_episode_with_a_bound_compiled_controller():
         warnings.simplefilter("ignore")
         pp = params.assembly_device_worlds(cfg, 2, seeds=3)
     sc = scenario_registry.assembly_scenario_from_config(cfg)
-    spec = ControllerSpec.from_config(cfg, n_batch=2, nominal=cfg, scenario_drives=sc.helper_owned_actuators,
+    spec = ControllerSpec.assembly_from_config(cfg, n_batch=2, nominal=cfg, scenario_drives=sc.helper_owned_actuators,
                                       scenario_offsets=sc.helper_offset_actuators)
     pl = Plant(pp, sc, spec, noise_seed=2, oracle=False, histogram=False, record=[("heater_code", 1, "last"),
                                                                                   ("t_ring_k", 1, "last")],
@@ -401,11 +401,11 @@ def test_run_creates_registered_controllers_with_params():
     """run(cfg, "<registry name>", controller_params={...}) builds the controller through
     mrm.control.registry.create(name, params) (the mapping is its second argument, not keywords)."""
     from mrm.control import registry
-    registry.register("engine_test_hold", _Hold, overwrite=True)
+    registry.assembly_register_controller("engine_test_hold", _Hold, overwrite=True)
     try:
         r = run(_g26_config(), "engine_test_hold", duration_s=50e-6, controller_params={"code": 12345}, batch=1,
                 seeds=1, uncertainty="nominal", variation="off", oracle=False, histogram=False)
     finally:
-        registry.unregister("engine_test_hold")
+        registry.helper_unregister_controller("engine_test_hold")
     assert r.manifest_inputs["controller"] == "engine_test_hold"
     assert np.all(r.truth_final.heater_code == 12345)

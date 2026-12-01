@@ -39,7 +39,7 @@ def validation_experiment_cases(
         # Real-time scenarios require no evidence about acceleration.
         if scenario.time_compression != 1.0:
             # Only a single run or single-case acceptance protocol can collect a certificate for this setup.
-            if len(cases) != 1 or exp.kind not in ("run", "acceptance"):
+            if len(cases) != 1 or exp.helper_experiment_kind not in ("run", "acceptance"):
                 # Identify the grid point or named condition that actually requested the unverified speed.
                 raise ExperimentError(f"case {case.label!r} requests {scenario.time_compression:g}× time compression. "
                                       "Time compression needs a convergence certificate per plant and controller. "

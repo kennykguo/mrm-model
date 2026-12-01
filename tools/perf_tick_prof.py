@@ -2,11 +2,11 @@
 
     .venv/bin/python tools/perf_tick_prof.py [--locked] [--n 20000] [--set key=value]
 
-Read this first. The tool runs mrm.sim.kernel._world_block (open loop, the plant's substep policy) on the g26
+Read this first. The tool runs mrm.sim.kernel._physics_advance_world_block (open loop, the plant's substep policy) on the g26
 B = 1 plant of tools/perf_bench.py. It adds up the time of every section of the kernel with the arm64 virtual
 counter cntvct_el0 (24 MHz on Apple silicon: 41.7 ns resolution; over many ticks the quantization averages out).
 
-The sections are the kernel's own source. _world_block and its tick loop _world_loop are compiled again from
+The sections are the kernel's own source. _physics_advance_world_block and its tick loop _physics_advance_world_steps are compiled again from
 mrm/sim/kernel.py (with the kernel's own runtime flag), with a counter read inserted at every comment line that
 starts with ``# ---``. So the breakdown follows the kernel as it changes. arm64 only. The instrumented copy is
 compiled on every run (about 1-2 min); the kernel itself comes from its cache. The instrumented functions receive
@@ -162,13 +162,13 @@ def build():
     phases = [(name, instrument(name, ns)) for name in (
         "io_apply_world_inputs", "physics_prepare_ring_drive", "physics_apply_heater_drive", "io_sample_world_sensors",
     )]
-    loop = instrument("_world_loop", ns, callees=(*phases, ("_solver_coupled_temperatures_for_tick", implicit_step),
+    loop = instrument("_physics_advance_world_steps", ns, callees=(*phases, ("_solver_coupled_temperatures_for_tick", implicit_step),
                                                  ("io_record_world_endpoint", endpoint)))
-    world_block = instrument("_world_block", ns, callees=(("_world_loop", loop),))
+    world_block = instrument("_physics_advance_world_block", ns, callees=(("_physics_advance_world_steps", loop),))
 
     @njit
     def prof_ticks(P, S, b, k0, n, acc):
-        return k0 + world_block(kernel.null_step, kernel.null_step, b, k0, n, kernel.MODE_OPEN, 0, P, S, acc)
+        return k0 + world_block(kernel.helper_null_controller_step, kernel.helper_null_controller_step, b, k0, n, kernel.MODE_OPEN, 0, P, S, acc)
     return prof_ticks
 
 
@@ -190,7 +190,7 @@ def main(argv=None):
         plant = perf_bench.bench_plant(1, plant_kw, locked=opts.locked)
     run_block = plant.cache_compiled_run_block()
     done = np.zeros(1, np.int64)             # ticks advanced per world (written by the kernel)
-    run_block(kernel.null_step, kernel.null_step, plant.P, plant.S, np.int64(plant.tick), np.int64(300),
+    run_block(kernel.helper_null_controller_step, kernel.helper_null_controller_step, plant.P, plant.S, np.int64(plant.tick), np.int64(300),
               np.int64(kernel.MODE_OPEN), np.int64(0), done)        # 300 warm-up ticks with the real kernel
     plant.tick += int(done[0])
     t_c = time.perf_counter()

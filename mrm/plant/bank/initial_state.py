@@ -202,7 +202,7 @@ def assembly_reset_device_state(
         S.ctrl_s_f64[...] = S.ctrl_s_f64_init
     plant.metrics_state.packing_clear_scores(k0, code0)
     plant.records_state.packing_clear_records()
-    plant.validator.reset()
+    plant.validator.helper_reset_clip_counts()
     plant._pending = False
 
 

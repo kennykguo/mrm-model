@@ -77,7 +77,7 @@ class StreamTransport(Transport):
             try:
                 written = os.write(self.wfd, remaining)
             except BrokenPipeError:
-                raise BridgeError(self._lost("write")) from None
+                raise BridgeError(self._helper_lost_peer_message("write")) from None
             remaining = remaining[written:]
 
     def recv_exact(
@@ -93,13 +93,13 @@ class StreamTransport(Transport):
             if not chunk:
                 if eof_ok and received == 0:
                     return b""
-                raise BridgeError(self._lost("read") + f" ({received} of {n} bytes)")
+                raise BridgeError(self._helper_lost_peer_message("read") + f" ({received} of {n} bytes)")
             view[received:received + len(chunk)] = chunk
             received += len(chunk)
         return bytes(buffer)
 
     # the message for a peer that closed the stream (with the child's exit code when it has exited).
-    def _lost(
+    def _helper_lost_peer_message(
         self: StreamTransport,
         what: str,
     ) -> str:
@@ -150,7 +150,7 @@ class SocketTransport(Transport):
             sock.settimeout(float(timeout_s))
 
     # the BridgeError for a peer that stayed silent for longer than `timeout_s`.
-    def _timeout(
+    def _helper_timeout_error(
         self: SocketTransport,
         what: str,
     ) -> BridgeError:
@@ -165,7 +165,7 @@ class SocketTransport(Transport):
         except (BrokenPipeError, ConnectionResetError):
             raise BridgeError("bridge peer closed the socket during write") from None
         except TimeoutError:
-            raise self._timeout("write") from None
+            raise self._helper_timeout_error("write") from None
 
     def recv_exact(
         self: SocketTransport,
@@ -179,7 +179,7 @@ class SocketTransport(Transport):
             try:
                 read_count = self.sock.recv_into(view[received:], n - received)
             except TimeoutError:
-                raise self._timeout(f"read ({received} of {n} bytes)") from None
+                raise self._helper_timeout_error(f"read ({received} of {n} bytes)") from None
             except ConnectionResetError:
                 raise BridgeError(f"bridge peer reset the connection during read ({received} of {n} bytes)") from None
             if read_count == 0:
@@ -198,7 +198,7 @@ class SocketTransport(Transport):
 
 # start an external controller process.
 # frames go over its stdin / stdout (unbuffered).
-def spawn(
+def io_spawn_peer(
     cmd: Sequence[str],
     *,
     env: Mapping[str, str] | None = None,
@@ -212,7 +212,7 @@ def spawn(
 
 # use stdin for frames and a private duplicate of stdout for replies.
 # redirect ordinary stdout to stderr so controller prints cannot corrupt frames.
-def stdio() -> StreamTransport:
+def io_stdio_transport() -> StreamTransport:
     sys.stdout.flush()
     wfd = os.dup(1)
     os.dup2(2, 1)
@@ -221,7 +221,7 @@ def stdio() -> StreamTransport:
 
 # connect to a listening peer (TCP).
 # `timeout_s` bounds connect and every read (a lost-peer guard. it never affects the lockstep, which runs on ticks).
-def connect(
+def io_connect_peer(
     host: str,
     port: int,
     *,
@@ -234,7 +234,7 @@ def connect(
 
 # a listening TCP socket (port 0 picks a free port — `sock.getsockname()[1]`).
 # Accept with `SocketTransport(sock.accept()[0])`.
-def listen(
+def io_listen_socket(
     host: str = "127.0.0.1",
     port: int = 0,
 ) -> socket.socket:
@@ -246,7 +246,7 @@ def listen(
 
 
 # send one frame.
-def write_frame(
+def io_write_frame(
     tr: Transport,
     kind: int,
     payload: bytes = b"",
@@ -257,7 +257,7 @@ def write_frame(
 # read one frame — (kind, payload).
 # an ERROR frame raises BridgeError with the peer's message.
 # with `eof_ok`, an end of stream at a frame boundary returns None.
-def read_frame(
+def io_read_frame(
     tr: Transport,
     *,
     eof_ok: bool = False,
@@ -287,11 +287,11 @@ def read_frame(
 
 
 # read one frame, check that it is of `kind` ('READY', 'ACT', ...) and return its payload.
-def _expect(
+def _io_read_expected_frame(
     tr: Transport,
     kind: str,
 ) -> bytes:
-    got_kind, payload = read_frame(tr)
+    got_kind, payload = io_read_frame(tr)
     if got_kind != KIND[kind]:
         raise BridgeError(f"expected a {kind} frame, got {_KIND_NAME[got_kind]}")
     return payload
@@ -299,11 +299,11 @@ def _expect(
 
 # send an ERROR frame with `msg` (at most 4096 bytes).
 # a peer that is already gone is ignored.
-def _send_error(
+def _io_send_error_frame(
     tr: Transport,
     msg: str,
 ) -> None:
     try:
-        write_frame(tr, KIND["ERROR"], msg.encode("utf-8")[:4096])
+        io_write_frame(tr, KIND["ERROR"], msg.encode("utf-8")[:4096])
     except (BridgeError, OSError):
         pass

@@ -3,11 +3,11 @@ from __future__ import annotations
 
 import numpy as np
 
-from mrm.params.extraction.heat_study.artifacts import update_sidecar
-from mrm.params.extraction.heat_study.device import ThermalConfig, default_config, log, material_table
+from mrm.params.extraction.heat_study.artifacts import io_update_sidecar
+from mrm.params.extraction.heat_study.device import ThermalConfig, assembly_default_config, io_log_progress, physics_material_table
 from mrm.params.extraction.heat_study.diffusion import AxisymFEM
-from mrm.params.extraction.heat_study.mesh import Rect, _stack_rects, classify
-from mrm.params.extraction.heat_study.observations import _annulus_points
+from mrm.params.extraction.heat_study.mesh import Rect, _assembly_stack_rects, helper_classify_points
+from mrm.params.extraction.heat_study.observations import _helper_annulus_points
 from mrm.params.extraction.heat_study.results import io_write_comparison
 
 
@@ -61,7 +61,7 @@ class LayeredAnalytic:
     # (Y_c + Y_L tanh(gamma d)).
     # propagation to the observer uses sech(gamma d) / (1 + (Y_L/Y_c) tanh(gamma d)).
     # d is layer thickness in m.
-    def green(
+    def physics_green_response(
         self: LayeredAnalytic,
         xi,
         s,
@@ -137,7 +137,7 @@ class LayeredAnalytic:
     # the Bessel factor averages the displaced victim annulus.
     # use a log lead-in, a linear oscillation-resolving grid, then a log tail.
     # average source and observer heights with n_gauss-point Gauss-Legendre rules.
-    def response(
+    def physics_transfer_response(
         self: LayeredAnalytic,
         s,
         src,
@@ -167,28 +167,28 @@ class LayeredAnalytic:
         G = np.zeros(xi.shape, complex)
         for zs_, ws_ in zip(zs_pts, gw / 2):
             for zo_, wo_ in zip(zo_pts, gw / 2):
-                G += ws_ * wo_ * self.green(xi, s, zs_, zo_)
+                G += ws_ * wo_ * self.physics_green_response(xi, s, zs_, zo_)
         return complex(np.trapezoid(w * G, xi))
 
 
 # a laterally uniform stack (a continuous film layer) for the FEM-vs-analytic check.
 # robin False - a Dirichlet bottom under a 200 um substrate and a die radius of 600 um.
-def layered_check_config(
+def assembly_layered_check_config(
     robin: bool,
 ):
-    cfg = default_config("inring_noundercut", 160.0)
+    cfg = assembly_default_config("inring_noundercut", 160.0)
     if not robin:
         cfg.bottom_bc, cfg.sub_um, cfg.die_side_mm = "dirichlet", 200.0, 600.0 * np.sqrt(np.pi) / 1e3
     return cfg
 
 
 # Rects of the layered check - the plain stack, a continuous Si film, the source annulus "src" (the rib) and an observer annulus "htr" 2-3 um inside it.
-def _layered_rects(
+def _assembly_layered_rects(
     cfg: ThermalConfig,
 ):
-    Rd = cfg.die_radius_um
-    R, w, tf = cfg.radius_um, cfg.rib_width_um, cfg.film_thick_um
-    rects = _stack_rects(cfg, keepout_r=None)
+    Rd = cfg.helper_die_radius_um
+    R, w, tf = cfg.radius_um, cfg.helper_rib_width_um, cfg.helper_film_thickness_um
+    rects = _assembly_stack_rects(cfg, keepout_r=None)
     rects += [Rect("film", 0.0, Rd, 0.0, tf, "si_film", 1),
               Rect("src", R - w / 2, R + w / 2, 0.0, tf, "si_film", 2),
               Rect("htr", R - w / 2 - 3.0, R - w / 2 - 2.0, 0.0, tf, "si_film", 2)]
@@ -196,7 +196,7 @@ def _layered_rects(
 
 
 # 1-D nodes through every break point, spacing h_fn(x) inside each interval (stretched to fit exactly).
-def _graded_nodes(
+def _assembly_graded_nodes(
     breaks,
     h_fn,
 ):
@@ -216,34 +216,34 @@ def _graded_nodes(
 
 
 # Structured, interface-aligned P2-ready triangle mesh for the layered check (independent of gmsh).
-def layered_tensor_mesh(
+def assembly_layered_tensor_mesh(
     cfg: ThermalConfig,
     rects,
     scale: float,
 ):
     from skfem import MeshTri
-    R, w, tf = cfg.radius_um, cfg.rib_width_um, cfg.film_thick_um
+    R, w, tf = cfg.radius_um, cfg.helper_rib_width_um, cfg.helper_film_thickness_um
     r_lo, r_hi = R - w / 2 - 3.2, R + w / 2 + 0.2
     h0r = 0.04 * scale
 
-    def hr(x):
+    def helper_radial_spacing(x):
         dist = max(r_lo - x, x - r_hi, 0.0)
-        return min(h0r + 0.15 * dist, 0.02 * cfg.die_radius_um + 1.0)
-    rb = [0.0, cfg.die_radius_um] + [rect.r0 for rect in rects] + [rect.r1 for rect in rects]
-    rn = _graded_nodes([x for x in rb if 0 <= x <= cfg.die_radius_um], hr)
+        return min(h0r + 0.15 * dist, 0.02 * cfg.helper_die_radius_um + 1.0)
+    rb = [0.0, cfg.helper_die_radius_um] + [rect.r0 for rect in rects] + [rect.r1 for rect in rects]
+    rn = _assembly_graded_nodes([x for x in rb if 0 <= x <= cfg.helper_die_radius_um], helper_radial_spacing)
     h0z = 0.02 * scale
 
-    def hz(x):
+    def helper_vertical_spacing(x):
         dist = max(-x, x - tf, 0.0)
         return min(h0z + 0.25 * dist, 25.0)
     zb = [rect.z0 for rect in rects] + [rect.z1 for rect in rects]
-    zn = _graded_nodes(zb, hz)
+    zn = _assembly_graded_nodes(zb, helper_vertical_spacing)
     m = MeshTri.init_tensor(rn, zn)
     cen = m.p[:, m.t].mean(axis=1)
     return (
         m.p,
         m.t,
-        classify(rects, cen[0], cen[1]),
+        helper_classify_points(rects, cen[0], cen[1]),
     )
 
 
@@ -251,7 +251,7 @@ def layered_tensor_mesh(
 # use a structured mesh aligned with the interfaces to make this check independent of gmsh.
 # compare the Dirichlet stack at every listed frequency.
 # compare the Robin stack only at f >= 100 Hz, where the finite die edge has little effect relative to the laterally infinite analytic stack.
-def stage_analytic(
+def io_stage_analytic(
     fams,
     films,
     opts,
@@ -263,35 +263,35 @@ def stage_analytic(
     scales = (2.0, 1.0, 0.5) if not opts.quick else (2.0,)
     for case in ("dirichlet_sub200", "robin_sub775"):
         robin = case.startswith("robin")
-        cfg = layered_check_config(robin)
-        mats = material_table(cfg)
+        cfg = assembly_layered_check_config(robin)
+        mats = physics_material_table(cfg)
         layers = []
-        for (th, m) in [(cfg.sub_um, "si_sub"), (cfg.box_um, "box"), (cfg.film_thick_um, "si_film"),
-                        (cfg.clad_um - cfg.film_thick_um, "clad"), (cfg.beol_lo_um, "beol_lo"),
+        for (th, m) in [(cfg.sub_um, "si_sub"), (cfg.box_um, "box"), (cfg.helper_film_thickness_um, "si_film"),
+                        (cfg.clad_um - cfg.helper_film_thickness_um, "clad"), (cfg.beol_lo_um, "beol_lo"),
                         (cfg.beol_hi_um, "beol_hi"), (cfg.pass_um, "pass")]:
             layers.append((th * 1e-6, *mats[m]))
         analytic = LayeredAnalytic(layers, "dirichlet" if not robin else "robin", cfg.h_bottom_w_per_m2_k)
         z0 = (cfg.sub_um + cfg.box_um) * 1e-6
-        R, w, tf = cfg.radius_um * 1e-6, cfg.rib_width_um * 1e-6, cfg.film_thick_um * 1e-6
+        R, w, tf = cfg.radius_um * 1e-6, cfg.helper_rib_width_um * 1e-6, cfg.helper_film_thickness_um * 1e-6
         src = (R - w / 2, R + w / 2, z0, z0 + tf)
         htr = (R - w / 2 - 3e-6, R - w / 2 - 2e-6, z0, z0 + tf)
-        rects = _layered_rects(cfg)
+        rects = _assembly_layered_rects(cfg)
         fem_vals, dofs = {}, {}
         for sc in scales:
-            p, t, reg = layered_tensor_mesh(cfg, rects, sc)
-            fem = AxisymFEM(p, t, reg, rects, mats, cfg.z_bot, cfg.bottom_bc, cfg.h_bottom_w_per_m2_k)
-            B = fem.restrict(fem.region_vector({"src": 1.0}))[:, None]
-            rows = [fem.region_vector({"src": 1.0}), fem.region_vector({"htr": 1.0})]
-            r_c = cfg.radius_um - cfg.rib_width_um / 2 + (np.arange(8) + 0.5) / 8 * cfg.rib_width_um
-            z_c = (np.arange(4) + 0.5) / 4 * cfg.film_thick_um
+            p, t, reg = assembly_layered_tensor_mesh(cfg, rects, sc)
+            fem = AxisymFEM(p, t, reg, rects, mats, cfg.helper_substrate_bottom_um, cfg.bottom_bc, cfg.h_bottom_w_per_m2_k)
+            B = fem.helper_restrict_free_dofs(fem.assembly_region_vector({"src": 1.0}))[:, None]
+            rows = [fem.assembly_region_vector({"src": 1.0}), fem.assembly_region_vector({"htr": 1.0})]
+            r_c = cfg.radius_um - cfg.helper_rib_width_um / 2 + (np.arange(8) + 0.5) / 8 * cfg.helper_rib_width_um
+            z_c = (np.arange(4) + 0.5) / 4 * cfg.helper_film_thickness_um
             rr, zz = np.meshgrid(r_c, z_c, indexing="ij")
             for d in dists[1:]:
-                pts, wts = _annulus_points(rr.ravel(), zz.ravel(), np.ones(rr.size), d, nphi=64)
-                rows.append(fem.point_vector(pts, wts))      # area weights r dr dphi (in _annulus_points)
-            C = np.vstack([fem.restrict(r) for r in rows])
-            fem_vals[sc] = fem.freq(B, C, f_list)[:, 0, :]
+                pts, wts = _helper_annulus_points(rr.ravel(), zz.ravel(), np.ones(rr.size), d, nphi=64)
+                rows.append(fem.assembly_point_vector(pts, wts))      # area weights r dr dphi (in _helper_annulus_points)
+            C = np.vstack([fem.helper_restrict_free_dofs(r) for r in rows])
+            fem_vals[sc] = fem.solver_frequency_response(B, C, f_list)[:, 0, :]
             dofs[sc] = int(fem.n)
-            log(f"analytic check {case}: FEM scale {sc} done ({fem.n} dofs)")
+            io_log_progress(f"analytic check {case}: FEM scale {sc} done ({fem.n} dofs)")
         recs = []
         Hf = fem_vals[scales[-1]]
         for k, f in enumerate(f_list):
@@ -300,7 +300,7 @@ def stage_analytic(
             s = 2j * np.pi * f
             for i, (nm, obs, d) in enumerate([("self", src, 0.0), ("heater_annulus", htr, 0.0)]
                                             + [(f"victim@{int(dd)}um", src, dd * 1e-6) for dd in dists[1:]]):
-                Ha = analytic.response(s, src, obs, d=d)
+                Ha = analytic.physics_transfer_response(s, src, obs, d=d)
                 rec = {"case": case, "f_hz": f, "pair": nm, "analytic_k_per_w": [Ha.real, Ha.imag],
                        "fem_k_per_w": [Hf[i, k].real, Hf[i, k].imag],
                        "rel_err": float(abs(Hf[i, k] - Ha) / abs(Ha)),
@@ -313,7 +313,7 @@ def stage_analytic(
                          "max_rel_err_self_and_heater": max(r["rel_err"] for r in recs if r["pair"] in
                                                             ("self", "heater_annulus")),
                          "fem_dofs": dofs, "records": recs}
-        log(f"analytic check {case}: max rel err {results[case]['max_rel_err']:.2e}, "
+        io_log_progress(f"analytic check {case}: max rel err {results[case]['max_rel_err']:.2e}, "
             f"max err / self DC {results[case]['max_err_of_self_dc']:.2e}")
     payload = {"method": "FEM (structured interface-aligned P2 mesh) vs exact layered Hankel-Laplace solution "
                          "(LayeredAnalytic); laterally uniform stack with a continuous 160 nm Si film; annular volume "
@@ -321,6 +321,6 @@ def stage_analytic(
                          "at distance d", "results": results}
     for fam in fams:
         for film in films:
-            update_sidecar(fam, film, "crosscheck_analytic", payload, out)
+            io_update_sidecar(fam, film, "crosscheck_analytic", payload, out)
     io_write_comparison(out, "crosscheck_analytic", payload)
     return {k: {kk: vv for kk, vv in v.items() if kk != "records"} for k, v in results.items()}

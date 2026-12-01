@@ -311,7 +311,7 @@ def test_a1_closed_loop_runs_on_the_calibrated_preset(tmp_path):
     from mrm.sim import experiment
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        res = experiment.run(str(HERE / "a1_g26_calibrated.yaml"), write=False, log=lambda s: None)
+        res = experiment.io_run_experiment(str(HERE / "a1_g26_calibrated.yaml"), write=False, log=lambda s: None)
     assert res.status != "error", res.report
     m = res.metrics if hasattr(res, "metrics") else {}
     assert m is not None

@@ -30,9 +30,9 @@ def _verify_import_boundary() -> None:
         importlib.import_module(module)
     from mrm.control import fxp, registry
 
-    names = registry.available()
+    names = registry.helper_available_controllers()
     for name in names:
-        registry.resolve(name)
+        registry.helper_resolve_controller(name)
     assert "fxp_pi" in names
     assert fxp.FxpPi
     assert not attempts, attempts

@@ -22,11 +22,11 @@ from mrm.sim.experiments.overrides import packing_override_arguments
 from mrm.sim.experiments.source_files import io_prepare_experiment_inputs
 from mrm.sim.experiments.configuration import (
     Experiment,
-    _corners,
-    _snapshot_corners,
-    config_hash_without_options,
-    from_config,
-    load,
+    _helper_experiment_corners,
+    _io_snapshot_corner_files,
+    helper_config_fingerprint_without_options,
+    assembly_experiment_from_config,
+    io_load_experiment,
 )
 from mrm.core.timing import validation_duration_ticks
 from mrm.sim.experiments.preflight import validation_experiment_cases
@@ -55,29 +55,29 @@ from mrm.sim.experiments.settings import (
 __all__ = [
     "KINDS", "KIND_ALIASES", "helper_current_case_label", "STARTS", "NAMED_CORNERS", "Q1_CAVEAT", "PERF_REFERENCE",
     "EXTENSION_KEYS", "OptionKey", "RANK_METRICS",
-    "ExperimentError", "Experiment", "Criterion", "Case", "CaseResult", "ExperimentResult", "load", "from_config",
-    "run", "estimate", "rerun", "packing_world_scores", "validation_rank_stability", "validation_experiment_criteria", "assembly_experiment_records",
-    "assembly_standard_records", "helper_plant_fingerprint", "io_read_compression_certificate", "RANKABLE", "config_hash_without_options",
+    "ExperimentError", "Experiment", "Criterion", "Case", "CaseResult", "ExperimentResult", "io_load_experiment", "assembly_experiment_from_config",
+    "io_run_experiment", "assembly_run_estimate", "io_rerun_experiment", "packing_world_scores", "validation_rank_stability", "validation_experiment_criteria", "assembly_experiment_records",
+    "assembly_standard_records", "helper_plant_fingerprint", "io_read_compression_certificate", "RANKABLE", "helper_config_fingerprint_without_options",
 ]
 
 
 # run
 # an Experiment from a path, a Config or an Experiment, with the extra overrides, alts and options.
-def _as_experiment(
+def _assembly_experiment(
     x,
     overrides=None,
     alts=None,
     options=None,
 ) -> Experiment:
     if isinstance(x, Experiment):
-        e = load(x, overrides, alts) if (overrides or alts) else x
+        e = io_load_experiment(x, overrides, alts) if (overrides or alts) else x
     elif isinstance(x, Config):
         if overrides or alts:
             raise ExperimentError("pass a file path to apply overrides; a Config is already resolved")
-        e = from_config(x, options)
+        e = assembly_experiment_from_config(x, options)
         options = None
     else:
-        e = load(x, overrides, alts)
+        e = io_load_experiment(x, overrides, alts)
     if options:
         opts = dict(e.options)
         opts.update(options)
@@ -87,7 +87,7 @@ def _as_experiment(
 
 # run an experiment and normally write `<runs_dir>/<UTC>_<hash8>/`.
 # `experiment` accepts a YAML path, preset name, Config or Experiment.
-# `overrides` and `alts` follow `load`.
+# `overrides` and `alts` follow `io_load_experiment`.
 # `options` sets extension options from Python, such as {"n_threads": 4}.
 # `kind` overrides experiment.kind.
 # `runs_dir` defaults to $MRM_RUNS_DIR or ./runs.
@@ -96,7 +96,7 @@ def _as_experiment(
 # `log` receives progress lines and defaults to stderr.
 # `rerun_of` records the reproduced run id.
 # return an ExperimentResult.
-def run(
+def io_run_experiment(
     experiment=None,
     *,
     config=None,
@@ -125,14 +125,14 @@ def run(
         if kind not in KINDS:
             raise ExperimentError(f"kind {kind!r} not in {KINDS}")
         ov.append(f"experiment.kind={kind}")
-    exp = _as_experiment(experiment, ov or None, alts, options)
+    exp = _assembly_experiment(experiment, ov or None, alts, options)
     t0 = time.perf_counter()
     import datetime as dt
     started = dt.datetime.now(dt.timezone.utc)
-    log(f"mrm experiment {exp.name}: kind {exp.kind}, hash {exp.hash[:8]}")
+    log(f"mrm experiment {exp.helper_experiment_name}: kind {exp.helper_experiment_kind}, hash {exp.helper_experiment_fingerprint[:8]}")
     from mrm.sim import manifest
     state0 = {"git": manifest.io_git_identity(), "environment": manifest.io_numerical_environment()} if write else {}
-    summary, results, lines, passed, status, extra = _KIND_RUNNERS[exp.kind](exp, log)
+    summary, results, lines, passed, status, extra = _KIND_RUNNERS[exp.helper_experiment_kind](exp, log)
     wall = time.perf_counter() - t0
     if passed is not None:
         lines.insert(1 if lines and lines[0] == Q1_CAVEAT else 0, f"RESULT: {'PASS' if passed else 'FAIL'}")
@@ -141,17 +141,17 @@ def run(
     lines.append(f"wall time {wall:.1f} s")
     report = "\n".join(lines) + "\n"
     cases = {r.label: r for r in results}
-    res = ExperimentResult(kind=exp.kind, name=exp.name, experiment_hash=exp.hash, cases=cases, summary=summary,
+    res = ExperimentResult(kind=exp.helper_experiment_kind, name=exp.helper_experiment_name, experiment_hash=exp.helper_experiment_fingerprint, cases=cases, summary=summary,
                            report=report, passed=passed, status=status, run_dir=None, wall_s=wall, extra=extra)
     if write:
-        res.run_dir = _write_run(exp, res, started, argv, rerun_of, runs_dir, state0)
+        res.run_dir = _io_write_run_directory(exp, res, started, argv, rerun_of, runs_dir, state0)
         log(f"run directory: {res.run_dir}")
     return res
 
 
 # the run directory
 # the metrics without the histograms (they go to trace.h5 only).
-def _metrics_for_json(m: Mapping) -> dict:
+def _helper_metrics_without_histograms(m: Mapping) -> dict:
     out = {}
     for k, v in m.items():
         if k in ("detuning_histogram", "excursion_run_hist_log2"):
@@ -161,7 +161,7 @@ def _metrics_for_json(m: Mapping) -> dict:
 
 
 # mrm.sim.manifest.io_run_artifacts over the experiment's Config and every case Config it built (union by file - `used_by` merged, `selected` when any case selects a value from the file).
-def _artefacts_of_cases(exp: Experiment) -> list[dict]:
+def _helper_merged_case_artefacts(exp: Experiment) -> list[dict]:
     from mrm.sim import manifest
     merged: dict[str, dict] = {}
     for cfg in [exp.cfg, *exp._cache.values()]:
@@ -181,7 +181,7 @@ def _artefacts_of_cases(exp: Experiment) -> list[dict]:
 # write copied inputs, experiment.resolved.yaml, manifest.json, metrics.json, trace.h5 and report.txt.
 # write convergence.json when available.
 # `state0` holds code and environment details captured at run start, so edits during a long run cannot change its recorded provenance.
-def _write_run(
+def _io_write_run_directory(
     exp: Experiment,
     res: ExperimentResult,
     started,
@@ -191,7 +191,7 @@ def _write_run(
     state0: Mapping | None = None,
 ) -> Path:
     from mrm.sim import manifest
-    d = manifest.io_create_run_directory(runs_dir, exp.hash[:8], now=started)
+    d = manifest.io_create_run_directory(runs_dir, exp.helper_experiment_fingerprint[:8], now=started)
     run_id = d.name
     src = exp.source
     inputs = []
@@ -211,32 +211,32 @@ def _write_run(
     import yaml
     tree = exp.cfg.packing_device_tree()
     tree.setdefault("experiment", {})
-    for k, v in exp.resolved_options().items():
+    for k, v in exp.helper_resolved_extension_options().items():
         tree["experiment"][k] = manifest.packing_json_value(v["value"])
     tree["_source"] = {"files": list(exp.cfg.files), "overrides": list(src.get("overrides") or []),
                        "alts": dict(src.get("alts") or {}), "options_given": sorted(
-                           k for k, v in exp.resolved_options().items() if v["given"])}
+                           k for k, v in exp.helper_resolved_extension_options().items() if v["given"])}
     (d / "experiment.resolved.yaml").write_text(
         "# experiment.resolved.yaml: every config leaf with its provenance, the resolved experiment\n"
         "# options and the source; written by mrm.sim.experiment\n"
         + yaml.safe_dump(manifest.packing_json_value(tree), sort_keys=True, default_flow_style=None, width=120))
     # include artefacts from every case because corners and sweep points can select different thermal ROMs
-    arts = _artefacts_of_cases(exp)
+    arts = _helper_merged_case_artefacts(exp)
     case_hashes = sorted({r.manifest_inputs.get("case_config_hash") for r in res.cases.values()
                           if r.manifest_inputs.get("case_config_hash")})
     man = {
-        "schema": manifest.MANIFEST_SCHEMA, "run_id": run_id, "kind": exp.kind, "name": exp.name,
+        "schema": manifest.MANIFEST_SCHEMA, "run_id": run_id, "kind": exp.helper_experiment_kind, "name": exp.helper_experiment_name,
         "status": res.status, "passed": res.passed,
-        "experiment_hash": exp.hash, "config_hash": exp.cfg.helper_device_fingerprint(), "case_config_hashes": case_hashes,
+        "experiment_hash": exp.helper_experiment_fingerprint, "config_hash": exp.cfg.helper_device_fingerprint(), "case_config_hashes": case_hashes,
         "created_utc": started.isoformat(), "wall_s": res.wall_s, "rerun_of": rerun_of,
         # use code and environment details captured at run start so later edits cannot change the manifest
         "git": (state0 or {}).get("git") or manifest.io_git_identity(),
         "environment": (state0 or {}).get("environment") or manifest.io_numerical_environment(),
         "argv": list(argv) if argv is not None else list(sys.argv),
-        "seeds": exp.seeds, "source": {"path": src.get("path"), "overrides": list(src.get("overrides") or []),
+        "seeds": exp.helper_experiment_seeds, "source": {"path": src.get("path"), "overrides": list(src.get("overrides") or []),
                                        "alts": dict(src.get("alts") or {}), "chain": src.get("chain") or [],
                                        "inputs": inputs},
-        "options": {k: v["value"] for k, v in exp.resolved_options().items()},
+        "options": {k: v["value"] for k, v in exp.helper_resolved_extension_options().items()},
         "artefacts": arts,
         "cases": {lab: {"manifest_inputs": r.manifest_inputs, "wall_s": r.wall_s, "warnings": r.warnings,
                         "group": r.group, "meta": r.meta,
@@ -252,9 +252,9 @@ def _write_run(
                               if "max_validated_factor" in res.extra["convergence"]
                               else (res.extra["convergence"].get("certificate") or {}).get("max_validated_factor")}
     res.manifest = man
-    manifest.io_write_run_json(d / "metrics.json", {"kind": exp.kind, "name": exp.name, "status": res.status,
+    manifest.io_write_run_json(d / "metrics.json", {"kind": exp.helper_experiment_kind, "name": exp.helper_experiment_name, "status": res.status,
                                        "passed": res.passed, "summary": res.summary,
-                                       "cases": {lab: _metrics_for_json(r.metrics) for lab, r in res.cases.items()}})
+                                       "cases": {lab: _helper_metrics_without_histograms(r.metrics) for lab, r in res.cases.items()}})
     groups: dict = {"metrics": {}, "trace": {}, "truth_final": {}, "self_reference": {}}
     for lab, r in res.cases.items():
         key = lab.replace("/", "|")
@@ -271,8 +271,8 @@ def _write_run(
                                              "i_monitor_ref_a": r.reference["i_monitor_ref_a"]}
     if "locked_steady_state" in res.extra:
         groups["locked_steady_state"] = res.extra["locked_steady_state"]
-    manifest.io_write_trace(d / "trace.h5", groups, attrs={"run_id": run_id, "kind": exp.kind,
-                                                      "experiment_hash": exp.hash})
+    manifest.io_write_trace(d / "trace.h5", groups, attrs={"run_id": run_id, "kind": exp.helper_experiment_kind,
+                                                      "experiment_hash": exp.helper_experiment_fingerprint})
     (d / "report.txt").write_text(res.report)
     # Publishing the manifest marks the run ready for a reader after the trace, scores and report have been written.
     manifest.io_write_run_json(d / "manifest.json", man)
@@ -290,7 +290,7 @@ def _write_run(
 # Warn if code or numerical-library versions differ.
 # Differences can change rounding.
 # a reused certificate from different code is refused.
-def rerun(
+def io_rerun_experiment(
     run_dir: str | Path,
     *,
     runs_dir: str | Path | None = None,
@@ -318,22 +318,22 @@ def rerun(
         if k in _EXTENSION_BY_NAME and v is not None and v != _EXTENSION_BY_NAME[k].default:
             opts[k] = v
     corner_files = {e["corner"]: d / e["file"] for e in ins if e.get("corner") is not None}
-    exp = load(path, overrides=src.get("overrides") or None, alts=src.get("alts") or None, corner_files=corner_files)
+    exp = io_load_experiment(path, overrides=src.get("overrides") or None, alts=src.get("alts") or None, corner_files=corner_files)
     exp = dataclasses.replace(exp, options=validation_run_options({**exp.options, **opts}), _cache={})
     exp.source["path"] = str(path)
-    _snapshot_corners(exp, corner_files)
+    _io_snapshot_corner_files(exp, corner_files)
     conv = d / "convergence.json"
-    if exp.option("convergence_certificate") and conv.exists():
+    if exp.helper_extension_option("convergence_certificate") and conv.exists():
         with open(conv) as f:
             cj = json.load(f)
         if cj.get("certificate") and "from" in cj:      # the reused certificate, as the run recorded it
             exp.source["certificate"] = cj["certificate"]
     man_kind = KIND_ALIASES.get(man.get("kind"), man.get("kind"))      # a run recorded under an old kind name
-    if exp.kind != man_kind:
-        raise ExperimentError(f"rerun: kind {exp.kind} != recorded {man.get('kind')}")
-    legacy = exp.hash != man.get("experiment_hash") and man.get("experiment_hash") in exp.legacy_hashes()
-    if exp.hash != man.get("experiment_hash") and not legacy:
-        msg = (f"rerun: experiment hash {exp.hash[:12]} != recorded {str(man.get('experiment_hash'))[:12]}: the "
+    if exp.helper_experiment_kind != man_kind:
+        raise ExperimentError(f"rerun: kind {exp.helper_experiment_kind} != recorded {man.get('kind')}")
+    legacy = exp.helper_experiment_fingerprint != man.get("experiment_hash") and man.get("experiment_hash") in exp.helper_legacy_fingerprints()
+    if exp.helper_experiment_fingerprint != man.get("experiment_hash") and not legacy:
+        msg = (f"rerun: experiment hash {exp.helper_experiment_fingerprint[:12]} != recorded {str(man.get('experiment_hash'))[:12]}: the "
                f"presets, artefacts or the loader changed since the run")
         if not allow_changed_config:
             raise ExperimentError(msg)
@@ -347,11 +347,11 @@ def rerun(
     for k in manifest.CODE_ENVIRONMENT:
         if k in env_then and env_now.get(k) != env_then[k]:
             log(f"WARNING rerun: {k} {env_then.get(k)} -> {env_now.get(k)}")
-    res = run(exp, runs_dir=runs_dir, write=write, log=log, rerun_of=man.get("run_id"),
+    res = io_run_experiment(exp, runs_dir=runs_dir, write=write, log=log, rerun_of=man.get("run_id"),
               argv=["mrm", "rerun", str(d)])
     cmp = None
     if compare and write:
-        # a run recorded under an old kind name - its hash was checked above (legacy_hashes) - the new run records the new hash
+        # a run recorded under an old kind name - its hash was checked above (helper_legacy_fingerprints) - the new run records the new hash
         cmp = manifest.validation_run_reproduction(d, res.run_dir, ignore=("@experiment_hash",) if legacy else ())
         if cmp["identical"]:
             log("rerun: bit-for-bit IDENTICAL")
@@ -373,7 +373,7 @@ def rerun(
 # Arguments follow `run`, including Python extension options such as {"n_threads": 4}.
 # Include self-reference pre-runs, required convergence cases and cold compilation when no kernel cache is present.
 # this supplies `mrm run --dry-run`.
-def estimate(
+def assembly_run_estimate(
     experiment,
     *,
     overrides=None,
@@ -385,17 +385,17 @@ def estimate(
     ov = packing_override_arguments(helper_parse_overrides(overrides))
     if kind is not None:
         ov.append(f"experiment.kind={kind}")
-    exp = _as_experiment(experiment, ov or None, alts, options)
+    exp = _assembly_experiment(experiment, ov or None, alts, options)
     perf = PERF_REFERENCE
     cfg = exp.cfg
     dt = float(cfg.helper_device_value("sim.dt_plant_s"))
     policy = str(cfg.helper_device_value("sim.substep_policy", "fixed"))
     rate = cfg.helper_device_value("controller_interface.update_rate_hz")
-    n_threads = exp.n_threads
+    n_threads = exp.helper_thread_count
     rows = []
     cases = assembly_experiment_cases(exp)
     accelerated = validation_experiment_cases(exp, cases)
-    if accelerated is not None and not exp.option("convergence_certificate"):
+    if accelerated is not None and not exp.helper_extension_option("convergence_certificate"):
         from mrm.sim.experiments.compression import assembly_convergence_cases
         cases = assembly_convergence_cases(exp, cases[0], accelerated) + cases
     for c in cases:
@@ -425,21 +425,21 @@ def estimate(
         rec_bytes = sum((n_ticks // r.decimation) * B * N * 8 for r in rec)
         ram = (perf["ram_base_gb"]
                + B * (perf["ram_mb_per_world"]
-                      + (perf["ram_mb_per_world_histogram"] if exp.option("histogram") else 0.0)) / 1e3
+                      + (perf["ram_mb_per_world_histogram"] if exp.helper_extension_option("histogram") else 0.0)) / 1e3
                + rec_bytes / 1e9)
         rows.append({"case": c.label, "B": B, "ticks": n_ticks, "dt_s": case_tick_s, "pre_ticks": pre_ticks,
                      "controller": None if entry is None else entry["name"], "path": path,
                      "controller_edges": int(round((n_ticks + pre_ticks) * case_tick_s * float(rate_c))) if rate_c and ctrl
                      else 0, "policy": policy_c, "start": c.start, "records": len(rec),
                      "record_mb": rec_bytes / 1e6, "ram_gb": ram, "wall_s": wall})
-    if exp.kind == "locked_steady_state":
-        g = exp.grid
+    if exp.helper_experiment_kind == "locked_steady_state":
+        g = exp.helper_sweep_grid
         A = len(g.get("ambient_c", np.arange(0.0, 105.0 + 1e-9, 5.0)))
         V = len(g.get("bias_v", np.arange(1.0, 3.75 + 1e-9, 0.25)))
-        wall = A * V * exp.batch * perf["locked_steady_state_s_per_point_world"]
-        for lab in ["locked_steady_state"] + [f"locked_steady_state/corner/{cn}" for cn, _ in _corners(exp, ())]:
-            rows.append({"case": lab, "B": exp.batch, "ticks": 0, "points": A * V, "path": "static",
-                         "ram_gb": perf["ram_base_gb"] + exp.batch * perf["ram_mb_per_world"] / 1e3,
+        wall = A * V * exp.helper_batch_size * perf["locked_steady_state_s_per_point_world"]
+        for lab in ["locked_steady_state"] + [f"locked_steady_state/corner/{cn}" for cn, _ in _helper_experiment_corners(exp, ())]:
+            rows.append({"case": lab, "B": exp.helper_batch_size, "ticks": 0, "points": A * V, "path": "static",
+                         "ram_gb": perf["ram_base_gb"] + exp.helper_batch_size * perf["ram_mb_per_world"] / 1e3,
                          "wall_s": wall})
     from mrm.sim import kernel
     cache = Path(kernel.__file__).parent / "__pycache__"  # the numba disk cache of the kernel
@@ -449,7 +449,7 @@ def estimate(
     ram = max([r["ram_gb"] for r in rows] + [0.0])
     ram_total = (max(ram, perf["cold_compile_gb"] if not warm else 0.0)
                  + sum(r.get("record_mb", 0.0) for r in rows) / 1e3)
-    return {"experiment": exp.name, "kind": exp.kind, "experiment_hash": exp.hash, "dt_s": dt,
+    return {"experiment": exp.helper_experiment_name, "kind": exp.helper_experiment_kind, "experiment_hash": exp.helper_experiment_fingerprint, "dt_s": dt,
             "substep_policy": policy, "controller_rate_hz": rate, "n_threads": n_threads, "cases": rows,
             "total_ticks": int(sum(r["ticks"] + r.get("pre_ticks", 0) for r in rows)),
             "world_ticks": int(sum((r["ticks"] + r.get("pre_ticks", 0)) * r["B"] for r in rows)),

@@ -132,7 +132,7 @@ def _run(name: str, scenario, duration_s: float, extra=()):
     """Run controller ``name`` from its CASES start; returns (runner result, controller)."""
     prm, start, ov, _ = CASES[name]
     cfg = _load_g26((*ov, *extra))
-    ctrl = registry.create(name, prm)
+    ctrl = registry.assembly_controller(name, prm)
     kw = dict(settle=True)
     if start == "warm":
         kw.update(heater_code="locked_steady_state", reset_protocol="branch_high")
@@ -262,7 +262,7 @@ def _jsonable(x):
 @pytest.mark.parametrize("name", list(CASES))
 def test_controller_runs_closed_loop_on_the_engine(name):
     """Run one controller in the steady scenario and both A1 scenarios and keep its scores for the scorecard."""
-    assert name in registry.available(), f"{name} is not registered"
+    assert name in registry.helper_available_controllers(), f"{name} is not registered"
     out = {"name": name, "start": CASES[name][1], "note": CASES[name][3], "errors": []}
     try:
         t_w = time.perf_counter()

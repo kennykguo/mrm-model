@@ -33,7 +33,7 @@ HEATER_EFFICIENCY_NM_PER_MW = {
 
 # dlambda/dT hypotheses in pm/K at about 25 C, each with its source.
 # H_solver comes from the modes artefact of the same film when it exists (else the proxy H_solver_proxy).
-def dlambda_dt_hypotheses(
+def physics_dlambda_dt_hypotheses(
     film_nm: float,
 ) -> dict:
     hyp = {"H86": {"pm_per_k": 85.9, "source": "G26 ~15 GHz/C aside (printed), the required robustness corner"},
@@ -66,12 +66,12 @@ def dlambda_dt_hypotheses(
 # a value outside [0.5, 2] is flagged (warn).
 # Also the heater-to-ring gain (K/mW) each pair requires.
 # z_heater_ring_k_per_w - the FEM DC gain, K/W.
-def rom_dc_scale(
+def physics_rom_dc_scale(
     z_heater_ring_k_per_w: float,
     film_nm: float,
 ) -> dict:
     z = z_heater_ring_k_per_w * 1e-3     # K/mW
-    hyp = dlambda_dt_hypotheses(film_nm)
+    hyp = physics_dlambda_dt_hypotheses(film_nm)
     tab = {}
     for hyp_key, hyp_rec in hyp.items():
         for eff_key, eff_nm_per_mw in HEATER_EFFICIENCY_NM_PER_MW.items():
@@ -87,7 +87,7 @@ def rom_dc_scale(
 
 # artefact files
 # Python and solver package versions, for the sidecar.
-def tool_versions() -> dict:
+def helper_tool_versions() -> dict:
     import gmsh
     import scipy
     import skfem
@@ -104,7 +104,7 @@ def tool_versions() -> dict:
 
 
 # (npz path, sidecar json path) of the ROM artefact of a family and film (nm).
-def artefact_paths(
+def io_artefact_paths(
     family: str,
     film_nm: float,
     out_dir=OUT_DIR,
@@ -119,15 +119,15 @@ def artefact_paths(
 
 # convert containers and numpy values to JSON-compatible types.
 # map non-finite Python floats to None.
-def _jsonable(
+def _helper_jsonable(
     x,
 ):
     if isinstance(x, dict):
-        return {str(k): _jsonable(v) for k, v in x.items()}
+        return {str(k): _helper_jsonable(v) for k, v in x.items()}
     if isinstance(x, (list, tuple)):
-        return [_jsonable(v) for v in x]
+        return [_helper_jsonable(v) for v in x]
     if isinstance(x, np.ndarray):
-        return _jsonable(x.tolist())
+        return _helper_jsonable(x.tolist())
     if isinstance(x, (np.floating,)):
         return float(x)
     if isinstance(x, (np.integer,)):
@@ -143,13 +143,13 @@ def _jsonable(
 # returns both paths.
 # the poles are stored fastest first (taus_s increasing).
 # if a sidecar already exists, the stage records, the k_temp_scaling and the superposition_* validation keys are kept - they come from the FEM, not from this fit.
-def write_artefact(
+def io_write_artefact(
     cfg: ThermalConfig,
     fr: FitResult,
     sidecar: dict,
     out_dir=OUT_DIR,
 ):
-    npz_path, js_path = artefact_paths(cfg.family, cfg.film_nm, out_dir)
+    npz_path, js_path = io_artefact_paths(cfg.family, cfg.film_nm, out_dir)
     npz_path.parent.mkdir(parents=True, exist_ok=True)
     names = list(cfg.site_offsets_um)
     order = np.argsort(fr.taus)            # the runtime reader wants taus_s strictly increasing
@@ -182,7 +182,7 @@ def write_artefact(
     sidecar["site_offsets_um"] = {n: list(map(float, cfg.site_offsets_um[n])) for n in names}
     sidecar.update({"schema": SCHEMA, "file": npz_path.name, "sha256": io_sha256_file(npz_path),
                     "created_utc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")})
-    js_path.write_text(json.dumps(_jsonable(sidecar), indent=1))
+    js_path.write_text(json.dumps(_helper_jsonable(sidecar), indent=1))
     return (
         npz_path,
         js_path,
@@ -192,23 +192,23 @@ def write_artefact(
 # Merge a stage result into an existing sidecar (the npz and its sha256 are unchanged).
 # section "validation" merges into validation, "top" into the top level, any other name replaces stages.<section>.
 # returns False when the sidecar does not exist.
-def update_sidecar(
+def io_update_sidecar(
     family: str,
     film_nm: float,
     section: str,
     payload: dict,
     out_dir=OUT_DIR,
 ) -> bool:
-    _, js = artefact_paths(family, film_nm, out_dir)
+    _, js = io_artefact_paths(family, film_nm, out_dir)
     if not js.exists():
         return False
     d = json.loads(js.read_text())
     if section == "validation":
-        d.setdefault("validation", {}).update(_jsonable(payload))
+        d.setdefault("validation", {}).update(_helper_jsonable(payload))
     elif section == "top":
-        d.update(_jsonable(payload))
+        d.update(_helper_jsonable(payload))
     else:
-        d.setdefault("stages", {})[section] = _jsonable(payload)
+        d.setdefault("stages", {})[section] = _helper_jsonable(payload)
     d["updated_utc"] = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     js.write_text(json.dumps(d, indent=1))
     return True
@@ -217,12 +217,12 @@ def update_sidecar(
 # load an artefact as a dict of its arrays plus "sidecar".
 # raises ValueError if the sha256 does not match.
 # this is the same integrity check that the runtime reader makes before it uses an artefact.
-def load_rom(
+def io_load_rom_artefact(
     family: str,
     film_nm: float,
     out_dir=OUT_DIR,
 ) -> dict:
-    npz, js = artefact_paths(family, film_nm, out_dir)
+    npz, js = io_artefact_paths(family, film_nm, out_dir)
     side = json.loads(js.read_text())
     if io_sha256_file(npz) != side["sha256"]:
         raise ValueError(f"{npz.name}: sha256 does not match its sidecar")

@@ -84,7 +84,7 @@ class Plant:
         scenario: Scenario | None = None,  # scenario = scenario (mixed units) - time-dependent laser, temperature, traffic and fault inputs - type Scenario or None
         spec: ControllerSpec | None = None,  # spec = layout (mixed units) - controller channel dimensions, ranges and clock - type ControllerSpec or None
         *,
-        cfg: Any | None = None,  # cfg = config (mixed units) - optional source passed to ControllerSpec.from_config when no controller specification is supplied - type Config-compatible object or None
+        cfg: Any | None = None,  # cfg = config (mixed units) - optional source passed to ControllerSpec.assembly_from_config when no controller specification is supplied - type Config-compatible object or None
         controller_latency_ticks: int = 0,  # controller_latency_ticks = d_ctrl (ticks) - digital controller delay before a command can latch - type int scalar
         noise_seed: int = 0,  # noise_seed = seed_noise (1) - first world’s measurement-noise seed - type int scalar
         scenario_seed: int = 0,  # scenario_seed = seed_scenario (1) - first world’s scenario seed - type int scalar
@@ -126,7 +126,7 @@ class Plant:
             # the port layout cannot be inferred without either a spec or a configuration.
             if cfg is None:
                 raise ValueError("Plant needs a ControllerSpec (or cfg to build one)")
-            spec = ControllerSpec.from_config(cfg, n_batch=B, nominal=cfg, scenario_drives=sc.helper_owned_actuators,
+            spec = ControllerSpec.assembly_from_config(cfg, n_batch=B, nominal=cfg, scenario_drives=sc.helper_owned_actuators,
                                               scenario_offsets=sc.helper_offset_actuators)
         # hardware and controller dimensions must agree before flat arrays can be shared.
         if spec.n_batch != B or spec.n_rings != N or spec.n_lines != L:
@@ -370,7 +370,7 @@ class Plant:
     # otherwise bind new arrays and invalidate the compiled function cache.
     # Python step and fast_kernel must share state.
     # restore held heater and bias actions from latched DAC registers.
-    # other actuators keep their held commands, matching the engine's _sync_act_a restart path.
+    # other actuators keep their held commands, matching the engine's _io_sync_held_command_a restart path.
     def packing_restore_controller_buffers(
         self: Plant,  # self = plant (mixed units) - realized device parameters, mutable simulation state and controller interface - type Plant
         ctrl: CompiledController,  # ctrl = controller (mixed units) - compiled controller with its initialized state and action buffers - type CompiledController
@@ -452,7 +452,7 @@ class Plant:
         done = np.zeros(self.B, np.int64)
         fn = self.cache_compiled_run_block()
         # use the null controller at a missing callback slot while the plant still advances.
-        fn(kernel.null_step if step_fn is None else step_fn, kernel.null_step if fast_fn is None else fast_fn,
+        fn(kernel.helper_null_controller_step if step_fn is None else step_fn, kernel.helper_null_controller_step if fast_fn is None else fast_fn,
            self.P, self.S, np.int64(self.tick), np.int64(n), np.int64(mode), np.int64(1 if resume else 0), done,
            n_threads=self.n_threads if n_threads is None else n_threads)
         # the Python clock can report only one tick count for the whole device batch.
@@ -477,7 +477,7 @@ class Plant:
     ):
         # without new inputs the held actuators remain in effect throughout the open-loop run.
         if inputs:
-            acts = self.validator.validate(dict(inputs))
+            acts = self.validator.validation_actions(dict(inputs))
             self.spec.layout.packing_actions(acts, self.S.act[:, :self.maps.act_size])
             # apply the digital computation latency before any physical DAC dynamics.
             latch = np.int64(self.tick + self.controller_latency_ticks)

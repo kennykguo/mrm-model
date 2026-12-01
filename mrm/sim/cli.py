@@ -150,11 +150,11 @@ def _assembly_make_kind_runner(kind: str | None):
             return 2
         try:
             if args.dry_run:
-                estimate = experiment.estimate(args.experiment, overrides=args.overrides or None, alts=_alts(args.alts),
+                estimate = experiment.assembly_run_estimate(args.experiment, overrides=args.overrides or None, alts=_alts(args.alts),
                                           kind=kind, options=_options(args))
                 print(format_estimate(estimate))
                 return 0
-            result = experiment.run(args.experiment, overrides=args.overrides or None, alts=_alts(args.alts),
+            result = experiment.io_run_experiment(args.experiment, overrides=args.overrides or None, alts=_alts(args.alts),
                                  options=_options(args), kind=kind, runs_dir=args.runs_dir, write=not args.no_write,
                                  argv=_argv(args), log=_log(args))
         except (experiment.ExperimentError, ValueError, KeyError, TypeError, NotImplementedError,
@@ -207,11 +207,11 @@ def _run_acceptance(args) -> int:
     for f in files:
         try:
             if args.dry_run:
-                estimate = experiment.estimate(f, overrides=args.overrides or None, alts=_alts(args.alts),
+                estimate = experiment.assembly_run_estimate(f, overrides=args.overrides or None, alts=_alts(args.alts),
                                           options=_options(args))
                 print(format_estimate(estimate))
                 continue
-            result = experiment.run(f, overrides=args.overrides or None, alts=_alts(args.alts), options=_options(args),
+            result = experiment.io_run_experiment(f, overrides=args.overrides or None, alts=_alts(args.alts), options=_options(args),
                                  runs_dir=args.runs_dir, write=not args.no_write,
                                  argv=_argv(args), log=_log(args))
         except (experiment.ExperimentError, ValueError, KeyError, TypeError, NotImplementedError,
@@ -242,7 +242,7 @@ def _run_rerun(args) -> int:
     from mrm.sim import experiment
     run_dir = Path(args.run_dir)
     try:
-        result, comparison = experiment.rerun(run_dir, runs_dir=args.runs_dir if args.runs_dir else run_dir.parent,
+        result, comparison = experiment.io_rerun_experiment(run_dir, runs_dir=args.runs_dir if args.runs_dir else run_dir.parent,
                                     compare=not args.no_compare, log=_log(args),
                                     allow_changed_config=args.allow_changed_config)
     except (experiment.ExperimentError, ValueError, KeyError, TypeError, NotImplementedError, FileNotFoundError) as e:

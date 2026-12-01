@@ -6,14 +6,14 @@ from numba import njit
 
 from mrm.scenarios import generators
 from mrm.sim.tick.delivery import (
-    _active_ring,
-    _advance_edge_a,
-    _fast_tick_a,
-    _push_act_a,
-    _release_a,
-    _round_robin_apply_a,
-    _round_robin_save_a,
-    _sync_act_a,
+    _helper_active_ring,
+    _helper_schedule_next_edge_a,
+    _io_deliver_fast_samples_a,
+    _io_push_held_command_a,
+    _io_release_world_observation_a,
+    _helper_round_robin_apply_a,
+    _helper_round_robin_save_a,
+    _io_sync_held_command_a,
 )
 from mrm.sim.tick.drive import (
     physics_prepare_ring_drive,
@@ -22,13 +22,13 @@ from mrm.sim.tick.endpoint import (
     io_record_world_endpoint,
 )
 from mrm.sim.tick.heat_paths import (
-    _heater_split_all,
-    _heater_split_table,
-    _live_lags,
-    _pack_lag_coefs,
-    _pack_source_inputs,
-    _thermal_gains,
-    _wake_dead_sources,
+    _physics_heater_split_all,
+    _assembly_heater_split_table,
+    _helper_live_lags,
+    _packing_lag_coefs,
+    _packing_source_inputs,
+    _physics_thermal_gains,
+    _helper_wake_dead_sources,
 )
 from mrm.sim.tick.heat_step import (
     _solver_coupled_temperatures_for_tick,
@@ -81,16 +81,16 @@ from mrm.sim.tick.sensors import (
     io_sample_world_sensors,
 )
 from mrm.sim.tick.step_length import (
-    _auto_substep_a,
+    _helper_auto_substep_a,
 )
 
 
 # advance one world through steps [k, k + h) and return the ticks advanced.
-# `_world_block` supplies views, tables and scratch arrays.
+# `_physics_advance_world_block` supplies views, tables and scratch arrays.
 # this loop allocates nothing and runs without the numba runtime.
 # h = 1 for the fixed policy.
 # the auto policy permits larger
-# powers of two through `_auto_substep_a`.
+# powers of two through `_helper_auto_substep_a`.
 # tick k ends [k - 1, k).
 # first run the fast kernel on samples released by k.
 # at a controller edge, release sensor FIFOs, pack observations, run the controller and queue clipped commands for k + Controller.latency_ticks.
@@ -115,7 +115,7 @@ from mrm.sim.tick.step_length import (
 # mrm/core/timing.py defines the timing rules.
 # each DAC path moves its command input into its register at that path's latch, after the controller pipeline has delivered the command.
 @njit(cache=True, _nrt=False)
-def _world_loop(
+def _physics_advance_world_steps(
     step_fn,
     fast_fn,
     b,
@@ -276,16 +276,16 @@ def _world_loop(
         if first and resume != 0:
             # Python path - the previous call packed the observation of edge k, and the Python step wrote S.act
             if P.schedule != 0:
-                _round_robin_apply_a(
-                    act_i64, S.act_popped[b], P.act_map, _active_ring(world_int, P.schedule, n_r)
+                _helper_round_robin_apply_a(
+                    act_i64, S.act_popped[b], P.act_map, _helper_active_ring(world_int, P.schedule, n_r)
                 )
-            _push_act_a(
+            _io_push_held_command_a(
                 act_i64, P.act_map, sat_count, pipe_vals, pipe_ticks, pipe_meta, world_int, k, P.ctrl_latency
             )
-            _advance_edge_a(world_int, P.phase, P.period, P.jitter, key_sched)
+            _helper_schedule_next_edge_a(world_int, P.phase, P.period, P.jitter, key_sched)
         else:
             if P.fast_on != 0:
-                _fast_tick_a(
+                _io_deliver_fast_samples_a(
                     fast_fn,
                     k,
                     n_r,
@@ -303,7 +303,7 @@ def _world_loop(
                     world_int,
                 )
             if k == world_int[WI_EDGE_NEXT]:
-                _release_a(
+                _io_release_world_observation_a(
                     k,
                     n_r,
                     mo_lat,
@@ -345,11 +345,11 @@ def _world_loop(
                     P.dp_key_dp[b],
                     obs_i64,
                     P.obs_map,
-                    _active_ring(world_int, P.schedule, n_r),
+                    _helper_active_ring(world_int, P.schedule, n_r),
                 )
                 if mode != MODE_OPEN and P.schedule != 0:
                     # round robin - the held command of the edge, before a controller reset or step changes it
-                    _round_robin_save_a(act_i64, S.act_popped[b])
+                    _helper_round_robin_save_a(act_i64, S.act_popped[b])
                 if mode == MODE_PYTHON:
                     world_int[WI_PENDING_EDGE] = k
                     return k - k0
@@ -361,14 +361,14 @@ def _world_loop(
                             ctrl_s_i64[i] = S.ctrl_s_i64_init[b, i]
                         for i in range(ctrl_s_f64.shape[0]):
                             ctrl_s_f64[i] = S.ctrl_s_f64_init[b, i]
-                        _sync_act_a(act_i64, P.act_map, ring_int[RI_HE_REG], ring_int[RI_BI_REG])
+                        _io_sync_held_command_a(act_i64, P.act_map, ring_int[RI_HE_REG], ring_int[RI_BI_REG])
                         world_int[WI_CTRL_RESET] = 0
                     step_fn(ctrl_p_i64, ctrl_p_f64, ctrl_s_i64, ctrl_s_f64, obs_i64, act_i64)
                     if P.schedule != 0:
-                        _round_robin_apply_a(
-                            act_i64, S.act_popped[b], P.act_map, _active_ring(world_int, P.schedule, n_r)
+                        _helper_round_robin_apply_a(
+                            act_i64, S.act_popped[b], P.act_map, _helper_active_ring(world_int, P.schedule, n_r)
                         )
-                    _push_act_a(
+                    _io_push_held_command_a(
                         act_i64,
                         P.act_map,
                         sat_count,
@@ -379,7 +379,7 @@ def _world_loop(
                         k,
                         P.ctrl_latency,
                     )
-                _advance_edge_a(world_int, P.phase, P.period, P.jitter, key_sched)
+                _helper_schedule_next_edge_a(world_int, P.phase, P.period, P.jitter, key_sched)
         first = False
         io_apply_world_inputs(
             n_r, ring_bool, S, b, k, P, ring_int, v0, vp, v1, sc_comp_f, sc_tab, sc_keys, sc_cache,
@@ -420,7 +420,7 @@ def _world_loop(
         # 12. [substep] use h = 1 at the fixed policy, else apply the auto rules
         h = np.int64(1)
         if P.policy == POLICY_AUTO:
-            h = _auto_substep_a(
+            h = _helper_auto_substep_a(
                 k,
                 k_end,
                 n_r,
@@ -491,7 +491,7 @@ def _world_loop(
         tc0 = th_c0[pw2]
         tc1 = th_c1[pw2]
         if not th_ok[pw2]:
-            _thermal_gains(
+            _physics_thermal_gains(
                 tc0,
                 tc1,
                 P.th_lag_src,
@@ -504,7 +504,7 @@ def _world_loop(
                 th_gobs[pw2],
                 th_gsplit[pw2],
             )
-            _pack_lag_coefs(ta, tc0, tc1, th_w[pw2], th_coef[pw2])
+            _packing_lag_coefs(ta, tc0, tc1, th_w[pw2], th_coef[pw2])
             th_ok[pw2] = True
         tcoef = th_coef[pw2]
         for n in range(n_r):
@@ -520,19 +520,19 @@ def _world_loop(
         # he_tpre (K) excludes this step's own heater power.
         # he_g is its gain (K/W).
         # electrical.solver_heater_power_row solves this relation with the driver law.
-        if th_ndead > 0 and _wake_dead_sources(th_dead, u0, u1):
+        if th_ndead > 0 and _helper_wake_dead_sources(th_dead, u0, u1):
             # a dead source received an input - its lags (still exactly +0.0) are live again from here on
             th_ndead = 0
             for s in range(th_dead.shape[0]):
                 if th_dead[s]:
                     th_ndead += 1
-            th_nexo = _live_lags(th_dead, P.th_lag_src, P.th_obs_ptr, th_idx_exo, th_exo_buf, th_obs_end)
+            th_nexo = _helper_live_lags(th_dead, P.th_lag_src, P.th_obs_ptr, th_idx_exo, th_exo_buf, th_obs_end)
             th_exo = th_exo_buf[: _PAIR_STRIDE * th_nexo]
-            th_hln = _heater_split_table(
+            th_hln = _assembly_heater_split_table(
                 P.th_obs_ptr, th_obs_end, P.th_lag_src, P.th_heater_obs, P.th_heater_src, th_hs_tab
             )
-        _pack_source_inputs(u0, u1, th_uu)
-        _heater_split_all(
+        _packing_source_inputs(u0, u1, th_uu)
+        _physics_heater_split_all(
             x_th,
             ta,
             tc0,
@@ -567,17 +567,17 @@ def _world_loop(
         # earlier steps need only tick-loop outputs.
         last_step = k + h >= k_end or (mode == MODE_PYTHON and k + h >= world_int[WI_EDGE_NEXT])
         # 14. [thermal] implicit thermal and self-heating step. the optics walk along the bus runs inside it (commit_fn)
-        if th_ndead > 0 and _wake_dead_sources(th_dead, u0, u1):
+        if th_ndead > 0 and _helper_wake_dead_sources(th_dead, u0, u1):
             th_ndead = 0
             for s in range(th_dead.shape[0]):
                 if th_dead[s]:
                     th_ndead += 1
-            th_nexo = _live_lags(th_dead, P.th_lag_src, P.th_obs_ptr, th_idx_exo, th_exo_buf, th_obs_end)
+            th_nexo = _helper_live_lags(th_dead, P.th_lag_src, P.th_obs_ptr, th_idx_exo, th_exo_buf, th_obs_end)
             th_exo = th_exo_buf[: _PAIR_STRIDE * th_nexo]
-            th_hln = _heater_split_table(
+            th_hln = _assembly_heater_split_table(
                 P.th_obs_ptr, th_obs_end, P.th_lag_src, P.th_heater_obs, P.th_heater_src, th_hs_tab
             )
-        _pack_source_inputs(u0, u1, th_uu)
+        _packing_source_inputs(u0, u1, th_uu)
         nf = _solver_coupled_temperatures_for_tick(
             x_th,
             tcoef,

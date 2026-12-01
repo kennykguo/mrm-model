@@ -99,12 +99,12 @@ def run_one(name: str, plant_kw: dict):
     common.update(plant_kw)
     if name == "steady_pi":
         cfg = load_g26()
-        res = runner.run(cfg, registry.create("pi_lock_c", {}), library.assembly_static(), duration_s=40e-3,
+        res = runner.run(cfg, registry.assembly_controller("pi_lock_c", {}), library.assembly_static(), duration_s=40e-3,
                          record=record_specs(1), heater_code="locked_steady_state", reset_protocol="branch_high",
                          settle=True, **common)
     elif name == "a1_pi":
         cfg = load_g26()
-        res = runner.run(cfg, registry.create("pi_lock_c", {}),
+        res = runner.run(cfg, registry.assembly_controller("pi_lock_c", {}),
                          library.assembly_a1_slide10_aggressor(phase_s=library.A1_PERIOD_S / 2), duration_s=library.A1_PERIOD_S,
                          record=record_specs(10, "mean"), heater_code="locked_steady_state",
                          reset_protocol="branch_high", settle=True, **common)
@@ -124,7 +124,7 @@ def run_one(name: str, plant_kw: dict):
         from mrm.plant.plant import Plant
         from mrm.control.api import ControllerSpec
         _, pp, _ = runner.assembly_run_inputs(cfg, batch=1, seeds=0, uncertainty="nominal", variation="off")
-        spec = ControllerSpec.from_config(cfg, n_batch=1, nominal=cfg)
+        spec = ControllerSpec.assembly_from_config(cfg, n_batch=1, nominal=cfg)
         codes = runner.warm_start_codes(Plant(pp, None, spec), cfg, mode="locked_steady_state")
         c_end = np.minimum(np.asarray(codes, float)[0] * 1.15, 65535.0)        # 65535: g26 ring.heater.code_max
         res = runner.run(cfg, RampController(c_end, 40e-3), library.assembly_static(), duration_s=42e-3,
@@ -137,7 +137,7 @@ def run_one(name: str, plant_kw: dict):
     elif name == "mc8_pi":
         cfg = load_g26()
         common.update(uncertainty="sample", variation="sample", seeds=1000, batch=8)
-        res = runner.run(cfg, registry.create("pi_lock_c", {}), library.assembly_static(), duration_s=10e-3,
+        res = runner.run(cfg, registry.assembly_controller("pi_lock_c", {}), library.assembly_static(), duration_s=10e-3,
                          record=record_specs(10, "mean"), heater_code="locked_steady_state",
                          reset_protocol="branch_high", settle=True,
                          n_threads=int(os.environ.get("MRM_PERF_THREADS", "4")), **common)

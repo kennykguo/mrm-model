@@ -13,16 +13,16 @@ from mrm.params.extraction.mode_study.settings import CONV_QUANTITIES
 # self-consistent radius (um) for the design FSR — r = c / (2 pi n_g,bent(r) FSR).
 # it starts from the straight n_g and iterates with the bent n_g at the current radius (at most 6 passes, until the radius moves by less than 2e-5 um).
 # returns r_ref_um and the iteration history.
-def find_r_ref(
+def solver_reference_radius(
     ex: Extractor,
     fsr_hz: float = common.FSR_DESIGN_HZ,
 ) -> dict:
-    _, ng_straight, _ = ex.ng()
-    radius_um = common.r_for_fsr_um(ng_straight, fsr_hz)
+    _, ng_straight, _ = ex.physics_group_index()
+    radius_um = common.physics_radius_for_fsr_um(ng_straight, fsr_hz)
     history = [{"r_um": radius_um, "n_g_used": ng_straight, "from": "straight"}]
     for _ in range(6):
-        _, ng_bent, _ = ex.ng(R=radius_um)
-        next_radius_um = common.r_for_fsr_um(ng_bent, fsr_hz)
+        _, ng_bent, _ = ex.physics_group_index(R=radius_um)
+        next_radius_um = common.physics_radius_for_fsr_um(ng_bent, fsr_hz)
         history.append({"r_um": next_radius_um, "n_g_used": ng_bent, "from": f"bent at {radius_um:.5f}"})
         if abs(next_radius_um - radius_um) < 2e-5:
             radius_um = next_radius_um
@@ -32,25 +32,25 @@ def find_r_ref(
 
 
 # n_eff (straight, bent exact, bent isotropic), n_g, dn_eff/dT and the Si index weight on each mesh of the convergence series (settings.conv_scales), with a Richardson extrapolation of each quantity.
-def mesh_convergence(
+def validation_mesh_convergence(
     ex: Extractor,
     R: float,
 ) -> dict:
     rows = []
     for scale in ex.settings.conv_scales:
         started = time.time()
-        bent = ex.mode(R=R, scale=scale)
-        row = {"scale": scale, "h_core_nm": 10.0 * scale, "ntri": ex.problem(ex.xs, ex.window(bent=True), scale).ntri,
-               "n_eff_straight": ex.neff(scale=scale), "n_eff_bent": float(np.real(bent.n_eff)),
-               "n_eff_bent_isotropic": ex.neff(R=R, scale=scale, form="isotropic"),
-               "n_g_bent": ex.ng(R=R, scale=scale)[1], "dneff_dt_bent": ex.dndt(R=R, scale=scale),
-               "w_si_pert": bent.index_weight("core") + (bent.index_weight("slab") if ex.xs.is_rib else 0.0)}
+        bent = ex.solver_mode(R=R, scale=scale)
+        row = {"scale": scale, "h_core_nm": 10.0 * scale, "ntri": ex.cache_problem(ex.xs, ex.assembly_window(bent=True), scale).ntri,
+               "n_eff_straight": ex.physics_effective_index(scale=scale), "n_eff_bent": float(np.real(bent.n_eff)),
+               "n_eff_bent_isotropic": ex.physics_effective_index(R=R, scale=scale, form="isotropic"),
+               "n_g_bent": ex.physics_group_index(R=R, scale=scale)[1], "dneff_dt_bent": ex.physics_thermo_optic_slope(R=R, scale=scale),
+               "w_si_pert": bent.physics_index_weight("core") + (bent.physics_index_weight("slab") if ex.xs.validation_is_rib else 0.0)}
         row["seconds"] = round(time.time() - started, 1)
         rows.append(row)
-        common.log(f"  conv scale {scale}: {row}")
+        common.io_log_progress(f"  conv scale {scale}: {row}")
     convergence = {"rows": rows}
     for k in CONV_QUANTITIES:
-        convergence[k] = common.richardson([r["h_core_nm"] for r in rows], [r[k] for r in rows])
+        convergence[k] = common.validation_richardson_extrapolation([r["h_core_nm"] for r in rows], [r[k] for r in rows])
     return convergence
 
 
@@ -62,7 +62,7 @@ def mesh_convergence(
 # if no convergence order can be fitted, the limit falls back to the finest value.
 # the production bias then measures its difference from that value.
 # `finest_level_error` retains the separate estimate for the finest mesh.
-def production_mesh_bias(
+def validation_production_mesh_bias(
     conv: dict,
     production_scale: float,
     lam0_nm: float,
@@ -103,7 +103,7 @@ def production_mesh_bias(
 # this function records, in the convention of the FEM's `discretization_error` — the distance of Tidy3D's finest grid to its limit, the limit of a first-order fit of the two finest grids, and the range of delta that follows.
 # the bend SHIFT (bent - straight on the same grid) converges much faster and is the sharper check (`femwell_exact_bend_shift` against `tidy3d_bend_shift`).
 # None without a Tidy3D block.
-def tidy3d_crosscheck_uncertainty(
+def validation_tidy3d_crosscheck_uncertainty(
     cc: dict,
     lam0_nm: float,
     n_g: float,
