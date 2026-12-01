@@ -1,19 +1,19 @@
 # measure which uncertain inputs move outputs and which parameter combinations data constrain.
-# `tornado_table` changes one uncertainty entry at a time.
+# `helper_tornado_table` changes one uncertainty entry at a time.
 # Sobol analysis then splits output variance among selected inputs, including their interactions.
-# `identifiability` instead uses a normalized Jacobian to screen parameters that calibration data may constrain.
+# `validation_identifiability` instead uses a normalized Jacobian to screen parameters that calibration data may constrain.
 # this module reads no target files and runs no engine.
 # callers supply model evaluations.
-# `sobol_design` draws A and B.
-# `saltelli_stack` adds AB_i, which is A with column i from B.
-# evaluate all rows, then use `split_stack` and `sobol_indices`.
+# `helper_sobol_design` draws A and B.
+# `packing_saltelli_stack` adds AB_i, which is A with column i from B.
+# evaluate all rows, then use `packing_split_stack` and `helper_sobol_indices`.
 # with V = Var([f_A, f_B]), the estimators are S_i = mean(f_B (f_AB_i - f_A)) / V and ST_i = mean((f_A - f_AB_i)^2) / (2 V).
 # bootstrap resampling keeps corresponding rows together.
-# `given_data_first_order` provides a binned check that can miss smooth variation within each bin.
+# `helper_given_data_first_order` provides a binned check that can miss smooth variation within each bin.
 # indices depend on the declared input distributions.
 # hypothesis weights set how often discrete choices occur.
 # UncertaintySpace maps uniforms to the same draws as realize.
-# assembly_use_world_design temporarily supplies a chosen design, and check_injection verifies the actual draws.
+# assembly_use_world_design temporarily supplies a chosen design, and validation_check_injection verifies the actual draws.
 # Jacobian residuals use sigmas and parameters use prior half-widths.
 # a singular value of about 3.92 gives a linearized 95 percent interval half the prior width.
 # this is only a necessary screen.
@@ -30,10 +30,10 @@ import numpy as np
 from mrm.params.realization.world_design import LHS_CLIP, assembly_use_world_design
 from mrm.params.realization.distributions import helper_uncertainty_quantile, helper_uncertainty_rank
 
-__all__ = ["SobolResult", "sobol_design", "saltelli_stack", "split_stack", "sobol_indices",
-           "given_data_first_order", "ishigami",
-           "ishigami_indices", "EntryAxis", "UncertaintySpace", "assembly_use_world_design", "check_injection",
-           "tornado_table", "screen_top", "identifiability", "HALF_PRIOR_SINGULAR_VALUE", "LHS_CLIP"]
+__all__ = ["SobolResult", "helper_sobol_design", "packing_saltelli_stack", "packing_split_stack", "helper_sobol_indices",
+           "helper_given_data_first_order", "helper_ishigami",
+           "helper_ishigami_indices", "EntryAxis", "UncertaintySpace", "assembly_use_world_design", "validation_check_injection",
+           "helper_tornado_table", "helper_screen_top", "validation_identifiability", "HALF_PRIOR_SINGULAR_VALUE", "LHS_CLIP"]
 
 # 97.5 % quantile of the standard normal - the half-width of a two-sided 95 % interval, in sigmas
 _Z_95 = 1.959963984540054
@@ -61,11 +61,11 @@ class SobolResult:
 
     # jSON-ready form (a non-finite index becomes None).
     def to_dict(self: SobolResult) -> dict:
-        def finite_list(x) -> list[float | None]:
+        def helper_finite_list(x) -> list[float | None]:
             return [None if not np.isfinite(v) else float(v) for v in np.asarray(x, float).ravel()]
-        return {"names": list(self.names), "s1": finite_list(self.s1), "st": finite_list(self.st),
-                "s1_ci": [finite_list(r) for r in np.asarray(self.s1_ci)],
-                "st_ci": [finite_list(r) for r in np.asarray(self.st_ci)],
+        return {"names": list(self.names), "s1": helper_finite_list(self.s1), "st": helper_finite_list(self.st),
+                "s1_ci": [helper_finite_list(r) for r in np.asarray(self.s1_ci)],
+                "st_ci": [helper_finite_list(r) for r in np.asarray(self.st_ci)],
                 "variance": float(self.variance), "mean": float(self.mean), "n": int(self.n),
                 "n_boot": int(self.n_boot), "conf": float(self.conf), "notes": list(self.notes)}
 
@@ -73,7 +73,7 @@ class SobolResult:
 # base matrices A and B, (n, d) each, from one scrambled Sobol sequence of dimension 2 d.
 # a is the first d columns and B the last d.
 # `n` should be a power of 2 (scipy warns otherwise. the warning is silenced here).
-def sobol_design(
+def helper_sobol_design(
     d: int,
     n: int,
     *,
@@ -97,7 +97,7 @@ def sobol_design(
 
 # rows [A. B. AB_1. .... AB_d], shape (n (d + 2), d).
 # AB_i is A with column i taken from B.
-def saltelli_stack(
+def packing_saltelli_stack(
     A: np.ndarray,
     B: np.ndarray,
 ) -> np.ndarray:
@@ -114,8 +114,8 @@ def saltelli_stack(
     return np.vstack(blocks)
 
 
-# split the model values on the `saltelli_stack` rows into f_A (n,), f_B (n,) and f_AB (d, n).
-def split_stack(
+# split the model values on the `packing_saltelli_stack` rows into f_A (n,), f_B (n,) and f_AB (d, n).
+def packing_split_stack(
     y: np.ndarray,
     n: int,
     d: int,
@@ -139,7 +139,7 @@ def split_stack(
 # `fAB` — (d, n) model values on the AB_i rows.
 # the values must be finite (transform a metric that can be infinite before the call).
 # a zero output variance gives NaN indices and a note.
-def sobol_indices(
+def helper_sobol_indices(
     fA: np.ndarray,
     fB: np.ndarray,
     fAB: np.ndarray,
@@ -159,7 +159,7 @@ def sobol_indices(
         raise ValueError("sobol_indices needs finite model values (transform inf/NaN first)")
     d = fAB.shape[0]
     names = list(names) if names is not None else [f"x{i + 1}" for i in range(d)]
-    s1, st, variance = _saltelli_jansen(fA, fB, fAB)
+    s1, st, variance = _helper_saltelli_jansen(fA, fB, fAB)
     notes = []
     if not variance > 0.0:
         notes.append("zero output variance: the metric does not vary over the design")
@@ -169,7 +169,7 @@ def sobol_indices(
     if variance > 0.0 and n_boot > 0:
         for k in range(n_boot):
             rows = rng.integers(0, n, n)
-            boot_s1[k], boot_st[k], _ = _saltelli_jansen(fA[rows], fB[rows], fAB[:, rows])
+            boot_s1[k], boot_st[k], _ = _helper_saltelli_jansen(fA[rows], fB[rows], fAB[:, rows])
     lo_pct, hi_pct = (1.0 - conf) / 2.0 * 100.0, (1.0 + conf) / 2.0 * 100.0
     with _helper_warnings_ignored():
         s1_ci = np.stack([np.nanpercentile(boot_s1, lo_pct, axis=0), np.nanpercentile(boot_s1, hi_pct, axis=0)],
@@ -189,7 +189,7 @@ def sobol_indices(
 # continuous effects within bins are lost, so smooth-input indices can be biased low.
 # bootstrap intervals describe sampling uncertainty, not this bias.
 # return indices (d,), intervals (d, 2), row count, and bin counts.
-def given_data_first_order(
+def helper_given_data_first_order(
     X: np.ndarray,
     y: np.ndarray,
     *,
@@ -215,7 +215,7 @@ def given_data_first_order(
         bin_of_row[:, i] = np.searchsorted(inner, X[:, i], side="right")
         n_bins_of_col.append(len(inner) + 1)
 
-    def estimate_s1(rows: np.ndarray) -> np.ndarray:
+    def helper_estimate_s1(rows: np.ndarray) -> np.ndarray:
         yy = y[rows]
         v = float(np.var(yy))
         out = np.full(d, np.nan)
@@ -234,9 +234,9 @@ def given_data_first_order(
             out[i] = (between - float(np.sum(var_k)) / n) / v
         return out
 
-    s1 = estimate_s1(np.arange(N))
+    s1 = helper_estimate_s1(np.arange(N))
     rng = np.random.default_rng(seed)
-    boot = (np.array([estimate_s1(rng.integers(0, N, N)) for _ in range(int(n_boot))]) if n_boot
+    boot = (np.array([helper_estimate_s1(rng.integers(0, N, N)) for _ in range(int(n_boot))]) if n_boot
             else np.full((0, d), np.nan))
     lo_pct, hi_pct = (1.0 - conf) / 2.0 * 100.0, (1.0 + conf) / 2.0 * 100.0
     with _helper_warnings_ignored():
@@ -246,7 +246,7 @@ def given_data_first_order(
 
 
 # ishigami test function of u in [0, 1]^3, with x = -pi + 2 pi u — sin x1 + a sin^2 x2 + b x3^4 sin x1.
-def ishigami(
+def helper_ishigami(
     u: np.ndarray,
     a: float = 7.0,
     b: float = 0.1,
@@ -255,8 +255,8 @@ def ishigami(
     return np.sin(x[:, 0]) + a * np.sin(x[:, 1]) ** 2 + b * x[:, 2] ** 4 * np.sin(x[:, 0])
 
 
-# analytic first-order and total Sobol indices of `ishigami` (uniform inputs on [-pi, pi]).
-def ishigami_indices(
+# analytic first-order and total Sobol indices of `helper_ishigami` (uniform inputs on [-pi, pi]).
+def helper_ishigami_indices(
     a: float = 7.0,
     b: float = 0.1,
 ) -> dict:
@@ -271,7 +271,7 @@ def ishigami_indices(
 
 # (S1 (d,), ST (d,), V) by the formulas of the module comments.
 # a zero variance gives NaN indices.
-def _saltelli_jansen(
+def _helper_saltelli_jansen(
     fA,
     fB,
     fAB,
@@ -325,11 +325,11 @@ class EntryAxis:
 
     # the hypothesis choices that the sampled set can reach (positive weight).
     @property
-    def support(self: EntryAxis) -> tuple:
+    def helper_support(self: EntryAxis) -> tuple:
         return tuple(c for c, w in zip(self.choices, self.weights) if w > 0)
 
     # the draw realize makes from u — a choice name, or a value in config units.
-    def value_of_u(
+    def helper_value_of_u(
         self: EntryAxis,
         u: float,
     ) -> Any:
@@ -340,7 +340,7 @@ class EntryAxis:
         return float(helper_uncertainty_quantile(self.fields, self.kind, np.array([u]))[0])
 
     # a u that realize maps to `value` — the middle of the choice's bin, or the inverse CDF of a number.
-    def u_of_value(
+    def helper_u_of_value(
         self: EntryAxis,
         value: Any,
     ) -> float:
@@ -359,9 +359,9 @@ class EntryAxis:
     # (label, u) of the one-at-a-time points — u = 0 and 1 (the ends) for an interval.
     # u = 0.025 and 0.975 for a dist entry, truncated or not.
     # every reachable choice other than the nominal for a hypothesis.
-    def tornado_points(self: EntryAxis) -> list[tuple[str, float]]:
+    def helper_tornado_points(self: EntryAxis) -> list[tuple[str, float]]:
         if self.kind == "hypothesis":
-            return [(c, self.u_of_value(c)) for c in self.support if c != self.nominal]
+            return [(c, self.helper_u_of_value(c)) for c in self.helper_support if c != self.nominal]
         if self.kind == "interval":
             return [("low", 0.0), ("high", 1.0)]
         return [("p2.5", 0.025), ("p97.5", 0.975)]
@@ -370,7 +370,7 @@ class EntryAxis:
 # the `uncertainty` entries of a Config as the u-columns of realize's Latin hypercube.
 # Column i of a u matrix belongs to `names[i]` (the entry names, sorted, as in realize).
 # `axes` maps each name to its `EntryAxis`.
-# the property `d` is the number of columns (D in the comments).
+# the property `helper_d` is the number of columns (D in the comments).
 class UncertaintySpace:
 
     def __init__(
@@ -402,13 +402,13 @@ class UncertaintySpace:
             else:
                 kind = "interval" if entry.fields.get("kind") == "interval" else "dist"
                 self.axes[name] = EntryAxis(name, kind, entry.fields.get("target"), entry.pinned, fields,
-                                            nominal=self._numeric_nominal(entry))
+                                            nominal=self._helper_numeric_nominal(entry))
 
     # nominal value of an interval or dist entry (config units) — its `nominal` field.
     # else None for an entry without a target.
     # else 1 (mode scale), 0 (mode offset), or, for mode absolute, the target leaf's value when all its elements are equal.
     # else None.
-    def _numeric_nominal(
+    def _helper_numeric_nominal(
         self: UncertaintySpace,
         entry,
     ) -> float | None:
@@ -429,30 +429,30 @@ class UncertaintySpace:
 
     # number of entries (columns of a u matrix).
     @property
-    def d(self: UncertaintySpace) -> int:
+    def helper_d(self: UncertaintySpace) -> int:
         return len(self.names)
 
     # the entries that realize draws (not pinned).
     @property
-    def free(self: UncertaintySpace) -> list[str]:
+    def helper_free(self: UncertaintySpace) -> list[str]:
         return [n for n in self.names if self.axes[n].pinned is None]
 
     # (D,) u of the nominal world.
     # a pinned entry gets 0.5 (realize ignores it).
     # raises for a drawn entry without a nominal that a u can express.
-    def nominal_u(self: UncertaintySpace) -> np.ndarray:
-        uniforms = np.full(self.d, 0.5)
+    def helper_nominal_u(self: UncertaintySpace) -> np.ndarray:
+        uniforms = np.full(self.helper_d, 0.5)
         for i, n in enumerate(self.names):
             axis = self.axes[n]
             if axis.pinned is not None:
                 continue
             if axis.nominal is None:
                 raise ValueError(f"uncertainty.{n} has no nominal value a u can express")
-            uniforms[i] = axis.u_of_value(axis.nominal)
+            uniforms[i] = axis.helper_u_of_value(axis.nominal)
         return uniforms
 
     # (B, D) u matrix — `base` (D,) in every row, then the given columns ({name — (B,)}) replaced.
-    def design(
+    def helper_design(
         self: UncertaintySpace,
         base: np.ndarray,
         columns: Mapping[str, np.ndarray],
@@ -467,27 +467,27 @@ class UncertaintySpace:
         return U
 
     # {name — [draw per row]} that realize should produce from `U` (choice names or values).
-    def expected_world(
+    def helper_expected_world(
         self: UncertaintySpace,
         U: np.ndarray,
     ) -> dict[str, list]:
-        return {n: [self.axes[n].value_of_u(u) for u in U[:, i]] for i, n in enumerate(self.names)
+        return {n: [self.axes[n].helper_value_of_u(u) for u in U[:, i]] for i, n in enumerate(self.names)
                 if self.axes[n].pinned is None}
 
     # readable value of entry `name` at u — a choice name, or a number with 4 significant digits.
-    def describe(
+    def helper_describe(
         self: UncertaintySpace,
         name: str,
         u: float,
     ) -> str:
-        v = self.axes[name].value_of_u(u)
+        v = self.axes[name].helper_value_of_u(u)
         return v if isinstance(v, str) else f"{v:.4g}"
 
 
 # realize `space.cfg` with `U` injected and compare each world's draws with the intended values.
 # returns {"ok" — bool, "mismatches" — [str] (the first 20), "n_mismatches" — int, "worlds" — B}.
 # it reads `PlantParams.world`, which holds a hypothesis as a choice index and an interval as a value.
-def check_injection(
+def validation_check_injection(
     space: UncertaintySpace,
     U: np.ndarray,
     *,
@@ -498,7 +498,7 @@ def check_injection(
         warnings.simplefilter("ignore")
         with assembly_use_world_design(U):
             plant = params.assembly_device_worlds(space.cfg, U.shape[0], seeds=0, uncertainty="lhs", variation="off")
-    expected = space.expected_world(U)
+    expected = space.helper_expected_world(U)
     mismatches = []
     for n, values in expected.items():
         draws = np.asarray(plant.world[n])
@@ -523,7 +523,7 @@ def check_injection(
 # a non-finite value is kept (its label, for example `inf`) and makes the swing infinite.
 # an entry
 # whose values are all NaN (the metric is undefined at each of its points) keeps lo = hi = swing = NaN.
-def tornado_table(
+def helper_tornado_table(
     base: Mapping[str, float],
     points: Sequence[tuple[str, str, Mapping[str, float]]],
     metrics: Sequence[str],
@@ -565,7 +565,7 @@ def tornado_table(
 # Per metric, the normalized swing is swing / (largest finite swing of that metric).
 # an infinite swing counts as 1.
 # the score of an entry is its largest normalized swing over the metrics (ties by name).
-def screen_top(
+def helper_screen_top(
     tornado: Mapping[str, Sequence[Mapping]],
     k: int = 8,
 ) -> list[str]:
@@ -594,7 +594,7 @@ def screen_top(
 # `interval_frac_of_prior` = 95 % interval width / prior width (equal to half_width_95, because the prior half-width is 1).
 # `half_prior_rule` (the interval is at most half the prior range).
 # and `column_norm` (the sensitivity of each parameter alone).
-def identifiability(
+def validation_identifiability(
     J: np.ndarray,
     names: Sequence[str],
     *,

@@ -353,8 +353,8 @@ def _validation_modulation_power(
 ):
     from mrm.validation import replicas
     cfg = ctx.assembly_device(fit_groups.BANK)
-    r = replicas.relOMA_map(cfg, targets["CAL-14"], p_in_dbm="preset", with_variants=False)
-    _, plant = replicas.resolve_plant(cfg)
+    r = replicas.physics_reloma_map(cfg, targets["CAL-14"], p_in_dbm="preset", with_variants=False)
+    _, plant = replicas.assembly_resolved_plant(cfg)
     ring = replicas.StaticRing(plant)
     # Divide the on-ring power by one milliwatt before converting to dBm with ten times the base-ten logarithm.
     p_dbm = 10.0 * math.log10(ring.p_line_w / 1e-3)

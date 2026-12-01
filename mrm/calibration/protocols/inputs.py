@@ -87,7 +87,7 @@ class Context:
                 overrides.update(self.system)
             else:
                 # A custom device filename gives no indication whether its parent is the G25 bench or the bank.
-                config = replicas.load_config(preset)
+                config = replicas.io_load_config(preset)
                 # Resolve the shipped G25 bench identity against the paths recorded by the real preset loader.
                 bench = (PRESET_DIR / f"{BENCH}.yaml").resolve()
                 ancestry = {(PACKAGE_DIR.parent.parent / name).resolve() for name in config.files}
@@ -95,7 +95,7 @@ class Context:
                 if bench not in ancestry:
                     overrides.update(self.system)
         overrides.update(extra or {})
-        return replicas.load_config(self.cache_device_parent(preset), overrides=overrides, alts=dict(alts or {}))
+        return replicas.io_load_config(self.cache_device_parent(preset), overrides=overrides, alts=dict(alts or {}))
 
 
 # write a scratch child preset of `preset` into `directory`.
@@ -110,7 +110,7 @@ def io_write_range_preset(
     "Path"  # return = child (1) - scratch YAML with widened measurement limits and its original parent - type Path
 ):
     from pathlib import Path
-    cfg = replicas.load_config(preset)
+    cfg = replicas.io_load_config(preset)
     # Extend the actual input file, including a locally supplied parent whose filename differs from its declared name.
     parent = (PACKAGE_DIR.parent.parent / cfg.files[-1]).resolve()
     doc: dict = {"extends": str(parent), "meta": {"name": f"{cfg.name}_widened", "kind": "preset"}}

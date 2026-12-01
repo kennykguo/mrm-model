@@ -1,16 +1,16 @@
 # load declared targets, check their separation, and score replica predictions.
 # the target files have four roles — calibration values may be fitted, validation values are held out, bounds are necessary operating conditions, and excluded values are neither fitted nor scored.
-# `load_all` checks all four.
-# calibration code must use `load_calibration_targets` only.
+# `io_load_all` checks all four.
+# calibration code must use `io_load_calibration_targets` only.
 # held-out files have frozen hashes in docs/VALIDATION.md.
 # the isolation scan checks for accidental routes from calibration code to held-out data.
 # this is a static guard, not a security sandbox.
 # see targets/README.md for fields.
-# `evaluate` applies the target's declared tolerance in the source's printed unit.
+# `validation_score_prediction` applies the target's declared tolerance in the source's printed unit.
 # sigma describes measurement uncertainty and supplies z scores.
 # it does not replace the acceptance tolerance.
 # non-active entries can be evaluated without counting toward the scored result.
-# `to_si` is available for replica calculations.
+# `physics_to_si` is available for replica calculations.
 # it handles linear scales, absolute degC, logarithmic power ratios, and dBm separately.
 # run `python -m mrm.validation.targets_io check` to check the files and split.
 # `header` prints a new hash block and is used only for an intentional re-freeze.
@@ -26,8 +26,8 @@ from typing import Any
 import yaml
 
 from mrm.validation.target_measurements.scoring import (
-    evaluate,
-    rectified_sine,
+    validation_score_prediction,
+    physics_rectified_sine,
 )
 from mrm.validation.target_measurements.isolation import CALIBRATION_DIR, validation_calibration_isolation
 from mrm.validation.target_measurements.types import (
@@ -35,7 +35,7 @@ from mrm.validation.target_measurements.types import (
     Evaluation,
     ExcludedItem,
     Target,
-    _is_number,
+    _validation_is_number,
 )
 from mrm.validation.target_measurements.units import (
     _LN10_OVER_10,
@@ -43,9 +43,9 @@ from mrm.validation.target_measurements.units import (
     _TOKEN_RE,
     _UNIT_FACTORS,
     TargetSchemaError,
-    parse_unit,
-    to_si,
-    unit_factor,
+    helper_parse_unit,
+    physics_to_si,
+    physics_unit_factor,
 )
 
 __all__ = [
@@ -92,26 +92,26 @@ __all__ = [
     '_SPECIAL_UNITS',
     '_TOKEN_RE',
     '_UNIT_FACTORS',
-    '_is_number',
-    'evaluate',
-    'file_sha256',
-    'frozen_header_block',
-    'header_errors',
+    '_validation_is_number',
+    'validation_score_prediction',
+    'io_file_sha256',
+    'io_frozen_header_block',
+    'validation_header_errors',
     'validation_calibration_isolation',
-    'load_all',
-    'load_calibration_targets',
-    'load_excluded',
-    'load_targets',
-    'main',
-    'parse_unit',
-    'read_frozen_header',
-    'read_raw',
-    'rectified_sine',
-    'schema_errors',
-    'split_errors',
-    'targets_path',
-    'to_si',
-    'unit_factor',
+    'io_load_all',
+    'io_load_calibration_targets',
+    'io_load_excluded',
+    'io_load_targets',
+    'io_run_targets_command',
+    'helper_parse_unit',
+    'io_read_frozen_header',
+    'io_read_raw',
+    'physics_rectified_sine',
+    'validation_schema_errors',
+    'validation_split_errors',
+    'io_targets_path',
+    'physics_to_si',
+    'physics_unit_factor',
 ]
 
 
@@ -159,7 +159,7 @@ LOOPS = ("open", "closed", "none")
 T_REFERENCES = ("stage", "tec", "ring", "on_die_sensor", "aggressor_trajectory", "unknown")
 
 # the replica protocol functions that mrm/validation/replicas.py must provide, one per published measurement protocol.
-# each takes the plant configuration and a Target and returns a prediction shaped like Target.value, in Target.unit (see evaluate()).
+# each takes the plant configuration and a Target and returns a prediction shaped like Target.value, in Target.unit (see validation_score_prediction()).
 REPLICA_NAMES = (
     "notch_er_vs_heater_v", "loaded_q_from_3db_width", "tuning_range_at_v", "relOMA_map",
     "monitor_current_at_lock", "stabilizer_code_vs_T", "apparent_shift_fixed_code", "bistability_sweep",
@@ -197,7 +197,7 @@ _REQUIRED_TOLERANCE_KEYS = {
 
 # reading
 # path of the YAML file of one role ("calibration", "validation", "bounds", "excluded").
-def targets_path(
+def io_targets_path(
     role: str,
     root: Path | None = None,
 ) -> Path:
@@ -207,11 +207,11 @@ def targets_path(
 
 
 # parse one target file with `yaml.safe_load` and return the document mapping.
-def read_raw(
+def io_read_raw(
     role: str,
     root: Path | None = None,
 ) -> dict[str, Any]:
-    with targets_path(role, root).open("r", encoding="utf-8") as fh:
+    with io_targets_path(role, root).open("r", encoding="utf-8") as fh:
         doc = yaml.safe_load(fh)
     if not isinstance(doc, dict):
         raise TargetSchemaError(f"{role}.yaml: top level must be a mapping")
@@ -229,7 +229,7 @@ def _helper_as_tuple(x: Any) -> tuple[str, ...]:
 
 # flatten the numeric leaves of a value or sigma (scalars, lists, mappings).
 def _helper_numbers(x: Any) -> list[float]:
-    if _is_number(x):
+    if _validation_is_number(x):
         return [float(x)]
     if isinstance(x, Mapping):
         out: list[float] = []
@@ -259,10 +259,10 @@ def _validation_value_shape(
             errors.append(f"{tid}: value is null but status is {status!r} (only deferred entries may omit it)")
         return errors
     if kind in ("scalar", "inequality"):
-        if not _is_number(value):
+        if not _validation_is_number(value):
             errors.append(f"{tid}: kind {kind} needs a numeric value")
     elif kind in ("interval", "band"):
-        if not (isinstance(value, list) and len(value) == 2 and all(_is_number(v) for v in value)
+        if not (isinstance(value, list) and len(value) == 2 and all(_validation_is_number(v) for v in value)
                 and value[0] <= value[1]):
             errors.append(f"{tid}: kind {kind} needs value [lo, hi] with lo <= hi")
     elif kind == "curve":
@@ -272,14 +272,14 @@ def _validation_value_shape(
             x, y = value["x"], value["y"]
             if not (isinstance(x, list) and isinstance(y, list) and len(x) == len(y) and len(x) > 0):
                 errors.append(f"{tid}: curve x and y must be equal-length non-empty lists")
-            elif not all(_is_number(v) for v in x + y):
+            elif not all(_validation_is_number(v) for v in x + y):
                 errors.append(f"{tid}: curve x and y must be numeric")
             elif any(b <= a for a, b in zip(x, x[1:])):
                 errors.append(f"{tid}: curve x must be strictly increasing")
             if isinstance(sigma, list) and isinstance(y, list) and len(sigma) != len(y):
                 errors.append(f"{tid}: curve sigma list must match y")
     elif kind == "set":
-        if not isinstance(value, Mapping) or not all(_is_number(v) for v in value.values()):
+        if not isinstance(value, Mapping) or not all(_validation_is_number(v) for v in value.values()):
             errors.append(f"{tid}: set needs a mapping of named numbers")
         if isinstance(sigma, Mapping) and isinstance(value, Mapping) and set(sigma) != set(value):
             errors.append(f"{tid}: set sigma keys must match value keys")
@@ -293,7 +293,7 @@ def _validation_value_shape(
     elif kind == "contour_offsets":
         keys = ("levels_db", "below_peak_k", "above_peak_k")
         ok = (isinstance(value, Mapping) and set(keys) <= set(value)
-              and all(isinstance(value[k], list) and value[k] and all(_is_number(v) for v in value[k]) for k in keys)
+              and all(isinstance(value[k], list) and value[k] and all(_validation_is_number(v) for v in value[k]) for k in keys)
               and len(value["levels_db"]) == len(value["below_peak_k"]) == len(value["above_peak_k"]))
         if not ok:
             errors.append(f"{tid}: contour_offsets needs equal-length numeric levels_db, below_peak_k, above_peak_k")
@@ -317,19 +317,19 @@ def _validation_tolerance(
     if unknown:
         errors.append(f"{tid}: tolerance kind {kind} does not take {unknown}")
     for key in ("value", "lo", "hi", "slack", "abs", "hard_value"):
-        if key in tol and key != "require" and not _is_number(tol[key]):
+        if key in tol and key != "require" and not _validation_is_number(tol[key]):
             errors.append(f"{tid}: tolerance {key} must be numeric")
-    if kind in ("abs", "rel", "rms_abs") and _is_number(tol.get("value")) and tol["value"] <= 0:
+    if kind in ("abs", "rel", "rms_abs") and _validation_is_number(tol.get("value")) and tol["value"] <= 0:
         errors.append(f"{tid}: tolerance value must be positive")
-    if kind in ("interval", "band") and _is_number(tol.get("lo")) and _is_number(tol.get("hi")) and tol["lo"] > tol["hi"]:
+    if kind in ("interval", "band") and _validation_is_number(tol.get("lo")) and _validation_is_number(tol.get("hi")) and tol["lo"] > tol["hi"]:
         errors.append(f"{tid}: tolerance lo must not exceed hi")
-    if kind == "band" and _is_number(tol.get("slack")) and tol["slack"] < 0:
+    if kind == "band" and _validation_is_number(tol.get("slack")) and tol["slack"] < 0:
         errors.append(f"{tid}: band slack must be non-negative")
     if "either_sign" in tol and (kind != "band" or not isinstance(tol["either_sign"], bool)):
         errors.append(f"{tid}: either_sign is a boolean allowed only for kind band")
     if kind == "inequality" and tol.get("op") not in (">=", "<="):
         errors.append(f"{tid}: inequality op must be '>=' or '<='")
-    if kind == "inequality" and "hard_value" in tol and _is_number(tol.get("value")) and _is_number(tol["hard_value"]):
+    if kind == "inequality" and "hard_value" in tol and _validation_is_number(tol.get("value")) and _validation_is_number(tol["hard_value"]):
         worse_ok = tol["hard_value"] <= tol["value"] if tol.get("op") == ">=" else tol["hard_value"] >= tol["value"]
         if not worse_ok:
             errors.append(f"{tid}: hard_value must be on the failing side of value")
@@ -356,7 +356,7 @@ def _validation_quantity_unit_errors(
 
 # check one parsed target file against the schema.
 # returns a list of messages (empty when valid).
-def schema_errors(
+def validation_schema_errors(
     role: str,
     doc: Mapping[str, Any],
 ) -> list[str]:
@@ -398,7 +398,7 @@ def schema_errors(
             errors.append(f"{target_id}: source must name at least one source key")
         unit = entry.get("unit")
         try:
-            parse_unit(unit)
+            helper_parse_unit(unit)
         except ValueError as exc:
             errors.append(f"{target_id}: {exc}")
         data_points = entry.get("data_points")
@@ -495,10 +495,10 @@ def _assembly_target_from_entry(
 
 
 # load the entries of one target file ("calibration", "validation" or "bounds").
-# with `check` the file is validated with `schema_errors` and a `TargetSchemaError` lists every problem.
-# Code under `mrm/calibration` must call this only with `role="calibration"` (or use `load_calibration_targets`).
+# with `check` the file is validated with `validation_schema_errors` and a `TargetSchemaError` lists every problem.
+# Code under `mrm/calibration` must call this only with `role="calibration"` (or use `io_load_calibration_targets`).
 # the isolation test enforces that statically.
-def load_targets(
+def io_load_targets(
     role: str,
     *,
     root: Path | None = None,
@@ -506,9 +506,9 @@ def load_targets(
 ) -> tuple[Target, ...]:
     if role not in TARGET_ROLES:
         raise ValueError(f"load_targets: role must be one of {TARGET_ROLES}, got {role!r}")
-    doc = read_raw(role, root)
+    doc = io_read_raw(role, root)
     if check:
-        errs = schema_errors(role, doc)
+        errs = validation_schema_errors(role, doc)
         if errs:
             raise TargetSchemaError(f"{role}.yaml:\n  " + "\n  ".join(errs))
     return tuple(_assembly_target_from_entry(role, e) for e in doc["targets"])
@@ -516,24 +516,24 @@ def load_targets(
 
 # the calibration targets — the only target file that mrm/calibration may read.
 # `active_only` drops entries whose status is not "active" (for example CAL-12d, unverified).
-def load_calibration_targets(
+def io_load_calibration_targets(
     root: Path | None = None,
     *,
     active_only: bool = False,
 ) -> tuple[Target, ...]:
-    targets = load_targets("calibration", root=root)
+    targets = io_load_targets("calibration", root=root)
     return tuple(t for t in targets if t.status == "active") if active_only else targets
 
 
 # load excluded.yaml (published numbers that are neither fitted nor scored, with reasons).
-def load_excluded(
+def io_load_excluded(
     root: Path | None = None,
     *,
     check: bool = True,
 ) -> tuple[ExcludedItem, ...]:
-    doc = read_raw("excluded", root)
+    doc = io_read_raw("excluded", root)
     if check:
-        errs = schema_errors("excluded", doc)
+        errs = validation_schema_errors("excluded", doc)
         if errs:
             raise TargetSchemaError("excluded.yaml:\n  " + "\n  ".join(errs))
     return tuple(
@@ -545,16 +545,16 @@ def load_excluded(
 
 
 # load all four files (for the report and the tests. never for mrm/calibration).
-# with `check` the cross-file split rules of `split_errors` are enforced as well.
-def load_all(
+# with `check` the cross-file split rules of `validation_split_errors` are enforced as well.
+def io_load_all(
     root: Path | None = None,
     *,
     check: bool = True,
 ) -> dict[str, tuple]:
-    out: dict[str, tuple] = {r: load_targets(r, root=root, check=check) for r in TARGET_ROLES}
-    out["excluded"] = load_excluded(root, check=check)
+    out: dict[str, tuple] = {r: io_load_targets(r, root=root, check=check) for r in TARGET_ROLES}
+    out["excluded"] = io_load_excluded(root, check=check)
     if check:
-        errs = split_errors(out)
+        errs = validation_split_errors(out)
         if errs:
             raise TargetSchemaError("target split:\n  " + "\n  ".join(errs))
     return out
@@ -569,7 +569,7 @@ def load_all(
 # no excluded data point appears in any other file.
 # 4.
 # `uses` and `blocked_by` name existing calibration ids.
-def split_errors(sets: Mapping[str, Sequence[Any]]) -> list[str]:
+def validation_split_errors(sets: Mapping[str, Sequence[Any]]) -> list[str]:
     errs: list[str] = []
     ids: dict[str, str] = {}
     for role in ROLES:
@@ -626,15 +626,15 @@ _HEADER_ROW = re.compile(r"^\|\s*(\S+?)\s*\|\s*`?([0-9a-f]{64})`?\s*\|\s*(\d{4}-
 # Any other byte change, a comment included, is a re-freeze.
 # the CRLF normalization only keeps a checkout with `core.autocrlf` (Windows) from reporting a false change.
 # for an LF file the hash equals the raw-byte hash.
-def file_sha256(
+def io_file_sha256(
     role: str,
     root: Path | None = None,
 ) -> str:
-    return hashlib.sha256(targets_path(role, root).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+    return hashlib.sha256(io_targets_path(role, root).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 
 
 # the machine-readable header block of docs/VALIDATION.md for the held-out files, frozen on `date`.
-def frozen_header_block(
+def io_frozen_header_block(
     date: str,
     root: Path | None = None,
 ) -> str:
@@ -644,13 +644,13 @@ def frozen_header_block(
         "|---|---|---|",
     ]
     for role in FROZEN_ROLES:
-        lines.append(f"| mrm/validation/targets/{role}.yaml | `{file_sha256(role, root)}` | {date} |")
+        lines.append(f"| mrm/validation/targets/{role}.yaml | `{io_file_sha256(role, root)}` | {date} |")
     lines.append(FROZEN_END)
     return "\n".join(lines)
 
 
 # parse the frozen-targets block of docs/VALIDATION.md — {file basename — (sha256, date)}.
-def read_frozen_header(path: Path | None = None) -> dict[str, tuple[str, str]]:
+def io_read_frozen_header(path: Path | None = None) -> dict[str, tuple[str, str]]:
     text = (Path(path) if path is not None else DOC_VALIDATION).read_text(encoding="utf-8")
     start = text.find(FROZEN_BEGIN)
     end = text.find(FROZEN_END)
@@ -665,12 +665,12 @@ def read_frozen_header(path: Path | None = None) -> dict[str, tuple[str, str]]:
 
 
 # compare the sha256 of the frozen files with the header of docs/VALIDATION.md.
-def header_errors(
+def validation_header_errors(
     doc_path: Path | None = None,
     root: Path | None = None,
 ) -> list[str]:
     try:
-        header = read_frozen_header(doc_path)
+        header = io_read_frozen_header(doc_path)
     except (OSError, TargetSchemaError) as exc:
         return [str(exc)]
     errs = []
@@ -679,7 +679,7 @@ def header_errors(
         if name not in header:
             errs.append(f"docs/VALIDATION.md header has no row for {name}")
             continue
-        actual = file_sha256(role, root)
+        actual = io_file_sha256(role, root)
         if header[name][0] != actual:
             errs.append(f"{name}: sha256 {actual} differs from the frozen {header[name][0]} "
                         f"({header[name][1]}); a change to a held-out file is a re-freeze (README.md)")
@@ -689,32 +689,32 @@ def header_errors(
 # CLI
 # `check` — schema, split, frozen hashes and isolation scan (exit 1 on any error).
 # `header [date]` — print the frozen-targets block for docs/VALIDATION.md (a re-freeze. see README.md).
-def main(argv: Sequence[str] | None = None) -> int:
+def io_run_targets_command(argv: Sequence[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     cmd = args[0] if args else "check"
     if cmd == "header":
         date = args[1] if len(args) > 1 else None
         if date is None:
-            date = str(read_raw("validation").get("frozen_on"))
-        print(frozen_header_block(date))
+            date = str(io_read_raw("validation").get("frozen_on"))
+        print(io_frozen_header_block(date))
         return 0
     if cmd != "check":
         print('``check`` — schema, split, frozen hashes and isolation scan (exit 1 on any error).\n    ``header [date]`` — print the frozen-targets block for docs/VALIDATION.md (a re-freeze. see README.md).')
         return 2
     errs: list[str] = []
     for role in ROLES:
-        errs.extend(schema_errors(role, read_raw(role)))
+        errs.extend(validation_schema_errors(role, io_read_raw(role)))
     if not errs:
-        errs.extend(split_errors(load_all(check=False)))
-    errs.extend(header_errors())
+        errs.extend(validation_split_errors(io_load_all(check=False)))
+    errs.extend(validation_header_errors())
     errs.extend(validation_calibration_isolation())
     for e in errs:
         print("ERROR", e)
     if not errs:
-        counts = {r: len(v) for r, v in load_all().items()}
+        counts = {r: len(v) for r, v in io_load_all().items()}
         print("targets OK:", ", ".join(f"{k} {v}" for k, v in counts.items()))
     return 1 if errs else 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(io_run_targets_command())

@@ -10,22 +10,22 @@ import numpy as np
 
 from mrm.validation import sensitivity, targets_io
 from mrm.validation.reporting.calibration import (
-    _calibration_outputs,
-    _fit_target_audit,
-    _section_calibration_fit,
+    _io_calibration_outputs,
+    _validation_fit_target_audit,
+    _helper_section_calibration_fit,
 )
 from mrm.validation.reporting.definitions import (
     SCENARIO_REPLICAS,
 )
 from mrm.validation.reporting.formatting import (
-    _fmt_num,
+    _helper_fmt_num,
     _helper_fmt_value,
-    _md_cell,
+    _helper_md_cell,
 )
 from mrm.validation.reporting.plots import (
-    _chart_sobol,
-    _chart_svd,
-    _chart_tornado,
+    _io_chart_sobol,
+    _io_chart_svd,
+    _io_chart_tornado,
 )
 from mrm.validation.reporting.provenance import (
     helper_chart_link,
@@ -33,7 +33,7 @@ from mrm.validation.reporting.provenance import (
 
 
 # build section 3 Markdown - the Jacobian screen, calibration records and calibrated-leaf audit.
-def _section_identifiability(cfg, data: Mapping, preset: str, chart_dir: Path, charts: bool, report_dir: Path) -> list[str]:
+def _helper_section_identifiability(cfg, data: Mapping, preset: str, chart_dir: Path, charts: bool, report_dir: Path) -> list[str]:
     ident_part = data.get("identifiability")
     out = ["## 3. Identifiability of the calibration parameters", "", '<a id="identifiability"></a>', ""]
     if not ident_part:
@@ -43,7 +43,7 @@ def _section_identifiability(cfg, data: Mapping, preset: str, chart_dir: Path, c
         out += [f"Jacobian of the calibration replicas (calibration targets only; the scenario calibrations "
                 f"{', '.join(SCENARIO_REPLICAS)} and the never-fitted CAL-6 left out) with respect to "
                 f"{len(ident_part['params'])} candidate parameters of the calibration targets, by central differences "
-                f"of {_fmt_num(100 * ident_part['meta'].get('rel_step', 0.05))} % of each prior range (one-sided at a "
+                f"of {_helper_fmt_num(100 * ident_part['meta'].get('rel_step', 0.05))} % of each prior range (one-sided at a "
                 "range end), "
                 "at the preset's values. Entries are normalized: residual sigmas (the target sigma; a quarter of an "
                 "interval tolerance or half an abs/rel tolerance where no sigma is printed) per prior half-width "
@@ -59,42 +59,42 @@ def _section_identifiability(cfg, data: Mapping, preset: str, chart_dir: Path, c
         if svd:
             out += [f"Residuals used: {svd.get('n_residuals_used')} (dropped as non-finite: "
                     f"{svd.get('n_residuals_dropped')}); rank {svd.get('rank')} of {len(svd.get('names', []))}; "
-                    f"condition number {_fmt_num(svd.get('condition'))}; directions passing the rule: "
+                    f"condition number {_helper_fmt_num(svd.get('condition'))}; directions passing the rule: "
                     f"{sum(1 for x in svd.get('directions', []) if x['identified'])} of "
                     f"{len(svd.get('directions', []))}.", ""]
             if charts:
-                _chart_svd(svd["s"], svd["threshold_singular_value"], chart_dir / "identifiability_svd.svg")
+                _io_chart_svd(svd["s"], svd["threshold_singular_value"], chart_dir / "identifiability_svd.svg")
             out += [f"![singular values]({helper_chart_link(chart_dir / 'identifiability_svd.svg', report_dir)})", ""]
             out += ["| k | singular value | rule | largest loadings |", "|---|---|---|---|"]
             for k, direction in enumerate(svd["directions"], start=1):
                 loadings = ", ".join(f"{n.split('.')[-1]} {v:+.2f}" for n, v in direction["loadings"])
-                out.append(f"| {k} | {_fmt_num(direction['s'], 3)} | "
+                out.append(f"| {k} | {_helper_fmt_num(direction['s'], 3)} | "
                            f"{'identified' if direction['identified'] else 'not identified'} | "
-                           f"{_md_cell(loadings)} |")
+                           f"{_helper_md_cell(loadings)} |")
             out.append("")
         svd_index = {n: i for i, n in enumerate((svd or {}).get("names", []))}
         out += ["| parameter | meant to explain | prior range | value | column norm | linearized 95 % interval / "
                 "prior range | half-prior rule | provenance |", "|---|---|---|---|---|---|---|---|"]
         for p in ident_part["params"]:
             if "skipped" in p:
-                out.append(f"| `{p['path']}` | {_md_cell(p['identifies'])} | | | | skipped: {_md_cell(p['skipped'])} "
+                out.append(f"| `{p['path']}` | {_helper_md_cell(p['identifies'])} | | | | skipped: {_helper_md_cell(p['skipped'])} "
                            "| | |")
                 continue
             i = svd_index.get(p["path"])
             half_width = svd["half_width_95"][i] if i is not None else None
-            out.append(f"| `{p['path']}` | {_md_cell(p['identifies'])} | "
-                       f"[{_fmt_num(p['prior'][0])}, {_fmt_num(p['prior'][1])}] | "
-                       f"{_fmt_num(p.get('value'))} | {_fmt_num(svd['column_norm'][i], 3) if i is not None else '-'} | "
-                       f"{_fmt_num(half_width, 3)} | "
+            out.append(f"| `{p['path']}` | {_helper_md_cell(p['identifies'])} | "
+                       f"[{_helper_fmt_num(p['prior'][0])}, {_helper_fmt_num(p['prior'][1])}] | "
+                       f"{_helper_fmt_num(p.get('value'))} | {_helper_fmt_num(svd['column_norm'][i], 3) if i is not None else '-'} | "
+                       f"{_helper_fmt_num(half_width, 3)} | "
                        f"{'pass' if half_width is not None and half_width <= 0.5 else 'fail'} "
                        f"| {p.get('provenance')} |")
         kept = [p for p in ident_part["params"] if p.get("kept")]
         if kept:
             out += ["", "Moved on the G26 plant only (the other plant's leaf has another value, so it is a different "
                     "physical quantity there; its targets get a zero column): " + "; ".join(
-                        f"`{p['path']}` ({_md_cell('; '.join(p['kept'].values()))})" for p in kept) + "."]
+                        f"`{p['path']}` ({_helper_md_cell('; '.join(p['kept'].values()))})" for p in kept) + "."]
         out += ["", "Base point (the preset's values): " + ", ".join(
-            f"{r['id']} {r['level']}" + (f" (z {_fmt_num(r['z'], 3)})" if r.get("z") is not None else "")
+            f"{r['id']} {r['level']}" + (f" (z {_helper_fmt_num(r['z'], 3)})" if r.get("z") is not None else "")
             for r in ident_part.get("base_evaluation", [])) + ".", ""]
         if svd:
             col_norm = np.asarray(svd["column_norm"], float)
@@ -116,7 +116,7 @@ def _section_identifiability(cfg, data: Mapping, preset: str, chart_dir: Path, c
                         "value can reach) shows up as a large residual that survives the fit, not here.", ""]
     # profile likelihoods (calibration task) and the calibrated-leaf audit
     out += ["### 3.1 Profile likelihoods (calibration task)", ""]
-    cal_records = _calibration_outputs(preset)
+    cal_records = _io_calibration_outputs(preset)
     if not cal_records:
         out += ["No calibration output for this preset was found (`mrm/calibration/latest_fit.json`, schema "
                 "`mrm.calibration.fit/1`, or a JSON file under `mrm/calibration/` or `docs/calibration/` with "
@@ -125,11 +125,11 @@ def _section_identifiability(cfg, data: Mapping, preset: str, chart_dir: Path, c
                 "shown.", ""]
     for record in cal_records:
         if isinstance(record.get("groups"), Mapping):
-            out += _section_calibration_fit(record, chart_dir, charts, report_dir)
+            out += _helper_section_calibration_fit(record, chart_dir, charts, report_dir)
             continue
         fitted_params = record.get("parameters") or []
         ids = sorted({str(x) for p in fitted_params for x in (p.get("targets") or [])})
-        audit = _fit_target_audit(ids)
+        audit = _validation_fit_target_audit(ids)
         out += [f"From `{record['_file']}`. Fitted targets: {', '.join(ids) or 'none listed'}; audit: "
                 + ("; ".join(audit) if audit else "every fitted id is a calibration.yaml id with fit allowed") + ".",
                 "",
@@ -137,12 +137,12 @@ def _section_identifiability(cfg, data: Mapping, preset: str, chart_dir: Path, c
                 "residual |",
                 "|---|---|---|---|---|---|---|---|"]
         for p in fitted_params:
-            out.append(f"| `{p.get('path')}` | {_md_cell(_helper_fmt_value(p.get('prior')))} | "
-                       f"{_md_cell(_helper_fmt_value(p.get('estimate')))} | "
-                       f"{_md_cell(_helper_fmt_value(p.get('profile_ci95')))} | "
-                       f"{_md_cell(_helper_fmt_value(p.get('half_prior_rule')))} | "
-                       f"{_md_cell(_helper_fmt_value(p.get('unique')))} | {_md_cell(_helper_fmt_value(p.get('targets')))} | "
-                       f"{_md_cell(_helper_fmt_value(p.get('residual')))} |")
+            out.append(f"| `{p.get('path')}` | {_helper_md_cell(_helper_fmt_value(p.get('prior')))} | "
+                       f"{_helper_md_cell(_helper_fmt_value(p.get('estimate')))} | "
+                       f"{_helper_md_cell(_helper_fmt_value(p.get('profile_ci95')))} | "
+                       f"{_helper_md_cell(_helper_fmt_value(p.get('half_prior_rule')))} | "
+                       f"{_helper_md_cell(_helper_fmt_value(p.get('unique')))} | {_helper_md_cell(_helper_fmt_value(p.get('targets')))} | "
+                       f"{_helper_md_cell(_helper_fmt_value(p.get('residual')))} |")
         out.append("")
     calibrated_leaves = [(p, leaf) for p, leaf in sorted(cfg.leaves.items()) if leaf.provenance == "calibrated"]
     out += ["### 3.2 Leaves tagged `calibrated` in this preset", ""]
@@ -156,7 +156,7 @@ def _section_identifiability(cfg, data: Mapping, preset: str, chart_dir: Path, c
             audit = []
             if not leaf.targets:
                 audit.append("no targets listed (every calibrated leaf must name its targets)")
-            audit += _fit_target_audit([str(x) for x in (leaf.targets or [])])
+            audit += _validation_fit_target_audit([str(x) for x in (leaf.targets or [])])
             if leaf.residual is None or leaf.identifiable is None:
                 audit.append("residual or identifiability missing (the half-prior rule needs both)")
             if p in svd_index and ident_part and (ident_part.get("svd") or {}).get("half_width_95"):
@@ -166,14 +166,14 @@ def _section_identifiability(cfg, data: Mapping, preset: str, chart_dir: Path, c
                 audit.append("not in the Jacobian parameter set")
             out.append(f"| `{p}` | {_helper_fmt_value(leaf.value)} | {_helper_fmt_value(leaf.targets)} | "
                        f"{_helper_fmt_value(leaf.residual)} | "
-                       f"{_helper_fmt_value(leaf.identifiable)} | {_md_cell('; '.join(audit) or 'ok')} |")
+                       f"{_helper_fmt_value(leaf.identifiable)} | {_helper_md_cell('; '.join(audit) or 'ok')} |")
         out.append("")
     return out
 
 
 # section 4 - uncertainty propagation
 # build section 4 Markdown - the protocol, cost, tornado responses and screened Sobol indices.
-def _section_uncertainty(data: Mapping, chart_dir: Path, charts: bool, report_dir: Path) -> list[str]:
+def _helper_section_uncertainty(data: Mapping, chart_dir: Path, charts: bool, report_dir: Path) -> list[str]:
     sens_part = data.get("sensitivity")
     out = ["## 4. Uncertainty propagation over the uncertainty set", "", '<a id="uncertainty"></a>', ""]
     if not sens_part:
@@ -203,17 +203,17 @@ def _section_uncertainty(data: Mapping, chart_dir: Path, charts: bool, report_di
                "this computation."), "",
             f"Cost: {meta['n_tornado_worlds']} tornado worlds + {meta['n_sobol_worlds']} Sobol worlds "
             f"({meta['n_base']} base rows x ({n_top} + 2)), at most {meta['chunk']} worlds per Plant, "
-            f"{meta['n_threads']} kernel threads; wall {_fmt_num(meta['wall_s'])} s (Sobol part "
-            f"{_fmt_num(meta.get('sobol_wall_s'))} s), peak RSS {_fmt_num(meta['peak_rss_gb'])} GB of the report "
+            f"{meta['n_threads']} kernel threads; wall {_helper_fmt_num(meta['wall_s'])} s (Sobol part "
+            f"{_helper_fmt_num(meta.get('sobol_wall_s'))} s), peak RSS {_helper_fmt_num(meta['peak_rss_gb'])} GB of the report "
             "process.", ""]
     if sens_part.get("tornado_supply_limited"):
         out += ["Tornado worlds that start supply-limited (the bank cannot hold every lock at the warm start, "
                 "experiments handoff): " + ", ".join(f"`{k}`" for k in sens_part["tornado_supply_limited"]) + ".", ""]
     if sens_part.get("sobol_supply_limited_frac") is not None:
         out += ["Fraction of Sobol worlds that start supply-limited: "
-                f"{_fmt_num(sens_part['sobol_supply_limited_frac'], 3)}.", ""]
+                f"{_helper_fmt_num(sens_part['sobol_supply_limited_frac'], 3)}.", ""]
     base = sens_part["base"]
-    out += ["Nominal world: " + ", ".join(f"{k} {_fmt_num(v)}" for k, v in base.items()) + ".", ""]
+    out += ["Nominal world: " + ", ".join(f"{k} {_helper_fmt_num(v)}" for k, v in base.items()) + ".", ""]
 
     # show at most 12 moving entries per metric in the tornado table and chart.
     out += ["### 4.1 Tornado (one entry at a time)", ""]
@@ -227,16 +227,16 @@ def _section_uncertainty(data: Mapping, chart_dir: Path, charts: bool, report_di
         no_effect = [r["entry"] for r in rows if r["swing"] == 0]
         undefined = [r["entry"] for r in rows if math.isnan(r["swing"])]
         if charts and rows:
-            _chart_tornado(moving or rows[:1], base.get(key, float("nan")), title, f)
-        out += [f"**{key}** (nominal {_fmt_num(base.get(key))} {metric['unit']})", "",
+            _io_chart_tornado(moving or rows[:1], base.get(key, float("nan")), title, f)
+        out += [f"**{key}** (nominal {_helper_fmt_num(base.get(key))} {metric['unit']})", "",
                 f"![tornado {key}]({helper_chart_link(f, report_dir)})", "",
                 "| entry | low end | high end | swing |", "|---|---|---|---|"]
         for r in moving[:12]:
-            out.append(f"| `{r['entry']}` | {_fmt_num(r['lo'])} ({_md_cell(r['lo_label'])}) | {_fmt_num(r['hi'])} "
-                       f"({_md_cell(r['hi_label'])}) | {_fmt_num(r['swing'])} |")
+            out.append(f"| `{r['entry']}` | {_helper_fmt_num(r['lo'])} ({_helper_md_cell(r['lo_label'])}) | {_helper_fmt_num(r['hi'])} "
+                       f"({_helper_md_cell(r['hi_label'])}) | {_helper_fmt_num(r['swing'])} |")
         more = moving[12:]
         if more:
-            out.append(f"| ({len(more)} more entries) | | | <= {_fmt_num(max(r['swing'] for r in more))} |")
+            out.append(f"| ({len(more)} more entries) | | | <= {_helper_fmt_num(max(r['swing'] for r in more))} |")
         out.append("")
         if no_effect:
             out += [f"No change of {key} when moved alone (the others at nominal): "
@@ -249,7 +249,7 @@ def _section_uncertainty(data: Mapping, chart_dir: Path, charts: bool, report_di
     out += ["### 4.2 Sobol indices of the top entries", "",
             "Screened entries: " + ", ".join(f"`{e}`" for e in sens_part["top"]) + ".", ""]
     if charts:
-        _chart_sobol(sens_part["sobol"], sens_part["top"], chart_dir / "sobol.svg")
+        _io_chart_sobol(sens_part["sobol"], sens_part["top"], chart_dir / "sobol.svg")
     out += [f"![Sobol indices]({helper_chart_link(chart_dir / 'sobol.svg', report_dir)})", ""]
     for metric in sens_part["metrics"]:
         key = metric["key"]
@@ -259,28 +259,28 @@ def _section_uncertainty(data: Mapping, chart_dir: Path, charts: bool, report_di
             out += [header + ": " + "; ".join(sob.get("notes", ["not computed"])), ""]
             continue
         has_binned = "s1_binned" in sob
-        noise = (f", noise variance {_fmt_num(sob['noise_variance'])} ({_fmt_num(100 * sob['noise_share'], 2)} % of it)"
+        noise = (f", noise variance {_helper_fmt_num(sob['noise_variance'])} ({_helper_fmt_num(100 * sob['noise_share'], 2)} % of it)"
                  if sob.get("noise_share") is not None and np.isfinite(sob.get("noise_share", np.nan)) else "")
         sum_s1 = sum(x for x in sob["s1"] if x is not None)
         sum_st = sum(x for x in sob["st"] if x is not None)
         sum_st_lower = sum(r[0] for r in sob["st_ci"] if r[0] is not None)
-        out += [header + f": variance {_fmt_num(sob['variance'])}{noise}, rows dropped as non-finite "
-                f"{sob.get('n_rows_dropped_nonfinite', 0)}, sum of S1 {_fmt_num(sum_s1, 3)}"
-                + (f" (binned: {_fmt_num(sum(x for x in sob['s1_binned'] if x is not None), 3)})" if has_binned
+        out += [header + f": variance {_helper_fmt_num(sob['variance'])}{noise}, rows dropped as non-finite "
+                f"{sob.get('n_rows_dropped_nonfinite', 0)}, sum of S1 {_helper_fmt_num(sum_s1, 3)}"
+                + (f" (binned: {_helper_fmt_num(sum(x for x in sob['s1_binned'] if x is not None), 3)})" if has_binned
                    else "")
-                + f", sum of ST {_fmt_num(sum_st, 3)}"
-                + (f" (sum of the ST lower 95 % bounds {_fmt_num(sum_st_lower, 3)})")
+                + f", sum of ST {_helper_fmt_num(sum_st, 3)}"
+                + (f" (sum of the ST lower 95 % bounds {_helper_fmt_num(sum_st_lower, 3)})")
                 + ("; " + "; ".join(sob["notes"]) if sob.get("notes") else ""), "",
                 "| entry | S1 | S1 95 % |" + (" S1 binned | S1 binned 95 % |" if has_binned else "")
                 + " ST | ST 95 % |",
                 "|---|---|---|" + ("---|---|" if has_binned else "") + "---|---|"]
         for i, n in enumerate(sob["names"]):
-            binned_cells = (f" {_fmt_num(sob['s1_binned'][i], 3)} | [{_fmt_num(sob['s1_binned_ci'][i][0], 2)}, "
-                            f"{_fmt_num(sob['s1_binned_ci'][i][1], 2)}] |" if has_binned else "")
-            out.append(f"| `{n}` | {_fmt_num(sob['s1'][i], 3)} | "
-                       f"[{_fmt_num(sob['s1_ci'][i][0], 2)}, {_fmt_num(sob['s1_ci'][i][1], 2)}] |"
-                       + binned_cells + f" {_fmt_num(sob['st'][i], 3)} | "
-                       f"[{_fmt_num(sob['st_ci'][i][0], 2)}, {_fmt_num(sob['st_ci'][i][1], 2)}] |")
+            binned_cells = (f" {_helper_fmt_num(sob['s1_binned'][i], 3)} | [{_helper_fmt_num(sob['s1_binned_ci'][i][0], 2)}, "
+                            f"{_helper_fmt_num(sob['s1_binned_ci'][i][1], 2)}] |" if has_binned else "")
+            out.append(f"| `{n}` | {_helper_fmt_num(sob['s1'][i], 3)} | "
+                       f"[{_helper_fmt_num(sob['s1_ci'][i][0], 2)}, {_helper_fmt_num(sob['s1_ci'][i][1], 2)}] |"
+                       + binned_cells + f" {_helper_fmt_num(sob['st'][i], 3)} | "
+                       f"[{_helper_fmt_num(sob['st_ci'][i][0], 2)}, {_helper_fmt_num(sob['st_ci'][i][1], 2)}] |")
         out.append("")
     n_base = sens_part["meta"]["n_base"]
     n_other_free = sum(1 for x in sens_part["entries"].values() if x.get("pinned") is None) - n_top
@@ -302,7 +302,7 @@ def _section_uncertainty(data: Mapping, chart_dir: Path, charts: bool, report_di
 
 # section 5 - controller rank stability
 # build section 5 Markdown - Kendall tau stability per metric and one row per controller.
-def _section_ranking(data: Mapping) -> list[str]:
+def _helper_section_ranking(data: Mapping) -> list[str]:
     rank_part = data.get("ranking")
     out = ["## 5. Controller rank stability across worlds", "", '<a id="ranking"></a>', "",
            "Performance is conditional on the assumed thermal dynamics (heater, crosstalk and aggressor poles) until "
@@ -315,8 +315,8 @@ def _section_ranking(data: Mapping) -> list[str]:
                 f"Its configuration hash is `{source.get('run_config_hash')}`. The controller results describe "
                 "that run’s device, scenarios and sampled worlds.", ""]
     rank_metrics = rank_part.get("rank_metrics") or []
-    out += [f"Source: `mrm.sim.experiment` kind compare ({_md_cell(json.dumps(source, sort_keys=True))}); wall "
-            f"{_fmt_num(rank_part['meta'].get('wall_s'))} s. For each rank metric (lower is better), Kendall's tau-b "
+    out += [f"Source: `mrm.sim.experiment` kind compare ({_helper_md_cell(json.dumps(source, sort_keys=True))}); wall "
+            f"{_helper_fmt_num(rank_part['meta'].get('wall_s'))} s. For each rank metric (lower is better), Kendall's tau-b "
             "between every world's ranking (Latin-hypercube worlds and named corners) and the nominal ranking; "
             "'defined' is the fraction of worlds where tau exists (a ranking of all ties has none).", "",
             "| metric | nominal order (best first) | median order | tau mean | tau median | tau min | same order | "
@@ -324,9 +324,9 @@ def _section_ranking(data: Mapping) -> list[str]:
     for k, stab in (rank_part.get("rank_stability") or {}).items():
         out.append(f"| {k} | {' < '.join(stab.get('nominal_order') or [])} | "
                    f"{' < '.join(stab.get('median_order') or [])} | "
-                   f"{_fmt_num(stab.get('tau_mean'), 3)} | {_fmt_num(stab.get('tau_median'), 3)} | "
-                   f"{_fmt_num(stab.get('tau_min'), 3)} | "
-                   f"{_fmt_num(stab.get('frac_same_order'), 3)} | {_fmt_num(stab.get('frac_defined'), 3)} |")
+                   f"{_helper_fmt_num(stab.get('tau_mean'), 3)} | {_helper_fmt_num(stab.get('tau_median'), 3)} | "
+                   f"{_helper_fmt_num(stab.get('tau_min'), 3)} | "
+                   f"{_helper_fmt_num(stab.get('frac_same_order'), 3)} | {_helper_fmt_num(stab.get('frac_defined'), 3)} |")
     out += ["", "| controller | nominal | worst named corner | " + " | ".join(
         f"{k} median [p5, p95]" for k in rank_metrics) + " | supply-limited worlds |",
             "|---|---|---|" + "---|" * len(rank_metrics) + "---|"]
@@ -336,12 +336,12 @@ def _section_ranking(data: Mapping) -> list[str]:
         cells = []
         for k in rank_metrics:
             q = quantiles.get(k) or {}
-            cells.append(f"{_fmt_num(q.get('p50'))} [{_fmt_num(q.get('p5'))}, {_fmt_num(q.get('p95'))}]")
+            cells.append(f"{_helper_fmt_num(q.get('p50'))} [{_helper_fmt_num(q.get('p5'))}, {_helper_fmt_num(q.get('p95'))}]")
         worst = ctrl.get("worst_corner_overall") or {}
         supply_limited = (quantiles.get("warm_start_supply_limited") or {}).get("mean")
-        out.append(f"| {label} | " + _md_cell(", ".join(f"{k} {_fmt_num(nominal.get(k))}" for k in rank_metrics))
-                   + f" | {_md_cell(worst.get('corner'))}: {_md_cell(worst.get('why'))} | " + " | ".join(cells)
-                   + f" | {_fmt_num(supply_limited, 3)} |")
+        out.append(f"| {label} | " + _helper_md_cell(", ".join(f"{k} {_helper_fmt_num(nominal.get(k))}" for k in rank_metrics))
+                   + f" | {_helper_md_cell(worst.get('corner'))}: {_helper_md_cell(worst.get('why'))} | " + " | ".join(cells)
+                   + f" | {_helper_fmt_num(supply_limited, 3)} |")
     out += ["", "A ranking claim holds only if it holds over the whole uncertainty set. The worlds mix controller "
             "robustness with warm-start failures (supply-limited worlds start with rings the bank cannot hold; "
             "experiments handoff 9.7 and 12).", ""]
@@ -376,14 +376,14 @@ def _helper_leaf_generations(
 
 # build section 6 Markdown - input generations and weakest provenance for derived quantities.
 # include diagnostics and counts of config leaves by generation and provenance.
-def _section_generation(
+def _helper_section_generation(
     cfg,
     derived,
 ) -> list[str]:
     from mrm.params.derive import helper_value_evidence
     derivations = derived.params.derivations
     out = ["## 6. Generation mix of the derived quantities", "", '<a id="generation"></a>', "",
-           f"Preset `{cfg.name}`: " + _md_cell((cfg.meta or {}).get("generation_mix", "(no meta.generation_mix)")), "",
+           f"Preset `{cfg.name}`: " + _helper_md_cell((cfg.meta or {}).get("generation_mix", "(no meta.generation_mix)")), "",
            "Each derived quantity (the relations of mrm.params.relations and the diagnostics of `derive()`) with the "
            "generation of every config leaf it rests on (recursively) and its weakest input provenance.", "",
            "| quantity | generations (leaves) | weakest provenance |", "|---|---|---|"]
@@ -401,7 +401,7 @@ def _section_generation(
         provenance = (helper_value_evidence(name, cfg, derivations) if not name.startswith("diagnostic")
                       else derived.provenance.get(name.split("`")[1], ""))
         out.append(
-            f"| {('`' + name + '`') if not name.startswith('diagnostic') else name} | {_md_cell(generation_text)} | "
+            f"| {('`' + name + '`') if not name.startswith('diagnostic') else name} | {_helper_md_cell(generation_text)} | "
             f"{provenance} |")
     counts: dict[tuple[str, str], int] = {}          # leaf counts by (generation, provenance)
     for p, leaf in cfg.leaves.items():
@@ -421,7 +421,7 @@ def _section_generation(
 
 
 # build section 7 Markdown for leaves with `textbook:` or `disagrees:` fields.
-def _section_textbook(cfg) -> list[str]:
+def _helper_section_textbook(cfg) -> list[str]:
     from mrm.params.table import packing_display_value
     out = ["## 7. Disagreements with the textbook", "", '<a id="textbook"></a>', "",
            f"Generated from the `textbook:` and `disagrees:` fields of preset `{cfg.name}`. Where the "
@@ -436,14 +436,14 @@ def _section_textbook(cfg) -> list[str]:
         alt_value = (packing_display_value(alternative.get("value"))
                      if isinstance(alternative, Mapping) and "value" in alternative else "")
         value = "(derived)" if leaf.helper_needs_relation else packing_display_value(leaf.value)
-        out.append(f"| `{path}` | {_md_cell(value)} | {_md_cell(leaf.textbook)} | {_md_cell(alt_value)} | "
-                   f"{_md_cell(leaf.disagrees)} |")
+        out.append(f"| `{path}` | {_helper_md_cell(value)} | {_helper_md_cell(leaf.textbook)} | {_helper_md_cell(alt_value)} | "
+                   f"{_helper_md_cell(leaf.disagrees)} |")
     out += ["", f"{disagreement_count} leaves disagree with the textbook.", ""]
     return out
 
 
 # copy contamination warnings from the targets README into Markdown.
-def _section_contamination() -> list[str]:
+def _helper_section_contamination() -> list[str]:
     text = (targets_io.TARGETS_DIR / "README.md").read_text()
     heading_start = text.find("## Contamination warnings")
     body = (text[heading_start:].split("\n", 1)[1].strip()

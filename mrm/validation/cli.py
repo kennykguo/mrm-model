@@ -28,8 +28,8 @@ def assembly_register_report(
 def _assembly_report_options(
     p: argparse.ArgumentParser,  # p = parser (1) - existing report subparser to configure - type ArgumentParser
 ) -> None:  # return = None - attach the validation report options to the supplied parser - type None
-    from mrm.validation.report import build_parser
-    build_parser(p)
+    from mrm.validation.report import assembly_report_parser
+    assembly_report_parser(p)
 
 
 # run `mrm report` with the parsed arguments.
@@ -37,5 +37,5 @@ def _assembly_report_options(
 def _io_validation_report(
     a: argparse.Namespace,  # a = arguments (1) - parsed report mode, preset and output options - type Namespace
 ) -> int:  # return = status (1) - command exit code including a stale report on a check - type int scalar
-    from mrm.validation.report import run_args
-    return run_args(a)
+    from mrm.validation.report import io_run_report_args
+    return io_run_report_args(a)

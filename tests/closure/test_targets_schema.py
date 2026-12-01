@@ -8,7 +8,7 @@ test. These tests check that:
 - every target id of the validation plan is present (CAL-1..14, VAL-1..8, BND-1..4, EXC-1..8);
 - the numbers in the files agree with the research reports they cite (re-derived here: unit conversions, the
   rectified-sine aggressor, the heater-sweep differences, the BND-1 FSR windows);
-- the tolerance semantics of ``targets_io.evaluate`` hold on synthetic predictions.
+- the tolerance semantics of ``targets_io.validation_score_prediction`` hold on synthetic predictions.
 
 The research reports in docs/research/ are cited by number: report 01 = 01_lightmatter_public.md (the read-off of
 the public Lightmatter data), 04 = 04_thermal_and_control.md, 06 = 06_textbook_audit.md and 07 =
@@ -35,7 +35,7 @@ LAMBDA0_M = 1310e-9         # O-band centre of the G26 grid, m (LM26-P section 2
 @pytest.fixture(scope="module")
 def sets():
     """{role: tuple of Targets} of all four target files."""
-    return targets_io.load_all()
+    return targets_io.io_load_all()
 
 
 @pytest.fixture(scope="module")
@@ -51,12 +51,12 @@ def by_id(sets):
 # ----------------------------------------------------------------------------------------------------- schema and split
 @pytest.mark.parametrize("role", targets_io.ROLES)
 def test_file_passes_schema(role):
-    errs = targets_io.schema_errors(role, targets_io.read_raw(role))
+    errs = targets_io.validation_schema_errors(role, targets_io.io_read_raw(role))
     assert errs == [], "\n".join(errs)
 
 
 def test_split_rules_hold(sets):
-    errs = targets_io.split_errors(sets)
+    errs = targets_io.validation_split_errors(sets)
     assert errs == [], "\n".join(errs)
 
 
@@ -88,7 +88,7 @@ def test_split_check_detects_an_overlap(sets):
     leaked = targets_io.Target(**{**val0.__dict__, "data_points": val0.data_points + (cal0.data_points[0],)})
     bad = dict(sets)
     bad["validation"] = (leaked,) + tuple(sets["validation"][1:])
-    errs = targets_io.split_errors(bad)
+    errs = targets_io.validation_split_errors(bad)
     assert any("also calibration data" in e for e in errs)
 
 
@@ -98,13 +98,13 @@ def test_deferred_entries_declare_blockers(sets):
             if t.status == "deferred":
                 assert t.raw.get("blocked_by"), t.id
                 assert t.tolerance["kind"] == "pending"
-                assert not t.scored
+                assert not t.validation_scored
 
 
 def test_every_scored_target_has_a_real_tolerance(sets):
     for role in targets_io.TARGET_ROLES:
         for t in sets[role]:
-            if t.status == "active" and not (role == "calibration" and not t.fit):
+            if t.status == "active" and not (role == "calibration" and not t.validation_fit):
                 assert t.tolerance["kind"] not in ("none", "pending"), t.id
 
 
@@ -112,7 +112,7 @@ def test_unverified_and_cross_check_are_not_scored(sets):
     for role in targets_io.TARGET_ROLES:
         for t in sets[role]:
             if t.status in ("unverified", "cross_check", "deferred"):
-                assert not t.scored, t.id
+                assert not t.validation_scored, t.id
 
 
 def test_replica_names_are_declared(sets):
@@ -126,7 +126,7 @@ def test_replicas_module_implements_every_protocol():
     if importlib.util.find_spec("mrm.validation.replicas") is None:
         pytest.skip("mrm/validation/replicas.py not written yet")
     mod = importlib.import_module("mrm.validation.replicas")
-    missing = [n for n in targets_io.REPLICA_NAMES if not callable(getattr(mod, n, None))]
+    missing = [n for n in targets_io.REPLICA_NAMES if not callable(mod.REPLICAS.get(n))]
     assert not missing, f"replicas.py lacks {missing}"
 
 
@@ -167,7 +167,7 @@ def test_cross_references_name_existing_ids(sets, by_id):
 
 
 def test_schema_rejects_bad_entries():
-    doc = targets_io.read_raw("validation")
+    doc = targets_io.io_read_raw("validation")
     bad = yaml.safe_load(yaml.safe_dump(doc))
     e = bad["targets"][0]
     e["provenance"] = "measured"            # not a provenance word
@@ -175,20 +175,20 @@ def test_schema_rejects_bad_entries():
     e["unit"] = "furlong"                   # not a unit token
     e["tolerance"] = {"kind": "abs"}        # missing value
     e["conditions"]["colour"] = "red"       # unknown condition key
-    errs = "\n".join(targets_io.schema_errors("validation", bad))
+    errs = "\n".join(targets_io.validation_schema_errors("validation", bad))
     for word in ("provenance", "generation", "furlong", "tolerance kind abs needs", "unknown condition keys"):
         assert word in errs
 
 
 def test_schema_rejects_typos_that_would_silently_drop_a_check():
     """A misspelt optional field or tolerance key must be an error, not ignored (it could drop a split check)."""
-    doc = yaml.safe_load(yaml.safe_dump(targets_io.read_raw("bounds")))
+    doc = yaml.safe_load(yaml.safe_dump(targets_io.io_read_raw("bounds")))
     e = doc["targets"][0]                                   # BND-1
     e["use"] = e.pop("uses")                                # misspelt: would skip the uses check
     e["tolerance"]["hardvalue"] = e["tolerance"].pop("hard_value")
     del e["conditions"]["bias_v"]
     del e["sigma"]
-    errs = "\n".join(targets_io.schema_errors("bounds", doc))
+    errs = "\n".join(targets_io.validation_schema_errors("bounds", doc))
     for word in ("unknown fields ['use']", "does not take ['hardvalue']", "conditions lack ['bias_v']",
                  "missing field 'sigma'"):
         assert word in errs, word
@@ -210,7 +210,7 @@ def test_cal13a_rates_follow_from_the_rectified_sine(by_id):
     assert d["mean_rate_k_per_s"] == pytest.approx(2 * p["delta_t_k"] / p["period_s"], rel=2e-3)
     assert d["t_min_c"] == pytest.approx(p["t_max_c"] - p["delta_t_k"], abs=0.05)
     t = np.linspace(0.0, p["period_s"], 20001)
-    temp = targets_io.rectified_sine(t, p["t_max_c"], p["delta_t_k"], p["period_s"])
+    temp = targets_io.physics_rectified_sine(t, p["t_max_c"], p["delta_t_k"], p["period_s"])
     rate = np.abs(np.diff(temp) / np.diff(t))
     assert rate.max() == pytest.approx(d["peak_rate_k_per_s"], rel=2e-3)
     assert rate.mean() == pytest.approx(d["mean_rate_k_per_s"], rel=2e-3)
@@ -366,23 +366,23 @@ def test_exc4_secant_is_about_0p65_fwhm():
     ("um2", 1e-12), ("w_per_m_k", 1.0), ("pm_per_k_per_mw", 1e-9),
 ])
 def test_unit_factors(unit, factor):
-    assert targets_io.unit_factor(unit) == pytest.approx(factor)
+    assert targets_io.physics_unit_factor(unit) == pytest.approx(factor)
 
 
 @pytest.mark.parametrize("bad", ["c_per_s", "code", "furlong", "per_s", "nm_per", "db_per_c", "rt"])
 def test_unit_grammar_rejects(bad):
     with pytest.raises(ValueError):
-        targets_io.parse_unit(bad)
+        targets_io.helper_parse_unit(bad)
 
 
 def test_to_si_special_units():
-    assert targets_io.to_si(25.0, "c") == pytest.approx(298.15)
-    assert targets_io.to_si(0.0, "dbm") == pytest.approx(1e-3)
-    assert targets_io.to_si(-2.1, "db") == pytest.approx(-2.1 * math.log(10) / 10)    # natural-log power ratio
-    assert np.allclose(targets_io.to_si([1.0, 2.0], "us"), [1e-6, 2e-6])
+    assert targets_io.physics_to_si(25.0, "c") == pytest.approx(298.15)
+    assert targets_io.physics_to_si(0.0, "dbm") == pytest.approx(1e-3)
+    assert targets_io.physics_to_si(-2.1, "db") == pytest.approx(-2.1 * math.log(10) / 10)    # natural-log power ratio
+    assert np.allclose(targets_io.physics_to_si([1.0, 2.0], "us"), [1e-6, 2e-6])
     for bad in ("db", "c", "mixed"):
         with pytest.raises(ValueError):
-            targets_io.unit_factor(bad)
+            targets_io.physics_unit_factor(bad)
 
 
 def test_units_agree_with_params_grammar(sets):
@@ -394,53 +394,53 @@ def test_units_agree_with_params_grammar(sets):
     for u in sorted(units):
         x = np.array([0.5, 2.0])
         theirs = pu.helper_to_si(f"quantity_{u}", x)
-        assert np.allclose(targets_io.to_si(x, u), theirs, rtol=1e-12), u
+        assert np.allclose(targets_io.physics_to_si(x, u), theirs, rtol=1e-12), u
 
 
-# ----------------------------------------------------------------------------------------------------------- evaluate()
+# ---------------------------------------------------------------------------------------- validation_score_prediction()
 def test_evaluate_abs_curve(by_id):
     t = by_id["CAL-2"]
     y = np.asarray(t.value["y"])
-    assert targets_io.evaluate(t, y + 1.0).passed
-    ev = targets_io.evaluate(t, y + np.r_[0, 0, 0, 0, 0, 2.0])
+    assert targets_io.validation_score_prediction(t, y + 1.0).passed
+    ev = targets_io.validation_score_prediction(t, y + np.r_[0, 0, 0, 0, 0, 2.0])
     assert not ev.passed and ev.max_abs_residual == pytest.approx(2.0)
     assert ev.z == pytest.approx(4.0)                                     # 2.0 dB / sigma 0.5 dB
 
 
 def test_evaluate_rel_and_set(by_id):
     t = by_id["VAL-8c"]
-    assert targets_io.evaluate(t, 222.0 * 1.2).passed
-    assert not targets_io.evaluate(t, 222.0 * 1.3).passed
+    assert targets_io.validation_score_prediction(t, 222.0 * 1.2).passed
+    assert not targets_io.validation_score_prediction(t, 222.0 * 1.3).passed
     s = by_id["CAL-9b"]
-    assert targets_io.evaluate(s, {"at_code_maxima": 7000, "at_code_minima": 10500}).passed
-    assert not targets_io.evaluate(s, {"at_code_maxima": 7000, "at_code_minima": 11000}).passed
+    assert targets_io.validation_score_prediction(s, {"at_code_maxima": 7000, "at_code_minima": 10500}).passed
+    assert not targets_io.validation_score_prediction(s, {"at_code_maxima": 7000, "at_code_minima": 11000}).passed
     with pytest.raises(ValueError):
-        targets_io.evaluate(s, {"at_code_maxima": 7000})
+        targets_io.validation_score_prediction(s, {"at_code_maxima": 7000})
 
 
 def test_evaluate_interval_and_inequality(by_id):
     q = by_id["CAL-1"]
-    assert targets_io.evaluate(q, 3800).passed
-    assert not targets_io.evaluate(q, [3400, 3900]).passed
+    assert targets_io.validation_score_prediction(q, 3800).passed
+    assert not targets_io.validation_score_prediction(q, [3400, 3900]).passed
     b1 = by_id["BND-1"]
-    assert targets_io.evaluate(b1, [3.3, 2.5]).level == "pass"
-    assert targets_io.evaluate(b1, [3.3, 1.5]).level == "soft_fail"
-    assert targets_io.evaluate(b1, [3.3, 0.5]).level == "fail"
-    assert targets_io.evaluate(by_id["BND-4"], 0.8).passed
-    assert not targets_io.evaluate(by_id["BND-4"], 1.2).passed
+    assert targets_io.validation_score_prediction(b1, [3.3, 2.5]).level == "pass"
+    assert targets_io.validation_score_prediction(b1, [3.3, 1.5]).level == "soft_fail"
+    assert targets_io.validation_score_prediction(b1, [3.3, 0.5]).level == "fail"
+    assert targets_io.validation_score_prediction(by_id["BND-4"], 0.8).passed
+    assert not targets_io.validation_score_prediction(by_id["BND-4"], 1.2).passed
 
 
 def test_evaluate_band(by_id):
     b3 = by_id["BND-3a"]
-    assert targets_io.evaluate(b3, [-2.1, 3.2]).passed                           # inside with read-off slack
-    assert not targets_io.evaluate(b3, [-3.5, 1.0]).passed                       # outside in both orientations
-    mirrored = targets_io.evaluate(b3, [-3.2, 2.1])                       # the slide's sign convention is unknown
+    assert targets_io.validation_score_prediction(b3, [-2.1, 3.2]).passed                           # inside with read-off slack
+    assert not targets_io.validation_score_prediction(b3, [-3.5, 1.0]).passed                       # outside in both orientations
+    mirrored = targets_io.validation_score_prediction(b3, [-3.2, 2.1])                       # the slide's sign convention is unknown
     assert mirrored.passed and "mirrored" in mirrored.detail
     with pytest.raises(ValueError):
-        targets_io.evaluate(b3, [3.0, -1.0])                                     # [max, min] is a replica bug
+        targets_io.validation_score_prediction(b3, [3.0, -1.0])                                     # [max, min] is a replica bug
     b3b = by_id["BND-3b"]
-    assert targets_io.evaluate(b3b, [-0.4, 0.45]).passed
-    ev = targets_io.evaluate(b3b, [-0.2, 0.7])
+    assert targets_io.validation_score_prediction(b3b, [-0.4, 0.45]).passed
+    ev = targets_io.validation_score_prediction(b3b, [-0.2, 0.7])
     assert not ev.passed and ev.max_abs_residual == pytest.approx(0.2)
 
 
@@ -448,27 +448,27 @@ def test_evaluate_rms_parametric(by_id):
     t = by_id["CAL-13a"]
     p = t.value["params"]
     ts = np.linspace(0, 2 * p["period_s"], 2001)
-    ref = targets_io.rectified_sine(ts, p["t_max_c"], p["delta_t_k"], p["period_s"])
-    assert targets_io.evaluate(t, {"t_s": ts, "y": ref + 0.5}).passed
-    ev = targets_io.evaluate(t, {"t_s": ts, "y": ref + 1.5})
+    ref = targets_io.physics_rectified_sine(ts, p["t_max_c"], p["delta_t_k"], p["period_s"])
+    assert targets_io.validation_score_prediction(t, {"t_s": ts, "y": ref + 0.5}).passed
+    ev = targets_io.validation_score_prediction(t, {"t_s": ts, "y": ref + 1.5})
     assert not ev.passed and ev.max_abs_residual == pytest.approx(1.5)
 
 
 def test_evaluate_contour_asymmetry(by_id):
     t = by_id["VAL-5"]
     good = {"below_peak_k": [8.0, 12.0], "above_peak_k": [5.5, 9.0]}
-    assert targets_io.evaluate(t, good).passed
+    assert targets_io.validation_score_prediction(t, good).passed
     mirrored = {"below_peak_k": [4.9, 9.4], "above_peak_k": [7.6, 12.6]}
-    assert not targets_io.evaluate(t, mirrored).passed                           # wrong side wider
-    assert not targets_io.evaluate(t, {"below_peak_k": [11.0, 12.0], "above_peak_k": [5.0, 9.0]}).passed
+    assert not targets_io.validation_score_prediction(t, mirrored).passed                           # wrong side wider
+    assert not targets_io.validation_score_prediction(t, {"below_peak_k": [11.0, 12.0], "above_peak_k": [5.0, 9.0]}).passed
 
 
 def test_evaluate_not_scored(by_id):
-    assert targets_io.evaluate(by_id["CAL-6"], 70.0).level == "not_scored"
-    assert targets_io.evaluate(by_id["VAL-6"], 30000).level == "not_scored"
-    ev = targets_io.evaluate(by_id["VAL-7a"], 2.73)                              # unverified: computed, not scored
+    assert targets_io.validation_score_prediction(by_id["CAL-6"], 70.0).level == "not_scored"
+    assert targets_io.validation_score_prediction(by_id["VAL-6"], 30000).level == "not_scored"
+    ev = targets_io.validation_score_prediction(by_id["VAL-7a"], 2.73)                              # unverified: computed, not scored
     assert ev.passed and not ev.scored
-    assert not targets_io.evaluate(by_id["VAL-8e"], {"tau1_us": 3.18, "tau2_us": 13.01, "share1_frac": 0.427,
+    assert not targets_io.validation_score_prediction(by_id["VAL-8e"], {"tau1_us": 3.18, "tau2_us": 13.01, "share1_frac": 0.427,
                                               "share2_frac": 0.573}).scored
 
 
@@ -527,19 +527,19 @@ def test_cal12d_has_a_source(by_id):
 
 
 def test_calibration_loader_never_opens_held_out_files(tmp_path):
-    """load_calibration_targets works with calibration.yaml alone, so it cannot depend on the held-out files."""
-    (tmp_path / "calibration.yaml").write_bytes(targets_io.targets_path("calibration").read_bytes())
-    ts = targets_io.load_calibration_targets(tmp_path)
+    """io_load_calibration_targets works with calibration.yaml alone, so it cannot depend on the held-out files."""
+    (tmp_path / "calibration.yaml").write_bytes(targets_io.io_targets_path("calibration").read_bytes())
+    ts = targets_io.io_load_calibration_targets(tmp_path)
     assert ts and all(t.role == "calibration" for t in ts)
-    assert {t.id for t in targets_io.load_calibration_targets(tmp_path, active_only=True)} <= {t.id for t in ts}
+    assert {t.id for t in targets_io.io_load_calibration_targets(tmp_path, active_only=True)} <= {t.id for t in ts}
 
 
-# ------------------------------------------------------------------------------------------------ evaluate() edge cases
+# ----------------------------------------------------------------------------- validation_score_prediction() edge cases
 def test_evaluate_non_finite_prediction_fails(by_id):
     for tid, pred in (("CAL-2", [np.nan] * 6), ("CAL-1", np.inf), ("BND-1", [np.nan, 3.0]), ("BND-3a", [np.nan, 1.0]),
                       ("VAL-5", {"below_peak_k": [np.nan, 12.0], "above_peak_k": [5.0, 9.0]}),
                       ("CAL-9b", {"at_code_maxima": np.nan, "at_code_minima": 9500})):
-        ev = targets_io.evaluate(by_id[tid], pred)
+        ev = targets_io.validation_score_prediction(by_id[tid], pred)
         assert ev.passed is False and ev.level == "fail", tid
 
 
@@ -549,16 +549,16 @@ def test_evaluate_z_uses_each_points_sigma(by_id):
     y = np.asarray(t.value["y"], dtype=float)
     bump = np.zeros_like(y)
     bump[0] = 0.08                                                        # sigma 0.04 there
-    ev = targets_io.evaluate(t, y + bump)
+    ev = targets_io.validation_score_prediction(t, y + bump)
     assert ev.z == pytest.approx(2.0)
     s = by_id["CAL-9b"]                                                   # sigma {7500: 200, 9500: 400}
-    ev = targets_io.evaluate(s, {"at_code_maxima": 7900, "at_code_minima": 9500})
+    ev = targets_io.validation_score_prediction(s, {"at_code_maxima": 7900, "at_code_minima": 9500})
     assert ev.z == pytest.approx(2.0)
 
 
 def test_evaluate_inequality_residual_is_the_violation(by_id):
     b1 = by_id["BND-1"]
-    ok = targets_io.evaluate(b1, [3.3, 2.5])
+    ok = targets_io.validation_score_prediction(b1, [3.3, 2.5])
     assert ok.passed and ok.max_abs_residual == 0.0 and "margin +0.5" in ok.detail
-    bad = targets_io.evaluate(b1, [3.3, 1.5])
+    bad = targets_io.validation_score_prediction(b1, [3.3, 1.5])
     assert bad.max_abs_residual == pytest.approx(0.5)

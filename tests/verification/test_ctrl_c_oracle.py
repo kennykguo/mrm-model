@@ -41,7 +41,7 @@ def test_registry_refuses_the_oracle():
 
 def test_target_is_the_stable_oma_optimum(cfg):
     pp = realize(cfg, 1)
-    tgt = oracle.oracle_target(pp, None, cfg=cfg)
+    tgt = oracle.physics_oracle_target(pp, None, cfg=cfg)
     assert np.all(tgt.detuning_m > 0)                    # resonance red of the laser: the self-locked side
     assert np.all(tgt.loop_gain < 1.0)
     d, oma, lg, _, _ = models.oma_curve(pp, 0, np.linspace(-300e-12, 400e-12, 141), cond=models.conditions_from_config(
@@ -58,8 +58,8 @@ def test_target_is_the_stable_oma_optimum(cfg):
     print("\nbest blue-side OMA / oracle OMA", np.round(best_blue / tgt.oma_w[0], 3))
     print("\noracle target pm", np.round(tgt.detuning_m[0] * 1e12, 1), "relOMA dB", np.round(tgt.reloma_db[0], 2),
           "loop gain", np.round(tgt.loop_gain[0], 2))
-    assert np.all(np.abs(oracle.oma_penalty_db(tgt.oma_w, tgt.oma_w)) < 1e-12)
-    assert np.all(oracle.oma_penalty_db(0.5 * tgt.oma_w, tgt.oma_w) > 3.0)
+    assert np.all(np.abs(oracle.physics_oma_penalty_db(tgt.oma_w, tgt.oma_w)) < 1e-12)
+    assert np.all(oracle.physics_oma_penalty_db(0.5 * tgt.oma_w, tgt.oma_w) > 3.0)
 
 
 def test_oracle_holds_steady_and_through_a2(cfg):
@@ -110,7 +110,7 @@ def test_retarget_edge_has_no_rate_kick(cfg):
         def step(self, obs, truth):
             twin_codes = None
             if any(truth.tick - self._last_retarget[b] >= self.retarget_min_ticks
-                   and self._conditions_moved(self.design_conditions[b], truth.conditions[b])
+                   and self._validation_conditions_moved(self.design_conditions[b], truth.conditions[b])
                    for b in range(len(self.designs))):
                 shared = {id(x): x for x in (self.pp, self.cfg, self.spec, self._pp0, self._cfg0) if x is not None}
                 twin = copy.deepcopy(self, shared)
@@ -158,5 +158,5 @@ def test_oracle_holds_sampled_worlds(cfg):
     lo, hi = rig.spec.heater_dac.code_min, rig.spec.heater_dac.code_max
     for b, n in zip(*np.nonzero(~orc.reach)):                # unreachable: held at the code nearest the target
         assert codes[b, n] == int(np.clip(np.rint(orc.designs[b].u0[n]), lo, hi))
-    tgt = oracle.oracle_target(pp, [rig.conditions(b) for b in range(pp.batch)])
+    tgt = oracle.physics_oracle_target(pp, [rig.conditions(b) for b in range(pp.batch)])
     np.testing.assert_array_equal(tgt.reachable, orc.reach)

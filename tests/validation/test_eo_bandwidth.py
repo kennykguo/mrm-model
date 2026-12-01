@@ -28,7 +28,7 @@ import numpy as np
 import pytest
 from scipy.optimize import brentq
 
-from mrm.validation.targets_io import evaluate, load_targets
+from mrm.validation.targets_io import validation_score_prediction, io_load_targets
 from mrm.waveform import DriverJunction, RingTCMT, eo_bandwidth
 
 # laser detuning x = 2 Delta / kappa (Delta: laser-to-resonance detuning, kappa: loaded energy decay rate)
@@ -49,8 +49,8 @@ def pp():
 @pytest.fixture(scope="module")
 def targets():
     """(CAL-10, VAL-3a, VAL-3b)."""
-    cal = {t.id: t for t in load_targets("calibration")}
-    val = {t.id: t for t in load_targets("validation")}
+    cal = {t.id: t for t in io_load_targets("calibration")}
+    val = {t.id: t for t in io_load_targets("validation")}
     return cal["CAL-10"], val["VAL-3a"], val["VAL-3b"]
 
 
@@ -95,7 +95,7 @@ def fits(pp, targets):
 def test_cal10_preset_prediction_is_reported(fits, targets):
     """The uncalibrated preset (C_j 15 fF at 0 V, R_s 100 ohm, R_drv 50 ohm: assumed) predicts a bandwidth far
     above CAL-10, so R_s C must be calibrated (CAL-10 identifies it). Recorded, not scored."""
-    ev = evaluate(targets[0], fits[X_PRIMARY]["preset_f3db_ghz"])
+    ev = validation_score_prediction(targets[0], fits[X_PRIMARY]["preset_f3db_ghz"])
     print(f"CAL-10 with the preset R_s C: {fits[X_PRIMARY]['preset_f3db_ghz']:.2f} GHz -> {ev.level}")
     assert math.isfinite(fits[X_PRIMARY]["preset_f3db_ghz"])
     assert fits[X_PRIMARY]["preset_f3db_ghz"] > targets[0].value
@@ -106,14 +106,14 @@ def test_cal10_rc_fit(fits, targets):
     Primary hypothesis: R_s stays inside the preset's range (15-390 ohm)."""
     for x, d in fits.items():
         assert d["f3db_1v_ghz"] == pytest.approx(targets[0].value, abs=1e-3)
-        assert evaluate(targets[0], d["f3db_1v_ghz"]).passed
+        assert validation_score_prediction(targets[0], d["f3db_1v_ghz"]).passed
     assert 15.0 <= fits[X_PRIMARY]["r_s_ohm"] <= 390.0
 
 
 def test_val3a_bandwidth_at_2v(fits, targets):
     """VAL-3a: 35.4 +- 3 GHz at 2 V reverse (primary hypotheses: x = 1/sqrt(3), laser re-centred)."""
     pred = fits[X_PRIMARY]["recentred"]["f3db_2v_ghz"]
-    ev = evaluate(targets[1], pred)
+    ev = validation_score_prediction(targets[1], pred)
     print(f"VAL-3a primary prediction {pred:.2f} GHz -> {ev.level} ({ev.detail})")
     assert ev.passed
 
@@ -122,7 +122,7 @@ def test_val3b_bandwidth_ratio(fits, targets):
     """VAL-3b: ratio 2 V / 1 V = 1.09 +- 0.06 (primary hypotheses). A pure abrupt-junction RC would give ~1.24;
     the photon-lifetime limit pulls it down."""
     pred = fits[X_PRIMARY]["recentred"]["ratio"]
-    ev = evaluate(targets[2], pred)
+    ev = validation_score_prediction(targets[2], pred)
     print(f"VAL-3b primary prediction {pred:.3f} -> {ev.level} ({ev.detail})")
     assert ev.passed
 
@@ -133,8 +133,8 @@ def test_all_hypotheses_are_reported(fits, targets):
     rows = []
     for x, d in fits.items():
         for k in ("recentred", "fixed_laser"):
-            a = evaluate(targets[1], d[k]["f3db_2v_ghz"])
-            b = evaluate(targets[2], d[k]["ratio"])
+            a = validation_score_prediction(targets[1], d[k]["f3db_2v_ghz"])
+            b = validation_score_prediction(targets[2], d[k]["ratio"])
             rows.append((x, k, d[k]["f3db_2v_ghz"], a.level, d[k]["ratio"], b.level))
     for r in rows:
         print(f"x={r[0]:.3f} {r[1]:11s}: VAL-3a {r[2]:.2f} GHz {r[3]:5s} | VAL-3b {r[4]:.3f} {r[5]}")

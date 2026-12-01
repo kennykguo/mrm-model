@@ -45,7 +45,7 @@ def _io_save_svg(
 
 # plot scored target z values on a log axis for section 1.
 # `rows` holds (target id, z, result).
-def _chart_z(
+def _io_chart_z(
     rows: list[tuple[str, float, str]],
     path: Path,
 ) -> None:
@@ -67,7 +67,7 @@ def _chart_z(
 
 
 # plot normalized Jacobian singular values against the half-prior threshold for section 3.
-def _chart_svd(
+def _io_chart_svd(
     s: Sequence[float],
     threshold: float,
     path: Path,
@@ -89,7 +89,7 @@ def _chart_svd(
 # plot the first `n` tornado rows for one metric.
 # use blue below `base` and orange above.
 # draw infinite ends 15 % of the finite span beyond the finite values.
-def _chart_tornado(
+def _io_chart_tornado(
     rows: list[dict],
     base: float,
     title: str,
@@ -128,7 +128,7 @@ def _chart_tornado(
 # plot total ST and first-order S1 indices with one panel per metric.
 # show the ST confidence interval.
 # use binned S1 when available.
-def _chart_sobol(
+def _io_chart_sobol(
     sobol: Mapping[str, Mapping],
     names: Sequence[str],
     path: Path,

@@ -28,6 +28,8 @@ mkdir -p runs/validation
   --out runs/validation/held-out.json
 ```
 
+With no `--out`, the command writes `runs/validation/predictions.json`. Each record pairs the published value with the simulated one and identifies the device used. An unknown measurement ID is reported before the run starts.
+
 ## Where do I find the other comparisons?
 
 - **Resonance splitting.** G26 splitting is unknown. Repeating VAL-4c with the borrowed 7 GHz value gives 3.234 dB. The two modeled values are too close for this measurement to distinguish the settings. [Physical assumptions and other misses](KNOWN_ISSUES.md)

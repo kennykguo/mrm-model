@@ -11,7 +11,7 @@ from typing import Any
 import numpy as np
 from scipy import optimize
 
-from mrm.validation.targets_io import evaluate
+from mrm.validation.targets_io import validation_score_prediction
 from .fit_problem import Param, Problem, assembly_conditional_problem
 from .likelihood import (INTERVAL_WALL_FRAC, helper_gaussian_point_count, io_calibration_targets,
                          validation_target_residuals)
@@ -187,7 +187,7 @@ def solver_fit_parameters(
     for t in prob.targets:
         r = validation_target_residuals(t, predictions[t.id], common_sigma=prob.common_sigma.get(t.id))
         z = validation_target_residuals(t, predictions[t.id])          # each point against its own sigma (the reported z)
-        evaluation = evaluate(t, predictions[t.id])
+        evaluation = validation_score_prediction(t, predictions[t.id])
         target_summaries[t.id] = {"prediction": packing_fit_value(predictions[t.id]), "chi2": float(r @ r),
                                   "z_max": float(np.max(np.abs(z))), "max_abs_residual": evaluation.max_abs_residual,
                                   "tolerance_level": evaluation.level, "within_tolerance": evaluation.passed}

@@ -35,7 +35,7 @@ from mrm.calibration import groups
 from mrm.calibration import pipeline, preset
 from mrm.calibration.core import io_calibration_targets
 from mrm.validation import replicas
-from mrm.validation.targets_io import evaluate
+from mrm.validation.targets_io import validation_score_prediction
 
 pytestmark = pytest.mark.calibration
 
@@ -67,7 +67,7 @@ def _written(record):
 def test_every_fitted_residual_is_a_calibration_target(record):
     """Held-out isolation: every target id in the record (group targets, per-hypothesis residuals, leaf decisions,
     composed worlds) is a calibration.yaml id that may be fitted (CAL-6, marked fit: false, never appears)."""
-    fit_ok = {tid for tid, t in TARGETS.items() if t.fit}
+    fit_ok = {tid for tid, t in TARGETS.items() if t.validation_fit}
     for g, gr in record["groups"].items():
         ids = set(gr["targets"])
         for f in gr["fits"].values():
@@ -207,8 +207,8 @@ def test_bench_preset_and_bench_config_agree(record, tid):
     t = TARGETS[tid]
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        a = replicas.run_target(t, preset.BENCH_PRESET_NAME)
-        b = replicas.run_target(t, preset.assembly_fitted_bench(record))
+        a = replicas.assembly_target_prediction(t, preset.BENCH_PRESET_NAME)
+        b = replicas.assembly_target_prediction(t, preset.assembly_fitted_bench(record))
     assert a.status == b.status == "ok", (a.notes, b.notes)
     va, vb = np.asarray(a.value, float).ravel(), np.asarray(b.value, float).ravel()
     tol = 1e-3 if tid == "CAL-2" else 1e-4           # CAL-2: notch depths near critical coupling (log of a near-zero)
@@ -224,9 +224,9 @@ def test_calibrated_plant_reproduces_its_fitted_targets(record, tid):
     plant = preset.BENCH_PRESET_NAME if t.generation == "G25" else preset.PRESET_NAME
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        res = replicas.run_target(t, plant)
+        res = replicas.assembly_target_prediction(t, plant)
     assert res.status == "ok", res.notes
-    ev = evaluate(t, res.value)
+    ev = validation_score_prediction(t, res.value)
     assert ev.passed, f"{tid}: {res.value} ({ev.detail})"
 
 
@@ -245,8 +245,8 @@ def test_cal4_is_reproduced_by_the_swept_device(record):
                                     groups.LEAF_R_COLD: th["r_cold_ohm"] * th.get("r_cold_swept_device_rel", 1.0)})
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        res = replicas.resonance_vs_heater_v(cfg, TARGETS["CAL-4"])
-    ev = evaluate(TARGETS["CAL-4"], res.value)
+        res = replicas.physics_resonance_vs_heater_v(cfg, TARGETS["CAL-4"])
+    ev = validation_score_prediction(TARGETS["CAL-4"], res.value)
     assert ev.passed, (res.value, ev.detail)
 
 
@@ -277,18 +277,18 @@ def test_thermo_optic_worlds_reproduce_the_heater_targets(cfg, record):
                    groups.LEAF_R_COLD: th["r_cold_ohm"], groups.LEAF_HEATER_SELF_RATIO: th["heater_self_ratio"]}
             ctx = groups.Context(device=dev,
                                  ranges={k: list(v) for k, v in record["context"].get("ranges", {}).items()})
-            r3 = replicas.heater_power_per_fsr(ctx.assembly_device(groups.BENCH, alts=alts), TARGETS["CAL-3a"])
+            r3 = replicas.physics_heater_power_per_fsr(ctx.assembly_device(groups.BENCH, alts=alts), TARGETS["CAL-3a"])
             ratio = th["heater_self_ratio"] * (th["p_fsr_swept_device_mw"] / th["p_fsr_mw"]
                                                if wbest.endswith("same_rth_heater") else 1.0)
-            r4 = replicas.resonance_vs_heater_v(ctx.assembly_device(groups.BENCH,
+            r4 = replicas.physics_resonance_vs_heater_v(ctx.assembly_device(groups.BENCH,
                                                            {groups.LEAF_P_FSR: th["p_fsr_swept_device_mw"],
                                                             groups.LEAF_HEATER_SELF_RATIO: ratio,
                                                             groups.LEAF_R_COLD: th["r_cold_ohm"]
                                                             * th["r_cold_swept_device_rel"]},
                                                            alts=alts), TARGETS["CAL-4"])
-        assert (evaluate(TARGETS["CAL-3a"], r3.value).passed
-                and evaluate(TARGETS["CAL-3b"], r3.variants["voltage_v"]).passed)
-        assert evaluate(TARGETS["CAL-4"], r4.value).passed, (choice, r4.value)
+        assert (validation_score_prediction(TARGETS["CAL-3a"], r3.value).passed
+                and validation_score_prediction(TARGETS["CAL-3b"], r3.variants["voltage_v"]).passed)
+        assert validation_score_prediction(TARGETS["CAL-4"], r4.value).passed, (choice, r4.value)
 
 
 def test_cal2_is_reproduced_with_the_fitted_instrument_floor(record):
@@ -300,9 +300,9 @@ def test_cal2_is_reproduced_with_the_fitted_instrument_floor(record):
     fr = g["fits"][key]
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        er = replicas.notch_er_vs_heater_v(preset.assembly_fitted_bench(record), TARGETS["CAL-2"], topology=None).value
+        er = replicas.physics_notch_er_vs_heater_v(preset.assembly_fitted_bench(record), TARGETS["CAL-2"], topology=None).value
     seen = groups.physics_instrument_notch_depth(er, fr["theta"]["notch_floor_db"])
-    ev = evaluate(TARGETS["CAL-2"], seen)
+    ev = validation_score_prediction(TARGETS["CAL-2"], seen)
     assert ev.passed, (er, seen, ev.detail)
 
 

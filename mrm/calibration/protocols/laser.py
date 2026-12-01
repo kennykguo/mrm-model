@@ -29,7 +29,7 @@ def _validation_line_frequency(
     ov = {LEAF_LINE_OFFSET: th["line_offset_ghz"]}
     # Scale both parts of the resolved population spread, preserving their common-to-independent ratio.
     ov.update({k: v * th["line_sigma_scale"] for k, v in spreads.items()})
-    r = replicas.laser_line_statistics(ctx.assembly_device(BANK, ov), cal12b)
+    r = replicas.physics_laser_line_statistics(ctx.assembly_device(BANK, ov), cal12b)
     return {"CAL-12b": r.value}
 
 # problems of the laser group — CAL-12b (median and quartiles of the Guide line-error population).

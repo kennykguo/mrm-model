@@ -9,12 +9,12 @@ from mrm.plant import electrical
 from mrm.plant import phase
 from mrm.units import T0_K
 
-from mrm.validation.measurements.aggressor import _aggressor_ratio
+from mrm.validation.measurements.aggressor import _physics_aggressor_heater_to_ring_ratio
 from mrm.validation.measurements.buffers import _helper_refine_argmax
 from mrm.validation.measurements.inputs import (
-    ReplicaResult, _helper_hypothesis_choices, _plant_meta, _helper_replica_args, _helper_target_unit, resolve_plant,
+    ReplicaResult, _helper_hypothesis_choices, _packing_plant_record, _helper_replica_args, _helper_target_unit, assembly_resolved_plant,
 )
-from mrm.validation.measurements.spectrum import _dbm_to_w, _relax
+from mrm.validation.measurements.spectrum import _physics_dbm_to_w, _solver_relax
 from mrm.validation.measurements.static_ring import StaticRing
 
 
@@ -37,7 +37,7 @@ def _helper_plant_value(
 # steps - (t_base, agg_r, agg_h) per step, all K - the base temperature and the aggressor rises at the ring and at the heater resistor.
 # Self-heating is included at p_in_w (W), by quasi-static branch continuation from the cold side.
 # with P_in -> 0 the temperature is explicit.
-def _fixed_drive_track(
+def _solver_fixed_drive_track(
     ring: StaticRing,
     u0: float,
     steps: Sequence[tuple[float, float, float]],
@@ -50,23 +50,23 @@ def _fixed_drive_track(
     out = np.zeros(len(steps))
     if p_in_w <= 0.0:
         for i, (t_base_k, agg_r_k, agg_h_k) in enumerate(steps):
-            p_h = float(ring.power_from_u([u0], t_base_k + agg_h_k)[0])
+            p_h = float(ring.physics_power_from_u([u0], t_base_k + agg_h_k)[0])
             out[i] = t_base_k + agg_r_k + ring.z["hr"] * p_h
         return out
-    t_res_k = ring.t_res(lam, v)
-    width_k = ring.linewidth_k(t_res_k)
+    t_res_k = ring.solver_t_res(lam, v)
+    width_k = ring.physics_linewidth_k(t_res_k)
     lo = min(s[0] + s[1] for s in steps) - 1.0
-    hi = max(s[0] + s[1] for s in steps) + ring.z["hr"] * float(ring.power_from_u([u0], steps[0][0])[0]) * 1.2 \
+    hi = max(s[0] + s[1] for s in steps) + ring.z["hr"] * float(ring.physics_power_from_u([u0], steps[0][0])[0]) * 1.2 \
         + ring.z["or"] * p_in_w + 4 * width_k
     tg = np.linspace(lo, hi, int(n_grid))
-    o = ring.optics(lam, tg, None, v)
+    o = ring.physics_optics(lam, tg, None, v)
     i_prev = 0.0
     for i, (t_base_k, agg_r_k, agg_h_k) in enumerate(steps):
         if ring.rp[phase.RING_PARAMETER_COLUMN_LOG_LOSS_HEATER_TEMPERATURE_DERIVATIVE] != 0.0:
-            state = ring.state_grid(lam, tg, t_base=t_base_k, p_in_w=p_in_w, v_lo=v, agg_r=agg_r_k, agg_h=agg_h_k)
+            state = ring.physics_state_grid(lam, tg, t_base=t_base_k, p_in_w=p_in_w, v_lo=v, agg_r=agg_r_k, agg_h=agg_h_k)
         else:
-            state = ring.heat_balance(o, tg, t_base=t_base_k, p_in_w=p_in_w, v_lo=v, agg_r=agg_r_k, agg_h=agg_h_k)
-        out[i], i_prev, _ = _relax(tg, u0 - state["u"][:, 0], i_prev)
+            state = ring.physics_heat_balance(o, tg, t_base=t_base_k, p_in_w=p_in_w, v_lo=v, agg_r=agg_r_k, agg_h=agg_h_k)
+        out[i], i_prev, _ = _solver_relax(tg, u0 - state["u"][:, 0], i_prev)
     return out
 
 
@@ -85,7 +85,7 @@ def _fixed_drive_track(
 # the resonance position is that of the ring's state (read by a low-power probe).
 # apparent = Delta lambda_res / Delta T_reported (pm/K).
 # the primary value is the plant as given (its hypothesis and driver law), on the ambient path, at the stated power - every combination is in `variants`.
-def apparent_shift_fixed_code(
+def physics_apparent_shift_fixed_code(
     plant,
     target=None,
     *,
@@ -98,7 +98,7 @@ def apparent_shift_fixed_code(
     heating = [heating] if isinstance(heating, str) else list(heating)
     n_steps = int(a.get("n_steps", 41))
     p_spec = a.get("p_in_dbm", "preset")
-    cfg0, pp0 = resolve_plant(plant)
+    cfg0, pp0 = assembly_resolved_plant(plant)
     if cfg0 is None:
         hyps, laws = [None], [None]
     else:
@@ -112,25 +112,25 @@ def apparent_shift_fixed_code(
                 alts["uncertainty.thermo_optic"] = hyp
             if law is not None:
                 alts["uncertainty.heater.driver_mode"] = law
-            cfg, pp = (cfg0, pp0) if not alts else resolve_plant(cfg0, alts=alts)
+            cfg, pp = (cfg0, pp0) if not alts else assembly_resolved_plant(cfg0, alts=alts)
             r = StaticRing(pp, n=ring)
             law_name = {v: k for k, v in electrical.DRIVER_LAWS.items()}[r.law]
-            p_in = r.p_line_w if p_spec == "preset" else _dbm_to_w(p_spec)
+            p_in = r.p_line_w if p_spec == "preset" else _physics_dbm_to_w(p_spec)
             frac = _helper_plant_value(pp, "ring.thermal.reference_rise_frac")
             t0, t1 = t_grid[0] + T0_K, t_grid[-1] + T0_K
             # the fixed code - cold resonance on the line at the first temperature (P_in -> 0)
-            t_lock = r.t_res(r.lam_line, 0.0)
+            t_lock = r.solver_t_res(r.lam_line, 0.0)
             p_h0 = (t_lock - t0) / r.z["hr"]
-            u_lock = float(r.u_from_power(p_h0, t0 + r.z["hh"] * p_h0))
-            code = int(np.rint(r.u_to_code(u_lock)))
-            u0 = float(r.code_to_u(code))
+            u_lock = float(r.physics_u_from_power(p_h0, t0 + r.z["hh"] * p_h0))
+            code = int(np.rint(r.physics_u_to_code(u_lock)))
+            u0 = float(r.physics_code_to_u(code))
             xs = np.linspace(0.0, t1 - t0, n_steps)
             for mode in heating:
                 if mode == "ambient":
                     steps = [(t0 + x, 0.0, 0.0) for x in xs]
                     t_rep = t0 + xs
                 elif mode == "aggressor":
-                    k = _aggressor_ratio(pp, r)
+                    k = _physics_aggressor_heater_to_ring_ratio(pp, r)
                     if k is None:
                         continue
                     steps = [(t0, x, k * x) for x in xs]
@@ -140,10 +140,10 @@ def apparent_shift_fixed_code(
                 label = f"{hyp or 'plant'}/{mode}/{law_name}"
                 if label in res:
                     continue
-                t_ring = _fixed_drive_track(r, u0, steps, p_in_w=p_in, lam=r.lam_line)
-                lam_r = r.lam_res + r.thermal_shift_m(t_ring)
+                t_ring = _solver_fixed_drive_track(r, u0, steps, p_in_w=p_in, lam=r.lam_line)
+                lam_r = r.lam_res + r.physics_thermal_shift_m(t_ring)
                 app = float((lam_r[-1] - lam_r[0]) / (t_rep[-1] - t_rep[0]) * 1e12)
-                true_s = float(np.mean(r.s_at(np.linspace(t_ring[0], t_ring[-1], 101))) * 1e12)
+                true_s = float(np.mean(r.physics_s_at(np.linspace(t_ring[0], t_ring[-1], 101))) * 1e12)
                 res[label] = app
                 rows.append({"hypothesis": hyp or "plant", "heating": mode, "driver_law": law_name, "code": code,
                              "apparent_pm_per_k": app, "ring_mean_s_pm_per_k": true_s,
@@ -157,7 +157,7 @@ def apparent_shift_fixed_code(
     out = ReplicaResult("apparent_shift_fixed_code", res[key], _helper_target_unit(target, "pm_per_k"),
                         target_id=getattr(target, "id", None), variants={k: v for k, v in res.items() if k != key},
                         detail={"rows": rows})
-    out.conditions = {**_plant_meta(cfg0, pp0), "ring": ring, "t_grid_c": t_grid, "primary": key,
+    out.conditions = {**_packing_plant_record(cfg0, pp0), "ring": ring, "t_grid_c": t_grid, "primary": key,
                       "fixed_code": "cold resonance on the line at the first temperature (P_in -> 0)",
                       "p_in": p_spec, "laser": "parked at the ring's line", "readout": "resonance of the ring state"}
     return out
@@ -165,7 +165,7 @@ def apparent_shift_fixed_code(
 
 # Replicas - relOMA maps (relOMA = OMA / P_in at the through port)
 # 10 log10(x) in dB - x <= 0 gives -inf.
-def _to_db(x) -> np.ndarray:
+def _physics_decibels(x) -> np.ndarray:
     x = np.asarray(x, dtype=float)
     with np.errstate(divide="ignore"):
         return 10.0 * np.log10(np.where(x > 0, x, 0.0))
@@ -179,7 +179,7 @@ def _to_db(x) -> np.ndarray:
 # in both modes a lock point counts only where the heater can deliver it (0 <= P_h, u <= 1 and the driver compliance) and, with `stable_only`, where it is fixed-drive stable.
 # Otherwise reloma stays NaN and feasible is False (`setpoint_lock` still records t_lock_k).
 # returns reloma (nb, nt), feasible (nb, nt), t_lock_k (K), p_heater_w (W) and u.
-def _lock_map(
+def _physics_lock_map(
     r: StaticRing,
     biases,
     temps_k,
@@ -196,20 +196,20 @@ def _lock_map(
     out = {k: np.full((nb, nt), np.nan) for k in ("reloma", "t_lock_k", "p_heater_w", "u")}
     out["feasible"] = np.zeros((nb, nt), bool)
     lam = r.lam_line
-    # d ln alpha / dT_heater != 0 - the loss depends on the heater temperature, so state_grid recomputes the optics
+    # d ln alpha / dT_heater != 0 - the loss depends on the heater temperature, so physics_state_grid recomputes the optics
     loss_depends_on_heater = r.rp[phase.RING_PARAMETER_COLUMN_LOG_LOSS_HEATER_TEMPERATURE_DERIVATIVE] != 0.0
     for i, vb in enumerate(biases):
-        v_lo, v_hi = r.nrz_levels(vb)
-        p_j, p_d = r.data_heat(v_lo, v_hi)
-        t_r = r.t_res(lam, 0.5 * (v_lo + v_hi))
-        w = r.linewidth_k(t_r)
+        v_lo, v_hi = r.physics_nrz_levels(vb)
+        p_j, p_d = r.physics_data_heat(v_lo, v_hi)
+        t_r = r.solver_t_res(lam, 0.5 * (v_lo + v_hi))
+        w = r.physics_linewidth_k(t_r)
         tg = np.linspace(t_r - span * w, t_r + span * w, int(n_grid))
-        o = None if loss_depends_on_heater else r.optics(lam, tg, None, v_lo, v_hi)
+        o = None if loss_depends_on_heater else r.physics_optics(lam, tg, None, v_lo, v_hi)
         for j, tb in enumerate(temps_k):
             kw = dict(t_base=tb, p_in_w=p_in_w, v_lo=v_lo, v_hi=v_hi, rho=rho, p_j=p_j, p_d=p_d)
-            st = r.state_grid(lam, tg, **kw) if loss_depends_on_heater else r.heat_balance(o, tg, **kw)
+            st = r.physics_state_grid(lam, tg, **kw) if loss_depends_on_heater else r.physics_heat_balance(o, tg, **kw)
             u = st["u"][:, 0]
-            ok = (st["p_h"][:, 0] >= 0.0) & (u <= 1.0) & r.compliance_ok(st["p_h"][:, 0], st["t_h"][:, 0])
+            ok = (st["p_h"][:, 0] >= 0.0) & (u <= 1.0) & r.validation_compliance_ok(st["p_h"][:, 0], st["t_h"][:, 0])
             if stable_only:
                 ok &= np.gradient(u, tg) > 0
             om = st["reloma"][:, 0]
@@ -217,7 +217,7 @@ def _lock_map(
                 cand = np.where(ok, om, -np.inf)
                 if not np.any(np.isfinite(cand)):
                     continue
-                k = _helper_refine_argmax(tg, cand, int(np.argmax(cand)))
+                k = _helper_refine_argmax(cand, int(np.argmax(cand)))
             elif mode == "setpoint_lock":
                 drop = st["drop_avg"][:, 0]
                 ipk = int(np.argmax(drop))
@@ -256,7 +256,7 @@ def _helper_first_crossing(
 
 # Offsets (K) below and above `peak_c` (degC) where the curve y_db(t_c) first falls to each level (dB).
 # the walk goes away from the peak in both directions, with linear interpolation in dB between samples.
-def _contour_offsets(
+def _physics_contour_offsets(
     t_c,
     y_db,
     peak_c: float,
@@ -284,7 +284,7 @@ def _contour_offsets(
 # the ambient sweeps from t_lo_c to t_hi_c (degC) in steps of step_k (K), quasi-statically with branch continuation (`up` - from cold, `down` - from hot).
 # Laser at the line, NRZ at the datapath swing around bias_v (V), own-line power p_in_w (W).
 # returns the drive u0, the curve (temps_c, reloma, t_ring_k, edge), the peak position, the opposite-direction branch and the hysteresis window (degC) where the two branches differ.
-def _fixed_code_open_loop(
+def _physics_fixed_code_open_loop(
     r: StaticRing,
     *,
     bias_v: float,
@@ -298,27 +298,27 @@ def _fixed_code_open_loop(
     span: float = 12.0,
 ) -> dict:
     lam = r.lam_line
-    v_lo, v_hi = r.nrz_levels(bias_v)
-    p_j, p_d = r.data_heat(v_lo, v_hi)
-    t_r = r.t_res(lam, 0.5 * (v_lo + v_hi))
-    w = r.linewidth_k(t_r)
+    v_lo, v_hi = r.physics_nrz_levels(bias_v)
+    p_j, p_d = r.physics_data_heat(v_lo, v_hi)
+    t_r = r.solver_t_res(lam, 0.5 * (v_lo + v_hi))
+    w = r.physics_linewidth_k(t_r)
     tg = np.linspace(t_r - span * w, t_r + span * w, int(n_grid))
-    # d ln alpha / dT_heater != 0 - the loss depends on the heater temperature, so state_grid recomputes the optics
+    # d ln alpha / dT_heater != 0 - the loss depends on the heater temperature, so physics_state_grid recomputes the optics
     loss_depends_on_heater = r.rp[phase.RING_PARAMETER_COLUMN_LOG_LOSS_HEATER_TEMPERATURE_DERIVATIVE] != 0.0
-    o = r.optics(lam, tg, None, v_lo, v_hi)
+    o = r.physics_optics(lam, tg, None, v_lo, v_hi)
     temps = np.arange(t_lo_c, t_hi_c + 0.5 * step_k, step_k) + T0_K
     bal = {}
 
     # (u(T), relOMA(T)) on the grid at base temperature tb (K), cached.
-    def balance(tb):
+    def physics_balance_at_base(tb):
         if tb not in bal:
             kw = dict(t_base=tb, p_in_w=p_in_w, v_lo=v_lo, v_hi=v_hi, p_j=p_j, p_d=p_d)
-            st = r.state_grid(lam, tg, **kw) if loss_depends_on_heater else r.heat_balance(o, tg, **kw)
+            st = r.physics_state_grid(lam, tg, **kw) if loss_depends_on_heater else r.physics_heat_balance(o, tg, **kw)
             bal[tb] = (st["u"][:, 0], st["reloma"][:, 0])
         return bal[tb]
 
     # relOMA, ring temperature and edge flag against ambient at the fixed drive u0 (one sweep direction).
-    def curve(
+    def physics_fixed_drive_curve(
         u0,
         direction_=direction,
     ):
@@ -329,8 +329,8 @@ def _fixed_code_open_loop(
         i_prev = 0.0 if direction_ == "up" else float(tg.size - 1)
         idx = np.arange(tg.size, dtype=float)
         for j in order:
-            u, om = balance(temps[j])
-            tr[j], i_prev, edge[j] = _relax(tg, u0 - u, i_prev)
+            u, om = physics_balance_at_base(temps[j])
+            tr[j], i_prev, edge[j] = _solver_relax(tg, u0 - u, i_prev)
             y[j] = 0.0 if edge[j] else float(np.interp(i_prev, idx, om))
         return (
             y,
@@ -339,30 +339,30 @@ def _fixed_code_open_loop(
         )
 
     # Ambient (degC) of the relOMA peak of the swept curve at drive u0.
-    def t_peak(u0) -> float:
-        y, _, _ = curve(u0)
-        k = _helper_refine_argmax(temps, y, int(np.argmax(y)))
+    def physics_peak_ambient(u0) -> float:
+        y, _, _ = physics_fixed_drive_curve(u0)
+        k = _helper_refine_argmax(y, int(np.argmax(y)))
         return float(np.interp(k, np.arange(temps.size), temps)) - T0_K
 
     # bracket - the drive that puts the resonance at the line at the two ends of the sweep
     # Drive that puts the resonance on the line at ambient tc (degC), without self-heating.
-    def u_at(tc) -> float:
+    def physics_drive_on_line(tc) -> float:
         tb = tc + T0_K
         p_h = (t_r - tb - r.z["jr"] * p_j - r.z["dr"] * p_d) / r.z["hr"]
-        return float(r.u_from_power(p_h, tb + r.z["hh"] * p_h + r.z["jh"] * p_j + r.z["dh"] * p_d))
-    u_a, u_b = u_at(t_hi_c + 10.0), u_at(t_lo_c - 10.0)
-    fa, fb = t_peak(u_a) - align_peak_c, t_peak(u_b) - align_peak_c
+        return float(r.physics_u_from_power(p_h, tb + r.z["hh"] * p_h + r.z["jh"] * p_j + r.z["dh"] * p_d))
+    u_a, u_b = physics_drive_on_line(t_hi_c + 10.0), physics_drive_on_line(t_lo_c - 10.0)
+    fa, fb = physics_peak_ambient(u_a) - align_peak_c, physics_peak_ambient(u_b) - align_peak_c
     if not fa * fb < 0:
         raise ValueError(f"cannot bracket the loop-open peak at {align_peak_c} degC (peaks {fa + align_peak_c:.1f}, "
                          f"{fb + align_peak_c:.1f})")
-    u0 = optimize.brentq(lambda u: t_peak(u) - align_peak_c, u_a, u_b, xtol=1e-9, rtol=1e-10)
-    y, tr, edge = curve(u0)
+    u0 = optimize.brentq(lambda u: physics_peak_ambient(u) - align_peak_c, u_a, u_b, xtol=1e-9, rtol=1e-10)
+    y, tr, edge = physics_fixed_drive_curve(u0)
     # hysteresis of the fixed-drive line - the opposite sweep at the same drive (where the ring states differ)
-    _, tr_rev, _ = curve(u0, "down" if direction == "up" else "up")
+    _, tr_rev, _ = physics_fixed_drive_curve(u0, "down" if direction == "up" else "up")
     gap = np.abs(tr - tr_rev)
     hyst = gap > 0.05 * w
     return {"u0": u0, "temps_c": temps - T0_K, "reloma": y, "t_ring_k": tr, "edge": edge,
-            "peak_c": t_peak(u0), "t_ring_reverse_k": tr_rev,
+            "peak_c": physics_peak_ambient(u0), "t_ring_reverse_k": tr_rev,
             "hysteresis_c": ([float(temps[hyst].min() - T0_K), float(temps[hyst].max() - T0_K)]
                              if np.any(hyst) else None),
             "max_branch_gap_k": float(gap.max())}
@@ -385,7 +385,7 @@ def _fixed_code_open_loop(
 # an explicit `p_in_dbm` argument wins (None - P_in -> 0, no self-heating - `"preset"` - the preset's line power at the ring).
 # a target that does not print the power uses the preset's.
 # `alternative_mode` gives a variant.
-def relOMA_map(
+def physics_reloma_map(
     plant,
     target=None,
     *,
@@ -393,7 +393,7 @@ def relOMA_map(
     **kw,
 ) -> ReplicaResult:
     a = _helper_replica_args(target, kw)
-    cfg, pp = resolve_plant(plant)
+    cfg, pp = assembly_resolved_plant(plant)
     r = StaticRing(pp, n=ring)
     mode = a.get("mode", "oracle")
     cond = dict(getattr(target, "conditions", {}) or {})
@@ -402,7 +402,7 @@ def relOMA_map(
     else:
         p_dbm = cond.get("p_in_dbm")
         p_dbm = "preset" if p_dbm is None else p_dbm
-    p_in = r.p_line_w if p_dbm == "preset" else _dbm_to_w(p_dbm)
+    p_in = r.p_line_w if p_dbm == "preset" else _physics_dbm_to_w(p_dbm)
     output = a.get("output")
     if output is None:
         if mode == "fixed_code":
@@ -415,7 +415,7 @@ def relOMA_map(
     t_axis_c = np.arange(0.0, 105.0 + 1e-9, 5.0)
 
     # (value, detail) of the requested `output` for map mode md at own-line power p_w (W).
-    def evaluate_output(
+    def physics_evaluate_map_output(
         md,
         p_w,
     ):
@@ -423,14 +423,14 @@ def relOMA_map(
             levels = (target.value["levels_db"] if target is not None and getattr(target, "kind", "") ==
                       "contour_offsets" else a.get("levels_db", [-16.0, -24.0]))
             step = float(a.get("sample_step_k", 5.0))
-            fc = _fixed_code_open_loop(r, bias_v=float(a.get("bias_v", 2.25)), p_in_w=p_w,
+            fc = _physics_fixed_code_open_loop(r, bias_v=float(a.get("bias_v", 2.25)), p_in_w=p_w,
                                        align_peak_c=float(a.get("align_peak_c", 69.6)),
                                        direction=a.get("direction", "up"))
-            y_db = _to_db(fc["reloma"])
+            y_db = _physics_decibels(fc["reloma"])
             tc = fc["temps_c"]
             on = np.isclose(np.mod(tc + 1e-9, step), 0.0, atol=1e-6)
-            below_sampled, above_sampled = _contour_offsets(tc[on], y_db[on], fc["peak_c"], levels)
-            below_continuous, above_continuous = _contour_offsets(tc, y_db, fc["peak_c"], levels)
+            below_sampled, above_sampled = _physics_contour_offsets(tc[on], y_db[on], fc["peak_c"], levels)
+            below_continuous, above_continuous = _physics_contour_offsets(tc, y_db, fc["peak_c"], levels)
             return ({"below_peak_k": below_sampled, "above_peak_k": above_sampled},
                     {"continuous": {"below_peak_k": below_continuous, "above_peak_k": above_continuous},
                      "u0": fc["u0"],
@@ -440,8 +440,8 @@ def relOMA_map(
         if output == "contour_bias_v":
             tc = float(a.get("t_c", cond.get("t_c", 25.0)))
             biases = np.round(np.arange(1.0, 4.0 + 1e-9, 0.025), 4)
-            mp = _lock_map(r, biases, [tc + T0_K], p_in_w=p_w, mode=md)
-            y = _to_db(mp["reloma"][:, 0])
+            mp = _physics_lock_map(r, biases, [tc + T0_K], p_in_w=p_w, mode=md)
+            y = _physics_decibels(mp["reloma"][:, 0])
             lev = float(a["contour_db"])
             ref_db = float(a.get("reference_level_db", -2.1))
             # the same contour measured from the map's own low-bias level (the printed map's top contour is the CAL-14 level, -2.1 dB) - tests the bias shape when the absolute level is not calibrated yet
@@ -461,8 +461,8 @@ def relOMA_map(
             tw = [tw, tw] if isinstance(tw, (int, float)) else tw
             biases = np.linspace(float(bw[0]), float(bw[1]), 4)
             temps = t_axis_c[(t_axis_c >= tw[0] - 1e-9) & (t_axis_c <= tw[1] + 1e-9)]
-            mp = _lock_map(r, biases, temps + T0_K, p_in_w=p_w, mode=md)
-            y = _to_db(mp["reloma"])
+            mp = _physics_lock_map(r, biases, temps + T0_K, p_in_w=p_w, mode=md)
+            y = _physics_decibels(mp["reloma"])
             return (
                 float(np.nanmean(y)),
                 {"min_db": float(np.nanmin(y)), "max_db": float(np.nanmax(y)),
@@ -470,8 +470,8 @@ def relOMA_map(
                  "biases_v": biases.tolist(), "temps_c": temps.tolist()},
             )
         if output in ("spread_db", "max_variation_over_t_at_fixed_bias_db"):
-            mp = _lock_map(r, bias_axis, t_axis_c + T0_K, p_in_w=p_w, mode=md)
-            y = _to_db(mp["reloma"])
+            mp = _physics_lock_map(r, bias_axis, t_axis_c + T0_K, p_in_w=p_w, mode=md)
+            y = _physics_decibels(mp["reloma"])
             info = {"max_db": float(np.nanmax(y)), "min_db": float(np.nanmin(y)),
                     "infeasible_points": int(np.sum(~mp["feasible"]))}
             if output == "spread_db":
@@ -487,7 +487,7 @@ def relOMA_map(
             )
         raise ValueError(f"unknown relOMA_map output {output!r}")
 
-    val, info = evaluate_output(mode, p_in)
+    val, info = physics_evaluate_map_output(mode, p_in)
     out = ReplicaResult("relOMA_map", val, _helper_target_unit(target, "db" if output != "contour_bias_v" else "v"),
                         target_id=getattr(target, "id", None), detail={"primary": info})
     if output == "contour_bias_v":
@@ -501,7 +501,7 @@ def relOMA_map(
         other = "down" if a.get("direction", "up") == "up" else "up"
         a_dir = dict(a)
         a["direction"] = other
-        v_o, i_o = evaluate_output(mode, p_in)
+        v_o, i_o = physics_evaluate_map_output(mode, p_in)
         a.clear()
         a.update(a_dir)
         out.variants[f"ambient_sweep={other}"] = v_o
@@ -524,14 +524,14 @@ def relOMA_map(
                          ("; the up-sweep jumps across it" if hy is not None else "") + ") and widens the hot side.")
     alt = a.get("alternative_mode") if a.get("with_variants", True) else None
     if alt and alt != mode and mode != "fixed_code":
-        v2, i2 = evaluate_output(alt, p_in)
+        v2, i2 = physics_evaluate_map_output(alt, p_in)
         out.variants[f"mode={alt}"] = v2
         out.detail[f"mode={alt}"] = i2
     if a.get("with_variants", True) and p_dbm != "preset" and abs(r.p_line_w - p_in) > 1e-9 * max(p_in, 1e-12):
-        v3, i3 = evaluate_output(mode, r.p_line_w)
+        v3, i3 = physics_evaluate_map_output(mode, r.p_line_w)
         out.variants["p_in=preset_line_power"] = v3
         out.detail["p_in=preset_line_power"] = i3
-    out.conditions = {**_plant_meta(cfg, pp), "ring": ring, "mode": mode, "output": output, "p_in_w": p_in,
+    out.conditions = {**_packing_plant_record(cfg, pp), "ring": ring, "mode": mode, "output": output, "p_in_w": p_in,
                       "line_nm": r.lam_line * 1e9, "swing_pp_v": r.swing_pp_v,
                       "level_convention": {v: k for k, v in electrical.LEVEL_MODES.items()}[r.level_mode],
                       "data_heat": "on (random NRZ)", "rho": 0.5,

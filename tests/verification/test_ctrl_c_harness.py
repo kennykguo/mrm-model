@@ -160,12 +160,12 @@ class Rig:
         return np.abs(self.plant.last["oma"])
 
     def feasible_worlds(self) -> np.ndarray:
-        """TRUTH: (B,) True where every ring's warm-start point is reachable (mrm.validation.oracle.reachable: positive
+        """TRUTH: (B,) True where every ring's warm-start point is reachable (mrm.validation.oracle.validation_reachable: positive
         heater power, codes inside the DAC range with heater authority, and the bank within the array supply's power
         AND current limits). Above either limit the supply droops every heater, so the injected steady state is not
         one and the rings fold before any controller acts. The current limit is 150 mA in g26."""
-        from mrm.validation.oracle import reachable
-        return np.array([bool(np.all(reachable(self.pp, sp))) for sp in self.static])
+        from mrm.validation.oracle import validation_reachable
+        return np.array([bool(np.all(validation_reachable(self.pp, sp))) for sp in self.static])
 
     def truth_state(self):
         """TRUTH at the current edge for the Truth-fed oracle (mrm.validation.oracle.TruthState)."""
@@ -504,10 +504,10 @@ def test_supply_limits_decide_reachability():
     """The array heater supply limits total power (200 mW) AND total current (150 mA) in g26. A world whose
     oracle point needs more is not reachable: the plant droops every heater by the same factor
     (electrical.physics_apply_supply_limits), so a warm start there is not a steady state. models.static_point predicts the
-    plant's droop factor (StaticPoint.supply_scale), and mrm.validation.oracle.reachable (which Rig.feasible_worlds
+    plant's droop factor (StaticPoint.supply_scale), and mrm.validation.oracle.validation_reachable (which Rig.feasible_worlds
     uses) rejects such worlds. In this LHS draw two worlds are within the power limit but over the current limit (an
     earlier mismatch report counted them as reachable and their folds as controller failures)."""
-    from mrm.validation.oracle import reachable
+    from mrm.validation.oracle import validation_reachable
     cfg = load_cfg()
     pp = realize(cfg, 6, uncertainty="lhs", variation="sample", seeds=11)
     rig = build_rig(cfg, pp=pp)
@@ -523,4 +523,4 @@ def test_supply_limits_decide_reachability():
     np.testing.assert_allclose(scale_plant, scale_model, rtol=5e-3)
     assert len(over_i_only) >= 1
     for b in over_i_only:
-        assert not np.any(reachable(pp, rig.static[b])) and not rig.feasible_worlds()[b]
+        assert not np.any(validation_reachable(pp, rig.static[b])) and not rig.feasible_worlds()[b]

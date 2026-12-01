@@ -29,7 +29,7 @@ def _validation_monitor_current(
 ) -> (
     dict[str, float]  # return = current (uA) - monitored G26 photocurrent at the chosen lock point - type dict[str, float]
 ):
-    r = replicas.monitor_current_at_lock(ctx.assembly_device(BANK, {LEAF_MONITOR_GAIN: th["gain_scale"]}), cal8,
+    r = replicas.physics_monitor_current_at_lock(ctx.assembly_device(BANK, {LEAF_MONITOR_GAIN: th["gain_scale"]}), cal8,
                                          setpoint=setpoint)
     return {"CAL-8": r.value}
 

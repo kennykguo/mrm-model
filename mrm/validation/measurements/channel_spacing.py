@@ -8,13 +8,13 @@ from mrm.plant import phase
 from mrm.units import C0
 from mrm.units import T0_K
 
-from mrm.validation.measurements.aggressor import _helper_aggressor_site, _calibrated_aggressor
-from mrm.validation.measurements.bank import bank_gains
+from mrm.validation.measurements.aggressor import _helper_aggressor_site, _assembly_calibrated_aggressor
+from mrm.validation.measurements.bank import physics_bank_gains
 from mrm.validation.measurements.inputs import (
-    ReplicaResult, _plant_meta, _helper_replica_args, _helper_target_unit, resolve_plant,
+    ReplicaResult, _packing_plant_record, _helper_replica_args, _helper_target_unit, assembly_resolved_plant,
 )
-from mrm.validation.measurements.operating_point import _bank_codes
-from mrm.validation.measurements.static_ring import StaticRing, _fsr_m
+from mrm.validation.measurements.operating_point import _solver_bank_codes
+from mrm.validation.measurements.static_ring import StaticRing, _physics_fsr_m
 
 
 # Replica - aggressor trajectory in resonance units (CAL-13a/b)
@@ -24,7 +24,7 @@ from mrm.validation.measurements.static_ring import StaticRing, _fsr_m
 # resonance referencing y = T_base + shift / s_ref, with the model's R1 law from the ring's starting temperature -
 # temperature referencing y = T_base + thermometer_fraction x rise.
 # returns t_s, y_c (degC), rise_k and t_start_k.
-def _victim_trajectory_c(
+def _physics_victim_trajectory_c(
     pp,
     cw,
     target_obj,
@@ -63,24 +63,24 @@ def _victim_trajectory_c(
 # CAL-13b (`interpretation` present) - the printed-rate equivalent of the simulated trajectory.
 # `delta_t_per_period` = (max - min) / period - `one_sided_sawtooth` = (max - min) / rise time.
 # the other readings and interpretations are variants.
-def aggressor_trajectory(
+def physics_aggressor_trajectory(
     plant,
     target=None,
     **kw,
 ) -> ReplicaResult:
     a = _helper_replica_args(target, kw)
-    cfg, pp = resolve_plant(plant)
+    cfg, pp = assembly_resolved_plant(plant)
     ref = a.get("referencing", "resonance")
     if "interpretation" not in a:
         wf = a.get("waveform", "rectified_sine")
-        sc, cw, site = _calibrated_aggressor(pp, which="a1", referencing=ref, waveform=wf)
+        sc, cw, site = _assembly_calibrated_aggressor(pp, which="a1", referencing=ref, waveform=wf)
         tgt = sc.aggressors[0].target
-        tr = _victim_trajectory_c(pp, cw, tgt)
+        tr = _physics_victim_trajectory_c(pp, cw, tgt)
         val = {"t_s": tr["t_s"].tolist(), "y": tr["y_c"].tolist()}
-        from mrm.validation.targets_io import rectified_sine
+        from mrm.validation.targets_io import physics_rectified_sine
         p = (getattr(target, "value", None) or {}).get("params", {"t_max_c": 113.6, "delta_t_k": 88.5,
                                                                   "period_s": 0.1307})
-        rms = float(np.sqrt(np.mean((tr["y_c"] - rectified_sine(tr["t_s"], p["t_max_c"], p["delta_t_k"],
+        rms = float(np.sqrt(np.mean((tr["y_c"] - physics_rectified_sine(tr["t_s"], p["t_max_c"], p["delta_t_k"],
                                                                  p["period_s"])) ** 2)))
         out = ReplicaResult("aggressor_trajectory", val, _helper_target_unit(target, "c"),
                             target_id=getattr(target, "id", None),
@@ -89,7 +89,7 @@ def aggressor_trajectory(
                                     "calibration_residual_rms_k": np.asarray(cw.residual_rms_k).tolist(),
                                     "peak_power_mw": float(np.asarray(cw.physics_peak_power_w)[0] * 1e3),
                                     "mean_power_mw": float(np.asarray(cw.physics_mean_power_w)[0] * 1e3)})
-        out.conditions = {**_plant_meta(cfg, pp), "aggressor": "A1 slide-10", "waveform": wf, "referencing": ref,
+        out.conditions = {**_packing_plant_record(cfg, pp), "aggressor": "A1 slide-10", "waveform": wf, "referencing": ref,
                           "s_ref_pm_per_k": tgt.s_ref_m_per_k * 1e12,
                           "ring_t0": "lock temperature (ring.thermal.t_ring_lock_c)",
                           "window": "one period in periodic steady state, t = 0 at the cusp", "site": site}
@@ -105,9 +105,9 @@ def aggressor_trajectory(
     for it in interps:
         rds = ["one_sided_sawtooth"] if it == "one_sided_sawtooth" else readings
         for rd in rds:
-            sc, cw, _ = _calibrated_aggressor(pp, which="a2", referencing=ref, reading=rd)
+            sc, cw, _ = _assembly_calibrated_aggressor(pp, which="a2", referencing=ref, reading=rd)
             tgt = sc.aggressors[0].target
-            tr = _victim_trajectory_c(pp, cw, tgt)
+            tr = _physics_victim_trajectory_c(pp, cw, tgt)
             y, t = tr["y_c"], tr["t_s"]
             if it == "delta_t_per_period":
                 rate = (y.max() - y.min()) / float(cw.period_s)
@@ -121,7 +121,7 @@ def aggressor_trajectory(
         primary = next(iter(res))
     out = ReplicaResult("aggressor_trajectory", res[primary], _helper_target_unit(target, "k_per_s"),
                         target_id=getattr(target, "id", None), variants={k: v for k, v in res.items() if k != primary})
-    out.conditions = {**_plant_meta(cfg, pp), "aggressor": "A2 808 degC/s", "primary": primary, "referencing": ref}
+    out.conditions = {**_packing_plant_record(cfg, pp), "aggressor": "A2 808 degC/s", "primary": primary, "referencing": ref}
     out.notes.append("a scenario calibration (the A2 power is fitted to each reading); the one-sided sawtooth cannot "
                      "be followed by a heater, so its residual is large by construction")
     return out
@@ -135,7 +135,7 @@ def aggressor_trajectory(
 # the lines are at their realized frequencies.
 # Primary - the nominal world, minimum over rings and orders.
 # Variant - the minimum over `batch` sampled worlds (uncertainty and variation sampled).
-def adjacent_order_penalty(
+def physics_adjacent_order_penalty(
     plant,
     target=None,
     **kw,
@@ -143,7 +143,7 @@ def adjacent_order_penalty(
     a = _helper_replica_args(target, kw)
 
     # (smallest distance in FWHM from another order to another TX line, rows of every order in the span).
-    def min_dist(pp) -> tuple[
+    def physics_min_order_distance(pp) -> tuple[
         float,
         list,
     ]:
@@ -159,14 +159,14 @@ def adjacent_order_penalty(
                 own = r.line
                 lam_own = C0 / f_lines[own]
                 delta = lam_own - r.lam_res
-                fsr = _fsr_m(r)
+                fsr = _physics_fsr_m(r)
                 lam_tx = C0 / ftx
                 x_lo = lam_tx.min() - delta - 2.5 * fsr
                 x_hi = lam_tx.max() - delta + 2.5 * fsr
                 x = np.arange(x_lo, x_hi, 0.5e-12)
                 M = x.size
                 rp = np.ascontiguousarray(r.rp[None, :])
-                level_outs = [np.zeros((1, M)) for _ in range(9)]       # phi0 first (see StaticRing.optics())
+                level_outs = [np.zeros((1, M)) for _ in range(9)]       # phi0 first (see StaticRing.physics_optics())
                 pair_outs = [np.zeros((1, 2)) for _ in range(3)]        # shift, cj, rs
                 flags = np.zeros(1, np.int8)
                 phase.physics_evaluate_ring_optical_inputs(rp, x, np.array([r.t_ref]), np.array([r.t_ref]), np.array([0.0]),
@@ -182,7 +182,7 @@ def adjacent_order_penalty(
                     xi = x[i] + (order - q[i]) / (q[i + 1] - q[i]) * (x[i + 1] - x[i])
                     lam_o = xi + delta
                     f_o = C0 / lam_o
-                    oo = r.optics([lam_o], [r.t_ref], None, 0.0)
+                    oo = r.physics_optics([lam_o], [r.t_ref], None, 0.0)
                     ki, ke, kd = optics.physics_exact_ring_to_coupled_mode_parameters(oo["k2t"][0, 0], oo["k2d"][0, 0], oo["a0"][0, 0], oo["trt"][0, 0])
                     fwhm = float(ki + ke + kd) / (2 * np.pi)
                     if not (ftx.min() - 2 * fwhm <= f_o <= ftx.max() + 2 * fwhm):
@@ -198,8 +198,8 @@ def adjacent_order_penalty(
             best,
             rows,
         )
-    cfg, pp = resolve_plant(plant)
-    val, rows = min_dist(pp)
+    cfg, pp = assembly_resolved_plant(plant)
+    val, rows = physics_min_order_distance(pp)
     out = ReplicaResult("adjacent_order_penalty", float(val) if math.isfinite(val) else 1e9, _helper_target_unit(target, "1"),
                         target_id=getattr(target, "id", None),
                         detail={"rows": sorted(rows, key=lambda r_: r_["distance_fwhm"])[:16],
@@ -208,8 +208,8 @@ def adjacent_order_penalty(
         out.notes.append("no other order falls inside the TX span +- 2 FWHM (value set to 1e9)")
     B = int(a.get("batch", 32))
     if cfg is not None and B > 1:
-        _, pps = resolve_plant(cfg, batch=B, uncertainty="sample", variation="sample")
-        vs, rs = min_dist(pps)
+        _, pps = assembly_resolved_plant(cfg, batch=B, uncertainty="sample", variation="sample")
+        vs, rs = physics_min_order_distance(pps)
         out.variants["sampled_worlds_min"] = float(vs) if math.isfinite(vs) else 1e9
         per_world = {}
         for r_ in rs:
@@ -217,7 +217,7 @@ def adjacent_order_penalty(
         d = np.array(list(per_world.values()) or [math.inf])
         out.detail["sampled"] = {"batch": B, "fraction_below_2": float(np.mean(d < 2.0)),
                                  "fraction_below_1": float(np.mean(d < 1.0))}
-    out.conditions = {**_plant_meta(cfg, pp), "lines": "tx bank at realized frequencies", "orders": "all inside span "
+    out.conditions = {**_packing_plant_record(cfg, pp), "lines": "tx bank at realized frequencies", "orders": "all inside span "
                       "+- 2 FWHM", "lock": "resonance on its own line (rigid comb)", "fwhm": "TCMT at each order"}
     return out
 
@@ -229,7 +229,7 @@ def adjacent_order_penalty(
 # Primary - the worst lane of the nominal world.
 # Variant - the worst lane over `n_dies` sampled dies.
 # the cold offset is the preset's at its reference temperature (T0 = 25 degC assumed, the target's condition).
-def order_hop_margin(
+def physics_order_hop_margin(
     plant,
     target=None,
     **kw,
@@ -242,32 +242,32 @@ def order_hop_margin(
     t0 = float(a.get("t0_c", 25.0)) + T0_K
 
     # Own-heater share of the resonance shift at lock (nm) of every lane of every world, locked in `mode`.
-    def margins(
+    def physics_own_heater_margins(
         pp,
         mode,
     ) -> np.ndarray:
         out_ = []
         for b in range(pp.batch):
-            bc = _bank_codes(pp, b, t_base=t_hot, bias=bias, mode=mode, t_order_base=t0)
-            G = bank_gains(pp, b)
+            bc = _solver_bank_codes(pp, b, t_base=t_hot, bias=bias, mode=mode, t_order_base=t0)
+            G = physics_bank_gains(pp, b)
             for n in range(pp.n_rings):
                 r = StaticRing(pp, b=b, n=n)
                 tl = bc["t_lock_k"][n]
                 dt = G["hr"][n, n] * bc["p_w"][0, n]
-                out_.append(float(r.thermal_shift_m(tl) - r.thermal_shift_m(tl - dt)) * 1e9)
+                out_.append(float(r.physics_thermal_shift_m(tl) - r.physics_thermal_shift_m(tl - dt)) * 1e9)
         return np.array(out_)
-    cfg, pp = resolve_plant(plant)
-    m = margins(pp, lock)
+    cfg, pp = assembly_resolved_plant(plant)
+    m = physics_own_heater_margins(pp, lock)
     out = ReplicaResult("order_hop_margin", float(m.min()), _helper_target_unit(target, "nm"),
                         target_id=getattr(target, "id", None), detail={"per_lane_nm": m.tolist()})
     for alt in ("half_max", "peak"):
         if alt != lock:
-            out.variants[f"lock={alt}"] = float(margins(pp, alt).min())
+            out.variants[f"lock={alt}"] = float(physics_own_heater_margins(pp, alt).min())
     n_dies = int(a.get("n_dies", 8))
     if cfg is not None and n_dies > 1:
-        _, pps = resolve_plant(cfg, batch=n_dies, uncertainty="nominal", variation="sample")
-        out.variants["sampled_dies_worst_lane"] = float(margins(pps, lock).min())
-    out.conditions = {**_plant_meta(cfg, pp), "t_hot_c": t_hot - T0_K, "bias_v": bias, "lock": lock,
+        _, pps = assembly_resolved_plant(cfg, batch=n_dies, uncertainty="nominal", variation="sample")
+        out.variants["sampled_dies_worst_lane"] = float(physics_own_heater_margins(pps, lock).min())
+    out.conditions = {**_packing_plant_record(cfg, pp), "t_hot_c": t_hot - T0_K, "bias_v": bias, "lock": lock,
                       "lanes": "worst", "traffic": "random NRZ", "t0_c": t0 - T0_K,
                       "order": "the order a heater-only acquisition takes at t0 (cold start), held to the hot end",
                       "definition": "own-heater share of the shift at lock (R1), nm"}

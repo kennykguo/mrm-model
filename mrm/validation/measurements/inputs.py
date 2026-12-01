@@ -16,8 +16,8 @@ from mrm.validation import targets_io
 # export the slope in m/K for callers. Aggressor scenarios use the same conversion from resonance shift to degC
 # in mrm.scenarios.calibrate.LM_DLAMBDA_DT_M_PER_K.
 LM_DLAMBDA_DT_M_PER_K = 15e9 * (1310e-9) ** 2 / C0
-# the predictions file that write_predictions writes and the report generator reads
-PREDICTIONS_PATH = Path(__file__).resolve().parents[1] / "latest_predictions.json"
+# the predictions file that io_write_predictions writes and the report generator reads
+PREDICTIONS_PATH = Path("runs") / "validation" / "predictions.json"
 # preset each target generation is replicated on (G25 bench device vs the G26 bank)
 PRESET_FOR_GENERATION = {"G25": "g25_test_vehicle", "G26": "g26", "Guide": "g26", "EVK100": "g26", "L20": "g26",
                          "M1000": "g26", "OCP": "g26", "OCI": "g26", "GF": "g26", "PAT": "g26", "none": "g26"}
@@ -34,9 +34,9 @@ class ReplicaBlocked(RuntimeError):
 
 
 # prediction and diagnostics for one target.
-# value uses unit and the shape that targets_io.evaluate expects.
+# value uses unit and the shape that targets_io.validation_score_prediction expects.
 # a non-ok result has value None.
-# status is ok, blocked for a missing input, or error for an exception caught by run_target.
+# status is ok, blocked for a missing input, or error for an exception caught by assembly_target_prediction.
 # conditions records JSON-compatible assumptions.
 # variants maps hypothesis labels to predictions with the same shape as value.
 # detail holds intermediate results.
@@ -55,24 +55,24 @@ class ReplicaResult:
     notes: list = dataclasses.field(default_factory=list)
 
     @property
-    def ok(self: ReplicaResult) -> bool:
+    def validation_ok(self: ReplicaResult) -> bool:
         return self.status == "ok"
 
     # JSON-ready dict (numpy arrays and scalars converted).
-    def to_json(self: ReplicaResult) -> dict:
-        return _jsonable(dataclasses.asdict(self))
+    def packing_json_record(self: ReplicaResult) -> dict:
+        return _helper_jsonable(dataclasses.asdict(self))
 
 
 # convert numpy values to Python values for JSON.
 # NaN becomes None.
 # positive and negative infinity become the strings "inf" and "-inf".
-def _jsonable(x: Any) -> Any:
+def _helper_jsonable(x: Any) -> Any:
     if isinstance(x, Mapping):
-        return {str(k): _jsonable(v) for k, v in x.items()}
+        return {str(k): _helper_jsonable(v) for k, v in x.items()}
     if isinstance(x, (list, tuple)):
-        return [_jsonable(v) for v in x]
+        return [_helper_jsonable(v) for v in x]
     if isinstance(x, np.ndarray):
-        return _jsonable(x.tolist())
+        return _helper_jsonable(x.tolist())
     if isinstance(x, (np.integer,)):
         return int(x)
     if isinstance(x, (np.floating, float)):
@@ -86,7 +86,7 @@ def _jsonable(x: Any) -> Any:
 
 
 # a `blocked` result of replica `name` with the reason as its note.
-def _blocked(
+def _assembly_blocked_result(
     name: str,
     target,
     unit: str,
@@ -134,7 +134,7 @@ def _io_config_file(cfg) -> str | Path:
 # load a Config from a preset, path or Config, with extra alternatives and overrides.
 # reload an existing Config with its original alternatives and overrides retained.
 # suppress artefact-fallback warnings here because cfg.warnings already records them.
-def load_config(
+def io_load_config(
     plant,
     *,
     alts: Mapping[str, str] | None = None,
@@ -162,7 +162,7 @@ def load_config(
 # a realized PlantParams returns (None, plant).
 # defaults give one world, nominal uncertainty, no device variation and seed 0.
 # alts pins hypotheses, for example {"uncertainty.heater.driver_mode": "current"}.
-def resolve_plant(
+def assembly_resolved_plant(
     plant,
     *,
     batch: int = 1,
@@ -180,7 +180,7 @@ def resolve_plant(
             None,
             plant,
         )
-    cfg = load_config(plant, alts=alts, overrides=overrides)
+    cfg = io_load_config(plant, alts=alts, overrides=overrides)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         pp = params.assembly_device_worlds(cfg, int(batch), seeds=seeds, uncertainty=uncertainty, variation=variation)
@@ -206,12 +206,12 @@ def _helper_hypothesis_choices(
 
 
 # the plant part of `ReplicaResult.conditions` - preset, alternatives, overrides, batch, config hash and the number of artefact fallbacks.
-def _plant_meta(
+def _packing_plant_record(
     cfg,
     pp,
 ) -> dict:
     return {"preset": getattr(cfg, "name", None) if cfg is not None else None,
             "alts": dict(getattr(cfg, "alts_applied", {}) or {}),
-            "overrides": {k: _jsonable(v) for k, v in (getattr(cfg, "overrides_applied", {}) or {}).items()},
+            "overrides": {k: _helper_jsonable(v) for k, v in (getattr(cfg, "overrides_applied", {}) or {}).items()},
             "batch": int(pp.batch), "config_hash": getattr(pp, "config_hash", None),
             "artefact_fallbacks": sum(1 for w in (getattr(cfg, "warnings", []) or []) if "fallback" in w)}

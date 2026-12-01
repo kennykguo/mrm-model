@@ -19,7 +19,7 @@ from mrm.calibration import preset
 from mrm.calibration.core import io_calibration_targets, packing_fit_value
 from mrm.params.config import Config
 from mrm.validation import replicas
-from mrm.validation.targets_io import Target, evaluate
+from mrm.validation.targets_io import Target, validation_score_prediction
 
 __all__ = ["validation_before_after", "helper_format_comparison", "helper_format_fit_summary"]
 
@@ -41,7 +41,7 @@ def validation_before_after(
         bank_path = Path(preset_path) if preset_path is not None else preset.io_write_bank_preset(results, directory / f"{preset.PRESET_NAME}.yaml")
         # The G25 bench receives only fitted device leaves. The G26 bank also receives its own system settings.
         bench_path = Path(bench_preset_path) if bench_preset_path is not None else preset.io_write_bench_preset(results, directory / f"{preset.BENCH_PRESET_NAME}.yaml")
-        bank, bench = replicas.load_config(bank_path), replicas.load_config(bench_path)
+        bank, bench = replicas.io_load_config(bank_path), replicas.io_load_config(bench_path)
         warnings.simplefilter("ignore")
         # run the original and calibrated model under the same target protocol.
         for target_id, target in io_calibration_targets().items():
@@ -53,7 +53,7 @@ def validation_before_after(
             before = _validation_replica_record(target, None)
             after = _validation_replica_record(target, plant)
             table[target_id] = {"before": before, "after": after, "plant_after": name,
-                                "plant_after_fingerprint": plant.helper_device_fingerprint(), "fit": bool(target.fit)}
+                                "plant_after_fingerprint": plant.helper_device_fingerprint(), "fit": bool(target.validation_fit)}
             log(f"  {target_id}: before {before.get('level')} (|r| {_helper_format_residual(before.get('max_abs_residual'))}) -> "
                 f"after {after.get('level')} (|r| {_helper_format_residual(after.get('max_abs_residual'))})")
     return table
@@ -124,13 +124,13 @@ def _validation_replica_record(
     plant: Config | None,  # plant = model (1) - realized-input preset or None for the original device preset - type Config or None
 ) -> dict:  # return = record (1) - predicted value, elapsed seconds and any tolerance verdict - type dict
     started = time.time()
-    result = replicas.run_target(t, plant)
+    result = replicas.assembly_target_prediction(t, plant)
     # retain the elapsed seconds and a short diagnostic even when the replica cannot produce a value.
     record: dict[str, Any] = {"status": result.status, "value": packing_fit_value(result.value), "notes": list(result.notes)[:3],
                            "runtime_s": time.time() - started}
     # only a completed prediction can be scored against the measured value.
     if result.status == "ok":
-        evaluation = evaluate(t, result.value)
+        evaluation = validation_score_prediction(t, result.value)
         record.update(level=evaluation.level, passed=evaluation.passed,
             max_abs_residual=evaluation.max_abs_residual, z=evaluation.z)
     return record

@@ -87,7 +87,7 @@ class CouplingConstants:
         'CouplingConstants'  # return = ring (mixed units) - fixed cold loss, wavelength, group index and drop coupling for this bench - type CouplingConstants
     ):
         cfg = ctx.assembly_device(BENCH)
-        _, plant = replicas.resolve_plant(cfg)
+        _, plant = replicas.assembly_resolved_plant(cfg)
         optics = plant.optics
         alpha_other_db_per_cm = float(cfg.helper_device_value(LEAF_ALPHA_OTHER))
         # Subtract the fitted attenuation from total intrinsic attenuation to keep the other propagation losses fixed across both coupling branches.
@@ -147,8 +147,8 @@ def _validation_coupling_measurements(
     ov.update({LEAF_Q_LOADED: th["q_loaded"], LEAF_ALPHA_OTHER: th["alpha_other_abs"],
                mech_param.path: th[mech_param.name]})
     cfg = ctx.assembly_device(BENCH, ov)
-    q = replicas.loaded_q_from_3db_width(cfg, cal1).value
-    er = replicas.notch_er_vs_heater_v(cfg, cal2, topology=None).value
+    q = replicas.physics_loaded_q_from_3db_width(cfg, cal1).value
+    er = replicas.physics_notch_er_vs_heater_v(cfg, cal2, topology=None).value
     # The measured notch can be shallower than the physical minimum if the instrument adds background power.
     if use_floor:
         er = physics_instrument_notch_depth(er, th["notch_floor_db"])
@@ -207,7 +207,7 @@ def assembly_coupling_er_problems(
 ):
     cal1, cal2 = targets["CAL-1"], targets["CAL-2"]
     coupling = CouplingConstants.assembly_from_bench(ctx)
-    disp_solver = float(replicas.load_config(ctx.cache_device_parent(BENCH)).helper_device_value(LEAF_COUPLER_DISPERSION))
+    disp_solver = float(replicas.io_load_config(ctx.cache_device_parent(BENCH)).helper_device_value(LEAF_COUPLER_DISPERSION))
     probs = []
     # Only one modeled temperature- or wavelength-dependent coefficient varies in each mechanism.
     for mech in mechanisms:

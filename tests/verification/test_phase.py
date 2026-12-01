@@ -111,6 +111,27 @@ def test_r1_shift_and_local_law(pp, phase_params):
     assert d == pytest.approx(s0 * (1 + beta * (t_ref - t0)), rel=1e-9, abs=0)
 
 
+def test_thermal_tuning_broadcasts_across_temperatures_and_rings():
+    """The same thermal law serves one engine ring and the temperature-by-ring grid of a bench sweep."""
+    temperature = np.array([280.0, 300.0, 345.0])[:, None]
+    reference = np.array([300.0, 292.0])
+    nominal_slope = np.array([60e-12, 86e-12])
+    curvature = np.array([0.0, 0.003])
+    expansion_point = 295.0
+    # An integral of a linear function is exactly the interval times its mean endpoint height.
+    slope_start = nominal_slope * (1 + curvature * (reference - expansion_point))
+    slope_end = nominal_slope * (1 + curvature * (temperature - expansion_point))
+    expected = (temperature - reference) * (slope_start + slope_end) / 2
+    shifts = phase.physics_thermal_resonance_shift_m(temperature, reference, nominal_slope, curvature, expansion_point)
+    np.testing.assert_allclose(shifts, expected, rtol=2e-15, atol=0)
+    slope, relative_curvature = phase.physics_rebase_thermal_tuning_coefficients(
+        temperature, nominal_slope, curvature, expansion_point)
+    np.testing.assert_allclose(slope, slope_end, rtol=2e-15)
+    # Translating the expansion point changes the slope but leaves its rate of change in m/K² fixed.
+    np.testing.assert_allclose(slope * relative_curvature, np.broadcast_to(nominal_slope * curvature, slope.shape),
+                               rtol=2e-15)
+
+
 def test_fsr_from_the_phase_model(pp, phase_params):
     """The next order (phi = 2 pi (m - 1)) sits one FSR red: c / (n_g L) to the dispersion order."""
     rp = phase_params.ring[0]

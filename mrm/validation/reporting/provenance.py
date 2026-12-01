@@ -29,7 +29,7 @@ from mrm.validation.reporting.definitions import (
     STAMP_RE,
 )
 from mrm.validation.reporting.formatting import (
-    _fmt_num,
+    _helper_fmt_num,
 )
 
 
@@ -41,7 +41,7 @@ def _helper_utc_now() -> str:
 
 # return the commit, dirty flag and diff hash for the current repository.
 # commit and diff_sha256 use 12 and 16 hex digits, respectively.
-def _git_stamp() -> dict:
+def _io_git_stamp() -> dict:
     from mrm.sim.manifest import io_git_identity
     git = io_git_identity(REPO)
     return {"commit": (git.get("commit") or "")[:12] or None, "dirty": git.get("dirty"),
@@ -92,7 +92,7 @@ def _helper_json_restore(x: Any) -> Any:
 
 
 # load a preset with `mrm.params.io_load_device` and silence its warnings.
-def _load_cfg(
+def _io_load_cfg(
     name: str,
     *,
     alts: Mapping | None = None,
@@ -109,7 +109,7 @@ def _load_cfg(
 # use `g25` when supplied.
 # Otherwise replace the first g26 in the name with g25_test_vehicle if that preset exists.
 # Fall back to g25_test_vehicle.
-def companion_g25(
+def helper_companion_g25(
     preset: str,
     g25: str | None = None,
 ) -> str:
@@ -141,8 +141,8 @@ def _io_corner_alts(name: str) -> dict:
 
 
 # return the sha256 hash for each calibration, validation and bounds target file.
-def _target_files_sha() -> dict:
-    return {r: targets_io.file_sha256(r) for r in targets_io.TARGET_ROLES}
+def _io_target_files_sha() -> dict:
+    return {r: targets_io.io_file_sha256(r) for r in targets_io.TARGET_ROLES}
 
 
 # Identify the model, saved inputs and measurement protocol behind a cached result.
@@ -174,7 +174,7 @@ def io_validation_input_hashes(
 # record time, commit, presets, config and target hashes, and `extra` fields.
 # Wall time since `t0` is in s.
 # Peak resident memory is in GB.
-def _part_meta(
+def _packing_part_meta(
     presets: Mapping[str, str],
     t0: float,
     **extra,
@@ -182,18 +182,18 @@ def _part_meta(
     config_hash = {}
     for k, name in presets.items():
         try:
-            config_hash[name] = _load_cfg(name).helper_device_fingerprint()[:16]
+            config_hash[name] = _io_load_cfg(name).helper_device_fingerprint()[:16]
         except Exception as e:                                          # noqa: BLE001
             config_hash[name] = f"error: {e.__class__.__name__}"
-    metadata = {"computed_utc": _helper_utc_now(), "git": _git_stamp(), "presets": dict(presets), "config_hash": config_hash,
-                "targets_sha256": _target_files_sha(), "wall_s": round(time.perf_counter() - t0, 1),
+    metadata = {"computed_utc": _helper_utc_now(), "git": _io_git_stamp(), "presets": dict(presets), "config_hash": config_hash,
+                "targets_sha256": _io_target_files_sha(), "wall_s": round(time.perf_counter() - t0, 1),
                 "peak_rss_gb": _helper_peak_rss_gb()}
     metadata.update(extra)
     return metadata
 
 
 # write a compute-progress message to standard error.
-def _log_to_stderr(s: str) -> None:
+def _io_log_to_stderr(s: str) -> None:
     print(s, file=sys.stderr, flush=True)
 
 
@@ -266,7 +266,7 @@ def helper_chart_link(
 
 
 # copy the frozen-targets block from report text, including both markers.
-def _frozen_block(doc_text: str) -> str:
+def _helper_frozen_block(doc_text: str) -> str:
     a = doc_text.find(targets_io.FROZEN_BEGIN)
     b = doc_text.find(targets_io.FROZEN_END)
     if a < 0 or b < 0 or b < a:
@@ -276,13 +276,13 @@ def _frozen_block(doc_text: str) -> str:
 
 
 # read the report-stamp record - preset, g25_preset, date, commit and dirty.
-def read_stamp(text: str) -> dict | None:
+def io_read_stamp(text: str) -> dict | None:
     m = STAMP_RE.search(text)
     return json.loads(m.group(1)) if m else None
 
 
 # format one header-table row with a cached part's computation time, commit, cost and presets.
-def _part_table_row(
+def _helper_part_table_row(
     name: str,
     part: Mapping | None,
 ) -> str:
@@ -292,23 +292,23 @@ def _part_table_row(
     git = meta.get("git") or {}
     return (f"| {name} | {meta.get('computed_utc', '')} | `{git.get('commit')}`"
             f"{' (dirty)' if git.get('dirty') else ''} | "
-            f"{_fmt_num(meta.get('wall_s'))} | {_fmt_num(meta.get('peak_rss_gb'))} | "
+            f"{_helper_fmt_num(meta.get('wall_s'))} | {_helper_fmt_num(meta.get('peak_rss_gb'))} | "
             f"{', '.join(f'{k} `{v}`' for k, v in (meta.get('config_hash') or {}).items())} |")
 
 
 # list cache mismatches with current presets, target files and protocol source files.
 # compare config hashes and the source hashes in `CODE_DEPS`.
 # return an empty list when all parts match.
-def _staleness(
+def _validation_staleness(
     data: Mapping,
     presets: Mapping[str, str],
 ) -> list[str]:
     out = []
-    target_sha_now = _target_files_sha()
+    target_sha_now = _io_target_files_sha()
     config_hash_now = {}
     for name in set(presets.values()):
         try:
-            config_hash_now[name] = _load_cfg(name).helper_device_fingerprint()[:16]
+            config_hash_now[name] = _io_load_cfg(name).helper_device_fingerprint()[:16]
         except Exception as e:                                          # noqa: BLE001
             config_hash_now[name] = f"error: {e.__class__.__name__}"
     for p in PARTS:

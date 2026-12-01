@@ -6,7 +6,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 import numpy as np
 
-from mrm.validation.targets_io import Target, load_calibration_targets
+from mrm.validation.targets_io import Target, io_load_calibration_targets
 
 INTERVAL_WALL_FRAC = 0.005
 _NONFINITE_RESIDUAL = 1e3
@@ -18,7 +18,7 @@ def io_calibration_targets(
 ) -> (
     dict[str, Target]  # return = targets (target units) - calibration measurements keyed by their stable identifiers - type dict[str, Target]
 ):
-    return {t.id: t for t in load_calibration_targets()}
+    return {t.id: t for t in io_load_calibration_targets()}
 
 
 # Residuals of one target

@@ -22,11 +22,11 @@ for accidental access to held-out data.
 ## how do i load and evaluate targets?
 
 ```python
-from mrm.validation.targets_io import load_calibration_targets, load_all, evaluate
+from mrm.validation.targets_io import io_load_calibration_targets, io_load_all, validation_score_prediction
 
-cal = load_calibration_targets()            # the only call mrm/calibration should make
-everything = load_all()                     # report and tests only: {'calibration', 'validation', 'bounds', 'excluded'}
-ev = evaluate(everything["validation"][0], prediction)   # Evaluation(scored, passed, level, max_abs_residual, z, ...)
+cal = io_load_calibration_targets()         # the only call mrm/calibration should make
+everything = io_load_all()                  # report and tests only: {'calibration', 'validation', 'bounds', 'excluded'}
+ev = validation_score_prediction(everything["validation"][0], prediction)   # Evaluation(scored, passed, level, max_abs_residual, z, ...)
 ```
 
 `python -m mrm.validation.targets_io check` runs the schema, the split rules, the frozen-hash check and the isolation
@@ -40,7 +40,7 @@ scan. `python -m mrm.validation.targets_io header` prints the header block (used
 | `quantity` | snake_case name — if it ends in a unit token it must be the entry's unit |
 | `description` | one sentence |
 | `kind` | `scalar`, `interval` ([lo, hi]), `curve` ({x_name, x_unit, x, y}), `set` (named numbers), `parametric` ({form, params} — only `rectified_sine`), `contour_offsets` (VAL-5), `inequality` and `band` (bounds) |
-| `value`, `unit` | as printed by the source, in the key-suffix grammar of `mrm/params/units.py` (`nm`, `pm_per_k`, `k_per_s`, `codes`, `db`, ... — `c`, `db` and `dbm` only alone, so a degC/s rate is `k_per_s`). `"1"` marks a dimensionless value — `mixed` is allowed only for a `set` whose keys carry their own unit suffix. `targets_io.to_si` converts with the same conventions as `mrm.params.units` (dB becomes a natural-log power ratio) |
+| `value`, `unit` | as printed by the source, in the key-suffix grammar of `mrm/params/units.py` (`nm`, `pm_per_k`, `k_per_s`, `codes`, `db`, ... — `c`, `db` and `dbm` only alone, so a degC/s rate is `k_per_s`). `"1"` marks a dimensionless value — `mixed` is allowed only for a `set` whose keys carry their own unit suffix. `targets_io.physics_to_si` converts with the same conventions as `mrm.params.units` (dB becomes a natural-log power ratio) |
 | `sigma` | required — one standard deviation in `unit`, including read-off (digitization) error — `null` when the value is a specification, a printed bound or a derived bound |
 | `components`, `population` | the separate readings behind a value, and population statistics (wafer maps, part counts) |
 | `conditions` | required keys — `t_c`, `heater_v` or `heater_code`, `bias_v`, `p_in_dbm`, `port` (through, drop, output, none) — also `t_reference` (stage, tec, ring, on_die_sensor, aggressor_trajectory, unknown), `loop` (open, closed, none), and `detuning`, `lambda_nm`, `window_s`, `period_s`, `grid` where relevant. `null` means "not printed" or "not applicable" |
@@ -86,7 +86,7 @@ ARCHITECTURE 5.4). G25 documents print reverse bias as negative volts — "-1 V"
 the report uses `sigma` for z scores, not acceptance. z is the largest absolute
 residual divided by its point's sigma. a curve can have a sigma list, and a set
 can have a sigma mapping. calibration uses sigmas in its fitting likelihood.
-`evaluate` instead uses the declared tolerance for pass or fail. `max_abs_residual` is the size of the miss (0 when an
+`validation_score_prediction` instead uses the declared tolerance for pass or fail. `max_abs_residual` is the size of the miss (0 when an
 interval, band or inequality is met — the inequality margin is in `detail`). A NaN or inf prediction is a `fail`.
 
 ## which measurement does each replica reproduce?

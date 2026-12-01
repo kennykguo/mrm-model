@@ -28,7 +28,7 @@ def _validation_cold_offset(
     dict[str, float]  # return = offset (nm) - cold resonance blue offset from the G25 operating line under CAL-7 - type dict[str, float]
 ):
     cfg = ctx.assembly_device(BENCH, {LEAF_RESONANCE_OFFSET: th["resonance_offset_nm"]})
-    return {"CAL-7": replicas.cold_resonance_offset(cfg, cal7).value}
+    return {"CAL-7": replicas.physics_cold_resonance_offset(cfg, cal7).value}
 
 # CAL-7 - the cold blue offset
 # cAL-7 — `ring.optics.resonance_offset_nm` (prior — the leaf range [5, 10] nm) from the low-power 0 V spectrum (the replica's primary protocol).
@@ -65,7 +65,7 @@ def _validation_bias_tuning(
     dict[str, Any]  # return = shift (pm) - G25 resonance shift measured across the published reverse-bias settings - type dict[str, Any]
 ):
     cfg = ctx.assembly_device(BENCH, {LEAF_JUNCTION_EFF: th["eff_at_0v_pm_per_v"]})
-    return {"CAL-5": replicas.resonance_shift_vs_bias(cfg, cal5, p_in_dbm=[p_in_dbm]).value}
+    return {"CAL-5": replicas.physics_resonance_shift_vs_bias(cfg, cal5, p_in_dbm=[p_in_dbm]).value}
 
 # problems of the junction group — CAL-5 (DC resonance shift against reverse bias at 0.8, 1.2 and 1.6 V).
 # CAL-5 measures ring-level tuning efficiency. Active length cancels when the per-length response is scaled back to the ring.
@@ -103,7 +103,7 @@ def _validation_bandwidth(
     dict[str, float]  # return = bandwidth (GHz) - modeled small-signal bandwidth at the measurement bias and detuning - type dict[str, float]
 ):
     ov = {p.path: th[p.name] for p in (series_r, cap_0v) if p.name in th}
-    r = replicas.eo_bandwidth_at_bias(ctx.assembly_device(BENCH, ov), cal10, with_variants=False)
+    r = replicas.physics_eo_bandwidth_at_bias(ctx.assembly_device(BENCH, ov), cal10, with_variants=False)
     return {"CAL-10": r.value}
 
 
@@ -119,7 +119,7 @@ def _assembly_bandwidth_diagnostics(
     dict[str, Any]  # return = diagnostics (mixed units) - electrical pole, capacitance, resistance and optical linewidth under this fit - type dict[str, Any]
 ):
     ov = {p.path: th[p.name] for p in (series_r, cap_0v) if p.name in th}
-    r = replicas.eo_bandwidth_at_bias(ctx.assembly_device(BENCH, ov), cal10)
+    r = replicas.physics_eo_bandwidth_at_bias(ctx.assembly_device(BENCH, ov), cal10)
     max_slope = r.detail.get("max_slope", {})
     capacitance_f = max_slope.get("c_j_f")
     pole_hz = max_slope.get("rc_pole_hz")

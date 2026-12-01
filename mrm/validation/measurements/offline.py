@@ -5,7 +5,7 @@ import json
 from collections.abc import Mapping
 from mrm.validation import targets_io
 
-from mrm.validation.measurements.inputs import ReplicaResult, _blocked, _helper_replica_args, _helper_target_unit
+from mrm.validation.measurements.inputs import ReplicaResult, _assembly_blocked_result, _helper_replica_args, _helper_target_unit
 
 
 # Replicas - third-party pipeline replications (read the extraction artefacts)
@@ -25,7 +25,7 @@ def _io_load_artefact(name: str) -> dict | None:
 # the Si energy fraction for VAL-7b.
 # the Robinson index sensitivity dn_eff/dn_Si is a variant because the extraction interprets the paper's Gamma that way.
 # return a blocked result if the extraction is absent.
-def mode_solve_published_geometry(
+def physics_mode_solve_published_geometry(
     plant=None,
     target=None,
     **kw,
@@ -34,7 +34,7 @@ def mode_solve_published_geometry(
     unit = _helper_target_unit(target, "1")
     d = _io_load_artefact("modes_decea2019.json")
     if d is None or "replication" not in d:
-        return _blocked("mode_solve_published_geometry", target, unit,
+        return _assembly_blocked_result("mode_solve_published_geometry", target, unit,
                         "modes_decea2019.json (mrm.params.extraction.modes --xsec decea2019) is not extracted yet",
                         paper=a.get("paper"))
     mn = d["replication"]["model_nominal"]
@@ -57,7 +57,7 @@ def mode_solve_published_geometry(
 # thermal_val7_decea.json supplies tau_us for absorption in the waveguide core.
 # return a blocked result while that extraction is absent.
 # the thermal_fem pipeline currently defines only the imec VAL-8 stack.
-def self_heating_time_constant(
+def physics_self_heating_time_constant(
     plant=None,
     target=None,
     **kw,
@@ -65,7 +65,7 @@ def self_heating_time_constant(
     unit = _helper_target_unit(target, "us")
     d = _io_load_artefact("thermal_val7_decea.json")
     if d is None:
-        return _blocked("self_heating_time_constant", target, unit,
+        return _assembly_blocked_result("self_heating_time_constant", target, unit,
                         "no de Cea thermal stack in mrm/params/extraction/thermal_fem.py and no thermal_val7_decea.json",
                         paper="DEC19")
     out = ReplicaResult("self_heating_time_constant", float(d["tau_us"]), unit, target_id=getattr(target, "id", None))
@@ -82,7 +82,7 @@ _VAL8_TARGET_IDS = {("heater_resistor", None): "VAL-8a", ("ring_mode_weighted", 
 # Without a target, output, observer and undercut
 # select the entry through _VAL8_TARGET_IDS.
 # return a blocked result when an entry is absent.
-def thermal_step_published_stack(
+def physics_thermal_step_published_stack(
     plant=None,
     target=None,
     **kw,
@@ -92,7 +92,7 @@ def thermal_step_published_stack(
     unit = _helper_target_unit(target, "us")
     d = _io_load_artefact("thermal_val8_imec.json")
     if d is None:
-        return _blocked("thermal_step_published_stack", target, unit,
+        return _assembly_blocked_result("thermal_step_published_stack", target, unit,
                         "thermal_val8_imec.json (python -m mrm.params.extraction.thermal_fem --stage val8) is not "
                         "extracted yet", paper=a.get("paper"))
     if tid is None:
@@ -105,13 +105,13 @@ def thermal_step_published_stack(
             tid = _VAL8_TARGET_IDS[(a.get("observer", "ring_mode_weighted"), None)]
     comp = (d.get("comparison") or {}).get(tid)
     if comp is None:
-        return _blocked("thermal_step_published_stack", target, unit, f"thermal_val8_imec.json has no {tid} entry")
+        return _assembly_blocked_result("thermal_step_published_stack", target, unit, f"thermal_val8_imec.json has no {tid} entry")
     pred = comp["predicted"]
     if tid == "VAL-8e" and isinstance(pred, Mapping) and "tau_us" in pred:
         taus = list(pred["tau_us"])
         shares = next((pred[k] for k in ("share_frac", "share", "shares") if pred.get(k) is not None), None)
         if shares is None or len(taus) != 2 or len(shares) != 2:
-            return _blocked("thermal_step_published_stack", target, unit,
+            return _assembly_blocked_result("thermal_step_published_stack", target, unit,
                             f"thermal_val8_imec.json VAL-8e predicted has no two-pole tau_us/share pair: {pred!r}")
         pred = {"tau1_us": float(taus[0]), "tau2_us": float(taus[1]), "share1_frac": float(shares[0]),
                 "share2_frac": float(shares[1])}

@@ -133,14 +133,14 @@ def test_next_order_distance(derived):
 @pytest.mark.parametrize("preset", ["g26", "g26_fsr_edge", "g26_fsr_window_a"])
 def test_next_order_distance_is_the_bnd1_replica(preset):
     """derive's next_order_distance_fwhm is the BND-1 replica's distance (mrm.validation.replicas.
-    adjacent_order_penalty: the plant's comb, each order's FWHM) for the nominal world, per ring and as the bank
+    physics_adjacent_order_penalty: the plant's comb, each order's FWHM) for the nominal world, per ring and as the bank
     minimum, and its warning follows the 2 FWHM threshold. Before the physics_optics review derive published 3.37
     FWHM for g26 (replica 2.79), 1.17 for g26_fsr_edge (1.33) and 2.16-2.19 for g26_fsr_window_a (1.68, a soft fail
     for which derive gave no warning)."""
     replicas = pytest.importorskip("mrm.validation.replicas")
     dd = assembly_nominal_diagnostics(io_load_device(preset))
     got = dd.diagnostics["next_order_distance_fwhm"]
-    rep = replicas.adjacent_order_penalty(preset, batch=1)
+    rep = replicas.physics_adjacent_order_penalty(preset, batch=1)
     assert float(got.min()) == pytest.approx(rep.value, rel=1e-8)
     per_ring = {}
     for row in rep.detail["rows"]:                     # the 16 closest (ring, order) pairs

@@ -16,7 +16,7 @@ COMPARE_FILE = REPO / "experiments" / "examples" / "compare_locks.yaml"    # the
 # computed (cached) parts of the report data
 PARTS = ("predictions", "identifiability", "sensitivity", "ranking")
 G25_DEFAULT = "g25_test_vehicle"                    # G25 bench of g26, and of a preset without a G25 companion
-# JSON report stamp - commit, date, dirty, g25_preset and preset. read_stamp reads it back.
+# JSON report stamp - commit, date, dirty, g25_preset and preset. io_read_stamp reads it back.
 STAMP_RE = re.compile(r"<!-- report-stamp (\{.*?\}) -->")
 
 # protocol sources whose changes make a cached part stale.
@@ -93,7 +93,7 @@ TARGET_FLAGS: dict[str, str] = {
 
 # closure rows - (anchor slug, quantity, conflicting published evidence). Preserve this transcribed evidence.
 # see docs/research/07_design_critique.md, 'Closure and conflict table', and the thermal physics review.
-# _closure_model_column computes the model column for each preset.
+# _helper_closure_model_column computes the model column for each preset.
 CLOSURE_ROWS: tuple[tuple[str, str, str], ...] = (
     ("dlambda-dt", "dlambda/dT", "86 pm/K (printed aside) . 62.5 (Lightmatter bench, inferred) . 62.54 (imec, "
      "measured, O-band) . 66 to 69 at 25 degC and 74 to 77 at 105 degC (FEM plus expansion) . materials ceiling "

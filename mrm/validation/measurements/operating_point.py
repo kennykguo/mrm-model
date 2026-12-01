@@ -4,13 +4,13 @@ from __future__ import annotations
 import numpy as np
 from mrm.plant import electrical
 
-from mrm.validation.measurements.bank import _bus_segment_t2, bank_gains
+from mrm.validation.measurements.bank import _physics_bus_segment_t2, physics_bank_gains
 from mrm.validation.measurements.static_ring import StaticRing
 
 
 # Replicas - heater codes under the aggressor (CAL-9a/b/c, VAL-6)
 # compute heater codes (T, N) that hold all rings in world b at their lock points.
-# mode selects StaticRing.lock's rule.
+# mode selects StaticRing.physics_lock's rule.
 # agg_r and agg_h give aggressor rises at ring and heater-resistor observers in K, with shape (T, N).
 # each row is a time sample.
 # a missing aggressor uses one row of zero rise.
@@ -30,7 +30,7 @@ from mrm.validation.measurements.static_ring import StaticRing
 # locks contains the single-ring lock points.
 # t_pd_k (T, N) gives the bank's monitor-PD temperatures in K.
 # it excludes the aggressor's direct heat at the PD.
-def _bank_codes(
+def _solver_bank_codes(
     pp,
     b: int,
     *,
@@ -50,30 +50,30 @@ def _bank_codes(
     agg_r_first = np.zeros(N) if agg_r is None else np.atleast_2d(agg_r)[0]
     orders = []
     for n, ring in enumerate(rings):
-        v_lo, v_hi = ring.nrz_levels(bias) if modulate else (bias, bias)
-        p_j, p_d = ring.data_heat(v_lo, v_hi, enable=modulate)
+        v_lo, v_hi = ring.physics_nrz_levels(bias) if modulate else (bias, bias)
+        p_j, p_d = ring.physics_data_heat(v_lo, v_hi, enable=modulate)
         t_floor_k = ((t_base + agg_r_first[n] if t_order_base is None else float(t_order_base))
                      + ring.z["jr"] * p_j + ring.z["dr"] * p_d)
-        orders.append(ring.first_order(ring.lam_line, 0.5 * (v_lo + v_hi), t_floor_k))
+        orders.append(ring.helper_first_order(ring.lam_line, 0.5 * (v_lo + v_hi), t_floor_k))
     # locks in bus order - each ring sees the lines as the rings before it on the bus left them (single forward pass, as the plant's bus walk - the bus segment loss included)
     locks = [None] * N
     p_lines_at_ring = np.zeros((N, rings[0].p_lines_w.size))
     p_at = (rings[0].p_lines_w.copy() if p_in_w is None else np.full(rings[0].p_lines_w.size, float(p_in_w)))
-    seg_t2 = _bus_segment_t2(pp, b)
+    seg_t2 = _physics_bus_segment_t2(pp, b)
     for q, n in enumerate(np.asarray(pp.layout.bus_order, dtype=np.int64).reshape(-1)):
         if q > 0 and bus_filter:
             p_at = p_at * seg_t2
         ring = rings[n]
         p_lines_at_ring[n] = p_at
-        locks[n] = ring.lock(mode=mode, t_base=t_base, p_in_w=float(p_at[ring.line]), bias_v=bias,
+        locks[n] = ring.physics_lock(mode=mode, t_base=t_base, p_in_w=float(p_at[ring.line]), bias_v=bias,
                              modulate=modulate, order=orders[n], lines=lines, p_lines_w=p_at)
         if bus_filter:
-            lo, hi = ring.nrz_levels(bias) if modulate else (bias, None)
-            o = ring.optics(ring.lam_lines, [locks[n].t_ring_k], None, lo, hi)
+            lo, hi = ring.physics_nrz_levels(bias) if modulate else (bias, None)
+            o = ring.physics_optics(ring.lam_lines, [locks[n].t_ring_k], None, lo, hi)
             rho_ = 0.5 if modulate else 0.0
             p_at = p_at * (rho_ * o["thru1"][0] + (1.0 - rho_) * o["thru0"][0])
     # solve the N x N heater gains for heater powers (T, N) at every aggressor sample
-    G = bank_gains(pp, b)
+    G = physics_bank_gains(pp, b)
     t_lock_k = np.array([lp.t_ring_k for lp in locks])
     p_abs_w = np.array([lp.p_abs_w for lp in locks])
     p_j_w = np.array([lp.p_j_w for lp in locks])
@@ -89,9 +89,9 @@ def _bank_codes(
     u = np.zeros_like(p_heater_w)
     compliance_ok = np.ones(p_heater_w.shape, bool)
     for n, ring in enumerate(rings):
-        u[:, n] = ring.u_from_power(p_heater_w[:, n], t_heater_k[:, n])
-        codes[:, n] = ring.u_to_code(np.clip(u[:, n], 0.0, None))
-        compliance_ok[:, n] = ring.compliance_ok(p_heater_w[:, n], t_heater_k[:, n])
+        u[:, n] = ring.physics_u_from_power(p_heater_w[:, n], t_heater_k[:, n])
+        codes[:, n] = ring.physics_u_to_code(np.clip(u[:, n], 0.0, None))
+        compliance_ok[:, n] = ring.validation_compliance_ok(p_heater_w[:, n], t_heater_k[:, n])
     return {"codes": codes, "p_w": p_heater_w, "u": u, "t_lock_k": t_lock_k, "t_heater_k": t_heater_k,
             "t_pd_k": t_pd_k, "infeasible": (p_heater_w < 0) | (u > 1.0) | ~compliance_ok, "orders": orders,
             "locks": locks, "p_lines_at_ring_w": p_lines_at_ring,
@@ -99,7 +99,7 @@ def _bank_codes(
 
 
 # Statistics of one die's codes (T, N) over one aggressor period - per-lane swing, maxima and minima.
-def _code_stats(codes: np.ndarray) -> dict:
+def _helper_code_stats(codes: np.ndarray) -> dict:
     cmax, cmin = codes.max(axis=0), codes.min(axis=0)
     sw = cmax - cmin
     return {"swing": [float(sw.min()), float(sw.max())],
@@ -109,8 +109,8 @@ def _code_stats(codes: np.ndarray) -> dict:
             "per_lane_swing": sw.tolist(), "per_lane_max": cmax.tolist(), "per_lane_min": cmin.tolist()}
 
 
-# the median over dies of one `_code_stats` output (a number, a [lo, hi] pair or the lane-offset dict).
-def _median_stats(
+# the median over dies of one `_helper_code_stats` output (a number, a [lo, hi] pair or the lane-offset dict).
+def _helper_median_stats(
     stats: list[dict],
     output: str,
 ):

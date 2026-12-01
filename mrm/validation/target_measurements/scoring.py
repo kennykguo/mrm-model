@@ -9,7 +9,7 @@ import numpy as np
 from mrm.validation.target_measurements.types import (
     Evaluation,
     Target,
-    _is_number,
+    _validation_is_number,
 )
 
 
@@ -18,7 +18,7 @@ from mrm.validation.target_measurements.types import (
 # inputs — `t_s` time (s), `t_max_c` peak temperature (degC), `delta_t_k` swing dT (K), `period_s` P (s), `t0_s` time of a cusp (s).
 # Peak |dT/dt| = pi * dT / P and mean |dT/dt| = 2 * dT / P.
 # Source — docs/research/01_lightmatter_public.md, item D7 (the 808 degC/s definition), and its 'Verification log', row 5 (a fit to the LM26-S slide-10 trace, 0.34 degC rms).
-def rectified_sine(
+def physics_rectified_sine(
     t_s: Any,
     t_max_c: float,
     delta_t_k: float,
@@ -43,29 +43,29 @@ def _helper_target_array(target: Target) -> np.ndarray | None:
 
 # |residual| / sigma for a single numeric sigma.
 # None when sigma is absent, non-positive or not a scalar.
-def _z_score(
+def _helper_z_score(
     residual: float | None,
     sigma: Any,
 ) -> float | None:
-    if residual is None or not _is_number(sigma) or float(sigma) <= 0:
+    if residual is None or not _validation_is_number(sigma) or float(sigma) <= 0:
         return None
     return abs(residual) / float(sigma)
 
 
 # largest |r_i| / sigma_i over the elements, with sigma a scalar, a list matching `resid`, or a mapping matching `keys` (kind `set`).
 # None when sigma cannot be aligned with the residuals or is not positive.
-def _max_z_score(
+def _helper_max_z_score(
     resid: np.ndarray,
     sigma: Any,
     keys: Sequence[str] | None = None,
 ) -> float | None:
     if sigma is None:
         return None
-    if _is_number(sigma):
+    if _validation_is_number(sigma):
         s = np.full(resid.shape, float(sigma))
     elif keys is not None and isinstance(sigma, Mapping) and set(sigma) == set(keys):
         s = np.array([float(sigma[k]) for k in keys])
-    elif isinstance(sigma, (list, tuple)) and len(sigma) == resid.size and all(_is_number(v) for v in sigma):
+    elif isinstance(sigma, (list, tuple)) and len(sigma) == resid.size and all(_validation_is_number(v) for v in sigma):
         s = np.asarray(sigma, dtype=float).reshape(resid.shape)
     else:
         return None
@@ -81,7 +81,7 @@ def _validation_all_finite(x: Any) -> bool:
     try:
         arr = np.asarray(x, dtype=float)
     except (TypeError, ValueError):
-        return True                     # non-numeric leaves are checked by the shape logic of evaluate()
+        return True                     # non-numeric leaves are checked by the shape logic of validation_score_prediction()
     return bool(np.all(np.isfinite(arr)))
 
 
@@ -106,19 +106,19 @@ def _validation_all_finite(x: Any) -> bool:
 # `max_abs_residual` is the size of the miss in the target's unit — the largest |pred - value| (abs, rel), the distance outside the allowed range (interval, band, inequality. 0 when inside), the rms (rms_abs) or the largest offset error (contour_asymmetry).
 # `z` is the largest |residual_i| / sigma_i where sigma aligns with the value (scalar, list or mapping), else None.
 # a non-finite prediction (NaN or inf) is a "fail", never a pass.
-def evaluate(
+def validation_score_prediction(
     target: Target,
     prediction: Any,
 ) -> Evaluation:
     tolerance = target.tolerance
     kind = tolerance.get("kind")
-    scored = target.scored
+    scored = target.validation_scored
     if kind in ("none", "pending"):
         return Evaluation(target.id, False, None, "not_scored", None, None, f"tolerance {kind}")
     if not _validation_all_finite(prediction):
         return Evaluation(target.id, scored, False, "fail", None, None, "non-finite prediction (replica failed?)")
 
-    def _result(
+    def assembly_evaluation(
         passed: bool,
         resid: float | None,
         detail: str,
@@ -127,7 +127,7 @@ def evaluate(
     ) -> Evaluation:
         result_level = level if level is not None else ("pass" if passed else "fail")
         return Evaluation(target.id, scored, passed, result_level, resid,
-                          z if z is not None else _z_score(resid, target.sigma), detail)
+                          z if z is not None else _helper_z_score(resid, target.sigma), detail)
 
     if kind in ("abs", "rel"):
         keys: list[str] | None = None
@@ -148,8 +148,8 @@ def evaluate(
         allowed = float(tolerance["value"]) * (np.abs(np.atleast_1d(expected)) if kind == "rel" else 1.0)
         worst = float(np.max(np.abs(resid)))
         passed = bool(np.all(np.abs(resid) <= allowed))
-        return _result(passed, worst, f"max |pred - value| = {worst:.4g} {target.unit}",
-                       z=_max_z_score(resid, target.sigma, keys))
+        return assembly_evaluation(passed, worst, f"max |pred - value| = {worst:.4g} {target.unit}",
+                       z=_helper_max_z_score(resid, target.sigma, keys))
 
     if kind == "interval":
         predicted = np.atleast_1d(np.asarray(prediction, dtype=float))
@@ -158,7 +158,7 @@ def evaluate(
         lo, hi = float(tolerance["lo"]), float(tolerance["hi"])
         excess = float(np.max(np.maximum(lo - predicted, predicted - hi)))
         passed = bool(np.all((predicted >= lo) & (predicted <= hi)))
-        return _result(passed, max(excess, 0.0), f"prediction range [{predicted.min():.4g}, {predicted.max():.4g}] "
+        return assembly_evaluation(passed, max(excess, 0.0), f"prediction range [{predicted.min():.4g}, {predicted.max():.4g}] "
                                                  f"against [{lo:.4g}, {hi:.4g}]")
 
     if kind == "inequality":
@@ -183,19 +183,19 @@ def evaluate(
         lo = float(tolerance["lo"]) - float(tolerance["slack"])
         hi = float(tolerance["hi"]) + float(tolerance["slack"])
 
-        def _excess(
+        def helper_band_excess(
             p0: float,
             p1: float,
         ) -> float:
             return float(max(lo - p0, p1 - hi, 0.0))
 
-        excess, mirrored = _excess(predicted[0], predicted[1]), False
+        excess, mirrored = helper_band_excess(predicted[0], predicted[1]), False
         if excess > 0.0 and tolerance.get("either_sign", False):
-            mirrored_excess = _excess(-predicted[1], -predicted[0])
+            mirrored_excess = helper_band_excess(-predicted[1], -predicted[0])
             if mirrored_excess < excess:
                 excess, mirrored = mirrored_excess, True
         passed = excess == 0.0
-        return _result(passed, excess,
+        return assembly_evaluation(passed, excess,
                        f"predicted band [{predicted[0]:.4g}, {predicted[1]:.4g}]{' (mirrored)' if mirrored else ''} "
                        f"within [{lo:.4g}, {hi:.4g}]")
 
@@ -204,7 +204,7 @@ def evaluate(
             if not isinstance(prediction, Mapping) or not {"t_s", "y"} <= set(prediction):
                 raise ValueError(f"{target.id}: parametric prediction must be a mapping with t_s and y")
             p = target.value["params"]
-            reference = rectified_sine(prediction["t_s"], float(p["t_max_c"]), float(p["delta_t_k"]),
+            reference = physics_rectified_sine(prediction["t_s"], float(p["t_max_c"]), float(p["delta_t_k"]),
                                  float(p["period_s"]), float(p.get("t0_s", 0.0)))
             predicted = np.asarray(prediction["y"], dtype=float)
         else:
@@ -213,7 +213,7 @@ def evaluate(
         if reference is None or predicted.shape != reference.shape:
             raise ValueError(f"{target.id}: prediction shape does not match the target")
         rms = float(np.sqrt(np.mean((predicted - reference) ** 2)))
-        return _result(rms <= float(tolerance["value"]), rms, f"rms residual {rms:.4g} {target.unit}")
+        return assembly_evaluation(rms <= float(tolerance["value"]), rms, f"rms residual {rms:.4g} {target.unit}")
 
     if kind == "contour_asymmetry":
         if not isinstance(prediction, Mapping) or not {"below_peak_k", "above_peak_k"} <= set(prediction):
@@ -230,6 +230,6 @@ def evaluate(
         sign_ok = (bool(np.all(pred_below > pred_above)) if tolerance["require"] == "cold_side_wider"
                    else bool(np.all(pred_above > pred_below)))
         passed = worst <= float(tolerance["abs"]) and sign_ok
-        return _result(passed, worst, f"max offset error {worst:.3g} K; asymmetry {'ok' if sign_ok else 'WRONG'}")
+        return assembly_evaluation(passed, worst, f"max offset error {worst:.3g} K; asymmetry {'ok' if sign_ok else 'WRONG'}")
 
     raise ValueError(f"{target.id}: unknown tolerance kind {kind!r}")

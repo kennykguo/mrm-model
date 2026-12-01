@@ -12,7 +12,7 @@ import numpy as np
 # use e-notation below 1e-3 and from 1e5 up.
 # Otherwise use Python's `g` format, which also selects e-notation from 10**sig up.
 # for example, 12345 with sig 4 gives '1.234e+04'.
-def _fmt_num(
+def _helper_fmt_num(
     x: float,
     sig: int = 4,
 ) -> str:
@@ -54,11 +54,11 @@ def _helper_fmt_value(
         flat = list(np.asarray(x, dtype=object).ravel()) if not (len(x) and isinstance(x[0], Mapping)) else list(x)
         s = ", ".join(_helper_fmt_value(v, max_items, sig) for v in flat[:max_items])
         return "[" + s + (", ..." if len(flat) > max_items else "") + "]"
-    return _fmt_num(x, sig)
+    return _helper_fmt_num(x, sig)
 
 
 # escape pipe characters and remove line breaks for a Markdown table cell.
-def _md_cell(s: Any) -> str:
+def _helper_md_cell(s: Any) -> str:
     return "" if s is None else str(s).replace("|", "\\|").replace("\n", " ")
 
 

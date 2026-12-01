@@ -28,6 +28,7 @@ import pytest
 
 from mrm.plant import electrical
 from mrm.validation import replicas
+from mrm.validation.measurements import aggressor, electro_optic, modulation, operating_point, static_ring, tracking
 from mrm.validation import targets_io
 
 PRESETS = ("g26", "g25_test_vehicle")
@@ -37,19 +38,39 @@ K0 = 273.15                   # 0 degC in K
 @pytest.fixture(scope="module")
 def targets():
     """{target id: Target} of every role."""
-    return {t.id: t for role in targets_io.TARGET_ROLES for t in targets_io.load_targets(role)}
+    return {t.id: t for role in targets_io.TARGET_ROLES for t in targets_io.io_load_targets(role)}
 
 
 @pytest.fixture(scope="module")
 def cfgs():
     """{preset: Config} of both presets."""
-    return {p: replicas.load_config(p) for p in PRESETS}
+    return {p: replicas.io_load_config(p) for p in PRESETS}
 
 
 @pytest.fixture(scope="module")
 def pps(cfgs):
     """{preset: realized PlantParams} of both presets (the replicas' own nominal world)."""
-    return {p: replicas.resolve_plant(c)[1] for p, c in cfgs.items()}
+    return {p: replicas.assembly_resolved_plant(c)[1] for p, c in cfgs.items()}
+
+
+def test_bench_selects_each_heater_property_from_its_own_world_and_ring(cfgs):
+    """Shared resistance can coexist with a different full-scale voltage and DAC mismatch in every lane."""
+    import dataclasses
+    from mrm.validation.measurements.buffers import _cache_plant
+
+    _, plant = replicas.assembly_resolved_plant(cfgs["g26"], batch=2)
+    cache = _cache_plant(plant).copy()
+    shared_resistance = np.array([[300.0]])
+    scale = np.arange(2 * plant.n_rings).reshape(2, plant.n_rings) + 1.0
+    hw = cache["heater"]
+    pattern = np.broadcast_to(scale[:, :, None] / 1000, (2, plant.n_rings, hw.bits))
+    cache["heater"] = dataclasses.replace(hw, r_cold_ohm=shared_resistance, v_full_scale_v=scale,
+                                          inl_bow_lsb=scale / 100, bit_err_lsb=pattern)
+    ring = replicas.StaticRing(plant, b=1, n=2, _cache=cache)
+    assert ring.r_cold_ohm == 300.0
+    assert ring.v_fs == scale[1, 2]
+    np.testing.assert_array_equal(ring.bit_err_lsb[0], pattern[1, 2])
+    assert ring.inl_bow_lsb[0] == scale[1, 2] / 100
 
 
 def _finite(x) -> bool:
@@ -69,7 +90,7 @@ def test_registry_implements_every_protocol():
 def test_every_target_names_a_registered_replica(targets):
     for t in targets.values():
         assert t.replica in replicas.REPLICAS, t.id
-        assert replicas.preset_for(t) in PRESETS
+        assert replicas.helper_preset_for(t) in PRESETS
 
 
 # -------------------------------------------------------------------------------------------------- G25 bench protocols
@@ -77,9 +98,9 @@ def test_every_target_names_a_registered_replica(targets):
 def test_q_from_half_depth_width_closes_r4(preset, pps, targets):
     """A low-power sweep read at half depth gives the realized loaded Q (R4) to the TCMT accuracy (~F^-2)."""
     pp = pps[preset]
-    r = replicas.loaded_q_from_3db_width(pp, targets["CAL-1"])
+    r = replicas.physics_loaded_q_from_3db_width(pp, targets["CAL-1"])
     q = float(pp.optics.q_loaded[0, 0])
-    assert r.ok and r.unit == "1"
+    assert r.validation_ok and r.unit == "1"
     assert abs(r.value / q - 1.0) < 0.02
     assert "topology=all_pass" in r.variants and _finite(r.variants["topology=all_pass"])
 
@@ -87,15 +108,15 @@ def test_q_from_half_depth_width_closes_r4(preset, pps, targets):
 @pytest.mark.parametrize("preset", PRESETS)
 def test_notch_depth_and_tuning_ballpark(preset, pps, targets):
     pp = pps[preset]
-    er = replicas.notch_er_vs_heater_v(pp, targets["CAL-2"])
+    er = replicas.physics_notch_er_vs_heater_v(pp, targets["CAL-2"])
     assert len(er.value) == len(targets["CAL-2"].value["x"]) and _finite(er.value)
     assert all(5.0 < v < 150.0 for v in er.value)          # near critical coupling the depth diverges
-    v2 = replicas.notch_er_vs_heater_v(pp, targets["VAL-2a"])
+    v2 = replicas.physics_notch_er_vs_heater_v(pp, targets["VAL-2a"])
     assert isinstance(v2.value, float) and 5.0 < v2.value < 150.0
-    sh = replicas.resonance_vs_heater_v(pp, targets["CAL-4"])
+    sh = replicas.physics_resonance_vs_heater_v(pp, targets["CAL-4"])
     y = np.asarray(sh.value)
     assert np.all(np.diff(y) > 0) and 0.0 < y[0] < 0.3          # monotone; ~quadratic start
-    tr = replicas.tuning_range_at_v(pp, targets["VAL-1"])
+    tr = replicas.physics_tuning_range_at_v(pp, targets["VAL-1"])
     assert 5.0 < tr.value < 30.0
     assert tr.value > y[-1]                                         # 1.5 V tunes further than 1.4 V
 
@@ -105,19 +126,19 @@ def test_heater_power_per_fsr_closes_r2(preset, pps, targets):
     """The bench protocol (voltage sweep with the TCR until the next order arrives) reproduces the R2 anchor to the
     lambda^2 scaling of the FSR between the line and the cold resonance (well below 2 %)."""
     pp = pps[preset]
-    p = replicas.heater_power_per_fsr(pp, targets["CAL-3a"], ring=0)
-    v = replicas.heater_power_per_fsr(pp, targets["CAL-3b"], ring=0)
+    p = replicas.physics_heater_power_per_fsr(pp, targets["CAL-3a"], ring=0)
+    v = replicas.physics_heater_power_per_fsr(pp, targets["CAL-3b"], ring=0)
     assert p.unit == "mw" and v.unit == "v"
     assert abs(p.value / (float(pp.heater.p_fsr_w[0, 0]) * 1e3) - 1.0) < 0.015
     assert 0.9 < v.value < 1.5
     r = replicas.StaticRing(pp, driver_law="bench_voltage")
-    assert float(r.power_from_u([v.value], r.t_ref)[0]) * 1e3 == pytest.approx(p.value, rel=1e-9)
+    assert float(r.physics_power_from_u([v.value], r.t_ref)[0]) * 1e3 == pytest.approx(p.value, rel=1e-9)
 
 
 @pytest.mark.parametrize("preset", PRESETS)
 def test_cold_offset_closes_r3(preset, pps, targets):
     pp = pps[preset]
-    r = replicas.cold_resonance_offset(pp, targets["CAL-7"])
+    r = replicas.physics_cold_resonance_offset(pp, targets["CAL-7"])
     assert r.value == pytest.approx(float(pp.optics.resonance_offset_m[0, 0]) * 1e9, abs=2e-3)
     assert 0.0 < r.variants["at_preset_power_red_sweep"] < r.value       # self-heating drags the dip red
 
@@ -128,8 +149,8 @@ def test_cold_offset_variant_uses_the_same_bias(pps, targets):
     the variant by about the same amount (the self-heating drag changes a little with the bias). Before the fix the
     variant always used 0 V and did not move."""
     pp = pps["g25_test_vehicle"]
-    r0 = replicas.cold_resonance_offset(pp, targets["CAL-7"])
-    r2 = replicas.cold_resonance_offset(pp, targets["CAL-7"], bias_v=2.0)
+    r0 = replicas.physics_cold_resonance_offset(pp, targets["CAL-7"])
+    r2 = replicas.physics_cold_resonance_offset(pp, targets["CAL-7"], bias_v=2.0)
     shift_primary_nm = r2.value - r0.value
     shift_variant_nm = r2.variants["at_preset_power_red_sweep"] - r0.variants["at_preset_power_red_sweep"]
     assert abs(shift_primary_nm) > 0.05
@@ -140,7 +161,7 @@ def test_bias_ladder_low_power_is_the_junction_shift(pps, targets):
     """At P_in -> 0 the swept dip moves exactly by the junction table's shift; at +4 dBm the self-heating relief
     (less absorption at higher reverse bias for this budget) is included, so the shift differs."""
     pp = pps["g25_test_vehicle"]
-    r = replicas.resonance_shift_vs_bias(pp, targets["CAL-5"])
+    r = replicas.physics_resonance_shift_vs_bias(pp, targets["CAL-5"])
     lowp = np.asarray(r.variants["p_in_dbm=None"])
     junc = np.asarray(r.conditions["junction_shift_only_pm"])
     np.testing.assert_allclose(lowp, junc, atol=0.3)
@@ -154,7 +175,7 @@ def test_apparent_shift_orders_the_driver_laws(cfgs):
     above it for current drive, and equal to it for regulated power (P_in -> 0, so only the TCR acts). H86_sensor
     reports the aggressor path through a thermometer that sees 0.8 of the ring's rise: 1/0.8 times the ambient
     reading."""
-    r = replicas.apparent_shift_fixed_code(cfgs["g26"], hypotheses=["H86_sensor"],
+    r = replicas.physics_apparent_shift_fixed_code(cfgs["g26"], hypotheses=["H86_sensor"],
                                     driver_laws=["voltage", "current", "power"], p_in_dbm=None, n_steps=5)
     rows = {(x["hypothesis"], x["heating"], x["driver_law"]): x for x in r.detail["rows"]}
     pw = rows[("plant", "ambient", "power")]
@@ -166,8 +187,8 @@ def test_apparent_shift_orders_the_driver_laws(cfgs):
     hs_agg = rows[("H86_sensor", "aggressor", "voltage")]["apparent_pm_per_k"]
     frac = rows[("H86_sensor", "aggressor", "voltage")]["reference_rise_frac"]
     assert frac == pytest.approx(0.8)
-    pp = replicas.resolve_plant(cfgs["g26"])[1]
-    if replicas._aggressor_ratio(pp, replicas.StaticRing(pp)) == pytest.approx(1.0):
+    pp = replicas.assembly_resolved_plant(cfgs["g26"])[1]
+    if aggressor._physics_aggressor_heater_to_ring_ratio(pp, replicas.StaticRing(pp)) == pytest.approx(1.0):
         # interim model: the aggressor heats the ring and its heater resistor alike, so only the thermometer differs
         assert hs_agg == pytest.approx(hs_amb / frac, rel=1e-6)
     assert 40.0 < r.value < 120.0 and r.unit == "pm_per_k"
@@ -178,10 +199,10 @@ def test_apparent_shift_orders_the_driver_laws(cfgs):
 def test_lock_points(preset, pps):
     r = replicas.StaticRing(pps[preset])
     kw = dict(t_base=298.15, p_in_w=r.p_line_w, bias_v=1.05, modulate=True)
-    pk = r.lock(mode="peak", **kw)
-    hm = r.lock(mode="half_max", **kw)
-    orc = r.lock(mode="oracle", **kw)
-    rs = r.lock(mode="resonance", **kw)
+    pk = r.physics_lock(mode="peak", **kw)
+    hm = r.physics_lock(mode="half_max", **kw)
+    orc = r.physics_lock(mode="oracle", **kw)
+    rs = r.physics_lock(mode="resonance", **kw)
     assert hm.p_drop_w == pytest.approx(0.5 * pk.drop_peak_w, rel=2e-3)
     assert hm.t_ring_k > pk.t_ring_k and hm.stable                     # hot side, stable against self-heating
     assert orc.reloma >= hm.reloma and orc.stable
@@ -191,7 +212,7 @@ def test_lock_points(preset, pps):
 
 @pytest.mark.parametrize("preset", PRESETS)
 def test_monitor_current_at_lock_ballpark(preset, pps, targets):
-    r = replicas.monitor_current_at_lock(pps[preset], targets["CAL-8"])
+    r = replicas.physics_monitor_current_at_lock(pps[preset], targets["CAL-8"])
     assert r.unit == "ua" and 1.0 < r.value < 100.0
     pk = r.variants["setpoint=peak"]
     assert r.value == pytest.approx(0.5 * pk, rel=0.01)                # half maximum (dark current ~nA)
@@ -201,22 +222,22 @@ def test_monitor_current_at_lock_ballpark(preset, pps, targets):
 @pytest.mark.parametrize("preset", PRESETS)
 def test_reloma_map_outputs(preset, pps, targets):
     pp = pps[preset]
-    lev = replicas.relOMA_map(pp, targets["CAL-14"], with_variants=False)
+    lev = replicas.physics_reloma_map(pp, targets["CAL-14"], with_variants=False)
     assert -30.0 < lev.value < 0.0 and lev.unit == "db"
-    c = replicas.relOMA_map(pp, targets["VAL-4a"])
+    c = replicas.physics_reloma_map(pp, targets["VAL-4a"])
     assert c.unit == "v"
     assert math.isnan(c.value) or 1.0 <= c.value <= 4.0
     rel = c.variants["relative_to_low_bias_level"]
     assert math.isnan(rel) or 1.0 <= rel <= 4.0
-    sp = replicas.relOMA_map(pp, targets["VAL-4c"], with_variants=False)
+    sp = replicas.physics_reloma_map(pp, targets["VAL-4c"], with_variants=False)
     assert 0.0 <= sp.value < 20.0
-    b4 = replicas.relOMA_map(pp, targets["BND-4"], with_variants=False)
+    b4 = replicas.physics_reloma_map(pp, targets["BND-4"], with_variants=False)
     assert 0.0 <= b4.value <= sp.value + 1e-9
-    v5 = replicas.relOMA_map(pp, targets["VAL-5"], with_variants=False)
+    v5 = replicas.physics_reloma_map(pp, targets["VAL-5"], with_variants=False)
     assert set(v5.value) == {"below_peak_k", "above_peak_k"}
     assert _finite(v5.value) and min(v5.value["below_peak_k"] + v5.value["above_peak_k"]) > 0
     assert v5.detail["primary"]["peak_c"] == pytest.approx(69.6, abs=0.05)
-    targets_io.evaluate(targets["VAL-5"], v5.value)                            # shaped as evaluate expects
+    targets_io.validation_score_prediction(targets["VAL-5"], v5.value)                            # shaped as evaluate expects
 
 
 @pytest.mark.parametrize("preset", PRESETS)
@@ -224,25 +245,25 @@ def test_stabilizer_codes_ballpark(preset, cfgs, targets):
     """One sampled die, the plant's own driver law: codes inside the DAC range and the three CAL-9 statistics well
     formed (one run gives all of them in detail); VAL-6's ambient excursion is positive (colder needs more code)."""
     cfg = cfgs[preset]
-    a = replicas.stabilizer_code_vs_T(cfg, targets["CAL-9a"], n_dies=1, driver_mode="none", with_variants=False)
+    a = replicas.physics_stabilizer_code_vs_t(cfg, targets["CAL-9a"], n_dies=1, driver_mode="none", with_variants=False)
     lo, hi = a.value
     assert 0.0 <= lo <= hi <= 65535.0
     st = a.detail["primary"]["per_die"][0]
     assert set(st["lane_offsets"]) == {"at_code_maxima", "at_code_minima"} and _finite(st["lane_offsets"])
     assert 0.0 <= st["code_range"][0] <= st["code_range"][1] <= 65535.0
     assert 0.0 < a.detail["primary"]["calibration_residual_rms_k"][0] < 1.0
-    targets_io.evaluate(targets["CAL-9a"], a.value)
-    targets_io.evaluate(targets["CAL-9b"], replicas._median_stats([st], "lane_offsets"))
-    targets_io.evaluate(targets["CAL-9c"], replicas._median_stats([st], "code_range"))
-    v6 = replicas.stabilizer_code_vs_T(cfg, targets["VAL-6"], n_dies=1, driver_mode="none", with_variants=False)
+    targets_io.validation_score_prediction(targets["CAL-9a"], a.value)
+    targets_io.validation_score_prediction(targets["CAL-9b"], operating_point._helper_median_stats([st], "lane_offsets"))
+    targets_io.validation_score_prediction(targets["CAL-9c"], operating_point._helper_median_stats([st], "code_range"))
+    v6 = replicas.physics_stabilizer_code_vs_t(cfg, targets["VAL-6"], n_dies=1, driver_mode="none", with_variants=False)
     assert v6.value > 0
 
 
 def test_bistability_grows_with_power(pps):
     pp = pps["g25_test_vehicle"]
-    lo = replicas.bistability_sweep(pp, p_in_dbm=-10.0)
-    mid = replicas.bistability_sweep(pp)
-    hi = replicas.bistability_sweep(pp, p_in_dbm=8.0)
+    lo = replicas.physics_bistability_sweep(pp, p_in_dbm=-10.0)
+    mid = replicas.physics_bistability_sweep(pp)
+    hi = replicas.physics_bistability_sweep(pp, p_in_dbm=8.0)
     assert not lo.value["bistable"]
     assert mid.value["bistable"] and hi.value["bistable"]
     assert hi.value["hysteresis_mw"] > mid.value["hysteresis_mw"] > 0.0
@@ -256,7 +277,7 @@ def test_eo_response_matches_the_tcmt_ode(pps):
     from scipy.integrate import solve_ivp
     r = replicas.StaticRing(pps["g25_test_vehicle"])
     f = np.array([1e6, 20e9, 45e9])
-    an = replicas._eo_response(r, 1.0, f)
+    an = electro_optic._physics_eo_response(r, 1.0, f)
     kap, ke, D = an["kappa_rad_per_s"], an["ke_rad_per_s"], an["detuning_rad_per_s"]
     tau_rc = an["r_s_ohm"] * an["c_j_f"]
     eps = 1e-4 * kap                                                     # small modulation of the resonance (rad/s)
@@ -283,10 +304,10 @@ def test_eo_response_matches_the_tcmt_ode(pps):
 @pytest.mark.parametrize("preset", PRESETS)
 def test_eo_bandwidth_ballpark(preset, pps, targets):
     pp = pps[preset]
-    a = replicas.eo_bandwidth_at_bias(pp, targets["CAL-10"])
+    a = replicas.physics_eo_bandwidth_at_bias(pp, targets["CAL-10"])
     assert a.unit == "ghz" and 5.0 < a.value < 300.0 and a.conditions["method"] == "waveform"
     assert a.variants["r_drv_ohm=0"] > a.value                            # less series R, more bandwidth
-    b = replicas.eo_bandwidth_at_bias(pp, targets["VAL-3b"])
+    b = replicas.physics_eo_bandwidth_at_bias(pp, targets["VAL-3b"])
     assert b.unit == "1" and 0.8 < b.value < 1.6
 
 
@@ -299,29 +320,29 @@ def test_eo_waveform_mode_matches_the_linearized_replica(pps):
     f = np.concatenate([[1e6], np.geomspace(1e8, 1e12, 4001)])
     for v in (1.0, 2.0):
         for rs in (0.0, 50.0):
-            w = replicas._eo_waveform(pp, 0, 0, v, "max_slope", rs, loss_modulation=False)
-            lin = replicas._eo_response(r, v, f, r_source_ohm=rs)
+            w = electro_optic._physics_eo_waveform(pp, 0, 0, v, "max_slope", rs, loss_modulation=False)
+            lin = electro_optic._physics_eo_response(r, v, f, r_source_ohm=rs)
             assert w["bw_hz"] == pytest.approx(lin["bw_hz"], rel=0.005)
             assert w["c_j_f"] == pytest.approx(lin["c_j_f"], rel=1e-9)
-        full = replicas._eo_waveform(pp, 0, 0, v, "max_slope", None)
+        full = electro_optic._physics_eo_waveform(pp, 0, 0, v, "max_slope", None)
         assert full["r_drv_ohm"] == pytest.approx(float(np.asarray(pp.datapath.driver_output_resistance_ohm)
                                                         .reshape(-1)[0]))
-        assert full["bw_hz"] < replicas._eo_waveform(pp, 0, 0, v, "max_slope", None, loss_modulation=False)["bw_hz"]
+        assert full["bw_hz"] < electro_optic._physics_eo_waveform(pp, 0, 0, v, "max_slope", None, loss_modulation=False)["bw_hz"]
 
 
 # ---------------------------------------------------------------------------------------------------------- populations
 @pytest.mark.parametrize("preset", PRESETS)
 def test_population_replicas(preset, cfgs, targets):
     cfg = cfgs[preset]
-    pr = replicas.pd_responsivity(cfg, targets["CAL-11"], batch=64)
+    pr = replicas.physics_pd_responsivity(cfg, targets["CAL-11"], batch=64)
     assert 0.85 <= pr.value[0] <= pr.value[1] <= 1.06
-    a = replicas.laser_line_statistics(cfg, targets["CAL-12a"], batch=64)
+    a = replicas.physics_laser_line_statistics(cfg, targets["CAL-12a"], batch=64)
     assert 0.0 <= a.value <= 20.0 + 1e-9
-    b = replicas.laser_line_statistics(cfg, targets["CAL-12b"], batch=64)
+    b = replicas.physics_laser_line_statistics(cfg, targets["CAL-12b"], batch=64)
     assert b.value["q25"] <= b.value["median"] <= b.value["q75"]
-    c = replicas.laser_line_statistics(cfg, targets["CAL-12c"])
+    c = replicas.physics_laser_line_statistics(cfg, targets["CAL-12c"])
     assert c.value == pytest.approx(0.02, rel=0.03)
-    d = replicas.laser_line_statistics(cfg, targets["CAL-12d"])
+    d = replicas.physics_laser_line_statistics(cfg, targets["CAL-12d"])
     assert d.value == pytest.approx(2.5, rel=1e-6)
 
 
@@ -329,41 +350,44 @@ def test_population_replicas(preset, cfgs, targets):
 @pytest.mark.parametrize("preset", PRESETS)
 def test_aggressor_trajectory(preset, pps, targets):
     pp = pps[preset]
-    a = replicas.aggressor_trajectory(pp, targets["CAL-13a"])
+    a = replicas.physics_aggressor_trajectory(pp, targets["CAL-13a"])
     t = np.asarray(a.value["t_s"])
     assert t[0] == pytest.approx(0.0, abs=1e-12) and t[-1] < 0.1307 and _finite(a.value["y"])
     assert a.detail["rms_vs_target_c"] < 1.0                              # a calibrated scenario (not a prediction)
-    ev = targets_io.evaluate(targets["CAL-13a"], a.value)
+    ev = targets_io.validation_score_prediction(targets["CAL-13a"], a.value)
     assert ev.max_abs_residual == pytest.approx(a.detail["rms_vs_target_c"], rel=1e-9)
-    b = replicas.aggressor_trajectory(pp, targets["CAL-13b"])
+    b = replicas.physics_aggressor_trajectory(pp, targets["CAL-13b"])
     assert b.unit == "k_per_s" and 600.0 < b.value < 1000.0
 
 
 def test_bounds(pps, targets):
     g26 = pps["g26"]
-    b1 = replicas.adjacent_order_penalty(g26, targets["BND-1"], batch=1)
+    b1 = replicas.physics_adjacent_order_penalty(g26, targets["BND-1"], batch=1)
     assert 0.0 < b1.value < 100.0 and b1.detail["orders_in_span"] > 0
-    g25 = replicas.adjacent_order_penalty(pps["g25_test_vehicle"], targets["BND-1"], batch=1)
+    g25 = replicas.physics_adjacent_order_penalty(pps["g25_test_vehicle"], targets["BND-1"], batch=1)
     assert g25.value == 1e9                                               # one line: no other order in its span
     for p in PRESETS:
-        b2 = replicas.order_hop_margin(pps[p], targets["BND-2"], n_dies=1)
+        b2 = replicas.physics_order_hop_margin(pps[p], targets["BND-2"], n_dies=1)
         assert b2.unit == "nm" and -20.0 < b2.value < 10.0
 
 
 def test_order_bookkeeping(pps):
     r = replicas.StaticRing(pps["g26"])
-    fsr = replicas._fsr_m(r)
-    assert r.order_offset_m(1) == pytest.approx(-fsr, rel=0.02)          # the next bluer order
+    fsr = static_ring._physics_fsr_m(r)
+    assert r.solver_order_offset_m(1) == pytest.approx(-fsr, rel=0.02)          # the next bluer order
     lam = r.lam_line
-    t0 = r.t_res(lam, 0.0, 0)
-    assert r.first_order(lam, 0.0, r.t_ref) == 0
-    assert r.first_order(lam, 0.0, t0 + 1.0) == 1                        # order 0 would need cooling
+    t0 = r.solver_t_res(lam, 0.0, 0)
+    assert r.helper_first_order(lam, 0.0, r.t_ref) == 0
+    assert r.helper_first_order(lam, 0.0, t0 + 1.0) == 1                        # order 0 would need cooling
+    # With only the design order available, the bench cannot cool back to its crossing.
+    with pytest.raises(ValueError, match="no reachable resonance order"):
+        r.helper_first_order(lam, 0.0, t0 + 1.0, k_range=[0])
 
 
 # --------------------------------------------------------------------------------------------- third party, feasibility
 def test_third_party_replicas_block_or_read_their_artefacts(targets):
     for tid in ("VAL-7a", "VAL-7b", "VAL-7c", "VAL-8a", "VAL-8e"):
-        r = replicas.run_target(targets[tid])
+        r = replicas.assembly_target_prediction(targets[tid])
         assert r.status in ("ok", "blocked"), (tid, r.notes)
         if r.status == "blocked":
             assert r.value is None and r.notes
@@ -374,7 +398,7 @@ def test_third_party_replicas_block_or_read_their_artefacts(targets):
 def test_feasibility_is_blocked_until_controllers_and_engine_exist(targets):
     from mrm.control import registry
     names = targets["BND-3a"].replica_args["controllers"]
-    r = replicas.run_target(targets["BND-3a"])
+    r = replicas.assembly_target_prediction(targets["BND-3a"])
     if not set(names) <= set(registry.available()):
         assert r.status == "blocked" and "controllers" in r.notes[0]
     else:
@@ -385,14 +409,37 @@ def test_feasibility_is_blocked_until_controllers_and_engine_exist(targets):
 def test_feasibility_without_controllers_is_blocked(pps, targets, controllers):
     """BND-3a with no controllers listed has nothing to run: the replica is ``blocked`` and says why. Before the fix
     it raised TypeError (an ``error`` result) when a run function was given."""
-    r = replicas.run_target(targets["BND-3a"], pps["g26"], controllers=controllers, run_fn=lambda req: {})
+    r = replicas.assembly_target_prediction(targets["BND-3a"], pps["g26"], controllers=controllers, run_fn=lambda req: {})
     assert r.status == "blocked" and "no controllers" in r.notes[0]
+
+
+def test_unknown_measurement_id_preserves_previous_output(tmp_path):
+    path = tmp_path / "previous.json"
+    path.write_text("previous result")
+    with pytest.raises(ValueError, match="unknown target IDs.*VAL-missing"):
+        replicas.io_write_predictions(path, ids=["CAL-1", "VAL-missing"])
+    assert path.read_text() == "previous result"
+
+
+def test_predictions_default_saves_a_run_outside_the_package(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    path = replicas.io_write_predictions(records=[])
+    assert path.resolve() == tmp_path / "runs/validation/predictions.json"
+    assert json.loads(path.read_text())["records"] == []
+
+
+def test_supplied_bank_without_a_name_is_not_labelled_as_the_generation_default(monkeypatch):
+    def measured(plant, target):
+        return replicas.ReplicaResult(target.replica, 3800.0, str(target.unit))
+    monkeypatch.setitem(replicas.REPLICAS, "loaded_q_from_3db_width", measured)
+    [record] = replicas.assembly_prediction_records(ids=["CAL-1"], plant_by_id={"CAL-1": object()})
+    assert record["preset"] is None
 
 
 def test_predictions_file(tmp_path):
     ids = ["CAL-1", "CAL-7", "VAL-7a", "BND-3a"]
-    recs = replicas.predict_all(ids=ids)
-    p = replicas.write_predictions(tmp_path / "pred.json", records=recs)
+    recs = replicas.assembly_prediction_records(ids=ids)
+    p = replicas.io_write_predictions(tmp_path / "pred.json", records=recs)
     doc = json.loads(p.read_text())
     assert doc["schema"] == "mrm.validation.predictions/1"
     assert set(doc["frozen_sha256"]) == {"validation", "bounds"}
@@ -461,12 +508,12 @@ def test_static_state_is_a_fixed_point_of_the_reference_plant(g25_reference):
     t_base = 298.15
     # the bias DAC applies 1.0 V to within half an LSB (~21 uV, a ~1.5 fm resonance shift): solve at 1.0 V
     v_dac = 1.0
-    lp = r.lock(mode="half_max", t_base=t_base, p_in_w=r.p_line_w, bias_v=v_dac, modulate=False)
-    code = int(np.rint(r.u_to_code(lp.u)))
-    u0 = float(r.code_to_u(code))
-    t_static = float(replicas._fixed_drive_track(r, u0, [(t_base, 0.0, 0.0)], p_in_w=r.p_line_w, lam=r.lam_line,
+    lp = r.physics_lock(mode="half_max", t_base=t_base, p_in_w=r.p_line_w, bias_v=v_dac, modulate=False)
+    code = int(np.rint(r.physics_u_to_code(lp.u)))
+    u0 = float(r.physics_code_to_u(code))
+    t_static = float(modulation._solver_fixed_drive_track(r, u0, [(t_base, 0.0, 0.0)], p_in_w=r.p_line_w, lam=r.lam_line,
                                           v=v_dac)[0])
-    st = r.state_grid(r.lam_line, [t_static], t_base=t_base, p_in_w=r.p_line_w, v_lo=v_dac)
+    st = r.physics_state_grid(r.lam_line, [t_static], t_base=t_base, p_in_w=r.p_line_w, v_lo=v_dac)
     warm = {"p_heater_w": float(st["p_h"][0, 0]), "p_abs_w": float(st["p_abs"][0, 0]), "t_base_k": t_base}
     plant = _warm_plant(pp, cfg, _cw_scenario(t_base, 1.0), [[code]], warm)
     for k in range(300):
@@ -508,14 +555,14 @@ class ReferenceLockRunner:
         # static sensitivity of the monitor current to the code at the warm state (central difference)
         r = replicas.StaticRing(pp)
         tb = float(warm["t_base_k"])
-        v_lo, v_hi = r.nrz_levels(bias)
-        p_j, p_d = r.data_heat(v_lo, v_hi)
+        v_lo, v_hi = r.physics_nrz_levels(bias)
+        p_j, p_d = r.physics_data_heat(v_lo, v_hi)
 
         def current(c):
-            u = float(r.code_to_u(c))
-            t = replicas._fixed_drive_track(r, u, [(tb, 0.0, 0.0)], p_in_w=r.p_line_w, lam=r.lam_line, v=bias)
-            st = r.state_grid(r.lam_line, t, t_base=tb, p_in_w=r.p_line_w, v_lo=v_lo, v_hi=v_hi, p_j=p_j, p_d=p_d)
-            return float(r.monitor_current_a(r.p_line_w * st["drop_avg"][0, 0], r.p_line_w)[0])
+            u = float(r.physics_code_to_u(c))
+            t = modulation._solver_fixed_drive_track(r, u, [(tb, 0.0, 0.0)], p_in_w=r.p_line_w, lam=r.lam_line, v=bias)
+            st = r.physics_state_grid(r.lam_line, t, t_base=tb, p_in_w=r.p_line_w, v_lo=v_lo, v_hi=v_hi, p_j=p_j, p_d=p_d)
+            return float(r.physics_monitor_current_a(r.p_line_w * st["drop_avg"][0, 0], r.p_line_w)[0])
 
         c0 = float(code[0, 0])
         sens = (current(c0 + 20) - current(c0 - 20)) / 40.0
@@ -550,13 +597,13 @@ class ReferenceLockRunner:
 
 
 def test_closed_loop_replica_through_the_reference_adapter(g25_reference, targets):
-    """monitor_current_at_lock(method='dynamic') runs the lock through a run_fn (here the reference-plant adapter
+    """physics_monitor_current_at_lock(method='dynamic') runs the lock through a run_fn (here the reference-plant adapter
     with NRZ traffic, data heat, self-heating and the heater TCR) and agrees with the quasi-static replica."""
     cfg, pp = g25_reference
-    dyn = replicas.monitor_current_at_lock(pp, targets["CAL-8"], method="dynamic", run_fn=ReferenceLockRunner(),
+    dyn = replicas.physics_monitor_current_at_lock(pp, targets["CAL-8"], method="dynamic", run_fn=ReferenceLockRunner(),
                                     duration_s=4e-4, setpoint="half_max")
-    qs = replicas.monitor_current_at_lock(pp, targets["CAL-8"], setpoint="half_max")
-    assert dyn.ok and dyn.conditions["method"] == "dynamic"
+    qs = replicas.physics_monitor_current_at_lock(pp, targets["CAL-8"], setpoint="half_max")
+    assert dyn.validation_ok and dyn.conditions["method"] == "dynamic"
     assert dyn.value == pytest.approx(qs.value, rel=0.015)
     assert dyn.variants["quasi_static"] == pytest.approx(qs.value, rel=1e-12)
 
@@ -566,7 +613,7 @@ def test_dynamic_code_excursion_matches_quasi_static(g25_reference):
     """An ambient step under the reference-plant lock moves the heater code by the quasi-static excursion (the 3 ms
     package tail of the interim model sets the run length)."""
     cfg, pp = g25_reference
-    res = replicas.stabilizer_code_vs_T(pp, None, t_c=[25.0, 35.0], method="dynamic", run_fn=ReferenceLockRunner(),
+    res = replicas.physics_stabilizer_code_vs_t(pp, None, t_c=[25.0, 35.0], method="dynamic", run_fn=ReferenceLockRunner(),
                                  duration_s=1.2e-2)
     assert res.value == pytest.approx(res.variants["quasi_static"], rel=0.05)
 
@@ -576,13 +623,13 @@ def test_run_target_never_passes_silently(targets, monkeypatch):
     def boom(*a, **k):
         raise RuntimeError("synthetic failure")
     monkeypatch.setitem(replicas.REPLICAS, "loaded_q_from_3db_width", boom)
-    r = replicas.run_target(targets["CAL-1"])
+    r = replicas.assembly_target_prediction(targets["CAL-1"])
     assert r.status == "error" and r.value is None and "synthetic failure" in r.notes[0]
 
 
 def test_default_run_fn_blocks_without_the_engine():
     try:
-        fn = replicas.default_run_fn()
+        fn = replicas.helper_default_run_fn()
     except replicas.ReplicaBlocked as e:
         assert "runner" in str(e)
     else:
@@ -590,8 +637,8 @@ def test_default_run_fn_blocks_without_the_engine():
 
 
 def test_results_are_json_serializable(pps, targets):
-    r = replicas.loaded_q_from_3db_width(pps["g25_test_vehicle"], targets["CAL-1"])
-    json.dumps(r.to_json(), allow_nan=False)
+    r = replicas.physics_loaded_q_from_3db_width(pps["g25_test_vehicle"], targets["CAL-1"])
+    json.dumps(r.packing_json_record(), allow_nan=False)
 
 
 def test_feasibility_protocol_plumbing(pps, targets, monkeypatch):
@@ -615,18 +662,18 @@ def test_feasibility_protocol_plumbing(pps, targets, monkeypatch):
         i = req.setpoint_a[0, 0] * (1.0 + amp * np.sin(2 * np.pi * t / per))
         return {"t_s": t, "monitor_a": i[:, None, None] * np.ones((1, req.pp.batch, req.pp.n_rings)),
                 "heater_code": np.zeros((t.size, req.pp.batch, req.pp.n_rings))}
-    r = replicas.aggressor_feasibility(pps["g26"], targets["BND-3a"], run_fn=fake_run)
-    assert r.ok and calls == list(names)
+    r = replicas.physics_aggressor_feasibility(pps["g26"], targets["BND-3a"], run_fn=fake_run)
+    assert r.validation_ok and calls == list(names)
     assert r.value == pytest.approx([-1.0, 1.0], abs=0.01)
     assert r.conditions["best"]["controller"] == names[1]
-    assert targets_io.evaluate(targets["BND-3a"], r.value).passed
+    assert targets_io.validation_score_prediction(targets["BND-3a"], r.value).passed
 
 
 # --------------------------------------------------------------------------------------------- independent cross-checks
 def test_bank_lock_matches_the_engine_locked_steady_state(pps, cfgs):
     """Independent cross-check of the bank heat balance: mrm.sim.runner.solve_locked_steady_state (the engine's own
     static solve, written separately) gives the same oracle lock temperatures, heater powers, codes and
-    relOMA as _bank_codes / StaticRing.lock on g26 at two ambients and two biases. The engine's survey heats each ring
+    relOMA as _solver_bank_codes / StaticRing.physics_lock on g26 at two ambients and two biases. The engine's survey heats each ring
     with its own line only and gives every ring the chip-input power of its line (its bus walk multiplies only the
     ring's own line, after that ring), so the replica is compared with lines='own', bus_filter=False."""
     runner = pytest.importorskip("mrm.sim.runner")
@@ -638,12 +685,12 @@ def test_bank_lock_matches_the_engine_locked_steady_state(pps, cfgs):
     r = replicas.StaticRing(pp)
     for ia, ta in enumerate(amb):
         for iv, vb in enumerate(bv):
-            bc = replicas._bank_codes(pp, 0, t_base=ta + K0, bias=vb, mode="oracle", lines="own", bus_filter=False)
+            bc = operating_point._solver_bank_codes(pp, 0, t_base=ta + K0, bias=vb, mode="oracle", lines="own", bus_filter=False)
             assert not np.any(bc["infeasible"])
             np.testing.assert_allclose(bc["t_lock_k"], qs.t_ring_k[ia, iv, 0], atol=0.02)
             np.testing.assert_allclose(bc["p_w"][0], qs.p_heater_w[ia, iv, 0], atol=2e-5)
             np.testing.assert_allclose(bc["codes"][0], qs.heater_code[ia, iv, 0], rtol=0.01)
-            lp = r.lock(mode="oracle", t_base=ta + K0, p_in_w=r.p_line_w, bias_v=vb, modulate=True)
+            lp = r.physics_lock(mode="oracle", t_base=ta + K0, p_in_w=r.p_line_w, bias_v=vb, modulate=True)
             assert 10 * np.log10(lp.reloma) == pytest.approx(qs.reloma_db[ia, iv, 0, 0], abs=0.02)
 
 
@@ -658,22 +705,22 @@ def test_dynamic_lock_request_is_per_ring(pps):
         t = np.linspace(0.0, req.duration_s, 11)
         return {"t_s": t, "monitor_a": np.broadcast_to(req.setpoint_a, (t.size,) + req.setpoint_a.shape).copy(),
                 "heater_code": np.broadcast_to(req.initial_code, (t.size,) + req.initial_code.shape).astype(float)}
-    tr = replicas._dynamic_lock(None, pp, "half_max", bias=1.05, t_base=298.15, run_fn=fake_run, duration_s=1e-4)
+    tr = tracking._physics_dynamic_lock(None, pp, "half_max", bias=1.05, t_base=298.15, run_fn=fake_run, duration_s=1e-4)
     req = seen["req"]
     N = pp.n_rings
     assert req.setpoint_a.shape == (1, N) and req.initial_code.shape == (1, N)
-    bc = replicas._bank_codes(pp, 0, t_base=298.15, bias=1.05, mode="half_max")
+    bc = operating_point._solver_bank_codes(pp, 0, t_base=298.15, bias=1.05, mode="half_max")
     np.testing.assert_array_equal(req.initial_code[0], np.rint(bc["codes"][0]).astype(np.int64))
     np.testing.assert_allclose(req.options["warm_state"]["p_heater_w"][0], bc["p_w"][0], rtol=1e-12)
     for n in range(N):
         rg = replicas.StaticRing(pp, n=n)
         lp = bc["locks"][n]
         assert lp.p_drop_other_w > 0 and lp.p_bus_w == pytest.approx(float(np.sum(bc["p_lines_at_ring_w"][n])))
-        assert req.setpoint_a[0, n] == pytest.approx(float(rg.monitor_current_a(lp.p_drop_w, lp.p_bus_w,
+        assert req.setpoint_a[0, n] == pytest.approx(float(rg.physics_monitor_current_a(lp.p_drop_w, lp.p_bus_w,
                                                                                 bc["t_pd_k"][0, n])[0]), rel=1e-9)
     # ring 0 is first on the bus: its lock is the stand-alone all-line lock (nothing filters its lines)
     r0 = replicas.StaticRing(pp)
-    l0 = r0.lock(mode="half_max", t_base=298.15, p_in_w=r0.p_line_w, bias_v=1.05, modulate=True, lines="all")
+    l0 = r0.physics_lock(mode="half_max", t_base=298.15, p_in_w=r0.p_line_w, bias_v=1.05, modulate=True, lines="all")
     assert bc["locks"][0].p_drop_w == pytest.approx(l0.p_drop_w, rel=1e-12)
     # downstream rings see their lines filtered by the rings before them
     assert np.all(bc["p_lines_at_ring_w"][-1] < bc["p_lines_at_ring_w"][0])
@@ -685,12 +732,12 @@ def test_val5_reports_the_hysteresis_of_the_loop_open_line(pps, targets):
     """At 0 dBm the g26 fixed-code line is bistable (the up-sweep jumps over the cold flank); the replica must say so,
     even when the 5 degC sampled offsets of both sweep directions coincide. At P_in -> 0 it is single-valued."""
     pp = pps["g26"]
-    v5 = replicas.relOMA_map(pp, targets["VAL-5"])
+    v5 = replicas.physics_reloma_map(pp, targets["VAL-5"])
     hy = v5.detail["primary"]["hysteresis_c"]
     assert hy is not None and hy[0] < 69.6 and v5.detail["primary"]["max_branch_gap_k"] > 1.0
     assert any("hysteretic" in n for n in v5.notes)
     assert not any("no hysteresis" in n for n in v5.notes)
-    cold = replicas.relOMA_map(pp, targets["VAL-5"], p_in_dbm=None, with_variants=False)
+    cold = replicas.physics_reloma_map(pp, targets["VAL-5"], p_in_dbm=None, with_variants=False)
     assert cold.conditions["p_in_w"] == 0.0
     assert cold.detail["primary"]["hysteresis_c"] is None
     # self-heating steepens the cold side: at P_in -> 0 the line is wider below the peak than at 0 dBm
@@ -703,23 +750,23 @@ def test_power_convention_and_pd_temperature(pps, targets):
     bank on (the CAL-8 primary) the other lines' leakage adds to the drop current."""
     pp = pps["g26"]
     r = replicas.StaticRing(pp)
-    m0 = replicas.monitor_current_at_lock(pp, targets["CAL-8"], p_in_dbm=None, setpoint="half_max")
+    m0 = replicas.physics_monitor_current_at_lock(pp, targets["CAL-8"], p_in_dbm=None, setpoint="half_max")
     assert m0.conditions["p_in_w"] == 0.0 and m0.value < 0.1              # dark current only (nA)
-    mp = replicas.monitor_current_at_lock(pp, targets["CAL-8"], setpoint="half_max", lines="own")
+    mp = replicas.physics_monitor_current_at_lock(pp, targets["CAL-8"], setpoint="half_max", lines="own")
     assert mp.conditions["p_in_w"] == pytest.approx(r.p_line_w)
-    lp = r.lock(mode="half_max", t_base=298.15, p_in_w=r.p_line_w, bias_v=1.05, modulate=True)
+    lp = r.physics_lock(mode="half_max", t_base=298.15, p_in_w=r.p_line_w, bias_v=1.05, modulate=True)
     assert lp.t_pd_k > 298.15 + 1.0
-    i_pd = float(r.monitor_current_a(lp.p_drop_w, r.p_line_w, lp.t_pd_k)[0])
+    i_pd = float(r.physics_monitor_current_a(lp.p_drop_w, r.p_line_w, lp.t_pd_k)[0])
     assert mp.value == pytest.approx(i_pd * 1e6, rel=1e-9)
-    assert i_pd > float(r.monitor_current_a(lp.p_drop_w, r.p_line_w, None)[0])     # warmer PD, more dark current
-    ma = replicas.monitor_current_at_lock(pp, targets["CAL-8"], setpoint="half_max")
+    assert i_pd > float(r.physics_monitor_current_a(lp.p_drop_w, r.p_line_w, None)[0])     # warmer PD, more dark current
+    ma = replicas.physics_monitor_current_at_lock(pp, targets["CAL-8"], setpoint="half_max")
     assert ma.conditions["lines"] == "all" and ma.variants["lines=own"] == pytest.approx(mp.value, rel=1e-12)
     assert ma.value > mp.value + 0.3                                          # leakage of the neighbour lines
     hot = mp.detail["half_max"]["current_ua_at_base_105c"]
     assert hot > mp.value - 1.0                                               # set-point lock: about the same
-    b0 = replicas.bistability_sweep(pp, p_in_dbm=None)
+    b0 = replicas.physics_bistability_sweep(pp, p_in_dbm=None)
     assert b0.conditions["p_in_w"] == 0.0 and not b0.value["bistable"]
-    rl = replicas.relOMA_map(pp, targets["CAL-14"], p_in_dbm="preset", with_variants=False)
+    rl = replicas.physics_reloma_map(pp, targets["CAL-14"], p_in_dbm="preset", with_variants=False)
     assert rl.conditions["p_in_w"] == pytest.approx(r.p_line_w)
 
 
@@ -728,13 +775,13 @@ def test_heater_compliance_is_applied(pps):
     heater_power_row, and the bank/map feasibility checks flag a demand above it."""
     r = replicas.StaticRing(pps["g26"], driver_law="current")
     t = r.t_ref
-    p_free = float(r.power_from_u([1.0], t)[0])
-    r.v_comp = 0.8 * math.sqrt(p_free * r._r_heater(t + r.z["hh"] * p_free))
-    p_lim = float(r.power_from_u([1.0], t)[0])
+    p_free = float(r.physics_power_from_u([1.0], t)[0])
+    r.v_comp = 0.8 * math.sqrt(p_free * r._physics_r_heater(t + r.z["hh"] * p_free))
+    p_lim = float(r.physics_power_from_u([1.0], t)[0])
     assert p_lim < p_free
     t_h = t + r.z["hh"] * p_lim
-    assert math.sqrt(p_lim * r._r_heater(t_h)) == pytest.approx(r.v_comp, rel=1e-6)
-    assert bool(r.compliance_ok(0.9 * p_lim, t_h)) and not bool(r.compliance_ok(1.2 * p_lim, t_h))
+    assert math.sqrt(p_lim * r._physics_r_heater(t_h)) == pytest.approx(r.v_comp, rel=1e-6)
+    assert bool(r.validation_compliance_ok(0.9 * p_lim, t_h)) and not bool(r.validation_compliance_ok(1.2 * p_lim, t_h))
     assert replicas.StaticRing(pps["g26"], driver_law="bench_voltage").v_comp == math.inf
 
 
@@ -745,19 +792,19 @@ def test_val8e_reads_the_extraction_share_key(targets, monkeypatch):
     from mrm.validation.measurements import offline
 
     monkeypatch.setattr(offline, "_io_load_artefact", lambda name: art if name == "thermal_val8_imec.json" else None)
-    r = replicas.thermal_step_published_stack(None, targets["VAL-8e"])
-    assert r.ok and r.value == {"tau1_us": 3.0, "tau2_us": 14.0, "share1_frac": 0.4, "share2_frac": 0.6}
-    targets_io.evaluate(targets["VAL-8e"], r.value)
+    r = replicas.physics_thermal_step_published_stack(None, targets["VAL-8e"])
+    assert r.validation_ok and r.value == {"tau1_us": 3.0, "tau2_us": 14.0, "share1_frac": 0.4, "share2_frac": 0.6}
+    targets_io.validation_score_prediction(targets["VAL-8e"], r.value)
     art["comparison"]["VAL-8e"]["predicted"] = {"tau_us": [3.0, 14.0]}
-    assert replicas.thermal_step_published_stack(None, targets["VAL-8e"]).status == "blocked"
+    assert replicas.physics_thermal_step_published_stack(None, targets["VAL-8e"]).status == "blocked"
 
 
 def test_nonfinite_predictions_are_marked(targets, monkeypatch):
-    """A NaN prediction is written as null in the JSON file; the record says so and evaluate() fails it."""
+    """A NaN prediction is written as null in the JSON file; the record says so and validation_score_prediction() fails it."""
     def nan_replica(plant, target=None, **kw):
         return replicas.ReplicaResult("loaded_q_from_3db_width", math.nan, "1")
     monkeypatch.setitem(replicas.REPLICAS, "loaded_q_from_3db_width", nan_replica)
-    rec = replicas.predict_all(ids=["CAL-1"])[0]
+    rec = replicas.assembly_prediction_records(ids=["CAL-1"])[0]
     assert rec["replica_status"] == "ok" and rec["predicted"] is None and rec["predicted_nonfinite"] is True
     assert rec["evaluation"]["level"] == "fail"
 
@@ -765,7 +812,7 @@ def test_nonfinite_predictions_are_marked(targets, monkeypatch):
 def test_other_lines_match_the_control_models_static_point(pps):
     """Independent cross-check of the wrong-line terms and the bus filtering: mrm.control.models.static_point (the
     controllers' bank optics with every line, written separately) gives the same line power at each ring and the
-    same absorbed power at the same ring temperatures as bus_line_powers + StaticRing(lines='all'), and about the
+    same absorbed power at the same ring temperatures as physics_bus_line_powers + StaticRing(lines='all'), and about the
     same oracle heater codes as the bank solve; the own-line-only heat misses ~9 % of it in g26 (the other order
     2.6 FWHM from line n+4, BND-1). Line and absorbed powers agree to rounding (measured <= 1.3e-14): both walk the
     bus NRZ-averaged with the bus segment loss. Until the physics_optics fix static_point left the segment loss out,
@@ -777,7 +824,7 @@ def test_other_lines_match_the_control_models_static_point(pps):
         pytest.skip("control models API not available")
     cond = models.conditions_from_config(pp, 0)
     sp = models.static_point(pp, 0, np.full(pp.n_rings, 107e-12), cond=cond)
-    pl = replicas.bus_line_powers(pp, 0, sp.t_ring_k, v_lo=cond.v_lo, v_hi=cond.v_hi)
+    pl = replicas.physics_bus_line_powers(pp, 0, sp.t_ring_k, v_lo=cond.v_lo, v_hi=cond.v_hi)
     assert pl[0] == pytest.approx(replicas.StaticRing(pp).p_lines_w)                   # ring 0 is first on the bus
     gain = np.zeros(pp.n_rings)
     for n in range(pp.n_rings):
@@ -786,8 +833,8 @@ def test_other_lines_match_the_control_models_static_point(pps):
         t = np.array([float(sp.t_ring_k[n])])
         p_own = float(pl[n, r.line])
         assert p_own == pytest.approx(float(sp.p_in_w[n]), rel=1e-9)
-        own = r.state_grid(r.lam_line, t, t_base=cond.t_base_k, p_in_w=p_own, v_lo=v_lo, v_hi=v_hi)
-        allx = r.state_grid(r.lam_line, t, t_base=cond.t_base_k, p_in_w=p_own, v_lo=v_lo, v_hi=v_hi,
+        own = r.physics_state_grid(r.lam_line, t, t_base=cond.t_base_k, p_in_w=p_own, v_lo=v_lo, v_hi=v_hi)
+        allx = r.physics_state_grid(r.lam_line, t, t_base=cond.t_base_k, p_in_w=p_own, v_lo=v_lo, v_hi=v_hi,
                             lines="all", p_lines_w=pl[n])
         assert float(allx["p_abs"][0, 0]) == pytest.approx(float(sp.p_abs_w[n]), rel=1e-9)
         gain[n] = float(allx["p_abs"][0, 0]) / float(own["p_abs"][0, 0])
@@ -797,5 +844,5 @@ def test_other_lines_match_the_control_models_static_point(pps):
     # it, so the per-ring floor is 2 % and the ~9 % of the docstring holds for the first rings
     assert np.all(gain > 1.02), gain
     assert gain.max() > 1.08, gain
-    bc = replicas._bank_codes(pp, 0, t_base=cond.t_base_k, bias=0.5 * float(cond.v_lo[0] + cond.v_hi[0]), mode="oracle")
+    bc = operating_point._solver_bank_codes(pp, 0, t_base=cond.t_base_k, bias=0.5 * float(cond.v_lo[0] + cond.v_hi[0]), mode="oracle")
     np.testing.assert_allclose(bc["codes"][0], sp.heater_code, rtol=0.005)

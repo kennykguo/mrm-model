@@ -24,7 +24,7 @@ _UNIT_FACTORS: dict[str, float] = {
     "k": 1.0, "ev": Q_E, "j": 1.0, "pj": 1e-12, "fj": 1e-15,
     "pct": 1e-2, "frac": 1.0, "ppm": 1e-6, "codes": 1.0, "lsb": 1.0,
 }
-_SPECIAL_UNITS = ("c", "db", "dbm")           # not linear - allowed only alone, converted by to_si()
+_SPECIAL_UNITS = ("c", "db", "dbm")           # not linear - allowed only alone, converted by physics_to_si()
 _DIMENSIONLESS = "1"
 # values of the unit field that are not units.
 # "mixed" - a set whose keys end in their own units (kind set only).
@@ -55,7 +55,7 @@ def _helper_token_scale(tok: str) -> float | None:
 # `"db"` -> (("db",), ()).
 # `"1"` (dimensionless), `"mixed"` and `"none"` parse to themselves.
 # raises ValueError otherwise.
-def parse_unit(unit: str) -> tuple[
+def helper_parse_unit(unit: str) -> tuple[
     tuple[str, ...],
     tuple[str, ...],
 ]:
@@ -100,26 +100,26 @@ def parse_unit(unit: str) -> tuple[
 
 
 # sI scale of a linear unit — value_SI = factor * value (`"1"` -> 1).
-# raises ValueError for the special units `c` (affine), `db` and `dbm` (logarithmic. use `to_si`) and for `mixed`/`none`.
-def unit_factor(unit: str) -> float:
+# raises ValueError for the special units `c` (affine), `db` and `dbm` (logarithmic. use `physics_to_si`) and for `mixed`/`none`.
+def physics_unit_factor(unit: str) -> float:
     if unit in _SPECIAL_UNITS:
         raise ValueError(f"{unit!r} is not linear; use to_si()")
     if unit in _NON_UNITS:
         raise ValueError(f"{unit!r} is not a unit")
     if unit == _DIMENSIONLESS:
         return 1.0
-    numerator, denominator = parse_unit(unit)
+    numerator, denominator = helper_parse_unit(unit)
 
-    def _scale(tok: str) -> float:
+    def physics_factor_scale(tok: str) -> float:
         if tok.startswith("rt_"):
             return math.sqrt(_helper_token_scale(tok[3:]))
         return _helper_token_scale(tok)
 
     factor = 1.0
     for t in numerator:
-        factor *= _scale(t)
+        factor *= physics_factor_scale(t)
     for t in denominator:
-        factor /= _scale(t)
+        factor /= physics_factor_scale(t)
     return factor
 
 
@@ -128,9 +128,9 @@ def unit_factor(unit: str) -> float:
 # absolute degC (`c`), T_K = T_C + 273.15.
 # `db` becomes the natural-log power ratio x * ln(10) / 10.
 # `dbm` becomes watts, P_W = 1e-3 * 10**(P_dBm / 10).
-# Targets are compared in their printed unit (`evaluate`).
+# Targets are compared in their printed unit (`validation_score_prediction`).
 # this is a convenience for replicas.
-def to_si(
+def physics_to_si(
     value: Any,
     unit: str,
 ) -> Any:
@@ -142,5 +142,5 @@ def to_si(
     elif unit == "c":
         out = arr + T0_K
     else:
-        out = arr * unit_factor(unit)
+        out = arr * physics_unit_factor(unit)
     return out.item() if out.ndim == 0 else out

@@ -7,6 +7,7 @@ For a current experiment, start with the [repository map](../docs/README.md). Th
 | Archived document | Why it was moved | Current reference |
 | --- | --- | --- |
 | [October G26 validation](validation/g26/report.md) and [calibrated G26 validation](validation/g26_calibrated/report.md) | Preserve the dated predictions, fits, numerical studies, charts and machine-readable results from the older plant. | [Current hardware comparisons and reproduction commands](../docs/VALIDATION.md) |
+| [October 10 prediction records](validation/2026-10-10-predictions.json) | These 44 measurement protocols ran at revision `d2328b4`. They preserve the original values and three blocked results. | [Repeat a measurement and find its current result](../docs/VALIDATION.md) |
 | [Earlier replay design and data notes](docs/webviz_display_notes.md) | Detailed panel layout, field descriptions and numeric examples for an earlier export. | [Current viewer data and checks](../webviz/curated-reference.md) |
 | [Model walkthrough](docs/EXPLAINED.md) | Its examples use an older setup. | [Worked experiment](../docs/guide/experiment/main.pdf) and [evidence guide](../docs/guide/evidence/main.pdf) |
 | [Original project brief](docs/research/00_capstone_brief.md) and [coverage checklist](docs/research/00_prior_notes_checklist.md) | These record the research question and initial list of hypotheses. The preset coverage test still checks the list. | [Device inventory](../docs/PARAMETERS.md) and [coverage check](../tests/closure/test_presets.py) |

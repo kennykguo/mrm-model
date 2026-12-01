@@ -10,6 +10,7 @@ from typing import Any
 import numpy as np
 from mrm.calibration.fit_problem import Param, Problem
 from mrm.validation import replicas
+from mrm.validation.measurements import aggressor, operating_point, tracking
 from mrm.calibration.protocols.inputs import (
     BANK,
     Context,
@@ -19,7 +20,7 @@ from mrm.calibration.protocols.inputs import (
 
 
 # CAL-9 - the heater DAC LSB under the assumed law
-# the heater codes of the CAL-9 protocol, from the pieces of `mrm.validation.replicas.stabilizer_code_vs_T`.
+# the heater codes of the CAL-9 protocol, from the pieces of `mrm.validation.replicas.physics_stabilizer_code_vs_t`.
 # the pieces — the A1 aggressor calibrated on the die's thermal ROM, the periodic steady-state rises, the bank locked at half maximum with every line on, and the codes through the heater law, the TCR and the realized DAC.
 # with `uniform`, the aggressor rise of the victim ring is applied to every lane (the replica's variant `aggressor_model=uniform`).
 # returns the statistics of each die (swing, lane offsets, code range) and their medians over the `n_dies` dies.
@@ -34,12 +35,12 @@ def validation_heater_codes(
 ) -> (
     dict  # return = codes (DAC codes) - median swings and extrema, per-die distributions, infeasible count and victim temperature rise - type dict
 ):
-    _, plant = replicas.resolve_plant(cfg, batch=n_dies, uncertainty="nominal", variation=variation,
+    _, plant = replicas.assembly_resolved_plant(cfg, batch=n_dies, uncertainty="nominal", variation=variation,
                                       seeds={"device": int(seed), "uncertainty": 0})
-    scenario, aggressor_waveform, _site = replicas._calibrated_aggressor(plant, which="a1", referencing=referencing)
-    rises = replicas._aggressor_rises(plant, aggressor_waveform)
+    scenario, aggressor_waveform, _site = aggressor._assembly_calibrated_aggressor(plant, which="a1", referencing=referencing)
+    rises = aggressor._physics_aggressor_rises(plant, aggressor_waveform)
     t_base = float(scenario.defaults.get("thermal.t_base_k", 298.15))
-    bias = replicas._scenario_bias(cfg)
+    bias = tracking._helper_scenario_bias(cfg)
     die_stats, infeasible_samples = [], 0
     # Each sampled die has a separate realized device and its own eight parallel heater channels.
     for b in range(plant.batch):
@@ -48,14 +49,14 @@ def validation_heater_codes(
         if uniform:
             rise_ring_k = np.repeat(rise_ring_k[:, :1], plant.n_rings, axis=1)
             rise_heater_k = np.repeat(rise_heater_k[:, :1], plant.n_rings, axis=1)
-        bank = replicas._bank_codes(plant, b, t_base=t_base, bias=bias, mode="half_max", agg_r=rise_ring_k,
+        bank = operating_point._solver_bank_codes(plant, b, t_base=t_base, bias=bias, mode="half_max", agg_r=rise_ring_k,
                                     agg_h=rise_heater_k)
         # Count every requested lock point that the available heater range could not reach.
         infeasible_samples += int(np.sum(bank["infeasible"]))
-        die_stats.append(replicas._code_stats(bank["codes"]))
-    return {"swing": replicas._median_stats(die_stats, "swing"),
-            "lane_offsets": replicas._median_stats(die_stats, "lane_offsets"),
-            "code_range": replicas._median_stats(die_stats, "code_range"), "per_die": die_stats,
+        die_stats.append(operating_point._helper_code_stats(bank["codes"]))
+    return {"swing": operating_point._helper_median_stats(die_stats, "swing"),
+            "lane_offsets": operating_point._helper_median_stats(die_stats, "lane_offsets"),
+            "code_range": operating_point._helper_median_stats(die_stats, "code_range"), "per_die": die_stats,
             "infeasible_samples": infeasible_samples,
             "victim_rise_k": [float(rises["ring"][:, :, 0].min()), float(rises["ring"][:, :, 0].max())]}
 

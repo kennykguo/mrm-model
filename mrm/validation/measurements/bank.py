@@ -15,7 +15,7 @@ from mrm.validation.measurements.static_ring import StaticRing
 # the PD matrices are zero if the system has no PD observer.
 # Element [i, j] maps source ring j to observer ring i.
 # off-diagonal elements are crosstalk.
-def bank_gains(
+def physics_bank_gains(
     pp,
     b: int = 0,
 ) -> dict:
@@ -41,7 +41,7 @@ def bank_gains(
 # bus_loss in 1/m (laser.bus_loss_per_m), spacing in m (layout.ring_spacing_on_bus_m).
 # the plant's bus walk uses the same factor (phase.physics_bus_segment_power_transmission).
 # returns 1 when the spacing is not given.
-def _bus_segment_t2(
+def _physics_bus_segment_t2(
     pp,
     b: int = 0,
 ) -> float:
@@ -60,7 +60,7 @@ def _bus_segment_t2(
 # it starts from the chip-input powers (`p_chip_w` (L,) or the preset's).
 # each upstream ring multiplies the lines by its level-averaged through transmission at its temperature `t_ring_k` (N,) in K, and each bus segment by its loss.
 # Junction levels - (v_lo, v_hi) per ring (N,) in V, or the NRZ levels at `bias_v` - v_hi None everywhere is CW.
-def bus_line_powers(
+def physics_bus_line_powers(
     pp,
     b: int,
     t_ring_k,
@@ -76,7 +76,7 @@ def bus_line_powers(
     rings = [StaticRing(pp, b=b, n=n) for n in range(N)]
     p_at = (rings[0].p_lines_w.copy() if p_chip_w is None else
             np.array(np.broadcast_to(np.asarray(p_chip_w, dtype=float), rings[0].p_lines_w.shape)))
-    seg_t2 = _bus_segment_t2(pp, b)
+    seg_t2 = _physics_bus_segment_t2(pp, b)
     out = np.zeros((N, p_at.size))
     for q, n in enumerate(np.asarray(pp.layout.bus_order, dtype=np.int64).reshape(-1)):
         if q > 0:
@@ -84,11 +84,11 @@ def bus_line_powers(
         out[n] = p_at
         ring = rings[n]
         if bias_v is not None:
-            lo, hi = ring.nrz_levels(bias_v)
+            lo, hi = ring.physics_nrz_levels(bias_v)
         else:
             lo = 0.0 if v_lo is None else float(np.asarray(v_lo, dtype=float).reshape(-1)[n])
             hi = None if v_hi is None else float(np.asarray(v_hi, dtype=float).reshape(-1)[n])
-        o = ring.optics(ring.lam_lines, [t[n]], None, lo, hi)
+        o = ring.physics_optics(ring.lam_lines, [t[n]], None, lo, hi)
         rho_ = 0.0 if hi is None else float(rho)
         p_at = p_at * (rho_ * o["thru1"][0] + (1.0 - rho_) * o["thru0"][0])
     return out

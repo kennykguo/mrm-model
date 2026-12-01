@@ -28,13 +28,13 @@ def test_archived_validation_evidence_stays_readable(preset):
 
     directory = ARCHIVE / preset
     text = (directory / "report.md").read_text()
-    assert report.read_stamp(text)["preset"] == preset
-    assert report._frozen_block(report.DOC_PATH.read_text()) in text
+    assert report.io_read_stamp(text)["preset"] == preset
+    assert report._helper_frozen_block(report.DOC_PATH.read_text()) in text
     for target in re.findall(r"!?\[[^\]]*\]\(([^)]+)\)", text):
         if not target.startswith("#"):
             assert (directory / unquote(target)).exists(), target
     data = report.io_load_report_data(preset, directory)
-    assert report._staleness(data, {"G26": preset, "G25": report.companion_g25(preset)})
+    assert report._validation_staleness(data, {"G26": preset, "G25": report.helper_companion_g25(preset)})
 
 
 def test_fast_report_keeps_target_register_and_writes_portable_links(tmp_path, monkeypatch):
@@ -44,16 +44,16 @@ def test_fast_report_keeps_target_register_and_writes_portable_links(tmp_path, m
 
     monkeypatch.setattr(provenance, "DATA_ROOT", tmp_path)
     frozen = report.DOC_PATH.read_bytes()
-    result = report.generate(recompute=())
+    result = report.io_generate_report(recompute=())
     assert result == tmp_path / "g26" / "report.md"
-    copy = report.generate(out=tmp_path / "my studies" / "device A.md", recompute=())
+    copy = report.io_generate_report(out=tmp_path / "my studies" / "device A.md", recompute=())
     for path in (result, copy):
         text = path.read_text()
         links = re.findall(r"!?\[[^\]]*\]\(([^)]+)\)", text)
         assert any(link.endswith("/report_data.json") for link in links)
         assert any(link.endswith(".svg") for link in links)
         assert all((path.parent / unquote(link)).is_file() for link in links if not link.startswith("#"))
-        issues = report.check(out=path)
+        issues = report.validation_report_staleness(out=path)
         assert issues and all("re-render" not in issue and "missing chart" not in issue for issue in issues), issues
     assert report.DOC_PATH.read_bytes() == frozen
     assert report.helper_default_report_path("/tmp/a/device.yaml") != report.helper_default_report_path("/tmp/b/device.yaml")
@@ -61,14 +61,14 @@ def test_fast_report_keeps_target_register_and_writes_portable_links(tmp_path, m
 
 def test_frozen_block_is_copied_verbatim(tmp_path):
     doc = report.DOC_PATH.read_text()
-    block = report._frozen_block(doc)
-    text = report.render({}, preset="g26", stamp=STAMP, doc_text=doc, charts=False, chart_dir=tmp_path)
+    block = report._helper_frozen_block(doc)
+    text = report.helper_render_report({}, preset="g26", stamp=STAMP, doc_text=doc, charts=False, chart_dir=tmp_path)
     assert block in text
     assert text.index(block) < text.index("## 1.")
     with pytest.raises(ValueError, match="frozen-targets"):
-        report.render({}, preset="g26", stamp=STAMP, doc_text="# no block\n", charts=False, chart_dir=tmp_path)
+        report.helper_render_report({}, preset="g26", stamp=STAMP, doc_text="# no block\n", charts=False, chart_dir=tmp_path)
     # the stamp round-trips
-    st = report.read_stamp(text)
+    st = report.io_read_stamp(text)
     assert st["preset"] == "g26" and st["commit"] == STAMP["commit"] and st["g25_preset"] == "g25_test_vehicle"
 
 
@@ -76,8 +76,8 @@ def test_render_is_deterministic_with_charts(tmp_path):
     """Same data and stamp -> the same Markdown and byte-identical SVG charts (so --fast changes nothing)."""
     data = report.io_load_report_data("g26", ARCHIVE / "g26")
     a, b = tmp_path / "a", tmp_path / "b"
-    ta = report.render(data, preset="g26", stamp=STAMP, charts=True, chart_dir=a, report_dir=tmp_path)
-    tb = report.render(data, preset="g26", stamp=STAMP, charts=True, chart_dir=b, report_dir=tmp_path)
+    ta = report.helper_render_report(data, preset="g26", stamp=STAMP, charts=True, chart_dir=a, report_dir=tmp_path)
+    tb = report.helper_render_report(data, preset="g26", stamp=STAMP, charts=True, chart_dir=b, report_dir=tmp_path)
     fa = sorted(p.name for p in a.glob("*.svg"))
     assert fa == sorted(p.name for p in b.glob("*.svg"))
     for n in fa:
@@ -88,7 +88,7 @@ def test_render_is_deterministic_with_charts(tmp_path):
 
 
 def test_every_fixed_section_is_present(tmp_path):
-    text = report.render(report.io_load_report_data("g26", ARCHIVE / "g26"), preset="g26", stamp=STAMP, charts=False, chart_dir=tmp_path)
+    text = report.helper_render_report(report.io_load_report_data("g26", ARCHIVE / "g26"), preset="g26", stamp=STAMP, charts=False, chart_dir=tmp_path)
     for h in ("## 1. Targets", "## 2. Closure and conflict table", "## 3. Identifiability", "## 4. Uncertainty",
               "## 5. Controller rank stability", "## 6. Generation mix", "## 7. Disagreements with the textbook",
               "## Contamination warnings"):
@@ -105,10 +105,10 @@ def test_target_rows_cover_every_target(tmp_path):
     data = report.io_load_report_data("g26", ARCHIVE / "g26")
     if not data.get("predictions"):
         pytest.skip("predictions not computed")
-    text = report.render(data, preset="g26", stamp=STAMP, charts=False, chart_dir=tmp_path)
+    text = report.helper_render_report(data, preset="g26", stamp=STAMP, charts=False, chart_dir=tmp_path)
     sec = text[text.index("## 1. Targets"):text.index("## 2. Closure")]
     for role in targets_io.TARGET_ROLES:
-        for t in targets_io.load_targets(role):
+        for t in targets_io.io_load_targets(role):
             assert f"| {t.id} | {t.status} |" in sec, t.id
     # unscored entries are shown with their status, never as a pass
     for tid in ("VAL-6", "VAL-7a", "VAL-8e"):
@@ -120,13 +120,13 @@ def test_scoring_uses_the_frozen_tolerance(tmp_path):
     """A fabricated prediction exactly at the target passes; one far off fails (the report scores, not the cache)."""
     data = {"predictions": {"meta": {}, "records": [], "corners": {}}}
     recs = []
-    for t in targets_io.load_targets("validation"):
+    for t in targets_io.io_load_targets("validation"):
         if t.id == "VAL-1":
             recs.append({"id": t.id, "replica_status": "ok", "predicted": t.value})
         if t.id == "VAL-3a":
             recs.append({"id": t.id, "replica_status": "ok", "predicted": t.value + 50.0})
     data["predictions"]["records"] = recs
-    text = report.render(data, preset="g26", stamp=STAMP, charts=False, chart_dir=tmp_path)
+    text = report.helper_render_report(data, preset="g26", stamp=STAMP, charts=False, chart_dir=tmp_path)
     row1 = next(ln for ln in text.splitlines() if ln.startswith("| VAL-1 |"))
     row3 = next(ln for ln in text.splitlines() if ln.startswith("| VAL-3a |"))
     assert "| pass |" in row1 and "| fail |" in row3
@@ -140,27 +140,27 @@ def test_cached_prediction_tracks_the_ring_equations_and_measurement_protocol():
             "mrm/validation/target_measurements/scoring.py"} <= hashes.keys()
     assert any(path.startswith("mrm/data/extracted/") for path in hashes)
     cached = {"predictions": {"meta": {"code_sha256": dict(hashes)}}}
-    assert report._staleness(cached, {}) == []
+    assert report._validation_staleness(cached, {}) == []
     cached["predictions"]["meta"]["code_sha256"][ring] = "old"
     del cached["predictions"]["meta"]["code_sha256"][measurement]
-    warnings = report._staleness(cached, {})
+    warnings = report._validation_staleness(cached, {})
     assert any(ring in warning and "changed" in warning for warning in warnings)
     assert any(measurement in warning and "lacks hashes" in warning for warning in warnings)
 
 
 def test_staleness_is_detected():
-    data = {"predictions": {"meta": {"config_hash": {"g26": "0" * 16}, "targets_sha256": report._target_files_sha()}}}
-    out = report._staleness(data, {"G26": "g26", "G25": "g25_test_vehicle"})
+    data = {"predictions": {"meta": {"config_hash": {"g26": "0" * 16}, "targets_sha256": report._io_target_files_sha()}}}
+    out = report._validation_staleness(data, {"G26": "g26", "G25": "g25_test_vehicle"})
     assert out and "g26 changed" in out[0]
     data = {"predictions": {"meta": {"config_hash": {}, "targets_sha256": {"validation": "x"}}}}
-    assert any("validation.yaml changed" in s for s in report._staleness(data, {"G26": "g26"}))
+    assert any("validation.yaml changed" in s for s in report._validation_staleness(data, {"G26": "g26"}))
 
 
 def test_stale_companion_is_visible_even_if_the_old_bench_still_exists():
     saved = {"identifiability": {"meta": {"presets": {"G26": "g26", "G25": "g25_test_vehicle"}}}}
     requested = {"G26": "g26", "G25": "g25_test_vehicle_calibrated"}
     assert any("used G25 device g25_test_vehicle, requested g25_test_vehicle_calibrated" in issue
-               for issue in report._staleness(saved, requested))
+               for issue in report._validation_staleness(saved, requested))
 
 
 def test_imported_ranking_keeps_its_original_device_and_date(tmp_path):
@@ -170,24 +170,24 @@ def test_imported_ranking_keeps_its_original_device_and_date(tmp_path):
                 "git": {"commit": "other"}, "wall_s": 12, "source": {"chain": [{"file": "original-bank.yaml"}]}}
     (tmp_path / "manifest.json").write_text(json.dumps(manifest))
     (tmp_path / "metrics.json").write_text(json.dumps({"kind": "compare", "summary": {"controllers": {}}}))
-    part = report.compute_ranking("g26", compare_run=tmp_path)
+    part = report.assembly_controller_ranking("g26", compare_run=tmp_path)
     assert part["meta"]["computed_utc"] == manifest["created_utc"]
     assert part["meta"]["config_hash"] == {"source run": "device-A-hash"}
     assert part["meta"]["source"]["files"] == ["original-bank.yaml"]
-    text = "\n".join(report._section_ranking({"ranking": part}))
+    text = "\n".join(report._helper_section_ranking({"ranking": part}))
     assert "bank-A" in text and "device-A-hash" in text
 
 
 def test_companion_preset():
-    assert report.companion_g25("g26") == "g25_test_vehicle"
-    assert report.companion_g25("g26_h86") == "g25_test_vehicle"            # no g25_test_vehicle_h86 preset
-    assert report.companion_g25("g26_calibrated", "mine") == "mine"
+    assert report.helper_companion_g25("g26") == "g25_test_vehicle"
+    assert report.helper_companion_g25("g26_h86") == "g25_test_vehicle"            # no g25_test_vehicle_h86 preset
+    assert report.helper_companion_g25("g26_calibrated", "mine") == "mine"
     if (report.PRESETS_DIR / "g25_test_vehicle_calibrated.yaml").exists():
-        assert report.companion_g25("g26_calibrated") == "g25_test_vehicle_calibrated"
+        assert report.helper_companion_g25("g26_calibrated") == "g25_test_vehicle_calibrated"
 
 
 def test_missing_preset_is_a_clean_error(capsys):
-    assert report.main(["--preset", "no_such_preset_xyz", "--fast", "--out", "/dev/null"]) == 1
+    assert report.io_run_report_command(["--preset", "no_such_preset_xyz", "--fast", "--out", "/dev/null"]) == 1
     assert "no_such_preset_xyz" in capsys.readouterr().err
 
 
@@ -209,7 +209,7 @@ def test_closure_test_links_are_found(tmp_path, monkeypatch):
         "def test_q_closes():\n    assert False\n")
     from mrm.validation.reporting import closure
     monkeypatch.setattr(closure, "REPO", tmp_path)
-    found = report._closure_tests()
+    found = report._io_closure_tests()
     assert found == {"q": ["`tests/closure/test_conflicts.py::test_q_closes`"]}
 
 
@@ -224,7 +224,7 @@ def test_calibrated_leaf_audit_flags_contamination(tmp_path):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         cfg = params.io_load_device(str(f))
-    lines = report._section_identifiability(cfg, {}, "g26_bad_cal", tmp_path, False, tmp_path)
+    lines = report._helper_section_identifiability(cfg, {}, "g26_bad_cal", tmp_path, False, tmp_path)
     # the section 3.2 audit row (section 3.1 can hold a fit record's row of the same leaf)
     lines = lines[lines.index("### 3.2 Leaves tagged `calibrated` in this preset"):]
     row = next(ln for ln in lines if ln.startswith("| `ring.optics.q_loaded`"))
@@ -235,16 +235,16 @@ def test_fit_record_appears_only_in_its_presets_reports():
     """A fit record without a ``preset`` key belongs to g26 (the start) and g26_calibrated (the output) only."""
     if not (report.REPO / "mrm" / "calibration" / "latest_fit.json").exists():
         pytest.skip("no fit record")
-    assert report._calibration_outputs("g26") and report._calibration_outputs("g26_calibrated")
-    assert not report._calibration_outputs("g26_h86") and not report._calibration_outputs("g26_bad_cal")
-    assert report._calibrated("g26_calibrated") and not report._calibrated("g26") and not report._calibrated("g26_h86")
+    assert report._io_calibration_outputs("g26") and report._io_calibration_outputs("g26_calibrated")
+    assert not report._io_calibration_outputs("g26_h86") and not report._io_calibration_outputs("g26_bad_cal")
+    assert report._validation_calibrated("g26_calibrated") and not report._validation_calibrated("g26") and not report._validation_calibrated("g26_h86")
 
 
 def test_scales_fall_back_to_the_tolerance():
-    t = {x.id: x for x in targets_io.load_calibration_targets()}
-    np.testing.assert_allclose(report._residual_scales(t["CAL-1"], 3800.0), [175.0])           # interval/4
-    np.testing.assert_allclose(report._residual_scales(t["CAL-2"], [1.0] * 6), [0.5] * 6)        # sigma
-    s = report._residual_scales(t["CAL-9b"], {"at_code_maxima": 1.0, "at_code_minima": 2.0})
+    t = {x.id: x for x in targets_io.io_load_calibration_targets()}
+    np.testing.assert_allclose(report._helper_residual_scales(t["CAL-1"], 3800.0), [175.0])           # interval/4
+    np.testing.assert_allclose(report._helper_residual_scales(t["CAL-2"], [1.0] * 6), [0.5] * 6)        # sigma
+    s = report._helper_residual_scales(t["CAL-9b"], {"at_code_maxima": 1.0, "at_code_minima": 2.0})
     np.testing.assert_allclose(s, [200.0, 400.0])                                      # per key
 
 
@@ -252,22 +252,22 @@ def test_rel_scale_of_a_curve_uses_y_not_x():
     """The rel-tolerance fallback of a curve target takes the largest |y| (the rel tolerance applies to y), not the
     largest number of the whole mapping (which can be an x value)."""
     import dataclasses
-    t0 = targets_io.load_calibration_targets()[0]
+    t0 = targets_io.io_load_calibration_targets()[0]
     t = dataclasses.replace(t0, kind="curve", value={"x": [1000.0, 2000.0], "y": [1.0, 2.0]}, sigma=None,
                             tolerance={"kind": "rel", "value": 0.1})
-    np.testing.assert_allclose(report._residual_scales(t, [1.5, 2.5]), [0.1, 0.1])     # 0.1 x max|y| / 2
+    np.testing.assert_allclose(report._helper_residual_scales(t, [1.5, 2.5]), [0.1, 0.1])     # 0.1 x max|y| / 2
 
 
 def test_recompute_list_ignores_blank_parts(monkeypatch):
     """``--recompute "predictions, "`` recomputes predictions only (a trailing comma or space is not a part)."""
     seen = {}
-    monkeypatch.setattr(report, "generate", lambda preset, **kw: seen.update(kw))
-    assert report.main(["--recompute", "predictions, ", "--out", "/dev/null"]) == 0
+    monkeypatch.setattr(report, "io_generate_report", lambda preset, **kw: seen.update(kw))
+    assert report.io_run_report_command(["--recompute", "predictions, ", "--out", "/dev/null"]) == 0
     assert seen["recompute"] == ("predictions",)
 
 
 def test_jacobian_targets_are_calibration_only():
-    ids = [t.id for t in report._jacobian_targets()]
+    ids = [t.id for t in report._helper_jacobian_targets()]
     assert ids and all(i.startswith("CAL-") for i in ids)
     assert "CAL-6" not in ids and not any(i.startswith(("CAL-12", "CAL-13")) for i in ids)
 
@@ -280,7 +280,7 @@ def test_cached_sensitivity_is_consistent():
         pytest.skip("sensitivity not computed")
     assert len(sens_data["top"]) == report.SENS_TOP
     from mrm.validation import sensitivity
-    assert sens_data["top"] == sensitivity.screen_top(sens_data["tornado"], report.SENS_TOP)
+    assert sens_data["top"] == sensitivity.helper_screen_top(sens_data["tornado"], report.SENS_TOP)
     for m, e in sens_data["sobol"].items():
         if "st" in e:
             assert e["names"] == sens_data["top"]
@@ -288,7 +288,7 @@ def test_cached_sensitivity_is_consistent():
 
 
 def test_sensitivity_chunks_give_every_row_its_own_seeds(monkeypatch):
-    """evaluate_worlds runs each chunk as its own experiment. The seed bases of a chunk are offset by its first row,
+    """physics_evaluate_worlds runs each chunk as its own experiment. The seed bases of a chunk are offset by its first row,
     so row i of the design has noise seed 300 + i for any chunk size (a Saltelli row and its AB_i partner must not
     share noise). No engine run: the experiment is replaced by a stub that reads the seeds of each chunk file."""
     from types import SimpleNamespace
@@ -305,9 +305,9 @@ def test_sensitivity_chunks_give_every_row_its_own_seeds(monkeypatch):
         noise_seeds.extend(int(exp["seeds"]["noise"]) + b for b in range(n))     # world b of a chunk: base + b
         return SimpleNamespace(summary={"world_summary": {"m": [0.0] * n}})
     monkeypatch.setattr(experiment, "run", fake_run)
-    monkeypatch.setattr(sensitivity, "check_injection", lambda space, U: {"ok": True})
-    U = np.tile(sensitivity.UncertaintySpace(report._load_cfg("g26")).nominal_u(), (5, 1))
-    worlds = report.evaluate_worlds("g26", U, chunk=2, log=lambda s: None)
+    monkeypatch.setattr(sensitivity, "validation_check_injection", lambda space, U: {"ok": True})
+    U = np.tile(sensitivity.UncertaintySpace(report._io_load_cfg("g26")).helper_nominal_u(), (5, 1))
+    worlds = report.physics_evaluate_worlds("g26", U, chunk=2, log=lambda s: None)
     assert worlds["m"].shape == (5,)
     assert noise_seeds == [300, 301, 302, 303, 304]
 
@@ -323,11 +323,11 @@ def test_undefined_tornado_metric_is_not_listed_as_no_change(tmp_path):
     key = sens_data["metrics"][0]["key"]
     row = sens_data["tornado"][key][0]
     row.update(lo=float("nan"), hi=float("nan"), swing=float("nan"))
-    lines = report._section_uncertainty({"sensitivity": sens_data}, tmp_path, False, tmp_path)
+    lines = report._helper_section_uncertainty({"sensitivity": sens_data}, tmp_path, False, tmp_path)
     entry = f"`{row['entry']}`"
     undefined = [ln for ln in lines if ln.startswith(f"{key} is not defined")]
     assert len(undefined) == 1 and entry in undefined[0]
-    sec = lines[lines.index(f"**{key}** (nominal {report._fmt_num(sens_data['base'].get(key))} "
+    sec = lines[lines.index(f"**{key}** (nominal {report._helper_fmt_num(sens_data['base'].get(key))} "
                             f"{sens_data['metrics'][0]['unit']})"):]
     sec = sec[:sec.index(undefined[0])]
     assert not any(ln.startswith(f"| {entry} |") for ln in sec)
@@ -340,16 +340,16 @@ def test_injected_worlds_run_on_the_engine():
     layer (the protocol of the uncertainty set), so the tornado base is the nominal world (~1 min)."""
     from mrm.sim import experiment
     from mrm.validation import sensitivity
-    space = sensitivity.UncertaintySpace(report._load_cfg("g26"))
-    u0 = space.nominal_u()
+    space = sensitivity.UncertaintySpace(report._io_load_cfg("g26"))
+    u0 = space.helper_nominal_u()
     i = space.names.index("thermo_optic")
     u1 = u0.copy()
-    u1[i] = space.axes["thermo_optic"].u_of_value("H86")
-    world_metrics = report.evaluate_worlds("g26", np.vstack([u0, u1]), n_threads=2)
+    u1[i] = space.axes["thermo_optic"].helper_u_of_value("H86")
+    world_metrics = report.physics_evaluate_worlds("g26", np.vstack([u0, u1]), n_threads=2)
     import tempfile
     with tempfile.TemporaryDirectory() as td:
         f = Path(td) / "nom.yaml"
-        f.write_text(report._sensitivity_experiment_yaml("g26", 1).replace("kind: mc", "kind: run").replace(
+        f.write_text(report._assembly_sensitivity_experiment_yaml("g26", 1).replace("kind: mc", "kind: run").replace(
             "uncertainty: lhs", "uncertainty: nominal").replace("  n_mc: 1\n", "  batch: 1\n"))
         res = experiment.run(str(f), write=False, log=lambda s: None, options={"n_threads": 2, "record": []})
     nom = experiment.packing_world_scores(res.cases["main"].metrics)
@@ -376,23 +376,23 @@ def test_closure_scan_ignores_strings_and_needs_the_decorator(tmp_path, monkeypa
         "def test_rth_loose():\n    assert False\n")
     from mrm.validation.reporting import closure
     monkeypatch.setattr(closure, "REPO", tmp_path)
-    assert report._closure_tests() == {"rth": ["`tests/closure/test_mixed.py::test_rth_loose` (not strict)"]}
+    assert report._io_closure_tests() == {"rth": ["`tests/closure/test_mixed.py::test_rth_loose` (not strict)"]}
 
 
 def test_repository_closure_links_are_real_xfail_tests():
-    for slug, tests in report._closure_tests().items():
+    for slug, tests in report._io_closure_tests().items():
         for t in tests:
             assert "tests/verification/test_report.py" not in t, (slug, t)
 
 
 def test_fit_target_audit():
-    assert report._fit_target_audit(["CAL-1", "CAL-9a", "CAL-13a"]) == []
-    out = report._fit_target_audit(["CAL-1", "VAL-2a", "BND-1"])
+    assert report._validation_fit_target_audit(["CAL-1", "CAL-9a", "CAL-13a"]) == []
+    out = report._validation_fit_target_audit(["CAL-1", "VAL-2a", "BND-1"])
     assert out and out[0].startswith("CONTAMINATION") and "VAL-2a" in out[0] and "BND-1" in out[0]
-    assert any("fit: false" in x for x in report._fit_target_audit(["CAL-6"]))
-    assert any("unknown" in x for x in report._fit_target_audit(["CAL-99"]))
-    exc = [e.id for e in targets_io.load_excluded()]
-    assert any("excluded" in x for x in report._fit_target_audit(exc[:1]))
+    assert any("fit: false" in x for x in report._validation_fit_target_audit(["CAL-6"]))
+    assert any("unknown" in x for x in report._validation_fit_target_audit(["CAL-99"]))
+    exc = [e.id for e in targets_io.io_load_excluded()]
+    assert any("excluded" in x for x in report._validation_fit_target_audit(exc[:1]))
 
 
 def _fake_fit(targets_of_group, decision_targets):
@@ -424,13 +424,13 @@ def test_calibration_fit_section_renders_and_audits(tmp_path):
     id anywhere in a group."""
     c = _fake_fit(["CAL-1", "CAL-2"], ["CAL-1"])
     c["_file"] = "mrm/calibration/latest_fit.json"
-    lines = report._section_calibration_fit(c, tmp_path, True, tmp_path)
+    lines = report._helper_section_calibration_fit(c, tmp_path, True, tmp_path)
     text = "\n".join(lines)
     assert "Audit: ok" in text and "| `ring.optics.q_loaded` | device |" in text
     assert (tmp_path / "profiles_optics.svg").exists()
     bad = _fake_fit(["CAL-1"], ["CAL-1", "VAL-2a"])
     bad["_file"] = "x.json"
-    assert "CONTAMINATION" in "\n".join(report._section_calibration_fit(bad, tmp_path, False, tmp_path))
+    assert "CONTAMINATION" in "\n".join(report._helper_section_calibration_fit(bad, tmp_path, False, tmp_path))
 
 
 def test_jacobian_moves_only_plants_that_share_the_leaf(monkeypatch):
@@ -443,11 +443,11 @@ def test_jacobian_moves_only_plants_that_share_the_leaf(monkeypatch):
         q = float(cfg.leaves["ring.optics.q_loaded"].value)
         il = float(cfg.leaves["optical_path.chip_input_loss_db"].value)
         return SimpleNamespace(status="ok", value=q / 100.0 + 10.0 * il, notes=[], variants={}, conditions={})
-    monkeypatch.setattr(replicas, "run_target", fake_run)
+    monkeypatch.setattr(replicas, "assembly_target_prediction", fake_run)
     from mrm.validation.reporting import predictions
-    monkeypatch.setattr(predictions, "_jacobian_targets",
-                        lambda: [t for t in targets_io.load_calibration_targets() if t.id in ("CAL-7", "CAL-8")])
-    ident = report.compute_identifiability({"G26": "g26", "G25": "g25_test_vehicle"},
+    monkeypatch.setattr(predictions, "_helper_jacobian_targets",
+                        lambda: [t for t in targets_io.io_load_calibration_targets() if t.id in ("CAL-7", "CAL-8")])
+    ident = report.assembly_identifiability_study({"G26": "g26", "G25": "g25_test_vehicle"},
                                            params=(("ring.optics.q_loaded", ""),
                                                    ("optical_path.chip_input_loss_db", "")),
                                            log=lambda s: None)

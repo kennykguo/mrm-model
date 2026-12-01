@@ -18,9 +18,9 @@ from mrm.validation.reporting.definitions import (
     REPO,
 )
 from mrm.validation.reporting.formatting import (
-    _fmt_num,
+    _helper_fmt_num,
     _helper_fmt_value,
-    _md_cell,
+    _helper_md_cell,
 )
 from mrm.validation.reporting.plots import (
     _helper_pyplot,
@@ -33,8 +33,8 @@ from mrm.validation.reporting.provenance import (
 
 # section 3 - identifiability and the calibration record
 # return True when a non-base preset has a calibration output record.
-def _calibrated(preset: str) -> bool:
-    return preset != "g26" and bool(_calibration_outputs(preset))
+def _validation_calibrated(preset: str) -> bool:
+    return preset != "g26" and bool(_io_calibration_outputs(preset))
 
 
 # read calibration result records that apply to `preset`.
@@ -42,7 +42,7 @@ def _calibrated(preset: str) -> bool:
 # Accept schemas that start with `mrm.calibration` and name this preset.
 # Records without a preset apply only to `FIT_RECORD_PRESETS`.
 # this includes latest_fit.json, which describes the g26 and G25 fit that writes g26_calibrated.
-def _calibration_outputs(preset: str) -> list[dict]:
+def _io_calibration_outputs(preset: str) -> list[dict]:
     out = []
     for root in (REPO / "mrm" / "calibration", REPO / "docs" / "calibration"):
         if not root.is_dir():
@@ -65,11 +65,11 @@ def _calibration_outputs(preset: str) -> list[dict]:
 # CAL-6 checks apparent thermal sensitivity and may not be fitted.
 # see mrm/validation/targets/README.md.
 # return an empty list when all ids may be fitted.
-def _fit_target_audit(ids: Sequence[str]) -> list[str]:
-    cal_targets = {t.id: t for t in targets_io.load_calibration_targets()}
-    held_out_ids = {t.id for r in targets_io.HELD_OUT_ROLES for t in targets_io.load_targets(r)}
+def _validation_fit_target_audit(ids: Sequence[str]) -> list[str]:
+    cal_targets = {t.id: t for t in targets_io.io_load_calibration_targets()}
+    held_out_ids = {t.id for r in targets_io.HELD_OUT_ROLES for t in targets_io.io_load_targets(r)}
     try:
-        excluded_ids = {e.id for e in targets_io.load_excluded()}
+        excluded_ids = {e.id for e in targets_io.io_load_excluded()}
     except Exception:                                                   # noqa: BLE001
         excluded_ids = set()
     out = []
@@ -90,7 +90,7 @@ def _fit_target_audit(ids: Sequence[str]) -> list[str]:
 
 # plot profile likelihoods for one calibration group.
 # show chi2 - chi2_min against each parameter, with the 95 % threshold dashed and prior ends grey.
-def _chart_profiles(
+def _io_chart_profiles(
     profiles: Mapping[str, Mapping],
     path: Path,
 ) -> None:
@@ -126,7 +126,7 @@ def _chart_profiles(
 
 # build section 3.1 from a `mrm.calibration.fit/1` record.
 # for each group, show the target audit, hypothesis comparison, leaf decisions and profile chart.
-def _section_calibration_fit(record: Mapping, chart_dir: Path, charts: bool, report_dir: Path) -> list[str]:
+def _helper_section_calibration_fit(record: Mapping, chart_dir: Path, charts: bool, report_dir: Path) -> list[str]:
     groups = record.get("groups") or {}
     sha, _, suffix = str(record.get("git_commit") or "").partition("-")          # "<sha>[-dirty]"
     out = [f"From `{record['_file']}` (schema `{record.get('schema')}`, created {record.get('created_utc')}, commit "
@@ -139,7 +139,7 @@ def _section_calibration_fit(record: Mapping, chart_dir: Path, charts: bool, rep
             ids |= set(map(str, (fit.get("targets") or {}).keys()))
         for decision in grp.get("decisions") or []:
             ids |= set(map(str, decision.get("targets") or [])) | set(map(str, (decision.get("residual") or {}).keys()))
-        audit = _fit_target_audit(sorted(ids))
+        audit = _validation_fit_target_audit(sorted(ids))
         comparison = grp.get("comparison") or {}
         out += [f"**Group `{group}`** (nominal hypothesis `{grp.get('nominal')}`, best `{comparison.get('best')}`). "
                 f"Targets: {', '.join(sorted(ids)) or 'none'}. Audit: "
@@ -150,11 +150,11 @@ def _section_calibration_fit(record: Mapping, chart_dir: Path, charts: bool, rep
                     "|---|---|---|---|---|---|---|"]
             for r in rows:
                 fit = fits.get(r.get("hypothesis")) or {}
-                out.append(f"| {_md_cell(r.get('hypothesis'))} | {_fmt_num(r.get('chi2'))} | {r.get('dof')} | "
-                           f"{_fmt_num(fit.get('birge2'))} | {_fmt_num(r.get('delta_chi2'))} | "
-                           f"{_fmt_num(r.get('likelihood_ratio_birge'))} | {_fmt_num(r.get('delta_aic'))} |")
+                out.append(f"| {_helper_md_cell(r.get('hypothesis'))} | {_helper_fmt_num(r.get('chi2'))} | {r.get('dof')} | "
+                           f"{_helper_fmt_num(fit.get('birge2'))} | {_helper_fmt_num(r.get('delta_chi2'))} | "
+                           f"{_helper_fmt_num(r.get('likelihood_ratio_birge'))} | {_helper_fmt_num(r.get('delta_aic'))} |")
             if comparison.get("note"):
-                out += ["", _md_cell(comparison["note"])]
+                out += ["", _helper_md_cell(comparison["note"])]
             out.append("")
         decisions = grp.get("decisions") or []
         if decisions:
@@ -163,13 +163,13 @@ def _section_calibration_fit(record: Mapping, chart_dir: Path, charts: bool, rep
             for decision in decisions:
                 ident = decision.get("identifiable") or {}
                 out.append(f"| `{decision.get('path')}` | {decision.get('scope')} | "
-                           f"{_md_cell(_helper_fmt_value(decision.get('value')))} "
-                           f"({_md_cell(_helper_fmt_value(decision.get('previous_value')))}) | {decision.get('provenance')} "
+                           f"{_helper_md_cell(_helper_fmt_value(decision.get('value')))} "
+                           f"({_helper_md_cell(_helper_fmt_value(decision.get('previous_value')))}) | {decision.get('provenance')} "
                            f"({decision.get('previous_provenance')}) | "
-                           f"{_md_cell(_helper_fmt_value(ident.get('profile_95')))} | "
-                           f"{_md_cell(_helper_fmt_value(ident.get('prior')))} | {_fmt_num(ident.get('width_frac'), 3)} | "
-                           f"{_md_cell(ident.get('rule'))} | {_md_cell(_helper_fmt_value(ident.get('unique')))} | "
-                           f"{_md_cell(_helper_fmt_value(decision.get('targets')))} |")
+                           f"{_helper_md_cell(_helper_fmt_value(ident.get('profile_95')))} | "
+                           f"{_helper_md_cell(_helper_fmt_value(ident.get('prior')))} | {_helper_fmt_num(ident.get('width_frac'), 3)} | "
+                           f"{_helper_md_cell(ident.get('rule'))} | {_helper_md_cell(_helper_fmt_value(ident.get('unique')))} | "
+                           f"{_helper_md_cell(_helper_fmt_value(decision.get('targets')))} |")
             out.append("")
         # show profiles for the written nominal hypothesis to match the leaf decisions above.
         # use the best hypothesis when the nominal has no profiles.
@@ -178,8 +178,8 @@ def _section_calibration_fit(record: Mapping, chart_dir: Path, charts: bool, rep
         if profiles:
             f = chart_dir / f"profiles_{re.sub(r'[^a-z0-9_]+', '_', str(group).lower())}.svg"
             if charts:
-                _chart_profiles(profiles, f)
+                _io_chart_profiles(profiles, f)
             out += [f"![profile likelihoods, group {group}, hypothesis {hyp}]({helper_chart_link(f, report_dir)})", ""]
     if record.get("notes"):
-        out += ["Calibration notes: " + _md_cell("; ".join(map(str, record["notes"]))), ""]
+        out += ["Calibration notes: " + _helper_md_cell("; ".join(map(str, record["notes"]))), ""]
     return out

@@ -13,14 +13,14 @@ CALIBRATION_DIR = Path(__file__).resolve().parents[2] / "calibration"
 _FORBIDDEN_TEXT = re.compile(r"(?:validation|bounds)\.ya?ml|VALIDATION\.md|targets[/\\](?:validation|bounds)"
                              r"|mrm[./\\]validation[./\\]report")
 # Functions that take a role - calibration code may call them only with the literal role "calibration".
-_ROLE_FUNCS = frozenset({"load_targets", "read_raw", "targets_path", "file_sha256", "schema_errors"})
+_ROLE_FUNCS = frozenset({"io_load_targets", "io_read_raw", "io_targets_path", "io_file_sha256", "validation_schema_errors"})
 # Names that reach a file other than calibration.yaml (every role, the held-out or excluded files, the frozen header of docs/VALIDATION.md) - calibration code must not use them at all.
-_FORBIDDEN_NAMES = frozenset({"load_all", "HELD_OUT_ROLES", "FROZEN_ROLES", "TARGETS_DIR", "DOC_VALIDATION",
-                              "read_frozen_header", "header_errors", "frozen_header_block", "load_excluded"})
+_FORBIDDEN_NAMES = frozenset({"io_load_all", "HELD_OUT_ROLES", "FROZEN_ROLES", "TARGETS_DIR", "DOC_VALIDATION",
+                              "io_read_frozen_header", "validation_header_errors", "io_frozen_header_block", "io_load_excluded"})
 _REPORT_MODULE = re.compile(r"^(?:mrm\.)?validation\.report(?:ing)?(?:\.|$)")
 
 
-# true for `mrm.validation.targets_io`, for the package `mrm.validation` (it re-exports load_targets), and for relative spellings of both (`..validation.targets_io`, `..validation`).
+# true for `mrm.validation.targets_io`, for the package `mrm.validation` (it re-exports io_load_targets), and for relative spellings of both (`..validation.targets_io`, `..validation`).
 def _validation_is_targets_io_module(
     mod: str | None,  # mod = module (1) - dotted module portion of a Python import - type str or None
     level: int,  # level = depth (1) - number of dots preceding a relative import - type int
@@ -96,7 +96,7 @@ def _validation_python_target_access(
     rel: Path,  # rel = file (1) - source path printed beside each relevant line - type Path
 ) -> list[str]:  # return = findings (1) - accesses that could use held-out targets during fitting - type list[str]
     out: list[str] = []
-    # Import aliases of the role functions (from mrm.validation.targets_io import load_targets as lt - also from the package mrm.validation, which re-exports load_targets).
+    # Import aliases of the role functions (from mrm.validation.targets_io import io_load_targets as lt - also from the package mrm.validation, which re-exports io_load_targets).
     role_alias: dict[str, str] = {f: f for f in _ROLE_FUNCS}
     # Associate imported aliases with their original target loaders before inspecting calls.
     for node in ast.walk(tree):

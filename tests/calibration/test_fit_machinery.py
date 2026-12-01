@@ -164,7 +164,7 @@ def test_missing_interval_prediction_cannot_fit_or_pass():
     checked = core.validation_target_residuals(target, [3850, np.nan, np.inf])
     assert checked[0] == 0
     assert np.all(np.isfinite(checked[1:])) and np.all(checked[1:] >= 100)
-    assert not targets_io.evaluate(target, np.nan).passed
+    assert not targets_io.validation_score_prediction(target, np.nan).passed
 
 
 def test_missing_curve_points_keep_the_measured_covariance():

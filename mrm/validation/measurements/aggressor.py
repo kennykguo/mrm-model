@@ -32,7 +32,7 @@ def _helper_aggressor_site(pp) -> str | None:
 # DC ratio (aggressor -> heater_resistor) / (aggressor -> ring_mode_weighted) for this ring.
 # it says how much the heater resistor warms per kelvin of ring rise from the aggressor.
 # None without an aggressor source.
-def _aggressor_ratio(
+def _physics_aggressor_heater_to_ring_ratio(
     pp,
     ring: StaticRing,
 ) -> float | None:
@@ -49,7 +49,7 @@ def _aggressor_ratio(
 # the slide-10 (`a1`) or 808 degC/s (`a2`) aggressor of mrm.scenarios, calibrated on this plant's ROM.
 # the calibration is the one the engine uses - the Foster responses aggressor -> victim ring, the model's R1 law, and (with `ring_t0='lock'`) the victim's lock temperature as the starting point of the resonance target.
 # returns (scenario, CalibratedWaveform, site).
-def _calibrated_aggressor(
+def _assembly_calibrated_aggressor(
     pp,
     *,
     which: str = "a1",
@@ -93,7 +93,7 @@ def _calibrated_aggressor(
 # return the last period, with t = 0 at the target cusp.
 # t_s has shape (n_samples,) in s.
 # ring and heater each have shape (n_samples, B, N) in K.
-def _aggressor_rises(
+def _physics_aggressor_rises(
     pp,
     cw,
     *,

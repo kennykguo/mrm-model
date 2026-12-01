@@ -10,6 +10,7 @@ from typing import Any
 import numpy as np
 from mrm.calibration.fit_problem import Param, Problem
 from mrm.validation import replicas
+from mrm.validation.measurements import static_ring
 from mrm.calibration.protocols.inputs import (
     BENCH,
     Context,
@@ -48,14 +49,14 @@ def _validation_heater_measurements(
     median_leaves = {LEAF_P_FSR: th["p_fsr_mw"], LEAF_R_COLD: th["r_cold_ohm"],
                      LEAF_HEATER_SELF_RATIO: th["heater_self_ratio"]}
     cfg = ctx.assembly_device(BENCH, median_leaves, alts=alts)
-    fsr_result = replicas.heater_power_per_fsr(cfg, cal3a)
+    fsr_result = replicas.physics_heater_power_per_fsr(cfg, cal3a)
     # For equal heater thermal resistance, the ratio must scale with the swept device's power per FSR. Equal-ratio transfer leaves it unchanged.
     ratio_dev = th["heater_self_ratio"] * (th["p_fsr_swept_device_mw"] / th["p_fsr_mw"]
                                            if hyp == "same_rth_heater" else 1.0)
     device_leaves = dict(median_leaves, **{LEAF_P_FSR: th["p_fsr_swept_device_mw"],
                                            LEAF_HEATER_SELF_RATIO: ratio_dev,
                                            LEAF_R_COLD: th["r_cold_ohm"] * th["r_cold_swept_device_rel"]})
-    sweep_result = replicas.resonance_vs_heater_v(ctx.assembly_device(BENCH, device_leaves, alts=alts), cal4)
+    sweep_result = replicas.physics_resonance_vs_heater_v(ctx.assembly_device(BENCH, device_leaves, alts=alts), cal4)
     # The median power and voltage come from one sweep. The 14 wavelength shifts come from the separately measured device.
     return {"CAL-3a": fsr_result.value, "CAL-3b": fsr_result.variants["voltage_v"],
             "CAL-4": sweep_result.value}
@@ -87,10 +88,10 @@ def _assembly_heater_diagnostics(
     cfg = ctx.assembly_device(BENCH, {LEAF_P_FSR: th["p_fsr_mw"], LEAF_R_COLD: th["r_cold_ohm"],
                              LEAF_HEATER_SELF_RATIO: th["heater_self_ratio"]},
                      alts=alts)
-    _, plant = replicas.resolve_plant(cfg)
+    _, plant = replicas.assembly_resolved_plant(cfg)
     z_k_per_w = float(np.asarray(plant.thermal.z_heater_ring_k_per_w).ravel()[0])  # heater -> ring, K/W
     tcr = float(np.asarray(plant.heater.tcr_per_k).ravel()[0])                     # 1/K
-    fsr_nm = float(replicas._fsr_m(replicas.StaticRing(plant)) * 1e9)
+    fsr_nm = float(static_ring._physics_fsr_m(replicas.StaticRing(plant)) * 1e9)
     y_per_w = tcr * th["heater_self_ratio"] * z_k_per_w                            # y = TCR x R_th,H, 1/W
     return {"z_heater_ring_k_per_mw": z_k_per_w * 1e-3, "tcr_per_k": tcr, "y_per_mw": y_per_w * 1e-3,
             "r_th_heater_k_per_mw": th["heater_self_ratio"] * z_k_per_w * 1e-3,
@@ -134,7 +135,7 @@ def assembly_heater_problems(
     # CAL-4 (a voltage sweep) identifies the droop y / R0 of that device, so y (and the median's R0 = R_hot / (1 + y P_FSR), and the ratio) depend on its R0.
     # the preset's variation entry gives the spread from device to device (lognormal, die and ring sigma).
     # it enters as a Gaussian prior on ln(R0_dev / R0) - a constraint residual, not a datum. 0.06 is the log sigma when the entry gives none.
-    bench_cfg = replicas.load_config(ctx.cache_device_parent(BENCH))
+    bench_cfg = replicas.io_load_config(ctx.cache_device_parent(BENCH))
     r0_variation = bench_cfg.variation.get(LEAF_R_COLD)
     variation_fields = dict(getattr(r0_variation, "fields", {}) or {})
     r0_log_sigma = math.hypot(float(variation_fields.get("die_sigma", 0.0)),
@@ -142,7 +143,7 @@ def assembly_heater_problems(
     # the R0 leaf's declared range ([37, 58] ohm - the G25 hot range divided by 1 + y P_FSR, for every droop that the thermo-optic worlds need).
     # the fit bounds reach 35 ohm - the half-prior rule takes the declared width when it is narrower (Param.declared_range).
     # read it from the preset as written, not from bench_cfg - bench_cfg is the scratch child whose R0 range was widened to [25, 80] above for the swept device, and that range is not a prior.
-    r0_lo, r0_hi = (float(x) for x in replicas.load_config(BENCH).leaves[LEAF_R_COLD].range)
+    r0_lo, r0_hi = (float(x) for x in replicas.io_load_config(BENCH).leaves[LEAF_R_COLD].range)
     probs = []
     # Each thermo-optic world admits both proposed ways of transferring heater droop between devices.
     for thermo_h, hyp in [(t, h) for t in thermo for h in hypotheses]:

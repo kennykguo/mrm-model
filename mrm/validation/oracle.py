@@ -1,7 +1,7 @@
 # benchmark an ideal controller that can read the true plant state.
-# `oracle_target` finds the largest optical modulation amplitude, OMA, among detunings that pass the thermal stability test.
+# `physics_oracle_target` finds the largest optical modulation amplitude, OMA, among detunings that pass the thermal stability test.
 # detuning is lambda_res - lambda_line, so positive means the resonance is red of the laser.
-# `reachable` checks whether the heater and shared supply can hold that point.
+# `validation_reachable` checks whether the heater and shared supply can hold that point.
 # a penalty against an unreachable target reflects a plant limit.
 # hold the heater command fixed and require Z_opt(0) dP_abs/dT_R < 1, with any requested margin.
 # the optical thermal resistance is in K/W and the absorption derivative is in W/K.
@@ -28,7 +28,7 @@ import numpy as np
 from mrm.control import models as linear_models
 from mrm.control.baselines.kalman_lqg import design_lqg
 
-__all__ = ["TruthState", "OracleTarget", "oracle_target", "oma_penalty_db", "reloma_db", "reachable", "Oracle"]
+__all__ = ["TruthState", "OracleTarget", "physics_oracle_target", "physics_oma_penalty_db", "physics_reloma_db", "validation_reachable", "Oracle"]
 
 _PM = 1e12                 # m -> pm
 _Y_DETUNING = 1            # LinearModel output row - detuning_m (m)
@@ -59,7 +59,7 @@ class TruthState:
 # reloma_db = 10 log10(OMA / P_in) (dB).
 # loop_gain — Z_opt dP_abs/dT_R at the target (< 1).
 # heater_code — the static heater code (float).
-# reachable — True where the heater can hold the target (`reachable`).
+# reachable — True where the heater can hold the target (`validation_reachable`).
 # an OMA penalty against an unreachable target measures the world, not the controller.
 # static — the StaticPoint of each world at its target.
 @dataclass(frozen=True)
@@ -83,7 +83,7 @@ class OracleTarget:
 # the code is strictly inside the DAC range with dP/dcode > 0 (not clipped, not in the driver's compliance).
 # the array supply can deliver the whole bank (`StaticPoint.supply_scale` = 1 — total power within array.heater_total_power_max_w AND total current within array.heater_supply_current_max_a).
 # Above either limit the supply droops every heater, and then no ring of the world is reachable.
-def reachable(
+def validation_reachable(
     pp,
     sp,
 ) -> np.ndarray:
@@ -100,7 +100,7 @@ def reachable(
 # the oracle's target in every world of the TRUE PlantParams `pp`.
 # conditions — one Conditions per world, or None to take each world's nominal conditions from `cfg` (`models.conditions_from_config`).
 # stable_margin — the target's loop gain must be below 1 - stable_margin.
-def oracle_target(
+def physics_oracle_target(
     pp,
     conditions,
     *,
@@ -124,18 +124,18 @@ def oracle_target(
         out["p_in_w"][b] = operating_point.p_in_w
         out["loop_gain"][b] = operating_point.loop_gain_opt
         out["heater_code"][b] = operating_point.heater_code
-        reachable_points[b] = reachable(pp, operating_point)
+        reachable_points[b] = validation_reachable(pp, operating_point)
     return OracleTarget(detuning_m=out["detuning_m"], oma_w=out["oma_w"], oma_unrestricted_w=out["oma_unrestricted_w"],
                         detuning_unrestricted_m=out["detuning_unrestricted_m"], p_in_w=out["p_in_w"],
-                        reloma_db=reloma_db(out["oma_w"], out["p_in_w"]), loop_gain=out["loop_gain"],
+                        reloma_db=physics_reloma_db(out["oma_w"], out["p_in_w"]), loop_gain=out["loop_gain"],
                         heater_code=out["heater_code"], reachable=reachable_points, static=statics)
 
 
 # relOMA = OMA / P_in in dB, with P_in the power of the ring's line at the ring (W).
 # P_in is the reference of the printed definition ("1 mW of laser into the MRM", Bunandar, Hot Chips 37, slide 16).
-# the OMA of `oracle_target` is measured at the bus output, after the downstream rings.
+# the OMA of `physics_oracle_target` is measured at the bus output, after the downstream rings.
 # so this relOMA is a little lower than the through-port relOMA of the replicas and of the engine (about 0.35 dB at g26 nominal. see archive/docs/handoff/replicas.md, "Findings the predictions reveal", item 7).
-def reloma_db(
+def physics_reloma_db(
     oma_w,
     p_in_w,
 ) -> np.ndarray:
@@ -145,7 +145,7 @@ def reloma_db(
 # oMA penalty against the oracle at the same instant — 10 log10(OMA_oracle / OMA) in dB.
 # the penalty is >= 0 when the controller is worse than the oracle.
 # OMA 0 gives +inf.
-def oma_penalty_db(
+def physics_oma_penalty_db(
     oma_w,
     oracle_oma_w,
 ) -> np.ndarray:
@@ -198,7 +198,7 @@ class Oracle:
 
     # per-world design
     # solve the target of world b at conditions `cond` and design the LQR on its true linear model.
-    def _design_world(
+    def _assembly_design_world(
         self: Oracle,
         b: int,
         cond,
@@ -219,7 +219,7 @@ class Oracle:
             _U_DISTURBANCE] for ring_model in ring_models]
         self.det_target[b] = optimal_detuning
         self.oma_target[b] = oma
-        self.reach[b] = reachable(pp, ring_models[0].op)
+        self.reach[b] = validation_reachable(pp, ring_models[0].op)
         self.design_conditions[b] = cond
         if old_design is None:
             self.bumpless[b] = True               # first design - start from the code in the register
@@ -247,10 +247,10 @@ class Oracle:
         self._designed = False
         if truth is None:
             return
-        self._design_all(truth)
+        self._assembly_design_all(truth)
 
     # design every world and fill the delay lines with the codes now in the registers.
-    def _design_all(
+    def _assembly_design_all(
         self: Oracle,
         truth: TruthState,
     ) -> None:
@@ -269,7 +269,7 @@ class Oracle:
         # commands in flight (deviations from each world's u*), newest first - one (N, n_delay) array per world (the thermal block and the delay line may differ between worlds - sampled transport delay, ROM family)
         self.delay_line = [None] * B
         for b in range(B):
-            self._design_world(b, truth.conditions[b])
+            self._assembly_design_world(b, truth.conditions[b])
         applied = (np.asarray(truth.heater_applied, float) if truth.heater_applied is not None
                    else np.stack([design.u0 for design in self.designs]))
         for b in range(B):
@@ -287,7 +287,7 @@ class Oracle:
 
     # current target (detuning and OMA per world and ring. the other fields are not tracked after reset).
     @property
-    def target(self: Oracle) -> OracleTarget:
+    def physics_target(self: Oracle) -> OracleTarget:
         nan = np.full_like(self.det_target, np.nan)
         return OracleTarget(detuning_m=self.det_target.copy(), oma_w=self.oma_target.copy(), oma_unrestricted_w=nan,
                             detuning_unrestricted_m=nan, p_in_w=nan, reloma_db=nan, loop_gain=nan,
@@ -295,7 +295,7 @@ class Oracle:
                             reachable=self.reach.copy())
 
     # true when the conditions moved from `old` (the design's) to `new` by more than the retarget limits.
-    def _conditions_moved(
+    def _validation_conditions_moved(
         self: Oracle,
         old,
         new,
@@ -316,7 +316,7 @@ class Oracle:
     # returns (z_dev, d_pm, err_pm) — z_dev, one (N, n_thermal) array per world of thermal states minus their values at the operating point.
     # d_pm (B, N), the disturbance d as pm of open-loop resonance shift.
     # err_pm (B, N), the true detuning error (pm).
-    def _disturbance_pm(
+    def _physics_disturbance_pm(
         self: Oracle,
         truth: TruthState,
     ):
@@ -361,19 +361,19 @@ class Oracle:
             raise TypeError("Oracle.step needs a mrm.validation.oracle.TruthState (thermal lag states x, ring "
                             "temperatures, per-world Conditions); got " + type(truth).__name__)
         if not self._designed:
-            self._design_all(truth)
+            self._assembly_design_all(truth)
         B, N = self._last_codes.shape
         if self.retarget:
             for b in range(B):
                 if (truth.tick - self._last_retarget[b] >= self.retarget_min_ticks
-                        and self._conditions_moved(self.design_conditions[b], truth.conditions[b])):
-                    self._design_world(b, truth.conditions[b])
+                        and self._validation_conditions_moved(self.design_conditions[b], truth.conditions[b])):
+                    self._assembly_design_world(b, truth.conditions[b])
                     # d changes reference with the design (target, operating point, s, c_R).
                     # the change of d across the retarget is not a rate, so the rate of this edge is 0, as on the first edge.
                     self._d_prev_pm[b] = np.nan
                     self._last_retarget[b] = truth.tick
                     self.n_retargets += 1
-        z_dev, d_pm, err_pm = self._disturbance_pm(truth)
+        z_dev, d_pm, err_pm = self._physics_disturbance_pm(truth)
         period_ms = self.spec.period_s * 1e3
         d_rate_pm_per_ms = np.where(np.isfinite(self._d_prev_pm), (d_pm - self._d_prev_pm) / period_ms, 0.0)
         d_rate_pm_per_ms = np.where(self.bumpless[:, None], 0.0, d_rate_pm_per_ms)
@@ -397,7 +397,7 @@ class Oracle:
             z_full = np.concatenate([z_dev[b], self.delay_line[b], (d_pm[b] + self.integral_pm[b])[:, None],
                                      d_rate_pm_per_ms[b][:, None]], axis=1)[:, :design.nz]
             code_deviation = -np.einsum("nz,nz->n", design.Kf, z_full)
-            # an unreachable target (reachable() - beyond the code range, no heater authority, bank over the supply) is not regulated - the oracle holds the code nearest to it (the range end) instead of winding up
+            # an unreachable target (validation_reachable() - beyond the code range, no heater authority, bank over the supply) is not regulated - the oracle holds the code nearest to it (the range end) instead of winding up
             requested_code = np.where(self.reach[b], design.u0 + code_deviation, design.u0)
             codes[b] = np.clip(np.rint(np.nan_to_num(requested_code, nan=design.u0)), self.code_min, self.code_max)
             self.integral_pm[b] = np.where(self.reach[b], self.integral_pm[b], 0.0)

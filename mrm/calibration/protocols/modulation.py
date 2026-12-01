@@ -33,7 +33,7 @@ def _validation_modulation_depth(
 ) -> (
     dict[str, float]  # return = relative_modulation (dB) - modulation depth under the CAL-14 target protocol - type dict[str, float]
 ):
-    r = replicas.relOMA_map(ctx.assembly_device(BANK, {LEAF_DRIVE_SWING: th["swing_pp_v"]}), cal14, mode=mode,
+    r = replicas.physics_reloma_map(ctx.assembly_device(BANK, {LEAF_DRIVE_SWING: th["swing_pp_v"]}), cal14, mode=mode,
                             with_variants=False)
     return {"CAL-14": r.value}
 
@@ -78,13 +78,13 @@ def _validation_drive_scan_point(
     # Scaling the original tuning efficiency changes the wavelength swing produced by the same two voltages.
     ov = {LEAF_DRIVE_SWING: swing_v, LEAF_JUNCTION_EFF: base_efficiency * eff_scale,
         "driver.level_convention": convention}
-    cfg = replicas.load_config(scan_device, overrides=ov)
-    r = replicas.relOMA_map(cfg, cal14, with_variants=False, mode=mode)
-    _, plant = replicas.resolve_plant(cfg)
+    cfg = replicas.io_load_config(scan_device, overrides=ov)
+    r = replicas.physics_reloma_map(cfg, cal14, with_variants=False, mode=mode)
+    _, plant = replicas.assembly_resolved_plant(cfg)
     ring = replicas.StaticRing(plant)
-    lo, hi = ring.nrz_levels(CAL14_BIAS_V)
+    lo, hi = ring.physics_nrz_levels(CAL14_BIAS_V)
     # Convert the difference of the two physical resonance positions from meters to picometers.
-    swing_pm = float((ring.junction_shift_m(hi)[0] - ring.junction_shift_m(lo)[0]) * 1e12)
+    swing_pm = float((ring.physics_junction_shift_m(hi)[0] - ring.physics_junction_shift_m(lo)[0]) * 1e12)
     fwhm_pm = float(ring.lam_line / ring.q_loaded * 1e12)
     return {"level_convention": convention, "swing_pp_v": swing_v, "eff_scale": eff_scale, "eff_base": eff_base,
             "eff_at_0v_pm_per_v": base_efficiency * eff_scale, "levels_v": [lo, hi], "swing_pm": swing_pm,
@@ -118,7 +118,7 @@ def validation_modulation_scan(
         widened_path = io_write_range_preset(BANK, {**ctx.ranges, LEAF_DRIVE_SWING: [0.1, 10.0], LEAF_JUNCTION_EFF: [1.0, 900.0]},
                                      directory)
 
-        scan_device = replicas.load_config(widened_path, overrides={**ctx.device, **ctx.system})
+        scan_device = replicas.io_load_config(widened_path, overrides={**ctx.device, **ctx.system})
         row = partial(_validation_drive_scan_point, base_efficiency=base_efficiency, scan_device=scan_device, cal14=cal14, mode=mode)
         # Centered and one-sided signaling place different NRZ voltages on the nonlinear junction curve.
         for convention in conventions:

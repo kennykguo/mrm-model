@@ -276,7 +276,7 @@ def physics_bus_segment_power_transmission(
 # s(T) = s_0*(1 + beta*(T-T_0)).
 # Delta_lambda_r = s_0*((T-T_ref) + beta*((T-T_0)^2-(T_ref-T_0)^2)/2).
 # x
-@njit(cache=True, _nrt=False)
+@njit(cache=True)
 def physics_thermal_resonance_shift_m(
     t_k: RealValue,  # t_k = T (K) - current ring temperature - type real scalar or ndarray, broadcast input shape
     t_ref_k: RealValue,  # t_ref_k = T_ref (K) - reference temperature for the shift - type real scalar or ndarray, broadcast input shape
@@ -296,7 +296,7 @@ def physics_thermal_resonance_shift_m(
 # the shift for dT is exactly s_local*(dT + beta_local*dT^2/2).
 # use t_ref_k=t_prev_k in the optical self-heating adapter.
 # x
-@njit(cache=True, _nrt=False)
+@njit(cache=True)
 def physics_rebase_thermal_tuning_coefficients(
     t_prev_k: RealValue,  # t_prev_k = T_prev (K) - new expansion temperature - type real scalar or ndarray, broadcast input shape
     s0: RealValue,  # s0 = s_0 (m/K) - thermal tuning slope at T_0 - type real scalar or ndarray, broadcast input shape
