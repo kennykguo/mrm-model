@@ -37,6 +37,8 @@ def test_calibration_package_cannot_reach_held_out_targets():
     ("import_name.py", "from mrm.validation.targets_io import HELD_OUT_ROLES\n"),
     ("targets_dir.py", "from mrm.validation import targets_io\nfiles = list(targets_io.TARGETS_DIR.glob('*'))\n"),
     ("report_import.py", "import mrm.validation.report\n"),
+    ("split_report.py", "from ..validation.reporting.predictions import _jacobian_targets\n"),
+    ("reporting_from.py", "from ..validation import reporting\n"),
     ("report_from.py", "from mrm.validation import report\n"),
     ("read_raw.py", "from mrm.validation.targets_io import read_raw\nd = read_raw('excluded')\n"),
     ("config.yaml", "targets: mrm/validation/targets/bounds.yaml\n"),

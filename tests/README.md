@@ -27,11 +27,11 @@ mkdir -p runs/checks/optics-review
 
 A simulation prints its output directory when it finishes. Open `report.txt` for the results, then `manifest.json` for code and input provenance. The resolved YAML records the configuration used. Experimental run reports and pytest results answer different questions and have independent identifiers.
 
-Search saved results across runs with a test name, module or target ID. Each match shows the suite timestamp, outcome, pytest identifier and original report. Pass the identifier in quotes to pytest to repeat the test. Pytest records expected failures as skipped in its JUnit output. The original XML contains the reason.
+Search by test name, module or target ID. Each match gives the suite start time, outcome, pytest identifier and XML file. Failures and skips also show the reason pytest recorded. An `xfail` is a check that ran and failed as expected. Use `--latest` to see the most recent recorded result for each case. Filtering by failure then shows which checks still failed on their latest run.
 
 ```sh
-.venv/bin/python tools/test_results.py VAL-8c
-.venv/bin/python tools/test_results.py --status failure --under runs/checks
+.venv/bin/python tools/test_results.py VAL-8c --latest
+.venv/bin/python tools/test_results.py --latest --status failure --under runs/checks
 ```
 
 ## Why was a particular check written?

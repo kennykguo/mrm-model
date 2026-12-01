@@ -1,6 +1,7 @@
 """Find a pytest result in saved JUnit reports and print the test to rerun."""
 import argparse
 import ast
+from datetime import datetime
 from pathlib import Path
 import shlex
 import xml.etree.ElementTree as ET
@@ -22,8 +23,27 @@ def outcomes(report):
     document = ET.parse(report).getroot()
     for suite in document.iter("testsuite"):
         for case in suite.findall("testcase"):
-            status = next((name for name in ("error", "failure", "skipped") if case.find(name) is not None), "passed")
-            yield suite.get("timestamp", "unknown time"), status, pytest_node_id(case)
+            issue = next((item for item in case if item.tag in ("error", "failure", "skipped")), None)
+            status, reason = "passed", ""
+            if issue is not None:
+                status = "xfail" if issue.get("type") == "pytest.xfail" else issue.tag
+                reason = " ".join(issue.get("message", "").split())
+            yield suite.get("timestamp", "unknown time"), status, pytest_node_id(case), reason
+
+
+def last_results(rows):
+    """Select one result per case by the suite's recorded start time, including its timezone."""
+    latest = {}
+    for row in rows:
+        timestamp, _, node_id, _, _ = row
+        try:
+            instant = datetime.fromisoformat(timestamp).timestamp()
+        except ValueError:
+            instant = float("-inf")
+        if node_id not in latest or instant >= latest[node_id][0]:
+            latest[node_id] = (instant, row)
+    return [row for _, row in sorted(latest.values(), key=lambda pair: (-pair[0], pair[1][2]))]
+
 
 
 def explain_test(node_id):
@@ -74,7 +94,8 @@ def main():
     parser.add_argument("query", nargs="?", default="", help="part of a path, class, test name or parameter ID")
     parser.add_argument("--explain", metavar="NODEID", help="show one test's source, stated purpose and rerun command")
     parser.add_argument("--under", type=Path, default=ROOT / "runs/checks", help="report directory or one XML file")
-    parser.add_argument("--status", choices=("passed", "failure", "error", "skipped"))
+    parser.add_argument("--status", choices=("passed", "failure", "error", "skipped", "xfail"))
+    parser.add_argument("--latest", action="store_true", help="show only the newest result of each matching case")
     args = parser.parse_args()
     if args.explain:
         try:
@@ -85,15 +106,25 @@ def main():
     if not args.under.exists():
         parser.error(f"report location does not exist: {args.under}")
     paths = [args.under] if args.under.is_file() else sorted(args.under.rglob("*.xml"))
+    def matching_cases():
+        for report in paths:
+            try:
+                for timestamp, status, node_id, reason in outcomes(report):
+                    if args.query.casefold() in node_id.casefold():
+                        yield timestamp, status, node_id, reason, report
+            except (OSError, ET.ParseError) as error:
+                parser.exit(2, f"could not read {report}: {error}\n")
+
+    rows = matching_cases()
+    # Select the latest result first so an old failure disappears from this view after a new pass.
+    rows = last_results(rows) if args.latest else rows
     matches = 0
-    for report in paths:
-        try:
-            for timestamp, status, node_id in outcomes(report):
-                if args.query.casefold() in node_id.casefold() and (args.status is None or args.status == status):
-                    print(f"{timestamp}  {status:7}  {node_id}  [{report}]")
-                    matches += 1
-        except (OSError, ET.ParseError) as error:
-            parser.exit(2, f"could not read {report}: {error}\n")
+    for timestamp, status, node_id, reason, report in rows:
+        if args.status is None or args.status == status:
+            print(f"{timestamp}  {status:7}  {node_id}  [{report}]")
+            if reason:
+                print(f"  {reason}")
+            matches += 1
     if not matches:
         parser.exit(1, "No matching saved test results.\n")
 

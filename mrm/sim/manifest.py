@@ -46,7 +46,7 @@ DATA_ROOT = REPO_ROOT / "mrm" / "data"
 # these runtime packages do not import validation, calibration, extraction, or waveform.
 # fingerprint their Python sources, the top-level modules below, and every file under mrm/data.
 # Presets are config - the plant fingerprint covers them.
-CODE_PACKAGES = ("core", "plant", "sim", "control", "scenarios", "params")
+CODE_PACKAGES = ("core", "plant", "sim", "control", "scenarios", "params", "material_properties")
 CODE_MODULES = ("__init__.py", "units.py", "materials.py")
 # the environment entries that change floating-point results
 CODE_ENVIRONMENT = ("python", "implementation", "numpy", "scipy", "numba", "llvmlite", "machine", "byteorder")

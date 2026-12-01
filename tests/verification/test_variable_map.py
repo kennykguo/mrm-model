@@ -350,6 +350,17 @@ def test_map_is_connected_from_the_constants(model):
 
 # ------------------------------------------------------------------------------------------------ (d) symbols, formulas
 
+def _derivation_sources():
+    """Yield each file that can set a derived value and the formula keyword it must supply."""
+    package = ROOT / "mrm" / "params"
+    for entry, folder, call, keyword in (
+        ("relations.py", "device_relations", "set", "tex"),
+        ("realize.py", "realization", "Derivation", "formula_tex"),
+    ):
+        for path in [package / entry, *sorted((package / folder).glob("*.py"))]:
+            yield path, call, keyword
+
+
 def _branch_tex() -> list:
     """Every LaTeX formula that mrm/params/relations.py (``ctx.set(..., tex=...)``) and mrm/params/realize.py
     (``Derivation(..., formula_tex=...)``) can record, in every branch: each tex expression is evaluated with the
@@ -362,11 +373,11 @@ def _branch_tex() -> list:
                "others": [[q for q in qs if q != f] for f in qs],
                "t": ["derived.geometry.dln_kappa2_through", "derived.geometry.dln_kappa2_drop"]}
     out = []
-    realization = sorted((ROOT / "mrm" / "params" / "realization").glob("*.py"))
-    for path, kw in [("mrm/params/relations.py", "tex"), ("mrm/params/realize.py", "formula_tex"),
-                     *((path, "formula_tex") for path in realization)]:
-        tree = ast.parse((ROOT / path).read_text())
-        env = {"SYMBOLS": SYMBOLS}
+    from mrm.params.device_relations import quantities
+    constants = {name: value for name, value in vars(quantities).items() if name.startswith("_TEX_")}
+    for path, _, kw in _derivation_sources():
+        tree = ast.parse(path.read_text())
+        env = {"SYMBOLS": SYMBOLS, **constants}
         for node in tree.body:
             if (isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)
                     and node.targets[0].id.startswith("_TEX_")):
@@ -442,9 +453,8 @@ def test_every_derived_value_has_a_latex_formula(model):
             ders = params.derive(params.load(name)).params.derivations
             bad = [p for p, d in ders.items() if not d.formula_tex]
             assert not bad, f"{name}: derivations without formula_tex: {bad}"
-    for path, call, kw in (("mrm/params/relations.py", "set", "tex"),
-                           ("mrm/params/realize.py", "Derivation", "formula_tex")):
-        for node in ast.walk(ast.parse((ROOT / path).read_text())):
+    for path, call, kw in _derivation_sources():
+        for node in ast.walk(ast.parse(path.read_text())):
             if isinstance(node, ast.Call):
                 fn = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "")
                 if fn == call and (call != "set" or getattr(node.func.value, "id", "") == "ctx"):
@@ -500,7 +510,7 @@ def test_symbol_tables_name_real_values(model):
     from mrm.params import schema
     from mrm.params import symbols
     from mrm.sim import metrics
-    src = (ROOT / "mrm" / "params" / "relations.py").read_text() + (ROOT / "mrm" / "params" / "realize.py").read_text()
+    src = "\n".join(path.read_text() for path, _, _ in _derivation_sources())
     bad = [k for k in symbols.SYMBOLS if k not in schema.SCHEMA and not (k.startswith("derived.") and f'"{k}"' in src)]
     ids = {n["id"] for n in model["nodes"]}
     bad += [k for k in symbols.PLANTPARAMS_SYMBOLS if ("pp." + k) not in ids]

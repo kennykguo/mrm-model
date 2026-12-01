@@ -120,7 +120,8 @@ def test_cached_prediction_tracks_the_ring_equations_and_measurement_protocol():
     hashes = report.io_validation_input_hashes("predictions")
     ring = "mrm/plant/optical/ring.py"
     measurement = "mrm/validation/measurements/spectrum.py"
-    assert ring in hashes and measurement in hashes
+    assert {ring, measurement, "mrm/material_properties/silicon.py", "mrm/validation/reporting/predictions.py",
+            "mrm/validation/target_measurements/scoring.py"} <= hashes.keys()
     assert any(path.startswith("mrm/data/extracted/") for path in hashes)
     cached = {"predictions": {"meta": {"code_sha256": dict(hashes)}}}
     assert report._staleness(cached, {}) == []
@@ -168,7 +169,8 @@ def test_closure_test_links_are_found(tmp_path, monkeypatch):
     (d / "test_conflicts.py").write_text(
         "import pytest\n\n@pytest.mark.xfail(strict=True, reason='VALIDATION.md#closure-q: 3500 vs 3900-4200')\n"
         "def test_q_closes():\n    assert False\n")
-    monkeypatch.setattr(report, "REPO", tmp_path)
+    from mrm.validation.reporting import closure
+    monkeypatch.setattr(closure, "REPO", tmp_path)
     found = report._closure_tests()
     assert found == {"q": ["`tests/closure/test_conflicts.py::test_q_closes`"]}
 
@@ -334,7 +336,8 @@ def test_closure_scan_ignores_strings_and_needs_the_decorator(tmp_path, monkeypa
         "def test_skipped():\n    pass\n\n"
         "@pytest.mark.xfail(reason='VALIDATION.md#closure-rth: 4.7 vs 6.1 K/mW')\n"
         "def test_rth_loose():\n    assert False\n")
-    monkeypatch.setattr(report, "REPO", tmp_path)
+    from mrm.validation.reporting import closure
+    monkeypatch.setattr(closure, "REPO", tmp_path)
     assert report._closure_tests() == {"rth": ["`tests/closure/test_mixed.py::test_rth_loose` (not strict)"]}
 
 
@@ -403,7 +406,8 @@ def test_jacobian_moves_only_plants_that_share_the_leaf(monkeypatch):
         il = float(cfg.leaves["optical_path.chip_input_loss_db"].value)
         return SimpleNamespace(status="ok", value=q / 100.0 + 10.0 * il, notes=[], variants={}, conditions={})
     monkeypatch.setattr(replicas, "run_target", fake_run)
-    monkeypatch.setattr(report, "_jacobian_targets",
+    from mrm.validation.reporting import predictions
+    monkeypatch.setattr(predictions, "_jacobian_targets",
                         lambda: [t for t in targets_io.load_calibration_targets() if t.id in ("CAL-7", "CAL-8")])
     ident = report.compute_identifiability({"G26": "g26", "G25": "g25_test_vehicle"},
                                            params=(("ring.optics.q_loaded", ""),

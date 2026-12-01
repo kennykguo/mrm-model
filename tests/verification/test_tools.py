@@ -195,3 +195,18 @@ def test_perf_profile_prints_newton_iterations_of_the_implicit_step():
     row = _line(out, "implicit self-heating step")
     assert "newton it/ring/tick" in row
     assert float(row.split("newton it/ring/tick")[1]) >= 1.0
+
+
+def test_latest_result_uses_suite_time_before_filtering_for_failure(tmp_path):
+    """A later pass clears an older failure even when filenames and local clock readings sort the other way."""
+    tool = _tool("test_results")
+    earlier = tmp_path / "z.xml"
+    newer = tmp_path / "a.xml"
+    earlier.write_text('<testsuite timestamp="2026-11-30T20:00:00+01:00"><testcase classname="test_demo" name="ring">'
+                       '<failure message="above the limit"/></testcase></testsuite>')
+    newer.write_text('<testsuite timestamp="2026-11-30T15:00:00-05:00"><testcase classname="test_demo" name="ring"/>'
+                     '<testcase classname="test_demo" name="predictions"><skipped type="pytest.xfail" '
+                     'message="missing measurement"/></testcase></testsuite>')
+    rows = [(*case, p) for p in (newer, earlier) for case in tool.outcomes(p)]
+    latest = {node: (status, reason) for _, status, node, reason, _ in tool.last_results(rows)}
+    assert latest == {"test_demo::ring": ("passed", ""), "test_demo::predictions": ("xfail", "missing measurement")}
