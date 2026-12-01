@@ -9,7 +9,8 @@ from mrm.scenarios.definition import Scenario
 from mrm.scenarios.registry import assembly_scenario_from_config
 from .case_inputs import assembly_case_inputs, assembly_controller_entry, assembly_device_controller_entry, helper_case_controller_ticks, helper_case_start
 from .cases import Case
-from .configuration import Experiment, _corners, _corners_from_names, _override_str
+from .configuration import Experiment, _corners, _corners_from_names
+from .overrides import packing_override_argument
 from .recording import assembly_experiment_records
 from .settings import NAMED_CORNERS, ExperimentError
 
@@ -106,7 +107,7 @@ def assembly_sweep_grid(
                 alts[k[4:]] = str(v)
             else:
                 # All other axes are ordinary device assignments in the units used by the preset.
-                overrides.append(_override_str(k, v))
+                overrides.append(packing_override_argument(k, v))
         points.append((assignment, overrides, alts, controller_entry))
     return points
 

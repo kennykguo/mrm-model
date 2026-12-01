@@ -10,6 +10,7 @@ its cases and estimates its cost. No engine runs here: test_experiment_runs.py r
 """
 from __future__ import annotations
 
+from mrm.sim.experiments.source_files import io_prepare_experiment_inputs
 from mrm.sim.experiments import case_inputs, case_plan, configuration, protocols, reference, scoring
 import math
 import textwrap
@@ -230,7 +231,8 @@ def test_input_copies_carry_the_whole_extends_chain(tmp_path):
     _write(sub, "grand.yaml", BASE_YAML)
     _write(sub, "parent.yaml", "extends: grand.yaml\nmeta: {name: p, kind: experiment}\n")
     child = _write(tmp_path, "child.yaml", "extends: lib/parent.yaml\nmeta: {name: c, kind: experiment}\n")
-    cps = configuration._input_copies(child)
+    _, _, inputs = io_prepare_experiment_inputs(child)
+    cps = inputs.copies
     assert [c["name"] for c in cps] == ["child.yaml", "_extends_1_parent.yaml", "_extends_2_grand.yaml"]
     assert "extends: _extends_1_parent.yaml" in cps[0]["text"]
     assert "extends: _extends_2_grand.yaml" in cps[1]["text"]
@@ -247,7 +249,8 @@ def test_input_copies_carry_the_whole_extends_chain(tmp_path):
     from mrm.params.config import PRESET_DIR
     bypath = _write(tmp_path, "bypath.yaml",
                     f"extends: {PRESET_DIR / 'g26.yaml'}\nmeta: {{name: b, kind: experiment}}\n")
-    (c0,) = configuration._input_copies(bypath)
+    _, _, inputs = io_prepare_experiment_inputs(bypath)
+    (c0,) = inputs.copies
     assert "extends: g26\n" in c0["text"]
 
 
@@ -257,6 +260,71 @@ def test_input_copies_are_taken_when_the_experiment_is_loaded(tmp_path):
     p.write_text(p.read_text().replace("duration_s: 0.003", "duration_s: 0.004"))     # edited during a long run
     (c0,) = exp.source["input_copies"]
     assert "duration_s: 0.003" in c0["text"]
+
+
+def test_matching_parent_names_preserve_each_parameter_source(tmp_path):
+    """An author can trace overlapping device edits through two same-named parent files and a sweep point."""
+    parents = [tmp_path / side / "setup.yaml" for side in ("left", "right")]
+    for parent in parents:
+        parent.parent.mkdir()
+        parent.write_text("extends: g26\nmeta: {name: same, kind: experiment}\n"
+                          "ring: {optics: {backscatter_splitting_ghz: 1.5}}\n")
+    child = _write(tmp_path, "run.yaml", "extends: [left/setup.yaml, right/setup.yaml]\n"
+                                         "meta: {name: run, kind: experiment}\n")
+    exp = experiment.load(child)
+    for model in (exp.cfg, exp.config(overrides=["experiment.batch=2"])):
+        assert [p for p in model.files if str(tmp_path.resolve()) in p] == [str(p.resolve()) for p in [*parents, child]]
+        history = model.leaves["ring.optics.backscatter_splitting_ghz"].origin
+        for parent in parents:
+            assert any(str(parent.resolve()) in step for step in history), history
+        assert all("mrm-exp-" not in step for step in history)
+
+
+def test_source_hashes_include_the_shipped_device_under_a_bench_preset(tmp_path):
+    """Reproducing a G25 experiment uses both its bench changes and the G26 base it inherits."""
+    import hashlib
+    from mrm.params.config import PRESET_DIR
+
+    child = _write(tmp_path, "bench.yaml", "extends: g25_test_vehicle\nmeta: {name: bench, kind: experiment}\n")
+    exp = experiment.load(child)
+    parents = [PRESET_DIR / name for name in ("g25_test_vehicle.yaml", "g26.yaml")]
+    assert exp.source["chain"] == [{"file": str(p.resolve()), "sha256": hashlib.sha256(p.read_bytes()).hexdigest()}
+                                   for p in (child, *parents)]
+    assert [row["name"] for row in exp.source["input_copies"]] == ["bench.yaml"]
+    assert exp.cfg.files == [str(p.resolve().relative_to(ROOT)) for p in reversed(parents)] + [str(child.resolve())]
+
+
+@pytest.mark.parametrize("entry_name", ["_extends_1_device.yaml", "_EXTENDS_1_device.yaml"])
+def test_parent_copy_cannot_overwrite_the_experiment_entry(tmp_path, entry_name):
+    """A custom entry may already use the filename normally chosen for its parent."""
+    parent = _write(tmp_path, "device.yaml", "extends: g26\nmeta: {name: device, kind: experiment}\n")
+    child = _write(tmp_path, entry_name, "extends: device.yaml\nmeta: {name: request, kind: experiment}\n")
+    exp = experiment.load(child)
+    entry, copied_parent = exp.source["input_copies"]
+    assert copied_parent["original"] == str(parent.resolve())
+    assert entry["name"] == child.name and entry["name"].casefold() != copied_parent["name"].casefold()
+    replay = tmp_path / "replay"
+    replay.mkdir()
+    for record in exp.source["input_copies"]:
+        (replay / record["name"]).write_text(record["text"])
+    assert experiment.load(replay / entry["name"]).hash == exp.hash
+
+
+def test_replay_preserves_overrides_from_a_single_use_iterator(tmp_path):
+    """The device and the saved rerun must both receive arguments from a command-line iterator."""
+    p = _write(tmp_path, "e.yaml", BASE_YAML)
+    overrides = iter(["experiment.n_threads=3", 'controller.params.label="001"'])
+    exp = experiment.load(p, overrides=overrides)
+    repeated = experiment.load(p, overrides=exp.source["overrides"])
+    assert repeated.hash == exp.hash
+    assert repeated.n_threads == 3
+    assert repeated.get("controller.params")["label"] == "001"
+
+
+def test_nonfinite_device_override_is_rejected_before_it_can_become_null(tmp_path):
+    p = _write(tmp_path, "e.yaml", BASE_YAML)
+    with pytest.raises(experiment.ExperimentError, match="finite"):
+        experiment.load(p, overrides={"ring.optics.backscatter_splitting_ghz": float("nan")})
 
 
 def test_parse_records():
@@ -366,6 +434,18 @@ def test_self_reference_values_are_validated(tmp_path, sr, match):
     p = _write(tmp_path, "e.yaml", BASE_YAML)
     with pytest.raises(experiment.ExperimentError, match=match):
         experiment.load(p, overrides=[f"experiment.self_reference={json.dumps(sr)}"])
+
+
+def test_reference_intervals_from_yaml_use_the_execution_defaults(tmp_path):
+    """An explicitly empty time field and an omitted time field select the same reference window."""
+    from mrm.sim.experiments.options import validation_reference_times
+
+    request = BASE_YAML.replace("score_from_s: 0.001", "self_reference: {duration_s: null, window_s: null}")
+    planned = experiment.load(_write(tmp_path, "reference.yaml", request))
+    assert validation_reference_times(planned.option("self_reference")) == (0.020, 0.005)
+    invalid = request.replace("duration_s: null", "duration_s: .inf")
+    with pytest.raises(experiment.ExperimentError, match="finite"):
+        experiment.load(_write(tmp_path, "reference.yaml", invalid))
 
 
 def test_rank_metrics_must_be_lower_is_better_world_metrics(tmp_path):

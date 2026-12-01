@@ -16,13 +16,14 @@ from mrm.sim.experiments.case_inputs import assembly_case_inputs, assembly_case_
 from mrm.sim.experiments.case_plan import assembly_experiment_cases
 from mrm.sim.experiments.cases import Case, CaseResult, ExperimentResult
 from mrm.sim.experiments.certificates import io_read_compression_certificate, helper_plant_fingerprint
+from mrm.params.config import helper_parse_overrides
+from mrm.sim.experiments.options import validation_run_options
+from mrm.sim.experiments.overrides import packing_override_arguments
+from mrm.sim.experiments.source_files import io_prepare_experiment_inputs
 from mrm.sim.experiments.configuration import (
     Experiment,
     _corners,
-    _input_copies,
-    _plain_override_list,
     _snapshot_corners,
-    _validate_options,
     config_hash_without_options,
     from_config,
     load,
@@ -80,7 +81,7 @@ def _as_experiment(
     if options:
         opts = dict(e.options)
         opts.update(options)
-        e = dataclasses.replace(e, options=_validate_options(opts), _cache=e._cache)
+        e = dataclasses.replace(e, options=validation_run_options(opts), _cache=e._cache)
     return e
 
 
@@ -118,7 +119,7 @@ def run(
     if experiment is None:
         raise TypeError("supply an experiment file or configuration")
     log = log or (lambda s: print(s, file=sys.stderr, flush=True))
-    ov = list(_plain_override_list(overrides)) if overrides else []
+    ov = packing_override_arguments(helper_parse_overrides(overrides))
     if kind is not None:
         kind = KIND_ALIASES.get(kind, kind)
         if kind not in KINDS:
@@ -195,7 +196,11 @@ def _write_run(
     src = exp.source
     inputs = []
     if src.get("path"):
-        copies = src.get("input_copies") or _input_copies(Path(src["path"]))
+        copies = src.get("input_copies")
+        if copies is None:
+            # A manually constructed experiment may only have an entry path.
+            _, _, inputs_from_path = io_prepare_experiment_inputs(Path(src["path"]))
+            copies = inputs_from_path.copies
         for c in copies:
             (d / "inputs" / c["name"]).write_text(c["text"])
             e = {"file": f"inputs/{c['name']}", "original": c["original"], "sha256": c["sha256"]}
@@ -314,7 +319,7 @@ def rerun(
             opts[k] = v
     corner_files = {e["corner"]: d / e["file"] for e in ins if e.get("corner") is not None}
     exp = load(path, overrides=src.get("overrides") or None, alts=src.get("alts") or None, corner_files=corner_files)
-    exp = dataclasses.replace(exp, options=_validate_options({**exp.options, **opts}), _cache={})
+    exp = dataclasses.replace(exp, options=validation_run_options({**exp.options, **opts}), _cache={})
     exp.source["path"] = str(path)
     _snapshot_corners(exp, corner_files)
     conv = d / "convergence.json"
@@ -377,7 +382,7 @@ def estimate(
     options: Mapping | None = None,
 ) -> dict:
     from mrm.control.api import CompiledController
-    ov = list(_plain_override_list(overrides)) if overrides else []
+    ov = packing_override_arguments(helper_parse_overrides(overrides))
     if kind is not None:
         ov.append(f"experiment.kind={kind}")
     exp = _as_experiment(experiment, ov or None, alts, options)

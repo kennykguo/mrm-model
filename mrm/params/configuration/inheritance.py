@@ -6,7 +6,7 @@ import difflib
 import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Mapping
 
 from mrm.params import schema
 from mrm.params.configuration.definitions import (
@@ -455,6 +455,7 @@ def _io_read_preset_chain(
     path: Path,  # path = file (1) - filename of the device document on disk - type Path
     stack: tuple[Path, ...],  # stack = parents (1) - files on the active path through the inheritance chain - type tuple[Path, ...]
     errs: list[str],  # errs = errors (1) - destination for problems found while reading this device - type list[str]
+    origins: Mapping[Path, str] | None = None,  # origins = filenames (1) - original names to report for prepared experiment files - type Mapping[Path, str] | None
 ) -> tuple[
     _FlatTree,  # return[0] = device (mixed units) - merged inputs in inheritance order - type _FlatTree
     str,  # return[1] = kind (1) - classification of the requested leaf document - type str scalar
@@ -470,6 +471,9 @@ def _io_read_preset_chain(
     except ValueError:
         # A local experiment outside the repository requires its own source path.
         source_path = str(path)
+    # A prepared device file belongs to the original experiment in every parameter history.
+    if origins and path in origins:
+        source_path = origins[path]
     flat = _packing_device_document(data, source_path, errs)
     # Validate the source file before a child could hide an unsupported physical value.
     for p, node in flat.nodes.items():
@@ -488,7 +492,7 @@ def _io_read_preset_chain(
     for parent_name in parents:
         parent_path = _io_find_preset(parent_name, path.parent)
         # The active ancestry distinguishes a true cycle from a shared ancestor.
-        parent_tree, _ = _io_read_preset_chain(parent_path, stack + (path,), errs)
+        parent_tree, _ = _io_read_preset_chain(parent_path, stack + (path,), errs, origins)
         # The first parent initializes the base for the remaining parents.
         merged = parent_tree if merged is None else _assembly_inherited_device(merged, parent_tree, "preset", errs)
     # A root preset supplies all its own values.

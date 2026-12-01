@@ -4,6 +4,7 @@ from __future__ import annotations
 import math
 import numpy as np
 
+from mrm.sim.experiments.options import validation_reference_times
 from mrm.core.timing import validation_duration_ticks
 from mrm.params.config import Config
 from mrm.scenarios import library
@@ -75,8 +76,7 @@ def assembly_operating_reference(
     dict  # return = reference (mixed units) - median ring detuning in picometers and monitor current in amperes, with the sampling interval and count - type dict
 ):
     from mrm.sim import runner
-    duration_s = float(options.get("duration_s", 0.02))
-    window_s = float(options.get("window_s", 0.005))
+    duration_s, window_s = validation_reference_times(options)
     tick_s = float(cfg.helper_device_value("sim.dt_plant_s"))
     total_ticks = validation_duration_ticks(duration_s, tick_s, "experiment.self_reference.duration_s", allow_zero=False)
     period = helper_case_controller_ticks(cfg)

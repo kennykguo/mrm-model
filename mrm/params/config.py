@@ -121,6 +121,7 @@ def io_load_device(
     *,
     sources: Iterable[str] | Path | None = None,  # sources = citations (1) - source register, iterable of allowed identifiers or default project register - type Iterable[str] | Path | None
     data_root: str | Path | None = None,  # data_root = directory (1) - base path for relative solver tables, defaulting to the shipped data folder - type str | Path | None
+    _input_origins: Mapping[Path, str] | None = None,  # _input_origins = filenames (1) - original paths for prepared experiment documents in input histories - type Mapping[Path, str] | None
 ) -> (
     Config  # return = device (mixed units) - validated physical inputs and sampling rules in the original preset units - type Config
 ):
@@ -146,7 +147,7 @@ def io_load_device(
     else:
         # For a named or file-based device, follow the whole inheritance chain before resolving any physics.
         path = _io_find_preset(preset)
-        flat, kind = _io_read_preset_chain(path, (), errors)
+        flat, kind = _io_read_preset_chain(path, (), errors, _input_origins)
         cfg.name = str(flat.meta.get("name", path.stem))
     # Preserve the input files and relation tolerances for the run record.
     cfg.kind = kind

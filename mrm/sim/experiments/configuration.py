@@ -1,261 +1,26 @@
 # Read the experiment and its parent files, resolve overrides and freeze the inputs used for reproduction.
 from __future__ import annotations
 
-import atexit
 import copy
 import hashlib
 import json
 import os
-import shutil
-import tempfile
 import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
-import numpy as np
-
-from mrm.params.config import Config
-from mrm.sim.experiments.recording import assembly_experiment_records
-from mrm.sim.experiments.scoring import assembly_criteria
+from mrm.params.config import Config, helper_parse_overrides
+from mrm.sim.experiments.source_files import helper_is_shipped_preset, helper_unique_input_name, io_prepare_experiment_inputs
+from mrm.sim.experiments.overrides import packing_override_arguments, packing_routed_overrides
+from mrm.sim.experiments.options import packing_device_run_options, validation_run_options
 from mrm.sim.experiments.settings import (
     _EXTENSION_BY_NAME,
     EXTENSION_KEYS,
     KIND_ALIASES,
     NAMED_CORNERS,
-    RANKABLE,
     ExperimentError,
-    _validation_experiment_key,
-    _validation_option_value,
-    _helper_external_option,
 )
-
-
-# set d[parts[0]][parts[1]]...[parts[-1]] = v, creating the inner dicts.
-def _set_nested(
-    d: dict,
-    parts: Sequence[str],
-    v: Any,
-) -> None:
-    for p in parts[:-1]:
-        d = d.setdefault(p, {})
-        if not isinstance(d, dict):
-            raise ExperimentError(f"cannot set {'.'.join(parts)}: {p} is not a mapping")
-    d[parts[-1]] = v
-
-
-# loading
-_TMP_DIR: Path | None = None                    # temp folder of the stripped experiment files (made on first use)
-
-
-# the temp folder of this process (deleted at exit).
-def _tmpdir() -> Path:
-    global _TMP_DIR
-    if _TMP_DIR is None:
-        _TMP_DIR = Path(tempfile.mkdtemp(prefix="mrm-exp-"))
-        atexit.register(shutil.rmtree, _TMP_DIR, True)
-    return _TMP_DIR
-
-
-# True when `p` lies in mrm/params/presets.
-def _is_preset_file(p: Path) -> bool:
-    from mrm.params.config import PRESET_DIR
-    try:
-        p.resolve().relative_to(PRESET_DIR.resolve())
-        return True
-    except ValueError:
-        return False
-
-
-# copy a config to a temporary YAML file without unsupported extension keys.
-# make `extends` paths absolute and strip non-preset parents recursively.
-# return the temporary path, merged extension options and the input hash chain.
-# Merge parents first so the child's options win.
-def _strip_file(
-    path: Path,
-    stack: tuple = (),
-) -> tuple[
-    Path,
-    dict,
-    list[dict],
-]:
-    import yaml
-
-    from mrm.params.config import _io_find_preset, io_read_yaml
-    from mrm.sim.manifest import io_sha256_file
-    path = Path(path).resolve()
-    if path in stack:
-        raise ExperimentError(f"extends cycle at {path}")
-    text = path.read_text()
-    data = io_read_yaml(text) or {}
-    if not isinstance(data, dict):
-        raise ExperimentError(f"{path}: top level must be a mapping")
-    chain = [{"file": str(path), "sha256": io_sha256_file(path)}]
-    ext: dict = {}
-    exp_sec = data.get("experiment")
-    if isinstance(exp_sec, dict):
-        for k in list(exp_sec):
-            if "." not in str(k):
-                _validation_experiment_key(str(k), str(path))
-            if _helper_external_option(str(k)):
-                ext[str(k)] = exp_sec.pop(k)
-        if not exp_sec:
-            data.pop("experiment")
-    parents = data.get("extends")
-    plist = [parents] if isinstance(parents, str) else list(parents or [])
-    new_par: list[str] = []
-    ext_par: dict = {}
-    for par in plist:
-        pp = _io_find_preset(par, path.parent)
-        if _is_preset_file(pp):
-            new_par.append(str(pp))
-            chain.append({"file": str(pp), "sha256": io_sha256_file(pp)})
-        else:
-            sp, pe, pc = _strip_file(pp, stack + (path,))
-            ext_par.update(pe)
-            new_par.append(str(sp))
-            chain.extend(pc)
-    if plist:
-        data["extends"] = new_par if isinstance(parents, list) else new_par[0]
-    meta = data.get("meta")
-    if not isinstance(meta, dict):
-        meta = {}
-        data["meta"] = meta
-    meta.setdefault("name", path.stem)
-    out_text = yaml.safe_dump(data, sort_keys=False, default_flow_style=None, width=120)
-    out = _tmpdir() / f"{path.stem}.{hashlib.sha256(out_text.encode()).hexdigest()[:16]}.yaml"
-    if not out.exists():
-        out.write_text(out_text)
-    _STRIPPED_ORIGIN[str(out.resolve())] = str(path)
-    return (
-        out,
-        {**ext_par, **ext},
-        chain,
-    )
-
-
-# stripped temp file -> the experiment file it was made from (Config.files shows the originals)
-_STRIPPED_ORIGIN: dict[str, str] = {}
-
-
-# snapshot the experiment and its non-preset parents for a reproducible run directory.
-# return a list of {name, text, original, sha256} mappings.
-# the experiment comes first.
-# Name each non-preset parent `_extends_<i>_<name>` and point copied `extends` entries to those copies.
-# Replace preset paths with preset names.
-# keep a file byte-identical when its parents are already preset names.
-# take the copies at load time so later edits cannot change the recorded inputs.
-# each sha256 covers the original bytes, even when the copied text needs new `extends` entries.
-def _input_copies(path: Path) -> list[dict]:
-    import yaml
-
-    from mrm.params.config import PRESET_DIR, _io_find_preset, io_read_yaml
-    out: list[dict | None] = []
-
-    def visit(
-        p: Path,
-        name: str,
-        stack: tuple,
-    ) -> None:
-        if p in stack:
-            raise ExperimentError(f"extends cycle at {p}")
-        slot = len(out)
-        out.append(None)
-        raw = p.read_bytes()
-        text = raw.decode()
-        data = io_read_yaml(text) or {}
-        parents = data.get("extends") if isinstance(data, dict) else None
-        plist = [parents] if isinstance(parents, str) else list(parents or [])
-        new, changed = [], False
-        for par in plist:
-            pp = _io_find_preset(par, p.parent).resolve()
-            if _is_preset_file(pp):
-                if str(par).endswith((".yaml", ".yml")):
-                    new.append(str(pp.relative_to(PRESET_DIR.resolve()).with_suffix("")))
-                    changed = True
-                else:
-                    new.append(par)
-            else:
-                pname = f"_extends_{len(out)}_{pp.name}"
-                visit(pp, pname, stack + (p,))
-                new.append(pname)
-                changed = True
-        if changed:
-            data["extends"] = new if isinstance(parents, list) else new[0]
-            text = ("# copied by mrm.sim.experiment: extends: names the copies in this folder (or preset names)\n"
-                    + yaml.safe_dump(data, sort_keys=False, default_flow_style=None, width=120))
-        out[slot] = {"name": name, "text": text, "original": str(p), "sha256": hashlib.sha256(raw).hexdigest()}
-
-    p0 = Path(path).resolve()
-    visit(p0, p0.name, ())
-    return out  # type: ignore[return-value]
-
-
-# recover an enum word that YAML 1.1 read as a boolean.
-# words such as off and on need quotes in YAML 1.1.
-# Recover the intended word only when the enum contains exactly one match for the boolean, as in `--set experiment.variation=off`.
-def _enum_word(
-    path: str,
-    v: Any,
-) -> Any:
-    from mrm.params import schema
-    key = schema.SCHEMA.get(path)
-    if isinstance(v, bool) and key is not None and key.type == "enum" and v not in key.enum:
-        words = [w for w in key.enum if isinstance(w, str) and w in (("on", "yes", "true") if v else
-                                                                        ("off", "no", "false"))]
-        if len(words) == 1:
-            return words[0]
-    return v
-
-
-# 'path=value' strings -> {path: value} for mrm.params.io_load_device (values parsed once, enum words kept).
-def _param_overrides(items: Sequence[str]) -> dict:
-    from mrm.params.config import helper_parse_overrides
-    return {p: _enum_word(p, v) for p, v in helper_parse_overrides(list(items)).items()}
-
-
-# 'path=value' with the value as YAML flow text (JSON for numbers, lists and maps - strings as they are).
-def _override_str(
-    path: str,
-    v: Any,
-) -> str:
-    if isinstance(v, str):
-        return f"{path}={v}"
-    from mrm.sim.manifest import packing_json_value
-    return f"{path}={json.dumps(packing_json_value(v))}"
-
-
-# Split overrides into mrm.params overrides ("path=value" strings) and extension options (nested dict).
-def _route_overrides(overrides) -> tuple[
-    list[str],
-    dict,
-]:
-    from mrm.params.config import helper_parse_overrides
-    po = helper_parse_overrides(overrides)
-    plain: list[str] = []
-    ext: dict = {}
-    for p, v in po.items():
-        parts = p.split(".")
-        v = _enum_word(p, v)
-        if len(parts) >= 2 and parts[0] == "experiment":
-            _validation_experiment_key(parts[1], f"override {p!r}")
-            if len(parts) == 2 and parts[1] in _EXTENSION_BY_NAME:
-                # this module's strict check and messages, whether or not mrm.params knows the key
-                _validation_option_value(_EXTENSION_BY_NAME[parts[1]], v)
-        if len(parts) >= 2 and parts[0] == "experiment" and _helper_external_option(parts[1]):
-            _set_nested(ext, parts[1:], v)
-        else:
-            plain.append(_override_str(p, v))
-    return (
-        plain,
-        ext,
-    )
-
-
-# Normalize overrides to a list of "path=value" strings (the form manifests store).
-def _plain_override_list(overrides) -> list[str]:
-    from mrm.params.config import helper_parse_overrides
-    return [_override_str(p, v) for p, v in helper_parse_overrides(overrides).items()]
 
 
 # hold the resolved config, validated options and input provenance.
@@ -268,6 +33,8 @@ class Experiment:
     options: dict
     source: dict
     _cache: dict = field(default_factory=dict, repr=False)
+
+    _input_origins: dict[Path, str] = field(default_factory=dict, repr=False, compare=False)
 
     # config access
     # the experiment's Config with extra overrides and alternatives (a corner, a sweep point, a controller entry's bindings) - cached.
@@ -289,8 +56,8 @@ class Experiment:
                 warnings.simplefilter("ignore", category=UserWarning)
                 if src is None:
                     raise ExperimentError("this experiment has no source file; corners and sweeps need one")
-                self._cache[key] = params.io_load_device(src, overrides=_param_overrides(base_ov + list(overrides)),
-                                               alts=base_alts)
+                self._cache[key] = params.io_load_device(src, overrides=helper_parse_overrides(base_ov + list(overrides)),
+                                               alts=base_alts, _input_origins=self._input_origins)
         return self._cache[key]
 
     # Resolved extension option (the given value or its default).
@@ -414,35 +181,36 @@ def load(
 ) -> Experiment:
     from mrm import params
     from mrm.params.config import _io_find_preset
+    # Capture a command-line iterator once so the manifest receives the same overrides as the run.
+    replacements = helper_parse_overrides(overrides)
     if isinstance(source, Experiment):
-        if not overrides and not alts:
+        if not replacements and not alts:
             return source
         if source.source.get("path") is None:
             raise ExperimentError("cannot re-load an experiment without a source file")
-        ov = list(source.source.get("overrides") or []) + _plain_override_list(overrides)
+        ov = list(source.source.get("overrides") or []) + packing_override_arguments(replacements)
         al = dict(source.source.get("alts") or {})
         al.update(dict(alts or {}))
         return load(source.source["path"], ov, al)
     if isinstance(source, Config):
-        if overrides or alts:
+        if replacements or alts:
             raise ExperimentError("pass a file path to apply overrides; a Config is already resolved")
         return from_config(source)
     if isinstance(source, Mapping):
         raise ExperimentError("an experiment needs a file (extends: and run reproduction); write the mapping to a "
                               "YAML file")
     path = _io_find_preset(source)
-    stripped, ext, chain = _strip_file(path)
-    plain, ext_ov = _route_overrides(overrides)
+    stripped, ext, inputs = io_prepare_experiment_inputs(path)
+    plain, ext_ov = packing_routed_overrides(replacements)
     alts_d = {}
     if alts:
         from mrm.params.config import _helper_parse_alternatives
         alts_d = _helper_parse_alternatives(alts)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", category=UserWarning)
-        cfg = params.io_load_device(stripped, overrides=_param_overrides(plain), alts=alts_d)
-    cfg.files = [_STRIPPED_ORIGIN.get(str(Path(f).resolve()), f) if Path(f).is_absolute() else f
-                 for f in cfg.files]
-    opts = _options_from_cfg(cfg)
+        cfg = params.io_load_device(stripped, overrides=helper_parse_overrides(plain), alts=alts_d,
+                                    _input_origins=inputs.origins)
+    opts = packing_device_run_options(cfg)
     for k, v in ext.items():
         opts[k] = v
     for k, v in ext_ov.items():
@@ -452,11 +220,11 @@ def load(
             opts[k] = merged
         else:
             opts[k] = v
-    options = _validate_options(opts)
+    options = validation_run_options(opts)
     exp = Experiment(cfg=cfg, options=options,
-                     source={"path": str(path), "stripped": str(stripped), "overrides": _plain_override_list(
-                         overrides), "param_overrides": plain, "alts": dict(alts_d), "chain": chain,
-                         "input_copies": _input_copies(path)})
+                     source={"path": str(path), "stripped": str(stripped), "overrides": packing_override_arguments(
+                         replacements), "param_overrides": plain, "alts": dict(alts_d), "chain": inputs.chain,
+                         "input_copies": inputs.copies}, _input_origins=inputs.origins)
     _snapshot_corners(exp, corner_files)
     return exp
 
@@ -467,10 +235,11 @@ def from_config(
     cfg,
     options: Mapping | None = None,
 ) -> Experiment:
-    opts = _validate_options({**_options_from_cfg(cfg), **dict(options or {})})
+    opts = validation_run_options({**packing_device_run_options(cfg), **dict(options or {})})
     src: dict = {"path": None, "stripped": None, "overrides": [], "param_overrides": [],
                  "alts": dict(getattr(cfg, "alts_applied", {}) or {}), "chain": []}
     files = [f for f in getattr(cfg, "files", []) if f and not f.startswith("<")]
+    origins = {}
     if files:
         from mrm.params.config import _io_find_preset
         try:
@@ -478,31 +247,18 @@ def from_config(
         except Exception:                                       # noqa: BLE001
             last = None
         if last is not None and last.exists():
-            ov = _plain_override_list(getattr(cfg, "overrides_applied", {}) or {})
-            stripped, ext, chain = _strip_file(last)
+            ov = packing_override_arguments(getattr(cfg, "overrides_applied", {}) or {})
+            stripped, ext, inputs = io_prepare_experiment_inputs(last)
             if ext:
                 raise ExperimentError(f"{last} uses experiment extension keys; load it with "
                                       f"mrm.sim.experiment.load (or mrm.run(path))")
-            src.update(path=str(last), stripped=str(stripped), overrides=ov, param_overrides=ov, chain=chain,
-                       input_copies=_input_copies(last))
-    exp = Experiment(cfg=cfg, options=opts, source=src)
+            src.update(path=str(last), stripped=str(stripped), overrides=ov, param_overrides=ov, chain=inputs.chain,
+                       input_copies=inputs.copies)
+            origins = inputs.origins
+    exp = Experiment(cfg=cfg, options=opts, source=src, _input_origins=origins)
     if src.get("path"):
         _snapshot_corners(exp)
     return exp
-
-
-# `over` merged into a copy of `base` (nested mappings merged, other values replaced).
-def _deep_merge(
-    base: dict,
-    over: Mapping,
-) -> dict:
-    out = dict(base)
-    for k, v in over.items():
-        if isinstance(v, Mapping) and isinstance(out.get(k), Mapping):
-            out[k] = _deep_merge(dict(out[k]), v)
-        else:
-            out[k] = v
-    return out
 
 
 # hash the resolved config without the keys in `EXTENSION_KEYS`.
@@ -525,67 +281,6 @@ def config_hash_without_options(
         if not sec:
             tree.pop("experiment")
     return hashlib.sha256(json.dumps(tree, sort_keys=True, default=str).encode()).hexdigest()
-
-
-# read schema-validated extension options back from the Config.
-def _options_from_cfg(cfg) -> dict:
-    from mrm.params import schema
-    out = {}
-    for k in EXTENSION_KEYS:
-        path = f"experiment.{k.name}"
-        if schema.SCHEMA.get(path) is None and not schema.helper_is_open_field(path):
-            continue
-        base = cfg.helper_device_value(path) if cfg.validation_contains_input(path) else None
-        if base is None:
-            continue
-        if k.type == "int" and isinstance(base, float) and base.is_integer():
-            base = int(base)                    # mrm.params accepts 4.0 for an int setting
-        out[k.name] = base
-    return out
-
-
-# check every extension option (type, enum, self_reference keys, record syntax, criteria, rank metrics, compression factors) and return the normalized values.
-# Unknown keys raise ExperimentError.
-def _validate_options(opts: Mapping) -> dict:
-    out = {}
-    for k, v in opts.items():
-        if k not in _EXTENSION_BY_NAME:
-            import difflib
-            near = difflib.get_close_matches(str(k), list(_EXTENSION_BY_NAME), n=1)
-            raise ExperimentError(f"unknown experiment key experiment.{k}" + (f" (did you mean {near[0]!r}?)"
-                                                                              if near else ""))
-        out[k] = _validation_option_value(_EXTENSION_BY_NAME[k], v)
-    if out.get("self_reference") is not None:
-        sr = out["self_reference"]
-        bad = set(sr) - {"duration_s", "window_s"}
-        if bad:
-            raise ExperimentError(f"experiment.self_reference: unknown keys {sorted(bad)} (duration_s, window_s)")
-        vals = {"duration_s": 0.02, "window_s": 0.005}
-        for k in ("duration_s", "window_s"):
-            v = sr.get(k)
-            if v is None:
-                continue
-            if isinstance(v, bool) or not isinstance(v, (int, float, np.integer, np.floating)) or not v > 0:
-                raise ExperimentError(f"experiment.self_reference.{k}: a positive number of seconds, got {v!r}")
-            vals[k] = float(v)
-        if vals["window_s"] > vals["duration_s"]:
-            raise ExperimentError(f"experiment.self_reference: window_s {vals['window_s']} s exceeds the pre-run "
-                                  f"duration_s {vals['duration_s']} s")
-    if out.get("record") is not None:
-        assembly_experiment_records(out["record"], n_ticks=1000, period_ticks=10)   # syntax check only
-    if out.get("acceptance") is not None:
-        assembly_criteria(out["acceptance"])
-    if out.get("rank_metrics") is not None:
-        bad = [str(k) for k in out["rank_metrics"] if k not in RANKABLE]
-        if bad or not out["rank_metrics"]:
-            raise ExperimentError(f"experiment.rank_metrics: {bad or 'empty'}; a ranking uses world metrics where "
-                                  f"lower is better: {list(RANKABLE)}")
-    if out.get("compression_factors") is not None:
-        cf = [float(x) for x in out["compression_factors"]]
-        if not cf or not all(np.isfinite(factor) and factor >= 1.0 for factor in cf):
-            raise ExperimentError("experiment.compression_factors must be finite and >= 1")
-        out["compression_factors"] = cf
-    return out
 
 
 # the parsed YAML of a corner file (preset or path).
@@ -647,10 +342,11 @@ def _snapshot_corners(
             p = Path(src) if src is not None else _io_find_preset(given)
         except Exception:                                       # noqa: BLE001 - _corners reports a missing corner
             continue
-        if src is None and _is_preset_file(p):
+        if src is None and helper_is_shipped_preset(p):
             continue
         raw = p.read_bytes()
-        c = {"name": f"_corner_{len(copies)}_{p.name}", "text": raw.decode(), "original": str(p.resolve()),
+        name = helper_unique_input_name(f"_corner_{len(copies)}_{p.name}", copies)
+        c = {"name": name, "text": raw.decode(), "original": str(p.resolve()),
              "sha256": hashlib.sha256(raw).hexdigest(), "corner": given}
         copies.append(c)
         snaps[given] = c
