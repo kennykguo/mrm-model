@@ -15,7 +15,6 @@ import json
 import math
 import subprocess
 import sys
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -441,10 +440,10 @@ def test_coupling_jacobian_names(xs):
 
 
 def test_overlap_reports_the_grid_ring_power_at_z0():
-    """cmt_overlap's ring_self_power_z0_grid is the ring's own power integrated on the grid at the plane nearest
+    """The overlap solver's ring_self_power_z0_grid is the ring's own power integrated on the grid at the plane nearest
     z = 0. It is not None, and it is not the 1.0 that the P matrix assumes: a ring sample scaled to 0.81 of unit
     power gives about 0.81. No FEM solve: two Gaussian TE fields on the 2-D (y-uniform) coupler grid."""
-    from mrm.params.extraction.coupling import CouplerGeom, Sampled, cmt_overlap
+    from mrm.params.extraction.coupler_fields import CouplerGeom, Sampled, physics_coupling_from_field_overlap
     lam_um, n_eff, radius_um, width_um, gap_um = 1.31, 2.5, 5.0, 0.4, 0.2
     beta = 2 * math.pi * n_eff / lam_um                                # 1/um
     nmat = {"si": 3.48, "clad": 1.44, "box": 1.44, "air": 1.0}
@@ -463,7 +462,7 @@ def test_overlap_reports_the_grid_ring_power_at_z0():
 
     bus = gaussian_te("bus", np.arange(-2.0 + 0.005, 2.0, 0.01), 1.0)
     ring = gaussian_te("ring", np.arange(-0.7 + 0.0025, 2.4, 0.005), 0.81)
-    out = cmt_overlap(bus, ring, geom, gap_um, return_profile=True)
+    out = physics_coupling_from_field_overlap(bus, ring, geom, gap_um, return_profile=True)
     near_z0 = min(out["profile"], key=lambda row: abs(row["z"]))
     assert out["ring_self_power_z0_grid"] == pytest.approx(near_z0["Prr"].real, rel=1e-12)
     assert out["ring_self_power_z0_grid"] == pytest.approx(0.81, rel=0.02)

@@ -1,10 +1,14 @@
 # Handoff: scenarios (`mrm/scenarios/*`)
 
-Owner files: `mrm/scenarios/{__init__,generators,library,registry,calibrate}.py`,
-`tests/verification/test_scenarios.py` (60 tests after the adversarial review, about 7-12 s with a warm numba cache and
-25-30 s cold; all pass with `NUMBA_DISABLE_JIT=1` too, about 15 s). Section 10 lists what the review changed. Contract: 07 P0-9, P0-10, P0-11, P1-4, P1-12, P1-8 (signals), P1-10 (fault
-masks), D6. This file is the **engine contract**: what `mrm/sim/kernel.py`, `runner.py`, `plant.py` and the NumPy
-reference kernel consume.
+To write a disturbance, start with the [worked experiment](../guide/experiment/main.pdf). This reference describes the arrays passed from a scenario to the plant.
+
+| Question | Source |
+| --- | --- |
+| What can I vary and in what units? | [Signal definitions](../../mrm/scenarios/signals.py) |
+| How do I specify a pulse or a ramp? | [Waveform builders](../../mrm/scenarios/generators.py) and [worked ramp](../../experiments/worked/recovery_ramp.py) |
+| Where did a built-in disturbance get its numbers? | [Named scenarios](../../mrm/scenarios/library.py) and [input sources](../../mrm/scenarios/published_inputs.py) |
+| How does the scenario reach the plant? | [Scenario definition](../../mrm/scenarios/definition.py), [compiler](../../mrm/scenarios/compiler.py) and [tick evaluator](../../mrm/scenarios/evaluation.py) |
+| Can I replay an input or speed up a slow drift? | [Sampled frames](../../mrm/scenarios/frames.py) and [compression checks](../../mrm/scenarios/compression.py) |
 
 ## 1. What a scenario is
 
@@ -62,7 +66,7 @@ value = out[b, arr.layout[name][0] : arr.layout[name][0] + arr.layout[name][1]]
 - Arrays: `sig_i64 (S, 5)` = [offset into out, width, first component, n components, SI_CLIP]; `sig_f64 (S, 2)` =
   [clip lo, clip hi]; SI_CLIP = 1 when the components may push the sum past a finite clip limit (decided at compile
   from conservative value ranges; `ScenarioArrays.clipped_signals`); `elem_default (V,)`; `comp_i64 (C, 11)` and `comp_f64 (Bs, C, 15)` (field indices `CI_*`, `CF_*` in
-  generators.py); `tab_f64 (Bs, NT)`; `keys (B, C) uint64`; Bs is 1 (shared) or B (per-world parameters, e.g. a
+  signals.py); `tab_f64 (Bs, NT)`; `keys (B, C) uint64`; Bs is 1 (shared) or B (per-world parameters, e.g. a
   calibrated aggressor). Constants: `SIG_*` ids, `NO_BREAK = 2**62`.
 - **Time semantics.** Every time field is converted to ticks at compile (a time within 1e-6 tick of a whole tick is
   snapped onto it), so edges given in seconds land on whole ticks exactly. Values are right-continuous at tick

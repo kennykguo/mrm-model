@@ -1,18 +1,19 @@
-"""Disturbance scenarios: parametric generators evaluated inside numba, the named library, the registry and the
-aggressor-power calibration (07 P0-9, P0-10, P0-11, P1-4, P1-12, D6).
+# describe outside disturbances as signals the plant reads over time.
+# `create` builds a named scenario.
+# `from_config` builds one from an experiment config.
+# `stack` combines disturbances on their named signals.
+# `Scenario.compile` turns these descriptions into kernel arrays.
+# generators.py provides builders for pulses and ramps. signals.py gives each signal's units and range.
+# definition.py combines components into one scenario. compiler.py converts time to plant ticks.
+# evaluation.py produces the signal value the plant sees at each tick.
+# read `library.py` for named experiments and their source assumptions.
+# read `registry.py` for name lookup and config assembly.
+# `calibrate.py` fits heater power when an aggressor is specified by its target temperature or resonance motion instead of power.
+# for example, create A1, extract its aggressor-to-victim thermal response, then call `calibrate_scenario` with the ring's temperature sensitivity.
+# compile the resulting scenario with the plant tick, ring and line counts, batch size, seed, and aggressor sites.
+# a target must be calibrated first.
+# the signal and kernel-array contract is in `docs/handoff/scenarios.md`.
 
-Quick use::
-
-    from mrm.scenarios import create, calibrate_scenario, foster_from_system
-    sc = create("a1")                                   # slide-10 aggressor, resonance referencing (pending power)
-    resp = foster_from_system(thermal_system, victim_ring=0, site="aggressor")
-    sc, cal = calibrate_scenario(sc, {"aggressor": resp}, model={"s0_m_per_k": 70e-12, "beta_per_k": 1.4e-3,
-                                                                  "t_ref_k": 298.15})
-    arrays = sc.compile(dt_s=1e-6, n_rings=8, n_lines=8, batch=B, seed=0, aggressor_sites=["aggressor"])
-    # kernel: scen_eval_b(tick, *arrays.kernel_args()...) per batch row (docs/handoff/scenarios.md)
-
-The engine contract (signal table, array layout, time semantics) is in docs/handoff/scenarios.md.
-"""
 from mrm.scenarios.generators import (
     SIGNALS, SIGNAL_BY_NAME, AggressorSpec, CompressionError, Component, ConvergenceCertificate, ConvergenceReport,
     DisturbanceFrame, ResetSpec, Scenario, ScenarioArrays, ScenarioError, SignalSpec, assess_convergence,
