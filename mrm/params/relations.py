@@ -14,7 +14,7 @@
 # `realize` separately requires final closure residuals at or below 1e-12.
 from __future__ import annotations
 
-from mrm.params.device_relations.latency import (
+from mrm.params.device_relations.registry import (
     RELATIONS,
 )
 from mrm.params.device_relations.quantities import (
@@ -59,8 +59,7 @@ from mrm.params.device_relations.quantities import (
 )
 from mrm.params.device_relations.temperature import (
     P_FSR_SPAN,
-    integral_s,
-    solve_t_for_shift,
+    solver_temperature_for_shift,
 )
 
 __all__ = [
@@ -105,10 +104,9 @@ __all__ = [
     'RelationContext',
     'UnderdeterminedError',
     '_TWO_PI',
-    'integral_s',
     'validation_relation_residuals',
     'solver_device_relations',
-    'solve_t_for_shift',
+    'solver_temperature_for_shift',
 ]
 
 

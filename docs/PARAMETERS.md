@@ -205,12 +205,12 @@ Provenance ranks, strongest first: printed > private > read-off > calibrated > i
 | `derived.thermal.dt_fsr_k` | 145.173 (x8) | SI | solver(assumed-geometry) | R2_heater_z | int_{T_meas}^{T_meas+dT} s dT = FSR_lambda of the P_FSR measurement |
 | `derived.thermal.s_lock_m_per_k` | 7.389e-11 (x8) | SI | solver(assumed-geometry) | R2_heater_z | s(T_lock) |
 | `ring.geometry.radius_um` | 6.72696 (x8) | um | solver(assumed-geometry) | R3_geometry | R = c/(2 pi n_g FSR) |
-| `ring.heater.efficiency_nm_per_mw` | 0.404553 (x8) | nm_per_mw | inferred | R2_heater_efficiency | efficiency = FSR_lambda / P_FSR (P_FSR is the anchor; FSR_lambda of the P_FSR measurement) |
-| `ring.optics.dn_eff_dt_per_k` | [0.0001882, 0.0001886, 0.0001889, 0.0001893, 0.0001896, 0.00019, 0.0001903, 0.0001906] | per_k | solver(assumed-geometry) | R1_thermo_optic | dn_eff/dT(T0) = s0 n_g/lambda - n_eff alpha_L(T0) |
-| `ring.optics.heat_fraction` | 0.848029 (x8) |  | assumed | R4_loss_budget | eta = (alpha_fca + alpha_other_abs)/alpha_i (the heat fraction comes from the loss budget) |
+| `ring.heater.efficiency_nm_per_mw` | 0.404553 (x8) | nm_per_mw | inferred | R2_heater_efficiency | eff = FSR/P_FSR |
+| `ring.optics.dn_eff_dt_per_k` | [0.0001882, 0.0001886, 0.0001889, 0.0001893, 0.0001896, 0.00019, 0.0001903, 0.0001906] | per_k | solver(assumed-geometry) | R1_thermo_optic | dn_eff/dT = s0 n_g/lambda - n_eff alpha_L |
+| `ring.optics.heat_fraction` | 0.848029 (x8) |  | assumed | R4_loss_budget | heat fraction = absorbed loss / total intrinsic loss |
 | `ring.optics.order` | [79, 79, 79, 79, 79, 79, 79, 80] |  | solver(assumed-geometry) | R3_geometry | m = round(n_eff L / lambda_res) |
 | `ring.optics.q_drop` | 5.5e+05 (x8) |  | inferred | R4_q | Q_d = Q_L / x_d |
-| `ring.optics.q_intrinsic` | [7450.63, 7463.81, 7477, 7490.18, 7503.37, 7516.55, 7529.74, 7542.93] |  | assumed | R4_loss_budget | Q_i = 2 pi n_g/(lambda_res alpha_i), alpha_i = sum |
+| `ring.optics.q_intrinsic` | [7450.63, 7463.81, 7477, 7490.18, 7503.37, 7516.55, 7529.74, 7542.93] |  | assumed | R4_loss_budget | Q_i = 2 pi n_g/(lambda_res times total loss) |
 | `ring.optics.q_through` | [8083.73, 8068.27, 8052.92, 8037.68, 8022.55, 8007.53, 7992.62, 7977.82] |  | assumed | R4_q | 1/Q = (1 - x_d)/Q_L - 1/Q_other |
 | `ring.thermal.t_ring_lock_c` | 134.384 (x8) | c | assumed | R2_heater_z | int_{T_ref}^{T_lock} s(T) dT = resonance_offset mod FSR_lambda |
 | `ring.thermal.z_heater_ring_k_per_mw` | 5.70423 (x8) | k_per_mw | solver(assumed-geometry) | R2_heater_z | Z_heater->ring(0) = dT_FSR / P_FSR |

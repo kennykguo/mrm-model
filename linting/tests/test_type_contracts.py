@@ -34,7 +34,9 @@ def test_function_type_contracts(path):
             if isinstance(annotation, ast.BinOp) and isinstance(annotation.op, ast.BitOr):
                 check_return_type(annotation.left)
                 check_return_type(annotation.right)
-            elif isinstance(annotation, ast.Subscript) and ast.unparse(annotation.value) == 'tuple':
+            elif (isinstance(annotation, ast.Subscript) and ast.unparse(annotation.value) == 'tuple'
+                  and not any(isinstance(item, ast.Constant) and item.value is Ellipsis
+                              for item in (annotation.slice.elts if isinstance(annotation.slice, ast.Tuple) else [annotation.slice]))):
                 types = annotation.slice.elts if isinstance(annotation.slice, ast.Tuple) else [annotation.slice]
                 assert len({item.lineno for item in types}) == len(types), node.name
                 for item in types:

@@ -20,11 +20,16 @@ import pytest
 
 from mrm.params.config import io_load_device, io_read_yaml
 from mrm.params.derive import BISTABILITY_FACTOR, derive
-from mrm.params.relations import integral_s
 from mrm.params.table import diff, explain, show, table
 
 MINI = Path(__file__).resolve().parents[1] / "data" / "mini.yaml"   # the small 4-ring test config
 C0 = 299792458.0                                                     # m/s
+
+
+def integrated_shift_from_reference(t, t0, s0, beta):
+    """Independent integral of the measured linear tuning slope from its reference temperature."""
+    delta_k = t - t0
+    return s0 * delta_k * (1.0 + 0.5 * beta * delta_k)
 
 
 @pytest.fixture(scope="module")
@@ -74,7 +79,7 @@ def test_lock_and_hop_temperatures(derived):
     t, opt = p.thermal, p.optics
     s0, t0, beta = t.dlambda_dt_s0_m_per_k[0], t.dlambda_dt_t0_k[0, 0], t.dlambda_dt_beta_per_k[0, 0]
     tl = derived.diagnostics["t_ring_lock_c"] + 273.15
-    shift = integral_s(tl, t0, s0, beta) - integral_s(opt.t_ref_k[0, 0], t0, s0, beta)
+    shift = integrated_shift_from_reference(tl, t0, s0, beta) - integrated_shift_from_reference(opt.t_ref_k[0, 0], t0, s0, beta)
     np.testing.assert_allclose(shift, opt.resonance_offset_m[0], rtol=1e-12)
     # lock temperature: ~132 degC under H_solver for the 7.6 nm offset (checked), against 113 degC under H86
     assert 125 < derived.diagnostics["t_ring_lock_c"].mean() < 135

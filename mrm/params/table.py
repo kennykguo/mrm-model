@@ -254,7 +254,7 @@ def _explain_derived(path: str, cfg: Config, d: Derived, depth: int, max_depth: 
     pad = "  " * depth
     derivation = d.params.derivations.get(path)
     value = d.params.values.get(path)
-    if path in cfg.leaves and not cfg.leaves[path].helper_needs_relation:
+    if derivation is None and path in cfg.leaves and not cfg.leaves[path].helper_needs_relation:
         leaf = cfg.leaves[path]
         lines.append(f"{pad}{path} = {format_value(leaf.value)} {_unit_label(path)}  "
                      f"[{leaf.provenance}, {leaf.generation}, {leaf.source}]")
@@ -296,6 +296,13 @@ def explain(cfg: Config, path: str, *, max_depth: int = 6, thermal_hook="auto") 
         return "\n".join(lines)
     leaf = cfg.leaves.get(path)
     if leaf is not None and not leaf.helper_needs_relation:
+        key = schema.SCHEMA.get(path)
+        # A redundant preset value can be replaced by stronger evidence in the nominal solve.
+        if key and any("tolerance_rel" in cfg.relations_cfg.get(name, {}) for name in key.relation):
+            nominal = derive(cfg, thermal_hook=thermal_hook)
+            if path in nominal.params.derivations:
+                _explain_derived(path, cfg, nominal, 0, max_depth, lines, frozenset())
+                lines.append("Original preset input")
         lines.append(f"{path} = {format_value(leaf.value)} {_unit_label(path)}")
         lines.append(f"  provenance: {leaf.provenance}" + (f" (before override: {leaf.base_provenance})"
                                                             if leaf.base_provenance else ""))

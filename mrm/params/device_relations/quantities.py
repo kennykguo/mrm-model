@@ -3,9 +3,10 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from typing import Callable
+from collections.abc import Callable, Sequence
 
 import numpy as np
+from numpy.typing import ArrayLike
 
 _TWO_PI = 2.0 * math.pi
 # relative residual accepted as "every member given and consistent" when the preset states no tolerance_rel (-)
@@ -128,18 +129,36 @@ class RelationContext:
     coupling_anchor: dict | None = None
 
     # true when path `p` has a value (given in the config or already computed).
-    def known(self, p: str) -> bool:
-        return p in self.vals and p in self.given
+    def helper_has_value(
+        self: RelationContext,  # self = context (mixed SI units) - values and evidence accumulated while solving the device - type RelationContext
+        path: str,  # path = key (1) - preset or derived name of the physical quantity - type str scalar
+    ) -> (
+        bool  # return = available (1) - whether this path has a supplied or solved value - type bool scalar
+    ):
+        return path in self.vals and path in self.given
 
     # store an SI array and the record of how it was computed.
     # `formula` is plain text.
     # `tex` is the same equation in LaTeX.
     # `eq` is an optional textbook equation number.
     # record the input paths for provenance.
-    def set(self, p: str, v, relation: str, inputs, formula: str, note: str = "", *, tex: str, eq: str = "") -> None:
-        self.vals[p] = np.asarray(v)
-        self.given.add(p)
-        self.derivations[p] = Derivation(p, relation, tuple(inputs), formula, note, tex, eq)
+    def packing_derived_value(
+        self: RelationContext,  # self = context (mixed SI units) - values and evidence accumulated while solving the device - type RelationContext
+        path: str,  # path = key (1) - preset or derived name of the physical quantity - type str scalar
+        value: ArrayLike,  # value = value (quantity SI units) - scalar or broadcast array for this record - type ArrayLike
+        relation: str,  # relation = constraint (1) - identifier of the equation that produced this value - type str scalar
+        inputs: Sequence[str],  # inputs = sources (1) - ordered paths of the input values used by the equation - type Sequence[str]
+        formula: str,  # formula = equation (1) - expression printed by the parameter explanation command - type str scalar
+        note: str = '',  # note = qualification (1) - measurement or geometry assumption attached to this result - type str scalar
+        *,
+        tex: str,  # tex = equation (1) - mathematical expression displayed in the variable map - type str scalar
+        eq: str = '',  # eq = reference (1) - optional source equation number - type str scalar
+    ) -> (
+        None  # return = None - store the value and its equation in the device context - type None
+    ):
+        self.vals[path] = np.asarray(value)
+        self.given.add(path)
+        self.derivations[path] = Derivation(path, relation, tuple(inputs), formula, note, tex, eq)
 
 
 # one group of related values with a solver and a residual check.
@@ -155,41 +174,73 @@ class Relation:
     doc: str
 
 
-# max over the batch of |a - b| / |b| (0.0 for empty arrays).
-def _max_rel_diff(a, b) -> float:
-    a = np.asarray(a, float)
-    b = np.asarray(b, float)
-    denominator = np.maximum(np.abs(b), 1e-300)
-    return float(np.max(np.abs(a - b) / denominator)) if a.size else 0.0
+# Compare both sides of an equation in the same units over every world and ring.
+def validation_relative_difference(
+    actual: ArrayLike,  # actual = computed (reference units) - value on the calculated side of the equation, broadcast against the reference - type ArrayLike
+    reference: ArrayLike,  # reference = anchor (actual units) - independently supplied or reconstructed comparison value, broadcast against the calculation - type ArrayLike
+) -> (
+    float  # return = closure (1) - largest absolute discrepancy divided by the reference magnitude, zero for an empty batch - type float scalar
+):
+    measured, expected = np.broadcast_arrays(np.asarray(actual, float), np.asarray(reference, float))
+    # An empty batch has no equation violation. A nonfinite operand can never establish closure.
+    if not measured.size:
+        return 0.0
+    # A missing or infinite comparison value cannot certify a physical identity.
+    if not (np.all(np.isfinite(measured)) and np.all(np.isfinite(expected))):
+        # Infinite error makes the later closure threshold reject the batch.
+        return math.inf
+    # Scale by the reference magnitude. A zero reference needs a positive floor to expose any discrepancy.
+    denominator = np.maximum(np.abs(expected), 1e-300)
+    return float(np.max(np.abs(measured - expected) / denominator))
 
 
-# the member with the weakest provenance (a member without one counts as 'assumed').
-def _weakest_member(ctx: RelationContext, members) -> str:
+# Select the least certain input. The first listed member settles a tie.
+def helper_weakest_anchor(
+    ctx: RelationContext,  # ctx = device (mixed SI units) - known measurements, solved values and their provenance for the current devices - type RelationContext
+    members: Sequence[str],  # members = keys (1) - candidate paths in tie-breaking order - type Sequence[str]
+) -> (
+    str  # return = key (1) - first candidate with the weakest source label - type str scalar
+):
     from mrm.params.config import helper_evidence_rank
-    return max(members, key=lambda m: helper_evidence_rank(ctx.prov.get(m, "assumed")))
+    # Larger ranks mean weaker sources. An undocumented preset value counts as assumed.
+    ranks = {path: helper_evidence_rank(ctx.prov.get(path, "assumed")) for path in members}
+    return max(members, key=ranks.__getitem__)
 
 
-# check a relation with every member given and resolve allowed disagreement.
-# without a stated tolerance, accept residuals at or below 1e-9 without changing the inputs.
-# with a stated tolerance, recompute the weakest member whenever the residual is inside it.
-# record that decision.
-# otherwise raise an error.
-def _resolve_overdetermined(ctx: RelationContext, name: str, resid: float, members,
-                            recompute: Callable[[str], None]) -> None:
+# Reconcile redundant inputs only within the preset's stated relative tolerance.
+def solver_redundant_relation(
+    ctx: RelationContext,  # ctx = device (mixed SI units) - known measurements, solved values and their provenance for the current devices - type RelationContext
+    name: str,  # name = relation (1) - constraint identifier used by tolerances and the saved explanation - type str scalar
+    resid: float,  # resid = error (1) - worst relative discrepancy across the current devices - type float scalar
+    members: Sequence[str],  # members = keys (1) - candidate paths in tie-breaking order - type Sequence[str]
+    recompute: Callable[[str], None],  # recompute = solve (1) - callback replacing the chosen input with the value implied by the other constraints - type Callable[[str], None]
+) -> (
+    None  # return = None - accept consistent inputs or replace the weakest input and record the decision - type None
+):
     tolerance = ctx.tolerance.get(name)
+    # A nonfinite discrepancy cannot establish that two measurements describe the same device.
+    if not math.isfinite(resid):
+        raise OverdeterminedError(f"{name}: nonfinite relative residual for {', '.join(members)}")
+    # Without a declared tolerance, accept only roundoff and keep all supplied values.
     if tolerance is None:
+        # The default allows only numerical roundoff when all physical inputs have been supplied.
         if resid <= _EXACT_RTOL:
+            # Within that floor each supplied input remains its own measurement.
             return
+        # A larger mismatch needs a free member or a documented tolerance.
         raise OverdeterminedError(
             f"{name}: every member is given ({', '.join(members)}) and the relative residual is {resid:.3g}; leave one "
             f"member null (or tag it derived), or state relations.{name}.tolerance_rel")
-    if resid > tolerance:
+    # Outside the stated tolerance these inputs describe incompatible devices.
+    if not math.isfinite(tolerance) or resid > tolerance:
         raise OverdeterminedError(f"{name}: relative residual {resid:.3g} exceeds tolerance_rel {tolerance:g} "
                                   f"(members {', '.join(members)})")
-    helper_weakest_evidence = _weakest_member(ctx, members)
-    recompute(helper_weakest_evidence)
-    derivation = ctx.derivations.get(helper_weakest_evidence)
+    weakest = helper_weakest_anchor(ctx, members)
+    recompute(weakest)
+    derivation = ctx.derivations.get(weakest)
+    # The explanation for the replaced value should identify which source yielded and why.
     if derivation is not None:
-        derivation.note = (f"overdetermined within tolerance_rel={tolerance:g} (residual {resid:.3g}); recomputed this member, the "
-                  f"weakest provenance ({ctx.prov.get(helper_weakest_evidence)})")
-    ctx.notes[name] = f"residual {resid:.3g} <= tolerance_rel {tolerance:g}; recomputed {helper_weakest_evidence}"
+        decision = (f"overdetermined within tolerance_rel={tolerance:g} (residual {resid:.3g}); recomputed this member, "
+                    f"the weakest provenance ({ctx.prov.get(weakest, 'assumed')})")
+        derivation.note = " ".join(filter(None, (derivation.note, decision)))
+    ctx.notes[name] = f"residual {resid:.3g} <= tolerance_rel {tolerance:g}; recomputed {weakest}"

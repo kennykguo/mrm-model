@@ -9,7 +9,15 @@ import numpy as np
 from numpy.typing import ArrayLike
 
 from .. import profiles
-from .resonance import LM_DLAMBDA_DT_M_PER_K, solver_ring_rise_from_shift
+from mrm.params.device_relations.tuning_curve import solver_ring_rise_from_shift
+
+from mrm.units import C0
+
+# Reference wavelength of the G26 O-band grid, m - 1310 nm (channel_plan centre, c/1310 nm = 228.849 THz - LM26-P).
+LAMBDA_REF_M = 1310e-9
+# Lightmatter's printed ~15 GHz/degC (an aside in the LM26-P paper, section 1) as a wavelength sensitivity at 1310 nm, m/K - 15e9 * lambda^2 / c = 85.86 pm/K.
+# Used only to express a printed degC as a resonance shift.
+LM_DLAMBDA_DT_M_PER_K = 15.0e9 * LAMBDA_REF_M ** 2 / C0
 
 
 # a plotted temperature trajectory plus an interpretation of that temperature.

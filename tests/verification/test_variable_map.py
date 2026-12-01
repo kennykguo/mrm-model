@@ -354,7 +354,7 @@ def _derivation_sources():
     """Yield each file that can set a derived value and the formula keyword it must supply."""
     package = ROOT / "mrm" / "params"
     for entry, folder, call, keyword in (
-        ("relations.py", "device_relations", "set", "tex"),
+        ("relations.py", "device_relations", "packing_derived_value", "tex"),
         ("realize.py", "realization", "Derivation", "formula_tex"),
     ):
         for path in [package / entry, *sorted((package / folder).glob("*.py"))]:
@@ -362,7 +362,7 @@ def _derivation_sources():
 
 
 def _branch_tex() -> list:
-    """Every LaTeX formula that mrm/params/relations.py (``ctx.set(..., tex=...)``) and mrm/params/realize.py
+    """Every LaTeX formula that mrm/params/relations.py (``ctx.packing_derived_value(..., tex=...)``) and mrm/params/realize.py
     (``Derivation(..., formula_tex=...)``) can record, in every branch: each tex expression is evaluated with the
     module's _TEX_* constants and SYMBOLS, the tex variables of its function (``formula_tex, eq = r"...", ...``) and
     every value its branch variables (the Q member solved, the coupler) can take."""

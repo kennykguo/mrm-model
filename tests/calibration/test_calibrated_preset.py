@@ -182,17 +182,17 @@ def test_bench_preset_equals_the_record_and_g26_calibrated(cfg, record):
         h86 = params.io_load_device(preset.BENCH_PRESET_NAME, alts={"uncertainty.thermo_optic": "H86"})
         h86_cal = params.io_load_device(preset.PRESET_NAME, alts={"uncertainty.thermo_optic": "H86"})
     for path, v in record["context"]["device"].items():
-        assert bench.get(path) == pytest.approx(v, rel=1e-5), path
-        assert bc.get(path) == pytest.approx(v, rel=1e-12), path
-        assert bench.get(path) == cfg.helper_device_value(path), path
+        assert bench.helper_device_value(path) == pytest.approx(v, rel=1e-5), path
+        assert bc.helper_device_value(path) == pytest.approx(v, rel=1e-12), path
+        assert bench.helper_device_value(path) == cfg.helper_device_value(path), path
         assert bench.leaves[path].provenance == cfg.leaves[path].provenance, path
         assert (bench.leaves[path].alternatives or {}) == (cfg.leaves[path].alternatives or {}), path
     for path in (groups.LEAF_P_FSR, groups.LEAF_R_COLD, groups.LEAF_HEATER_SELF_RATIO):
-        assert h86.get(path) == h86_cal.get(path) != bench.get(path), path
+        assert h86.helper_device_value(path) == h86_cal.helper_device_value(path) != bench.helper_device_value(path), path
     # the bench's own leaves are g25_test_vehicle's
     for path in ("laser.power_per_line_dbm", "optical_path.chip_input_loss_db", "ring.heater.full_scale_v",
                  "channel_plan.n_lines", "laser.line_offset_ghz"):
-        assert bench.get(path) == g25.get(path), path
+        assert bench.helper_device_value(path) == g25.helper_device_value(path), path
 
 
 def test_junction_calibration_fits_one_law_at_both_measurement_powers():
@@ -270,7 +270,7 @@ def test_thermo_optic_worlds_reproduce_the_heater_targets(cfg, record):
             world = params.io_load_device(preset.PRESET_NAME, alts={f"uncertainty.{entry}": choice})
             for path, name in ((groups.LEAF_P_FSR, "p_fsr_mw"), (groups.LEAF_R_COLD, "r_cold_ohm"),
                                (groups.LEAF_HEATER_SELF_RATIO, "heater_self_ratio")):
-                assert world.get(path) == pytest.approx(th[name], rel=1e-5), (choice, path)
+                assert world.helper_device_value(path) == pytest.approx(th[name], rel=1e-5), (choice, path)
                 assert cfg.leaves[path].alternatives[alt]["value"] == pytest.approx(th[name], rel=1e-5)
             alts = {f"uncertainty.{entry}": choice}
             dev = {**preset.bench_overrides(record), groups.LEAF_P_FSR: th["p_fsr_mw"],

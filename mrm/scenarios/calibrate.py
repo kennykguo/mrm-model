@@ -15,7 +15,8 @@ from .definition import Scenario
 from .signals import ScenarioError
 from .heater_fit.fit import solver_aggressor_power
 from .heater_fit.matrices import assembly_periodic_response_matrix, assembly_transient_response_matrix
-from .heater_fit.resonance import LAMBDA_REF_M, LM_DLAMBDA_DT_M_PER_K, physics_shift_from_ring_rise, solver_ring_rise_from_shift
+from mrm.params.device_relations.tuning_curve import physics_shift_from_ring_rise, solver_ring_rise_from_shift
+from .heater_fit.target import LAMBDA_REF_M, LM_DLAMBDA_DT_M_PER_K
 from .heater_fit.response import FosterResponse, assembly_heater_responses, physics_foster_power_trace
 from .heater_fit.result import CalibratedWaveform
 from .heater_fit.target import AggressorTarget

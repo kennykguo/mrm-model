@@ -7,6 +7,7 @@ from mrm.core import rng
 from mrm.core.channel_layout.thermometer import assembly_sensor_hardware
 from mrm.core.timing import validation_duration_ticks, validation_rate_period_ticks
 from mrm.params.config import Config
+from mrm.params.device_relations.latency import packing_scaled_delay_ticks
 from mrm.params.realization.properties import LayoutParams, RealizeError, TempSensorParams
 from mrm.params.realization.world_draws import _helper_world_normals
 from mrm.params.units import helper_to_si
@@ -76,9 +77,9 @@ def _assembly_thermometers(
             attach.append(str(r.get("attach", "die")))
         # Each nominal conversion ends on a plant tick. Check the requested period before making a channel.
         period_ticks.append(validation_rate_period_ticks(sensor.rate_hz, dt, f"temp_sensors[{i}].sample_rate_hz"))
-        nominal_delay = validation_duration_ticks(sensor.latency_s, dt, f"temp_sensors[{i}].latency_s")
+        validation_duration_ticks(sensor.latency_s, dt, f"temp_sensors[{i}].latency_s")
         # Manufacturing timing spread changes the delivery tick for each die, rounded to the nearest tick.
-        latency_ticks[:, i] = np.rint(nominal_delay * latency_scale[:, 0]).astype(np.int64)
+        latency_ticks[:, i] = packing_scaled_delay_ticks(sensor.latency_s, latency_scale[:, 0], dt, sensor.name)
     # Offset and gain spread are fixed on each manufactured thermometer, independent of measurement noise.
     if variation_mode == "sample":
         stream = int(rng.Stream.VARIATION)

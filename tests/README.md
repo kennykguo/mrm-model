@@ -4,6 +4,7 @@ Start with the question you want the result to answer. A golden file captures a 
 
 | Question | Implementation or experiment | Where to look |
 | --- | --- | --- |
+| What if two measurements imply different ring parameters? | [Device equations and their order](../mrm/params/device_relations/registry.py) | [Independent geometry, heating, linewidth and clock checks](closure/test_relations.py). Search the test results for `test_printed_heat_fraction` to find the case with measured linewidth and a weaker loss estimate. |
 | Does my scenario change the intended ring or laser line at the time I requested? | [Worked pulse](../experiments/worked/pulse.yaml) and [named disturbance builders](../mrm/scenarios/disturbances/) | [Authoring checks](verification/test_scenario_authoring.py) · [Dotted override through the plant clock](verification/test_scenarios.py) |
 | How does a target at the ring become heater power? | [Measured trajectories and power fit](../mrm/scenarios/heater_fit/) | [Heater fit, sample times and independent checks](verification/test_heater_target.py) |
 | Does the compiled tick give the same answer as the Python calculation? | [Compiled kernel](../mrm/sim/kernel.py) and [reference engine](../mrm/sim/kernel_ref.py) | [Kernel parity checks](verification/test_kernel_parity.py) |

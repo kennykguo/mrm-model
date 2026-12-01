@@ -58,8 +58,8 @@ class Derived:
 
 
 # follow a quantity's inputs and return their weakest provenance.
-# use a given leaf's own provenance directly.
-# trace free or derived values recursively.
+# A supplied value retains its original source until a relation replaces it.
+# Trace any actual derivation before falling back to the declared leaf.
 # missing records or a dependency cycle fall back to assumed.
 def effective_provenance(path: str, cfg: "Config", derivations: dict, _seen: set | None = None) -> str:
     from mrm.params.config import helper_weakest_evidence
@@ -68,8 +68,6 @@ def effective_provenance(path: str, cfg: "Config", derivations: dict, _seen: set
         return "assumed"
     stack = stack | {path}
     leaf = cfg.leaves.get(path)
-    if leaf is not None and not leaf.helper_needs_relation:
-        return leaf.provenance
     derivation = derivations.get(path)
     if derivation is None:
         return "assumed" if leaf is None else leaf.provenance
@@ -165,7 +163,7 @@ def derive(cfg: "Config", *, thermal_hook="auto") -> Derived:
     inputs["t_ring_lock_c"] = [relations.P_TLOCK]
     shift = values["derived.optics.lock_offset_m"][0] - selfheat_gain_m_per_w * peak_absorbed_w      # the heater-reachable order (R2)
     try:
-        t_hop = relations.solve_t_for_shift(t_ref, shift, t0, s0, beta)
+        t_hop = relations.solver_temperature_for_shift(t_ref, shift, t0, s0, beta)
     except ValueError:
         t_hop = np.full(n_rings, np.nan)
     diagnostics["t_amb_order_hop_c"] = t_hop - 273.15

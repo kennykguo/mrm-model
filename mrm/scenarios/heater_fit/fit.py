@@ -11,7 +11,7 @@ from scipy.optimize import lsq_linear
 
 from .matrices import assembly_difference_penalty, assembly_periodic_response_matrix, assembly_transient_response_matrix, validation_fit_grid
 from .response import FosterResponse, helper_thermal_response
-from .resonance import physics_shift_from_ring_rise
+from mrm.params.device_relations.tuning_curve import physics_shift_from_ring_rise
 from .result import CalibratedWaveform
 from .target import AggressorTarget
 

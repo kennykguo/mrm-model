@@ -23,6 +23,7 @@ from mrm.params.configuration.value_checks import (
     _validation_within_bounds,
     _helper_device_axis_sizes,
     _validation_numeric_value,
+    _validation_finite_number,
 )
 from mrm.params.configuration.uncertainty_checks import _validation_world_uncertainty
 from mrm.params.configuration.variation_checks import _validation_device_variation
@@ -248,7 +249,7 @@ def _validation_resolved_device(
         elif not isinstance(d, dict) or set(d) - {"tolerance_rel", "note", "source"}:
             errs.append(f"relations.{r}: allowed fields are tolerance_rel, note, source")
         # A negative tolerance has no interpretation as an allowed relative difference.
-        elif "tolerance_rel" in d and not (isinstance(d["tolerance_rel"], (int, float)) and d["tolerance_rel"] >= 0):
-            errs.append(f"relations.{r}.tolerance_rel must be a number >= 0")
+        elif "tolerance_rel" in d and not (_validation_finite_number(d["tolerance_rel"]) and d["tolerance_rel"] >= 0):
+            errs.append(f"relations.{r}.tolerance_rel must be a finite number >= 0")
     _validation_world_uncertainty(cfg, strict, errs)
     _validation_device_variation(cfg, strict, errs)
