@@ -9,7 +9,7 @@ import numpy as np
 from mrm import materials
 from mrm.params.extraction import mor
 
-from mrm.params.extraction.heat_study.artifacts import _jsonable, sha256_file, tool_versions
+from mrm.params.extraction.heat_study.artifacts import _jsonable, io_sha256_file, tool_versions
 from mrm.params.extraction.heat_study.device import (
     AIR_RHO_C_J_PER_M3_K, SCHEMA_VAL8, ThermalConfig, log, material_table,
 )
@@ -275,7 +275,7 @@ def write_val8_sidecar(path) -> pathlib.Path:
     comp = d.get("comparison", {})
     nom = d.get("nominal", {})
     side = {
-        "schema": d.get("schema", SCHEMA_VAL8), "data_file": path.name, "sha256": sha256_file(path),
+        "schema": d.get("schema", SCHEMA_VAL8), "data_file": path.name, "sha256": io_sha256_file(path),
         "created_utc": d.get("created_utc"),
         "sidecar_written_utc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "inputs": {"config": d.get("config"), "assumptions": d.get("assumptions"), "source": d.get("source"),

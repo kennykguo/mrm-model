@@ -1,15 +1,15 @@
 # Load and verify saved thermal responses from the finite-element study.
 from __future__ import annotations
 
+from mrm.core.files import io_sha256_file
+
 from typing import Any
 from typing import Mapping
 from pathlib import Path
 from dataclasses import dataclass
 from dataclasses import field
-import hashlib
 import json
 import numpy as np
-from functools import partial
 import warnings
 from mrm.plant.heat.constants import (
     Float64Array, OBSERVER_KINDS, ROM_FREQ_DB_MAX, ROM_FREQ_DEG_MAX, ROM_STEP_ERR_MAX, ROM_SUPERPOSITION_MAX,
@@ -22,19 +22,6 @@ from mrm.plant.heat.constants import (
 # the file format is thermal_rom/1 - see docs/ARCHITECTURE.md, 5.3 "Thermal ROM".
 # apart from the ThermalRom record, this section reads, writes, and checks files. it holds no heat equation.
 
-# hex sha256 of a file's bytes.
-def io_sha256_file(
-    path: str | Path,  # path = path (1) - thermal artifact path - type str or Path
-) -> (
-    str  # return = digest (1) - hexadecimal SHA-256 checksum - type str
-):
-    digest = hashlib.sha256()
-    # hash the bytes that will be loaded as the thermal model.
-    with open(path, "rb") as stream:
-        # read bounded chunks so the model can exceed the available working memory.
-        for chunk in iter(partial(stream.read, 1 << 20), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 # Give a thermal archive its standard metadata name, for example chip.npz and chip.sidecar.json.

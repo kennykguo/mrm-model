@@ -293,7 +293,7 @@ def test_val8_sidecar_matches_data():
         pytest.skip("thermal_val8_imec.json not produced yet")
     side = json.loads(p.with_name(p.stem + ".sidecar.json").read_text())
     assert side["schema"] == thermal_fem.SCHEMA_VAL8 and side["data_file"] == p.name
-    assert side["sha256"] == thermal_fem.sha256_file(p)
+    assert side["sha256"] == thermal_fem.io_sha256_file(p)
     assert set(side["validation"]) >= {"VAL-8a", "VAL-8b", "VAL-8c", "VAL-8d"}
     assert len(side["mesh"]["levels"]) >= 3 and side["tool_versions"] and side["created_utc"]
 
@@ -319,7 +319,7 @@ def test_write_val8_sidecar_and_superposition_record(tmp_path):
                                             "mesh_change_last_level": None}}))
     sp = thermal_fem.write_val8_sidecar(p)
     side = json.loads(sp.read_text())
-    assert sp.name == "thermal_val8_imec.sidecar.json" and side["sha256"] == thermal_fem.sha256_file(p)
+    assert sp.name == "thermal_val8_imec.sidecar.json" and side["sha256"] == thermal_fem.io_sha256_file(p)
     assert side["validation"]["VAL-8a"]["pass"] is False
     rec = thermal_fem.superposition_record({"pitch_um": 50.0, "variant": {"bottom_bc": "dirichlet", "sub_um": 200.0},
                                             "bank": {"n_rings": 8, "max_step_err_frac_all": 0.05, "h_ring_um": 0.25,

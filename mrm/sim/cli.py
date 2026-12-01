@@ -124,8 +124,8 @@ def _log(args):
 # print the report (or the summary as JSON with --json) and the run directory.
 def _report(res, args) -> None:
     if args.json:
-        from mrm.sim.manifest import to_jsonable
-        print(json.dumps(to_jsonable({"status": res.status, "passed": res.passed, "run_dir": res.run_dir,
+        from mrm.sim.manifest import packing_json_value
+        print(json.dumps(packing_json_value({"status": res.status, "passed": res.passed, "run_dir": res.run_dir,
                                       "summary": res.summary}), indent=1))
     else:
         print(res.report, end="")
@@ -251,9 +251,14 @@ def _run_rerun(args) -> int:
     if comparison["identical"]:
         print(f"bit-for-bit identical ({comparison['n_compared']} datasets and attributes in trace.h5)")
         return 0
-    print(f"NOT identical: {len(comparison['differing'])} of {comparison['n_compared']} datasets or attributes differ; first: "
-          f"{comparison['differing'][:10]}; only in the original: {comparison['only_in_a'][:5]}; only in the rerun: "
-          f"{comparison['only_in_b'][:5]}")
+    if not comparison["trace_present"]:
+        print("Comparison incomplete. At least one run has no comparable trace data.")
+        return 1
+    for label, key in (("Different values", "differing"), ("Only in the original", "only_in_a"),
+                       ("Only in the rerun", "only_in_b")):
+        paths = comparison[key]
+        if paths:
+            print(f"{label} ({len(paths)}): {', '.join(paths[:10])}")
     return 1
 
 

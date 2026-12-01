@@ -125,7 +125,7 @@ def run(experiment=None, *, config=None, overrides=None, alts=None, options: Map
     started = dt.datetime.now(dt.timezone.utc)
     log(f"mrm experiment {exp.name}: kind {exp.kind}, hash {exp.hash[:8]}")
     from mrm.sim import manifest
-    state0 = {"git": manifest.git_state(), "environment": manifest.environment()} if write else {}
+    state0 = {"git": manifest.io_git_identity(), "environment": manifest.io_numerical_environment()} if write else {}
     summary, results, lines, passed, status, extra = _KIND_RUNNERS[exp.kind](exp, log)
     wall = time.perf_counter() - t0
     if passed is not None:
@@ -154,12 +154,12 @@ def _metrics_for_json(m: Mapping) -> dict:
     return out
 
 
-# mrm.sim.manifest.artefacts_used over the experiment's Config and every case Config it built (union by file - `used_by` merged, `selected` when any case selects a value from the file).
+# mrm.sim.manifest.io_run_artifacts over the experiment's Config and every case Config it built (union by file - `used_by` merged, `selected` when any case selects a value from the file).
 def _artefacts_of_cases(exp: Experiment) -> list[dict]:
     from mrm.sim import manifest
     merged: dict[str, dict] = {}
     for cfg in [exp.cfg, *exp._cache.values()]:
-        for a in manifest.artefacts_used(cfg):
+        for a in manifest.io_run_artifacts(cfg):
             e = merged.get(a["file"])
             if e is None:
                 merged[a["file"]] = dict(a, used_by=list(a["used_by"]))
@@ -178,7 +178,7 @@ def _artefacts_of_cases(exp: Experiment) -> list[dict]:
 def _write_run(exp: Experiment, res: ExperimentResult, started, argv, rerun_of, runs_dir,
                state0: Mapping | None = None) -> Path:
     from mrm.sim import manifest
-    d = manifest.new_run_dir(runs_dir, exp.hash[:8], now=started)
+    d = manifest.io_create_run_directory(runs_dir, exp.hash[:8], now=started)
     run_id = d.name
     src = exp.source
     inputs = []
@@ -195,14 +195,14 @@ def _write_run(exp: Experiment, res: ExperimentResult, started, argv, rerun_of, 
     tree = exp.cfg.packing_device_tree()
     tree.setdefault("experiment", {})
     for k, v in exp.resolved_options().items():
-        tree["experiment"][k] = manifest.to_jsonable(v["value"])
+        tree["experiment"][k] = manifest.packing_json_value(v["value"])
     tree["_source"] = {"files": list(exp.cfg.files), "overrides": list(src.get("overrides") or []),
                        "alts": dict(src.get("alts") or {}), "options_given": sorted(
                            k for k, v in exp.resolved_options().items() if v["given"])}
     (d / "experiment.resolved.yaml").write_text(
         "# experiment.resolved.yaml: every config leaf with its provenance, the resolved experiment\n"
         "# options and the source; written by mrm.sim.experiment\n"
-        + yaml.safe_dump(manifest.to_jsonable(tree), sort_keys=True, default_flow_style=None, width=120))
+        + yaml.safe_dump(manifest.packing_json_value(tree), sort_keys=True, default_flow_style=None, width=120))
     # include artefacts from every case because corners and sweep points can select different thermal ROMs
     arts = _artefacts_of_cases(exp)
     case_hashes = sorted({r.manifest_inputs.get("case_config_hash") for r in res.cases.values()
@@ -213,8 +213,8 @@ def _write_run(exp: Experiment, res: ExperimentResult, started, argv, rerun_of, 
         "experiment_hash": exp.hash, "config_hash": exp.cfg.helper_device_fingerprint(), "case_config_hashes": case_hashes,
         "created_utc": started.isoformat(), "wall_s": res.wall_s, "rerun_of": rerun_of,
         # use code and environment details captured at run start so later edits cannot change the manifest
-        "git": (state0 or {}).get("git") or manifest.git_state(),
-        "environment": (state0 or {}).get("environment") or manifest.environment(),
+        "git": (state0 or {}).get("git") or manifest.io_git_identity(),
+        "environment": (state0 or {}).get("environment") or manifest.io_numerical_environment(),
         "argv": list(argv) if argv is not None else list(sys.argv),
         "seeds": exp.seeds, "source": {"path": src.get("path"), "overrides": list(src.get("overrides") or []),
                                        "alts": dict(src.get("alts") or {}), "chain": src.get("chain") or [],
@@ -229,14 +229,13 @@ def _write_run(exp: Experiment, res: ExperimentResult, started, argv, rerun_of, 
         "perf_reference": PERF_REFERENCE["source"],
     }
     if "convergence" in res.extra:
-        manifest.write_json(d / "convergence.json", res.extra["convergence"])
+        manifest.io_write_run_json(d / "convergence.json", res.extra["convergence"])
         man["convergence"] = {"file": "convergence.json",
                               "max_validated_factor": res.extra["convergence"].get("max_validated_factor")
                               if "max_validated_factor" in res.extra["convergence"]
                               else (res.extra["convergence"].get("certificate") or {}).get("max_validated_factor")}
     res.manifest = man
-    manifest.write_json(d / "manifest.json", man)
-    manifest.write_json(d / "metrics.json", {"kind": exp.kind, "name": exp.name, "status": res.status,
+    manifest.io_write_run_json(d / "metrics.json", {"kind": exp.kind, "name": exp.name, "status": res.status,
                                        "passed": res.passed, "summary": res.summary,
                                        "cases": {lab: _metrics_for_json(r.metrics) for lab, r in res.cases.items()}})
     groups: dict = {"metrics": {}, "trace": {}, "truth_final": {}, "self_reference": {}}
@@ -255,9 +254,11 @@ def _write_run(exp: Experiment, res: ExperimentResult, started, argv, rerun_of, 
                                              "i_monitor_ref_a": r.reference["i_monitor_ref_a"]}
     if "locked_steady_state" in res.extra:
         groups["locked_steady_state"] = res.extra["locked_steady_state"]
-    manifest.write_trace_h5(d / "trace.h5", groups, attrs={"run_id": run_id, "kind": exp.kind,
+    manifest.io_write_trace(d / "trace.h5", groups, attrs={"run_id": run_id, "kind": exp.kind,
                                                       "experiment_hash": exp.hash})
     (d / "report.txt").write_text(res.report)
+    # Publishing the manifest marks the run ready for a reader after the trace, scores and report have been written.
+    manifest.io_write_run_json(d / "manifest.json", man)
     return d
 
 
@@ -278,7 +279,7 @@ def rerun(run_dir: str | Path, *, runs_dir: str | Path | None = None, write: boo
     from mrm.sim import manifest
     log = log or (lambda s: print(s, file=sys.stderr, flush=True))
     d = Path(run_dir)
-    old = manifest.read_run(d)
+    old = manifest.io_read_run(d)
     man = old["manifest"]
     src = man.get("source") or {}
     ins = src.get("inputs") or []
@@ -311,24 +312,29 @@ def rerun(run_dir: str | Path, *, runs_dir: str | Path | None = None, write: boo
         if not allow_changed_config:
             raise ExperimentError(msg)
         log("WARNING " + msg)
-    g_now, g_then = manifest.git_state(), man.get("git") or {}
+    g_now, g_then = manifest.io_git_identity(), man.get("git") or {}
     if (g_now.get("commit"), g_now.get("diff_sha256")) != (g_then.get("commit"), g_then.get("diff_sha256")):
         log(f"WARNING rerun: code differs from the run (commit {str(g_then.get('commit'))[:10]} dirty-diff "
             f"{str(g_then.get('diff_sha256'))[:10]} -> {str(g_now.get('commit'))[:10]} "
             f"{str(g_now.get('diff_sha256'))[:10]}); a bit-for-bit match is not guaranteed")
-    env_now, env_then = manifest.environment(), man.get("environment") or {}
-    for k in ("numpy", "scipy", "numba", "llvmlite", "python"):
-        if env_now.get(k) != env_then.get(k):
+    env_now, env_then = manifest.io_numerical_environment(), man.get("environment") or {}
+    for k in manifest.CODE_ENVIRONMENT:
+        if k in env_then and env_now.get(k) != env_then[k]:
             log(f"WARNING rerun: {k} {env_then.get(k)} -> {env_now.get(k)}")
     res = run(exp, runs_dir=runs_dir, write=write, log=log, rerun_of=man.get("run_id"),
               argv=["mrm", "rerun", str(d)])
     cmp = None
     if compare and write:
         # a run recorded under an old kind name - its hash was checked above (legacy_hashes) - the new run records the new hash
-        cmp = manifest.compare_runs(d, res.run_dir, ignore=("@experiment_hash",) if legacy else ())
-        log("rerun: bit-for-bit IDENTICAL" if cmp["identical"] else
-            f"rerun: {len(cmp['differing'])} arrays differ (e.g. {cmp['differing'][:5]})")
-        manifest.write_json(Path(res.run_dir) / "rerun_comparison.json", {"original": str(d), **cmp})
+        cmp = manifest.validation_run_reproduction(d, res.run_dir, ignore=("@experiment_hash",) if legacy else ())
+        if cmp["identical"]:
+            log("rerun: bit-for-bit IDENTICAL")
+        elif not cmp["trace_present"]:
+            log("rerun: comparison incomplete. At least one run has no comparable trace data.")
+        else:
+            changed = [*cmp["differing"], *cmp["only_in_a"], *cmp["only_in_b"]]
+            log(f"rerun: {len(changed)} recorded quantities changed or were missing. First differences: {changed[:5]}")
+        manifest.io_write_run_json(Path(res.run_dir) / "rerun_comparison.json", {"original": str(d), **cmp})
     return res, cmp
 
 

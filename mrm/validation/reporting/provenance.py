@@ -40,8 +40,8 @@ def _utc_now() -> str:
 # return the commit, dirty flag and diff hash for the current repository.
 # commit and diff_sha256 use 12 and 16 hex digits, respectively.
 def _git_stamp() -> dict:
-    from mrm.sim.manifest import git_state
-    git = git_state(REPO)
+    from mrm.sim.manifest import io_git_identity
+    git = io_git_identity(REPO)
     return {"commit": (git.get("commit") or "")[:12] or None, "dirty": git.get("dirty"),
             "diff_sha256": (git.get("diff_sha256") or "")[:16] or None}
 
@@ -141,13 +141,13 @@ def io_validation_input_hashes(
 ) -> (
     dict[str, str]  # return = hashes (1) - repository path and content hash for each input - type dict[str, str]
 ):
-    from mrm.sim.manifest import code_fingerprint_files
+    from mrm.sim.manifest import io_engine_input_files
 
     # Rankings import an existing experiment whose source run is recorded separately.
     if not CODE_DEPS.get(part):
         return {}
     # The simulated measurement changes when either its protocol or the device calculation changes.
-    paths = set(code_fingerprint_files())
+    paths = set(io_engine_input_files())
     paths.update(REPO / filename for filename in CODE_DEPS[part])
     # Report computations and target units now live in separate modules. An edit to either can change the comparison.
     for folder in ("reporting", "target_measurements"):

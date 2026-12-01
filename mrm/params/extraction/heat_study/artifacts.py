@@ -1,8 +1,9 @@
 # Read and write response arrays, measurement scales and their supporting evidence.
 from __future__ import annotations
 
+from mrm.core.files import io_sha256_file
+
 import datetime
-import hashlib
 import json
 import pathlib
 import platform
@@ -46,7 +47,7 @@ def dlambda_dt_hypotheses(film_nm: float) -> dict:
             v = d.get("dlambda_dt_pm_per_k") or d.get("data", {}).get("dlambda_dt_pm_per_k")
             tc, val = np.asarray(v["t_c"], float), np.asarray(v["value"], float)
             hyp["H_solver"] = {"pm_per_k": float(np.interp(25.0, tc, val)), "source": f"{c.name} at 25 C",
-                               "sha256": sha256_file(c)}
+                               "sha256": io_sha256_file(c)}
             break
         except Exception:      # noqa: BLE001 - optional input - fall back below
             continue
@@ -95,13 +96,6 @@ def tool_versions() -> dict:
     return out
 
 
-# SHA-256 hex digest of a file (read in 1 MiB chunks).
-def sha256_file(path) -> str:
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 # (npz path, sidecar json path) of the ROM artefact of a family and film (nm).
@@ -167,7 +161,7 @@ def write_artefact(cfg: ThermalConfig, fr: FitResult, sidecar: dict, out_dir=OUT
                 sidecar.setdefault("validation", {})[k] = v
         sidecar["previous_sha256"] = old.get("sha256")
     sidecar["site_offsets_um"] = {n: list(map(float, cfg.site_offsets_um[n])) for n in names}
-    sidecar.update({"schema": SCHEMA, "file": npz_path.name, "sha256": sha256_file(npz_path),
+    sidecar.update({"schema": SCHEMA, "file": npz_path.name, "sha256": io_sha256_file(npz_path),
                     "created_utc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")})
     js_path.write_text(json.dumps(_jsonable(sidecar), indent=1))
     return npz_path, js_path
@@ -198,7 +192,7 @@ def update_sidecar(family: str, film_nm: float, section: str, payload: dict, out
 def load_rom(family: str, film_nm: float, out_dir=OUT_DIR) -> dict:
     npz, js = artefact_paths(family, film_nm, out_dir)
     side = json.loads(js.read_text())
-    if sha256_file(npz) != side["sha256"]:
+    if io_sha256_file(npz) != side["sha256"]:
         raise ValueError(f"{npz.name}: sha256 does not match its sidecar")
     with np.load(npz, allow_pickle=False) as z:
         data = {k: z[k] for k in z.files}

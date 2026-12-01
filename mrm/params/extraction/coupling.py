@@ -332,7 +332,7 @@ def load_r_ref(xs: common.XSec, out_dir: Path) -> tuple[float, dict]:
         path = Path(directory) / f"modes_{xs.name}.json"
         if path.exists():
             data = json.loads(path.read_text())
-            return float(data["r_ref_um"]), {"source": str(path.name), "sha256": common.sha256_file(path),
+            return float(data["r_ref_um"]), {"source": str(path.name), "sha256": common.io_sha256_file(path),
                 "n_g": data["n_g"],
                                           "fsr_thz": data.get("fsr_thz")}
     extractor = modes.Extractor(xs, modes.Settings(mesh_scale=3.0))
@@ -493,7 +493,7 @@ def extract_coupling(xs: common.XSec, st: coupler_fields.CmtSettings, out_dir: P
                                       resolutions=st.meep_res, meep_rows=meep_pre)
             if meep_pre is not None:
                 val2d["meep_source"] = {"file": str(st.meep2d_json),
-                                        "sha256": common.sha256_file(Path(st.meep2d_json)),
+                                        "sha256": common.io_sha256_file(Path(st.meep2d_json)),
                                         "note": "same parameters (R within 0.2 %); produced by --meep2d-only"}
             # summary - Meep value = mean of the two finest resolutions, uncertainty = their half difference
             summary = []

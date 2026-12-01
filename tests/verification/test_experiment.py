@@ -142,7 +142,7 @@ def test_compare_runs_maps_old_kind_names():
     b = {"trace": {"@kind": "locked_steady_state",
                    "locked_steady_state": {"locked_steady_state": {"x": np.arange(3.0)},
                                            "locked_steady_state|corner|c": {"x": np.ones(2)}}}}
-    cmp = manifest.compare_runs(a, b)
+    cmp = manifest.validation_run_reproduction(a, b)
     assert cmp["identical"] and cmp["n_compared"] == 3
 
 
@@ -386,7 +386,7 @@ def test_artefacts_are_merged_over_every_case_config(tmp_path, monkeypatch):
                            {"file": "b.json", "used_by": ["q#alt"], "selected": False, "sha256": "2"}],
              id(corner): [{"file": "b.json", "used_by": ["q"], "selected": True, "sha256": "2"},
                           {"file": "c.npz", "used_by": ["ring.thermal.rom_file"], "selected": True, "sha256": "3"}]}
-    monkeypatch.setattr(manifest, "artefacts_used", lambda cfg, pp=None, **kw: [dict(a) for a in table[id(cfg)]])
+    monkeypatch.setattr(manifest, "io_run_artifacts", lambda cfg, pp=None, **kw: [dict(a) for a in table[id(cfg)]])
     arts = {a["file"]: a for a in experiment._artefacts_of_cases(exp)}
     assert set(arts) == {"a.json", "b.json", "c.npz"}
     assert arts["b.json"]["selected"] and arts["b.json"]["used_by"] == ["q#alt", "q"]

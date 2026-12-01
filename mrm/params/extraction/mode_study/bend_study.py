@@ -89,18 +89,18 @@ def assemble_bend_study(quick_study_json: str | Path, meep_cyl_json: str | Path,
     quick = json.loads(qpath.read_text())
     if quick.get("schema") != SCHEMA_STUDY:
         raise ValueError(f"{qpath}: not a {SCHEMA_STUDY} file")
-    sources = {"quick_study": {"file": str(qpath), "sha256": common.sha256_file(qpath),
+    sources = {"quick_study": {"file": str(qpath), "sha256": common.io_sha256_file(qpath),
                                "what": "python -m mrm.extraction.modes --quick --study only (2026-10-09): bessel_2d, "
                                        "pml_hankel_2d and a coarse-mesh (h_core 30 nm) strip row at R = 7.5 um"},
-               "meep_cyl_runs": {"file": str(mpath), "sha256": common.sha256_file(mpath),
+               "meep_cyl_runs": {"file": str(mpath), "sha256": common.io_sha256_file(mpath),
                                  "what": "python -m mrm.extraction.modes --meep-cyl-only (2026-10-09; 9 runs, peak "
                                          "RSS 0.23 GB)"},
                "tidy3d_v01": {"file": str(TIDY3D_V01_JSON.relative_to(common.ROOT)),
-                              "sha256": common.sha256_file(TIDY3D_V01_JSON),
+                              "sha256": common.io_sha256_file(TIDY3D_V01_JSON),
                               "what": "Tidy3D local solver, strip 400 x 200 nm, constant n_Si 3.50053 / n_ox 1.44680, "
                                       "uniform 20/10/5 nm grids, +R/-R at 7.5 um (05 verification V1)"},
                "tidy3d_t01": {"file": str(TIDY3D_T01_JSON.relative_to(common.ROOT)),
-                              "sha256": common.sha256_file(TIDY3D_T01_JSON),
+                              "sha256": common.io_sha256_file(TIDY3D_T01_JSON),
                               "what": "Tidy3D straight strip, constant indices: waveguide-only group index"}}
     arts = {}
     for x in ("strip400x200", "rib160", "rib200"):

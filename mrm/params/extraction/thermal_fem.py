@@ -21,7 +21,7 @@ import tempfile
 
 from mrm.params.extraction.heat_study.artifacts import (
     HEATER_EFFICIENCY_NM_PER_MW, _jsonable, artefact_paths, dlambda_dt_hypotheses, load_rom, rom_dc_scale,
-    sha256_file, tool_versions, update_sidecar, write_artefact,
+    io_sha256_file, tool_versions, update_sidecar, write_artefact,
 )
 from mrm.params.extraction.heat_study.bank_check import (
     SUPERPOSITION_TARGET, bank_driven_rings, stage_three_d, superposition_record,
@@ -89,7 +89,7 @@ __all__ = [
     'layered_check_config', 'layered_tensor_mesh', 'load_rom', 'locate_tets', 'log', 'main',
     'material_table', 'mesh_3d', 'mesh_axisym', 'mesh_spec_for', 'mode_dlambda_dt', 'mode_weight',
     'observer_points', 'pair_list', 'reference_data', 'richardson', 'ring_geometry', 'ring_points_3d',
-    'rom_dc_scale', 'run_3d', 'sha256_file', 'site_geometry', 'stage_analytic', 'stage_extract',
+    'rom_dc_scale', 'run_3d', 'io_sha256_file', 'site_geometry', 'stage_analytic', 'stage_extract',
     'stage_propagate', 'stage_three_d', 'stage_uncertainty', 'stage_val8', 'superposition_record',
     'tool_versions', 'uncertainty', 'update_sidecar', 'verify', 'write_artefact', 'write_val8_sidecar',
 ]

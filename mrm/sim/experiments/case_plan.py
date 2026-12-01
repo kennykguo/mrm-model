@@ -514,12 +514,12 @@ def _grid_points(exp: Experiment) -> list[tuple[dict, list[str], dict, dict | No
 # `worlds` holds batch, uncertainty, variation, seeds and score_from_s.
 # a nominal-world certificate cannot cover sampled worlds.
 def plant_fingerprint(cfg, start: str, worlds: Mapping | None = None) -> str:
-    from mrm.sim.manifest import to_jsonable
+    from mrm.sim.manifest import packing_json_value
     tree = copy.deepcopy(cfg.packing_device_tree())
     tree.pop("experiment", None)
     if isinstance(tree.get("scenario"), dict):
         tree["scenario"].pop("time_compression", None)
-    blob = json.dumps({"tree": tree, "start": start, "worlds": to_jsonable(dict(worlds or {}))}, sort_keys=True,
+    blob = json.dumps({"tree": tree, "start": start, "worlds": packing_json_value(dict(worlds or {}))}, sort_keys=True,
                       default=str)
     return hashlib.sha256(blob.encode()).hexdigest()
 

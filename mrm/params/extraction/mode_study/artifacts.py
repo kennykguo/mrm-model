@@ -1,8 +1,9 @@
 # Save optical extraction results together with their geometry, materials and solver versions.
 from __future__ import annotations
 
+from mrm.core.files import io_sha256_file
+
 import datetime
-import hashlib
 import json
 import math
 import platform
@@ -29,13 +30,6 @@ def tool_versions() -> dict:
     return out
 
 
-# sHA-256 hex digest of a file (read in 1 MiB chunks).
-def sha256_file(path: Path) -> str:
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 # convert arrays, numpy scalars, and complex values to JSON-compatible types.
@@ -70,7 +64,7 @@ def write_artefact(name: str, data: Mapping, sidecar: Mapping, *, out_dir: Path 
     path = directory / f"{name}.json"
     path.write_text(json.dumps(_jsonable(dict(data)), indent=1, sort_keys=False) + "\n")
     sidecar_data = dict(_jsonable(dict(sidecar)))
-    sidecar_data["sha256"] = sha256_file(path)
+    sidecar_data["sha256"] = io_sha256_file(path)
     sidecar_data["data_file"] = path.name
     sidecar_data.setdefault("created_utc", datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
     sidecar_data.setdefault("tool_versions", tool_versions())
@@ -129,7 +123,7 @@ def load_artefact(name: str, *, verify: bool = True, out_dir: Path | None = None
     directory = Path(out_dir) if out_dir is not None else DATA_DIR
     path = directory / f"{name}.json"
     sidecar = json.loads((directory / f"{name}.sidecar.json").read_text())
-    if verify and sidecar.get("sha256") != sha256_file(path):
+    if verify and sidecar.get("sha256") != io_sha256_file(path):
         raise ValueError(f"{path.name}: sha256 does not match its sidecar")
     return json.loads(path.read_text()), sidecar
 

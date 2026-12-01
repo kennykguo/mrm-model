@@ -33,6 +33,8 @@ At a requested one-bit fraction of one half, the model counts the actual repeati
 
 In a 12 ms triangular soak from 25 °C to 25.001 °C, the scenario input sampled every millisecond sees the peak at real time and at 6× speed. At 4× speed the peak falls between samples. The largest recorded temperature is 25.000667 °C. The experiment now compares the requested speed with real time and records the tested speeds in `convergence.json`. When supplying a saved comparison, choose one that includes your speed. Removing `experiment.convergence_certificate` runs the comparison for your setup. [Reproduce the sampling example](../tests/verification/test_scenario_authoring.py) · [Metrics and tolerances](../mrm/scenarios/convergence.py)
 
+A saved compression comparison identifies the model package, numerical backend, resolved device and seeds. If you edit a controller in a separate Python package while keeping its import name, its file contents are outside this fingerprint. Run a fresh convergence comparison after changing an external controller. [Inputs covered by the checksum](../mrm/sim/records/identity.py)
+
 ## What can a final “locked” indicator hide?
 
 In the worked pulse, ring 0 ends locked even though its modulation fell to zero for 2 ms. In a separate steady tracking check, all eight rings reported lock, yet ring 7 reached 4.535 pm error against the 3 pm limit. The acquisition check on the same nominal device passed. To see how far your ring moved, select its world and inspect the trace over the scoring interval. [Acquisition check](../tests/verification/test_ctrl_a_pi.py) · [Steady tracking check](../tests/verification/test_ctrl_a_midrange.py) · [Read the replay](../webviz/README.md)

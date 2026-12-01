@@ -126,7 +126,7 @@ EXTENSION_KEYS: tuple[OptionKey, ...] = (
               "max); cases 'all' (default) or case labels (exact, or a prefix ending in '/' or '*')"),
     OptionKey("convergence_certificate", "str", None,
               "a run directory (or its convergence.json) whose convergence certificate covers this compressed "
-              "scenario, plant and code (mrm.sim.manifest.code_fingerprint); without it a compressed run performs "
+              "scenario, plant and code (mrm.sim.manifest.io_engine_fingerprint); without it a compressed run performs "
               "the convergence experiment first. The path is recorded as given; a rerun takes the certificate from "
               "its own convergence.json"),
     OptionKey("compression_factors", "list", (1.0, 10.0, 100.0),

@@ -212,7 +212,7 @@ def meep_check(st: Settings, *, R: float = MEEP_CYL_R_UM, m_order: int | None = 
         pre = json.loads(Path(precomputed).read_text())
         cand = validation_matching_ring_rows(pre, R, m_order, nsi, nox)
         if cand:
-            rows, src = cand, {"file": precomputed, "sha256": common.sha256_file(Path(precomputed))}
+            rows, src = cand, {"file": precomputed, "sha256": common.io_sha256_file(Path(precomputed))}
     if rows is None:
         # A different geometry requires a fresh FDTD calculation.
         if not os.path.isfile(common.MEEP_PYTHON):

@@ -152,7 +152,7 @@ def validation_compressed_case(
         )
     # Include device, software, start, scoring settings and worlds when deciding whether saved evidence can be reused.
     plant_id = plant_fingerprint(exp.cfg, main.start, _worlds_of(exp, main))
-    engine_id = manifest.code_fingerprint()
+    engine_id = manifest.io_engine_fingerprint()
     path = exp.option("convergence_certificate")
     results = []
     # An explicitly supplied certificate is an instruction to reuse measured evidence for this setup.

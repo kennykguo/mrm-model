@@ -30,7 +30,7 @@ from mrm.params.extraction.mode_study.artifacts import (
     log,
     materials_input,
     r_for_fsr_um,
-    sha256_file,
+    io_sha256_file,
     tool_versions,
     unranged_assumptions,
     write_artefact,
@@ -75,6 +75,6 @@ __all__ = [
     '_GEOM_NOTE', '_grid_boundaries', '_jsonable', '_pml_stretch', 'build_mesh', 'central_diff',
     'dn_dt', 'geometry_input', 'group_indices', 'indices', 'install_fast_finder', 'load_artefact',
     'log', 'make_coeff', 'materials_input', 'pick_mode', 'r_for_fsr_um', 'region_material',
-    'richardson', 'sha256_file', 'si_polygons', 'tidy3d_mode', 'tool_versions',
+    'richardson', 'io_sha256_file', 'si_polygons', 'tidy3d_mode', 'tool_versions',
     'unranged_assumptions', 'write_artefact',
 ]

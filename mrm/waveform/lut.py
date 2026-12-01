@@ -40,6 +40,8 @@
 # the 3 percent mean-drop check holds only for small swings, about 0.25 FWHM or less.
 from __future__ import annotations
 
+from mrm.core.files import io_sha256_file
+
 import datetime
 import hashlib
 import json
@@ -508,7 +510,7 @@ class WaveformLUT:
                             config_json=np.array(json.dumps(self.config, sort_keys=True)),
                             config_hash=np.array(self.config_hash), **arrays)
         sidecar = {
-            "schema": SCHEMA, "file": path.name, "sha256": _sha256(path),
+            "schema": SCHEMA, "file": path.name, "sha256": io_sha256_file(path),
             "description": "Normalized-coordinate data-modulation LUT: time-domain corrections, relative to "
                            "the two-level static average, of the mean stored energy (drop, loss, heat; through by "
                            "energy conservation) and of the through and drop OMA, from the single-mode TCMT in "
@@ -548,7 +550,7 @@ def load_lut(name_or_path: str | Path = "nrz", *, verify: bool = True) -> Wavefo
     sidecar = json.loads(side_path.read_text())
     if sidecar.get("schema") != SCHEMA:
         raise ValueError(f"{side_path.name}: schema {sidecar.get('schema')!r} is not {SCHEMA}")
-    digest = _sha256(path)
+    digest = io_sha256_file(path)
     if verify and sidecar.get("sha256") != digest:
         raise ValueError(f"{path.name}: sha256 does not match its sidecar")
     with np.load(path, allow_pickle=False) as archive:
@@ -561,13 +563,6 @@ def load_lut(name_or_path: str | Path = "nrz", *, verify: bool = True) -> Wavefo
     return lut
 
 
-# sha256 (hex) of a file.
-def _sha256(path: Path) -> str:
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 # python, platform, numpy, numba and scipy versions, for the sidecar.

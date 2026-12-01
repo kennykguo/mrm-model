@@ -133,7 +133,7 @@ def test_convergence_experiment_records_max_detuning_per_ring(cert_run):
     d = conv["worlds"][0]["details"]["2.0"]["max_abs_detuning_pm"]
     assert len(d["reference"]) == 8 and d["allowed"] == [0.5] * 8
     assert len(conv["certificate"]["metrics"]["2.0"]["max_abs_detuning_pm"][0]) == 8
-    assert conv["certificate"]["code_fingerprint"] == manifest.code_fingerprint()
+    assert conv["certificate"]["code_fingerprint"] == manifest.io_engine_fingerprint()
 
 
 # ----------------------------------------------------------------------------- engine-code fingerprint of a certificate
@@ -143,11 +143,11 @@ def test_a_certificate_of_other_engine_code_is_refused(cert_run, tmp_path, monke
     p = _write(tmp_path, "soak.yaml", MINI_SOAK_YAML)
     ov = [f"experiment.convergence_certificate={cert_run.run_dir}", "experiment.duration_s=0.02"]
     assert experiment.run(p, overrides=ov, write=False, **QUIET).status == "ok"
-    real = manifest.code_fingerprint()
-    monkeypatch.setattr(manifest, "code_fingerprint", lambda: "f" * 64)
+    real = manifest.io_engine_fingerprint()
+    monkeypatch.setattr(manifest, "io_engine_fingerprint", lambda: "f" * 64)
     r = experiment.run(p, overrides=ov, write=False, **QUIET)
     assert r.status == "refused" and "engine code" in r.report and not r.cases
-    monkeypatch.setattr(manifest, "code_fingerprint", lambda: real)
+    monkeypatch.setattr(manifest, "io_engine_fingerprint", lambda: real)
     # a certificate written before it recorded the code (the 2026-10-10 A4 certificate) is refused too
     old = tmp_path / "old_cert"
     old.mkdir()
@@ -160,16 +160,17 @@ def test_a_certificate_of_other_engine_code_is_refused(cert_run, tmp_path, monke
 
 
 def test_code_fingerprint_covers_the_engine_sources_data_and_numerics(monkeypatch):
-    files = manifest.code_fingerprint_files()
+    files = manifest.io_engine_input_files()
     rel = {str(f.relative_to(ROOT)) for f in files}
     assert {"mrm/sim/kernel.py", "mrm/plant/selfheat.py", "mrm/scenarios/generators.py", "mrm/params/realize.py",
             "mrm/control/baselines/pi_lock.py", "mrm/core/rng.py", "mrm/materials.py",
             "mrm/data/materials.json"} <= rel
     assert not any(r.startswith(("mrm/validation/", "mrm/calibration/", "mrm/params/presets/")) for r in rel)
-    a = manifest.code_fingerprint()
-    env = manifest.environment()
-    monkeypatch.setattr(manifest, "environment", lambda: dict(env, numba="0.0.0"))
-    assert manifest.code_fingerprint() != a
+    a = manifest.io_engine_fingerprint()
+    env = manifest.io_numerical_environment()
+    from mrm.sim.records import identity
+    monkeypatch.setattr(identity, "io_numerical_environment", lambda: dict(env, numba="0.0.0"))
+    assert manifest.io_engine_fingerprint() != a
 
 
 # ------------------------------------------------------------------------------------- rerun of a certificate-reuse run
@@ -224,7 +225,7 @@ def test_corner_contents_reach_the_hash_and_the_run_directory(tmp_path, monkeypa
     assert names == ["_corner_1_corner.yaml", "qs.yaml"]
     man = json.loads((res.run_dir / "manifest.json").read_text())
     assert man["source"]["inputs"][1] == {"file": "inputs/_corner_1_corner.yaml", "original": str(corner),
-                                          "sha256": manifest.file_sha256(corner), "corner": str(corner)}
+                                          "sha256": manifest.io_sha256_file(corner), "corner": str(corner)}
     # an edit of the corner changes the experiment hash (rerun refuses: the presets changed) ...
     corner.write_text("meta: {name: t_corner, kind: corner}\nalts: {uncertainty.thermo_optic: H86_sensor}\n")
     assert experiment.load(p).hash != h0
@@ -264,7 +265,7 @@ def test_named_corner_presets_reach_the_compare_hash(tmp_path, monkeypatch):
         """)
     e = experiment.load(q)
     opts = {k.name: e.option(k.name) for k in experiment.EXTENSION_KEYS}
-    blob = json.dumps({"config": experiment.config_hash_without_options(e.cfg), "options": manifest.to_jsonable(opts)},
+    blob = json.dumps({"config": experiment.config_hash_without_options(e.cfg), "options": manifest.packing_json_value(opts)},
                       sort_keys=True)
     import hashlib
     assert e.hash == hashlib.sha256(blob.encode()).hexdigest()

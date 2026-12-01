@@ -47,7 +47,7 @@ def _load_artefact(name):
 def test_modes_sidecar_sha256_and_schema(xs):
     d, side, path = _load_artefact(f"modes_{xs}")
     assert side["schema"] == "modes/1" and d["schema"] == "modes/1"
-    assert side["sha256"] == common.sha256_file(path)
+    assert side["sha256"] == common.io_sha256_file(path)
     for k in ("inputs", "tool_versions", "mesh", "validation", "created_utc"):
         assert k in side, k
     assert side["inputs"]["materials"]["schema"] == "materials/1"
@@ -316,7 +316,7 @@ def test_mode_families_reported(xs):
 
 def test_bend_study_settles_formulation():
     d, side, path = _load_artefact("modes_study_bend")
-    assert side["sha256"] == common.sha256_file(path)
+    assert side["sha256"] == common.io_sha256_file(path)
     v = d["verdict"]
     assert v["exact_transform_max_abs_error_vs_bessel"] < 1e-6
     assert v["isotropic_map_max_abs_error_vs_bessel"] > 1e-3
@@ -362,7 +362,7 @@ def test_bend_study_meep_and_scaling():
         for name, src in side["inputs"]["sources"].items():
             assert len(src["sha256"]) == 64, name
         for x in ("strip400x200", "rib160", "rib200"):
-            assert side["inputs"]["sources"][f"modes_{x}"]["sha256"] == common.sha256_file(DATA / f"modes_{x}.json")
+            assert side["inputs"]["sources"][f"modes_{x}"]["sha256"] == common.io_sha256_file(DATA / f"modes_{x}.json")
 
 
 def test_bend_study_meep_order_sensitivity():
@@ -394,7 +394,7 @@ def test_decea_replication_reported():
 def test_coupling_artefact(xs):
     d, side, path = _load_artefact(f"coupling_{xs}")
     assert d["schema"] == side["schema"] == "coupling/1"
-    assert side["sha256"] == common.sha256_file(path)
+    assert side["sha256"] == common.io_sha256_file(path)
     m, _, _ = _load_artefact(f"modes_{xs}")
     assert d["r_ref_um"] == pytest.approx(m["r_ref_um"], rel=1e-12)
     for cp in ("through", "drop"):

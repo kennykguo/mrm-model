@@ -73,7 +73,7 @@ def _strip_file(path: Path, stack: tuple = ()) -> tuple[Path, dict, list[dict]]:
     import yaml
 
     from mrm.params.config import _io_find_preset, io_read_yaml
-    from mrm.sim.manifest import file_sha256
+    from mrm.sim.manifest import io_sha256_file
     path = Path(path).resolve()
     if path in stack:
         raise ExperimentError(f"extends cycle at {path}")
@@ -81,7 +81,7 @@ def _strip_file(path: Path, stack: tuple = ()) -> tuple[Path, dict, list[dict]]:
     data = io_read_yaml(text) or {}
     if not isinstance(data, dict):
         raise ExperimentError(f"{path}: top level must be a mapping")
-    chain = [{"file": str(path), "sha256": file_sha256(path)}]
+    chain = [{"file": str(path), "sha256": io_sha256_file(path)}]
     ext: dict = {}
     exp_sec = data.get("experiment")
     if isinstance(exp_sec, dict):
@@ -100,7 +100,7 @@ def _strip_file(path: Path, stack: tuple = ()) -> tuple[Path, dict, list[dict]]:
         pp = _io_find_preset(par, path.parent)
         if _is_preset_file(pp):
             new_par.append(str(pp))
-            chain.append({"file": str(pp), "sha256": file_sha256(pp)})
+            chain.append({"file": str(pp), "sha256": io_sha256_file(pp)})
         else:
             sp, pe, pc = _strip_file(pp, stack + (path,))
             ext_par.update(pe)
@@ -198,8 +198,8 @@ def _param_overrides(items: Sequence[str]) -> dict:
 def _override_str(path: str, v: Any) -> str:
     if isinstance(v, str):
         return f"{path}={v}"
-    from mrm.sim.manifest import to_jsonable
-    return f"{path}={json.dumps(to_jsonable(v))}"
+    from mrm.sim.manifest import packing_json_value
+    return f"{path}={json.dumps(packing_json_value(v))}"
 
 
 # Split overrides into mrm.params overrides ("path=value" strings) and extension options (nested dict).
@@ -337,12 +337,12 @@ class Experiment:
     # `hash`, with `kind_word` as experiment.kind when given (`legacy_hashes`).
     def _hash(self, kind_word: str | None = None) -> str:
         opts = {k.name: self.option(k.name) for k in EXTENSION_KEYS}
-        from mrm.sim.manifest import to_jsonable
+        from mrm.sim.manifest import packing_json_value
         blob_d: dict = {"config": config_hash_without_options(self.cfg, kind_word=kind_word),
-                        "options": to_jsonable(opts)}
+                        "options": packing_json_value(opts)}
         corners = _corner_contents(self)
         if corners:
-            blob_d["corner_alts"] = to_jsonable(corners)
+            blob_d["corner_alts"] = packing_json_value(corners)
         blob = json.dumps(blob_d, sort_keys=True)
         return hashlib.sha256(blob.encode()).hexdigest()
 

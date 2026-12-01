@@ -75,7 +75,7 @@ def test_run_writes_a_complete_run_directory_and_reruns_bit_for_bit(tmp_path):
     assert man["cases"]["main"]["manifest_inputs"]["score_from_tick"] == 1000
     met = json.loads((d / "metrics.json").read_text())
     assert np.asarray(met["cases"]["main"]["max_abs_detuning_pm"]).shape == (2, 8)
-    tr = manifest.read_trace_h5(d / "trace.h5")
+    tr = manifest.io_read_trace(d / "trace.h5")
     assert tr["trace"]["main"]["detuning_m@10:min"]["value"].shape == (400, 2, 8)       # default records
     assert tr["truth_final"]["main"]["detuning_m"].shape == (2, 8)
     assert res.report.splitlines()[0] == experiment.Q1_CAVEAT
@@ -247,7 +247,7 @@ def test_compressed_run_needs_and_reuses_a_convergence_certificate(tmp_path):
     # the whole compressed run (convergence cases included) reruns bit for bit
     res_r, cmp = experiment.rerun(res.run_dir, runs_dir=tmp_path / "runs", **QUIET)
     assert cmp["identical"], cmp["differing"][:5]
-    assert "convergence_c1" in manifest.read_trace_h5(res_r.run_dir / "trace.h5")["metrics"]
+    assert "convergence_c1" in manifest.io_read_trace(res_r.run_dir / "trace.h5")["metrics"]
     # the certificate of that run validates the same plant, controller and scenario in another experiment
     res2 = experiment.run(p, overrides=[f"experiment.convergence_certificate={res.run_dir}",
                                         "experiment.duration_s=0.05"], write=False, **QUIET)
@@ -309,7 +309,7 @@ def test_compare_reports_corners_quantiles_and_rank_stability(tmp_path):
     assert rs["n_worlds"] == 5 and set(rs["nominal_order"]) == {"pi_lock_c", "kalman_lqg_c"}
     assert "Ranking stability" in res.report
     # metrics only for the worlds: no traces recorded
-    tr = manifest.read_trace_h5(res.run_dir / "trace.h5")
+    tr = manifest.io_read_trace(res.run_dir / "trace.h5")
     assert "pi_lock_c|worlds" in tr["metrics"] and not tr.get("trace")
     res2, cmp = experiment.rerun(res.run_dir, runs_dir=tmp_path / "runs", **QUIET)
     assert cmp["identical"]
@@ -392,11 +392,11 @@ def test_locked_steady_state_survey_with_a_corner(tmp_path):
     assert s["cases"]["locked_steady_state"]["bnd4_max_db"] < 1e-6
     assert s["cases"]["locked_steady_state/corner/g26_heater_loss"]["bnd4_max_db"] > 1e-3
     assert res.passed is True
-    tr = manifest.read_trace_h5(res.run_dir / "trace.h5")
+    tr = manifest.io_read_trace(res.run_dir / "trace.h5")
     assert tr["locked_steady_state"]["locked_steady_state"]["heater_code"].shape == (2, 2, 1, 8)
     # the same trace.h5 layout without corners (/locked_steady_state/<case>/<array>)
     res1 = experiment.run(p, overrides=["experiment.corners=[]"], runs_dir=tmp_path / "runs", **QUIET)
-    tr1 = manifest.read_trace_h5(res1.run_dir / "trace.h5")
+    tr1 = manifest.io_read_trace(res1.run_dir / "trace.h5")
     assert set(k for k in tr1["locked_steady_state"] if not k.startswith("@")) == {"locked_steady_state"}
     assert tr1["locked_steady_state"]["locked_steady_state"]["heater_code"].tobytes() == \
         tr["locked_steady_state"]["locked_steady_state"]["heater_code"].tobytes()
@@ -465,7 +465,7 @@ def test_experiment_without_jit_is_bit_identical(tmp_path):
                             "--quiet"], cwd=root, env=env, capture_output=True, text=True, timeout=300)
         assert r.returncode == 0, r.stderr[-2000:]
     a, b = sorted((tmp_path / "runs").iterdir())
-    cmp = manifest.compare_runs(a, b)
+    cmp = manifest.validation_run_reproduction(a, b)
     assert cmp["identical"], cmp["differing"][:5]
     assert json.loads((a / "manifest.json").read_text())["environment"]["numba_disable_jit"] == "1"
 
@@ -475,7 +475,7 @@ def test_manifest_records_the_code_that_ran(tmp_path, monkeypatch):
     not change what the manifest records."""
     calls = iter([{"available": True, "commit": "at-start", "diff_sha256": "a"},
                   {"available": True, "commit": "at-write", "diff_sha256": "b"}])
-    monkeypatch.setattr(manifest, "git_state", lambda root=None: next(calls))
+    monkeypatch.setattr(manifest, "io_git_identity", lambda root=None: next(calls))
     p = _write(tmp_path, "g.yaml", """\
         extends: g26
         meta: {name: t_git, kind: experiment}
