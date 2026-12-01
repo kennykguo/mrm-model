@@ -93,23 +93,23 @@ def _unit_from_name(name: str) -> str:
 
 def _value_text(v) -> str:
     """Compact text of a value (mrm.params.table.format_value), never an object repr (no memory addresses)."""
-    from mrm.params.table import format_value
+    from mrm.params.table import packing_display_value
     if v is None:
         return ""
     if isinstance(v, (bool, int, float, str, np.integer, np.floating, np.bool_)):
-        return format_value(v)
+        return packing_display_value(v)
     if isinstance(v, np.ndarray):
         if v.dtype.kind in "biuf":
-            return format_value(v.ravel())
+            return packing_display_value(v.ravel())
         if v.dtype.kind == "c":
             return f"complex array {tuple(v.shape)}"
         return f"array {tuple(v.shape)}"
     if isinstance(v, (list, tuple)):
         if all(isinstance(x, (int, float, str, np.integer, np.floating)) for x in v):
-            return format_value(list(v))
+            return packing_display_value(list(v))
         return f"<{len(v)} items>"
     if isinstance(v, dict):
-        return format_value({str(k): 0 for k in v})
+        return packing_display_value({str(k): 0 for k in v})
     return f"<{type(v).__name__}>"
 
 
@@ -478,14 +478,14 @@ def build(preset: str = "g26") -> dict:
     from mrm.params.config import _assembly_hypothesis_choices
     from mrm.params.realize import JACOBIAN_TARGETS
     from mrm.params import symbols
-    from mrm.params.table import _unit_label
+    from mrm.params.table import helper_unit_label
     from mrm.sim import metrics
     from mrm.sim import state_spec
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         cfg = params.io_load_device(preset)
-        der = params.derive(cfg)
+        der = params.assembly_nominal_diagnostics(cfg)
     pp = der.params
     derivations = pp.derivations
     nodes: dict = {}
@@ -541,7 +541,7 @@ def build(preset: str = "g26") -> dict:
         sec = section(p)
         g = group("in:" + sec, 1, sec)
         node("cfg." + p, 1, g, label=p.split(".", 2)[-1] if p.startswith("ring.") else p.split(".", 1)[-1] or p,
-             path=p, type="leaf", symbol=symbols.symbol(p), value=_value_text(lf.value), unit=_unit_label(p),
+             path=p, type="leaf", symbol=symbols.symbol(p), value=_value_text(lf.value), unit=helper_unit_label(p),
              provenance=lf.provenance,
              generation=lf.generation, source=lf.source, note=lf.note,
              meaning=(schema.SCHEMA[p].doc if p in schema.SCHEMA else ""), draws=draws.get(p))
@@ -582,7 +582,7 @@ def build(preset: str = "g26") -> dict:
     for p, d in sorted(derivations.items()):
         g = group("der:" + d.relation, 2, d.relation)
         v = pp.values.get(p)
-        unit = _unit_label(p) if schema.SCHEMA.get(p) is not None else "SI"
+        unit = helper_unit_label(p) if schema.SCHEMA.get(p) is not None else "SI"
         disp = v
         if v is not None and schema.SCHEMA.get(p) is not None:
             try:
@@ -592,7 +592,7 @@ def build(preset: str = "g26") -> dict:
         node("cfg." + p, 2, g, label=p.split(".", 1)[-1], path=p, type="derived", relation=d.relation,
              symbol=symbols.symbol(p), formula=d.formula, formula_tex=d.formula_tex, eq=d.eq,
              value=_value_text(np.asarray(disp)) if disp is not None else "", unit=unit,
-             provenance=params.effective_provenance(p, cfg, derivations), note=d.note,
+             provenance=params.helper_value_evidence(p, cfg, derivations), note=d.note,
              meaning=(schema.SCHEMA[p].doc if p in schema.SCHEMA else ""), draws=draws.get(p),
              inputs_text=list(d.inputs))
     for p, d in sorted(derivations.items()):

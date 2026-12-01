@@ -201,11 +201,11 @@ def test_nominal_model_is_knowledge_gated():
     assert nm2.dlambda_dt_pm_per_k == pytest.approx(66.0, rel=0.03)      # the H_solver nominal (si of the leaf)
     # the nominal open-loop heater gain (pm/mW) equals derive()'s diagnostic: both are the heater anchor FSR/P_FSR
     # (relation R2) of the same preset, so they must agree
-    from mrm.params.derive import derive
+    from mrm.params.derive import assembly_nominal_diagnostics
     import warnings
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        dg = derive(harness.load_cfg()).diagnostics
+        dg = assembly_nominal_diagnostics(harness.load_cfg()).diagnostics
     assert nm2.pm_per_mw == pytest.approx(1e3 * float(np.mean(dg["heater_efficiency_nm_per_mw"])), rel=0.01)
     # derive's heater_pm_per_code uses the slope at the lock temperature (beta > 0), the anchor ratio FSR/P_FSR is
     # the sweep average: they differ by a few per cent

@@ -354,7 +354,7 @@ def test_preset_temperature_solve_stays_on_the_measured_heating_branch():
 
 def test_stronger_wavelength_measurement_sets_the_spacing_and_its_explanation():
     """A redundant FSR in THz must yield when the wavelength-span measurement has the stronger source."""
-    from mrm.params.table import explain
+    from mrm.params.table import packing_parameter_explanation
 
     d = mini()
     reference = run(d, 1, uncertainty="nominal", variation="off")
@@ -369,5 +369,5 @@ def test_stronger_wavelength_measurement_sets_the_spacing_and_its_explanation():
     p = assembly_device_worlds(cfg, 1, 0, uncertainty="nominal", variation="off", thermal_hook=None)
     np.testing.assert_allclose(p.optics.fsr_hz, target_hz, rtol=1e-14)
     np.testing.assert_allclose(p.values["ring.optics.fsr_thz"], target_hz, rtol=1e-14)
-    what = explain(cfg, "ring.optics.fsr_thz", thermal_hook=None)
+    what = packing_parameter_explanation(cfg, "ring.optics.fsr_thz", thermal_hook=None)
     assert "derived by R3_geometry" in what and "Original preset input" in what and "ring.optics.fsr_nm" in what

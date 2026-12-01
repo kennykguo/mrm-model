@@ -16,17 +16,17 @@
 # from mrm import params
 # cfg = params.io_load_device("g26")
 # pp = params.assembly_device_worlds(cfg, batch=64, seeds=0)
-# nominal = params.derive(cfg)
+# nominal = params.assembly_nominal_diagnostics(cfg)
 # the parameter views expose the rendering functions defined in table.py.
 from mrm.params.config import (ArtefactError, Config, ConfigError, Leaf, UncertaintyEntry, VariationEntry, io_load_device,
                                helper_evidence_rank, helper_weakest_evidence)
-from mrm.params.derive import Derived, derive, effective_provenance
+from mrm.params.derive import Derived, assembly_nominal_diagnostics, helper_value_evidence
 from mrm.params.realize import PlantParams, RealizeError, assembly_device_worlds
 from mrm.params.relations import OverdeterminedError, UnderdeterminedError, validation_relation_residuals
-from mrm.params.table import diff, explain, show, table, validate
+from mrm.params.table import packing_parameter_differences, packing_parameter_explanation, packing_device_inputs, packing_parameter_reference, validation_preset_worlds
 from mrm.params.units import helper_from_si, helper_split_unit_suffix, helper_to_si
 
 __all__ = ["io_load_device", "Config", "Leaf", "UncertaintyEntry", "VariationEntry", "ConfigError", "ArtefactError", "assembly_device_worlds",
-           "PlantParams", "RealizeError", "derive", "Derived", "effective_provenance", "OverdeterminedError",
+           "PlantParams", "RealizeError", "assembly_nominal_diagnostics", "Derived", "helper_value_evidence", "OverdeterminedError",
            "UnderdeterminedError", "validation_relation_residuals", "helper_to_si", "helper_from_si", "helper_split_unit_suffix", "helper_evidence_rank", "helper_weakest_evidence",
-           "explain", "table", "show", "diff", "validate"]
+           "packing_parameter_explanation", "packing_parameter_reference", "packing_device_inputs", "packing_parameter_differences", "validation_preset_worlds"]

@@ -315,10 +315,10 @@ def test_textbook_disagreements_are_recorded():
 def test_g26_nominal_physics_sanity():
     """Order-of-magnitude anchors for the nominal G26 world: heat fraction, intrinsic Q, heater efficiency, lock
     temperature and the self-heating bistability."""
-    from mrm.params.derive import derive
+    from mrm.params.derive import assembly_nominal_diagnostics
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        d = derive(load("g26"))
+        d = assembly_nominal_diagnostics(load("g26"))
     pp = d.params
     eta = float(np.mean(pp.optics.heat_fraction))
     assert 0.8 < eta < 0.9                                              # heat fraction from the loss budget, ~0.85

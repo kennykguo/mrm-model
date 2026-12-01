@@ -15,8 +15,8 @@ in `mrm/params/table.py`, registered through `mrm/cli.py` (section 12).
 from mrm import params
 cfg = params.io_load_device("g26", overrides=["ring.optics.q_loaded=4000"], alts={"uncertainty.thermo_optic": "H86"})
 pp = params.realize(cfg, batch=64, seeds=0)    # PlantParams (SI arrays)
-nom = params.derive(cfg)                        # B = 1 view + diagnostics
-print(params.explain(cfg, "ring.heater.efficiency_nm_per_mw"))
+nom = params.assembly_nominal_diagnostics(cfg)                        # B = 1 view + diagnostics
+print(params.packing_parameter_explanation(cfg, "ring.heater.efficiency_nm_per_mw"))
 ```
 
 Contents: 1 files and sections, 2 leaves and provenance, 3 units, 4 artefacts, 5 alternatives, alts and overrides,

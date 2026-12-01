@@ -450,7 +450,7 @@ def test_every_derived_value_has_a_latex_formula(model):
         warnings.simplefilter("ignore")
         for f in sorted(glob.glob(str(ROOT / "mrm" / "params" / "presets" / "*.yaml"))):
             name = Path(f).stem
-            ders = params.derive(params.io_load_device(name)).params.derivations
+            ders = params.assembly_nominal_diagnostics(params.io_load_device(name)).params.derivations
             bad = [p for p, d in ders.items() if not d.formula_tex]
             assert not bad, f"{name}: derivations without formula_tex: {bad}"
     for path, call, kw in _derivation_sources():

@@ -33,7 +33,7 @@ COMMANDS: dict[str, Command] = {}       # name -> Command, filled by the provide
 
 # `module:function` providers, imported when the parser is built - a provider whose module (or a parent package) does not exist is skipped
 PROVIDERS: list[str] = [
-    "mrm.params.table:register_cli",       # mrm params show | table | explain | diff | keys | validate
+    "mrm.params.table:assembly_register_parameter_commands",       # mrm params show | table | explain | diff | keys | validate
     "mrm.sim.cli:register_cli",            # mrm run | sweep | mc | compare | robust | acceptance | rerun
     "mrm.validation.cli:assembly_register_report",     # mrm report (the generated docs/VALIDATION.md)
     "mrm.control.cli:register_cli",        # mrm golden | bridge | vectors

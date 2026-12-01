@@ -43,3 +43,7 @@ In A1, the published curve describes the disturbance at one ring. The plant need
 ### What if my preset gives two answers for one quantity?
 
 A radius, a group index and a spacing between resonances describe the same round-trip time. Supply two and the simulator calculates the third. If you supply all three, they must agree unless you give that relation a measurement tolerance. Within that tolerance the source labels decide which number yields. For example, if your measured resonance spacing implies a different group index from a rough estimate, the solved device uses the index implied by the measurement. Run `.venv/bin/python -m mrm.cli params explain <your-device.yaml> ring.optics.n_g` to see the value and the measurements behind it. [Worked consistency checks](../tests/closure/test_relations.py)
+
+### What does the optical heating warning mean?
+
+When you run `mrm params table`, the nominal checks give you calculations to compare with a run. For example, the optical heating estimate treats the assigned laser line and one isolated resonance. A value above the bistability threshold means multiple steady temperatures are possible at some detunings. Read the ring temperature in the trace to see which state your experiment reached. [Heating estimate and its inputs](../mrm/params/inspection/heating.py)

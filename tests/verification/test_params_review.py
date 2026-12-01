@@ -26,11 +26,11 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from mrm.params import derive, io_load_device, assembly_device_worlds
+from mrm.params import assembly_nominal_diagnostics, io_load_device, assembly_device_worlds
 from mrm.params import relations
 from mrm.params.config import ConfigError, io_read_yaml
-from mrm.params.derive import effective_provenance
-from mrm.params.table import explain
+from mrm.params.derive import helper_value_evidence
+from mrm.params.table import packing_parameter_explanation
 from mrm.units import C0
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -221,18 +221,18 @@ def test_heater_z_is_the_same_on_every_line():
     so Z_heater->ring and the efficiency are the same on every line of g26 (they followed lambda_line^2: 2.3 % across
     the bank) and equal the G25 bench's."""
     cfg = _load_quiet("g26")
-    d = derive(cfg)
+    d = assembly_nominal_diagnostics(cfg)
     z = d.diagnostics["z_heater_ring_k_per_mw"]
     eff = d.diagnostics["heater_efficiency_nm_per_mw"]
     assert np.ptp(z) <= 1e-12 * z.max() and np.ptp(eff) <= 1e-12 * eff.max()
     lam = cfg.helper_value_in_si(relations.P_PFSR_LAM)
     assert d.params.values[relations.P_FSR_SPAN][0, 0] == pytest.approx(lam * lam * 1.8e12 / C0, rel=1e-12)
-    g25 = derive(_load_quiet("g25_test_vehicle")).diagnostics["z_heater_ring_k_per_mw"]
+    g25 = assembly_nominal_diagnostics(_load_quiet("g25_test_vehicle")).diagnostics["z_heater_ring_k_per_mw"]
     np.testing.assert_allclose(z, g25[0], rtol=1e-12)
     # without the key every ring keeps its own line (the previous form): Z ~ lambda_line^2
     doc = io_read_yaml((ROOT / "mrm" / "params" / "presets" / "g26.yaml").read_text())
     del doc["ring"]["heater"]["p_fsr_ref_wavelength_nm"]
-    d2 = derive(_load_quiet(doc))
+    d2 = assembly_nominal_diagnostics(_load_quiet(doc))
     z2 = d2.diagnostics["z_heater_ring_k_per_mw"]
     lam_l = d2.params.optics.lambda_line_m[0]
     assert z2[0] / z2[-1] == pytest.approx((lam_l[0] / lam_l[-1]) ** 2, rel=3e-3)
@@ -244,16 +244,16 @@ def test_line_wavelengths_carry_the_channel_plan_provenance():
     """params-7: the line wavelengths are derived from the channel plan, so the per-ring FSR in nm and its diagnostics
     carry the plan's 'inferred' grid placement instead of 'printed'."""
     cfg = _load_quiet("g26")
-    d = derive(cfg)
+    d = assembly_nominal_diagnostics(cfg)
     der = d.params.derivations
     assert {"channel_plan.center_thz", "channel_plan.spacing_ghz"} <= set(der["derived.optics.lambda_line_m"].inputs)
     assert "derived.optics.lambda_line_m" in der["derived.optics.lambda_res_cold_m"].inputs
     assert "derived.optics.lambda_line_m" in der["derived.optics.fsr_m"].inputs
     assert cfg.leaves["channel_plan.center_thz"].provenance == "inferred"
-    assert effective_provenance("derived.optics.fsr_m", cfg, der) == "inferred"
+    assert helper_value_evidence("derived.optics.fsr_m", cfg, der) == "inferred"
     assert d.provenance["fsr_nm"] == "inferred"
     assert d.provenance["heater_efficiency_nm_per_mw"] == "inferred"     # p_fsr_ref_wavelength_nm (CAL-7) is inferred
-    assert "channel_plan.center_thz" in explain(cfg, "derived.optics.fsr_m")
+    assert "channel_plan.center_thz" in packing_parameter_explanation(cfg, "derived.optics.fsr_m")
     for p in (relations.P_QI, "derived.optics.kappa2_through", relations.P_DNDT):
         ins = set(der[p].inputs)
         assert ins & {"derived.optics.lambda_line_m", "derived.optics.lambda_res_cold_m"}, p

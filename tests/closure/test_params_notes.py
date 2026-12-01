@@ -25,7 +25,7 @@ import pytest
 from scipy.integrate import quad
 from scipy.optimize import brentq
 
-from mrm.params import derive, io_load_device, assembly_device_worlds
+from mrm.params import assembly_nominal_diagnostics, io_load_device, assembly_device_worlds
 
 ROOT = Path(__file__).resolve().parents[2]
 EXTRACTED = ROOT / "mrm" / "data" / "extracted"
@@ -82,7 +82,7 @@ def test_beta_is_the_secant_of_the_solver_curve_through_the_lock():
     assert vals == pytest.approx([round(s_lock, 3), round(s25, 3), round(t_lock - 25.0, 2)], abs=1.1e-3)
     assert _numbers_in(r"lock temperature (\d+(?:\.\d+)?) degC", leaf.note)[0] == pytest.approx(t_lock, abs=0.006)
     # the realized model: T_lock and the slope at the lock against the solver curve
-    d = derive(cfg)
+    d = assembly_nominal_diagnostics(cfg)
     q, _, _ = _solver_curve("rib160")
     tl = float(d.diagnostics["t_ring_lock_c"][0])
     assert tl - t_lock == pytest.approx(0.41, abs=0.02)
@@ -95,7 +95,7 @@ def test_heater_notes_quote_the_realized_z_and_hold_the_g25_droop():
     the P_FSR line, the same on every line) and 5.475 under lock_slope. heater_self_ratio keeps y = TCR R_th,H at the
     G25 droop fit 0.00904 /mW. The Z and y of the other worlds are as the notes quote them."""
     def z(**kw):
-        return float(derive(_load("g25_test_vehicle", **kw)).diagnostics["z_heater_ring_k_per_mw"][0])
+        return float(assembly_nominal_diagnostics(_load("g25_test_vehicle", **kw)).diagnostics["z_heater_ring_k_per_mw"][0])
     cfg = _load()
     z0 = z()
     bench = assembly_device_worlds(_load("g25_test_vehicle"), 1, seeds=0, uncertainty="nominal", variation="off").thermal

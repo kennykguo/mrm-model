@@ -189,7 +189,7 @@ __all__ = [
 # store them in `chart_dir`, or docs/validation/<preset>/.
 def render(data: Mapping, *, preset: str, g25_preset: str | None = None, stamp: Mapping | None = None,
            doc_text: str | None = None, charts: bool = True, chart_dir: Path | None = None) -> str:
-    from mrm.params.derive import derive
+    from mrm.params.derive import assembly_nominal_diagnostics
     g25 = companion_g25(preset, g25_preset)
     presets = {"G26": preset, "G25": g25}
     chart_dir = chart_dir or data_dir(preset)
@@ -203,7 +203,7 @@ def render(data: Mapping, *, preset: str, g25_preset: str | None = None, stamp: 
     cfg = _load_cfg(preset)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        derived = derive(cfg)
+        derived = assembly_nominal_diagnostics(cfg)
     header_errs = targets_io.header_errors(None)
     out = ["# Validation report", "", block, "",
            f"<!-- report-stamp {json.dumps(stamp_record, sort_keys=True)} -->",

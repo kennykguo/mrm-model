@@ -299,7 +299,7 @@ cfg = params.load("g26", alts={"uncertainty.thermo_optic": "bench"})          # 
 cfg = params.load("g26", alts={"uncertainty.thermal.family": "metal_above"})  # heater family
 cfg = params.load("g26", overrides=["ring.optics.q_loaded=4000"])             # a plain override
 pp = params.realize(cfg, batch=256, seeds=0, uncertainty="lhs")               # 07 4.8 worlds x devices
-nominal = params.derive(cfg)                                    # B = 1 nominal view + diagnostics
+nominal = params.assembly_nominal_diagnostics(cfg)                                    # B = 1 nominal view + diagnostics
 params.load("teaching_basic")                                   # deterministic, no self-heating, no noise
 params.load("g25_test_vehicle")                                 # one ring, one line: the calibration replicas
 ```

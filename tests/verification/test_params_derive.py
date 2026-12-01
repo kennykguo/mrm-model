@@ -19,8 +19,8 @@ import numpy as np
 import pytest
 
 from mrm.params.config import io_load_device, io_read_yaml
-from mrm.params.derive import BISTABILITY_FACTOR, derive
-from mrm.params.table import diff, explain, show, table
+from mrm.params.derive import BISTABILITY_FACTOR, assembly_nominal_diagnostics
+from mrm.params.table import packing_parameter_differences, packing_parameter_explanation, packing_device_inputs, packing_parameter_reference
 
 MINI = Path(__file__).resolve().parents[1] / "data" / "mini.yaml"   # the small 4-ring test config
 C0 = 299792458.0                                                     # m/s
@@ -39,7 +39,7 @@ def cfg():
 
 @pytest.fixture(scope="module")
 def derived(cfg):
-    return derive(cfg, thermal_hook=None)
+    return assembly_nominal_diagnostics(cfg, thermal_hook=None)
 
 
 def test_nominal_view_is_b1(derived):
@@ -89,7 +89,7 @@ def test_lock_and_hop_temperatures(derived):
 
 def test_h86_lock_temperature_and_index_weight():
     cfg86 = io_load_device(MINI, alts={"uncertainty.thermo_optic": "H86"})
-    d86 = derive(cfg86, thermal_hook=None)
+    d86 = assembly_nominal_diagnostics(cfg86, thermal_hook=None)
     assert d86.diagnostics["t_ring_lock_c"].mean() == pytest.approx(25 + 7.6 / 0.086, abs=0.5)   # ~113 degC
     assert np.all(d86.diagnostics["index_weight_ratio"] > 1.0)        # 86 pm/K exceeds the materials ceiling
     assert any("ceiling" in w for w in d86.warnings)
@@ -138,7 +138,7 @@ def test_next_order_distance_is_the_bnd1_replica(preset):
     FWHM for g26 (replica 2.79), 1.17 for g26_fsr_edge (1.33) and 2.16-2.19 for g26_fsr_window_a (1.68, a soft fail
     for which derive gave no warning)."""
     replicas = pytest.importorskip("mrm.validation.replicas")
-    dd = derive(io_load_device(preset))
+    dd = assembly_nominal_diagnostics(io_load_device(preset))
     got = dd.diagnostics["next_order_distance_fwhm"]
     rep = replicas.adjacent_order_penalty(preset, batch=1)
     assert float(got.min()) == pytest.approx(rep.value, rel=1e-8)
@@ -179,16 +179,16 @@ def test_provenance_propagates_weakest(derived):
     # printed (so the efficiency inherits the FSR hypothesis). Without ring.heater.p_fsr_ref_wavelength_nm the
     # FSR_lambda is taken at the ring's line, which comes from the channel plan: mini's n_lines is assumed.
     # The radius depends on n_g (inferred).
-    from mrm.params.derive import effective_provenance
+    from mrm.params.derive import helper_value_evidence
     cfg = io_load_device(MINI)
-    assert effective_provenance("derived.optics.fsr_hz", cfg, derived.params.derivations) == "printed"
-    assert effective_provenance("derived.optics.lambda_line_m", cfg, derived.params.derivations) == "assumed"
-    assert effective_provenance("ring.heater.efficiency_nm_per_mw", cfg, derived.params.derivations) == "assumed"
+    assert helper_value_evidence("derived.optics.fsr_hz", cfg, derived.params.derivations) == "printed"
+    assert helper_value_evidence("derived.optics.lambda_line_m", cfg, derived.params.derivations) == "assumed"
+    assert helper_value_evidence("ring.heater.efficiency_nm_per_mw", cfg, derived.params.derivations) == "assumed"
     ref = io_load_device(MINI, overrides={"ring.heater.p_fsr_ref_wavelength_nm": 1309.5})   # override: tagged 'override'
-    dr = derive(ref)
-    assert effective_provenance("ring.heater.efficiency_nm_per_mw", ref, dr.params.derivations) == "override"
-    assert effective_provenance("ring.geometry.radius_um", cfg, derived.params.derivations) == "inferred"
-    assert effective_provenance("ring.optics.q_intrinsic", cfg, derived.params.derivations) == "assumed"
+    dr = assembly_nominal_diagnostics(ref)
+    assert helper_value_evidence("ring.heater.efficiency_nm_per_mw", ref, dr.params.derivations) == "override"
+    assert helper_value_evidence("ring.geometry.radius_um", cfg, derived.params.derivations) == "inferred"
+    assert helper_value_evidence("ring.optics.q_intrinsic", cfg, derived.params.derivations) == "assumed"
     assert derived.provenance["bistability_ratio"] == "assumed"
     assert derived.provenance["fsr_thz"] == "printed"
     # an FSR solved from n_g (inferred) and a printed radius inherits the weaker of the two
@@ -198,28 +198,28 @@ def test_provenance_propagates_weakest(derived):
     m["ring"]["optics"]["fsr_thz"] = {"value": None, "provenance": "derived"}
     del m["uncertainty"]["fsr"]
     cfg2 = io_load_device(m)
-    der = derive(cfg2, thermal_hook=None).params.derivations
-    assert effective_provenance("derived.optics.fsr_hz", cfg2, der) == "inferred"
+    der = assembly_nominal_diagnostics(cfg2, thermal_hook=None).params.derivations
+    assert helper_value_evidence("derived.optics.fsr_hz", cfg2, der) == "inferred"
     # the efficiency (FSR_lambda at the line) also carries mini's line plan (n_lines assumed)
-    assert effective_provenance("ring.heater.efficiency_nm_per_mw", cfg2, der) == "assumed"
+    assert helper_value_evidence("ring.heater.efficiency_nm_per_mw", cfg2, der) == "assumed"
 
 
 def test_explain_chain(cfg):
-    text = explain(cfg, "ring.heater.efficiency_nm_per_mw", thermal_hook=None)
+    text = packing_parameter_explanation(cfg, "ring.heater.efficiency_nm_per_mw", thermal_hook=None)
     assert "R2_heater_efficiency" in text and "ring.heater.p_fsr_mw = 25.45" in text and "printed" in text
     assert "R3_geometry" in text and "printed (weakest input)" in text and "ring.optics.fsr_thz = 1.8" in text
-    assert "inferred (weakest input)" in explain(cfg, "ring.geometry.radius_um", thermal_hook=None)
-    leaf = explain(cfg, "ring.thermal.dlambda_dt_pm_per_k")
+    assert "inferred (weakest input)" in packing_parameter_explanation(cfg, "ring.geometry.radius_um", thermal_hook=None)
+    leaf = packing_parameter_explanation(cfg, "ring.thermal.dlambda_dt_pm_per_k")
     assert "alternative H86" in leaf and "uncertainty.thermo_optic" in leaf and "chain:" in leaf
-    assert "bistability_ratio" in explain(cfg, "bistability_ratio", thermal_hook=None)
-    assert "hypothesis" in explain(cfg, "uncertainty.thermo_optic")
+    assert "bistability_ratio" in packing_parameter_explanation(cfg, "bistability_ratio", thermal_hook=None)
+    assert "hypothesis" in packing_parameter_explanation(cfg, "uncertainty.thermo_optic")
 
 
 def test_table_is_deterministic(cfg):
-    t1 = table(cfg, thermal_hook=None)
-    t2 = table(io_load_device(MINI), thermal_hook=None)
+    t1 = packing_parameter_reference(cfg, thermal_hook=None)
+    t2 = packing_parameter_reference(io_load_device(MINI), thermal_hook=None)
     assert t1 == t2
-    for section in ("## Leaves", "## Derived", "## Diagnostics", "## Uncertainty", "## Variation",
+    for section in ("## Supplied device properties", "## Values calculated for the nominal device", "## Physical checks on the nominal device", "## Uncertainty", "## Variation",
                     "## Textbook comparison"):
         assert section in t1
     assert "REF.dLambdaDT_pmK" in t1
@@ -227,8 +227,44 @@ def test_table_is_deterministic(cfg):
 
 def test_diff_and_show(cfg):
     other = io_load_device(MINI, overrides={"ring.optics.q_loaded": 4000}, alts={"uncertainty.thermo_optic": "H86"})
-    text = diff(cfg, other)
+    text = packing_parameter_differences(cfg, other)
     assert "~ ring.optics.q_loaded: 3800 [read-off] -> 4000 [override]" in text
     assert "alt=H86" in text
-    assert diff(cfg, io_load_device(MINI)) == ""
-    assert "ring.heater.p_fsr_mw = 25.45 mw  [printed, G25, LM-T]" in show(cfg)
+    assert packing_parameter_differences(cfg, io_load_device(MINI)) == ""
+    assert "ring.heater.p_fsr_mw = 25.45 mw  [printed, G25, LM-T]" in packing_device_inputs(cfg)
+
+
+def test_format_distinguishes_reproducible_seeds_above_double_precision():
+    from mrm.params.table import packing_display_value
+
+    first = 2**53
+    assert packing_display_value([first, first + 1]) == f"[{first}, {first + 1}]"
+    assert packing_display_value([first, first]) == f"{first} (x2)"
+
+
+def test_comparing_world_distributions_names_the_changed_bound():
+    data = io_read_yaml(MINI.read_text())
+    before = io_load_device(data)
+    data["uncertainty"]["q_loaded"]["high"] -= 3
+    after = io_load_device(data)
+    change = packing_parameter_differences(before, after)
+    assert "~ uncertainty.q_loaded.high:" in change
+    assert str(data["uncertainty"]["q_loaded"]["high"]) in change
+
+
+def test_order_hop_margin_reports_each_ring_independently(derived):
+    from dataclasses import replace
+    from mrm.params.inspection.evidence import Derived
+    from mrm.params.inspection.heating import assembly_heating_diagnostics
+
+    # At very high input power on one line, the inferred heating displacement exceeds the measured tuning range.
+    # The other rings retain exactly the original finite margins.
+    device = derived.params
+    powers = device.laser.power_w.copy()
+    powers[0, device.layout.ring_to_line[0]] = 1e6
+    view = Derived(replace(device, laser=replace(device.laser, power_w=powers)))
+    assembly_heating_diagnostics(view)
+    result = view.diagnostics["t_amb_order_hop_c"]
+    assert np.isnan(result[0]) and np.isfinite(result[1:]).all()
+    np.testing.assert_array_equal(result[1:], derived.diagnostics["t_amb_order_hop_c"][1:])
+    assert any("ring 0" in warning and "tuning" in warning for warning in view.warnings)

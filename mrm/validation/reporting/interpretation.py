@@ -368,7 +368,7 @@ def _leaf_generations(path: str, cfg, derivations: Mapping, seen: frozenset = fr
 # build section 6 Markdown - input generations and weakest provenance for derived quantities.
 # include diagnostics and counts of config leaves by generation and provenance.
 def _section_generation(cfg, derived) -> list[str]:
-    from mrm.params.derive import effective_provenance
+    from mrm.params.derive import helper_value_evidence
     derivations = derived.params.derivations
     out = ["## 6. Generation mix of the derived quantities", "", '<a id="generation"></a>', "",
            f"Preset `{cfg.name}`: " + _md_cell((cfg.meta or {}).get("generation_mix", "(no meta.generation_mix)")), "",
@@ -386,7 +386,7 @@ def _section_generation(cfg, derived) -> list[str]:
         generation_text = "; ".join(
             f"**{generation}**: " + ", ".join(sorted(p[5:] if p.startswith("ring.") else p for p in leaf_paths))
             for generation, leaf_paths in sorted(generations.items()))
-        provenance = (effective_provenance(name, cfg, derivations) if not name.startswith("diagnostic")
+        provenance = (helper_value_evidence(name, cfg, derivations) if not name.startswith("diagnostic")
                       else derived.provenance.get(name.split("`")[1], ""))
         out.append(
             f"| {('`' + name + '`') if not name.startswith('diagnostic') else name} | {_md_cell(generation_text)} | "
@@ -410,7 +410,7 @@ def _section_generation(cfg, derived) -> list[str]:
 
 # build section 7 Markdown for leaves with `textbook:` or `disagrees:` fields.
 def _section_textbook(cfg) -> list[str]:
-    from mrm.params.table import format_value
+    from mrm.params.table import packing_display_value
     out = ["## 7. Disagreements with the textbook", "", '<a id="textbook"></a>', "",
            f"Generated from the `textbook:` and `disagrees:` fields of preset `{cfg.name}`. Where the "
            "leaf carries a `textbook` alternative, its value is shown (select it with `--alt <path>=textbook`).", "",
@@ -421,9 +421,9 @@ def _section_textbook(cfg) -> list[str]:
             continue
         disagreement_count += 1
         alternative = leaf.alternatives.get("textbook") if leaf.alternatives else None
-        alt_value = (format_value(alternative.get("value"))
+        alt_value = (packing_display_value(alternative.get("value"))
                      if isinstance(alternative, Mapping) and "value" in alternative else "")
-        value = "(derived)" if leaf.helper_needs_relation else format_value(leaf.value)
+        value = "(derived)" if leaf.helper_needs_relation else packing_display_value(leaf.value)
         out.append(f"| `{path}` | {_md_cell(value)} | {_md_cell(leaf.textbook)} | {_md_cell(alt_value)} | "
                    f"{_md_cell(leaf.disagrees)} |")
     out += ["", f"{disagreement_count} leaves disagree with the textbook.", ""]

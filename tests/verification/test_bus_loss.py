@@ -26,7 +26,7 @@ import numpy as np
 import pytest
 
 from mrm import params
-from mrm.params.derive import derive
+from mrm.params.derive import assembly_nominal_diagnostics
 from mrm.plant import optics, phase
 from mrm.sim import runner
 
@@ -117,7 +117,7 @@ def test_engine_applies_the_bus_segment_loss(seg, splitting_ghz):
 def test_derive_p_in_ring_uses_the_plant_segment_law(g26):
     """derive's p_in_ring_dbm (documentation: the chip power at each ring without the upstream rings' filtering) is
     the chip-input power times the plant's segment transmissions along the bus."""
-    d = derive(g26)
+    d = assembly_nominal_diagnostics(g26)
     pp = d.params
     t2 = phase.physics_bus_segment_power_transmission(pp)[0]
     order = np.asarray(pp.layout.bus_order)

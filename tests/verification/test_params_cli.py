@@ -56,17 +56,17 @@ def test_parameters_md_is_current():
     if not doc.exists() or not preset.exists():
         pytest.skip("docs/PARAMETERS.md or the g26 preset does not exist yet")
     from mrm.params import io_load_device
-    from mrm.params.table import table
-    assert doc.read_text() == table(io_load_device("g26")), "run: mrm params table g26 --out docs/PARAMETERS.md"
+    from mrm.params.table import packing_parameter_reference
+    assert doc.read_text() == packing_parameter_reference(io_load_device("g26")), "run: mrm params table g26 --out docs/PARAMETERS.md"
 
 
 def test_format_doc_key_list_is_current():
     """The schema table in docs/parameter-keys.md is `mrm params keys`; regenerate it after a schema change."""
-    from mrm.params.table import keys_markdown
+    from mrm.params.table import packing_key_reference
     text = (ROOT / "docs" / "parameter-keys.md").read_text()
     a = text.index("<!-- keys:begin -->") + len("<!-- keys:begin -->")
     b = text.index("<!-- keys:end -->")
-    assert text[a:b].strip() == keys_markdown().strip(), "regenerate the key list with `mrm params keys`"
+    assert text[a:b].strip() == packing_key_reference().strip(), "regenerate the key list with `mrm params keys`"
 
 
 def test_keys_command(capsys):
