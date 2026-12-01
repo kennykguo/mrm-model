@@ -113,9 +113,11 @@ def test_bitstat_window_draws_at_the_scenario_density_in_binomial_mode():
 
 # --------------------------------------------------------------------------------------------------- ADC reference site
 
-def _quiet_run(site=None, ambient_c=None):
-    """teaching_basic (every noise source off, ideal converters) at the settled steady-state warm start, 200 us."""
+def _quiet_run(site=None, ambient_c=None, *, zero_tempco=False):
+    """Run the ideal-linear converter for 200 us at steady state with the same shot-noise seed."""
     ovr = [] if site is None else [f"ring.monitor.adc_ref_site={site}"]
+    if zero_tempco:
+        ovr.append("ring.monitor.adc_ref_tempco_ppm_per_k=0")
     cfg = _load_config("teaching_basic", ovr)
     sc = library.static(ambient_c=ambient_c) if ambient_c is not None else None
     with warnings.catch_warnings():
@@ -124,12 +126,26 @@ def _quiet_run(site=None, ambient_c=None):
                           uncertainty="nominal", variation="off", heater_code="locked_steady_state", settle=True)
 
 
+def _check_reference_gain(result, reference_k, ambient_c=None, site=None):
+    # A paired open-loop run with zero reference tempco sees the same analog signal and noise.
+    baseline = _quiet_run(site=site, ambient_c=ambient_c, zero_tempco=True)
+    np.testing.assert_array_equal(result.truth_final["i_monitor_a"], baseline.truth_final["i_monitor_a"])
+    hw = sensing.MonitorHw.from_plant_params(result.plant.pp)
+    code = result.truth_final["monitor_code"]
+    base_code = baseline.truth_final["monitor_code"]
+    ok = (base_code > 10) & (base_code < hw.code_max - 10) & (code > 10) & (code < hw.code_max - 10)
+    assert ok.sum() >= 4
+    scale = 1 + hw.pw[:, sensing.PW_TEMPCO][:, None] * (reference_k - hw.pw[:, sensing.PW_T_REF][:, None])
+    offset = hw.pr[:, :, sensing.PR_OFFSET]
+    expected = (base_code - offset) / scale + offset
+    # Each quantizer rounds once. Propagate the first half-code through the reference gain.
+    rounding = 0.5 / scale + 0.5
+    assert np.all((np.abs(code - expected) <= rounding + 1e-9)[ok])
+
+
 @pytest.mark.parametrize("ambient_c", [25.0, 60.0])
 def test_adc_reference_sits_at_the_package_base_by_default(ambient_c):
-    """g26 (side_by_side: the converter on its own die beside the PIC; here teaching_basic, g26 without noise) puts
-    the ADC reference at the package base temperature: a noise-free code is the ideal transfer at T_base to rounding,
-    and not the transfer at the ring's PD observer (13-21 K hotter at the lock). A reference at each ring's own PD
-    would read -8 to -26 codes off at the g26 lock (20 ppm/K)."""
+    """Check the temperature supplied to the converter and its effect on the released ADC code."""
     r = _quiet_run(ambient_c=ambient_c)
     hw = sensing.MonitorHw.from_plant_params(r.plant.pp)
     assert hw.adc_ref_site == sensing.ADC_REF_PACKAGE_BASE
@@ -138,13 +154,7 @@ def test_adc_reference_sits_at_the_package_base_by_default(ambient_c):
     assert t_base == pytest.approx(273.15 + ambient_c, abs=1e-9)
     np.testing.assert_array_equal(r.plant.S.ring_float[:, kernel.RF_T_ADC], np.full((1, r.plant.N), t_base))
     assert np.all(tf["t_pd_k"] > t_base + 10.0)                      # the PD observers are far hotter
-    code = tf["monitor_code"]
-    ok = (code > 10) & (code < hw.code_max - 10)
-    assert ok.sum() >= 4
-    at_base = code - hw.ideal_code(tf["i_monitor_a"], 0, t_base)
-    at_pd = code - hw.ideal_code(tf["i_monitor_a"], 0, tf["t_pd_k"])
-    assert np.max(np.abs(at_base[ok])) <= 0.6
-    assert np.max(np.abs(at_pd[ok])) > 5.0
+    _check_reference_gain(r, t_base, ambient_c)
 
 
 def test_adc_reference_at_the_pd_is_the_monitor_pd_site():
@@ -154,10 +164,7 @@ def test_adc_reference_at_the_pd_is_the_monitor_pd_site():
     assert hw.adc_ref_site == sensing.ADC_REF_MONITOR_PD
     tf = r.truth_final
     np.testing.assert_array_equal(r.plant.S.ring_float[:, kernel.RF_T_ADC], r.plant.S.ring_float[:, kernel.RF_T_PD])
-    code = tf["monitor_code"]
-    ok = (code > 10) & (code < hw.code_max - 10)
-    at_pd = code - hw.ideal_code(tf["i_monitor_a"], 0, tf["t_pd_k"])
-    assert np.max(np.abs(at_pd[ok])) <= 0.6
+    _check_reference_gain(r, tf["t_pd_k"], site="monitor_pd")
 
 
 def test_python_bank_follows_the_adc_reference_site():

@@ -1,102 +1,54 @@
-# mrm: a control-oriented model of a silicon microring-modulator bank
+# Experiments with a silicon microring bank
 
-## Run and read your first experiment
+`mrm` simulates eight rings on a shared optical bus. You choose the device properties, decide what happens over time, and record the response. The default G26 bank combines published measurements, solver calculations and assumptions. A **world** is one realization of the whole bank.
 
-What happens to the light when ring 0 loses its drive swing for two milliseconds? Start with the nominal bank, replay its recorded response, then run the same disturbance on eight sampled devices. Run these commands from the repository root after installing the development environment.
+Start with the drive-pulse experiment. It removes the drive swing from ring 0 for two milliseconds. You can see the optical modulation disappear and recover, then check why its average over the run is lower than its final value. [Experiment guide (PDF)](docs/guide/experiment/main.pdf) · [Editable LaTeX](docs/guide/experiment/main.tex)
 
-```sh
-.venv/bin/mrm run experiments/worked/pulse.yaml --threads 2
-# Replace RUN with the directory printed above. Open the HTML file this command prints.
-.venv/bin/python webviz/export_run.py RUN
-.venv/bin/mrm run experiments/worked/pulse_mc.yaml --threads 2
-```
+## How do I run the model?
 
-To design your own setup, copy `experiments/worked/`. Edit `device.yaml` for the device and `pulse.yaml` for the disturbance, duration and recorded signals. The guide follows ring 0 from its input to a plotted point and a reported score. [Experiment guide (PDF)](docs/guide/experiment/main.pdf) · [Editable source](docs/guide/experiment/main.tex) · [Worked setup](experiments/worked/)
-
-To understand the rest of the repository, start with the map. To judge a result, follow its parameter sources, the conditions of the measurement and the known misses. [Repository map](docs/README.md) · [Model evidence (PDF)](docs/guide/evidence/main.pdf) · [Editable source](docs/guide/evidence/main.tex)
-
-`mrm` simulates a bank of eight silicon microring modulators on one bus waveguide, the heaters and converters around
-them, and the outside disturbances (aggressor heaters, package temperature, laser drift, traffic), tick by tick. Its
-purpose is to design and score heater wavelength-lock controllers. A controller sees only what the real hardware
-would show it: monitor ADC codes in, heater DAC codes out. The default device is the Lightmatter G26 transmit bank
-(preset `g26`). Most of its numbers come from public papers, talks and patents or from solver estimates, and every
-number in a preset records where it came from.
-
-<a href="https://raw.githubusercontent.com/kennykguo/mrm-model/main/docs/architecture.png">
-  <img src="docs/architecture.svg" alt="Block diagram of one plant tick" width="1800">
-</a>
-
-[open the full-size diagram — click the image to zoom](https://raw.githubusercontent.com/kennykguo/mrm-model/main/docs/architecture.png)
-
-## Install
+From the repository root, install the development environment once. The first run compiles the simulation kernel and can take several minutes.
 
 ```sh
 python3.12 -m venv .venv
-.venv/bin/pip install -e '.[dev]'
+.venv/bin/python -m pip install -e '.[dev]'
+.venv/bin/mrm run experiments/worked/pulse.yaml --threads 2
 ```
 
-The optional extras are `extract` (the offline mode, coupler, junction and thermal solvers) and `hdl` (cocotb).
-
-The learning environment and neural-policy helpers are archived in [archive/rl](archive/rl/README.md).
-
-## First run
-
-Run every Python job from the repository root through the memory guard. The first run compiles the plant kernel,
-which can take a few minutes.
+The command prints a run directory. Substitute that path for `RUN` below and open the HTML file the exporter prints.
 
 ```sh
-.venv/bin/python tools/memguard.py -- .venv/bin/mrm run experiments/examples/steady_pi_lock.yaml
+.venv/bin/python webviz/export_run.py RUN
 ```
 
-This runs the shipped PI lock (`pi_lock_c`) on all eight rings at constant ambient temperature for 40 ms and prints
-the lock metrics. [docs/EXPLAINED.md](docs/EXPLAINED.md), "Try it", lists the next runs.
+Select **Relative optical modulation** and **Ring 0**. The window ending at 7 ms falls inside the pulse. The value is zero. At 10.5 ms it has recovered to approximately 0.24247. The score card covers 5–12 ms, including the interruption. [Worked YAML](experiments/worked/pulse.yaml)
 
-## What to read, in order
+## How do I make it my experiment?
 
-Documents:
+Copy [the worked folder](experiments/worked/). The four files answer different questions.
 
-1. [docs/guide/mrm_guide.pdf](docs/guide/mrm_guide.pdf): the reading guide, written for a reader who knows textbook
-   chapters 0 to 5 (waveguides, coupling, the ring resonator). It goes from your add-drop ring to the whole model.
-2. [docs/EXPLAINED.md](docs/EXPLAINED.md): the physical picture, and the first runs.
-3. [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md): what the model does not do yet.
-4. [docs/ENGINE.md](docs/ENGINE.md), sections 1-6: how to run the engine and what happens in one tick.
-5. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), section 2: where each part of the code lives.
-6. [docs/CODE_STYLE.md](docs/CODE_STYLE.md): how the code is written.
-
-Code (the same order as the package docstrings and docs/ARCHITECTURE.md):
-
-1. `examples/controllers/template_python_controller.py` and `mrm/control/api.py`: what a controller gets and returns.
-2. `mrm/plant/optics.py`, `ring_rows_nb`: the add-drop ring field calculation, including backscatter.
-3. `mrm/plant/phase.py`, `ring_optics_row`: where the ring's phase, coupling and loss come from.
-4. `mrm/plant/selfheat.py`, `solve_ring_temperature`, and `mrm/plant/thermal.py`: self-heating and the heat paths.
-5. `mrm/plant/sensing.py`, `monitor_tick_row`: from drop power to a monitor ADC code.
-6. `mrm/sim/kernel_ref.py`, `ReferenceEngine.step`: one tick in plain NumPy. `mrm/sim/kernel.py` is the fast copy of
-   the same tick; skip it until you need it.
-7. `mrm/sim/runner.py`, `run`: one closed-loop run of B worlds.
-
-## Words
-
-| word | meaning |
-|---|---|
-| world | one sampled set of device parameters (batch index b); B worlds run side by side |
-| g26 | the default preset (`mrm/params/presets/g26.yaml`). G25 and G26 (capital G) are Lightmatter device generations |
-| preset | a YAML file of device parameters; every number carries its value, provenance and source |
-| tick | the plant time step, 1 µs by default; time is an integer count of ticks |
-| substep | one thermal step of h ticks (h = 1, or a power of two under the automatic substep policy) |
-| edge | a tick at which the controller runs (a controller edge) |
-| Truth | the true plant state (detuning, temperatures, powers); never shown to the controller |
-| detuning | resonance wavelength minus laser-line wavelength (positive: the resonance is red of the line) |
-| relOMA | \|P_thru,1 − P_thru,0\| / P_in: the modulation amplitude relative to the ring's input power |
-| oracle | the best relOMA over the detuning at that instant, among the open-loop-stable points |
-| scenario | the disturbances of a run as signals over time (aggressor heaters, soak, laser drift, traffic) |
-| experiment | a YAML file that names a preset, a controller, a scenario, the start state and the scoring |
-
-## Checks
+| Question | File to edit | What changes |
+| --- | --- | --- |
+| Which device am I simulating? | [device.yaml](experiments/worked/device.yaml) | Physical inputs inherited from G26. Each override records where its value came from. |
+| What happens, and when do I measure it? | [pulse.yaml](experiments/worked/pulse.yaml) | Target rings, pulse timing and residual swing, starting state, duration, scoring start and signals to save. |
+| What if one parameter has a different value? | [pulse_sweep.yaml](experiments/worked/pulse_sweep.yaml) | A deliberate comparison at 0 and 7 GHz resonance splitting under the same disturbance. |
+| How widely do these results vary across devices? | [pulse_mc.yaml](experiments/worked/pulse_mc.yaml) | Eight sampled worlds. The distributions describe our uncertainty about the device. |
 
 ```sh
-.venv/bin/python tools/memguard.py --limit-gb 5 -- .venv/bin/python -m pytest -q -m "not slow" -p no:cacheprovider
-.venv/bin/python tools/memguard.py --heavy -- .venv/bin/mrm golden
+.venv/bin/mrm run experiments/worked/pulse_sweep.yaml --threads 2
+.venv/bin/mrm run experiments/worked/pulse_mc.yaml --threads 2
 ```
 
-The first is the fast test suite. The second checks that the plant still gives the committed golden traces.
-[archive/docs/RENAMES.md](archive/docs/RENAMES.md) lists the names that changed in the readability pass.
+For either result, `webviz/export_run.py RUN --list` lists case names, world indices and available records. Invoke it with the environment's Python. Add `--case CASE --world N` to export that world. The four curated G26 demonstrations also include a 3-D die, spectra and thermal maps. Start them with `npm --prefix webviz run dev` and open the address it prints. [Viewer guide](webviz/README.md)
+
+## Where should I look next?
+
+| What I want to know | Where to start |
+| --- | --- |
+| How does the rest of the code fit around the plant? | [Repository map](docs/README.md) |
+| Was this number measured, fitted, calculated or assumed? Which solver results enter a live run? | [Model evidence (PDF)](docs/guide/evidence/main.pdf) · [Editable LaTeX](docs/guide/evidence/main.tex) · [Parameter sources](mrm/params/sources.yaml) |
+| How well does the model match hardware, and where does it miss? | [Validation report by target ID](docs/VALIDATION.md) · [Known limitations](docs/KNOWN_ISSUES.md) |
+| Which check covers this result, why does it exist, and when did it last run? | [Test guide](tests/README.md) · [Tool index](tools/README.md) |
+| How do I change the package and check its readability? | [Source conventions](docs/CODE_STYLE.md) · [Three lint stages](linting/README.md) |
+| Where can I find more runs or a retired study? | [Example experiments](experiments/examples/) · [Acceptance experiments](experiments/acceptance/) · [Archive](archive/README.md) |
+
+The optional `extract` installation extra adds the offline field and heat solvers. The optional `hdl` extra adds cocotb for hardware-description-language checks. A normal Python experiment reads the committed solver results.

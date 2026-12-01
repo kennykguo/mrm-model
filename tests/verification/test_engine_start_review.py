@@ -95,14 +95,14 @@ def _nominal_plant(cfg, B):
 
 def test_a_settled_world_does_not_depend_on_its_batch(cfg):
     """The batch rule for the settled start: world 0 of a B = 2 batch whose other world needs more settle iterations
-    (heater codes 2000 lower: 22 against 18 iterations) equals the same world settled alone (noise seed base + 0),
+    (heater codes 10,000 higher) equals the same world settled alone (noise seed base + 0),
     bit for bit in every thermal state the settle keeps."""
     one = _nominal_plant(cfg, 1)
     one.reset(protocol="branch_high")
     codes = runner.warm_start_codes(one, cfg)
     one.reset(protocol="branch_high", heater_code=codes, settle=True)
     two = _nominal_plant(cfg, 2)
-    two.reset(protocol="branch_high", heater_code=np.stack([codes[0], codes[0] - 2000]), settle=True)
+    two.reset(protocol="branch_high", heater_code=np.stack([codes[0], codes[0] + 10000]), settle=True)
     for name in _SETTLE_STATE_ARRAYS:
         np.testing.assert_array_equal(getattr(two.S, name)[0], getattr(one.S, name)[0], err_msg=name)
     np.testing.assert_array_equal(two.S.ring_float[0][_SETTLE_RING_ROWS], one.S.ring_float[0][_SETTLE_RING_ROWS])
