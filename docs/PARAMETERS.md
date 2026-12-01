@@ -295,58 +295,58 @@ Warnings:
 
 Materials model `materials/1` at 1310 nm (sha256 c87c67dbe863).
 
-| Property | Symbol | Unit | 300 K | 375 K | Uncertainty | Valid range | Provenance | Function |
-|---|---|---|---|---|---|---|---|---|
-| Si index (recommended: Li shape, Frey level) | n_Si | 1 | 3.5057 | 3.521 | +/-5e-4 (Li level is 4.1e-3 lower) | 1.26-1.36 um, 250-400 K | derived | `n_si` |
-| Si index (Li 1980 level, alternative) | n_Si,Li | 1 | 3.5016 | 3.5169 | +/-2e-3 | 1.2-14 um, 100-750 K | printed (formula); values derived | `n_si(level='li')` |
-| Si thermo-optic coefficient | dn_Si/dT | 1e-4/K | 1.9384 | 2.126 | +/-0.07e-4 (300 K), +/-0.10e-4 (375 K) | 1.2-14 um, 100-750 K | derived | `dn_dt_si_per_k` |
-| Si second T-derivative | d2n_Si/dT2 | 1e-7/K^2 | 2.7791 | 2.2244 | 1.7-2.8e-7 across sources | as Li | derived | `d2n_dt2_si_per_k2` |
-| Si dn/dT normalized slope | beta_Si | 1e-3/K | 1.4337 | 1.0463 | 1.0-1.45e-3 across sources | 273-400 K | derived | `si_dn_dt_slope_per_k` |
-| Si material group index (recommended) | n_g,Si | 1 | 3.69 | 3.7105 | +/-0.02 | 1.26-1.36 um | derived | `n_g_si` |
-| Si material group index (Li level) | n_g,Si,Li | 1 | 3.6736 | 3.6941 | +/-0.02 | 1.26-1.36 um | derived | `n_g_si(level='li')` |
-| SiO2 index, thermal oxide / BOX (absolute) | n_SiO2 | 1 | 1.4472 | 1.4479 | +/-3e-3 | 0.21-3.71 um | read-off (tabulated) / printed / assumed | `n_sio2` |
-| SiO2 index, PECVD / BEOL | n_SiO2,PECVD | 1 | 1.45 | 1.4508 | +/-0.01 | 0.21-3.71 um | read-off (tabulated) / printed / assumed | `n_sio2(kind='pecvd')` |
-| SiO2 thermo-optic, thermal oxide | dn_SiO2/dT | 1e-6/K | 8.57 | 10.37 | +/-15 % | 30-310 K measured; above 300 K assumed | printed (RT); inferred (slope); assumed (>300 K) | `dn_dt_sio2_per_k` |
-| SiO2 thermo-optic, PECVD / BEOL | dn_SiO2,PECVD/dT | 1e-6/K | 9.62 | 11.42 | +/-15 % | as above | printed (RT); inferred (slope); assumed (>300 K) | `dn_dt_sio2_per_k(kind='pecvd')` |
-| SiO2 material group index | n_g,SiO2 | 1 | 1.4621 | 1.4628 | +/-1e-4 | 0.21-3.71 um | printed | `n_g_sio2` |
-| Si linear expansion | alpha_L,Si | 1e-6/K | 2.5681 | 3.0816 | +/-0.2e-6 | 120-1500 K | printed | `alpha_l_si_per_k` |
-| SiO2 linear expansion | alpha_L,SiO2 | 1e-6/K | 0.52428 | 0.57116 | +/-0.05e-6 | 273-473 K | printed (means) / inferred (linear T dependence) | `alpha_l_sio2_per_k` |
-| Ring thermal-shift ceiling (n_eff/n_g = 0.6) | dlambda/dT_max | pm/K | 70.835 | 77.481 | -4 to +3 pm/K | Si-core, SiO2-clad rings | derived | `dlambda_dt_ceiling_pm_per_k` |
-| Si thermal conductivity, bulk | k_Si | W/(m K) | 148 | 110.73 | +/-5 % | 250-500 K | printed | `k_si_bulk_w_per_m_k` |
-| Si thermal conductivity, 160 nm film (in-plane) | k_Si,160 | W/(m K) | 71.758 | 64.231 | +/-15 % | 150-300 nm films | derived | `k_si_film_w_per_m_k(t, 160)` |
-| Si thermal conductivity, 200 nm film (in-plane) | k_Si,200 | W/(m K) | 80 | 70.12 | +/-15 % | 150-300 nm films | derived | `k_si_film_w_per_m_k(t, 200)` |
-| Si thermal conductivity, 220 nm film (in-plane) | k_Si,220 | W/(m K) | 83.487 | 72.539 | +/-15 % | 150-300 nm films | derived | `k_si_film_w_per_m_k(t, 220)` |
-| SiO2 thermal conductivity, thermal oxide | k_SiO2 | W/(m K) | 1.38 | 1.4855 | +/-10 % (Corning also prints 1.30) | 250-500 K | printed | `k_sio2_w_per_m_k` |
-| SiO2 thermal conductivity, PECVD / BEOL | k_SiO2,PECVD | W/(m K) | 1.242 | 1.3369 | +/-10 % | films > 100 nm | printed | `k_sio2_w_per_m_k(kind='pecvd')` |
-| Low-k SiOC:H (dense / 30 % porous) | k_lowk | W/(m K) | 0.7 | 0.7 | factor 2; porous 0.1 | room temperature | printed (abstract) | `k_low_k_w_per_m_k` |
-| Cu BEOL line thermal conductivity | k_cu_beol | W/(m K) | 315 | 315 | 250-380 | 273-400 K (T-independent) | assumed/derived | `k_metal_w_per_m_k('cu_beol')` |
-| W film thermal conductivity | k_w_film | W/(m K) | 80 | 80 | 60-100 | 273-400 K (T-independent) | assumed/derived | `k_metal_w_per_m_k('w_film')` |
-| TiN film thermal conductivity | k_tin_film | W/(m K) | 20 | 20 | 10-30 | 273-400 K (T-independent) | assumed/derived | `k_metal_w_per_m_k('tin_film')` |
-| Volumetric heat capacity, Si | rho c_Si | MJ/(m^3 K) | 1.6559 | 1.8183 | +/-1.5 % | 273-400 K | derived | `rho_c_j_per_m3_k('si')` |
-| Volumetric heat capacity, SiO2 | rho c_SiO2 | MJ/(m^3 K) | 1.5598 | 1.8156 | +/-5 % | 273-400 K | derived | `rho_c_j_per_m3_k('sio2')` |
-| Volumetric heat capacity, Cu | rho c_Cu | MJ/(m^3 K) | 3.45 | 3.45 | +/-5 % (assumed) | 273-400 K | assumed | `rho_c_j_per_m3_k('cu')` |
-| Volumetric heat capacity, W | rho c_W | MJ/(m^3 K) | 2.55 | 2.55 | +/-5 % (assumed) | 273-400 K | assumed | `rho_c_j_per_m3_k('w')` |
-| Volumetric heat capacity, TiN | rho c_TiN | MJ/(m^3 K) | 3.1 | 3.1 | +/-5 % (assumed) | 273-400 K | assumed | `rho_c_j_per_m3_k('tin')` |
-| Volumetric heat capacity, low-k | rho c_low-k | MJ/(m^3 K) | 1.3 | 1.3 | 0.9-1.8 (assumed, no source) | 273-400 K | assumed | `rho_c_j_per_m3_k('low_k')` |
-| Thermal boundary resistance Si/SiO2 | R_I | 1e-8 m^2 K/W | 2 | 2 | metal/dielectric ~10x | 78-400 K | printed / inferred | `thermal_boundary_resistance_m2_k_per_w` |
-| Free-carrier delta_n at 1e18 e + 1e18 h, NSM 2011 (default) | delta_n_fc | 1e-3 | -1.9178 | -1.9178 | ~+/-15 % | 1e17-1e20 cm^-3, 300 K | printed | `plasma_dispersion(model='nsm2011')` |
-| Free-carrier delta_alpha at 1e18 e + 1e18 h, NSM 2011 (default) | delta_alpha_fc | 1/cm | 8.6881 | 8.6881 | ~+/-15 % | 1e17-1e20 cm^-3, 300 K | printed | `plasma_dispersion(model='nsm2011')` |
-| Free-carrier delta_n at 1e18 e + 1e18 h, Soref-Bennett 1987 | delta_n_fc | 1e-3 | -2.1271 | -2.1271 | ~+/-15 % | 1e17-1e20 cm^-3, 300 K | printed | `plasma_dispersion(model='soref1987')` |
-| Free-carrier delta_alpha at 1e18 e + 1e18 h, Soref-Bennett 1987 | delta_alpha_fc | 1/cm | 10 | 10 | ~+/-15 % | 1e17-1e20 cm^-3, 300 K | printed | `plasma_dispersion(model='soref1987')` |
-| Two-photon absorption | beta_TPA | cm/GW | 0.9 | 0.9 | 0.5-2.0 cm/GW | ~1.3 um, 300 K | inferred (central value); individual values printed | `tpa_beta_m_per_w` |
-| Kerr index | n_2 | 1e-14 cm^2/W | 4 | 4 | 3-6e-14 | 1.2-1.55 um | inferred | `kerr_n2_m2_per_w` |
-| Si band gap | E_g | eV | 1.1245 | 1.1042 | +/-2 meV | 0-1000 K | printed | `eg_si_ev` |
-| Si intrinsic density | n_i | 1e10 cm^-3 | 0.96956 | 151.39 | +/-1 % at 300 K | 78-340 K (extrapolated above) | printed | `ni_si_per_cm3` |
-| Built-in voltage, 1e18/1e18 cm^-3 | V_bi | V | 0.95402 | 0.86609 | BGN lowers by ~0.05 V | 273-400 K | derived | `vbi_v` |
-| dV_bi/dT, 1e18/1e18 cm^-3 | dV_bi/dT | mV/K | -1.1217 | -1.2194 | - | 273-400 K | derived | `dvbi_dt_v_per_k` |
-| TCR of n-type Si heater, 1e19 cm^-3 (Arora) | TCR_Si | 1e-3/K | 1.2455 | 1.0555 | +/-50 % | 250-500 K | derived | `tcr_doped_si_per_k` |
-| Heater TCR, family doped_si | TCR_doped_si | 1e-3/K | 1.4 | 1.4 | 1-1.8e-3 | 273-400 K | derived | `heater_tcr_per_k('doped_si')` |
-| Heater TCR, family tin | TCR_tin | 1e-3/K | 0.5 | 0.5 | 0.487-0.55e-3 | 273-400 K | printed (abstract/patent) | `heater_tcr_per_k('tin')` |
-| Heater TCR, family silicide | TCR_silicide | 1e-3/K | 3 | 3 | 2-4e-3 | 273-400 K | assumed | `heater_tcr_per_k('silicide')` |
-| Heater TCR, family w | TCR_w | 1e-3/K | 4.5 | 4.5 | 2-4.6e-3 | 273-400 K | printed (bulk/thick film) / assumed (thin film) | `heater_tcr_per_k('w')` |
-| Heater TCR, family cu | TCR_cu | 1e-3/K | 3.9 | 3.9 | 3.7-4.1e-3 | 273-400 K | assumed | `heater_tcr_per_k('cu')` |
-| Ge PD responsivity limit (eta = 1) | R_max | A/W | 1.0566 | 1.0566 | G25 measured 0.88-1.04 | - | derived / printed | `ge_pd_responsivity_limit_a_per_w` |
-| Ge PD dark current, ratio to 25 C (Ea 0.37 eV) | I_d/I_d0 | 1 | 1.0929 | 19.13 | Ea 0.35-0.38 eV (stress 0.5) | 25-85 C data | inferred | `ge_pd_dark_current_a` |
+| Property | Symbol | Unit | 300 K | 375 K | Uncertainty | Valid range | Provenance | Source | Function |
+|---|---|---|---|---|---|---|---|---|---|
+| Si index (recommended: Li shape, Frey level) | n_Si | 1 | 3.5057 | 3.521 | +/-5e-4 (Li level is 4.1e-3 lower) | 1.26-1.36 um, 250-400 K | derived | Li 1980 + Frey 2006; Franta et al., Appl. Surf. Sci. 421, 405 (2017) agrees with Frey level (3.50555 at 300 K) | `physics_silicon_index` |
+| Si index (Li 1980 level, alternative) | n_Si,Li | 1 | 3.5016 | 3.5169 | +/-2e-3 | 1.2-14 um, 100-750 K | printed (formula); values derived | H. H. Li, J. Phys. Chem. Ref. Data 9, 561 (1980), eq. (22), Table 1 | `physics_li_silicon_index` |
+| Si thermo-optic coefficient | dn_Si/dT | 1e-4/K | 1.9384 | 2.126 | +/-0.07e-4 (300 K), +/-0.10e-4 (375 K) | 1.2-14 um, 100-750 K | derived | Li 1980; cross-checks: Frey 2006 Table 4 = 1.94e-4 (1.3 um, 295 K, printed); Franta 2017 = 1.87e-4 (300 K) / 2.00e-4 (375 K) (read-off+derived); Lukes 1959/60 = 2.04e-4 (1.327 um, 300 K, printed in Li Table A-3); Cocorullo 1999 at 1523 nm = 1.855e-4 (300 K), scaled to 1310 nm = 1.95e-4 (derived); Wang 2025 SOI 224 nm film ~2.3e-4 (298-338 K, derived, noisy) | `physics_silicon_thermo_optic_slope` |
+| Si second T-derivative | d2n_Si/dT2 | 1e-7/K^2 | 2.7791 | 2.2244 | 1.7-2.8e-7 across sources | as Li | derived | Li 1980; Franta 2017; Cocorullo, Della Corte, Rendina, APL 74, 3338 (1999) | `physics_silicon_thermo_optic_curvature` |
+| Si dn/dT normalized slope | beta_Si | 1e-3/K | 1.4337 | 1.0463 | 1.0-1.45e-3 across sources | 273-400 K | derived | Li 1980; Souza 2018; Franta 2017 | `physics_relative_silicon_slope_change` |
+| Si material group index (recommended) | n_g,Si | 1 | 3.69 | 3.7105 | +/-0.02 | 1.26-1.36 um | derived | Li 1980; Frey 2006; Franta 2017 | `physics_silicon_group_index` |
+| Si material group index (Li level) | n_g,Si,Li | 1 | 3.6736 | 3.6941 | +/-0.02 | 1.26-1.36 um | derived | Li 1980; Frey 2006; Franta 2017 | `physics_li_silicon_group_index` |
+| SiO2 index, thermal oxide / BOX (absolute) | n_SiO2 | 1 | 1.4472 | 1.4479 | +/-3e-3 | 0.21-3.71 um | read-off (tabulated) / printed / assumed | Rodriguez-de Marcos et al., Opt. Mater. Express 6, 3622 (2016); Franta et al., Proc. SPIE 9890, 989014 (2016); Arbabi & Goddard, Opt. Lett. 38, 3878 (2013) | `physics_oxide_index` |
+| SiO2 index, PECVD / BEOL | n_SiO2,PECVD | 1 | 1.45 | 1.4508 | +/-0.01 | 0.21-3.71 um | read-off (tabulated) / printed / assumed | Rodriguez-de Marcos et al., Opt. Mater. Express 6, 3622 (2016); Franta et al., Proc. SPIE 9890, 989014 (2016); Arbabi & Goddard, Opt. Lett. 38, 3878 (2013) | `physics_oxide_index(kind='pecvd')` |
+| SiO2 thermo-optic, thermal oxide | dn_SiO2/dT | 1e-6/K | 8.57 | 10.37 | +/-15 % | 30-310 K measured; above 300 K assumed | printed (RT); inferred (slope); assumed (>300 K) | Leviton & Frey arXiv:0805.0091 Table 6 (8.40-8.45e-6 at 295 K); Corning 7980 data sheet 9.6e-6 at 1128.64 nm (polynomial gives 9.53e-6 at 1310 nm, inferred); Arbabi & Goddard 2013 PECVD (0.95+/-0.10)e-5; Elshaari 2016 PECVD (0.96+/-0.09)e-5 | `physics_oxide_thermo_optic_slope` |
+| SiO2 thermo-optic, PECVD / BEOL | dn_SiO2,PECVD/dT | 1e-6/K | 9.62 | 11.42 | +/-15 % | as above | printed (RT); inferred (slope); assumed (>300 K) | Leviton & Frey arXiv:0805.0091 Table 6 (8.40-8.45e-6 at 295 K); Corning 7980 data sheet 9.6e-6 at 1128.64 nm (polynomial gives 9.53e-6 at 1310 nm, inferred); Arbabi & Goddard 2013 PECVD (0.95+/-0.10)e-5; Elshaari 2016 PECVD (0.96+/-0.09)e-5 | `physics_oxide_thermo_optic_slope(kind='pecvd')` |
+| SiO2 material group index | n_g,SiO2 | 1 | 1.4621 | 1.4628 | +/-1e-4 | 0.21-3.71 um | printed | I. H. Malitson, JOSA 55, 1205 (1965); Leviton & Frey arXiv:0805.0091 (1.44845 at 1.2 um, 1.44502 at 1.5 um, 295 K) | `physics_oxide_group_index` |
+| Si linear expansion | alpha_L,Si | 1e-6/K | 2.5681 | 3.0816 | +/-0.2e-6 | 120-1500 K | printed | Y. Okada, Y. Tokumaru, J. Appl. Phys. 56, 314 (1984) | `physics_silicon_expansion_coefficient` |
+| SiO2 linear expansion | alpha_L,SiO2 | 1e-6/K | 0.52428 | 0.57116 | +/-0.05e-6 | 273-473 K | printed (means) / inferred (linear T dependence) | Corning 7980 data sheet | `physics_oxide_expansion_coefficient` |
+| Ring thermal-shift ceiling (n_eff/n_g = 0.6) | dlambda/dT_max | pm/K | 70.835 | 77.481 | -4 to +3 pm/K | Si-core, SiO2-clad rings | derived | this file, from Li 1980 and Okada & Tokumaru 1984 | `physics_ring_thermal_shift_ceiling` |
+| Si thermal conductivity, bulk | k_Si | W/(m K) | 148 | 110.73 | +/-5 % | 250-500 K | printed | V. Palankovski, PhD thesis TU Wien (2000) sec. 3.2.3; consistent with CRC/TPRC set 168/148/98.9 at 273/300/400 K (quoted from memory, assumed) | `physics_bulk_silicon_conductivity` |
+| Si thermal conductivity, 160 nm film (in-plane) | k_Si,160 | W/(m K) | 71.758 | 64.231 | +/-15 % | 150-300 nm films | derived | anchored to M. S. Aubain & P. Bandaru, MRS Proc. 1267, DD12-01 (2010): 260 nm SOI device layer, 90 +/- 10 W/(m K) at room temperature. Cross-checks: Ju & Goodson, APL 74, 3005 (1999) (up to 50 % reduction for films down to 74 nm; fit under-predicts there: 45 vs ~74); Asheghi et al., J. Heat Transfer 120, 30 (1998) (~40 % below bulk at 0.42 um; fit over-predicts: 105 vs ~89) | `physics_silicon_film_conductivity(t, 160)` |
+| Si thermal conductivity, 200 nm film (in-plane) | k_Si,200 | W/(m K) | 80 | 70.12 | +/-15 % | 150-300 nm films | derived | anchored to M. S. Aubain & P. Bandaru, MRS Proc. 1267, DD12-01 (2010): 260 nm SOI device layer, 90 +/- 10 W/(m K) at room temperature. Cross-checks: Ju & Goodson, APL 74, 3005 (1999) (up to 50 % reduction for films down to 74 nm; fit under-predicts there: 45 vs ~74); Asheghi et al., J. Heat Transfer 120, 30 (1998) (~40 % below bulk at 0.42 um; fit over-predicts: 105 vs ~89) | `physics_silicon_film_conductivity(t, 200)` |
+| Si thermal conductivity, 220 nm film (in-plane) | k_Si,220 | W/(m K) | 83.487 | 72.539 | +/-15 % | 150-300 nm films | derived | anchored to M. S. Aubain & P. Bandaru, MRS Proc. 1267, DD12-01 (2010): 260 nm SOI device layer, 90 +/- 10 W/(m K) at room temperature. Cross-checks: Ju & Goodson, APL 74, 3005 (1999) (up to 50 % reduction for films down to 74 nm; fit under-predicts there: 45 vs ~74); Asheghi et al., J. Heat Transfer 120, 30 (1998) (~40 % below bulk at 0.42 um; fit over-predicts: 105 vs ~89) | `physics_silicon_film_conductivity(t, 220)` |
+| SiO2 thermal conductivity, thermal oxide | k_SiO2 | W/(m K) | 1.38 | 1.4855 | +/-10 % (Corning also prints 1.30) | 250-500 K | printed | Palankovski 2000; Corning 7980 data sheet; S.-M. Lee & D. G. Cahill, J. Appl. Phys. 81, 2590 (1997); arXiv:1905.08570 | `physics_oxide_conductivity` |
+| SiO2 thermal conductivity, PECVD / BEOL | k_SiO2,PECVD | W/(m K) | 1.242 | 1.3369 | +/-10 % | films > 100 nm | printed | Palankovski 2000; Corning 7980 data sheet; S.-M. Lee & D. G. Cahill, J. Appl. Phys. 81, 2590 (1997); arXiv:1905.08570 | `physics_oxide_conductivity(kind='pecvd')` |
+| Low-k SiOC:H (dense / 30 % porous) | k_lowk | W/(m K) | 0.7 | 0.7 | factor 2; porous 0.1 | room temperature | printed (abstract) | 2014 microfin/IR thermometry study of SiOC:H and SiC:H films (abstract via search) | `physics_dielectric_conductivity` |
+| Cu BEOL line thermal conductivity | k_cu_beol | W/(m K) | 315 | 315 | 250-380 | 273-400 K (T-independent) | assumed/derived | handbook bulk values (assumed); W phonon fraction 62 % (arXiv:2505.07613) | `physics_metal_conductivity('cu_beol')` |
+| W film thermal conductivity | k_w_film | W/(m K) | 80 | 80 | 60-100 | 273-400 K (T-independent) | assumed/derived | handbook bulk values (assumed); W phonon fraction 62 % (arXiv:2505.07613) | `physics_metal_conductivity('w_film')` |
+| TiN film thermal conductivity | k_tin_film | W/(m K) | 20 | 20 | 10-30 | 273-400 K (T-independent) | assumed/derived | handbook bulk values (assumed); W phonon fraction 62 % (arXiv:2505.07613) | `physics_metal_conductivity('tin_film')` |
+| Volumetric heat capacity, Si | rho c_Si | MJ/(m^3 K) | 1.6559 | 1.8183 | +/-1.5 % | 273-400 K | derived | derived from cp and density | `physics_volumetric_heat_capacity('si')` |
+| Volumetric heat capacity, SiO2 | rho c_SiO2 | MJ/(m^3 K) | 1.5598 | 1.8156 | +/-5 % | 273-400 K | derived | derived from cp and density | `physics_volumetric_heat_capacity('sio2')` |
+| Volumetric heat capacity, Cu | rho c_Cu | MJ/(m^3 K) | 3.45 | 3.45 | +/-5 % (assumed) | 273-400 K | assumed | derived from cp and density | `physics_volumetric_heat_capacity('cu')` |
+| Volumetric heat capacity, W | rho c_W | MJ/(m^3 K) | 2.55 | 2.55 | +/-5 % (assumed) | 273-400 K | assumed | derived from cp and density | `physics_volumetric_heat_capacity('w')` |
+| Volumetric heat capacity, TiN | rho c_TiN | MJ/(m^3 K) | 3.1 | 3.1 | +/-5 % (assumed) | 273-400 K | assumed | derived from cp and density | `physics_volumetric_heat_capacity('tin')` |
+| Volumetric heat capacity, low-k | rho c_low-k | MJ/(m^3 K) | 1.3 | 1.3 | 0.9-1.8 (assumed, no source) | 273-400 K | assumed | derived from cp and density | `physics_volumetric_heat_capacity('low_k')` |
+| Thermal boundary resistance Si/SiO2 | R_I | 1e-8 m^2 K/W | 2 | 2 | metal/dielectric ~10x | 78-400 K | printed / inferred | Lee & Cahill 1997 (equivalent to ~20 nm SiO2); 2008 Cr/PECVD SiO2 study (abstract) | `physics_interface_heat_resistance` |
+| Free-carrier delta_n at 1e18 e + 1e18 h, NSM 2011 (default) | delta_n_fc | 1e-3 | -1.9178 | -1.9178 | ~+/-15 % | 1e17-1e20 cm^-3, 300 K | printed | M. Nedeljkovic, R. Soref, G. Z. Mashanovich, IEEE Photonics J. 3, 1171 (2011); transcribed from flexcompute/tidy3d default_nedeljkovic_soref_mashanovich_coeffs (primary PDF not opened) | `physics_carrier_response_for_fit(model='nsm2011')` |
+| Free-carrier delta_alpha at 1e18 e + 1e18 h, NSM 2011 (default) | delta_alpha_fc | 1/cm | 8.6881 | 8.6881 | ~+/-15 % | 1e17-1e20 cm^-3, 300 K | printed | M. Nedeljkovic, R. Soref, G. Z. Mashanovich, IEEE Photonics J. 3, 1171 (2011); transcribed from flexcompute/tidy3d default_nedeljkovic_soref_mashanovich_coeffs (primary PDF not opened) | `physics_carrier_response_for_fit(model='nsm2011')` |
+| Free-carrier delta_n at 1e18 e + 1e18 h, Soref-Bennett 1987 | delta_n_fc | 1e-3 | -2.1271 | -2.1271 | ~+/-15 % | 1e17-1e20 cm^-3, 300 K | printed | R. A. Soref, B. R. Bennett, IEEE J. Quantum Electron. 23, 123 (1987) | `physics_carrier_response_for_fit(model='soref1987')` |
+| Free-carrier delta_alpha at 1e18 e + 1e18 h, Soref-Bennett 1987 | delta_alpha_fc | 1/cm | 10 | 10 | ~+/-15 % | 1e17-1e20 cm^-3, 300 K | printed | R. A. Soref, B. R. Bennett, IEEE J. Quantum Electron. 23, 123 (1987) | `physics_carrier_response_for_fit(model='soref1987')` |
+| Two-photon absorption | beta_TPA | cm/GW | 0.9 | 0.9 | 0.5-2.0 cm/GW | ~1.3 um, 300 K | inferred (central value); individual values printed | Q. Lin et al., APL 91, 021111 (2007); A. D. Bristow et al., APL 90, 191104 (2007); M. Dinu et al., APL 82, 2954 (2003); G. F. Sinclair et al., Phys. Rev. Applied 11, 044084 (2019) | `physics_two_photon_absorption` |
+| Kerr index | n_2 | 1e-14 cm^2/W | 4 | 4 | 3-6e-14 | 1.2-1.55 um | inferred | Bristow 2007; Dinu 2003; Sinclair 2019 | `physics_kerr_index` |
+| Si band gap | E_g | eV | 1.1245 | 1.1042 | +/-2 meV | 0-1000 K | printed | C. D. Thurmond, J. Electrochem. Soc. 122, 1133 (1975) (as reproduced in device texts) | `physics_silicon_band_gap` |
+| Si intrinsic density | n_i | 1e10 cm^-3 | 0.96956 | 151.39 | +/-1 % at 300 K | 78-340 K (extrapolated above) | printed | K. Misiakos, D. Tsamakis, J. Appl. Phys. 74, 3293 (1993); alt. R. Couderc et al., J. Appl. Phys. 115, 093705 (2014): ni = 1.541e15*T^1.712*exp(-Eg0/(2kT)) (Eg0 model not read) | `physics_intrinsic_carrier_density` |
+| Built-in voltage, 1e18/1e18 cm^-3 | V_bi | V | 0.95402 | 0.86609 | BGN lowers by ~0.05 V | 273-400 K | derived | derived with Misiakos & Tsamakis ni(T) | `physics_junction_builtin_voltage` |
+| dV_bi/dT, 1e18/1e18 cm^-3 | dV_bi/dT | mV/K | -1.1217 | -1.2194 | - | 273-400 K | derived | derived with Misiakos & Tsamakis ni(T) | `physics_builtin_voltage_slope` |
+| TCR of n-type Si heater, 1e19 cm^-3 (Arora) | TCR_Si | 1e-3/K | 1.2455 | 1.0555 | +/-50 % | 250-500 K | derived | derived from Arora 1982; textbook fit for the G25 heater is 1e-3 /K (REF.heaterTcrPerK, derived) | `physics_doped_silicon_resistance_slope` |
+| Heater TCR, family doped_si | TCR_doped_si | 1e-3/K | 1.4 | 1.4 | 1-1.8e-3 | 273-400 K | derived | Arora 1982 mobility, full ionization, 1e18-1e20 cm^-3, 300-375 K (02 §9) | `physics_heater_temperature_coefficient('doped_si')` |
+| Heater TCR, family tin | TCR_tin | 1e-3/K | 0.5 | 0.5 | 0.487-0.55e-3 | 273-400 K | printed (abstract/patent) | AIP Advances 2022 microheater comparison (487 ppm/K); TaN heater patent (~550 ppm/K) | `physics_heater_temperature_coefficient('tin')` |
+| Heater TCR, family silicide | TCR_silicide | 1e-3/K | 3 | 3 | 2-4e-3 | 273-400 K | assumed | no source found (02 §9); metallic NiSi/CoSi2/TiSi2 | `physics_heater_temperature_coefficient('silicide')` |
+| Heater TCR, family w | TCR_w | 1e-3/K | 4.5 | 4.5 | 2-4.6e-3 | 273-400 K | printed (bulk/thick film) / assumed (thin film) | bulk handbook 4.5e-3; thick-film patent 4.6e-3; thin-film sign and size set by deposition (Micromachines 2024); lower end 2e-3 shared with silicides (07 P1-11) | `physics_heater_temperature_coefficient('w')` |
+| Heater TCR, family cu | TCR_cu | 1e-3/K | 3.9 | 3.9 | 3.7-4.1e-3 | 273-400 K | assumed | bulk handbook | `physics_heater_temperature_coefficient('cu')` |
+| Ge PD responsivity limit (eta = 1) | R_max | A/W | 1.0566 | 1.0566 | G25 measured 0.88-1.04 | - | derived / printed | physics; Lightmatter OFC 2025 talk via textbook REF ([LM-T]); L. Colace et al., J. Lightwave Technol. (2008) (defective Ge loses responsivity with T) | `physics_detector_quantum_limit` |
+| Ge PD dark current, ratio to 25 C (Ea 0.37 eV) | I_d/I_d0 | 1 | 1.0929 | 19.13 | Ea 0.35-0.38 eV (stress 0.5) | 25-85 C data | inferred | L. Colace et al. (2008): x1.6 per 10 C; S. J. Koester et al. (2006): x10 at 85 C vs RT (abstracts); GOI p-i-n study (abstract); I_d0 range from 07 D20 (GF prints < 30 nA) | `physics_germanium_dark_current` |
 
 ## Generation mix
 

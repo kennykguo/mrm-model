@@ -120,7 +120,7 @@ def unranged_assumptions(xs: XSec) -> dict:
 # sidecar `inputs.materials` — the mrm.materials record with the provenance word 'literature'.
 def materials_input() -> dict:
     from mrm import materials
-    return {**materials.materials_provenance(), "provenance": "literature"}
+    return {**materials.packing_material_sources(), "provenance": "literature"}
 
 
 # read `<name>.json` and its sidecar.

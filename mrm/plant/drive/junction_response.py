@@ -317,7 +317,7 @@ def physics_integrated_voltage_column(
 # v, fill, length_m (Nx,) - outputs (N,).
 # Optional temperature axis - in the depletion approximation every column depends on V + V_bi.
 # so a drift of the built-in voltage is applied by evaluating at v + dV_bi/dT * (T_junction - T_ref).
-# dV_bi/dT comes from mrm.materials.dvbi_dt_v_per_k - about -1.1 to -1.2 mV/K at 1e17..1e18 cm^-3 (compact-model notes docs/research/03_mrm_compact_models.md, section 5.1 - the design critique quotes about -2 mV/K).
+# dV_bi/dT comes from mrm.materials.physics_builtin_voltage_slope - about -1.1 to -1.2 mV/K at 1e17..1e18 cm^-3 (compact-model notes docs/research/03_mrm_compact_models.md, section 5.1 - the design critique quotes about -2 mV/K).
 # the caller adds that shift to v (and to both NRZ levels).
 # axes - G = voltage grid points, N = rings or lanes.
 @njit(cache=True, _nrt=False)

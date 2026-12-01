@@ -24,9 +24,9 @@ def assembly_material_diagnostics(
     # compare with n_g/n_g,Si, the limit with all electric energy in silicon.
     from mrm import materials
     t0 = float(thermal_params.dlambda_dt_t0_k[0, 0])
-    silicon_thermo_optic = np.asarray(materials.dn_dt_si_per_k(line_wavelength_m, t0), float)
-    silicon_group_index = np.asarray(materials.n_g_si(line_wavelength_m, t0), float)
-    oxide_thermo_optic = float(materials.dn_dt_sio2_per_k(t0))
+    silicon_thermo_optic = np.asarray(materials.physics_silicon_thermo_optic_slope(line_wavelength_m, t0), float)
+    silicon_group_index = np.asarray(materials.physics_silicon_group_index(line_wavelength_m, t0), float)
+    oxide_thermo_optic = float(materials.physics_oxide_thermo_optic_slope(t0))
     oxide_index_weight = np.broadcast_to(np.asarray(values.get("ring.optics.index_weight_oxide", 0.0), float), (1,
         n_rings))[0]
     # The measured resonance slope sets the index change required after length expansion and cladding contributions are removed.

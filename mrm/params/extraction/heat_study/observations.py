@@ -116,10 +116,10 @@ def _mode_weight_impl(cfg: ThermalConfig, res_um: float = 0.02, bin_um: float = 
 
     lam_um = cfg.lam_m * 1e6
     T = cfg.t_k
-    n_si = float(materials.n_si(cfg.lam_m, T))
-    n_ox = float(materials.n_sio2(cfg.lam_m, T, "thermal"))
-    dn_si = float(materials.dn_dt_si_per_k(cfg.lam_m, T))
-    dn_ox = float(materials.dn_dt_sio2_per_k(T, "thermal"))
+    n_si = float(materials.physics_silicon_index(cfg.lam_m, T))
+    n_ox = float(materials.physics_oxide_index(cfg.lam_m, T, "thermal"))
+    dn_si = float(materials.physics_silicon_thermo_optic_slope(cfg.lam_m, T))
+    dn_ox = float(materials.physics_oxide_thermo_optic_slope(T, "thermal"))
     # the optical cross-section is the rib and its slabs.
     # doped heater strips (>= 1.5 um away, outside the evanescent field) are left out because a full-thickness strip guides its own, higher-index mode
     pieces = [piece for piece in film_structures(cfg) if not piece[4].startswith("heater")]

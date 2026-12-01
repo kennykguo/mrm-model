@@ -606,7 +606,7 @@ def test_integrator_keys_reach_the_leaf_adapters(tmp_path):
     np.testing.assert_allclose(rb.noise_codes, 0.5)
     # absent dark-current activation energy realizes to the materials default (0.37 eV), not 0
     from pathlib import Path
-    from mrm.materials import ge_pd_dark_ea_ev
+    from mrm.materials import physics_dark_current_activation_energy
     mini = Path(__file__).resolve().parents[1] / "data" / "mini.yaml"
     text = "".join(ln for ln in mini.read_text().splitlines(keepends=True) if "dark_activation_ev" not in ln)
     (tmp_path / "mini_no_ea.yaml").write_text(text)
@@ -614,7 +614,7 @@ def test_integrator_keys_reach_the_leaf_adapters(tmp_path):
         warnings.simplefilter("ignore")
         pp_t = params.assembly_device_worlds(params.io_load_device(str(tmp_path / "mini_no_ea.yaml")), 1, uncertainty="nominal",
                               variation="off", thermal_hook=None)
-    np.testing.assert_allclose(pp_t.monitor.dark_activation_j, ge_pd_dark_ea_ev() * 1.602176634e-19, rtol=1e-12)
+    np.testing.assert_allclose(pp_t.monitor.dark_activation_j, physics_dark_current_activation_energy() * 1.602176634e-19, rtol=1e-12)
     # temperature sensors carry their converter width and code-zero temperature
     assert int(base.temp_sensors.adc_bits[0]) == 12
     assert base.temp_sensors.code_zero_k[0] == pytest.approx(233.15)

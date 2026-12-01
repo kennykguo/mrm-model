@@ -24,14 +24,14 @@ from mrm.params.schema_catalog import JUNCTION_POSITIVE_INPUTS
 from mrm.params.units import helper_to_si
 
 
-# default Ge PD dark-current activation energy in J — mrm.materials.ge_pd_dark_ea_ev() (0.37 eV, inferred).
+# default Ge PD dark-current activation energy in J — mrm.materials.physics_dark_current_activation_energy() (0.37 eV, inferred).
 def _helper_dark_activation_energy_j(
 ) -> (
     float  # return = energy (J) - inferred activation energy for the germanium monitor photodiode - type float scalar
 ):
-    from mrm.materials import ge_pd_dark_ea_ev
+    from mrm.materials import physics_dark_current_activation_energy
     # The material estimate is quoted in electronvolts and the dark-current law uses joules.
-    return float(helper_to_si("dark_activation_ev", ge_pd_dark_ea_ev()))
+    return float(helper_to_si("dark_activation_ev", physics_dark_current_activation_energy()))
 
 
 # build the depletion law from the ring tuning slope at zero bias.
@@ -158,7 +158,7 @@ def _assembly_monitor(
             inputs.values, "ring.monitor.dark_i0_na", "ring.monitor.dark_t0_c", B1),
         # retain the Arrhenius temperature law using the inferred 0.37 eV activation energy.
         dark_activation_j=inputs.packing_field("ring.monitor.dark_activation_ev", B1, _helper_dark_activation_energy_j(),
-                                           "0.37 eV (inferred, mrm.materials.ge_pd_dark_ea_ev)"),
+                                           "0.37 eV (inferred, mrm.materials.physics_dark_current_activation_energy)"),
         background_fraction=inputs.packing_field("ring.monitor.background_fraction", BN, 0.0),
         afe_type=int(front_end == "integrate_dump"),
         afe_tau_s=float(cfg.helper_value_in_si("ring.monitor.afe_tau_s", 0.0)),

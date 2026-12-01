@@ -128,7 +128,7 @@ def stage_three_d(fams, films, opts, out):
     driven = bank_driven_rings(n_bank)
     # cache of the bank solve (temp dir) - keyed by everything that enters it, so a changed config, mode weight, materials file or mesh is never served a stale bank result
     cache_key = hashlib.sha256(json.dumps(_jsonable({
-        "cfg": cfg.to_dict(), "mode": mw_coarse.info, "materials": materials.materials_provenance(), "n_bank": n_bank,
+        "cfg": cfg.to_dict(), "mode": mw_coarse.info, "materials": materials.packing_material_sources(), "n_bank": n_bank,
         "pitch": pitch, "h_b": h_bank, "driven": driven}),
         sort_keys=True).encode()).hexdigest()[:16]
     cache = pathlib.Path(tempfile.gettempdir()) / f"mrm_thermal_bank3d_{cache_key}.npz"

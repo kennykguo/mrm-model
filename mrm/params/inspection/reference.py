@@ -155,8 +155,8 @@ def packing_parameter_reference(
                                f"{g.get('source', '')} |")
     # A requested material table supplies the source values used by the optical and thermal calculations.
     if materials:
-        from mrm.materials import material_table_markdown
-        out += ["", "## Materials (mrm.materials)", "", material_table_markdown().rstrip("\n")]
+        from mrm.materials import packing_material_reference
+        out += ["", "## Materials (mrm.materials)", "", packing_material_reference().rstrip("\n")]
     # show hardware generations and the coverage of the prior-notes checklist.
     # inventory entries state whether each item is modeled, excluded, or still unknown.
     generation_mix = (cfg.meta or {}).get("generation_mix")

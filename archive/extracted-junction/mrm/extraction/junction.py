@@ -48,6 +48,7 @@ import warnings
 import numpy as np
 
 from mrm import materials
+from mrm.material_properties.carriers import physics_carrier_response_for_fit
 from mrm.units import C0, EPS0, K_B, Q_E
 
 SCHEMA = "junction/1"                         # schema name written into the artefact
@@ -564,7 +565,7 @@ def _run_devsim(xs: XSec, d: Doping, v_rev, *, scale=1.0, t_k=T_REF_K, oxide=Tru
         dev, reg = "d", "si"
         vt = K_B * t_k / Q_E          # thermal voltage, V
         # parameters in DEVSIM's units (cm, F/cm) - EPS0 is in F/m, so * 1e-2
-        ni = float(materials.ni_si_per_cm3(t_k)) if t_k <= 340.0 else _ni_extrapolated(t_k)
+        ni = float(materials.physics_intrinsic_carrier_density(t_k)) if t_k <= 340.0 else _ni_extrapolated(t_k)
         simple_physics.SetSiliconParameters(dev, reg, t_k)
         for name, val in (("Permittivity", EPS_SI_R * EPS0 * 1e-2), ("ElectronCharge", Q_E), ("n_i", ni),
                           ("T", t_k), ("kT", K_B * t_k), ("V_t", vt), ("n1", ni), ("p1", ni)):
@@ -579,8 +580,8 @@ def _run_devsim(xs: XSec, d: Doping, v_rev, *, scale=1.0, t_k=T_REF_K, oxide=Tru
             devsim.node_solution(device=dev, region=reg, name=name)
             devsim.set_node_values(device=dev, region=reg, name=name, values=val.tolist())
         ntot = na + nd
-        mun = np.asarray(materials.mobility_arora_cm2_per_v_s(ntot, t_k, "n"), float)
-        mup = np.asarray(materials.mobility_arora_cm2_per_v_s(ntot, t_k, "p"), float)
+        mun = np.asarray(materials.physics_arora_mobility(ntot, t_k, "n"), float)
+        mup = np.asarray(materials.physics_arora_mobility(ntot, t_k, "p"), float)
         for name, val in (("MuN", mun), ("MuP", mup)):
             devsim.node_solution(device=dev, region=reg, name=name)
             devsim.set_node_values(device=dev, region=reg, name=name, values=val.tolist())
@@ -801,7 +802,7 @@ def _devsim_reset():
 def _ni_extrapolated(t_k):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", materials.MaterialRangeWarning)
-        return float(materials.ni_si_per_cm3(t_k))
+        return float(materials.physics_intrinsic_carrier_density(t_k))
 
 
 # return electron and hole counts per junction length (1/m), one value per sweep bias.
@@ -1026,9 +1027,9 @@ def solve_te0(xs: XSec, d: Doping, *, res_um=0.02, radius_um=P_RING_R_UM, lam_m=
     from skfem import Basis, ElementTriP0
     lam_um = lam_m * 1e6
     m = mesh if mesh is not None else _mode_mesh(xs, d, res_um)
-    nsi = float(materials.n_si(lam_m, t_k)) + dn_si
-    nbox = float(materials.n_sio2(lam_m, t_k, kind=xs.box))
-    ncl = float(materials.n_sio2(lam_m, t_k, kind=xs.clad))
+    nsi = float(materials.physics_silicon_index(lam_m, t_k)) + dn_si
+    nbox = float(materials.physics_oxide_index(lam_m, t_k, kind=xs.box))
+    ncl = float(materials.physics_oxide_index(lam_m, t_k, kind=xs.clad))
     b0 = Basis(m, ElementTriP0())
     dtype = complex if eps_si_override is not None else float
     eps = b0.zeros(dtype=dtype)
@@ -1074,11 +1075,11 @@ def mode_properties(xs: XSec, d: Doping, *, res_um=0.02, radius_um=P_RING_R_UM, 
         n_m = solve_te0(xs, d, radius_um=radius_um, lam_m=lam - dlam_m, t_k=t_k, mesh=mesh).n_eff.real
         n_g = n0 - lam * (n_p - n_m) / (2 * dlam_m)
     weights = {"si": sol.region_weight(SI_REGIONS), "box": sol.region_weight("box"), "clad": sol.region_weight("clad")}
-    ng_i = {"si": float(materials.n_g_si(lam, t_k)), "box": float(materials.n_g_sio2(lam, t_k, kind=xs.box)),
-            "clad": float(materials.n_g_sio2(lam, t_k, kind=xs.clad))}
+    ng_i = {"si": float(materials.physics_silicon_group_index(lam, t_k)), "box": float(materials.physics_oxide_group_index(lam, t_k, kind=xs.box)),
+            "clad": float(materials.physics_oxide_group_index(lam, t_k, kind=xs.clad))}
     sum_ng_w = sum(ng_i[r] * weights[r] for r in weights)
-    dndt = {"si": float(materials.dn_dt_si_per_k(lam, t_k)), "box": float(materials.dn_dt_sio2_per_k(t_k, kind=xs.box)),
-            "clad": float(materials.dn_dt_sio2_per_k(t_k, kind=xs.clad))}
+    dndt = {"si": float(materials.physics_silicon_thermo_optic_slope(lam, t_k)), "box": float(materials.physics_oxide_thermo_optic_slope(t_k, kind=xs.box)),
+            "clad": float(materials.physics_oxide_thermo_optic_slope(t_k, kind=xs.clad))}
     dneff_dt = sum(weights[r] * dndt[r] for r in weights)
     out = {"n_eff": n0, "n_g": n_g, "index_weight": weights, "n_g_material": ng_i,
            "identity_sum_ng_i_w_i": sum_ng_w, "identity_rel_residual": (sum_ng_w - n_g) / n_g if n_g else None,
@@ -1130,13 +1131,13 @@ def plasma_fields(sweep, model="nsm2011", t_k=T_REF_K):
     i0 = int(np.argmin(np.abs(sweep["v"])))
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", materials.MaterialRangeWarning)
-        dn_abs, a_abs = materials.plasma_dispersion(sweep["n"], sweep["p"], model=model, warn=False)
+        dn_abs, a_abs = physics_carrier_response_for_fit(sweep["n"], sweep["p"], model=model, warn=False)
     dn_abs, a_abs = np.asarray(dn_abs), np.asarray(a_abs)
     # temperature factors of the plasma dispersion (assumed - mrm.materials), relative to the table's T_REF_K
-    fdn = (float(materials.plasma_temperature_factor(t_k, "dn"))
-           / float(materials.plasma_temperature_factor(T_REF_K, "dn")))
-    fda = (float(materials.plasma_temperature_factor(t_k, "dalpha"))
-           / float(materials.plasma_temperature_factor(T_REF_K, "dalpha")))
+    fdn = (float(materials.physics_carrier_temperature_factor(t_k, "dn"))
+           / float(materials.physics_carrier_temperature_factor(T_REF_K, "dn")))
+    fda = (float(materials.physics_carrier_temperature_factor(t_k, "dalpha"))
+           / float(materials.physics_carrier_temperature_factor(T_REF_K, "dalpha")))
     return (dn_abs - dn_abs[i0]) * fdn, a_abs * fda, i0
 
 
@@ -1189,7 +1190,7 @@ def direct_resolve_dneff(xs, d, sweep, v_list, mode_res_um, radius_um, model="ns
     xm = sweep["x_um"][tri.triangles].mean(1)
     ym = sweep["y_um"][tri.triangles].mean(1)
     tri.set_mask((np.abs(xm) > w2 + 1e-9) & (ym > slab + 1e-9))
-    nsi = float(materials.n_si(LAMBDA0_M, T_REF_K))
+    nsi = float(materials.physics_silicon_index(LAMBDA0_M, T_REF_K))
     k0 = 2 * np.pi / LAMBDA0_M
     base = solve_te0(xs, d, radius_um=radius_um, mesh=m).n_eff
     out_dn, out_a = [], []
@@ -1227,9 +1228,9 @@ def tidy3d_check(xs: XSec, d: Doping, dls_nm=(20.0, 10.0, 20.0 / 3.0)):
     lam_um = LAMBDA0_M * 1e6
     w, film, slab = xs.width_nm * 1e-3, xs.film_nm * 1e-3, xs.slab_nm * 1e-3
     xc = w / 2 + d.contact_gap_nm * 1e-3
-    nsi = float(materials.n_si(LAMBDA0_M, T_REF_K))
-    nbox = float(materials.n_sio2(LAMBDA0_M, T_REF_K, kind=xs.box))
-    ncl = float(materials.n_sio2(LAMBDA0_M, T_REF_K, kind=xs.clad))
+    nsi = float(materials.physics_silicon_index(LAMBDA0_M, T_REF_K))
+    nbox = float(materials.physics_oxide_index(LAMBDA0_M, T_REF_K, kind=xs.box))
+    ncl = float(materials.physics_oxide_index(LAMBDA0_M, T_REF_K, kind=xs.clad))
     rows = []
     for dl_nm in dls_nm:
         dl = dl_nm * 1e-3
@@ -1279,7 +1280,7 @@ def tidy3d_check(xs: XSec, d: Doping, dls_nm=(20.0, 10.0, 20.0 / 3.0)):
 def analytic_depletion(xs: XSec, d: Doping, v_rev, t_k=T_REF_K, debye=False):
     v = np.asarray(v_rev, float)
     na, nd = d.na_cm3, d.nd_cm3
-    vbi = float(materials.vbi_v(na, nd, t_k))
+    vbi = float(materials.physics_junction_builtin_voltage(na, nd, t_k))
     vt = K_B * t_k / Q_E
     veff = vbi + v - (2 * vt if debye else 0.0)
     eps = EPS_SI_R * EPS0
@@ -1328,7 +1329,7 @@ def analytic_dneff(xs: XSec, d: Doping, wf, v_rev, model="nsm2011", h_nm=2.0):
     n_reg, dist = _distance_to_junction(X, Y, d)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", materials.MaterialRangeWarning)
-        dn_neu, a_neu = materials.plasma_dispersion(np.where(n_reg, nd, 0.0), np.where(n_reg, 0.0, na), model=model,
+        dn_neu, a_neu = physics_carrier_response_for_fit(np.where(n_reg, nd, 0.0), np.where(n_reg, 0.0, na), model=model,
                                                     warn=False)
     dn_neu, a_neu = np.asarray(dn_neu), np.asarray(a_neu)
     vv = np.atleast_1d(np.asarray(v_rev, float))
@@ -1359,9 +1360,9 @@ def series_resistance_analytic(xs: XSec, d: Doping, v_rev, t_k=T_REF_K):
     parts = {}
     total = np.zeros_like(np.asarray(v_rev, float))
     for side, nb, carrier in (("p", d.na_cm3, "p"), ("n", d.nd_cm3, "n")):
-        rho_b = float(materials.resistivity_doped_si_ohm_m(nb, t_k, carrier))
-        rho_p = float(materials.resistivity_doped_si_ohm_m(d.n_plus_cm3, t_k, carrier))
-        rho_pp = float(materials.resistivity_doped_si_ohm_m(d.n_pp_cm3, t_k, carrier))
+        rho_b = float(materials.physics_doped_silicon_resistivity(nb, t_k, carrier))
+        rho_p = float(materials.physics_doped_silicon_resistivity(d.n_plus_cm3, t_k, carrier))
+        rho_pp = float(materials.physics_doped_silicon_resistivity(d.n_pp_cm3, t_k, carrier))
         dep = (abrupt["x_p_nm"] if side == "p" else abrupt["x_n_nm"]) * 1e-9
         if d.topology == "lateral":
             l_rib = (w2 + (xj if side == "p" else -xj)) - dep
@@ -1396,7 +1397,7 @@ def contact_resistance_ohm_m(d: Doping, t_k=T_REF_K, xs: XSec | None = None):
     slab = (xs.slab_nm if xs else 60.0) * 1e-9
     tot = 0.0
     for carrier in ("p", "n"):
-        rsh = float(materials.resistivity_doped_si_ohm_m(d.n_pp_cm3, t_k, carrier)) / slab
+        rsh = float(materials.physics_doped_silicon_resistivity(d.n_pp_cm3, t_k, carrier)) / slab
         rc = d.contact_rho_ohm_cm2 * 1e-4
         lt = math.sqrt(rc / rsh)
         tot += math.sqrt(rc * rsh) / math.tanh(d.contact_width_nm * 1e-9 / lt)
@@ -1479,7 +1480,7 @@ def fill_for_cal5(v, dneff, n_g, lam_m=LAMBDA0_M, relief_pm=None):
 # the heater and self-heating gains are anchored on the measured heater efficiency, so they do not depend on dlambda/dT.
 # each FSR window with the radius pinned at 7.5 um (radius and FSR both given) - n_g = c / (FSR 2 pi R).
 def ng_hypotheses(n_g_solver, n_eff, dneff_dt, t_k=T_REF_K, lam_m=LAMBDA0_M):
-    alpha_l = float(materials.alpha_l_si_per_k(t_k))
+    alpha_l = float(materials.physics_silicon_expansion_coefficient(t_k))
     out = {"H_solver": {"n_g": n_g_solver, "basis": "femwell bent mode at r_ref"},
            "H86_via_R1": {"n_g": lam_m * (dneff_dt + n_eff * alpha_l) / (H86_PM_PER_K * 1e-12),
                           "basis": "R1 with dn_eff/dT from the solver, dlambda/dT = 85.9 pm/K"}}
@@ -2029,15 +2030,15 @@ def extract(xs_name="rib160", *, topology=DEFAULT_TOPOLOGY, quick=False, log=pri
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", materials.MaterialRangeWarning)
             i0_cold = int(np.argmin(np.abs(v_conv)))
-            dn_cold, _ = materials.plasma_dispersion(run_cold["dv"]["n"][i0_cold], run_cold["dv"]["p"][i0_cold],
+            dn_cold, _ = materials.physics_carrier_index_and_loss(run_cold["dv"]["n"][i0_cold], run_cold["dv"]["p"][i0_cold],
                                                      warn=False)
-            dn_hot, _ = materials.plasma_dispersion(run_hot["dv"]["n"][i0_cold], run_hot["dv"]["p"][i0_cold],
+            dn_hot, _ = materials.physics_carrier_index_and_loss(run_hot["dv"]["n"][i0_cold], run_hot["dv"]["p"][i0_cold],
                                                     warn=False)
-        t_factor = (float(materials.plasma_temperature_factor(t_hot, "dn"))
-                    / float(materials.plasma_temperature_factor(T_REF_K, "dn")))
+        t_factor = (float(materials.physics_carrier_temperature_factor(t_hot, "dn"))
+                    / float(materials.physics_carrier_temperature_factor(T_REF_K, "dn")))
         abs0_carriers = float((np.asarray(dn_hot) - np.asarray(dn_cold)) @ w_vol)
         abs0_total = float((np.asarray(dn_hot) * t_factor - np.asarray(dn_cold)) @ w_vol)
-        dvbi = float(materials.dvbi_dt_v_per_k(d.na_cm3, d.nd_cm3, T_REF_K)) * dT
+        dvbi = float(materials.physics_builtin_voltage_slope(d.na_cm3, d.nd_cm3, T_REF_K)) * dT
         shift_model = np.interp(v_conv + dvbi, v, dc["dneff"]) - 0.0      # runtime - table(V + dV_bi/dT dT)
         actual = run_hot["dneff"] + abs0_carriers                           # hot, relative to the cold 0 V state
         temp = {"t_k": [T_REF_K, t_hot], "v": _sigs(v_conv),
@@ -2061,7 +2062,7 @@ def extract(xs_name="rib160", *, topology=DEFAULT_TOPOLOGY, quick=False, log=pri
                                                 "here with the DEVSIM solution at 340 K referenced to the cold 0 V "
                                                 "state (carriers only)"},
                 "note": "n_i(T), V_t(T), Arora mu(T) in DEVSIM; plasma per-carrier factors from "
-                        "mrm.materials.plasma_temperature_factor (assumed); optical mode held at "
+                        "mrm.materials.physics_carrier_temperature_factor (assumed); optical mode held at "
                         f"T_REF_K ({T_REF_K} K)"}
 
     # 8.
@@ -2075,7 +2076,7 @@ def extract(xs_name="rib160", *, topology=DEFAULT_TOPOLOGY, quick=False, log=pri
         "method": "devsim", "plasma_model": "nsm2011",
         "doping": dict(d.as_dict(), ranges=doping_ranges(xs, d), unranged=list(DOPING_UNRANGED),
                        provenance=DOPING_PROVENANCE,
-                       v_bi_v=float(materials.vbi_v(d.na_cm3, d.nd_cm3, T_REF_K)), selection=selection,
+                       v_bi_v=float(materials.physics_junction_builtin_voltage(d.na_cm3, d.nd_cm3, T_REF_K)), selection=selection,
                        junction_length_nm=junction_length_nm(xs, d)),
         "v_reverse_v": _sigs(v),
         "dneff": _sigs(dc["dneff"], 8),
@@ -2125,7 +2126,7 @@ def extract(xs_name="rib160", *, topology=DEFAULT_TOPOLOGY, quick=False, log=pri
         "inputs": {
             "geometry": {**xs.as_dict(), "provenance": "assumed"},
             "doping": {**d.as_dict(), "provenance": "assumed"},
-            "materials": {**materials.materials_provenance(), "provenance": "literature"},
+            "materials": {**materials.packing_material_sources(), "provenance": "literature"},
             "plasma_model": "nsm2011 (Nedeljkovic, Soref, Mashanovich 2011, 1.3 um row)",
             "permittivity": {"si": EPS_SI_R, "sio2": EPS_SIO2_R},
             "lambda0_nm": LAMBDA0_M * 1e9, "t_k": T_REF_K,

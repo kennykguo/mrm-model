@@ -104,7 +104,7 @@ def _dlambda_dt_arrays(cfg: ThermalConfig) -> dict:
     dl = 5e-9
     dn_dl = (_neff_femwell(cfg, lam + dl, T) - _neff_femwell(cfg, lam - dl, T)) / (2 * dl)
     ng = n0 - lam * dn_dl
-    a_l = float(materials.alpha_l_si_per_k(T))
+    a_l = float(materials.physics_silicon_expansion_coefficient(T))
     return {"n_eff": n0, "n_g": ng, "dneff_dt_per_k": dn_dT, "alpha_l_per_k": a_l,
             "dlambda_dt_pm_per_k": lam / ng * (dn_dT + n0 * a_l) * 1e12,
             "dlambda_dt_thermo_optic_only_pm_per_k": lam / ng * dn_dT * 1e12,
@@ -280,7 +280,7 @@ def write_val8_sidecar(path) -> pathlib.Path:
         "sidecar_written_utc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "inputs": {"config": d.get("config"), "assumptions": d.get("assumptions"), "source": d.get("source"),
                    "targets": d.get("targets"), "materials_set": nom.get("materials"),
-                   "materials": materials.materials_provenance(),
+                   "materials": materials.packing_material_sources(),
                    "materials_note": "the data file does not record the materials sha256: this block is read when "
                                      "the sidecar is written; it describes the run only while mrm/data/materials.json "
                                      "is unchanged since created_utc (check with git log)",

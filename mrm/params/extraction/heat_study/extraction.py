@@ -154,7 +154,7 @@ def extract(family: str, film_nm: float, opts: RunOptions, out_dir=OUT_DIR, cfg_
         "summary": summary,
         "inputs": {"config": cfg.to_dict(), "assumptions": ASSUMPTIONS,
                    "assumption_ranges": assumption_ranges(family, film_nm),
-                   "materials": materials.materials_provenance(),
+                   "materials": materials.packing_material_sources(),
                    "material_values_k_r_k_z_rho_c": material_table(cfg),
                    "material_notes": ["air (undercut) k = 0.026 W/(m K), rho c = 1.2e3 J/(m^3 K): handbook, not in "
                                       "mrm.materials", "slab and CMOS film k clamped to the 150 nm value of "

@@ -62,7 +62,7 @@ test('reviewed equations point to real source locations',()=>{
   const g=graph.nodes.get('fn:mrm.plant.optical.coupling.physics_coupled_mode_backscatter_rate');
   assert.match(g.source_ref.code,/return rb \/ t_rt_s/);
   const delay=graph.nodes.get('cfg.derived.optics.round_trip_time_s');
-  assert.ok(delay.source_ids.includes('fn:mrm.params.device_relations.geometry._solve_r3_geometry'));
+  assert.ok(delay.source_ids.includes('fn:mrm.params.device_relations.geometry.solver_ring_geometry'));
 });
 
 test('a source boundary and a feedback cycle are explicit and finite',()=>{

@@ -249,7 +249,7 @@ ASSUMPTIONS = {
 def _film_k(t_k: float, thickness_nm: float) -> float:
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", materials.MaterialRangeWarning)
-        return float(materials.k_si_film_w_per_m_k(t_k, max(float(thickness_nm), 150.0)))
+        return float(materials.physics_silicon_film_conductivity(t_k, max(float(thickness_nm), 150.0)))
 
 
 # return material-keyed (k_r, k_z, rho_c) values at t_k, defaulting to cfg.t_k.
@@ -265,19 +265,19 @@ def material_table(cfg: ThermalConfig, t_k: float | None = None) -> dict:
         k_film = _film_k(temperature_k, cfg.film_nm)
         k_slab = _film_k(temperature_k, cfg.slab_nm)
         k_cmos = _film_k(temperature_k, cfg.cmos_film_nm)
-        k_sub = float(materials.k_si_bulk_w_per_m_k(temperature_k))
-        k_box = float(materials.k_sio2_w_per_m_k(temperature_k, "thermal"))
-        k_ox = float(materials.k_sio2_w_per_m_k(temperature_k, "pecvd"))
-        k_lowk = float(materials.k_low_k_w_per_m_k(temperature_k, "dense"))
-        k_cu = float(materials.k_metal_w_per_m_k("cu_beol", temperature_k))
-        rc_si = float(materials.rho_c_j_per_m3_k("si", temperature_k))
-        rc_ox = float(materials.rho_c_j_per_m3_k("sio2", temperature_k))
-        rc_lowk = float(materials.rho_c_j_per_m3_k("low_k", temperature_k))
-        rc_cu = float(materials.rho_c_j_per_m3_k("cu", temperature_k))
+        k_sub = float(materials.physics_bulk_silicon_conductivity(temperature_k))
+        k_box = float(materials.physics_oxide_conductivity(temperature_k, "thermal"))
+        k_ox = float(materials.physics_oxide_conductivity(temperature_k, "pecvd"))
+        k_lowk = float(materials.physics_dielectric_conductivity(temperature_k, "dense"))
+        k_cu = float(materials.physics_metal_conductivity("cu_beol", temperature_k))
+        rc_si = float(materials.physics_volumetric_heat_capacity("si", temperature_k))
+        rc_ox = float(materials.physics_volumetric_heat_capacity("sio2", temperature_k))
+        rc_lowk = float(materials.physics_volumetric_heat_capacity("low_k", temperature_k))
+        rc_cu = float(materials.physics_volumetric_heat_capacity("cu", temperature_k))
         metal = cfg.metal
-        k_metal = float(materials.k_metal_w_per_m_k(metal, temperature_k))
-        rc_metal = float(materials.rho_c_j_per_m3_k(metal, temperature_k))
-        tbr = materials.thermal_boundary_resistance_m2_k_per_w("metal_dielectric")
+        k_metal = float(materials.physics_metal_conductivity(metal, temperature_k))
+        rc_metal = float(materials.physics_volumetric_heat_capacity(metal, temperature_k))
+        tbr = materials.physics_interface_heat_resistance("metal_dielectric")
 
     # mix Cu with dielectric conductivity k_d and volumetric heat capacity rc_d.
     # fill is the dimensionless in-plane Cu area fraction.

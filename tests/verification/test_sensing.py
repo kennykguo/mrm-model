@@ -67,7 +67,7 @@ def _run_monitor(hw, n_ticks, p_pd, seeds=0, m_max=None, release_every=None, t_p
 # ----------------------------------------------------------------------------------------------------------- photodiode
 
 def test_dark_current_arrhenius_matches_materials():
-    """I_d = I_d0 exp[-(E_a/k)(1/T - 1/T0)] (Arrhenius), equal to mrm.materials.ge_pd_dark_current_a."""
+    """I_d = I_d0 exp[-(E_a/k)(1/T - 1/T0)] (Arrhenius), equal to mrm.materials.physics_germanium_dark_current."""
     i0 = 5e-9
     for ea_ev in (0.35, 0.37, 0.38):
         for t in (273.15, 298.15, 358.15, 378.15):
@@ -75,7 +75,7 @@ def test_dark_current_arrhenius_matches_materials():
             want = i0 * math.exp(-(ea_ev * Q_E / K_B) * (1 / t - 1 / T25))
             # abs=0 everywhere below: pytest.approx adds abs=1e-12 by default, which swamps SI-scale values
             assert got == pytest.approx(want, rel=1e-13, abs=0)
-            assert got == pytest.approx(float(materials.ge_pd_dark_current_a(i0, t, T25, ea_ev)), rel=1e-12, abs=0)
+            assert got == pytest.approx(float(materials.physics_germanium_dark_current(i0, t, T25, ea_ev)), rel=1e-12, abs=0)
     # x per 10 K from 25 C: 1.56 (0.35 eV) to 1.62 (0.38 eV)
     r35 = sensing.physics_photodiode_dark_current(1.0, T25 + 10, T25, 0.35 * Q_E)
     r38 = sensing.physics_photodiode_dark_current(1.0, T25 + 10, T25, 0.38 * Q_E)

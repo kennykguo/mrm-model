@@ -34,7 +34,7 @@ HEATER_EFFICIENCY_NM_PER_MW = {
 # H_solver comes from the modes artefact of the same film when it exists (else the proxy H_solver_proxy).
 def dlambda_dt_hypotheses(film_nm: float) -> dict:
     hyp = {"H86": {"pm_per_k": 85.9, "source": "G26 ~15 GHz/C aside (printed), the required robustness corner"},
-           "materials_ceiling": {"pm_per_k": float(materials.dlambda_dt_ceiling_pm_per_k(1.31e-6, 298.15)[0]),
+           "materials_ceiling": {"pm_per_k": float(materials.physics_ring_thermal_shift_ceiling(1.31e-6, 298.15)[0]),
                                  "source": "mrm.materials dlambda_dt_ceiling_pm_per_k (n_eff/n_g = 0.6), 298 K"},
            "bench_62p5": {"pm_per_k": 62.5, "source": "Lightmatter bench equivalence (inferred); imec 62.54"}}
     cand = [OUT_DIR / f"modes_rib{int(film_nm)}.json"] + sorted(

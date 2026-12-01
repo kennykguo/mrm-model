@@ -123,9 +123,11 @@ def indices(xs: XSec, lam_um: float, t_k: float, *, si_level: str = "frey",
     lam_m = lam_um * 1e-6
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", materials.MaterialRangeWarning)
-        index_by_material = {"si": float(materials.n_si(lam_m, t_k, level=si_level)),
-             "box": float(materials.n_sio2(lam_m, t_k, kind=xs.box_kind)),
-             "clad": float(materials.n_sio2(lam_m, t_k, kind=xs.top_kind)),
+        from mrm.material_properties.silicon import physics_li_silicon_index
+        index_for_study = {"frey": materials.physics_silicon_index, "li": physics_li_silicon_index}[si_level]
+        index_by_material = {"si": float(index_for_study(lam_m, t_k)),
+             "box": float(materials.physics_oxide_index(lam_m, t_k, kind=xs.box_kind)),
+             "clad": float(materials.physics_oxide_index(lam_m, t_k, kind=xs.top_kind)),
              "air": 1.0}
     if dn:
         for k, v in dn.items():
@@ -139,9 +141,11 @@ def group_indices(xs: XSec, lam_um: float, t_k: float, *, si_level: str = "frey"
     lam_m = lam_um * 1e-6
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", materials.MaterialRangeWarning)
-        return {"si": float(materials.n_g_si(lam_m, t_k, level=si_level)),
-                "box": float(materials.n_g_sio2(lam_m, t_k, kind=xs.box_kind)),
-                "clad": float(materials.n_g_sio2(lam_m, t_k, kind=xs.top_kind)), "air": 1.0}
+        from mrm.material_properties.comparisons import physics_li_silicon_group_index
+        index_for_study = {"frey": materials.physics_silicon_group_index, "li": physics_li_silicon_group_index}[si_level]
+        return {"si": float(index_for_study(lam_m, t_k)),
+                "box": float(materials.physics_oxide_group_index(lam_m, t_k, kind=xs.box_kind)),
+                "clad": float(materials.physics_oxide_group_index(lam_m, t_k, kind=xs.top_kind)), "air": 1.0}
 
 
 # thermo-optic coefficient dn_i/dT of each region, 1/K (from mrm.materials).
@@ -150,9 +154,9 @@ def dn_dt(xs: XSec, lam_um: float, t_k: float) -> dict[str, float]:
     lam_m = lam_um * 1e-6
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", materials.MaterialRangeWarning)
-        return {"si": float(materials.dn_dt_si_per_k(lam_m, t_k)),
-                "box": float(materials.dn_dt_sio2_per_k(t_k, xs.box_kind)),
-                "clad": float(materials.dn_dt_sio2_per_k(t_k, xs.top_kind)), "air": 0.0}
+        return {"si": float(materials.physics_silicon_thermo_optic_slope(lam_m, t_k)),
+                "box": float(materials.physics_oxide_thermo_optic_slope(t_k, xs.box_kind)),
+                "clad": float(materials.physics_oxide_thermo_optic_slope(t_k, xs.top_kind)), "air": 0.0}
 
 
 # geometry and mesh

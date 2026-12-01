@@ -471,12 +471,12 @@ def physics_conductivity_residue_scale(
     if w.shape != (3,) or np.any(w < 0) or abs(w.sum() - 1.0) > 1e-9:
         raise ValueError("weights must be three non-negative shares (film, oxide, substrate) summing to 1")
     # compare each material's conductivity at the operating temperature with its reference value.
-    film_conductivity_ratio = np.asarray(materials.k_si_film_w_per_m_k(t,
-        film_nm)) / float(materials.k_si_film_w_per_m_k(t_ref_k, film_nm))
+    film_conductivity_ratio = np.asarray(materials.physics_silicon_film_conductivity(t,
+        film_nm)) / float(materials.physics_silicon_film_conductivity(t_ref_k, film_nm))
     # divide oxide conductivity at the trial temperature by its reference-temperature value.
-    oxide_conductivity_ratio = np.asarray(materials.k_sio2_w_per_m_k(t)) / float(materials.k_sio2_w_per_m_k(t_ref_k))
+    oxide_conductivity_ratio = np.asarray(materials.physics_oxide_conductivity(t)) / float(materials.physics_oxide_conductivity(t_ref_k))
     # scale the substrate contribution using its temperature-dependent conductivity.
-    substrate_conductivity_ratio = (np.asarray(materials.k_si_bulk_w_per_m_k(t))
-                                    / float(materials.k_si_bulk_w_per_m_k(t_ref_k)))
+    substrate_conductivity_ratio = (np.asarray(materials.physics_bulk_silicon_conductivity(t))
+                                    / float(materials.physics_bulk_silicon_conductivity(t_ref_k)))
     # a material's resistance is proportional to 1/k. sum w_i*k_i(T_ref)/k_i(T) over the three materials.
     return w[0] / film_conductivity_ratio + w[1] / oxide_conductivity_ratio + w[2] / substrate_conductivity_ratio

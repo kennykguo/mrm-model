@@ -407,8 +407,8 @@ def run_3d(cfg: ThermalConfig, centres, driven, h_ring, mw_coarse, leads, bus, p
         margin = max(margin, max(abs(v[0]) for v in victims) + 400.0)
         shapes, _ = bank_geometry3d(cfg, centres, margin_um=margin, leads=leads, bus=bus, arcs=arcs)
     mats = dict(material_table(cfg))
-    mats["cu"] = ((float(materials.k_metal_w_per_m_k("cu_beol", cfg.t_k)),) * 2
-                  + (float(materials.rho_c_j_per_m3_k("cu", cfg.t_k)),))       # the solid Cu of the leads
+    mats["cu"] = ((float(materials.physics_metal_conductivity("cu_beol", cfg.t_k)),) * 2
+                  + (float(materials.physics_volumetric_heat_capacity("cu", cfg.t_k)),))       # the solid Cu of the leads
     p, t, reg = mesh_3d(shapes, cfg, centres, h_ring)
     t_mesh = time.time() - t0
     fem = Fem3D(p, t, reg, shapes, mats, cfg.z_bot, cfg.bottom_bc, cfg.h_bottom_w_per_m2_k)

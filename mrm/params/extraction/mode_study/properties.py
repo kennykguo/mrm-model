@@ -40,10 +40,10 @@ def thermal_sweep(ex: Extractor, R: float) -> dict:
         t_k = tc + T0_K
         n0, n_g, n_g_err = ex.ng(t_k=t_k, R=R)
         dndt = ex.dndt(t_k=t_k, R=R)
-        alpha_l = float(materials.alpha_l_si_per_k(t_k))
+        alpha_l = float(materials.physics_silicon_expansion_coefficient(t_k))
         dlam_dt_pm = ex.lam0_um * 1e3 / n_g * (dndt + n0 * alpha_l) * 1e3          # pm/K
         dlam_dt_to_pm = ex.lam0_um * 1e3 / n_g * dndt * 1e3
-        sigma_si = float(materials.dn_dt_si_sigma_per_k(t_k))
+        sigma_si = float(materials.physics_silicon_slope_uncertainty(t_k))
         rows.append({"t_c": tc, "n_eff": n0, "n_g": n_g, "dneff_dt_per_k": dndt, "alpha_l_per_k": alpha_l,
                      "dlambda_dt_pm_per_k": dlam_dt_pm, "dlambda_dt_thermo_optic_only_pm_per_k": dlam_dt_to_pm,
                      "sigma_dn_si_dt_per_k": sigma_si})
@@ -217,7 +217,7 @@ def jacobian_block(ex: Extractor, R: float, base: dict) -> dict:
     d_names, rows = [], {}
     outs = {"n_eff_per_nm": [], "lambda_res_nm_per_nm": [], "n_g_per_nm": [], "dlambda_dt_pm_per_k_per_nm": [],
             "alpha_rad_db_per_cm_per_nm": []}
-    alpha_l = float(materials.alpha_l_si_per_k(ex.t_ref_k))
+    alpha_l = float(materials.physics_silicon_expansion_coefficient(ex.t_ref_k))
     for name, step in ex.settings.jac_steps_nm:
         if name == "slab_nm" and not ex.xs.is_rib:
             continue

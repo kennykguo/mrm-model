@@ -52,7 +52,7 @@ def test_modes_sidecar_sha256_and_schema(xs):
         assert k in side, k
     assert side["inputs"]["materials"]["schema"] == "materials/1"
     from mrm import materials
-    assert side["inputs"]["materials"]["sha256"] == materials.data_sha256(), "materials changed since the extraction"
+    assert side["inputs"]["materials"]["sha256"] == materials.io_material_digest(), "materials changed since the extraction"
 
 
 @pytest.mark.parametrize("xs", XSECS_MODES)
@@ -102,7 +102,7 @@ def test_dlambda_dt_formula(xs):
         v = lam / ng * (d["dneff_dt_per_k"]["value"][i] + ne * d["alpha_l_per_k"]["value"][i]) * 1e3
         assert v == pytest.approx(d["dlambda_dt_pm_per_k"]["value"][i], rel=1e-12)
         from mrm import materials
-        assert d["alpha_l_per_k"]["value"][i] == pytest.approx(materials.alpha_l_si_per_k(tc + 273.15), rel=1e-12)
+        assert d["alpha_l_per_k"]["value"][i] == pytest.approx(materials.physics_silicon_expansion_coefficient(tc + 273.15), rel=1e-12)
 
 
 @pytest.mark.parametrize("xs", XSECS_MODES)
@@ -113,7 +113,7 @@ def test_dlambda_dt_below_materials_ceiling_and_rising(xs):
     d, _, _ = _load_artefact(f"modes_{xs}")
     v = np.array(d["dlambda_dt_pm_per_k"]["value"])
     for tc, s in zip(d["dlambda_dt_pm_per_k"]["t_c"], v):
-        ceil = materials.dlambda_dt_ceiling_pm_per_k(1.31e-6, tc + 273.15, neff_over_ng="all_si")[0]
+        ceil = materials.physics_ring_thermal_shift_ceiling(1.31e-6, tc + 273.15, neff_over_ng="all_si")[0]
         assert s < ceil
     assert np.all(np.diff(v) > 0)
     assert 1.08 < v[-1] / v[0] < 1.25

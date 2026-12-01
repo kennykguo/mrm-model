@@ -97,7 +97,7 @@ def extract_xsec(xs: common.XSec, st: Settings, out_dir: Path) -> dict:
     result["n_eff_table"] = {**thermal["table"],
                           "note": "bent TE0 n_eff(lambda, T) at r_ref (rows: lambda_nm, columns: t_c)"}
     result["alpha_l_per_k"] = {"t_c": [r["t_c"] for r in t_rows], "value": [r["alpha_l_per_k"] for r in t_rows],
-                            "model": "Si, Okada & Tokumaru 1984, substrate-clamped (mrm.materials.alpha_l_si_per_k)"}
+                            "model": "Si, Okada & Tokumaru 1984, substrate-clamped (mrm.materials.physics_silicon_expansion_coefficient)"}
     result["dlambda_dt_pm_per_k"] = {"t_c": [r["t_c"] for r in t_rows],
                                   "value": [r["dlambda_dt_pm_per_k"] for r in t_rows],
                                   "formula": "(lam/n_g)*(dneff/dT + n_eff*alpha_L) at lambda0 (a locked ring's "
@@ -193,7 +193,7 @@ def extract_xsec(xs: common.XSec, st: Settings, out_dir: Path) -> dict:
         r_alt = st.alt_radius_um
         n_a, ng_a, _ = extractor.ng(R=r_alt)
         dndt_a = extractor.dndt(R=r_alt)
-        alpha_l = float(materials.alpha_l_si_per_k(extractor.t_ref_k))
+        alpha_l = float(materials.physics_silicon_expansion_coefficient(extractor.t_ref_k))
         alt_block = {"r_um": r_alt, "n_eff": n_a, "n_g": ng_a, "dneff_dt_per_k": dndt_a,
                      "dlambda_dt_pm_per_k": xs.lam0_um * 1e3 / ng_a * (dndt_a + n_a * alpha_l) * 1e3,
                      "fsr_thz": common.C0 / (ng_a * 2 * math.pi * r_alt * 1e-6) / 1e12,

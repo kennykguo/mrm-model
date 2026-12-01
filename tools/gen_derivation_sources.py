@@ -192,7 +192,7 @@ def build():
                             call = dotted(inner.func)
                             if call:
                                 record["calls"].append(call)
-                            if call.endswith(".set") and inner.args:
+                            if call.endswith(".packing_derived_value") and inner.args:
                                 record["sets"].append(ast.unparse(inner.args[0]))
                         if isinstance(inner, ast.Return) and inner.value is not None:
                             record["returns"].append(ast.unparse(inner.value))
@@ -300,21 +300,6 @@ def build():
         if len(exact) == 1 or len(matches) == 1:
             record_locations[record["id"]] = source_record(*(exact[0] if len(exact) == 1 else matches[0]))
 
-    for record in records.values():
-        if record["family"] != "function":
-            continue
-        for target in record.pop("sets"):
-            try:
-                expression = ast.parse(target, mode="eval").body
-            except SyntaxError:
-                continue
-            if isinstance(expression, ast.Name):
-                expression = constants.get(f"{record['module']}.{expression.id}")
-            if isinstance(expression, ast.Constant) and isinstance(expression.value, str):
-                identity = f"cfg.{expression.value}"
-                if identity in known:
-                    record_sources.setdefault(identity, []).append(record["id"])
-
     @cache
     def definition_at(name):
         # A package can expose the same function through several modules. Follow
@@ -350,6 +335,21 @@ def build():
         if parts[0] in imports[module]:
             name = ".".join((imports[module][parts[0]], *parts[1:]))
         return definition_at(name)
+
+    for record in records.values():
+        if record["family"] != "function":
+            continue
+        for target in record.pop("sets"):
+            try:
+                expression = ast.parse(target, mode="eval").body
+            except SyntaxError:
+                continue
+            if isinstance(expression, ast.Name):
+                expression = constants.get(resolve(expression.id, record["module"], ()))
+            if isinstance(expression, ast.Constant) and isinstance(expression.value, str):
+                identity = f"cfg.{expression.value}"
+                if identity in known:
+                    record_sources.setdefault(identity, []).append(record["id"])
 
     for qualified, (module, parents, node) in functions.items():
         record = records[f"fn:{qualified}"]
