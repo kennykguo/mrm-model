@@ -52,7 +52,9 @@ AF_PEAK_SLEW = 12       # demanded peak slew of the heater register, codes/s
 AF_SUM_PABS = 13        # sum of P_abs x h, W ticks
 AF_MAX_ABS_ERR = 14     # max |lock error|, m
 AF_SUM_ERR2 = 15        # sum of lock error^2 x h, m^2 ticks
-NAF = 16                # number of AF_* float accumulators per ring
+AF_MONITOR_MIN_A = 16   # lowest monitor current since the start of scoring, A
+AF_MONITOR_MAX_A = 17   # highest monitor current since the start of scoring, A
+NAF = 18                # number of AF_* float accumulators per ring
 # Integer accumulators ai (B, N, NAI)
 AI_TICKS = 0            # ticks counted since the reset
 AI_LOCKED = 1           # lock state with hysteresis, 0/1

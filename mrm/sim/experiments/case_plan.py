@@ -1,472 +1,64 @@
-# Choose the worlds and parameters for each case and run one case against the plant.
+"""Turn an experiment into the ordered list of independent device runs."""
 from __future__ import annotations
 
-import copy
-import hashlib
 import itertools
-import json
-import math
-import time
-import warnings
-from dataclasses import dataclass, field
-from pathlib import Path
-from typing import Any, Callable, Mapping
-
-import numpy as np
-
-from mrm.sim.experiments.configuration import (
-    Experiment,
-    _corners,
-    _corners_from_names,
-    _override_str,
-)
-from mrm.sim.experiments.recording import assembly_standard_records, assembly_experiment_records
-from mrm.sim.experiments.settings import (
-    KINDS,
-    NAMED_CORNERS,
-    STARTS,
-    ExperimentError,
-)
-from mrm.sim.metrics import RecordSpec
+from dataclasses import replace
+from mrm.core.timing import validation_duration_ticks
+from mrm.params.config import Config
+from mrm.scenarios.definition import Scenario
+from mrm.scenarios.registry import assembly_scenario_from_config
+from .case_inputs import assembly_case_inputs, assembly_controller_entry, assembly_device_controller_entry, helper_case_controller_ticks, helper_case_start
+from .cases import Case
+from .configuration import Experiment, _corners, _corners_from_names, _override_str
+from .recording import assembly_experiment_records
+from .settings import NAMED_CORNERS, ExperimentError
 
 
-# cases
-# one runner call of an experiment (also what `estimate` costs).
-@dataclass
-class Case:
-    label: str
-    controller: dict | None = None            # {name, params, overrides, alts, start, label}
-    overrides: tuple = ()
-    alts: dict = field(default_factory=dict)
-    batch: int = 1
-    seeds: dict | None = None
-    uncertainty: str = "nominal"
-    variation: str = "off"
-    scenario: Any = None                      # None - the config's scenario section - or a Scenario
-    duration_s: float = 0.0
-    record: list | None = None                # RecordSpec list or None (resolved at execution when 'default')
-    record_default: bool = False
-    start: str = "cold"
-    self_reference: dict | None = None
-    group: str = ""
-    meta: dict = field(default_factory=dict)
-
-
-# Outcome of one case - the streaming ring metrics (plus derived metrics), traces, final Truth fields, the runner's manifest inputs, warnings and wall time.
-@dataclass
-class CaseResult:
-    label: str
-    metrics: dict
-    trace: dict | None
-    truth_final: dict
-    manifest_inputs: dict
-    wall_s: float
-    warnings: list
-    reference: dict | None = None
-    group: str = ""
-    meta: dict = field(default_factory=dict)
-
-
-# What `run` returns.
-# summary holds the kind-specific reduction also saved in metrics.json.
-# report holds the text report.
-# passed is the acceptance or robust criteria outcome, or None when no criteria apply.
-# status is ok, failed for unmet criteria, or refused for unvalidated compression.
-# run_dir is the saved directory, or None when no run is written.
-@dataclass
-class ExperimentResult:
-    kind: str
-    name: str
-    experiment_hash: str
-    cases: dict
-    summary: dict
-    report: str
-    passed: bool | None
-    status: str
-    run_dir: Path | None
-    wall_s: float
-    manifest: dict = field(default_factory=dict)
-    extra: dict = field(default_factory=dict)
-
-    # the metrics of the main case (kind run) or of the only case - else {label: metrics}.
-    @property
-    def metrics(self) -> dict:
-        if "main" in self.cases:
-            return self.cases["main"].metrics
-        if len(self.cases) == 1:
-            return next(iter(self.cases.values())).metrics
-        return {k: v.metrics for k, v in self.cases.items()}
-
-
-# a controller entry {name, params, overrides, alts, start, label} from a name or a mapping (checked).
-def _controller_entry(e) -> dict:
-    if isinstance(e, str):
-        return {"name": e, "params": {}, "overrides": [], "alts": {}, "start": None, "label": e}
-    if not isinstance(e, Mapping) or "name" not in e:
-        raise ExperimentError(f"controller entry {e!r}: a name or {{name, params, overrides, alts, start, label}}")
-    bad = set(e) - {"name", "params", "overrides", "alts", "start", "label"}
-    if bad:
-        raise ExperimentError(f"controller entry {e.get('name')}: unknown keys {sorted(bad)}")
-    st = e.get("start")
-    if st is not None and st not in STARTS:
-        raise ExperimentError(f"controller entry {e['name']}: start {st!r} not in {STARTS}")
-    ov = e.get("overrides") or []
-    if isinstance(ov, Mapping):
-        ov = [f"{k}={v}" for k, v in ov.items()]
-    return {"name": str(e["name"]), "params": dict(e.get("params") or {}), "overrides": [str(x) for x in ov],
-            "alts": dict(e.get("alts") or {}), "start": st, "label": str(e.get("label", e["name"]))}
-
-
-# build a controller entry from this Config's controller section.
-# rebuild entries marked `from_config` from each case's Config so sweeps over controller.name and controller.params.<p> reach the controller.
-def _controller_from_cfg(cfg) -> dict | None:
-    name = cfg.helper_device_value("controller.name")
-    if not name:
-        return None
-    prm = cfg.helper_device_value("controller.params", {})
-    if not isinstance(prm, Mapping):
-        raise ExperimentError("controller.params must be a mapping of controller options")
-    return {"name": str(name), "params": prm, "overrides": [], "alts": {}, "start": None, "label": str(name),
-            "from_config": True}
-
-
-# the entry of the experiment's `controller` section (None - open loop).
-def _main_controller(exp: Experiment) -> dict | None:
-    return _controller_from_cfg(exp.cfg)
-
-
-# choose the case start state.
-# use the controller entry first, then experiment.start, then the scenario's ResetSpec.
-# a warm ResetSpec selects warm.
-# Any other ResetSpec, or no setting, selects cold.
-def _start_of(exp: Experiment, entry: dict | None, sc) -> str:
-    if entry is not None and entry.get("start"):
-        return entry["start"]
-    s = exp.options.get("start")
-    if s:
-        return s
-    rs = getattr(sc, "reset", None)
-    if rs is not None:
-        return "warm" if rs.start == "warm" else "cold"
-    return "cold"
-
-
-# the runner options of a start state (STARTS).
-def _start_kwargs(start: str) -> dict:
-    if start == "warm":
-        # the oracle lock codes of solve_locked_steady_state, with a ring that its heater-up order cannot lock (negative heater power) moved to the next, bluer order (the codes are identical when every ring has one, for example in the nominal g26 world)
-        return {"heater_code": "locked_steady_state_reachable", "settle": True, "reset_protocol": "branch_high"}
-    if start == "cold_settled":
-        return {"settle": True, "reset_protocol": "branch_low"}
-    return {}
-
-
-# Plant ticks per controller period (1 without a controller rate).
-def _period_ticks(cfg) -> int:
-    dt = float(cfg.helper_device_value("sim.dt_plant_s"))
-    rate = cfg.helper_device_value("controller_interface.update_rate_hz")
-    return max(1, int(round(1.0 / (float(rate) * dt)))) if rate else 1
-
-
-# the Scenario of a config's scenario section.
-def _scenario(cfg):
-    from mrm.scenarios import registry as scenario_registry
-    return scenario_registry.assembly_scenario_from_config(cfg)
-
-
-# True when a component of the scenario sets the base temperature (absolute thermal.t_base_k).
-def _drives_base_temperature(sc) -> bool:
-    return any(c.signal in ("thermal.t_base_k",) and getattr(c, "absolute", False) for c in sc.helper_all_disturbances)
-
-
-# the static scenario with the main scenario's signal defaults (ambient, bias, transition density).
-def _self_ref_scenario(sc):
-    from mrm.scenarios import library
-    if _drives_base_temperature(sc):
-        raise ExperimentError(f"experiment.self_reference: scenario {sc.name!r} drives the base temperature with "
-                              f"a component (its operating point at t = 0 is not a static one); use "
-                              f"metrics.lock_reference oracle or line")
-    return library.assembly_static().assembly_scenario_variant(defaults=dict(sc.defaults), reset=sc.reset)
-
-
-# the controller object of an entry (None - open loop).
-def _make_controller(entry: dict | None):
-    if entry is None:
-        return None
-    from mrm.control import registry
-    return registry.create(entry["name"], dict(entry.get("params") or {}))
-
-
-# the final Truth as a dict of arrays (for trace.h5).
-def _truth_dict(t) -> dict:
-    out = {k: np.asarray(v) for k, v in (t.fields or {}).items()}
-    for k in ("p_chip_w", "p_out_w", "lam_m", "t_obs"):
-        v = getattr(t, k, None)
-        if v is not None:
-            out[k] = np.asarray(v)
-    out["tick"] = np.asarray(t.tick)
-    return out
-
-
-# choose a monitor-envelope window length in plant ticks.
-# scoring starts at sf_ticks and the run ends at n_ticks.
-# a window must start at the scoring boundary to avoid mixing unscored startup into its extremes.
-# a window must end at the run boundary to include the last ticks.
-# the greatest common divisor of the two boundaries satisfies both with the fewest windows.
-# use that divisor if it gives at most max_windows windows.
-# Otherwise choose the smallest divisor of sf_ticks at or above the minimum window length.
-# this can leave an incomplete final window unrecorded.
-# if no divisor is possible, use the minimum length and discard the window that crosses the scoring boundary.
-def _monitor_decimation(n_ticks: int, sf_ticks: int, max_windows: int = 10_000) -> int:
-    total_ticks, score_start_tick = int(n_ticks), int(sf_ticks)
-    min_window_ticks = max(1, -(-total_ticks // max_windows))
-    aligned_window_ticks = math.gcd(total_ticks, score_start_tick) if score_start_tick > 0 else total_ticks
-    if aligned_window_ticks >= min_window_ticks:
-        return aligned_window_ticks
-    if score_start_tick >= min_window_ticks:
-        return min(window_ticks for window_ticks in range(min_window_ticks, score_start_tick + 1)
-                   if score_start_tick % window_ticks == 0)
-    return min_window_ticks
-
-
-# the runner options that come from the extension keys (threads, histogram, oracle).
-def _runner_kwargs(exp: Experiment) -> dict:
-    return {"n_threads": exp.n_threads, "histogram": bool(exp.option("histogram")), "oracle": bool(exp.option(
-        "oracle"))}
-
-
-# run one case and its optional self-reference pre-run.
-# the pre-run measures each ring's steady detuning in pm and monitor current in A under static conditions.
-# start the main run again with the same worlds, controller and start settings.
-# use the measured detuning as its lock target.
-# Monitor min/max windows then give current errors relative to that operating point.
-# a side-of-fringe lock has a deliberate offset from the line and oracle.
-# this reference measures loop dynamics around that offset.
-# return metrics, traces, final Truth, provenance, warnings and wall time in s.
-def _execute(exp: Experiment, case: Case, log: Callable = None) -> CaseResult:
-    from mrm.sim import runner
-    t0 = time.perf_counter()
-    # rebuild a from_config controller from this case so controller.params sweeps take effect
-    cfg, entry, ov, alts = _case_config(exp, case)
-    sc = case.scenario if case.scenario is not None else _scenario(cfg)
-    start_kw = _start_kwargs(case.start)
-    seeds = case.seeds if case.seeds is not None else exp.seeds
-    n_ticks = int(round(case.duration_s / float(cfg.helper_device_value("sim.dt_plant_s"))))
-    record = case.record
-    if case.record_default:
-        record = assembly_standard_records(n_ticks, _period_ticks(cfg))
-    ref = None
-    metrics_kw: dict = {}
-    caught: list[str] = []
-    runner_kw = _runner_kwargs(exp)
-    with warnings.catch_warnings(record=True) as wl:
-        warnings.simplefilter("always")
-        if case.self_reference is not None:
-            ref_opts = dict(case.self_reference)
-            dur = float(ref_opts.get("duration_s", 0.02))
-            win = float(ref_opts.get("window_s", 0.005))
-            dt_s = float(cfg.helper_device_value("sim.dt_plant_s"))
-            period = _period_ticks(cfg)
-            # keep about 10 mean samples in the reference window, each spanning whole controller periods
-            ref_dec = max(period, period * int(round(win / dt_s / 10.0 / period)))
-            rec = [RecordSpec("detuning_m", ref_dec, "mean"), RecordSpec("i_monitor_a", ref_dec, "mean")]
-            pre_run = runner.run(cfg, _make_controller(entry), _self_ref_scenario(sc), duration_s=dur,
-                                 batch=case.batch, seeds=seeds, record=rec, uncertainty=case.uncertainty,
-                                 variation=case.variation, **start_kw, **runner_kw)
-            pre_trace = pre_run.trace
-            t_end = np.asarray(pre_trace[rec[0].packing_record_key]["t_s"])            # window end times in s
-            # include only complete windows inside the final window_s of the pre-run
-            in_window = ((t_end - ref_dec * dt_s) >= (t_end[-1] - win) - 0.5 * dt_s if t_end.size
-                         else np.zeros(0, bool))
-            if not np.any(in_window):
-                raise ExperimentError(f"experiment.self_reference: no complete {ref_dec}-tick window inside the last "
-                                      f"window_s = {win} s of the {dur} s pre-run")
-            d_ref = np.median(np.asarray(pre_trace[rec[0].packing_record_key]["value"])[in_window], axis=0) * 1e12    # (B, N) pm
-            i_ref = np.median(np.asarray(pre_trace[rec[1].packing_record_key]["value"])[in_window], axis=0)           # (B, N) A
-            ref = {"d_ref_pm": d_ref, "i_monitor_ref_a": i_ref, "duration_s": dur, "window_s": win,
-                   "wall_s": pre_run.wall_s, "n_windows": int(np.sum(in_window))}
-            metrics_kw = {"lock_reference": "target", "lock_target_pm": d_ref}
-            # align monitor-envelope windows with the scoring boundaries when possible.
-            # Taking min/max over these window extremes preserves the exact extremes of all recorded ticks.
-            sf_ticks = int(round(float(exp.option("score_from_s") or 0.0) / dt_s))
-            mon_dec = _monitor_decimation(n_ticks, sf_ticks)
-            mon = [RecordSpec("i_monitor_a", mon_dec, "min"), RecordSpec("i_monitor_a", mon_dec, "max")]
-            have = {r.packing_record_key for r in (record or [])}
-            record = list(record or []) + [r for r in mon if r.packing_record_key not in have]
-        score_from_s = exp.option("score_from_s")
-        res = runner.run(cfg, _make_controller(entry), sc, duration_s=case.duration_s, batch=case.batch,
-                         seeds=seeds, record=record or None, metrics=metrics_kw or None,
-                         uncertainty=case.uncertainty, variation=case.variation,
-                         **({"score_from_s": score_from_s} if score_from_s else {}), **start_kw, **runner_kw)
-    for w in wl:
-        msg = f"{w.category.__name__}: {w.message}"
-        if msg not in caught:
-            caught.append(msg)
-    metrics = dict(res.metrics)
-    ws_info = (res.manifest_inputs.get("warm_start") or {})
-    if ws_info.get("no_code") is not None:
-        metrics["warm_start_no_code"] = np.asarray(ws_info["no_code"], bool)
-    if ws_info.get("supply_limited") is not None:
-        metrics["warm_start_supply_limited"] = np.asarray(ws_info["supply_limited"], bool)            # (B,)
-    if ws_info.get("order_hopped") is not None:
-        metrics["warm_start_order_hopped"] = np.asarray(ws_info["order_hopped"], bool)
-    if ref is not None and res.trace:
-        t_w = np.asarray(res.trace[mon[0].packing_record_key]["t_s"])
-        keep = (t_w - mon_dec * dt_s) >= float(exp.option("score_from_s") or 0.0) - 0.5 * dt_s   # windows after it
-        lo = np.asarray(res.trace[mon[0].packing_record_key]["value"])[keep]
-        hi = np.asarray(res.trace[mon[1].packing_record_key]["value"])[keep]
-        iref = ref["i_monitor_ref_a"]
-        with np.errstate(divide="ignore", invalid="ignore"):
-            metrics["monitor_error_pct_min"] = ((lo.min(axis=0) - iref) / iref * 100.0 if lo.size
-                                                else np.full_like(iref, np.nan))
-            metrics["monitor_error_pct_max"] = ((hi.max(axis=0) - iref) / iref * 100.0 if hi.size
-                                                else np.full_like(iref, np.nan))
-            metrics["monitor_dev_ua_max"] = (np.maximum(np.abs(hi.max(axis=0) - iref), np.abs(lo.min(axis=0) - iref))
-                                             * 1e6 if lo.size else np.full_like(iref, np.nan))
-    wall = time.perf_counter() - t0
-    manifest_inputs = dict(res.manifest_inputs)
-    manifest_inputs["start"] = case.start
-    manifest_inputs["controller_entry"] = entry
-    manifest_inputs["overrides"] = ov
-    manifest_inputs["alts"] = alts
-    manifest_inputs["case_config_hash"] = cfg.helper_device_fingerprint()
-    if log:
-        log(f"  {case.label}: B = {case.batch}, {case.duration_s:g} s simulated, {wall:.1f} s wall")
-    return CaseResult(label=case.label, metrics=metrics, trace=res.trace, truth_final=_truth_dict(res.truth_final),
-                      manifest_inputs=manifest_inputs, wall_s=wall, warnings=caught, reference=ref, group=case.group,
-                      meta=dict(case.meta))
-
-
-# planning
-# experiment.duration_s, else the scenario's duration (compressed, whole ticks).
-def _duration(exp: Experiment, sc=None) -> float:
-    d = exp.duration_s
-    if d is not None:
-        return d
-    if sc is not None and getattr(sc, "duration_s", None):
-        dt = float(exp.cfg.helper_device_value("sim.dt_plant_s"))
-        return round(float(sc.duration_s) / float(sc.time_compression) / dt) * dt
-    raise ExperimentError("experiment.duration_s is required (the scenario declares no duration)")
+# Use the experiment duration when supplied, otherwise follow this scenario to its declared end.
+def helper_case_duration(
+    cfg: Config,  # cfg = device (mixed units) - resolved settings for this particular set of overrides and physical inputs - type Config
+    scenario: Scenario,  # scenario = disturbance (mixed units) - waveform and reset that the resolved configuration will apply - type Scenario
+    tick_s: float,  # tick_s = interval (s) - elapsed time between consecutive plant clock edges - type float scalar
+) -> (
+    float  # return = duration (s) - explicit experiment length or the compressed scenario length on this clock - type float scalar
+):
+    explicit = cfg.helper_device_value("experiment.duration_s")
+    # An explicit run length truncates or extends the disturbance on the case clock.
+    if explicit is not None:
+        # Keep the requested seconds so validation can detect a fractional plant tick.
+        return float(explicit)
+    # Some disturbances have no natural final time, including a permanently static device.
+    if scenario.duration_s is None:
+        # The author must specify how long to observe such a state.
+        raise ExperimentError("experiment.duration_s is required (the scenario declares no duration)")
+    # Compression shortens the waveform in simulated seconds. Round its end to the nearest available tick.
+    ticks = round(scenario.duration_s / scenario.time_compression / tick_s)
+    # A compressed event can end before the device can take even one sample.
+    if ticks < 1:
+        # An empty physical interval would provide no waveform or score.
+        raise ExperimentError("the scenario ends before one plant tick; choose a longer duration or a finer clock")
+    # Convert the chosen number of plant clock intervals back to seconds for the runner.
+    return ticks * tick_s
 
 
 # (uncertainty, variation) of a case - the experiment's own values when the file or --set gives them, else the kind's defaults.
-def _uncertainty_variation(exp: Experiment, *, default_unc: str, default_var: str) -> tuple[str, str]:
+def helper_world_settings(
+    exp: Experiment,  # exp = experiment (mixed units) - validated device file with the selected protocol and population settings - type Experiment
+    *,
+    default_unc: str,  # default_unc = uncertainty (1) - draw policy supplied by the experiment kind when the author omits one - type str scalar
+    default_var: str,  # default_var = variation (1) - manufacturing variation policy supplied by the experiment kind - type str scalar
+) -> tuple[
+    str,  # return[0] = uncertainty (1) - resolved uncertainty sampling policy - type str scalar
+    str,  # return[1] = variation (1) - resolved manufacturing variation policy - type str scalar
+]:
+    # Explicit uncertainty in the file takes precedence over the protocol's sampling design.
     u = exp.get("experiment.uncertainty") if exp.given("experiment.uncertainty") else default_unc
+    # Manufacturing variation has its own switch and can be chosen independently of uncertainty.
     v = exp.get("experiment.variation") if exp.given("experiment.variation") else default_var
-    return str(u), str(v)
-
-
-# build the cases for this experiment kind without running the engine.
-# `run` has one main case with batch worlds and default Truth records.
-# `sweep` follows the Cartesian product of grid axes.
-# `mc` chunks sample-mode worlds at max_worlds_per_plant and offsets all seeds by the first world.
-# a Latin-hypercube design must stay in one Plant because its samples depend on the total world count.
-# `compare` uses each controller on a nominal world, named corners and n_mc worlds.
-# `robust` uses the same sets for one controller.
-# both default to NAMED_CORNERS and 256 Latin-hypercube worlds.
-# `acceptance` uses a main case with batch worlds, then only the corners and n_mc worlds requested.
-# these kinds default to metrics only.
-# return no cases for locked_steady_state because its handler uses a static grid.
-# `assembly_single_run` adds convergence cases when compression needs validation.
-# `estimate` includes their cost separately.
-def _plan(exp: Experiment) -> list[Case]:
-    kind = exp.kind
-    if kind not in KINDS:
-        raise ExperimentError(f"experiment.kind {kind!r} not in {KINDS}")
-    cfg = exp.cfg
-    sc = _scenario(cfg)
-    if kind == "locked_steady_state":
-        return []
-    ctrl = _main_controller(exp)
-    sref = exp.option("self_reference")
-    if kind == "run":
-        u, v = _uncertainty_variation(exp, default_unc=str(exp.get("experiment.uncertainty")),
-                                      default_var=str(exp.get("experiment.variation")))
-        rec = exp.option("record")
-        n_ticks = int(round(_duration(exp, sc) / float(cfg.helper_device_value("sim.dt_plant_s"))))
-        return [Case("main", controller=ctrl, batch=exp.batch, uncertainty=u, variation=v,
-                     duration_s=_duration(exp, sc), record=None if rec is None else assembly_experiment_records(
-                         rec, n_ticks=n_ticks, period_ticks=_period_ticks(cfg)),
-                     record_default=rec is None, start=_start_of(exp, ctrl, sc), self_reference=sref)]
-    dur = _duration(exp, sc)
-    n_ticks = int(round(dur / float(cfg.helper_device_value("sim.dt_plant_s"))))
-    rec_opt = exp.option("record")
-    rec = assembly_experiment_records(rec_opt, n_ticks=n_ticks, period_ticks=_period_ticks(cfg)) if rec_opt else None
-    if kind == "sweep":
-        cases = []
-        for i, (assign, ov, alts, centry) in enumerate(_grid_points(exp)):
-            c = centry if centry is not None else ctrl
-            u, v = _uncertainty_variation(exp, default_unc=str(exp.get("experiment.uncertainty")),
-                                          default_var=str(exp.get("experiment.variation")))
-            cases.append(Case(f"point_{i:03d}", controller=c, overrides=tuple(ov), alts=alts, batch=exp.batch,
-                              uncertainty=u, variation=v, duration_s=dur, record=rec,
-                              start=_start_of(exp, c, sc), self_reference=sref, group="sweep",
-                              meta={"assignment": assign}))
-        return cases
-    if kind == "mc":
-        n = exp.n_mc or exp.batch
-        u, v = _uncertainty_variation(exp, default_unc=str(exp.get("experiment.uncertainty")),
-                                      default_var=str(exp.get("experiment.variation")))
-        if u == "nominal":
-            raise ExperimentError("experiment.kind mc needs experiment.uncertainty sample or lhs")
-        cap = int(exp.option("max_worlds_per_plant"))
-        if u == "lhs" and n > cap:
-            raise ExperimentError(f"a Latin hypercube of {n} worlds must run in one Plant (the design depends on "
-                                  f"B); raise experiment.max_worlds_per_plant above {cap} or use fewer worlds")
-        cases = []
-        for j, b0 in enumerate(range(0, n, cap)):
-            B = min(cap, n - b0)
-            sd = {k: v0 + b0 for k, v0 in exp.seeds.items()}
-            cases.append(Case(f"worlds_{j:02d}" if n > cap else "worlds", controller=ctrl, batch=B, seeds=sd,
-                              uncertainty=u, variation=v, duration_s=dur, record=rec,
-                              start=_start_of(exp, ctrl, sc), self_reference=sref, group="mc",
-                              meta={"first_world": b0}))
-        return cases
-    if kind in ("compare", "robust", "acceptance"):
-        if kind == "compare":
-            ents = exp.get("experiment.controllers")
-            entries = [_controller_entry(e) for e in (ents or [])]
-            if not entries:
-                if ctrl is None:
-                    raise ExperimentError("compare needs experiment.controllers (or a controller)")
-                entries = [ctrl]
-            labels = [e["label"] for e in entries]
-            if len(set(labels)) != len(labels):
-                raise ExperimentError(f"compare: duplicate controller labels {labels}; set label: on the entries")
-        else:
-            if ctrl is None and kind == "robust":
-                raise ExperimentError("robust needs a controller section")
-            entries = [ctrl]
-        corners = _corners(exp, NAMED_CORNERS if kind in ("compare", "robust") else ())
-        n_mc = exp.n_mc if exp.n_mc is not None else (256 if kind in ("compare", "robust") else 0)
-        cases = []
-        for e in entries:
-            lab = e["label"] if e is not None else "open_loop"
-            st = _start_of(exp, e, sc)
-            if kind == "acceptance":
-                u, v = _uncertainty_variation(exp, default_unc="nominal", default_var="off")
-                cases.append(Case("main" if len(entries) == 1 else f"{lab}/main", controller=e, batch=exp.batch,
-                                  uncertainty=u, variation=v, duration_s=dur, record=rec, start=st,
-                                  self_reference=sref, group=lab, meta={"set": "main"}))
-            else:
-                cases.append(Case(f"{lab}/nominal", controller=e, batch=1, uncertainty="nominal", variation="off",
-                                  duration_s=dur, record=rec, start=st, self_reference=sref, group=lab,
-                                  meta={"set": "nominal"}))
-            for cn, calts in corners:
-                cases.append(Case(f"{lab}/corner/{cn}", controller=e, alts=calts, batch=1, uncertainty="nominal",
-                                  variation="off", duration_s=dur, record=rec, start=st, self_reference=sref,
-                                  group=lab, meta={"set": "corner", "corner": cn}))
-            if n_mc:
-                u, v = _uncertainty_variation(exp, default_unc="lhs", default_var=str(exp.get("experiment.variation")))
-                if kind == "acceptance" and not exp.given("experiment.uncertainty"):
-                    u = "lhs"
-                if u == "nominal":
-                    raise ExperimentError(f"{kind}: n_mc worlds need experiment.uncertainty lhs or sample")
-                cases.append(Case(f"{lab}/worlds", controller=e, batch=int(n_mc), uncertainty=u, variation=v,
-                                  duration_s=dur, record=None, start=st, self_reference=sref, group=lab,
-                                  meta={"set": "worlds"}))
-        return cases
-    raise ExperimentError(f"unhandled kind {kind}")  # pragma: no cover
+    return (
+        str(u),
+        str(v),
+    )
 
 
 # build the sweep grid's Cartesian product in grid-key order.
@@ -475,86 +67,202 @@ def _plan(exp: Experiment) -> list[Case]:
 # `corner` merges a corner's alternatives.
 # `controller` selects a controller entry.
 # return one (assignment, overrides, alts, controller entry) tuple per point.
-def _grid_points(exp: Experiment) -> list[tuple[dict, list[str], dict, dict | None]]:
+def assembly_sweep_grid(
+    exp: Experiment,  # exp = experiment (mixed units) - validated device file with the selected protocol and population settings - type Experiment
+) -> (
+    list[tuple[dict, list[str], dict, dict | None]]  # return = points (mixed units) - ordered assignments with their device overrides, alternatives and optional controller - type list[tuple[dict, list[str], dict, dict | None]]
+):
     grid = exp.grid
+    # A sweep needs at least one named input to vary deliberately.
     if not grid:
+        # Explain how to supply the missing sweep axis in YAML.
         raise ExperimentError("experiment.kind sweep needs experiment.grid {key: [values]}")
     keys = list(grid)
     axis_values = []
+    # Preserve the declared axis order so saved point labels are reproducible.
     for k in keys:
         v = grid[k]
+        # Each axis needs one or more choices, including a single fixed reference value if desired.
         if not isinstance(v, (list, tuple)) or not v:
+            # An empty axis would silently produce no device runs.
             raise ExperimentError(f"experiment.grid.{k}: a non-empty list of values")
         axis_values.append(list(v))
     points = []
+    # Take every combination once, with the last listed axis changing fastest.
     for combo in itertools.product(*axis_values):
         overrides, alts, controller_entry = [], {}, None
         assignment = {}
+        # Pair each selected value with the input named by its axis.
         for k, v in zip(keys, combo):
             assignment[k] = v
+            # A corner selects a collection of physical hypotheses together.
             if k == "corner":
                 alts.update(_corners_from_names([v], exp)[0][1])
+            # A controller axis selects a named implementation and may carry its own bindings.
             elif k == "controller":
-                controller_entry = _controller_entry(v)
+                controller_entry = assembly_controller_entry(v)
+            # An alternative axis selects a named value from that physical input's evidence.
             elif k.startswith("alt:"):
                 alts[k[4:]] = str(v)
             else:
+                # All other axes are ordinary device assignments in the units used by the preset.
                 overrides.append(_override_str(k, v))
         points.append((assignment, overrides, alts, controller_entry))
     return points
 
 
-# compression convergence
-# hash the config, start state, world definitions and scoring settings covered by a certificate.
-# omit the experiment section and scenario.time_compression.
-# this lets one certificate cover another duration or compression factor with the same plant, controller and scenario.
-# `worlds` holds batch, uncertainty, variation, seeds and score_from_s.
-# a nominal-world certificate cannot cover sampled worlds.
-def plant_fingerprint(cfg, start: str, worlds: Mapping | None = None) -> str:
-    from mrm.sim.manifest import packing_json_value
-    tree = copy.deepcopy(cfg.packing_device_tree())
-    tree.pop("experiment", None)
-    if isinstance(tree.get("scenario"), dict):
-        tree["scenario"].pop("time_compression", None)
-    blob = json.dumps({"tree": tree, "start": start, "worlds": packing_json_value(dict(worlds or {}))}, sort_keys=True,
-                      default=str)
-    return hashlib.sha256(blob.encode()).hexdigest()
+# Resolve the scenario reset, length and trace windows on this case's own clock.
+def _assembly_case_schedule(
+    exp: Experiment,  # exp = experiment (mixed units) - validated device file with the selected protocol and population settings - type Experiment
+    case: Case,  # case = case (mixed units) - one planned batch with its controller, physical overrides and world choices - type Case
+) -> (
+    Case  # return = case (mixed units) - planned disturbance, reset, duration and recording windows on the case clock - type Case
+):
+    cfg, controller, _, _ = assembly_case_inputs(exp, case)
+    # A grid can add a controller to a device whose base setup was open loop.
+    if controller is None:
+        controller = assembly_device_controller_entry(cfg)
+    scenario = assembly_scenario_from_config(cfg)
+    tick_s = float(cfg.helper_device_value("sim.dt_plant_s"))
+    duration_s = helper_case_duration(cfg, scenario, tick_s)
+    ticks = validation_duration_ticks(duration_s, tick_s, "experiment.duration_s")
+    # Choose the recorder after resolving the clock and duration of this particular setup.
+    requests = exp.option("record")
+    population_metrics_only = case.meta.get("set") == "worlds"
+    records = None
+    # A comparison's sampled population saves scores. Other conditions retain requested channels.
+    if requests is not None and not population_metrics_only:
+        records = assembly_experiment_records(requests, n_ticks=ticks, period_ticks=helper_case_controller_ticks(cfg))
+    return replace(case, controller=controller, scenario=scenario, duration_s=duration_s,
+                   start=helper_case_start(exp, controller, scenario), self_reference=exp.option("self_reference"),
+                   record=records, record_default=exp.kind == "run" and requests is None)
 
 
-# the world-defining settings of a case (plant_fingerprint `worlds`).
-def _worlds_of(exp: Experiment, case: Case) -> dict:
-    return {"batch": int(case.batch), "uncertainty": case.uncertainty, "variation": case.variation,
-            "seeds": dict(case.seeds if case.seeds is not None else exp.seeds),
-            "score_from_s": float(exp.option("score_from_s") or 0.0)}
+# Divide independent random draws into batches while keeping a Latin hypercube together.
+def _assembly_sample_batches(
+    exp: Experiment,  # exp = experiment (mixed units) - validated device file with the selected protocol and population settings - type Experiment
+    controller: dict | None,  # controller = controller (mixed units) - controller entry shared by these worlds, or None for open loop - type dict | None
+    uncertainty: str,  # uncertainty = uncertainty (1) - sampling design for uncertain device assumptions - type str scalar
+    variation: str,  # variation = variation (1) - policy for drawing fabrication variation within each simulated bank - type str scalar
+) -> (
+    list[Case]  # return = batches (mixed units) - world batches with reproducible seeds and population offsets - type list[Case]
+):
+    count = exp.n_mc or exp.batch
+    cap = int(exp.option("max_worlds_per_plant"))
+    # A population of identical nominal parameter values cannot sample the requested uncertainty.
+    if uncertainty == "nominal":
+        # Require the author to choose independent draws or a stratified Latin hypercube design.
+        raise ExperimentError("experiment.kind mc needs experiment.uncertainty sample or lhs")
+    # Latin hypercube strata depend on the full sample count.
+    if uncertainty == "lhs" and count > cap:
+        # Splitting the design would change the draws representing the devices.
+        raise ExperimentError(f"a Latin hypercube of {count} worlds must run in one Plant (the design depends on "
+                              f"B); raise experiment.max_worlds_per_plant above {cap} or use fewer worlds")
+    cases = []
+    # Each batch owns a contiguous range of global world numbers.
+    for batch, first_world in enumerate(range(0, count, cap)):
+        # Offsetting every base seed keeps a given world reproducible when independent draws are divided into batches.
+        seeds = {name: seed + first_world for name, seed in exp.seeds.items()}
+        # A single batch uses the short label. Multiple batches need distinct paths for their saved scores.
+        label = f"worlds_{batch:02d}" if count > cap else "worlds"
+        cases.append(Case(label, controller=controller, batch=min(cap, count - first_world), seeds=seeds,
+                          uncertainty=uncertainty, variation=variation, group="mc", meta={"first_world": first_world}))
+    # Keep batch order so the first-world offsets also order the full population.
+    return cases
 
 
-# a ConvergenceCertificate from a run directory or its convergence.json (a relative path is relative to the working directory).
-def load_certificate(path: str | Path):
-    from mrm.scenarios import ConvergenceCertificate
-    p = Path(path)
-    if p.is_dir():
-        p = p / "convergence.json"
-    if not p.exists():
-        raise ExperimentError(f"no convergence certificate at {p}")
-    with open(p) as f:
-        d = json.load(f)
-    cert = d.get("certificate")
-    if not cert:
-        raise ExperimentError(f"{p}: the convergence experiment did not produce a certificate (it failed)")
-    return ConvergenceCertificate.assembly_recorded_certificate(cert)
+# Give each controller the same nominal setup, named corners and sampled devices for comparison.
+def _assembly_comparison_cases(
+    exp: Experiment,  # exp = experiment (mixed units) - validated device file with the selected protocol and population settings - type Experiment
+    controller: dict | None,  # controller = controller (mixed units) - controller entry shared by these worlds, or None for open loop - type dict | None
+) -> (
+    list[Case]  # return = conditions (mixed units) - nominal setups, named corners and sampled worlds grouped by controller - type list[Case]
+):
+    acceptance = exp.kind == "acceptance"
+    entries = [controller]
+    # A comparison may name several alternatives to run on the same physical conditions.
+    if exp.kind == "compare":
+        entries = [assembly_controller_entry(item) for item in exp.get("experiment.controllers") or []]
+        # With no comparison list, the device's own controller supplies the single alternative.
+        if not entries:
+            # Open loop supplies no controller name for this particular protocol to compare.
+            if controller is None:
+                # Identify the required selection before creating condition labels.
+                raise ExperimentError("compare needs experiment.controllers (or a controller)")
+            entries = [controller]
+        labels = [entry["label"] for entry in entries]
+        # The writer indexes results by the controller label.
+        if len(set(labels)) != len(labels):
+            # Two entries with that label would overwrite measurements in the same result group.
+            raise ExperimentError(f"compare: duplicate controller labels {labels}; set label: on the entries")
+    # A robustness study tests one controller as the device properties vary.
+    elif exp.kind == "robust" and controller is None:
+        # Require the controller whose performance the study is supposed to measure.
+        raise ExperimentError("robust needs a controller section")
+    # Acceptance runs only requested corners. Comparison and robustness use the named G26 corners by default.
+    corners = _corners(exp, () if acceptance else NAMED_CORNERS)
+    # Use the explicit population size, else 256 for comparing controllers and zero for a simple acceptance case.
+    count = exp.n_mc if exp.n_mc is not None else (0 if acceptance else 256)
+    cases = []
+    # Repeat the same physical conditions for each controller to make comparisons interpretable.
+    for entry in entries:
+        # An acceptance test can score open-loop physics and needs a label for that group.
+        group = entry["label"] if entry is not None else "open_loop"
+        # An acceptance run applies its criteria to the main device or batch specified by the author.
+        if acceptance:
+            uncertainty, variation = helper_world_settings(exp, default_unc="nominal", default_var="off")
+            cases.append(Case("main", controller=entry, batch=exp.batch, uncertainty=uncertainty, variation=variation,
+                              group=group, meta={"set": "main"}))
+        else:
+            # The nominal comparison supplies one common baseline device with fabrication variation off.
+            cases.append(Case(f"{group}/nominal", controller=entry, group=group, meta={"set": "nominal"}))
+        # Keep every named physical corner identifiable in the saved case path.
+        for name, alternatives in corners:
+            cases.append(Case(f"{group}/corner/{name}", controller=entry, alts=alternatives, group=group,
+                              meta={"set": "corner", "corner": name}))
+        # A positive sample count adds a population to the deliberate corner tests.
+        if count:
+            uncertainty, variation = helper_world_settings(exp, default_unc="lhs", default_var=str(exp.get("experiment.variation")))
+            # Repeating nominal values would give no evidence about the population spread.
+            if uncertainty == "nominal":
+                # State which choices actually generate a distribution of devices.
+                raise ExperimentError(f"{exp.kind}: n_mc worlds need experiment.uncertainty lhs or sample")
+            cases.append(Case(f"{group}/worlds", controller=entry, batch=count, uncertainty=uncertainty,
+                              variation=variation, group=group, meta={"set": "worlds"}))
+    return cases
 
 
-# resolve one case's Config, controller entry, overrides and alternatives.
-# apply the case's overrides first and the controller entry's overrides second.
-# Rebuild a `from_config` controller from the resolved Config so controller parameter sweeps take effect.
-# return all four values.
-def _case_config(exp: Experiment, case: Case):
-    entry = case.controller
-    overrides = list(case.overrides) + (list(entry.get("overrides", [])) if entry else [])
-    alts = dict(case.alts)
-    if entry:
-        alts.update(entry.get("alts") or {})
-    cfg = exp.config(tuple(overrides), alts)
-    if entry is not None and entry.get("from_config"):
-        entry = _controller_from_cfg(cfg)
-    return cfg, entry, overrides, alts
+# Plan the same ordered device conditions for a dry run and an actual experiment.
+def assembly_experiment_cases(
+    exp: Experiment,  # exp = experiment (mixed units) - validated device file with the selected protocol and population settings - type Experiment
+) -> (
+    list[Case]  # return = cases (mixed units) - chronologically independent conditions in the order used by the report and cost estimate - type list[Case]
+):
+    kind = exp.kind
+    # A steady-state survey solves a bias and ambient grid directly.
+    if kind == "locked_steady_state":
+        # It has no time-domain cases for the trajectory runner to plan.
+        return []
+    controller = assembly_device_controller_entry(exp.cfg)
+    uncertainty = str(exp.get("experiment.uncertainty"))
+    variation = str(exp.get("experiment.variation"))
+    # A single run keeps all requested devices under the same disturbance and case label.
+    if kind == "run":
+        cases = [Case("main", controller=controller, batch=exp.batch, uncertainty=uncertainty, variation=variation)]
+    # An ordinary Monte Carlo run divides independent draws into reproducible world batches.
+    elif kind == "mc":
+        cases = _assembly_sample_batches(exp, controller, uncertainty, variation)
+    # Each explicit set of parameter choices receives a separately identifiable grid point.
+    elif kind == "sweep":
+        cases = [Case(f"point_{i:03d}", controller=entry or controller, overrides=tuple(overrides), alts=alts,
+                      batch=exp.batch, uncertainty=uncertainty, variation=variation,
+                      group="sweep", meta={"assignment": assignment})
+                 for i, (assignment, overrides, alts, entry) in enumerate(assembly_sweep_grid(exp))]
+    # These protocols use matched conditions for nominal, corner and sampled measurements.
+    elif kind in ("compare", "robust", "acceptance"):
+        cases = _assembly_comparison_cases(exp, controller)
+    else:
+        # Report an unrecognized protocol before trying to estimate or simulate it.
+        raise ExperimentError(f"unknown experiment kind {kind!r}")
+    # Resolve each actual device before choosing its time span, start state and recorder.
+    return [_assembly_case_schedule(exp, case) for case in cases]

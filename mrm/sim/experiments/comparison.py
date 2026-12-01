@@ -5,7 +5,9 @@ import math
 from typing import Any, Callable, Mapping
 import numpy as np
 
-from .case_plan import CaseResult, _execute, _plan
+from .case_plan import assembly_experiment_cases
+from .case_run import assembly_case_result
+from .cases import CaseResult
 from .compression import validation_compressed_case
 from .configuration import Experiment
 from .preflight import validation_experiment_cases
@@ -30,7 +32,7 @@ def assembly_controller_comparison(
     dict,  # return[5] = extras (mixed units) - additional saved survey arrays or convergence evidence - type dict
 ]:
     kind = exp.kind
-    cases = _plan(exp)
+    cases = assembly_experiment_cases(exp)
     accelerated = validation_experiment_cases(exp, cases)
     results = []
     extra: dict = {}
@@ -55,7 +57,7 @@ def assembly_controller_comparison(
     by_group: dict[str, dict] = {}
     # Controllers are compared on matching nominal devices, named corners and sampled worlds.
     for case in cases:
-        result = _execute(exp, case, log)
+        result = assembly_case_result(exp, case, log)
         results.append(result)
         group = by_group.setdefault(case.group, {"nominal": None, "corners": {}, "worlds": None, "main": None})
         scores = packing_world_scores(result.metrics)

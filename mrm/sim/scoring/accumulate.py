@@ -13,6 +13,8 @@ from mrm.sim.scoring.fields import (
     AF_MAX_ABS_DET,
     AF_MAX_ABS_ERR,
     AF_MAX_WIN_BER,
+    AF_MONITOR_MIN_A,
+    AF_MONITOR_MAX_A,
     AF_PEAK_SLEW,
     AF_SUM_DET,
     AF_SUM_DET2,
@@ -96,10 +98,14 @@ def packing_clear_world_scores(
             ai[n, j] = 0
         # Negative infinity is below every physical error rate. It marks an empty maximum until a complete window carries traffic.
         af[n, AF_MAX_WIN_BER] = -np.inf
+        # Opposite infinities make the first measured photocurrent both extremes. A later missing value propagates.
+        af[n, AF_MONITOR_MIN_A] = np.inf
+        af[n, AF_MONITOR_MAX_A] = -np.inf
         ai[n, AI_FIRST_LOCK] = -1
         ai[n, AI_LAST_LOCK] = -1
         ai[n, AI_ORDER_LOCK] = _INT_MIN
         ai[n, AI_ORDER_PREV] = _INT_MIN
+        # The starting register belongs to the heater range even if the controller never latches another value.
         ai[n, AI_CODE_MIN] = reg[n]
         # Include the starting heater code in both extrema even when the first tick changes it.
         ai[n, AI_CODE_MAX] = reg[n]
@@ -241,6 +247,7 @@ def packing_accumulate_world_scores(
     ai: np.ndarray,  # ai = counters (mixed units) - per-ring clock counts, register history and lock state, shape (rings, integer fields) - type np.ndarray
     hist: np.ndarray,  # hist = counts (ticks) - detuning occupancy in bins for each ring, shape (rings, detuning bins) - type np.ndarray
     runhist: np.ndarray,  # runhist = counts (excursions) - completed excursions by power-of-two tick duration, shape (rings, duration bins) - type np.ndarray
+    monitor_a: np.ndarray | None = None,  # monitor_a = current (A) - photocurrent at this endpoint when supplied, shape (rings,) - type np.ndarray | None
 ) -> (
     None  # return = None - add this endpoint and its elapsed time to the bank’s ring measurements - type None
 ):
@@ -257,6 +264,11 @@ def packing_accumulate_world_scores(
     end_tick = k + h
     # The rings share a clock, while each ring has its own reference and state.
     for n in range(det.shape[0]):
+        # Keep extrema on every scored tick, including those that fall outside complete trace windows.
+        if monitor_a is not None:
+            # Update both bounds from this physical endpoint. A missing reading makes the extrema unknown.
+            af[n, AF_MONITOR_MIN_A] = np.minimum(af[n, AF_MONITOR_MIN_A], monitor_a[n])
+            af[n, AF_MONITOR_MAX_A] = np.maximum(af[n, AF_MONITOR_MAX_A], monitor_a[n])
         d = det[n]
         # Peak detuning measures distance from the laser regardless of which side the resonance occupies.
         abs_d = abs(d)

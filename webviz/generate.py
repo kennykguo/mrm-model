@@ -22,7 +22,7 @@ writes meta.json (shared by every scenario), and checks.json is written last. Th
 (section "JSON helpers") round every number before it is written.
 
 Everything written here is model output, never a sketch:
-  scenario_<id>.json   Engine runs through the case pipeline of mrm.sim.experiment (_plan and _execute, the code path
+  scenario_<id>.json   Engine runs through the case pipeline of mrm.sim.experiment (assembly_experiment_cases and assembly_case_result, the code path
                        of `mrm run <file>`). So the summary metrics are those of the experiment files. The per-frame
                        traces come from the engine's RecordSpec records.
   spectra_<id>.json    The model's phase model (mrm.plant.phase.physics_evaluate_ring_optical_inputs) and exact ring
@@ -68,7 +68,7 @@ from mrm.plant.plant import Plant  # noqa: E402
 from mrm.scenarios import generators  # noqa: E402
 from mrm.scenarios import registry as scenario_registry  # noqa: E402
 from mrm.sim import experiment  # noqa: E402
-from mrm.sim.experiments import case_plan  # noqa: E402
+from mrm.sim.experiments import case_plan, case_run  # noqa: E402
 from mrm.sim import kernel  # noqa: E402
 from mrm.sim import metrics  # noqa: E402
 from mrm.sim import lock_conditions, run_inputs, runner  # noqa: E402
@@ -405,7 +405,7 @@ def load_case(sd):
     """(experiment, its main case, the scenario to run): the scenario is None (use the file's), except for the
     laser step, which adds a +10 % power step on every line to the file's scenario."""
     exp = experiment.load(str(ROOT / sd["file"]), overrides=list(sd["overrides"]) or None)
-    case = case_plan._plan(exp)[0]
+    case = case_plan.assembly_experiment_cases(exp)[0]
     sc = None
     if sd["id"] == "laser_step":
         base = scenario_registry.assembly_scenario_from_config(exp.cfg)
@@ -451,7 +451,7 @@ def run_scenario(sd, log):
     case = dataclasses.replace(case, record=records_for(sd["dec"]) + derived.stats_records(), record_default=False,
                                scenario=sc)
     t0 = time.perf_counter()
-    plain = case_plan._execute(exp, case)
+    plain = case_run.assembly_case_result(exp, case)
     w0 = time.perf_counter() - t0
     tkey = next(iter(plain.trace))
     t_s = np.asarray(plain.trace[tkey]["t_s"])
@@ -459,7 +459,7 @@ def run_scenario(sd, log):
     ticks = np.rint(t_s[kidx] / dt).astype(np.int64)
     t0 = time.perf_counter()
     with tapped(ticks, sd["dec"]) as tap:
-        cr = case_plan._execute(exp, case)
+        cr = case_run.assembly_case_result(exp, case)
     w1 = time.perf_counter() - t0
     plant = tap.plants[-1]
     ok, bad = same_metrics(plain.metrics, cr.metrics)

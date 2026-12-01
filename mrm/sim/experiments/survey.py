@@ -8,7 +8,8 @@ import numpy as np
 
 from mrm.params.config import Config
 from .configuration import Experiment, _corners
-from .case_plan import CaseResult, _uncertainty_variation
+from .case_plan import helper_world_settings
+from .cases import CaseResult
 from .reporting import helper_report_number, assembly_report_header, validation_report_criteria
 from .settings import ExperimentError
 
@@ -123,7 +124,7 @@ def assembly_survey_experiment(
         # A silently ignored grid dimension would run a different experiment.
         raise ExperimentError(f"locked_steady_state grid takes ambient_c and bias_v only, got {sorted(extra_keys)}")
     # The nominal survey uses nominal device properties and no fabrication spread unless the file specifies them.
-    u, v = _uncertainty_variation(exp, default_unc="nominal", default_var="off")
+    u, v = helper_world_settings(exp, default_unc="nominal", default_var="off")
     # A named corner repeats the same operating grid with specific alternative device values.
     cases = [("locked_steady_state", {})] + [(f"locked_steady_state/corner/{cn}", calts)
                                              for cn, calts in _corners(exp, ())]

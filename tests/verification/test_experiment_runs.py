@@ -485,3 +485,47 @@ def test_manifest_records_the_code_that_ran(tmp_path, monkeypatch):
         """)
     res = experiment.run(p, runs_dir=tmp_path / "runs", **QUIET)
     assert json.loads((res.run_dir / "manifest.json").read_text())["git"]["commit"] == "at-start"
+
+
+def test_swept_clock_and_start_match_recorded_device(tmp_path):
+    """The chosen scenario supplies the initial state and each saved sample spans one controller period."""
+    path = _write(tmp_path, "clock.yaml", """\
+        extends: g26
+        controller: {name: pi_lock_c}
+        scenario: {name: warm_start}
+        experiment:
+          kind: sweep
+          duration_s: 0.0003
+          record: ["heater_code@auto:last"]
+          grid: {sim.dt_plant_s: [0.000001, 0.0000001], scenario.name: [warm_start, cold_start]}
+        """)
+    result = experiment.run(path, write=False, **QUIET)
+    for case in result.cases.values():
+        assignment = case.meta["assignment"]
+        width = round(1e-5 / assignment["sim.dt_plant_s"])
+        channel = case.trace[f"heater_code@{width}:last"]
+        assert case.manifest_inputs["start"] == assignment["scenario.name"].split("_")[0]
+        np.testing.assert_allclose(channel["t_s"], np.arange(1, 31) * 1e-5, atol=1e-17, rtol=0)
+
+
+def test_monitor_scores_include_the_last_partial_trace_window(tmp_path):
+    """Turning off all light in the last tick must appear in the reported worst current deviation."""
+    path = _write(tmp_path, "last-tick.yaml", """\
+        extends: g26
+        controller: {name: pi_lock_c}
+        scenario: {name: line_enable, params: {events: [[0.010002, [0,1,2,3,4,5,6,7], false]]}}
+        experiment:
+          kind: run
+          start: warm
+          duration_s: 0.010003
+          score_from_s: 0.005
+          self_reference: {duration_s: 0.008, window_s: 0.002}
+          record: ["i_monitor_a@1:mean"]
+        """)
+    case = experiment.run(path, write=False, **QUIET).cases["main"]
+    current = case.trace["i_monitor_a@1:mean"]["value"][5000:]
+    reference = case.reference["i_monitor_ref_a"]
+    assert np.all(current[-1] < 0.01 * current[-2])
+    assert case.trace["i_monitor_a@2:min"]["t_s"][-1] == pytest.approx(0.010002)
+    assert np.array_equal(case.metrics["monitor_error_pct_min"], (current.min(axis=0) - reference) / reference * 100)
+    assert np.array_equal(case.metrics["monitor_error_pct_max"], (current.max(axis=0) - reference) / reference * 100)

@@ -10,7 +10,7 @@ its cases and estimates its cost. No engine runs here: test_experiment_runs.py r
 """
 from __future__ import annotations
 
-from mrm.sim.experiments import case_plan, configuration, protocols, scoring
+from mrm.sim.experiments import case_inputs, case_plan, configuration, protocols, reference, scoring
 import math
 import textwrap
 import warnings
@@ -153,7 +153,7 @@ def test_extension_overrides_and_nested_options(tmp_path):
     assert exp.options["start"] == "cold_settled"
     assert exp.options["self_reference"] == {"duration_s": 0.01}
     assert exp.duration_s == 0.004
-    assert case_plan._main_controller(exp)["params"]["fraction"] == 0.6
+    assert case_inputs.assembly_device_controller_entry(exp.cfg)["params"]["fraction"] == 0.6
     assert exp.hash != experiment.load(p).hash
 
 
@@ -348,15 +348,15 @@ def test_monitor_decimation_tiles_the_scored_window():
     """The monitor min / max windows of a self-referenced run start at the scoring start and end at the end of the
     run whenever a common divisor allows it (only complete windows are recorded: a remainder is never judged)."""
     for n, sf in ((135_700, 5_000), (8_300, 4_000), (455_000, 5_000), (60_000, 5_000), (2_000_000, 0)):
-        d = case_plan._monitor_decimation(n, sf)
+        d = reference.helper_monitor_window_ticks(n, sf)
         assert n % d == 0 and (sf == 0 or sf % d == 0) and n // d <= 10_000, (n, sf, d)
     # A1 run (135 700 ticks): 5000-tick windows would leave the last 0.7 ms unjudged
-    assert case_plan._monitor_decimation(135_700, 5_000) == 100
-    assert case_plan._monitor_decimation(1_000_000, 0) == 1_000_000
+    assert reference.helper_monitor_window_ticks(135_700, 5_000) == 100
+    assert reference.helper_monitor_window_ticks(1_000_000, 0) == 1_000_000
     # no common divisor is large enough: aligned at the scoring start, <= 10 000 windows
-    d = case_plan._monitor_decimation(100_003, 5_000)
+    d = reference.helper_monitor_window_ticks(100_003, 5_000)
     assert 5_000 % d == 0 and 100_003 // d <= 10_000
-    assert case_plan._monitor_decimation(1_000_003, 7) == 101               # scoring start shorter than one window
+    assert reference.helper_monitor_window_ticks(1_000_003, 7) == 101               # scoring start shorter than one window
 
 
 @pytest.mark.parametrize("sr, match", [({"duration_s": -0.01}, "positive"), ({"window_s": "x"}, "positive"),
@@ -411,7 +411,7 @@ def test_estimate_record_memory_uses_each_case_ring_count(tmp_path):
 
 def test_a_bad_sweep_point_fails_before_any_case_runs(tmp_path, monkeypatch):
     calls = []
-    monkeypatch.setattr(protocols, "_execute", lambda *a, **k: calls.append(a) or None)
+    monkeypatch.setattr(protocols, "assembly_case_result", lambda *a, **k: calls.append(a) or None)
     p = _write(tmp_path, "e.yaml", BASE_YAML)
     for grid in ("{ring.optics.q_loaded: [3600, -1]}", "{corner: [g26_h86, g26]}",
                  "{controller: [pi_lock_c, {name: pi_lock_c, params: {no_such_param: 1}}]}"):
@@ -455,11 +455,11 @@ def test_plant_fingerprint_covers_plant_controller_and_start_only(tmp_path):
     c = experiment.load(p, overrides=["controller.params.fraction=0.6"])
     d = experiment.load(p, overrides=["ring.optics.q_loaded=4000"])
     w = {"batch": 1, "uncertainty": "nominal", "variation": "off", "seeds": a.seeds}
-    fa = experiment.plant_fingerprint(a.cfg, "warm", w)
-    assert fa == experiment.plant_fingerprint(b.cfg, "warm", w)          # experiment section and compression excluded
-    assert fa != experiment.plant_fingerprint(a.cfg, "cold", w)
-    assert fa != experiment.plant_fingerprint(c.cfg, "warm", w) and fa != experiment.plant_fingerprint(d.cfg, "warm", w)
-    assert fa != experiment.plant_fingerprint(a.cfg, "warm", dict(w, uncertainty="sample", batch=8))   # other worlds
+    fa = experiment.helper_plant_fingerprint(a.cfg, "warm", w)
+    assert fa == experiment.helper_plant_fingerprint(b.cfg, "warm", w)          # experiment section and compression excluded
+    assert fa != experiment.helper_plant_fingerprint(a.cfg, "cold", w)
+    assert fa != experiment.helper_plant_fingerprint(c.cfg, "warm", w) and fa != experiment.helper_plant_fingerprint(d.cfg, "warm", w)
+    assert fa != experiment.helper_plant_fingerprint(a.cfg, "warm", dict(w, uncertainty="sample", batch=8))   # other worlds
 
 
 def test_corners_from_presets_and_maps(tmp_path):
@@ -486,16 +486,16 @@ def test_plan_compare_and_sweep(tmp_path):
     exp = experiment.load(p, overrides=["experiment.kind=compare", "experiment.controllers=[pi_lock_c, kalman_lqg_c]",
                                         "experiment.n_mc=4", "experiment.corners=[g26_h86]",
                                         "experiment.uncertainty=lhs"])
-    labels = [c.label for c in case_plan._plan(exp)]
+    labels = [c.label for c in case_plan.assembly_experiment_cases(exp)]
     assert labels == ["pi_lock_c/nominal", "pi_lock_c/corner/g26_h86", "pi_lock_c/worlds",
                       "kalman_lqg_c/nominal", "kalman_lqg_c/corner/g26_h86", "kalman_lqg_c/worlds"]
-    worlds = [c for c in case_plan._plan(exp) if c.label.endswith("worlds")][0]
+    worlds = [c for c in case_plan.assembly_experiment_cases(exp) if c.label.endswith("worlds")][0]
     assert worlds.batch == 4 and worlds.uncertainty == "lhs"
     sw = experiment.load(p, overrides=["experiment.kind=sweep",
                                        "experiment.grid={ring.optics.q_loaded: [3600, 4000], "
                                        "'alt:uncertainty.thermo_optic': [H_solver, H86], "
                                        "controller: [pi_lock_c, mpc_c]}"])
-    cases = case_plan._plan(sw)
+    cases = case_plan.assembly_experiment_cases(sw)
     assert len(cases) == 8
     assert cases[0].overrides == ("ring.optics.q_loaded=3600",)
     assert cases[0].alts == {"uncertainty.thermo_optic": "H_solver"}
@@ -506,13 +506,13 @@ def test_mc_chunks_and_lhs_limit(tmp_path):
     p = _write(tmp_path, "e.yaml", BASE_YAML)
     exp = experiment.load(p, overrides=["experiment.kind=mc", "experiment.n_mc=5", "experiment.uncertainty=sample",
                                         "experiment.max_worlds_per_plant=2", "experiment.seeds.noise=7"])
-    cases = case_plan._plan(exp)
+    cases = case_plan.assembly_experiment_cases(exp)
     assert [c.batch for c in cases] == [2, 2, 1]
     assert [c.seeds["noise"] for c in cases] == [7, 9, 11]
     lhs = experiment.load(p, overrides=["experiment.kind=mc", "experiment.n_mc=5", "experiment.uncertainty=lhs",
                                         "experiment.max_worlds_per_plant=2"])
     with pytest.raises(experiment.ExperimentError, match="Latin hypercube"):
-        case_plan._plan(lhs)
+        case_plan.assembly_experiment_cases(lhs)
 
 
 def test_compressed_scenario_only_in_run_and_acceptance(tmp_path):
@@ -663,7 +663,7 @@ def test_a_sweep_cannot_accelerate_one_point_without_comparing_it(tmp_path, monk
     p = _write(tmp_path, "speeds.yaml", BASE_YAML.replace("scenario: {name: static}", "scenario: {name: soak}"))
     def unexpected_run(*args, **kwargs):
         pytest.fail("a case ran before the accelerated grid point was checked")
-    monkeypatch.setattr(protocols, "_execute", unexpected_run)
+    monkeypatch.setattr(protocols, "assembly_case_result", unexpected_run)
     overrides = ["experiment.kind=sweep", "experiment.grid={scenario.time_compression: [1, 2]}"]
     for operation in (experiment.run, experiment.estimate):
         with pytest.raises(experiment.ExperimentError, match="point_001.*2× time compression"):
@@ -683,3 +683,16 @@ def test_survey_optical_span_needs_every_ring_and_requested_temperature():
     rule = scoring.assembly_criteria([dict(metric="bnd4_reloma_variation_db", rings=[0], op="<", value=1)])
     result = scoring.validation_experiment_criteria(rule, {"survey": {"bnd4_reloma_variation_db": [[0.0, 0.0]]}})
     assert not result[0]["pass"] and "no ring axis" in result[0]["per_case"]["survey"]["error"]
+
+
+def test_swept_scenario_supplies_each_runs_duration(tmp_path):
+    """Without an explicit duration, each soak must cover its own requested number of full cycles."""
+    path = _write(tmp_path, "soak.yaml", """\
+        extends: g26
+        scenario: {name: soak, params: {n_cycles: 1, cycle_s: 10}}
+        experiment:
+          kind: sweep
+          grid: {scenario.params.n_cycles: [1, 3]}
+        """)
+    result = experiment.estimate(path)
+    assert [case["ticks"] for case in result["cases"]] == [10_000_000, 30_000_000]

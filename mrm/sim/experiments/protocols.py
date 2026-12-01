@@ -5,7 +5,9 @@ import json
 from typing import Any, Callable
 import numpy as np
 
-from .case_plan import CaseResult, _execute, _plan
+from .case_plan import assembly_experiment_cases
+from .case_run import assembly_case_result
+from .cases import CaseResult
 from .comparison import assembly_controller_comparison
 from .compression import validation_compressed_case
 from .configuration import Experiment
@@ -28,7 +30,7 @@ def assembly_single_run(
     str,  # return[4] = status (1) - outcome of this experiment, including refused compression or failed acceptance - type str scalar
     dict,  # return[5] = extras (mixed units) - additional saved survey arrays or convergence evidence - type dict
 ]:
-    (main,) = _plan(exp)
+    (main,) = assembly_experiment_cases(exp)
     validation_experiment_cases(exp, [main])
     lines = assembly_report_header(exp, main.controller is not None)
     ok, results, extra, glines = validation_compressed_case(exp, main, log)
@@ -46,7 +48,7 @@ def assembly_single_run(
             extra,
         )
     # Once the time scale is supported, execute the device and score its own ring readings.
-    r = _execute(exp, main, log)
+    r = assembly_case_result(exp, main, log)
     results.append(r)
     ws = packing_world_scores(r.metrics)
     summary = {"status": "ok", "world_summary": {k: v.tolist() for k, v in ws.items()},
@@ -79,14 +81,14 @@ def assembly_parameter_sweep(
     str,  # return[4] = status (1) - outcome of this experiment, including refused compression or failed acceptance - type str scalar
     dict,  # return[5] = extras (mixed units) - additional saved survey arrays or convergence evidence - type dict
 ]:
-    cases = _plan(exp)
+    cases = assembly_experiment_cases(exp)
     validation_experiment_cases(exp, cases)
     results = []
     rows = {}
     pts = []
     # Each grid point deliberately fixes different inputs, so retain its assignment next to its bank measurements.
     for c in cases:
-        r = _execute(exp, c, log)
+        r = assembly_case_result(exp, c, log)
         results.append(r)
         world_scores = packing_world_scores(r.metrics)
         rows[f"{c.label} {json.dumps(c.meta['assignment'], default=str)}"] = world_scores
@@ -118,9 +120,9 @@ def assembly_monte_carlo(
     str,  # return[4] = status (1) - outcome of this experiment, including refused compression or failed acceptance - type str scalar
     dict,  # return[5] = extras (mixed units) - additional saved survey arrays or convergence evidence - type dict
 ]:
-    cases = _plan(exp)
+    cases = assembly_experiment_cases(exp)
     validation_experiment_cases(exp, cases)
-    results = [_execute(exp, c, log) for c in cases]
+    results = [assembly_case_result(exp, c, log) for c in cases]
     ws = {}
     # Consecutive batches cover distinct device indices from the same sampling experiment.
     for r in results:

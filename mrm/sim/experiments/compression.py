@@ -14,7 +14,11 @@ from mrm.scenarios.convergence import (
 from mrm.scenarios.definition import Scenario
 from mrm.scenarios.signals import CompressionError
 from mrm.sim import manifest
-from .case_plan import Case, CaseResult, _case_config, _execute, _scenario, _worlds_of, load_certificate, plant_fingerprint
+from mrm.scenarios.registry import assembly_scenario_from_config
+from .case_inputs import assembly_case_inputs
+from .case_run import assembly_case_result
+from .cases import Case, CaseResult
+from .certificates import io_read_compression_certificate, helper_plant_fingerprint
 from .configuration import Experiment
 
 
@@ -27,7 +31,7 @@ def assembly_convergence_cases(
     list[Case]  # return = cases (mixed units) - ordered runs sharing the main devices and start with one physical cycle per speed - type list[Case]
 ):
     comparisons = assembly_convergence_plan(scenario, exp.option("compression_factors"))
-    cfg, _, _, _ = _case_config(exp, main)
+    cfg, _, _, _ = assembly_case_inputs(exp, main)
     tick_s = float(cfg.helper_device_value("sim.dt_plant_s"))
     cases = []
     # The physical cycle is shared but its simulated duration and sampled clock grid vary with speed.
@@ -93,7 +97,7 @@ def _validation_run_speeds(
     readings = {}
     # Each comparison uses the same physical cycle at one of the speeds to be assessed.
     for case in assembly_convergence_cases(exp, main, scenario):
-        result = _execute(exp, case, log)
+        result = assembly_case_result(exp, case, log)
         results.append(result)
         row = {}
         # Store the six measurements required for comparing this case to real time.
@@ -141,9 +145,9 @@ def validation_compressed_case(
     list[str],  # return[3] = messages (1) - reason for the accepted speed or the refusal - type list[str]
 ]:
     # A planned case may carry its own disturbance. Otherwise resolve the YAML with this case's overrides.
-    cfg, entry, _, _ = _case_config(exp, main)
+    cfg, entry, _, _ = assembly_case_inputs(exp, main)
     # Convergence cases carry a specific waveform. Other cases inherit the resolved device scenario.
-    scenario = main.scenario if main.scenario is not None else _scenario(cfg)
+    scenario = main.scenario if main.scenario is not None else assembly_scenario_from_config(cfg)
     # Real time supplies its own physical reference.
     if scenario.time_compression == 1.0:
         # No auxiliary runs or comparison reports are needed at ordinary speed.
@@ -154,12 +158,14 @@ def validation_compressed_case(
             [],
         )
     # Include device, software, start, scoring settings and worlds when deciding whether saved evidence can be reused.
-    worlds = _worlds_of(exp, main)
+    worlds = {"batch": main.batch, "uncertainty": main.uncertainty, "variation": main.variation,
+              "seeds": dict(main.seeds if main.seeds is not None else exp.seeds),
+              "score_from_s": float(exp.option("score_from_s") or 0.0)}
     # Controller choice can be supplied on the case itself, independently of the controller section on the device.
     worlds["controller"] = None if entry is None else {"name": entry["name"], "params": entry.get("params", {})}
     worlds["self_reference"] = main.self_reference
     worlds["oracle"] = exp.option("oracle")
-    plant_id = plant_fingerprint(cfg, main.start, worlds)
+    plant_id = helper_plant_fingerprint(cfg, main.start, worlds)
     engine_id = manifest.io_engine_fingerprint()
     path = exp.option("convergence_certificate")
     # Reused certificates need no new comparison cases. A fresh comparison records every executed case here.
@@ -168,7 +174,7 @@ def validation_compressed_case(
     if path:
         saved = exp.source.get("certificate")
         # During a replay, read the evidence captured with the run. A fresh experiment loads the named file.
-        cert = ConvergenceCertificate.assembly_recorded_certificate(saved) if saved else load_certificate(path)
+        cert = ConvergenceCertificate.assembly_recorded_certificate(saved) if saved else io_read_compression_certificate(path)
         report = {"certificate": cert.packing_certificate_record(), "from": str(path)}
     else:
         # Without saved evidence, run the real-time and accelerated comparisons on the main case's own devices.

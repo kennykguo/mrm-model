@@ -16,6 +16,7 @@ from mrm.sim.tick.layout import (
     RF_P_ABS,
     RI_HE_REG,
     RI_ORDER,
+    TR_I_MON,
     TR_ORACLE,
     TR_RELOMA,
     WI_ORACLE_NEXT,
@@ -110,6 +111,7 @@ def io_record_world_endpoint(
         S.m_ai[b],
         S.m_hist[b],
         S.m_runhist[b],
+        truth[TR_I_MON],
     )
     for n in range(n_r):
         ring_float[RF_BITS, n] = 0.0

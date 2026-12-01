@@ -12,17 +12,10 @@ from typing import Callable, Mapping, Sequence
 import numpy as np
 
 from mrm.params.config import Config
-from mrm.sim.experiments.case_plan import (
-    Case,
-    CaseResult,
-    ExperimentResult,
-    _case_config,
-    _make_controller,
-    _period_ticks,
-    _plan,
-    load_certificate,
-    plant_fingerprint,
-)
+from mrm.sim.experiments.case_inputs import assembly_case_inputs, assembly_case_controller, helper_case_controller_ticks
+from mrm.sim.experiments.case_plan import assembly_experiment_cases
+from mrm.sim.experiments.cases import Case, CaseResult, ExperimentResult
+from mrm.sim.experiments.certificates import io_read_compression_certificate, helper_plant_fingerprint
 from mrm.sim.experiments.configuration import (
     Experiment,
     _corners,
@@ -63,7 +56,7 @@ __all__ = [
     "EXTENSION_KEYS", "OptionKey", "RANK_METRICS",
     "ExperimentError", "Experiment", "Criterion", "Case", "CaseResult", "ExperimentResult", "load", "from_config",
     "run", "estimate", "rerun", "packing_world_scores", "validation_rank_stability", "validation_experiment_criteria", "assembly_experiment_records",
-    "assembly_standard_records", "plant_fingerprint", "load_certificate", "RANKABLE", "config_hash_without_options",
+    "assembly_standard_records", "helper_plant_fingerprint", "io_read_compression_certificate", "RANKABLE", "config_hash_without_options",
 ]
 
 
@@ -354,15 +347,15 @@ def estimate(experiment, *, overrides=None, alts=None, kind: str | None = None,
     rate = cfg.helper_device_value("controller_interface.update_rate_hz")
     n_threads = exp.n_threads
     rows = []
-    cases = _plan(exp)
+    cases = assembly_experiment_cases(exp)
     accelerated = validation_experiment_cases(exp, cases)
     if accelerated is not None and not exp.option("convergence_certificate"):
         from mrm.sim.experiments.compression import assembly_convergence_cases
         cases = assembly_convergence_cases(exp, cases[0], accelerated) + cases
     for c in cases:
         # each case can have a different controller and update rate.
-        cfg_c, entry, _, _ = _case_config(exp, c)
-        ctrl = _make_controller(entry) if entry else None
+        cfg_c, entry, _, _ = assembly_case_inputs(exp, c)
+        ctrl = assembly_case_controller(entry) if entry else None
         rate_c = cfg_c.helper_device_value("controller_interface.update_rate_hz")
         policy_c = str(cfg_c.helper_device_value("sim.substep_policy", "fixed"))
         path = "open" if ctrl is None else ("compiled" if isinstance(ctrl, CompiledController) else "python")
@@ -380,7 +373,7 @@ def estimate(experiment, *, overrides=None, alts=None, kind: str | None = None,
             perf["locked_steady_state_s_per_point_world"] * B * (2 if c.self_reference is not None else 1)
             if c.start == "warm" else 0.0)
         wall = (n_ticks + pre_ticks) * us_per_tick * 1e-6 + t_py + t_setup
-        rec = c.record if c.record is not None else (assembly_standard_records(n_ticks, _period_ticks(cfg_c))
+        rec = c.record if c.record is not None else (assembly_standard_records(n_ticks, helper_case_controller_ticks(cfg_c))
                                                      if c.record_default else [])
         N = cfg_c.helper_ring_count
         rec_bytes = sum((n_ticks // r.decimation) * B * N * 8 for r in rec)

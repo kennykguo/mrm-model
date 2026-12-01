@@ -5,7 +5,7 @@ import math
 from typing import Any, Mapping, Sequence
 import numpy as np
 
-from .case_plan import CaseResult
+from .cases import CaseResult
 from .configuration import Experiment
 from .population import packing_world_quantiles
 from .scoring import assembly_criteria, validation_experiment_criteria

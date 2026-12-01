@@ -6,7 +6,9 @@ from collections.abc import Sequence
 
 from mrm.core.timing import validation_duration_ticks
 from mrm.scenarios.definition import Scenario
-from .case_plan import Case, _case_config, _make_controller, _scenario
+from mrm.scenarios.registry import assembly_scenario_from_config
+from .case_inputs import assembly_case_inputs, assembly_case_controller
+from .cases import Case
 from .configuration import Experiment
 from .settings import ExperimentError
 
@@ -22,7 +24,7 @@ def validation_experiment_cases(
     accelerated = None
     # A sweep can change the clock or accelerate a disturbance at only one grid point.
     for case in cases:
-        cfg, entry, _, _ = _case_config(exp, case)
+        cfg, entry, _, _ = assembly_case_inputs(exp, case)
         tick_s = float(cfg.helper_device_value("sim.dt_plant_s"))
         validation_duration_ticks(case.duration_s, tick_s, "experiment.duration_s")
         # Batched worlds can share an identical resolved device, controller and scenario.
@@ -32,8 +34,8 @@ def validation_experiment_cases(
             continue
         visited.add(identity)
         # An explicit convergence waveform replaces the disturbance defined in the case's YAML.
-        scenario = case.scenario if case.scenario is not None else _scenario(cfg)
-        _make_controller(entry)
+        scenario = case.scenario if case.scenario is not None else assembly_scenario_from_config(cfg)
+        assembly_case_controller(entry)
         # Real-time scenarios require no evidence about acceleration.
         if scenario.time_compression != 1.0:
             # Only a single run or single-case acceptance protocol can collect a certificate for this setup.
