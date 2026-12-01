@@ -99,12 +99,12 @@ def run_one(name: str, plant_kw: dict):
     common.update(plant_kw)
     if name == "steady_pi":
         cfg = load_g26()
-        res = runner.run(cfg, registry.assembly_controller("pi_lock_c", {}), library.assembly_static(), duration_s=40e-3,
+        res = runner.physics_run_scenario(cfg, registry.assembly_controller("pi_lock_c", {}), library.assembly_static(), duration_s=40e-3,
                          record=record_specs(1), heater_code="locked_steady_state", reset_protocol="branch_high",
                          settle=True, **common)
     elif name == "a1_pi":
         cfg = load_g26()
-        res = runner.run(cfg, registry.assembly_controller("pi_lock_c", {}),
+        res = runner.physics_run_scenario(cfg, registry.assembly_controller("pi_lock_c", {}),
                          library.assembly_a1_slide10_aggressor(phase_s=library.A1_PERIOD_S / 2), duration_s=library.A1_PERIOD_S,
                          record=record_specs(10, "mean"), heater_code="locked_steady_state",
                          reset_protocol="branch_high", settle=True, **common)
@@ -116,7 +116,7 @@ def run_one(name: str, plant_kw: dict):
             generators.assembly_step("laser.power_delta_db", 5e-3, 10.0 * math.log10(1.1), label="pstep",
                             provenance="assumed", source="", note="perf baseline +10 % laser power"),)),
         ])
-        res = runner.run(cfg, None, scenario, duration_s=25e-3, record=record_specs(1),
+        res = runner.physics_run_scenario(cfg, None, scenario, duration_s=25e-3, record=record_specs(1),
                          heater_code="locked_steady_state", reset_protocol="branch_high", settle=True, **common)
     elif name == "heater_sweep":
         cfg = load_g26()
@@ -125,19 +125,19 @@ def run_one(name: str, plant_kw: dict):
         from mrm.control.api import ControllerSpec
         _, pp, _ = runner.assembly_run_inputs(cfg, batch=1, seeds=0, uncertainty="nominal", variation="off")
         spec = ControllerSpec.assembly_from_config(cfg, n_batch=1, nominal=cfg)
-        codes = runner.warm_start_codes(Plant(pp, None, spec), cfg, mode="locked_steady_state")
+        codes = runner.solver_warm_start_codes(Plant(pp, None, spec), cfg, mode="locked_steady_state")
         c_end = np.minimum(np.asarray(codes, float)[0] * 1.15, 65535.0)        # 65535: g26 ring.heater.code_max
-        res = runner.run(cfg, RampController(c_end, 40e-3), library.assembly_static(), duration_s=42e-3,
+        res = runner.physics_run_scenario(cfg, RampController(c_end, 40e-3), library.assembly_static(), duration_s=42e-3,
                          record=record_specs(1), reset_protocol="branch_low", settle=True, **common)
     elif name == "idle_traffic":
         cfg = load_g26()
-        res = runner.run(cfg, None, library.assembly_traffic_start_stop(t_start_s=10e-3), duration_s=30e-3,
+        res = runner.physics_run_scenario(cfg, None, library.assembly_traffic_start_stop(t_start_s=10e-3), duration_s=30e-3,
                          record=record_specs(1), heater_code="locked_steady_state", reset_protocol="branch_high",
                          settle=True, **common)
     elif name == "mc8_pi":
         cfg = load_g26()
         common.update(uncertainty="sample", variation="sample", seeds=1000, batch=8)
-        res = runner.run(cfg, registry.assembly_controller("pi_lock_c", {}), library.assembly_static(), duration_s=10e-3,
+        res = runner.physics_run_scenario(cfg, registry.assembly_controller("pi_lock_c", {}), library.assembly_static(), duration_s=10e-3,
                          record=record_specs(10, "mean"), heater_code="locked_steady_state",
                          reset_protocol="branch_high", settle=True,
                          n_threads=int(os.environ.get("MRM_PERF_THREADS", "4")), **common)

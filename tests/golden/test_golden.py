@@ -2,13 +2,11 @@
 
 Read this first. These tests block CI. Each case of mrm.control.cli.GOLDEN_CASES is rerun on the engine, and its
 summary metrics are compared with tests/golden/<preset>__<scenario>.npz (the comparison rule and the tolerance are in
-the mrm.control.cli module docstring; tests/golden/README.md lists the cases). A file changes only through
+mrm.control.cli.validation_compare_golden, and tests/golden/README.md lists the cases). A file changes only through
 ``mrm golden --update --reason "..."``, and docs/CHANGELOG.md must then name its data hash
 (test_every_golden_file_is_in_the_changelog).
 
-Runtime with a warm numba cache: ~2 s (static) and ~5 s (A1, three runs of 130.7 ms) on the shared M2; the
-compressed soak (one run of 12.18 s simulated under the auto policy) 95 s on an idle machine, ~3.5 min under
-load, so its case is marked slow.
+The compressed soak covers 12.18 seconds of simulated time. Pytest marks it slow.
 """
 from __future__ import annotations
 
@@ -50,7 +48,7 @@ def test_every_golden_file_is_in_the_changelog():
         if sha not in text:
             missing.append(f"{p.name} (data sha256 {sha})")
     for p in sorted((ROOT / "tests" / "golden" / "vectors").glob("*.npz")):
-        sha = vectors.load_vectors(p).sha256()[:12]
+        sha = vectors.io_load_vectors(p).io_array_checksum()[:12]
         if sha not in text:
             missing.append(f"vectors/{p.name} (sha256 {sha})")
     assert not missing, ("docs/CHANGELOG.md has no line for " + ", ".join(missing)

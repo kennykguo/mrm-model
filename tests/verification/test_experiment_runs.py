@@ -122,7 +122,7 @@ def test_score_from_leaves_the_plant_and_records_untouched(tmp_path):
             kw = {} if sf is None else {"score_from_s": sf}
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
-                out.append(runner.run("g26", ctrl, "static", duration_s=4e-3, uncertainty="nominal",
+                out.append(runner.physics_run_scenario("g26", ctrl, "static", duration_s=4e-3, uncertainty="nominal",
                                       variation="off", heater_code="locked_steady_state", settle=True, record=rec,
                                       **kw))
         a, b, c = out
@@ -155,10 +155,10 @@ def test_scored_metrics_equal_the_scored_ticks_of_a_full_trace_and_keep_the_orac
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         tgt = {"lock_reference": "target", "lock_target_pm": 100.0}
-        full = runner.run("g26", "pi_lock_c", "static", record=rec, metrics=tgt, **kw)
-        part = runner.run("g26", "pi_lock_c", "static", record=rec, metrics=tgt, score_from_s=4e-3, **kw)
-        fo = runner.run("g26", "pi_lock_c", "static", metrics={"lock_reference": "oracle"}, **kw)
-        so = runner.run("g26", "pi_lock_c", "static", metrics={"lock_reference": "oracle"}, score_from_s=4e-3, **kw)
+        full = runner.physics_run_scenario("g26", "pi_lock_c", "static", record=rec, metrics=tgt, **kw)
+        part = runner.physics_run_scenario("g26", "pi_lock_c", "static", record=rec, metrics=tgt, score_from_s=4e-3, **kw)
+        fo = runner.physics_run_scenario("g26", "pi_lock_c", "static", metrics={"lock_reference": "oracle"}, **kw)
+        so = runner.physics_run_scenario("g26", "pi_lock_c", "static", metrics={"lock_reference": "oracle"}, score_from_s=4e-3, **kw)
     d = full.trace[rec[0].packing_record_key]["value"][4000:]                   # (ticks, B, N) m: the scored ticks
     m = part.metrics
     assert np.array_equal(m["max_abs_detuning_pm"], np.abs(d).max(axis=0) * 1e12)
@@ -179,7 +179,7 @@ def test_scored_peak_slew_does_not_depend_on_where_the_split_falls():
     kw = dict(duration_s=8e-3, uncertainty="nominal", variation="off", heater_code="locked_steady_state", settle=True)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        slews = [runner.run("g26", "pi_lock_c", "a1", score_from_s=k * 1e-6, **kw).metrics["peak_slew_codes_per_s"]
+        slews = [runner.physics_run_scenario("g26", "pi_lock_c", "a1", score_from_s=k * 1e-6, **kw).metrics["peak_slew_codes_per_s"]
                  for k in (5000, 5005, 5009)]
     assert slews[0].tobytes() == slews[1].tobytes() == slews[2].tobytes()
 

@@ -268,7 +268,7 @@ class _Tap:
 
 
 class _TapPlant(Plant):
-    """The Plant of runner.run with two read-only taps. Both are active after reset.
+    """The Plant of runner.physics_run_scenario with two read-only taps. Both are active after reset.
 
     Tap 1: every SAMPLE ticks, the thermal source powers (th_u1, the input of the last interval), a device row and
     the crosstalk lag split (xt_sum, xt_n); at every frame end also the metric accumulators (msnaps).
@@ -329,7 +329,7 @@ class _TapPlant(Plant):
         return row
 
     def _capture(self):
-        """Record what the taps read at the present tick (called after every block that run() hands to Plant.physics_run_ticks)."""
+        """Record what the taps read at the present tick (called after every block that physics_run_scenario() hands to Plant.physics_run_ticks)."""
         k = int(self.tick)
         if k != self.u_ticks[-1]:
             self.u_ticks.append(k)
@@ -365,7 +365,7 @@ class _TapPlant(Plant):
 
 @contextlib.contextmanager
 def tapped(snap_ticks, dec=None):
-    """Inside the block, runner.run builds _TapPlant instead of Plant; yields the _Tap that collects the plants.
+    """Inside the block, runner.physics_run_scenario builds _TapPlant instead of Plant; yields the _Tap that collects the plants.
 
     snap_ticks: ticks at which Truth is copied (the key frames). dec: frame length in ticks (metric snapshots at
     every frame end), or None."""
@@ -1540,10 +1540,10 @@ def static_s_curve(pp, sysm, truth, u_now, ring=0, t_below_k=75.0, t_above_k=20.
         if p <= 0:
             out["code"][i] = np.nan
             continue
-        cc = lock_conditions._code_for_power(hp, 0, ring, p, out["t_h"][i])
+        cc = lock_conditions._solver_heater_code_for_power(hp, 0, ring, p, out["t_h"][i])
         if math.isfinite(cc) and cc > hp.code_lo:
-            p_hi = lock_conditions._heater_drive(hp, 0, ring, cc, out["t_h"][i])[0]
-            p_lo = lock_conditions._heater_drive(hp, 0, ring, cc - 1, out["t_h"][i])[0]
+            p_hi = lock_conditions._physics_heater_drive(hp, 0, ring, cc, out["t_h"][i])[0]
+            p_lo = lock_conditions._physics_heater_drive(hp, 0, ring, cc - 1, out["t_h"][i])[0]
             cc = cc - 1 + (p - p_lo) / max(p_hi - p_lo, 1e-30)
         out["code"][i] = cc
     return out
@@ -1613,7 +1613,7 @@ def bistability(log, quick, checks):
         # the warm start (every ring at its locked-steady-state lock code, settled): the state the S-curve holds the
         # other sources in, and the codes the other rings keep during the sweep
         with tapped([SAMPLE]) as tap:  # Truth is filled from the first tick on
-            w = runner.run(
+            w = runner.physics_run_scenario(
                 cfg,
                 None,
                 sc,
@@ -1658,7 +1658,7 @@ def bistability(log, quick, checks):
             RecordSpec("t_ring_k", dec, "mean"),
         ]
         t0 = time.perf_counter()
-        res = runner.run(
+        res = runner.physics_run_scenario(
             cfg,
             ctrl,
             sc,

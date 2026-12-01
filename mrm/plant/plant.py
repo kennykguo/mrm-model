@@ -425,7 +425,7 @@ class Plant:
         if self._run_block is None:
             validation_check_kernel_storage(self.P, "P")
             validation_check_kernel_storage(self.S, "S")
-            self._run_block = kernel.get_run_block(self.P, self.S)
+            self._run_block = kernel.assembly_world_block_runner(self.P, self.S)
         return self._run_block
 
     # advance up to n_ticks using MODE_OPEN, MODE_COMPILED, or MODE_PYTHON.

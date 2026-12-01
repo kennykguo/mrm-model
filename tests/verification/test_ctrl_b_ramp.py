@@ -289,7 +289,7 @@ def test_start_delay_counts_from_the_first_step_after_reset(nominal):
 
 
 def test_acquire_then_lock_exposes_the_lock_latency_before_reset():
-    """The runner reads Controller.latency_ticks once, BEFORE reset (mrm.sim.runner.run): the sequencer must know
+    """The runner reads Controller.latency_ticks once, BEFORE reset (mrm.sim.runner.physics_run_scenario): the sequencer must know
     its lock's pipeline depth at construction (it built the lock at reset, so a lock with latency 3 ran with 0)."""
     pytest.importorskip("mrm.control.baselines.pi_lock")
     c = registry.assembly_controller("acquire_then_lock", {"lock": {"name": "mrm.control.baselines.pi_lock:PiLock",

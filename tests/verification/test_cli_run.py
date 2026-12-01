@@ -43,7 +43,7 @@ def test_commands_are_registered():
     for name in ("run", "sweep", "mc", "compare", "robust", "acceptance", "rerun"):
         assert name in cli.COMMANDS
     from mrm.sim import cli as sim_cli
-    sim_cli.register_cli(cli.assembly_register_command)                 # registering again with the same functions is allowed
+    sim_cli.assembly_register_experiment_commands(cli.assembly_register_command)                 # registering again with the same functions is allowed
 
 
 def test_dry_run_prints_the_estimate(exp_file, capsys):

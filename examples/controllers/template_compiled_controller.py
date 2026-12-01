@@ -61,5 +61,5 @@ def my_step(p, pf, s, sf, obs, act):
 
 
 def make_my_compiled_lock(peak_codes: float = 58000.0, fraction: float = 0.7, k_i_codes: float = 400.0):
-    """A CompiledController ready for mrm.sim.runner.run(..., controller=...)."""
+    """A CompiledController ready for mrm.sim.runner.physics_run_scenario(..., controller=...)."""
     return CompiledController("my_compiled_lock", my_init, my_step, params_f64=[peak_codes, fraction, k_i_codes])

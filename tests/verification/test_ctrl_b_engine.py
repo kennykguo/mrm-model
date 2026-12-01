@@ -1,4 +1,4 @@
-"""Checks the group-B controllers on the compiled engine (mrm.sim.runner.run, Python controller path).
+"""Checks the group-B controllers on the compiled engine (mrm.sim.runner.physics_run_scenario, Python controller path).
 
 Read this first
 ---------------
@@ -64,7 +64,7 @@ def run_engine(ctrl, duration_s, scenario=None, record=(("detuning_m", 10, "mean
     cfg = load_g26(knowledge=KNOW) if cfg is None else cfg
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return runner.run(cfg, controller=ctrl, scenario=library.assembly_static() if scenario is None else scenario,
+        return runner.physics_run_scenario(cfg, controller=ctrl, scenario=library.assembly_static() if scenario is None else scenario,
                           duration_s=duration_s, batch=1, uncertainty="nominal", variation="off",
                           record=list(record), reset_protocol="branch_low", **kw)
 

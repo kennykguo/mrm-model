@@ -83,13 +83,13 @@ def c_args(c: FxpPi, setpoint=None):
 def test_c_controller_closed_loop_is_bit_identical(cfg, build, profile):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        ref = runner.run(cfg, FxpPi(), scenario(), duration_s=3e-3, record=REC, **RUN)
+        ref = runner.physics_run_scenario(cfg, FxpPi(), scenario(), duration_s=3e-3, record=REC, **RUN)
     c = FxpPi()
     with bridge.BridgeController(bridge.io_spawn_peer([str(build[profile]), *c_args(c)]), profile=profile,
                                  keep_times=True) as bc:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            res = runner.run(cfg, bc, scenario(), duration_s=3e-3, record=REC, **RUN)
+            res = runner.physics_run_scenario(cfg, bc, scenario(), duration_s=3e-3, record=REC, **RUN)
     assert bc.remote_name == "fxp_pi_c"
     for k in ref.trace:
         assert np.array_equal(ref.trace[k]["value"], res.trace[k]["value"]), k
@@ -107,7 +107,7 @@ def _drive(exe_args, spec, obs, ticks, profile="full"):
         bc.reset(spec)
         held = None
         for k in range(K):
-            acts = bc.step(vectors.observation_from_flat(spec, obs[k], int(ticks[k])))
+            acts = bc.step(vectors.packing_observation_from_flat(spec, obs[k], int(ticks[k])))
             if "tx.heater" in acts:
                 held = np.asarray(acts["tx.heater"], dtype=np.int64)
             out[k] = held
@@ -117,10 +117,10 @@ def _drive(exe_args, spec, obs, ticks, profile="full"):
 
 
 def test_golden_vectors_replay_through_c(build, spec):
-    v = vectors.load_vectors(GOLDEN_VEC)
+    v = vectors.io_load_vectors(GOLDEN_VEC)
     assert v.spec_fingerprint == spec.helper_spec_fingerprint()
     got, bc = _drive([str(build["full"]), *c_args(FxpPi())], spec, v.obs, v.ticks)
-    exp = v.channel("tx.heater", "act")
+    exp = v.packing_channel_words("tx.heater", "act")
     n = int((got != exp).sum())
     assert n == 0, f"{n} heater actions differ from the golden vectors"
     rt = np.median(bc.rt_samples[10:]) * 1e6

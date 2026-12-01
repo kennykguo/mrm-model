@@ -67,7 +67,7 @@ PERF_REFERENCE = {
     "python_us_per_edge": 300.0,          # Python controller path - ~100-300 us per edge (ENGINE.md 5 - pi_lock ~0.3 ms measured from the scorecard) - controller dependent - wdm_supervisor at B = 8 measured ~2 ms per edge (acceptance B5)
     "python_us_per_edge_per_world": 2.0,  # assumed growth of the per-edge cost with B (observation packing)
     "setup_s": 1.0,                       # realize + Plant build + settle (measured 0.6-1.7 s for B = 1..64)
-    "locked_steady_state_s_per_point_world": 0.012,  # runner.solve_locked_steady_state, measured - 144 points of g26 in 1.7 s (A7)
+    "locked_steady_state_s_per_point_world": 0.012,  # runner.solver_locked_steady_state, measured - 144 points of g26 in 1.7 s (A7)
     "cold_compile_s": 110.0,              # empty numba cache - 104-110 s, peak RSS 2.0-2.3 GB
     "cold_compile_gb": 2.3,
     "ram_base_gb": 0.24,                  # measured - B = 1 run 0.24 GB peak RSS
@@ -98,7 +98,7 @@ EXTENSION_KEYS: tuple[OptionKey, ...] = (
               "how the plant starts: 'cold' = heaters at code_min, reset protocol sim.reset_protocol (g26: "
               "laser_ramp), cold thermal lags (a power-up); 'cold_settled' = heaters at code_min, thermal state "
               "settled from the cold branch, lasers on at t = 0 (branch_low); 'warm' = the oracle lock codes of "
-              "runner.solve_locked_steady_state with the thermal state settled on the hot branch (a steady lock; "
+              "runner.solver_locked_steady_state with the thermal state settled on the hot branch (a steady lock; "
               "runner heater_code='locked_steady_state_reachable', settle=True, reset_protocol='branch_high': a ring "
               "that its heater-up order cannot lock is moved to the next, bluer order, so sampled worlds differ from "
               "heater_code='locked_steady_state'). Default: the scenario's ResetSpec (warm_start -> warm, cold_start "

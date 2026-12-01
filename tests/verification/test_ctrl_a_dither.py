@@ -23,7 +23,8 @@ import test_ctrl_a_harness as harness
 from mrm.control import registry
 from mrm.control.api import Observation
 from mrm.control.baselines import dither_lockin
-from mrm.control.baselines.dither_lockin import DitherLockin, DitherLockinCompiled
+from mrm.control.baselines.dither_lockin import DitherLockin
+from mrm.control.baselines.dither_lockin_compiled import DitherLockinCompiled
 
 
 def report(tag, m: harness.LockMetrics, **extra):

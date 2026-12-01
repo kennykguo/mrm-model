@@ -39,7 +39,7 @@ from mrm.plant.plant import Plant
 from mrm.scenarios import generators
 from mrm.scenarios import registry as scenario_registry
 from mrm.sim import kernel
-from mrm.sim.runner import run, solve_locked_steady_state
+from mrm.sim.runner import physics_run_scenario, solver_locked_steady_state
 from mrm.units import C0
 
 # config overrides: a one-ring and a two-ring bank, each ring on its own line
@@ -139,7 +139,7 @@ def _pabs_curve(li, d):
 
 def _lock_code(cfg, bias=1.05):
     """The locked steady state of the nominal world at 25 C and bias (V), and the heater code of ring 0."""
-    qs = solve_locked_steady_state(cfg, ambient_c=[25.0], bias_v=[bias], batch=1, uncertainty="nominal",
+    qs = solver_locked_steady_state(cfg, ambient_c=[25.0], bias_v=[bias], batch=1, uncertainty="nominal",
                                    variation="off")
     return qs, int(qs.heater_code[0, 0, 0, 0])
 
@@ -164,7 +164,7 @@ def one_ring_lock():
 
 
 def test_locked_steady_state_lock_holds_open_loop(one_ring_lock):
-    """solve_locked_steady_state: the heater code it reports, applied open loop to the dynamic plant from the
+    """solver_locked_steady_state: the heater code it reports, applied open loop to the dynamic plant from the
     upper branch, holds the ring at the reported oracle detuning (the static map and the dynamic plant agree), and the
     reported relOMA is the plant's."""
     cfg, qs, code = one_ring_lock
@@ -544,7 +544,7 @@ def test_neighbour_lock_steps_by_cross_residue():
     recorded sources (absorbed and heater powers; junction and driver heat held) within 0.1 % of the step, and the
     step equals dc_gain[ring1, wg0] dP_abs,0 + dc_gain[ring1, wg1] dP_abs,1 within 1 %, carried by the cross path."""
     cfg = _g26_config(*TWO_RINGS, *CLEAN)
-    qs = solve_locked_steady_state(cfg, ambient_c=[25.0], bias_v=[1.05], batch=1, uncertainty="nominal",
+    qs = solver_locked_steady_state(cfg, ambient_c=[25.0], bias_v=[1.05], batch=1, uncertainty="nominal",
                                    variation="off")
     code0 = int(qs.heater_code[0, 0, 0, 0])
     c1 = 15000
@@ -748,11 +748,11 @@ def test_batch_and_thread_invariance():
     cfg = _g26_config("sim.reset_ramp_s=1e-4")
     rec = [("t_ring_k", 1, "last"), ("monitor_code", 1, "last"), ("p_heater_w", 1, "last")]
     kw = dict(duration_s=300e-6, record=rec, oracle=False, histogram=False)
-    r4a = run(cfg, None, batch=4, seeds={"device": 7, "uncertainty": 7, "noise": 3, "scenario": 5}, n_threads=1,
+    r4a = physics_run_scenario(cfg, None, batch=4, seeds={"device": 7, "uncertainty": 7, "noise": 3, "scenario": 5}, n_threads=1,
               **kw)
-    r4b = run(cfg, None, batch=4, seeds={"device": 7, "uncertainty": 7, "noise": 3, "scenario": 5}, n_threads=4,
+    r4b = physics_run_scenario(cfg, None, batch=4, seeds={"device": 7, "uncertainty": 7, "noise": 3, "scenario": 5}, n_threads=4,
               **kw)
-    r1 = run(cfg, None, batch=1, seeds={"device": 9, "uncertainty": 9, "noise": 5, "scenario": 7}, **kw)
+    r1 = physics_run_scenario(cfg, None, batch=1, seeds={"device": 9, "uncertainty": 9, "noise": 5, "scenario": 7}, **kw)
     for key in r4a.trace:
         np.testing.assert_array_equal(r4a.trace[key]["value"], r4b.trace[key]["value"])
         np.testing.assert_array_equal(r4a.trace[key]["value"][:, 2], r1.trace[key]["value"][:, 0])
@@ -826,10 +826,10 @@ def test_nonlinear_bounds_07_literal():
 # -------------------------------------------------------------------------------------------------- steady-state survey
 
 def test_locked_steady_state_survey_g26():
-    """solve_locked_steady_state over the 8-ring g26 bank: shapes, code-range coverage, FSR-hop and wrong-line
+    """solver_locked_steady_state over the 8-ring g26 bank: shapes, code-range coverage, FSR-hop and wrong-line
     risk, and the oracle relOMA variation over ambient at each bias (the BND-4 bound)."""
     cfg = _g26_config()
-    qs = solve_locked_steady_state(cfg, ambient_c=[0.0, 50.0, 105.0], bias_v=[1.05, 3.0], batch=1,
+    qs = solver_locked_steady_state(cfg, ambient_c=[0.0, 50.0, 105.0], bias_v=[1.05, 3.0], batch=1,
                                    uncertainty="nominal", variation="off", n_scan=151, iterations=3)
     assert qs.heater_code.shape == (3, 2, 1, 8)
     assert qs.bnd4_reloma_variation_db.shape == (2, 1)
@@ -978,17 +978,17 @@ def test_truth_detuning_is_the_phase_model_resonance():
 
 def test_truth_fed_oracle_runs_on_the_engine():
     """The Truth-fed oracle (mrm.validation.oracle.Oracle, which needs the thermal lag states and the
-    per-world conditions in Truth) holds the g26 bank through mrm.sim.runner.run, and three independent operating
+    per-world conditions in Truth) holds the g26 bank through mrm.sim.runner.physics_run_scenario, and three independent operating
     points agree: the oracle's own target, the engine's oracle lock reference (MetricsSpec lock_reference='oracle',
     parabola-refined) and the steady-state survey within 1.5 pm; the held rings end within 3 pm of the
     engine's reference (the two oracles differ in their OMA port: the ring's own through port vs the bus output)."""
     from mrm.sim.runner import assembly_run_inputs
     from mrm.validation.oracle import Oracle
     cfg, pp, _ = assembly_run_inputs(_g26_config(), batch=1, seeds=1, uncertainty="nominal", variation="off")
-    qs = solve_locked_steady_state(pp, cfg=cfg, ambient_c=[25.0], bias_v=[1.05])
+    qs = solver_locked_steady_state(pp, cfg=cfg, ambient_c=[25.0], bias_v=[1.05])
     codes = qs.heater_code[0, 0].astype(np.int64)
     orc = Oracle(pp, cfg)
-    r = run(pp, orc, cfg=cfg, duration_s=3e-3, batch=1, seeds=1, heater_code=codes, reset_protocol="branch_high",
+    r = physics_run_scenario(pp, orc, cfg=cfg, duration_s=3e-3, batch=1, seeds=1, heater_code=codes, reset_protocol="branch_high",
             metrics={"lock_reference": "oracle"}, histogram=False)
     ref = r.metrics["lock_reference_pm"][0]
     assert np.all((ref > 50.0) & (ref < 200.0))                       # red of the line, on the self-locked side

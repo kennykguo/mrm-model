@@ -125,12 +125,6 @@ def p_bounds(P, S, b, n):
 
 
 @njit(cache=True)
-def p_precompute(P, S, b, n):
-    for i in range(n):
-        kernel.cache_refresh_engine_optics(S.selfheat_float[b], P.selfheat_int[b])
-
-
-@njit(cache=True)
 def p_swing_heat(P, S, b, n):
     rf = S.ring_float[b]
     rp = P.ph_ring[b]
@@ -329,7 +323,6 @@ def main(argv=None):
         ("  laser_tick_row", p_laser, (P, S, b, k0, n)),
         ("  pattern_tick_row", p_pattern, (P, S, b, k0, n)),
         ("  phase.physics_evaluate_binary_ring_optical_inputs", p_optics_row, (P, S, b, n)),
-        ("  cache_refresh_engine_optics (substep constants)", p_precompute, (P, S, b, n)),
         ("  sh_bounds", p_bounds, (P, S, b, n)),
         ("  swing capacitance + data heat", p_swing_heat, (P, S, b, n)),
         ("implicit self-heating step (bank)", p_implicit, (P, S, b, *implicit_tables(P, S, b), n)),

@@ -8,7 +8,7 @@ that part is NOT built (a documented stretch goal, archive/docs/handoff/hardware
 and ``vvp`` are on the PATH (skipped otherwise):
 
 - tests/hdl/tb_fxp_pi_replay.v reads the golden vectors with ``$readmemh`` (the .hex files and the
-  ``.layout.vh`` include that mrm.sim.vectors.record_vectors writes), sequences FxpPi per ring and world (capture,
+  ``.layout.vh`` include that mrm.sim.vectors.io_save_vectors writes), sequences FxpPi per ring and world (capture,
   hold, update on a new valid sample) around the synthesizable tests/hdl/fxp_pi_update.v, and compares every heater
   action with the recorded one: 0 mismatches;
 - tests/hdl/tb_fxp_pi_update_random.v checks fxp_pi_update on random operands (the accumulator saturation, the
@@ -56,7 +56,7 @@ def _sim(tmp: Path, top: str, sources, defines: dict, includes=()) -> str:
 
 def _replay(tmp: Path, vec: vectors.VectorStream) -> tuple[int, int, str]:
     """Write ``vec`` as $readmemh files and run the replay bench on it; returns (words checked, mismatches, stdout)."""
-    paths = vectors.record_vectors(vec, tmp / "vec")
+    paths = vectors.io_save_vectors(vec, tmp / "vec")
     p = vec.meta["controller_params"]
     si = vec.spec_i64
     defines = {"OBS_HEX": f'"{paths["obs_hex"]}"', "ACT_HEX": f'"{paths["act_hex"]}"', "KP": p["kp_raw"],
@@ -72,18 +72,18 @@ def _replay(tmp: Path, vec: vectors.VectorStream) -> tuple[int, int, str]:
 
 def test_golden_vectors_replay_on_icarus(tmp_path):
     """The replay bench reproduces every recorded heater action of the golden vectors (0 mismatches)."""
-    vec = vectors.load_vectors(GOLDEN_VEC)
+    vec = vectors.io_load_vectors(GOLDEN_VEC)
     assert np.flatnonzero(vec.reset_before).tolist() == [0]           # the test bench resets at k = 0 only
     assert vec.meta["controller_params"]["setpoint_codes"] is None    # capture mode (what the bench sequences)
     checked, mism, out = _replay(tmp_path, vec)
-    assert checked == vec.n_records * vec.n_batch * 8
+    assert checked == vec.helper_record_count * vec.helper_world_count * 8
     assert mism == 0, out[-3000:]
 
 
 def test_replay_bench_detects_one_wrong_word(tmp_path):
     """Negative control: one edited expected action word gives exactly one mismatch."""
-    vec = vectors.load_vectors(GOLDEN_VEC)
-    off = vec.field("tx.heater", "act")["offset"]
+    vec = vectors.io_load_vectors(GOLDEN_VEC)
+    off = vec.packing_layout_row("tx.heater", "act")["offset"]
     vec.act = vec.act.copy()
     vec.act[123, 0, off + 5] += 1
     checked, mism, _ = _replay(tmp_path, vec)
@@ -108,8 +108,8 @@ def test_pi_update_random_operands_on_icarus(tmp_path, rnd):
         u, a = fxp.helper_fixed_pi_update(e, integ, kp, ki, u0, frac, acc, lo, hi, int(rnd))
         stim += [e, integ, kp, ki, u0, lo, hi]
         exp += [int(u), int(a)]
-    sp = vectors.write_hex(tmp_path / "stim.hex", np.array(stim, dtype=np.int64), ["stimulus"])
-    ep = vectors.write_hex(tmp_path / "exp.hex", np.array(exp, dtype=np.int64), ["expected"])
+    sp = vectors.io_write_hex_words(tmp_path / "stim.hex", np.array(stim, dtype=np.int64), ["stimulus"])
+    ep = vectors.io_write_hex_words(tmp_path / "exp.hex", np.array(exp, dtype=np.int64), ["expected"])
     out = _sim(tmp_path, "tb_fxp_pi_update_random", [HERE / "tb_fxp_pi_update_random.v", HERE / "fxp_pi_update.v"],
                {"STIM_HEX": f'"{sp}"', "EXP_HEX": f'"{ep}"', "NCASE": 3000, "FRAC": frac, "ACC": acc, "KW": kw,
                 "RND": int(rnd)})

@@ -23,7 +23,7 @@ measure (the hand-off map of the peak and the slope, a bias or heater identifica
 | registry name | module | idea | actuators | compiled |
 |---|---|---|---|---|
 | `pi_lock`, `pi_lock_c` | `pi_lock.py` | drop-port PI at a fraction of the measured peak, red (stable) side; MAP / RETURN / fall-off recapture; gain schedule on the driver law; optional type 2 (`k2`) | heater | yes (parity tested) |
-| `dither_lockin`, `dither_lockin_c` | `dither_lockin.py` | three-level heater dither, drift-free 1f/2f demodulation; peak (1f = 0) or inflection (2f = 0) lock | heater | yes (parity tested) |
+| `dither_lockin`, `dither_lockin_c` | `dither_lockin.py`, `dither_lockin_compiled.py` | three-level heater dither, drift-free 1f/2f demodulation; peak (1f = 0) or inflection (2f = 0) lock | heater | yes (parity tested) |
 | `bias_dither` | `bias_dither.py` | bias dither demodulated in the `fast_kernel` per ADC sample; the heater integrates the 1f/DC-ratio (or 2f) error | heater + bias | fast_kernel + step |
 | `es_po`, `es_sine` | `extremum_seeking.py` | perturb and observe; sinusoidal extremum seeking (peak of the drop monitor) | heater | no |
 | `feedforward_pi` | `feedforward.py` | `pi_lock` plus a die temperature-sensor feed-forward (first-order hold between sensor samples) | heater | no |

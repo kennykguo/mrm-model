@@ -61,7 +61,7 @@ def bench_plant(n_worlds, plant_kw, *, locked=False, policy="fixed"):
                                           scenario_offsets=scenario.helper_offset_actuators)
         plant = Plant(pp, scenario, spec, substep_policy=policy, histogram=False, **plant_kw)
         if locked:
-            codes = runner.warm_start_codes(plant, cfg, mode="locked_steady_state")
+            codes = runner.solver_warm_start_codes(plant, cfg, mode="locked_steady_state")
             plant.assembly_reset_trajectory(protocol="branch_high", heater_code=codes, settle=True)
     return plant
 

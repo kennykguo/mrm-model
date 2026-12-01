@@ -186,7 +186,7 @@ def cfg():
 def recorded(cfg):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return vectors.run_recorded(cfg, FxpPi(), _aggressor_scenario(), duration_s=DURATION_S, record=REC, **RUN)
+        return vectors.io_run_recorded(cfg, FxpPi(), _aggressor_scenario(), duration_s=DURATION_S, record=REC, **RUN)
 
 
 def test_float_vs_fixed_on_the_same_observations_within_the_derived_bound(recorded):
@@ -194,15 +194,15 @@ def test_float_vs_fixed_on_the_same_observations_within_the_derived_bound(record
     (sum |e| + |e_k|) at every update (validation_fixed_pi_error_bound). Measured on this run: at most 1 code."""
     v = recorded.vectors
     c = FxpPi()
-    res = vectors.replay_abi(float_pi_init, float_pi_step, v,
+    res = vectors.validation_replay_compiled_abi(float_pi_init, float_pi_step, v,
                              spec_f64=np.concatenate([v.spec_f64[:api.SPEC_F_HEADER], [c.kp, c.ki]]))
     n = 8
-    u_fx = v.channel("tx.heater", "act")[:, 0, :].astype(np.int64)
+    u_fx = v.packing_channel_words("tx.heater", "act")[:, 0, :].astype(np.int64)
     u_fl = res.act[:, 0, :n]
     # the error stream exactly as the controllers form it: e = y - y_set on updates (new and valid samples)
-    y = v.channel("tx.monitor.latest")[:, 0, :]
-    new = v.channel("tx.monitor.latest", "new")[:, 0, :].astype(bool)
-    ok = v.channel("monitor_valid")[:, 0, :].astype(bool)
+    y = v.packing_channel_words("tx.monitor.latest")[:, 0, :]
+    new = v.packing_channel_words("tx.monitor.latest", "new")[:, 0, :].astype(bool)
+    ok = v.packing_channel_words("monitor_valid")[:, 0, :].astype(bool)
     upd = new & ok
     first = upd.argmax(axis=0)                       # the capture sample (no update)
     e = np.zeros_like(y, dtype=np.float64)
@@ -232,7 +232,7 @@ def test_float_vs_fixed_closed_loop(cfg, recorded):
     loop is contractive, so a difference stays at the level of a code instead of growing)."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        rf = runner.run(cfg, float_pi(), _aggressor_scenario(), duration_s=DURATION_S, record=REC, **RUN)
+        rf = runner.physics_run_scenario(cfg, float_pi(), _aggressor_scenario(), duration_s=DURATION_S, record=REC, **RUN)
     hx = np.asarray(recorded.trace["heater_code@10:last"]["value"])
     hf = np.asarray(rf.trace["heater_code@10:last"]["value"])
     dx = np.asarray(recorded.trace["detuning_m@1:last"]["value"])

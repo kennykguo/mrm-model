@@ -6,14 +6,13 @@ controller, so its C and Verilog twins can be checked bit for bit.
 
 ## Golden traces: `<preset>__<scenario>.npz`
 
-Metrics only (`mrm.sim.metrics.packing_run_scores` of each run, flattened as `<run>/<metric>`), no traces. The cases, their
-run conditions and the comparison rule are in `mrm/control/cli.py` (`GOLDEN_CASES`, module docstring):
+Each file stores one array per run and metric, under `<run>/<metric>`. The original cases and their conditions are in `GOLDEN_CASES`. The function `validation_compare_golden` checks a repeat against those arrays. [Case definitions and comparison](../../mrm/control/cli.py)
 
 | file | scenario | runs |
 |---|---|---|
 | `g26__static.npz` | static lock, 25 degC, 20 ms | open_loop, pi_lock_c, fxp_pi |
 | `g26__a1_slide10_aggressor.npz` | the fast aggressor (A1 slide-10), one period from the cool minimum | open_loop, pi_lock_c, fxp_pi |
-| `g26__soak_compressed.npz` | the compressed soak: one 20.3 min cycle 33 -> 108 -> 33 degC at time compression 100 (12.18 s), auto substeps, scored from 5 ms; the c = 100 case of the A4 convergence experiment, which validated compression 100 (a compressed result needs agreement at compression 1, 10 and 100) | pi_lock_c only (no convergence experiment covers the others); slow (95 s on an idle machine, ~3.5 min under load) |
+| `g26__soak_compressed.npz` | the compressed soak: one 20.3 min cycle 33 -> 108 -> 33 degC at time compression 100 (12.18 s), auto substeps, scored from 5 ms; the c = 100 case of the A4 convergence experiment, which validated compression 100 (a compressed result needs agreement at compression 1, 10 and 100) | pi_lock_c. The convergence experiment covered this controller. Pytest marks the case `slow`. |
 
 These historical recordings assume zero mode splitting. The G26 preset also records a 7 GHz estimate for a sensitivity comparison. The golden cases explicitly request the original physical value so their differences isolate changes to the solver or controller.
 
@@ -28,7 +27,7 @@ its config (`scenario: config`, as an experiment file does: bias 1.05 V).
 
 A file changes only through `mrm golden --update --reason ...`, which prints one CHANGELOG line per changed file;
 `test_golden.py::test_every_golden_file_is_in_the_changelog` fails until docs/CHANGELOG.md contains each file's
-data hash. Never edit a file by hand: `load_golden` checks the hash.
+data hash. Never edit a file by hand: `io_load_golden` checks the hash.
 
 ## Golden vectors: `vectors/fxp_pi__g26__aggressor_square.npz`
 
@@ -40,7 +39,7 @@ start. Only the `.npz` is committed; the `$readmemh` files are generated from it
     mrm vectors replay tests/golden/vectors/fxp_pi__g26__aggressor_square.npz      # FxpPi, compiled ABI
 
 Regenerate only with a CHANGELOG line that names the new file's sha256 (first 12 hex digits of
-`vectors.load_vectors(path).sha256()`; `test_golden.py::test_every_golden_file_is_in_the_changelog` checks it).
+`vectors.io_load_vectors(path).io_array_checksum()`; `test_golden.py::test_every_golden_file_is_in_the_changelog` checks it).
 test_vectors.py checks that today's plant still produces the committed file:
 
     mrm vectors record --preset g26 --override ring.optics.backscatter_splitting_ghz=0 --scenario aggressor_direct \

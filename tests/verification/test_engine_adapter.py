@@ -31,7 +31,7 @@ def _run_reference_engine(ovr=(), B=2, n=60):
                                       scenario_offsets=sc.helper_offset_actuators)
     plant = Plant(pp, sc, spec, noise_seed=3, scenario_seed=5, histogram=False)
     ref = ReferenceEngine(plant, oracle=False)
-    ref.run(n)
+    ref.physics_advance_ticks(n)
     return plant, ref
 
 
@@ -492,7 +492,7 @@ def test_retired_optics_path_cannot_be_selected(entry_point):
     elif entry_point == "runner":
         from mrm.sim import runner
         with pytest.raises(ValueError, match="optics_far_hold is retired"):
-            runner.run(None, optics_far_hold=True)
+            runner.physics_run_scenario(None, optics_far_hold=True)
     elif entry_point == "reference":
         with pytest.raises(TypeError, match="airy"):
             ReferenceEngine(None, airy=True)

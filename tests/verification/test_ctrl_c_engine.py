@@ -3,7 +3,7 @@
 Read this first
 ---------------
 The engine's kernel compiles once per numba cache (minutes on a loaded machine). The adapter is
-``runner.run(cfg, controller=..., scenario=...)``: the Python controllers run on the engine's Python slow path (the
+``runner.physics_run_scenario(cfg, controller=..., scenario=...)``: the Python controllers run on the engine's Python slow path (the
 kernel stops at every edge), the compiled ones inside the kernel.
 
 The engine's warm start (``heater_code``) begins from a cold thermal state with a laser ramp, which is not a lock.
@@ -35,7 +35,7 @@ def test_cold_start_through_the_engine(make):
     sc = Scenario(name="line0", components=(assembly_constant("laser.line_enable", 0.0, absolute=True,
                                                   elements=tuple(range(1, 8))),))
     ctrl = make()
-    r = runner.run(cfg, controller=ctrl, scenario=sc, duration_s=16e-3, batch=1, uncertainty="nominal",
+    r = runner.physics_run_scenario(cfg, controller=ctrl, scenario=sc, duration_s=16e-3, batch=1, uncertainty="nominal",
                    variation="off")
     st = ctrl.telemetry()["state"][0, 0]
     pp = r.plant.pp if hasattr(r.plant, "pp") else None

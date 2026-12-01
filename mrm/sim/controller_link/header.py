@@ -20,17 +20,19 @@ from mrm.sim.controller_link.wire import (
 # keep actuators unchanged.
 # a compiled controller then packs only sensor fields that its observation frame can supply.
 def assembly_framed_spec(
-    spec: ControllerSpec,
-    sensors: Sequence[str],
-) -> ControllerSpec:
+    spec: ControllerSpec,  # spec = spec (mixed units) - controller channel layout, sensor names and allowed actuator ranges - type ControllerSpec
+    sensors: Sequence[str],  # sensors = names (1) - sensor channels carried by the observation frame - type Sequence[str]
+) -> ControllerSpec:  # return = spec (mixed units) - interface exposing only the framed sensors and every actuator, with the original channel IDs - type ControllerSpec
     import dataclasses
 
     from mrm.core.channels import assembly_packet_layout
     keep = set(sensors)
     channels = {n: c for n, c in spec.channels.items() if c.kind == "actuator" or n in keep}
+    # when the frame carries every sensor, the original interface already matches.
     if len(channels) == len(spec.channels):
         return spec
-    abi = assembly_packet_layout(channels, spec.helper_dimensions, spec.bindings, obs_ids={f.name: f.ch_id for f in spec.layout.obs},
+    # rebuild the packet layout for the remaining channels with their original channel IDs.
+    abi =assembly_packet_layout(channels, spec.helper_dimensions, spec.bindings, obs_ids={f.name: f.ch_id for f in spec.layout.obs},
                           act_ids={f.name: f.ch_id for f in spec.layout.act})
     return dataclasses.replace(spec, channels=channels, layout=abi)
 
@@ -40,22 +42,25 @@ def assembly_framed_spec(
 # both peers need the same config, scenario, and batch for matching fingerprints.
 # scenario may be None for the config selection, a registry name, or a Scenario.
 def assembly_controller_spec(
-    cfg,
-    scenario=None,
-    batch: int = 1,
-) -> ControllerSpec:
+    cfg: object,  # cfg = design (mixed units) - preset name or YAML path to load, or an already loaded device configuration - type object
+    scenario: object = None,  # scenario = scenario (1) - None for the configured scenario, a registry name, or a Scenario - type object
+    batch: int = 1,  # batch = B (worlds) - number of independent simulated devices - type int scalar
+) -> ControllerSpec:  # return = spec (mixed units) - checked interface description for this configuration and scenario - type ControllerSpec
     from mrm import params
     from mrm.scenarios import registry as scenario_registry
     from mrm.scenarios.generators import Scenario
+    # a string names a configuration to load, while a loaded configuration is used as given.
     cfg_loaded = params.io_load_device(cfg) if isinstance(cfg, str) else cfg
+    # None selects the scenario that the configuration declares.
     if scenario is None:
         scenario_object = scenario_registry.assembly_scenario_from_config(cfg_loaded)
-    elif isinstance(scenario, str):
+    elif isinstance(scenario, str):  # a string names a registered scenario.
         scenario_object = scenario_registry.assembly_named_scenario(scenario)
-    elif isinstance(scenario, Scenario):
+    elif isinstance(scenario, Scenario):  # a scenario object is used as given.
         scenario_object = scenario
-    else:
+    else:  # no other value identifies a scenario.
         raise TypeError(f"scenario must be None, a name or a Scenario, got {type(scenario).__name__}")
+    # scenario drives and offsets determine actuator ownership.
     return ControllerSpec.assembly_from_config(cfg_loaded, n_batch=int(batch), nominal=cfg_loaded,
         scenario_drives=scenario_object.helper_owned_actuators,
                                       scenario_offsets=scenario_object.helper_offset_actuators)
@@ -63,7 +68,10 @@ def assembly_controller_spec(
 
 # C side
 # a channel name as a C macro name part — 'tx.heater.applied' -> 'TX_HEATER_APPLIED'.
-def _helper_c_macro_name(name: str) -> str:
+def _helper_c_macro_name(
+    name: str,  # name = channel (1) - dotted channel name such as tx.heater.applied - type str
+) -> str:  # return = macro (1) - upper-case name with each non-alphanumeric character replaced by an underscore - type str
+    # letters and digits are valid in a C identifier, while dots and other punctuation are not.
     return "".join(ch if ch.isalnum() else "_" for ch in name).upper()
 
 
@@ -72,19 +80,21 @@ def _helper_c_macro_name(name: str) -> str:
 # `spec_fingerprint` also binds the generated header to interface timing and knowledge settings, beyond the frame layout.
 # the C example checks that optional fingerprint during HELLO.
 def assembly_c_header(
-    layout: FrameLayout,
+    layout: FrameLayout,  # layout = frame (bytes) - wire layout of the observation and action records - type FrameLayout
     *,
-    guard: str = "MRM_BRIDGE_H",
-    spec_fingerprint: str | None = None,
-) -> str:
+    guard: str = "MRM_BRIDGE_H",  # guard = macro (1) - include-guard macro name of the generated header - type str
+    spec_fingerprint: str | None = None,  # spec_fingerprint = fingerprint (1) - ControllerSpec fingerprint for the C peer to compare during HELLO, or None to omit it - type str | None
+) -> str:  # return = header (1) - text of the generated C header - type str
     lines = [f"/* generated by mrm.sim.bridge: protocol {PROTOCOL_VERSION}, layout {layout.helper_layout_fingerprint()} "
              f"(profile {layout.profile}). Do not edit; regenerate with `mrm bridge c-header`. */",
              f"#ifndef {guard}", f"#define {guard}", "#include <stdint.h>", "#include <string.h>", "",
              f"#define MRMB_VERSION {PROTOCOL_VERSION}", "#define MRMB_MAGIC0 0x4D /* 'M' */",
              "#define MRMB_MAGIC1 0x42 /* 'B' */", "#define MRMB_HEADER_BYTES 8"]
     lines += [f"#define MRMB_KIND_{k} {v}" for k, v in KIND.items()]
+    # the spec fingerprint is optional; without it the C peer checks only the layout fingerprint.
     if spec_fingerprint is not None:
         spec_fp = str(spec_fingerprint)
+        # the fingerprint must fit the 16-byte spec fingerprint field of HELLO.
         if len(spec_fp.encode()) > 16 or not spec_fp.isalnum():
             raise BridgeError(f"spec fingerprint {spec_fp!r}: expected at most 16 hex digits")
         lines.append(f'#define MRMB_SPEC_FP "{spec_fp}"')
@@ -95,6 +105,7 @@ def assembly_c_header(
               f"#define MRMB_ACT_PAYLOAD_BYTES {layout.packing_act_payload_bytes} /* u64 tick, u32 mask, u32 0, B records */",
               f"#define MRMB_HELLO_FIXED_BYTES {_HELLO_FIXED.size}", f"#define MRMB_READY_BYTES {_READY.size}", "",
               "/* observation fields: byte offset in a world record, element count, bytes per element, signed */"]
+    # each observation field publishes its byte offset, element count, element size and signedness.
     for field_info in layout.obs_fields:
         macro = _helper_c_macro_name(field_info.name)
         wire = np.dtype(field_info.dtype)
@@ -102,14 +113,17 @@ def assembly_c_header(
             f"#define MRMB_OBS_{macro}_COUNT {field_info.count}",
                   f"#define MRMB_OBS_{macro}_BYTES {wire.itemsize}",
                   f"#define MRMB_OBS_{macro}_SIGNED {int(wire.kind == 'i')}"]
+        # the flags and dflags words are not channels, so only channel fields have a range.
         if field_info.name in layout.channels:
             channel = layout.channels[field_info.name]
             lines += [f"#define MRMB_OBS_{macro}_MIN INT64_C({int(channel.min)})",
                       f"#define MRMB_OBS_{macro}_MAX INT64_C({int(channel.max)})"]
     lines += ["", "/* flag bits (group FLAGS: one word per ring; DFLAGS: one word per world) */"]
+    # each bit macro names its word group, channel and role as a value or new-sample bit.
     for b in layout.flag_bits:
         lines.append(f"#define MRMB_{b.group.upper()}_{_helper_c_macro_name(b.channel)}_{b.what.upper()}_BIT {b.bit}")
     lines += ["", "/* action fields; MRMB_ACT_<X>_MASK_BIT is its bit in write_mask */"]
+    # action fields also publish their range, and field position j is their write-mask bit.
     for j, field_info in enumerate(layout.act_fields):
         macro = _helper_c_macro_name(field_info.name)
         wire = np.dtype(field_info.dtype)

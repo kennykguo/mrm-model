@@ -459,7 +459,6 @@ def physics_loaded_q_from_3db_width(
     out.conditions = {**_packing_plant_record(cfg, pp), "ring": ring, "topology": own, "heater_v": v_h, "bias_v": bias,
                       "p_in_w": p_in, "t_base_c": _helper_t_base_k(a, StaticRing(pp, n=ring)) - T0_K,
                       "readout": "full width at half depth (linear) of the through notch; Q = lambda_min / FWHM",
-                      "assumption": "P_in -> 0, heater 0 V, bias 0 V (not printed; the calibration target reads it as "
-                                    "low power, cold, 0 V)"
+                      "assumption": f"Low-power limit with heater {v_h:g} V and bias {bias:g} V."
                       if p_in <= 0 else "swept at the stated power (thermal triangle)"}
     return out

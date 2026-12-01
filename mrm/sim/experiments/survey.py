@@ -41,7 +41,7 @@ def assembly_operating_point_survey(
     # Save warnings about a particular device and operating grid alongside its measurements.
     with warnings.catch_warnings(record=True) as wl:
         warnings.simplefilter("always")
-        survey = runner.solve_locked_steady_state(cfg, ambient_c=amb, bias_v=bv, batch=exp.helper_batch_size, seeds=exp.helper_experiment_seeds,
+        survey = runner.solver_locked_steady_state(cfg, ambient_c=amb, bias_v=bv, batch=exp.helper_batch_size, seeds=exp.helper_experiment_seeds,
                                                   p_in_w=exp.helper_extension_option("p_in_w"), uncertainty=u, variation=v)
     # Measure elapsed wall time separately from the static coordinates, which have no time axis.
     wall = time.perf_counter() - t0

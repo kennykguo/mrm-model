@@ -68,8 +68,7 @@ def physics_key_metrics(
 # estimate mesh error from the last three coarse-to-fine samples at refinement ratio ratio.
 # infer the order p from successive changes, then clamp p to [1, 6] for extrapolation.
 # gci_rel is the relative error estimate times a safety factor of 1.25.
-# zero or non-finite final changes return without gci_rel.
-# validation_mesh_convergence_study supplies that field for its tracked metrics.
+# Three equal finite values give zero observed change. A failed mesh solve cannot establish convergence.
 # axes - L = mesh levels, coarse to fine.
 def validation_richardson_mesh_error(
     values: list | np.ndarray,  # values = f (metric units) - metric at each mesh level, coarse to fine - type list or float ndarray, length L
@@ -78,28 +77,41 @@ def validation_richardson_mesh_error(
     dict  # return = estimate (mixed units) - values, observed order, extrapolated value, relative error and gci_rel - type dict
 ):
     samples = np.asarray(values, float)
+    # A comparison needs three finite mesh results. A missing solve cannot supply a zero error estimate.
+    if samples.ndim != 1 or samples.size < 3 or not np.all(np.isfinite(samples)):
+        raise ValueError("mesh convergence needs at least three finite scalar results")
+    # The inferred order uses log(ratio), with ratio = coarse spacing / fine spacing greater than one.
+    if not np.isfinite(ratio) or ratio <= 1:
+        raise ValueError("the coarse-to-fine mesh refinement ratio must exceed one")
     coarse, medium, fine = samples[-3:]
     # successive changes between the coarse, medium and fine levels.
     coarse_change, fine_change = medium - coarse, fine - medium
     out = {"values": samples.tolist()}
-    # a zero or non-finite final change returns without gci_rel.
-    if fine_change == 0 or not np.isfinite(fine_change):
-        out.update(order=None, extrapolated=float(fine), rel_err_est=0.0)
-        # without a final change there is no order to infer or error to extrapolate.
+    # Three equal, nonzero measurements have zero observed change. Their convergence order is undetermined.
+    if coarse_change == 0 and fine_change == 0 and fine != 0:
+        out.update(order=None, extrapolated=float(fine), rel_err_est=0.0, gci_rel=0.0)
+        # There is no trend to extrapolate.
         return out
     # the ratio of successive changes is ratio^p for an asymptotic order p.
-    change_ratio = coarse_change / fine_change
+    change_ratio = coarse_change / fine_change if fine_change != 0 else 0.0
     if change_ratio > 1.0 + 1e-9:
         # shrinking changes - p = log(change ratio)/log(ratio), clamped to [1, 6] for the extrapolation.
         order = float(np.log(change_ratio) / np.log(ratio))
         bounded_order = min(max(order, 1.0), 6.0)
         # Richardson extrapolation f_inf = f_fine + change / (ratio^p - 1).
         extrapolated = fine + fine_change / (ratio ** bounded_order - 1.0)
+        # Relative error has no finite denominator when extrapolation lands on zero.
+        if extrapolated == 0 or not np.isfinite(extrapolated):
+            raise ValueError("relative mesh error needs a finite nonzero extrapolated value")
+        # Compare the finest result with the estimated zero-spacing limit, as a fraction of that limit.
         out.update(order=order, extrapolated=float(extrapolated),
                    rel_err_est=float(abs(fine - extrapolated) / abs(extrapolated)),
                    method="richardson")
     else:
-        # oscillatory or stalled convergence - take the larger of the last two changes as the error (conservative)
+        # Without a shrinking same-sign trend, the larger of the last two changes estimates the remaining error.
+        if fine == 0:
+            raise ValueError("relative mesh error needs a nonzero reference value")
+        # Normalize by the finest value because this branch has no extrapolated limit.
         out.update(order=None, extrapolated=float(fine),
                    rel_err_est=float(max(abs(fine_change), abs(coarse_change)) / abs(fine)),
                    method="last-change")
@@ -216,6 +228,10 @@ def validation_conservative_mesh_bound(
         # normalize the last two changes and the production-to-finest change by |f_production|.
         f = np.array([lv[k] for lv in levels], float)
         f_prod_abs = abs(f[i_prod])
+        # A saved study can be read without rerunning FEM. Check its values before ranking relative errors.
+        if f.size < 3 or not np.all(np.isfinite(f)) or f_prod_abs == 0 or not np.isfinite(r["rel_err_est"]):
+            raise ValueError(f"mesh metric {k} needs three finite levels, a nonzero production value and a finite error")
+        # Express both mesh changes as fractions of the value used for the production run.
         c_prev, c_last = (f[-2] - f[-3]) / f_prod_abs, (f[-1] - f[-2]) / f_prod_abs
         after = (f[-1] - f[i_prod]) / f_prod_abs
         if c_prev * c_last > 0 and abs(c_last) < abs(c_prev) and abs(c_last) > noise:

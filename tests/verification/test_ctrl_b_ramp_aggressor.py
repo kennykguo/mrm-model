@@ -59,7 +59,7 @@ def _engine(ctrl, cfg, scenario, duration_s, record):
     runner = pytest.importorskip("mrm.sim.runner")
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return runner.run(cfg, controller=ctrl, scenario=scenario, duration_s=duration_s, batch=1,
+        return runner.physics_run_scenario(cfg, controller=ctrl, scenario=scenario, duration_s=duration_s, batch=1,
                           uncertainty="nominal", variation="off", record=record, reset_protocol="branch_low")
 
 

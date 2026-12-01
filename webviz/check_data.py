@@ -41,19 +41,19 @@ from mrm.sim import experiment  # noqa: E402
 from mrm.sim import runner  # noqa: E402
 from mrm.units import K_B, Q_E  # noqa: E402
 
-#: every result of runner.run in this process (the fresh runs keep their Plant, so its final state can be read)
+#: every result of runner.physics_run_scenario in this process (the fresh runs keep their Plant, so its final state can be read)
 RUNS = []
-_runner_run = runner.run
+_runner_run = runner.physics_run_scenario
 
 
 def _run_and_keep(*a, **kw):
-    """runner.run, and keep its result in RUNS."""
+    """runner.physics_run_scenario, and keep its result in RUNS."""
     r = _runner_run(*a, **kw)
     RUNS.append(r)
     return r
 
 
-runner.run = _run_and_keep
+runner.physics_run_scenario = _run_and_keep
 FAILS = []                  # the failed checks, in order
 
 

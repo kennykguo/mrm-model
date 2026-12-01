@@ -10,7 +10,7 @@ the chip input loss covers that path.
 These paths must all apply t2, and they must agree:
 
 - the engine, on both optics paths (kernel_ref copies the plant's rows, so it is covered too);
-- runner.solve_locked_steady_state;
+- runner.solver_locked_steady_state;
 - mrm.control.models (the controllers' nominal model);
 - mrm.params.derive and the replicas' bus walk.
 
@@ -77,7 +77,7 @@ def test_engine_applies_the_bus_segment_loss(seg, splitting_ghz):
     cfg = _cfg(f"ring.optics.backscatter_splitting_ghz={splitting_ghz}")
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        r = runner.run(cfg, None, "static", duration_s=20e-6, uncertainty="nominal", variation="off")
+        r = runner.physics_run_scenario(cfg, None, "static", duration_s=20e-6, uncertainty="nominal", variation="off")
     pl = r.plant
     v = optics.packing_view_self_heating_optical_state(pl.S.selfheat_float[0], pl.P.selfheat_int[0])
     np.testing.assert_array_equal(
@@ -133,14 +133,14 @@ def test_derive_p_in_ring_uses_the_plant_segment_law(g26):
 
 
 def test_solve_locked_steady_state_applies_the_bus_segment_loss(g26, seg):
-    """solve_locked_steady_state's own-line walk loses t2 per segment: with the loss switched off the absorbed power
+    """solver_locked_steady_state's own-line walk loses t2 per segment: with the loss switched off the absorbed power
     of the ring at bus position q rises by 1/t2^q (up to 0.59 % at q = 7; the lock detuning and temperatures barely
     move)."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         kw = dict(ambient_c=[25.0], bias_v=[1.05], uncertainty="nominal", variation="off")
-        qs = runner.solve_locked_steady_state(g26, **kw)
-        qs0 = runner.solve_locked_steady_state(_cfg("optical_path.ring_spacing_on_bus_um=0.0"), **kw)
+        qs = runner.solver_locked_steady_state(g26, **kw)
+        qs0 = runner.solver_locked_steady_state(_cfg("optical_path.ring_spacing_on_bus_um=0.0"), **kw)
     order = np.asarray(_nominal_pp(g26).layout.bus_order)
     pos = np.argsort(order)
     ratio = qs.p_abs_w[0, 0, 0] / qs0.p_abs_w[0, 0, 0]
@@ -149,7 +149,7 @@ def test_solve_locked_steady_state_applies_the_bus_segment_loss(g26, seg):
 
 
 def test_static_point_sees_the_bus_segment_loss(g26, seg):
-    """mrm.control.models.static_point (the controllers' nominal model) walks the bus with the loss: the own-line power
+    """mrm.control.models.solver_static_point (the controllers' nominal model) walks the bus with the loss: the own-line power
     at each ring equals the upstream rings' through transmission times t2 per segment."""
     from mrm.control import models
     pp = _nominal_pp(g26)

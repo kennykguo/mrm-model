@@ -486,7 +486,7 @@ def physics_write_ring_optical_inputs_for_data_level(
         cold_wavelength_m = laser_wavelengths_m[line_index] - resonance_shift_m  # laser wavelength on the cold phase curve
         # measure the equivalent cold wavelength from the ring's cold resonance.
         wavelength_offset_m = cold_wavelength_m - cold_resonance_m
-        # use the group-index relation to expand effective index to first order in cold wavelength offset.
+        # Expand to second order about the cold resonance. The group-index relation gives d²n_eff/dlambda² = -(dn_g/dlambda)/lambda there.
         effective_index_at_cold_wavelength = (
             reference_effective_index
             + (reference_effective_index - reference_group_index) * wavelength_offset_m / cold_resonance_m

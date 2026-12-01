@@ -9,7 +9,7 @@ Rules (07 P1-1): read only ``obs`` (ADC codes, sample ticks, temperature codes, 
 knowledge only from ``spec.nominal`` for the tokens in ``spec.knowledge`` (``NominalModel.from_spec(spec)``); return
 integer codes; never touch Truth.
 
-Run it: ``mrm.sim.runner.run(cfg, controller=MyIntegralLock(peak_codes=58000), duration_s=5e-3, ...)``, or use the
+Run it: ``mrm.sim.runner.physics_run_scenario(cfg, controller=MyIntegralLock(peak_codes=58000), duration_s=5e-3, ...)``, or use the
 registry name after ``import`` (``controller: {name: my_integral_lock, params: {...}}`` in an experiment file).
 """
 from __future__ import annotations

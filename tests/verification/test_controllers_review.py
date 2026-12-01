@@ -49,7 +49,7 @@ def _cfg(*overrides):
 def _run(cfg, ctrl, duration_s, **kw):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return runner.run(cfg, ctrl, None, duration_s=duration_s, **_RUN, **kw)
+        return runner.physics_run_scenario(cfg, ctrl, None, duration_s=duration_s, **_RUN, **kw)
 
 
 # ------------------------------------------------------------------------------------ expose limits the sensor channels
@@ -296,7 +296,7 @@ def test_python_path_rebinds_a_fast_kernel_controller_after_a_reset():
         ctrl = CompiledController("cnt", _cnt_init, _cnt_step, fast_fn=_cnt_fast)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            r = runner.run(cfg, ctrl, sc, duration_s=0.5e-3, path=path, heater_code="locked_steady_state", settle=True,
+            r = runner.physics_run_scenario(cfg, ctrl, sc, duration_s=0.5e-3, path=path, heater_code="locked_steady_state", settle=True,
                            record=[RecordSpec("heater_code", 1, "last")], **_RUN)
         out[path] = np.asarray(r.trace["heater_code@1:last"]["value"])
         # the controller's state is the kernel's (its fast kernel and its step update one array)
@@ -336,7 +336,7 @@ def test_feedforward_docstring_die_sensor_sees_the_aggressor():
     for name, sc in (("a1", library.assembly_a1_slide10_aggressor()), ("static", library.assembly_static())):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            r = runner.run(c, None, sc, duration_s=2e-3, heater_code="locked_steady_state", settle=True, **_RUN)
+            r = runner.physics_run_scenario(c, None, sc, duration_s=2e-3, heater_code="locked_steady_state", settle=True, **_RUN)
         tr = r.truth_final
         i = [k for k, nm in enumerate(tr.obs_names) if "die0" in str(nm)]
         assert i, tr.obs_names

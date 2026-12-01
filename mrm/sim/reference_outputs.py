@@ -90,7 +90,7 @@ def packing_reference_truth(
     # Each world has its own temperatures, resonances and declared line assignments.
     for b in range(B):
         # v is a view of the optical workspace for this world.
-        v = engine._views(b)
+        v = engine._packing_view_self_heating_rows(b)
         phi0r, phi1r, dpl, tref, s0, beta = v.phi0r, v.phi1r, v.dpl, v.tref, v.s0, v.beta
         # The thermal shift integrates the temperature-dependent tuning slope from its reference temperature.
         temperature_rise_k = engine.t_ring[b] - tref
@@ -218,7 +218,7 @@ def physics_reference_oracle(
     # The packed optical state contains the ring parameters and endpoint powers of one world.
     for b in range(B):
         # v is a view of the optical workspace for this world.
-        v = engine._views(b)
+        v = engine._packing_view_self_heating_rows(b)
         phi0r, phi1r, a0, a1, e0, e1, psi = v.phi0r, v.phi1r, v.a0, v.a1, v.e0, v.e1, v.psi
         k2t, k2d, trt, dpl, tref, s0, beta = v.k2t, v.k2d, v.trt, v.dpl, v.tref, v.s0, v.beta
         out_rl = v.out_rl

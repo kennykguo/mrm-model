@@ -6,6 +6,7 @@ from collections import namedtuple
 
 import numpy as np
 from numba import njit, types
+from numpy.typing import NDArray
 
 from mrm.scenarios import generators
 from mrm.sim import state_spec
@@ -256,9 +257,9 @@ LF_EN_B = LF["en_b"]
 LF_PDB_KEY = LF["pdb_key"]
 LF_PDB_POW = LF["pdb_pow"]
 
-# the compiled layout (state_spec.layout_signature).
+# the compiled layout (state_spec.cache_registry_layout_signature).
 # _cache_layout_signature returns its compiled value.
-_LAYOUT_SIG = state_spec.layout_signature()
+_LAYOUT_SIG = state_spec.cache_registry_layout_signature()
 
 # rows of the truth array S.truth (B, N_TR, N) - mrm.sim.metrics.TRUTH_FIELDS.
 TR_T_RING = TR["t_ring_k"]
@@ -325,20 +326,20 @@ STEP_FT = types.FunctionType(STEP_SIG)
 # leave controller state and commands unchanged for an inactive controller or fast kernel.
 @njit(STEP_SIG, cache=True)
 def helper_null_controller_step(
-    p_i64,
-    p_f64,
-    s_i64,
-    s_f64,
-    obs_i64,
-    act_i64,
-):
+    p_i64: NDArray[np.int64],  # p_i64 = ctrl_p_i64 (1) - integer controller parameters of one world, read-only by contract - type int64 ndarray, variable length
+    p_f64: NDArray[np.float64],  # p_f64 = ctrl_p_f64 (mixed units) - float controller parameters of one world, read-only by contract - type float64 ndarray, variable length
+    s_i64: NDArray[np.int64],  # s_i64 = ctrl_s_i64 (1) - integer controller state of one world, left unchanged - type int64 ndarray, variable length
+    s_f64: NDArray[np.float64],  # s_f64 = ctrl_s_f64 (mixed units) - float controller state of one world, left unchanged - type float64 ndarray, variable length
+    obs_i64: NDArray[np.int64],  # obs_i64 = obs or fobs (codes) - observation vector of the controller edge or the fast-kernel samples - type int64 ndarray, variable length
+    act_i64: NDArray[np.int64],  # act_i64 = act or fact (codes) - held command vector or fast-kernel code offsets, left unchanged - type int64 ndarray, variable length
+) -> None:  # return = None - the controller writes no state and no command - type None
     return None
 
 
 # return the state layout frozen into the compiled cache.
 # numba keys its disk cache on kernel.py.
 # changes to row names in mrm/sim/state_spec.py can leave cached index constants stale.
-# `get_run_block` checks this value before it uses cached code.
+# `assembly_world_block_runner` checks this value before it uses cached code.
 @njit(cache=True)
-def _cache_layout_signature():
+def _cache_layout_signature() -> int:  # return = signature (1) - state layout checksum frozen when this kernel was compiled - type int
     return _LAYOUT_SIG

@@ -58,7 +58,7 @@ def cfg():
 def recorded(cfg):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return vectors.run_recorded(cfg, FxpPi(), _aggressor_scenario(), duration_s=DURATION_S, record=REC, **RUN)
+        return vectors.io_run_recorded(cfg, FxpPi(), _aggressor_scenario(), duration_s=DURATION_S, record=REC, **RUN)
 
 
 @pytest.fixture(scope="module")
@@ -70,7 +70,7 @@ def test_recording_is_transparent(cfg, recorded):
     """The recorder changes nothing: the recorded run equals the in-kernel compiled run bit for bit."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        ref = runner.run(cfg, FxpPi(), _aggressor_scenario(), duration_s=DURATION_S, record=REC, **RUN)
+        ref = runner.physics_run_scenario(cfg, FxpPi(), _aggressor_scenario(), duration_s=DURATION_S, record=REC, **RUN)
     assert ref.manifest_inputs["controller_path"] == "compiled"
     assert recorded.manifest_inputs["controller_path"] == "python"
     for k in ref.trace:
@@ -121,22 +121,22 @@ def test_recording_is_transparent_when_commands_leave_the_range(cfg, spec):
     rec = [RecordSpec("heater_code", 1, "last")]
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        ref = runner.run(cfg, ctrl(), _aggressor_scenario(), duration_s=0.3e-3, record=rec, **RUN)
-        rr = vectors.run_recorded(cfg, ctrl(), _aggressor_scenario(), duration_s=0.3e-3, record=rec, **RUN)
+        ref = runner.physics_run_scenario(cfg, ctrl(), _aggressor_scenario(), duration_s=0.3e-3, record=rec, **RUN)
+        rr = vectors.io_run_recorded(cfg, ctrl(), _aggressor_scenario(), duration_s=0.3e-3, record=rec, **RUN)
     assert np.array_equal(ref.trace["heater_code@1:last"]["value"], rr.trace["heater_code@1:last"]["value"])
     _same_metrics(ref.metrics, rr.metrics)
     v = rr.vectors
-    h, h_in = v.channel("tx.heater", "act")[:, 0, :], v.act_in[:, 0, :8]
+    h, h_in = v.packing_channel_words("tx.heater", "act")[:, 0, :], v.act_in[:, 0, :8]
     assert h.max() > 65535 and h_in.max() == 65535                     # raw command vs the clipped held one
     assert np.array_equal(h_in[1:], np.clip(h[:-1], 0, 65535))
-    assert vectors.replay(ctrl(), v, spec).ok
-    assert vectors.replay_abi(_swing_init, _swing_step, v).ok
+    assert vectors.validation_replay_controller(ctrl(), v, spec).validation_replay_matched
+    assert vectors.validation_replay_compiled_abi(_swing_init, _swing_step, v).validation_replay_matched
 
 
 def test_stream_content(recorded, spec):
     v = recorded.vectors
     n_edges = int(round(DURATION_S / (spec.period_ticks * spec.tick_s)))
-    assert v.n_records == n_edges == 400
+    assert v.helper_record_count == n_edges == 400
     assert v.obs.shape == (n_edges, 1, spec.layout.obs_size) and v.act.shape == (n_edges, 1, spec.layout.act_size)
     assert v.act_in.shape == v.act.shape
     assert np.array_equal(v.ticks, np.arange(n_edges) * spec.period_ticks)
@@ -147,26 +147,26 @@ def test_stream_content(recorded, spec):
     # held command on entry = the previous output (FxpPi never leaves the channel ranges, so no clip)
     assert np.array_equal(v.act_in[1:], v.act[:-1])
     # the first held heater command is the latched register (warm start)
-    assert np.array_equal(v.act_in[0, 0, :8], v.channel("tx.heater.applied")[0, 0])
-    span = np.ptp(v.channel("tx.heater", "act")[:, 0, :], axis=0)
+    assert np.array_equal(v.act_in[0, 0, :8], v.packing_channel_words("tx.heater.applied")[0, 0])
+    span = np.ptp(v.packing_channel_words("tx.heater", "act")[:, 0, :], axis=0)
     assert span.min() > 100 and span.max() > 2000, span                # the integrators really move
     assert v.meta["controller_params"]["kp_raw"] == FxpPi().kp_raw
     assert v.meta["scenario"] == "aggressor_direct"
 
 
 def test_files_round_trip(recorded, tmp_path):
-    paths = vectors.record_vectors(recorded, tmp_path / "vec" / "fxp_pi.npz")
+    paths = vectors.io_save_vectors(recorded, tmp_path / "vec" / "fxp_pi.npz")
     assert set(paths) == {"npz", "obs_hex", "act_hex", "act_in_hex", "ticks_hex", "written_hex", "vh"}
     v = recorded.vectors
-    w = vectors.load_vectors(paths["npz"])
-    for k, a in v.arrays().items():
+    w = vectors.io_load_vectors(paths["npz"])
+    for k, a in v.packing_hashed_arrays().items():
         assert np.array_equal(a, getattr(w, k)), k
     assert w.layout_rows == json.loads(json.dumps(v.layout_rows)) and w.meta["controller"] == "fxp_pi"
-    assert np.array_equal(vectors.read_hex(paths["obs_hex"]).reshape(v.obs.shape), v.obs)
-    assert np.array_equal(vectors.read_hex(paths["act_hex"]).reshape(v.act.shape), v.act)
-    assert np.array_equal(vectors.read_hex(paths["act_in_hex"]).reshape(v.act.shape), v.act_in)
-    assert np.array_equal(vectors.read_hex(paths["ticks_hex"]), v.ticks)
-    assert np.array_equal(vectors.read_hex(paths["written_hex"]), np.full(v.n_records, 0b111))
+    assert np.array_equal(vectors.io_read_hex_words(paths["obs_hex"]).reshape(v.obs.shape), v.obs)
+    assert np.array_equal(vectors.io_read_hex_words(paths["act_hex"]).reshape(v.act.shape), v.act)
+    assert np.array_equal(vectors.io_read_hex_words(paths["act_in_hex"]).reshape(v.act.shape), v.act_in)
+    assert np.array_equal(vectors.io_read_hex_words(paths["ticks_hex"]), v.ticks)
+    assert np.array_equal(vectors.io_read_hex_words(paths["written_hex"]), np.full(v.helper_record_count, 0b111))
     lines = Path(paths["obs_hex"]).read_text().splitlines()
     assert lines[0].startswith("// mrm.vectors/1") and all(len(x) == 16 for x in lines if not x.startswith("//"))
     vh = Path(paths["vh"]).read_text()
@@ -175,52 +175,52 @@ def test_files_round_trip(recorded, tmp_path):
             pre = {"obs": "OBS", "new": "NEW", "act": "ACT"}[r["vector"]]
             nm = r["name"].replace(".", "_").upper()
             assert f"localparam integer MRMV_{pre}_{nm} = {r['offset']};" in vh
-    assert f"localparam integer MRMV_K = {v.n_records};" in vh
+    assert f"localparam integer MRMV_K = {v.helper_record_count};" in vh
 
 
 def test_negative_words_are_twos_complement(tmp_path):
-    p = vectors.write_hex(tmp_path / "x.hex", np.array([-1, -2**63, 2**63 - 1, 0, 5]), ["c"])
+    p = vectors.io_write_hex_words(tmp_path / "x.hex", np.array([-1, -2**63, 2**63 - 1, 0, 5]), ["c"])
     assert Path(p).read_text().splitlines()[1:] == ["ffffffffffffffff", "8000000000000000", "7fffffffffffffff",
                                                    "0000000000000000", "0000000000000005"]
-    assert np.array_equal(vectors.read_hex(p), [-1, -2**63, 2**63 - 1, 0, 5])
+    assert np.array_equal(vectors.io_read_hex_words(p), [-1, -2**63, 2**63 - 1, 0, 5])
 
 
 def test_load_rejects_edited_or_foreign_files(recorded, tmp_path):
-    paths = vectors.record_vectors(recorded, tmp_path / "v", hex=False)
+    paths = vectors.io_save_vectors(recorded, tmp_path / "v", hex=False)
     with np.load(paths["npz"]) as z:
         d = {k: np.array(z[k]) for k in z.files}
     d["act"][3, 0, 2] += 1
     np.savez(tmp_path / "edited.npz", **d)
     with pytest.raises(vectors.VectorError, match="sha256"):
-        vectors.load_vectors(tmp_path / "edited.npz")
+        vectors.io_load_vectors(tmp_path / "edited.npz")
     head = json.loads(str(d["meta_json"]))
     head["format"] = "mrm.vectors/0"
     d["meta_json"] = np.array(json.dumps(head))
     np.savez(tmp_path / "old.npz", **d)
     with pytest.raises(vectors.VectorError, match="format"):
-        vectors.load_vectors(tmp_path / "old.npz")
+        vectors.io_load_vectors(tmp_path / "old.npz")
 
 
 def test_replay_python_protocol_is_bit_exact(recorded, spec):
-    res = vectors.replay(FxpPi(), recorded.vectors, spec)
-    assert res.ok, res.first
+    res = vectors.validation_replay_controller(FxpPi(), recorded.vectors, spec)
+    assert res.validation_replay_matched, res.first
     assert np.array_equal(res.act, recorded.vectors.act)
 
 
 def test_replay_compiled_abi_is_bit_exact(recorded):
-    res = vectors.replay_abi(fxp.assembly_fixed_pi_state, fxp.helper_fixed_pi_step, recorded.vectors)
-    assert res.ok, res.first
+    res = vectors.validation_replay_compiled_abi(fxp.assembly_fixed_pi_state, fxp.helper_fixed_pi_step, recorded.vectors)
+    assert res.validation_replay_matched, res.first
 
 
 def test_replay_detects_a_different_controller(recorded, spec):
     """The replay is a real check: other gains (one LSB of ki) give other actions."""
     c = FxpPi()
     other = FxpPi(ki=(c.ki_raw + 1) * 2.0 ** -c.frac_bits)
-    res = vectors.replay(other, recorded.vectors, spec)
+    res = vectors.validation_replay_controller(other, recorded.vectors, spec)
     assert res.mismatches > 0 and res.first["channel"] == "tx.heater"
     si = recorded.vectors.spec_i64.copy()
     si[si[api.SPEC_I_USER] + 1] += 1                                   # ki is FxpPi's user integer 1
-    assert not vectors.replay_abi(fxp.assembly_fixed_pi_state, fxp.helper_fixed_pi_step, recorded.vectors, spec_i64=si).ok
+    assert not vectors.validation_replay_compiled_abi(fxp.assembly_fixed_pi_state, fxp.helper_fixed_pi_step, recorded.vectors, spec_i64=si).validation_replay_matched
 
 
 def test_replay_needs_the_same_interface(recorded, cfg):
@@ -228,25 +228,25 @@ def test_replay_needs_the_same_interface(recorded, cfg):
         warnings.simplefilter("ignore")
         c2 = params.io_load_device("g26", overrides=["controller_interface.bind.tx.bias=controller", "scenario.bias_v=null"])
     with pytest.raises(vectors.VectorError, match="layout"):
-        vectors.replay(FxpPi(), recorded.vectors, bridge.assembly_controller_spec(c2, _aggressor_scenario(), 1))
+        vectors.validation_replay_controller(FxpPi(), recorded.vectors, bridge.assembly_controller_spec(c2, _aggressor_scenario(), 1))
     with pytest.raises(vectors.VectorError, match="layout"):          # B is part of the layout (dims)
-        vectors.replay(FxpPi(), recorded.vectors, bridge.assembly_controller_spec(cfg, _aggressor_scenario(), 2), check_spec=False)
+        vectors.validation_replay_controller(FxpPi(), recorded.vectors, bridge.assembly_controller_spec(cfg, _aggressor_scenario(), 2), check_spec=False)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         c3 = params.io_load_device("g26", overrides=["controller_interface.knowledge=[line_grid,ring_to_line,heater_law]"])
     s3 = bridge.assembly_controller_spec(c3, _aggressor_scenario(), 1)                            # same layout, other knowledge
     with pytest.raises(vectors.VectorError, match="ControllerSpec"):
-        vectors.replay(FxpPi(), recorded.vectors, s3)
-    assert vectors.replay(FxpPi(), recorded.vectors, s3, check_spec=False).ok
+        vectors.validation_replay_controller(FxpPi(), recorded.vectors, s3)
+    assert vectors.validation_replay_controller(FxpPi(), recorded.vectors, s3, check_spec=False).validation_replay_matched
 
 
 def test_replay_without_jit_is_bit_exact(recorded, tmp_path):
     """The same functions executed by the Python interpreter (NUMBA_DISABLE_JIT=1): numba's int64 arithmetic and
     NumPy's agree on every action."""
-    paths = vectors.record_vectors(recorded, tmp_path / "v", hex=False)
+    paths = vectors.io_save_vectors(recorded, tmp_path / "v", hex=False)
     code = ("import sys; from mrm.sim import vectors; from mrm.control import fxp\n"
-            "v = vectors.load_vectors(sys.argv[1])\n"
-            "r = vectors.replay_abi(fxp.assembly_fixed_pi_state, fxp.helper_fixed_pi_step, v)\n"
+            "v = vectors.io_load_vectors(sys.argv[1])\n"
+            "r = vectors.validation_replay_compiled_abi(fxp.assembly_fixed_pi_state, fxp.helper_fixed_pi_step, v)\n"
             "print('MISMATCHES', r.mismatches, r.first)\n")
     env = dict(os.environ, NUMBA_DISABLE_JIT="1")
     out = subprocess.run([sys.executable, "-c", code, str(paths["npz"])], capture_output=True, text=True, env=env,
@@ -275,17 +275,17 @@ class _HoldPlus(BaseController):
 def test_python_controller_vectors_and_written_mask(cfg, spec):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        rr = vectors.run_recorded(cfg, _HoldPlus(), _aggressor_scenario(), duration_s=0.4e-3, **RUN)
+        rr = vectors.io_run_recorded(cfg, _HoldPlus(), _aggressor_scenario(), duration_s=0.4e-3, **RUN)
     v = rr.vectors
     assert v.act_in is None and v.spec_i64 is None
-    names = [r["name"] for r in v.act_fields]
+    names = [r["name"] for r in v.packing_act_rows]
     w = v.written[:, names.index("tx.heater")]
     assert w[::2].all() and not w[1::2].any()
     assert not v.written[:, names.index("monitor.pga_select")].any()
-    res = vectors.replay(_HoldPlus(), v, spec)
-    assert res.ok, res.first
+    res = vectors.validation_replay_controller(_HoldPlus(), v, spec)
+    assert res.validation_replay_matched, res.first
     with pytest.raises(vectors.VectorError, match="spec arrays"):
-        vectors.replay_abi(fxp.assembly_fixed_pi_state, fxp.helper_fixed_pi_step, v)
+        vectors.validation_replay_compiled_abi(fxp.assembly_fixed_pi_state, fxp.helper_fixed_pi_step, v)
 
 
 def test_recorder_refuses_fast_kernel_and_truth_fed():
@@ -308,12 +308,12 @@ def test_reset_marks_and_replay_resets(recorded, spec):
     for k in range(150):
         if k == 100:
             rec.reset(spec)
-        rec.step(vectors.observation_from_flat(spec, v.obs[k], int(v.ticks[k])))
-    w = rec.stream()
+        rec.step(vectors.packing_observation_from_flat(spec, v.obs[k], int(v.ticks[k])))
+    w = rec.packing_vector_stream()
     assert np.flatnonzero(w.reset_before).tolist() == [0, 100]
     assert not np.array_equal(w.act[100:], v.act[100:150])          # the reset re-captured the set-point
-    assert vectors.replay(FxpPi(), w, spec).ok
-    assert vectors.replay_abi(fxp.assembly_fixed_pi_state, fxp.helper_fixed_pi_step, w).ok
+    assert vectors.validation_replay_controller(FxpPi(), w, spec).validation_replay_matched
+    assert vectors.validation_replay_compiled_abi(fxp.assembly_fixed_pi_state, fxp.helper_fixed_pi_step, w).validation_replay_matched
 
 
 # ----------------------------------------------------------------------------------------- the committed golden vectors
@@ -323,18 +323,18 @@ def test_golden_vector_file_replays_bit_exact():
     replays bit for bit through FxpPi's compiled ABI, independent of the plant."""
     if not GOLDEN_VEC.exists():
         pytest.fail(f"{GOLDEN_VEC} is missing")
-    v = vectors.load_vectors(GOLDEN_VEC)
-    assert v.meta["controller"] == "fxp_pi" and v.n_records == 400
+    v = vectors.io_load_vectors(GOLDEN_VEC)
+    assert v.meta["controller"] == "fxp_pi" and v.helper_record_count == 400
     c = FxpPi()
     assert v.meta["controller_params"]["kp_raw"] == c.kp_raw and v.meta["controller_params"]["ki_raw"] == c.ki_raw
-    res = vectors.replay_abi(fxp.assembly_fixed_pi_state, fxp.helper_fixed_pi_step, v)
-    assert res.ok, res.first
+    res = vectors.validation_replay_compiled_abi(fxp.assembly_fixed_pi_state, fxp.helper_fixed_pi_step, v)
+    assert res.validation_replay_matched, res.first
 
 
 def test_golden_vector_file_matches_todays_plant(recorded):
     """The plant still produces the committed observations (a plant change shows up here, like the golden traces;
     a failure means: regenerate tests/golden/vectors with a CHANGELOG line, after checking why)."""
-    v = vectors.load_vectors(GOLDEN_VEC)
+    v = vectors.io_load_vectors(GOLDEN_VEC)
     assert v.spec_fingerprint == recorded.vectors.spec_fingerprint
     n = int((v.obs != recorded.vectors.obs).sum())
     assert n == 0, f"{n} observation words differ from the committed golden vectors"

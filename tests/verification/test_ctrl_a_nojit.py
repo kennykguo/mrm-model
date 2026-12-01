@@ -20,7 +20,7 @@ import pytest
 
 import test_ctrl_a_harness as harness
 from mrm.control.api import CompiledController
-from mrm.control.baselines import bias_dither, dither_lockin, pi_lock
+from mrm.control.baselines import bias_dither, dither_lockin_compiled, pi_lock
 
 HERE = Path(__file__).resolve().parent
 
@@ -53,8 +53,8 @@ def test_pi_and_dither_python_bodies_match_the_jitted_steps():
         return pi_lock.PiLockCompiled(init_codes=[31400, 31900, 31600], k2=0.002)
 
     def make_dither():
-        return dither_lockin.DitherLockinCompiled(init_codes=[30500, 31000, 31500], dither_codes=40.0, phase_steps=4,
-                                                  blank_steps=1)
+        return dither_lockin_compiled.DitherLockinCompiled(init_codes=[30500, 31000, 31500], dither_codes=40.0,
+                                                           phase_steps=4, blank_steps=1)
     for make, init, n in ((make_pi, [31400, 31900, 31600], 900), (make_dither, [30500, 31000, 31500], 900)):
         runs = []
         for twin in (False, True):

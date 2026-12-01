@@ -674,6 +674,15 @@ def test_default_run_fn_blocks_without_the_engine():
         assert callable(fn)
 
 
+def test_loaded_q_records_the_voltages_used(pps, targets):
+    """A replica with custom voltages should describe the same run in its numeric and written conditions."""
+    result = replicas.physics_loaded_q_from_3db_width(pps["g25_test_vehicle"], targets["CAL-1"],
+                                                       heater_v=0.15, bias_v=1.2)
+    assert result.conditions["heater_v"] == 0.15
+    assert result.conditions["bias_v"] == 1.2
+    assert "heater 0.15 V and bias 1.2 V" in result.conditions["assumption"]
+
+
 def test_results_are_json_serializable(pps, targets):
     r = replicas.physics_loaded_q_from_3db_width(pps["g25_test_vehicle"], targets["CAL-1"])
     json.dumps(r.packing_json_record(), allow_nan=False)

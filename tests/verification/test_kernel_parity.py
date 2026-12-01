@@ -30,7 +30,7 @@ from mrm.scenarios import assembly_scenario_stack, registry as scenario_registry
 from mrm.sim import kernel
 from mrm.sim.kernel_ref import ReferenceEngine
 from mrm.sim.metrics import TRUTH_FIELDS, MetricsSpec
-from mrm.sim.runner import _run_python
+from mrm.sim.runner import _physics_run_python_controller
 
 LATEST = int(ObsId.TX_MONITOR_LATEST)   # observation id of the latest monitor code
 HEATER = int(ActId.TX_HEATER)           # actuator id of the heater commands
@@ -107,15 +107,15 @@ def _assert_parity(plant, ref, n_ticks):
     tr = plant.io_recorded_traces()
     for f in COMPARED:
         k = tr[f"{f}@1:last"]["value"]
-        r = ref.stacked(f)
+        r = ref.helper_stacked_truth_field(f)
         assert k.shape == r.shape == (n_ticks, plant.B, plant.N)
         if f == "ber":
             np.testing.assert_allclose(k, r, rtol=1e-12, atol=1e-200, err_msg=f)
         else:
             np.testing.assert_array_equal(k, r, err_msg=f)
-    np.testing.assert_allclose(tr["oracle_reloma@1:last"]["value"], ref.stacked("oracle_reloma"), rtol=1e-9,
+    np.testing.assert_allclose(tr["oracle_reloma@1:last"]["value"], ref.helper_stacked_truth_field("oracle_reloma"), rtol=1e-9,
                                atol=1e-15)
-    mk, mr = plant.helper_summarize_metrics(), ref.metrics()
+    mk, mr = plant.helper_summarize_metrics(), ref.validation_full_trace_metrics()
     for key in ("max_abs_detuning_pm", "mean_detuning_pm", "excursion_count", "time_unlocked_s", "first_lock_s",
                 "wrong_line_events", "fsr_hop_events", "order_changes", "heater_energy_j", "code_max_used",
                 "peak_slew_codes_per_s", "mean_reloma", "mean_p_abs_w", "heater_sat_s"):
@@ -135,7 +135,7 @@ def test_open_loop_parity():
     n = 400
     cfg, spec, plant = _setup(n_ticks=n)
     ref = ReferenceEngine(plant)
-    ref.run(n)
+    ref.physics_advance_ticks(n)
     plant.physics_advance_with_commands(None, n)
     _assert_parity(plant, ref, n)
     last = max(ref.obs_log)
@@ -170,7 +170,7 @@ def test_python_controller_parity():
     ref = ReferenceEngine(plant)
     c_ref = PyStair()
     c_ref.reset(spec)
-    ref.run(n, c_ref)
+    ref.physics_advance_ticks(n, c_ref)
     seen = {}
 
     class Spy(PyStair):
@@ -179,7 +179,7 @@ def test_python_controller_parity():
             return super().step(obs)
     c = Spy()
     c.reset(spec)
-    _run_python(plant, c, spec, n, None)
+    _physics_run_python_controller(plant, c, spec, n, None)
     assert sorted(seen) == sorted(ref.obs_log)
     for k in seen:
         np.testing.assert_array_equal(seen[k], ref.obs_log[k], err_msg=f"obs at tick {k}")
@@ -194,7 +194,7 @@ def test_compiled_controller_parity():
     ref = ReferenceEngine(plant)
     c_ref = CompiledController("integ", integrator_init, integrator_step, params_i64=[2000, 3])
     c_ref.reset(spec)
-    ref.run(n, c_ref)
+    ref.physics_advance_ticks(n, c_ref)
     c = CompiledController("integ", integrator_init, integrator_step, params_i64=[2000, 3])
     c.reset(spec)
     plant.packing_bind_controller_buffers(c)
@@ -246,7 +246,7 @@ def test_compiled_controller_parity_through_a_controller_reset():
     ref = ReferenceEngine(plant)
     c_ref = CompiledController("integ", integrator_init, integrator_step, params_i64=[2000, 3])
     c_ref.reset(spec)
-    ref.run(n, c_ref)
+    ref.physics_advance_ticks(n, c_ref)
     c = CompiledController("integ", integrator_init, integrator_step, params_i64=[2000, 3])
     c.reset(spec)
     plant.packing_bind_controller_buffers(c)
@@ -268,14 +268,14 @@ def test_parity_with_every_scenario_path(ctrl):
     if ctrl == "python":
         c_ref = PyStair()
         c_ref.reset(spec)
-        ref.run(n, c_ref)
+        ref.physics_advance_ticks(n, c_ref)
         c = PyStair()
         c.reset(spec)
-        _run_python(plant, c, spec, n, None)
+        _physics_run_python_controller(plant, c, spec, n, None)
     else:
         c_ref = CompiledController("integ", integrator_init, integrator_step, params_i64=[2000, 3])
         c_ref.reset(spec)
-        ref.run(n, c_ref)
+        ref.physics_advance_ticks(n, c_ref)
         c = CompiledController("integ", integrator_init, integrator_step, params_i64=[2000, 3])
         c.reset(spec)
         plant.packing_bind_controller_buffers(c)
@@ -298,14 +298,14 @@ def test_round_robin_parity(ctrl):
     if ctrl == "python":
         c_ref = PyStair()
         c_ref.reset(spec)
-        ref.run(n, c_ref)
+        ref.physics_advance_ticks(n, c_ref)
         c = PyStair()
         c.reset(spec)
-        _run_python(plant, c, spec, n, None)
+        _physics_run_python_controller(plant, c, spec, n, None)
     else:
         c_ref = CompiledController("integ", integrator_init, integrator_step, params_i64=[2000, 3])
         c_ref.reset(spec)
-        ref.run(n, c_ref)
+        ref.physics_advance_ticks(n, c_ref)
         c = CompiledController("integ", integrator_init, integrator_step, params_i64=[2000, 3])
         c.reset(spec)
         plant.packing_bind_controller_buffers(c)
@@ -327,9 +327,9 @@ _NO_JIT_SCRIPT = textwrap.dedent("""
     n = 25
     cfg, spec, plant = parity_tests._setup(B=2, n_ticks=n, lat=1)
     ref = parity_tests.ReferenceEngine(plant)
-    c_ref = parity_tests.PyStair(); c_ref.reset(spec); ref.run(n, c_ref)
+    c_ref = parity_tests.PyStair(); c_ref.reset(spec); ref.physics_advance_ticks(n, c_ref)
     c = parity_tests.PyStair(); c.reset(spec)
-    parity_tests._run_python(plant, c, spec, n, None)
+    parity_tests._physics_run_python_controller(plant, c, spec, n, None)
     parity_tests._assert_parity(plant, ref, n)
     print("PARITY-OK")
 """)
@@ -348,10 +348,10 @@ def test_parity_fidelity_variants(ovr, metrics_kw):
     ref = ReferenceEngine(plant)
     c_ref = PyStair()
     c_ref.reset(spec)
-    ref.run(n, c_ref)
+    ref.physics_advance_ticks(n, c_ref)
     c = PyStair()
     c.reset(spec)
-    _run_python(plant, c, spec, n, None)
+    _physics_run_python_controller(plant, c, spec, n, None)
     _assert_parity(plant, ref, n)
     if metrics_kw.get("lock_reference") == "oracle":
         assert np.all(np.abs(plant.helper_summarize_metrics()["lock_reference_pm"]) > 1.0)        # the operating point is off-line
@@ -403,13 +403,13 @@ def test_parity_with_general_optics():
     n = 400
     cfg, spec, plant = _setup(n_ticks=n)
     ref = ReferenceEngine(plant)
-    ref.run(n)
+    ref.physics_advance_ticks(n)
     plant.physics_advance_with_commands(None, n)
     tr = plant.io_recorded_traces()
     exact = ("heater_code", "order", "line_on", "declared_line")
     for f in COMPARED:
         k = tr[f"{f}@1:last"]["value"]
-        r = ref.stacked(f)
+        r = ref.helper_stacked_truth_field(f)
         if f in exact:
             np.testing.assert_array_equal(k, r, err_msg=f)
             continue
@@ -470,9 +470,9 @@ def test_kernel_releases_every_array(ovr, plant_kw):
     cfg, spec, plant = _setup(n_ticks=n, lat=1)
     py = PyStair()
     py.reset(spec)
-    _run_python(plant, py, spec, 20, None)
+    _physics_run_python_controller(plant, py, spec, 20, None)
     before = _array_refcounts(plant)
-    _run_python(plant, py, spec, n, None)
+    _physics_run_python_controller(plant, py, spec, n, None)
     assert _array_refcounts(plant) == before
 
 
@@ -485,7 +485,7 @@ def test_full_optics_outputs_after_every_block(ovr):
     cfg, spec, plant = _setup(n_ticks=sum(blocks), ovr=ovr)
     ref = ReferenceEngine(plant)
     for m in blocks:
-        ref.run(m)
+        ref.physics_advance_ticks(m)
         plant.physics_advance_with_commands(None, m)
         for b in range(plant.B):
             vk = optics.packing_view_self_heating_optical_state(plant.S.selfheat_float[b], plant.P.selfheat_int[b])

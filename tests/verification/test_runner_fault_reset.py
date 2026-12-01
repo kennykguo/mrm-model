@@ -65,7 +65,7 @@ def test_python_path_clips_the_held_command_after_a_controller_reset():
         ctrl = api.CompiledController("swing", _swing_init, _swing_step)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            out[path] = runner.run(cfg, ctrl, _scenario(150.5e-6), path=path, **kw)
+            out[path] = runner.physics_run_scenario(cfg, ctrl, _scenario(150.5e-6), path=path, **kw)
     h = np.asarray(out["compiled"].trace["heater_code@1:last"]["value"])[:, 0, :]
     # the swing reaches the rail twice: before and after the reset (the reset restarts its 3 up-steps)
     at_rail = np.nonzero(h.max(axis=1) == 65535)[0]

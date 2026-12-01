@@ -6,9 +6,13 @@
 # Named row indices are available here for callers inspecting a plant's state.
 from __future__ import annotations
 
+from collections.abc import Callable
+from functools import partial
+
 import numba as nb
 import numpy as np
 from numba import njit, types
+from numpy.typing import NDArray
 
 from mrm.sim.tick.absorption import (
     physics_commit_optical_power_for_tick,
@@ -568,7 +572,7 @@ __all__ = [
     'physics_commit_optical_power_for_tick',
     'physics_trial_absorption_for_tick',
     'packing_extend_self_heating_rows',
-    'get_run_block',
+    'assembly_world_block_runner',
     'io_apply_world_inputs',
     'io_record_world_endpoint',
     'io_sample_world_sensors',
@@ -584,19 +588,21 @@ __all__ = [
 
 # run complete blocks for worlds b0 <= b < b1.
 # worlds share no tick barrier or reduction, so each can advance independently.
-def _run_chunk_py(
-    step_fn,
-    fast_fn,
-    P,
-    S,
-    k0,
-    n_ticks,
-    mode,
-    resume,
-    b0,
-    b1,
-    done,
-) -> None:
+# axes - B = worlds.
+def _physics_advance_world_chunk(
+    step_fn: Callable,  # step_fn = step (mixed units) - compiled controller callback typed as STEP_FT - type callable
+    fast_fn: Callable,  # fast_fn = step (mixed units) - compiled fast-kernel callback typed as STEP_FT - type callable
+    P: KParams,  # P = P (mixed units) - fixed run parameters - type KParams
+    S: KState,  # S = S (mixed units) - mutable simulation state arrays - type KState
+    k0: int,  # k0 = k_0 (ticks) - tick at which this block starts - type int scalar
+    n_ticks: int,  # n_ticks = n (ticks) - requested duration of the block - type int scalar
+    mode: int,  # mode = mode (1) - kernel execution mode MODE_OPEN, MODE_COMPILED or MODE_PYTHON - type int scalar
+    resume: int,  # resume = resume (1) - 1 resumes a previously interrupted controller edge, otherwise 0 - type int scalar
+    b0: int,  # b0 = b_0 (1) - first world of this chunk - type int scalar
+    b1: int,  # b1 = b_1 (1) - world after the last world of this chunk - type int scalar
+    done: NDArray[np.int64],  # done = n_done (ticks) - ticks advanced by each world, written in place - type int64 ndarray, shape (B,)
+) -> None:  # return = None - write the advanced tick count of each world into done - type None
+    # each world in the chunk advances its own block and records its tick count.
     for b in range(b0, b1):
         done[b] = _physics_advance_world_block(step_fn, fast_fn, b, k0, n_ticks, mode, resume, P, S)
 
@@ -605,9 +611,54 @@ _RUN_CHUNKS: dict = {}
 _POOL = None
 
 
-def _threads() -> int:
+# return the number of numba worker threads, at least one.
+def _helper_numba_thread_count() -> (
+    int  # return = n_thread (1) - configured numba thread count, at least one - type int scalar
+):
     from numba import config as numba_config
     return max(1, int(getattr(numba_config, "NUMBA_NUM_THREADS", 1) or 1))
+
+
+# advance every world from k0 by up to n_ticks and write each world's advanced tick count into done.
+# assembly_world_block_runner binds chunk and disable_jit, so callers pass the arguments from step_fn onward.
+# axes - B = worlds.
+def _physics_advance_world_chunks_on_pool(
+    chunk: Callable,  # chunk = chunk (mixed units) - compiled or Python _physics_advance_world_chunk selected for the argument types - type callable
+    disable_jit: int,  # disable_jit = NUMBA_DISABLE_JIT (1) - nonzero runs every world in one chunk on this thread - type int scalar
+    step_fn: Callable,  # step_fn = step (mixed units) - compiled controller callback typed as STEP_FT - type callable
+    fast_fn: Callable,  # fast_fn = step (mixed units) - compiled fast-kernel callback typed as STEP_FT - type callable
+    P: KParams,  # P = P (mixed units) - fixed run parameters - type KParams
+    S: KState,  # S = S (mixed units) - mutable simulation state arrays - type KState
+    k0: int,  # k0 = k_0 (ticks) - tick at which this block starts - type int scalar
+    n_ticks: int,  # n_ticks = n (ticks) - requested duration of the block - type int scalar
+    mode: int,  # mode = mode (1) - kernel execution mode MODE_OPEN, MODE_COMPILED or MODE_PYTHON - type int scalar
+    resume: int,  # resume = resume (1) - 1 resumes a previously interrupted controller edge, otherwise 0 - type int scalar
+    done: NDArray[np.int64],  # done = n_done (ticks) - ticks advanced by each world, written in place - type int64 ndarray, shape (B,)
+    n_threads: int | None = None,  # n_threads = n_thread (1) - optional worker thread count, or None for the numba thread count - type int scalar or None
+) -> None:  # return = None - write the advanced tick count of each world into done - type None
+    global _POOL
+    n_worlds = done.shape[0]
+    # n_threads=None uses the numba thread count, and no chunk is left without a world.
+    worker_count = min(n_worlds, _helper_numba_thread_count() if n_threads is None else max(1, int(n_threads)))
+    # one worker, or the uncompiled Python function, runs every world in a single chunk on this thread.
+    if worker_count <= 1 or disable_jit:
+        chunk(step_fn, fast_fn, P, S, np.int64(k0), np.int64(n_ticks), np.int64(mode), np.int64(resume),
+              np.int64(0), np.int64(n_worlds), done)
+        # the single chunk has already advanced every world, so no pool is needed.
+        return
+    # create or enlarge the shared thread pool when it has fewer workers than this run needs.
+    if _POOL is None or _POOL._max_workers < worker_count:
+        from concurrent.futures import ThreadPoolExecutor
+        # the pool holds at least the numba thread count, so later runs with fewer workers reuse it.
+        _POOL =ThreadPoolExecutor(max_workers=max(worker_count, _helper_numba_thread_count()))
+    # split the worlds into contiguous chunks of nearly equal size and skip empty chunks.
+    chunk_edges = np.linspace(0, n_worlds, worker_count + 1).round().astype(np.int64)
+    futures = [_POOL.submit(chunk, step_fn, fast_fn, P, S, np.int64(k0), np.int64(n_ticks), np.int64(mode),
+                            np.int64(resume), np.int64(chunk_edges[i]), np.int64(chunk_edges[i + 1]), done)
+               for i in range(worker_count) if chunk_edges[i + 1] > chunk_edges[i]]
+    # wait for every chunk so done is complete and any worker exception reaches the caller.
+    for future in futures:
+        future.result()
 
 
 # return run_block(step_fn, fast_fn, P, S, k0, n_ticks, mode, resume, done, n_threads=None).
@@ -618,50 +669,29 @@ def _threads() -> int:
 # cache each chunk function by argument types across processes.
 # dtype or dimension changes need a new function, while size and value changes do not.
 # NUMBA_DISABLE_JIT=1 runs the Python function sequentially.
-def get_run_block(
-    P,
-    S,
+def assembly_world_block_runner(
+    P: KParams,  # P = P (mixed units) - fixed run parameters whose numba type selects the chunk function - type KParams
+    S: KState,  # S = S (mixed units) - mutable simulation state whose numba type selects the chunk function - type KState
+) -> (
+    Callable  # return = run_block (mixed units) - simulation function that advances every world on the thread pool - type callable
 ):
     from numba.core.config import DISABLE_JIT
+    # NUMBA_DISABLE_JIT=1 runs the Python function sequentially.
     if DISABLE_JIT:
-        chunk = _run_chunk_py
+        chunk = _physics_advance_world_chunk
     else:
+        # compiled code must match the current state layout and argument types.
+        # a cache compiled for another state layout would address the wrong rows.
         if _cache_layout_signature() != _LAYOUT_SIG:
             raise RuntimeError("the numba cache of mrm/sim/kernel.py was compiled with another state layout "
                                "(mrm/sim/state_spec.py changed): run tools/clear_numba_cache.py")
         sig = types.void(STEP_FT, STEP_FT, nb.typeof(P), nb.typeof(S), types.int64, types.int64, types.int64,
                          types.int64, types.int64, types.int64, types.int64[::1])
         chunk = _RUN_CHUNKS.get(sig)
+        # dtype or dimension changes need a new function, while size and value changes do not.
         if chunk is None:
-            chunk = njit(sig, nogil=True, cache=True)(_run_chunk_py)
+            chunk = njit(sig, nogil=True, cache=True)(_physics_advance_world_chunk)
             _RUN_CHUNKS[sig] = chunk
 
-    def run_block(
-        step_fn,
-        fast_fn,
-        P,
-        S,
-        k0,
-        n_ticks,
-        mode,
-        resume,
-        done,
-        n_threads=None,
-    ) -> None:
-        global _POOL
-        n_worlds = done.shape[0]
-        worker_count = min(n_worlds, _threads() if n_threads is None else max(1, int(n_threads)))
-        if worker_count <= 1 or DISABLE_JIT:
-            chunk(step_fn, fast_fn, P, S, np.int64(k0), np.int64(n_ticks), np.int64(mode), np.int64(resume),
-                  np.int64(0), np.int64(n_worlds), done)
-            return
-        if _POOL is None or _POOL._max_workers < worker_count:
-            from concurrent.futures import ThreadPoolExecutor
-            _POOL = ThreadPoolExecutor(max_workers=max(worker_count, _threads()))
-        chunk_edges = np.linspace(0, n_worlds, worker_count + 1).round().astype(np.int64)
-        futures = [_POOL.submit(chunk, step_fn, fast_fn, P, S, np.int64(k0), np.int64(n_ticks), np.int64(mode),
-                             np.int64(resume), np.int64(chunk_edges[i]), np.int64(chunk_edges[i + 1]), done)
-                for i in range(worker_count) if chunk_edges[i + 1] > chunk_edges[i]]
-        for future in futures:
-            future.result()
-    return run_block
+    # bind the selected chunk and the jit setting now, as the nested run_block closure did.
+    return partial(_physics_advance_world_chunks_on_pool, chunk, DISABLE_JIT)

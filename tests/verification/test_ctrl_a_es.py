@@ -106,7 +106,7 @@ def test_engine_sine_parks_at_the_drop_peak():
         warnings.simplefilter("ignore")
         cfg = params.io_load_device("g26")
         c = ExtremumSeekingSine()
-        r = runner.run(cfg, c, library.assembly_static(), duration_s=0.2, uncertainty="nominal", variation="off", seeds=0,
+        r = runner.physics_run_scenario(cfg, c, library.assembly_static(), duration_s=0.2, uncertainty="nominal", variation="off", seeds=0,
                        heater_code="locked_steady_state", settle=True, reset_protocol="branch_high",
                        record=[RecordSpec("detuning_m", 10, "mean"), RecordSpec("reloma", 10, "mean"),
                                RecordSpec("oracle_reloma", 10, "mean")])

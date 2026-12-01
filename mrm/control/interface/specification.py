@@ -78,9 +78,10 @@ class ControllerSpec:
     error_count_period_ticks: int | None = None
     tick_jitter_ticks: int = 0
 
+    # store the knowledge tokens as a tuple and filter the nominal design through them.
     def __post_init__(
         self: ControllerSpec,  # self = interface (mixed units) - declared channels, converter limits and sampling schedule - type ControllerSpec
-    ) -> None:
+    ) -> None:  # return = None - normalize the knowledge and nominal fields of the frozen spec - type None
         # a controller reads the design only through the knowledge filter (also after dataclasses.replace)
         object.__setattr__(self, "knowledge", tuple(self.knowledge or ()))
         object.__setattr__(self, "nominal", assembly_knowledge_view(self.nominal, self.knowledge))
@@ -90,49 +91,51 @@ class ControllerSpec:
     @property
     def helper_rate_hz(
         self: ControllerSpec,  # self = interface (mixed units) - declared channels, converter limits and sampling schedule - type ControllerSpec
-    ) -> float:
+    ) -> float:  # return = rate (Hz) - controller update rate - type float
+        # one update occurs every period_ticks ticks of tick_s seconds.
         return 1.0 / (self.period_ticks * self.tick_s)
 
     # Controller period, period_ticks * tick_s (s).
     @property
     def helper_period_s(
         self: ControllerSpec,  # self = interface (mixed units) - declared channels, converter limits and sampling schedule - type ControllerSpec
-    ) -> float:
+    ) -> float:  # return = period (s) - controller update interval - type float
+        # one update occurs every period_ticks ticks of tick_s seconds.
         return self.period_ticks * self.tick_s
 
     # alias of samples_per_step (M) - maximum monitor samples per ring in one controller update.
     @property
     def helper_samples_per_tick(
         self: ControllerSpec,  # self = interface (mixed units) - declared channels, converter limits and sampling schedule - type ControllerSpec
-    ) -> int:
+    ) -> int:  # return = M (samples) - most monitor samples per ring in one controller update - type int
         return self.samples_per_step
 
     # Per-ring monitor ADC sample rate (Hz), = adc.rate_hz.
     @property
     def helper_adc_rate_hz(
         self: ControllerSpec,  # self = interface (mixed units) - declared channels, converter limits and sampling schedule - type ControllerSpec
-    ) -> float:
+    ) -> float:  # return = rate (Hz) - per-ring monitor ADC sample rate - type float
         return self.adc.rate_hz
 
     # largest monitor ADC code, = adc.full_scale_codes.
     @property
     def helper_adc_full_scale_codes(
         self: ControllerSpec,  # self = interface (mixed units) - declared channels, converter limits and sampling schedule - type ControllerSpec
-    ) -> int:
+    ) -> int:  # return = code (codes) - largest monitor ADC code - type int
         return self.adc.full_scale_codes
 
     # Monitor ADC conversion latency in ticks, = adc.latency_ticks.
     @property
     def helper_adc_latency_ticks(
         self: ControllerSpec,  # self = interface (mixed units) - declared channels, converter limits and sampling schedule - type ControllerSpec
-    ) -> int:
+    ) -> int:  # return = latency (ticks) - monitor ADC conversion latency - type int
         return self.adc.latency_ticks
 
     # values of channel shape symbols - B worlds, N rings, L lines, M samples, and S temperature sensors.
     @property
     def helper_dimensions(
         self: ControllerSpec,  # self = interface (mixed units) - declared channels, converter limits and sampling schedule - type ControllerSpec
-    ) -> dict[str, int]:
+    ) -> dict[str, int]:  # return = dimensions (elements) - lengths of the B, N, L, M and S shape symbols - type dict[str, int]
         return {
             "B": self.n_batch,
             "N": self.n_rings,
@@ -144,8 +147,9 @@ class ControllerSpec:
     # Concrete (B, ...) shape of a declared channel.
     def helper_shape_of_channel(
         self: ControllerSpec,  # self = interface (mixed units) - declared channels, converter limits and sampling schedule - type ControllerSpec
-        channel: str,
-    ) -> tuple[int, ...]:
+        channel: str,  # channel = name (1) - declared channel name - type str
+    ) -> tuple[int, ...]:  # return = shape (elements) - concrete channel shape starting with the world axis - type tuple[int, ...]
+        # an undeclared channel is reported with the declared names.
         if channel not in self.channels:
             raise UndeclaredChannelError(
                 f"channel {channel!r} is not declared for this controller (declared: {sorted(self.channels)})"
@@ -158,18 +162,22 @@ class ControllerSpec:
     # update index - j = (tick - phase_ticks) // period_ticks.
     def helper_active_ring_at_tick(
         self: ControllerSpec,  # self = interface (mixed units) - declared channels, converter limits and sampling schedule - type ControllerSpec
-        tick: int,
-    ) -> int:
+        tick: int,  # tick = time (ticks) - simulation tick of the controller update - type int
+    ) -> int:  # return = ring (1) - zero-based ring allowed to update, or -1 for all rings - type int
+        # only round_robin restricts an update to one ring.
         if self.schedule != "round_robin":
             return -1
+        # update j = (tick - phase_ticks) // period_ticks selects ring j % n_rings.
         return int((int(tick) - self.phase_ticks) // self.period_ticks) % self.n_rings
 
     # return one True entry for the active ring, or None when all rings can update.
+    # axes - N = rings.
     def helper_active_mask_at_tick(
         self: ControllerSpec,  # self = interface (mixed units) - declared channels, converter limits and sampling schedule - type ControllerSpec
-        tick: int,
-    ) -> np.ndarray | None:
+        tick: int,  # tick = time (ticks) - simulation tick of the controller update - type int
+    ) -> np.ndarray | None:  # return = mask (1) - boolean ring mask with one True entry, shape (N,), or None when all rings may update - type np.ndarray | None
         active_ring_index = self.helper_active_ring_at_tick(tick)
+        # a negative ring index means every ring may update.
         if active_ring_index < 0:
             return None
         active_rings = np.zeros(self.n_rings, dtype=bool)
@@ -180,7 +188,7 @@ class ControllerSpec:
     @property
     def helper_actuator_channels(
         self: ControllerSpec,  # self = interface (mixed units) - declared channels, converter limits and sampling schedule - type ControllerSpec
-    ) -> dict[str, ChannelSpec]:
+    ) -> dict[str, ChannelSpec]:  # return = channels (1) - controller-bound actuator channels keyed by name - type dict[str, ChannelSpec]
         return {
             channel_name: channel_spec
             for channel_name, channel_spec in self.channels.items()
@@ -191,7 +199,7 @@ class ControllerSpec:
     @property
     def helper_sensor_channels(
         self: ControllerSpec,  # self = interface (mixed units) - declared channels, converter limits and sampling schedule - type ControllerSpec
-    ) -> dict[str, ChannelSpec]:
+    ) -> dict[str, ChannelSpec]:  # return = channels (1) - exposed sensor channels keyed by name - type dict[str, ChannelSpec]
         return {
             channel_name: channel_spec
             for channel_name, channel_spec in self.channels.items()
@@ -216,38 +224,43 @@ class ControllerSpec:
         cls: type[ControllerSpec],  # cls = factory (1) - class constructed by this factory - type type[ControllerSpec]
         *,
         n_batch: int,  # n_batch = B (worlds) - number of independent simulated devices - type int scalar
-        n_rings: int,
-        n_lines: int,
-        tick_s: float,
-        update_rate_hz: float,
+        n_rings: int,  # n_rings = N (rings) - number of rings in each world - type int
+        n_lines: int,  # n_lines = L (lines) - number of laser lines - type int
+        tick_s: float,  # tick_s = dt (s) - one simulation tick - type float
+        update_rate_hz: float,  # update_rate_hz = rate (Hz) - controller update rate, converted to whole ticks - type float
         hw: ChannelHardware | None = None,  # hw = hardware (mixed units) - converter and actuator settings used to define the channels - type ChannelHardware | None
-        channels: Mapping[str, ChannelSpec] | None = None,
+        channels: Mapping[str, ChannelSpec] | None = None,  # channels = channels (1) - full channel table, or None for assembly_hardware_channels(hw, n_lines) - type Mapping[str, ChannelSpec] | None
         bind: Mapping[str, str] | None = None,  # bind = assignments (1) - explicit owner for selected actuator names - type Mapping[str, str] | None
         scenario_drives: Iterable[str] = (),  # scenario_drives = absolute (1) - actuators whose absolute command is set by the scenario - type Iterable[str]
         scenario_offsets: Iterable[str] = (),  # scenario_offsets = offsets (1) - actuators to which the scenario adds a disturbance - type Iterable[str]
-        expose: Iterable[str] | None = None,
-        bus_order: Sequence[int] | None = None,
-        line_grid_hz: Sequence[float] | None = None,
-        ring_to_line: Sequence[int] | None = None,
-        knowledge: Iterable[str] = (),
-        nominal: object = None,
-        schedule: str = "simultaneous",
-        on_out_of_range: str = "clip",
-        phase_ticks: int = 0,
-        tick_jitter_s: float = 0.0,
-    ) -> "ControllerSpec":
+        expose: Iterable[str] | None = None,  # expose = sensors (1) - readable sensor names, or None to expose every sensor - type Iterable[str] | None
+        bus_order: Sequence[int] | None = None,  # bus_order = order (1) - ring indices along the light path, or None for index order - type Sequence[int] | None
+        line_grid_hz: Sequence[float] | None = None,  # line_grid_hz = grid (Hz) - nominal laser line frequencies, kept only with line_grid knowledge - type Sequence[float] | None
+        ring_to_line: Sequence[int] | None = None,  # ring_to_line = assignment (1) - laser line index of each ring, kept only with ring_to_line knowledge - type Sequence[int] | None
+        knowledge: Iterable[str] = (),  # knowledge = permissions (1) - tokens that release nominal facts to the controller - type Iterable[str]
+        nominal: object = None,  # nominal = design (mixed units) - nominal design to filter by the knowledge permissions, or None - type object
+        schedule: str = "simultaneous",  # schedule = rule (1) - simultaneous or round_robin - type str
+        on_out_of_range: str = "clip",  # on_out_of_range = policy (1) - clip or error for commands outside a channel range - type str
+        phase_ticks: int = 0,  # phase_ticks = phase (ticks) - tick of the first controller update within one period - type int
+        tick_jitter_s: float = 0.0,  # tick_jitter_s = jitter (s) - largest delay of a controller update, converted to whole ticks - type float
+    ) -> "ControllerSpec":  # return = spec (mixed units) - checked interface description - type ControllerSpec
+        # an omitted hardware description uses the default channel hardware.
         hw = ChannelHardware() if hw is None else hw
+        # only the schedules listed in SCHEDULES are defined.
         if schedule not in SCHEDULES:
             raise ValueError(f"controller_interface.schedule = {schedule!r}: must be one of {SCHEDULES}")
+        # only the policies listed in ON_OUT_OF_RANGE are defined.
         if on_out_of_range not in ON_OUT_OF_RANGE:
             raise ValueError(
                 f"controller_interface.on_out_of_range = {on_out_of_range!r}: one of {ON_OUT_OF_RANGE}"
             )
+        # every array dimension needs at least one entry.
         for dimension_name, dimension_size in (
             ("n_batch", n_batch),
             ("n_rings", n_rings),
             ("n_lines", n_lines),
         ):
+            # a dimension below one cannot size a channel array.
             if int(dimension_size) < 1:
                 raise ValueError(f"{dimension_name} must be >= 1, got {dimension_size}")
         # each timing requirement is (config key, value, unit kind) - check all against the same tick grid
@@ -265,15 +278,19 @@ class ControllerSpec:
             timing_requirements.append(
                 ("ring.monitor.integration_window_s", hw.adc_integration_window_s, "s+")
             )
+        # an optional heater update limit must also fit the tick grid.
         if hw.heater_update_rate_hz is not None:
             timing_requirements.append(("ring.heater.dac_max_update_hz", hw.heater_update_rate_hz, "hz"))
+        # an optional bias update limit must also fit the tick grid.
         if hw.bias_update_rate_hz is not None:
             timing_requirements.append(("ring.bias_dac.update_rate_hz", hw.bias_update_rate_hz, "hz"))
+        # heater readback timing is checked only when the readback exists.
         if hw.heater_readback_present:
             timing_requirements += [
                 ("ring.heater.readback.rate_hz", hw.readback_rate_hz, "hz"),
                 ("ring.heater.readback.latency_s", hw.readback_latency_s, "s"),
             ]
+        # each temperature sensor adds its sample rate and latency.
         for sensor_index, sensor_hardware in enumerate(hw.temp_sensors):
             timing_requirements += [
                 (f"temp_sensors[{sensor_index}].sample_rate_hz", sensor_hardware.rate_hz, "hz"),
@@ -281,11 +298,13 @@ class ControllerSpec:
             ]
         timing_ticks = validation_timing_table(timing_requirements, tick_s)  # config key -> whole ticks
         controller_period_ticks = timing_ticks["controller_interface.update_rate_hz"]
+        # the first update must fall within one controller period.
         if not 0 <= int(phase_ticks) < controller_period_ticks:
             raise TimingError(
                 f"controller phase {phase_ticks} ticks must be in 0..{controller_period_ticks - 1}"
             )
         edge_jitter_ticks = timing_ticks["controller_interface.tick_jitter_s"]
+        # jitter at or above the period could reorder controller edges.
         if edge_jitter_ticks >= controller_period_ticks:
             raise TimingError(
                 f"controller_interface.tick_jitter_s = {edge_jitter_ticks} ticks must be below the controller "
@@ -302,6 +321,7 @@ class ControllerSpec:
         if not ({"monitor_nominal", "model_nominal"} & set(knowledge_tokens)):
             # ADC scale in A per code requires monitor_nominal or model_nominal - see mrm.control.calibration without this permission, the monitor channels carry codes only
             for channel_name in _ADC_SCALED_CHANNELS & set(all_channels):
+                # only channels that still carry a conversion scale need replacing.
                 if all_channels[channel_name].scale is not None:
                     all_channels[channel_name] = dataclasses.replace(
                         all_channels[channel_name], scale=None, offset=None, phys_unit=None
@@ -309,13 +329,17 @@ class ControllerSpec:
         bindings = assembly_actuator_owners(
             all_channels, bind, scenario_drives=scenario_drives, scenario_offsets=scenario_offsets
         )
+        # None exposes every sensor channel.
         expose_set = None if expose is None else set(expose)
+        # check the requested names against the declared sensors.
         if expose_set is not None:
+            # a requested name outside the sensor channels is unknown.
             unknown_channels = expose_set - {
                 channel_name
                 for channel_name, channel_spec in all_channels.items()
                 if channel_spec.kind == "sensor"
             }
+            # report all unknown names together.
             if unknown_channels:
                 raise ChannelError(
                     f"controller_interface.expose: unknown sensor channels {sorted(unknown_channels)}"
@@ -351,6 +375,7 @@ class ControllerSpec:
         )
 
         # converter facts
+        # heater DAC width, code limits, latency and optional update period.
         heater_dac_facts = DacFacts(
             bits=hw.heater_dac_bits,
             code_min=int(hw.heater_code_min),
@@ -358,6 +383,7 @@ class ControllerSpec:
             latency_ticks=timing_ticks["ring.heater.latency_s"],
             update_period_ticks=timing_ticks.get("ring.heater.dac_max_update_hz"),
         )
+        # the bias DAC spans every code of its width, with its nominal output range in volts.
         bias_dac_facts = DacFacts(
             bits=hw.bias_dac_bits,
             code_min=0,
@@ -368,6 +394,7 @@ class ControllerSpec:
             phys_max=hw.bias_v_max_v,
             phys_unit="V",
         )
+        # the monitor ADC full scale is 2**bits - 1, and the window is zero without integrate_dump.
         monitor_adc_facts = AdcFacts(
             bits=hw.adc_bits,
             full_scale_codes=(1 << hw.adc_bits) - 1,
@@ -379,6 +406,7 @@ class ControllerSpec:
             channels_per_adc=int(hw.adc_channels_per_adc),
             pga_gains=tuple(hw.pga_gains),
         )
+        # each temperature sensor keeps its conversion scale, site and timing in ticks.
         temperature_sensor_facts = tuple(
             TempSensorFacts(
                 name=sensor_hardware.name,
@@ -395,6 +423,7 @@ class ControllerSpec:
             for sensor_index, sensor_hardware in enumerate(hw.temp_sensors)
         )
         heater_readback_facts = None
+        # readback facts exist only when the heater readback is present.
         if hw.heater_readback_present:
             heater_readback_facts = (
                 ("adc_bits", hw.readback_adc_bits),
@@ -408,22 +437,27 @@ class ControllerSpec:
         ordered_ring_indices = (
             tuple(range(int(n_rings))) if bus_order is None else tuple(int(entry) for entry in bus_order)
         )
+        # bus_order must list every ring exactly once.
         if sorted(ordered_ring_indices) != list(range(int(n_rings))):
             raise ValueError(
                 f"bus_order {ordered_ring_indices} must be a permutation of 0..{int(n_rings) - 1}"
             )
+        # the grid is kept only when it is supplied and line_grid knowledge permits it.
         kept_grid = (
             tuple(float(entry) for entry in line_grid_hz)
             if (line_grid_hz is not None and "line_grid" in knowledge_tokens)
             else None
         )
+        # a kept grid needs one frequency per laser line.
         if kept_grid is not None and len(kept_grid) != int(n_lines):
             raise ValueError(f"line_grid_hz has {len(kept_grid)} entries for L = {n_lines}")
+        # the assignment is kept only when it is supplied and ring_to_line knowledge permits it.
         kept_ring_to_line = (
             tuple(int(entry) for entry in ring_to_line)
             if (ring_to_line is not None and "ring_to_line" in knowledge_tokens)
             else None
         )
+        # a kept assignment needs one valid line index per ring.
         if kept_ring_to_line is not None and (
             len(kept_ring_to_line) != int(n_rings)
             or not all(0 <= entry < int(n_lines) for entry in kept_ring_to_line)
@@ -432,6 +466,7 @@ class ControllerSpec:
                 f"ring_to_line {kept_ring_to_line} must hold N = {n_rings} line indices in "
                 f"0..{int(n_lines) - 1}"
             )
+        # assemble the interface with whole-tick timing and the filtered channels.
         return cls(
             n_batch=int(n_batch),
             n_rings=int(n_rings),
@@ -470,52 +505,65 @@ class ControllerSpec:
     # nominal is the nominal design, never a randomly sampled world.
     @classmethod
     def assembly_from_config(
-        cls: type[ControllerSpec],
-        cfg,
+        cls: type[ControllerSpec],  # cls = factory (1) - class constructed by this factory - type type[ControllerSpec]
+        cfg: object,  # cfg = design (mixed units) - Config object or mapping of configuration settings - type object
         *,
         n_batch: int,  # n_batch = B (worlds) - number of independent simulated devices - type int scalar
-        nominal: object = None,
+        nominal: object = None,  # nominal = design (mixed units) - nominal design, never a randomly sampled world, or None - type object
         scenario_drives: Iterable[str] = (),  # scenario_drives = absolute (1) - actuators whose absolute command is set by the scenario - type Iterable[str]
         scenario_offsets: Iterable[str] = (),  # scenario_offsets = offsets (1) - actuators to which the scenario adds a disturbance - type Iterable[str]
-        expose: Iterable[str] | None = None,
-        line_grid_hz: Sequence[float] | None = None,
-    ) -> "ControllerSpec":
+        expose: Iterable[str] | None = None,  # expose = sensors (1) - readable sensor names overriding controller_interface.expose, or None - type Iterable[str] | None
+        line_grid_hz: Sequence[float] | None = None,  # line_grid_hz = grid (Hz) - laser line frequencies overriding the configured nominal grid, or None - type Sequence[float] | None
+    ) -> "ControllerSpec":  # return = spec (mixed units) - checked interface description for this configuration - type ControllerSpec
 
         hardware = ChannelHardware.assembly_channel_hardware(cfg)
         n_rings = int(_helper_config_value(cfg, "array.n_rings"))
         n_lines = getattr(cfg, "n_lines", None)
+        # without a Config attribute, count the configured lines or read channel_plan.n_lines.
         if n_lines is None:
             lines = _helper_config_value(cfg, "channel_plan.lines")
+            # an explicit line list sets the count, otherwise n_lines defaults to one.
             n_lines = len(lines) if lines else int(_helper_config_value(cfg, "channel_plan.n_lines", 1))
         actuator_bindings = {}
+        # read an explicit owner for each hardware actuator from controller_interface.bind.
         for channel_name in assembly_hardware_channels(hardware, n_lines=int(n_lines)):
             actuator_owner = _helper_config_value(cfg, f"controller_interface.bind.{channel_name}")
+            # only a string value names an owner.
             if isinstance(actuator_owner, str):
                 actuator_bindings[channel_name] = actuator_owner
+        # without an override, derive the nominal grid from the configuration.
         if line_grid_hz is None:
             line_grid_hz = helper_nominal_line_grid_hz(cfg, int(n_lines))
+        # a getter in SI units is used when the configuration provides one.
         supports_si_units = callable(helper_design_getter(cfg, si=True))
+        # read the controller rate in Hz through the SI getter when it is available.
         controller_rate_hz = (
             helper_design_getter(cfg, si=True)("controller_interface.update_rate_hz", None)
             if supports_si_units
             else _helper_config_value(cfg, "controller_interface.update_rate_hz")
         )
+        # read the plant tick in seconds the same way.
         plant_tick_s = (
             helper_design_getter(cfg, si=True)("sim.dt_plant_s", None) if supports_si_units else _helper_config_value(cfg, "sim.dt_plant_s")
         )
+        # read the edge jitter in seconds the same way.
         edge_jitter_s = (
             helper_design_getter(cfg, si=True)("controller_interface.tick_jitter_s", None)
             if supports_si_units
             else _helper_config_value(cfg, "controller_interface.tick_jitter_s")
         )
+        # both the plant tick and the controller rate are required.
         if controller_rate_hz is None or plant_tick_s is None:
             raise ValueError("config needs sim.dt_plant_s and controller_interface.update_rate_hz")
         # match mrm.params.realize - an omitted ring_to_line maps ring n to line n
         ring_to_line = _helper_config_value(cfg, "channel_plan.ring_to_line")
+        # substitute the identity assignment when none is configured.
         ring_to_line = list(range(n_rings)) if ring_to_line is None else ring_to_line
+        # without an override, read the configured sensor list.
         if expose is None:
             # None exposes every sensor channel - build() rejects unknown names
             expose = _helper_config_value(cfg, "controller_interface.expose")
+            # a single sensor name is wrapped as a list.
             if isinstance(expose, str):
                 expose = [expose]
         return cls.assembly_build(
@@ -544,20 +592,25 @@ class ControllerSpec:
     # CompositeController uses this to give each child its own timing.
     def assembly_with_period(
         self: ControllerSpec,  # self = interface (mixed units) - declared channels, converter limits and sampling schedule - type ControllerSpec
-        period_ticks: int,
-        phase_ticks: int = 0,
-    ) -> "ControllerSpec":
+        period_ticks: int,  # period_ticks = period (ticks) - new controller update interval - type int
+        phase_ticks: int = 0,  # phase_ticks = phase (ticks) - tick of the first update within the new period - type int
+    ) -> "ControllerSpec":  # return = spec (mixed units) - copy with the new period, phase, sample capacity and layout - type ControllerSpec
         period_ticks = int(period_ticks)
+        # a period must last at least one tick.
         if period_ticks < 1:
             raise TimingError(f"controller period must be >= 1 tick, got {period_ticks}")
+        # a phase cannot precede tick zero.
         if int(phase_ticks) < 0:
             raise TimingError(f"controller phase must be >= 0 ticks, got {phase_ticks}")
+        # jitter at or above the period could reorder controller edges.
         if self.tick_jitter_ticks >= period_ticks:
             raise TimingError(
                 f"tick jitter {self.tick_jitter_ticks} ticks must be below the period {period_ticks}"
             )
+        # with jitter J, two actual edges can be up to period + J ticks apart.
         max_monitor_samples = helper_sample_capacity(period_ticks + self.tick_jitter_ticks, self.adc.period_ticks)
         channel_dimensions = dict(self.helper_dimensions, M=max_monitor_samples)
+        # rebuild the layout for the new M while keeping every channel ID.
         layout = assembly_packet_layout(
             self.channels,
             channel_dimensions,
@@ -576,26 +629,33 @@ class ControllerSpec:
     # return a serializable description of this interface, including the filtered nominal design.
     def packing_spec_dict(
         self: ControllerSpec,  # self = interface (mixed units) - declared channels, converter limits and sampling schedule - type ControllerSpec
-    ) -> dict:
+    ) -> dict:  # return = description (mixed units) - field names mapped to plain values for JSON encoding - type dict
         serialized_spec = {}
+        # serialize each dataclass field by its kind.
         for field in dataclasses.fields(self):
             field_value = getattr(self, field.name)
+            # the nominal design is reduced to its fingerprint or a plain form.
             if field.name == "nominal":
                 serialized_spec[field.name] = _helper_serialize_nominal_design(field_value)
+            # channel specs become dictionaries keyed by channel name.
             elif field.name == "channels":
                 serialized_spec[field.name] = {
                     channel_name: dataclasses.asdict(channel_spec)
                     for channel_name, channel_spec in field_value.items()
                 }
+            # the layout is stored as its row table.
             elif field.name == "layout":
                 serialized_spec[field.name] = field_value.packing_layout_rows()
+            # converter facts and other dataclasses become dictionaries.
             elif dataclasses.is_dataclass(field_value):
                 serialized_spec[field.name] = dataclasses.asdict(field_value)
+            # the temperature sensor facts become a list of dictionaries.
             elif field.name == "temp_sensors":
                 serialized_spec[field.name] = [
                     dataclasses.asdict(sensor_facts) for sensor_facts in field_value
                 ]
             else:
+                # other fields are stored as they are.
                 serialized_spec[field.name] = field_value
         return serialized_spec
 
@@ -603,19 +663,25 @@ class ControllerSpec:
     # it describes permitted interface facts, so it must not change with random seeds or device draws.
     def helper_spec_fingerprint(
         self: ControllerSpec,  # self = interface (mixed units) - declared channels, converter limits and sampling schedule - type ControllerSpec
-    ) -> str:
+    ) -> str:  # return = fingerprint (1) - first 16 hexadecimal digits of the SHA-256 of the sorted JSON description - type str
         serialized_spec = json.dumps(self.packing_spec_dict(), sort_keys=True, default=_helper_serialize_json_value)
         return hashlib.sha256(serialized_spec.encode()).hexdigest()[:16]
 
 
 # JSON form of the NumPy scalars, arrays and sets in a spec (else the repr).
-def _helper_serialize_json_value(value):
+def _helper_serialize_json_value(
+    value: object,  # value = item (mixed units) - value the standard JSON encoder cannot serialize - type object
+) -> int | float | list | str:  # return = encoded (mixed units) - native integer, float or list, or the repr of any other value - type int | float | list | str
+    # NumPy integers become Python integers.
     if isinstance(value, (np.integer,)):
         return int(value)
+    # NumPy floats become Python floats.
     if isinstance(value, (np.floating,)):
         return float(value)
+    # arrays become nested lists.
     if isinstance(value, np.ndarray):
         return value.tolist()
+    # sets and tuples become lists.
     if isinstance(value, (set, frozenset, tuple)):
         return list(value)
     return repr(value)
@@ -642,31 +708,37 @@ def _helper_config_value(
 # cfg can be a Config or a mapping in configuration units.
 # this repeats the static grid rule so the controller API does not need to import the device realization code.
 def helper_nominal_line_grid_hz(
-    cfg,
-    n_lines: int,
-) -> list[float] | None:
+    cfg: object,  # cfg = design (mixed units) - Config object or mapping in configuration units - type object
+    n_lines: int,  # n_lines = L (lines) - number of laser lines on the symmetric grid - type int
+) -> list[float] | None:  # return = grid (Hz) - nominal frequency of each laser line, or None when neither description exists - type list[float] | None
     from mrm.params.units import helper_to_si
 
     lines = _helper_config_value(cfg, "channel_plan.lines")
+    # an explicit line list gives each frequency directly.
     if lines:
         line_frequencies_hz = []
+        # convert each configured line frequency from THz to Hz.
         for line_config in lines:
             frequency_thz = line_config.get("freq_thz")
+            # a frequency can be an annotated leaf holding its value.
             frequency_thz = (
                 frequency_thz.get("value") if isinstance(frequency_thz, Mapping) else frequency_thz
             )
             line_frequencies_hz.append(float(helper_to_si("freq_thz", frequency_thz)))
+        # the explicit list takes precedence over the symmetric grid.
         return line_frequencies_hz
     center_frequency_thz, line_spacing_ghz = (
         _helper_config_value(cfg, "channel_plan.center_thz"),
         _helper_config_value(cfg, "channel_plan.spacing_ghz"),
     )
+    # the symmetric grid needs both its center and its spacing.
     if center_frequency_thz is None or line_spacing_ghz is None:
         return None
     center_frequency_hz, line_spacing_hz = (
         float(helper_to_si("channel_plan.center_thz", center_frequency_thz)),
         float(helper_to_si("channel_plan.spacing_ghz", line_spacing_ghz)),
     )
+    # line k sits (k - (L - 1)/2) spacings from the center, so the grid is symmetric about it.
     return [
         center_frequency_hz + (line_index - (n_lines - 1) / 2.0) * line_spacing_hz
         for line_index in range(int(n_lines))
@@ -674,14 +746,20 @@ def helper_nominal_line_grid_hz(
 
 
 # the nominal design in the canonical spec content - its fingerprint, its to_dict, a dict, or its repr.
-def _helper_serialize_nominal_design(nominal_design):
+def _helper_serialize_nominal_design(
+    nominal_design: object,  # nominal_design = design (mixed units) - knowledge-filtered nominal design, or None - type object
+) -> object:  # return = description (mixed units) - None, a fingerprint mapping, the design's to_dict, a dict copy or its repr - type object
+    # no nominal design serializes as None.
     if nominal_design is None:
         return None
     identity = helper_design_fingerprint(nominal_design)
+    # a design with a fingerprint is identified by it alone.
     if identity is not None:
         return {"fingerprint": identity}
+    # otherwise use the design's own dictionary form.
     if hasattr(nominal_design, "to_dict") and callable(nominal_design.to_dict):
         return nominal_design.to_dict()
+    # a mapping is copied as a plain dict.
     if isinstance(nominal_design, Mapping):
         return dict(nominal_design)
     return repr(nominal_design)

@@ -14,7 +14,7 @@ The plant is tests/verification/test_plant_wiring.py::ReferencePlant (imported, 
 built only from PlantParams and the leaf adapters. This module adds what a closed-loop test needs and the
 ReferencePlant does not provide:
 
-- ``warm_start``: put every world at a steady state of the TRUE plant (``mrm.control.models.static_point`` with the
+- ``warm_start``: put every world at a steady state of the TRUE plant (``mrm.control.models.solver_static_point`` with the
   true PlantParams). It writes the thermal lag states, the self-heating branch, the heater DAC registers and the
   previous-tick powers. This is how a test starts "locked" without simulating an acquisition.
 - ``run_loop``: the event order of a controller edge (mrm.core.timing). Release the sensor banks at the edge, build a
@@ -86,7 +86,7 @@ _CFG_DEFAULT_SIGNALS = ("thermal.t_base_k", "tx.bias_v", "tx.bias_offset_v", "da
 
 def with_config_defaults(sc: Scenario, cfg) -> Scenario:
     """The scenario with the config's signal defaults, as ``mrm.scenarios.registry.assembly_scenario_from_config`` (and so the engine)
-    applies them. Without this a library scenario (``registry.create('a2')``) or :func:`quiet_scenario` leaves
+    applies them. Without this a library scenario (``registry.assembly_named_scenario('a2')``) or :func:`quiet_scenario` leaves
     tx.bias_v undriven, the bias DAC stays at code 0 (ring.bias_dac.v_min_v = 1.0 V in g26) instead of
     scenario.bias_v = 1.05 V, and the plant runs at another bias than the controller's nominal model (a 0.2 pm
     target shift and ~110 monitor codes, which a set-point lock reads as a 0.6 pm offset)."""
@@ -434,7 +434,7 @@ def nominal_rig():
 
 
 def test_warm_start_is_a_fixed_point_of_the_plant(nominal_rig):
-    """The injected state (models.static_point on the TRUE plant) is an equilibrium of ReferencePlant: with the
+    """The injected state (models.solver_static_point on the TRUE plant) is an equilibrium of ReferencePlant: with the
     heater codes held, the rings stay at the target detuning (the residual drift comes from the integer code, the
     DAC errors and the shot noise of the monitor, none of which the static solve models)."""
     rig = nominal_rig
@@ -503,7 +503,7 @@ def test_loop_delay_of_the_model_matches_the_plant():
 def test_supply_limits_decide_reachability():
     """The array heater supply limits total power (200 mW) AND total current (150 mA) in g26. A world whose
     oracle point needs more is not reachable: the plant droops every heater by the same factor
-    (electrical.physics_apply_supply_limits), so a warm start there is not a steady state. models.static_point predicts the
+    (electrical.physics_apply_supply_limits), so a warm start there is not a steady state. models.solver_static_point predicts the
     plant's droop factor (StaticPoint.supply_scale), and mrm.validation.oracle.validation_reachable (which Rig.feasible_worlds
     uses) rejects such worlds. In this LHS draw two worlds are within the power limit but over the current limit (an
     earlier mismatch report counted them as reachable and their folds as controller failures)."""

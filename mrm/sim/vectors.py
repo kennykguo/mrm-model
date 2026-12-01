@@ -1,718 +1,742 @@
-"""Golden vectors: the observation and action streams of a closed-loop run, as versioned ``.npz`` and ``.hex`` files
-for ``$readmemh`` (07 P1-21).
+# record and replay exact controller observations and actions.
+# `io_run_recorded` wraps a controller with `VectorRecorder` and runs the plant through the Python controller path.
+# each edge records the flat integer ABI seen by the controller.
+# `io_save_vectors` saves versioned NPZ and optional hex files.
+# `io_load_vectors` verifies the format, ABI version, and array hash.
+# replay needs no plant.
+# `validation_replay_controller` uses the Python controller interface and a matching ControllerSpec.
+# `validation_replay_compiled_abi` calls compiled init/step functions using saved spec arrays and entry commands.
+# compare actions bit for bit to check a Python, compiled, C, or RTL implementation against the recording.
+# retain the distinction between raw output and held command.
+# act records the controller output before plant validation.
+# act_in records the already clipped held command entering a compiled step.
+# written marks channels returned by the controller.
+# reset_before marks the first edge after each controller reset.
+# hex files store one 64-bit two's-complement word per line in record, world, element order for Verilog readmemh.
+# layout.vh supplies sizes and channel offsets in words.
+# NPZ also stores fingerprints, layout rows, seeds, and run metadata.
+# array names and their hash order are part of the saved-file contract.
+# edge vectors cannot capture per-sample fast kernels or truth-fed controllers.
+# recording memory grows with edges times worlds times vector size.
+# max_steps caps recorded edges while the underlying run continues.
+# the stream container lives in mrm.sim.vector_stream and the hex and Verilog writers in mrm.sim.vector_hex.
+# this module re-exports both, so callers keep using mrm.sim.vectors.
 
-A controller that will become RTL is developed against the plant in Python or numba, then frozen as vectors: every
-observation vector it received and every action vector it produced, in the flat int64 ABI of
-:class:`mrm.core.channels.AbiLayout` (07 P0-7, P0-9). Replaying the observations through the same fixed-point
-controller (its numba form, its Python form under ``NUMBA_DISABLE_JIT=1``, its C twin or its Verilog twin) must
-reproduce the actions bit for bit (07 P1-21: "fixed point against RTL, bit-exact"). The plant is not needed for a
-replay: the vectors are the whole interface.
-
-Recording
----------
-Wrap the controller in a :class:`VectorRecorder` (a Controller-protocol wrapper: the run takes the Python path, which
-for a :class:`mrm.control.api.CompiledController` runs the same numba ``step`` per world, bit-identical to the
-in-kernel path) or call :func:`run_recorded`, then :func:`record_vectors`::
-
-    from mrm.control.fxp import FxpPi
-    from mrm.sim import vectors
-    rr = vectors.run_recorded("g26", FxpPi(), "static", duration_s=2e-3, uncertainty="nominal", variation="off",
-                              heater_code="quasi_static", settle=True)
-    paths = vectors.record_vectors(rr, "runs/vec/fxp_pi")      # fxp_pi.npz, fxp_pi.obs.hex, ..., fxp_pi.layout.vh
-    vec = vectors.load_vectors(paths["npz"])
-    res = vectors.replay(FxpPi(), vec, spec)                    # Python protocol, needs the run's ControllerSpec
-    res = vectors.replay_abi(fxp.assembly_fixed_pi_state, fxp.helper_fixed_pi_step, vec)   # compiled ABI, no spec needed (RTL view)
-
-What is recorded per controller edge k (K edges, B worlds)
-----------------------------------------------------------
-- ``ticks[k]``: the edge tick (int64);
-- ``obs[k, b]``: the observation vector obs_i64 (``spec.layout.packing_observations``: header [tick, active_ring, 0, 0], the
-  sensor values, the new-sample flags), exactly what a compiled controller's ``step`` receives;
-- ``act[k, b]``: the controller's output act_i64 after the step, BEFORE the plant's range check (07 P1-19), as int64
-  (for a channel the controller did not return: the held value, or 0 when it is unknown);
-- ``written[k, j]``: True if the controller returned action channel j at edge k (Python protocol: a channel left out
-  holds; a CompiledController returns every channel);
-- ``act_in[k, b]`` (CompiledController only): the held command act_i64 on entry of ``step`` (07 P0-9 ABI: "on entry
-  act_i64 holds the controller's previous command"), after the plant's clip of the previous command;
-- ``reset_before[k]``: True at the first edge after a controller reset (the start, and any scenario
-  ``fault.controller_reset``); a replay resets the controller there;
-- ``spec_i64``, ``spec_f64`` (CompiledController only): the spec arrays its ``init`` was called with (07 P0-9; they
-  include the controller's own parameters), so :func:`replay_abi` needs no ControllerSpec.
-
-Files written by :func:`record_vectors` (stem ``P``)
------------------------------------------------------
-- ``P.npz``: every array above plus ``meta_json`` (format ``mrm.vectors/1``, ABI version, layout and spec
-  fingerprints, the layout rows, the controller's description, the run's config fingerprint, seeds, scenario, and a
-  sha256 of the arrays, checked by :func:`load_vectors`);
-- ``P.obs.hex``, ``P.act.hex`` (+ ``P.act_in.hex``): one 64-bit two's-complement word per line (16 lower-case hex
-  digits), in the order record k, world b, element i (row-major (K, B, size)); ``//`` comment lines at the top
-  (Verilog readmem files allow comments). Load with ``reg [63:0] mem [0:K*B*SIZE-1]; $readmemh("P.obs.hex", mem);``;
-- ``P.ticks.hex`` (K words), ``P.written.hex`` (K words, bit j = action channel j written);
-- ``P.layout.vh``: Verilog ``localparam`` declarations of K, B, the vector sizes and every channel's offset and size
-  (``MRMV_OBS_<CHANNEL>``, ``MRMV_NEW_<CHANNEL>``, ``MRMV_ACT_<CHANNEL>``, ``..._SIZE``).
-
-Limits: a controller with a ``fast_kernel`` cannot be recorded (its per-sample inputs are not in the edge
-observation; 07 P0-7), nor a Truth-fed one. Memory: K x B x (obs_size + 2 act_size) x 8 bytes (g26: 246 + 48 words,
-2.4 kB per world-edge; one A1 period at 100 kHz is 31 MB at B = 1); ``max_steps`` caps it.
-"""
 from __future__ import annotations
 
-import hashlib
 import json
-import re
 import warnings
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
 import numpy as np
 
-from mrm.control.api import CompiledController, ControllerSpec, Observation
-from mrm.core.channels import ABI_VERSION, OBS_ACTIVE_RING, OBS_TICK
+from mrm.control.api import CompiledController, Controller, ControllerSpec, Observation
+from mrm.core.channels import ABI_VERSION
+from mrm.sim.vector_hex import assembly_verilog_layout_header, io_read_hex_words, io_write_hex_words
+from mrm.sim.vector_stream import FORMAT, VectorError, VectorStream
 
-__all__ = ["FORMAT", "VectorStream", "VectorRecorder", "RecordedRun", "ReplayResult", "VectorError", "run_recorded",
-           "record_vectors", "load_vectors", "replay", "replay_abi", "compare_actions", "write_hex", "read_hex",
-           "layout_vh", "observation_from_flat", "stream_of", "clip_held_command", "hidden_warm_start_registers"]
-
-FORMAT = "mrm.vectors/1"
-_ARRAYS = ("ticks", "obs", "act", "written", "reset_before", "act_in", "spec_i64", "spec_f64")
-
-
-class VectorError(ValueError):
-    """A vector file of another format or version, a corrupted file, or a layout that does not match."""
+__all__ = ["FORMAT", "VectorStream", "VectorRecorder", "RecordedRun", "ReplayResult", "VectorError", "io_run_recorded",
+           "io_save_vectors", "io_load_vectors", "validation_replay_controller", "validation_replay_compiled_abi",
+           "validation_compare_actions", "io_write_hex_words", "io_read_hex_words", "assembly_verilog_layout_header",
+           "packing_observation_from_flat", "helper_vector_stream_of", "helper_clip_held_command",
+           "validation_hidden_warm_start_registers"]
 
 
-# ---------------------------------------------------------------------------------------------------- the stream
-@dataclass
-class VectorStream:
-    """The recorded streams of one run (module docstring). Arrays are int64 except ``written`` / ``reset_before``
-    (bool) and ``spec_f64`` (float64)."""
-    ticks: np.ndarray
-    obs: np.ndarray
-    act: np.ndarray
-    written: np.ndarray
-    reset_before: np.ndarray
-    layout_rows: list
-    layout_fingerprint: str
-    spec_fingerprint: str
-    act_in: np.ndarray | None = None
-    spec_i64: np.ndarray | None = None
-    spec_f64: np.ndarray | None = None
-    meta: dict = field(default_factory=dict)
-
-    @property
-    def n_records(self: VectorStream) -> int:
-        return int(self.ticks.shape[0])
-
-    @property
-    def n_batch(self: VectorStream) -> int:
-        return int(self.obs.shape[1])
-
-    @property
-    def obs_size(self: VectorStream) -> int:
-        return int(self.obs.shape[2])
-
-    @property
-    def act_size(self: VectorStream) -> int:
-        return int(self.act.shape[2])
-
-    @property
-    def act_fields(self: VectorStream) -> list[dict]:
-        """Rows of the action vector, in order (name, offset, size, shape, dtype, id)."""
-        return [r for r in self.layout_rows if r["vector"] == "act"]
-
-    def field(
-        self: VectorStream,
-        name: str,
-        vector: str = "obs",
-    ) -> dict:
-        """The layout row of ``name`` in ``vector`` ('obs', 'new' or 'act')."""
-        for r in self.layout_rows:
-            if r["vector"] == vector and r["name"] == name:
-                return r
-        raise KeyError(f"{vector} channel {name!r} is not in these vectors")
-
-    def channel(
-        self: VectorStream,
-        name: str,
-        vector: str = "obs",
-    ) -> np.ndarray:
-        """(K, B, size) slice of one channel ('obs' and 'new' read obs, 'act' reads act)."""
-        r = self.field(name, vector)
-        src = self.act if vector == "act" else self.obs
-        return src[:, :, r["offset"]:r["offset"] + r["size"]]
-
-    def arrays(self: VectorStream) -> dict[str, np.ndarray]:
-        """The arrays that the sha256 covers, in a fixed order (absent optional arrays left out)."""
-        out = {}
-        for k in _ARRAYS:
-            v = getattr(self, k)
-            if v is not None:
-                out[k] = np.ascontiguousarray(v)
-        return out
-
-    def sha256(self: VectorStream) -> str:
-        """sha256 of every array (name, dtype, shape and bytes), hex."""
-        h = hashlib.sha256()
-        for k, v in self.arrays().items():
-            h.update(f"{k}|{v.dtype.str}|{v.shape}|".encode())
-            h.update(v.tobytes())
-        return h.hexdigest()
-
-
-def stream_of(run) -> VectorStream:
-    """The VectorStream of a VectorStream, a VectorRecorder, a RecordedRun or any object with ``.vectors``."""
+# the VectorStream of a VectorStream, a VectorRecorder, a RecordedRun or any object with `.vectors`.
+def helper_vector_stream_of(
+    run: Any,  # run = source (1) - VectorStream, VectorRecorder, RecordedRun or object with .vectors - type Any
+) -> (
+    VectorStream  # stream = stream (1) - the recorded controller-edge arrays - type VectorStream
+):
+    # a stream is returned as given.
     if isinstance(run, VectorStream):
         return run
+    # a recorder builds its stream from the edges recorded so far.
     if isinstance(run, VectorRecorder):
-        return run.stream()
-    v = getattr(run, "vectors", None)
-    if isinstance(v, VectorStream):
-        return v
+        return run.packing_vector_stream()
+    vectors = getattr(run, "vectors", None)
+    # otherwise use a recorded .vectors attribute.
+    if isinstance(vectors, VectorStream):
+        return vectors
     raise TypeError(f"no recorded vectors in {type(run).__name__}: record the run with mrm.sim.vectors."
-                    f"run_recorded(...) or wrap the controller in VectorRecorder")
+                    f"io_run_recorded(...) or wrap the controller in VectorRecorder")
 
 
-# ---------------------------------------------------------------------------------------------------- recording
-def clip_held_command(
-    ctrl: CompiledController,
-    spec: ControllerSpec,
-) -> None:
-    """Clip a CompiledController's held command ``ctrl.act`` (B, act_size) in place to each actuator's channel range.
-
-    This is what the engine does after a compiled step: the kernel clips the held vector itself
-    (mrm.sim.kernel, event-order step 4) and the runner's Python path copies the validated (clipped) command back
-    into it. A controller run outside the runner (VectorRecorder, :func:`replay`, the bridge's ``serve``) must do
-    the same, or its next step would see an unclipped held command. The returned action dict of ``step`` is a copy
-    and is not touched (the validator still sees and counts the out-of-range values)."""
-    for f in spec.layout.act:
-        ch = spec.channels[f.name]
-        np.clip(ctrl.act[:, f.offset:f.offset + f.size], ch.min, ch.max, out=ctrl.act[:, f.offset:f.offset + f.size])
-
-
-def hidden_warm_start_registers(spec: ControllerSpec) -> list[str]:
-    """Controller-bound DAC actuators (heater, bias) whose latched readback ``<name>.applied`` the spec does not
-    expose. In-process the runner pre-fills a bound CompiledController's held command from the plant's registers
-    (the warm-start codes); a CompiledController run outside the runner can only pre-fill from the readback, and
-    falls back to the channel init without it, so its first held command (and a controller that uses it, such as
-    FxpPi's u0) then differs from the in-process run."""
-    acts = {f.name for f in spec.layout.act}
-    return [n for n in ("tx.heater", "tx.bias") if n in acts and n + ".applied" not in spec.channels]
+# recording
+# clip the compiled controller's held command in place to channel ranges.
+# the next step must see the same held codes as an in-process run.
+# external recording, replay, and bridge endpoints must mirror the engine clip.
+# leave the returned action dictionary unchanged so validation still sees and counts the raw out-of-range request.
+def helper_clip_held_command(
+    ctrl: CompiledController,  # ctrl = controller (1) - compiled controller whose held command act is clipped in place - type CompiledController
+    spec: ControllerSpec,  # spec = spec (mixed units) - controller channel layout, sensor names and allowed actuator ranges - type ControllerSpec
+) -> (
+    None  # return = None - ctrl.act is clipped in place to channel ranges - type None
+):
+    # clip each action channel's words to its declared code range.
+    for field_info in spec.layout.act:
+        channel = spec.channels[field_info.name]
+        # clip in place within the channel's offset to offset + size words.
+        np.clip(ctrl.act[:, field_info.offset:field_info.offset + field_info.size], channel.min, channel.max,
+            out=ctrl.act[:, field_info.offset:field_info.offset + field_info.size])
 
 
+# list controller-owned heater/bias channels lacking applied-code readback.
+# the runner knows warm-start registers directly.
+# an external controller can recover them only through readback, otherwise it starts from channel init.
+# report this case because policies that use the initial held code can diverge.
+def validation_hidden_warm_start_registers(
+    spec: ControllerSpec,  # spec = spec (mixed units) - controller channel layout, sensor names and allowed actuator ranges - type ControllerSpec
+) -> (
+    list[str]  # names = channels (1) - controller-owned heater or bias channels without an .applied readback - type list of str
+):
+    actuators = {f.name for f in spec.layout.act}
+    # a channel is hidden when its applied-code readback is not exposed.
+    return [n for n in ("tx.heater", "tx.bias") if n in actuators and n + ".applied" not in spec.channels]
+
+
+# controller wrapper that records edge I/O while forwarding controller behavior.
+# the wrapper selects the runner's Python path.
+# compiled controllers still run the same compiled step per world.
+# recover entry commands from applied-register readbacks and clip held commands after each step to mirror engine behavior.
+# record raw returned actions separately.
+# forward telemetry, calibration methods, and parameters to the wrapped controller.
 class VectorRecorder:
-    """Controller-protocol wrapper that records every edge's obs_i64 and act_i64 (module docstring).
 
-    The wrapped controller runs unchanged; the run takes the Python path (the runner sees a Python controller), where
-    a CompiledController executes the same numba ``step`` per world as in the kernel. Two details of the runner's
-    handling of a bare CompiledController are mirrored so the run stays bit-identical to it: the held command starts
-    from the latched DAC registers (CompiledController's own ``.applied`` rule) and, after each step, the held
-    command is clipped to the channel ranges as the runner's ActionValidator would (clip mode). Other attributes
-    (``telemetry``, ``load_factory_cal``, parameters) are forwarded to the wrapped controller.
-    """
-
+    # wrap a controller with an empty recording.
     def __init__(
-        self: VectorRecorder,
-        controller: Any,
+        self: VectorRecorder,  # self = recorder (1) - controller wrapper that records edge I/O - type VectorRecorder
+        controller: Any,  # controller = controller (1) - wrapped controller whose edge I/O is recorded - type Any
         *,
-        max_steps: int | None = None,
-    ) -> None:
+        max_steps: int | None = None,  # max_steps = K_max (edges) - recorded-edge cap, or None for no cap - type int or None
+    ) -> (
+        None  # return = None - initializes the wrapper and its empty recording - type None
+    ):
+        # truth-fed controllers read Truth, which edge vectors cannot capture.
         if getattr(controller, "truth_fed", False):
             raise TypeError("a Truth-fed controller (the oracle) cannot be recorded: it reads Truth, not the "
-                            "observation (07 P1-1)")
+                            "observation")
+        # per-sample fast-kernel inputs are not in the edge observation.
         if getattr(controller, "fast_kernel", None) is not None:
             raise TypeError(f"{getattr(controller, 'name', controller)!r} has a fast_kernel: its per-sample inputs "
-                            f"are not in the edge observation, so its vectors would not replay (07 P0-7)")
+                            f"are not in the edge observation, so its vectors would not replay")
         self.inner = controller
         self.name = str(getattr(controller, "name", type(controller).__name__))
         self.latency_ticks = int(getattr(controller, "latency_ticks", 0) or 0)
+        # keep no cap when max_steps is None.
         self.max_steps = None if max_steps is None else int(max_steps)
         self.spec: ControllerSpec | None = None
-        self._clear()
+        self._helper_clear_recording()
 
+    # forward telemetry, load_factory_cal, params and other missing attributes to the wrapped controller.
     def __getattr__(
-        self: VectorRecorder,
-        item,
-    ):            # forwards telemetry, load_factory_cal, params, ...
+        self: VectorRecorder,  # self = recorder (1) - controller wrapper that records edge I/O - type VectorRecorder
+        item: str,  # item = name (1) - attribute name not found on the wrapper - type str
+    ) -> (
+        Any  # value = attribute (1) - the wrapped controller's attribute - type Any
+    ):
+        # a missing inner attribute raises instead of recursing through __getattr__.
         if item == "inner":
             raise AttributeError(item)
         return getattr(self.inner, item)
 
-    def _clear(self: VectorRecorder) -> None:
+    # drop everything recorded so far.
+    def _helper_clear_recording(
+        self: VectorRecorder,  # self = recorder (1) - controller wrapper that records edge I/O - type VectorRecorder
+    ) -> (
+        None  # return = None - empties the recording lists and flags - type None
+    ):
         self._ticks: list[int] = []
         self._obs: list[np.ndarray] = []
         self._act: list[np.ndarray] = []
         self._act_in: list[np.ndarray] = []
         self._written: list[np.ndarray] = []
         self._reset: list[bool] = []
+        # the first edge recorded after clearing is marked reset_before.
         self._pending_reset = True
         self.truncated = False
         self._spec_arrays = None
 
+    # reset the wrapped controller.
+    # the next recorded edge gets `reset_before`.
     def reset(
-        self: VectorRecorder,
-        spec: ControllerSpec,
-    ) -> None:
+        self: VectorRecorder,  # self = recorder (1) - controller wrapper that records edge I/O - type VectorRecorder
+        spec: ControllerSpec,  # spec = spec (mixed units) - controller channel layout, sensor names and allowed actuator ranges - type ControllerSpec
+    ) -> (
+        None  # return = None - resets the wrapped controller and marks the next recorded edge - type None
+    ):
+        # a new or changed layout is accepted only before any edge is recorded.
         if self.spec is None or spec.layout.helper_layout_fingerprint() != self.spec.layout.helper_layout_fingerprint():
+            # a layout change mid-recording would mix two ABIs.
             if self.spec is not None and self._ticks:
                 raise VectorError("the controller was reset with a different ABI layout mid-run")
         self.spec = spec
         self.inner.reset(spec)
         self._pending_reset = True
+        # compiled controllers carry spec arrays that support compiled replay.
         if isinstance(self.inner, CompiledController):
-            hidden = hidden_warm_start_registers(spec)
+            hidden = validation_hidden_warm_start_registers(spec)
+            # the recorded held command starts from channel init when warm-start registers are hidden.
             if hidden:
                 warnings.warn(f"VectorRecorder: {hidden} are bound to the controller but their '.applied' readbacks "
                               f"are not exposed: the recorded CompiledController starts its held command from the "
                               f"channel init, not from the plant's warm-start registers, so the recorded run can "
                               f"differ from the in-process one", stacklevel=2)
-            si = np.array(self.inner.spec_i64, dtype=np.int64, copy=True)
-            sf = np.array(self.inner.spec_f64, dtype=np.float64, copy=True)
-            if self._spec_arrays is not None and not (np.array_equal(si, self._spec_arrays[0])
-                                                      and np.array_equal(sf, self._spec_arrays[1])):
+            integer_spec = np.array(self.inner.spec_i64, dtype=np.int64, copy=True)
+            float_spec = np.array(self.inner.spec_f64, dtype=np.float64, copy=True)
+            # the spec arrays must stay the same across controller resets.
+            if self._spec_arrays is not None and not (np.array_equal(integer_spec, self._spec_arrays[0])
+                                                      and np.array_equal(float_spec, self._spec_arrays[1])):
                 raise VectorError("spec arrays changed at a controller reset")
-            self._spec_arrays = (si, sf)
+            self._spec_arrays = (integer_spec, float_spec)
 
-    def _held_before(
-        self: VectorRecorder,
-        obs: Observation,
-    ) -> np.ndarray:
-        """The CompiledController's held command on entry of step (its own .applied rule on the first step)."""
-        c = self.inner
-        held = np.array(c.act, dtype=np.int64, copy=True)
-        if not c._act_synced:
-            for f in self.spec.layout.act:
-                rb = f.name + ".applied"
-                if rb in obs.sensors:
-                    held[:, f.offset:f.offset + f.size] = np.asarray(obs.sensors[rb]).reshape(held.shape[0], -1)
+    # the CompiledController's held command on entry of step (its own .applied rule on the first step).
+    # axes - B = worlds.
+    def _helper_entry_held_command(
+        self: VectorRecorder,  # self = recorder (1) - controller wrapper that records edge I/O - type VectorRecorder
+        obs: Observation,  # obs = observation (mixed units) - released sensor values and new-sample flags at this edge - type Observation
+    ) -> (
+        np.ndarray  # held = commands (codes) - held command entering step, shape (B, act_size) - type int64 ndarray
+    ):
+        controller = self.inner
+        held = np.array(controller.act, dtype=np.int64, copy=True)
+        # before the first synced step, recover entry commands from applied-register readbacks.
+        if not controller._act_synced:
+            # copy each action channel's exposed readback into its words.
+            for field_info in self.spec.layout.act:
+                # the readback channel is the action name with .applied appended.
+                readback = field_info.name + ".applied"
+                # channels without a readback keep the controller's own held value.
+                if readback in obs.sensors:
+                    # write the readback into the channel's offset to offset + size words.
+                    held[:, field_info.offset:field_info.offset + field_info.size] = np.asarray(obs.sensors[readback]).reshape(held.shape[0], -1)
         return held
 
+    # step the controller and optionally append this edge's I/O to the recording.
+    # capture obs, raw actions, written-channel flags, entry held commands, and reset markers.
+    # max_steps stops recording, not control.
+    # mirror the compiled held-code clip before returning the original action dictionary.
     def step(
-        self: VectorRecorder,
-        obs: Observation,
-    ) -> dict[str, np.ndarray]:
+        self: VectorRecorder,  # self = recorder (1) - controller wrapper that records edge I/O - type VectorRecorder
+        obs: Observation,  # obs = observation (mixed units) - released sensor values and new-sample flags at this edge - type Observation
+    ) -> (
+        dict[str, np.ndarray]  # actions = commands (codes) - the wrapped controller's raw action dictionary, returned unchanged - type dict of str to ndarray, each with its channel shape
+    ):
         spec = self.spec
+        # recording needs the layout from reset.
         if spec is None:
             raise RuntimeError("VectorRecorder: call reset(spec) first")
-        lay = spec.layout
+        layout = spec.layout
         B = spec.n_batch
         record = self.max_steps is None or len(self._ticks) < self.max_steps
-        o = lay.packing_observations(obs.tick, obs.sensors, obs.new, obs.helper_active_ring) if record else None
+        # pack the observation only for recorded edges.
+        observation_vector = layout.packing_observations(obs.tick, obs.sensors, obs.new, obs.helper_active_ring) if record else None
         compiled = isinstance(self.inner, CompiledController)
-        act_in = self._held_before(obs) if compiled else None
+        # compiled controllers also record their entry held command.
+        act_in = self._helper_entry_held_command(obs) if compiled else None
         actions = self.inner.step(obs)
         if compiled:
-            # the runner validates a bare CompiledController's command into its held vector (clip mode); mirror it
-            clip_held_command(self.inner, spec)
+            # mirror the runner clip so the next step sees the applied held command.
+            helper_clip_held_command(self.inner, spec)
+        # append this edge's vectors while under the max_steps cap.
         if record:
-            a = np.zeros((B, lay.act_size), dtype=np.int64) if act_in is None else act_in.copy()
-            wr = np.zeros(len(lay.act), dtype=bool)
-            for j, f in enumerate(lay.act):
-                if f.name in actions:
-                    v = np.asarray(actions[f.name])
-                    if v.dtype == np.uint64:
-                        v = np.minimum(v, np.uint64(2**63 - 1))
-                    a[:, f.offset:f.offset + f.size] = v.astype(np.int64).reshape(B, f.size)
-                    wr[j] = True
+            # Python controllers start from zeros, compiled ones from the entry held command.
+            action_vector = np.zeros((B, layout.act_size), dtype=np.int64) if act_in is None else act_in.copy()
+            written_flags = np.zeros(len(layout.act), dtype=bool)
+            # pack each returned action channel and mark it written.
+            for j, field_info in enumerate(layout.act):
+                # channels missing from the dictionary stay unwritten.
+                if field_info.name in actions:
+                    value = np.asarray(actions[field_info.name])
+                    # clamp uint64 values at the int64 maximum so the cast cannot wrap.
+                    if value.dtype == np.uint64:
+                        # 2**63 - 1 is the largest int64 value.
+                        value = np.minimum(value, np.uint64(2**63 - 1))
+                    # write the value into the channel's offset to offset + size words.
+                    action_vector[:, field_info.offset:field_info.offset + field_info.size] = value.astype(np.int64).reshape(B, field_info.size)
+                    written_flags[j] = True
+            # append the edge's tick, vectors, written flags and reset marker.
             self._ticks.append(int(obs.tick))
-            self._obs.append(o)
-            self._act.append(a)
+            self._obs.append(observation_vector)
+            self._act.append(action_vector)
+            # only compiled controllers have an entry held command.
             if act_in is not None:
                 self._act_in.append(act_in)
-            self._written.append(wr)
+            self._written.append(written_flags)
             self._reset.append(self._pending_reset)
             self._pending_reset = False
         else:
+            # past max_steps, mark the recording truncated while control continues.
             self.truncated = True
         return actions
 
-    def stream(
-        self: VectorRecorder,
-        meta: Mapping[str, Any] | None = None,
-    ) -> VectorStream:
-        """The recorded streams (copies)."""
+    # return copied edge arrays with layout, spec fingerprints, and run metadata.
+    def packing_vector_stream(
+        self: VectorRecorder,  # self = recorder (1) - controller wrapper that records edge I/O - type VectorRecorder
+        meta: Mapping[str, Any] | None = None,  # meta = metadata (1) - extra run metadata merged into the stream - type mapping or None
+    ) -> (
+        VectorStream  # stream = stream (1) - copied edge arrays with layout, fingerprints and metadata - type VectorStream
+    ):
         spec = self.spec
+        # without a reset there is no layout to describe.
         if spec is None:
             raise RuntimeError("nothing recorded: the controller was never reset")
         K, B = len(self._ticks), spec.n_batch
-        lay = spec.layout
-        obs = np.stack(self._obs) if K else np.zeros((0, B, lay.obs_size), np.int64)
-        act = np.stack(self._act) if K else np.zeros((0, B, lay.act_size), np.int64)
+        layout = spec.layout
+        # with no recorded edges, return an empty observation array.
+        obs = np.stack(self._obs) if K else np.zeros((0, B, layout.obs_size), np.int64)
+        # with no recorded edges, return an empty action array.
+        act = np.stack(self._act) if K else np.zeros((0, B, layout.act_size), np.int64)
+        # only compiled controllers record entry held commands.
         act_in = (np.stack(self._act_in) if self._act_in else None) if isinstance(self.inner, CompiledController) \
             else None
+        # a compiled recording with no edges still gets an empty act_in.
         if isinstance(self.inner, CompiledController) and act_in is None:
-            act_in = np.zeros((0, B, lay.act_size), np.int64)
-        m = {"controller": self.name, "controller_class": f"{type(self.inner).__module__}."
+            act_in = np.zeros((0, B, layout.act_size), np.int64)
+        metadata = {"controller": self.name, "controller_class": f"{type(self.inner).__module__}."
                                                           f"{type(self.inner).__qualname__}",
              "latency_ticks": self.latency_ticks, "truncated": bool(self.truncated), "n_batch": B,
              "n_rings": spec.n_rings, "tick_s": spec.tick_s, "period_ticks": spec.period_ticks,
              "samples_per_step": spec.samples_per_step}
-        # Built-in fixed-point controllers expose their register settings. External controllers may implement describe.
-        desc = getattr(self.inner, "packing_register_settings", None)
-        if not callable(desc):
-            desc = getattr(self.inner, "describe", None)
-        if callable(desc):
-            m["controller_params"] = desc()
-        m.update(dict(meta or {}))
-        si, sf = (self._spec_arrays if self._spec_arrays is not None else (None, None))
+        # FxpPi reports its registers with packing_register_settings; other controllers may keep a describe hook.
+        describe = getattr(self.inner, "packing_register_settings", None)
+        # fall back to a describe hook.
+        if not callable(describe):
+            describe = getattr(self.inner, "describe", None)
+        # store the controller's reported parameters when it has a hook.
+        if callable(describe):
+            metadata["controller_params"] = describe()
+        metadata.update(dict(meta or {}))
+        # spec arrays exist only for compiled recordings.
+        integer_spec, float_spec = (self._spec_arrays if self._spec_arrays is not None else (None, None))
+        # with no recorded edges, the written flags are an empty array.
         return VectorStream(
             ticks=np.asarray(self._ticks, dtype=np.int64), obs=obs, act=act,
-            written=(np.stack(self._written) if K else np.zeros((0, len(lay.act)), bool)),
-            reset_before=np.asarray(self._reset, dtype=bool), layout_rows=_json_rows(lay.packing_layout_rows()),
-            layout_fingerprint=lay.helper_layout_fingerprint(), spec_fingerprint=spec.helper_spec_fingerprint(), act_in=act_in,
-            spec_i64=si, spec_f64=sf, meta=m)
+            written=(np.stack(self._written) if K else np.zeros((0, len(layout.act)), bool)),
+            reset_before=np.asarray(self._reset, dtype=bool), layout_rows=_packing_json_layout_rows(layout.packing_layout_rows()),
+            layout_fingerprint=layout.helper_layout_fingerprint(), spec_fingerprint=spec.helper_spec_fingerprint(), act_in=act_in,
+            spec_i64=integer_spec, spec_f64=float_spec, meta=metadata)
 
 
-def _json_rows(rows: list[dict]) -> list[dict]:
+# layout rows with their shape as a list (JSON form).
+def _packing_json_layout_rows(
+    rows: list[dict],  # rows = rows (1) - layout rows of the controller interface - type list of dict
+) -> (
+    list[dict]  # rows = rows (1) - copies with shape stored as a list - type list of dict
+):
     return [dict(r, shape=list(r["shape"])) for r in rows]
 
 
+# a RunResult and the vectors recorded during it.
+# Attribute access falls through to the RunResult.
 @dataclass
 class RecordedRun:
-    """A RunResult and the vectors recorded during it. Attribute access falls through to the RunResult."""
     result: Any
     vectors: VectorStream
 
+    # read other attributes from the RunResult.
     def __getattr__(
-        self: RecordedRun,
-        item,
+        self: RecordedRun,  # self = run (mixed units) - a RunResult and its recorded vectors - type RecordedRun
+        item: str,  # item = name (1) - attribute name not found on the record - type str
+    ) -> (
+        Any  # value = attribute (1) - the RunResult's attribute - type Any
     ):
+        # a missing result or vectors field raises instead of recursing through __getattr__.
         if item in ("result", "vectors"):
             raise AttributeError(item)
         return getattr(self.result, item)
 
 
-def run_recorded(
-    cfg_or_params,
-    controller,
-    scenario=None,
-    duration_s: float = 1e-3,
+# run through the recorder wrapper and return results plus controller vectors.
+# accept a controller object or registry name with controller_params.
+# recording uses the Python path.
+# retain config and scenario fingerprints, stream seeds, duration, ticks, and reset options in the vector metadata.
+def io_run_recorded(
+    cfg_or_params: Any,  # cfg_or_params = device (1) - preset, configuration or realized bank passed to runner.physics_run_scenario - type Any
+    controller: Controller | str,  # controller = controller (1) - controller object or registry name - type Controller or str
+    scenario: Any = None,  # scenario = disturbance (1) - schedule, registered name or None to use the config, passed to runner.physics_run_scenario - type Any
+    duration_s: float = 1e-3,  # duration_s = t (s) - simulated run length - type float scalar
     *,
-    max_steps: int | None = None,
-    **run_kwargs,
-) -> RecordedRun:
-    """``mrm.sim.runner.run`` with the controller wrapped in a :class:`VectorRecorder` (Python path).
-
-    ``controller`` is an object or a registry name (``controller_params=`` as in run). The stream's ``meta`` gets
-    the run's config fingerprint and hash, seeds, scenario name and fingerprint, duration and ticks.
-    """
+    max_steps: int | None = None,  # max_steps = K_max (edges) - recorded-edge cap, or None for no cap - type int or None
+    **run_kwargs: Any,  # run_kwargs = options (mixed units) - further keyword settings of runner.physics_run_scenario - type Any
+) -> (
+    RecordedRun  # recorded = run (mixed units) - the RunResult and its controller vectors - type RecordedRun
+):
     from mrm.sim import runner
+    # a registry name is built with controller_params from the run options.
     if isinstance(controller, str):
         from mrm.control import registry
         controller = registry.assembly_controller(controller, dict(run_kwargs.pop("controller_params", None) or {}))
-    rec = VectorRecorder(controller, max_steps=max_steps)
+    recorder = VectorRecorder(controller, max_steps=max_steps)
+    # recording uses the Python path, where each edge passes through the wrapper.
     if run_kwargs.get("path", "auto") == "compiled":
         raise ValueError("vectors are recorded on the Python path (path='python' or 'auto')")
-    res = runner.run(cfg_or_params, rec, scenario, duration_s, **run_kwargs)
-    mi = res.manifest_inputs
-    meta = {k: mi.get(k) for k in ("config_fingerprint", "config_hash", "seeds", "scenario", "scenario_fingerprint",
+    result = runner.physics_run_scenario(cfg_or_params, recorder, scenario, duration_s, **run_kwargs)
+    manifest_inputs = result.manifest_inputs
+    meta = {k: manifest_inputs.get(k) for k in ("config_fingerprint", "config_hash", "seeds", "scenario",
+        "scenario_fingerprint",
                                    "duration_s", "n_ticks", "dt_s", "spec_fingerprint")}
-    meta["warm_start"] = {k: mi.get("warm_start", {}).get(k) for k in ("reset_protocol", "factory_table")}
-    return RecordedRun(result=res, vectors=rec.stream(meta=_jsonable(meta)))
+    meta["warm_start"] = {k: manifest_inputs.get("warm_start", {}).get(k) for k in ("reset_protocol", "factory_table")}
+    return RecordedRun(result=result, vectors=recorder.packing_vector_stream(meta=_helper_json_round_trip(meta)))
 
 
-def _jsonable(x):
-    return json.loads(json.dumps(x, default=_json_default))
+# `x` passed through JSON (numpy values become plain numbers and lists).
+def _helper_json_round_trip(
+    x: Any,  # x = value (1) - metadata value to make JSON-safe - type Any
+) -> (
+    Any  # value = value (1) - x after a JSON round trip - type Any
+):
+    return json.loads(json.dumps(x, default=_helper_json_fallback))
 
 
-def _json_default(o):
+# jSON encoder fallback for numpy values, sets and tuples (anything else — its repr).
+def _helper_json_fallback(
+    o: Any,  # o = value (1) - object the JSON encoder cannot serialize - type Any
+) -> (
+    Any  # value = value (1) - a JSON-serializable replacement - type Any
+):
+    # numpy integers become Python ints.
     if isinstance(o, np.integer):
         return int(o)
+    # numpy floats become Python floats.
     if isinstance(o, np.floating):
         return float(o)
+    # arrays become nested lists.
     if isinstance(o, np.ndarray):
         return o.tolist()
+    # sets and tuples become lists.
     if isinstance(o, (set, frozenset, tuple)):
         return list(o)
+    # anything else is stored as its repr.
     return repr(o)
 
 
-# ---------------------------------------------------------------------------------------------------- files
-def _stem(path) -> Path:
-    p = Path(path)
-    return p.with_suffix("") if p.suffix == ".npz" else p
+# files
+# `path` without a trailing '.npz' (the directory is kept).
+# io_save_vectors appends each file's suffix to it.
+def _helper_vector_file_stem(
+    path: str | Path,  # path = path (1) - file path - type str or Path
+) -> (
+    Path  # stem = stem (1) - path without a trailing .npz - type Path
+):
+    path_obj = Path(path)
+    # drop a trailing .npz so each artifact can append its own suffix.
+    return path_obj.with_suffix("") if path_obj.suffix == ".npz" else path_obj
 
 
-def record_vectors(
-    run,
-    path,
+# save edge arrays, metadata, and a checksum to an NPZ file.
+# path is a filename stem.
+# create its parent directory.
+# with hex enabled, also write observation, action, optional entry-action, tick, and written-mask files, plus a Verilog layout header.
+# return the path of each written artifact.
+def io_save_vectors(
+    run: Any,  # run = source (1) - VectorStream, VectorRecorder, RecordedRun or object with .vectors - type Any
+    path: str | Path,  # path = stem (1) - filename stem, with or without .npz - type str or Path
     *,
-    hex: bool = True,
-    meta: Mapping[str, Any] | None = None,
-) -> dict[str, Path]:
-    """Write the vectors of ``run`` (a RecordedRun, VectorRecorder or VectorStream) to ``path`` (a stem; ``.npz``
-    is stripped). Returns {'npz', 'obs_hex', 'act_hex', ['act_in_hex'], 'ticks_hex', 'written_hex', 'vh'} paths.
-    The parent directory is created."""
-    vec = stream_of(run)
-    stem = _stem(path)
+    hex: bool = True,  # hex = hex (1) - also write hex files and the Verilog layout header - type bool scalar
+    meta: Mapping[str, Any] | None = None,  # meta = metadata (1) - extra metadata merged into the file header - type mapping or None
+) -> (
+    dict[str, Path]  # paths = paths (1) - written artifact path keyed by kind - type dict of str to Path
+):
+    vec = helper_vector_stream_of(run)
+    stem = _helper_vector_file_stem(path)
     stem.parent.mkdir(parents=True, exist_ok=True)
-    m = dict(vec.meta)
-    m.update(dict(meta or {}))
-    head = {"format": FORMAT, "abi_version": ABI_VERSION, "layout_fingerprint": vec.layout_fingerprint,
-            "spec_fingerprint": vec.spec_fingerprint, "layout": vec.layout_rows, "n_records": vec.n_records,
-            "n_batch": vec.n_batch, "obs_size": vec.obs_size, "act_size": vec.act_size,
-            "act_channels": [r["name"] for r in vec.act_fields], "sha256": vec.sha256(), "meta": m}
-    arrays = vec.arrays()
-    arrays["meta_json"] = np.array(json.dumps(head, sort_keys=True, default=_json_default))
+    metadata = dict(vec.meta)
+    metadata.update(dict(meta or {}))
+    header = {"format": FORMAT, "abi_version": ABI_VERSION, "layout_fingerprint": vec.layout_fingerprint,
+            "spec_fingerprint": vec.spec_fingerprint, "layout": vec.layout_rows, "n_records": vec.helper_record_count,
+            "n_batch": vec.helper_world_count, "obs_size": vec.packing_obs_size, "act_size": vec.packing_act_size,
+            "act_channels": [r["name"] for r in vec.packing_act_rows], "sha256": vec.io_array_checksum(), "meta": metadata}
+    # store the header as a JSON string beside the arrays.
+    arrays = vec.packing_hashed_arrays()
+    arrays["meta_json"] = np.array(json.dumps(header, sort_keys=True, default=_helper_json_fallback))
     out: dict[str, Path] = {"npz": stem.with_suffix(".npz")}
     np.savez_compressed(out["npz"], **arrays)
+    # hex files and a Verilog layout header are optional.
     if hex:
-        note = [f"{FORMAT} layout {vec.layout_fingerprint} spec {vec.spec_fingerprint} sha256 {head['sha256'][:16]}"]
-        K, B = vec.n_records, vec.n_batch
-        out["obs_hex"] = write_hex(stem.with_name(stem.name + ".obs.hex"), vec.obs,
-                                   note + [f"obs_i64: K={K} B={B} OBS_SIZE={vec.obs_size}, order (k, b, i)"])
-        out["act_hex"] = write_hex(stem.with_name(stem.name + ".act.hex"), vec.act,
-                                   note + [f"act_i64 after step: K={K} B={B} ACT_SIZE={vec.act_size}, order (k, b, i)"])
+        note = [f"{FORMAT} layout {vec.layout_fingerprint} spec {vec.spec_fingerprint} sha256 {header['sha256'][:16]}"]
+        K, B = vec.helper_record_count, vec.helper_world_count
+        # each hex file is named stem plus its own suffix.
+        out["obs_hex"] = io_write_hex_words(stem.with_name(stem.name + ".obs.hex"), vec.obs,
+                                   note + [f"obs_i64: K={K} B={B} OBS_SIZE={vec.packing_obs_size}, order (k, b, i)"])
+        out["act_hex"] = io_write_hex_words(stem.with_name(stem.name + ".act.hex"), vec.act,
+                                   note + [f"act_i64 after step: K={K} B={B} ACT_SIZE={vec.packing_act_size}, order (k, b, i)"])
+        # entry held commands exist only for compiled recordings.
         if vec.act_in is not None:
-            out["act_in_hex"] = write_hex(stem.with_name(stem.name + ".act_in.hex"), vec.act_in,
-                                          note + [f"act_i64 held on entry: K={K} B={B} ACT_SIZE={vec.act_size}"])
-        out["ticks_hex"] = write_hex(stem.with_name(stem.name + ".ticks.hex"), vec.ticks, note + [f"ticks: K={K}"])
+            # entry held commands use the action vector size.
+            out["act_in_hex"] = io_write_hex_words(stem.with_name(stem.name + ".act_in.hex"), vec.act_in,
+                                          note + [f"act_i64 held on entry: K={K} B={B} ACT_SIZE={vec.packing_act_size}"])
+        # one tick word per recorded edge.
+        out["ticks_hex"] = io_write_hex_words(stem.with_name(stem.name + ".ticks.hex"), vec.ticks, note + [f"ticks: K={K}"])
         bits = np.zeros(K, dtype=np.int64)
+        # pack each edge's written flags into one word, bit j for action channel j.
         for j in range(vec.written.shape[1]):
+            # set bit j where channel j was written at that edge.
             bits |= vec.written[:, j].astype(np.int64) << j
-        out["written_hex"] = write_hex(stem.with_name(stem.name + ".written.hex"), bits,
+        # the header lists which bit belongs to each action channel.
+        out["written_hex"] = io_write_hex_words(stem.with_name(stem.name + ".written.hex"), bits,
                                        note + ["bit j = action channel j written: "
-                                               + ", ".join(f"{j}={r['name']}" for j, r in enumerate(vec.act_fields))])
-        vh = stem.with_name(stem.name + ".layout.vh")
-        vh.write_text(layout_vh(vec))
-        out["vh"] = vh
+                                               + ", ".join(f"{j}={r['name']}" for j, r in enumerate(vec.packing_act_rows))])
+        # write the Verilog layout header beside the hex files.
+        header_path = stem.with_name(stem.name + ".layout.vh")
+        header_path.write_text(assembly_verilog_layout_header(vec))
+        out["vh"] = header_path
     return out
 
 
-def load_vectors(path) -> VectorStream:
-    """Read a ``.npz`` written by :func:`record_vectors`; checks the format, the ABI version and the sha256."""
-    p = Path(path)
-    if p.suffix != ".npz":
-        p = p.with_name(p.name + ".npz")
-    with np.load(p, allow_pickle=False) as z:
-        if "meta_json" not in z.files:
-            raise VectorError(f"{p}: not a {FORMAT} file (no meta_json)")
-        head = json.loads(str(z["meta_json"]))
-        arrs = {k: np.array(z[k]) for k in z.files if k != "meta_json"}
-    if head.get("format") != FORMAT:
-        raise VectorError(f"{p}: format {head.get('format')!r}, this reader understands {FORMAT!r}")
-    if int(head.get("abi_version", -1)) != ABI_VERSION:
-        raise VectorError(f"{p}: ABI version {head.get('abi_version')} != {ABI_VERSION}")
-    vec = VectorStream(ticks=arrs["ticks"], obs=arrs["obs"], act=arrs["act"], written=arrs["written"],
-                       reset_before=arrs["reset_before"], layout_rows=head["layout"],
-                       layout_fingerprint=head["layout_fingerprint"], spec_fingerprint=head["spec_fingerprint"],
-                       act_in=arrs.get("act_in"), spec_i64=arrs.get("spec_i64"), spec_f64=arrs.get("spec_f64"),
-                       meta=head.get("meta", {}))
-    if vec.sha256() != head.get("sha256"):
-        raise VectorError(f"{p}: sha256 of the arrays does not match the recorded one (file corrupted or edited)")
+# load a vector NPZ after checking format, ABI version, and its array checksum.
+def io_load_vectors(
+    path: str | Path,  # path = path (1) - vector file, with or without .npz - type str or Path
+) -> (
+    VectorStream  # stream = stream (1) - the verified recorded arrays and interface - type VectorStream
+):
+    vector_path = Path(path)
+    # a stem without .npz gets the suffix appended.
+    if vector_path.suffix != ".npz":
+        # append .npz to the file name.
+        vector_path = vector_path.with_name(vector_path.name + ".npz")
+    # read the header and arrays, then close the archive.
+    with np.load(vector_path, allow_pickle=False) as archive:
+        # a file without meta_json is not a vector file.
+        if "meta_json" not in archive.files:
+            raise VectorError(f"{vector_path}: not a {FORMAT} file (no meta_json)")
+        header = json.loads(str(archive["meta_json"]))
+        arrays = {k: np.array(archive[k]) for k in archive.files if k != "meta_json"}
+    # refuse any other file format tag.
+    if header.get("format") != FORMAT:
+        raise VectorError(f"{vector_path}: format {header.get('format')!r}, this reader understands {FORMAT!r}")
+    # the ABI version must match this reader's.
+    if int(header.get("abi_version", -1)) != ABI_VERSION:
+        raise VectorError(f"{vector_path}: ABI version {header.get('abi_version')} != {ABI_VERSION}")
+    vec = VectorStream(ticks=arrays["ticks"], obs=arrays["obs"], act=arrays["act"], written=arrays["written"],
+                       reset_before=arrays["reset_before"], layout_rows=header["layout"],
+                       layout_fingerprint=header["layout_fingerprint"], spec_fingerprint=header["spec_fingerprint"],
+                       act_in=arrays.get("act_in"), spec_i64=arrays.get("spec_i64"), spec_f64=arrays.get("spec_f64"),
+                       meta=header.get("meta", {}))
+    # a different checksum means the arrays were corrupted or edited.
+    if vec.io_array_checksum() != header.get("sha256"):
+        raise VectorError(f"{vector_path}: sha256 of the arrays does not match the recorded one (file corrupted or edited)")
     return vec
 
 
-def write_hex(
-    path,
-    words: np.ndarray,
-    comments=(),
-) -> Path:
-    """Write int64 ``words`` (any shape, row-major) as 64-bit two's-complement hex, one word per line, after ``//``
-    comment lines. Returns the path."""
-    p = Path(path)
-    w = np.ascontiguousarray(np.asarray(words, dtype=np.int64)).ravel().view(np.uint64)
-    head = "".join(f"// {c}\n" for c in comments)
-    body = "\n".join(f"{int(x):016x}" for x in w.tolist())
-    p.write_text(head + body + ("\n" if w.size else ""))
-    return p
-
-
-def read_hex(path) -> np.ndarray:
-    """Read a file of :func:`write_hex` (or any $readmemh file of <= 64-bit words, no @address lines) as int64."""
-    vals = []
-    for line in Path(path).read_text().splitlines():
-        line = line.split("//", 1)[0].strip()
-        if not line:
-            continue
-        for tok in line.split():
-            if tok.startswith("@"):
-                raise VectorError(f"{path}: @address records are not supported")
-            vals.append(int(tok.replace("_", ""), 16))
-    u = np.array(vals, dtype=np.uint64)
-    return u.view(np.int64).copy()
-
-
-def _vname(name: str) -> str:
-    return re.sub(r"[^A-Za-z0-9]", "_", name).upper()
-
-
-def layout_vh(vec: VectorStream) -> str:
-    """Verilog localparams of the vectors' layout (offsets in 64-bit words within one record of one world)."""
-    lines = [f"// generated by mrm.sim.vectors ({FORMAT}); layout {vec.layout_fingerprint}, spec {vec.spec_fingerprint}",
-             "// word index of element i of channel X, record k, world b: (k*MRMV_B + b)*MRMV_<VEC>_SIZE + "
-             "MRMV_<VEC>_<X> + i",
-             f"localparam integer MRMV_ABI_VERSION = {ABI_VERSION};",
-             f"localparam integer MRMV_K = {vec.n_records};",
-             f"localparam integer MRMV_B = {vec.n_batch};",
-             f"localparam integer MRMV_OBS_SIZE = {vec.obs_size};",
-             f"localparam integer MRMV_ACT_SIZE = {vec.act_size};",
-             f"localparam integer MRMV_OBS_TICK = {OBS_TICK};",
-             f"localparam integer MRMV_OBS_ACTIVE_RING = {OBS_ACTIVE_RING};"]
-    for r in vec.layout_rows:
-        if r["id"] < 0:
-            continue
-        pre = {"obs": "OBS", "new": "NEW", "act": "ACT"}[r["vector"]]
-        nm = _vname(r["name"])
-        lines.append(f"localparam integer MRMV_{pre}_{nm} = {r['offset']};")
-        lines.append(f"localparam integer MRMV_{pre}_{nm}_SIZE = {r['size']};")
-    for j, r in enumerate(vec.act_fields):
-        lines.append(f"localparam integer MRMV_WRITTEN_BIT_{_vname(r['name'])} = {j};")
-    return "\n".join(lines) + "\n"
-
-
-# ---------------------------------------------------------------------------------------------------- replay
-def observation_from_flat(
-    spec: ControllerSpec,
-    obs_i64: np.ndarray,
-    tick: int | None = None,
-) -> Observation:
-    """An Observation (B worlds) from flat obs_i64 rows (B, obs_size) in ``spec.layout`` (channel dtypes), with the
-    round-robin active ring of the header (07 P2-7) as ``active``."""
-    o = np.asarray(obs_i64, dtype=np.int64)
-    if o.ndim == 1:
-        o = o[None, :]
-    t, active_ring, sensors, new = spec.layout.packing_sensor_views(o)
+# replay
+# an Observation (B worlds) from flat obs_i64 rows (B, obs_size) in `spec.layout` (channel dtypes).
+# `active` is an (N,) bool mask of the ring that a round-robin schedule serves at this edge (from the header), or None when the header's active ring is -1 (every ring is served).
+# axes - B = worlds.
+def packing_observation_from_flat(
+    spec: ControllerSpec,  # spec = spec (mixed units) - controller channel layout, sensor names and allowed actuator ranges - type ControllerSpec
+    obs_i64: np.ndarray,  # obs_i64 = obs (codes) - flat observation rows, shape (B, obs_size) or (obs_size,) - type int64 ndarray
+    tick: int | None = None,  # tick = k (ticks) - edge tick, or None to use the recorded header tick - type int or None
+) -> (
+    Observation  # observation = observation (mixed units) - sensor values, new-sample flags and active-ring mask - type Observation
+):
+    observation_vector = np.asarray(obs_i64, dtype=np.int64)
+    # a single row is treated as one world.
+    if observation_vector.ndim == 1:
+        observation_vector = observation_vector[None, :]
+    recorded_tick, active_ring, sensors, new = spec.layout.packing_sensor_views(observation_vector)
     active = None
+    # a round-robin edge marks only its active ring as served.
     if active_ring >= 0:
         active = np.zeros(spec.n_rings, dtype=bool)
         active[active_ring] = True
-    return Observation(int(t if tick is None else tick), spec.tick_s, sensors, new, active)
+    # an explicit tick overrides the recorded header tick.
+    return Observation(int(recorded_tick if tick is None else tick), spec.tick_s, sensors, new, active)
 
 
+# actions of a replay and their comparison with the recording.
 @dataclass
 class ReplayResult:
-    """Actions of a replay and their comparison with the recording."""
     act: np.ndarray                 # (K, B, act_size) int64
     written: np.ndarray             # (K, n_act_fields) bool
     mismatches: int                 # number of (k, b, element) differences on written channels
     first: dict | None              # the first mismatch {k, tick, b, channel, index, recorded, replayed}
 
+    # true when the replay matched the recording on every written channel.
     @property
-    def ok(self: ReplayResult) -> bool:
+    def validation_replay_matched(
+        self: ReplayResult,  # self = result (codes) - replayed actions and their comparison - type ReplayResult
+    ) -> (
+        bool  # ok = ok (1) - whether no written action element differed - type bool scalar
+    ):
         return self.mismatches == 0
 
 
-def _check_layout(
-    spec: ControllerSpec,
-    vec: VectorStream,
-    check_spec: bool,
-) -> None:
+# raise VectorError unless `spec` has the layout (and, with `check_spec`, the spec fingerprint) and the B of the vectors.
+def _validation_replay_layout(
+    spec: ControllerSpec,  # spec = spec (mixed units) - controller channel layout, sensor names and allowed actuator ranges - type ControllerSpec
+    vec: VectorStream,  # vec = stream (1) - recorded controller-edge arrays and their interface - type VectorStream
+    check_spec: bool,  # check_spec = check (1) - also require the same spec fingerprint - type bool scalar
+) -> (
+    None  # return = None - returns when compatible and raises VectorError otherwise - type None
+):
+    # the layout fingerprints must match.
     if spec.layout.helper_layout_fingerprint() != vec.layout_fingerprint:
         raise VectorError(f"layout {spec.layout.helper_layout_fingerprint()} of this spec != {vec.layout_fingerprint} of the "
                           f"vectors")
+    # with check_spec, the spec fingerprints must also match.
     if check_spec and spec.helper_spec_fingerprint() != vec.spec_fingerprint:
         raise VectorError(f"ControllerSpec {spec.helper_spec_fingerprint()} != {vec.spec_fingerprint} of the vectors (pass "
                           f"check_spec=False to replay against another spec with the same layout)")
-    if spec.n_batch != vec.n_batch:
-        raise VectorError(f"spec B = {spec.n_batch}, vectors B = {vec.n_batch}")
+    # the batch sizes must match.
+    if spec.n_batch != vec.helper_world_count:
+        raise VectorError(f"spec B = {spec.n_batch}, vectors B = {vec.helper_world_count}")
 
 
-def replay(
-    controller,
-    vec: VectorStream,
-    spec: ControllerSpec,
+# feed saved observations through a controller and compare recorded action channels.
+# require a matching layout and batch size.
+# also check the spec fingerprint unless check_spec is false.
+# reset on each reset_before marker.
+# clip compiled held commands after each step as in the original run.
+def validation_replay_controller(
+    controller: Controller,  # controller = controller (1) - controller stepped through its Python interface - type Controller
+    vec: VectorStream,  # vec = stream (1) - recorded controller-edge arrays and their interface - type VectorStream
+    spec: ControllerSpec,  # spec = spec (mixed units) - controller channel layout, sensor names and allowed actuator ranges - type ControllerSpec
     *,
-    check_spec: bool = True,
-) -> ReplayResult:
-    """Feed the recorded observations to ``controller`` through the Python protocol (reset at every
-    ``reset_before``) and compare its actions with the recorded ones on the written channels.
-
-    ``spec`` must have the vectors' layout (and, unless ``check_spec=False``, their spec fingerprint). For a
-    CompiledController the held command is clipped to the channel ranges after each step, as the recording did
-    (the runner's clip of a bare CompiledController's command).
-    """
-    _check_layout(spec, vec, check_spec)
-    lay = spec.layout
-    K, B = vec.n_records, vec.n_batch
-    out = np.zeros((K, B, lay.act_size), dtype=np.int64)
-    wr = np.zeros((K, len(lay.act)), dtype=bool)
+    check_spec: bool = True,  # check_spec = check (1) - also require the same spec fingerprint - type bool scalar
+) -> (
+    ReplayResult  # result = result (codes) - replayed actions and their comparison - type ReplayResult
+):
+    _validation_replay_layout(spec, vec, check_spec)
+    layout = spec.layout
+    K, B = vec.helper_record_count, vec.helper_world_count
+    out = np.zeros((K, B, layout.act_size), dtype=np.int64)
+    written_flags = np.zeros((K, len(layout.act)), dtype=bool)
     compiled = isinstance(controller, CompiledController)
+    # feed each recorded edge in order.
     for k in range(K):
+        # reset where the recording marked a controller reset.
         if vec.reset_before[k]:
             controller.reset(spec)
-        obs = observation_from_flat(spec, vec.obs[k], int(vec.ticks[k]))
+        obs = packing_observation_from_flat(spec, vec.obs[k], int(vec.ticks[k]))
         actions = controller.step(obs)
         if compiled:                      # the plant's clip of the held command, as in the recording
-            clip_held_command(controller, spec)
+            helper_clip_held_command(controller, spec)
+        # seed actions from recorded entry held commands when every edge has one.
         held = vec.act_in[k] if (vec.act_in is not None and vec.act_in.shape[0] == K) else None
-        a = np.zeros((B, lay.act_size), np.int64) if held is None else held.copy()
-        for j, f in enumerate(lay.act):
-            if f.name in actions:
-                a[:, f.offset:f.offset + f.size] = np.asarray(actions[f.name]).astype(np.int64).reshape(B, f.size)
-                wr[k, j] = True
-        out[k] = a
-    return _result(vec, out, wr)
+        # without entry commands, unwritten channels stay zero.
+        action_vector = np.zeros((B, layout.act_size), np.int64) if held is None else held.copy()
+        # pack each returned action channel and mark it written.
+        for j, field_info in enumerate(layout.act):
+            # channels missing from the dictionary stay unwritten.
+            if field_info.name in actions:
+                # write the value into the channel's offset to offset + size words.
+                action_vector[:, field_info.offset:field_info.offset + field_info.size] = (
+                    np.asarray(actions[field_info.name]).astype(np.int64).reshape(B, field_info.size))
+                written_flags[k, j] = True
+        out[k] = action_vector
+    return _validation_replay_result(vec, out, written_flags)
 
 
-def replay_abi(
-    init_fn: Callable,
-    step_fn: Callable,
-    vec: VectorStream,
+# replay compiled init and step functions using saved flat arrays.
+# initialize independent state for each world and repeat initialization at reset markers.
+# seed each step's action vector from recorded act_in.
+# spec arrays default to the recording but may be supplied explicitly.
+# return replayed actions and the comparison, without building a ControllerSpec or plant.
+def validation_replay_compiled_abi(
+    init_fn: Callable,  # init_fn = init (1) - compiled init function returning parameter and state arrays from the spec arrays - type Callable
+    step_fn: Callable,  # step_fn = step (1) - compiled step function that updates the action vector in place - type Callable
+    vec: VectorStream,  # vec = stream (1) - recorded controller-edge arrays and their interface - type VectorStream
     *,
-    spec_i64: np.ndarray | None = None,
-    spec_f64: np.ndarray | None = None,
-) -> ReplayResult:
-    """Replay at the compiled ABI, without a ControllerSpec (the RTL test-bench view, 07 P0-9):
-    ``p, pf, s, sf = init_fn(spec_i64, spec_f64)`` per world; at each record ``act = act_in[k]`` (the held command)
-    and ``step_fn(p, pf, s, sf, obs[k, b], act)``. Spec arrays default to the recorded ones (CompiledController
-    recordings). A ``reset_before`` record calls ``init_fn`` again."""
-    si = vec.spec_i64 if spec_i64 is None else np.asarray(spec_i64, np.int64)
-    sf = vec.spec_f64 if spec_f64 is None else np.asarray(spec_f64, np.float64)
-    if si is None or sf is None:
+    spec_i64: np.ndarray | None = None,  # spec_i64 = spec_i (1) - flat integer spec array of any length overriding the recording, or None - type int64 ndarray or None
+    spec_f64: np.ndarray | None = None,  # spec_f64 = spec_f (1) - flat float spec array of any length overriding the recording, or None - type float64 ndarray or None
+) -> (
+    ReplayResult  # result = result (codes) - replayed actions and their comparison - type ReplayResult
+):
+    # supplied integer spec arrays override the recorded ones.
+    integer_spec = vec.spec_i64 if spec_i64 is None else np.asarray(spec_i64, np.int64)
+    # supplied float spec arrays override the recorded ones.
+    float_spec = vec.spec_f64 if spec_f64 is None else np.asarray(spec_f64, np.float64)
+    # Python controller recordings carry no spec arrays.
+    if integer_spec is None or float_spec is None:
         raise VectorError("no spec arrays in these vectors (recorded from a Python controller): pass spec_i64 and "
                           "spec_f64")
-    if vec.act_in is None or vec.act_in.shape[0] != vec.n_records:
-        raise VectorError("replay_abi needs the held commands act_in (a CompiledController recording)")
-    K, B = vec.n_records, vec.n_batch
+    # each step starts from the recorded entry held command of its edge.
+    if vec.act_in is None or vec.act_in.shape[0] != vec.helper_record_count:
+        raise VectorError("validation_replay_compiled_abi needs the held commands act_in (a CompiledController recording)")
+    K, B = vec.helper_record_count, vec.helper_world_count
     out = np.zeros_like(vec.act)
     state = None
+    # replay each recorded edge in order.
     for k in range(K):
+        # initialize independent state for each world at the start and at reset markers.
         if state is None or vec.reset_before[k]:
             state = []
+            # each world gets its own parameter and state arrays.
             for _b in range(B):
-                p, pf, s, sfs = init_fn(si, sf)
+                p, pf, s, sfs = init_fn(integer_spec, float_spec)
                 state.append((np.array(p, np.int64), np.array(pf, np.float64), np.array(s, np.int64),
                               np.array(sfs, np.float64)))
+        # step each world from its recorded entry command.
         for b in range(B):
-            a = np.array(vec.act_in[k, b], dtype=np.int64, copy=True)
-            o = np.ascontiguousarray(vec.obs[k, b])
+            action_vector = np.array(vec.act_in[k, b], dtype=np.int64, copy=True)
+            observation_vector = np.ascontiguousarray(vec.obs[k, b])
             p, pf, s, sfs = state[b]
-            step_fn(p, pf, s, sfs, o, a)
-            out[k, b] = a
-    wr = np.ones((K, len(vec.act_fields)), dtype=bool)
-    return _result(vec, out, wr)
+            step_fn(p, pf, s, sfs, observation_vector, action_vector)
+            out[k, b] = action_vector
+    # the ABI step returns whole action vectors, so every channel counts as written.
+    written_flags = np.ones((K, len(vec.packing_act_rows)), dtype=bool)
+    return _validation_replay_result(vec, out, written_flags)
 
 
-def compare_actions(
-    vec: VectorStream,
-    act: np.ndarray,
-    written: np.ndarray | None = None,
+# count differing action elements on the selected written channels.
+# return the count and first mismatch with edge, tick, world, channel, index, and recorded/replayed values.
+# written defaults to the recording's channel mask.
+# axes - K = recorded controller edges, B = worlds.
+def validation_compare_actions(
+    vec: VectorStream,  # vec = stream (1) - recorded controller-edge arrays and their interface - type VectorStream
+    act: np.ndarray,  # act = actions (codes) - replayed action vectors, shape (K, B, act_size) - type int64 ndarray
+    written: np.ndarray | None = None,  # written = flags (1) - written-channel mask, shape (K, n_act_fields), or None for the recording's - type bool ndarray or None
 ) -> tuple[
-    int,
-    dict | None,
+    int,  # return[0] = mismatches (1) - differing action elements on written channels - type int scalar
+    dict | None,  # return[1] = first (1) - first difference with edge, tick, world, channel, index and values, or None - type dict or None
 ]:
-    """(number of differing elements on written channels, first mismatch or None) of ``act`` against ``vec``."""
     act = np.asarray(act, dtype=np.int64)
+    # the replayed actions must have the recorded shape.
     if act.shape != vec.act.shape:
         raise VectorError(f"action shape {act.shape} != recorded {vec.act.shape}")
-    wr = vec.written if written is None else np.asarray(written, bool)
+    # default to the recording's written mask.
+    written_flags = vec.written if written is None else np.asarray(written, bool)
     mask = np.zeros(vec.act.shape, dtype=bool)
-    for j, r in enumerate(vec.act_fields):
-        mask[:, :, r["offset"]:r["offset"] + r["size"]] = wr[:, j][:, None, None]
-    diff = (act != vec.act) & mask
-    n = int(diff.sum())
-    if not n:
-        return 0, None
-    k, b, i = (int(x) for x in np.argwhere(diff)[0])
-    ch = next(r for r in vec.act_fields if r["offset"] <= i < r["offset"] + r["size"])
-    return n, {"k": k, "tick": int(vec.ticks[k]), "b": b, "channel": ch["name"], "index": i - ch["offset"],
-               "recorded": int(vec.act[k, b, i]), "replayed": int(act[k, b, i])}
+    # spread each channel's per-edge written flag over worlds and the channel's offset to offset + size words.
+    for j, r in enumerate(vec.packing_act_rows):
+        # broadcast the (K,) flags over worlds and the channel's words.
+        mask[:, :, r["offset"]:r["offset"] + r["size"]] = written_flags[:, j][:, None, None]
+    # count differences only on written channels.
+    differences = (act != vec.act) & mask
+    mismatch_count = int(differences.sum())
+    # with no difference there is no first mismatch to report.
+    if not mismatch_count:
+        return (
+            0,
+            None,
+        )
+    # the first difference in edge, world, element order.
+    k, b, i = (int(x) for x in np.argwhere(differences)[0])
+    channel = next(r for r in vec.packing_act_rows if r["offset"] <= i < r["offset"] + r["size"])
+    return (
+        mismatch_count,
+        {"k": k, "tick": int(vec.ticks[k]), "b": b, "channel": channel["name"], "index": i - channel["offset"],
+         "recorded": int(vec.act[k, b, i]), "replayed": int(act[k, b, i])},
+    )
 
 
-def _result(vec: VectorStream, out: np.ndarray, wr: np.ndarray) -> ReplayResult:
+# compare replayed actions on channels written in the recording.
+# warn if replay writes a different channel set.
+# retain its written flags in the result, while using the recorded mask for the action comparison.
+# axes - K = recorded controller edges, B = worlds.
+def _validation_replay_result(
+    vec: VectorStream,  # vec = stream (1) - recorded controller-edge arrays and their interface - type VectorStream
+    out: np.ndarray,  # out = actions (codes) - replayed action vectors, shape (K, B, act_size) - type int64 ndarray
+    wr: np.ndarray,  # wr = flags (1) - replay written-channel flags, shape (K, n_act_fields) - type bool ndarray
+) -> (
+    ReplayResult  # result = result (codes) - replayed actions and their comparison - type ReplayResult
+):
+    # warn when replay writes other channels, since only recorded channels are compared.
     if not np.array_equal(wr, vec.written):
         warnings.warn("the replayed controller returned other channels than the recorded one; only channels "
                       "written in the recording are compared", stacklevel=3)
-    n, first = compare_actions(vec, out)
+    n, first = validation_compare_actions(vec, out)
     return ReplayResult(act=out, written=wr, mismatches=n, first=first)

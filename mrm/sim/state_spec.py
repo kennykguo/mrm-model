@@ -120,8 +120,8 @@ __all__ = [
     'WF',
     'WI',
     '_helper_split_names',
-    'index_constants',
-    'layout_signature',
+    'helper_index_constants',
+    'cache_registry_layout_signature',
 ]
 
 
@@ -133,11 +133,16 @@ BLOCK_BY_KEY = {b.key: b for b in BLOCKS}
 # return integer row indices and row counts for all state blocks.
 # the kernel exposes these as module constants so compiled code can address rows directly.
 # reject duplicate constant names.
-def index_constants() -> dict:
+def helper_index_constants() -> (
+    dict  # return = constants (1) - integer row index of every block field and row count of every block, keyed by constant name - type dict
+):
     out = {}
+    # every state block contributes one constant per row and one row count.
     for block in BLOCKS:
+        # a field's row index is its position in the block's field order.
         for i, field_info in enumerate(block.fields):
             constant_name = block.helper_index_constant_name(field_info)
+            # the kernel exposes each name as one module constant, so a second definition is rejected.
             if constant_name in out:
                 raise ValueError(f"state_spec: index constant {constant_name} defined twice")
             out[constant_name] = i
@@ -148,9 +153,12 @@ def index_constants() -> dict:
 # return a 62-bit compatibility signature for the ordered compiled layout.
 # combine CRC32 and Adler32 over block row names and KParams/KState field names.
 # the kernel embeds this signature in cached code and checks it before use.
-def layout_signature() -> int:
+def cache_registry_layout_signature() -> (
+    int  # return = signature (1) - 62-bit compatibility signature of the ordered compiled layout - type int scalar
+):
     import zlib
-    text = "|".join([";".join(b.key + ":" + ",".join(b.helper_row_names) for b in BLOCKS), ",".join(KPARAMS_NAMES),
+    # the text lists block row names and KParams/KState field names in their compiled order.
+    text ="|".join([";".join(b.key + ":" + ",".join(b.helper_row_names) for b in BLOCKS), ",".join(KPARAMS_NAMES),
                      ",".join(KSTATE_NAMES)])
     crc = zlib.crc32(text.encode())
     checksum = zlib.adler32(text.encode())

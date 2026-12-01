@@ -107,9 +107,8 @@ def io_write_range_preset(
     ranges: Mapping[str, Sequence[float]],  # ranges = ranges (field units) - permitted lower and upper physical values keyed by preset field - type Mapping[str, Sequence[float]]
     directory: str | Path,  # directory = directory (1) - scratch directory in which to create the widened child preset - type str | Path
 ) -> (
-    "Path"  # return = child (1) - scratch YAML with widened measurement limits and its original parent - type Path
+    Path  # return = child (1) - scratch YAML with widened measurement limits and its original parent - type Path
 ):
-    from pathlib import Path
     cfg = replicas.io_load_config(preset)
     # Extend the actual input file, including a locally supplied parent whose filename differs from its declared name.
     parent = (PACKAGE_DIR.parent.parent / cfg.files[-1]).resolve()

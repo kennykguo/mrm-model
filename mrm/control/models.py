@@ -100,27 +100,39 @@ __all__ = [
 # lags with the same source and tau evolve in proportion to their residues.
 # the ring observer's lag is chosen when it exists.
 def helper_ring_block_lags(
-    pp,
-    b: int,
-    n: int,
-):
+    pp: PlantParams,  # pp = device (mixed units) - realized parameters with the assembled thermal system - type PlantParams
+    b: int,  # b = world (1) - zero-based realization index - type int scalar
+    n: int,  # n = ring (1) - zero-based ring index - type int scalar
+) -> tuple[
+    np.ndarray,  # return[0] = lag_index (1) - plant lag representing each grouped state, length k groups - type int64 ndarray
+    np.ndarray,  # return[1] = residue (K/W) - residue of that lag, length k groups - type float ndarray
+    np.ndarray,  # return[2] = source (1) - 0 for heater and 1 for waveguide, length k groups - type int64 ndarray
+]:
     sysm = pp.thermal.system
+    # a single-world thermal system serves every world.
     bb = b if sysm.helper_world_count > 1 else 0
     obs = [int(sysm.ring_obs[n]), int(sysm.heater_obs[n])]
     src = [int(sysm.heater_src[n]), int(sysm.wg_src[n])]
     groups: dict[tuple[int, float], list[int]] = {}
+    # group the plant lags that connect ring n's own sources to its own observers.
     for m in range(sysm.helper_lag_count):
+        # a lag outside ring n's observers or sources belongs to another block.
         if int(sysm.lag_obs[m]) not in obs or int(sysm.lag_src[m]) not in src:
             continue
         r = float(sysm.res_k_per_w[bb, m])
+        # a lag with zero residue contributes nothing to the observers.
         if r == 0.0:
             continue
+        # lags with the same source and tau evolve in proportion to their residues.
         s = src.index(int(sysm.lag_src[m]))
         groups.setdefault((s, float(np.round(sysm.taus_s[bb, m], 15))), []).append(m)
+    # sorted (source, tau) keys give the `_assembly_ring_thermal_block` state order.
     keys = sorted(groups)
     idx, res, srcs = [], [], []
+    # one representative lag per grouped state.
     for key in keys:
         ms = groups[key]
+        # the ring observer's lag is chosen when it exists.
         ring_first = [m for m in ms if int(sysm.lag_obs[m]) == obs[0]] or ms
         m = ring_first[0]
         idx.append(m)
@@ -139,32 +151,46 @@ def helper_ring_block_lags(
 # each observer reads sum(r*z).
 # returns (A, B (k, 2), C (2, k), poles).
 def _assembly_ring_thermal_block(
-    pp,
-    b,
-    n,
-):
+    pp: PlantParams,  # pp = device (mixed units) - realized parameters with the assembled thermal system - type PlantParams
+    b: int,  # b = world (1) - zero-based realization index - type int scalar
+    n: int,  # n = ring (1) - zero-based ring index - type int scalar
+) -> tuple[
+    np.ndarray,  # return[0] = A (1/s) - diagonal state matrix with -1/tau per grouped state, shape (k, k) for k grouped states - type float ndarray
+    np.ndarray,  # return[1] = B (1/s) - heater and waveguide source inputs, shape (k, 2) for k grouped states - type float ndarray
+    np.ndarray,  # return[2] = C (K/W) - ring and heater temperature readouts, shape (2, k) for k grouped states - type float ndarray
+    np.ndarray,  # return[3] = poles (1/s) - diagonal of A, length k grouped states - type float ndarray
+]:
     from mrm.plant.thermal import physics_thermal_state_space
     sysm = pp.thermal.system
     obs = [int(sysm.ring_obs[n]), int(sysm.heater_obs[n])]
     src = [int(sysm.heater_src[n]), int(sysm.wg_src[n])]
+    # a single-world thermal system serves every world.
     A, Bm, C, _ = physics_thermal_state_space(sysm, b if sysm.helper_world_count > 1 else 0, obs=obs, src=src)
+    # each lag obeys dz/dt = -z/tau + input, so tau = -1/A_mm.
     tau = -1.0 / np.diag(A)
     groups: dict[tuple[int, float], list[int]] = {}
+    # lags with the same source and tau share one state z.
     for m in range(A.shape[0]):
+        # the largest input column identifies the source that drives this lag.
         s = int(np.argmax(np.abs(Bm[m])))
+        # a lag driven by neither source is left out.
         if Bm[m, s] == 0.0:
             continue
         key = (s, float(np.round(tau[m], 15)))
         groups.setdefault(key, []).append(m)
+    # k is the number of grouped (source, tau) states, in sorted key order.
     keys = sorted(groups)
     k = len(keys)
     Az = np.zeros((k, k))
     Bz = np.zeros((k, 2))
     Cz = np.zeros((2, k))
+    # that state satisfies dz/dt=(u_src-z)/tau exactly.
     for i, key in enumerate(keys):
         s, t = key
+        # dz/dt = -z/tau + u_src/tau.
         Az[i, i] = -1.0 / t
         Bz[i, s] = 1.0 / t
+        # each observer reads sum(r*z) over the lags in the group.
         for m in groups[key]:
             r = Bm[m, s] * t                    # residue r_m (K/W) - Bm = r / tau
             Cz[:, i] += C[:, m] * r
@@ -203,19 +229,20 @@ def _assembly_ring_thermal_block(
 # dt is the plant tick in s.
 # combine delay on the heater-input path - delayed augments the state.
 def _assembly_ring_model(
-    sp: StaticPoint,
-    pp,
-    b: int,
-    n: int,
-    Ts: float,
-    tau_u: float,
-    tau_m: float,
-    dt: float,
-    settle_tau_s: float = 0.0,
-) -> LinearModel:
+    sp: StaticPoint,  # sp = static point (mixed units) - bank operating point with local heater and optical slopes - type StaticPoint
+    pp: PlantParams,  # pp = device (mixed units) - realized parameters with the assembled thermal system - type PlantParams
+    b: int,  # b = world (1) - zero-based realization index - type int scalar
+    n: int,  # n = ring (1) - zero-based ring index - type int scalar
+    Ts: float,  # Ts = period (s) - held-input discretization interval - type float scalar
+    tau_u: float,  # tau_u = command delay (plant ticks) - delay on the heater-input path - type float scalar
+    tau_m: float,  # tau_m = measurement age (plant ticks) - mean age of the monitor sample - type float scalar
+    dt: float,  # dt = tick (s) - duration of one plant tick - type float scalar
+    settle_tau_s: float = 0.0,  # settle_tau_s = settle time constant (s) - heater DAC code filter, or zero for none - type float scalar
+) -> LinearModel:  # return = model (mixed units) - discrete and continuous small-signal model of ring n with its loop delay - type LinearModel
     A_th, B_th, C_th, poles = _assembly_ring_thermal_block(pp, b, n)
     ring_temp_readout, heater_temp_readout = C_th[0], C_th[1]
     heater_power_input_vector, absorbed_power_input_vector = B_th[:, 0], B_th[:, 1]
+    # local slopes of ring n at the static point - k_u, k_T, aR, aH, mR, mH, gy and s.
     d_heater_power_d_code, d_heater_power_d_heater_temp = sp.dp_dcode[n], sp.dp_dth_heater[n]
     d_absorbed_power_d_ring_temp, d_absorbed_power_d_heater_temp, d_absorbed_power_d_detuning = (
         sp.dpabs_dtr[n],
@@ -228,6 +255,7 @@ def _assembly_ring_model(
         sp.dpdrop_dd[n],
     )
     monitor_codes_per_w, d_detuning_d_ring_temp = sp.codes_per_w[n], sp.s_m_per_k[n]
+    # a = A_th + bh*k_T*cH + bw*(aR*cR+aH*cH), with outer products for the row/column products.
     A = (
         A_th
         + np.outer(heater_power_input_vector, d_heater_power_d_heater_temp * heater_temp_readout)
@@ -237,6 +265,7 @@ def _assembly_ring_model(
             + d_absorbed_power_d_heater_temp * heater_temp_readout,
         )
     )
+    # B = [bh*k_u, bw*aR]
     Bc = np.stack(
         [
             heater_power_input_vector * d_heater_power_d_code,
@@ -244,6 +273,7 @@ def _assembly_ring_model(
         ],
         axis=1,
     )
+    # C = [gy*(mR*cR+mH*cH), s*cR]
     Cc = np.stack(
         [
             monitor_codes_per_w
@@ -255,23 +285,30 @@ def _assembly_ring_model(
         ],
         axis=0,
     )
+    # D = [[0, gy*mR], [0, s]]
     Dc = np.array([[0.0, monitor_codes_per_w * d_drop_power_d_ring_temp], [0.0, d_detuning_d_ring_temp]])
+    # name each thermal state by its source and time constant in microseconds.
     names = tuple(
         f"{'hw'[int(np.argmax(np.abs(B_th[i])))]}_tau{(-1.0 / p) * 1e6:.3g}us" for i, p in enumerate(poles)
     )
     if settle_tau_s > 0:  # first-order settle filter of the heater DAC on the code
+        # the filtered code c_f is a new state that drives the heater column in place of the code.
         m = A.shape[0]
         A2 = np.zeros((m + 1, m + 1))
         A2[:m, :m] = A
         A2[:m, m] = Bc[:, 0]
+        # dc_f/dt = (u - c_f) / settle_tau_s.
         A2[m, m] = -1.0 / settle_tau_s
         B2 = np.zeros((m + 1, 2))
         B2[m, 0] = 1.0 / settle_tau_s
+        # the disturbance input and the outputs do not pass through the filter.
         B2[:m, 1] = Bc[:, 1]
         Cc = np.concatenate([Cc, np.zeros((2, 1))], axis=1)
         A, Bc = A2, B2
         names = names + ("settle",)
+    # discretize A/B exactly with a matrix exponential for held inputs over Ts.
     Ad, Bd = assembly_zero_order_hold(A, Bc, Ts)
+    # combine delay on the heater-input path.
     total_delay_ticks = tau_u + tau_m
     return LinearModel(
         A=Ad,
@@ -295,7 +332,9 @@ def _assembly_ring_model(
 
 
 # (N,) sample phase of every ring's monitor ADC in ticks (`ring.monitor.adc_mux` - round_robin staggers the rings that share a converter - the plant's own rule, `mrm.plant.sensing.MonitorHw.phase`).
-def _helper_adc_phases(pp) -> np.ndarray:
+def _helper_adc_phases(
+    pp: PlantParams,  # pp = device (mixed units) - realized parameters with monitor and timing settings - type PlantParams
+) -> np.ndarray:  # return = phases (plant ticks) - monitor ADC sample phase of each ring, length ring count - type int64 ndarray
     from mrm.plant.sensing import MonitorHw
     return np.asarray(MonitorHw.assembly_monitor_from_plant(pp).phase, np.int64).reshape(-1)
 
@@ -382,34 +421,44 @@ _BANK_CACHE: dict[tuple, list] = {}   # (fingerprint, op point, Ts, latency, mea
 # `pp` (default - `assembly_nominal_plant_params` of `nominal_cfg`), `b` and `cond` (default - `assembly_conditions_from_config`) exist for verification against a known world and for the Truth-fed oracle - a controller never passes them.
 # results for the nominal design are cached (config fingerprint, operating point, Ts, latency, measurement).
 def assembly_linear_bank_models(
-    nominal_cfg,
-    operating_point: OperatingPoint | None = None,
-    Ts: float | None = None,
+    nominal_cfg: object,  # nominal_cfg = design (mixed units) - ControllerSpec.nominal view or Config of the nominal design - type object
+    operating_point: OperatingPoint | None = None,  # operating_point = operating point (mixed units) - target and conditions, or None for the defaults - type OperatingPoint or None
+    Ts: float | None = None,  # Ts = period (s) - controller update interval, or None for the inverse update rate - type float or None
     *,
-    latency_ticks: int = 0,
-    measurement: str = "mean",
-    knowledge: Iterable[str] | None = None,
-    pp=None,
-    b: int = 0,
-    cond: Conditions | None = None,
-) -> list[LinearModel]:
+    latency_ticks: int = 0,  # latency_ticks = pipeline (plant ticks) - controller digital pipeline added to input delay - type int
+    measurement: str = "mean",  # measurement = mode (1) - mean or latest ADC sample, or none for direct state observation - type str
+    knowledge: Iterable[str] | None = None,  # knowledge = granted tokens (1) - controller knowledge checked first, or None to skip the check - type Iterable[str] or None
+    pp: PlantParams | None = None,  # pp = device (mixed units) - realized parameters for verification, or None for the nominal design - type PlantParams or None
+    b: int = 0,  # b = world (1) - zero-based realization index - type int
+    cond: Conditions | None = None,  # cond = conditions (mixed units) - applied conditions for verification, or None for the configured ones - type Conditions or None
+) -> list[LinearModel]:  # return = models (mixed units) - one small-signal model per ring, length ring count - type list[LinearModel]
+    # knowledge, when supplied, is checked first.
     if knowledge is not None:
         validation_knowledge_tokens(knowledge, who="linearize")
     nominal_cfg = _helper_model_config(nominal_cfg)
+    # a missing operating point uses the OperatingPoint defaults.
     point = OperatingPoint() if operating_point is None else operating_point
     key = None
+    # results for the nominal design are cached, while explicit parameters or conditions bypass the cache.
     if pp is None and cond is None:
         fp = helper_design_fingerprint(nominal_cfg)
+        # only a provider that can compute an identity may supply a key for cached model results.
         if fp is not None:
+            # an array detuning becomes a hashable tuple, while a scalar or None is kept.
             det = point.detuning_m if point.detuning_m is None or np.ndim(point.detuning_m) == 0 else tuple(
                 np.asarray(point.detuning_m, float).ravel())
+            # the bank covers every ring, so the key ignores the selected ring and stores the detuning as det.
             key = (fp, replace(point, ring=0, detuning_m=None), det, Ts, int(latency_ticks), measurement)
+            # a cached bank is returned as a new list.
             if key in _BANK_CACHE:
                 return list(_BANK_CACHE[key])
+    # without explicit parameters, realize the nominal design.
     if pp is None:
         pp = assembly_nominal_plant_params(nominal_cfg)
     models = _assembly_linear_bank_models_uncached(nominal_cfg, point, Ts, latency_ticks, measurement, pp, b, cond)
+    # only a cacheable request stores its result.
     if key is not None:
+        # the cache is cleared above 32 entries rather than growing with every request.
         if len(_BANK_CACHE) > 32:
             _BANK_CACHE.clear()
         _BANK_CACHE[key] = list(models)
@@ -418,26 +467,32 @@ def assembly_linear_bank_models(
 
 # the work of `assembly_linear_bank_models` - the detuning target, one static point, then one model per ring.
 def _assembly_linear_bank_models_uncached(
-    nominal_cfg,
-    point,
-    Ts,
-    latency_ticks,
-    measurement,
-    pp,
-    b,
-    cond=None,
-):
+    nominal_cfg: object,  # nominal_cfg = design (mixed units) - filtered nominal model configuration - type object
+    point: OperatingPoint,  # point = operating point (mixed units) - detuning target and conditions - type OperatingPoint
+    Ts: float | None,  # Ts = period (s) - controller update interval, or None for the inverse update rate - type float or None
+    latency_ticks: int,  # latency_ticks = pipeline (plant ticks) - controller digital pipeline added to input delay - type int
+    measurement: str,  # measurement = mode (1) - mean or latest ADC sample, or none for direct state observation - type str
+    pp: PlantParams,  # pp = device (mixed units) - realized parameters of the bank - type PlantParams
+    b: int,  # b = world (1) - zero-based realization index - type int
+    cond: Conditions | None = None,  # cond = conditions (mixed units) - applied conditions, or None for those of the configuration - type Conditions or None
+) -> list[LinearModel]:  # return = models (mixed units) - one small-signal model per ring, length ring count - type list[LinearModel]
+    # conditions default to those of the configuration at the operating point.
     cond = assembly_conditions_from_config(pp, b, cfg=nominal_cfg, op=point) if cond is None else cond
     N = int(pp.n_rings)
+    # an explicit detuning target applies to every ring.
     if point.detuning_m is not None:
         target = np.broadcast_to(np.asarray(point.detuning_m, float), (N,))
     elif point.detuning_frac_of_peak is not None:
+        # a fraction of peak drop selects the stable-side detuning of each ring.
         target = _solver_detuning_for_fraction(pp, b, cond, float(point.detuning_frac_of_peak))
     else:
+        # the default target maximizes nominal OMA among points passing the optical stability criterion.
         target = solver_oma_optimal_detuning(pp, b, cond=cond)[0]
     static_state = solver_static_point(pp, b, target, cond=cond, pga_select=point.pga_select)
     settle_times_s = np.asarray(pp.heater.settle_tau_s, float).reshape(-1)
+    # a single heater setting applies to every simulated world.
     settle_time_s = float(settle_times_s[b if settle_times_s.size > 1 else 0])
+    # direct state observation has no ADC sample phase.
     phases = _helper_adc_phases(pp) if measurement != "none" else np.zeros(N, np.int64)
     out = []
     for n in range(N):        # tau_m per ring - an ADC mux samples the rings that share a converter at staggered phases
@@ -462,23 +517,30 @@ def _physics_drop_at_detuning(
 
 # Stable-side detuning (> 0) where the drop power is frac of its peak (bisection per ring).
 def _solver_detuning_for_fraction(
-    pp,
-    b,
-    cond,
-    frac,
-):
+    pp: PlantParams,  # pp = plant (mixed units) - optical, thermal and layout parameters of the bank - type PlantParams
+    b: int,  # b = world (1) - zero-based index into the realized parameter batch - type int scalar
+    cond: Conditions,  # cond = conditions (mixed units) - applied optical and electrical operating conditions - type Conditions
+    frac: float,  # frac = fraction (1) - requested drop power as a fraction of its zero-detuning value - type float scalar
+) -> np.ndarray:  # return = detuning_m (m) - positive detuning of each ring at the requested fraction, length ring count - type float ndarray
+    # the target drop must lie strictly between zero and the peak.
     if not 0.0 < frac < 1.0:
         raise ValueError("detuning_frac_of_peak must be in (0, 1)")
     N = int(pp.n_rings)
 
+    # the drop at zero detuning is the peak reference.
     peak_drop_w = _physics_drop_at_detuning(pp, b, cond, np.zeros(N))
+    # bisect each ring's detuning between zero and 2 nm on the stable side.
     lo = np.zeros(N)
     hi = np.full(N, 2e-9)
+    # 50 halvings shrink the 2 nm bracket below 2e-24 m.
     for _ in range(50):
+        # test the midpoint of each ring's current bracket.
         mid = 0.5 * (lo + hi)
+        # a drop still above the target puts the crossing at larger detuning.
         above = _physics_drop_at_detuning(pp, b, cond, mid) > frac * peak_drop_w
         lo = np.where(above, mid, lo)
         hi = np.where(above, hi, mid)
+    # return the bracket midpoint.
     return 0.5 * (lo + hi)
 
 
@@ -493,17 +555,19 @@ def _solver_detuning_for_fraction(
 # knowledge, when supplied, is checked first.
 # unpack the result as A, B, C, D, delay_ticks if useful.
 def assembly_linear_model(
-    nominal_cfg,
-    operating_point: OperatingPoint | None = None,
-    Ts: float | None = None,
+    nominal_cfg: object,  # nominal_cfg = design (mixed units) - ControllerSpec.nominal view or Config of the nominal design - type object
+    operating_point: OperatingPoint | None = None,  # operating_point = operating point (mixed units) - ring, target and conditions, or None for the defaults - type OperatingPoint or None
+    Ts: float | None = None,  # Ts = period (s) - controller update interval, or None for the inverse update rate - type float or None
     *,
-    latency_ticks: int = 0,
-    measurement: str = "mean",
-    knowledge: Iterable[str] | None = None,
-) -> LinearModel:
+    latency_ticks: int = 0,  # latency_ticks = pipeline (plant ticks) - controller digital pipeline added to input delay - type int
+    measurement: str = "mean",  # measurement = mode (1) - mean or latest ADC sample, or none for a full-state oracle with no measurement delay - type str
+    knowledge: Iterable[str] | None = None,  # knowledge = granted tokens (1) - controller knowledge checked first, or None to skip the check - type Iterable[str] or None
+) -> LinearModel:  # return = model (mixed units) - small-signal model of the selected ring - type LinearModel
+    # operating_point defaults to ring zero at stable OMA optimum, with scenario ambient and bias.
     point = OperatingPoint() if operating_point is None else operating_point
     models = assembly_linear_bank_models(nominal_cfg, point, Ts, latency_ticks=latency_ticks, measurement=measurement,
                             knowledge=knowledge)
+    # the selected ring must exist in the bank.
     if not 0 <= point.ring < len(models):
         raise ValueError(f"operating_point.ring = {point.ring} outside 0..{len(models) - 1}")
     return models[point.ring]

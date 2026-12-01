@@ -29,7 +29,7 @@ def _run(cfg, controller="pi_lock_c", **kw):
     opts.update(kw)
     with warnings.catch_warnings(record=True) as w:
         warnings.simplefilter("always")
-        res = runner.run(cfg, controller, None, **opts)
+        res = runner.physics_run_scenario(cfg, controller, None, **opts)
     res.split_warnings = [str(x.message) for x in w if issubclass(x.category, runner.ScoreSplitWarning)]
     return res
 

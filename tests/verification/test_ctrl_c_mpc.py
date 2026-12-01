@@ -16,6 +16,8 @@ from scipy.optimize import LinearConstraint, minimize
 from mrm.control import models as control_models
 from mrm.control import registry
 from mrm.control.baselines import kalman_lqg, mpc
+from mrm.control.baselines.model_predictive import box_qp
+from mrm.control.baselines.model_predictive import design as mpc_design
 from mrm.scenarios import registry as scenario_registry
 
 from test_ctrl_c_harness import build_rig, hold, load_cfg, lock_metrics, realize, run_loop
@@ -48,13 +50,13 @@ def test_admm_matches_slsqp_with_active_constraints(seed):
     G = rng.normal(size=(n, n))
     P = G @ G.T + 0.5 * np.eye(n)
     q = rng.normal(size=n) * 5.0
-    D = mpc._assembly_difference_matrix(n)
+    D = mpc_design._assembly_difference_matrix(n)
     A = np.concatenate([np.eye(n), D])
     lo = np.concatenate([np.full(n, -1.0), np.full(n, -0.4)])
     hi = np.concatenate([np.full(n, 1.5), np.full(n, 0.4)])
     rho = 0.1 * np.mean(np.diag(P))
     Minv = np.linalg.inv(P + 1e-9 * np.eye(n) + rho * A.T @ A)
-    x, z, y, it, rp, rd = mpc.solver_admm_box_qp(P, q, A, lo, hi, Minv, rho, max_iter=20000, tol=1e-9)
+    x, z, y, it, rp, rd = box_qp.solver_admm_box_qp(P, q, A, lo, hi, Minv, rho, max_iter=20000, tol=1e-9)
     assert rp < 1e-8 and rd < 1e-8, (it, rp, rd)
 
     def f(v):
@@ -72,24 +74,24 @@ def test_admm_matches_slsqp_with_active_constraints(seed):
     assert np.all(A @ x >= lo - 1e-7) and np.all(A @ x <= hi + 1e-7)
     # batched solve = one at a time (per-problem stopping rule)
     qb = np.stack([q, -q, 0.3 * q])
-    xb, *_ = mpc.solver_admm_box_qp(P[None], qb, A, lo, hi, Minv[None], np.full(3, rho), max_iter=500, tol=1e-6)
+    xb, *_ = box_qp.solver_admm_box_qp(P[None], qb, A, lo, hi, Minv[None], np.full(3, rho), max_iter=500, tol=1e-6)
     for i in range(3):
-        xi, *_ = mpc.solver_admm_box_qp(P, qb[i], A, lo, hi, Minv, rho, max_iter=500, tol=1e-6)
+        xi, *_ = box_qp.solver_admm_box_qp(P, qb[i], A, lo, hi, Minv, rho, max_iter=500, tol=1e-6)
         np.testing.assert_array_equal(xb[i], xi)
 
 
 def test_unconstrained_mpc_is_stable_nominal_and_sampled(cfg, models):
     lqg = kalman_lqg.assembly_lqg_design(models)
-    md = mpc.assembly_mpc_design(lqg)
+    md = mpc_design.assembly_mpc_design(lqg)
     for g in (0.3, 1.0, 3.0, 6.0):
-        assert mpc.physics_mpc_closed_loop_spectral_radius(md, 0, models[0], g) < 0.9999
+        assert mpc_design.physics_mpc_closed_loop_spectral_radius(md, 0, models[0], g) < 0.9999
     pp = realize(cfg, 16, uncertainty="lhs", variation="sample", seeds=3)
     rhos = []
     for b in range(pp.batch):
         lm_b = control_models.assembly_linear_bank_models(cfg, control_models.OperatingPoint(), 1e-5, latency_ticks=1, pp=pp, b=b)[0]
         if lm_b.op.heater_power_w[0] <= 5e-4:
             continue
-        rhos.append(mpc.physics_mpc_closed_loop_spectral_radius(md, 0, lm_b))
+        rhos.append(mpc_design.physics_mpc_closed_loop_spectral_radius(md, 0, lm_b))
     print("\nMPC spectral radius over feasible LHS worlds:", np.round(rhos, 5))
     assert len(rhos) >= 10 and max(rhos) < 1.0
 

@@ -58,7 +58,7 @@ def _run(cfg, scenario, **kw):
     opts.update(kw)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return runner.run(cfg, None, scenario, **opts)
+        return runner.physics_run_scenario(cfg, None, scenario, **opts)
 
 
 # ----------------------------------------------------------------------- the settle uses the scenario at the reset tick
@@ -100,7 +100,7 @@ def test_a_settled_world_does_not_depend_on_its_batch(cfg):
     bit for bit in every thermal state the settle keeps."""
     one = _nominal_plant(cfg, 1)
     one.assembly_reset_trajectory(protocol="branch_high")
-    codes = runner.warm_start_codes(one, cfg)
+    codes = runner.solver_warm_start_codes(one, cfg)
     one.assembly_reset_trajectory(protocol="branch_high", heater_code=codes, settle=True)
     two = _nominal_plant(cfg, 2)
     two.assembly_reset_trajectory(protocol="branch_high", heater_code=np.stack([codes[0], codes[0] + 10000]), settle=True)
@@ -128,8 +128,8 @@ def test_reachable_order_hops_until_no_ring_needs_negative_power(cfg):
     (world 0 hops 5, 6, then 1, 4, then 3; world 1 hops 1, 6, then 5), so every ring of the reachable solve has a
     non-negative heater power."""
     kw = dict(ambient_c=[25.0], bias_v=[1.05], batch=8, seeds=1000, uncertainty="sample", variation="sample")
-    up = runner.solve_locked_steady_state(cfg, **kw)
-    reachable = runner.solve_locked_steady_state(cfg, order="reachable", **kw)
+    up = runner.solver_locked_steady_state(cfg, **kw)
+    reachable = runner.solver_locked_steady_state(cfg, order="reachable", **kw)
     pushed = [(0, 1), (0, 3), (0, 4), (1, 5)]
     for b, n in pushed:
         assert np.isfinite(up.heater_code[0, 0, b, n]) and up.p_heater_w[0, 0, b, n] > 0.0   # heater-up: a code
@@ -151,8 +151,8 @@ def test_runner_reachable_warm_start_leaves_no_ring_at_code_min(cfg):
               reset_protocol="branch_high")
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        a = runner.run(cfg, None, None, heater_code="locked_steady_state", **kw)
-        b = runner.run(cfg, None, None, heater_code="locked_steady_state_reachable", **kw)
+        a = runner.physics_run_scenario(cfg, None, None, heater_code="locked_steady_state", **kw)
+        b = runner.physics_run_scenario(cfg, None, None, heater_code="locked_steady_state_reachable", **kw)
     wa, wb = a.manifest_inputs["warm_start"], b.manifest_inputs["warm_start"]
     na, nb = np.asarray(wa["no_code"]), np.asarray(wb["no_code"])
     hop = np.asarray(wb["order_hopped"])
@@ -176,7 +176,7 @@ def test_warm_start_codes_take_the_data_state_of_the_reset_tick(cfg):
     static run within 2 pm on every ring (measured 0.2-1.0 pm, the codes 1243-1348 higher; traffic-on codes would be
     65-98 pm blue, the data heat missing). A start at ones density 0 (Sun et al. steps from t = 0): within 6 pm
     (measured 0.5 pm at the first ring of the bus to 4.6 pm at the last; traffic-on codes: 13-24 pm). The residual
-    grows along the bus: solve_locked_steady_state does not model the upstream rings' filtering of the other lines,
+    grows along the bus: solver_locked_steady_state does not model the upstream rings' filtering of the other lines,
     which the ones density changes (docs/ENGINE.md, "Start states")."""
     rec = [RecordSpec("detuning_m", 100, "last")]
     kw = dict(duration_s=3e-3, record=rec)
@@ -193,33 +193,33 @@ def test_warm_start_codes_take_the_data_state_of_the_reset_tick(cfg):
 
 
 def test_solve_locked_steady_state_data_state_default_is_the_traffic_on_state(cfg):
-    """solve_locked_steady_state(data_state=...) with the traffic-on state (driver on, nominal swing, the config's
+    """solver_locked_steady_state(data_state=...) with the traffic-on state (driver on, nominal swing, the config's
     transition density, ones density 0.5) gives the survey without it bit for bit; traffic off keeps the traffic-on
     target and needs more heater power."""
     kw = dict(ambient_c=[25.0], bias_v=[1.05], uncertainty="nominal", variation="off")
-    base = runner.solve_locked_steady_state(cfg, **kw)
-    on = runner.solve_locked_steady_state(cfg, data_state={"driver_enable": 1.0, "swing_scale": 1.0,
+    base = runner.solver_locked_steady_state(cfg, **kw)
+    on = runner.solver_locked_steady_state(cfg, data_state={"driver_enable": 1.0, "swing_scale": 1.0,
                                                            "transition_density": 0.5, "ones_density": 0.5}, **kw)
     for name in ("heater_code", "p_heater_w", "t_ring_k", "p_abs_w", "detuning_target_m", "reloma_db",
                  "fsr_hop_risk", "wrong_line_risk", "supply_scale"):
         np.testing.assert_array_equal(np.asarray(getattr(on, name)), np.asarray(getattr(base, name)), err_msg=name)
-    off = runner.solve_locked_steady_state(cfg, data_state={"driver_enable": 0.0, "swing_scale": 0.0,
+    off = runner.solver_locked_steady_state(cfg, data_state={"driver_enable": 0.0, "swing_scale": 0.0,
                                                             "transition_density": 0.0, "ones_density": 0.5}, **kw)
     np.testing.assert_array_equal(off.detuning_target_m, base.detuning_target_m)
     np.testing.assert_array_equal(off.reloma_db, base.reloma_db)
     assert np.all(off.p_heater_w > base.p_heater_w + 0.1e-3)
     with pytest.raises(ValueError, match="data_state"):
-        runner.solve_locked_steady_state(cfg, data_state={"swing": 1.0}, **kw)
+        runner.solver_locked_steady_state(cfg, data_state={"swing": 1.0}, **kw)
 
 
 def test_solve_locked_steady_state_notes_name_the_worlds_in_the_given_data_state(cfg):
     """The notes say which worlds hold their lock in the given data_state (not always the traffic-on state); the
     traffic-on state keeps the plain note."""
     kw = dict(ambient_c=[25.0], bias_v=[1.05], uncertainty="nominal", variation="off")
-    res = runner.solve_locked_steady_state(cfg, data_state={"driver_enable": [[1.0], [0.0]]}, batch=2, **kw)
+    res = runner.solver_locked_steady_state(cfg, data_state={"driver_enable": [[1.0], [0.0]]}, batch=2, **kw)
     (note,) = res.notes
     assert "of worlds [1] are those of the given data_state" in note
-    (plain,) = runner.solve_locked_steady_state(cfg, **kw).notes
+    (plain,) = runner.solver_locked_steady_state(cfg, **kw).notes
     assert "given data_state" not in plain and "data averaged with ones density 0.5" in plain
 
 
@@ -232,7 +232,7 @@ def test_pi_lock_holds_every_ring_through_a_traffic_start_from_the_warm_start(cf
     rec = [RecordSpec("detuning_m", 100, "mean")]
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        r = runner.run(cfg, "pi_lock_c", scenarios.assembly_scenario_stack([
+        r = runner.physics_run_scenario(cfg, "pi_lock_c", scenarios.assembly_scenario_stack([
             library.assembly_static(),
             library.assembly_traffic_start_stop(t_start_s=0.01),
         ]),

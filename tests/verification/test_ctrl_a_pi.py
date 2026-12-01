@@ -31,8 +31,6 @@ from mrm.control.baselines import pi_lock
 from mrm.control.baselines.pi_lock import NominalModel, PiLock, PiLockCompiled
 
 ROOT = Path(__file__).resolve().parents[2]
-BASELINE_FILES = ["pi_lock.py", "dither_lockin.py", "bias_dither.py", "extremum_seeking.py", "feedforward.py",
-                  "midranging.py"]
 
 
 def report(tag, m: harness.LockMetrics, **extra):
@@ -221,18 +219,19 @@ def test_controller_modules_do_not_import_truth():
     """Truth isolation: the baseline modules import nothing from the plant, the simulator, the validation oracle,
     realize or derive (the sampled worlds). mrm.params.units (unit conversion only) is allowed, as in
     mrm.control.api."""
-    for f in BASELINE_FILES:
-        path = ROOT / "mrm/control/baselines" / f
-        if not path.exists():
-            continue
-        tree = ast.parse(path.read_text())
-        for node in ast.walk(tree):
-            names = [a.name for a in node.names] if isinstance(node, ast.Import) else \
-                [node.module or ""] if isinstance(node, ast.ImportFrom) else []
-            for n in names:
-                assert not n.startswith(("mrm.plant", "mrm.sim", "mrm.validation", "mrm.params.realize",
-                                         "mrm.params.derive", "mrm.params.relations")), (f, n)
-                assert "truth" not in n.lower(), (f, n)
+    forbidden = ("mrm.plant", "mrm.sim", "mrm.validation", "mrm.params.realize",
+                 "mrm.params.derive", "mrm.params.relations")
+    for path in sorted((ROOT / "mrm/control/baselines").rglob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text())):
+            if isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom):
+                names = [f"{node.module}.{alias.name}" for alias in node.names]
+            else:
+                continue
+            for name in names:
+                assert not name.startswith(forbidden), (path, name)
+                assert "truth" not in name.lower(), (path, name)
 
 
 def test_registry_and_parameter_checks():

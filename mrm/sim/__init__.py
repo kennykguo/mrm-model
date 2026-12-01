@@ -1,6 +1,6 @@
 # run the plant in time and organize experiments around those runs.
-# start with runner.run for one batch run or a static locked-state survey.
-# kernel_ref.ReferenceEngine.step shows one tick in readable NumPy code.
+# start with runner.physics_run_scenario for one batch run or a static locked-state survey.
+# kernel_ref.ReferenceEngine.physics_advance_one_tick shows one tick in readable NumPy code.
 # state_spec defines packed arrays and row meanings.
 # kernel._physics_advance_world_steps is the compiled tick loop.
 # metrics tracks performance without full traces.
@@ -10,7 +10,7 @@
 # vectors records controller I/O for exact replay.
 # bridge connects an external controller at control edges.
 # submodules load on use.
-# record_vectors is a lazy export so importing this package does not load the recorder and its dependencies.
+# io_save_vectors is a lazy export so importing this package does not load the recorder and its dependencies.
 # see docs/ENGINE.md for the engine guide.
 
 
@@ -19,7 +19,7 @@ from importlib import import_module
 from pathlib import Path
 from types import ModuleType
 
-__all__ = ["record_vectors"]
+__all__ = ["io_save_vectors"]
 
 
 # expose the vector writer on first access so simulations can start without loading file exporters.
@@ -30,9 +30,9 @@ def __getattr__(
     if name == "experiment":
         return import_module("mrm.sim.experiment")
     # the recorder has an independent on-demand import.
-    if name == "record_vectors":
-        from mrm.sim.vectors import record_vectors
+    if name == "io_save_vectors":
+        from mrm.sim.vectors import io_save_vectors
         # hand the caller the original writer, including its keyword arguments.
-        return record_vectors
+        return io_save_vectors
     # AttributeError preserves Python's normal module lookup behavior.
     raise AttributeError(f"module 'mrm.sim' has no attribute {name!r}")

@@ -80,7 +80,7 @@ def reference(cfg):
     """FxpPi in-process (compiled path, in the kernel)."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return runner.run(cfg, FxpPi(), scenario(), duration_s=DURATION_S, record=REC, **RUN)
+        return runner.physics_run_scenario(cfg, FxpPi(), scenario(), duration_s=DURATION_S, record=REC, **RUN)
 
 
 def _same_metrics(a, b, prefix=""):
@@ -107,7 +107,7 @@ def assert_same_run(a, b):
 def run_bridged(cfg, ctrl):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return runner.run(cfg, ctrl, scenario(), duration_s=DURATION_S, record=REC, **RUN)
+        return runner.physics_run_scenario(cfg, ctrl, scenario(), duration_s=DURATION_S, record=REC, **RUN)
 
 
 # --------------------------------------------------------------------------------------------------------- frame layout
@@ -382,14 +382,14 @@ def test_out_of_range_compiled_controller_is_bit_identical(cfg):
     rec = [RecordSpec("heater_code", 1, "last")]
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        ref = runner.run(cfg, ctrl(), scenario(), duration_s=0.3e-3, record=rec, **RUN)
-        py = runner.run(cfg, ctrl(), scenario(), duration_s=0.3e-3, record=rec, path="python", **RUN)
+        ref = runner.physics_run_scenario(cfg, ctrl(), scenario(), duration_s=0.3e-3, record=rec, **RUN)
+        py = runner.physics_run_scenario(cfg, ctrl(), scenario(), duration_s=0.3e-3, record=rec, path="python", **RUN)
     a, b = socket.socketpair()
     th, out = _thread_endpoint(ctrl(), bridge.assembly_controller_spec(cfg, scenario(), 1), b)
     with bridge.BridgeController(bridge.SocketTransport(a), profile="minimal") as bc:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            res = runner.run(cfg, bc, scenario(), duration_s=0.3e-3, record=rec, **RUN)
+            res = runner.physics_run_scenario(cfg, bc, scenario(), duration_s=0.3e-3, record=rec, **RUN)
     th.join(30)
     assert "error" not in out, out.get("error")
     h = np.asarray(ref.trace["heater_code@1:last"]["value"])[:, 0, :]
@@ -420,11 +420,11 @@ def test_bias_actuator_over_the_bridge(cfg_bias):
     with bridge.BridgeController(bridge.SocketTransport(a), profile="minimal") as bc:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            res = runner.run(cfg_bias, bc, scenario(), duration_s=2e-3, record=rec, **RUN)
+            res = runner.physics_run_scenario(cfg_bias, bc, scenario(), duration_s=2e-3, record=rec, **RUN)
     th.join(30)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        ref = runner.run(cfg_bias, BiasStep(), scenario(), duration_s=2e-3, record=rec, **RUN)
+        ref = runner.physics_run_scenario(cfg_bias, BiasStep(), scenario(), duration_s=2e-3, record=rec, **RUN)
     assert "error" not in out, out.get("error")
     assert np.array_equal(ref.trace["bias_v@100:last"]["value"], res.trace["bias_v@100:last"]["value"])
     v = np.asarray(res.trace["bias_v@100:last"]["value"])[:, 0, 0]
@@ -616,14 +616,14 @@ def test_batch_of_worlds_over_the_bridge(cfg):
     kw = dict(RUN, uncertainty="sample", variation="sample", seeds=11, batch=2)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        ref = runner.run(cfg, FxpPi(), scenario(), duration_s=1e-3, record=REC, **kw)
+        ref = runner.physics_run_scenario(cfg, FxpPi(), scenario(), duration_s=1e-3, record=REC, **kw)
     spec2 = bridge.assembly_controller_spec(cfg, scenario(), 2)
     a, b = socket.socketpair()
     th, out = _thread_endpoint(FxpPi(), spec2, b)
     with bridge.BridgeController(bridge.SocketTransport(a), profile="minimal") as bc:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            res = runner.run(cfg, bc, scenario(), duration_s=1e-3, record=REC, **kw)
+            res = runner.physics_run_scenario(cfg, bc, scenario(), duration_s=1e-3, record=REC, **kw)
     th.join(30)
     assert "error" not in out, out.get("error")
     assert bc.layout.n_batch == 2 and bc.layout.packing_obs_payload_bytes == 8 + 2 * bc.layout.obs_record_bytes

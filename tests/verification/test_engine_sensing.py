@@ -34,7 +34,7 @@ from mrm.scenarios import library
 from mrm.scenarios import registry as scenario_registry
 from mrm.sim import kernel
 from mrm.sim import runner
-from mrm.sim.runner import _run_python
+from mrm.sim.runner import _physics_run_python_controller
 
 
 def _load_config(preset="g26", overrides=()):
@@ -72,7 +72,7 @@ def _bitstat_at_edges(plant, spec, n_ticks):
                          plant.S.ring_int[:, kernel.RI_DP_BITPOS].copy()))
             return {}
 
-    _run_python(plant, Spy(), spec, n_ticks, None)
+    _physics_run_python_controller(plant, Spy(), spec, n_ticks, None)
     return seen
 
 
@@ -123,7 +123,7 @@ def _quiet_run(site=None, ambient_c=None, *, zero_tempco=False):
     sc = library.assembly_static(ambient_c=ambient_c) if ambient_c is not None else None
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return runner.run(cfg, controller=None, scenario=sc, duration_s=2e-4, batch=1, seeds=0,
+        return runner.physics_run_scenario(cfg, controller=None, scenario=sc, duration_s=2e-4, batch=1, seeds=0,
                           uncertainty="nominal", variation="off", heater_code="locked_steady_state", settle=True)
 
 
@@ -297,7 +297,7 @@ def test_background_fraction_multiplies_the_total_bus_power():
         cfg = _load_config(overrides={"ring.monitor.background_fraction": f})
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            r = runner.run(cfg, controller=None, duration_s=2e-5, batch=1, seeds=0, uncertainty="nominal",
+            r = runner.physics_run_scenario(cfg, controller=None, duration_s=2e-5, batch=1, seeds=0, uncertainty="nominal",
                            variation="off", heater_code="locked_steady_state", settle=True)
         cur[f] = (r.truth_final["i_monitor_a"].copy(), r.plant.S.ring_float[:, kernel.RF_P_BG].copy(),
                   r.truth_final["p_in_w"])

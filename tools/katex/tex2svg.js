@@ -19,7 +19,7 @@ require("mathjax-full/js/input/tex/ams/AmsConfiguration.js");
 
 const adaptor = liteAdaptor();
 RegisterHTMLHandler(adaptor);
-// base and ams cover every command of mrm.params.symbols.KNOWN_COMMANDS; without the noundefined package an
+// base and ams cover every command of tools.variable_labels.KNOWN_COMMANDS; without the noundefined package an
 // unknown command is an error (formatError throws it) and not a red name in the drawing
 const tex = new TeX({packages: ["base", "ams"], formatError: (_jax, err) => { throw err; }});
 const svg = new SVG({fontCache: "none"});

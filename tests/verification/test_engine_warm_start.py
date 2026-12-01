@@ -3,8 +3,8 @@
 Read this first
 ---------------
 A run needs a defined start state. These tests cover the settled warm start (Plant.solver_settled_thermal_state,
-``run(..., settle=True)``: the plant starts in the thermal steady state of its start codes), the locked-steady-state
-warm-start codes (``heater_code='locked_steady_state'``), the factory-table hand-off (``run(..., factory_table=...)``
+``physics_run_scenario(..., settle=True)``: the plant starts in the thermal steady state of its start codes), the locked-steady-state
+warm-start codes (``heater_code='locked_steady_state'``), the factory-table hand-off (``physics_run_scenario(..., factory_table=...)``
 calls the controller's load_factory_cal before its reset), and the baseline registry (every baseline controller is
 found without an explicit import). The last tests check the bound of the self-heating solve (KParams.dt_max_k)
 against the steps that the settle takes.
@@ -62,7 +62,7 @@ def test_settled_warm_start_is_a_steady_lock(cfg):
     for settle in (True, False):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            r = runner.run(cfg, None, None, duration_s=3e-3, uncertainty="nominal", variation="off",
+            r = runner.physics_run_scenario(cfg, None, None, duration_s=3e-3, uncertainty="nominal", variation="off",
                            heater_code="locked_steady_state", reset_protocol="branch_high", settle=settle, record=rec)
         out[settle] = r.trace["detuning_m@100:last"]["value"][:, 0, :] * 1e12
         if settle:
@@ -97,7 +97,7 @@ def test_settle_needs_the_lasers_on(cfg):
     with pytest.raises(ValueError, match="laser_ramp"):
         p.assembly_reset_trajectory(protocol="laser_ramp", settle=True)
     with pytest.raises(ValueError, match="heater_code mode"):
-        runner.warm_start_codes(p, cfg, mode="nope")
+        runner.solver_warm_start_codes(p, cfg, mode="nope")
 
 
 class _HoldWithTable:
@@ -123,12 +123,12 @@ def test_factory_table_is_loaded_before_the_reset(cfg):
     table = object()
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        r = runner.run(cfg, ctrl, None, duration_s=50e-6, uncertainty="nominal", variation="off",
+        r = runner.physics_run_scenario(cfg, ctrl, None, duration_s=50e-6, uncertainty="nominal", variation="off",
                        factory_table=table)
     assert ctrl.calls[:2] == [("load", table), ("reset", None)]
     assert r.manifest_inputs["warm_start"]["factory_table"] is True
     with pytest.raises(TypeError, match="load_factory_cal"):
-        runner.run(cfg, registry.assembly_controller("pi_lock"), None, duration_s=20e-6, uncertainty="nominal",
+        runner.physics_run_scenario(cfg, registry.assembly_controller("pi_lock"), None, duration_s=20e-6, uncertainty="nominal",
                    variation="off", factory_table=table)
 
 
@@ -137,7 +137,7 @@ def test_locked_steady_state_codes_fall_back_to_code_min_in_sampled_worlds(cfg):
     code_min with a warning (measured for g26, seeds 7, B = 8: 13 of 64 rings), and the settle still converges."""
     with warnings.catch_warnings(record=True) as w:
         warnings.simplefilter("always")
-        r = runner.run(cfg, None, None, duration_s=50e-6, batch=8, seeds=7, heater_code="locked_steady_state",
+        r = runner.physics_run_scenario(cfg, None, None, duration_s=50e-6, batch=8, seeds=7, heater_code="locked_steady_state",
                        settle=True)
     msg = [str(x.message) for x in w if "no locked-steady-state lock code" in str(x.message)]
     assert len(msg) == 1, msg
@@ -166,7 +166,7 @@ def test_settle_reports_its_largest_step_against_the_selfheat_bound(cfg):
             if dt_max is not None:
                 pl.P = pl.P._replace(dt_max_k=float(dt_max))
             pl.assembly_reset_trajectory(protocol=protocol)
-            codes = runner.warm_start_codes(pl, c)
+            codes = runner.solver_warm_start_codes(pl, c)
             pl.assembly_reset_trajectory(protocol=protocol, heater_code=codes, settle=True)
             info = pl.settle_info
             assert info["converged"] and info["sh_dt_max_k"] == (dt_max or DEFAULT_SH_DT_MAX_K), info

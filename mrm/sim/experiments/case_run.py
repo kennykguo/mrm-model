@@ -72,7 +72,7 @@ def assembly_case_result(
             have = {record.packing_record_key for record in records}
             # Add missing extrema channels so the reader can inspect the monitor trace alongside the independent score.
             records.extend(record for record in extrema if record.packing_record_key not in have)
-        result = runner.run(cfg, assembly_case_controller(entry), scenario, duration_s=case.duration_s,
+        result = runner.physics_run_scenario(cfg, assembly_case_controller(entry), scenario, duration_s=case.duration_s,
                             score_from_s=score_from_s, record=records or None, metrics=scoring, **shared)
     # Preserve the first occurrence of each warning to keep repeated device messages readable.
     device_notices = [f"UserWarning: {message}" for message in cfg.warnings]

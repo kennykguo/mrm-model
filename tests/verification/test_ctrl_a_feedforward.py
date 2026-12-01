@@ -225,7 +225,7 @@ def test_feedforward_holds_every_ring_under_a1_on_the_engine():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         a1 = library.assembly_a1_slide10_aggressor(phase_s=library.A1_PERIOD_S / 2)          # A1 from its minimum
-        res = runner.run(harness.load_cfg(KNOW), controller=c, scenario=a1,
+        res = runner.physics_run_scenario(harness.load_cfg(KNOW), controller=c, scenario=a1,
                          duration_s=80e-3, batch=1, uncertainty="nominal", variation="off", seeds=0, settle=True,
                          heater_code="locked_steady_state", reset_protocol="branch_high")
     tel = c.telemetry()

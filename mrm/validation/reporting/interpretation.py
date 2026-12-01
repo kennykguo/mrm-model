@@ -380,7 +380,7 @@ def _helper_section_uncertainty(
             + ("'S1 binned' re-estimates S1 from the 2 x "
                f"{n_base} independent A and B rows by binning each entry (a hypothesis by its choices, "
                "an interval in 8 equal-probability bins, bias of the bin means removed; "
-               "`sensitivity.given_data_first_order`): better resolved, slightly low for a smooth interval effect. "
+               "`sensitivity.helper_given_data_first_order`): better resolved, slightly low for a smooth interval effect. "
                if any_binned else "")
             + f"All indices are conditional on the other {n_other_free} "
             "free entries at nominal.", ""]

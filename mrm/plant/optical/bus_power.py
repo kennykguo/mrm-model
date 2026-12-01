@@ -41,10 +41,9 @@ from mrm.plant.optical.response import (
 # returned light crosses each upstream bus segment and ring twice.
 # ring k returns P_in*E[R_k]*prod_{j<=k}(t2_j^2)*prod_{j<k}(E[T_j^2]).
 # the light crosses ring j twice within one data state, so the mean of the SQUARE of T_j enters.
-# average squared through transmission over the same binary state on both crossings.
-# E[(P*T)^2]=p1*THRU1^2+(1-p1)*THRU0^2.
-# this equals THRU0^2+(THRU-THRU0)*(THRU1+THRU0).
-# the saved mean and level powers therefore remove the need to pass p1.
+# Let P be the incident watts and T_j the transmitted power fraction. Each stored THRU value is in watts.
+# E[T_j^2] = ((1-p1)*THRU0^2 + p1*THRU1^2) / P^2, where p1 is the probability of a one.
+# The numerator equals THRU0^2 + (THRU-THRU0)*(THRU1+THRU0), so the stored mean THRU supplies the weighting.
 # exact for independent data on different rings.
 # with CW optics it reduces to refl_k * pin_k / P_in.
 # with NRZ the bound uses the RMS reflection amplitude sqrt(E[R]) of each ring.

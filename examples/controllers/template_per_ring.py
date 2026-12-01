@@ -42,5 +42,5 @@ class PerturbObserveRing:
 
 
 def make_po_controller(**kw) -> PerRing:
-    """A Controller for mrm.sim.runner.run(..., controller=make_po_controller())."""
+    """A Controller for mrm.sim.runner.physics_run_scenario(..., controller=make_po_controller())."""
     return PerRing(lambda ctx: PerturbObserveRing(ctx, **kw), name="template_po")

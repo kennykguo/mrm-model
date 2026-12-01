@@ -628,6 +628,21 @@ def test_layered_analytic_disk_on_half_space():
     assert abs(H.real / (8 / (3 * np.pi ** 2 * k * a)) - 1) < 2e-3
 
 
+@pytest.mark.parametrize("values", ([np.nan, 2, 3], [1, np.inf, 3], [1, 2, np.nan]))
+def test_missing_mesh_results_cannot_certify_convergence(values):
+    with pytest.raises(ValueError, match="finite"):
+        thermal_fem.validation_richardson_mesh_error(values, 2)
+    stored = {"levels": [{"scale": h, "gain": v} for h, v in zip((4, 2, 1), values)],
+              "production_scale": 1, "richardson": {"gain": {"rel_err_est": 0.0}}}
+    with pytest.raises(ValueError, match="gain"):
+        thermal_fem.validation_conservative_mesh_bound(stored)
+
+
+def test_flat_last_mesh_step_keeps_the_previous_change():
+    assert thermal_fem.validation_richardson_mesh_error([1, 2, 2], 2)["rel_err_est"] == 0.5
+    assert thermal_fem.validation_richardson_mesh_error([2, 2, 2], 2)["rel_err_est"] == 0.0
+
+
 def test_richardson_extrapolation():
     h = np.array([2.0, np.sqrt(2), 1.0])
     f = 1.0 + 0.3 * h ** 2

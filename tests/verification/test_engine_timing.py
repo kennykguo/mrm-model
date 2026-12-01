@@ -26,7 +26,7 @@ from mrm import params
 from mrm.control.api import (SPEC_I_N_RINGS, CompiledController, helper_actuator_channel_offset, helper_float_controller_parameter, helper_integer_controller_parameter)
 from mrm.core.channels import ActId
 from mrm.core.timing import helper_delay_queue_capacity, helper_first_observable_response_tick
-from mrm.sim.runner import run
+from mrm.sim.runner import physics_run_scenario
 
 HEATER = int(ActId.TX_HEATER)   # actuator id of the heater commands
 
@@ -64,7 +64,7 @@ def _impulse_runs(cfg, k_imp, code, n_ticks, lat=0):
     out = []
     for c in (0, code):
         ctrl = CompiledController("probe", probe_init, probe_step, params_i64=[k_imp, c, 0], latency_ticks=lat)
-        r = run(cfg, ctrl, duration_s=n_ticks * 1e-6, batch=1, seeds=4, uncertainty="nominal", variation="off",
+        r = physics_run_scenario(cfg, ctrl, duration_s=n_ticks * 1e-6, batch=1, seeds=4, uncertainty="nominal", variation="off",
                 reset_protocol="branch_low", record=[("monitor_code", 1, "last"), ("p_heater_w", 1, "last")],
                 oracle=False, histogram=False)
         out.append(r)
@@ -159,7 +159,7 @@ def test_fifo_depth():
     release period)."""
     cfg = _g26_config("ring.monitor.adc_latency_s=2.6e-5")
     ctrl = Collector()
-    r = run(cfg, ctrl, duration_s=600e-6, batch=1, seeds=2, uncertainty="nominal", variation="off",
+    r = physics_run_scenario(cfg, ctrl, duration_s=600e-6, batch=1, seeds=2, uncertainty="nominal", variation="off",
             reset_protocol="branch_low", oracle=False, histogram=False)
     pl = r.plant
     lat = int(pl.monitor_hw.latency_ticks[0])
@@ -256,9 +256,9 @@ def test_fast_kernel_equals_1mhz_python_step():
     kw = dict(duration_s=n_ticks * 1e-6, batch=1, seeds=6, uncertainty="nominal", variation="off",
               reset_protocol="branch_low", heater_code=base, record=[("p_heater_w", 1, "last")], oracle=False,
               histogram=False)
-    rf = run(cfg, fast, **kw)
+    rf = physics_run_scenario(cfg, fast, **kw)
     py = PyLockIn(amp, base, w)
-    rp = run(cfg, py, **kw)
+    rp = physics_run_scenario(cfg, py, **kw)
     p_i, p_f, s_i, s_f = fast.state
     N = rf.plant.N
     assert int(rf.diagnostics["fast_kernel_calls"][0]) > 0
@@ -276,9 +276,9 @@ def test_two_configs_in_one_process_differ():
     b = _g26_config("laser.power_per_line_dbm=9.0")
     kw = dict(duration_s=300e-6, batch=1, seeds=1, uncertainty="nominal", variation="off",
               reset_protocol="branch_low", record=[("p_drop_w", 1, "last")], oracle=False, histogram=False)
-    ra = run(a, None, **kw)
-    rb = run(b, None, **kw)
-    ra2 = run(a, None, **kw)
+    ra = physics_run_scenario(a, None, **kw)
+    rb = physics_run_scenario(b, None, **kw)
+    ra2 = physics_run_scenario(a, None, **kw)
     ta = ra.trace["p_drop_w@1:last"]["value"]
     tb = rb.trace["p_drop_w@1:last"]["value"]
     assert not np.allclose(ta, tb)
@@ -310,7 +310,7 @@ def test_pipeline_with_edge_jitter_drops_nothing():
     cfg = _g26_config("controller_interface.tick_jitter_s=5e-6")
     for lat in (4, 9, 14):
         c = CompiledController("count", count_init, count_step, latency_ticks=lat)
-        r = run(cfg, c, duration_s=1e-3, batch=2, seeds=1, uncertainty="nominal", variation="off", oracle=False,
+        r = physics_run_scenario(cfg, c, duration_s=1e-3, batch=2, seeds=1, uncertainty="nominal", variation="off", oracle=False,
                 histogram=False, record=[("heater_code", 1, "last")])
         d = r.diagnostics
         assert np.all(d["pipeline_overflow"] == 0), (lat, d["pipeline_overflow"])
@@ -398,12 +398,12 @@ class _Hold:
 
 
 def test_run_creates_registered_controllers_with_params():
-    """run(cfg, "<registry name>", controller_params={...}) builds the controller through
-    mrm.control.registry.create(name, params) (the mapping is its second argument, not keywords)."""
+    """physics_run_scenario(cfg, "<registry name>", controller_params={...}) builds the controller through
+    mrm.control.registry.assembly_controller(name, params), which accepts the parameter mapping as its second argument."""
     from mrm.control import registry
     registry.assembly_register_controller("engine_test_hold", _Hold, overwrite=True)
     try:
-        r = run(_g26_config(), "engine_test_hold", duration_s=50e-6, controller_params={"code": 12345}, batch=1,
+        r = physics_run_scenario(_g26_config(), "engine_test_hold", duration_s=50e-6, controller_params={"code": 12345}, batch=1,
                 seeds=1, uncertainty="nominal", variation="off", oracle=False, histogram=False)
     finally:
         registry.helper_unregister_controller("engine_test_hold")

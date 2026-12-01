@@ -63,16 +63,16 @@ def test_kernel_layout_comes_from_the_registry():
         assert getattr(kernel, short) == b.helper_row_index
     assert kernel.KParams._fields == state_spec.KPARAMS_NAMES
     assert kernel.KState._fields == state_spec.KSTATE_NAMES
-    for name, value in state_spec.index_constants().items():
+    for name, value in state_spec.helper_index_constants().items():
         assert getattr(kernel, name) == value, name
-    assert kernel._LAYOUT_SIG == state_spec.layout_signature()
+    assert kernel._LAYOUT_SIG == state_spec.cache_registry_layout_signature()
 
 
 def test_compiled_kernel_has_the_registry_layout():
     """A kernel compiled (and disk-cached) with another layout would use stale index constants: run
     tools/clear_numba_cache.py after changing the order or set of names in mrm/sim/state_spec.py."""
     from mrm.sim import kernel
-    assert kernel._cache_layout_signature() == state_spec.layout_signature(), "stale numba cache: run tools/clear_numba_cache.py"
+    assert kernel._cache_layout_signature() == state_spec.cache_registry_layout_signature(), "stale numba cache: run tools/clear_numba_cache.py"
 
 
 @pytest.mark.parametrize("what, names", [("KParams", state_spec.KPARAMS_NAMES), ("KState", state_spec.KSTATE_NAMES)])
@@ -85,7 +85,7 @@ def test_plant_builds_exactly_the_registry_fields(what, names):
 
 def test_every_index_constant_in_the_code_is_registered():
     """The kernel's own uses (bare names in kernel.py) and every ``K.X`` / ``kernel.X`` use elsewhere."""
-    consts = state_spec.index_constants()
+    consts = state_spec.helper_index_constants()
     bad = {}
     for p, text in _sources("mrm/**/*.py", "tools/*.py", "tests/**/*.py").items():
         if p.name == "kernel.py" or p.parent.name == "tick":
@@ -410,14 +410,16 @@ def _model_tex(model) -> list:
 
 
 def test_every_symbol_and_formula_passes_the_strict_tex_check(model):
-    """Balanced braces, only known KaTeX commands, no '|' or '$' (Markdown tables): mrm.params.symbols.check_tex."""
+    """Balanced braces, only known KaTeX commands, no '|' or '$' (Markdown tables): tools.variable_labels.check_tex."""
     from mrm.params import symbols
+    from tools.variable_labels import check_tex
+
     strings = [(i, k, t) for i, k, t in _model_tex(model)] + [("relations/realize", "formula_tex", t)
                                                               for t in _branch_tex()]
     tables = [symbols.SYMBOLS, symbols.PLANTPARAMS_SYMBOLS, state_spec.TRUTH_SYMBOLS, state_spec.OBS_SYMBOLS,
               state_spec.ACT_SYMBOLS, state_spec.METRIC_SYMBOLS]
     strings += [(k, "symbol", t) for tb in tables for k, t in tb.items()]
-    bad = [(i, k, t, symbols.check_tex(t)) for i, k, t in strings if symbols.check_tex(t)]
+    bad = [(i, k, t, errors) for i, k, t in strings if (errors := check_tex(t))]
     assert not bad, f"LaTeX that would not render (fix mrm/params/symbols.py or the tex= of the formula): {bad}"
 
 

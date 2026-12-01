@@ -44,12 +44,12 @@ codes = plant.lat_heater.copy()
 ctrl = PiLock(start_delay_s={delay}) if {path!r} == "python" else PiLockCompiled(start_delay_s={delay})
 with warnings.catch_warnings():
     warnings.simplefilter("ignore")
-    res = runner.run(cfg, controller=ctrl, duration_s={dur}, uncertainty="nominal", variation="off",
+    res = runner.physics_run_scenario(cfg, controller=ctrl, duration_s={dur}, uncertainty="nominal", variation="off",
                      heater_code=codes, reset_protocol="branch_high", record=[RecordSpec("detuning_m", 100, "last")])
 tel = ctrl.telemetry()
 keys = ("mean_detuning_pm", "rms_detuning_pm", "max_abs_detuning_pm", "excursion_count")
 np.savez({out!r}, state=tel["state"], det=np.asarray(res.trace["detuning_m@100:last"]["value"]),
-         wall=res.wall_s, sps=res.sim_s_per_wall_s, **{{k: np.asarray(res.metrics[k], float) for k in keys}})
+         wall=res.wall_s, sps=res.helper_simulated_seconds_per_wall_second, **{{k: np.asarray(res.metrics[k], float) for k in keys}})
 """
 
 
@@ -65,7 +65,7 @@ def test_engine_matches_the_harness_open_loop():
     codes = plant.lat_heater.copy()
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        res = runner.run(cfg, controller=None, duration_s=2e-3, uncertainty="nominal", variation="off",
+        res = runner.physics_run_scenario(cfg, controller=None, duration_s=2e-3, uncertainty="nominal", variation="off",
                          heater_code=codes, reset_protocol="branch_high",
                          record=[RecordSpec("detuning_m", 100, "last")])
     eng = np.asarray(res.trace["detuning_m@100:last"]["value"])[:, 0, :] * 1e12      # (S, N) pm

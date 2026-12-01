@@ -1,6 +1,6 @@
 """Built-in baseline controllers (07 P1-17 registry names).
 
-Importing this package runs every baseline module's ``@register`` decorator, so ``mrm.control.registry.create(name)``
+Importing this package runs every baseline module's ``@assembly_register_controller`` decorator, so ``mrm.control.registry.assembly_controller(name)``
 finds them without an explicit import (the registry imports this package once on its first miss). Registered names:
 
 - controllers A (feedback locks): ``pi_lock``, ``pi_lock_c``, ``dither_lockin``, ``dither_lockin_c``,
@@ -13,7 +13,7 @@ finds them without an explicit import (the registry imports this package once on
 
 The Truth-fed oracle (mrm.validation.oracle) is not a baseline and is never registered (07 P1-1).
 """
-from mrm.control.baselines import (bias_dither, bitstat_lock, dither_lockin, extremum_seeking,  # noqa: F401
+from mrm.control.baselines import (bias_dither, bitstat_lock, dither_lockin, dither_lockin_compiled, extremum_seeking,  # noqa: F401
                                    feedforward, kalman_lqg, midranging, mpc, pi_lock, ramp_acquire,
                                    wdm_supervisor)
 
@@ -21,5 +21,5 @@ from mrm.control.registry import assembly_register_controller
 
 assembly_register_controller("fxp_pi", "mrm.control.fxp:FxpPi")
 
-__all__ = ["bias_dither", "bitstat_lock", "dither_lockin", "extremum_seeking", "feedforward", "kalman_lqg",
+__all__ = ["bias_dither", "bitstat_lock", "dither_lockin", "dither_lockin_compiled", "extremum_seeking", "feedforward", "kalman_lqg",
            "midranging", "mpc", "pi_lock", "ramp_acquire", "wdm_supervisor"]

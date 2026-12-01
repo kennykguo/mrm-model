@@ -72,7 +72,7 @@ def test_order_changes_count_a_hop_that_max_detuning_misses():
     Compare the actual order history with the per-ring score and with the shipped A4 criterion.
     """
     from mrm.sim import runner
-    r = runner.run("g26", None, "static", 3e-3, uncertainty="nominal", variation="off", reset_protocol="branch_low",
+    r = runner.physics_run_scenario("g26", None, "static", 3e-3, uncertainty="nominal", variation="off", reset_protocol="branch_low",
                    heater_code=np.full((1, 8), 52000), substep_policy="fixed",
                    record=[("order", 1, "last"), ("detuning_m", 1, "last")])
     m = r.metrics

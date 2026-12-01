@@ -2,7 +2,7 @@
 
 See docs/ENGINE.md, "3. Start states" ("Locked-steady-state codes" and "Shared heater supply").
 
-1. mrm.sim.runner.solve_locked_steady_state checks the bank's lock powers against the array heater supply limit
+1. mrm.sim.runner.solver_locked_steady_state checks the bank's lock powers against the array heater supply limit
    (mrm.plant.electrical.physics_apply_supply_limits). In the g26 stacked_eic world (P_FSR 36.9 mW) the lock currents exceed
    the assumed 150 mA supply below ~30 degC: the engine droops every heater and the rings settle on the cold branch,
    800-1100 pm blue of their lines. The steady-state solve checks the same limit, so the two agree.
@@ -33,11 +33,11 @@ def _cfg(**alts):
 
 def test_supply_limit_is_checked_in_solve_locked_steady_state():
     amb = [0.0, 25.0, 60.0, 105.0]
-    nom = runner.solve_locked_steady_state(_cfg(), ambient_c=amb, bias_v=[1.0, 1.05, 3.75], uncertainty="nominal",
+    nom = runner.solver_locked_steady_state(_cfg(), ambient_c=amb, bias_v=[1.0, 1.05, 3.75], uncertainty="nominal",
                                            variation="off")
     assert not nom.supply_limited.any() and np.all(nom.supply_scale == 1.0)
     assert nom.code_range_coverage[0] == 1.0
-    eic = runner.solve_locked_steady_state(_cfg(**{"uncertainty.thermal.stack": "stacked_eic"}), ambient_c=amb,
+    eic = runner.solver_locked_steady_state(_cfg(**{"uncertainty.thermal.stack": "stacked_eic"}), ambient_c=amb,
                                            bias_v=[1.05], uncertainty="nominal", variation="off")
     s = eic.supply_scale[:, 0, 0]
     assert s[0] < s[1] < 1.0 and s[2] == s[3] == 1.0            # limited at 0 and 25 degC, free at 60 and 105
@@ -53,13 +53,13 @@ def test_supply_limited_warm_start_warns_and_the_engine_droops():
     cfg = _cfg(**{"uncertainty.thermal.stack": "stacked_eic"})
     with warnings.catch_warnings(record=True) as wl:
         warnings.simplefilter("always")
-        r = runner.run(cfg, None, "static", duration_s=1e-3, uncertainty="nominal", variation="off",
+        r = runner.physics_run_scenario(cfg, None, "static", duration_s=1e-3, uncertainty="nominal", variation="off",
                        heater_code="locked_steady_state", settle=True)
     assert any("supply limit" in str(w.message) for w in wl)
     assert r.manifest_inputs["warm_start"]["supply_limited"] == [True]
     det = np.asarray(r.truth_final.fields["detuning_m"])[0] * 1e12
     assert np.all(det < -500.0)                                    # cold branch, blue of the lines
-    r0 = runner.run(_cfg(), None, "static", duration_s=1e-3, uncertainty="nominal", variation="off",
+    r0 = runner.physics_run_scenario(_cfg(), None, "static", duration_s=1e-3, uncertainty="nominal", variation="off",
                     heater_code="locked_steady_state", settle=True)
     assert r0.manifest_inputs["warm_start"]["supply_limited"] == [False]
     det0 = np.asarray(r0.truth_final.fields["detuning_m"])[0] * 1e12
@@ -70,8 +70,8 @@ def test_supply_limited_warm_start_warns_and_the_engine_droops():
 def test_reachable_order_moves_only_the_rings_that_need_negative_power():
     cfg = _cfg()
     kw = dict(ambient_c=[25.0, 80.0], bias_v=[1.05], batch=8, seeds=1000, uncertainty="sample", variation="sample")
-    up = runner.solve_locked_steady_state(cfg, **kw)
-    re = runner.solve_locked_steady_state(cfg, order="reachable", **kw)
+    up = runner.solver_locked_steady_state(cfg, **kw)
+    re = runner.solver_locked_steady_state(cfg, order="reachable", **kw)
     assert up.order_hopped is not None and not up.order_hopped.any()
     hop = re.order_hopped
     neg = up.fsr_hop_risk                                           # the heater-up order's negative-power rings
@@ -92,7 +92,7 @@ def test_reachable_order_moves_only_the_rings_that_need_negative_power():
     # a hopped ring's heater-up sweep from code_min crosses about one FSR of lines more
     assert np.median(re.wrong_line_risk[hop]) > np.median(re.wrong_line_risk[~hop])
     with pytest.raises(ValueError, match="order"):
-        runner.solve_locked_steady_state(cfg, ambient_c=[25.0], bias_v=[1.05], order="nearest")
+        runner.solver_locked_steady_state(cfg, ambient_c=[25.0], bias_v=[1.05], order="nearest")
 
 
 def test_runner_warm_start_reachable_mode():
@@ -101,8 +101,8 @@ def test_runner_warm_start_reachable_mode():
               reset_protocol="branch_high")
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        a = runner.run(cfg, None, "static", heater_code="locked_steady_state", **kw)
-        b = runner.run(cfg, None, "static", heater_code="locked_steady_state_reachable", **kw)
+        a = runner.physics_run_scenario(cfg, None, "static", heater_code="locked_steady_state", **kw)
+        b = runner.physics_run_scenario(cfg, None, "static", heater_code="locked_steady_state_reachable", **kw)
     wa, wb = a.manifest_inputs["warm_start"], b.manifest_inputs["warm_start"]
     assert wa["mode"] == "locked_steady_state" and wb["mode"] == "locked_steady_state_reachable"
     na, nb = np.asarray(wa["no_code"]), np.asarray(wb["no_code"])
@@ -115,12 +115,12 @@ def test_runner_warm_start_reachable_mode():
     assert np.array_equal(ca[rows], cb[rows])
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        codes, no_code = runner.warm_start_codes(b.plant, cfg, mode="locked_steady_state", return_no_code=True)
+        codes, no_code = runner.solver_warm_start_codes(b.plant, cfg, mode="locked_steady_state", return_no_code=True)
         # the old mode names (before 2026-10-21) are aliases of the new ones
-        old = runner.warm_start_codes(b.plant, cfg, mode="quasi_static")
-        old_r = runner.warm_start_codes(b.plant, cfg, mode="quasi_static_reachable")
-        new_r = runner.warm_start_codes(b.plant, cfg, mode="locked_steady_state_reachable")
+        old = runner.solver_warm_start_codes(b.plant, cfg, mode="quasi_static")
+        old_r = runner.solver_warm_start_codes(b.plant, cfg, mode="quasi_static_reachable")
+        new_r = runner.solver_warm_start_codes(b.plant, cfg, mode="locked_steady_state_reachable")
     assert codes.shape == (8, 8) and no_code.dtype == bool
     assert np.array_equal(old, codes) and np.array_equal(old_r, new_r)
     with pytest.raises(ValueError, match="heater_code mode"):
-        runner.warm_start_codes(b.plant, cfg, mode="nearest")
+        runner.solver_warm_start_codes(b.plant, cfg, mode="nearest")

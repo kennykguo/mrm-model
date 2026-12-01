@@ -84,7 +84,7 @@ def assembly_operating_reference(
     width = period * max(1, round(window_s / (10 * period * tick_s)))
     detuning = RecordSpec("detuning_m", width, "mean")
     current = RecordSpec("i_monitor_a", width, "mean")
-    reference = runner.run(cfg, assembly_case_controller(entry), assembly_reference_scenario(scenario),
+    reference = runner.physics_run_scenario(cfg, assembly_case_controller(entry), assembly_reference_scenario(scenario),
                            duration_s=duration_s, record=[detuning, current], **run_options)
     detuning_m = reference.trace[detuning.packing_record_key]["value"]
     current_a = reference.trace[current.packing_record_key]["value"]

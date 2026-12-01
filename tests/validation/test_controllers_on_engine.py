@@ -1,6 +1,6 @@
 """Run every registered controller closed loop on the real engine and write the controller scorecard.
 
-Read this first. Each controller runs on mrm.sim.runner.run, g26 nominal world, in two scenarios: a steady lock
+Read this first. Each controller runs on mrm.sim.runner.physics_run_scenario, g26 nominal world, in two scenarios: a steady lock
 (static, 25 degC) and A1 (the slide-10 on-die aggressor, one full period). The results go to
 docs/handoff/controller_scorecard.md and .json (results only, with the conditions; tools/scorecard_compare.py
 compares two scorecards). The asserts only check that each controller really ran closed loop; lock quality is
@@ -19,7 +19,7 @@ Conditions (the same for every controller; they are written into the scorecard):
   fixed, controller at the preset rate (100 kHz). Controller knowledge: every token any baseline reads
   (KNOWLEDGE below; g26 itself releases only line_grid and ring_to_line). Bias owners (bias_dither, midranging):
   ``controller_interface.bind.tx.bias=controller``. wdm_supervisor: ``bind.tx.assignment=controller``.
-- Start. ``warm``: heaters at the steady-state oracle lock codes of each ring (mrm.sim.runner.warm_start_codes) with
+- Start. ``warm``: heaters at the steady-state oracle lock codes of each ring (mrm.sim.runner.solver_warm_start_codes) with
   the thermal state settled (Plant.solver_settled_thermal_state, reset protocol branch_high): a steady lock, not a cold-lag start.
   ``cold``: heaters at code 0, lasers on at t = 0, thermal state settled at code 0 from the cold branch (branch_low).
   Each controller runs its own start-up from there (map, capture, ramp, probe, or lock at once).
@@ -140,7 +140,7 @@ def _run(name: str, scenario, duration_s: float, extra=()):
         kw.update(reset_protocol="branch_low")
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        res = runner.run(cfg, controller=ctrl, scenario=scenario, duration_s=duration_s, batch=1,
+        res = runner.physics_run_scenario(cfg, controller=ctrl, scenario=scenario, duration_s=duration_s, batch=1,
                          uncertainty="nominal", variation="off", seeds=0, record=RECORD, **kw)
     return res, ctrl
 
@@ -316,7 +316,7 @@ def _write_scorecard(results: dict) -> str:
              "substep policy fixed, controller edges every 10 us (100 kHz), default controller parameters.",
              "- Knowledge: every token a baseline reads (" + ", ".join(KNOWLEDGE) + "); g26 alone releases only "
              "line_grid and ring_to_line.",
-             "- Start `warm`: heaters at the steady-state oracle lock codes (mrm.sim.runner.warm_start_codes), thermal "
+             "- Start `warm`: heaters at the steady-state oracle lock codes (mrm.sim.runner.solver_warm_start_codes), thermal "
              "state settled (Plant.solver_settled_thermal_state, branch_high). Start `cold`: heaters at code 0, lasers on at t = 0, "
              "thermal state settled at code 0 (branch_low). Each controller then runs its own start-up.",
              f"- Steady: static scenario, 25 degC, {STEADY_S * 1e3:.0f} ms. Lock point d_ref = median detuning of "

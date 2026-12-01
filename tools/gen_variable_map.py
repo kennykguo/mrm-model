@@ -178,7 +178,7 @@ def _md_cell(s) -> str:
 
 
 def _md_math(s) -> str:
-    """Inline math of a LaTeX string for a Markdown table ("" when none). mrm.params.symbols.check_tex keeps
+    """Inline math of a LaTeX string for a Markdown table ("" when none). tools.variable_labels.check_tex keeps
     ``|`` and ``$`` out of every symbol and formula, so the cell needs no escape."""
     return f"${s}$" if s else ""
 
@@ -478,6 +478,7 @@ def build(preset: str = "g26") -> dict:
     from mrm.params.config import _assembly_hypothesis_choices
     from mrm.params.realize import JACOBIAN_TARGETS
     from mrm.params import symbols
+    from tools.variable_labels import to_unicode
     from mrm.params.table import helper_unit_label
     from mrm.sim import metrics
     from mrm.sim import state_spec
@@ -501,7 +502,7 @@ def build(preset: str = "g26") -> dict:
         n = {"id": nid, "layer": layer, "group": grp}
         n.update({k: v for k, v in kw.items() if v not in (None, "", (), [])})
         if n.get("symbol"):                       # plain text: the viewer's search and its fallback box label
-            n["symbol_text"] = symbols.to_unicode(n["symbol"])
+            n["symbol_text"] = to_unicode(n["symbol"])
         nodes[nid] = n
         return n
 
@@ -541,7 +542,7 @@ def build(preset: str = "g26") -> dict:
         sec = section(p)
         g = group("in:" + sec, 1, sec)
         node("cfg." + p, 1, g, label=p.split(".", 2)[-1] if p.startswith("ring.") else p.split(".", 1)[-1] or p,
-             path=p, type="leaf", symbol=symbols.symbol(p), value=_value_text(lf.value), unit=helper_unit_label(p),
+             path=p, type="leaf", symbol=symbols.SYMBOLS.get(p, ""), value=_value_text(lf.value), unit=helper_unit_label(p),
              provenance=lf.provenance,
              generation=lf.generation, source=lf.source, note=lf.note,
              meaning=(schema.SCHEMA[p].doc if p in schema.SCHEMA else ""), draws=draws.get(p))
@@ -550,7 +551,7 @@ def build(preset: str = "g26") -> dict:
         sec = section(p)
         g = group("in:" + sec, 1, sec)
         node("cfg." + p, 1, g, label=p.split(".", 2)[-1] if p.startswith("ring.") else p.split(".", 1)[-1] or p,
-             path=p, type="setting", symbol=symbols.symbol(p), value=_value_text(v),
+             path=p, type="setting", symbol=symbols.SYMBOLS.get(p, ""), value=_value_text(v),
              meaning=(schema.SCHEMA[p].doc if p in schema.SCHEMA else ""),
              draws=draws.get(p))
     # uncertainty entries that change no leaf (world-level scales and switches)
@@ -590,7 +591,7 @@ def build(preset: str = "g26") -> dict:
             except Exception:  # noqa: BLE001 - a non-numeric value keeps its SI form
                 disp = v
         node("cfg." + p, 2, g, label=p.split(".", 1)[-1], path=p, type="derived", relation=d.relation,
-             symbol=symbols.symbol(p), formula=d.formula, formula_tex=d.formula_tex, eq=d.eq,
+             symbol=symbols.SYMBOLS.get(p, ""), formula=d.formula, formula_tex=d.formula_tex, eq=d.eq,
              value=_value_text(np.asarray(disp)) if disp is not None else "", unit=unit,
              provenance=params.helper_value_evidence(p, cfg, derivations), note=d.note,
              meaning=(schema.SCHEMA[p].doc if p in schema.SCHEMA else ""), draws=draws.get(p),

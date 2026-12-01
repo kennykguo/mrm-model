@@ -84,7 +84,7 @@ def test_a1_rings_identical_on_both_sites_only_pd_differs(g26):
                     ("stress", library.assembly_a1_slide10_aggressor_pd_adjacent(phase_s=0.0))):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            r = runner.run(pp, None, sc, duration_s=3e-3, cfg=cfg, heater_code="locked_steady_state", settle=True,
+            r = runner.physics_run_scenario(pp, None, sc, duration_s=3e-3, cfg=cfg, heater_code="locked_steady_state", settle=True,
                            reset_protocol="branch_high", record=rec)
         cal = r.manifest_inputs["aggressor_calibration"]
         out[key] = ({k: np.asarray(v["value"]) for k, v in r.trace.items()},
