@@ -43,7 +43,7 @@ import numpy as np
 
 from mrm.control import models as M
 from mrm.control.api import (
-    SPEC_I_M, SPEC_I_N_RINGS, CompiledController, ControllerSpec, act_offset, obs_offset, user_f64, user_i64,
+    SPEC_I_M, SPEC_I_N_RINGS, CompiledController, ControllerSpec, helper_actuator_channel_offset, helper_sensor_channel_offset, helper_float_controller_parameter, helper_integer_controller_parameter,
 )
 from mrm.control.baselines.kalman_lqg import (
     _APPLIED, _COUNT, _HEATER, _OVER, _SAMPLES, _VALID, ST_INIT, ST_LOCK, KalmanLQG, LqgDesign,
@@ -358,21 +358,21 @@ def mpc_init(spec_i64, spec_f64):
     n_user_f = spec_f64.shape[0] - 8
     pf = np.empty(n_user_f)
     for i in range(n_user_f):
-        pf[i] = user_f64(spec_f64, i)
+        pf[i] = helper_float_controller_parameter(spec_f64, i)
     N = spec_i64[SPEC_I_N_RINGS]
     nz = int(pf[1])
     nu = int(pf[9])
     pi = np.zeros(10, np.int64)
     pi[0] = N
     pi[1] = nz
-    pi[2] = obs_offset(spec_i64, _SAMPLES)
-    pi[3] = obs_offset(spec_i64, _COUNT)
-    pi[4] = obs_offset(spec_i64, _VALID)
-    pi[5] = obs_offset(spec_i64, _OVER)
-    pi[6] = obs_offset(spec_i64, _APPLIED)
-    pi[7] = act_offset(spec_i64, _HEATER)
+    pi[2] = helper_sensor_channel_offset(spec_i64, _SAMPLES)
+    pi[3] = helper_sensor_channel_offset(spec_i64, _COUNT)
+    pi[4] = helper_sensor_channel_offset(spec_i64, _VALID)
+    pi[5] = helper_sensor_channel_offset(spec_i64, _OVER)
+    pi[6] = helper_sensor_channel_offset(spec_i64, _APPLIED)
+    pi[7] = helper_actuator_channel_offset(spec_i64, _HEATER)
     pi[8] = spec_i64[SPEC_I_M]
-    pi[9] = user_i64(spec_i64, 0)
+    pi[9] = helper_integer_controller_parameter(spec_i64, 0)
     s_f = np.zeros(N * (nz + 2 + 3 * nu) + nz + 11 * nu)        # per-ring state, then scratch
     s_i = np.zeros(1 + 2 * N, np.int64)                         # started, state per ring, iterations per ring
     return pi, pf, s_i, s_f

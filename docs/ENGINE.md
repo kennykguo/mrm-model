@@ -243,7 +243,7 @@ One issue remains: the view uses the run's own config, so a corner selected by `
 `controller_interface.expose` lists the sensor channels a controller may read. By default, every
 channel is exposed. The restriction applies in the runner, bridge and vectors.
 
-A hidden channel raises `UndeclaredChannelError` on the Python path and has `obs_offset = -1` in
+A hidden channel raises `UndeclaredChannelError` on the Python path and has a sensor offset of −1 in
 the compiled ABI. Exposing a sample block also exposes its count channel. An unknown channel name
 raises `ChannelError`. Before 2026-10-16, this setting was stored but never applied.
 

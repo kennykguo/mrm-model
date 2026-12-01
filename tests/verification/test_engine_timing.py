@@ -23,7 +23,7 @@ import pytest
 from numba import njit
 
 from mrm import params
-from mrm.control.api import (SPEC_I_N_RINGS, CompiledController, act_offset, user_f64, user_i64)
+from mrm.control.api import (SPEC_I_N_RINGS, CompiledController, helper_actuator_channel_offset, helper_float_controller_parameter, helper_integer_controller_parameter)
 from mrm.core.channels import ActId
 from mrm.core.timing import helper_delay_queue_capacity, helper_first_observable_response_tick
 from mrm.sim.runner import run
@@ -38,10 +38,10 @@ HEATER = int(ActId.TX_HEATER)   # actuator id of the heater commands
 def probe_init(si, sf):
     p = np.zeros(5, np.int64)
     p[0] = si[SPEC_I_N_RINGS]
-    p[1] = act_offset(si, HEATER)
-    p[2] = user_i64(si, 0)          # edge tick of the impulse
-    p[3] = user_i64(si, 1)          # impulse code
-    p[4] = user_i64(si, 2)          # base code
+    p[1] = helper_actuator_channel_offset(si, HEATER)
+    p[2] = helper_integer_controller_parameter(si, 0)          # edge tick of the impulse
+    p[3] = helper_integer_controller_parameter(si, 1)          # impulse code
+    p[4] = helper_integer_controller_parameter(si, 2)          # base code
     return p, np.zeros(1), np.zeros(1, np.int64), np.zeros(1)
 
 
@@ -185,11 +185,11 @@ def lockin_init(si, sf):
     n = si[SPEC_I_N_RINGS]
     p = np.zeros(4, np.int64)
     p[0] = n
-    p[1] = act_offset(si, HEATER)
-    p[2] = user_i64(si, 0)          # dither amplitude (codes)
-    p[3] = user_i64(si, 1)          # base code
+    p[1] = helper_actuator_channel_offset(si, HEATER)
+    p[2] = helper_integer_controller_parameter(si, 0)          # dither amplitude (codes)
+    p[3] = helper_integer_controller_parameter(si, 1)          # base code
     pf = np.zeros(1)
-    pf[0] = user_f64(sf, 0)         # reference phase per tick (rad)
+    pf[0] = helper_float_controller_parameter(sf, 0)         # reference phase per tick (rad)
     return p, pf, np.zeros(n, np.int64), np.zeros(2 * n)
 
 
@@ -292,7 +292,7 @@ def test_two_configs_in_one_process_differ():
 def count_init(si, sf):
     p = np.zeros(2, np.int64)
     p[0] = si[SPEC_I_N_RINGS]
-    p[1] = act_offset(si, HEATER)
+    p[1] = helper_actuator_channel_offset(si, HEATER)
     return p, np.zeros(1), np.zeros(1, np.int64), np.zeros(1)
 
 

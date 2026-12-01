@@ -23,7 +23,7 @@ import pytest
 from numba import njit
 
 from mrm import params
-from mrm.control.api import (SPEC_I_N_RINGS, CompiledController, ControllerSpec, act_offset, obs_offset, user_i64)
+from mrm.control.api import (SPEC_I_N_RINGS, CompiledController, ControllerSpec, helper_actuator_channel_offset, helper_sensor_channel_offset, helper_integer_controller_parameter)
 from mrm.core.channels import ActId, ObsId
 from mrm.plant.plant import Plant
 from mrm.scenarios import registry as scenario_registry
@@ -48,10 +48,10 @@ COMPARED = [f for f in TRUTH_FIELDS if f not in ("er_db", "il_db", "monitor_code
 def integrator_init(si, sf):
     p = np.zeros(5, np.int64)
     p[0] = si[SPEC_I_N_RINGS]
-    p[1] = obs_offset(si, LATEST)
-    p[2] = act_offset(si, HEATER)
-    p[3] = user_i64(si, 0)          # set-point code
-    p[4] = user_i64(si, 1)          # gain shift
+    p[1] = helper_sensor_channel_offset(si, LATEST)
+    p[2] = helper_actuator_channel_offset(si, HEATER)
+    p[3] = helper_integer_controller_parameter(si, 0)          # set-point code
+    p[4] = helper_integer_controller_parameter(si, 1)          # gain shift
     return p, np.zeros(1), np.full(p[0], 1 << 30, np.int64), np.zeros(1)
 
 

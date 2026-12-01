@@ -44,7 +44,7 @@ import pytest
 
 from mrm import params
 from mrm.control.api import ActionValidator, ControllerSpec, Observation, controller_fast_kernel, \
-    controller_telemetry, fast_action_size, fast_observation_size, validate_telemetry
+    controller_telemetry, helper_fast_action_size, helper_fast_observation_size, validate_telemetry
 from mrm.core import rng
 from mrm.core.timing import helper_is_schedule_edge
 from mrm.plant import electrical, optics, phase, selfheat, thermal
@@ -612,8 +612,8 @@ class ClosedLoop:
                         count=np.zeros((B, N), np.int64), latest=np.zeros((B, N), np.int64),
                         valid=np.ones((B, N), bool), over=np.zeros((B, N), bool))
         if self.fast_fn is not None:
-            self.fobs = np.zeros((B, fast_observation_size(N)), np.int64)
-            self.fact = np.zeros((B, fast_action_size(N)), np.int64)
+            self.fobs = np.zeros((B, helper_fast_observation_size(N)), np.int64)
+            self.fact = np.zeros((B, helper_fast_action_size(N)), np.int64)
         self.n_steps = 0
         self.tel_last = {}
         # drain what the sensor banks queued before the hand-off (placement ran without releases)
@@ -646,7 +646,7 @@ class ClosedLoop:
         blk["valid"] &= rel.valid
         blk["over"] |= rel.overrange
         p_i, p_f, s_i, s_f = self.ctrl.state
-        for b in range(B):                      # fast-kernel observation: see api.fast_observation_size
+        for b in range(B):                      # fast-kernel observation: see api.helper_fast_observation_size
             fo = self.fobs[b]
             fo[0] = k
             fo[1] = N

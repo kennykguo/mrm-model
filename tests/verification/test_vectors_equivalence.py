@@ -133,8 +133,8 @@ def float_pi_init(spec_i64, spec_f64):
     p, _pf, s, _sf = fxp.fxp_pi_init(spec_i64, spec_f64)
     n = p[0]
     pf = np.zeros(2)
-    pf[0] = api.user_f64(spec_f64, 0)
-    pf[1] = api.user_f64(spec_f64, 1)
+    pf[0] = api.helper_float_controller_parameter(spec_f64, 0)
+    pf[1] = api.helper_float_controller_parameter(spec_f64, 1)
     return p, pf, s, np.zeros(n)
 
 

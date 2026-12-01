@@ -1,0 +1,335 @@
+# Schedule several controllers and deliver each one its own sensor sampling window.
+from __future__ import annotations
+
+import dataclasses
+import math
+from collections.abc import Mapping, Sequence
+from typing import Any
+
+import numpy as np
+
+from mrm.control.interface.facts import (
+    SCHEDULES,
+)
+from mrm.control.interface.observations import (
+    Controller,
+    Observation,
+    controller_fast_kernel,
+    controller_telemetry,
+)
+from mrm.control.interface.specification import (
+    ControllerSpec,
+)
+from mrm.control.interface.views import (
+    _HeldCommandMixin,
+)
+from mrm.core.channels import ChannelError
+from mrm.core.timing import (
+    TimingError,
+    helper_is_schedule_edge,
+    helper_schedule_edge_index,
+    validation_rate_period_ticks,
+)
+
+
+# Collect measurements between updates of a slower child controller.
+# use each channel's aggregation rule - latest replaces, sum/count add, and all/any combine flags.
+# sample blocks retain the newest valid samples up to max_samples_per_step per ring.
+# their count channels track how many entries are valid.
+class _ChildObservationWindow:
+
+    def __init__(self, spec_child: ControllerSpec):
+        self.spec = spec_child
+        self.max_samples_per_step = spec_child.samples_per_step
+        self.sensor_values: dict[str, np.ndarray] = {}
+        self.new_sample_flags: dict[str, np.ndarray] = {}
+        self.sample_block_channels = {
+            channel_name: channel_spec
+            for channel_name, channel_spec in spec_child.sensors.items()
+            if channel_spec.agg == "block"
+        }
+        self.count_channels = {
+            channel_spec.count_channel for channel_spec in self.sample_block_channels.values()
+        }
+        self.initialized = False
+
+    # Clear accumulated samples, counts, and flags after delivery - retain latest-value channels.
+    def _clear_observation_window(self):
+        for channel_name, channel_spec in self.spec.sensors.items():
+            if channel_spec.agg == "block":
+                self.sensor_values[channel_name][...] = 0
+            elif channel_spec.agg in ("sum", "count") and channel_name not in self.count_channels:
+                self.sensor_values[channel_name][...] = 0
+            elif channel_spec.agg == "all":
+                self.sensor_values[channel_name][...] = True
+            elif channel_spec.agg == "any":
+                self.sensor_values[channel_name][...] = False
+        for count_channel in self.count_channels:
+            self.sensor_values[count_channel][...] = 0
+        for sample_flags in self.new_sample_flags.values():
+            sample_flags[...] = False
+
+    # add one base update's measurements to this child's collection window.
+    def add_observation(self, obs: Observation) -> None:
+        spec = self.spec
+        if not self.initialized:
+            for channel_name, channel_spec in spec.sensors.items():
+                self.sensor_values[channel_name] = np.zeros(
+                    channel_spec.resolve_shape(spec.dims), dtype=channel_spec.np_dtype
+                )
+                self.new_sample_flags[channel_name] = np.zeros(
+                    (spec.n_batch,) + channel_spec.flag_shape(spec.dims), dtype=bool
+                )
+            self.initialized = True
+            self._clear_observation_window()
+        incoming_counts = {
+            count_channel: np.asarray(obs.sensors[count_channel]) for count_channel in self.count_channels
+        }
+        for channel_name, channel_spec in spec.sensors.items():
+            incoming_values = np.asarray(obs.sensors[channel_name])
+            if channel_spec.agg == "block":
+                continue
+            if channel_name in self.count_channels:
+                continue
+            if channel_spec.agg == "latest":
+                self.sensor_values[channel_name][...] = incoming_values
+            elif channel_spec.agg in ("sum", "count"):
+                self.sensor_values[channel_name] += incoming_values.astype(
+                    self.sensor_values[channel_name].dtype
+                )
+            elif channel_spec.agg == "all":
+                self.sensor_values[channel_name] &= incoming_values.astype(bool)
+            elif channel_spec.agg == "any":
+                self.sensor_values[channel_name] |= incoming_values.astype(bool)
+            self.new_sample_flags[channel_name] |= np.asarray(obs.new[channel_name], dtype=bool)
+        for count_channel in self.count_channels:
+            sample_channels = [
+                channel_name
+                for channel_name, channel_spec in self.sample_block_channels.items()
+                if channel_spec.count_channel == count_channel
+            ]
+            new_sample_counts = incoming_counts[count_channel]
+            stored_sample_counts = self.sensor_values[count_channel]
+            for world_index in range(spec.n_batch):
+                for ring_index in range(spec.n_rings):
+                    new_sample_count = int(new_sample_counts[world_index, ring_index])
+                    if new_sample_count <= 0:
+                        continue
+                    stored_sample_count = int(stored_sample_counts[world_index, ring_index])
+                    for channel_name in sample_channels:
+                        new_samples = np.asarray(obs.sensors[channel_name])[
+                            world_index, ring_index, :new_sample_count
+                        ]
+                        retained_samples = np.concatenate(
+                            [
+                                self.sensor_values[channel_name][
+                                    world_index, ring_index, :stored_sample_count
+                                ],
+                                new_samples,
+                            ]
+                        )[-self.max_samples_per_step :]
+                        self.sensor_values[channel_name][world_index, ring_index, : retained_samples.size] = (
+                            retained_samples
+                        )
+                    stored_sample_counts[world_index, ring_index] = min(
+                        stored_sample_count + new_sample_count, self.max_samples_per_step
+                    )
+            for channel_name in sample_channels + [count_channel]:
+                self.new_sample_flags[channel_name] |= np.asarray(obs.new[channel_name], dtype=bool)
+
+    # Copy the collected measurements into a child Observation, then clear the window.
+    def release_observation(self, tick: int, dt_s: float, active: np.ndarray | None) -> Observation:
+        child_observation = Observation(
+            tick,
+            dt_s,
+            {
+                channel_name: channel_values.copy()
+                for channel_name, channel_values in self.sensor_values.items()
+            },
+            {
+                channel_name: sample_flags.copy()
+                for channel_name, sample_flags in self.new_sample_flags.items()
+            },
+            active,
+        )
+        self._clear_observation_window()
+        return child_observation
+
+
+# run several controllers at different update rates.
+# Supply (controller, rate_hz) entries, optionally with phase_ticks as a third item.
+# for example - CompositeController([(fast_lock, 100e3), (supervisor, 1e3)]).
+# the simulator calls this wrapper at a common tick interval that fits every child's period and phase.
+# each child receives measurements collected since its own previous update.
+# when they write during the same wrapper update, the later child in the list wins.
+# Omitted commands keep their previous settings.
+# the wrapper uses the largest child computation delay, which conservatively models children with shorter delays.
+# set this wrapper's schedule to round_robin to update one ring per child update.
+# each child advances through rings at its own rate - non-ring channels are applied in full.
+# keep the outer controller_interface.schedule simultaneous to avoid applying round-robin twice.
+# this wrapper runs on the Python path.
+# compiled composition and child fast_kernel callbacks are not supported.
+class CompositeController(_HeldCommandMixin):
+    def __init__(self, children: Sequence[tuple], schedule: str = "simultaneous", name: str = "composite"):
+        if schedule not in SCHEDULES:
+            raise ValueError(f"schedule {schedule!r} must be one of {SCHEDULES}")
+        if not children:
+            raise ValueError("CompositeController needs at least one child")
+        self.children = []
+        for child_index, entry in enumerate(children):
+            if len(entry) not in (2, 3):
+                raise ValueError(
+                    f"child {child_index}: expected (controller, rate_hz[, phase_ticks]), got {entry!r}"
+                )
+            child_controller, child_rate_hz = entry[0], float(entry[1])
+            child_phase_ticks = int(entry[2]) if len(entry) == 3 else 0
+            if not isinstance(child_controller, Controller):
+                raise TypeError(
+                    f"child {child_index} ({child_controller!r}) does not implement the Controller protocol"
+                )
+            if controller_fast_kernel(child_controller) is not None:
+                # the plant would never call it (a composite runs on the Python path and has no fast_kernel), so a dither written as a fast_kernel would silently vanish
+                raise TypeError(
+                    f"child {child_index} ({getattr(child_controller, 'name', child_controller)!r}) declares a fast_kernel, which a "
+                    f"CompositeController cannot run; run that controller alone"
+                )
+            self.children.append((child_controller, child_rate_hz, child_phase_ticks))
+        self.schedule = schedule
+        self.name = name
+        self.latency_ticks = max(int(child.latency_ticks) for child, _, _ in self.children)
+        self.fast_kernel = None
+        self.spec: ControllerSpec | None = None
+        self._child_specs: list[ControllerSpec] = []
+        self._observation_windows: list[_ChildObservationWindow] = []
+
+    # from `controller.params` - {children: [{name, rate_hz, params?, phase_ticks?}], schedule?}.
+    @classmethod
+    def from_params(cls, params: Mapping[str, Any]) -> "CompositeController":
+        from mrm.control import registry
+
+        child_controllers = []
+        for child_index, child_config in enumerate(params.get("children", ())):
+            if "name" not in child_config or "rate_hz" not in child_config:
+                raise ValueError(f"controller.params.children[{child_index}] needs name and rate_hz")
+            child_controller = registry.create(child_config["name"], child_config.get("params"))
+            child_controllers.append(
+                (child_controller, float(child_config["rate_hz"]), int(child_config.get("phase_ticks", 0)))
+            )
+        return cls(
+            child_controllers,
+            schedule=params.get("schedule", "simultaneous"),
+            name=params.get("name", "composite"),
+        )
+
+    # the period of every child in plant ticks (each rate must give a whole number of ticks).
+    def child_periods(self, tick_s: float) -> list[int]:
+        return [
+            validation_rate_period_ticks(child_rate_hz, tick_s, f"controller.params.children[{child_index}].rate_hz")
+            for child_index, (_, child_rate_hz, _) in enumerate(self.children)
+        ]
+
+    # find the common tick interval that fits every child's update period and phase.
+    def base_period_ticks(self, tick_s: float) -> int:
+        base_period = 0
+        for child_period, (_, _, child_phase) in zip(self.child_periods(tick_s), self.children):
+            base_period = math.gcd(base_period, child_period)
+            base_period = math.gcd(base_period, child_phase) if child_phase else base_period
+        return base_period
+
+    # check the base grid, then reset every child with its own spec (its period, phase and schedule).
+    def reset(self, spec: ControllerSpec) -> None:
+        if spec.schedule != "simultaneous":
+            raise ValueError(
+                f"CompositeController: controller_interface.schedule = {spec.schedule!r}; the engine "
+                f"would multiplex the composite's output over the rings on top of its own schedule "
+                f"({self.schedule!r}). Set the interface schedule to simultaneous and the composite's "
+                f"schedule (controller.params.schedule) to round_robin"
+            )
+        self.spec = spec
+        self._reset_held_commands()
+        child_periods = self.child_periods(spec.tick_s)
+        timing_errors = []
+        for child_index, (child_period, (_, _, child_phase)) in enumerate(zip(child_periods, self.children)):
+            if child_period % spec.period_ticks or (child_phase - spec.phase_ticks) % spec.period_ticks:
+                timing_errors.append(
+                    f"child {child_index}: period {child_period} / phase {child_phase} ticks is not on the composite's base grid of "
+                    f"{spec.period_ticks} ticks (set controller_interface.update_rate_hz to "
+                    f"1 / ({self.base_period_ticks(spec.tick_s)} * dt))"
+                )
+        if timing_errors:
+            raise TimingError("; ".join(timing_errors))
+        self._child_specs = [
+            dataclasses.replace(spec.with_period(child_period, child_phase), schedule=self.schedule)
+            for child_period, (_, _, child_phase) in zip(child_periods, self.children)
+        ]
+        self._observation_windows = [_ChildObservationWindow(child_spec) for child_spec in self._child_specs]
+        for (child_controller, _, _), child_spec in zip(self.children, self._child_specs):
+            child_controller.reset(child_spec)
+
+    # Collect observations, run children whose update is due, and merge their commands.
+    def step(self, obs: Observation) -> dict[str, np.ndarray]:
+        spec = self.spec
+        if spec is None:
+            raise RuntimeError("CompositeController: call reset(spec) first")
+        written_channels: set[str] = set()
+        # recover the scheduled edge - the actual tick can be late by up to tick_jitter_ticks
+        base_edge_index = int(helper_schedule_edge_index(obs.tick, spec.period_ticks, spec.phase_ticks))
+        scheduled_tick = spec.phase_ticks + base_edge_index * spec.period_ticks
+        if base_edge_index < 0 or obs.tick - scheduled_tick > spec.tick_jitter_ticks:
+            raise TimingError(
+                f"CompositeController called at tick {obs.tick}, which is not on its base grid "
+                f"(period {spec.period_ticks}, phase {spec.phase_ticks}, jitter <= "
+                f"{spec.tick_jitter_ticks} ticks)"
+            )
+        for (child_controller, _, _), child_spec, observation_window in zip(
+            self.children, self._child_specs, self._observation_windows
+        ):
+            observation_window.add_observation(obs)
+            if not helper_is_schedule_edge(scheduled_tick, child_spec.period_ticks, child_spec.phase_ticks):
+                continue
+            active_rings = None
+            active_ring_index = -1
+            if self.schedule == "round_robin":
+                active_ring_index = (
+                    int(helper_schedule_edge_index(scheduled_tick, child_spec.period_ticks, child_spec.phase_ticks))
+                    % spec.n_rings
+                )
+                active_rings = np.zeros(spec.n_rings, dtype=bool)
+                active_rings[active_ring_index] = True
+            child_actions = (
+                child_controller.step(
+                    observation_window.release_observation(obs.tick, obs.dt_s, active_rings)
+                )
+                or {}
+            )
+            for channel_name, command_values in child_actions.items():
+                held_commands = self._get_held_command(spec, obs, channel_name)
+                command_array = np.asarray(command_values)
+                if command_array.shape != held_commands.shape:
+                    raise ChannelError(
+                        f"child {child_controller.name!r} wrote {channel_name} with shape {command_array.shape}; expected {held_commands.shape}"
+                    )
+                if command_array.dtype.kind not in "biu":
+                    raise TypeError(
+                        f"child {child_controller.name!r} wrote {channel_name} with dtype {command_array.dtype}; expected integer codes"
+                    )
+                if active_ring_index >= 0 and spec.channels[channel_name].shape[:2] == ("B", "N"):
+                    held_commands[:, active_ring_index] = command_array[:, active_ring_index]
+                else:
+                    held_commands[...] = command_array
+                written_channels.add(channel_name)
+        return {channel_name: self._held_commands[channel_name].copy() for channel_name in written_channels}
+
+    # every child's telemetry, keys prefixed `<child name>.` (`<name><index>.` when two share a name).
+    def telemetry(self) -> dict[str, np.ndarray]:
+        combined_telemetry = {}
+        child_names = [child.name for child, _, _ in self.children]
+        for child_index, (child_controller, _, _) in enumerate(self.children):
+            metric_prefix = (
+                child_controller.name
+                if child_names.count(child_controller.name) == 1
+                else f"{child_controller.name}{child_index}"
+            )
+            for metric_name, metric_values in controller_telemetry(child_controller).items():
+                combined_telemetry[f"{metric_prefix}.{metric_name}"] = metric_values
+        return combined_telemetry

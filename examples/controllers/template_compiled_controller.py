@@ -32,15 +32,15 @@ def my_init(spec_i64, spec_f64):
     n = spec_i64[api.SPEC_I_N_RINGS]
     p = np.zeros(6, dtype=np.int64)
     p[0] = n
-    p[1] = api.obs_offset(spec_i64, _LATEST)          # monitor code (held), one per ring
-    p[2] = api.obs_offset(spec_i64, _APPLIED)         # latched heater register (warm start)
-    p[3] = api.act_offset(spec_i64, _HEATER)
+    p[1] = api.helper_sensor_channel_offset(spec_i64, _LATEST)          # monitor code (held), one per ring
+    p[2] = api.helper_sensor_channel_offset(spec_i64, _APPLIED)         # latched heater register (warm start)
+    p[3] = api.helper_actuator_channel_offset(spec_i64, _HEATER)
     p[4] = spec_i64[api.SPEC_I_HEATER_MIN]
     p[5] = spec_i64[api.SPEC_I_HEATER_MAX]
     pf = np.zeros(3)
-    pf[0] = api.user_f64(spec_f64, 0)                 # peak code
-    pf[1] = api.user_f64(spec_f64, 1)                 # fraction
-    pf[2] = api.user_f64(spec_f64, 2)                 # k_i (codes per step per unit normalized error)
+    pf[0] = api.helper_float_controller_parameter(spec_f64, 0)                 # peak code
+    pf[1] = api.helper_float_controller_parameter(spec_f64, 1)                 # fraction
+    pf[2] = api.helper_float_controller_parameter(spec_f64, 2)                 # k_i (codes per step per unit normalized error)
     s_i = np.ones(1, dtype=np.int64)                  # [first]
     s_f = np.zeros(n)                                 # heater code per ring (float)
     return p, pf, s_i, s_f

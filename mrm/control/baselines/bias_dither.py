@@ -149,23 +149,23 @@ def bias_init(spec_i64, spec_f64):
     n = spec_i64[api.SPEC_I_N_RINGS]
     p = np.zeros(_IP_INIT_CODES + n, dtype=np.int64)
     p[_IP_N_RINGS] = n
-    p[_IP_OFF_BIAS] = api.act_offset(spec_i64, _BIAS)
-    p[_IP_OFF_HEATER] = api.act_offset(spec_i64, _HEATER)
-    p[_IP_OFF_SAMPLES] = api.obs_offset(spec_i64, _SAMPLES)
-    p[_IP_OFF_COUNT] = api.obs_offset(spec_i64, _COUNT)
-    p[_IP_OFF_VALID] = api.obs_offset(spec_i64, _VALID)
-    p[_IP_OFF_APPLIED] = api.obs_offset(spec_i64, _HAPPLIED)
+    p[_IP_OFF_BIAS] = api.helper_actuator_channel_offset(spec_i64, _BIAS)
+    p[_IP_OFF_HEATER] = api.helper_actuator_channel_offset(spec_i64, _HEATER)
+    p[_IP_OFF_SAMPLES] = api.helper_sensor_channel_offset(spec_i64, _SAMPLES)
+    p[_IP_OFF_COUNT] = api.helper_sensor_channel_offset(spec_i64, _COUNT)
+    p[_IP_OFF_VALID] = api.helper_sensor_channel_offset(spec_i64, _VALID)
+    p[_IP_OFF_APPLIED] = api.helper_sensor_channel_offset(spec_i64, _HAPPLIED)
     p[_IP_M] = spec_i64[api.SPEC_I_M]
     for k in range(_N_USER_I):
-        p[_IP_PHASE_SAMPLES + k] = api.user_i64(spec_i64, k)   # phase samples .. stagger (see the layout)
+        p[_IP_PHASE_SAMPLES + k] = api.helper_integer_controller_parameter(spec_i64, k)   # phase samples .. stagger (see the layout)
     for i in range(n):
-        p[_IP_INIT_CODES + i] = api.user_i64(spec_i64, _N_USER_I + i)
+        p[_IP_INIT_CODES + i] = api.helper_integer_controller_parameter(spec_i64, _N_USER_I + i)
     pf = np.zeros(_N_USER_F + 3)
     for k in range(_N_USER_F):
-        pf[k] = api.user_f64(spec_f64, k)
+        pf[k] = api.helper_float_controller_parameter(spec_f64, k)
     pf[_FP_CODE_LO] = spec_i64[api.SPEC_I_HEATER_MIN]
     pf[_FP_CODE_HI] = spec_i64[api.SPEC_I_HEATER_MAX]
-    pf[_FP_SPAN] = api.user_f64(spec_f64, _N_USER_F)
+    pf[_FP_SPAN] = api.helper_float_controller_parameter(spec_f64, _N_USER_F)
     J = p[_IP_J]
     s_i = np.zeros(1 + _IS_PER_RING * n, dtype=np.int64)
     s_i[0] = 1

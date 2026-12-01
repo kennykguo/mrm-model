@@ -18,7 +18,7 @@ import pytest
 
 import test_ctrl_a_harness as harness
 from mrm.control import registry
-from mrm.control.api import ActionValidator, fast_action_size, fast_observation_size
+from mrm.control.api import ActionValidator, helper_fast_action_size, helper_fast_observation_size
 from mrm.control.baselines import bias_dither
 from mrm.control.baselines.bias_dither import BiasDither, bias_fast, demod_reference
 
@@ -39,11 +39,11 @@ def test_fast_kernel_equals_python_reference_bit_for_bit():
     N = spec.n_rings
     rng = np.random.default_rng(3)
     codes = rng.integers(20000, 40000, size=(400, N))
-    fobs = np.zeros(fast_observation_size(N), np.int64)
-    fact = np.zeros(fast_action_size(N), np.int64)
+    fobs = np.zeros(helper_fast_observation_size(N), np.int64)
+    fact = np.zeros(helper_fast_action_size(N), np.int64)
     got = [[] for _ in range(N)]
     R = bias_dither._FS_HIST + int(p_i[bias_dither._IP_J])
-    # fast-kernel observation: [tick, N, new flag[N], monitor code[N], sample tick[N]] (api.fast_observation_size)
+    # fast-kernel observation: [tick, N, new flag[N], monitor code[N], sample tick[N]] (api.helper_fast_observation_size)
     for t in range(codes.shape[0]):
         fobs[0], fobs[1] = 4 * t, N
         fobs[2:2 + N] = 1
@@ -68,8 +68,8 @@ def toy_fast_loop(ctrl, spec, toy: harness.ToyRings, n_steps: int, m: int = 3, d
     whose bias offset acts on the next sample (as the plant's DAC latency would)."""
     v = ActionValidator(spec)
     N = spec.n_rings
-    fobs = np.zeros((spec.n_batch, fast_observation_size(N)), np.int64)
-    fact = np.zeros((spec.n_batch, fast_action_size(N)), np.int64)
+    fobs = np.zeros((spec.n_batch, helper_fast_observation_size(N)), np.int64)
+    fact = np.zeros((spec.n_batch, helper_fast_action_size(N)), np.int64)
     off = np.zeros((spec.n_batch, N), np.int64)
     xs = []
     for k in range(n_steps):

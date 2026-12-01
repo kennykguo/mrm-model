@@ -157,7 +157,7 @@ def test_spec_without_exposed_sensor_hides_it():
     s = make_spec(expose=["tx.monitor.latest", "tx.monitor.count", "tx.monitor.samples", "tx.monitor.sample_ticks"])
     assert "temp.die" not in s.channels
     si, _ = api.pack_controller_spec_arrays(s)
-    assert api.obs_offset(si, TEMP_ID_BASE) == -1
+    assert api.helper_sensor_channel_offset(si, TEMP_ID_BASE) == -1
 
 
 # -------------------------------------------------------------------------------------- BaseController, PerRing, PerDie
@@ -512,15 +512,15 @@ def integrator_init(spec_i64, spec_f64):
     n = spec_i64[api.SPEC_I_N_RINGS]
     p = np.zeros(8, dtype=np.int64)
     p[_P_N_RINGS] = n
-    p[_P_LATEST_OFF] = api.obs_offset(spec_i64, LATEST)
-    p[_P_HEATER_OFF] = api.act_offset(spec_i64, HEATER)
-    p[_P_SETPOINT] = api.user_i64(spec_i64, 0)
-    p[_P_KI] = api.user_i64(spec_i64, 1)
-    p[_P_SHIFT] = api.user_i64(spec_i64, 2)
+    p[_P_LATEST_OFF] = api.helper_sensor_channel_offset(spec_i64, LATEST)
+    p[_P_HEATER_OFF] = api.helper_actuator_channel_offset(spec_i64, HEATER)
+    p[_P_SETPOINT] = api.helper_integer_controller_parameter(spec_i64, 0)
+    p[_P_KI] = api.helper_integer_controller_parameter(spec_i64, 1)
+    p[_P_SHIFT] = api.helper_integer_controller_parameter(spec_i64, 2)
     p[_P_CODE_MIN] = spec_i64[api.SPEC_I_HEATER_MIN]
     p[_P_CODE_MAX] = spec_i64[api.SPEC_I_HEATER_MAX]
     pf = np.zeros(1)
-    pf[0] = api.user_f64(spec_f64, 0)
+    pf[0] = api.helper_float_controller_parameter(spec_f64, 0)
     return p, pf, np.zeros(1 + n, dtype=np.int64), np.zeros(1)
 
 
@@ -549,11 +549,11 @@ def test_spec_arrays_tables():
     si, sf = api.pack_controller_spec_arrays(s, [7, 8, 9], [0.5], latency_ticks=3)
     assert si[api.SPEC_I_N_RINGS] == 4 and si[api.SPEC_I_M] == 3 and si[api.SPEC_I_LATENCY_TICKS] == 3
     assert si[api.SPEC_I_OBS_SIZE] == s.layout.obs_size and si[api.SPEC_I_ACT_SIZE] == s.layout.act_size
-    assert api.obs_offset(si, LATEST) == s.layout.obs_field("tx.monitor.latest").offset
-    assert api.new_offset(si, int(ObsId.TX_MONITOR_COUNT)) == s.layout.new_field("tx.monitor.count").offset
-    assert api.act_offset(si, int(ActId.TX_BIAS)) == s.layout.act_field("tx.bias").offset
-    assert api.act_offset(si, int(ActId.TX_ASSIGNMENT)) == -1 and api.obs_offset(si, 999) == -1
-    assert [api.user_i64(si, k) for k in range(3)] == [7, 8, 9] and api.user_f64(sf, 0) == 0.5
+    assert api.helper_sensor_channel_offset(si, LATEST) == s.layout.obs_field("tx.monitor.latest").offset
+    assert api.helper_new_sample_flags_offset(si, int(ObsId.TX_MONITOR_COUNT)) == s.layout.new_field("tx.monitor.count").offset
+    assert api.helper_actuator_channel_offset(si, int(ActId.TX_BIAS)) == s.layout.act_field("tx.bias").offset
+    assert api.helper_actuator_channel_offset(si, int(ActId.TX_ASSIGNMENT)) == -1 and api.helper_sensor_channel_offset(si, 999) == -1
+    assert [api.helper_integer_controller_parameter(si, k) for k in range(3)] == [7, 8, 9] and api.helper_float_controller_parameter(sf, 0) == 0.5
     assert sf[api.SPEC_F_TICK_S] == 1e-6 and sf[api.SPEC_F_PERIOD_S] == pytest.approx(1e-5)
 
 
@@ -650,11 +650,11 @@ def test_call_step_batch_matches_rows():
 
 def test_fast_kernel_layout_helpers():
     n = 8
-    assert api.fast_observation_size(n) == 2 + 3 * n and api.fast_action_size(n) == 2 * n
-    idx = sorted([api.fo_new(i, n) for i in range(n)] + [api.fo_code(i, n) for i in range(n)]
-                 + [api.fo_sample_tick(i, n) for i in range(n)])
-    assert idx == list(range(api.FO_HEADER, api.fast_observation_size(n)))
-    assert sorted([api.fa_heater(i, n) for i in range(n)] + [api.fa_bias(i, n) for i in range(n)]) == list(range(2 * n))
+    assert api.helper_fast_observation_size(n) == 2 + 3 * n and api.helper_fast_action_size(n) == 2 * n
+    idx = sorted([api.helper_fast_new_sample_flag_index(i, n) for i in range(n)] + [api.helper_fast_monitor_code_index(i, n) for i in range(n)]
+                 + [api.helper_fast_sample_tick_index(i, n) for i in range(n)])
+    assert idx == list(range(api.FO_HEADER, api.helper_fast_observation_size(n)))
+    assert sorted([api.helper_fast_heater_offset_index(i, n) for i in range(n)] + [api.helper_fast_bias_offset_index(i, n) for i in range(n)]) == list(range(2 * n))
 
 
 def test_compiled_init_must_return_flat_arrays():
@@ -705,8 +705,8 @@ def test_expose_keeps_channel_ids_and_block_counts():
     s = make_spec(hw=hw, expose=["temp.die", "tx.monitor.samples"])
     assert "tx.monitor.count" in s.channels                                   # exposed with its block
     si, _ = api.pack_controller_spec_arrays(s)
-    assert api.obs_offset(si, TEMP_ID_BASE) == -1                             # temp.bank hidden
-    assert api.obs_offset(si, TEMP_ID_BASE + 1) == s.layout.obs_field("temp.die").offset
+    assert api.helper_sensor_channel_offset(si, TEMP_ID_BASE) == -1                             # temp.bank hidden
+    assert api.helper_sensor_channel_offset(si, TEMP_ID_BASE + 1) == s.layout.obs_field("temp.die").offset
     assert [t.name for t in s.temp_sensors][1] == "die"                       # index s of TEMP_ID_BASE + s
     t = s.with_period(40)
     assert t.layout.obs_field("temp.die").ch_id == TEMP_ID_BASE + 1
@@ -719,7 +719,7 @@ def test_compiled_out_of_range_command_is_clipped_not_wrapped():
     def init(si, sf):
         p = np.zeros(2, np.int64)
         p[0] = si[api.SPEC_I_N_RINGS]
-        p[1] = api.act_offset(si, HEATER)
+        p[1] = api.helper_actuator_channel_offset(si, HEATER)
         return p, np.zeros(0), np.zeros(0, np.int64), np.zeros(0)
 
     @nb.njit

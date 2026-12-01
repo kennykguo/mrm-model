@@ -341,21 +341,21 @@ def dither_init(spec_i64, spec_f64):
     p = np.zeros(_D_NI + n, dtype=np.int64)
     p[0] = n
     p[1] = spec_i64[api.SPEC_I_M]
-    p[2] = api.obs_offset(spec_i64, _SAMPLES)
-    p[3] = api.obs_offset(spec_i64, _COUNT)
-    p[4] = api.obs_offset(spec_i64, _VALID)
-    p[5] = api.obs_offset(spec_i64, _APPLIED)
-    p[6] = api.act_offset(spec_i64, _HEATER)
+    p[2] = api.helper_sensor_channel_offset(spec_i64, _SAMPLES)
+    p[3] = api.helper_sensor_channel_offset(spec_i64, _COUNT)
+    p[4] = api.helper_sensor_channel_offset(spec_i64, _VALID)
+    p[5] = api.helper_sensor_channel_offset(spec_i64, _APPLIED)
+    p[6] = api.helper_actuator_channel_offset(spec_i64, _HEATER)
     for k in range(6):
-        p[7 + k] = api.user_i64(spec_i64, k)          # mode, h, blank, stagger, J, has_init
+        p[7 + k] = api.helper_integer_controller_parameter(spec_i64, k)          # mode, h, blank, stagger, J, has_init
     for i in range(n):
-        p[_D_NI + i] = api.user_i64(spec_i64, 6 + i)
+        p[_D_NI + i] = api.helper_integer_controller_parameter(spec_i64, 6 + i)
     pf = np.zeros(_D_NUF + 3)
     for k in range(_D_NUF):
-        pf[k] = api.user_f64(spec_f64, k)
+        pf[k] = api.helper_float_controller_parameter(spec_f64, k)
     pf[9] = spec_i64[api.SPEC_I_HEATER_MIN]
     pf[10] = spec_i64[api.SPEC_I_HEATER_MAX]
-    pf[11] = api.user_f64(spec_f64, _D_NUF)
+    pf[11] = api.helper_float_controller_parameter(spec_f64, _D_NUF)
     J = p[11]
     s_i = np.zeros(1 + _D_SI * n, dtype=np.int64)
     s_i[0] = 1

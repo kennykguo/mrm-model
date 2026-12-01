@@ -77,8 +77,8 @@ def test_config_expose_limits_the_sensor_channels():
     want = ("temp.die0", "tx.monitor.count", "tx.monitor.samples")      # a block exposes its count
     assert tuple(sorted(spec.sensors)) == want
     si, _ = api.pack_controller_spec_arrays(spec)
-    assert api.obs_offset(si, int(ObsId.TX_HEATER_APPLIED)) == -1
-    assert api.obs_offset(si, int(ObsId.TX_MONITOR_SAMPLES)) >= 0
+    assert api.helper_sensor_channel_offset(si, int(ObsId.TX_HEATER_APPLIED)) == -1
+    assert api.helper_sensor_channel_offset(si, int(ObsId.TX_MONITOR_SAMPLES)) >= 0
     # the runner's controller sees exactly those channels
     probe = _Probe()
     _run(cfg, probe, 50e-6)
@@ -180,7 +180,7 @@ class _RingCounter:
 def _rr_init(si, sf):
     p = np.zeros(2, np.int64)
     p[0] = si[api.SPEC_I_N_RINGS]
-    p[1] = api.act_offset(si, _HEATER)
+    p[1] = api.helper_actuator_channel_offset(si, _HEATER)
     return p, np.zeros(0), np.zeros(1 + p[0], np.int64), np.zeros(0)
 
 
@@ -265,7 +265,7 @@ def test_on_out_of_range_error_on_the_compiled_path():
 def _cnt_init(si, sf):
     p = np.zeros(2, np.int64)
     p[0] = si[api.SPEC_I_N_RINGS]
-    p[1] = api.act_offset(si, _HEATER)
+    p[1] = api.helper_actuator_channel_offset(si, _HEATER)
     return p, np.zeros(0), np.zeros(2, np.int64), np.zeros(0)
 
 

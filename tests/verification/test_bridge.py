@@ -359,7 +359,7 @@ _HEATER_ID = int(ActId.TX_HEATER)
 def _swing_init(spec_i64, spec_f64):
     p = np.zeros(2, np.int64)
     p[0] = spec_i64[api.SPEC_I_N_RINGS]
-    p[1] = api.act_offset(spec_i64, _HEATER_ID)
+    p[1] = api.helper_actuator_channel_offset(spec_i64, _HEATER_ID)
     return p, np.zeros(0), np.zeros(1, np.int64), np.zeros(0)
 
 

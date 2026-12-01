@@ -33,3 +33,23 @@ from .optics import physics_energy_decay_rates_from_ring as again
 """
     findings = check_source(source, ROOT / "mrm/plant/optics.py")
     assert [f.line for f in findings if f.rule == "function-alias"] == [2, 4, 6]
+
+
+
+def test_forwarders_have_one_name_but_adapters_can_supply_a_default_or_change_argument_order():
+    source = """@compiled
+def helper_read(words, index):
+    return words[index]
+@compiled
+def old(words, key):
+    return helper_read(words, key)
+@compiled
+def helper_first(words, key=0):
+    return helper_read(words, key)
+@compiled
+def helper_swapped(key, words):
+    return helper_read(words, key)
+def helper_python(words, index):
+    return helper_read(words, index)
+"""
+    assert [f.line for f in check_source(source) if f.rule == "function-alias"] == [5]

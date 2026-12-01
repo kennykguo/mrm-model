@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import numpy as np
-from mrm.control.api import fast_action_size, fast_observation_size
+from mrm.control.api import helper_fast_action_size, helper_fast_observation_size
 from mrm.core import rng
 from mrm.core.timing import helper_delay_queue_capacity
 from mrm.plant import electrical, optics, phase, selfheat, sensing, thermal
@@ -471,8 +471,8 @@ def assembly_engine_records(
         pipe_meta=np.zeros((B, 2), np.int64),
         sat=np.zeros((B, A), np.int64),
         tune=np.zeros((B, L), np.int64),
-        fobs=np.zeros((B, fast_observation_size(N)), np.int64),
-        fact=np.zeros((B, fast_action_size(N)), np.int64),
+        fobs=np.zeros((B, helper_fast_observation_size(N)), np.int64),
+        fact=np.zeros((B, helper_fast_action_size(N)), np.int64),
         # metrics accumulators, oracle scratch, Truth rows, records
         m_af=metrics_st.af,
         m_ai=metrics_st.ai,
