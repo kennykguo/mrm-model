@@ -209,7 +209,7 @@ class DatapathBank:
 
     # `bitstat` with the level codes computed by a mrm.plant.sensing.MonitorBank from the per-level PD powers p1_w / p0_w (W - optics RING_OUTPUT_ROW_LEVEL_ONE_TOTAL_CLOCKWISE_DROP_POWER / RING_OUTPUT_ROW_LEVEL_ZERO_TOTAL_CLOCKWISE_DROP_POWER) through this sampler's bandwidth.
     # rin_per_hz - the laser RIN (pp.laser.rin_per_hz, (B,) or scalar), which the sampler sees over its whole bandwidth.
-    # t_adc_k / t_base_k - the ADC reference temperature, as in MonitorBank.tick.
+    # t_adc_k / t_base_k - the ADC reference temperature, as in MonitorBank.physics_sample_monitor_tick.
     # axes - B = simulated worlds, N = rings or lanes.
     def physics_sample_monitor_window(
         self: DatapathBank,  # self = state (mixed units) - lane counters, traffic settings and pending error reports - type DatapathBank
@@ -228,7 +228,7 @@ class DatapathBank:
     ) -> (
         NDArray[np.int64]  # return = n_above (samples) - total threshold crossings in the bit window - type int64 ndarray, shape (B,N)
     ):
-        mu1, mu0, s1, s0 = monitor.level_codes(p1_w, p0_w, p_bg_w, t_pd_k, t_adc_k, pga_select,
+        mu1, mu0, s1, s0 = monitor.physics_binary_level_statistics(p1_w, p0_w, p_bg_w, t_pd_k, t_adc_k, pga_select,
                                                tau_s=self.hw.bitstat_tau_s,
                                                noise_a_per_rt_hz=self.hw.bitstat_noise_a_per_rt_hz,
                                                rin_per_hz=rin_per_hz, t_base_k=t_base_k)

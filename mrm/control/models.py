@@ -32,7 +32,7 @@ Default target: the OMA-optimal detuning among open-loop-stable points of the no
    (one N x N linear solve, iterated with the heater-resistor temperature for the loss-vs-T term);
 5. heater drive from the driver law with the TCR at the heater-resistor temperature
    (``electrical.solver_heater_power_row`` with g_self = 0, ideal DAC transfer), inverted for the code;
-6. monitor code from ``MonitorHw.ideal_code`` (PD current + dark current at the PD observer temperature).
+6. monitor code from ``MonitorHw.physics_ideal_monitor_code`` (PD current + dark current at the PD observer temperature).
 
 Linear model (one ring, deviations from the operating point; SI, codes)
 -----------------------------------------------------------------------
@@ -51,7 +51,7 @@ tens of pm). Outputs y = [monitor code (codes), delta (m)].
 - Optics (finite differences of the exact bus solution): dP_abs = a_R (dT_R + d) + a_H dT_H,
   dP_drop = m_R (dT_R + d) + m_H dT_H; s_R = d lambda_res / dT_R. (a_d, m_d: the rigid-shift slopes d/d delta at
   fixed temperatures, kept in the StaticPoint for reports.)
-- Monitor: dy = g_y dP_drop with g_y = codes per W at the PD (``MonitorHw.codes_per_w``).
+- Monitor: dy = g_y dP_drop with g_y = codes per W at the PD (``MonitorHw.physics_optical_to_code_gain``).
 
     A = A_th + b_h k_T c_H + b_w (a_R c_R + a_H c_H)      B = [b_h k_u, b_w a_R]
     C = [g_y (m_R c_R + m_H c_H); s_R c_R]                 D = [[0, g_y m_R], [0, s_R]]
@@ -541,15 +541,15 @@ def static_point(pp, b: int = 0, detuning_m=None, *, cond: Conditions | None = N
     idx = np.arange(N)
     oma = np.abs(res.pout1[idx, line] - res.pout0[idx, line])
     # monitor (nominal hardware of this PlantParams; one world)
-    hw = MonitorHw.from_plant_params(pp)
+    hw = MonitorHw.assembly_monitor_from_plant(pp)
     bb = b if hw.B > 1 else 0
     p_bus = res.p_in.sum(axis=1)
-    i_sig, i_dark = hw.photocurrent_a(np.broadcast_to(res.drop_sum, (hw.B, N)), np.broadcast_to(p_bus, (hw.B, N)),
+    i_sig, i_dark = hw.physics_signal_and_dark_currents(np.broadcast_to(res.drop_sum, (hw.B, N)), np.broadcast_to(p_bus, (hw.B, N)),
                                       np.broadcast_to(t_pd, (hw.B, N)))
-    y = hw.ideal_code(i_sig + i_dark, pga_select)[bb]
-    gy = hw.codes_per_w(pga_select)[bb]
-    cpa = (hw.ideal_code(1.0, pga_select) - hw.ideal_code(0.0, pga_select))[bb]
-    sig = hw.white_sigma_a(i_sig, i_dark)[bb] * np.abs(cpa)
+    y = hw.physics_ideal_monitor_code(i_sig + i_dark, pga_select)[bb]
+    gy = hw.physics_optical_to_code_gain(pga_select)[bb]
+    cpa = (hw.physics_ideal_monitor_code(1.0, pga_select) - hw.physics_ideal_monitor_code(0.0, pga_select))[bb]
+    sig = hw.physics_white_current_noise(i_sig, i_dark)[bb] * np.abs(cpa)
     y_sigma = np.sqrt(sig ** 2 + 1.0 / 12.0)
     G = _thermal_dc(pp, b)
     z_opt = G[sysm.ring_obs, sysm.wg_src]
@@ -594,9 +594,9 @@ def static_point(pp, b: int = 0, detuning_m=None, *, cond: Conditions | None = N
         nan = np.full(N, np.nan)
         kw = dict(s_m_per_k=nan, dpabs_dtr=nan, dpabs_dth=nan, dpabs_dd=nan, dpdrop_dtr=nan, dpdrop_dth=nan,
                   dpdrop_dd=nan, dp_dcode=nan, dp_dth_heater=nan, loop_gain_opt=nan)
-    i0_sig, _ = hw.photocurrent_a(np.zeros((hw.B, N)), np.broadcast_to(p_bus, (hw.B, N)),
+    i0_sig, _ = hw.physics_signal_and_dark_currents(np.zeros((hw.B, N)), np.broadcast_to(p_bus, (hw.B, N)),
                                   np.broadcast_to(t_pd, (hw.B, N)))
-    y_zero = hw.ideal_code(i0_sig + i_dark, pga_select)[bb]
+    y_zero = hw.physics_ideal_monitor_code(i0_sig + i_dark, pga_select)[bb]
     if kw.get("p_drop_peak_w") is not None:
         kw["y_peak_code"] = y + gy * (kw["p_drop_peak_w"] - res.drop_sum)
     return StaticPoint(detuning_m=resonance_detuning_m(pp, b, t_ring, cond), t_ring_k=t_ring, t_heater_k=t_h,
@@ -1018,7 +1018,7 @@ def _adc_phases(pp) -> np.ndarray:
     """(N,) sample phase of every ring's monitor ADC in ticks (``ring.monitor.adc_mux``: round_robin staggers the
     rings that share a converter; the plant's own rule, ``mrm.plant.sensing.MonitorHw.phase``)."""
     from mrm.plant.sensing import MonitorHw
-    return np.asarray(MonitorHw.from_plant_params(pp).phase, np.int64).reshape(-1)
+    return np.asarray(MonitorHw.assembly_monitor_from_plant(pp).phase, np.int64).reshape(-1)
 
 
 def _timing(pp, cfg, Ts, latency_ticks, measurement, transport_delay: bool = True, b: int = 0,

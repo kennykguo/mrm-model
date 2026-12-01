@@ -23,7 +23,7 @@ from mrm.plant.traffic.transmission import (
 # an m-sequence tick has about 0.5 +/-0.004 ones density.
 # that fluctuation would bypass the exact PRBS window and incorrectly draw Binomial(n_win,n1/nb).
 # each '1' bit reads above the threshold with p1 = P(N(mu1, sig1^2) >= thr + 0.5), each '0' bit with p0 likewise, so above = Binomial(n1, p1) + Binomial(n0, p0),   E[above | n1] = n1 p1 + n0 p0.
-# mu/sig (N,) in monitor codes from mrm.plant.sensing.monitor_level_codes_row - thr (N,) the threshold code.
+# mu/sig (N,) in monitor codes from mrm.plant.sensing.physics_monitor_level_statistics_row - thr (N,) the threshold code.
 # outputs (N,) - out_above (datapath.bitstat_above), out_n1 (the window's ones, known to the TX), out_a1, out_a0.
 # axes - N = rings or lanes, W = packed words.
 @njit(cache=True, _nrt=False)

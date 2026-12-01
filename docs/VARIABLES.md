@@ -768,38 +768,38 @@ One plant step [k, k + h) runs these parts in this order (kernel._world_loop). E
 | `S.ctrl_s_i64` |  | ctrl_io | Integer state of the compiled controller. Also written by the fast kernel (controller.fast_kernel). |  | (B, n) | controller.step | `S.ctrl_p_i64` `S.ctrl_s_i64_init` `S.obs` |
 | `S.fact` |  | ctrl_io | Fast-kernel action: heater and bias code offsets (held until the next call). | code | (B, 2N) | controller.fast_kernel | `S.ctrl_s_f64` `S.ctrl_s_i64` `S.fobs` |
 | `S.fobs` |  | ctrl_io | Fast-kernel observation: [tick, N, new, code, sample tick] of the samples released now. | code | (B, 2 + 3N) | kernel._fast_tick_a | `P.mo_lat` `S.mo_fm` `S.mo_fr` `S.mo_fv` `ring_int.fast_seen` |
-| `S.mo_samples` |  | ctrl_io | Monitor samples released at the last edge (channel tx.monitor.samples). | code | (B, N, M) | sensing.monitor_release_row | `P.mo_lat` `S.mo_fm` `S.mo_fr` `S.mo_fv` |
-| `S.mo_ticks` |  | ctrl_io | Sample tick of each released monitor sample (channel tx.monitor.sample_ticks). | tick | (B, N, M) | sensing.monitor_release_row | `P.mo_lat` `S.mo_fm` `S.mo_fr` |
+| `S.mo_samples` |  | ctrl_io | Monitor samples released at the last edge (channel tx.monitor.samples). | code | (B, N, M) | sensing.io_release_monitor_row | `P.mo_lat` `S.mo_fm` `S.mo_fr` `S.mo_fv` |
+| `S.mo_ticks` |  | ctrl_io | Sample tick of each released monitor sample (channel tx.monitor.sample_ticks). | tick | (B, N, M) | sensing.io_release_monitor_row | `P.mo_lat` `S.mo_fm` `S.mo_fr` |
 | `S.obs` |  | ctrl_io | Observation vector obs_i64 packed at the edge (every sensor channel and its new flag). | code | (B, n_obs) | io.packing_released_observation | `P.obs_map` `P.schedule` `S.mo_samples` `S.mo_ticks` `S.ts_latest` `S.ts_new` `ring_bool.err_valid` `ring_bool.mo_new` `ring_bool.mo_over` `ring_bool.mo_valid` `ring_bool.rb_new` `ring_int.bi_reg` `ring_int.bs_above` `ring_int.dp_bits` `ring_int.dp_err` `ring_int.dp_ones` `ring_int.he_reg` `ring_int.mo_count` `ring_int.mo_latest` `ring_int.rb_i` `ring_int.rb_v` `world_int.edge_idx` |
 | `S.pipe_meta` |  | state | Controller pipeline: [head, count]. | index | (B, 2) | io.io_enqueue_command_vector, io.io_release_due_command_vector | `P.ctrl_latency` |
 | `S.pipe_ticks` |  | state | Controller pipeline: latch tick of each queued command. | tick | (B, D) | io.io_enqueue_command_vector | `P.ctrl_latency` |
 | `S.pipe_vals` |  | state | Controller pipeline: queued command vectors (the controller latency). | code | (B, D, A) | io.io_enqueue_command_vector | `S.act` |
 | `S.sat` |  | counter | Clip count of every command element (run total). | count | (B, A) | io.validation_clip_actuator_codes | `P.act_map` `S.act` |
-| `S.ts_latest` |  | ctrl_io | Latest released temperature-sensor code (held; channel temp.<name>). | code | (B, S) | sensing.temp_release_row | `S.ts_fm` `S.ts_fr` `S.ts_fv` |
-| `S.ts_new` |  | ctrl_io | True when a temperature-sensor code was released at the edge. | flag | (B, S) | sensing.temp_release_row | `S.ts_fm` `S.ts_fr` |
+| `S.ts_latest` |  | ctrl_io | Latest released temperature-sensor code (held; channel temp.<name>). | code | (B, S) | sensing.io_release_temperature_row | `S.ts_fm` `S.ts_fr` `S.ts_fv` |
+| `S.ts_new` |  | ctrl_io | True when a temperature-sensor code was released at the edge. | flag | (B, S) | sensing.io_release_temperature_row | `S.ts_fm` `S.ts_fr` |
 | `ring_bool.err_valid` |  | ctrl_io | True when a new error count was released at the edge (channel rx.error_count_valid). | flag | (B, N) | datapath.io_release_error_counts_for_world | `S.dp_fm` `S.dp_fr` |
-| `ring_bool.mo_new` |  | ctrl_io | True when at least one monitor sample was released at the edge. | flag | (B, N) | sensing.monitor_release_row | `S.mo_fm` `S.mo_fr` |
-| `ring_bool.mo_over` |  | ctrl_io | True when a released monitor sample clipped at an ADC rail (channel adc_overrange). | flag | (B, N) | sensing.monitor_release_row | `S.mo_fm` `S.mo_fr` `S.mo_fv` |
-| `ring_bool.mo_valid` |  | ctrl_io | False when a fault masked a released monitor sample (channel monitor_valid). Initial value: Plant._reset: True. | flag | (B, N) | sensing.monitor_release_row | `S.mo_fm` `S.mo_fr` `S.mo_fv` |
-| `ring_bool.rb_new` |  | ctrl_io | True when a heater readback was released at the edge. | flag | (B, N) | sensing.readback_release_row | `S.rb_fm` `S.rb_fr` |
-| `ring_float.mu0` | $\mu_0$ | tick | Ideal monitor code of NRZ level 0 for the bit-statistics sampler. | code | (B, N) | sensing.monitor_level_codes_row | `P.mo_pga` `P.mo_pr` `P.mo_pw` `ring_float.p_bg` `ring_float.t_adc` `ring_float.t_pd` `ring_int.pga` `selfheat.r_drop_sum0` |
-| `ring_float.mu1` | $\mu_1$ | tick | Ideal monitor code of NRZ level 1 for the bit-statistics sampler. | code | (B, N) | sensing.monitor_level_codes_row | `P.mo_pga` `P.mo_pr` `P.mo_pw` `ring_float.p_bg` `ring_float.t_adc` `ring_float.t_pd` `ring_int.pga` `selfheat.r_drop_sum1` |
-| `ring_float.sig0` | $\sigma_0$ | tick | Noise of a level-0 bit sample at the sampler bandwidth. | code | (B, N) | sensing.monitor_level_codes_row | `P.dp_bs_stia` `P.dp_bs_tau` `P.dp_rin` `P.mo_pga` `P.mo_pr` `P.mo_pw` `P.mo_shot` `ring_float.p_bg` `ring_float.t_adc` `ring_float.t_pd` `ring_int.pga` `selfheat.r_drop_sum0` |
-| `ring_float.sig1` | $\sigma_1$ | tick | Noise of a level-1 bit sample at the sampler bandwidth. | code | (B, N) | sensing.monitor_level_codes_row | `P.dp_bs_stia` `P.dp_bs_tau` `P.dp_rin` `P.mo_pga` `P.mo_pr` `P.mo_pw` `P.mo_shot` `ring_float.p_bg` `ring_float.t_adc` `ring_float.t_pd` `ring_int.pga` `selfheat.r_drop_sum1` |
+| `ring_bool.mo_new` |  | ctrl_io | True when at least one monitor sample was released at the edge. | flag | (B, N) | sensing.io_release_monitor_row | `S.mo_fm` `S.mo_fr` |
+| `ring_bool.mo_over` |  | ctrl_io | True when a released monitor sample clipped at an ADC rail (channel adc_overrange). | flag | (B, N) | sensing.io_release_monitor_row | `S.mo_fm` `S.mo_fr` `S.mo_fv` |
+| `ring_bool.mo_valid` |  | ctrl_io | False when a fault masked a released monitor sample (channel monitor_valid). Initial value: Plant._reset: True. | flag | (B, N) | sensing.io_release_monitor_row | `S.mo_fm` `S.mo_fr` `S.mo_fv` |
+| `ring_bool.rb_new` |  | ctrl_io | True when a heater readback was released at the edge. | flag | (B, N) | sensing.io_release_heater_readback_row | `S.rb_fm` `S.rb_fr` |
+| `ring_float.mu0` | $\mu_0$ | tick | Ideal monitor code of NRZ level 0 for the bit-statistics sampler. | code | (B, N) | sensing.physics_monitor_level_statistics_row | `P.mo_pga` `P.mo_pr` `P.mo_pw` `ring_float.p_bg` `ring_float.t_adc` `ring_float.t_pd` `ring_int.pga` `selfheat.r_drop_sum0` |
+| `ring_float.mu1` | $\mu_1$ | tick | Ideal monitor code of NRZ level 1 for the bit-statistics sampler. | code | (B, N) | sensing.physics_monitor_level_statistics_row | `P.mo_pga` `P.mo_pr` `P.mo_pw` `ring_float.p_bg` `ring_float.t_adc` `ring_float.t_pd` `ring_int.pga` `selfheat.r_drop_sum1` |
+| `ring_float.sig0` | $\sigma_0$ | tick | Noise of a level-0 bit sample at the sampler bandwidth. | code | (B, N) | sensing.physics_monitor_level_statistics_row | `P.dp_bs_stia` `P.dp_bs_tau` `P.dp_rin` `P.mo_pga` `P.mo_pr` `P.mo_pw` `P.mo_shot` `ring_float.p_bg` `ring_float.t_adc` `ring_float.t_pd` `ring_int.pga` `selfheat.r_drop_sum0` |
+| `ring_float.sig1` | $\sigma_1$ | tick | Noise of a level-1 bit sample at the sampler bandwidth. | code | (B, N) | sensing.physics_monitor_level_statistics_row | `P.dp_bs_stia` `P.dp_bs_tau` `P.dp_rin` `P.mo_pga` `P.mo_pr` `P.mo_pw` `P.mo_shot` `ring_float.p_bg` `ring_float.t_adc` `ring_float.t_pd` `ring_int.pga` `selfheat.r_drop_sum1` |
 | `ring_int.bs_a0` |  | counter | Above-threshold samples of the zeros in the latest window. | count | (B, N) | datapath.physics_monitor_bit_window_for_world | `P.dp_key_dp` `P.dp_win_bits` `ring_float.mu0` `ring_float.sig0` `ring_int.bs_n1` `ring_int.bs_thr` |
 | `ring_int.bs_a1` |  | counter | Above-threshold samples of the ones in the latest window. | count | (B, N) | datapath.physics_monitor_bit_window_for_world | `P.dp_key_dp` `ring_float.mu1` `ring_float.sig1` `ring_int.bs_n1` `ring_int.bs_thr` |
 | `ring_int.bs_above` |  | ctrl_io | Bit-statistics samples above the threshold in the latest window (channel datapath.bitstat_above). | count | (B, N) | datapath.physics_monitor_bit_window_for_world | `P.dp_key_dp` `P.dp_mode` `P.dp_period` `P.dp_pre` `P.dp_win_bits` `P.dp_words` `ring_float.dens` `ring_float.mu0` `ring_float.mu1` `ring_float.sig0` `ring_float.sig1` `ring_int.bs_thr` `ring_int.dp_bitpos` |
 | `ring_int.bs_n1` |  | counter | Ones in the latest bit-statistics window (known to the transmitter). | count | (B, N) | datapath.physics_monitor_bit_window_for_world | `P.dp_key_dp` `P.dp_mode` `P.dp_win_bits` `ring_float.dens` `ring_int.dp_bitpos` |
 | `ring_int.dp_err` |  | ctrl_io | Latest released error count (held; channel rx.error_count). | count | (B, N) | datapath.io_release_error_counts_for_world | `S.dp_fm` `S.dp_fr` `S.dp_fv` |
 | `ring_int.fast_seen` |  | state | Release tick of the last monitor sample the fast kernel received. Initial value: Plant._reset: -1. | tick | (B, N) | kernel._fast_tick_a | `P.fast_on` `S.mo_fr` |
-| `ring_int.mo_count` |  | ctrl_io | Monitor samples released at the last edge (channel tx.monitor.count). | count | (B, N) | sensing.monitor_release_row | `P.mo_lat` `S.mo_fm` `S.mo_fr` `S.mo_fv` |
-| `ring_int.mo_latest` |  | ctrl_io | Latest released monitor ADC code (held; channel tx.monitor.latest). | code | (B, N) | sensing.monitor_release_row | `P.mo_lat` `S.mo_fm` `S.mo_fr` `S.mo_fv` |
-| `ring_int.rb_i` |  | ctrl_io | Latest released heater-current readback code (held; channel heater.readback_i). | code | (B, N) | sensing.readback_release_row | `S.rb_fm` `S.rb_fr` `S.rb_fv` |
-| `ring_int.rb_v` |  | ctrl_io | Latest released heater-voltage readback code (held; channel heater.readback_v). | code | (B, N) | sensing.readback_release_row | `S.rb_fm` `S.rb_fr` `S.rb_fv` |
+| `ring_int.mo_count` |  | ctrl_io | Monitor samples released at the last edge (channel tx.monitor.count). | count | (B, N) | sensing.io_release_monitor_row | `P.mo_lat` `S.mo_fm` `S.mo_fr` `S.mo_fv` |
+| `ring_int.mo_latest` |  | ctrl_io | Latest released monitor ADC code (held; channel tx.monitor.latest). | code | (B, N) | sensing.io_release_monitor_row | `P.mo_lat` `S.mo_fm` `S.mo_fr` `S.mo_fv` |
+| `ring_int.rb_i` |  | ctrl_io | Latest released heater-current readback code (held; channel heater.readback_i). | code | (B, N) | sensing.io_release_heater_readback_row | `S.rb_fm` `S.rb_fr` `S.rb_fv` |
+| `ring_int.rb_v` |  | ctrl_io | Latest released heater-voltage readback code (held; channel heater.readback_v). | code | (B, N) | sensing.io_release_heater_readback_row | `S.rb_fm` `S.rb_fr` `S.rb_fv` |
 | `world_int.edge_idx` |  | state | Index of the next controller edge, counted from the controller phase. Initial value: Plant._reset. | index | (B,) | kernel._advance_edge_a | `P.period` `P.phase` |
 | `world_int.edge_next` |  | state | Tick of the next controller edge. Initial value: Plant._reset: the first edge at or after k0. | tick | (B,) | kernel._advance_edge_a | `P.jitter` `P.key_sched` `P.period` `P.phase` `world_int.edge_idx` |
 | `world_int.fast_calls` |  | counter | Fast-kernel calls (run total). | count | (B,) | kernel._fast_tick_a | `S.mo_fr` |
-| `world_int.mon_lost` |  | counter | Monitor samples dropped at release because more than M arrived (run total). | count | (B,) | sensing.monitor_release_row | `S.mo_fm` |
+| `world_int.mon_lost` |  | counter | Monitor samples dropped at release because more than M arrived (run total). | count | (B,) | sensing.io_release_monitor_row | `S.mo_fm` |
 | `world_int.pending_edge` |  | ctrl_io | Python path: the edge tick at which the kernel stopped for the Python controller (-1 none). Initial value: Plant._reset: -1. | tick | (B,) | kernel._world_loop | `world_int.edge_next` |
 | `world_int.pipe_over` |  | counter | Commands lost because the controller pipeline was full (run total). | count | (B,) | kernel._push_act_a | `S.pipe_meta` |
 | `world_int.sat_first_elem` |  | counter | act_i64 index of the first out-of-range command element. | index | (B,) | kernel._first_out_of_range_a | `P.act_map` `S.act` |
@@ -877,7 +877,7 @@ One plant step [k, k + h) runs these parts in this order (kernel._world_loop). E
 | value | symbol | kind | meaning | unit | shape | updated by | depends on |
 |---|---|---|---|---|---|---|---|
 | `ring_int.he_add` |  | tick | dac_glitch code offset of the scenario fault (0 without the fault). | code | (B, N) | kernel._world_loop | `S.sc_v0` `ring_int8.fault` |
-| `ring_int8.fault` |  | tick | Fault mask of the ring (FAULT_* bits: adc_drop, adc_stuck, adc_saturate, dac_glitch). | flag | (B, N) | sensing.fault_mask_row | `S.sc_v0` |
+| `ring_int8.fault` |  | tick | Fault mask of the ring (FAULT_* bits: adc_drop, adc_stuck, adc_saturate, dac_glitch). | flag | (B, N) | sensing.packing_ring_fault_flags | `S.sc_v0` |
 
 ### Bias DAC
 
@@ -1021,7 +1021,7 @@ One plant step [k, k + h) runs these parts in this order (kernel._world_loop). E
 | value | symbol | kind | meaning | unit | shape | updated by | depends on |
 |---|---|---|---|---|---|---|---|
 | `S.ts_in` |  | tick | True temperature at each temperature-sensor site (its thermal observer). Initial value: Plant._reset: the base temperature. | K | (B, S) | kernel._world_loop | `P.th_temp_obs` `S.th_t_obs` |
-| `ring_float.i_dark` | $I_{\mathrm{dark}}$ | tick | Dark current of the monitor PD at the PD temperature. | A | (B, N) | sensing.dark_current_a | `P.mo_pw` `ring_float.t_pd` |
+| `ring_float.i_dark` | $I_{\mathrm{dark}}$ | tick | Dark current of the monitor PD at the PD temperature. | A | (B, N) | sensing.physics_photodiode_dark_current | `P.mo_pw` `ring_float.t_pd` |
 | `ring_float.oma` | $\mathrm{OMA}$ | tick | Bus-output OMA of the declared line: \|P_out,1 - P_out,0\|. | W | (B, N) | kernel._world_loop | `ring_int.decl` `selfheat.rl_pout0` `selfheat.rl_pout1` |
 | `ring_float.p_bg` |  | tick | Bus power at the ring input summed over the lines (reference of the PD stray light). | W | (B, N) | kernel._world_loop | `selfheat.rl_pin` |
 | `ring_float.p_pd` | $P_{\mathrm{drop}}$ | tick | Optical power at the monitor PD: the CW drop port, every line and order, NRZ averaged. In a multi-tick substep the tick values are interpolated from ring_float.ppd_prev to selfheat.r_drop_sum. | W | (B, N) | kernel._world_loop | `ring_float.ppd_prev` `selfheat.r_drop_sum` |
@@ -1037,31 +1037,31 @@ One plant step [k, k + h) runs these parts in this order (kernel._world_loop). E
 | `S.dp_fm` |  | state | Error-counter FIFO: [head, count]. | index | (B, N, 2) | datapath.physics_accumulate_errors_from_ber_for_world, datapath.io_release_error_counts_for_world | `P.dp_err_period` |
 | `S.dp_fr` |  | state | Error-counter FIFO: release tick of each queued count. | tick | (B, N, D) | datapath.physics_accumulate_errors_from_ber_for_world | `P.dp_err_lat` `P.dp_err_period` |
 | `S.dp_fv` |  | state | Error-counter FIFO: queued error counts. | count | (B, N, D) | datapath.physics_accumulate_errors_from_ber_for_world | `P.dp_err_period` `P.dp_key_dp` `ring_float.dp_lam` |
-| `S.mo_fc` |  | state | Monitor flicker-noise pole coefficients in use. | 1 | (B, N, J) | sensing.monitor_tick_row | `P.mo_fl` |
-| `S.mo_fm` |  | state | Monitor ADC FIFO: [head, count]. | index | (B, N, 2) | sensing.monitor_tick_row, sensing.monitor_release_row | `P.mo_period` `P.mo_phase` |
-| `S.mo_fr` |  | state | Monitor ADC FIFO: release tick of each sample (sample tick + latency). | tick | (B, N, D) | sensing.monitor_tick_row | `P.mo_lat` `P.mo_period` `P.mo_phase` |
-| `S.mo_fv` |  | state | Monitor ADC FIFO: queued sample codes (with flag bits). | code | (B, N, D) | sensing.monitor_tick_row | `P.mo_afe` `P.mo_cmax` `P.mo_key_adc` `P.mo_key_dnl` `P.mo_key_shot` `P.mo_period` `P.mo_pga` `P.mo_phase` `P.mo_pr` `P.mo_pw` `P.mo_shot` `P.mo_slot` `P.mo_stuck` `P.mo_win` `S.mo_fx` `S.mo_sf` `ring_float.i_dark` `ring_float.p_bg` `ring_float.p_pd` `ring_float.t_adc` `ring_float.t_pd` `ring_int.pga` `ring_int8.fault` |
-| `S.mo_fx` |  | state | Monitor flicker-noise pole states. | A | (B, N, J) | sensing.monitor_tick_row | `P.mo_fl` `P.mo_key_adc` |
-| `S.mo_sf` |  | state | Monitor front-end float state per ring: integrator sums, noise variances, rc filter outputs (_SF_* of mrm.plant.sensing). | A, A^2 | (B, N, 8) | sensing.monitor_tick_row | `P.mo_afe` `P.mo_period` `P.mo_phase` `P.mo_pr` `P.mo_pw` `P.mo_win` `ring_float.i_dark` `ring_float.p_bg` `ring_float.p_pd` `ring_float.t_pd` |
-| `S.mo_si` |  | state | Monitor integer state per ring: primed flag, last code. | code | (B, N, 2) | sensing.monitor_tick_row | `P.mo_period` `P.mo_phase` |
-| `S.rb_fm` |  | state | Heater-readback FIFO: [head, count]. | index | (B, N, 2) | sensing.readback_tick_row, sensing.readback_release_row | `P.rb_period` |
-| `S.rb_fr` |  | state | Heater-readback FIFO: release tick of each pair. | tick | (B, N, D) | sensing.readback_tick_row | `P.rb_lat` `P.rb_period` |
-| `S.rb_fv` |  | state | Heater-readback FIFO: queued (V, I) code pairs. | code | (B, N, D) | sensing.readback_tick_row | `P.rb_avg` `P.rb_cmax` `P.rb_key` `P.rb_lsb_i` `P.rb_lsb_v` `P.rb_noise` `P.rb_period` `S.rb_st` `ring_float.he_i` `ring_float.he_v` |
-| `S.rb_st` |  | state | Heater-readback state: [sum of V, sum of I, ticks] over the readback period. | V, A, tick | (B, N, 3) | sensing.readback_tick_row | `P.rb_avg` `P.rb_period` `ring_float.he_i` `ring_float.he_v` |
-| `S.ts_fc` |  | state | Temperature-sensor flicker pole coefficients in use. | 1 | (B, S, J) | sensing.temp_tick_row | `P.ts_fl` |
-| `S.ts_fm` |  | state | Temperature-sensor FIFO: [head, count]. | index | (B, S, 2) | sensing.temp_tick_row, sensing.temp_release_row | `P.ts_period` |
-| `S.ts_fr` |  | state | Temperature-sensor FIFO: release tick of each code. | tick | (B, S, D) | sensing.temp_tick_row | `P.ts_lat` `P.ts_period` |
-| `S.ts_fv` |  | state | Temperature-sensor FIFO: queued codes. | code | (B, S, D) | sensing.temp_tick_row | `P.ts_cmax` `P.ts_key` `P.ts_period` `P.ts_tp` `S.ts_fx` `S.ts_in` `S.ts_st` |
-| `S.ts_fx` |  | state | Temperature-sensor flicker pole states. | K | (B, S, J) | sensing.temp_tick_row | `P.ts_fl` `P.ts_key` |
-| `S.ts_primed` |  | state | 1 when the temperature sensor's flicker state was initialized. | flag | (B, S) | sensing.temp_tick_row |  |
-| `S.ts_sampled` |  | tick | Temperature-sensor sample result of the tick: 0 none, 1 queued, 2 lost. | flag | (B, S) | sensing.temp_tick_row | `P.ts_period` `S.ts_fm` |
-| `S.ts_st` |  | state | Temperature-sensor conversion state: [sum of T over the window, ticks]. | K, tick | (B, S, 2) | sensing.temp_tick_row | `P.ts_period` `S.ts_in` |
+| `S.mo_fc` |  | state | Monitor flicker-noise pole coefficients in use. | 1 | (B, N, J) | sensing.physics_monitor_tick_row | `P.mo_fl` |
+| `S.mo_fm` |  | state | Monitor ADC FIFO: [head, count]. | index | (B, N, 2) | sensing.physics_monitor_tick_row, sensing.io_release_monitor_row | `P.mo_period` `P.mo_phase` |
+| `S.mo_fr` |  | state | Monitor ADC FIFO: release tick of each sample (sample tick + latency). | tick | (B, N, D) | sensing.physics_monitor_tick_row | `P.mo_lat` `P.mo_period` `P.mo_phase` |
+| `S.mo_fv` |  | state | Monitor ADC FIFO: queued sample codes (with flag bits). | code | (B, N, D) | sensing.physics_monitor_tick_row | `P.mo_afe` `P.mo_cmax` `P.mo_key_adc` `P.mo_key_dnl` `P.mo_key_shot` `P.mo_period` `P.mo_pga` `P.mo_phase` `P.mo_pr` `P.mo_pw` `P.mo_shot` `P.mo_slot` `P.mo_stuck` `P.mo_win` `S.mo_fx` `S.mo_sf` `ring_float.i_dark` `ring_float.p_bg` `ring_float.p_pd` `ring_float.t_adc` `ring_float.t_pd` `ring_int.pga` `ring_int8.fault` |
+| `S.mo_fx` |  | state | Monitor flicker-noise pole states. | A | (B, N, J) | sensing.physics_monitor_tick_row | `P.mo_fl` `P.mo_key_adc` |
+| `S.mo_sf` |  | state | Monitor front-end float state per ring: integrator sums, noise variances, rc filter outputs (_SF_* of mrm.plant.sensing). | A, A^2 | (B, N, 8) | sensing.physics_monitor_tick_row | `P.mo_afe` `P.mo_period` `P.mo_phase` `P.mo_pr` `P.mo_pw` `P.mo_win` `ring_float.i_dark` `ring_float.p_bg` `ring_float.p_pd` `ring_float.t_pd` |
+| `S.mo_si` |  | state | Monitor integer state per ring: primed flag, last code. | code | (B, N, 2) | sensing.physics_monitor_tick_row | `P.mo_period` `P.mo_phase` |
+| `S.rb_fm` |  | state | Heater-readback FIFO: [head, count]. | index | (B, N, 2) | sensing.physics_heater_readback_tick_row, sensing.io_release_heater_readback_row | `P.rb_period` |
+| `S.rb_fr` |  | state | Heater-readback FIFO: release tick of each pair. | tick | (B, N, D) | sensing.physics_heater_readback_tick_row | `P.rb_lat` `P.rb_period` |
+| `S.rb_fv` |  | state | Heater-readback FIFO: queued (V, I) code pairs. | code | (B, N, D) | sensing.physics_heater_readback_tick_row | `P.rb_avg` `P.rb_cmax` `P.rb_key` `P.rb_lsb_i` `P.rb_lsb_v` `P.rb_noise` `P.rb_period` `S.rb_st` `ring_float.he_i` `ring_float.he_v` |
+| `S.rb_st` |  | state | Heater-readback state: [sum of V, sum of I, ticks] over the readback period. | V, A, tick | (B, N, 3) | sensing.physics_heater_readback_tick_row | `P.rb_avg` `P.rb_period` `ring_float.he_i` `ring_float.he_v` |
+| `S.ts_fc` |  | state | Temperature-sensor flicker pole coefficients in use. | 1 | (B, S, J) | sensing.physics_temperature_sensor_tick_row | `P.ts_fl` |
+| `S.ts_fm` |  | state | Temperature-sensor FIFO: [head, count]. | index | (B, S, 2) | sensing.physics_temperature_sensor_tick_row, sensing.io_release_temperature_row | `P.ts_period` |
+| `S.ts_fr` |  | state | Temperature-sensor FIFO: release tick of each code. | tick | (B, S, D) | sensing.physics_temperature_sensor_tick_row | `P.ts_lat` `P.ts_period` |
+| `S.ts_fv` |  | state | Temperature-sensor FIFO: queued codes. | code | (B, S, D) | sensing.physics_temperature_sensor_tick_row | `P.ts_cmax` `P.ts_key` `P.ts_period` `P.ts_tp` `S.ts_fx` `S.ts_in` `S.ts_st` |
+| `S.ts_fx` |  | state | Temperature-sensor flicker pole states. | K | (B, S, J) | sensing.physics_temperature_sensor_tick_row | `P.ts_fl` `P.ts_key` |
+| `S.ts_primed` |  | state | 1 when the temperature sensor's flicker state was initialized. | flag | (B, S) | sensing.physics_temperature_sensor_tick_row |  |
+| `S.ts_sampled` |  | tick | Temperature-sensor sample result of the tick: 0 none, 1 queued, 2 lost. | flag | (B, S) | sensing.physics_temperature_sensor_tick_row | `P.ts_period` `S.ts_fm` |
+| `S.ts_st` |  | state | Temperature-sensor conversion state: [sum of T over the window, ticks]. | K, tick | (B, S, 2) | sensing.physics_temperature_sensor_tick_row | `P.ts_period` `S.ts_in` |
 | `ring_bool.err_new` |  | tick | True when an error count was queued at this tick. Written, not read by the kernel. | flag | (B, N) | datapath.physics_accumulate_errors_from_ber_for_world | `P.dp_err_period` |
 | `ring_float.bits` |  | tick | Bits sent in this step, for the metrics (set to 0 after them). | count | (B, N) | kernel._world_loop | `ring_int.dp_nb` |
 | `ring_float.dp_lam` |  | state | Expected errors accumulated in the open error-counting period (Poisson mean). | count | (B, N) | datapath.physics_accumulate_errors_from_ber_for_world | `P.dp_err_period` `ring_float.ber` `ring_int.dp_nb` |
 | `ring_float.ppd_prev` |  | state | Monitor PD power at the end of the previous step. | W | (B, N) | kernel._world_loop | `selfheat.r_drop_sum` |
-| `ring_int8.mo_sampled` |  | tick | Monitor sample result of the tick: 0 none, 1 queued, 2 lost to a full FIFO. | flag | (B, N) | sensing.monitor_tick_row | `P.mo_period` `P.mo_phase` `S.mo_fm` |
-| `ring_int8.rb_sampled` |  | tick | Readback sample result of the tick: 0 none, 1 queued, 2 lost to a full FIFO. | flag | (B, N) | sensing.readback_tick_row | `P.rb_period` `S.rb_fm` |
+| `ring_int8.mo_sampled` |  | tick | Monitor sample result of the tick: 0 none, 1 queued, 2 lost to a full FIFO. | flag | (B, N) | sensing.physics_monitor_tick_row | `P.mo_period` `P.mo_phase` `S.mo_fm` |
+| `ring_int8.rb_sampled` |  | tick | Readback sample result of the tick: 0 none, 1 queued, 2 lost to a full FIFO. | flag | (B, N) | sensing.physics_heater_readback_tick_row | `P.rb_period` `S.rb_fm` |
 | `world_int.mon_fifo_lost` |  | counter | Monitor samples lost to a full ADC FIFO (run total). | count | (B,) | kernel._world_loop | `ring_int8.mo_sampled` |
 | `world_int.rb_lost` |  | counter | Heater readback samples lost to a full FIFO (run total). | count | (B,) | kernel._world_loop | `ring_int8.rb_sampled` |
 | `world_int.temp_lost` |  | counter | Temperature-sensor samples lost to a full FIFO (run total). | count | (B,) | kernel._world_loop | `S.ts_sampled` |

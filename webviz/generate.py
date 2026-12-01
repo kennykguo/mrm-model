@@ -1134,14 +1134,14 @@ def devices_json(R, spec: Spectra, checks):
     i_sig, i_d, sig, cpa, i_fs, ideal = (np.zeros((S, N)) for _ in range(6))
     cmax = float(mh.code_max)
     for f in range(S):
-        a, b = mh.photocurrent_a(p_drop[f][None], 0.0, t_pd[f][None])
+        a, b = mh.physics_signal_and_dark_currents(p_drop[f][None], 0.0, t_pd[f][None])
         i_sig[f], i_d[f] = a[0], b[0]
-        sig[f] = mh.white_sigma_a(a, b)[0]
-        t_adc = mh.adc_temperature(t_pd[f][None], t_base[f][None])
-        z = mh.ideal_code(0.0, pga[f], t_adc)[0]
-        cpa[f] = mh.ideal_code(1.0, pga[f], t_adc)[0] - z
+        sig[f] = mh.physics_white_current_noise(a, b)[0]
+        t_adc = mh.physics_converter_reference_temperature(t_pd[f][None], t_base[f][None])
+        z = mh.physics_ideal_monitor_code(0.0, pga[f], t_adc)[0]
+        cpa[f] = mh.physics_ideal_monitor_code(1.0, pga[f], t_adc)[0] - z
         i_fs[f] = (cmax - z) / cpa[f]
-        ideal[f] = mh.ideal_code(i_mon[f][None], pga[f], t_adc)[0]
+        ideal[f] = mh.physics_ideal_monitor_code(i_mon[f][None], pga[f], t_adc)[0]
     resp = float(np.ravel(mh.pr[:, :, sensing.PR_RESP])[0]) * float(mh.pw[0, sensing.PW_GAIN_SCALE])
     pd = {"i_signal_ua": js(i_sig * 1e6, 5), "i_dark_na": js(i_d * 1e9, 5),
           "i_dark_sampled_na": js(get("i_dark") * 1e9, 5),

@@ -396,14 +396,14 @@ class Plant:
         bias_prm = electrical.BiasDacParams.assembly_bias_from_plant(pp)
         self.heater_params, self.bias_params = heater_prm, bias_prm
         # sensors
-        mon_hw = sensing.MonitorHw.from_plant_params(pp)
+        mon_hw = sensing.MonitorHw.assembly_monitor_from_plant(pp)
         # keep the Python hardware record for interpreting monitor output and timings.
         self.monitor_hw = mon_hw
-        temp_hw = sensing.TempSensorsHw.from_plant_params(pp)
+        temp_hw = sensing.TempSensorsHw.assembly_temperature_hardware_from_plant(pp)
         self.temp_hw = temp_hw
         rb_on = bool(getattr(pp.heater, "readback_present", False))
         # an absent readback channel needs no analog acquisition hardware.
-        rb_hw = sensing.ReadbackHw.from_plant_params(pp) if rb_on else None
+        rb_hw = sensing.ReadbackHw.assembly_readback_from_plant(pp) if rb_on else None
         self.readback_hw = rb_hw
         # derive traffic clocks and error statistics from the realized device and link settings.
         dp_hw = DatapathHw.assembly_datapath_from_preset(pp)
@@ -532,8 +532,8 @@ class Plant:
             dp_words=packing_contiguous_kernel_array(words, np.int64),
             dp_pre=packing_contiguous_kernel_array(pre, np.int64),
             dp_period=int(prbs_period),
-            dp_key_pat=packing_contiguous_kernel_array(sensing.stream_keys(nseeds, B, "pattern"), u64),
-            dp_key_dp=packing_contiguous_kernel_array(sensing.stream_keys(nseeds, B, "datapath"), u64),
+            dp_key_pat=packing_contiguous_kernel_array(sensing.assembly_sensor_stream_keys(nseeds, B, "pattern"), u64),
+            dp_key_dp=packing_contiguous_kernel_array(sensing.assembly_sensor_stream_keys(nseeds, B, "datapath"), u64),
             dp_link_t=packing_world_parameter_vector(dp_hw.link_t, B),
             dp_oma_sens=packing_ring_parameter_matrix(dp_hw.oma_sens_w, B, N),
             dp_q_ref=float(dp_hw.q_ref),
@@ -569,7 +569,7 @@ class Plant:
             bi_noise=packing_ring_parameter_matrix(bias_prm.noise_rms_codes, B, N),
             bi_slew=packing_ring_parameter_matrix(bias_prm.slew_v_per_s, B, N),
             bi_settle=packing_ring_parameter_matrix(bias_prm.settle_tau_s, B, N),
-            bi_key=packing_contiguous_kernel_array(sensing.stream_keys(nseeds, B, "dac_bias"), u64),
+            bi_key=packing_contiguous_kernel_array(sensing.assembly_sensor_stream_keys(nseeds, B, "dac_bias"), u64),
             # heater DAC and driver
             he_law=packing_world_parameter_vector(heater_prm.law, B, np.int64),
             he_bits=int(heater_prm.bits),
@@ -628,10 +628,10 @@ class Plant:
             mo_shot=int(mon_hw.shot_on),
             mo_stuck=int(mon_hw.stuck_flagged),
             mo_slot=int(mon_hw.slot_base),
-            mo_key_adc=packing_contiguous_kernel_array(sensing.stream_keys(nseeds, B, mon_hw.stream), u64),
-            mo_key_shot=packing_contiguous_kernel_array(sensing.stream_keys(nseeds, B, "shot_noise"), u64),
+            mo_key_adc=packing_contiguous_kernel_array(sensing.assembly_sensor_stream_keys(nseeds, B, mon_hw.stream), u64),
+            mo_key_shot=packing_contiguous_kernel_array(sensing.assembly_sensor_stream_keys(nseeds, B, "shot_noise"), u64),
             mo_key_dnl=packing_contiguous_kernel_array(
-                sensing.stream_keys(
+                sensing.assembly_sensor_stream_keys(
                     mon_hw.device_seeds if mon_hw.device_seeds is not None else np.zeros(B, np.int64),
                     B,
                     mon_hw.stream + "_dnl",
@@ -646,7 +646,7 @@ class Plant:
             ts_lat=packing_contiguous_kernel_array(temp_hw.latency_ticks, np.int64),
             ts_cmax=packing_contiguous_kernel_array(temp_hw.code_max, np.int64),
             ts_fl=packing_contiguous_kernel_array(temp_hw.fl_coef),
-            ts_key=packing_contiguous_kernel_array(sensing.stream_keys(nseeds, B, "adc_temp"), u64),
+            ts_key=packing_contiguous_kernel_array(sensing.assembly_sensor_stream_keys(nseeds, B, "adc_temp"), u64),
             # heater readback (placeholders when absent)
             rb_on=int(rb_on),
             rb_lsb_v=packing_world_parameter_vector(rb_hw.lsb_v if rb_on else 1.0, B),
@@ -656,7 +656,7 @@ class Plant:
             rb_lat=packing_world_parameter_vector(rb_hw.latency_ticks if rb_on else 0, B, np.int64),
             rb_cmax=int(rb_hw.code_max if rb_on else 1),
             rb_avg=int(rb_hw.average if rb_on else 0),
-            rb_key=packing_contiguous_kernel_array(sensing.stream_keys(nseeds, B, "adc_readback"), u64),
+            rb_key=packing_contiguous_kernel_array(sensing.assembly_sensor_stream_keys(nseeds, B, "adc_readback"), u64),
             # scenario signals
             sc_comp=float(scen_arr.compression),
             # precompiled signal records turn scenario time into applied disturbances.
@@ -1206,13 +1206,13 @@ class Plant:
         self.P = self.P._replace(
             key_sched=packing_contiguous_kernel_array([rng.stream_key(int(s), int(rng.Stream.SCHEDULE)) for s in nseeds], u64),
             las_key_rin=packing_contiguous_kernel_array([rng.stream_key(int(s), int(rng.Stream.LASER_RIN)) for s in nseeds], u64),
-            dp_key_pat=packing_contiguous_kernel_array(sensing.stream_keys(nseeds, B, "pattern"), u64),
-            dp_key_dp=packing_contiguous_kernel_array(sensing.stream_keys(nseeds, B, "datapath"), u64),
-            bi_key=packing_contiguous_kernel_array(sensing.stream_keys(nseeds, B, "dac_bias"), u64),
-            mo_key_adc=packing_contiguous_kernel_array(sensing.stream_keys(nseeds, B, mon_hw.stream), u64),
-            mo_key_shot=packing_contiguous_kernel_array(sensing.stream_keys(nseeds, B, "shot_noise"), u64),
-            ts_key=packing_contiguous_kernel_array(sensing.stream_keys(nseeds, B, "adc_temp"), u64),
-            rb_key=packing_contiguous_kernel_array(sensing.stream_keys(nseeds, B, "adc_readback"), u64))
+            dp_key_pat=packing_contiguous_kernel_array(sensing.assembly_sensor_stream_keys(nseeds, B, "pattern"), u64),
+            dp_key_dp=packing_contiguous_kernel_array(sensing.assembly_sensor_stream_keys(nseeds, B, "datapath"), u64),
+            bi_key=packing_contiguous_kernel_array(sensing.assembly_sensor_stream_keys(nseeds, B, "dac_bias"), u64),
+            mo_key_adc=packing_contiguous_kernel_array(sensing.assembly_sensor_stream_keys(nseeds, B, mon_hw.stream), u64),
+            mo_key_shot=packing_contiguous_kernel_array(sensing.assembly_sensor_stream_keys(nseeds, B, "shot_noise"), u64),
+            ts_key=packing_contiguous_kernel_array(sensing.assembly_sensor_stream_keys(nseeds, B, "adc_temp"), u64),
+            rb_key=packing_contiguous_kernel_array(sensing.assembly_sensor_stream_keys(nseeds, B, "adc_readback"), u64))
         # rebinding parameter buffers invalidates the cached engine specialization.
         self._run_block = None
 

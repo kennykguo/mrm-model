@@ -36,7 +36,7 @@ from mrm.plant import optics  # noqa: E402
 from mrm.plant import phase  # noqa: E402
 from mrm.plant import electrical  # noqa: E402
 from mrm.plant.laser import physics_emit_laser_lines_for_world  # noqa: E402
-from mrm.plant.sensing import monitor_tick_row, temp_tick_row, readback_tick_row  # noqa: E402
+from mrm.plant.sensing import physics_monitor_tick_row, physics_temperature_sensor_tick_row, physics_heater_readback_tick_row  # noqa: E402
 from mrm.plant.datapath import physics_accumulate_errors_from_ber_for_world, physics_transmit_pattern_for_world  # noqa: E402
 from mrm.sim import kernel  # noqa: E402
 from mrm.sim.kernel import _world_row  # noqa: E402
@@ -211,7 +211,7 @@ def p_sensors(P, S, b, k0, n):
     nts = S.ts_in.shape[1]
     for i in range(n):
         kk = k0 + i
-        monitor_tick_row(kk, rf[kernel.RF_P_PD], rf[kernel.RF_P_BG], rf[kernel.RF_T_PD], rf[kernel.RF_T_ADC],
+        physics_monitor_tick_row(kk, rf[kernel.RF_P_PD], rf[kernel.RF_P_BG], rf[kernel.RF_T_PD], rf[kernel.RF_T_ADC],
                          ri[kernel.RI_PGA], r8[kernel.R8_FAULT], P.mo_pr[b], P.mo_pw[b], _world_row(P.mo_lat, b),
                          P.mo_phase, P.mo_pga, P.mo_fl[b], P.mo_afe, P.mo_win, P.mo_period, P.mo_cmax, P.mo_shot,
                          P.mo_stuck, P.mo_slot, P.mo_key_adc[b], P.mo_key_shot[b], P.mo_key_dnl[b], S.mo_sf[b],
@@ -223,12 +223,12 @@ def p_sensors(P, S, b, k0, n):
                             rbb[kernel.RB_ERR_NEW])
         S.dp_fm[b, :, 1] = 0
         if nts > 0:
-            temp_tick_row(kk, S.ts_in[b], P.ts_tp[b], P.ts_period, P.ts_lat[b], P.ts_cmax, P.ts_fl[b], P.ts_key[b],
+            physics_temperature_sensor_tick_row(kk, S.ts_in[b], P.ts_tp[b], P.ts_period, P.ts_lat[b], P.ts_cmax, P.ts_fl[b], P.ts_key[b],
                           S.ts_st[b], S.ts_fx[b], S.ts_fc[b], S.ts_primed[b], S.ts_fv[b], S.ts_fr[b], S.ts_fm[b],
                           S.ts_sampled[b])
             S.ts_fm[b, :, 1] = 0
         if P.rb_on != 0:
-            readback_tick_row(kk, rf[kernel.RF_HE_V], rf[kernel.RF_HE_I], P.rb_lsb_v[b], P.rb_lsb_i[b], P.rb_noise[b],
+            physics_heater_readback_tick_row(kk, rf[kernel.RF_HE_V], rf[kernel.RF_HE_I], P.rb_lsb_v[b], P.rb_lsb_i[b], P.rb_noise[b],
                               P.rb_period, P.rb_lat[b], P.rb_cmax, P.rb_avg, P.rb_key[b], S.rb_st[b], S.rb_fv[b],
                               S.rb_fr[b], S.rb_fm[b], r8[kernel.R8_RB_SAMPLED])
             S.rb_fm[b, :, 1] = 0
@@ -240,7 +240,7 @@ def p_monitor(P, S, b, k0, n):
     ri = S.ring_int[b]
     r8 = S.ring_int8[b]
     for i in range(n):
-        monitor_tick_row(k0 + i, rf[kernel.RF_P_PD], rf[kernel.RF_P_BG], rf[kernel.RF_T_PD], rf[kernel.RF_T_ADC],
+        physics_monitor_tick_row(k0 + i, rf[kernel.RF_P_PD], rf[kernel.RF_P_BG], rf[kernel.RF_T_PD], rf[kernel.RF_T_ADC],
                          ri[kernel.RI_PGA], r8[kernel.R8_FAULT], P.mo_pr[b], P.mo_pw[b], _world_row(P.mo_lat, b),
                          P.mo_phase, P.mo_pga, P.mo_fl[b], P.mo_afe, P.mo_win, P.mo_period, P.mo_cmax, P.mo_shot,
                          P.mo_stuck, P.mo_slot, P.mo_key_adc[b], P.mo_key_shot[b], P.mo_key_dnl[b], S.mo_sf[b],

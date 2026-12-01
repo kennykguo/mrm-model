@@ -649,7 +649,7 @@ class StaticRing:
             t = None
             if t_pd_k is not None:
                 t = np.full((hw.B, hw.N), float(np.asarray(t_pd_k).ravel()[i if np.size(t_pd_k) > 1 else 0]))
-            i_signal, i_dark = hw.photocurrent_a(p_drop_bn, p_bus_bn, t)
+            i_signal, i_dark = hw.physics_signal_and_dark_currents(p_drop_bn, p_bus_bn, t)
             out.ravel()[i] = i_signal[self.b, self.n] + i_dark[self.b, self.n]
         return out
 
@@ -885,7 +885,7 @@ def _plant_cache(pp) -> dict:
         return cache
     from mrm.plant.sensing import MonitorHw
     cache = {"phase": phase.PhaseParams.packing_ring_phase_parameters(pp), "dc": thermal.physics_thermal_dc_gain(pp.thermal.system),
-             "heater": electrical.HeaterDriverParams.assembly_driver_from_plant(pp), "monitor": MonitorHw.from_plant_params(pp)}
+             "heater": electrical.HeaterDriverParams.assembly_driver_from_plant(pp), "monitor": MonitorHw.assembly_monitor_from_plant(pp)}
     try:
         object.__setattr__(pp, "_replica_cache", cache)
     except Exception:                                    # pragma: no cover - frozen without __dict__
@@ -2017,7 +2017,7 @@ def monitor_current_at_lock(plant, target=None, *, ring: int = 0, method: str = 
     out.conditions = {**_plant_meta(cfg, pp), "ring": ring, "method": method, "setpoint": primary, "bias_v": bias,
                       "lines": lines if r.other_lines.size else "own (single-line plant)",
                       "p_in_w": p_in, "t_base_c": t_base - T0_K, "traffic": "random NRZ", "port": "drop",
-                      "monitor": "MonitorHw.photocurrent_a (gain_scale x responsivity x drop + dark at the PD "
+                      "monitor": "MonitorHw.physics_signal_and_dark_currents (gain_scale x responsivity x drop + dark at the PD "
                                  "temperature of the lock)"}
     return out
 

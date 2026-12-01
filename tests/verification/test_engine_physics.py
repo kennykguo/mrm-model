@@ -698,7 +698,7 @@ def test_monitor_tracks_intracavity_energy():
         tr = pl.truth()
         li = _line_inputs(pl)
         assert li["phi0"] == li["phi1"]
-        _, i_dark = mhw.photocurrent_a(0.0, 0.0, tr.t_pd_k)
+        _, i_dark = mhw.physics_signal_and_dark_currents(0.0, 0.0, tr.t_pd_k)
         resp = mhw.pr[0, 0, 0] * mhw.pw[0, 0]                               # R x gain_scale
         a, t2 = li["a0"], math.sqrt(1.0 - li["k2d"])
         ratio = li["e0"] * (1 - a) * (1 + t2 * t2 * a) / (li["k2d"] * a)
@@ -710,7 +710,7 @@ def test_monitor_tracks_intracavity_energy():
         pl2 = _plant(cfg, dark, heater_code=np.full((1, 1), code))
         pl2.advance(None, 400)
         tr = pl2.truth()
-        _, i_d = mhw.photocurrent_a(0.0, 0.0, tr.t_pd_k)
+        _, i_d = mhw.physics_signal_and_dark_currents(0.0, 0.0, tr.t_pd_k)
         assert tr.i_monitor_a[0, 0] == pytest.approx(i_d[0, 0], rel=1e-12)
         i_m.append((tr.t_pd_k[0, 0], tr.i_monitor_a[0, 0]))
     assert i_m[1][0] > i_m[0][0] + 0.5 and i_m[1][1] > i_m[0][1]

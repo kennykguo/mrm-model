@@ -34,7 +34,7 @@ from mrm.plant import selfheat
 from mrm.plant import thermal
 from mrm.plant.datapath import DatapathBank, DatapathHw
 from mrm.plant.laser import LaserBank, LaserHw
-from mrm.plant.sensing import MonitorBank, MonitorHw, TempSensorBank, TempSensorsHw, fault_mask
+from mrm.plant.sensing import MonitorBank, MonitorHw, TempSensorBank, TempSensorsHw, packing_device_fault_flags
 from mrm.scenarios import registry as scenario_registry
 from mrm.scenarios.generators import Scenario, const
 from mrm.units import C0
@@ -73,8 +73,8 @@ class ReferencePlant:
         self.laser = LaserBank(LaserHw.assembly_laser_from_preset(pp), scenario_seeds=rng.batch_seeds(scenario_seed, B),
                                time_compression=self.sc.time_compression)
         nseeds = rng.batch_seeds(noise_seed, B)
-        self.mon = MonitorBank(MonitorHw.from_plant_params(pp), nseeds, pop_period_ticks=pop_period)
-        self.temps = TempSensorBank(TempSensorsHw.from_plant_params(pp), nseeds, pop_period_ticks=pop_period)
+        self.mon = MonitorBank(MonitorHw.assembly_monitor_from_plant(pp), nseeds, pop_period_ticks=pop_period)
+        self.temps = TempSensorBank(TempSensorsHw.assembly_temperature_hardware_from_plant(pp), nseeds, pop_period_ticks=pop_period)
         self.dp = DatapathBank(DatapathHw.assembly_datapath_from_preset(pp), nseeds, pop_period_ticks=pop_period)
         self.noise_seeds = nseeds
         # thermal + self-heating state
@@ -342,7 +342,7 @@ class ReferencePlant:
                 for b in range(B)
             ]
         )  # (B, LASER_LINE_OUTPUT_ROW_COUNT, L)
-        fault = fault_mask(
+        fault = packing_device_fault_flags(
             B,
             N,
             adc_drop=ev0["fault.adc_drop"],
@@ -351,7 +351,7 @@ class ReferencePlant:
             dac_glitch_codes=ev0["fault.dac_glitch_codes"],
         )
         p_bus = out_rl[:, optics.RING_LINE_OUTPUT_ROW_INPUT_POWER].sum(axis=2)  # (B, N) bus power
-        self.mon.tick(
+        self.mon.physics_sample_monitor_tick(
             k,
             p_pd_w=out_r[:, optics.RING_OUTPUT_ROW_TOTAL_CLOCKWISE_DROP_POWER],
             p_bg_w=p_bus,
@@ -365,7 +365,7 @@ class ReferencePlant:
             - out_rl[:, optics.RING_LINE_OUTPUT_ROW_LEVEL_ZERO_BUS_OUTPUT_POWER, np.arange(N), line]
         )
         self.dp.physics_accumulate_receiver_errors(k, np.abs(oma))
-        self.temps.tick(k, self.t_obs[:, sysm.temp_obs])
+        self.temps.physics_sample_temperature_tick(k, self.t_obs[:, sysm.temp_obs])
         self.last = dict(
             p_chip=p_chip,
             lam=lam,
@@ -393,9 +393,9 @@ class ReferencePlant:
         actuator. Benches that need the actuator (tests/verification/test_ctrl_b_plant.py) override this method. The
         caller must call it once per controller period (``pop_period``), or the monitor FIFO overflows and ``latest``
         goes stale. The engine (mrm.sim.kernel.release_row) uses the actuator threshold and releases at every edge."""
-        rel = self.mon.release(k)
-        sensors, new = self.mon.channels(rel)
-        s2, n2 = self.temps.release(k)
+        rel = self.mon.io_release_samples(k)
+        sensors, new = self.mon.packing_monitor_channels(rel)
+        s2, n2 = self.temps.io_release_sensor_channels(k)
         sensors.update(s2)
         new.update(n2)
         last = self.last
@@ -512,7 +512,7 @@ def test_monitor_codes_follow_the_drop_power(g26_setup):
     for k in range(k0, k0 + spec.period_ticks):
         out = plant.tick(k)
     sensors, _ = plant.release(k0 + spec.period_ticks)
-    cpw = plant.mon.hw.codes_per_w()
+    cpw = plant.mon.hw.physics_optical_to_code_gain()
     want = cpw * out["out_r"][:, optics.RING_OUTPUT_ROW_TOTAL_CLOCKWISE_DROP_POWER]
     got = sensors["tx.monitor.latest"].astype(float)
     code_max = (1 << int(pp.monitor.adc_bits)) - 1
@@ -536,8 +536,8 @@ def test_dark_current_follows_the_rom_pd_observer(g26_setup):
     t_pd = t_obs[:, sysm.pd_obs]
     assert np.all(t_pd > 298.15 + 1.0)
     hw = plant.mon.hw
-    _, i_dark_hot = hw.photocurrent_a(np.zeros((pp.batch, pp.n_rings)), 0.0, t_pd)
-    _, i_dark_cold = hw.photocurrent_a(np.zeros((pp.batch, pp.n_rings)), 0.0, np.full_like(t_pd, 298.15))
+    _, i_dark_hot = hw.physics_signal_and_dark_currents(np.zeros((pp.batch, pp.n_rings)), 0.0, t_pd)
+    _, i_dark_cold = hw.physics_signal_and_dark_currents(np.zeros((pp.batch, pp.n_rings)), 0.0, np.full_like(t_pd, 298.15))
     ea = np.asarray(pp.monitor.dark_activation_j).reshape(-1, 1)
     kb = 1.380649e-23
     want = np.exp(-ea / kb * (1.0 / t_pd - 1.0 / 298.15))
@@ -557,7 +557,7 @@ def test_scenario_bias_reaches_the_junction(g26_setup):
 
 
 def test_dac_glitch_offsets_the_dac_output_not_the_register():
-    """Fault injection, dac_glitch: the scenario's fault.dac_glitch_codes (mask from mrm.plant.sensing.fault_mask)
+    """Fault injection, dac_glitch: the scenario's fault.dac_glitch_codes (mask from mrm.plant.sensing.packing_device_fault_flags)
     adds codes to the code leaving the heater DAC FIFO for that tick; the latched register (applied codes) does not
     show it."""
     from mrm.plant.sensing import FAULT_DAC_GLITCH
@@ -565,7 +565,7 @@ def test_dac_glitch_offsets_the_dac_output_not_the_register():
                                               tcr_per_k=1e-3, latency_s=0.0)
     bank = electrical.HeaterBank(prm, initial_code=1000)
     glitch = np.array([[500.0, 0.0]])
-    fault = fault_mask(1, 2, dac_glitch_codes=glitch)
+    fault = packing_device_fault_flags(1, 2, dac_glitch_codes=glitch)
     add = np.where(fault & FAULT_DAC_GLITCH, np.rint(glitch), 0).astype(np.int64)
     out = bank.physics_heater_tick(0, code_add=add)
     assert out.code_dac[0, 0] == 1500 and out.code_dac[0, 1] == 1000
@@ -597,12 +597,12 @@ def test_integrator_keys_reach_the_leaf_adapters(tmp_path):
     assert dp.bitstat_tau_s == pytest.approx(1.0 / (2 * math.pi * 20e9), rel=1e-12)
     dp0 = DatapathHw.assembly_datapath_from_preset(base)
     np.testing.assert_allclose(dp0.link_t, 10 ** (-0.3), rtol=1e-12)             # module default 3 dB
-    mon = MonitorHw.from_plant_params(pp)
+    mon = MonitorHw.assembly_monitor_from_plant(pp)
     assert mon.stuck_flagged == 0
     np.testing.assert_allclose(pp.monitor.baseline_a, 12e-6)
     assert pp.monitor.mux_order == "bank"
     from mrm.plant.sensing import ReadbackHw
-    rb = ReadbackHw.from_plant_params(pp)
+    rb = ReadbackHw.assembly_readback_from_plant(pp)
     assert rb.adc_bits == 12 and rb.average == 1
     np.testing.assert_allclose(rb.noise_codes, 0.5)
     # absent dark-current activation energy realizes to the materials default (0.37 eV), not 0
@@ -619,7 +619,7 @@ def test_integrator_keys_reach_the_leaf_adapters(tmp_path):
     # temperature sensors carry their converter width and code-zero temperature
     assert int(base.temp_sensors.adc_bits[0]) == 12
     assert base.temp_sensors.code_zero_k[0] == pytest.approx(233.15)
-    ts = TempSensorsHw.from_plant_params(base)
+    ts = TempSensorsHw.assembly_temperature_hardware_from_plant(base)
     assert int(ts.code_max[0]) == (1 << 12) - 1
 
 
@@ -638,8 +638,8 @@ def test_every_preset_builds_every_leaf(preset):
     assert np.all(np.isfinite(phase_params.ring))
     hp = electrical.HeaterDriverParams.assembly_driver_from_plant(pp)
     electrical.BiasDacParams.assembly_bias_from_plant(pp)
-    MonitorHw.from_plant_params(pp)
-    TempSensorsHw.from_plant_params(pp)
+    MonitorHw.assembly_monitor_from_plant(pp)
+    TempSensorsHw.assembly_temperature_hardware_from_plant(pp)
     DatapathHw.assembly_datapath_from_preset(pp)
     LaserHw.assembly_laser_from_preset(pp)
     assert hp.law.shape == (3,)

@@ -196,7 +196,7 @@ def test_adc_mux_gives_each_ring_its_own_measurement_delay():
     from mrm.plant.sensing import MonitorHw
     cfg4 = load_cfg(overrides=["ring.monitor.adc_mux.channels_per_adc=4", "ring.monitor.integration_window_s=1e-6"])
     pp = models.nominal_plant_params(cfg4)
-    phase = MonitorHw.from_plant_params(pp).phase
+    phase = MonitorHw.assembly_monitor_from_plant(pp).phase
     assert len(set(phase.tolist())) > 1
     lms = models.linearize_bank(cfg4, models.OperatingPoint(), latency_ticks=1)
     spec = ControllerSpec.from_config(cfg4, n_batch=1, nominal=cfg4)

@@ -559,12 +559,12 @@ class SensorBank:
         dict,  # return[0] = y (channel units) - released sensor arrays keyed by channel name - type dict
         dict,  # return[1] = new (1) - delivery flags keyed by channel name - type dict
     ]:
-        sensors, new = self.monitor.channels(self.monitor.release(now))
+        sensors, new = self.monitor.packing_monitor_channels(self.monitor.io_release_samples(now))
         # optional banks contribute channels only when the corresponding hardware is present.
         for bank in (self.temps, self.readback):
             # merge a bank’s measurements together with their matching delivery flags.
             if bank is not None:
-                bank_sensors, bank_new_flags = bank.release(now)
+                bank_sensors, bank_new_flags = bank.io_release_sensor_channels(now)
                 sensors.update(bank_sensors)
                 new.update(bank_new_flags)
         # data-path counters require an enabled counting bank.

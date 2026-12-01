@@ -19,7 +19,7 @@ Every per-tick kernel has a `*_row` form for one world, for use inside `prange` 
 batched form. The Python classes (`MonitorBank`, `TempSensorBank`, `ReadbackBank`, `SensingBank`, `DatapathBank`,
 `LaserBank`) allocate and hold the state arrays. For the compiled kernel, build the bank and pass its arrays to the
 row kernels: `bank.sf, si, fx, fc, fv, fr, fm, key_adc, key_shot, key_dnl` and `hw.pr, pw, fl_coef, ...`. See
-`MonitorBank.tick` for the exact argument order.
+`MonitorBank.physics_sample_monitor_tick` for the exact argument order.
 
 Order inside plant interval [k, k+1) (tick convention of `mrm/core/timing.py`):
 
@@ -31,22 +31,22 @@ Order inside plant interval [k, k+1) (tick convention of `mrm/core/timing.py`):
    rho (B, N) (`traffic_on` may be the float signal: on at >= 0.5). The optics averages the two NRZ levels with
    rho.
 3. Optics and self-heating.
-4. `MonitorBank.tick(k, p_pd_w = RING_OUTPUT_ROW_TOTAL_CLOCKWISE_DROP_POWER (rho-weighted), p_bg_w = total bus power at ring n,
+4. `MonitorBank.physics_sample_monitor_tick(k, p_pd_w = RING_OUTPUT_ROW_TOTAL_CLOCKWISE_DROP_POWER (rho-weighted), p_bg_w = total bus power at ring n,
    t_pd_k = T at the ROM observer monitor_pd (K), t_adc_k = None with t_base_k = thermal.t_base_k +
    thermal.xpu_rise_k at k + 1 (the bank applies ring.monitor.adc_ref_site: the package base by default, t_pd_k for
-   monitor_pd; MonitorHw.adc_temperature), pga_select = actuator monitor.pga_select,
-   fault = sensing.fault_mask(B, N, adc_drop=fault.adc_drop, adc_stuck=fault.adc_stuck,
+   monitor_pd; MonitorHw.physics_converter_reference_temperature), pga_select = actuator monitor.pga_select,
+   fault = sensing.packing_device_fault_flags(B, N, adc_drop=fault.adc_drop, adc_stuck=fault.adc_stuck,
    adc_saturate=fault.adc_saturate, dac_glitch_codes=fault.dac_glitch_codes))` (`fault_mask_row` in the kernel).
 5. `DatapathBank.physics_accumulate_receiver_errors(k, oma_tx_w = RING_LINE_OUTPUT_ROW_LEVEL_ONE_BUS_OUTPUT_POWER - RING_LINE_OUTPUT_ROW_LEVEL_ZERO_BUS_OUTPUT_POWER of ring n's assigned line at the bus output)`.
-6. `TempSensorBank.tick(k, T at the temp_sensor observers (B, S))`.
-7. `ReadbackBank.tick(k, HeaterTickOut.v_v, HeaterTickOut.i_a)`.
+6. `TempSensorBank.physics_sample_temperature_tick(k, T at the temp_sensor observers (B, S))`.
+7. `ReadbackBank.physics_sample_heater_readback_tick(k, HeaterTickOut.v_v, HeaterTickOut.i_a)`.
 
-At a controller edge (event order step 2 of timing.py): `MonitorBank.release(edge)` and `.channels(rel)`,
-`TempSensorBank.release(edge)`, `ReadbackBank.release(edge)`, then `DatapathBank.physics_sample_monitor_window(edge,
+At a controller edge (event order step 2 of timing.py): `MonitorBank.io_release_samples(edge)` and `.channels(rel)`,
+`TempSensorBank.io_release_sensor_channels(edge)`, `ReadbackBank.io_release_sensor_channels(edge)`, then `DatapathBank.physics_sample_monitor_window(edge,
 monitor_bank, p1 = RING_OUTPUT_ROW_LEVEL_ONE_TOTAL_CLOCKWISE_DROP_POWER, p0 = RING_OUTPUT_ROW_LEVEL_ZERO_TOTAL_CLOCKWISE_DROP_POWER, thr = actuator datapath.bitstat_threshold, density = the
 scenario's data.ones_density of the last interval (not the rho that `pattern` returned), rin_per_hz =
 pp.laser.rin_per_hz)`, then
-`DatapathBank.io_release_lane_counts(edge)`. `SensingBank.release` merges the sensor dicts. Each bank returns `(sensors, new)` dicts
+`DatapathBank.io_release_lane_counts(edge)`. `SensingBank.io_release_all_channels` merges the sensor dicts. Each bank returns `(sensors, new)` dicts
 with the channel names of `mrm/core/channels.py` and their dtypes: `latest` channels hold their value, `sum`
 channels report only the time since the last release, and every channel has a new-sample flag.
 
@@ -179,12 +179,12 @@ Keys without a schema entry. My builders take them as keyword arguments today.
 - `ring.monitor.stuck_flagged` (bool setting).
 - `ring.monitor.flicker_band_min_hz`: setting, default 1e-3.
 - `ring.heater.readback.{noise_rms_codes, average}`. Also carry the integer `ring.heater.readback.adc_bits` in
-  PlantParams (it is neither in HeaterParams nor in `pp.values`); `ReadbackHw.from_plant_params(pp, adc_bits=...)`
+  PlantParams (it is neither in HeaterParams nor in `pp.values`); `ReadbackHw.assembly_readback_from_plant(pp, adc_bits=...)`
   needs it passed by hand today (default 12, assumed).
 - `ring.monitor.adc_mux.order` is a schema setting but `MonitorParams` does not carry it:
-  `MonitorHw.from_plant_params(pp, mux_order=...)` needs it passed by hand (default round_robin).
+  `MonitorHw.assembly_monitor_from_plant(pp, mux_order=...)` needs it passed by hand (default round_robin).
 - realize fills an absent `ring.monitor.dark_activation_ev` with 0 (a temperature-independent dark current, against
-  07 P1-9). `MonitorHw.from_plant_params` now substitutes 0.37 eV (inferred, 02 section 10) when the key is absent;
+  07 P1-9). `MonitorHw.assembly_monitor_from_plant` now substitutes 0.37 eV (inferred, 02 section 10) when the key is absent;
   better, realize should default it.
 - `datapath.bitstat_noise_pa_per_rt_hz` (the bit-rate sampler's input noise density; assumed, no data).
 - `datapath.rx_sensitivity_oma_dbm`: level ring, i.e. per lane.
@@ -193,7 +193,7 @@ Keys without a schema entry. My builders take them as keyword arguments today.
   (line), `laser.power_random_walk_frac_per_rt_s` (die), `laser.drift_common_frac` (die; rho), and the setting
   `sim.laser_drift_grid_s`.
 - `TempSensorParams` lacks `adc_bits` (S,) and `code_zero_k` (S,), although the schema has `temp_sensors[].adc_bits`
-  and `code_zero_c`. Please carry them. `TempSensorsHw.from_plant_params` defaults them (12 bits, -40 C, assumed).
+  and `code_zero_c`. Please carry them. `TempSensorsHw.assembly_temperature_hardware_from_plant` defaults them (12 bits, -40 C, assumed).
 - `LaserParams` lacks `source_laser` and `pol` from `channel_plan.lines`. `LineTable.assembly_lines_from_preset` assumes that
   tx lines are 'local' and rx lines 'remote'.
 - If `laser.line_offset_ghz` has variation in a preset, do not also call `draw_static_error_hz`: realize already put
@@ -209,7 +209,7 @@ Keys without a schema entry. My builders take them as keyword arguments today.
 ### plant_electrical
 
 `dac_glitch`. Please add a per-tick additive code offset applied to the code that LEAVES the DAC latency FIFO, before
-the DAC transfer. The register readback must not show it. `sensing.dac_glitch_row(codes, fault, glitch_codes, lo, hi,
+the DAC transfer. The register readback must not show it. `sensing.physics_dac_glitch_row(codes, fault, glitch_codes, lo, hi,
 out)` computes the glitched code from the scenario mask (FAULT_DAC_GLITCH = 8).
 
 ### kernel / plant integrator
@@ -220,7 +220,7 @@ out)` computes the glitched code from the scenario mask (FAULT_DAC_GLITCH = 8).
   - dark current against heater power through the ROM monitor_pd observer.
 - `pop_period_ticks` must be at least the real release period, or the FIFOs overflow. `MonitorBank.fifo_lost`
   counts the losses. `m_max` now defaults to ceil(pop_period_ticks / ADC period), so the block holds every sample.
-- Build the monitor with `MonitorHw.from_plant_params(pp)`: it stores `pp.seeds['device']` in `hw.device_seeds`,
+- Build the monitor with `MonitorHw.assembly_monitor_from_plant(pp)`: it stores `pp.seeds['device']` in `hw.device_seeds`,
   and `MonitorBank` uses them for the DNL thresholds when `device_seeds` is not passed (before the review, a bank
   built without `device_seeds` gave every world the DNL pattern of device seed 0).
 
@@ -250,7 +250,7 @@ Each item says what was wrong, what changed, and the test that now covers it.
    dominates, and a matching rc test was added (`test_rc_flicker_sample_variance_is_stationary`). Other agents'
    tests may have the same trap.
 1. **Heater readback with 32-bit codes (bug, fixed).** The V and I codes share one int64 FIFO word (v | i << 32). A
-   32-bit current code wrapped negative (the schema allows 1..32 bits). `ReadbackHw.build` now refuses more than
+   32-bit current code wrapped negative (the schema allows 1..32 bits). `ReadbackHw.assembly_readback_hardware` now refuses more than
    31 bits. Test: `test_readback_bit_limit_and_from_plant_params`.
 2. **Laser line enable was cast to bool (bug, fixed).** The scenario signal `laser.line_enable` is a power factor in
    [0, 1] (a ramp is a turn-on); 0.25 gave full power. `LaserBank.physics_emit_tick` now multiplies the power by the clipped
@@ -258,7 +258,7 @@ Each item says what was wrong, what changed, and the test that now covers it.
    `test_enable_is_a_power_factor_like_the_scenario_signal`.
 3. **traffic_on was cast to bool (bug, fixed).** `data.driver_enable` is on at >= 0.5; 0.3 meant traffic on.
    `DatapathBank.physics_transmit_bits` now thresholds float input at 0.5. Test: `test_traffic_on_accepts_the_scenario_driver_enable_float`.
-4. **DNL keyed by device seed 0 by default (footgun, fixed).** `MonitorHw.from_plant_params` now carries
+4. **DNL keyed by device seed 0 by default (footgun, fixed).** `MonitorHw.assembly_monitor_from_plant` now carries
    `pp.seeds['device']`, and `MonitorBank` uses it. Test: `test_from_plant_params_device_seeds_drive_dnl_and_dark_activation_default`.
 5. **Absent dark_activation_ev gave E_a = 0 (contract, fixed in the adapter).** See section 4 (params). Same test.
 6. **Fault flags (fixed).** A stuck sample reported the overrange of the hidden conversion; a dropped sample still
@@ -270,12 +270,12 @@ Each item says what was wrong, what changed, and the test that now covers it.
    bandwidth. New: `DatapathHw.assembly_datapath_hardware(bitstat_noise_a_per_rt_hz=...)` and `bitstat_from_monitor(rin_per_hz=...)`,
    sigma^2 = (S_tia + 2 q i + (R P)^2 RIN) / (4 tau_s). Tests: `test_level_codes_sampler_noise_override`,
    `test_bitstat_sampler_noise_override_and_reset`.
-9. **Missing adapters (added).** `ReadbackHw.from_plant_params`, `fault_mask` / `fault_mask_row` (scenario float
-   faults -> FAULT_* mask), `MonitorHw.codes_per_w` (07 P1-9 identifiable `monitor_codes_per_uw_at_drop` x 1e6).
+9. **Missing adapters (added).** `ReadbackHw.assembly_readback_from_plant`, `fault_mask` / `fault_mask_row` (scenario float
+   faults -> FAULT_* mask), `MonitorHw.physics_optical_to_code_gain` (07 P1-9 identifiable `monitor_codes_per_uw_at_drop` x 1e6).
    Tests: `test_readback_bit_limit_and_from_plant_params`, `test_fault_mask_from_scenario_signals`,
    `test_codes_per_w_is_the_small_signal_gain`, `test_sensing_bank_merges_every_channel`.
 10. **Robustness (fixed).** A flicker corner below the band floor raised an exception (now: no flicker poles); too many
-    flicker poles now fail loudly instead of overlapping RNG slots; `TempSensorsHw.from_plant_params` names a missing
+    flicker poles now fail loudly instead of overlapping RNG slots; `TempSensorsHw.assembly_temperature_hardware_from_plant` names a missing
     sample rate instead of dividing by zero; `reset()` clears every state and flag of the monitor, temperature,
     readback and data-path banks; `MonitorRelease` arrays are copies (a kept Observation is no longer overwritten);
     the reference tap no longer inherits the drop channel's analog baseline (`reference_tap(baseline_a=0)`).
@@ -306,10 +306,10 @@ Confirmed by an independent verifier; tests in `tests/verification/test_engine_s
    the ring's own heater and the aggressor move the monitor gain (-21 to -23 codes at the g26 lock; 0.14 % at PD0
    under A1). New setting `ring.monitor.adc_ref_site`: `package_base` (default; thermal.t_base_k +
    thermal.xpu_rise_k, the converter on its own die beside the PIC) or `monitor_pd` (the former model; needs one
-   converter per ring). `MonitorHw.adc_temperature` is the rule; kernel row `RF_T_ADC`; the Python banks take
+   converter per ring). `MonitorHw.physics_converter_reference_temperature` is the rule; kernel row `RF_T_ADC`; the Python banks take
    `t_base_k`.
 3. **Reference tap (silently ignored, now refused).** The engine builds no tap and the optics do not take its
-   coupling share; `MonitorHw.from_plant_params` raises NotImplementedError for `reference_tap.present: true`.
+   coupling share; `MonitorHw.assembly_monitor_from_plant` raises NotImplementedError for `reference_tap.present: true`.
 4. **background_fraction (doc, fixed).** It multiplies the TOTAL bus power at the ring (all lines), as section 1
    says; the schema doc said "the line power". g26 range [0, 0.01] -> [0, 3e-4] (0.01 put 69-191 uA on the 40 uA
    scale; 3e-4 keeps every nominal drop peak plus the background ~2 uA below full scale).

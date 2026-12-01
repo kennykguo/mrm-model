@@ -248,7 +248,7 @@ class HeaterParams(_Frozen):
     supply_current_max_a: float        # array.heater_supply_current_max_a (inf when absent)
     dac_bit_err_z: np.ndarray          # (B,N,dac_bits) standard normals for the per-bit DAC errors (stream variation)
     inl_bow_u: np.ndarray              # (B,N) uniforms in [-1, 1] for the INL bow (stream variation)
-    # heater V/I readback (read by mrm.plant.sensing.ReadbackHw.from_plant_params)
+    # heater V/I readback (read by mrm.plant.sensing.ReadbackHw.assembly_readback_from_plant)
     readback_adc_bits: int = 0                       # 0 when absent
     readback_v_full_scale_v: np.ndarray | None = None  # (B,1) nan when absent
     readback_i_full_scale_a: np.ndarray | None = None  # (B,1) nan when absent

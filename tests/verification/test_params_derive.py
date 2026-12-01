@@ -163,9 +163,9 @@ def test_identifiable_block(derived):
 
 def test_monitor_codes_per_uw_is_the_plant_monitor_gain(derived):
     """The diagnostic uses the plant's ADC LSB, full scale / (2^bits - 1): it equals the small-signal gain of the
-    plant's monitor (MonitorHw.codes_per_w) times 1e-6, not 2^bits / (2^bits - 1) higher."""
+    plant's monitor (MonitorHw.physics_optical_to_code_gain) times 1e-6, not 2^bits / (2^bits - 1) higher."""
     from mrm.plant.sensing import MonitorHw
-    plant_gain = MonitorHw.from_plant_params(derived.params).codes_per_w()[0] * 1e-6
+    plant_gain = MonitorHw.assembly_monitor_from_plant(derived.params).physics_optical_to_code_gain()[0] * 1e-6
     np.testing.assert_allclose(derived.diagnostics["monitor_codes_per_uw_at_drop"], plant_gain, rtol=1e-12)
 
 

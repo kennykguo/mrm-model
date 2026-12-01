@@ -530,7 +530,7 @@ class ReferenceLockRunner:
             out = plant.tick(k, heater_cmd=cmd)
             cmd = None
             p_bus = out["out_rl"][:, RING_LINE_OUTPUT_ROW_INPUT_POWER].sum(axis=2)
-            i_s, i_d = hw.photocurrent_a(
+            i_s, i_d = hw.physics_signal_and_dark_currents(
                 out["out_r"][:, RING_OUTPUT_ROW_TOTAL_CLOCKWISE_DROP_POWER],
                 p_bus,
                 plant.t_obs[:, pp.thermal.system.pd_obs],

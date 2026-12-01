@@ -25,7 +25,7 @@ from mrm.plant import electrical, optics, phase, selfheat, thermal
 from mrm.plant.datapath import DatapathBank
 from mrm.plant.io import ActuatorBank, SensorBank
 from mrm.plant.laser import LaserBank
-from mrm.plant.sensing import (FAULT_DAC_GLITCH, MonitorBank, ReadbackBank, TempSensorBank, fault_mask)
+from mrm.plant.sensing import (FAULT_DAC_GLITCH, MonitorBank, ReadbackBank, TempSensorBank, packing_device_fault_flags)
 from mrm.sim import kernel
 from mrm.sim.metrics import metrics_from_trace
 from mrm.units import C0
@@ -312,7 +312,7 @@ class ReferenceEngine:
         # ones density
         rho = self.dp.physics_transmit_bits(k, density=ev0["data.ones_density"], traffic_on=ev0["data.driver_enable"])
         # fault mask and dac_glitch
-        fault = fault_mask(
+        fault = packing_device_fault_flags(
             B,
             N,
             adc_drop=ev0["fault.adc_drop"],
@@ -552,8 +552,8 @@ class ReferenceEngine:
         pd_observers = np.asarray(P.th_pd_obs)
         t_pd = np.where(pd_observers[None, :] >= 0, self.t_obs[:, np.maximum(pd_observers, 0)], self.t_ring)
         # the ADC reference temperature (ring.monitor.adc_ref_site) - the PD observer, or the package base at k + 1
-        t_adc = self.mon.hw.adc_temperature(t_pd, t_base_end)
-        self.mon.tick(
+        t_adc = self.mon.hw.physics_converter_reference_temperature(t_pd, t_base_end)
+        self.mon.physics_sample_monitor_tick(
             k,
             p_pd_w=out_r[:, optics.RING_OUTPUT_ROW_TOTAL_CLOCKWISE_DROP_POWER],
             p_bg_w=p_bus,
@@ -571,9 +571,9 @@ class ReferenceEngine:
         )
         self.dp.physics_accumulate_receiver_errors(k, oma)
         if self.temps.hw.S:
-            self.temps.tick(k, self.t_obs[:, thermal_system.temp_obs])
+            self.temps.physics_sample_temperature_tick(k, self.t_obs[:, thermal_system.temp_obs])
         if self.rbk is not None:
-            self.rbk.tick(k, heater_output.v_v, heater_output.i_a)
+            self.rbk.physics_sample_heater_readback_tick(k, heater_output.v_v, heater_output.i_a)
         # Truth (NumPy, independent of mrm.sim.kernel.truth_row)
         truth = self._truth(
             k,
@@ -670,7 +670,7 @@ class ReferenceEngine:
         declared_wavelength_m = lam[np.arange(B)[:, None], decl]
         hw = 0.5 * declared_wavelength_m**2 * fwhm_hz / C0
         monitor_hw = self.plant.monitor_hw
-        i_sig, i_d = monitor_hw.photocurrent_a(
+        i_sig, i_d = monitor_hw.physics_signal_and_dark_currents(
             out_r[:, optics.RING_OUTPUT_ROW_TOTAL_CLOCKWISE_DROP_POWER], p_bus, t_pd
         )
         datapath_hw = self.plant.datapath_hw

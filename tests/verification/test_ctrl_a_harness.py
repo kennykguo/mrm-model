@@ -48,7 +48,7 @@ from mrm.control.api import ActionValidator, ControllerSpec, Observation, contro
 from mrm.core import rng
 from mrm.core.timing import is_edge
 from mrm.plant import electrical, optics, phase, selfheat, thermal
-from mrm.plant.sensing import MonitorBank, fault_mask
+from mrm.plant.sensing import MonitorBank, packing_device_fault_flags
 from mrm.scenarios import registry as scenario_registry
 from mrm.units import C0
 from test_plant_wiring import ReferencePlant
@@ -328,7 +328,7 @@ class LoopPlant(ReferencePlant):
         out_r = np.stack([self.views[b][optics.SELF_HEATING_VIEW_INDEX_RING_OUTPUTS] for b in range(B)])
         out_rl = np.stack([self.views[b][optics.SELF_HEATING_VIEW_INDEX_RING_LINE_OUTPUTS] for b in range(B)])
         # ---- sensors: monitor PDs, data-path error counter, temperature sensors
-        fault = fault_mask(
+        fault = packing_device_fault_flags(
             B,
             N,
             adc_drop=ev0["fault.adc_drop"],
@@ -337,7 +337,7 @@ class LoopPlant(ReferencePlant):
             dac_glitch_codes=ev0["fault.dac_glitch_codes"],
         )
         p_bus = out_rl[:, optics.RING_LINE_OUTPUT_ROW_INPUT_POWER].sum(axis=2)
-        self.mon.tick(
+        self.mon.physics_sample_monitor_tick(
             k,
             p_pd_w=out_r[:, optics.RING_OUTPUT_ROW_TOTAL_CLOCKWISE_DROP_POWER],
             p_bg_w=p_bus,
@@ -351,7 +351,7 @@ class LoopPlant(ReferencePlant):
             - out_rl[:, optics.RING_LINE_OUTPUT_ROW_LEVEL_ZERO_BUS_OUTPUT_POWER, ar, self.line]
         )
         self.dp.physics_accumulate_receiver_errors(k, np.abs(oma))
-        self.temps.tick(k, self.t_obs[:, sysm.temp_obs])
+        self.temps.physics_sample_temperature_tick(k, self.t_obs[:, sysm.temp_obs])
         # ---- Truth (tests only): detuning of each ring to its own line at the end of the interval, and OMA
         shift = np.zeros((B, N))
         for b in range(B):
@@ -618,13 +618,13 @@ class ClosedLoop:
         self.tel_last = {}
         # drain what the sensor banks queued before the hand-off (placement ran without releases)
         k = plant.k_next
-        plant.mon.release(k)
-        plant.temps.release(k)
+        plant.mon.io_release_samples(k)
+        plant.temps.io_release_sensor_channels(k)
         plant.dp.io_release_lane_counts(k)
 
     def _fast_release(self, k: int):
         plant, B, N = self.plant, self.spec.n_batch, self.spec.n_rings
-        rel = plant.mon.release(k)
+        rel = plant.mon.io_release_samples(k)
         cnt = rel.count.astype(np.int64)
         if cnt.max() == 0:
             return
@@ -678,7 +678,7 @@ class ClosedLoop:
                 "monitor_valid": np.ones_like(has),
                 "adc_overrange": np.ones_like(has),
             }
-            s2, n2 = plant.temps.release(k)
+            s2, n2 = plant.temps.io_release_sensor_channels(k)
             sensors.update(s2)
             new.update(n2)
             last = plant.last
@@ -756,7 +756,7 @@ class ClosedLoop:
         fn, self.fast_fn = self.fast_fn, None
         try:
             plant, B, N = self.plant, self.spec.n_batch, self.spec.n_rings
-            rel = plant.mon.release(k)
+            rel = plant.mon.io_release_samples(k)
             cnt = rel.count.astype(np.int64)
             blk, M = self.blk, self.spec.samples_per_step
             for b in range(B):

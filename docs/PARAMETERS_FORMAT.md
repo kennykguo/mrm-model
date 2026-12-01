@@ -678,7 +678,7 @@ absent -> inf), `settle_tau_s` (s, B,1, absent -> 0), `noise_rms_codes` (B,1, ab
 | `baseline_a` | A | B,1 | analog baseline subtracted before the ADC (PAT-2; absent -> 0) |
 | `stuck_flagged` | bool | | a stuck converter clears `monitor_valid` |
 | `flicker_band_min_hz` | Hz | float | lowest 1/f pole of the flicker synthesis |
-| `ref_tap_present`, `ref_tap_coupling_frac`, `ref_tap_responsivity_a_per_w`, `ref_tap_dark_i0_a` | -, 1, A/W, A | -, B,1 | reference-tap PD (nan = absent or the drop PD's value). Carried only: `MonitorHw.from_plant_params` (so the engine) refuses `ref_tap_present` (no channels yet) |
+| `ref_tap_present`, `ref_tap_coupling_frac`, `ref_tap_responsivity_a_per_w`, `ref_tap_dark_i0_a` | -, 1, A/W, A | -, B,1 | reference-tap PD (nan = absent or the drop PD's value). Carried only: `MonitorHw.assembly_monitor_from_plant` (so the engine) refuses `ref_tap_present` (no channels yet) |
 | `adc_ref_site` | str | | `ring.monitor.adc_ref_site`: package_base (the ADC reference at thermal.t_base_k + thermal.xpu_rise_k) \| monitor_pd (at each ring's PD observer; needs channels_per_adc 1) |
 
 Absent `dark_activation_ev` gives 0.37 eV (`mrm.materials.ge_pd_dark_ea_ev`, inferred), not 0, so the dark current

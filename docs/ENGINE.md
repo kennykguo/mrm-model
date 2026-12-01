@@ -918,7 +918,7 @@ Previously, using the realized per-tick density `n1/nb` (0.504 for prbs7) made e
 reset, window levels remain reset placeholders because no interval has run yet.
 
 For `adc_mux: round_robin` with `channels_per_adc = C > 1`, one integrating converter is shared
-by C rings. It requires `C × window <= ADC period`, checked by `realize` and `MonitorHw.build`.
+by C rings. It requires `C × window <= ADC period`, checked by `realize` and `MonitorHw.assembly_monitor_hardware`.
 The rings also share converter DNL thresholds and INL bow, keyed by converter `n // C`.
 These checks/sharing have applied since 2026-10-16.
 

@@ -261,12 +261,12 @@ def test_bitstat_from_monitor_levels():
     """The sampler levels come from the monitor's ADC transfer: with a threshold half-way between the two level codes
     and a quiet sampler, every '1' bit reads above and every '0' below."""
     from mrm.plant import sensing
-    mon = sensing.MonitorBank(sensing.MonitorHw.build(1, 2, DT, responsivity_a_per_w=1.0, adc_full_scale_a=40e-6,
+    mon = sensing.MonitorBank(sensing.MonitorHw.assembly_monitor_hardware(1, 2, DT, responsivity_a_per_w=1.0, adc_full_scale_a=40e-6,
                                             input_noise_a_per_rt_hz=1e-15, shot_noise=False), [0])
     hw = _datapath_hw(1, 2, pattern_noise="binomial", bitstat_window_bits=128)
     bank = datapath.DatapathBank(hw, [1])
     bank.physics_transmit_bits(0, 0.5)
-    thr = mon.hw.ideal_code(12.5e-6)[0]
+    thr = mon.hw.physics_ideal_monitor_code(12.5e-6)[0]
     above = bank.physics_sample_monitor_window(1, mon, 20e-6, 5e-6, thr, 0.5)
     np.testing.assert_array_equal(above, bank.bs_n1)
     assert 0 < bank.bs_n1.min() < 128
@@ -286,14 +286,14 @@ def test_bitstat_sampler_noise_override_and_reset():
     B = 4000
 
     def monitor(b):
-        return sensing.MonitorBank(sensing.MonitorHw.build(b, 1, DT, responsivity_a_per_w=1.0, adc_full_scale_a=40e-6,
+        return sensing.MonitorBank(sensing.MonitorHw.assembly_monitor_hardware(b, 1, DT, responsivity_a_per_w=1.0, adc_full_scale_a=40e-6,
                                                            input_noise_a_per_rt_hz=1e-12, shot_noise=False),
                                    rng.batch_seeds(0, b))
     hw = _datapath_hw(B, 1, pattern_noise="off", bitstat_window_bits=64, bitstat_noise_a_per_rt_hz=20e-12)
     assert hw.bitstat_noise_a_per_rt_hz == 20e-12
     mon = monitor(1)
-    thr = float(mon.hw.ideal_code(12.5e-6)[0, 0])
-    mu1, _, s1, _ = mon.level_codes(14e-6, 5e-6, tau_s=hw.bitstat_tau_s, noise_a_per_rt_hz=20e-12)
+    thr = float(mon.hw.physics_ideal_monitor_code(12.5e-6)[0, 0])
+    mu1, _, s1, _ = mon.physics_binary_level_statistics(14e-6, 5e-6, tau_s=hw.bitstat_tau_s, noise_a_per_rt_hz=20e-12)
     p1 = 0.5 * erfc((thr + 0.5 - mu1[0, 0]) / (s1[0, 0] * math.sqrt(2)))
     assert 0.6 < p1 < 0.99                                   # the 20 pA/rtHz sampler blurs the '1' level
     bank = datapath.DatapathBank(hw, rng.batch_seeds(0, B))

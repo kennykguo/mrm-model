@@ -58,9 +58,9 @@ from mrm.plant.laser import physics_emit_laser_lines_for_world
 from mrm.plant.selfheat import STATUS_BOUND, STATUS_CONVERGED, STATUS_MAX_ITER, STATUS_NAN_GAIN, validation_require_converged_temperature
 from mrm.plant.sensing import (ADC_REF_MONITOR_PD, FAULT_DAC_GLITCH, SAMPLE_CODE_MASK, SAMPLE_DROPPED,
                                SAMPLE_FLAG_SHIFT, PR_BG, PR_RESP, PW_DARK_EA, PW_DARK_I0, PW_DARK_T0, PW_GAIN_SCALE,
-                               dark_current_a, fault_mask_row, monitor_level_codes_row, monitor_release_row,
-                               monitor_tick_row, readback_release_row, readback_tick_row, temp_release_row,
-                               temp_tick_row)
+                               physics_photodiode_dark_current, packing_ring_fault_flags, physics_monitor_level_statistics_row, io_release_monitor_row,
+                               physics_monitor_tick_row, io_release_heater_readback_row, physics_heater_readback_tick_row, io_release_temperature_row,
+                               physics_temperature_sensor_tick_row)
 from mrm.plant.thermal import LAG_EXOGENOUS, LAG_OPT_CROSS_RING, LAG_OPT_SELF
 from mrm.scenarios import generators
 from mrm.sim import state_spec
@@ -1438,7 +1438,7 @@ def _release_a(
     obs_map,
     active,
 ):
-    lost = monitor_release_row(
+    lost = io_release_monitor_row(
         k,
         mo_lat,
         mo_fv,
@@ -1454,9 +1454,9 @@ def _release_a(
     )
     world_int[WI_MON_LOST] += lost
     if ts_latest.shape[0] > 0:
-        temp_release_row(k, ts_fv, ts_fr, ts_fm, ts_latest, ts_new)
+        io_release_temperature_row(k, ts_fv, ts_fr, ts_fm, ts_latest, ts_new)
     if rb_on != 0:
-        readback_release_row(
+        io_release_heater_readback_row(
             k, rb_fv, rb_fr, rb_fm, ring_int[RI_RB_V], ring_int[RI_RB_I], ring_bool[RB_RB_NEW]
         )
     io_release_error_counts_for_world(k, dp_fv, dp_fr, dp_fm, ring_int[RI_DP_ERR], ring_bool[RB_ERR_VALID])
@@ -1465,7 +1465,7 @@ def _release_a(
     # RF_RHO = n1 / nb describes only one realized tick and would not reproduce the exact PRBS window.
     o = packed_i[optics.SELF_HEATING_HEADER_INDEX_RING_OUTPUTS_OFFSET]
     n_sh = packed_i[optics.SELF_HEATING_HEADER_INDEX_RING_COUNT]
-    monitor_level_codes_row(
+    physics_monitor_level_statistics_row(
         packed_f[
             o
             + optics.RING_OUTPUT_ROW_LEVEL_ONE_TOTAL_CLOCKWISE_DROP_POWER * n_sh : o
@@ -1834,7 +1834,7 @@ def _truth_a(
         if dark_known:
             truth[TR_I_MON, n] = i_sig + ring_float[RF_I_DARK, n]
         else:
-            truth[TR_I_MON, n] = i_sig + dark_current_a(
+            truth[TR_I_MON, n] = i_sig + physics_photodiode_dark_current(
                 pw[PW_DARK_I0], ring_float[RF_T_PD, n], pw[PW_DARK_T0], pw[PW_DARK_EA]
             )
         pin = out_rl[optics.RING_LINE_OUTPUT_ROW_INPUT_POWER, n, dlu]
@@ -3060,7 +3060,7 @@ def _world_loop(
             ring_int[RI_DP_ONES, n] += ring_int[RI_DP_N1, n]
             ring_int[RI_DP_BITS, n] += ring_int[RI_DP_NB, n]
         # 6. [fault] fault mask and the dac_glitch code offset
-        fault_mask_row(
+        packing_ring_fault_flags(
             v0[off_fault_drop : off_fault_drop + n_r],
             v0[off_fault_stuck : off_fault_stuck + n_r],
             v0[off_fault_saturate : off_fault_saturate + n_r],
@@ -3564,7 +3564,7 @@ def _world_loop(
                 ring_float[RF_T_PD, n] if P.mo_adc_site == ADC_REF_MONITOR_PD else world_float[WF_T_BASE1]
             )
             # the PD dark current of the interval, once for the monitor and for truth (the same expression)
-            ring_float[RF_I_DARK, n] = dark_current_a(
+            ring_float[RF_I_DARK, n] = physics_photodiode_dark_current(
                 mo_pw[PW_DARK_I0], ring_float[RF_T_PD, n], mo_pw[PW_DARK_T0], mo_pw[PW_DARK_EA]
             )
             dl = _declared_line_a(assign, ring_to_line, n_l, n)
@@ -3617,7 +3617,7 @@ def _world_loop(
                         out_r[optics.RING_OUTPUT_ROW_TOTAL_CLOCKWISE_DROP_POWER, n]
                         - ring_float[RF_PPD_PREV, n]
                     )
-            monitor_tick_row(
+            physics_monitor_tick_row(
                 kk,
                 ring_float[RF_P_PD],
                 ring_float[RF_P_BG],
@@ -3668,7 +3668,7 @@ def _world_loop(
                 ring_bool[RB_ERR_NEW],
             )
             if n_temp > 0:
-                temp_tick_row(
+                physics_temperature_sensor_tick_row(
                     kk,
                     ts_in,
                     P.ts_tp[b],
@@ -3690,7 +3690,7 @@ def _world_loop(
                     if S.ts_sampled[b, i] == 2:
                         world_int[WI_TEMP_LOST] += 1
             if P.rb_on != 0:
-                readback_tick_row(
+                physics_heater_readback_tick_row(
                     kk,
                     ring_float[RF_HE_V],
                     ring_float[RF_HE_I],

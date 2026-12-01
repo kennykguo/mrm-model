@@ -230,7 +230,7 @@ What the device panels, the bank table and the metrics section read. Same frames
     `supply_i_frac_max` (sum of the 8 heaters against the supply limits) and `supply_scale_min` (the supply droop
     factor, 1 = no limit); `p_full_code_mw` (the driver law at code full scale and the frame's heater temperature);
   - `pd`: from the frame means of the records through the model's PD law and ADC transfer
-    (`mrm.plant.sensing.MonitorHw.photocurrent_a`, `white_sigma_a`, `ideal_code`): `i_signal_ua`, `i_dark_na`,
+    (`mrm.plant.sensing.MonitorHw.physics_signal_and_dark_currents`, `white_sigma_a`, `ideal_code`): `i_signal_ua`, `i_dark_na`,
     `noise_rms_na` and `noise_rms_codes` (white noise of one sample), `codes_per_ua`, `full_scale_ua`,
     `full_scale_drop_uw`, `ideal_code`; sampled: `i_dark_sampled_na`, `pga`, `samples_per_step` (ADC samples in the
     last release), `overrange_frac`;

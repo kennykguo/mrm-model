@@ -178,8 +178,8 @@ class Rig:
         """TRUTH: (B, N) monitor code of the PD dark current at the current PD temperature (Arrhenius law)."""
         hw = self.plant.mon.hw
         t_pd = self.plant.t_obs[:, self.plant.sys.pd_obs]
-        _, i_d = hw.photocurrent_a(np.zeros((self.B, self.N)), 0.0, t_pd)
-        return (hw.ideal_code(i_d) - hw.ideal_code(0.0))
+        _, i_d = hw.physics_signal_and_dark_currents(np.zeros((self.B, self.N)), 0.0, t_pd)
+        return (hw.physics_ideal_monitor_code(i_d) - hw.physics_ideal_monitor_code(0.0))
 
     def dy_ddelta(self) -> np.ndarray:
         """TRUTH: (B, N) monitor codes per m of detuning at the warm-start point (static slope of the true plant)."""
@@ -296,8 +296,8 @@ def warm_start(rig: Rig, detuning_m="oracle", aggressor_presettle_ticks: int = 0
     plant.heater = electrical.HeaterBank(plant.heater_p, initial_code=codes)
     rig.targets_m = targets
     hw = plant.mon.hw
-    _, i_d = hw.photocurrent_a(np.zeros((B, N)), 0.0, t_pd_quiet)
-    rig.dark0_codes = hw.ideal_code(i_d) - hw.ideal_code(0.0)
+    _, i_d = hw.physics_signal_and_dark_currents(np.zeros((B, N)), 0.0, t_pd_quiet)
+    rig.dark0_codes = hw.physics_ideal_monitor_code(i_d) - hw.physics_ideal_monitor_code(0.0)
 
 
 def hold(rig: Rig, n_ticks: int, cmd=None) -> np.ndarray:

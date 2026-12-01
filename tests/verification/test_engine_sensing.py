@@ -131,7 +131,7 @@ def _check_reference_gain(result, reference_k, ambient_c=None, site=None):
     # A paired open-loop run with zero reference tempco sees the same analog signal and noise.
     baseline = _quiet_run(site=site, ambient_c=ambient_c, zero_tempco=True)
     np.testing.assert_array_equal(result.truth_final["i_monitor_a"], baseline.truth_final["i_monitor_a"])
-    hw = sensing.MonitorHw.from_plant_params(result.plant.pp)
+    hw = sensing.MonitorHw.assembly_monitor_from_plant(result.plant.pp)
     code = result.truth_final["monitor_code"]
     base_code = baseline.truth_final["monitor_code"]
     ok = (base_code > 10) & (base_code < hw.code_max - 10) & (code > 10) & (code < hw.code_max - 10)
@@ -148,7 +148,7 @@ def _check_reference_gain(result, reference_k, ambient_c=None, site=None):
 def test_adc_reference_sits_at_the_package_base_by_default(ambient_c):
     """Check the temperature supplied to the converter and its effect on the released ADC code."""
     r = _quiet_run(ambient_c=ambient_c)
-    hw = sensing.MonitorHw.from_plant_params(r.plant.pp)
+    hw = sensing.MonitorHw.assembly_monitor_from_plant(r.plant.pp)
     assert hw.adc_ref_site == sensing.ADC_REF_PACKAGE_BASE
     tf = r.truth_final
     t_base = float(tf["t_base_k"][0, 0])
@@ -161,7 +161,7 @@ def test_adc_reference_sits_at_the_package_base_by_default(ambient_c):
 def test_adc_reference_at_the_pd_is_the_monitor_pd_site():
     """ring.monitor.adc_ref_site = monitor_pd puts a converter next to each PD: the reference is at the PD."""
     r = _quiet_run(site="monitor_pd")
-    hw = sensing.MonitorHw.from_plant_params(r.plant.pp)
+    hw = sensing.MonitorHw.assembly_monitor_from_plant(r.plant.pp)
     assert hw.adc_ref_site == sensing.ADC_REF_MONITOR_PD
     tf = r.truth_final
     np.testing.assert_array_equal(r.plant.S.ring_float[:, kernel.RF_T_ADC], r.plant.S.ring_float[:, kernel.RF_T_PD])
@@ -169,24 +169,24 @@ def test_adc_reference_at_the_pd_is_the_monitor_pd_site():
 
 
 def test_python_bank_follows_the_adc_reference_site():
-    """MonitorBank.tick / level_codes apply the same site rule as the kernel (MonitorHw.adc_temperature)."""
+    """MonitorBank.physics_sample_monitor_tick / level_codes apply the same site rule as the kernel (MonitorHw.physics_converter_reference_temperature)."""
     kw = dict(responsivity_a_per_w=1.0, adc_full_scale_a=40e-6, shot_noise=False, adc_ref_tempco_per_k=1e-3)
     t_pd, t_base = 330.0, 310.0
     for site, t_want in (("package_base", t_base), ("monitor_pd", t_pd)):
-        hw = sensing.MonitorHw.build(1, 2, 1e-6, adc_ref_site=site, **kw)
-        np.testing.assert_array_equal(hw.adc_temperature(t_pd, t_base), np.full((1, 2), t_want))
+        hw = sensing.MonitorHw.assembly_monitor_hardware(1, 2, 1e-6, adc_ref_site=site, **kw)
+        np.testing.assert_array_equal(hw.physics_converter_reference_temperature(t_pd, t_base), np.full((1, 2), t_want))
         bank = sensing.MonitorBank(hw, [0], m_max=1, pop_period_ticks=4)
         for k in range(8):
-            bank.tick(k, 20e-6, 0.0, t_pd, t_base_k=t_base)
-        got = bank.release(8).samples[0, :, 0]
-        np.testing.assert_array_equal(got, np.round(hw.ideal_code(20e-6, 0, t_want)[0]).astype(int))
-        mu1, _, _, _ = bank.level_codes(20e-6, 5e-6, t_pd_k=t_pd, t_base_k=t_base)
-        np.testing.assert_allclose(mu1[0], hw.ideal_code(20e-6, 0, t_want)[0], rtol=1e-12)
+            bank.physics_sample_monitor_tick(k, 20e-6, 0.0, t_pd, t_base_k=t_base)
+        got = bank.io_release_samples(8).samples[0, :, 0]
+        np.testing.assert_array_equal(got, np.round(hw.physics_ideal_monitor_code(20e-6, 0, t_want)[0]).astype(int))
+        mu1, _, _, _ = bank.physics_binary_level_statistics(20e-6, 5e-6, t_pd_k=t_pd, t_base_k=t_base)
+        np.testing.assert_allclose(mu1[0], hw.physics_ideal_monitor_code(20e-6, 0, t_want)[0], rtol=1e-12)
     # package_base without a base temperature: the reference at its trim temperature (no tempco error)
-    hw = sensing.MonitorHw.build(1, 2, 1e-6, **kw)
-    np.testing.assert_array_equal(hw.adc_temperature(t_pd), np.full((1, 2), sensing.ADC_REF_T_K_DEFAULT))
+    hw = sensing.MonitorHw.assembly_monitor_hardware(1, 2, 1e-6, **kw)
+    np.testing.assert_array_equal(hw.physics_converter_reference_temperature(t_pd), np.full((1, 2), sensing.ADC_REF_T_K_DEFAULT))
     with pytest.raises(ValueError, match="monitor_pd"):
-        sensing.MonitorHw.build(1, 8, 1e-6, adc_ref_site="monitor_pd", channels_per_adc=2, adc_rate_hz=125e3, **kw)
+        sensing.MonitorHw.assembly_monitor_hardware(1, 8, 1e-6, adc_ref_site="monitor_pd", channels_per_adc=2, adc_rate_hz=125e3, **kw)
     with pytest.raises(RealizeError, match="adc_ref_site"):
         params.realize(_load_config(overrides=["ring.monitor.adc_ref_site=monitor_pd",
                                                "ring.monitor.adc_mux.channels_per_adc=2",
@@ -205,7 +205,7 @@ def test_reference_tap_config_is_refused():
         pp = params.realize(cfg, 1, seeds=0)
     assert pp.monitor.ref_tap_present
     with pytest.raises(NotImplementedError, match="reference_tap"):
-        sensing.MonitorHw.from_plant_params(pp)
+        sensing.MonitorHw.assembly_monitor_from_plant(pp)
     with pytest.raises(NotImplementedError, match="reference_tap"):
         _plant(cfg, B=1)
 
@@ -223,7 +223,7 @@ def test_per_world_monitor_baseline_stays_per_world(B):
     assert pp.n_rings == 8
     bl = 1e-6 * np.arange(B, dtype=float).reshape(B, 1)
     pp = dataclasses.replace(pp, monitor=dataclasses.replace(pp.monitor, baseline_a=bl))
-    hw = sensing.MonitorHw.from_plant_params(pp)
+    hw = sensing.MonitorHw.assembly_monitor_from_plant(pp)
     np.testing.assert_array_equal(hw.pr[:, :, sensing.PR_IBASE], np.broadcast_to(bl, (B, 8)))
 
 
@@ -235,7 +235,7 @@ def _monitor_hw(N=8, **kw):
     base = dict(responsivity_a_per_w=1.0, adc_full_scale_a=40e-6, adc_bits=12, integration_window_s=1e-6,
                 adc_rate_hz=250e3, adc_latency_s=2e-6, shot_noise=False)
     base.update(kw)
-    return sensing.MonitorHw.build(1, N, 1e-6, **base)
+    return sensing.MonitorHw.assembly_monitor_hardware(1, N, 1e-6, **base)
 
 
 def test_shared_converter_windows_cannot_overlap():
@@ -255,22 +255,22 @@ def test_shared_converter_windows_cannot_overlap():
 def test_rings_on_one_converter_share_its_dnl_and_inl():
     """The DNL thresholds and the INL bow belong to the quantizer: rings 0-3 (converter 0) convert any value to the
     same code, rings 4-7 (converter 1) to their own. No ring has thresholds or a bow of its own."""
-    bow = sensing.draw_inl_bow_lsb([123], 8, 3.0, channels_per_adc=4)
+    bow = sensing.physics_device_converter_bow([123], 8, 3.0, channels_per_adc=4)
     assert np.all(bow[0, :4] == bow[0, 0]) and np.all(bow[0, 4:] == bow[0, 4]) and bow[0, 0] != bow[0, 4]
     # keyed by the converter index: converter j draws what ring j draws without a mux (C = 1, one per ring)
-    np.testing.assert_array_equal(sensing.draw_inl_bow_lsb([123], 8, 3.0)[0, :2], bow[0, ::4])
+    np.testing.assert_array_equal(sensing.physics_device_converter_bow([123], 8, 3.0)[0, :2], bow[0, ::4])
     with pytest.raises(ValueError, match="INL bow"):
         _monitor_hw(channels_per_adc=4, adc_inl_bow_lsb=np.arange(8.0))
     hw = _monitor_hw(channels_per_adc=4, adc_dnl_lsb=0.9, adc_inl_bow_lsb=bow)
     np.testing.assert_array_equal(hw.pr[0, :, sensing.PR_ADC_UNIT], [0, 0, 0, 0, 1, 1, 1, 1])
-    lsb = hw.lsb_a[0]
+    lsb = hw.physics_current_per_code[0]
     vals = (np.arange(60) * 0.37 + 500.3) * lsb                          # sweeps code boundaries
     codes = []
     for x in vals:
         bank = sensing.MonitorBank(hw, [0], device_seeds=[123], m_max=1, pop_period_ticks=4)
         for k in range(8):
-            bank.tick(k, x, 0.0)
-        codes.append(bank.release(8).samples[0, :, 0])
+            bank.physics_sample_monitor_tick(k, x, 0.0)
+        codes.append(bank.io_release_samples(8).samples[0, :, 0])
     codes = np.array(codes)
     for n in range(1, 4):
         np.testing.assert_array_equal(codes[:, n], codes[:, 0])
@@ -281,7 +281,7 @@ def test_rings_on_one_converter_share_its_dnl_and_inl():
         warnings.simplefilter("ignore")
         pp = params.realize(_load_config(overrides=["ring.monitor.adc_mux.channels_per_adc=4",
                                                     "ring.monitor.integration_window_s=1e-6"]), 2, seeds=3)
-    hw = sensing.MonitorHw.from_plant_params(pp)
+    hw = sensing.MonitorHw.assembly_monitor_from_plant(pp)
     np.testing.assert_array_equal(hw.pr[:, :, sensing.PR_ADC_UNIT], np.broadcast_to(np.arange(8) // 4, (2, 8)))
     b = hw.pr[:, :, sensing.PR_INL_BOW]
     assert np.all(b[:, :4] == b[:, :1]) and np.all(b[:, 4:] == b[:, 4:5])

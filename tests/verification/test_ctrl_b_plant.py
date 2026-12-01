@@ -136,9 +136,9 @@ class CtrlBPlant(ReferencePlant):
         return out
 
     def release(self, k: int):
-        rel = self.mon.release(k)
-        sensors, new = self.mon.channels(rel)
-        s2, n2 = self.temps.release(k)
+        rel = self.mon.io_release_samples(k)
+        sensors, new = self.mon.packing_monitor_channels(rel)
+        s2, n2 = self.temps.io_release_sensor_channels(k)
         sensors.update(s2)
         new.update(n2)
         last = self.last

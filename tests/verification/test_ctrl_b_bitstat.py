@@ -81,7 +81,7 @@ def test_threshold_trackers_find_the_level_medians(nominal):
 def _truth_levels(plant):
     """Truth: the two data levels at the monitor through the bit-statistics sampler (codes) (tests only)."""
     last = plant.last
-    mu1, mu0, _, _ = plant.mon.level_codes(
+    mu1, mu0, _, _ = plant.mon.physics_binary_level_statistics(
         last["out_r"][:, optics.RING_OUTPUT_ROW_LEVEL_ONE_TOTAL_CLOCKWISE_DROP_POWER],
         last["out_r"][:, optics.RING_OUTPUT_ROW_LEVEL_ZERO_TOTAL_CLOCKWISE_DROP_POWER],
         0.0,

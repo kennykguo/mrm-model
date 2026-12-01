@@ -117,7 +117,7 @@ iteration returns x again: stopping there is bit-identical to the five fixed ite
 kernel computation (metrics use reloma; the auto policy lam_res), so `_truth_a` writes them only when a record reads
 them and at the last step of a block (k + h = the block end, or the next controller edge on the Python path, where the
 block returns), so Plant.truth() is always complete. The PD dark current (one exp per ring) is computed once per tick
-and passed to `sensing.monitor_tick_row` (new optional argument) and Truth.
+and passed to `sensing.physics_monitor_tick_row` (new optional argument) and Truth.
 
 P13. The optical-lag pass added each lag's power step into t_obs[lag_obs[m]] in memory: a store-to-load round trip
 per lag on one observer's chain. It now carries the observer's sum in a register while consecutive lags feed it (the

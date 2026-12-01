@@ -189,7 +189,7 @@ def derive(cfg: "Config", *, thermal_hook="auto") -> Derived:
     # which combined gains can measurements determine?
     # report ADC codes per optical power, resonance shift per heater code, linewidth, temperature sensitivity, and input-power sensitivity.
     monitor = params.monitor
-    # the full-scale current reads code 2^bits - 1, so one LSB is full scale / (2^bits - 1), as in the plant (mrm.plant.sensing.MonitorHw.build)
+    # the full-scale current reads code 2^bits - 1, so one LSB is full scale / (2^bits - 1), as in the plant (mrm.plant.sensing.MonitorHw.assembly_monitor_hardware)
     codes_per_a = ((1 << monitor.adc_bits) - 1) / monitor.adc_full_scale_a[0, 0]
     diagnostics["monitor_codes_per_uw_at_drop"] = (monitor.responsivity_a_per_w[0] * monitor.gain_scale[0,
         0] * codes_per_a
