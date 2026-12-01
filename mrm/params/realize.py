@@ -24,6 +24,7 @@ import numpy as np
 from mrm.params import relations, schema
 from mrm.params.config import Config
 from mrm.params.configuration.choices import _assembly_hypothesis_choices
+from mrm.params.realization.relation_worlds import solver_world_relations
 from mrm.params.realization.distributions import helper_uncertainty_quantile
 from mrm.params.realization.checks import (
     _assert_finite,
@@ -121,7 +122,6 @@ __all__ = [
 def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, grid: dict | None = None, *,
             uncertainty: str | None = None, variation: str | None = None,
             thermal_hook: Any = "auto") -> PlantParams:
-    from mrm.params.config import helper_weakest_evidence
 
     B = int(batch)
     if B < 1:
@@ -155,6 +155,7 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
         if k.per_world:
             switches[k.path] = np.full((B, 1), schema.enum_code(k.path, cfg.get(k.path)), dtype=np.int64)
     provenance = {p: lf.provenance for p, lf in cfg.leaves.items()}
+    world_evidence: dict[str, np.ndarray] = {}
 
     # 1. draw shared model uncertainty once per world
     world: dict[str, np.ndarray] = {}
@@ -215,9 +216,10 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
                     if p not in leaf_arrays:
                         raise RealizeError(f"uncertainty.{name}: {p} is not a realizable numeric leaf")
                     leaf_arrays[p][mask] = _helper_broadcast_device_input(selected_value, key.level, int(mask.sum()), N, L, p)
-                    # provenance used to pick the member recomputed in an overdetermined relation
-                    provenance[p] = (alt_provenance if mask.all()
-                                     else helper_weakest_evidence([provenance.get(p, "assumed"), alt_provenance]))
+                    # Only a world's own evidence can determine which of its redundant physical inputs to replace.
+                    if p not in world_evidence:
+                        world_evidence[p] = np.full(B, provenance[p], dtype=object)
+                    world_evidence[p][mask] = alt_provenance
         else:
             # each numeric world draw replaces, scales, or offsets its target.
             mode = entry.fields.get("mode", "absolute")
@@ -270,6 +272,7 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
             raise RealizeError(f"grid: {p} needs {B} values, got {v.shape[0]}")
         leaf_arrays[p][...] = v[:, None]
         provenance[p] = "override"
+        world_evidence.pop(p, None)
 
     # 3. draw geometry errors, then path-specific device variation
     nominal_arrays = None
@@ -295,6 +298,8 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
     relation_options = dict(tolerance={r: float(d["tolerance_rel"]) for r, d in cfg.relations_cfg.items()
                                   if "tolerance_rel" in d},
                        dt=float(cfg.si("sim.dt_plant_s")), latency_scale=latency_scale)
+    # The common solver uses this label when the evidence for a parameter agrees across worlds.
+    provenance.update({path: str(labels[0]) for path, labels in world_evidence.items()})
     ctx = relations.RelationContext(vals=si_values, given=given, prov=provenance, **relation_options)
     if nominal_arrays is not None:
         # the device's own R4 anchor members (after a path-keyed device draw of q_loaded, say) with the nominal geometry - a coupler spread drawn on an anchor stays a coupler spread
@@ -302,8 +307,9 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
             if p in leaf_arrays:
                 nominal_arrays[p] = leaf_arrays[p]
         nominal_si_values, nominal_given = _si_values(cfg, nominal_arrays, line_wavelengths_m)
-        nominal_ctx = relations.solve(relations.RelationContext(vals=nominal_si_values, given=nominal_given,
-                                                                prov=dict(provenance), **relation_options))
+        nominal_ctx = relations.RelationContext(vals=nominal_si_values, given=nominal_given,
+                                                prov=dict(provenance), **relation_options)
+        solver_world_relations(nominal_ctx, world_evidence)
         nominal_solved = nominal_ctx.vals
         ctx.radius_hold = np.broadcast_to(np.asarray(nominal_solved[relations.P_RADIUS], float), (B, N)).copy()
         ctx.order_hold = np.broadcast_to(np.asarray(nominal_solved[relations.P_ORDER]), (B, N)).copy()
@@ -326,11 +332,13 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
             si_values[p.replace("derived.optics.", "derived.geometry.nominal_")] = ctx.coupling_anchor[
                 p.rsplit(".", 1)[1]]
     _line_derivations(cfg, ctx)
-    relations.solve(ctx)
+    individual_solutions = solver_world_relations(ctx, world_evidence)
     si_values = ctx.vals
     residuals = relations.residuals(si_values)
     diagnostics["relation_residuals"] = residuals
     diagnostics["relation_notes"] = dict(ctx.notes)
+    if individual_solutions:
+        diagnostics["relation_notes_by_world"] = [one.notes for one in individual_solutions]
 
     # 6a. build optics and thermal parameter groups
     # return the SI value or a shaped default and record why the default was used.
@@ -520,4 +528,5 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
         bias_dac=bias, monitor=monitor, temp_sensors=temp_sensors, datapath=datapath, laser=laser, layout=layout,
         timing=timing, flags=flags, world=frozen_world, world_choices=world_choices,
         seeds={k: _freeze(v) for k, v in element_seeds.items()}, config_hash=cfg.hash(), values=frozen_values,
-        derivations=dict(ctx.derivations), diagnostics=diagnostics, thermal_inputs=thermal_inputs)
+        derivations=dict(ctx.derivations), diagnostics=diagnostics, thermal_inputs=thermal_inputs,
+        derivations_by_world=tuple(one.derivations for one in individual_solutions))

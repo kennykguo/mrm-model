@@ -90,6 +90,31 @@ def test_element_b_equals_single_run(cfg):
             np.testing.assert_array_equal(big.world[k][b:b + 1], one.world[k], err_msg=k)
 
 
+@pytest.mark.parametrize("variation", ["off", "sample"])
+def test_evidence_for_a_different_world_cannot_change_the_ring_radius(variation):
+    """A measured free spectral range determines radius. An assumed spacing is instead inferred from radius.
+    Changing batch size must preserve each world's physical inputs, equations and evidence decision."""
+    device = _mini_dict()
+    device["ring"]["geometry"]["radius_um"] = dict(value=6.65, provenance="literature", source="R06", generation="none")
+    device["ring"]["optics"]["fsr_thz"]["alternatives"]["window_a"].update(value=1.78, provenance="assumed")
+    device["relations"] = {"R3_geometry": {"tolerance_rel": 0.1}}
+    cfg = load(device)
+    options = dict(uncertainty="sample", variation=variation, thermal_hook=None)
+    batch = realize(cfg, 4, 10, **options)
+    assert set(batch.world["fsr"]) == {0, 1}
+    for world in range(4):
+        single = realize(cfg, 1, 10 + world, **options)
+        selected = batch.select(world)
+        np.testing.assert_array_equal(selected.optics.radius_m, single.optics.radius_m)
+        np.testing.assert_array_equal(selected.optics.fsr_hz, single.optics.fsr_hz)
+        assert selected.derivations == single.derivations
+        assert selected.diagnostics["relation_notes"] == single.diagnostics["relation_notes"]
+        if variation == "off":
+            # c / (2 pi n_g FSR) fixes the radius for the measured 1.8 THz spacing.
+            expected = 299792458 / (2 * np.pi * 4.0 * 1.8e12) if single.world["fsr"][0] == 0 else 6.65e-6
+            np.testing.assert_allclose(selected.optics.radius_m, expected, rtol=1e-14, atol=0)
+
+
 def test_worlds_and_devices_use_separate_streams(cfg):
     a = realize(cfg, 8, {"device": 1, "uncertainty": 7}, thermal_hook=None)
     b = realize(cfg, 8, {"device": 2, "uncertainty": 7}, thermal_hook=None)

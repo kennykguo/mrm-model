@@ -378,6 +378,7 @@ class PlantParams:
     derivations: dict = field(repr=False)
     diagnostics: dict = field(repr=False)
     thermal_inputs: ThermalInputs | None = field(default=None, repr=False)
+    derivations_by_world: tuple[dict, ...] = field(default=(), repr=False)
 
     # return one batch element with its leading batch dimension kept at one.
     # slice group arrays, nested thermal objects, world draws, seeds, values, and per-world diagnostics.
@@ -431,6 +432,8 @@ class PlantParams:
                 selected_fields[field_info.name] = {k: cut(x) for k, x in value.items()}
             elif field_info.name == "diagnostics":
                 diagnostics = dict(value)
+                if "relation_notes_by_world" in diagnostics:
+                    diagnostics["relation_notes"] = diagnostics.pop("relation_notes_by_world")[b]
                 if "rom_dc_scale" in diagnostics:
                     diagnostics["rom_dc_scale"] = cut(np.asarray(diagnostics["rom_dc_scale"]), 1)
                 if "geometry_draws_nm" in diagnostics:
@@ -440,5 +443,8 @@ class PlantParams:
                 selected_fields[field_info.name] = diagnostics
             else:
                 selected_fields[field_info.name] = value
+        if self.derivations_by_world:
+            selected_fields["derivations"] = self.derivations_by_world[b]
+            selected_fields["derivations_by_world"] = ()
         selected_fields["batch"] = 1
         return PlantParams(**selected_fields)
