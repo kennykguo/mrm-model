@@ -107,7 +107,7 @@ Record specs: `[(channel, decimation_ticks, reducer)]` with reducer mean | min |
 2. **Self-heating tolerance** `sh_tol_k = 1e-7 K` (ENGINE_BRIEF: 1e-9). 7e-6 pm of resonance; saves ~0.3-1 Newton
    iteration per ring and tick. Configurable (`Plant(sh_tol_k=...)`).
 3. **Junction swing capacitance**: `kernel.swing_capacitance_row` (cumulative table) replaces
-   `electrical.junction_swing_capacitance_row`, which walked every 10 mV grid segment with two binary searches each
+   `electrical.physics_effective_swing_capacitance_row`, which walked every 10 mV grid segment with two binary searches each
    (50 us per tick for 8 rings, a third of the whole tick). Same integral; agreement 1e-12 relative tested. The
    reference engine uses the same function so the parity can be bit for bit.
 4. **Bit statistics** use the actual bus background power, PD temperature and PGA setting (ReferencePlant passed 0,

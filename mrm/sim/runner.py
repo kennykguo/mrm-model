@@ -611,7 +611,7 @@ def solve_locked_steady_state(cfg_or_params, *, ambient_c=None, bias_v=None, bat
     # plant data of every world
     thermal_system = plant_params.thermal.system
     phase_params = phase.PhaseParams.packing_ring_phase_parameters(plant_params)
-    heater_params = electrical.HeaterDriverParams.from_plant_params(plant_params)
+    heater_params = electrical.HeaterDriverParams.assembly_driver_from_plant(plant_params)
     dc_gain = thermal.physics_thermal_dc_gain(thermal_system)                   # (B, O, S) K/W - DC gain from each source to each observer
     ring_obs, heater_obs = thermal_system.ring_obs, thermal_system.heater_obs
     z_self = thermal.physics_self_heating_dc_gain_k_per_w(thermal_system)        # (B, N) K/W - static self-heating impedance of each ring
@@ -670,7 +670,7 @@ def solve_locked_steady_state(cfg_or_params, *, ambient_c=None, bias_v=None, bat
                 rp, v_grid, dneff_tab, alpha_tab, cap_tab, rs_tab = phase_rows[b]
                 # junction voltage of the low and high NRZ level (V), and their clip flags
                 v_lo, v_hi, nrz_flags = np.zeros(N), np.zeros(N), np.zeros(N, np.int8)
-                electrical.nrz_levels_row(np.full(N, v_bias), swing_pp_v[b], int(level_convention[b]),
+                electrical.physics_binary_voltage_levels_row(np.full(N, v_bias), swing_pp_v[b], int(level_convention[b]),
                                           electrical.JUNCTION_GRID_V_MIN, electrical.JUNCTION_GRID_V_MAX, v_lo, v_hi,
                                           nrz_flags)
                 t_ring_k = np.full(N, t_amb_k)
@@ -810,9 +810,9 @@ def solve_locked_steady_state(cfg_or_params, *, ambient_c=None, bias_v=None, bat
                         p_junction_w, p_driver_w = np.zeros(N), np.zeros(N)
                         r_series_mean = 0.5 * (r_series[:, 0] + r_series[:, 1])
                         c_swing = np.zeros(N)
-                        electrical.junction_swing_capacitance_row(v_lo, v_hi, v_grid, cap_tab, rp[:, phase.RING_PARAMETER_COLUMN_JUNCTION_FILL_FRACTION],
+                        electrical.physics_effective_swing_capacitance_row(v_lo, v_hi, v_grid, cap_tab, rp[:, phase.RING_PARAMETER_COLUMN_JUNCTION_FILL_FRACTION],
                                                                   rp[:, phase.RING_PARAMETER_COLUMN_ROUND_TRIP_LENGTH], c_swing)
-                        electrical.data_activity_heat_row(
+                        electrical.physics_switching_heat_row(
                             c_swing, v_hi - v_lo, float(np.nan_to_num(plant_params.datapath.bitrate_hz[b, 0])),
                             np.full(N, float(np.nan_to_num(plant_params.datapath.transition_density[b, 0], nan=0.5))),
                             np.ones(N), r_series_mean,
@@ -964,7 +964,7 @@ def _hold_in_data_state(data_arrays, b, N, L, v_bias, swing_b, level_b, rp, v_gr
     transition_density = data_arrays["transition_density"][b]
     ones_density = data_arrays["ones_density"][b]
     v_lo, v_hi, nrz_flags = np.zeros(N), np.zeros(N), np.zeros(N, np.int8)
-    electrical.nrz_levels_row(np.full(N, v_bias), swing_b * data_arrays["swing_scale"][b], level_b,
+    electrical.physics_binary_voltage_levels_row(np.full(N, v_bias), swing_b * data_arrays["swing_scale"][b], level_b,
                               electrical.JUNCTION_GRID_V_MIN, electrical.JUNCTION_GRID_V_MAX, v_lo, v_hi, nrz_flags)
     t_ring_k = np.array(t_ring_k, float)
     t_heater_k = np.array(t_heater_k, float)
@@ -1009,9 +1009,9 @@ def _hold_in_data_state(data_arrays, b, N, L, v_bias, swing_b, level_b, rp, v_gr
         src_w[thermal_sys.wg_src] = p_abs_w
         p_junction_w, p_driver_w = np.zeros(N), np.zeros(N)
         c_swing = np.zeros(N)
-        electrical.junction_swing_capacitance_row(v_lo, v_hi, v_grid, cap_tab, rp[:, phase.RING_PARAMETER_COLUMN_JUNCTION_FILL_FRACTION],
+        electrical.physics_effective_swing_capacitance_row(v_lo, v_hi, v_grid, cap_tab, rp[:, phase.RING_PARAMETER_COLUMN_JUNCTION_FILL_FRACTION],
                                                   rp[:, phase.RING_PARAMETER_COLUMN_ROUND_TRIP_LENGTH], c_swing)
-        electrical.data_activity_heat_row(c_swing, v_hi - v_lo, bitrate, np.ascontiguousarray(transition_density),
+        electrical.physics_switching_heat_row(c_swing, v_hi - v_lo, bitrate, np.ascontiguousarray(transition_density),
                                           np.ascontiguousarray(driver_enable), 0.5 * (r_series[:, 0] + r_series[:, 1]),
                                           r_out, p_static, e_tr, 0, p_junction_w, p_driver_w)
         for n in range(N):
@@ -1036,7 +1036,7 @@ def _heater_drive(heater_params, b, n, code, t_heater_k) -> tuple[float, float, 
     law = int(heater_params.law[b if heater_params.law.shape[0] > 1 else 0])
     bit_errors = heater_params.bit_err_lsb[min(b, heater_params.bit_err_lsb.shape[0] - 1)]
     bows = heater_params.inl_bow_lsb[min(b, heater_params.inl_bow_lsb.shape[0] - 1)]
-    drive = np.array([electrical.dac_frac(
+    drive = np.array([electrical.physics_normalized_dac_drive(
         int(code), heater_params.bits, bit_errors[min(n, len(bit_errors) - 1)], bows[min(n, len(bows) - 1)],
     )])
     power_w = np.zeros(1)
@@ -1050,7 +1050,7 @@ def _heater_drive(heater_params, b, n, code, t_heater_k) -> tuple[float, float, 
         a = np.asarray(a, float)
         a = a[min(b, a.shape[0] - 1)] if a.ndim == 2 else a
         return np.ascontiguousarray(a[n:n + 1] if a.size > 1 else a.reshape(1))
-    electrical.heater_power_row(drive, law, np.array([t_heater_k]), np.zeros(1), row(heater_params.r_cold_ohm),
+    electrical.solver_heater_power_row(drive, law, np.array([t_heater_k]), np.zeros(1), row(heater_params.r_cold_ohm),
                                 row(heater_params.tcr_per_k), row(heater_params.tcr_ref_k),
                                 row(heater_params.v_full_scale_v), row(heater_params.i_full_scale_a),
                                 row(heater_params.p_full_scale_w), row(heater_params.compliance_v), power_w,

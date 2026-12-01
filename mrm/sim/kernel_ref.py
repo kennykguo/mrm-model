@@ -233,8 +233,8 @@ class ReferenceEngine:
 
         sensors, new = self.sensors.release(
             k,
-            heater_applied=self.heater.applied_codes.astype(np.uint16),
-            bias_applied=self.bias.applied_codes.astype(np.uint16),
+            heater_applied=self.heater.io_latched_heater_codes.astype(np.uint16),
+            bias_applied=self.bias.io_latched_bias_codes.astype(np.uint16),
             bitstat=bitstat,
         )
         sensors = {kk: v for kk, v in sensors.items() if kk in self.spec.channels}
@@ -331,18 +331,18 @@ class ReferenceEngine:
             scenario_bias_v = ev0["tx.bias_v"]
             scenario_bias_v = np.where(np.isfinite(scenario_bias_v), scenario_bias_v, bias_params.v_min_v)
             scenario_bias_codes = np.clip(
-                np.rint((scenario_bias_v - bias_params.v_min_v) / bias_params.lsb_v), 0, bias_params.code_max
+                np.rint((scenario_bias_v - bias_params.v_min_v) / bias_params.physics_bias_voltage_per_code), 0, bias_params.helper_maximum_bias_code
             ).astype(np.int64)
-            bias_output = self.bias.step(k, cmd=scenario_bias_codes, z=z, v_offset=ev0["tx.bias_offset_v"])
+            bias_output = self.bias.physics_bias_tick(k, cmd=scenario_bias_codes, z=z, v_offset=ev0["tx.bias_offset_v"])
         else:
-            bias_output = self.bias.step(
+            bias_output = self.bias.physics_bias_tick(
                 k, cmd=bias_cmd, cmd_valid=bias_valid, z=z, v_offset=ev0["tx.bias_offset_v"]
             )
         # NRZ levels
         swing = np.asarray(P.drv_swing) * ev0["data.swing_scale"]
         v_lo, v_hi, fl = np.zeros((B, N)), np.zeros((B, N)), np.zeros((B, N), np.int8)
         for b in range(B):
-            electrical.nrz_levels_row(
+            electrical.physics_binary_voltage_levels_row(
                 bias_output.v_avg[b],
                 swing[b],
                 int(P.drv_level[b]),
@@ -431,7 +431,7 @@ class ReferenceEngine:
                 s0[n], beta[n] = phase.physics_rebase_thermal_tuning_coefficients(
                     self.t_ring[b, n], rp[n, phase.RING_PARAMETER_COLUMN_THERMAL_TUNING_SLOPE], rp[n, phase.RING_PARAMETER_COLUMN_RELATIVE_THERMAL_TUNING_CURVATURE], rp[n, phase.RING_PARAMETER_COLUMN_TUNING_EXPANSION_TEMPERATURE]
                 )
-            # the engine's cumulative-table form (equal to electrical.junction_swing_capacitance_row to 1e-12, tests/verification/test_kernel_parity.py), so that the parity can be bit for bit
+            # the engine's cumulative-table form (equal to electrical.physics_effective_swing_capacitance_row to 1e-12, tests/verification/test_kernel_parity.py), so that the parity can be bit for bit
             kernel.swing_capacitance_row(
                 v_lo[b],
                 v_hi[b],
@@ -454,7 +454,7 @@ class ReferenceEngine:
         junction_heat_w, driver_heat_w = np.zeros((B, N)), np.zeros((B, N))
         for b in range(B):
             driver_enable = (ev0["data.driver_enable"][b] >= 0.5).astype(float)
-            electrical.data_activity_heat_row(
+            electrical.physics_switching_heat_row(
                 cj_eff[b],
                 v_hi[b] - v_lo[b],
                 float(P.dp_bitrate[b]),
@@ -500,7 +500,7 @@ class ReferenceEngine:
                     u1[b],
                     self.src_scale[0],
                 )
-        heater_output = self.heater.step(
+        heater_output = self.heater.physics_heater_tick(
             k, heater_cmd, heater_valid, t_base_end[:, None] + pre, g, code_add=code_add
         )
         self.u_heater = heater_output.p_w.copy()
@@ -598,7 +598,7 @@ class ReferenceEngine:
         truth["oracle_unr"] = self.oracle_unr.copy()
         truth["popped"] = popped_r
         truth["bits"] = self.dp.nb.astype(float).copy()
-        truth["reg"] = self.heater.applied_codes.copy()
+        truth["reg"] = self.heater.io_latched_heater_codes.copy()
         self.trace.append(truth)
         self.last = {
             "rho": rho.copy(),
@@ -694,7 +694,7 @@ class ReferenceEngine:
             "p_in_w": pin,
             "oma_w": oma,
             "reloma": rel,
-            "heater_code": self.heater.applied_codes.astype(float),
+            "heater_code": self.heater.io_latched_heater_codes.astype(float),
             "bias_v": bout.v_avg.copy(),
             "order": order,
             "line_on": line_on,

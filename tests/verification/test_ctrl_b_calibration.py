@@ -68,7 +68,7 @@ def test_nominal_heater_model_against_the_plant_driver():
     spec = make_spec(cfg, 1)
     d = nominal_design(spec)
     pp = realize(cfg, 1, nominal=True)
-    hp = electrical.HeaterDriverParams.from_plant_params(pp)
+    hp = electrical.HeaterDriverParams.assembly_driver_from_plant(pp)
     codes = np.array([10000, 20000, 30000, 40000, 50000])
     p_ctrl = heater_power_w(codes, d)
     i_ctrl = heater_current_a(codes, d)

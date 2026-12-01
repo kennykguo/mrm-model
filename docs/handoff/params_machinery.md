@@ -162,7 +162,7 @@ Bugs found and fixed (each has a regression test):
 15. `relations` R3 provenance: a given FSR's derived quantities took n_g's weaker provenance; the heater efficiency
     of mini showed `inferred` although FSR and P_FSR are printed (07 D16: the efficiency inherits the FSR
     hypothesis). Fixed.
-16. `derive`: `heater_pm_per_code` used 2^bits as full-scale code; the plant (`electrical.dac_frac`) uses 2^bits - 1.
+16. `derive`: `heater_pm_per_code` used 2^bits as full-scale code; the plant (`electrical.physics_normalized_dac_drive`) uses 2^bits - 1.
 17. CLI: a realize error in `table`/`explain` gave a traceback; now `error: <type>: <message>` and exit 1.
 18. `config`: a bare physical number in an experiment file was tagged `override` but did not pin the uncertainty
     entries that target it, so `ring.optics.q_loaded: 4000` in an experiment was redrawn in every world. It now

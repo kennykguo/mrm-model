@@ -153,7 +153,7 @@ def test_identifiable_block(derived):
     np.testing.assert_allclose(derived.diagnostics["fwhm_pm"], p.optics.lambda_res_cold_m[0] / 3800 * 1e12)
     np.testing.assert_allclose(derived.diagnostics["disturbance_pm_per_k"], p.thermal.s_lock_m_per_k[0] * 1e12)
     # voltage drive: dP/dcode = 2 V_fs^2 c / ((2^bits - 1)^2 R), the ideal transfer c/(2^bits - 1) of
-    # mrm.plant.electrical.dac_frac
+    # mrm.plant.electrical.physics_normalized_dac_drive
     grid = derived.diagnostics["heater_code_grid"]
     heater_w_per_code = 2 * 1.6 ** 2 * grid[:, None] / (65535.0 ** 2 * 45.4)
     local_slope = p.thermal.s_lock_m_per_k[0] * p.thermal.z_heater_ring_k_per_w[0]

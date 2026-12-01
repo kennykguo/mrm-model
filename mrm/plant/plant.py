@@ -392,8 +392,8 @@ class Plant:
         )
         self._packed_f0 = packed_f0
         # actuator paths
-        heater_prm = electrical.HeaterDriverParams.from_plant_params(pp)
-        bias_prm = electrical.BiasDacParams.from_plant_params(pp)
+        heater_prm = electrical.HeaterDriverParams.assembly_driver_from_plant(pp)
+        bias_prm = electrical.BiasDacParams.assembly_bias_from_plant(pp)
         self.heater_params, self.bias_params = heater_prm, bias_prm
         # sensors
         mon_hw = sensing.MonitorHw.from_plant_params(pp)
@@ -1069,7 +1069,7 @@ class Plant:
         u0 = np.zeros((B, N))
         # devices may have different DAC transfer curves for the same input codes.
         for b in range(B):
-            electrical.heater_target_row(np.ascontiguousarray(code0[b]), P.he_bits, P.he_bit_err[b], P.he_bow[b], u0[b])
+            electrical.physics_heater_drive_target_row(np.ascontiguousarray(code0[b]), P.he_bits, P.he_bit_err[b], P.he_bow[b], u0[b])
         rf[:, kernel.RF_HE_YS] = u0
         rf[:, kernel.RF_HE_YO] = u0
         rf[:, kernel.RF_HE_UT] = u0
@@ -1077,13 +1077,13 @@ class Plant:
         bp = self.bias_params
         # an explicit bias code takes precedence over the reset scenario.
         if bias_code is not None:
-            bcode = np.clip(np.broadcast_to(np.asarray(bias_code, np.int64), (B, N)), 0, bp.code_max)
+            bcode = np.clip(np.broadcast_to(np.asarray(bias_code, np.int64), (B, N)), 0, bp.helper_maximum_bias_code)
         elif P.bias_ctrl == 0:
             # convert requested bias voltages to codes for a scenario-controlled bias DAC.
             vs = out[:, lay["tx.bias_v"][0]:lay["tx.bias_v"][0] + N]
             vs = np.where(np.isfinite(vs), vs, P.bi_vmin)
-            bcode = np.clip(np.rint((vs - P.bi_vmin) / ((P.bi_vmax - P.bi_vmin) / bp.code_max)), 0,
-                            bp.code_max).astype(np.int64)
+            bcode = np.clip(np.rint((vs - P.bi_vmin) / ((P.bi_vmax - P.bi_vmin) / bp.helper_maximum_bias_code)), 0,
+                            bp.helper_maximum_bias_code).astype(np.int64)
         else:
             # controller-owned bias starts at the zero-code setting when no override is provided.
             bcode = np.zeros((B, N), np.int64)
@@ -1096,7 +1096,7 @@ class Plant:
         v0 = np.zeros((B, N))
         # evaluate each device’s bias transfer at the initial code.
         for b in range(B):
-            electrical.bias_target_row(np.ascontiguousarray(bcode[b]), P.bi_bits, P.bi_bit_err[b], P.bi_bow[b],
+            electrical.physics_bias_drive_target_row(np.ascontiguousarray(bcode[b]), P.bi_bits, P.bi_bit_err[b], P.bi_bow[b],
                                        P.bi_vmin[b], P.bi_vmax[b], v0[b])
         rf[:, kernel.RF_BI_YS] = v0
         rf[:, kernel.RF_BI_YO] = v0

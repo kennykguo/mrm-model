@@ -107,7 +107,7 @@ class LoopPlant(ReferencePlant):
         self.off_heater = np.zeros((B, N), np.int64)
         self.off_bias = np.zeros((B, N), np.int64)
         self.h_lo, self.h_hi = int(pp.heater.code_min), int(pp.heater.code_max)
-        self.b_hi = int(self.bias_p.code_max)
+        self.b_hi = int(self.bias_p.helper_maximum_bias_code)
         self.sid_bias = np.int64(rng.stream_id("dac_bias"))
         self.line = np.asarray(pp.layout.ring_to_line)
         rp = self.phase.ring
@@ -160,16 +160,16 @@ class LoopPlant(ReferencePlant):
             cmd_b = np.clip(self.lat_bias + self.off_bias, 0, self.b_hi)
         else:
             v_set = ev0["tx.bias_v"]
-            cmd_b = self.bias_p.code_for_voltage(np.where(np.isfinite(v_set), v_set, self.bias_p.v_min_v))
+            cmd_b = self.bias_p.physics_bias_code_for_voltage(np.where(np.isfinite(v_set), v_set, self.bias_p.v_min_v))
             cmd_b = np.clip(cmd_b + self.off_bias, 0, self.b_hi)
-        bout = self.bias.step(k, cmd=cmd_b, z=z, v_offset=ev0["tx.bias_offset_v"])
+        bout = self.bias.physics_bias_tick(k, cmd=cmd_b, z=z, v_offset=ev0["tx.bias_offset_v"])
         # ---- optics inputs of every ring: NRZ levels, phase rows and the junction capacitance
         swing = np.asarray(pp.datapath.swing_pp_v) * ev0["data.swing_scale"]
         v_lo, v_hi, fl = np.zeros((B, N)), np.zeros((B, N)), np.zeros((B, N), np.int8)
         cj_eff = np.zeros((B, N))
         r_s = np.zeros((B, N))
         for b in range(B):
-            electrical.nrz_levels_row(
+            electrical.physics_binary_voltage_levels_row(
                 bout.v_avg[b],
                 swing[b],
                 int(pp.datapath.level_convention[b, 0]),
@@ -216,7 +216,7 @@ class LoopPlant(ReferencePlant):
             s0[:] = rp[:, phase.RP_S0] * g
             beta[:] = rp[:, phase.RP_BETA] / g
             r = self.phase.helper_junction_table_row(b)
-            electrical.junction_swing_capacitance_row(
+            electrical.physics_effective_swing_capacitance_row(
                 v_lo[b],
                 v_hi[b],
                 self.phase.grid,
@@ -234,7 +234,7 @@ class LoopPlant(ReferencePlant):
         d = pp.datapath
         for b in range(B):
             en = (ev0["data.driver_enable"][b] >= 0.5).astype(float)
-            electrical.data_activity_heat_row(
+            electrical.physics_switching_heat_row(
                 cj_eff[b],
                 v_hi[b] - v_lo[b],
                 float(d.bitrate_hz[b, 0]),
@@ -279,7 +279,7 @@ class LoopPlant(ReferencePlant):
                     self.src_scale[0],
                 )
         cmd_h = np.clip(self.lat_heater + self.off_heater, self.h_lo, self.h_hi)
-        hout = self.heater.step(k, cmd_h, None, t_base_end[:, None] + pre, gg)
+        hout = self.heater.physics_heater_tick(k, cmd_h, None, t_base_end[:, None] + pre, gg)
         self.u_heater = hout.p_w.copy()
         u0[:, sysm.heater_src] = self.u_heater
         u1[:, sysm.heater_src] = self.u_heater
@@ -576,7 +576,7 @@ def placed(overrides=(), *, batch: int = 1, nominal: bool = True, seeds: int = 0
             plant.set_scenario(stacked(cfg, low))
         if bias_v is not None:
             plant.bias_owner = "controller"
-            plant.lat_bias[:] = plant.bias_p.code_for_voltage(np.full((batch, pp.n_rings), bias_v))
+            plant.lat_bias[:] = plant.bias_p.physics_bias_code_for_voltage(np.full((batch, pp.n_rings), bias_v))
         place_on_hot_branch(plant, delta_pm=delta_pm, n_ticks=n_ticks)
         _PLACED_CACHE[key] = (cfg, pp, spec, plant)
     cfg, pp, spec, plant = _PLACED_CACHE[key]

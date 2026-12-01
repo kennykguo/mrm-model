@@ -172,7 +172,7 @@ class Rig:
         from mrm.validation.oracle import TruthState
         return TruthState(tick=self.k, x=np.array(self.plant.x), t_ring_k=np.array(self.plant.t_ring),
                           conditions=[self.conditions(b) for b in range(self.B)],
-                          heater_applied=np.array(self.plant.heater.applied_codes))
+                          heater_applied=np.array(self.plant.heater.io_latched_heater_codes))
 
     def dark_codes(self) -> np.ndarray:
         """TRUTH: (B, N) monitor code of the PD dark current at the current PD temperature (Arrhenius law)."""
@@ -363,7 +363,7 @@ def run_loop(rig: Rig, ctrl, n_ticks: int, *, reset: bool = True, record_every: 
                 pending[k + lat] = act["tx.heater"].astype(np.int64)
             e_ticks.append(k)
             codes.append(np.array(act["tx.heater"], np.int64) if "tx.heater" in act
-                         else np.array(plant.heater.applied_codes))
+                         else np.array(plant.heater.io_latched_heater_codes))
             ylat.append(np.array(sensors["tx.monitor.latest"], float))
             for key, v in (ctrl.telemetry() if hasattr(ctrl, "telemetry") else {}).items():
                 tel.setdefault(key, []).append(np.array(v, float))
@@ -479,7 +479,7 @@ def test_loop_delay_of_the_model_matches_the_plant():
     assert k_edge % spec.period_ticks == 0
     lat_c = 1
     lm = models.linearize(cfg, models.OperatingPoint(ring=0), latency_ticks=lat_c)
-    pending = {k_edge + lat_c: np.array(rig.plant.heater.applied_codes) + 400}
+    pending = {k_edge + lat_c: np.array(rig.plant.heater.io_latched_heater_codes) + 400}
     seen = None
     for i in range(80):
         k = rig.k
@@ -503,7 +503,7 @@ def test_loop_delay_of_the_model_matches_the_plant():
 def test_supply_limits_decide_reachability():
     """The array heater supply limits total power (200 mW) AND total current (150 mA) in g26. A world whose
     oracle point needs more is not reachable: the plant droops every heater by the same factor
-    (electrical.supply_limit_row), so a warm start there is not a steady state. models.static_point predicts the
+    (electrical.physics_apply_supply_limits), so a warm start there is not a steady state. models.static_point predicts the
     plant's droop factor (StaticPoint.supply_scale), and mrm.validation.oracle.reachable (which Rig.feasible_worlds
     uses) rejects such worlds. In this LHS draw two worlds are within the power limit but over the current limit (an
     earlier mismatch report counted them as reachable and their folds as controller failures)."""

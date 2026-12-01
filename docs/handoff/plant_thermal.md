@@ -104,7 +104,7 @@ Per substep h (all kernels `@njit`; `*_b` = one world for use inside `prange` ov
    aggressor waveforms that are piecewise linear pass their start and end values (exact FOH, 07 P0-10).
    Waveguide-absorption entries are ignored by the implicit step.
 3. Heater TCR (electrical owner): `pre, g = observer_split_b(x, a, c0, c1, lag_src, obs_ptr, heater_obs[i],
-   heater_src[i], u0, u1, src_scale)` -> `electrical.heater_power_row(t_heater_pre = T_base + pre, g_self = g)`. For
+   heater_src[i], u0, u1, src_scale)` -> `electrical.solver_heater_power_row(t_heater_pre = T_base + pre, g_self = g)`. For
    sources not yet known in this step (other heaters, optical absorption), pass the previous values: those couplings
    then lag one step (they are 1.5 to 3 % with ms poles, or the weak absorption -> heater-resistor path).
 4. Self-heating on: `selfheat.implicit_step_b(x, a, c0, c1, *sys.kernel_arrays(), bus_order, u0, u1, src_scale,

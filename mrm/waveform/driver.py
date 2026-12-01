@@ -421,7 +421,7 @@ class DriverJunction:
             return min(rs_min * cj_min, r_parallel * self.c_pad_f)
         return (self.r_drv_ohm + rs_min) * cj_min
 
-    # (V_lo, V_hi, flags) of the NRZ levels by mrm.plant.electrical.nrz_levels_row.
+    # (V_lo, V_hi, flags) of the NRZ levels by mrm.plant.electrical.physics_binary_voltage_levels_row.
     # v_bias (V) and swing_vpp (V).
     # level_mode 0 centered on the bias, 1 one-sided.
     # the levels are clamped to the -0.5 .. 4.0 V junction grid, and the electrical flags say when.
@@ -430,7 +430,7 @@ class DriverJunction:
         v_lo = np.zeros(1)
         v_hi = np.zeros(1)
         flags = np.zeros(1, np.int8)
-        electrical.nrz_levels_row(np.array([float(v_bias)]), np.array([float(swing_vpp)]), int(level_mode),
+        electrical.physics_binary_voltage_levels_row(np.array([float(v_bias)]), np.array([float(swing_vpp)]), int(level_mode),
                                   electrical.JUNCTION_GRID_V_MIN, electrical.JUNCTION_GRID_V_MAX, v_lo, v_hi, flags)
         return float(v_lo[0]), float(v_hi[0]), int(flags[0])
 

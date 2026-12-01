@@ -33,7 +33,7 @@ from numpy.typing import ArrayLike, NDArray
 import numpy as np
 from numba import njit
 
-from mrm.plant.electrical import junction_eval_row, junction_table_from_plant_params
+from mrm.plant.electrical import physics_junction_properties_row, assembly_junction_table_from_plant
 from mrm.units import C0
 
 __all__ = ['RING_PARAMETER_COLUMN_COLD_RESONANCE_WAVELENGTH', 'RING_PARAMETER_COLUMN_EFFECTIVE_INDEX',
@@ -183,7 +183,7 @@ class PhaseParams:
         optics, thermal, junction = pp.optics, pp.thermal, pp.junction
         world_count, ring_count = int(pp.batch), int(pp.n_rings)
         # sample the analytic junction at the voltages used by both data levels.
-        junction_table = junction_table_from_plant_params(pp)
+        junction_table = assembly_junction_table_from_plant(pp)
         ring = np.zeros((world_count, ring_count, RING_PARAMETER_COLUMN_COUNT))
 
         # geometry sets the cold resonance and the phase accumulated per round trip.
@@ -216,7 +216,7 @@ class PhaseParams:
         for world_index in range(world_count):
             reference_junction = np.zeros((4, ring_count))                             # f dneff, f alpha_fca, C_j, R_s at V_ref
             flags = np.zeros(ring_count, np.int8)
-            junction_eval_row(np.ascontiguousarray(ring[world_index, :, RING_PARAMETER_COLUMN_REFERENCE_REVERSE_BIAS]), v_grid, junction_table.dneff[world_index],
+            physics_junction_properties_row(np.ascontiguousarray(ring[world_index, :, RING_PARAMETER_COLUMN_REFERENCE_REVERSE_BIAS]), v_grid, junction_table.dneff[world_index],
                               junction_table.alpha_fca_per_m[world_index], junction_table.capacitance_f_per_m[world_index],
                                   junction_table.r_series_ohm_m[world_index],
                               np.ascontiguousarray(ring[world_index, :, RING_PARAMETER_COLUMN_JUNCTION_FILL_FRACTION]), np.ascontiguousarray(ring[world_index, :, RING_PARAMETER_COLUMN_ROUND_TRIP_LENGTH]),
@@ -375,7 +375,7 @@ def physics_evaluate_ring_resonance_shifts_with_workspace(
     None  # return = None - results are written into the output buffers - type None
 ):
     n_rings = ring_parameters.shape[0]
-    junction_eval_row(reverse_bias_v, bias_grid_v, junction_index_change_table, junction_loss_table_per_m, junction_capacitance_table_f_per_m, junction_resistance_table_ohm_m, ring_parameters[:, RING_PARAMETER_COLUMN_JUNCTION_FILL_FRACTION], ring_parameters[:, RING_PARAMETER_COLUMN_ROUND_TRIP_LENGTH], junction_index_change, out_junction_loss_per_m, out_junction_capacitance_f,
+    physics_junction_properties_row(reverse_bias_v, bias_grid_v, junction_index_change_table, junction_loss_table_per_m, junction_capacitance_table_f_per_m, junction_resistance_table_ohm_m, ring_parameters[:, RING_PARAMETER_COLUMN_JUNCTION_FILL_FRACTION], ring_parameters[:, RING_PARAMETER_COLUMN_ROUND_TRIP_LENGTH], junction_index_change, out_junction_loss_per_m, out_junction_capacitance_f,
                       out_series_resistance_ohm, out_junction_flags)
     # combine each ring’s thermal shift with its bias-induced change in effective index.
     for ring_index in range(n_rings):

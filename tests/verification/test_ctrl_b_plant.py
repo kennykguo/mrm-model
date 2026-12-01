@@ -155,8 +155,8 @@ class CtrlBPlant(ReferencePlant):
         s3, n3 = self.dp.release(k)
         sensors.update(s3)
         new.update(n3)
-        sensors["tx.heater.applied"] = self.heater.applied_codes.astype(np.uint16)
-        sensors["tx.bias.applied"] = self.bias.applied_codes.astype(np.uint16)
+        sensors["tx.heater.applied"] = self.heater.io_latched_heater_codes.astype(np.uint16)
+        sensors["tx.bias.applied"] = self.bias.io_latched_bias_codes.astype(np.uint16)
         new["tx.heater.applied"] = np.ones((self.B, self.N), bool)
         new["tx.bias.applied"] = np.ones((self.B, self.N), bool)
         return sensors, new
@@ -236,7 +236,7 @@ class CtrlBPlant(ReferencePlant):
         return {"det_m": det, "det_assigned_m": d_asg, "nearest_line": nearest,
                 "nearest_det_m": np.take_along_axis(det, nearest[:, :, None], axis=2)[:, :, 0],
                 "oma_w": np.abs(self.last["oma"]), "p_heater_w": self.u_heater.copy(),
-                "t_ring_k": self.t_ring.copy(), "heater_code": self.heater.applied_codes.astype(np.int64)}
+                "t_ring_k": self.t_ring.copy(), "heater_code": self.heater.io_latched_heater_codes.astype(np.int64)}
 
 
 class RefBench:

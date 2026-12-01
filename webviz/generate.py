@@ -1120,7 +1120,7 @@ def devices_json(R, spec: Spectra, checks):
     tmp = [np.zeros(N) for _ in range(4)]
     fl = np.zeros(N, np.int8)
     for f in range(S):
-        electrical.heater_power_row(np.ones(N), law, np.ascontiguousarray(t_h[f]), np.zeros(N),
+        electrical.solver_heater_power_row(np.ones(N), law, np.ascontiguousarray(t_h[f]), np.zeros(N),
                                     _per_ring_row(hp.r_cold_ohm, N), _per_ring_row(hp.tcr_per_k, N),
                                     _per_ring_row(hp.tcr_ref_k, N), _per_ring_row(hp.v_full_scale_v, N),
                                     _per_ring_row(hp.i_full_scale_a, N), _per_ring_row(hp.p_full_scale_w, N),
@@ -1482,7 +1482,7 @@ def static_s_curve(pp, sysm, truth, u_now, ring=0, t_below_k=75.0, t_above_k=20.
     v0, v1, rho = np.asarray(c.v_lo, float), np.asarray(c.v_hi, float), float(c.rho[ring])
     t_lock = float(truth.fields["t_ring_k"][0, ring])
     T = np.linspace(t_lock - t_below_k, t_lock + t_above_k, n)
-    hp = electrical.HeaterDriverParams.from_plant_params(pp)
+    hp = electrical.HeaterDriverParams.assembly_driver_from_plant(pp)
     out = {k: np.zeros(n) for k in ("p_h", "p_abs", "drop", "det", "code")}
     t_h = T.copy()
     line = int(np.rint(truth.fields["declared_line"][0, ring]))
@@ -1866,7 +1866,7 @@ def device_constants(R0):
         "supply_current_max_a": _finite_num(np.ravel(hp.supply_current_max_a)[0]),
         "dac_latency_s": jnum(float(np.ravel(hp.latency_ticks)[0]) * dt),
         "min_update_s": jnum(float(hp.min_update_ticks) * dt),
-        "slew_codes_per_s": _finite_num(np.ravel(hp.slew_u_per_s)[0] * hp.code_full_scale),
+        "slew_codes_per_s": _finite_num(np.ravel(hp.slew_u_per_s)[0] * hp.helper_full_scale_code),
         "settle_tau_s": _finite_num(np.ravel(hp.settle_tau_s)[0]),
         "provenance": {k: _provenance(cfg, k) for k in (
             "ring.heater.driver_mode", "ring.heater.dac_bits", "ring.heater.full_scale_v", "ring.heater.r_cold_ohm",

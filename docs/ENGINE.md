@@ -316,7 +316,7 @@ limit at those codes.
 
 When a world's total heater power or current exceeds `array.heater_total_power_max_w` or
 `array.heater_supply_current_max_a`, the plant applies one shared droop factor to every heater in
-that world (`mrm.plant.electrical.supply_limit_row`). G26's limits are 0.2 W and 0.15 A,
+that world (`mrm.plant.electrical.physics_apply_supply_limits`). G26's limits are 0.2 W and 0.15 A,
 both assumed.
 
 `solve_locked_steady_state` checks the same limits and returns `supply_scale` and `supply_limited`.

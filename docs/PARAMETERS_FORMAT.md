@@ -953,7 +953,7 @@ is current.
 | `ring.junction.fill_fraction` | float | ring |  | required | fraction of the circumference occupied by the PN junction |
 | `ring.junction.eff_at_0v_pm_per_v` | float | ring | pm_per_v | required | dlambda/dV at 0 V for the analytic law |
 | `ring.junction.v_bi_v` | float | die | v | required | built-in voltage |
-| `ring.junction.depletion_exponent` | float | die |  | required | m of dlambda = A*((V+Vbi)^m - Vbi^m). Charge control (dlambda ~ removed charge) gives 1/2 for an abrupt junction and 2/3 for a linearly graded one (docs/research/03_mrm_compact_models.md, 'Efficiency against bias: the charge-control form'). An earlier design note used 1/3..1/2, the depletion-width exponents. The bounds [1/3, 2/3] cover both: the span mrm.plant.electrical.analytic_junction_table accepts |
+| `ring.junction.depletion_exponent` | float | die |  | required | m of dlambda = A*((V+Vbi)^m - Vbi^m). Charge control (dlambda ~ removed charge) gives 1/2 for an abrupt junction and 2/3 for a linearly graded one (docs/research/03_mrm_compact_models.md, 'Efficiency against bias: the charge-control form'). An earlier design note used 1/3..1/2, the depletion-width exponents. The bounds [1/3, 2/3] cover both: the span mrm.plant.electrical.assembly_analytic_junction_table accepts |
 | `ring.junction.dqi_dv_frac_per_v` | float | ring | frac_per_v |  | relative Q_i change per volt |
 | `ring.junction.loss_ratio_q` | float | die |  |  | q = lambda*d_alpha/(4 pi d_n) of the plasma effect |
 | `ring.junction.capacitance_at_0v_ff` | float | ring | ff |  | junction capacitance |

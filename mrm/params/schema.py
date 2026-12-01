@@ -466,7 +466,7 @@ _KEYS: list[Key] = [
       "removed charge) gives 1/2 for an abrupt junction and 2/3 for a linearly graded one (docs/research/"
       "03_mrm_compact_models.md, 'Efficiency against bias: the charge-control form'). An earlier design note used "
       "1/3..1/2, the depletion-width exponents. The bounds [1/3, 2/3] cover both: the span "
-      "mrm.plant.electrical.analytic_junction_table accepts",
+      "mrm.plant.electrical.assembly_analytic_junction_table accepts",
       required=True, bounds=(1.0 / 3.0, 2.0 / 3.0)),
     P("ring.junction.dqi_dv_frac_per_v", doc="relative Q_i change per volt", level="ring",
       bounds=(-1.0, 1.0)),

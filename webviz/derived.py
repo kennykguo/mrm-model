@@ -207,7 +207,7 @@ def heater_full_power_w(plant, t_heater_k):
     tmp = [np.zeros(N) for _ in range(4)]
     fl = np.zeros(N, np.int8)
     for f in range(t.shape[0]):
-        electrical.heater_power_row(np.ones(N), law, np.ascontiguousarray(t[f]), np.zeros(N), *args,
+        electrical.solver_heater_power_row(np.ones(N), law, np.ascontiguousarray(t[f]), np.zeros(N), *args,
                                     tmp[0], tmp[1], tmp[2], tmp[3], fl)
         out[f] = tmp[0]
     return out

@@ -25,7 +25,7 @@ Contract items: 07 P2-6 (waveform mode and the normalized LUT), D9 (relOMA = OMA
    patterns with a given mark density and transition density. The NRZ source has Gaussian edges (an assumed form) and
    drives the junction through R_drv. The junction network is one node (C_pad = 0) or two nodes, with C_j(V) and
    R_s(V) from the junction table. It is integrated by RK4 with substeps. The energy dissipated in R_s per
-   transition equals `electrical.data_activity_heat_row` (07 P1-8) to 2e-3, which is a cross-module check.
+   transition equals `electrical.physics_switching_heat_row` (07 P1-8) to 2e-3, which is a cross-module check.
 3. `eye`: `simulate` is the end-to-end run. `eye_metrics` gives levels P1/P0, OMA, ER, inner eye height and width,
    and relOMA. `eo_response` and `eo_bandwidth` give the 3 dB point (|H/H0|^2 = 1/2) and the peaking.
 4. `lut`: the normalized-coordinate LUT of 07 P2-6, its numba lookup for the engine, the builder, and the validation
@@ -75,7 +75,7 @@ junction_rc_run_nb(t0, h_half, bits, t_bit, sigma, v0, v1, r_drv, c_pad, grid, c
 class DriverJunction(v_grid, c_j_tab, r_s_tab, r_drv_ohm, c_pad_f=0.0, rise_time_s=0.0, meta={}):
     from_plant_params(pp, b=0, ring=0, *, rise_time_s, c_pad_f=0.0, r_drv_ohm=None, r_s_scale=1.0)
     c_j(v) r_s(v) sigma_s h_electrical(v_bias, f_hz, include_driver=True) rc_pole_hz(v_bias) tau_min_s()
-    levels(v_bias, swing_vpp, level_mode=0) -> (v_lo, v_hi, flags)        # electrical.nrz_levels_row
+    levels(v_bias, swing_vpp, level_mode=0) -> (v_lo, v_hi, flags)        # electrical.physics_binary_voltage_levels_row
     run(bits, t_bit_s, samples_per_bit, v_lo, v_hi, *, n_warm_bits=None, n_sub=None) -> JunctionRun
         # JunctionRun(t_s, v_src, v_j, bits, t_bit_s, samples_per_bit, n_warm_bits, levels=(v_lo, v_hi));
         # simulate(..., junction=run) refuses a run of another pattern, bit rate or levels

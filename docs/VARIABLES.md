@@ -141,7 +141,7 @@ Symbols of the inputs:
 | `ring.heater.r_ref_temp_c` | $T_{H,0}$ | temperature of r_cold_ohm | 25 | c |
 | `ring.heater.tcr_per_k` | $\alpha_{\mathrm{TCR}}$ | R = R0*(1 + tcr*(T_heater - T_ref)) | 0.0014 | per_k |
 | `ring.junction.capacitance_at_0v_ff` | $C_j(0\,\mathrm{V})$ | junction capacitance | 15 | ff |
-| `ring.junction.depletion_exponent` | $m_j$ | m of dlambda = A*((V+Vbi)^m - Vbi^m). Charge control (dlambda ~ removed charge) gives 1/2 for an abrupt junction and 2/3 for a linearly graded one (docs/research/03_mrm_compact_models.md, 'Efficiency against bias: the charge-control form'). An earlier design note used 1/3..1/2, the depletion-width exponents. The bounds [1/3, 2/3] cover both: the span mrm.plant.electrical.analytic_junction_table accepts | 0.5 |  |
+| `ring.junction.depletion_exponent` | $m_j$ | m of dlambda = A*((V+Vbi)^m - Vbi^m). Charge control (dlambda ~ removed charge) gives 1/2 for an abrupt junction and 2/3 for a linearly graded one (docs/research/03_mrm_compact_models.md, 'Efficiency against bias: the charge-control form'). An earlier design note used 1/3..1/2, the depletion-width exponents. The bounds [1/3, 2/3] cover both: the span mrm.plant.electrical.assembly_analytic_junction_table accepts | 0.5 |  |
 | `ring.junction.eff_at_0v_pm_per_v` | $\left.\mathrm{d}\lambda_r/\mathrm{d}V\right\vert_{0\,\mathrm{V}}$ | dlambda/dV at 0 V for the analytic law | 72.5 | pm_per_v |
 | `ring.junction.series_resistance_ohm` | $R_s$ | junction series resistance | 100 | ohm |
 | `ring.junction.v_bi_v` | $V_{\mathrm{bi}}$ | built-in voltage | 0.9 | v |
@@ -883,29 +883,29 @@ One plant step [k, k + h) runs these parts in this order (kernel._world_loop). E
 
 | value | symbol | kind | meaning | unit | shape | updated by | depends on |
 |---|---|---|---|---|---|---|---|
-| `S.bi_fifo` |  | state | Bias DAC latency FIFO (ring buffer by tick). Initial value: Plant._reset: the initial bias code. | code | (B, N, D) | electrical.fifo_row | `ring_int.bi_eff` |
+| `S.bi_fifo` |  | state | Bias DAC latency FIFO (ring buffer by tick). Initial value: Plant._reset: the initial bias code. | code | (B, N, D) | electrical.physics_delay_register_row | `ring_int.bi_eff` |
 | `ring_float.bi_hold` |  | state | Bias DAC noise voltage. It is drawn on the redraw ticks and held between them. | V | (B, N) | rng.normal | `P.bi_bits` `P.bi_key` `P.bi_noise` `P.bi_noise_per` `P.bi_vmax` `P.bi_vmin` |
-| `ring_float.bi_vavg` | $V_{\mathrm{bias}}$ | tick | Tick-average bias voltage at the junction, with the scenario bias offset (reverse positive). Initial value: Plant._reset: the transfer voltage of the initial bias code. | V | (B, N) | electrical.slew_settle_row | `P.bi_settle` `P.bi_slew` `P.dt` `ring_float.bi_vt` `ring_float.bi_yo` `ring_float.bi_ys` `ring_float.boff` |
+| `ring_float.bi_vavg` | $V_{\mathrm{bias}}$ | tick | Tick-average bias voltage at the junction, with the scenario bias offset (reverse positive). Initial value: Plant._reset: the transfer voltage of the initial bias code. | V | (B, N) | electrical.physics_slew_and_settle_row | `P.bi_settle` `P.bi_slew` `P.dt` `ring_float.bi_vt` `ring_float.bi_yo` `ring_float.bi_ys` `ring_float.boff` |
 | `ring_float.bi_vend` |  | tick | Bias voltage at the end of the tick, with the scenario bias offset. Written, not read by the kernel. | V | (B, N) | kernel._world_loop | `ring_float.bi_yo` `ring_float.boff` |
 | `ring_float.bi_vt` |  | tick | Target voltage of the bias DAC: the code transfer plus the held noise. | V | (B, N) | kernel._world_loop | `ring_float.bi_hold` `ring_float.bi_vt0` |
-| `ring_float.bi_vt0` |  | tick | Transfer voltage of the bias DAC code (without noise). Computed again only when the code changes (ring_int.bi_tcode). | V | (B, N) | electrical.bias_target_one | `P.bi_bit_err` `P.bi_bits` `P.bi_bow` `P.bi_vmax` `P.bi_vmin` `ring_int.bi_code` |
-| `ring_float.bi_yo` |  | state | Bias DAC voltage after the settle filter, at the end of the tick. Initial value: Plant._reset: the transfer voltage of the initial bias code. | V | (B, N) | electrical.slew_settle_row, electrical.settle_advance_row | `P.bi_settle` `P.dt` `ring_float.bi_vt` `ring_float.bi_ys` |
-| `ring_float.bi_ys` |  | state | Bias DAC voltage after the slew limit, at the end of the tick. Initial value: Plant._reset: the transfer voltage of the initial bias code. | V | (B, N) | electrical.slew_settle_row, electrical.settle_advance_row | `P.bi_settle` `P.bi_slew` `P.dt` `ring_float.bi_vt` |
-| `ring_int.bi_code` |  | tick | Bias code at the output of the DAC latency FIFO. | code | (B, N) | electrical.fifo_row | `P.bi_lat` `S.bi_fifo` `ring_int.bi_eff` |
+| `ring_float.bi_vt0` |  | tick | Transfer voltage of the bias DAC code (without noise). Computed again only when the code changes (ring_int.bi_tcode). | V | (B, N) | electrical.physics_bias_drive_target | `P.bi_bit_err` `P.bi_bits` `P.bi_bow` `P.bi_vmax` `P.bi_vmin` `ring_int.bi_code` |
+| `ring_float.bi_yo` |  | state | Bias DAC voltage after the settle filter, at the end of the tick. Initial value: Plant._reset: the transfer voltage of the initial bias code. | V | (B, N) | electrical.physics_slew_and_settle_row, electrical.physics_settling_over_idle_ticks | `P.bi_settle` `P.dt` `ring_float.bi_vt` `ring_float.bi_ys` |
+| `ring_float.bi_ys` |  | state | Bias DAC voltage after the slew limit, at the end of the tick. Initial value: Plant._reset: the transfer voltage of the initial bias code. | V | (B, N) | electrical.physics_slew_and_settle_row, electrical.physics_settling_over_idle_ticks | `P.bi_settle` `P.bi_slew` `P.dt` `ring_float.bi_vt` |
+| `ring_int.bi_code` |  | tick | Bias code at the output of the DAC latency FIFO. | code | (B, N) | electrical.physics_delay_register_row | `P.bi_lat` `S.bi_fifo` `ring_int.bi_eff` |
 | `ring_int.bi_eff` |  | tick | Bias register plus the fast-kernel offset, clipped to the code range. | code | (B, N) | kernel._world_loop | `P.bi_bits` `P.fast_on` `S.fact` `ring_int.bi_reg` |
-| `ring_int.bi_last` |  | state | Tick of the last write of the bias register. | tick | (B, N) | electrical.latch_row | `P.bi_min_upd` `ring_bool.val_b` `ring_int.bi_cmd` |
-| `ring_int.bi_pend` |  | state | Bias command that waits for the DAC update-rate limit. | code | (B, N) | electrical.latch_row | `ring_bool.val_b` `ring_int.bi_cmd` |
-| `ring_int.bi_reg` |  | ctrl_io | Latched bias DAC register (the applied code, channel tx.bias.applied). Initial value: Plant._reset: the scenario bias at k0, or the given code. | code | (B, N) | electrical.latch_row | `P.bi_bits` `P.bi_min_upd` `ring_bool.val_b` `ring_int.bi_cmd` `ring_int.bi_last` `ring_int.bi_pend` `ring_int8.bi_has` |
+| `ring_int.bi_last` |  | state | Tick of the last write of the bias register. | tick | (B, N) | electrical.physics_latch_command_row | `P.bi_min_upd` `ring_bool.val_b` `ring_int.bi_cmd` |
+| `ring_int.bi_pend` |  | state | Bias command that waits for the DAC update-rate limit. | code | (B, N) | electrical.physics_latch_command_row | `ring_bool.val_b` `ring_int.bi_cmd` |
+| `ring_int.bi_reg` |  | ctrl_io | Latched bias DAC register (the applied code, channel tx.bias.applied). Initial value: Plant._reset: the scenario bias at k0, or the given code. | code | (B, N) | electrical.physics_latch_command_row | `P.bi_bits` `P.bi_min_upd` `ring_bool.val_b` `ring_int.bi_cmd` `ring_int.bi_last` `ring_int.bi_pend` `ring_int8.bi_has` |
 | `ring_int.bi_tcode` |  | cache | Bias code whose transfer is in ring_float.bi_vt0 (cache key). Initial value: Plant._reset: -1 (no key). | code | (B, N) | kernel._world_loop | `ring_int.bi_code` |
-| `ring_int8.bi_has` |  | state | 1 when a bias command waits for the DAC update-rate limit. | flag | (B, N) | electrical.latch_row | `P.bi_min_upd` `ring_bool.val_b` `ring_int.bi_cmd` |
+| `ring_int8.bi_has` |  | state | 1 when a bias command waits for the DAC update-rate limit. | flag | (B, N) | electrical.physics_latch_command_row | `P.bi_min_upd` `ring_bool.val_b` `ring_int.bi_cmd` |
 
 ### NRZ levels
 
 | value | symbol | kind | meaning | unit | shape | updated by | depends on |
 |---|---|---|---|---|---|---|---|
-| `ring_float.v_hi` | $V_1$ | tick | Junction reverse voltage of NRZ level 1 (the higher reverse voltage). | V | (B, N) | electrical.nrz_levels_row | `P.drv_level` `ring_float.bi_vavg` `ring_float.swing_v` |
-| `ring_float.v_lo` | $V_0$ | tick | Junction reverse voltage of NRZ level 0. | V | (B, N) | electrical.nrz_levels_row | `P.drv_level` `ring_float.bi_vavg` `ring_float.swing_v` |
-| `ring_int8.lflags` |  | tick | NRZ level flags of the tick (forward clip, grid clip). Written, not read by the kernel. | flag | (B, N) | electrical.nrz_levels_row | `ring_float.bi_vavg` `ring_float.swing_v` |
+| `ring_float.v_hi` | $V_1$ | tick | Junction reverse voltage of NRZ level 1 (the higher reverse voltage). | V | (B, N) | electrical.physics_binary_voltage_levels_row | `P.drv_level` `ring_float.bi_vavg` `ring_float.swing_v` |
+| `ring_float.v_lo` | $V_0$ | tick | Junction reverse voltage of NRZ level 0. | V | (B, N) | electrical.physics_binary_voltage_levels_row | `P.drv_level` `ring_float.bi_vavg` `ring_float.swing_v` |
+| `ring_int8.lflags` |  | tick | NRZ level flags of the tick (forward clip, grid clip). Written, not read by the kernel. | flag | (B, N) | electrical.physics_binary_voltage_levels_row | `ring_float.bi_vavg` `ring_float.swing_v` |
 
 ### Optics inputs
 
@@ -940,8 +940,8 @@ One plant step [k, k + h) runs these parts in this order (kernel._world_loop). E
 
 | value | symbol | kind | meaning | unit | shape | updated by | depends on |
 |---|---|---|---|---|---|---|---|
-| `ring_float.pd` | $P_{\mathrm{drv}}$ | tick | Data-activity heat in the driver. | W | (B, N) | electrical.data_activity_heat_row | `P.dp_bitrate` `P.drv_e_tr` `P.drv_p_static` `ring_float.en` `ring_float.td` |
-| `ring_float.pj` | $P_{\mathrm{junc}}$ | tick | Data-activity heat in the junction. | W | (B, N) | electrical.data_activity_heat_row | `P.dp_bitrate` `P.drv_r_out` `ring_float.cj` `ring_float.en` `ring_float.rs` `ring_float.swing_v` `ring_float.td` |
+| `ring_float.pd` | $P_{\mathrm{drv}}$ | tick | Data-activity heat in the driver. | W | (B, N) | electrical.physics_switching_heat_row | `P.dp_bitrate` `P.drv_e_tr` `P.drv_p_static` `ring_float.en` `ring_float.td` |
+| `ring_float.pj` | $P_{\mathrm{junc}}$ | tick | Data-activity heat in the junction. | W | (B, N) | electrical.physics_switching_heat_row | `P.dp_bitrate` `P.drv_r_out` `ring_float.cj` `ring_float.en` `ring_float.rs` `ring_float.swing_v` `ring_float.td` |
 
 ### Thermal inputs
 
@@ -970,24 +970,24 @@ One plant step [k, k + h) runs these parts in this order (kernel._world_loop). E
 
 | value | symbol | kind | meaning | unit | shape | updated by | depends on |
 |---|---|---|---|---|---|---|---|
-| `S.he_fifo` |  | state | Heater DAC latency FIFO (ring buffer by tick; includes the thermal transport delay). Initial value: Plant._reset: the initial heater code. | code | (B, N, D) | electrical.fifo_row | `ring_int.he_eff` |
-| `ring_float.he_i` | $I_H$ | tick | Heater current, after the supply limit. | A | (B, N) | electrical.heater_power_row, electrical.supply_limit_row | `P.he_alpha` `P.he_ifs` `P.he_imax` `P.he_law` `P.he_pfs` `P.he_pmax` `P.he_r0` `P.he_t0` `P.he_vcomp` `P.he_vfs` `ring_float.he_g` `ring_float.he_tpre` `ring_float.he_uavg` |
-| `ring_float.he_p` | $P_H$ | state | Electrical power of the heater (tick average), after the supply limit. The next step reads it as the held heater input of the other rings' heater split (S.th_u0). | W | (B, N) | electrical.heater_power_row, electrical.supply_limit_row | `P.he_alpha` `P.he_ifs` `P.he_imax` `P.he_law` `P.he_pfs` `P.he_pmax` `P.he_r0` `P.he_t0` `P.he_vcomp` `P.he_vfs` `ring_float.he_g` `ring_float.he_tpre` `ring_float.he_uavg` |
-| `ring_float.he_r` | $R_H$ | tick | Heater resistance with the TCR at the end-of-tick heater temperature. Written, not read by the kernel. | ohm | (B, N) | electrical.heater_power_row | `P.he_alpha` `P.he_r0` `P.he_t0` `ring_float.he_g` `ring_float.he_p` `ring_float.he_tpre` |
-| `ring_float.he_uavg` |  | tick | Tick-average heater drive after slew and settling. | 1 | (B, N) | electrical.slew_settle_row | `P.dt` `P.he_settle` `P.he_slew` `ring_float.he_ut` `ring_float.he_yo` `ring_float.he_ys` |
-| `ring_float.he_ut` |  | tick | Target drive of the heater DAC code (DAC bit errors and INL bow included). Computed again only when the code changes (ring_int.he_tcode). Initial value: Plant._reset: the drive of the initial heater code. | 1 | (B, N) | electrical.dac_frac | `P.he_bit_err` `P.he_bits` `P.he_bow` `ring_int.he_code` |
-| `ring_float.he_v` | $V_H$ | tick | Heater voltage, after the supply limit. | V | (B, N) | electrical.heater_power_row, electrical.supply_limit_row | `P.he_alpha` `P.he_ifs` `P.he_imax` `P.he_law` `P.he_pfs` `P.he_pmax` `P.he_r0` `P.he_t0` `P.he_vcomp` `P.he_vfs` `ring_float.he_g` `ring_float.he_tpre` `ring_float.he_uavg` |
-| `ring_float.he_yo` |  | state | Heater drive after the settle filter, at the end of the tick. Initial value: Plant._reset: the drive of the initial heater code. | 1 | (B, N) | electrical.slew_settle_row, electrical.settle_advance_row | `P.dt` `P.he_settle` `ring_float.he_ut` `ring_float.he_ys` |
-| `ring_float.he_ys` |  | state | Heater drive after the slew limit, at the end of the tick (normalized drive of the driver law). Initial value: Plant._reset: the drive of the initial heater code. | 1 | (B, N) | electrical.slew_settle_row, electrical.settle_advance_row | `P.dt` `P.he_settle` `P.he_slew` `ring_float.he_ut` |
-| `ring_int.he_code` |  | tick | Heater code at the DAC: the latency FIFO output plus the dac_glitch offset, clipped. | code | (B, N) | electrical.fifo_row | `P.he_bits` `P.he_lat` `S.he_fifo` `ring_int.he_add` `ring_int.he_eff` |
+| `S.he_fifo` |  | state | Heater DAC latency FIFO (ring buffer by tick; includes the thermal transport delay). Initial value: Plant._reset: the initial heater code. | code | (B, N, D) | electrical.physics_delay_register_row | `ring_int.he_eff` |
+| `ring_float.he_i` | $I_H$ | tick | Heater current, after the supply limit. | A | (B, N) | electrical.solver_heater_power_row, electrical.physics_apply_supply_limits | `P.he_alpha` `P.he_ifs` `P.he_imax` `P.he_law` `P.he_pfs` `P.he_pmax` `P.he_r0` `P.he_t0` `P.he_vcomp` `P.he_vfs` `ring_float.he_g` `ring_float.he_tpre` `ring_float.he_uavg` |
+| `ring_float.he_p` | $P_H$ | state | Electrical power of the heater (tick average), after the supply limit. The next step reads it as the held heater input of the other rings' heater split (S.th_u0). | W | (B, N) | electrical.solver_heater_power_row, electrical.physics_apply_supply_limits | `P.he_alpha` `P.he_ifs` `P.he_imax` `P.he_law` `P.he_pfs` `P.he_pmax` `P.he_r0` `P.he_t0` `P.he_vcomp` `P.he_vfs` `ring_float.he_g` `ring_float.he_tpre` `ring_float.he_uavg` |
+| `ring_float.he_r` | $R_H$ | tick | Heater resistance with the TCR at the end-of-tick heater temperature. Written, not read by the kernel. | ohm | (B, N) | electrical.solver_heater_power_row | `P.he_alpha` `P.he_r0` `P.he_t0` `ring_float.he_g` `ring_float.he_p` `ring_float.he_tpre` |
+| `ring_float.he_uavg` |  | tick | Tick-average heater drive after slew and settling. | 1 | (B, N) | electrical.physics_slew_and_settle_row | `P.dt` `P.he_settle` `P.he_slew` `ring_float.he_ut` `ring_float.he_yo` `ring_float.he_ys` |
+| `ring_float.he_ut` |  | tick | Target drive of the heater DAC code (DAC bit errors and INL bow included). Computed again only when the code changes (ring_int.he_tcode). Initial value: Plant._reset: the drive of the initial heater code. | 1 | (B, N) | electrical.physics_normalized_dac_drive | `P.he_bit_err` `P.he_bits` `P.he_bow` `ring_int.he_code` |
+| `ring_float.he_v` | $V_H$ | tick | Heater voltage, after the supply limit. | V | (B, N) | electrical.solver_heater_power_row, electrical.physics_apply_supply_limits | `P.he_alpha` `P.he_ifs` `P.he_imax` `P.he_law` `P.he_pfs` `P.he_pmax` `P.he_r0` `P.he_t0` `P.he_vcomp` `P.he_vfs` `ring_float.he_g` `ring_float.he_tpre` `ring_float.he_uavg` |
+| `ring_float.he_yo` |  | state | Heater drive after the settle filter, at the end of the tick. Initial value: Plant._reset: the drive of the initial heater code. | 1 | (B, N) | electrical.physics_slew_and_settle_row, electrical.physics_settling_over_idle_ticks | `P.dt` `P.he_settle` `ring_float.he_ut` `ring_float.he_ys` |
+| `ring_float.he_ys` |  | state | Heater drive after the slew limit, at the end of the tick (normalized drive of the driver law). Initial value: Plant._reset: the drive of the initial heater code. | 1 | (B, N) | electrical.physics_slew_and_settle_row, electrical.physics_settling_over_idle_ticks | `P.dt` `P.he_settle` `P.he_slew` `ring_float.he_ut` |
+| `ring_int.he_code` |  | tick | Heater code at the DAC: the latency FIFO output plus the dac_glitch offset, clipped. | code | (B, N) | electrical.physics_delay_register_row | `P.he_bits` `P.he_lat` `S.he_fifo` `ring_int.he_add` `ring_int.he_eff` |
 | `ring_int.he_eff` |  | tick | Heater register plus the fast-kernel offset, clipped to [code_min, code_max]. | code | (B, N) | kernel._world_loop | `P.fast_on` `P.he_hi` `P.he_lo` `S.fact` `ring_int.he_reg` |
-| `ring_int.he_last` |  | state | Tick of the last write of the heater register. | tick | (B, N) | electrical.latch_row | `P.he_min_upd` `ring_bool.val_h` `ring_int.he_cmd` |
-| `ring_int.he_pend` |  | state | Heater command that waits for the DAC update-rate limit. | code | (B, N) | electrical.latch_row | `ring_bool.val_h` `ring_int.he_cmd` |
-| `ring_int.he_reg` |  | ctrl_io | Latched heater DAC register (the applied code, channel tx.heater.applied). Initial value: Plant._reset: code_min or the given warm-start code. | code | (B, N) | electrical.latch_row | `P.he_hi` `P.he_lo` `P.he_min_upd` `ring_bool.val_h` `ring_int.he_cmd` `ring_int.he_last` `ring_int.he_pend` `ring_int8.he_has` |
+| `ring_int.he_last` |  | state | Tick of the last write of the heater register. | tick | (B, N) | electrical.physics_latch_command_row | `P.he_min_upd` `ring_bool.val_h` `ring_int.he_cmd` |
+| `ring_int.he_pend` |  | state | Heater command that waits for the DAC update-rate limit. | code | (B, N) | electrical.physics_latch_command_row | `ring_bool.val_h` `ring_int.he_cmd` |
+| `ring_int.he_reg` |  | ctrl_io | Latched heater DAC register (the applied code, channel tx.heater.applied). Initial value: Plant._reset: code_min or the given warm-start code. | code | (B, N) | electrical.physics_latch_command_row | `P.he_hi` `P.he_lo` `P.he_min_upd` `ring_bool.val_h` `ring_int.he_cmd` `ring_int.he_last` `ring_int.he_pend` `ring_int8.he_has` |
 | `ring_int.he_tcode` |  | cache | Heater code whose transfer is in ring_float.he_ut (cache key). Initial value: Plant._reset: -1 (no key). | code | (B, N) | kernel._world_loop | `ring_int.he_code` |
-| `ring_int8.he_flags` |  | tick | Heater driver flags of the tick: compliance, current runaway, supply limit (FLAG_* of mrm.plant.electrical). Written, not read by the kernel. | flag | (B, N) | electrical.heater_power_row, electrical.supply_limit_row | `P.he_imax` `P.he_pmax` `P.he_vcomp` `ring_float.he_i` `ring_float.he_p` `ring_float.he_uavg` `ring_float.he_v` |
-| `ring_int8.he_has` |  | state | 1 when a heater command waits for the DAC update-rate limit. | flag | (B, N) | electrical.latch_row | `P.he_min_upd` `ring_bool.val_h` `ring_int.he_cmd` |
-| `world_float.he_scale` |  | tick | Supply-limit scale factor of the heater drives (1 below the limit). Written, not read by the kernel. | 1 | (B,) | electrical.supply_limit_row | `P.he_imax` `P.he_pmax` `ring_float.he_i` `ring_float.he_p` |
+| `ring_int8.he_flags` |  | tick | Heater driver flags of the tick: compliance, current runaway, supply limit (FLAG_* of mrm.plant.electrical). Written, not read by the kernel. | flag | (B, N) | electrical.solver_heater_power_row, electrical.physics_apply_supply_limits | `P.he_imax` `P.he_pmax` `P.he_vcomp` `ring_float.he_i` `ring_float.he_p` `ring_float.he_uavg` `ring_float.he_v` |
+| `ring_int8.he_has` |  | state | 1 when a heater command waits for the DAC update-rate limit. | flag | (B, N) | electrical.physics_latch_command_row | `P.he_min_upd` `ring_bool.val_h` `ring_int.he_cmd` |
+| `world_float.he_scale` |  | tick | Supply-limit scale factor of the heater drives (1 below the limit). Written, not read by the kernel. | 1 | (B,) | electrical.physics_apply_supply_limits | `P.he_imax` `P.he_pmax` `ring_float.he_i` `ring_float.he_p` |
 
 ### Thermal and self-heating step
 

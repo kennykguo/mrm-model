@@ -61,9 +61,9 @@ class ReferencePlant:
         # bus_propagate_nb at the previous ring temperatures and thermal_advance_b without absorbed power
         assert pp.flags.self_heating == 1, "ReferencePlant implements fidelity.self_heating: on only"
         self.phase = phase.PhaseParams.packing_ring_phase_parameters(pp)
-        self.heater_p = electrical.HeaterDriverParams.from_plant_params(pp)
+        self.heater_p = electrical.HeaterDriverParams.assembly_driver_from_plant(pp)
         self.heater = electrical.HeaterBank(self.heater_p, initial_code=0)
-        self.bias_p = electrical.BiasDacParams.from_plant_params(pp)
+        self.bias_p = electrical.BiasDacParams.assembly_bias_from_plant(pp)
         self.bias = electrical.BiasBank(self.bias_p, initial_code=0)
         self.sc = scenario_registry.from_config(cfg) if scenario is None else scenario
         agg_names = tuple(sysm.src_names[i] for i in sysm.aggressor_src)
@@ -153,13 +153,13 @@ class ReferencePlant:
         z = np.zeros((B, N))
         rng.fill_normal(z, self.noise_seeds, np.int64(rng.stream_id("dac_bias")), np.int64(k), np.int64(0))
         v_set = ev0["tx.bias_v"]
-        cmd_b = self.bias_p.code_for_voltage(np.where(np.isfinite(v_set), v_set, self.bias_p.v_min_v))
-        bout = self.bias.step(k, cmd=cmd_b, z=z, v_offset=ev0["tx.bias_offset_v"])
+        cmd_b = self.bias_p.physics_bias_code_for_voltage(np.where(np.isfinite(v_set), v_set, self.bias_p.v_min_v))
+        bout = self.bias.physics_bias_tick(k, cmd=cmd_b, z=z, v_offset=ev0["tx.bias_offset_v"])
         # 4. junction levels of the two NRZ symbols: level 1 = the higher reverse voltage (assumed bit mapping)
         swing = np.asarray(pp.datapath.swing_pp_v) * ev0["data.swing_scale"]
         v_lo, v_hi, level_flags = np.zeros((B, N)), np.zeros((B, N)), np.zeros((B, N), np.int8)
         for b in range(B):
-            electrical.nrz_levels_row(
+            electrical.physics_binary_voltage_levels_row(
                 bout.v_avg[b],
                 swing[b],
                 int(pp.datapath.level_convention[b, 0]),
@@ -212,7 +212,7 @@ class ReferencePlant:
                     self.t_ring[b, n], rp[n, phase.RP_S0], rp[n, phase.RP_BETA], rp[n, phase.RP_T0]
                 )
             r = self.phase.helper_junction_table_row(b)
-            electrical.junction_swing_capacitance_row(
+            electrical.physics_effective_swing_capacitance_row(
                 v_lo[b],
                 v_hi[b],
                 self.phase.grid,
@@ -231,7 +231,7 @@ class ReferencePlant:
         d = pp.datapath
         for b in range(B):
             en = (ev0["data.driver_enable"][b] >= 0.5).astype(float)
-            electrical.data_activity_heat_row(
+            electrical.physics_switching_heat_row(
                 cj_eff[b],
                 v_hi[b] - v_lo[b],
                 float(d.bitrate_hz[b, 0]),
@@ -274,7 +274,7 @@ class ReferencePlant:
                     u1[b],
                     self.src_scale[0],
                 )
-        hout = self.heater.step(k, heater_cmd, None, t_base_end[:, None] + pre, g)
+        hout = self.heater.physics_heater_tick(k, heater_cmd, None, t_base_end[:, None] + pre, g)
         self.u_heater = hout.p_w.copy()
         u0[:, sysm.heater_src] = self.u_heater
         u1[:, sysm.heater_src] = self.u_heater
@@ -304,7 +304,7 @@ class ReferencePlant:
             self.packed_i,
             self.p_max,
             self.d2p_max,
-            10,
+            selfheat.DEFAULT_MAX_ITER,
             1e-9,
             1,
             self.g_work,
@@ -406,8 +406,8 @@ class ReferencePlant:
         s3, n3 = self.dp.release(k)
         sensors.update(s3)
         new.update(n3)
-        sensors["tx.heater.applied"] = self.heater.applied_codes.astype(np.uint16)
-        sensors["tx.bias.applied"] = self.bias.applied_codes.astype(np.uint16)
+        sensors["tx.heater.applied"] = self.heater.io_latched_heater_codes.astype(np.uint16)
+        sensors["tx.bias.applied"] = self.bias.io_latched_bias_codes.astype(np.uint16)
         new["tx.heater.applied"] = np.ones((self.B, self.N), bool)
         new["tx.bias.applied"] = np.ones((self.B, self.N), bool)
         return sensors, new
@@ -548,7 +548,7 @@ def test_scenario_bias_reaches_the_junction(g26_setup):
     _, pp, _, plant = g26_setup
     out = plant.tick(3000)
     v_avg = out["bias"].v_avg
-    lsb = float(np.max(plant.bias_p.lsb_v))
+    lsb = float(np.max(plant.bias_p.physics_bias_voltage_per_code))
     want = 1.05                                   # V, g26 scenario.bias_v (the printed relOMA optimum)
     noise = float(np.max(np.asarray(pp.bias_dac.noise_rms_codes))) * lsb
     assert np.all(np.abs(v_avg - want) < lsb + 6 * noise + 1e-12), v_avg
@@ -561,20 +561,20 @@ def test_dac_glitch_offsets_the_dac_output_not_the_register():
     adds codes to the code leaving the heater DAC FIFO for that tick; the latched register (applied codes) does not
     show it."""
     from mrm.plant.sensing import FAULT_DAC_GLITCH
-    prm = electrical.HeaterDriverParams.build(1, 2, 1e-6, law="voltage", v_full_scale_v=1.6, r_cold_ohm=45.4,
+    prm = electrical.HeaterDriverParams.assembly_driver_parameters(1, 2, 1e-6, law="voltage", v_full_scale_v=1.6, r_cold_ohm=45.4,
                                               tcr_per_k=1e-3, latency_s=0.0)
     bank = electrical.HeaterBank(prm, initial_code=1000)
     glitch = np.array([[500.0, 0.0]])
     fault = fault_mask(1, 2, dac_glitch_codes=glitch)
     add = np.where(fault & FAULT_DAC_GLITCH, np.rint(glitch), 0).astype(np.int64)
-    out = bank.step(0, code_add=add)
+    out = bank.physics_heater_tick(0, code_add=add)
     assert out.code_dac[0, 0] == 1500 and out.code_dac[0, 1] == 1000
     assert np.all(out.applied_codes == 1000)
     u_glitch = out.u[0, 0]
-    out = bank.step(1)
+    out = bank.physics_heater_tick(1)
     assert out.code_dac[0, 0] == 1000 and out.u[0, 0] < u_glitch
     # clipped to the DAC range
-    out = bank.step(2, code_add=np.array([[-5000, 10 ** 6]], np.int64))
+    out = bank.physics_heater_tick(2, code_add=np.array([[-5000, 10 ** 6]], np.int64))
     assert out.code_dac[0, 0] == 0 and out.code_dac[0, 1] == (1 << prm.bits) - 1
 
 
@@ -636,8 +636,8 @@ def test_every_preset_builds_every_leaf(preset):
     assert pp.thermal.system is not None
     phase_params = phase.PhaseParams.packing_ring_phase_parameters(pp)
     assert np.all(np.isfinite(phase_params.ring))
-    hp = electrical.HeaterDriverParams.from_plant_params(pp)
-    electrical.BiasDacParams.from_plant_params(pp)
+    hp = electrical.HeaterDriverParams.assembly_driver_from_plant(pp)
+    electrical.BiasDacParams.assembly_bias_from_plant(pp)
     MonitorHw.from_plant_params(pp)
     TempSensorsHw.from_plant_params(pp)
     DatapathHw.from_plant_params(pp)

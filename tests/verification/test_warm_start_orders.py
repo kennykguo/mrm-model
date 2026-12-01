@@ -3,7 +3,7 @@
 See docs/ENGINE.md, "3. Start states" ("Locked-steady-state codes" and "Shared heater supply").
 
 1. mrm.sim.runner.solve_locked_steady_state checks the bank's lock powers against the array heater supply limit
-   (mrm.plant.electrical.supply_limit_row). In the g26 stacked_eic world (P_FSR 36.9 mW) the lock currents exceed
+   (mrm.plant.electrical.physics_apply_supply_limits). In the g26 stacked_eic world (P_FSR 36.9 mW) the lock currents exceed
    the assumed 150 mA supply below ~30 degC: the engine droops every heater and the rings settle on the cold branch,
    800-1100 pm blue of their lines. The steady-state solve checks the same limit, so the two agree.
 2. ``order='reachable'`` / ``heater_code='locked_steady_state_reachable'``: a ring whose heater-up order needs a

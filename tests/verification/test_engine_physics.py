@@ -997,12 +997,12 @@ def test_truth_fed_oracle_runs_on_the_engine():
     np.testing.assert_allclose(r.truth_final.detuning_m[0] * 1e12, ref, atol=3.0)
 
 
-@pytest.mark.parametrize("self_heating", ["on", "off"])
-def test_metrics_invariant_to_dt(self_heating):
-    """dt invariance: the metrics agree within 1 % between dt = 1 us and 0.25 us, with self-heating on and off (one
+@pytest.mark.parametrize("splitting_ghz", [0.0, 7.0])
+def test_metrics_invariant_to_dt(splitting_ghz):
+    """dt invariance: the metrics agree within 1 % between dt = 1 us and 0.25 us, with zero and finite mode splitting (one
     ring, CLEAN settings; a cold start, the heater above the up-fold, a ramp down onto the self-locked branch and a
     hold, the same programme in physical time)."""
-    base = [*ONE_RING, *CLEAN, f'fidelity.self_heating="{self_heating}"']
+    base = [*ONE_RING, *CLEAN, f"ring.optics.backscatter_splitting_ghz={splitting_ghz}"]
     _, code = _lock_code(_g26_config(*ONE_RING, *CLEAN))
     out = []
     for dt in (1e-6, 2.5e-7):

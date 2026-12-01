@@ -332,10 +332,10 @@ _NO_JIT_SCRIPT = textwrap.dedent("""
 
 @pytest.mark.parametrize("ovr,metrics_kw", [
     (["fidelity.pattern_noise=prbs7"], {}),                        # PRBS data pattern: its own period
-    (['fidelity.backscatter="on"'], {}),   # exact ring with backscatter
-    (['fidelity.self_heating="off"'], {}),                         # explicit bus pass, no implicit solve
+    (['ring.optics.backscatter_splitting_ghz=7'], {}),   # exact ring with backscatter
+    (['ring.optics.backscatter_splitting_ghz=0'], {}),                         # unsplit ideal ring
     ([], {"lock_reference": "oracle"}),                            # lock error about the oracle's operating point
-], ids=["prbs7", "exact_backscatter", "selfheat_off", "lock_ref_oracle"])
+], ids=["prbs7", "exact_backscatter", "unsplit", "lock_ref_oracle"])
 def test_parity_fidelity_variants(ovr, metrics_kw):
     """The same parity under the other fidelity switches the kernel branches on (Python controller, latency 1)."""
     n = 300
@@ -365,7 +365,7 @@ def test_parity_without_jit():
 
 def test_swing_capacitance_equals_electrical():
     """The engine's cumulative-table C_eff (kernel.swing_capacitance_row) equals
-    mrm.plant.electrical.junction_swing_capacitance_row, inside, across and outside the grid."""
+    mrm.plant.electrical.physics_effective_swing_capacitance_row, inside, across and outside the grid."""
     from mrm.plant import electrical
     rng = np.random.default_rng(0)
     grid = np.linspace(-0.5, 4.0, 451)
@@ -376,7 +376,7 @@ def test_swing_capacitance_equals_electrical():
         hi = lo + rng.uniform(0.0, 2.0, 8)
         hi[0] = lo[0] + 1e-12                         # the vanishing-swing branch
         a, b = np.zeros(8), np.zeros(8)
-        electrical.junction_swing_capacitance_row(lo, hi, grid, c[0], np.full(8, 0.6), np.full(8, 4e-5), a)
+        electrical.physics_effective_swing_capacitance_row(lo, hi, grid, c[0], np.full(8, 0.6), np.full(8, 4e-5), a)
         kernel.swing_capacitance_row(lo, hi, grid, c[0], cum[0], np.full(8, 0.6), np.full(8, 4e-5), b)
         np.testing.assert_allclose(b, a, rtol=1e-12)
 
@@ -433,9 +433,9 @@ def _array_refcounts(pl):
 @pytest.mark.parametrize("ovr,plant_kw", [
     ((), {}),                                                       # Airy path, oracle every 50 ticks
     ((), {"substep_policy": "auto"}),                               # auto policy (_auto_substep_a)
-    (('fidelity.backscatter="on"',), {}),   # the general optics path
-    (('fidelity.self_heating="off"',), {}),                        # explicit bus pass
-], ids=["airy", "auto", "exact_backscatter", "selfheat_off"])
+    (('ring.optics.backscatter_splitting_ghz=7',), {}),   # the general optics path
+    (('ring.optics.backscatter_splitting_ghz=0',), {}),                        # unsplit ideal ring
+], ids=["airy", "auto", "exact_backscatter", "unsplit"])
 def test_kernel_releases_every_array(ovr, plant_kw):
     """The tick loop and the hot leaves are compiled without the numba runtime (docs/ENGINE.md, "Runtime-free hot
     loops"). Such a function must not allocate (numba refuses to compile that) and must not call a function that returns
@@ -471,7 +471,7 @@ def test_kernel_releases_every_array(ovr, plant_kw):
     assert _array_refcounts(plant) == before
 
 
-@pytest.mark.parametrize("ovr", [(), ('fidelity.backscatter="on"',)], ids=["airy", "backscatter"])
+@pytest.mark.parametrize("ovr", [(), ('ring.optics.backscatter_splitting_ghz=7',)], ids=["airy", "backscatter"])
 def test_full_optics_outputs_after_every_block(ovr):
     """all optical outputs, including heating sensitivities, agree between compiled and reference loops after each block."""
     from mrm.plant import optics

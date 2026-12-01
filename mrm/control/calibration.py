@@ -27,7 +27,7 @@ Heater power with the TCR droop of the heater resistor (07 P1-11, textbook HEATE
     power: P = w P_fs
 with y = TCR * R_th,heater (1/W) and R_th,heater = heater_self_ratio * Z, Z = FSR_lambda / (s0 P_FSR) (K/W, the
 first-order R2 inversion; 07 P0-3, D16). Supply current: voltage I = V / R(T), current I = I_set, power
-I = sqrt(P / R(T)) (rms, as mrm.plant.electrical.supply_limit_row).
+I = sqrt(P / R(T)) (rms, as mrm.plant.electrical.physics_apply_supply_limits).
 Tuning: dlambda/dP = FSR_lambda / P_FSR (m/W, 07 D16 anchor). Linewidth: FWHM = lambda / Q_L.
 
 3. Factory calibration (07 P1-1)

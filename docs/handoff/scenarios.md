@@ -34,7 +34,7 @@ give a `DisturbanceFrame` (arrays on a tick grid) for the NumPy reference, plots
 | 8 | `data.transition_density` | ring (N) | frac | 0.5 (`datapath.transition_density` overrides), [0, 1] | electrical CV^2 and driver heat. 07 P1-8 |
 | 9 | `data.swing_scale` | ring (N) | frac | 1, >= 0 | electrical: junction swing = `driver` nominal swing x v (0 = squelch). 07 P1-8 |
 | 10 | `data.driver_enable` | ring (N) | frac | 1, [0, 1] | electrical: driver on when >= 0.5. 07 P1-8 |
-| 11 | `tx.bias_offset_v` | ring (N) | V | 0 (`scenario.bias_offset_v` overrides) | electrical: `BiasBank.step(v_offset=...)`. Always allowed (07 P0-7) |
+| 11 | `tx.bias_offset_v` | ring (N) | V | 0 (`scenario.bias_offset_v` overrides) | electrical: `BiasBank.physics_bias_tick(v_offset=...)`. Always allowed (07 P0-7) |
 | 12 | `tx.bias_v` | ring (N) | V | NaN = not driven (`scenario.bias_v` sets it) | electrical: absolute bias, only when `Scenario.drives` has `tx.bias` |
 | 13-15 | `fault.adc_drop`, `fault.adc_stuck`, `fault.adc_saturate` | ring (N) | flag | 0 | sensing (not built yet): mask active when >= 0.5 (07 P1-10) |
 | 16 | `fault.dac_glitch_codes` | ring (N) | code | 0 | **proposal** for electrical: additive heater code after the DAC FIFO for that tick |

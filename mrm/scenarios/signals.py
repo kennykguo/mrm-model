@@ -149,7 +149,7 @@ SIGNALS: tuple[SignalSpec, ...] = (
     SignalSpec(SIG_BIAS_OFFSET_V, "tx.bias_offset_v", "ring", "V", 0.0, default_note="no offset (config "
                "scenario.bias_offset_v sets a constant)", foh_tol=1e-4,
                path="Bias channel: additive bias offset (ripple, droop), always allowed",
-               consumer="plant electrical: BiasBank.step(v_offset=...)", doc="Additive reverse-bias offset, V."),
+               consumer="plant electrical: BiasBank.physics_bias_tick(v_offset=...)", doc="Additive reverse-bias offset, V."),
     SignalSpec(SIG_BIAS_V, "tx.bias_v", "ring", "V", math.nan, default_note="NaN = not driven by the scenario "
                "(config scenario.bias_v sets it when the scenario owns tx.bias)", foh_tol=1e-4,
                path="Bias channel: absolute bias when tx.bias is bound to the scenario (scenario A7 relOMA plane)",

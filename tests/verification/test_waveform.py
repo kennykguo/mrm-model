@@ -75,9 +75,9 @@ def test_steady_state_matches_closed_forms_and_plant_tcmt():
         rb = np.array([g * t_rt])
         r = archived_tcmt.ring_tcmt(phi, k2t, k2d, a_rt, t_rt, rb=np.repeat(rb, 1), m_orders=1)
         pw = tcmt_time.port_powers(np.array([a1]), np.array([a2]), 1.0, ki, ke, kd)
-        assert abs(r.p_thru - pw["thru"][0]) < 1e-12
-        assert abs(r.p_drop - pw["drop"][0]) < 1e-12
-        assert abs(r.p_refl - pw["refl"][0]) < 1e-12
+        assert abs(r.physics_through_port_power - pw["thru"][0]) < 1e-12
+        assert abs(r.physics_drop_port_power - pw["drop"][0]) < 1e-12
+        assert abs(r.physics_reflected_power - pw["refl"][0]) < 1e-12
         assert abs(r.p_loss - pw["loss"][0]) < 1e-12
 
 
@@ -299,7 +299,7 @@ def test_junction_rc_linear_step_is_exponential():
 
 def test_junction_rc_nonlinear_two_node_against_dop853():
     """C_j(V) of the analytic depletion table, R_s(V), C_pad two-node network, Gaussian edges vs DOP853."""
-    tab = electrical.analytic_junction_table(shift_amp_m=170e-12, v_bi_v=0.9, m=0.5, lambda_m=1.31e-6, n_g=4.0,
+    tab = electrical.assembly_analytic_junction_table(shift_amp_m=170e-12, v_bi_v=0.9, m=0.5, lambda_m=1.31e-6, n_g=4.0,
                                              c0_f_per_m=15e-15 / 33e-6, alpha0_per_m=1500.0, loss_ratio_q=0.06,
                                              r_series_ohm_m=100.0 * 33e-6)
     cj = tab.capacitance_f_per_m[0] * 33e-6
@@ -353,7 +353,7 @@ def test_simulate_end_to_end_against_dop853():
     together) solved by scipy DOP853 from the same DC start: checks the half-step alignment of V_j and the optics,
     which the per-block tests cannot see (a half-step shift would cost ~1e-2 of P_in here)."""
     ki, ke, kd = _rates(0.5, 0.45, 0.05)
-    tab = electrical.analytic_junction_table(shift_amp_m=170e-12, v_bi_v=0.9, m=0.5, lambda_m=1.31e-6, n_g=4.0,
+    tab = electrical.assembly_analytic_junction_table(shift_amp_m=170e-12, v_bi_v=0.9, m=0.5, lambda_m=1.31e-6, n_g=4.0,
                                              c0_f_per_m=15e-15 / 33e-6, alpha0_per_m=1500.0, loss_ratio_q=0.06,
                                              r_series_ohm_m=100.0 * 33e-6)
     v = tab.v_reverse_v
@@ -416,9 +416,9 @@ def test_simulate_input_guards():
 
 
 def test_transition_energy_matches_p1_8_formula():
-    """Energy dissipated in R_s per transition (mean of up and down) = mrm.plant.electrical.data_activity_heat_row
+    """Energy dissipated in R_s per transition (mean of up and down) = mrm.plant.electrical.physics_switching_heat_row
     junction share 0.5 C_eff Vpp^2 R_s/(R_s + R_drv) for the nonlinear C_j(V) (a cross-module check)."""
-    tab = electrical.analytic_junction_table(shift_amp_m=170e-12, v_bi_v=0.9, m=0.5, lambda_m=1.31e-6, n_g=4.0,
+    tab = electrical.assembly_analytic_junction_table(shift_amp_m=170e-12, v_bi_v=0.9, m=0.5, lambda_m=1.31e-6, n_g=4.0,
                                              c0_f_per_m=15e-15 / 33e-6, alpha0_per_m=1500.0, loss_ratio_q=0.06,
                                              r_series_ohm_m=100.0 * 33e-6)
     cj = tab.capacitance_f_per_m[0] * 33e-6
@@ -431,11 +431,11 @@ def test_transition_energy_matches_p1_8_formula():
     tg = run.t_s[m]
     e_rs = np.trapezoid(i[m] ** 2 * 100.0, tg)          # one up and one down transition in the window
     ce = np.zeros(1)
-    electrical.junction_swing_capacitance_row(np.array([lo]), np.array([hi]), tab.v_reverse_v,
+    electrical.physics_effective_swing_capacitance_row(np.array([lo]), np.array([hi]), tab.v_reverse_v,
                                               tab.capacitance_f_per_m[0], np.array([1.0]), np.array([33e-6]), ce)
     pj = np.zeros(1)
     pd = np.zeros(1)
-    electrical.data_activity_heat_row(ce, np.array([hi - lo]), 1.0, np.array([1.0]), np.array([1.0]), np.array([100.0]),
+    electrical.physics_switching_heat_row(ce, np.array([hi - lo]), 1.0, np.array([1.0]), np.array([1.0]), np.array([100.0]),
                                       np.array([50.0]), np.array([0.0]), np.array([0.0]), 0, pj, pd)
     assert e_rs / 2 == pytest.approx(pj[0], rel=2e-3)
 
@@ -504,8 +504,8 @@ def test_ring_from_plant_params_matches_plant_optics(g26):
         ex = optics.physics_evaluate_exact_ring_response(rows["p0"][0, 0], rows["kt"][0, 0], rows["kd"][0, 0], rows["a0"][0, 0],
                                rows["trt"][0, 0])
         st = ring.steady(v)
-        assert abs(st["thru"][0] - ex.p_thru) < 2e-3
-        assert abs(st["drop"][0] / ex.p_drop - 1) < 5e-3
+        assert abs(st["thru"][0] - ex.physics_through_port_power) < 2e-3
+        assert abs(st["drop"][0] / ex.physics_drop_port_power - 1) < 5e-3
         assert abs(st["loss"][0] / ex.p_loss - 1) < 5e-3
 
 

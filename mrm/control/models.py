@@ -31,7 +31,7 @@ Default target: the OMA-optimal detuning among open-loop-stable points of the no
 4. thermal DC gains (``mrm.plant.thermal.physics_thermal_dc_gain``): heater powers P_h such that every ring observer is at T_R
    (one N x N linear solve, iterated with the heater-resistor temperature for the loss-vs-T term);
 5. heater drive from the driver law with the TCR at the heater-resistor temperature
-   (``electrical.heater_power_row`` with g_self = 0, ideal DAC transfer), inverted for the code;
+   (``electrical.solver_heater_power_row`` with g_self = 0, ideal DAC transfer), inverted for the code;
 6. monitor code from ``MonitorHw.ideal_code`` (PD current + dark current at the PD observer temperature).
 
 Linear model (one ring, deviations from the operating point; SI, codes)
@@ -204,7 +204,7 @@ def _cfg_si(cfg, key, default=None):
 def conditions_from_config(pp, b: int = 0, *, cfg=None, op: OperatingPoint | None = None) -> Conditions:
     """Nominal operating conditions of world b: laser grid and power (``pp.laser``, chip input transmission),
     ambient (``op.t_base_k`` or scenario.ambient_c), bias (``op.bias_v`` or scenario.bias_v or the reference bias)
-    mapped to the two NRZ levels (``electrical.nrz_levels_row`` with ``datapath.swing_pp_v`` and the level
+    mapped to the two NRZ levels (``electrical.physics_binary_voltage_levels_row`` with ``datapath.swing_pp_v`` and the level
     convention), data statistics from ``op``."""
     cfg = _design(cfg)
     from mrm.plant import electrical as el
@@ -223,7 +223,7 @@ def conditions_from_config(pp, b: int = 0, *, cfg=None, op: OperatingPoint | Non
     conv = int(np.asarray(pp.datapath.level_convention).reshape(-1)[b if np.size(pp.datapath.level_convention) > 1
                                                                         else 0])
     v_lo, v_hi, fl = np.zeros(N), np.zeros(N), np.zeros(N, np.int8)
-    el.nrz_levels_row(np.full(N, float(vb)), np.ascontiguousarray(swing), conv, el.JUNCTION_GRID_V_MIN,
+    el.physics_binary_voltage_levels_row(np.full(N, float(vb)), np.ascontiguousarray(swing), conv, el.JUNCTION_GRID_V_MIN,
                       el.JUNCTION_GRID_V_MAX, v_lo, v_hi, fl)
     rho = np.full(N, float(op.ones_density))
     td = op.transition_density
@@ -311,7 +311,7 @@ def bank_optics(pp, b: int, t_ring_k, t_heater_k, cond: Conditions, lam_m=None):
                                 "eta1": o["e1"]},
                            method=method, m_orders=int(pp.optics.tcmt_orders))
     c_eff = np.zeros(N)
-    el.junction_swing_capacitance_row(np.ascontiguousarray(cond.v_lo, dtype=float),
+    el.physics_effective_swing_capacitance_row(np.ascontiguousarray(cond.v_lo, dtype=float),
                                       np.ascontiguousarray(cond.v_hi, dtype=float), P.grid, P.capacitance[r],
                                       np.ascontiguousarray(rp[:, ph.RP_FILL]), np.ascontiguousarray(rp[:, ph.RP_LEN]),
                                       c_eff)
@@ -329,7 +329,7 @@ def _data_heat(pp, b, cond: Conditions, rs, c_eff):
         a = np.asarray(x, float)
         a = a[b] if a.ndim > 1 or (a.ndim == 1 and a.shape[0] == int(pp.batch) and int(pp.batch) > 1) else a
         return np.ascontiguousarray(np.broadcast_to(a.reshape(-1) if a.ndim else a, (N,)), dtype=float)
-    el.data_activity_heat_row(np.ascontiguousarray(c_eff), np.ascontiguousarray(cond.v_hi - cond.v_lo),
+    el.physics_switching_heat_row(np.ascontiguousarray(c_eff), np.ascontiguousarray(cond.v_hi - cond.v_lo),
                               float(np.asarray(d.bitrate_hz, float).reshape(int(pp.batch), -1)[b, 0]),
                               np.ascontiguousarray(cond.transition_density, dtype=float), en,
                               np.ascontiguousarray(rs, dtype=float), row(d.driver_output_resistance_ohm[b]),
@@ -382,8 +382,8 @@ class _HeaterLaw:
         err = np.zeros((1, self.bits))
         bow = np.zeros(1)
         ul, uh = np.zeros(c.size), np.zeros(c.size)
-        el.heater_target_row(np.ascontiguousarray(lo.reshape(-1)), self.bits, err, bow, ul)
-        el.heater_target_row(np.ascontiguousarray(hi.reshape(-1)), self.bits, err, bow, uh)
+        el.physics_heater_drive_target_row(np.ascontiguousarray(lo.reshape(-1)), self.bits, err, bow, ul)
+        el.physics_heater_drive_target_row(np.ascontiguousarray(hi.reshape(-1)), self.bits, err, bow, uh)
         return (ul + f.reshape(-1) * (uh - ul)).reshape(c.shape)
 
     def power(self, code, t_heater_k) -> np.ndarray:
@@ -397,7 +397,7 @@ class _HeaterLaw:
         n = u.shape[0]
         out = [np.zeros(n) for _ in range(4)]
         fl = np.zeros(n, np.int8)
-        el.heater_power_row(u, self.law, np.ascontiguousarray(np.broadcast_to(t_heater_k, (n,)), dtype=float),
+        el.solver_heater_power_row(u, self.law, np.ascontiguousarray(np.broadcast_to(t_heater_k, (n,)), dtype=float),
                             np.zeros(n), self.r0, self.alpha, self.t0, self.v_fs, self.i_fs, self.p_fs, self.v_comp,
                             out[0], out[1], out[2], out[3], fl)
         return out[0], out[2]
@@ -431,7 +431,7 @@ class StaticPoint:
     p_drop_peak_w (drop power with the ring at delta = 0), p_junction_w / p_driver_w (data-activity heat),
     y_zero_code (the code with no drop light: dark current, background, offset), y_peak_code (the code at the peak),
     heater_current_a (driver current at the point, A), supply_scale (the plant's array-supply droop
-    factor at this point, ``electrical.supply_limit_row``: min(1, sqrt(P_max / sum P), I_max / sum I); < 1 means the
+    factor at this point, ``electrical.physics_apply_supply_limits``: min(1, sqrt(P_max / sum P), I_max / sum I); < 1 means the
     supply cannot deliver the point, 07 P1-12).
     """
     detuning_m: np.ndarray

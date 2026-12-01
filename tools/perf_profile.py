@@ -138,7 +138,7 @@ def p_swing_heat(P, S, b, n):
     for i in range(n):
         kernel.swing_capacitance_row(rf[kernel.RF_V_LO], rf[kernel.RF_V_HI], P.jt_grid, P.jt_c[tb], P.jt_cum[tb],
                                      rp[:, phase.RING_PARAMETER_COLUMN_JUNCTION_FILL_FRACTION], rp[:, phase.RING_PARAMETER_COLUMN_ROUND_TRIP_LENGTH], rf[kernel.RF_CJ])
-        electrical.data_activity_heat_row(rf[kernel.RF_CJ], rf[kernel.RF_SWING_V], P.dp_bitrate[b], rf[kernel.RF_TD],
+        electrical.physics_switching_heat_row(rf[kernel.RF_CJ], rf[kernel.RF_SWING_V], P.dp_bitrate[b], rf[kernel.RF_TD],
                                           rf[kernel.RF_EN], rf[kernel.RF_RS], P.drv_r_out[b:b + 1],
                                           P.drv_p_static[b:b + 1], P.drv_e_tr[b:b + 1], 0, rf[kernel.RF_PJ],
                                           rf[kernel.RF_PD])

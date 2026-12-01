@@ -264,12 +264,12 @@ def test_line_wavelengths_carry_the_channel_plan_provenance():
 def test_depletion_exponent_range_ends_build_the_analytic_junction_table():
     """params-8: every value the leaf's range admits builds the analytic table (0.33 and 0.67 passed load and realize
     and then raised in mrm.plant.electrical); values outside [1/3, 2/3] are load errors (schema bounds)."""
-    from mrm.plant.electrical import junction_table_from_plant_params
+    from mrm.plant.electrical import assembly_junction_table_from_plant
     cfg = _load_quiet("g26")
     lo, hi = cfg.leaves["ring.junction.depletion_exponent"].range
     for m in (lo, hi, 0.5):
         c = _load_quiet("g26", overrides={"ring.junction.depletion_exponent": m})
-        junction_table_from_plant_params(realize(c, 1, 0, uncertainty="nominal", variation="off", thermal_hook=None))
+        assembly_junction_table_from_plant(realize(c, 1, 0, uncertainty="nominal", variation="off", thermal_hook=None))
     for m in (0.33, 0.67):
         with pytest.raises(ConfigError, match="depletion_exponent"):
             _load_quiet("g26", overrides={"ring.junction.depletion_exponent": m})

@@ -734,7 +734,7 @@ def eng_commit(t, k, packed_f, packed_i, full):
 # c' is piecewise linear on the bias grid and constant beyond its ends.
 # cum_q (G,) holds Q at the grid nodes from `cumulative_capacitance`.
 # for |V_hi - V_lo| <= 1e-9 V, use f L c'(mid).
-# this computes the quantity in electrical.junction_swing_capacitance_row through two charge lookups.
+# this computes the quantity in electrical.physics_effective_swing_capacitance_row through two charge lookups.
 # the segment-walking implementation agrees to 1e-12 relative.
 @njit(cache=True, _nrt=False)
 def swing_capacitance_row(v_lo, v_hi, grid, c_col, cum_q, fill, length_m, out_c_eff):
@@ -742,12 +742,12 @@ def swing_capacitance_row(v_lo, v_hi, grid, c_col, cum_q, fill, length_m, out_c_
     for n in range(out_c_eff.shape[0]):
         lo = v_lo[n]
         hi = v_hi[n]
-        fl = fill[electrical._bidx(fill, n)] * length_m[electrical._bidx(length_m, n)]
+        fl = fill[electrical.helper_shared_axis_index(fill, n)] * length_m[electrical.helper_shared_axis_index(length_m, n)]
         if abs(hi - lo) > 1e-9:
             out_c_eff[n] = fl * (_charge_at(hi, grid, c_col, cum_q, g)
                                  - _charge_at(lo, grid, c_col, cum_q, g)) / (hi - lo)
         else:
-            cp, _ = electrical._interp_lin(0.5 * (lo + hi), grid, c_col)
+            cp, _ = electrical.helper_interpolate_voltage_column(0.5 * (lo + hi), grid, c_col)
             out_c_eff[n] = fl * cp
 
 
@@ -762,7 +762,7 @@ def _charge_at(x, grid, col, cum, g):
     if x >= grid[g - 1]:
         return cum[g - 1] + col[g - 1] * (x - grid[g - 1])
     j = _as_unsigned_array_index(
-        electrical.grid_index(x, grid)
+        electrical.helper_voltage_interval_index(x, grid)
     )  # np.searchsorted(grid, x) - 1, without the binary search
     gj = grid[j]
     h = grid[j + _as_unsigned_array_index(1)] - gj
@@ -2177,10 +2177,10 @@ def _auto_substep_a(k, k_end, n_rings, fast_on, au_max_pow, reset_protocol, ramp
         lim = g2
     if lim < 2:
         return 1
-    if not electrical.actuator_quiescent_row(ring_int[RI_HE_REG], ring_int8[R8_HE_HAS], he_fifo, ring_float[RF_HE_YS],
+    if not electrical.validation_actuator_at_rest(ring_int[RI_HE_REG], ring_int8[R8_HE_HAS], he_fifo, ring_float[RF_HE_YS],
                                              ring_float[RF_HE_YO], ring_float[RF_HE_UT], 1e-9):
         return 1
-    if not electrical.actuator_quiescent_row(ring_int[RI_BI_REG], ring_int8[R8_BI_HAS], bi_fifo, ring_float[RF_BI_YS],
+    if not electrical.validation_actuator_at_rest(ring_int[RI_BI_REG], ring_int8[R8_BI_HAS], bi_fifo, ring_float[RF_BI_YS],
                                              ring_float[RF_BI_YO], ring_float[RF_BI_VT], 1e-9):
         return 1
     for n in range(n_rings):
@@ -3039,7 +3039,7 @@ def _world_loop(
             ring_bool[RB_DP_ON, n] = on
             ring_float[RF_EN, n] = 1.0 if on else 0.0
             ring_float[RF_BOFF, n] = v0[off_bias_offset + n]
-            ring_float[RF_SWING_V, n] = swing[electrical._bidx(swing, n)] * v0[off_swing_scale + n]
+            ring_float[RF_SWING_V, n] = swing[electrical.helper_shared_axis_index(swing, n)] * v0[off_swing_scale + n]
         pattern_tick_row(
             k,
             P.dp_mode,
@@ -3073,14 +3073,14 @@ def _world_loop(
                 if (ring_int8[R8_FAULT, n] & FAULT_DAC_GLITCH) != 0
                 else 0
             )
-        # 7. [bias] bias DAC path, as mrm.plant.electrical.bias_bank_step_row - the command is the scenario's
+        # 7. [bias] bias DAC path, as mrm.plant.electrical.physics_bias_tick_row - the command is the scenario's
         # absolute bias (when the scenario owns tx.bias) or the controller's.
         # the fast-kernel offset comes before the latency FIFO.
         # the DAC noise is the counter-RNG normal of stream dac_bias at (ring, tick k, slot 0), drawn on the redraw ticks only
         if P.bias_ctrl == 0:
             for n in range(n_r):
-                lo = bi_vmin[electrical._bidx(bi_vmin, n)]
-                lsb = (bi_vmax[electrical._bidx(bi_vmax, n)] - lo) / bi_code_max
+                lo = bi_vmin[electrical.helper_shared_axis_index(bi_vmin, n)]
+                lsb = (bi_vmax[electrical.helper_shared_axis_index(bi_vmax, n)] - lo) / bi_code_max
                 vs = v0[off_bias_v + n]
                 if not math.isfinite(vs):
                     vs = lo
@@ -3088,7 +3088,7 @@ def _world_loop(
                 cf = 0.0 if cf < 0.0 else (float(bi_code_max) if cf > bi_code_max else cf)
                 ring_int[RI_BI_CMD, n] = np.int64(cf)
                 ring_bool[RB_VAL_B, n] = True
-        electrical.latch_row(
+        electrical.physics_latch_command_row(
             ring_int[RI_BI_CMD],
             ring_bool[RB_VAL_B],
             ring_int[RI_BI_REG],
@@ -3109,30 +3109,30 @@ def _world_loop(
                 elif cb > bi_code_max:
                     cb = bi_code_max
             ring_int[RI_BI_EFF, n] = cb
-        electrical.fifo_row(ring_int[RI_BI_EFF], bi_fifo, k, bi_lat, ring_int[RI_BI_CODE])
+        electrical.physics_delay_register_row(ring_int[RI_BI_EFF], bi_fifo, k, bi_lat, ring_int[RI_BI_CODE])
         for n in range(n_r):
             # the DAC transfer of a code is a constant - recomputed only when the code changes (exact)
             cb = ring_int[RI_BI_CODE, n]
             if cb != ring_int[RI_BI_TCODE, n]:
                 ring_int[RI_BI_TCODE, n] = cb
-                ring_float[RF_BI_VT0, n] = electrical.bias_target_one(
+                ring_float[RF_BI_VT0, n] = electrical.physics_bias_drive_target(
                     cb,
                     P.bi_bits,
-                    bi_bit_err[electrical._bidx(bi_bit_err, n)],
-                    bi_bow[electrical._bidx(bi_bow, n)],
-                    bi_vmin[electrical._bidx(bi_vmin, n)],
-                    bi_vmax[electrical._bidx(bi_vmax, n)],
+                    bi_bit_err[electrical.helper_shared_axis_index(bi_bit_err, n)],
+                    bi_bow[electrical.helper_shared_axis_index(bi_bow, n)],
+                    bi_vmin[electrical.helper_shared_axis_index(bi_vmin, n)],
+                    bi_vmax[electrical.helper_shared_axis_index(bi_vmax, n)],
                 )
         if k % P.bi_noise_per == 0:
             for n in range(n_r):
                 lsb = (
-                    bi_vmax[electrical._bidx(bi_vmax, n)] - bi_vmin[electrical._bidx(bi_vmin, n)]
+                    bi_vmax[electrical.helper_shared_axis_index(bi_vmax, n)] - bi_vmin[electrical.helper_shared_axis_index(bi_vmin, n)]
                 ) / bi_code_max
-                amp = bi_noise[electrical._bidx(bi_noise, n)]
+                amp = bi_noise[electrical.helper_shared_axis_index(bi_noise, n)]
                 ring_float[RF_BI_HOLD, n] = amp * lsb * rng.normal(bi_key, n, k, 0) if amp != 0.0 else 0.0
         for n in range(n_r):
             ring_float[RF_BI_VT, n] = ring_float[RF_BI_VT0, n] + ring_float[RF_BI_HOLD, n]
-        electrical.slew_settle_row(
+        electrical.physics_slew_and_settle_row(
             ring_float[RF_BI_VT],
             ring_float[RF_BI_YS],
             ring_float[RF_BI_YO],
@@ -3148,7 +3148,7 @@ def _world_loop(
         # 8. [nrz] NRZ levels - level 1 is the higher reverse voltage (the integrator assumption)
         for n in range(n_r):
             ring_int8[R8_LFLAGS, n] = 0
-        electrical.nrz_levels_row(
+        electrical.physics_binary_voltage_levels_row(
             ring_float[RF_BI_VAVG],
             ring_float[RF_SWING_V],
             _world_row(P.drv_level, b),
@@ -3231,7 +3231,7 @@ def _world_loop(
         # 10. [activity] data-activity heat of the junction and the driver
         for n in range(n_r):
             ring_float[RF_SWING_V, n] = ring_float[RF_V_HI, n] - ring_float[RF_V_LO, n]
-        electrical.data_activity_heat_row(
+        electrical.physics_switching_heat_row(
             ring_float[RF_CJ],
             ring_float[RF_SWING_V],
             P.dp_bitrate[b],
@@ -3369,7 +3369,7 @@ def _world_loop(
         # T_H = he_tpre + he_g P_H.
         # he_tpre (K) excludes this step's own heater power.
         # he_g is its gain (K/W).
-        # electrical.heater_power_row solves this relation with the driver law.
+        # electrical.solver_heater_power_row solves this relation with the driver law.
         if th_ndead > 0 and _wake_dead_sources(th_dead, u0, u1):
             # a dead source received an input - its lags (still exactly +0.0) are live again from here on
             th_ndead = 0
@@ -3409,9 +3409,9 @@ def _world_loop(
             ring_float[RF_HE_TPRE, n] = t_base_end + th_pre[n]
             ring_float[RF_HE_G, n] = th_gsplit[pw2, n]
         # 13.
-        # [heater] heater DAC path, as mrm.plant.electrical.heater_bank_step_row - the fast-kernel offset is added to the latched register before the latency FIFO and clipped to [code_min, code_max].
+        # [heater] heater DAC path, as mrm.plant.electrical.physics_heater_tick_row - the fast-kernel offset is added to the latched register before the latency FIFO and clipped to [code_min, code_max].
         # the dac_glitch code offset comes after the FIFO
-        electrical.latch_row(
+        electrical.physics_latch_command_row(
             ring_int[RI_HE_CMD],
             ring_bool[RB_VAL_H],
             ring_int[RI_HE_REG],
@@ -3432,7 +3432,7 @@ def _world_loop(
                 elif ch > P.he_hi:
                     ch = P.he_hi
             ring_int[RI_HE_EFF, n] = ch
-        electrical.fifo_row(ring_int[RI_HE_EFF], he_fifo, k, he_lat, ring_int[RI_HE_CODE])
+        electrical.physics_delay_register_row(ring_int[RI_HE_EFF], he_fifo, k, he_lat, ring_int[RI_HE_CODE])
         for n in range(n_r):
             add = ring_int[RI_HE_ADD, n]
             if add != 0:
@@ -3442,14 +3442,14 @@ def _world_loop(
             ch = ring_int[RI_HE_CODE, n]
             if ch != ring_int[RI_HE_TCODE, n]:
                 ring_int[RI_HE_TCODE, n] = ch
-                ut = electrical.dac_frac(
+                ut = electrical.physics_normalized_dac_drive(
                     ch,
                     P.he_bits,
-                    he_bit_err[electrical._bidx(he_bit_err, n)],
-                    he_bow[electrical._bidx(he_bow, n)],
+                    he_bit_err[electrical.helper_shared_axis_index(he_bit_err, n)],
+                    he_bow[electrical.helper_shared_axis_index(he_bow, n)],
                 )
                 ring_float[RF_HE_UT, n] = ut
-        electrical.slew_settle_row(
+        electrical.physics_slew_and_settle_row(
             ring_float[RF_HE_UT],
             ring_float[RF_HE_YS],
             ring_float[RF_HE_YO],
@@ -3461,7 +3461,7 @@ def _world_loop(
         for n in range(n_r):
             ring_int8[R8_HE_FLAGS, n] = 0
         # an unsolvable heater drive raises here, before its power can enter the thermal update.
-        electrical.heater_power_row(
+        electrical.solver_heater_power_row(
             ring_float[RF_HE_UAVG],
             he_law,
             ring_float[RF_HE_TPRE],
@@ -3479,7 +3479,7 @@ def _world_loop(
             ring_float[RF_HE_R],
             ring_int8[R8_HE_FLAGS],
         )
-        world_float[WF_HE_SCALE] = electrical.supply_limit_row(
+        world_float[WF_HE_SCALE] = electrical.physics_apply_supply_limits(
             ring_float[RF_HE_P],
             ring_float[RF_HE_V],
             ring_float[RF_HE_I],
@@ -3717,10 +3717,10 @@ def _world_loop(
             ring_float[RF_PPD_PREV, n] = out_r[optics.RING_OUTPUT_ROW_TOTAL_CLOCKWISE_DROP_POWER, n]
         if h > 1:
             # DAC settle filters over the skipped ticks (quiescent - the targets are constant)
-            electrical.settle_advance_row(
+            electrical.physics_settling_over_idle_ticks(
                 ring_float[RF_HE_UT], ring_float[RF_HE_YS], ring_float[RF_HE_YO], he_settle, P.dt, h - 1
             )
-            electrical.settle_advance_row(
+            electrical.physics_settling_over_idle_ticks(
                 ring_float[RF_BI_VT], ring_float[RF_BI_YS], ring_float[RF_BI_YO], bi_settle, P.dt, h - 1
             )
         # 16. [truth] truth of the state at k + h

@@ -358,7 +358,7 @@ class StaticRing:
         self.v_fs, self.i_fs, self.p_fs = (heater_value(heater_hw.v_full_scale_v),
                                            heater_value(heater_hw.i_full_scale_a),
                                            heater_value(heater_hw.p_full_scale_w))
-        # driver output compliance (V) - electrical.heater_power_row saturates as a voltage source there - a bench voltage source has none
+        # driver output compliance (V) - electrical.solver_heater_power_row saturates as a voltage source there - a bench voltage source has none
         self.v_comp = math.inf if law == -1 else heater_value(heater_hw.compliance_v)
         self.bits = int(heater_hw.bits)
         bit_err = np.asarray(heater_hw.bit_err_lsb)
@@ -558,17 +558,17 @@ class StaticRing:
             return p / self.p_fs
         raise ValueError(f"unknown heater drive law {self.law}")
 
-    # Heater power (W) at drive u, with the TCR solved implicitly (electrical.heater_steady_state).
+    # Heater power (W) at drive u, with the TCR solved implicitly (electrical.solver_static_heater_balance).
     # t_pre_k - the heater-resistor temperature without this heater's own power (K).
     # g_self - the heater's own thermal gain (K/W - default Z_hh).
-    # the driver's output compliance is applied as in the plant (electrical.heater_power_row).
+    # the driver's output compliance is applied as in the plant (electrical.solver_heater_power_row).
     def power_from_u(self, u, t_pre_k, g_self=None) -> np.ndarray:
         u = np.atleast_1d(np.asarray(u, dtype=float))
         if self.law == -1:
             law, v_full_scale = electrical.LAW_VOLTAGE, 1.0
         else:
             law, v_full_scale = self.law, self.v_fs
-        res = electrical.heater_steady_state(drive_frac=u, law=law, v_full_scale_v=v_full_scale,
+        res = electrical.solver_static_heater_balance(drive_frac=u, law=law, v_full_scale_v=v_full_scale,
                                              i_full_scale_a=self.i_fs, p_full_scale_w=self.p_fs,
                                              compliance_v=self.v_comp, r_cold_ohm=self.r_cold_ohm,
                                              tcr_per_k=self.tcr_per_k,
@@ -588,7 +588,7 @@ class StaticRing:
                 raise ValueError("bench_voltage has no DAC codes")
             codes = np.arange(1 << self.bits, dtype=np.int64)
             u = np.empty(codes.size)
-            electrical.heater_target_row(codes, self.bits, self.bit_err_lsb,
+            electrical.physics_heater_drive_target_row(codes, self.bits, self.bit_err_lsb,
                                          self.inl_bow_lsb, u)
             self._dac_table = (codes.astype(float), u, np.maximum.accumulate(u))
         return self._dac_table
@@ -604,10 +604,10 @@ class StaticRing:
         return np.interp(np.asarray(u, dtype=float), u_monotone, codes)
 
     # junction and data
-    # (v_lo, v_hi) in V - the NRZ levels at DC bias bias_v (electrical.nrz_levels_row - level 1 = v_hi).
+    # (v_lo, v_hi) in V - the NRZ levels at DC bias bias_v (electrical.physics_binary_voltage_levels_row - level 1 = v_hi).
     def nrz_levels(self, bias_v: float, swing_scale: float = 1.0) -> tuple[float, float]:
         lo, hi, flags = np.zeros(1), np.zeros(1), np.zeros(1, np.int8)
-        electrical.nrz_levels_row(np.array([float(bias_v)]), np.array([self.swing_pp_v * swing_scale]),
+        electrical.physics_binary_voltage_levels_row(np.array([float(bias_v)]), np.array([self.swing_pp_v * swing_scale]),
                                   self.level_mode, electrical.JUNCTION_GRID_V_MIN, electrical.JUNCTION_GRID_V_MAX,
                                   lo, hi, flags)
         return float(lo[0]), float(hi[0])
@@ -619,14 +619,14 @@ class StaticRing:
         grid = self.grid
         c_tab = self.junction_tables[2]                  # capacitance column
         c_eff_f = np.zeros(1)
-        electrical.junction_swing_capacitance_row(np.array([v_lo]), np.array([v_hi]), grid, c_tab,
+        electrical.physics_effective_swing_capacitance_row(np.array([v_lo]), np.array([v_hi]), grid, c_tab,
                                                   np.array([self.rp[phase.RP_FILL]]),
                                                   np.array([self.rp[phase.RP_LEN]]), c_eff_f)
         o = self.optics(self.lam_line, [self.t_ref], None, v_lo, v_hi)
         r_s = 0.5 * float(o["rs"][0, 0] + o["rs"][0, 1])     # series resistance, mean of the two levels (ohm)
         p_j, p_d = np.zeros(1), np.zeros(1)
         r_drv, p_static, e_transition = self._driver_heat_params
-        electrical.data_activity_heat_row(c_eff_f, np.array([v_hi - v_lo]),
+        electrical.physics_switching_heat_row(c_eff_f, np.array([v_hi - v_lo]),
                                           self.bitrate_hz if math.isfinite(self.bitrate_hz) else 0.0,
                                           np.array([self.transition_density]), np.array([1.0]),
                                           np.array([r_s]), np.array([r_drv if math.isfinite(r_drv) else 0.0]),
@@ -885,7 +885,7 @@ def _plant_cache(pp) -> dict:
         return cache
     from mrm.plant.sensing import MonitorHw
     cache = {"phase": phase.PhaseParams.packing_ring_phase_parameters(pp), "dc": thermal.physics_thermal_dc_gain(pp.thermal.system),
-             "heater": electrical.HeaterDriverParams.from_plant_params(pp), "monitor": MonitorHw.from_plant_params(pp)}
+             "heater": electrical.HeaterDriverParams.assembly_driver_from_plant(pp), "monitor": MonitorHw.from_plant_params(pp)}
     try:
         object.__setattr__(pp, "_replica_cache", cache)
     except Exception:                                    # pragma: no cover - frozen without __dict__

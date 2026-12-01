@@ -118,7 +118,7 @@ pre includes stored heat and all other sources driven by u0/u1.
 
 the heater TCR solve uses T_heater_pre=T_base+pre and g_self=g because resistance depends on the heater's own resulting temperature.
 
-see electrical.heater_power_row.
+see electrical.solver_heater_power_row.
 
 unknown powers from other sources must match those later used for the state update.
 

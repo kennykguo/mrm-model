@@ -95,7 +95,7 @@ def test_step_response_matches_the_reference_plant(cfg):
     lm = models.linearize_bank(cfg, models.OperatingPoint(), latency_ticks=0)[0]
     base = hold(rig, 200)
     d0 = base[-1, 0, 0]
-    cmd = np.array(rig.plant.heater.applied_codes)
+    cmd = np.array(rig.plant.heater.io_latched_heater_codes)
     cmd[0, 0] += 60
     det = hold(rig, 400, cmd=cmd)
     resp = (det[:, 0, 0] - d0) * 1e12
@@ -113,7 +113,7 @@ def test_frequency_response_matches_the_reference_plant(cfg):
     rig = build_rig(cfg)
     lm = models.linearize_bank(cfg, models.OperatingPoint(), latency_ticks=0)[0]
     hold(rig, 100)
-    code0 = np.array(rig.plant.heater.applied_codes)
+    code0 = np.array(rig.plant.heater.io_latched_heater_codes)
     amp = 40
     freqs = {0: 2000.0, 2: 10000.0, 4: 25000.0}                     # non-adjacent rings, crosstalk negligible
     nT = 2000

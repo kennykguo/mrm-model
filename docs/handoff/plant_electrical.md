@@ -14,7 +14,7 @@ named; see "Open" below).
 - `actuator_quiescent_row(reg, has_pending, fifo, y_slew, y_out, target, tol)`: **new argument `has_pending`**. The
   old check returned True while a command waited in the latch (DAC max update rate), so P0-10 tick skipping could drop
   that write.
-- `HeaterDriverParams.build` and `heater_steady_state` reject a driver law whose own full scale is missing (inf):
+- `HeaterDriverParams.assembly_driver_parameters` and `heater_steady_state` reject a driver law whose own full scale is missing (inf):
   `0 * inf` gave NaN power. They also reject r_cold <= 0, slew <= 0, settle < 0 and compliance <= 0.
 - Latencies and rates are converted with `mrm.core.timing.seconds_to_ticks` / `rate_to_period_ticks` (one tick rule;
   negative or non-whole values raise `TimingError`, a `ValueError`, naming the key). The old local rule accepted a
@@ -31,8 +31,8 @@ named; see "Open" below).
   parameter rows of shape (N,) or (1,). Use it inside `prange` over B in `sim/kernel.py` (tested: a `prange` wrapper
   over `heater_bank_step_row` is bit-identical to the batched kernel). The batched form loops over b for (B, N)
   arrays, with parameters (B|1, N|1).
-- Python slow path: `HeaterDriverParams.build(B, N, dt_s, law=..., ...)` with `HeaterBank(params, initial_code)`, and
-  `BiasDacParams.build(...)` with `BiasBank(...)`. Call `.step(tick, cmd, cmd_valid, ...)` once per tick, in order.
+- Python slow path: `HeaterDriverParams.assembly_driver_parameters(B, N, dt_s, law=..., ...)` with `HeaterBank(params, initial_code)`, and
+  `BiasDacParams.assembly_bias_parameters(...)` with `BiasBank(...)`. Call `.step(tick, cmd, cmd_valid, ...)` once per tick, in order.
 - Tick semantics follow `mrm/core/timing.py`: `step(tick=k, cmd)` runs after the controller edge at instant k and
   produces the actuator output for plant interval [k, k+1). `cmd` must be the command whose latch tick
   (edge + `Controller.latency_ticks`) is k. The controller pipeline FIFO belongs to timing/runner, not to this module.
@@ -42,7 +42,7 @@ named; see "Open" below).
 ## Requests and notes, by consumer
 
 1. **params / realize (schema owner)**
-   - Key mapping for `HeaterDriverParams.build`:
+   - Key mapping for `HeaterDriverParams.assembly_driver_parameters`:
      `ring.heater.driver_mode` -> `law` (per world, (B,)); `dac_bits` -> `bits`;
      `full_scale_v/_a/_w` ->
      `v_full_scale_v / i_full_scale_a / p_full_scale_w`; `r_cold_ohm`; `tcr_per_k` (from
@@ -57,7 +57,7 @@ named; see "Open" below).
      standard-normal of shape (B, N, n_bits) from stream `variation`. Then `dac_dnl_lsb` is the 1-sigma DNL at
      mid-scale. Set `inl_bow_lsb` to a per-device draw scaled by `dac_inl_lsb`, for example uniform in ±1; the bow
      peaks at mid-scale and gives |INL| = |bow|.
-   - Bias DAC `BiasDacParams.build`: `ring.bias_dac.{bits, v_min_v, v_max_v, update_rate_hz, latency_s,
+   - Bias DAC `BiasDacParams.assembly_bias_parameters`: `ring.bias_dac.{bits, v_min_v, v_max_v, update_rate_hz, latency_s,
      slew_v_per_s, settle_tau_s, noise_rms_codes}` map 1:1. The noise is redrawn once per `update_rate_hz` period
      and held between draws, so its spectrum does not depend on dt. With `update_rate_hz` absent (inf) it is redrawn
      every tick: its rms is dt-invariant but its spectral density is not.
@@ -84,7 +84,7 @@ named; see "Open" below).
 3. **sensing (`mrm/plant/sensing.py`)**: the heater readback samples `HeaterTickOut.v_v / i_a` with its own
    ADC, rate and latency. `r_ohm` is the end-of-tick resistance.
 
-4. **optics / plant**: bias -> `BiasBank.step(...).v_avg` (V, reverse positive). Then `nrz_levels_row(v_bias,
+4. **optics / plant**: bias -> `BiasBank.physics_bias_tick(...).v_avg` (V, reverse positive). Then `nrz_levels_row(v_bias,
    swing_vpp, mode, -0.5, 4.0, lo, hi, flags)` with mode from `driver.level_convention`, then `junction_eval_row`
    at `lo` and at `hi`. It returns ring-level `fill·Δn_eff(V)`, ring-average `α_FCA(V)` (1/m), C_j (F) and R_s (Ω).
    `junction_swing_capacitance_row(lo, hi, ...)` gives C_eff for the P1-8 heat; pass `swing_vpp = hi - lo` (after
@@ -92,7 +92,7 @@ named; see "Open" below).
    P1-7): add dV_bi/dT·(T_j − T_ref) (`mrm.materials.dvbi_dt_v_per_k`) to v and to both levels before the lookup.
 
 5. **scenarios**: per tick, provide `transition_density`, `swing_vpp` and `driver_enable` (07 P1-8), plus the
-   additive `bias_offset_v` (`BiasBank.step(v_offset=...)`). The bias-noise draws `z` (B, N) come from the counter
+   additive `bias_offset_v` (`BiasBank.physics_bias_tick(v_offset=...)`). The bias-noise draws `z` (B, N) come from the counter
    RNG, stream category `dac_<channel>` (`Stream.DAC` in `mrm/core/rng.py`), for example `dac_bias`.
 
 ## Physics notes and disagreements with the contract (please review)
