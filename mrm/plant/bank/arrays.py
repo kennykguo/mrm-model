@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import numpy as np
-from mrm.core.timing import edge_jitter
+from mrm.core.timing import helper_schedule_edge_delay
 from mrm.sim import kernel
 from numpy.typing import ArrayLike, DTypeLike, NDArray
 
@@ -152,4 +152,4 @@ def helper_controller_edge_jitter(
     int  # return = delta_k (ticks) - reproducible scheduled-edge offset - type int scalar
 ):
     # key edge jitter by world and edge index to make resettable schedules reproducible.
-    return edge_jitter(P.key_sched[b], np.int64(j), np.int64(P.jitter))
+    return helper_schedule_edge_delay(P.key_sched[b], np.int64(j), np.int64(P.jitter))

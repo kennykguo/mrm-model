@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 from numpy.typing import NDArray
-from mrm.core.timing import fifo_pop_ready
-from mrm.core.timing import fifo_push
+from mrm.core.timing import io_release_ready_value
+from mrm.core.timing import io_enqueue_delayed_value
 from numba import njit
 import numpy as np
 from mrm.core import rng
@@ -76,7 +76,7 @@ def io_queue_completed_error_count(
         # sample the accumulated count at the period boundary and schedule its delayed delivery.
         cnt = rng.poisson(key, n, k + 1, _SLOT_ERR, lam[n])
         lam[n] = 0.0
-        fifo_push(fv, fr, fm, n, cnt, k + 1 + lat)
+        io_enqueue_delayed_value(fv, fr, fm, n, cnt, k + 1 + lat)
         out_new[n] = True
 
 
@@ -159,7 +159,7 @@ def io_release_error_counts_for_world(
         out_valid[n] = False
         # drain all ready measurements so the register ends with the newest count.
         while True:
-            count_ready, error_count, release_tick = fifo_pop_ready(fv, fr, fm, n, now)
+            count_ready, error_count, release_tick = io_release_ready_value(fv, fr, fm, n, now)
             # future measurements stay queued until their delivery ticks.
             if not count_ready:
                 break

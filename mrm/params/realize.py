@@ -664,12 +664,6 @@ def _layout(cfg: "Config", N: int, L: int) -> LayoutParams:
 
 # uncertainty
 
-# weakest provenance of `provs` (imported lazily — config stays out of this module's import graph).
-def weakest(provs):
-    from mrm.params.config import weakest as config_weakest
-    return config_weakest(provs)
-
-
 # {choice — {path — alternative name | value}} of a hypothesis entry (config's helper, imported lazily).
 def _hypothesis_choices(e) -> dict:
     from mrm.params.config import _hypothesis_choice_map
@@ -751,6 +745,8 @@ def _interval_nominal(e, base_mode: str) -> float | None:
 def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, grid: dict | None = None, *,
             uncertainty: str | None = None, variation: str | None = None,
             thermal_hook: Any = "auto") -> PlantParams:
+    from mrm.params.config import weakest
+
     B = int(batch)
     if B < 1:
         raise RealizeError("batch must be >= 1")

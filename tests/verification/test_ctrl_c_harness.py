@@ -468,7 +468,7 @@ def test_plant_runs_at_the_controllers_nominal_conditions(nominal_rig):
 
 def test_loop_delay_of_the_model_matches_the_plant():
     """The loop-delay impulse test in miniature: a heater step commanded at an edge is first seen by the controller at
-    timing.first_response_tick, and the linear model's delay tau = tau_u + tau_m is consistent with it (tau_u is the
+    timing.helper_first_observable_response_tick, and the linear model's delay tau = tau_u + tau_m is consistent with it (tau_u is the
     tick the code reaches the heater; the first sample that sees it has sample tick >= k_act + 1)."""
     cfg = load_cfg()
     rig = build_rig(cfg)
@@ -492,7 +492,7 @@ def test_loop_delay_of_the_model_matches_the_plant():
                 seen = k
         rig.plant.tick(k, heater_cmd=pending.pop(k, None))
         rig.k += 1
-    want = timing.first_response_tick(k_edge, lat_c, spec.heater_dac.latency_ticks, spec.adc.period_ticks, 0,
+    want = timing.helper_first_observable_response_tick(k_edge, lat_c, spec.heater_dac.latency_ticks, spec.adc.period_ticks, 0,
                                       spec.adc.latency_ticks, spec.period_ticks, 0)
     assert seen == want
     assert lm.tau_u_ticks == lat_c + spec.heater_dac.latency_ticks

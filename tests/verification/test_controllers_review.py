@@ -76,7 +76,7 @@ def test_config_expose_limits_the_sensor_channels():
     spec = ControllerSpec.from_config(cfg, n_batch=1, nominal=cfg)
     want = ("temp.die0", "tx.monitor.count", "tx.monitor.samples")      # a block exposes its count
     assert tuple(sorted(spec.sensors)) == want
-    si, _ = api.spec_arrays(spec)
+    si, _ = api.pack_controller_spec_arrays(spec)
     assert api.obs_offset(si, int(ObsId.TX_HEATER_APPLIED)) == -1
     assert api.obs_offset(si, int(ObsId.TX_MONITOR_SAMPLES)) >= 0
     # the runner's controller sees exactly those channels

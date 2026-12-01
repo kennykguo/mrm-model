@@ -24,7 +24,7 @@ import numpy as np
 from mrm.control.api import (CompiledController, ControllerSpec, Observation, controller_fast_kernel,
                              merge_round_robin)
 from mrm.core.channels import OBS_ACTIVE_RING
-from mrm.core.timing import seconds_to_ticks
+from mrm.core.timing import validation_duration_ticks
 from mrm.plant.plant import Plant, Truth
 from mrm.sim import kernel
 from mrm.sim.metrics import MetricsSpec
@@ -130,7 +130,7 @@ def _run_with_timing(step_policy, cfg_or_params, controller=None, scenario=None,
                                       variation=options.get("variation"), cfg=options.get("cfg"))
     B = int(plant_params.batch)
     dt_s = float(plant_params.timing.dt_s)
-    n_ticks = seconds_to_ticks(float(duration_s), dt_s, "duration_s")
+    n_ticks = validation_duration_ticks(float(duration_s), dt_s, "duration_s")
     scenario_object = _make_scenario(scenario, cfg)
     controller_object = _make_controller(controller, options.get("controller_params"))
     if isinstance(metrics, MetricsSpec):
@@ -399,7 +399,7 @@ def _score_segments(plant: Plant, n_ticks: int, dt: float, score_from_s, *, pyth
                     ) -> tuple[list[int], int | None]:
     if score_from_s is None or float(score_from_s) == 0.0:
         return [n_ticks], None
-    n_before = seconds_to_ticks(float(score_from_s), dt, "score_from_s")
+    n_before = validation_duration_ticks(float(score_from_s), dt, "score_from_s")
     if python_path:
         period, phase0 = int(plant.P.period), int(plant.P.phase)
         split_tick = plant.tick + n_before

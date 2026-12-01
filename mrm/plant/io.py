@@ -32,7 +32,7 @@ import numpy as np
 from numba import njit
 
 from mrm.core.channels import OBS_ACTIVE_RING, OBS_TICK
-from mrm.core.timing import fifo_capacity
+from mrm.core.timing import helper_delay_queue_capacity
 
 __all__ = ['SRC_NAMES', 'DST_NAMES', 'ChannelMaps', 'packing_released_observation', 'validation_clip_actuator_codes',
  'io_enqueue_command_vector', 'io_release_due_command_vector', 'io_latch_actuator_registers',
@@ -160,7 +160,7 @@ def helper_command_queue_capacity(
     int  # return = D (slots) - required circular queue depth - type int scalar
 ):
     # a command can arrive at each edge while earlier commands are waiting to latch.
-    return fifo_capacity(int(latency_ticks), max(int(period_ticks), 1), 1)
+    return helper_delay_queue_capacity(int(latency_ticks), max(int(period_ticks), 1), 1)
 
 
 # write one world's obs_i64 (AbiLayout of mrm.core.channels) from the released sensor values.

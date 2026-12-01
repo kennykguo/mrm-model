@@ -6,11 +6,11 @@ from numpy.typing import NDArray
 from mrm.params.realize import PlantParams
 from mrm.params.realize import TempSensorParams
 from dataclasses import dataclass
-from mrm.core.timing import fifo_capacity
+from mrm.core.timing import helper_delay_queue_capacity
 import math
 import numpy as np
-from mrm.core.timing import rate_to_period_ticks
-from mrm.core.timing import seconds_to_ticks
+from mrm.core.timing import validation_rate_period_ticks
+from mrm.core.timing import validation_duration_ticks
 from mrm.plant.sensors.constants import (
     AFE_INTEGRATE_DUMP, N_FLICKER_COEF, TEMP_SENSOR_TYPES, _TEMP_GAIN_REF_K,
 )
@@ -72,14 +72,14 @@ class TempSensorsHw:
         for i, s in enumerate(sensors):
             names.append(str(s.get("name", f"t{i}")))
             types.append(TEMP_SENSOR_TYPES[str(s.get("type", "diode"))])
-            p = rate_to_period_ticks(float(s.get("sample_rate_hz", 1e3)), dt, f"temp_sensors[{i}].sample_rate_hz")
+            p = validation_rate_period_ticks(float(s.get("sample_rate_hz", 1e3)), dt, f"temp_sensors[{i}].sample_rate_hz")
             per.append(p)
             bits = int(s.get("adc_bits", 12))
             # a b-bit sensor has a highest unsigned code of two to the power b minus one.
             cmax.append((1 << bits) - 1)
             # convert device latencies to release ticks on the common simulation clock.
             lat_s = packing_world_parameter_array(s.get("latency_s", 1e-3), B, "latency_s")
-            lat[:, i] = [seconds_to_ticks(float(x), dt, f"temp_sensors[{i}].latency_s") for x in lat_s]
+            lat[:, i] = [validation_duration_ticks(float(x), dt, f"temp_sensors[{i}].latency_s") for x in lat_s]
             noise = packing_world_parameter_array(s.get("noise_rms_k", 0.0), B, "noise_rms_k")
             res = packing_world_parameter_array(s.get("resolution_k", 0.0625), B, "resolution_k")
             # temperature quantization requires a positive kelvin-per-code resolution.
@@ -194,7 +194,7 @@ class TempSensorBank:
     ):
         self.hw = hw
         B, S = hw.B, hw.S
-        cap = max([fifo_capacity(int(hw.latency_ticks[:, i].max()), int(hw.period_ticks[i]),
+        cap = max([helper_delay_queue_capacity(int(hw.latency_ticks[:, i].max()), int(hw.period_ticks[i]),
                                  max(int(pop_period_ticks), 1)) for i in range(S)] or [1])
         J = hw.fl_coef.shape[2]
         self.fv = np.zeros((B, S, cap), np.int64)

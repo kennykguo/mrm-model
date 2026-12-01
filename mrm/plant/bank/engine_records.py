@@ -2,9 +2,9 @@
 from __future__ import annotations
 
 import numpy as np
-from mrm.control.api import fast_act_size, fast_obs_size
+from mrm.control.api import fast_action_size, fast_observation_size
 from mrm.core import rng
-from mrm.core.timing import fifo_capacity
+from mrm.core.timing import helper_delay_queue_capacity
 from mrm.plant import electrical, optics, phase, selfheat, sensing, thermal
 from mrm.plant.bank.arrays import (
     packing_contiguous_kernel_array, packing_ring_parameter_matrix, packing_world_parameter_vector,
@@ -380,17 +380,17 @@ def assembly_engine_records(
     plant.P = P
     # state arrays (KState)
     S_ = int(temp_hw.S)
-    mon_cap = fifo_capacity(int(mon_hw.latency_ticks.max()), mon_hw.period_ticks, pop)
+    mon_cap = helper_delay_queue_capacity(int(mon_hw.latency_ticks.max()), mon_hw.period_ticks, pop)
     ts_cap = max(
         [
-            fifo_capacity(int(temp_hw.latency_ticks[:, i].max()), int(temp_hw.period_ticks[i]), pop)
+            helper_delay_queue_capacity(int(temp_hw.latency_ticks[:, i].max()), int(temp_hw.period_ticks[i]), pop)
             for i in range(S_)
         ]
         or [1]
     )
     # disabled readback uses a one-slot buffer to preserve the compiled state layout.
-    rb_cap = fifo_capacity(int(rb_hw.latency_ticks.max()), rb_hw.period_ticks, pop) if rb_on else 1
-    dp_cap = fifo_capacity(int(dp_hw.error_latency_ticks.max()), max(dp_hw.error_period_ticks, 1), pop)
+    rb_cap = helper_delay_queue_capacity(int(rb_hw.latency_ticks.max()), rb_hw.period_ticks, pop) if rb_on else 1
+    dp_cap = helper_delay_queue_capacity(int(dp_hw.error_latency_ticks.max()), max(dp_hw.error_period_ticks, 1), pop)
     J = mon_hw.fl_coef.shape[1]
     # each temperature channel has its own filter coefficients and dynamical state.
     JT = temp_hw.fl_coef.shape[2]
@@ -478,8 +478,8 @@ def assembly_engine_records(
         pipe_meta=np.zeros((B, 2), np.int64),
         sat=np.zeros((B, A), np.int64),
         tune=np.zeros((B, L), np.int64),
-        fobs=np.zeros((B, fast_obs_size(N)), np.int64),
-        fact=np.zeros((B, fast_act_size(N)), np.int64),
+        fobs=np.zeros((B, fast_observation_size(N)), np.int64),
+        fact=np.zeros((B, fast_action_size(N)), np.int64),
         # metrics accumulators, oracle scratch, Truth rows, records
         m_af=metrics_st.af,
         m_ai=metrics_st.ai,

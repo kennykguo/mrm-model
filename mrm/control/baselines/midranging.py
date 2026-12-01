@@ -89,7 +89,7 @@ class MidRanging(PiLock):
         self.resettle = np.zeros(sh, bool)     # after a fall: the PI settles at the set-point before RUN again
 
     def step(self, obs: Observation) -> dict[str, np.ndarray]:
-        spec = self._require_spec()
+        spec = self._require_controller_spec()
         p = self.params
         y, ok = block_inputs(obs, self.y)
         self.y = y

@@ -5,10 +5,10 @@ from numpy.typing import ArrayLike
 from numpy.typing import NDArray
 from mrm.params.realize import PlantParams
 from dataclasses import dataclass
-from mrm.core.timing import fifo_capacity
+from mrm.core.timing import helper_delay_queue_capacity
 import numpy as np
-from mrm.core.timing import rate_to_period_ticks
-from mrm.core.timing import seconds_to_ticks
+from mrm.core.timing import validation_rate_period_ticks
+from mrm.core.timing import validation_duration_ticks
 from mrm.plant.sensors.conversion import (
     helper_per_world_readback_setting, helper_scalar_readback_setting,
 )
@@ -68,10 +68,10 @@ class ReadbackHw:
             raise ValueError(f"ring.heater.readback.adc_bits = {bits}: the readback model supports 1..31 bits")
         # divide the full-scale voltage and current by the number of code intervals.
         code_max = (1 << bits) - 1
-        per = rate_to_period_ticks(rate_hz, dt, "ring.heater.readback.rate_hz")
+        per = validation_rate_period_ticks(rate_hz, dt, "ring.heater.readback.rate_hz")
         lat = packing_world_parameter_array(latency_s, B, "latency_s")
         # keep each world's transport delay as an integer count of plant ticks.
-        lat_t = np.array([seconds_to_ticks(float(x), dt, "ring.heater.readback.latency_s") for x in lat], np.int64)
+        lat_t = np.array([validation_duration_ticks(float(x), dt, "ring.heater.readback.latency_s") for x in lat], np.int64)
         return cls(B=int(B), N=int(N), dt_s=dt, adc_bits=bits, code_max=code_max, period_ticks=per,
                    latency_ticks=lat_t, lsb_v=packing_world_parameter_array(v_full_scale_v, B, "v_full_scale_v") / code_max,
                    lsb_i=packing_world_parameter_array(i_full_scale_a, B, "i_full_scale_a") / code_max,
@@ -140,7 +140,7 @@ class ReadbackBank:
     ):
         self.hw = hw
         B, N = hw.B, hw.N
-        cap = fifo_capacity(int(hw.latency_ticks.max()), hw.period_ticks, max(int(pop_period_ticks), 1))
+        cap = helper_delay_queue_capacity(int(hw.latency_ticks.max()), hw.period_ticks, max(int(pop_period_ticks), 1))
         self.fv = np.zeros((B, N, cap), np.int64)
         self.fr = np.zeros((B, N, cap), np.int64)
         self.fm = np.zeros((B, N, 2), np.int64)

@@ -1,45 +1,18 @@
-"""Extremum seeking on the drop monitor (ARCHITECTURE section 6 item 5; 04 C2 perturb-and-observe, C5/C15 sinusoidal
-extremum-seeking control). Both maximize the drop-port monitor, i.e. they seek the peak of the drop line.
-
-Perturb and observe (:class:`ExtremumSeekingPO`, 04 C2, [HAT24])
---------------------------------------------------------------
-Per round, three dwell periods of ``settle_steps + avg_steps`` steps at u, u + delta and u - delta (the last
-``avg_steps`` block means averaged: y0, y+, y-), then u moves to the best of the three (``mode='argmax'``) or by a
-gradient step u += gain * (y+ - y-)/(2 delta) * delta^2 / max(|y+ + y- - 2 y0|, floor) (``mode='newton'``, a damped
-Newton step from the same three points), clamped to ``max_step_codes``. Tracking rate <= max_step / round time
-(04 C2 failure modes); a disturbance inside a round reads as a gradient.
-
-Sinusoidal ES (:class:`ExtremumSeekingSine`, Krstic-Wang form)
------------------------------------------------------------
-u = u_hat + a sin(w k) with w = 2 pi f_d T; J = monitor block mean; high-pass J_hp = J - J_lp (first-order low-pass,
-corner ``hpf_hz``); demodulation xi = J_hp sin(w k - phi), phi the phase lag of the plant at f_d (thermal poles and
-the sample delay); u_hat += gain_codes * xi / J_lp (normalized by the DC level, so the gain does not depend on the
-laser power). Bandwidth << f_d (04 constraint 1).
-
-Under self-heating (07 P0-1)
----------------------------
-The peak is open-loop stable, but at g26 nominal (bistability ratio ~6) the fold sits only ~9 pm blue of it: every
-probe or dither that reaches past it makes the ring fall onto the cold branch, the monitor collapses and the
-controller would chase the wrong side. Both controllers detect the fall (monitor drop by ``fall_frac`` of the recent
-DC to below ``fall_level``), ramp the heater up past a guard until the monitor peaked and fell back (as pi_lock), and
-resume. Measured at g26 nominal with the default parameters (controllers review 2026-10-16):
-
-- es_po: its +-delta probes (~6 pm at the peak) reach the fold only marginally. On the plant of the params review
-  (2026-10-16: secant beta, heater_self_ratio 1.132) it does not fall in the 8 ms harness run of
-  tests/verification/test_ctrl_a_es.py; on the engine (settled warm start at the oracle lock codes, 0.4 s) rings 4-7
-  fall once before 40 ms and every ring then parks at the drop peak (-0.3 to -1.4 pm, OMA penalty 13.0-13.2 dB;
-  runs/params_fix/es_long.log). Before the review (tangent beta, ratio 1.158) it fell once per ring in the harness
-  and 2-4 times per ring on the engine, and rings 4-6 parked on the cold branch ~1 nm blue of the line: whether the
-  probes cross the fold moves with the droop and with s(T) at the lock at the 2 % level. It does not keep cycling.
-- es_sine: its dither does not reach the fold and it never falls. It approaches the peak slowly, at 0.77-0.95
-  pm/ms from the warm start (+97 to +121 pm), and parks at the drop peak (-0.6 to -1.1 pm) after 100-160 ms, where
-  the OMA penalty is ~13 dB; a run shorter than that sees a transient (docs/handoff/controller_scorecard.md counts
-  its rings as drifting, not locked).
-
-The peak is the wrong point for a modulator (04 C5). Without bistability (low laser power) both converge to it.
-
-Hand-off contract as pi_lock (stable branch; heater code from ``init_codes`` or ``tx.heater.applied``).
-"""
+# maximize the drop-monitor reading with heater probes or sinusoidal dither.
+# ExtremumSeekingPO probes centre, centre+delta, and centre-delta.
+# ExtremumSeekingSine demodulates a small heater sine, then moves its centre.
+# both start on the assigned line's stable branch, using init_codes or the applied heater register.
+# _EsRing detects monitor falls, ramps past a guard, and waits for a peak followed by a decline to recover.
+# nominal g26's peak is about 9 pm from the fold at bistability ratio about six.
+# probes or disturbances can cross that limit, collapse absorption, and send the ring to the cold branch.
+# seeking a larger reading can then follow the wrong flank.
+# even a stable peak can give poor data modulation.
+# see thermal/control notes C5.
+# low-power runs without bistability converge more smoothly.
+# in the recorded nominal run, es_sine never falls and parks at the drop peak after 100–160 ms.
+# es_po falls once on rings 4–7, then remains near the peak.
+# these are case results, not guarantees.
+# read each controller's _update for its law and class comments for numerical details.
 from __future__ import annotations
 
 import math
@@ -56,22 +29,24 @@ __all__ = ["ExtremumSeekingPO", "ExtremumSeekingSine", "E_RUN", "E_RECAPTURE", "
 E_RUN, E_RECAPTURE, E_FAULT = 3, 4, 5      # LOCK / RECAPTURE / FAULT numbering of pi_lock
 
 
+# shared parts
+
 @dataclass
-class _Common:
-    init_codes: object = None
-    fall_frac: float = 0.35
-    fall_level: float = 0.4
-    jump_steps: int = 3
-    guard_codes: float = 300.0
+class _CommonParams:
+    init_codes: object = None           # hand-off heater code(s) - None = tx.heater.applied
+    fall_frac: float = 0.35             # fall-off - drop > fall_frac * DC within jump_steps steps ...
+    fall_level: float = 0.4             # ... to below fall_level * DC
+    jump_steps: int = 3                 # length of the fall-off history, steps
+    guard_codes: float = 300.0          # the recapture ignores captures below u_fall + guard_codes
     recapture_step_codes: float = 32.0
-    recapture_span_codes: float = 8000.0
-    recapture_level: float = 0.3
-    recapture_drop: float = 0.02
+    recapture_span_codes: float = 8000.0   # the recapture gives up this far above the guard (-> FAULT)
+    recapture_level: float = 0.3        # the recapture ends once the monitor peaked above level * DC ...
+    recapture_drop: float = 0.02        # ... and fell back by this fraction
     latency_ticks: int = 0
 
 
-class _Ring:
-    """Fall-off detection and recapture shared by both ES forms (state per ring)."""
+# Per-ring state, with the fall-off detection and recapture shared by both ES forms.
+class _EsRing:
 
     def __init__(self, J):
         self.st = E_RUN
@@ -83,10 +58,12 @@ class _Ring:
         self.y_seen = 0.0
         self.n_fall = 0
 
+    # add a block mean to the fall-off history (newest first, J entries).
     def push(self, y):
         self.hist.insert(0, y)
         del self.hist[self.J:]
 
+    # True when y fell by more than fall_frac x DC below the recent maximum and is below fall_level x DC.
     def fell(self, y, p) -> bool:
         if not self.hist or self.y_dc <= 0.0:
             return False
@@ -98,39 +75,41 @@ class _Ring:
         self.u_guard = self.u + p.guard_codes
         self.y_seen = 0.0
 
+    # one RECAPTURE step - True when the ring is red of the peak again.
     def recapture(self, y, p, hi) -> bool:
-        """One RECAPTURE step; True when the ring is red of the peak again."""
         if self.u >= self.u_guard and y > self.y_seen:
             self.y_seen = y
         if self.y_seen > p.recapture_level * self.y_dc and y < (1.0 - p.recapture_drop) * self.y_seen:
             self.st = E_RUN
             return True
         if self.u >= hi or self.u >= self.u_guard + p.recapture_span_codes:
-            self.st = E_FAULT                    # give up: back to the code at the fall (see pi_lock)
+            self.st = E_FAULT                    # give up - back to the code at the fall (see pi_lock)
             self.u = self.u_guard - p.guard_codes
         else:
             self.u = min(self.u + p.recapture_step_codes, hi)
         return False
 
 
-class _ESBase(BaseController):
-    """Shared plumbing: hand-off code, block means, per-ring loop, telemetry."""
-
+# share handoff, monitor block means, per-ring updates, recovery, and telemetry.
+# subclasses supply _new_ring, _start, _restart, _command, and _update.
+# missing or invalid samples hold state.
+# all outputs are rounded and clipped to heater code limits.
+class _EsBase(BaseController):
     def __init__(self, params=None, **overrides):
         super().__init__(params, **overrides)
         self.latency_ticks = int(self.params.latency_ticks)
 
     def reset(self, spec: ControllerSpec) -> None:
         super().reset(spec)
-        sh = (spec.n_batch, spec.n_rings)
+        shape = (spec.n_batch, spec.n_rings)
         self.code_lo, self.code_hi = float(spec.heater_dac.code_min), float(spec.heater_dac.code_max)
-        self.init_codes = per_ring(self.params.init_codes, sh, "init_codes")
-        self.rings = [[self._new_ring() for _ in range(sh[1])] for _ in range(sh[0])]
+        self.init_codes = per_ring(self.params.init_codes, shape, "init_codes")
+        self.rings = [[self._new_ring() for _ in range(shape[1])] for _ in range(shape[0])]
         self.first = True
-        self.y = np.zeros(sh)
+        self.y = np.zeros(shape)
 
     def step(self, obs: Observation) -> dict[str, np.ndarray]:
-        spec = self._require_spec()
+        spec = self._require_controller_spec()
         y, ok = block_inputs(obs, self.y)
         self.y = y
         if self.first:
@@ -144,18 +123,18 @@ class _ESBase(BaseController):
         out = np.zeros((spec.n_batch, spec.n_rings), dtype=np.int64)
         for b in range(spec.n_batch):
             for n in range(spec.n_rings):
-                r = self.rings[b][n]
+                ring_state = self.rings[b][n]
                 if ok[b, n]:
-                    yv = float(y[b, n])
-                    if r.st == E_RUN and r.fell(yv, self.params):
-                        r.start_recapture(self.params)
-                    elif r.st == E_RECAPTURE:
-                        if r.recapture(yv, self.params, self.code_hi):
-                            self._restart(r)
-                    elif r.st == E_RUN:
-                        self._update(r, yv)
-                    r.push(yv)
-                out[b, n] = int(np.rint(min(max(self._command(r), self.code_lo), self.code_hi)))
+                    monitor_code = float(y[b, n])
+                    if ring_state.st == E_RUN and ring_state.fell(monitor_code, self.params):
+                        ring_state.start_recapture(self.params)
+                    elif ring_state.st == E_RECAPTURE:
+                        if ring_state.recapture(monitor_code, self.params, self.code_hi):
+                            self._restart(ring_state)
+                    elif ring_state.st == E_RUN:
+                        self._update(ring_state, monitor_code)
+                    ring_state.push(monitor_code)
+                out[b, n] = int(np.rint(min(max(self._command(ring_state), self.code_lo), self.code_hi)))
         return {"tx.heater": out}
 
     def ring_values(self, attr):
@@ -170,9 +149,9 @@ class _ESBase(BaseController):
                 "dc_codes": self.ring_values("y_dc"), "fall_count": self.ring_values("n_fall")}
 
 
-# ---- perturb and observe ------------------------------------------------------------------------------------------
+# perturb and observe
 
-class _PORing(_Ring):
+class _PoRing(_EsRing):
     def __init__(self, J):
         super().__init__(J)
         self.k = 0             # step within the round
@@ -180,14 +159,28 @@ class _PORing(_Ring):
         self.conv = 0
 
 
+# probe three heater levels and seek the largest drop-monitor reading.
+# rounds dwell at u, u+delta, and u-delta for settle_steps+avg_steps each.
+# discard initial settling blocks and average the rest.
+# argmax picks the best probe.
+# default newton uses slope/curvature.
+# a disturbance during a round can look like a gradient.
+# tracking rate is at most max_step/round time.
+# recorded controller review, 2026-10-16 — default probes moved about 6 pm near the peak.
+# with secant beta and heater_self_ratio=1.132, the 8 ms harness had no falls.
+# a 0.4 s engine run
+# had one fall on rings 4–7 before 40 ms, then parked near -0.3 to -1.4 pm with 13.0–13.2 dB OMA penalty.
+# with earlier tangent beta and ratio 1.158, falls were more frequent and some rings parked about 1 nm blue.
+# fold crossing was sensitive to roughly 2% changes in tuning/droop.
+# see test_ctrl_a_es.py and runs/params_fix/es_long.log.
+# these are historical case results, not guarantees.
 @register("es_po")
-class ExtremumSeekingPO(_ESBase):
-    """Perturb-and-observe peak seeking on the drop monitor (module docstring). Writes ``tx.heater``."""
+class ExtremumSeekingPO(_EsBase):
     name = "es_po"
 
     @dataclass
-    class Params(_Common):
-        delta_codes: float = 16.0        # probe offset (g26: ~6 pm at the peak, where there is no relief)
+    class Params(_CommonParams):
+        delta_codes: float = 16.0        # probe offset (g26 - ~6 pm at the peak, where there is no relief)
         settle_steps: int = 4            # discarded steps after each probe change (thermal settling)
         avg_steps: int = 4               # averaged steps per probe
         mode: str = "newton"             # argmax | newton
@@ -202,7 +195,7 @@ class ExtremumSeekingPO(_ESBase):
             raise ValueError(f"{self.name}: mode must be argmax | newton")
 
     def _new_ring(self):
-        return _PORing(int(self.params.jump_steps))
+        return _PoRing(int(self.params.jump_steps))
 
     def _start(self, r, u0, n):
         r.u = u0
@@ -218,36 +211,42 @@ class ExtremumSeekingPO(_ESBase):
         phase = r.k // (p.settle_steps + p.avg_steps)
         return r.u + (0.0, p.delta_codes, -p.delta_codes)[min(phase, 2)]
 
+    # average three probes, then take a bounded argmax or damped Newton move.
+    # curvature is y_plus+y_minus-2*y_centre.
+    # when sufficiently negative, move=gain*(y_plus-y_minus)*delta/(2*abs(curvature)).
+    # otherwise move toward the larger probe.
+    # curv_floor_frac, gain, and max_step_codes are design hyperparameters.
+    # reset probe sums each round.
     def _update(self, r, y):
-        p = self.params
-        dwell = p.settle_steps + p.avg_steps
-        phase, kk = divmod(r.k, dwell)
-        if kk >= p.settle_steps:
+        params = self.params
+        dwell = params.settle_steps + params.avg_steps
+        phase, dwell_step = divmod(r.k, dwell)
+        if dwell_step >= params.settle_steps:
             r.acc[phase] += y
-        if phase == 0 and kk == dwell - 1:
-            r.y_dc = r.acc[0] / p.avg_steps
+        if phase == 0 and dwell_step == dwell - 1:
+            r.y_dc = r.acc[0] / params.avg_steps
         r.k += 1
         if r.k == 3 * dwell:
-            y0, yp, ym = (a / p.avg_steps for a in r.acc)
-            if p.mode == "argmax":
-                move = (0.0, p.delta_codes, -p.delta_codes)[int(np.argmax([y0, yp, ym]))]
+            y0, upper_probe, lower_probe = (a / params.avg_steps for a in r.acc)
+            if params.mode == "argmax":
+                move = (0.0, params.delta_codes, -params.delta_codes)[int(np.argmax([y0, upper_probe, lower_probe]))]
             else:
-                curv = yp + ym - 2.0 * y0
-                floor = p.curv_floor_frac * max(y0, 1.0)
-                if curv < -floor:
-                    move = p.gain * (yp - ym) * p.delta_codes / (2.0 * -curv)
+                curvature = upper_probe + lower_probe - 2.0 * y0
+                floor = params.curv_floor_frac * max(y0, 1.0)
+                if curvature < -floor:
+                    move = params.gain * (upper_probe - lower_probe) * params.delta_codes / (2.0 * -curvature)
                 else:
-                    move = p.max_step_codes * (1.0 if yp > ym else -1.0)
-            move = min(max(move, -p.max_step_codes), p.max_step_codes)
-            r.conv = 1 if abs(move) < p.conv_codes else 0
+                    move = params.max_step_codes * (1.0 if upper_probe > lower_probe else -1.0)
+            move = min(max(move, -params.max_step_codes), params.max_step_codes)
+            r.conv = 1 if abs(move) < params.conv_codes else 0
             r.u = min(max(r.u + move, self.code_lo), self.code_hi)
             r.k = 0
             r.acc = [0.0, 0.0, 0.0]
 
 
-# ---- sinusoidal extremum seeking -----------------------------------------------------------------------------------
+# sinusoidal extremum seeking
 
-class _SineRing(_Ring):
+class _SineRing(_EsRing):
     def __init__(self, J):
         super().__init__(J)
         self.k = 0
@@ -256,30 +255,42 @@ class _SineRing(_Ring):
         self.conv = 0
 
 
+# seek the drop-monitor peak using sinusoidal extremum-seeking control.
+# apply u=u_hat+A*sin(omega*k).
+# high-pass the monitor through J_hp=J-J_lp, then demodulate
+# xi=J_hp*sin(omega*k-phase)/J_lp.
+# adjust u_hat by gain_codes*xi.
+# normalization removes a common
+# laser-power scale.
+# phase compensates thermal/sample lag.
+# keep loop bandwidth well below dither rate.
+# recorded nominal g26 review, 2026-10-16 — the default sine did not reach the fold.
+# it approached at 0.77–0.95 pm/ms from +97 to +121 pm, reaching -0.6 to -1.1 pm after 100–160 ms.
+# OMA penalty there was about 13 dB.
+# shorter runs saw a transient and were labelled drifting in controller_scorecard.md.
+# these results describe that run and parameter set.
 @register("es_sine")
-class ExtremumSeekingSine(_ESBase):
-    """Sinusoidal extremum seeking on the drop monitor (module docstring). Writes ``tx.heater``."""
+class ExtremumSeekingSine(_EsBase):
     name = "es_sine"
 
     @dataclass
-    class Params(_Common):
+    class Params(_CommonParams):
         amplitude_codes: float = 16.0     # a
-        dither_hz: float = 2000.0         # f_d (PAT-3 band 1 kHz - 1 MHz; << the heater's thermal corner)
-        phase_rad: float = 0.35           # phi: plant lag at f_d (13 us pole ~9 deg + sample/ADC delay ~10 deg)
+        dither_hz: float = 2000.0         # f_d (the PAT-3 dither band is 1 kHz - 1 MHz - << the heater's thermal corner)
+        phase_rad: float = 0.35           # phi - plant lag at f_d (13 us pole ~9 deg + sample/ADC delay ~10 deg)
         hpf_hz: float = 200.0             # high-pass corner (J_lp)
-        gain_codes: float = 100.0         # u_hat step per unit normalized demodulated signal (loop gain
-        #                                   ~gain a/W^2 per step near the peak: 0.008 for W = 450 codes)
+        gain_codes: float = 100.0         # u_hat step per unit normalized demodulated signal (loop gain ~gain a/W^2 per step near the peak - 0.008 for W = 450 codes)
         stagger: bool = True              # ring n starts at phase n * 2 pi / N
         conv_tol: float = 2e-4            # |filtered xi| below this -> telemetry 'locked'
 
     def reset(self, spec: ControllerSpec) -> None:
         super().reset(spec)
-        p = self.params
-        T = spec.period_s
-        self.w = 2.0 * math.pi * p.dither_hz * T
+        params = self.params
+        controller_period_s = spec.period_s
+        self.w = 2.0 * math.pi * params.dither_hz * controller_period_s
         if not 0.0 < self.w < math.pi / 2:
-            raise ValueError(f"{self.name}: dither_hz {p.dither_hz} needs at least 4 controller steps per period")
-        self.a_lp = 1.0 - math.exp(-2.0 * math.pi * p.hpf_hz * T)
+            raise ValueError(f"{self.name}: dither_hz {params.dither_hz} needs at least 4 controller steps per period")
+        self.a_lp = 1.0 - math.exp(-2.0 * math.pi * params.hpf_hz * controller_period_s)
 
     def _new_ring(self):
         return _SineRing(int(self.params.jump_steps))
@@ -297,15 +308,20 @@ class ExtremumSeekingSine(_ESBase):
             return r.u
         return r.u + self.params.amplitude_codes * math.sin(self.w * r.k)
 
+    # filter DC, demodulate the monitor, and update the heater centre.
+    # use the previous command's phase with phase_rad compensating plant lag.
+    # xi_lp supports lock telemetry.
+    # the centre update uses the current normalized xi, not xi_lp.
+    # clip the centre to hardware limits.
     def _update(self, r, y):
-        p = self.params
+        params = self.params
         if r.y_lp <= 0.0:
             r.y_lp = y
         r.y_lp += self.a_lp * (y - r.y_lp)
         r.y_dc = r.y_lp
         # the block mean of this step answers the command sent at the last step, sin(w k) (plus the plant lag phi)
-        xi = (y - r.y_lp) * math.sin(self.w * r.k - p.phase_rad) / max(r.y_lp, 1.0)
+        xi = (y - r.y_lp) * math.sin(self.w * r.k - params.phase_rad) / max(r.y_lp, 1.0)
         r.xi_lp += self.a_lp * (xi - r.xi_lp)
-        r.conv = 1 if abs(r.xi_lp) < p.conv_tol else 0
-        r.u = min(max(r.u + p.gain_codes * xi, self.code_lo), self.code_hi)
+        r.conv = 1 if abs(r.xi_lp) < params.conv_tol else 0
+        r.u = min(max(r.u + params.gain_codes * xi, self.code_lo), self.code_hi)
         r.k += 1

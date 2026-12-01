@@ -16,7 +16,7 @@ named; see "Open" below).
   that write.
 - `HeaterDriverParams.assembly_driver_parameters` and `heater_steady_state` reject a driver law whose own full scale is missing (inf):
   `0 * inf` gave NaN power. They also reject r_cold <= 0, slew <= 0, settle < 0 and compliance <= 0.
-- Latencies and rates are converted with `mrm.core.timing.seconds_to_ticks` / `rate_to_period_ticks` (one tick rule;
+- Latencies and rates are converted with `mrm.core.timing.validation_duration_ticks` / `validation_rate_period_ticks` (one tick rule;
   negative or non-whole values raise `TimingError`, a `ValueError`, naming the key). The old local rule accepted a
   negative latency, which made the FIFO read stale slots.
 - when current-drive loop gain reaches or exceeds one, a finite compliance voltage sets the drive voltage.

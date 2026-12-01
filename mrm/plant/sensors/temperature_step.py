@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 from numpy.typing import NDArray
-from mrm.core.timing import fifo_pop_ready
-from mrm.core.timing import fifo_push
+from mrm.core.timing import io_release_ready_value
+from mrm.core.timing import io_enqueue_delayed_value
 from numba import njit
 import numpy as np
 from mrm.core import rng
@@ -110,7 +110,7 @@ def physics_temperature_sensor_tick_row(
         # c is the unsigned temperature code after rounding and clipping.
         c = helper_round_to_unsigned_code((t_meas - tp[i, _TP_ZERO_K]) / tp[i, _TP_RESOLUTION], code_max[i])
         # queue the sample for its sampling tick plus the configured latency.
-        ok = fifo_push(fv, fr, fm, i, c, s_tick + lat[i])
+        ok = io_enqueue_delayed_value(fv, fr, fm, i, c, s_tick + lat[i])
         # distinguish successful conversion storage from a full FIFO.
         out_sampled[i] = 1 if ok else 2
 
@@ -163,7 +163,7 @@ def io_release_temperature_row(
         out_new[i] = False
         # a single controller edge may release several queued conversions.
         while True:
-            ok, val, rel = fifo_pop_ready(fv, fr, fm, i, now)
+            ok, val, rel = io_release_ready_value(fv, fr, fm, i, now)
             # stop when no more samples are due at this edge.
             if not ok:
                 break

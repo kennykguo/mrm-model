@@ -25,7 +25,7 @@ from numba import njit
 from mrm import params
 from mrm.control.api import (SPEC_I_N_RINGS, CompiledController, act_offset, user_f64, user_i64)
 from mrm.core.channels import ActId
-from mrm.core.timing import fifo_capacity, first_response_tick
+from mrm.core.timing import helper_delay_queue_capacity, helper_first_observable_response_tick
 from mrm.sim.runner import run
 
 HEATER = int(ActId.TX_HEATER)   # actuator id of the heater commands
@@ -81,7 +81,7 @@ def _first_differing_tick(a, b):
 def test_loop_delay_impulse(ctrl_latency):
     """A one-period heater-code impulse from a probe controller first changes the heater power at
     k + controller latency + DAC latency (including the thermal transport delay), and the controller first
-    observes it at timing.first_response_tick(...) for every ring (its own ADC mux phase)."""
+    observes it at timing.helper_first_observable_response_tick(...) for every ring (its own ADC mux phase)."""
     cfg = _g26_config()
     base, imp = _impulse_runs(cfg, 100, 65535, 200, lat=ctrl_latency)
     pl = imp.plant
@@ -96,7 +96,7 @@ def test_loop_delay_impulse(ctrl_latency):
     m0 = base.trace["monitor_code@1:last"]["value"][:, 0]
     m1 = imp.trace["monitor_code@1:last"]["value"][:, 0]
     for n in range(pl.N):
-        want = first_response_tick(100, ctrl_latency, dac, pl.monitor_hw.period_ticks, int(pl.monitor_hw.phase[n]),
+        want = helper_first_observable_response_tick(100, ctrl_latency, dac, pl.monitor_hw.period_ticks, int(pl.monitor_hw.phase[n]),
                                    adc_lat, per, ph0)
         got = _first_differing_tick(m1[:, n], m0[:, n])
         assert got == want, (n, got, want)
@@ -105,7 +105,7 @@ def test_loop_delay_impulse(ctrl_latency):
 def test_latency_invariant_to_rate():
     """Sweeping controller_interface.update_rate_hz from 10 to 200 kHz leaves the command-to-plant delay in
     seconds unchanged (latencies are owned by the I/O path in seconds, never counted in samples of the rate), and
-    the first observation follows timing.first_response_tick at every rate."""
+    the first observation follows timing.helper_first_observable_response_tick at every rate."""
     delays = []
     for rate in (10e3, 20e3, 50e3, 100e3, 200e3):
         cfg = _g26_config(f"controller_interface.update_rate_hz={rate}")
@@ -121,7 +121,7 @@ def test_latency_invariant_to_rate():
         m0 = base.trace["monitor_code@1:last"]["value"][:, 0]
         m1 = imp.trace["monitor_code@1:last"]["value"][:, 0]
         n = 0
-        want = first_response_tick(k_imp, 0, int(pl.heater_params.latency_ticks[0]), pl.monitor_hw.period_ticks,
+        want = helper_first_observable_response_tick(k_imp, 0, int(pl.heater_params.latency_ticks[0]), pl.monitor_hw.period_ticks,
                                     int(pl.monitor_hw.phase[n]), int(pl.monitor_hw.latency_ticks[0]), per,
                                     pl.spec.phase_ticks)
         assert _first_differing_tick(m1[:, n], m0[:, n]) == want
@@ -155,7 +155,7 @@ class Collector:
 def test_fifo_depth():
     """With an ADC latency longer than the controller period (26 us against 10 us) every
     monitor sample is delivered exactly once, in sample-tick order, at the first edge at or after its release tick;
-    no FIFO or block loses a sample; the plant sized the FIFO with timing.fifo_capacity(latency, ADC period,
+    no FIFO or block loses a sample; the plant sized the FIFO with timing.helper_delay_queue_capacity(latency, ADC period,
     release period)."""
     cfg = _g26_config("ring.monitor.adc_latency_s=2.6e-5")
     ctrl = Collector()
@@ -165,7 +165,7 @@ def test_fifo_depth():
     lat = int(pl.monitor_hw.latency_ticks[0])
     assert lat == 26
     P = pl.monitor_hw.period_ticks
-    assert pl._caps["monitor"] == fifo_capacity(lat, P, pl.spec.period_ticks)
+    assert pl._caps["monitor"] == helper_delay_queue_capacity(lat, P, pl.spec.period_ticks)
     d = r.diagnostics
     assert int(d["monitor_fifo_lost"][0]) == 0 and int(d["monitor_block_lost"][0]) == 0
     last_edge = max(ctrl.edges)

@@ -4,7 +4,7 @@ from __future__ import annotations
 from numpy.typing import ArrayLike
 from numpy.typing import NDArray
 from typing import NamedTuple
-from mrm.core.timing import fifo_capacity
+from mrm.core.timing import helper_delay_queue_capacity
 import numpy as np
 from mrm.plant.sensors.constants import (
     NSF, NSI, PW_DARK_T0,
@@ -82,7 +82,7 @@ class MonitorBank:
         dev = np.zeros(B, np.int64) if device_seeds is None else packing_world_parameter_array(device_seeds, B, "device_seeds", np.int64)
         # stable device keys keep conversion thresholds fixed across trajectories.
         self.key_dnl = assembly_sensor_stream_keys(dev, B, hw.stream + "_dnl")
-        cap = fifo_capacity(int(hw.latency_ticks.max()), hw.period_ticks, pop)
+        cap = helper_delay_queue_capacity(int(hw.latency_ticks.max()), hw.period_ticks, pop)
         # allocate separate pending values, release ticks and queue bookkeeping for each ring.
         self.fv = np.zeros((B, N, cap), np.int64)
         self.fr = np.zeros((B, N, cap), np.int64)

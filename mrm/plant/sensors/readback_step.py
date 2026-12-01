@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 from numpy.typing import NDArray
-from mrm.core.timing import fifo_pop_ready
-from mrm.core.timing import fifo_push
+from mrm.core.timing import io_release_ready_value
+from mrm.core.timing import io_enqueue_delayed_value
 from numba import njit
 import numpy as np
 from mrm.core import rng
@@ -86,7 +86,7 @@ def physics_heater_readback_tick_row(
         # apply the current converter's own ampere-per-code scale.
         ci = helper_round_to_unsigned_code(i_read / lsb_i + noise_codes * zi, code_max)
         # pack current and voltage codes into separate bits and schedule delivery after the readback latency.
-        ok = fifo_push(fv, fr, fm, n, cv | (ci << _RB_I_SHIFT), s_tick + lat)
+        ok = io_enqueue_delayed_value(fv, fr, fm, n, cv | (ci << _RB_I_SHIFT), s_tick + lat)
         # record FIFO overflow separately from a valid conversion.
         out_sampled[n] = 1 if ok else 2
 
@@ -140,7 +140,7 @@ def io_release_heater_readback_row(
         out_new[n] = False
         # drain all ready pairs so the final pair is the latest measurement.
         while True:
-            ok, val, rel = fifo_pop_ready(fv, fr, fm, n, now)
+            ok, val, rel = io_release_ready_value(fv, fr, fm, n, now)
             # stop when the next pair is absent or its release time is in the future.
             if not ok:
                 break

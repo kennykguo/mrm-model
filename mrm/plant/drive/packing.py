@@ -6,8 +6,8 @@ from numpy.typing import DTypeLike
 from numpy.typing import NDArray
 import math
 import numpy as np
-from mrm.core.timing import rate_to_period_ticks
-from mrm.core.timing import seconds_to_ticks
+from mrm.core.timing import validation_rate_period_ticks
+from mrm.core.timing import validation_duration_ticks
 from mrm.plant.drive.constants import (
     DRIVER_LAWS, LAW_CURRENT, LAW_POWER, LAW_VOLTAGE,
 )
@@ -62,7 +62,7 @@ def packing_world_parameters(
 
 
 # convert hardware latencies or periods in s to whole simulation ticks.
-# use the shared seconds_to_ticks tolerance.
+# use the shared validation_duration_ticks tolerance.
 # reject negative, non-finite, or fractional tick counts.
 # name identifies the configuration key in TimingError, which is a ValueError.
 # axes - B = simulated worlds.
@@ -74,11 +74,11 @@ def helper_whole_delay_ticks(
     NDArray[np.int64]  # return = d (ticks) - whole tick delays preserving the promoted input shape - type int64 ndarray, shape (...)
 ):
     latencies_s = np.atleast_1d(np.asarray(seconds, dtype=np.float64))
-    return np.array([seconds_to_ticks(float(x), dt_s, name) for x in latencies_s.reshape(-1)],
+    return np.array([validation_duration_ticks(float(x), dt_s, name) for x in latencies_s.reshape(-1)],
         dtype=np.int64).reshape(latencies_s.shape)
 
 
-# Period of an update rate (Hz) in whole ticks (>= 1), by mrm.core.timing.rate_to_period_ticks - inf -> 1.
+# Period of an update rate (Hz) in whole ticks (>= 1), by mrm.core.timing.validation_rate_period_ticks - inf -> 1.
 def helper_update_period_ticks(
     rate_hz: float,  # rate_hz = f_update (Hz) - maximum converter update rate - type float scalar
     dt_s: float,  # dt_s = dt (s) - duration of one plant tick - type float scalar
@@ -90,7 +90,7 @@ def helper_update_period_ticks(
     # an unlimited update rate permits one new register value per tick.
     if math.isinf(f) and f > 0:
         return 1
-    return rate_to_period_ticks(f, dt_s, name)
+    return validation_rate_period_ticks(f, dt_s, name)
 
 
 # each world's driver law needs a finite, positive full scale for every ring (0 * inf would give NaN power).

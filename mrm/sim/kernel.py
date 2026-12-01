@@ -48,7 +48,7 @@ from numba import njit, types
 
 from mrm.control.api import FO_HEADER, FO_N, FO_TICK
 from mrm.core import rng
-from mrm.core.timing import edge_jitter
+from mrm.core.timing import helper_schedule_edge_delay
 from mrm.plant import electrical, optics, phase
 from mrm.plant.datapath import (physics_monitor_bit_window_for_world, physics_receiver_bit_error_probability, io_release_error_counts_for_world, physics_accumulate_errors_from_ber_for_world,
                                 physics_transmit_pattern_for_world)
@@ -598,8 +598,6 @@ def cache_update_laser_wavelengths(packed_f, packed_i, lam_l):
     return changed
 
 
-# keep previous names available to existing callers.
-eng_lines_changed = cache_update_laser_wavelengths
 
 
 # return absorbed power (W) and dP_abs/dT (W/K) for a backscatter ring at t (K).
@@ -1680,14 +1678,14 @@ def _round_robin_apply_a(act, save, act_map, active):
 
 # set the next controller edge at phase_tick + j period + jitter (ticks).
 # increment edge index j first.
-# mrm.core.timing.edge_jitter supplies the keyed jitter.
+# mrm.core.timing.helper_schedule_edge_delay supplies the keyed jitter.
 @njit(cache=True, _nrt=False)
 def _advance_edge_a(world_int, phase_tick, period, jitter, key_sched):
     j = world_int[WI_EDGE_IDX] + 1
     world_int[WI_EDGE_IDX] = j
     e = phase_tick + j * period
     if jitter > 0:
-        e += edge_jitter(key_sched, j, jitter)
+        e += helper_schedule_edge_delay(key_sched, j, jitter)
     world_int[WI_EDGE_NEXT] = e
 
 

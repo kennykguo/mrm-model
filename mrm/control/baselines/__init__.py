@@ -17,9 +17,9 @@ from mrm.control.baselines import (bias_dither, bitstat_lock, dither_lockin, ext
                                    feedforward, kalman_lqg, midranging, mpc, pi_lock, ramp_acquire,
                                    wdm_supervisor)
 
-from mrm.control.registry import register as _register
+from mrm.control.registry import register
 
-_register("fxp_pi", "mrm.control.fxp:FxpPi")
+register("fxp_pi", "mrm.control.fxp:FxpPi")
 
 __all__ = ["bias_dither", "bitstat_lock", "dither_lockin", "extremum_seeking", "feedforward", "kalman_lqg",
            "midranging", "mpc", "pi_lock", "ramp_acquire", "wdm_supervisor"]

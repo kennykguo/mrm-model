@@ -9,8 +9,8 @@ from mrm.units import Q_E
 from dataclasses import dataclass
 import math
 import numpy as np
-from mrm.core.timing import rate_to_period_ticks
-from mrm.core.timing import seconds_to_ticks
+from mrm.core.timing import validation_rate_period_ticks
+from mrm.core.timing import validation_duration_ticks
 import warnings
 from mrm.plant.sensors.constants import (
     ADC_REF_MONITOR_PD, ADC_REF_PACKAGE_BASE, ADC_REF_SITES, ADC_REF_T_K_DEFAULT, AFE_INTEGRATE_DUMP,
@@ -179,13 +179,13 @@ class MonitorHw:
         # the filter coefficients depend on a known analog front end.
         if afe not in (AFE_RC, AFE_INTEGRATE_DUMP):
             raise ValueError(f"afe_type must be one of {tuple(AFE_TYPES)}")
-        period = rate_to_period_ticks(adc_rate_hz, dt, "ring.monitor.adc_rate_hz")
+        period = validation_rate_period_ticks(adc_rate_hz, dt, "ring.monitor.adc_rate_hz")
         # the integrating converter collects a finite window before each conversion edge.
         if afe == AFE_INTEGRATE_DUMP:
             # the integrating path needs its physical acquisition duration.
             if integration_window_s is None:
                 raise ValueError("afe_type integrate_dump needs ring.monitor.integration_window_s")
-            window = seconds_to_ticks(integration_window_s, dt, "ring.monitor.integration_window_s",
+            window = validation_duration_ticks(integration_window_s, dt, "ring.monitor.integration_window_s",
                                       allow_zero=False)
             # overlapping successive acquisition windows would count a tick twice.
             if window > period:
@@ -203,7 +203,7 @@ class MonitorHw:
             a_tick, mu = math.exp(-dt / tau), 1.0 / tau
         lat = packing_world_parameter_array(adc_latency_s, B, "adc_latency_s")
         # schedule delivery after a whole number of simulation ticks in each world.
-        lat_ticks = np.array([seconds_to_ticks(float(x), dt, "ring.monitor.adc_latency_s") for x in lat],
+        lat_ticks = np.array([validation_duration_ticks(float(x), dt, "ring.monitor.adc_latency_s") for x in lat],
                              dtype=np.int64)
         bits = int(adc_bits)
         # the converter code and queue packing support at most 32 unsigned data bits.

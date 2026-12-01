@@ -156,7 +156,7 @@ def test_observation_is_strict_and_read_only():
 def test_spec_without_exposed_sensor_hides_it():
     s = make_spec(expose=["tx.monitor.latest", "tx.monitor.count", "tx.monitor.samples", "tx.monitor.sample_ticks"])
     assert "temp.die" not in s.channels
-    si, _ = api.spec_arrays(s)
+    si, _ = api.pack_controller_spec_arrays(s)
     assert api.obs_offset(si, TEMP_ID_BASE) == -1
 
 
@@ -546,7 +546,7 @@ def integrator_reference(latest_seq, setpoint, ki, shift):
 
 def test_spec_arrays_tables():
     s = make_spec(bind={"tx.bias": "controller"})
-    si, sf = api.spec_arrays(s, [7, 8, 9], [0.5], latency_ticks=3)
+    si, sf = api.pack_controller_spec_arrays(s, [7, 8, 9], [0.5], latency_ticks=3)
     assert si[api.SPEC_I_N_RINGS] == 4 and si[api.SPEC_I_M] == 3 and si[api.SPEC_I_LATENCY_TICKS] == 3
     assert si[api.SPEC_I_OBS_SIZE] == s.layout.obs_size and si[api.SPEC_I_ACT_SIZE] == s.layout.act_size
     assert api.obs_offset(si, LATEST) == s.layout.obs_field("tx.monitor.latest").offset
@@ -643,17 +643,17 @@ def test_call_step_batch_matches_rows():
     obs[1, s.layout.obs_field("tx.monitor.latest").offset] = 40
     act = cc.initial_act(s)
     p_i, p_f, s_i, s_f = (x.copy() for x in cc.state)
-    api.call_step_batch(integrator_step, p_i, p_f, s_i, s_f, obs, act)
+    api.run_compiled_step_for_each_world(integrator_step, p_i, p_f, s_i, s_f, obs, act)
     ho = s.layout.act_field("tx.heater").offset
     assert act[0, ho] == 100 and act[1, ho] == 60
 
 
 def test_fast_kernel_layout_helpers():
     n = 8
-    assert api.fast_obs_size(n) == 2 + 3 * n and api.fast_act_size(n) == 2 * n
+    assert api.fast_observation_size(n) == 2 + 3 * n and api.fast_action_size(n) == 2 * n
     idx = sorted([api.fo_new(i, n) for i in range(n)] + [api.fo_code(i, n) for i in range(n)]
                  + [api.fo_sample_tick(i, n) for i in range(n)])
-    assert idx == list(range(api.FO_HEADER, api.fast_obs_size(n)))
+    assert idx == list(range(api.FO_HEADER, api.fast_observation_size(n)))
     assert sorted([api.fa_heater(i, n) for i in range(n)] + [api.fa_bias(i, n) for i in range(n)]) == list(range(2 * n))
 
 
@@ -704,7 +704,7 @@ def test_expose_keeps_channel_ids_and_block_counts():
     hw = ChannelHardware(temp_sensors=(TempSensorHw("bank"), TempSensorHw("die")))
     s = make_spec(hw=hw, expose=["temp.die", "tx.monitor.samples"])
     assert "tx.monitor.count" in s.channels                                   # exposed with its block
-    si, _ = api.spec_arrays(s)
+    si, _ = api.pack_controller_spec_arrays(s)
     assert api.obs_offset(si, TEMP_ID_BASE) == -1                             # temp.bank hidden
     assert api.obs_offset(si, TEMP_ID_BASE + 1) == s.layout.obs_field("temp.die").offset
     assert [t.name for t in s.temp_sensors][1] == "die"                       # index s of TEMP_ID_BASE + s
@@ -741,7 +741,7 @@ def test_compiled_out_of_range_command_is_clipped_not_wrapped():
 
 def test_tick_jitter_spec_and_composite():
     """Tick jitter of the controller schedule: it is a whole number of ticks and below the period. M (samples per
-    step) covers period + jitter, and spec_arrays carries it. A composite called late (within the jitter) still
+    step) covers period + jitter, and pack_controller_spec_arrays carries it. A composite called late (within the jitter) still
     steps its children on their nominal edges."""
     with pytest.raises(TimingError, match="tick_jitter_s"):
         make_spec(tick_jitter_s=1.5e-6)
@@ -749,7 +749,7 @@ def test_tick_jitter_spec_and_composite():
         make_spec(tick_jitter_s=10e-6)
     s = make_spec(tick_jitter_s=3e-6)
     assert s.tick_jitter_ticks == 3 and s.samples_per_step == 4                # ceil((10 + 3) / 4)
-    si, _ = api.spec_arrays(s)
+    si, _ = api.pack_controller_spec_arrays(s)
     assert si[api.SPEC_I_TICK_JITTER_TICKS] == 3 and si[api.SPEC_I_ADC_WINDOW_TICKS] == 2
     assert si[api.SPEC_I_BIAS_MAX] == 4095 and si[api.SPEC_I_HEATER_LATENCY_TICKS] == 0
     fast, slow = Recorder(), Recorder()

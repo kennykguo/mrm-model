@@ -3,10 +3,10 @@ from __future__ import annotations
 
 from numpy.typing import NDArray
 from mrm.units import Q_E
-from mrm.core.timing import fifo_push
+from mrm.core.timing import io_enqueue_delayed_value
 import math
 import numba as nb
-from mrm.core.timing import next_edge
+from mrm.core.timing import helper_next_schedule_edge
 from numba import njit
 import numpy as np
 from mrm.core import rng
@@ -119,7 +119,7 @@ def physics_monitor_tick_row(
         shot_noise_psd_a2_per_hz = (
             2.0 * Q_E * (abs(signal_current_a) + photodiode_dark_current_a) if shot_on else 0.0
         )
-        sample_tick = next_edge(k + 1, period_ticks, phase[n])  # next sample tick (>= k + 1)
+        sample_tick = helper_next_schedule_edge(k + 1, period_ticks, phase[n])  # next sample tick (>= k + 1)
         # initialize once so the RC channel starts at the present DC current.
         if si[n, _SI_PRIMED] == 0:
             sf[n, _SF_ACC_I] = 0.0
@@ -272,7 +272,7 @@ def physics_monitor_tick_row(
         if not (fault_n & (FAULT_ADC_STUCK | FAULT_ADC_DROP)):
             si[n, _SI_LAST_CODE] = code
         # queue the sample for release at sample tick + ADC latency
-        sample_queued = fifo_push(
+        sample_queued = io_enqueue_delayed_value(
             fv, fr, fm, n, code | (np.int64(flags) << SAMPLE_FLAG_SHIFT), sample_tick + lat
         )
         # distinguish a queued sample from a full FIFO so the caller can report overflow.

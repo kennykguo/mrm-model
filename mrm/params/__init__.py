@@ -17,53 +17,16 @@
 # cfg = params.load("g26")
 # pp = params.realize(cfg, batch=64, seeds=0)
 # nominal = params.derive(cfg)
-# view helpers below import their renderers on demand.
+# the parameter views expose the rendering functions defined in table.py.
 from mrm.params.config import (ArtefactError, Config, ConfigError, Leaf, UncertaintyEntry, VariationEntry, load,
                                provenance_rank, weakest)
 from mrm.params.derive import Derived, derive, effective_provenance
 from mrm.params.realize import PlantParams, RealizeError, realize
 from mrm.params.relations import OverdeterminedError, UnderdeterminedError, residuals
+from mrm.params.table import diff, explain, show, table, validate
 from mrm.params.units import from_si, parse_key, to_si
 
 __all__ = ["load", "Config", "Leaf", "UncertaintyEntry", "VariationEntry", "ConfigError", "ArtefactError", "realize",
            "PlantParams", "RealizeError", "derive", "Derived", "effective_provenance", "OverdeterminedError",
            "UnderdeterminedError", "residuals", "to_si", "from_si", "parse_key", "provenance_rank", "weakest",
            "explain", "table", "show", "diff", "validate"]
-
-
-# the views below live in mrm.params.table.
-# each one is imported when it is called, so importing mrm.params stays light.
-
-# return the provenance chain for a key, derived value, or diagnostic.
-# see params.table.explain.
-def explain(cfg, path, **kw):
-    from mrm.params.table import explain as explain_path
-    return explain_path(cfg, path, **kw)
-
-
-# render the parameter table as Markdown.
-# see params.table.table.
-def table(cfg, **kw):
-    from mrm.params.table import table as render_table
-    return render_table(cfg, **kw)
-
-
-# return the resolved parameter tree with provenance.
-# see params.table.show.
-def show(cfg):
-    from mrm.params.table import show as show_tree
-    return show_tree(cfg)
-
-
-# compare config leaves.
-# see params.table.diff.
-def diff(a, b):
-    from mrm.params.table import diff as diff_configs
-    return diff_configs(a, b)
-
-
-# derive and realize a small batch, then return warnings.
-# see params.table.validate.
-def validate(cfg, **kw):
-    from mrm.params.table import validate as validate_config
-    return validate_config(cfg, **kw)

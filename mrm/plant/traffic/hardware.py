@@ -10,7 +10,7 @@ from dataclasses import dataclass
 import math
 import numpy as np
 from mrm.core import rng
-from mrm.core.timing import seconds_to_ticks
+from mrm.core.timing import validation_duration_ticks
 from mrm.plant.traffic.constants import (
     BER_REF_G26, BITSTAT_WINDOW_BITS_DEFAULT, ERROR_COUNT_PERIOD_S_G26, G26_LINK_LOSS_DB,
     G26_RX_SENS_OMA_DBM, PATTERN_NAMES,
@@ -151,13 +151,13 @@ class DatapathHw:
         mode, k = helper_pattern_mode_and_order(pattern_noise)
         # quantize an enabled counting interval to whole simulation ticks.
         if error_count_period_s:
-            per = seconds_to_ticks(float(error_count_period_s), dt, "datapath.error_count_period_s",
+            per = validation_duration_ticks(float(error_count_period_s), dt, "datapath.error_count_period_s",
                                    allow_zero=False)
         else:
             # zero disables the error-count sampling clock.
             per = 0
         lat = helper_broadcast_world_values(error_count_latency_s, B, "error_count_latency_s")
-        lat_t = np.array([seconds_to_ticks(float(x), dt, "datapath.error_count_latency_s") for x in lat], np.int64)
+        lat_t = np.array([validation_duration_ticks(float(x), dt, "datapath.error_count_latency_s") for x in lat], np.int64)
         sens = helper_broadcast_lane_values(rx_sensitivity_oma_dbm, B, N, "rx_sensitivity_oma_dbm")
         # convert link loss from decibels into the transmitted power fraction.
         link = 10.0 ** (-helper_broadcast_world_values(link_loss_db, B, "link_loss_db") / 10.0)

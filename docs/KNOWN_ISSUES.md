@@ -21,6 +21,10 @@ The separate finite-element study predicts how quickly a published imec heater a
 
 The separate eight-ring FEM check also missed its acceptance limit. Its largest specified discrepancy was 13.89%, against a 10% limit. You can inspect exactly which quantity was compared in the saved bank calculation. [Eight-ring response](../mrm/data/extracted/thermal_rom_inring_noundercut_160.json)
 
+## Can I use the bit counts to study a particular data pattern?
+
+At a requested one-bit fraction of one half, the model counts the actual repeating PRBS7, PRBS9, PRBS15 and PRBS23 patterns. With a PRBS pattern selected, it draws a random ones count for each PRBS31 window and for windows at an intermediate density other than one half. A fully idle or fully active window gives the exact count. The PRBS31 result can describe average traffic, but it cannot identify which bits in that sequence caused an excursion. [Counting equation](../mrm/plant/traffic/transmission.py) · [Pattern checks](../tests/verification/test_datapath.py)
+
 ## What can a final “locked” indicator hide?
 
 It describes the final state. During a nominal acquisition test all eight rings reported lock by the end, but ring 7 reached −10.23 pm detuning during the run. That check requires every ring to stay above −8 pm. In a separate steady tracking test, ring 7 had a 3.255 pm peak error against a 3 pm limit. Both checks exercise controller test fixtures. For your experiment, select its world and ring and look at the trace during the interval of interest. [Acquisition check](../tests/verification/test_ctrl_a_pi.py) · [Steady tracking check](../tests/verification/test_ctrl_a_midrange.py) · [Read the replay](../webviz/README.md)

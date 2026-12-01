@@ -26,7 +26,7 @@ Two numba functions with flat arrays only::
     init(spec_i64, spec_f64) -> (p_i64, p_f64, s_i64, s_f64)
     step(p_i64, p_f64, s_i64, s_f64, obs_i64, act_i64) -> None        # writes act_i64 in place
 
-``spec_i64``/``spec_f64`` come from :func:`spec_arrays` (header constants ``SPEC_I_*``/``SPEC_F_*``, offset tables of
+``spec_i64``/``spec_f64`` come from :func:`pack_controller_spec_arrays` (header constants ``SPEC_I_*``/``SPEC_F_*``, offset tables of
 the :class:`mrm.core.channels.AbiLayout`, then the controller's own integer and float parameters). ``obs_i64`` and
 ``act_i64`` are ONE batch element's vectors in that layout. On entry ``act_i64`` holds the controller's previous
 command (initially each channel's ``init``), so a step writes only what it changes. ``p_*`` are parameters (never
@@ -57,15 +57,15 @@ from mrm.core.channels import (
     INT64_MAX, V1_CHANNEL_TABLE, AbiLayout, BindingError, ChannelError, ChannelHardware, ChannelSpec,
     assign_channel_ids, build_v1_channels, make_abi_layout, resolve_bindings, samples_per_step,
 )
-from mrm.core.timing import TimingError, check_tick_table, is_edge, edge_index, rate_to_period_ticks
+from mrm.core.timing import TimingError, validation_timing_table, helper_is_schedule_edge, helper_schedule_edge_index, validation_rate_period_ticks
 
 __all__ = [
     "DacFacts", "AdcFacts", "TempSensorFacts", "ControllerSpec", "Observation", "StrictChannels",
     "UndeclaredChannelError", "ActionRangeError", "Controller", "BaseController", "RingContext", "DieContext",
     "RingObservation", "DieObservation", "PerRing", "PerDie", "ActionValidator", "validate_telemetry",
     "TELEMETRY_KEYS", "controller_telemetry", "controller_fast_kernel", "CompositeController", "CompiledController",
-    "spec_arrays", "obs_offset", "new_offset", "act_offset", "user_i64", "user_f64", "call_step_batch",
-    "fast_obs_size", "fast_act_size", "fo_new", "fo_code", "fo_sample_tick", "fa_heater", "fa_bias",
+    "pack_controller_spec_arrays", "obs_offset", "new_offset", "act_offset", "user_i64", "user_f64", "run_compiled_step_for_each_world",
+    "fast_observation_size", "fast_action_size", "fo_new", "fo_code", "fo_sample_tick", "fa_heater", "fa_bias",
     "SCHEDULES", "ON_OUT_OF_RANGE", "nominal_line_grid_hz", "merge_round_robin",
 ]
 
@@ -157,7 +157,7 @@ class ControllerSpec:
     on_out_of_range (clip | error, on both engine paths), heater_readback (tuple of
     (name, value) readback facts, or None), error_count_period_ticks, tick_jitter_ticks
     (largest delay of a controller edge, 07 P2-7; the runner draws each edge's delay with
-    ``mrm.core.timing.edge_jitter``; 0 = no jitter).
+    ``mrm.core.timing.helper_schedule_edge_delay``; 0 = no jitter).
     """
     n_batch: int
     n_rings: int
@@ -310,7 +310,7 @@ class ControllerSpec:
         for i, ts in enumerate(hw.temp_sensors):
             table += [(f"temp_sensors[{i}].sample_rate_hz", ts.rate_hz, "hz"),
                       (f"temp_sensors[{i}].latency_s", ts.latency_s, "s")]
-        t = check_tick_table(table, tick_s)
+        t = validation_timing_table(table, tick_s)
         period = t["controller_interface.update_rate_hz"]
         if not 0 <= int(phase_ticks) < period:
             raise TimingError(f"controller phase {phase_ticks} ticks must be in 0..{period - 1}")
@@ -691,14 +691,14 @@ class BaseController:
         return {}
 
     # -- helpers --
-    def _require_spec(self) -> ControllerSpec:
+    def _require_controller_spec(self) -> ControllerSpec:
         if self.spec is None:
             raise RuntimeError(f"{type(self).__name__}: call reset(spec) first")
         return self.spec
 
     def shape(self, *symbols) -> tuple[int, ...]:
         """Concrete shape of symbols such as ('B', 'N') from the spec."""
-        dims = self._require_spec().dims
+        dims = self._require_controller_spec().dims
         return tuple(dims[s] if isinstance(s, str) else int(s) for s in symbols)
 
     def zeros(self, *symbols, dtype=np.float64) -> np.ndarray:
@@ -842,7 +842,7 @@ class PerRing(BaseController, _HoldMixin):
                       for b in range(spec.n_batch)]
 
     def step(self, obs: Observation) -> dict[str, np.ndarray]:
-        spec = self._require_spec()
+        spec = self._require_controller_spec()
         written: set[str] = set()
         for b in range(spec.n_batch):
             for n in range(spec.n_rings):
@@ -862,7 +862,7 @@ class PerRing(BaseController, _HoldMixin):
         return {ch: self._hold[ch].copy() for ch in written}
 
     def telemetry(self) -> dict[str, np.ndarray]:
-        spec = self._require_spec()
+        spec = self._require_controller_spec()
         out: dict[str, np.ndarray] = {}
         for b in range(spec.n_batch):
             for n in range(spec.n_rings):
@@ -895,7 +895,7 @@ class PerDie(BaseController, _HoldMixin):
         self._inst = [self.factory(DieContext(spec, b)) for b in range(spec.n_batch)]
 
     def step(self, obs: Observation) -> dict[str, np.ndarray]:
-        spec = self._require_spec()
+        spec = self._require_controller_spec()
         written: set[str] = set()
         for b in range(spec.n_batch):
             dobs = DieObservation(obs.tick, obs.dt_s, b, _SliceView(obs.sensors, spec, b, None, False),
@@ -913,7 +913,7 @@ class PerDie(BaseController, _HoldMixin):
         return {ch: self._hold[ch].copy() for ch in written}
 
     def telemetry(self) -> dict[str, np.ndarray]:
-        spec = self._require_spec()
+        spec = self._require_controller_spec()
         out: dict[str, np.ndarray] = {}
         for b in range(spec.n_batch):
             for k, v in controller_telemetry(self._inst[b]).items():
@@ -1177,7 +1177,7 @@ class CompositeController(_HoldMixin):
         return cls(kids, schedule=params.get("schedule", "simultaneous"), name=params.get("name", "composite"))
 
     def child_periods(self, tick_s: float) -> list[int]:
-        return [rate_to_period_ticks(r, tick_s, f"controller.params.children[{i}].rate_hz")
+        return [validation_rate_period_ticks(r, tick_s, f"controller.params.children[{i}].rate_hz")
                 for i, (_, r, _) in enumerate(self.children)]
 
     def base_period_ticks(self, tick_s: float) -> int:
@@ -1217,7 +1217,7 @@ class CompositeController(_HoldMixin):
             raise RuntimeError("CompositeController: call reset(spec) first")
         written: set[str] = set()
         # the nominal base edge of this call: the actual tick may be late by up to tick_jitter_ticks (07 P2-7)
-        j = int(edge_index(obs.tick, spec.period_ticks, spec.phase_ticks))
+        j = int(helper_schedule_edge_index(obs.tick, spec.period_ticks, spec.phase_ticks))
         nominal = spec.phase_ticks + j * spec.period_ticks
         if j < 0 or obs.tick - nominal > spec.tick_jitter_ticks:
             raise TimingError(f"CompositeController called at tick {obs.tick}, which is not on its base grid "
@@ -1225,12 +1225,12 @@ class CompositeController(_HoldMixin):
                               f"{spec.tick_jitter_ticks} ticks)")
         for (ctrl, _, _), cs, acc in zip(self.children, self._child_specs, self._acc):
             acc.add(obs)
-            if not is_edge(nominal, cs.period_ticks, cs.phase_ticks):
+            if not helper_is_schedule_edge(nominal, cs.period_ticks, cs.phase_ticks):
                 continue
             active = None
             k = -1
             if self.schedule == "round_robin":
-                k = int(edge_index(nominal, cs.period_ticks, cs.phase_ticks)) % spec.n_rings
+                k = int(helper_schedule_edge_index(nominal, cs.period_ticks, cs.phase_ticks)) % spec.n_rings
                 active = np.zeros(spec.n_rings, dtype=bool)
                 active[k] = True
             out = ctrl.step(acc.emit(obs.tick, obs.dt_s, active)) or {}
@@ -1304,7 +1304,7 @@ FO_N = 1
 FO_HEADER = 2
 
 
-def spec_arrays(spec: ControllerSpec, params_i64: Sequence[int] = (), params_f64: Sequence[float] = (),
+def pack_controller_spec_arrays(spec: ControllerSpec, params_i64: Sequence[int] = (), params_f64: Sequence[float] = (),
                 latency_ticks: int = 0) -> tuple[np.ndarray, np.ndarray]:
     """Build (spec_i64, spec_f64) for ``init`` from a spec and the controller's own parameters."""
     lay = spec.layout
@@ -1396,12 +1396,12 @@ def user_f64(spec_f64, k):
     return spec_f64[SPEC_F_HEADER + k]
 
 
-def fast_obs_size(n_rings: int) -> int:
+def fast_observation_size(n_rings: int) -> int:
     """Length of the fast-kernel observation vector: [tick, N, new[N], code[N], sample_tick[N]]."""
     return FO_HEADER + 3 * int(n_rings)
 
 
-def fast_act_size(n_rings: int) -> int:
+def fast_action_size(n_rings: int) -> int:
     """Length of the fast-kernel action vector: [heater offset[N], bias offset[N]] (codes)."""
     return 2 * int(n_rings)
 
@@ -1432,7 +1432,7 @@ def fa_bias(i, n):
 
 
 @nb.njit
-def call_step_batch(step_fn, p_i64, p_f64, s_i64, s_f64, obs_i64, act_i64):
+def run_compiled_step_for_each_world(step_fn, p_i64, p_f64, s_i64, s_f64, obs_i64, act_i64):
     """Call a compiled ``step`` for every batch element (row) of the 2-D state and I/O arrays."""
     for b in range(obs_i64.shape[0]):
         step_fn(p_i64[b], p_f64[b], s_i64[b], s_f64[b], obs_i64[b], act_i64[b])
@@ -1507,7 +1507,7 @@ class CompiledController:
 
     def reset(self, spec: ControllerSpec) -> None:
         self.spec = spec
-        self.spec_i64, self.spec_f64 = spec_arrays(spec, self.params_i64, self.params_f64, self.latency_ticks)
+        self.spec_i64, self.spec_f64 = pack_controller_spec_arrays(spec, self.params_i64, self.params_f64, self.latency_ticks)
         res = self.init_fn(self.spec_i64, self.spec_f64)
         if not isinstance(res, tuple) or len(res) != 4:
             raise TypeError(f"{self.name}: init must return (p_i64, p_f64, s_i64, s_f64)")
@@ -1531,7 +1531,7 @@ class CompiledController:
         obs_i64 = spec.layout.pack_obs(obs.tick, obs.sensors, obs.new, obs.active_ring)
         p_i, p_f, s_i, s_f = self.state
         if isinstance(self.step_fn, Dispatcher):
-            call_step_batch(self.step_fn, p_i, p_f, s_i, s_f, obs_i64, self.act)
+            run_compiled_step_for_each_world(self.step_fn, p_i, p_f, s_i, s_f, obs_i64, self.act)
         else:                                  # a plain Python step function (or NUMBA_DISABLE_JIT=1)
             for b in range(spec.n_batch):
                 self.step_fn(p_i[b], p_f[b], s_i[b], s_f[b], obs_i64[b], self.act[b])

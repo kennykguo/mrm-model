@@ -287,7 +287,7 @@ class DitherLockin(BaseController):
         self.y = np.zeros(sh)
 
     def step(self, obs: Observation) -> dict[str, np.ndarray]:
-        spec = self._require_spec()
+        spec = self._require_controller_spec()
         y, ok = block_inputs(obs, self.y)
         self.y = y
         u0 = None

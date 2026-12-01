@@ -88,7 +88,7 @@ Record specs: `[(channel, decimation_ticks, reducer)]` with reducer mean | min |
   compiled kernel serves every controller and is disk-cached (a Dispatcher argument would recompile the whole
   plant per controller and per process).
 - Delays: the controller pipeline (Controller.latency_ticks) is `io.pipe_*` (one push per edge, capacity
-  `fifo_capacity(latency, period, 1)`); every analog/converter delay stays in its leaf module (07 P0-6).
+  `helper_delay_queue_capacity(latency, period, 1)`); every analog/converter delay stays in its leaf module (07 P0-6).
 - The self-heating adapter `eng_pabs` / `eng_commit` is bit-identical to `optics.selfheat_pabs` /
   `selfheat_commit` (same P_abs and slope summation order; since performance round 1 the exact ring without
   backscatter runs the shared Airy path of `mrm.plant.optics`, `sh_fast_*`, with substep caches: perf.md P1, P4)
@@ -162,7 +162,7 @@ Record specs: `[(channel, decimation_ticks, reducer)]` with reducer mean | min |
     Gauss-Seidel sweeps of the bank: the worst-case bound of the explicit cross-ring optical gain is 0.18 at 64 us
     in g26 (0.003 at 1 us; 07 P0-1 asks < 0.05 for the lagged form), the second sweep leaves ~g^2.
 11. **Python controller path** needs edges shared by every world (no `tick_jitter_s`); the compiled path supports
-    jitter (edges per world from `timing.edge_jitter`).
+    jitter (edges per world from `timing.helper_schedule_edge_delay`).
 12. **fault.controller_reset**: compiled controllers get their post-init state back (`c_si0`, `c_sf0`) and the held
     command from the registers; Python controllers get `reset(spec)` from the runner.
 13. The fast_kernel needs a CompiledController (it shares the controller's state arrays); its offsets are added to
@@ -395,7 +395,7 @@ Every item below was reproduced first (a probe or a test that failed), then fixe
 | 10 | feature | metrics | lock state about the LINE only: every side-of-fringe / OMA lock reads "never locked" (controllers_b request) | `lock_reference` line / oracle / target, lock-error metrics |
 | 11 | feature | Truth | the Truth-fed oracle could not run on the engine (no lag states, no conditions; controllers_c request) | `Truth.x`, `heater_applied`, `conditions` |
 
-Checked and found correct (no change): the event order and loop delay (first_response_tick at latency 0 and 3);
+Checked and found correct (no change): the event order and loop delay (helper_first_observable_response_tick at latency 0 and 3);
 causality of the fast kernel (samples only after sample tick + ADC latency) and of the Python and compiled paths
 (obs from the released FIFOs only; Truth reaches only `truth_fed` controllers and the registry refuses those); the
 mirrored implicit solver (`_implicit_step_eng`, `_solve_ring_eng`) is token-for-token `selfheat.implicit_step_b` /

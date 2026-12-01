@@ -556,7 +556,7 @@ class KalmanLQG(BaseController):
         self.z = np.where(mask[..., None], zp, self.z)
 
     def step(self, obs: Observation) -> dict[str, np.ndarray]:
-        spec = self._require_spec()
+        spec = self._require_controller_spec()
         d = self.design
         y, ok, _ = _measure(obs, self.params.measurement)
         if not self._started:                    # start from the latched registers (07 P0-6 applied codes)

@@ -690,8 +690,8 @@ def test_build_validates_full_scale_latency_and_ranges():
     with pytest.raises(ValueError):
         electrical.BiasDacParams.assembly_bias_parameters(1, 1, DT, bits=12, latency_s=-DT)
     # the same tick convention as mrm.core.timing (one owner of the rule)
-    from mrm.core.timing import seconds_to_ticks
-    assert _heater_params(latency_s=3 * DT).latency_ticks[0] == seconds_to_ticks(3 * DT, DT, "x") == 3
+    from mrm.core.timing import validation_duration_ticks
+    assert _heater_params(latency_s=3 * DT).latency_ticks[0] == validation_duration_ticks(3 * DT, DT, "x") == 3
 
 
 def test_quiescence_false_while_command_pending_and_skip_is_exact():

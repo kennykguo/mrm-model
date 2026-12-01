@@ -4,7 +4,7 @@ from __future__ import annotations
 from numpy.typing import ArrayLike
 from mrm.plant.sensing import MonitorBank
 from numpy.typing import NDArray
-from mrm.core.timing import fifo_capacity
+from mrm.core.timing import helper_delay_queue_capacity
 import numpy as np
 from mrm.core import rng
 from mrm.plant.traffic.constants import (
@@ -53,7 +53,7 @@ class DatapathBank:
             # zero period selects the non-tabulated counting path.
             self.words, self.pre, self.period = np.zeros(1, np.int64), np.zeros(2, np.int64), 0
         per = hw.error_period_ticks
-        cap = fifo_capacity(int(hw.error_latency_ticks.max()), max(per, 1), max(int(pop_period_ticks), 1))
+        cap = helper_delay_queue_capacity(int(hw.error_latency_ticks.max()), max(per, 1), max(int(pop_period_ticks), 1))
         self.fv = np.zeros((B, N, cap), np.int64)
         # store a delivery tick beside each queued error count.
         self.fr = np.zeros((B, N, cap), np.int64)

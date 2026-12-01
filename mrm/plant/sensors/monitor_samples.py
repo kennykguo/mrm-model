@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from numpy.typing import NDArray
 from mrm.units import Q_E
-from mrm.core.timing import fifo_pop_ready
+from mrm.core.timing import io_release_ready_value
 import math
 from numba import njit
 import numpy as np
@@ -58,7 +58,7 @@ def io_release_monitor_row(
         over = False
         # drain ready entries in order until the next conversion is still in flight.
         while True:
-            sample_ready, packed_sample, release_tick = fifo_pop_ready(fv, fr, fm, n, now)
+            sample_ready, packed_sample, release_tick = io_release_ready_value(fv, fr, fm, n, now)
             # a future or empty FIFO head means no further sample can be released at this edge.
             if not sample_ready:
                 break

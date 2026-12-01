@@ -1,55 +1,25 @@
-"""Temperature-sensor feed-forward plus the drop-port PI (ARCHITECTURE section 6 item 7; 04 C11).
-
-The heater command is the PI's integrator (:mod:`mrm.control.baselines.pi_lock`, which still closes the loop on the
-monitor) plus a feed-forward from an on-die temperature sensor:
-
-    T_hat[k] = T_prev + (T_s - T_prev) min(1, t_since/T_period)             (predict='interpolate', default)
-             = T_s + slope (latency + period/2 + t_since)                    (predict='extrapolate')
-    u_ff[k]  = c - u,  c^2 = u^2 - 2 u K_ff(u) (T_hat[k] - T_ref)            (heater codes; quadratic law)
-             = -K_ff (T_hat[k] - T_ref)                                      (linear law: regulated power drive)
-    K_ff(u)  = (dlambda/dT, pm/K) / (heater pm per code at u)                (codes per K of die temperature)
-
-T_s = offset_c + lsb_k * code (TempSensorFacts of the spec); T_ref is the reading when each ring's PI locks (per ring,
-at each lock, so the sensor's absolute offset cancels and every ring's feed-forward starts at 0, bumpless; a ring that
-never locks does not hold the others back); slope[k] is a first-order filtered finite difference of the sensor
-readings (per new reading, time constant ``slope_tau_s``). A staircase (``predict='hold'``) steps the heater every
-sensor period, which the PI sees as disturbance steps (measured: worse than no feed-forward); the first-order hold
-adds one sensor period of lag but no steps. K_ff needs model knowledge: ``ff_codes_per_k`` (a calibration constant
-at ``ff_ref_code``, default the first lock code, scheduled as 1/code: the quadratic law) or the knowledge tokens
-dlambda_dt_nominal + heater_law + heater_efficiency (07 P1-1, the nominal heater law), scaled by ``ff_scale``.
-Without either the feed-forward is off (the controller is then the PI) and telemetry ``ff_active`` says so.
-
-The gain schedule. A quadratic law (voltage or current drive) tunes as code^2, so u K_ff(u) is a constant and the
-step from u to c tunes the ring by exactly -dlambda/dT (T_hat - T_ref): the secant of the law from the PI integrator u
-(to first order u_ff = -K_ff(u) (T_hat - T_ref)). u_ff depends on u and the sensor only, not on itself; u + u_ff
-is >= 0 and is held in the DAC range, and the PI's gain schedule u_ref / u stays exact (the tuning goes as
-u^2 - const). Where u + u_ff reaches a DAC rail the integrator is held (anti-windup, as the PI's own clamp of u). A
-ring that leaves LOCK (a fall: RECAPTURE) takes u_ff into its integrator, so the applied code does not jump and its
-recapture and fault codes are applied codes; its next lock takes a new T_ref. Until 2026-10-16 K_ff was evaluated at
-the applied code u + u_ff, so a large negative feed-forward raised its own gain (~1/code) and ran away, and u_ff was
-held while a ring was not locked: under A1 ring 0's u_ff went to -7e3 codes at 55 ms and -8e7 at 58 ms, its heater
-stayed at code 0 and the ring went to FAULT (ring 7 the same at ~85 ms), and the scorecard lost every ring.
-
-Honest about the sensor (07 P1-10, 04 C11 failure modes): g26's die sensor converts at 1 kHz with 1 ms latency and
-0.0625 K LSB (assumed preset values) and sits at the die site, ~1 mm from the bank, not at the ring. It sees neither
-laser drift nor self-heating, but the die sensor sees a local aggressor: through the long-range floor of the
-interim thermal site law (1.5 % of Z_heater->ring, ~84 K/W from the aggressor site) the calibrated A1 aggressor
-(~0.26 W at its peak) moves its reading by ~+20 K (open loop, heaters held: +22.9 K 2 ms after the hot cusp,
-+19.6 K peak when A1 starts at its minimum), about a quarter of the victim ring's own rise. The feed-forward reads
-that as ambient and shifts every ring's heater (under A1 by -3000 to -4300 codes on rings 1-7 at the hot cusp, most
-of what they need: they are heated too), and the PI takes up the difference: under A1 this controller holds every
-ring about as pi_lock does (docs/handoff/controller_scorecard.md; ring 0 leaves its point at the hot cusp with its
-heater at code 0, which is heater authority, not the feed-forward). The prediction over the latency amplifies
-quantization noise (slope from 0.0625 K steps). The self-heating relief divides the base disturbance and the heater
-correction alike, so K_ff = s/kappa needs no relief model; but the nominal dlambda/dT is quoted at 25 degC while the
-locked ring runs ~100 K hotter (s grows with beta, ~15 % in g26) and the heater law is the cold one, so K_ff is a few
-to ~15 % low (``ff_scale`` trims it); the PI removes the residual. The die sensor also sees the bank's own heater
-power (the heaters warm the die): while the heaters still move (right after a MAP, or under a local aggressor that
-makes the PI back the heaters off) the feed-forward reads that as ambient and double-counts what the PI already
-corrects. The tests (tests/verification/test_ctrl_a_feedforward.py) measure a die-wide base ramp: a small,
-settling-dependent change (+-10-20 %) of an error the PI alone already holds below 1 pm; and the gain schedule and
-the exit from LOCK on toy rings with the quadratic heater law and on the engine under A1.
-"""
+# add die-temperature feedforward to the drop-monitor PI lock.
+# PiLock keeps correcting monitor error through its heater-code state u.
+# this controller adds u_ff from a temperature sensor, so the applied code is u+u_ff.
+# a rising die temperature reduces needed heater power.
+# _ff_codes applies that correction through the nominal linear or quadratic heater law.
+# use calibrated ff_codes_per_k at a reference code, or nominal dlambda/dT plus heater law/efficiency.
+# without either, disable feedforward and run the original PI.
+# ff_active reports that choice.
+# set a temperature reference separately when each ring enters LOCK, making its first feedforward zero.
+# leaving LOCK transfers u_ff into the PI state for a continuous applied code.
+# the next lock resets the temperature reference.
+# see step for prediction, references, and rail handling.
+# g26 assumes a die sensor about 1 mm from the bank, at 1 kHz with 1 ms latency and 0.0625 K/code.
+# it measures die temperature, not optical detuning.
+# the die sensor sees a local aggressor through the long-range thermal path.
+# the bank's heaters also warm that site.
+# treating every reading change as ambient can count heating the PI already corrected.
+# extrapolation can amplify quantized slope noise.
+# interpolation adds one sensor period of lag.
+# feedforward is approximate.
+# PI removes residual error.
+# tests are in test_ctrl_a_feedforward.py.
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -63,85 +33,104 @@ from mrm.control.registry import register
 __all__ = ["FeedForwardPI"]
 
 
+# combine temperature compensation with PiLock and write tx.heater.
+# telemetry adds ff_codes, ff_active, and sensor_k.
+# sensor_k reports measured sensor temperature minus the lock reference, in K.
+# the control update can instead use a predicted temperature.
+# integrator_saturated marks the applied code u+ff at a DAC rail.
+# recorded model behavior — the interim site's 1.5% long-range floor gives about 84 K/W from the A1 aggressor.
+# about 0.26 W at its peak moves the die sensor roughly 20 K, about a quarter of the victim ring rise.
+# recorded values were +22.9 K after the hot cusp and +19.6 K when A1 starts at minimum.
+# feedforward then removes about 3000–4300 heater codes on rings 1–7, with PI correcting the rest.
+# ring zero still runs out of heater authority at the hot cusp.
+# see controller_scorecard.md.
+# nominal dlambda/dT at 25 degC underestimates hotter-ring tuning by about 15%, and the cold heater law also approximates the operating gain.
+# ff_scale trims it.
+# self-heating softens both base-temperature and heater effects, so their gain ratio does not require a separate relief factor.
+# die-wide ramp tests found roughly +/-10–20% changes to residual errors already below 1 pm.
 @register("feedforward_pi")
 class FeedForwardPI(PiLock):
-    """Temperature-sensor feed-forward + PI (module docstring). Writes ``tx.heater``.
-
-    Telemetry: PiLock's, plus ff_codes (the feed-forward term), sensor_k (T_hat - T_ref, K) and ff_active;
-    integrator_saturated is the applied code u + ff at a DAC rail.
-    """
     name = "feedforward_pi"
 
     @dataclass
     class Params(PiLock.Params):
-        sensor: str | None = None          # temperature sensor name (temp.<name>); None = the first one
-        ff_codes_per_k: float | None = None  # calibrated K_ff at ff_ref_code (codes/K); None: from nominal knowledge
-        ff_ref_code: float | None = None   # code at which ff_codes_per_k holds (None: the lock code)
-        ff_scale: float = 1.0              # multiplies K_ff (e.g. 1/relief if known; 1 = open-loop dlambda/dT)
-        predict: str = "interpolate"       # hold | interpolate (first-order hold between deliveries, one period
-        #                                    more lag, no steps) | extrapolate (filtered slope over the latency)
+        sensor: str | None = None          # temperature sensor name (temp.<name>) - None = the first one
+        ff_codes_per_k: float | None = None  # calibrated K_ff at ff_ref_code (codes/K) - None - from nominal knowledge
+        ff_ref_code: float | None = None   # code at which ff_codes_per_k holds (None - the lock code)
+        ff_scale: float = 1.0              # multiplies K_ff (e.g. 1/relief if known - 1 = open-loop dlambda/dT)
+        predict: str = "interpolate"       # hold | interpolate (first-order hold between deliveries, one period more lag, no steps) | extrapolate (filtered slope over the latency)
         slope_tau_s: float = 2e-3          # filter of the sensor slope (s)
 
     def reset(self, spec: ControllerSpec) -> None:
         super().reset(spec)
-        p = self.params
+        params = self.params
         if not spec.temp_sensors:
             raise ValueError(f"{self.name}: the spec declares no temperature sensor")
-        ts = spec.temp_sensors[0] if p.sensor is None else next(
-            (t for t in spec.temp_sensors if t.name == p.sensor), None)
-        if ts is None:
-            raise ValueError(f"{self.name}: no temperature sensor named {p.sensor!r}")
-        if ts.channel not in spec.channels:
-            raise ValueError(f"{self.name}: sensor channel {ts.channel} is not exposed to the controller")
-        self.ts = ts
-        nm = self.nominal
+        sensor = spec.temp_sensors[0] if params.sensor is None else next(
+            (t for t in spec.temp_sensors if t.name == params.sensor), None)
+        if sensor is None:
+            raise ValueError(f"{self.name}: no temperature sensor named {params.sensor!r}")
+        if sensor.channel not in spec.channels:
+            raise ValueError(f"{self.name}: sensor channel {sensor.channel} is not exposed to the controller")
+        self.ts = sensor
+        nominal = self.nominal
         self.k_nominal = None
-        if p.ff_codes_per_k is None and nm.dlambda_dt_pm_per_k is not None:
-            self.k_nominal = nm.dlambda_dt_pm_per_k          # pm/K; divided by pm/code at run time
-        self.ff_active = (p.ff_codes_per_k is not None) or (self.k_nominal is not None and
-                                                            nm.pm_per_code(30000.0) is not None)
-        sh = (spec.n_batch, 1)                         # one die sensor per world
+        if params.ff_codes_per_k is None and nominal.dlambda_dt_pm_per_k is not None:
+            self.k_nominal = nominal.dlambda_dt_pm_per_k          # pm/K - divided by pm/code at run time
+        # any code works here - this only asks whether pm_per_code is available (it needs the heater_law and heater_efficiency tokens)
+        self.ff_active = (params.ff_codes_per_k is not None) or (self.k_nominal is not None and
+                                                            nominal.pm_per_code(30000.0) is not None)
+        sensor_shape = (spec.n_batch, 1)                         # one die sensor per world
         self.t_ref = np.full((spec.n_batch, spec.n_rings), np.nan)
-        self.t_last = np.full(sh, np.nan)
-        self.t_meas = np.full(sh, np.nan)
-        self.slope = np.zeros(sh)
-        self.tick_last = np.full(sh, -1, np.int64)
-        self.t_prev = np.full(sh, np.nan)
-        self.dt_prev = np.zeros(sh)
-        if p.predict not in ("hold", "interpolate", "extrapolate"):
-            raise ValueError(f"{self.name}: predict must be hold | interpolate | extrapolate, got {p.predict!r}")
+        self.t_last = np.full(sensor_shape, np.nan)
+        self.t_meas = np.full(sensor_shape, np.nan)
+        self.slope = np.zeros(sensor_shape)
+        self.tick_last = np.full(sensor_shape, -1, np.int64)
+        self.t_prev = np.full(sensor_shape, np.nan)
+        self.dt_prev = np.zeros(sensor_shape)
+        if params.predict not in ("hold", "interpolate", "extrapolate"):
+            raise ValueError(f"{self.name}: predict must be hold | interpolate | extrapolate, got {params.predict!r}")
         self.ff = np.zeros((spec.n_batch, spec.n_rings))
         self.k_ref_code = np.full((spec.n_batch, spec.n_rings), np.nan)
         self.was_locked = np.zeros((spec.n_batch, spec.n_rings), bool)
-        self.horizon_s = (ts.latency_ticks + 0.5 * ts.period_ticks) * spec.tick_s
-        # the law _k_ff schedules: 1/code (quadratic) for the calibrated constant, the nominal law otherwise
-        self.ff_quadratic = p.ff_codes_per_k is not None or nm.law != "power"
+        self.horizon_s = (sensor.latency_ticks + 0.5 * sensor.period_ticks) * spec.tick_s
+        # the law _k_ff schedules - 1/code (quadratic) for the calibrated constant, the nominal law otherwise
+        self.ff_quadratic = params.ff_codes_per_k is not None or nominal.law != "power"
 
+    # return feedforward sensitivity in heater codes per K at the supplied codes.
+    # schedule a calibrated gain as reference_code/code for quadratic tuning.
+    # otherwise divide nominal pm/K by nominal pm/code.
+    # ff_scale is a gain-trim hyperparameter.
+    # floor codes at one.
     def _k_ff(self, code: np.ndarray) -> np.ndarray:
-        """Feed-forward gain (codes/K) at the heater codes ``code``, quadratic-law scheduled."""
-        p = self.params
-        c = np.maximum(code, 1.0)
-        if p.ff_codes_per_k is not None:
-            ref = p.ff_ref_code if p.ff_ref_code is not None else np.where(np.isfinite(self.k_ref_code),
-                                                                           self.k_ref_code, c)
-            return p.ff_scale * p.ff_codes_per_k * ref / c
-        ppc = self.nominal.pm_per_code(c)
-        return p.ff_scale * self.k_nominal / np.maximum(ppc, 1e-9)
+        params = self.params
+        gain_code = np.maximum(code, 1.0)
+        if params.ff_codes_per_k is not None:
+            reference_code = params.ff_ref_code if params.ff_ref_code is not None else np.where(np.isfinite(self.k_ref_code),
+                                                                           self.k_ref_code, gain_code)
+            return params.ff_scale * params.ff_codes_per_k * reference_code / gain_code
+        tuning_pm_per_code = self.nominal.pm_per_code(gain_code)
+        return params.ff_scale * self.k_nominal / np.maximum(tuning_pm_per_code, 1e-9)
 
+    # convert a die-temperature change dT in K to a bounded heater-code correction from PI state u.
+    # for quadratic tuning, code*K_ff(code) is constant.
+    # solve c^2=u^2-2*u*K_ff(u)*dT, then ff=c-u.
+    # for linear power tuning, ff=-K_ff*dT.
+    # keep u+ff inside the DAC range.
+    # evaluate gain from u, not the already corrected u+ff.
+    # feeding the correction into its own 1/code gain caused earlier large negative runaway.
+    # recorded A1 failures reached -7e3 codes at 55 ms and -8e7 at 58 ms on ring zero, then zero heater/FAULT.
+    # taking feedforward into state on LOCK exit also prevents stale corrections from disrupting recovery.
     def _ff_codes(self, u: np.ndarray, dT: np.ndarray) -> np.ndarray:
-        """Feed-forward (codes) for the die change ``dT`` (K) from the PI integrator ``u``: the heater tuning change
-        -K_ff(u) u dT taken through the heater law from u (the secant, not the tangent at u or at u + ff). Quadratic
-        law: c K_ff(c) is a constant, so c^2 = u^2 - 2 c K_ff(c) dT, ff = c - u >= -u; linear law: ff = -K_ff dT.
-        Bounded so that u + ff stays in the DAC range."""
         if self.ff_quadratic:
-            c = np.maximum(u, 1.0)
-            ff = np.sqrt(np.maximum(u * u - 2.0 * c * self._k_ff(c) * dT, 0.0)) - u
+            gain_code = np.maximum(u, 1.0)
+            ff = np.sqrt(np.maximum(u * u - 2.0 * gain_code * self._k_ff(gain_code) * dT, 0.0)) - u
         else:
             ff = -self._k_ff(u) * dT
         return np.clip(ff, self.code_lo - u, self.code_hi - u)
 
+    # the integrator range in which u + ff (`_ff_codes`) stays inside [code_lo, code_hi].
     def _u_range(self, u: np.ndarray, dT: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        """The integrator range in which u + ff (:meth:`_ff_codes`) stays inside [code_lo, code_hi]."""
         lo, hi = self.code_lo, self.code_hi
         if self.ff_quadratic:
             c = np.maximum(u, 1.0)
@@ -150,81 +139,98 @@ class FeedForwardPI(PiLock):
         k = self._k_ff(u) * dT
         return lo + k, hi + k
 
+    # update the PI state, predict temperature, then add feedforward to applied heater code.
+    # convert temperature code to Celsius.
+    # temperature differences still use K.
+    # update slope only on new finite samples, with filter time constant slope_tau_s.
+    # hold uses the latest measurement.
+    # interpolate ramps between consecutive readings over one delivery period.
+    # extrapolate adds filtered slope times sensor latency, half a sample period, and elapsed time.
+    # 'hold' uses the latest measurement.
+    # 'interpolate' ramps from the previous to the latest reading over one delivery period.
+    # 'extrapolate' adds filtered slope times sensor latency, half a sample period, and elapsed time since delivery.
+    # interpolation avoids staircase command jumps at the cost of lag.
+    # on entry to LOCK, set each ring's temperature reference and initial calibration reference code.
+    # on exit, transfer its existing ff into u and the recovery guard, then clear ff.
+    # bound PI state so the corrected output stays inside DAC rails.
+    # stop type-two velocity from pushing farther into a rail.
+    # finally compute ff from u and temperature change.
+    # PI keeps correcting residual monitor error through u, preserving its gain schedule under quadratic tuning.
     def step(self, obs: Observation) -> dict[str, np.ndarray]:
-        spec = self._require_spec()
-        p = self.params
-        # sensor reading (held between deliveries; the new flag marks a delivery)
+        spec = self._require_controller_spec()
+        params = self.params
+        # sensor reading (held between deliveries - the new flag marks a delivery)
         code = np.asarray(obs.sensors[self.ts.channel], dtype=float).reshape(spec.n_batch, -1)[:, :1]
         new = np.asarray(obs.new[self.ts.channel], dtype=bool).reshape(spec.n_batch, -1)[:, :1]
-        t_s = self.ts.offset_c + self.ts.lsb_k * code
-        fresh = new & np.isfinite(t_s)
-        if fresh.any():
-            self.t_prev = np.where(fresh & np.isfinite(self.t_meas), self.t_meas, np.where(fresh, t_s, self.t_prev))
-            self.dt_prev = np.where(fresh & (self.tick_last >= 0), (obs.tick - self.tick_last) * spec.tick_s,
+        sensor_temp_c = self.ts.offset_c + self.ts.lsb_k * code
+        new_finite = new & np.isfinite(sensor_temp_c)
+        if new_finite.any():
+            self.t_prev = np.where(new_finite & np.isfinite(self.t_meas), self.t_meas, np.where(new_finite,
+                sensor_temp_c, self.t_prev))
+            self.dt_prev = np.where(new_finite & (self.tick_last >= 0), (obs.tick - self.tick_last) * spec.tick_s,
                                     self.dt_prev)
             dt = (obs.tick - self.tick_last) * spec.tick_s
-            have = fresh & (self.tick_last >= 0) & (dt > 0)
-            raw = np.where(have, (t_s - self.t_meas) / np.where(dt > 0, dt, 1.0), 0.0)
-            a = np.where(have, dt / (p.slope_tau_s + dt), 0.0)
-            self.slope = np.where(have, self.slope + a * (raw - self.slope), self.slope)
-            self.t_meas = np.where(fresh, t_s, self.t_meas)
-            self.tick_last = np.where(fresh, obs.tick, self.tick_last)
-        # the PI part (on the integrator u; the feed-forward is added to the output below)
+            have = new_finite & (self.tick_last >= 0) & (dt > 0)
+            raw_slope_k_per_s = np.where(have, (sensor_temp_c - self.t_meas) / np.where(dt > 0, dt, 1.0), 0.0)
+            filter_weight = np.where(have, dt / (params.slope_tau_s + dt), 0.0)
+            self.slope = np.where(have, self.slope + filter_weight * (raw_slope_k_per_s - self.slope), self.slope)
+            self.t_meas = np.where(new_finite, sensor_temp_c, self.t_meas)
+            self.tick_last = np.where(new_finite, obs.tick, self.tick_last)
+        # the PI part (on the integrator u - the feed-forward is added to the output below)
         out = super().step(obs)["tx.heater"].astype(float)
-        st = self.ring_values("st")
-        locked = (st == ST_LOCK)
+        state = self.ring_values("st")
+        locked = (state == ST_LOCK)
         if self.ff_active:
-            # a ring that left LOCK (a fall: RECAPTURE) takes its feed-forward into the integrator, bumpless (its
-            # recapture and fault codes are then applied codes), and takes a new reference at its next lock
+            # a ring that left LOCK (a fall - RECAPTURE) takes its feed-forward into the integrator, bumpless (its recapture and fault codes are then applied codes), and takes a new reference at its next lock
             for b, n in zip(*np.nonzero(self.was_locked & ~locked)):
-                r = self.rings[b][n]
-                r.u += self.ff[b, n]
-                r.u_guard += self.ff[b, n]
+                ring_state = self.rings[b][n]
+                ring_state.u += self.ff[b, n]
+                ring_state.u_guard += self.ff[b, n]
             self.t_ref = np.where(locked, self.t_ref, np.nan)
             self.ff = np.where(locked, self.ff, 0.0)
         self.was_locked = locked
         u = self.ring_values("u")
         if self.ff_active:
-            # predict to now: latency + half a period + the time since the delivery (a ramp between deliveries,
-            # not a staircase of 1 kHz steps that the PI would see as disturbance steps)
-            since = np.where(self.tick_last >= 0, (obs.tick - self.tick_last) * spec.tick_s, 0.0)
-            if p.predict == "extrapolate":
-                t_hat = self.t_meas + self.slope * (self.horizon_s + since)
-            elif p.predict == "interpolate":
-                frac = np.clip(since / np.where(self.dt_prev > 0, self.dt_prev, np.inf), 0.0, 1.0)
-                t_hat = np.where(np.isfinite(self.t_prev), self.t_prev + (self.t_meas - self.t_prev) * frac,
+            # predict to now - latency + half a period + the time since the delivery (a ramp between deliveries, not a staircase of 1 kHz steps that the PI would see as disturbance steps)
+            since_delivery_s = np.where(self.tick_last >= 0, (obs.tick - self.tick_last) * spec.tick_s, 0.0)
+            if params.predict == "extrapolate":
+                t_hat = self.t_meas + self.slope * (self.horizon_s + since_delivery_s)
+            elif params.predict == "interpolate":
+                interpolation_fraction = np.clip(since_delivery_s / np.where(self.dt_prev > 0, self.dt_prev,
+                    np.inf), 0.0, 1.0)
+                t_hat = np.where(np.isfinite(self.t_prev),
+                    self.t_prev + (self.t_meas - self.t_prev) * interpolation_fraction,
                                  self.t_meas)
             else:
                 t_hat = self.t_meas
-            start = locked & np.isnan(self.t_ref) & np.isfinite(self.t_meas)        # per ring, at each lock
-            self.t_ref = np.where(start, t_hat, self.t_ref)
-            self.k_ref_code = np.where(start & np.isnan(self.k_ref_code), u, self.k_ref_code)   # the first lock
+            entered_lock = locked & np.isnan(self.t_ref) & np.isfinite(self.t_meas)        # per ring, at each lock
+            self.t_ref = np.where(entered_lock, t_hat, self.t_ref)
+            self.k_ref_code = np.where(entered_lock & np.isnan(self.k_ref_code), u, self.k_ref_code)   # the first lock
             dT = np.where(np.isfinite(self.t_ref), t_hat - self.t_ref, 0.0)
             # anti-windup at the applied code's rails, as the PI's own clamp of u (its type-2 velocity stops there)
             u_lo, u_hi = self._u_range(u, dT)
             for b, n in zip(*np.nonzero(locked & ((u < u_lo) | (u > u_hi)))):
-                r = self.rings[b][n]
-                if r.u < u_lo[b, n]:
-                    r.u = float(u_lo[b, n])
-                    r.v = max(r.v, 0.0)
+                ring_state = self.rings[b][n]
+                if ring_state.u < u_lo[b, n]:
+                    ring_state.u = float(u_lo[b, n])
+                    ring_state.v = max(ring_state.v, 0.0)
                 else:
-                    r.u = float(u_hi[b, n])
-                    r.v = min(r.v, 0.0)
-                u[b, n] = r.u
+                    ring_state.u = float(u_hi[b, n])
+                    ring_state.v = min(ring_state.v, 0.0)
+                u[b, n] = ring_state.u
             self.ff = np.where(locked, self._ff_codes(u, dT), 0.0)
-            # the PI keeps the integrator; the feed-forward shifts the applied code (bumpless: ff starts at 0)
+            # the PI keeps the integrator - the feed-forward shifts the applied code (bumpless - ff starts at 0)
             out = np.clip(np.rint(u + self.ff), self.code_lo, self.code_hi)
-            # the PI integrator u keeps closing the loop on the monitor (it integrates the residual); its gain
-            # schedule u_ref / u stays exact: with the quadratic law the tuning goes as c^2 = u^2 - const dT
+            # the PI integrator u keeps closing the loop on the monitor (it integrates the residual) - its gain schedule u_ref / u stays exact - with the quadratic law the tuning goes as c^2 = u^2 - const dT
         return {"tx.heater": out.astype(np.int64)}
 
     def telemetry(self) -> dict[str, np.ndarray]:
-        t = super().telemetry()
-        sh = t["state"].shape
-        dT = np.broadcast_to(np.where(np.isfinite(self.t_ref), self.t_meas - self.t_ref, np.nan), sh)
-        t.update(ff_codes=self.ff.copy(), sensor_k=np.array(dT, dtype=float),
-                 ff_active=np.full(sh, float(self.ff_active)))
+        telemetry = super().telemetry()
+        shape = telemetry["state"].shape
+        dT = np.broadcast_to(np.where(np.isfinite(self.t_ref), self.t_meas - self.t_ref, np.nan), shape)
+        telemetry.update(ff_codes=self.ff.copy(), sensor_k=np.array(dT, dtype=float),
+                 ff_active=np.full(shape, float(self.ff_active)))
         if self.ff_active:              # the clamp is on the applied code u + ff (where the anti-windup holds u)
-            c = np.rint(t["integrator"] + self.ff)
-            t["integrator_saturated"] = (t["state"] == ST_LOCK) & ((c <= self.code_lo) | (c >= self.code_hi))
-        return t
+            applied_codes = np.rint(telemetry["integrator"] + self.ff)
+            telemetry["integrator_saturated"] = (telemetry["state"] == ST_LOCK) & ((applied_codes <= self.code_lo) | (applied_codes >= self.code_hi))
+        return telemetry

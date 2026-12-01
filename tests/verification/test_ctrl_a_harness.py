@@ -44,9 +44,9 @@ import pytest
 
 from mrm import params
 from mrm.control.api import ActionValidator, ControllerSpec, Observation, controller_fast_kernel, \
-    controller_telemetry, fast_act_size, fast_obs_size, validate_telemetry
+    controller_telemetry, fast_action_size, fast_observation_size, validate_telemetry
 from mrm.core import rng
-from mrm.core.timing import is_edge
+from mrm.core.timing import helper_is_schedule_edge
 from mrm.plant import electrical, optics, phase, selfheat, thermal
 from mrm.plant.sensing import MonitorBank, packing_device_fault_flags
 from mrm.scenarios import registry as scenario_registry
@@ -612,8 +612,8 @@ class ClosedLoop:
                         count=np.zeros((B, N), np.int64), latest=np.zeros((B, N), np.int64),
                         valid=np.ones((B, N), bool), over=np.zeros((B, N), bool))
         if self.fast_fn is not None:
-            self.fobs = np.zeros((B, fast_obs_size(N)), np.int64)
-            self.fact = np.zeros((B, fast_act_size(N)), np.int64)
+            self.fobs = np.zeros((B, fast_observation_size(N)), np.int64)
+            self.fact = np.zeros((B, fast_action_size(N)), np.int64)
         self.n_steps = 0
         self.tel_last = {}
         # drain what the sensor banks queued before the hand-off (placement ran without releases)
@@ -646,7 +646,7 @@ class ClosedLoop:
         blk["valid"] &= rel.valid
         blk["over"] |= rel.overrange
         p_i, p_f, s_i, s_f = self.ctrl.state
-        for b in range(B):                      # fast-kernel observation: see api.fast_obs_size
+        for b in range(B):                      # fast-kernel observation: see api.fast_observation_size
             fo = self.fobs[b]
             fo[0] = k
             fo[1] = N
@@ -725,7 +725,7 @@ class ClosedLoop:
                 self._fast_release(k)
             elif plant.fast_monitor:
                 self._fast_release_no_kernel(k)
-            if is_edge(k, spec.period_ticks, spec.phase_ticks):
+            if helper_is_schedule_edge(k, spec.period_ticks, spec.phase_ticks):
                 obs = self._edge_obs(k)
                 act = self.validator.validate(self.ctrl.step(obs) or {})
                 self.pipe.append((k + self.latency, act))
@@ -998,9 +998,9 @@ def test_truth_detuning_tracks_heater(nominal_plant):
 
 def test_loop_delay_through_the_harness(nominal_plant):
     """The loop-delay impulse test through the harness: a one-step heater impulse first shows in the monitor samples
-    released at timing.first_response_tick (heater DAC latency + thermal transport ticks, ADC phase, window and
+    released at timing.helper_first_observable_response_tick (heater DAC latency + thermal transport ticks, ADC phase, window and
     latency)."""
-    from mrm.core.timing import first_response_tick
+    from mrm.core.timing import helper_first_observable_response_tick
     cfg, pp, spec = nominal_plant
     lp = LoopPlant(pp, cfg, period_ticks=spec.period_ticks)
     place_on_hot_branch(lp, delta_pm=170.0, n_ticks=1500)
@@ -1030,7 +1030,7 @@ def test_loop_delay_through_the_harness(nominal_plant):
     loop = ClosedLoop(lp, spec, pr, check_telemetry=False)
     loop.run(12 * spec.period_ticks)
     dac_lat = int(np.max(lp.heater_p.latency_ticks))
-    want = first_response_tick(pr.k0, 0, dac_lat, spec.adc.period_ticks, int(lp.mon.hw.phase.reshape(-1)[0]),
+    want = helper_first_observable_response_tick(pr.k0, 0, dac_lat, spec.adc.period_ticks, int(lp.mon.hw.phase.reshape(-1)[0]),
                                spec.adc.latency_ticks, spec.period_ticks, spec.phase_ticks)
     # baseline: the samples before the impulse are steady within noise; the first moved sample arrives at `want`
     base = np.concatenate([s for t, s, _ in pr.seen if t <= pr.k0]).astype(float)
