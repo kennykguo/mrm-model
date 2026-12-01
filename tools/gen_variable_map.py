@@ -663,7 +663,7 @@ def build(preset: str = "g26") -> dict:
 
     # ------------------------------------------------------------------------------------------------- layer 5: outputs
     g_obs = group("out:obs", 5, "Observations (controller sees)", "Sensor channels of mrm.core.channels packed "
-                  "into obs_i64 at each controller edge (io.pack_obs_row).")
+                  "into obs_i64 at each controller edge (io.packing_released_observation).")
     g_ctrl = group("out:ctrl", 5, "Controller", "The controller reads every observation channel and writes every "
                    "command channel.")
     g_act = group("out:act", 5, "Commands (controller writes)", "Actuator channels of mrm.core.channels: the "

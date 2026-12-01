@@ -143,7 +143,7 @@ class CtrlBPlant(ReferencePlant):
         new.update(n2)
         last = self.last
         if last:  # no window before the first plant interval
-            self.dp.bitstat_from_monitor(
+            self.dp.physics_sample_monitor_window(
                 k,
                 self.mon,
                 last["out_r"][:, optics.RING_OUTPUT_ROW_LEVEL_ONE_TOTAL_CLOCKWISE_DROP_POWER],
@@ -152,7 +152,7 @@ class CtrlBPlant(ReferencePlant):
                 density=last["dens"],
                 rin_per_hz=np.asarray(self.pp.laser.rin_per_hz).reshape(-1),
             )
-        s3, n3 = self.dp.release(k)
+        s3, n3 = self.dp.io_release_lane_counts(k)
         sensors.update(s3)
         new.update(n3)
         sensors["tx.heater.applied"] = self.heater.io_latched_heater_codes.astype(np.uint16)

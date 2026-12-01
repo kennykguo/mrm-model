@@ -20,7 +20,7 @@ from .signals import (
     CompressionError,
     ScenarioError,
     SignalSpec,
-    signal_id,
+    helper_signal_index,
 )
 
 # NumPy reference shapes (used by calibrate.py, the library and the tests)
@@ -142,7 +142,7 @@ class Component:
     def __post_init__(self):
         spec = SIGNAL_BY_NAME.get(self.signal)
         if spec is None:
-            signal_id(self.signal)                    # raises with a suggestion
+            helper_signal_index(self.signal)                    # raises with a suggestion
         if self.kind not in KINDS:
             raise ScenarioError(f"unknown generator kind {self.kind!r}; known: {KINDS}")
         if self.map not in MAPS:

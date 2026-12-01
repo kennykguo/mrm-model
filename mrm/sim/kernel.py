@@ -50,11 +50,11 @@ from mrm.control.api import FO_HEADER, FO_N, FO_TICK
 from mrm.core import rng
 from mrm.core.timing import edge_jitter
 from mrm.plant import electrical, optics, phase
-from mrm.plant.datapath import (bitstat_window_row, ber_from_oma, errors_release_row, errors_tick_ber_row,
-                                pattern_tick_row)
-from mrm.plant.io import (AM_DST, AM_MAX, AM_MIN, AM_OFFSET, AM_PER_RING, AM_SIZE, DST_BIAS, DST_HEATER, apply_act_row,
-                          clip_act_row, pack_obs_row, pipe_pop_row, pipe_push_row)
-from mrm.plant.laser import laser_tick_row
+from mrm.plant.datapath import (physics_monitor_bit_window_for_world, physics_receiver_bit_error_probability, io_release_error_counts_for_world, physics_accumulate_errors_from_ber_for_world,
+                                physics_transmit_pattern_for_world)
+from mrm.plant.io import (AM_DST, AM_MAX, AM_MIN, AM_OFFSET, AM_PER_RING, AM_SIZE, DST_BIAS, DST_HEATER, io_latch_actuator_registers,
+                          validation_clip_actuator_codes, packing_released_observation, io_release_due_command_vector, io_enqueue_command_vector)
+from mrm.plant.laser import physics_emit_laser_lines_for_world
 from mrm.plant.selfheat import STATUS_BOUND, STATUS_CONVERGED, STATUS_MAX_ITER, STATUS_NAN_GAIN, validation_require_converged_temperature
 from mrm.plant.sensing import (ADC_REF_MONITOR_PD, FAULT_DAC_GLITCH, SAMPLE_CODE_MASK, SAMPLE_DROPPED,
                                SAMPLE_FLAG_SHIFT, PR_BG, PR_RESP, PW_DARK_EA, PW_DARK_I0, PW_DARK_T0, PW_GAIN_SCALE,
@@ -1459,7 +1459,7 @@ def _release_a(
         readback_release_row(
             k, rb_fv, rb_fr, rb_fm, ring_int[RI_RB_V], ring_int[RI_RB_I], ring_bool[RB_RB_NEW]
         )
-    errors_release_row(k, dp_fv, dp_fr, dp_fm, ring_int[RI_DP_ERR], ring_bool[RB_ERR_VALID])
+    io_release_error_counts_for_world(k, dp_fv, dp_fr, dp_fm, ring_int[RI_DP_ERR], ring_bool[RB_ERR_VALID])
     # form NRZ monitor-code distributions through the sampler bandwidth, then count the last window's bits.
     # use the scenario's ones density RF_DENS.
     # RF_RHO = n1 / nb describes only one realized tick and would not reproduce the exact PRBS window.
@@ -1492,7 +1492,7 @@ def _release_a(
         dp_bs_stia,
         dp_rin,
     )
-    bitstat_window_row(
+    physics_monitor_bit_window_for_world(
         k,
         dp_win_bits,
         dp_mode,
@@ -1512,7 +1512,7 @@ def _release_a(
         ring_int[RI_BS_A1],
         ring_int[RI_BS_A0],
     )
-    pack_obs_row(
+    packing_released_observation(
         obs,
         obs_map,
         k,
@@ -1638,8 +1638,8 @@ def _first_out_of_range_a(act, act_map, world_int, k):
 def _push_act_a(act, act_map, sat, pipe_vals, pipe_ticks, pipe_meta, world_int, k, latency):
     if world_int[WI_SAT_FIRST_TICK] < 0:
         _first_out_of_range_a(act, act_map, world_int, k)
-    world_int[WI_SAT_TOTAL] += clip_act_row(act, act_map, sat)
-    if not pipe_push_row(pipe_vals, pipe_ticks, pipe_meta, act, k + latency):
+    world_int[WI_SAT_TOTAL] += validation_clip_actuator_codes(act, act_map, sat)
+    if not io_enqueue_command_vector(pipe_vals, pipe_ticks, pipe_meta, act, k + latency):
         world_int[WI_PIPE_OVER] += 1
 
 
@@ -2932,8 +2932,8 @@ def _world_loop(
             ring_bool[RB_VAL_H, n] = False
             ring_bool[RB_VAL_B, n] = False
             ring_bool[RB_POPPED, n] = False
-        if pipe_pop_row(S.pipe_vals[b], S.pipe_ticks[b], S.pipe_meta[b], k, S.act_popped[b]):
-            apply_act_row(
+        if io_release_due_command_vector(S.pipe_vals[b], S.pipe_ticks[b], S.pipe_meta[b], k, S.act_popped[b]):
+            io_latch_actuator_registers(
                 S.act_popped[b],
                 P.act_map,
                 ring_int[RI_HE_CMD],
@@ -2986,7 +2986,7 @@ def _world_loop(
             line_float[LF_TUNE_HZ, l] = S.tune[b, l] * P.las_tune_lsb
         for l in range(n_l):
             en_b[l] = line_float[LF_EN_B, l] > 0.5
-        laser_tick_row(
+        physics_emit_laser_lines_for_world(
             k,
             P.dt,
             P.las_tcomp,
@@ -3040,7 +3040,7 @@ def _world_loop(
             ring_float[RF_EN, n] = 1.0 if on else 0.0
             ring_float[RF_BOFF, n] = v0[off_bias_offset + n]
             ring_float[RF_SWING_V, n] = swing[electrical.helper_shared_axis_index(swing, n)] * v0[off_swing_scale + n]
-        pattern_tick_row(
+        physics_transmit_pattern_for_world(
             k,
             P.dp_mode,
             P.dp_bpt_i,
@@ -3574,7 +3574,7 @@ def _world_loop(
                 - out_rl[optics.RING_LINE_OUTPUT_ROW_LEVEL_ZERO_BUS_OUTPUT_POWER, n, dl]
             )
             ring_float[RF_OMA, n] = oma
-            ring_float[RF_BER, n] = ber_from_oma(oma * link_t, oma_sens[n], P.dp_q_ref, P.dp_ber_floor)
+            ring_float[RF_BER, n] = physics_receiver_bit_error_probability(oma * link_t, oma_sens[n], P.dp_q_ref, P.dp_ber_floor)
         for i in range(n_temp):
             ts_in[i] = t_obs[P.th_temp_obs[i]]
         # 15. [sensors] sensors of each tick of the step - monitor, error counter, temperature sensors, heater
@@ -3591,7 +3591,7 @@ def _world_loop(
                         out_r[optics.RING_OUTPUT_ROW_TOTAL_CLOCKWISE_DROP_POWER, n]
                         - ring_float[RF_PPD_PREV, n]
                     )
-                pattern_tick_row(
+                physics_transmit_pattern_for_world(
                     kk,
                     P.dp_mode,
                     P.dp_bpt_i,
@@ -3654,7 +3654,7 @@ def _world_loop(
             for n in range(n_r):
                 if ring_int8[R8_MO_SAMPLED, n] == 2:  # 2 - lost to a full FIFO
                     world_int[WI_MON_FIFO_LOST] += 1
-            errors_tick_ber_row(
+            physics_accumulate_errors_from_ber_for_world(
                 kk,
                 ring_float[RF_BER],
                 ring_int[RI_DP_NB],

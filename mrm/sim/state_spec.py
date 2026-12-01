@@ -296,7 +296,7 @@ RF = Block("ring_float", "Per-ring floats S.ring_float", "Float values of each r
       "ring_float.td ring_float.en P.dp_bitrate P.drv_p_static P.drv_e_tr", sym=r"P_{\mathrm{drv}}"),
     # data path inputs of the step
     F("rho", "Realized ones density of the bits of the tick (the NRZ level weight the optics use).", "1", "tick",
-      "data: datapath.pattern_tick_row",
+      "data: datapath.physics_transmit_pattern_for_world",
       "ring_float.dens ring_bool.dp_on ring_int.dp_bitpos P.dp_mode P.dp_bpt_i P.dp_bpt_f P.dp_words P.dp_pre "
       "P.dp_period P.dp_key_pat"),
     F("dens", "Ones density of the lane from the scenario (signal data.ones_density).", "1", "tick",
@@ -324,7 +324,7 @@ RF = Block("ring_float", "Per-ring floats S.ring_float", "Float values of each r
     F("oma", "Bus-output OMA of the declared line: |P_out,1 - P_out,0|.", "W", "tick",
       "sense_in: kernel._world_loop", "selfheat.rl_pout1 selfheat.rl_pout0 ring_int.decl", sym=r"\mathrm{OMA}"),
     F("dp_lam", "Expected errors accumulated in the open error-counting period (Poisson mean).", "count", "state",
-      "sensors: datapath.errors_tick_ber_row", "ring_float.ber ring_int.dp_nb P.dp_err_period"),
+      "sensors: datapath.physics_accumulate_errors_from_ber_for_world", "ring_float.ber ring_int.dp_nb P.dp_err_period"),
     F("mu1", "Ideal monitor code of NRZ level 1 for the bit-statistics sampler.", "code", "tick",
       "edge: sensing.monitor_level_codes_row",
       "selfheat.r_drop_sum1 ring_float.p_bg ring_float.t_pd ring_float.t_adc ring_int.pga P.mo_pr P.mo_pw P.mo_pga",
@@ -357,7 +357,7 @@ RF = Block("ring_float", "Per-ring floats S.ring_float", "Float values of each r
       "ring_int.decl line_float.lam S.junction P.ph_ring",
       sym=r"\lambda_r - \lambda_L"),
     F("ber", "Instantaneous BER of the declared line from its OMA.", "1", "truth",
-      "sense_in: datapath.ber_from_oma", "ring_float.oma P.dp_link_t P.dp_oma_sens P.dp_q_ref P.dp_ber_floor",
+      "sense_in: datapath.physics_receiver_bit_error_probability", "ring_float.oma P.dp_link_t P.dp_oma_sens P.dp_q_ref P.dp_ber_floor",
       sym=r"\mathrm{BER}"),
     F("bits", "Bits sent in this step, for the metrics (set to 0 after them).", "count", "tick",
       "sensors: kernel._world_loop", "ring_int.dp_nb"),
@@ -403,7 +403,7 @@ RI = Block("ring_int", "Per-ring integers S.ring_int", "Integer values of each r
     F("bi_code", "Bias code at the output of the DAC latency FIFO.", "code", "tick", "bias: electrical.physics_delay_register_row",
       "ring_int.bi_eff S.bi_fifo P.bi_lat"),
     F("bi_cmd", "Bias command of this tick: the latched controller command, or the scenario bias converted to a "
-      "code when the scenario owns tx.bias.", "code", "tick", "latch: io.apply_act_row",
+      "code when the scenario owns tx.bias.", "code", "tick", "latch: io.io_latch_actuator_registers",
       "S.act_popped P.act_map S.sc_v0 P.bias_ctrl P.bi_vmin P.bi_vmax P.bi_bits",
       note="Also written in section bias (kernel._world_loop) when P.bias_ctrl == 0."),
     F("bi_eff", "Bias register plus the fast-kernel offset, clipped to the code range.", "code", "tick",
@@ -418,7 +418,7 @@ RI = Block("ring_int", "Per-ring integers S.ring_int", "Integer values of each r
       "ring_int.he_cmd ring_bool.val_h P.he_min_upd"),
     F("he_code", "Heater code at the DAC: the latency FIFO output plus the dac_glitch offset, clipped.", "code",
       "tick", "heater: electrical.physics_delay_register_row", "ring_int.he_eff S.he_fifo P.he_lat ring_int.he_add P.he_bits"),
-    F("he_cmd", "Heater command latched at this tick.", "code", "tick", "latch: io.apply_act_row",
+    F("he_cmd", "Heater command latched at this tick.", "code", "tick", "latch: io.io_latch_actuator_registers",
       "S.act_popped P.act_map"),
     F("he_add", "dac_glitch code offset of the scenario fault (0 without the fault).", "code", "tick",
       "fault: kernel._world_loop", "S.sc_v0 ring_int8.fault"),
@@ -426,30 +426,30 @@ RI = Block("ring_int", "Per-ring integers S.ring_int", "Integer values of each r
       "heater: kernel._world_loop", "ring_int.he_reg S.fact P.fast_on P.he_lo P.he_hi"),
     F("n_iter", "Ring evaluations of the self-heating solve in this step.", "count", "counter",
       "thermal: kernel._implicit_step_eng", "ring_float.t_new"),
-    F("dp_bitpos", "Position of the lane in its PRBS sequence.", "index", "state", "data: datapath.pattern_tick_row",
+    F("dp_bitpos", "Position of the lane in its PRBS sequence.", "index", "state", "data: datapath.physics_transmit_pattern_for_world",
       "P.dp_period P.dp_bpt_i P.dp_bpt_f ring_bool.dp_on", init="Plant._reset: a uniform draw of P.dp_key_pat"),
     F("dp_ones", "Ones sent since the last controller edge (channel tx.ones_count).", "count", "ctrl_io",
       "data: kernel._world_loop", "ring_int.dp_n1", note="Set to 0 at each controller edge after the observation."),
     F("dp_bits", "Bits sent since the last controller edge (channel tx.bits).", "count", "ctrl_io",
       "data: kernel._world_loop", "ring_int.dp_nb", note="Set to 0 at each controller edge after the observation."),
-    F("dp_n1", "Ones sent in this tick.", "count", "tick", "data: datapath.pattern_tick_row",
+    F("dp_n1", "Ones sent in this tick.", "count", "tick", "data: datapath.physics_transmit_pattern_for_world",
       "ring_float.dens ring_bool.dp_on ring_int.dp_bitpos P.dp_mode P.dp_bpt_i P.dp_bpt_f P.dp_words P.dp_pre "
       "P.dp_period P.dp_key_pat"),
-    F("dp_nb", "Bits sent in this tick.", "count", "tick", "data: datapath.pattern_tick_row",
+    F("dp_nb", "Bits sent in this tick.", "count", "tick", "data: datapath.physics_transmit_pattern_for_world",
       "ring_bool.dp_on P.dp_mode P.dp_bpt_i P.dp_bpt_f P.dp_key_pat"),
     F("dp_err", "Latest released error count (held; channel rx.error_count).", "count", "ctrl_io",
-      "edge: datapath.errors_release_row", "S.dp_fv S.dp_fr S.dp_fm"),
+      "edge: datapath.io_release_error_counts_for_world", "S.dp_fv S.dp_fr S.dp_fm"),
     F("bs_above", "Bit-statistics samples above the threshold in the latest window (channel "
-      "datapath.bitstat_above).", "count", "ctrl_io", "edge: datapath.bitstat_window_row",
+      "datapath.bitstat_above).", "count", "ctrl_io", "edge: datapath.physics_monitor_bit_window_for_world",
       "ring_float.dens ring_float.mu1 ring_float.mu0 ring_float.sig1 ring_float.sig0 ring_int.bs_thr "
       "ring_int.dp_bitpos P.dp_win_bits P.dp_mode P.dp_words P.dp_pre "
       "P.dp_period P.dp_key_dp"),
     F("bs_n1", "Ones in the latest bit-statistics window (known to the transmitter).", "count", "counter",
-      "edge: datapath.bitstat_window_row", "ring_float.dens ring_int.dp_bitpos P.dp_win_bits P.dp_mode P.dp_key_dp"),
+      "edge: datapath.physics_monitor_bit_window_for_world", "ring_float.dens ring_int.dp_bitpos P.dp_win_bits P.dp_mode P.dp_key_dp"),
     F("bs_a1", "Above-threshold samples of the ones in the latest window.", "count", "counter",
-      "edge: datapath.bitstat_window_row", "ring_float.mu1 ring_float.sig1 ring_int.bs_thr ring_int.bs_n1 P.dp_key_dp"),
+      "edge: datapath.physics_monitor_bit_window_for_world", "ring_float.mu1 ring_float.sig1 ring_int.bs_thr ring_int.bs_n1 P.dp_key_dp"),
     F("bs_a0", "Above-threshold samples of the zeros in the latest window.", "count", "counter",
-      "edge: datapath.bitstat_window_row",
+      "edge: datapath.physics_monitor_bit_window_for_world",
       "ring_float.mu0 ring_float.sig0 ring_int.bs_thr ring_int.bs_n1 P.dp_win_bits P.dp_key_dp"),
     F("mo_count", "Monitor samples released at the last edge (channel tx.monitor.count).", "count", "ctrl_io",
       "edge: sensing.monitor_release_row", "S.mo_fv S.mo_fr S.mo_fm P.mo_lat"),
@@ -460,11 +460,11 @@ RI = Block("ring_int", "Per-ring integers S.ring_int", "Integer values of each r
     F("rb_i", "Latest released heater-current readback code (held; channel heater.readback_i).", "code", "ctrl_io",
       "edge: sensing.readback_release_row", "S.rb_fv S.rb_fr S.rb_fm"),
     F("assign", "tx.assignment register: the line the controller declares for the ring (-1 none).", "index",
-      "ctrl_io", "latch: io.apply_act_row", "S.act_popped P.act_map",
+      "ctrl_io", "latch: io.io_latch_actuator_registers", "S.act_popped P.act_map",
       init="Plant._reset: -1, or the channel's init value"),
-    F("bs_thr", "datapath.bitstat_threshold register (monitor codes).", "code", "ctrl_io", "latch: io.apply_act_row",
+    F("bs_thr", "datapath.bitstat_threshold register (monitor codes).", "code", "ctrl_io", "latch: io.io_latch_actuator_registers",
       "S.act_popped P.act_map", init="Plant._reset: the channel's init value"),
-    F("pga", "monitor.pga_select register (index into the PGA gains).", "index", "ctrl_io", "latch: io.apply_act_row",
+    F("pga", "monitor.pga_select register (index into the PGA gains).", "index", "ctrl_io", "latch: io.io_latch_actuator_registers",
       "S.act_popped P.act_map", init="Plant._reset: the channel's init value"),
     F("order", "Longitudinal order of the resonance nearest the declared line.", "index", "truth",
       "truth: kernel._truth_a", "ring_float.t_ring selfheat.tref selfheat.s0 selfheat.beta selfheat.phi0r "
@@ -512,14 +512,14 @@ R8 = Block("ring_int8", "Per-ring int8 flags S.ring_int8", "Small integer flags 
 
 RB = Block("ring_bool", "Per-ring booleans S.ring_bool", "Boolean values of each ring (B, NRB, N).",
            "(B, N)", "bool", "RB_", "NRB", (
-    F("val_h", "True when a heater command latched at this tick.", "flag", "tick", "latch: io.apply_act_row",
+    F("val_h", "True when a heater command latched at this tick.", "flag", "tick", "latch: io.io_latch_actuator_registers",
       "S.act_popped P.act_map"),
     F("val_b", "True when a bias command is valid at this tick (latched, or the scenario bias).", "flag", "tick",
-      "latch: io.apply_act_row", "S.act_popped P.act_map P.bias_ctrl"),
+      "latch: io.io_latch_actuator_registers", "S.act_popped P.act_map P.bias_ctrl"),
     F("dp_on", "True when the lane sends data (scenario driver enable).", "flag", "tick", "data: kernel._world_loop",
       "S.sc_v0"),
     F("err_valid", "True when a new error count was released at the edge (channel rx.error_count_valid).", "flag",
-      "ctrl_io", "edge: datapath.errors_release_row", "S.dp_fr S.dp_fm"),
+      "ctrl_io", "edge: datapath.io_release_error_counts_for_world", "S.dp_fr S.dp_fm"),
     F("mo_valid", "False when a fault masked a released monitor sample (channel monitor_valid).", "flag", "ctrl_io",
       "edge: sensing.monitor_release_row", "S.mo_fv S.mo_fr S.mo_fm", init="Plant._reset: True"),
     F("mo_over", "True when a released monitor sample clipped at an ADC rail (channel adc_overrange).", "flag",
@@ -533,7 +533,7 @@ RB = Block("ring_bool", "Per-ring booleans S.ring_bool", "Boolean values of each
     F("popped", "True when a heater command latched at this tick (input of the slew metric).", "flag", "tick",
       "latch: kernel._world_loop", "ring_bool.val_h"),
     F("err_new", "True when an error count was queued at this tick.", "flag", "tick",
-      "sensors: datapath.errors_tick_ber_row", "P.dp_err_period", note="Written, not read by the kernel."),
+      "sensors: datapath.physics_accumulate_errors_from_ber_for_world", "P.dp_err_period", note="Written, not read by the kernel."),
 ))
 
 WI = Block("world_int", "Per-world integers S.world_int", "Integer values of each world (B, NWI).",
@@ -565,7 +565,7 @@ WI = Block("world_int", "Per-world integers S.world_int", "Integer values of eac
     F("n_substeps", "Plant steps run (run total).", "count", "counter", "bookkeeping: kernel._world_loop", ""),
     F("n_ticks", "Ticks run (run total).", "count", "counter", "bookkeeping: kernel._world_loop", "world_int.last_h"),
     F("sat_total", "Command elements clipped to their channel range (run total).", "count", "counter",
-      "edge: kernel._push_act_a, io.clip_act_row", "S.act P.act_map"),
+      "edge: kernel._push_act_a, io.validation_clip_actuator_codes", "S.act P.act_map"),
     F("temp_lost", "Temperature-sensor samples lost to a full FIFO (run total).", "count", "counter",
       "sensors: kernel._world_loop", "S.ts_sampled"),
     F("rb_lost", "Heater readback samples lost to a full FIFO (run total).", "count", "counter",
@@ -622,11 +622,11 @@ WF = Block("world_float", "Per-world floats S.world_float", "Float values of eac
 LF = Block("line_float", "Per-line floats S.line_float", "Float values of each laser line (B, NLF, L).",
            "(B, L)", "float64", "LF_", "NLF", (
     F("f", "Line frequency in this tick (static error, drift, random walk, scenario step and laser.tune).", "Hz",
-      "tick", "laser: laser.laser_tick_row",
+      "tick", "laser: laser.physics_emit_laser_lines_for_world",
       "P.las_f0 P.las_frate P.las_frw P.las_rho_f P.las_module P.las_nmod P.las_grid_s P.las_depth P.las_tcomp "
       "P.las_key_drift P.dt line_float.df line_float.tune_hz S.las_cache_j S.las_wlo S.las_whi", sym=r"f_L"),
     F("p", "Line power at the laser-module output in this tick (drift, random walk, RIN, scenario scale).", "W", "tick",
-      "laser: laser.laser_tick_row", "P.las_p0 P.las_prate P.las_prw P.las_rho_p P.las_rin P.las_module P.las_nmod "
+      "laser: laser.physics_emit_laser_lines_for_world", "P.las_p0 P.las_prate P.las_prw P.las_rho_p P.las_rin P.las_module P.las_nmod "
       "P.las_grid_s P.las_depth P.las_tcomp P.las_key_drift P.las_key_rin P.dt line_float.ps line_float.en_b "
       "S.las_cache_j S.las_wlo S.las_whi", sym=r"P_L"),
     F("pchip", "Line power at the chip input: module power x input transmission x scenario loss x ramp.", "W", "tick",
@@ -800,18 +800,18 @@ KSTATE = (
     A("line_float", LF.meaning, "", "(B, NLF, L)", "state", "", block="line_float"),
     # laser
     A("las_cache_j", "Grid index of the cached Brownian values of the laser drift (-1 empty).", "index", "(B, 1)",
-      "cache", "laser: laser.laser_tick_row", "P.las_grid_s P.las_tcomp", init="Plant._reset: -1"),
+      "cache", "laser: laser.physics_emit_laser_lines_for_world", "P.las_grid_s P.las_tcomp", init="Plant._reset: -1"),
     A("las_wlo", "Brownian values of the line and module drifts at grid point j.", "1", "(B, 2, L + n_mod)", "cache",
-      "laser: laser.laser_tick_row", "P.las_key_drift P.las_grid_s P.las_depth"),
+      "laser: laser.physics_emit_laser_lines_for_world", "P.las_key_drift P.las_grid_s P.las_depth"),
     A("las_whi", "Brownian values of the line and module drifts at grid point j + 1.", "1", "(B, 2, L + n_mod)",
-      "cache", "laser: laser.laser_tick_row", "P.las_key_drift P.las_grid_s P.las_depth"),
+      "cache", "laser: laser.physics_emit_laser_lines_for_world", "P.las_key_drift P.las_grid_s P.las_depth"),
     # error counter FIFO
     A("dp_fv", "Error-counter FIFO: queued error counts.", "count", "(B, N, D)", "state",
-      "sensors: datapath.errors_tick_ber_row", "ring_float.dp_lam P.dp_err_period P.dp_key_dp"),
+      "sensors: datapath.physics_accumulate_errors_from_ber_for_world", "ring_float.dp_lam P.dp_err_period P.dp_key_dp"),
     A("dp_fr", "Error-counter FIFO: release tick of each queued count.", "tick", "(B, N, D)", "state",
-      "sensors: datapath.errors_tick_ber_row", "P.dp_err_period P.dp_err_lat"),
+      "sensors: datapath.physics_accumulate_errors_from_ber_for_world", "P.dp_err_period P.dp_err_lat"),
     A("dp_fm", "Error-counter FIFO: [head, count].", "index", "(B, N, 2)", "state",
-      "sensors: datapath.errors_tick_ber_row, datapath.errors_release_row", "P.dp_err_period"),
+      "sensors: datapath.physics_accumulate_errors_from_ber_for_world, datapath.io_release_error_counts_for_world", "P.dp_err_period"),
     # DAC FIFOs
     A("bi_fifo", "Bias DAC latency FIFO (ring buffer by tick).", "code", "(B, N, D)", "state",
       "bias: electrical.physics_delay_register_row", "ring_int.bi_eff", init="Plant._reset: the initial bias code"),
@@ -929,29 +929,29 @@ KSTATE = (
     A("ctrl_s_f64_init", "Float controller state after its init (restored by the controller-reset fault).", "",
       "(B, n)", "frozen", "build: plant.Plant.bind_compiled", ""),
     A("act", "Held command vector act_i64 (every actuator channel), clipped to the channel ranges.", "code", "(B, A)",
-      "ctrl_io", "edge: controller.step, kernel._push_act_a, io.clip_act_row",
+      "ctrl_io", "edge: controller.step, kernel._push_act_a, io.validation_clip_actuator_codes",
       "S.obs act.tx.heater act.tx.bias act.tx.assignment act.datapath.bitstat_threshold act.monitor.pga_select "
       "act.laser.tune P.act_map ring_int.he_reg ring_int.bi_reg",
       note="A controller reset fills the heater and bias entries from the latched registers (kernel._sync_act_a).",
       init="Plant._reset: the channels' init values and the initial DAC codes"),
     A("act_popped", "Command vector popped from the pipeline at its latch tick (also the round-robin save).", "code",
-      "(B, A)", "tick", "latch: io.pipe_pop_row", "S.pipe_vals S.pipe_ticks S.pipe_meta"),
+      "(B, A)", "tick", "latch: io.io_release_due_command_vector", "S.pipe_vals S.pipe_ticks S.pipe_meta"),
     A("obs", "Observation vector obs_i64 packed at the edge (every sensor channel and its new flag).", "code",
-      "(B, n_obs)", "ctrl_io", "edge: io.pack_obs_row",
+      "(B, n_obs)", "ctrl_io", "edge: io.packing_released_observation",
       "S.mo_samples S.mo_ticks ring_int.mo_count ring_int.mo_latest ring_bool.mo_valid ring_bool.mo_over "
       "ring_bool.mo_new S.ts_latest S.ts_new "
       "ring_int.rb_v ring_int.rb_i ring_bool.rb_new ring_int.dp_ones ring_int.dp_bits ring_int.bs_above "
       "ring_int.dp_err ring_bool.err_valid ring_int.he_reg ring_int.bi_reg "
       "P.obs_map world_int.edge_idx P.schedule"),
     A("pipe_vals", "Controller pipeline: queued command vectors (the controller latency).", "code", "(B, D, A)",
-      "state", "edge: io.pipe_push_row", "S.act"),
+      "state", "edge: io.io_enqueue_command_vector", "S.act"),
     A("pipe_ticks", "Controller pipeline: latch tick of each queued command.", "tick", "(B, D)", "state",
-      "edge: io.pipe_push_row", "P.ctrl_latency"),
+      "edge: io.io_enqueue_command_vector", "P.ctrl_latency"),
     A("pipe_meta", "Controller pipeline: [head, count].", "index", "(B, 2)", "state",
-      "edge: io.pipe_push_row, io.pipe_pop_row", "P.ctrl_latency"),
+      "edge: io.io_enqueue_command_vector, io.io_release_due_command_vector", "P.ctrl_latency"),
     A("sat", "Clip count of every command element (run total).", "count", "(B, A)", "counter",
-      "edge: io.clip_act_row", "S.act P.act_map"),
-    A("tune", "laser.tune register of each line.", "code", "(B, L)", "ctrl_io", "latch: io.apply_act_row",
+      "edge: io.validation_clip_actuator_codes", "S.act P.act_map"),
+    A("tune", "laser.tune register of each line.", "code", "(B, L)", "ctrl_io", "latch: io.io_latch_actuator_registers",
       "S.act_popped P.act_map", init="Plant._reset: the channel's init value"),
     A("fobs", "Fast-kernel observation: [tick, N, new, code, sample tick] of the samples released now.", "code",
       "(B, 2 + 3N)", "ctrl_io", "edge: kernel._fast_tick_a", "S.mo_fv S.mo_fr S.mo_fm ring_int.fast_seen P.mo_lat"),
@@ -1155,7 +1155,7 @@ KPARAM_GROUPS = (
           "pp.datapath.bitrate_hz pp.timing.dt_s"),
         K("dp_bpt_f", "Bits per tick.", "count", "()", "pp.datapath.bitrate_hz pp.timing.dt_s"),
         K("dp_words", "PRBS table: packed bit words.", "", "(n_w,)", "pp.flags.pattern_noise",
-          note="datapath.prbs_table of the PRBS order."),
+          note="datapath.cache_prbs_count_table of the PRBS order."),
         K("dp_pre", "PRBS table: prefix ones counts.", "count", "(n_w + 1,)", "pp.flags.pattern_noise"),
         K("dp_period", "PRBS period (0: no table).", "count", "()", "pp.flags.pattern_noise"),
         K("dp_key_pat", "Counter-RNG key of the bit pattern (noise seed).", "key", "(B,)", "seed.pattern"),
@@ -1383,7 +1383,7 @@ TRUTH_SOURCES = {
     "ber": "ring_float.ber", "declared_line": "ring_int.decl",
 }
 
-# What each sensor channel of mrm.core.channels.V1_CHANNEL_TABLE is packed from (io.pack_obs_row).
+# What each sensor channel of mrm.core.channels.V1_CHANNEL_TABLE is packed from (io.packing_released_observation).
 # `temp.{t}` stands for every temperature-sensor channel.
 OBS_SOURCES = {
     "tx.monitor.samples": "S.mo_samples ring_bool.mo_new", "tx.monitor.sample_ticks": "S.mo_ticks ring_bool.mo_new",
@@ -1396,7 +1396,7 @@ OBS_SOURCES = {
     "tx.bias.applied": "ring_int.bi_reg",
 }
 
-# the registers each actuator channel reaches after the controller pipeline (io.apply_act_row).
+# the registers each actuator channel reaches after the controller pipeline (io.io_latch_actuator_registers).
 ACT_TARGETS = {
     "tx.heater": "ring_int.he_cmd ring_bool.val_h", "tx.bias": "ring_int.bi_cmd ring_bool.val_b",
     "tx.assignment": "ring_int.assign", "datapath.bitstat_threshold": "ring_int.bs_thr",

@@ -1,6 +1,7 @@
 # Names, units, defaults and packed-array positions of the inputs a scenario can change.
 from __future__ import annotations
 
+import difflib
 import math
 from dataclasses import dataclass
 
@@ -174,15 +175,23 @@ SIGNAL_BY_NAME: dict[str, SignalSpec] = {s.name: s for s in SIGNALS}
 assert all(s.id == i for i, s in enumerate(SIGNALS))          # the id of each signal is its position in SIGNALS
 
 
-# Integer id of a signal name (ScenarioError with a did-you-mean for an unknown name).
-def signal_id(name: str) -> int:
-    try:
-        return SIGNAL_BY_NAME[name].id
-    except KeyError:
-        import difflib
-        near = difflib.get_close_matches(name, list(SIGNAL_BY_NAME), n=3)
-        raise ScenarioError(f"unknown scenario signal {name!r}" + (f"; did you mean {near}?" if near else
-                            f"; known: {sorted(SIGNAL_BY_NAME)}")) from None
+# Translate an experiment's dotted signal name into the row used by its compiled scenario.
+def helper_signal_index(
+    name: str,  # name = signal (unitless) - dotted name as written in the scenario, e.g. thermal.t_base_k - type str
+) -> (
+    int  # return = i (index) - permanent zero-based row for this input in the packed scenario tables - type int
+):
+    entry = SIGNAL_BY_NAME.get(name)
+    # Compiled scenarios use the same append-only row numbering as the signal register.
+    if entry is not None:
+        return entry.id
+
+    near = difflib.get_close_matches(name, SIGNAL_BY_NAME, n=3)
+    # A nearby spelling is usually more useful than the full list when a setup contains a typo.
+    if near:
+        raise ScenarioError(f"unknown scenario signal {name!r}; did you mean {near}?")
+    # With no plausible match, list the registered inputs so the author can choose one.
+    raise ScenarioError(f"unknown scenario signal {name!r}; known: {sorted(SIGNAL_BY_NAME)}")
 
 
 # array layout constants (true constants, the kernels read them)

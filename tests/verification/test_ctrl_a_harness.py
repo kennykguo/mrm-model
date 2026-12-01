@@ -143,7 +143,7 @@ class LoopPlant(ReferencePlant):
         ev0 = self._eval(k)  # scenario signals at the start and the end of the interval
         ev1 = self._eval(k + 1)
         # ---- laser lines, data pattern and bias DAC
-        f_hz, p_w = self.laser.tick(
+        f_hz, p_w = self.laser.physics_emit_tick(
             k,
             enable=ev0["laser.line_enable"],
             f_offset_hz=ev0["laser.dfreq_hz"],
@@ -153,7 +153,7 @@ class LoopPlant(ReferencePlant):
             p_w * np.asarray(pp.laser.input_transmission) * 10.0 ** (-ev0["optical.input_loss_delta_db"] / 10.0)
         )
         lam = C0 / f_hz
-        rho = self.dp.pattern(k, density=ev0["data.ones_density"], traffic_on=ev0["data.driver_enable"])
+        rho = self.dp.physics_transmit_bits(k, density=ev0["data.ones_density"], traffic_on=ev0["data.driver_enable"])
         z = np.zeros((B, N))
         _fill_normal_serial(z, self.noise_seeds, self.sid_bias, np.int64(k), np.int64(0))
         if self.bias_owner == "controller":
@@ -350,7 +350,7 @@ class LoopPlant(ReferencePlant):
             out_rl[:, optics.RING_LINE_OUTPUT_ROW_LEVEL_ONE_BUS_OUTPUT_POWER, ar, self.line]
             - out_rl[:, optics.RING_LINE_OUTPUT_ROW_LEVEL_ZERO_BUS_OUTPUT_POWER, ar, self.line]
         )
-        self.dp.errors(k, np.abs(oma))
+        self.dp.physics_accumulate_receiver_errors(k, np.abs(oma))
         self.temps.tick(k, self.t_obs[:, sysm.temp_obs])
         # ---- Truth (tests only): detuning of each ring to its own line at the end of the interval, and OMA
         shift = np.zeros((B, N))
@@ -620,7 +620,7 @@ class ClosedLoop:
         k = plant.k_next
         plant.mon.release(k)
         plant.temps.release(k)
-        plant.dp.release(k)
+        plant.dp.io_release_lane_counts(k)
 
     def _fast_release(self, k: int):
         plant, B, N = self.plant, self.spec.n_batch, self.spec.n_rings
@@ -682,7 +682,7 @@ class ClosedLoop:
             sensors.update(s2)
             new.update(n2)
             last = plant.last
-            plant.dp.bitstat_from_monitor(
+            plant.dp.physics_sample_monitor_window(
                 k,
                 plant.mon,
                 last["out_r"][:, optics.RING_OUTPUT_ROW_LEVEL_ONE_TOTAL_CLOCKWISE_DROP_POWER],
@@ -691,7 +691,7 @@ class ClosedLoop:
                 density=last["dens"],
                 rin_per_hz=np.asarray(plant.pp.laser.rin_per_hz).reshape(-1),
             )
-            s3, n3 = plant.dp.release(k)
+            s3, n3 = plant.dp.io_release_lane_counts(k)
             sensors.update(s3)
             new.update(n3)
             sensors["tx.heater.applied"] = plant.lat_heater.astype(np.uint16)

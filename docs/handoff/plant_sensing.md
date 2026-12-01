@@ -23,11 +23,11 @@ row kernels: `bank.sf, si, fx, fc, fv, fr, fm, key_adc, key_shot, key_dnl` and `
 
 Order inside plant interval [k, k+1) (tick convention of `mrm/core/timing.py`):
 
-1. `LaserBank.tick(k, enable, f_offset_hz, p_scale, tune_codes)` gives `(freq_hz, power_w)` (B, L) at the
+1. `LaserBank.physics_emit_tick(k, enable, f_offset_hz, p_scale, tune_codes)` gives `(freq_hz, power_w)` (B, L) at the
    laser-module output. The plant multiplies by `pp.laser.input_transmission` and propagates along the bus.
    Scenario signals (mrm/scenarios/generators.py): `enable = laser.line_enable` (a power factor in [0, 1]; the bank
    multiplies the power by it), `f_offset_hz = laser.dfreq_hz`, `p_scale = 10**(laser.power_delta_db / 10)`.
-2. `DatapathBank.pattern(k, density = data.ones_density, traffic_on = data.driver_enable)` gives the ones density
+2. `DatapathBank.physics_transmit_bits(k, density = data.ones_density, traffic_on = data.driver_enable)` gives the ones density
    rho (B, N) (`traffic_on` may be the float signal: on at >= 0.5). The optics averages the two NRZ levels with
    rho.
 3. Optics and self-heating.
@@ -37,16 +37,16 @@ Order inside plant interval [k, k+1) (tick convention of `mrm/core/timing.py`):
    monitor_pd; MonitorHw.adc_temperature), pga_select = actuator monitor.pga_select,
    fault = sensing.fault_mask(B, N, adc_drop=fault.adc_drop, adc_stuck=fault.adc_stuck,
    adc_saturate=fault.adc_saturate, dac_glitch_codes=fault.dac_glitch_codes))` (`fault_mask_row` in the kernel).
-5. `DatapathBank.errors(k, oma_tx_w = RING_LINE_OUTPUT_ROW_LEVEL_ONE_BUS_OUTPUT_POWER - RING_LINE_OUTPUT_ROW_LEVEL_ZERO_BUS_OUTPUT_POWER of ring n's assigned line at the bus output)`.
+5. `DatapathBank.physics_accumulate_receiver_errors(k, oma_tx_w = RING_LINE_OUTPUT_ROW_LEVEL_ONE_BUS_OUTPUT_POWER - RING_LINE_OUTPUT_ROW_LEVEL_ZERO_BUS_OUTPUT_POWER of ring n's assigned line at the bus output)`.
 6. `TempSensorBank.tick(k, T at the temp_sensor observers (B, S))`.
 7. `ReadbackBank.tick(k, HeaterTickOut.v_v, HeaterTickOut.i_a)`.
 
 At a controller edge (event order step 2 of timing.py): `MonitorBank.release(edge)` and `.channels(rel)`,
-`TempSensorBank.release(edge)`, `ReadbackBank.release(edge)`, then `DatapathBank.bitstat_from_monitor(edge,
+`TempSensorBank.release(edge)`, `ReadbackBank.release(edge)`, then `DatapathBank.physics_sample_monitor_window(edge,
 monitor_bank, p1 = RING_OUTPUT_ROW_LEVEL_ONE_TOTAL_CLOCKWISE_DROP_POWER, p0 = RING_OUTPUT_ROW_LEVEL_ZERO_TOTAL_CLOCKWISE_DROP_POWER, thr = actuator datapath.bitstat_threshold, density = the
 scenario's data.ones_density of the last interval (not the rho that `pattern` returned), rin_per_hz =
 pp.laser.rin_per_hz)`, then
-`DatapathBank.release(edge)`. `SensingBank.release` merges the sensor dicts. Each bank returns `(sensors, new)` dicts
+`DatapathBank.io_release_lane_counts(edge)`. `SensingBank.release` merges the sensor dicts. Each bank returns `(sensors, new)` dicts
 with the channel names of `mrm/core/channels.py` and their dtypes: `latest` channels hold their value, `sum`
 channels report only the time since the last release, and every channel has a new-sample flag.
 
@@ -194,7 +194,7 @@ Keys without a schema entry. My builders take them as keyword arguments today.
   `sim.laser_drift_grid_s`.
 - `TempSensorParams` lacks `adc_bits` (S,) and `code_zero_k` (S,), although the schema has `temp_sensors[].adc_bits`
   and `code_zero_c`. Please carry them. `TempSensorsHw.from_plant_params` defaults them (12 bits, -40 C, assumed).
-- `LaserParams` lacks `source_laser` and `pol` from `channel_plan.lines`. `LineTable.from_plant_params` assumes that
+- `LaserParams` lacks `source_laser` and `pol` from `channel_plan.lines`. `LineTable.assembly_lines_from_preset` assumes that
   tx lines are 'local' and rx lines 'remote'.
 - If `laser.line_offset_ghz` has variation in a preset, do not also call `draw_static_error_hz`: realize already put
   that error in `line_freq_hz`.
@@ -253,11 +253,11 @@ Each item says what was wrong, what changed, and the test that now covers it.
    32-bit current code wrapped negative (the schema allows 1..32 bits). `ReadbackHw.build` now refuses more than
    31 bits. Test: `test_readback_bit_limit_and_from_plant_params`.
 2. **Laser line enable was cast to bool (bug, fixed).** The scenario signal `laser.line_enable` is a power factor in
-   [0, 1] (a ramp is a turn-on); 0.25 gave full power. `LaserBank.tick` now multiplies the power by the clipped
+   [0, 1] (a ramp is a turn-on); 0.25 gave full power. `LaserBank.physics_emit_tick` now multiplies the power by the clipped
    factor (bool input keeps its meaning). A negative `p_scale` now clamps the power to 0. Test:
    `test_enable_is_a_power_factor_like_the_scenario_signal`.
 3. **traffic_on was cast to bool (bug, fixed).** `data.driver_enable` is on at >= 0.5; 0.3 meant traffic on.
-   `DatapathBank.pattern` now thresholds float input at 0.5. Test: `test_traffic_on_accepts_the_scenario_driver_enable_float`.
+   `DatapathBank.physics_transmit_bits` now thresholds float input at 0.5. Test: `test_traffic_on_accepts_the_scenario_driver_enable_float`.
 4. **DNL keyed by device seed 0 by default (footgun, fixed).** `MonitorHw.from_plant_params` now carries
    `pp.seeds['device']`, and `MonitorBank` uses it. Test: `test_from_plant_params_device_seeds_drive_dnl_and_dark_activation_default`.
 5. **Absent dark_activation_ev gave E_a = 0 (contract, fixed in the adapter).** See section 4 (params). Same test.
@@ -267,7 +267,7 @@ Each item says what was wrong, what changed, and the test that now covers it.
    silently into `lost`. Default now ceil(pop / P). Test: `test_default_block_size_holds_every_sample`.
 8. **Bit-statistics sampler noise (contract gap, fixed as an option).** The sampler sigma reused the slow monitor's
    TIA noise density at a 16 GHz bandwidth, and laser RIN (modelled only per tick) was missing at the sampler
-   bandwidth. New: `DatapathHw.build(bitstat_noise_a_per_rt_hz=...)` and `bitstat_from_monitor(rin_per_hz=...)`,
+   bandwidth. New: `DatapathHw.assembly_datapath_hardware(bitstat_noise_a_per_rt_hz=...)` and `bitstat_from_monitor(rin_per_hz=...)`,
    sigma^2 = (S_tia + 2 q i + (R P)^2 RIN) / (4 tau_s). Tests: `test_level_codes_sampler_noise_override`,
    `test_bitstat_sampler_noise_override_and_reset`.
 9. **Missing adapters (added).** `ReadbackHw.from_plant_params`, `fault_mask` / `fault_mask_row` (scenario float

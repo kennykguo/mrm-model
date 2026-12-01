@@ -217,7 +217,7 @@ class ReferenceEngine:
         last = self.last
 
         def bitstat():
-            self.dp.bitstat_from_monitor(
+            self.dp.physics_sample_monitor_window(
                 k,
                 self.mon,
                 last["out_r"][:, optics.RING_OUTPUT_ROW_LEVEL_ONE_TOTAL_CLOCKWISE_DROP_POWER],
@@ -231,7 +231,7 @@ class ReferenceEngine:
                 rin_per_hz=np.asarray(self.pp.laser.rin_per_hz).reshape(-1),
             )
 
-        sensors, new = self.sensors.release(
+        sensors, new = self.sensors.io_release_sensor_channels(
             k,
             heater_applied=self.heater.io_latched_heater_codes.astype(np.uint16),
             bias_applied=self.bias.io_latched_bias_codes.astype(np.uint16),
@@ -271,7 +271,7 @@ class ReferenceEngine:
         self.spec.layout.pack_act(validated_actions, command_vector)
         if getattr(controller, "act", None) is not None and controller.act.shape == command_vector.shape:
             controller.act[...] = command_vector              # the held command is the clipped one, as in the kernel
-        self.act.push(k, self.act.act)
+        self.act.io_enqueue_controller_actions(k, self.act.act)
 
     # one tick
     # advance all worlds over [k, k+1) in the compiled event order.
@@ -285,7 +285,7 @@ class ReferenceEngine:
         if k == self._edge_tick(self.edge_j):
             self._controller_step(k, controller)
             self.edge_j += 1
-        heater_cmd, heater_valid, bias_cmd, bias_valid, popped = self.act.pop(k)
+        heater_cmd, heater_valid, bias_cmd, bias_valid, popped = self.act.io_release_controller_actions(k)
         popped_r = heater_valid.copy()
         ev0 = self.arr.evaluate(k, self.cache)
         ev1 = self.arr.evaluate(k + 1, self.cache)
@@ -295,7 +295,7 @@ class ReferenceEngine:
         self._ctrl_reset_prev = reset_signal
         # laser lines, the turn-on ramp of the laser_ramp reset protocol, chip input
         enable_factor = np.clip(ev0["laser.line_enable"], 0.0, 1.0)
-        f_hz, p_w = self.laser.tick(
+        f_hz, p_w = self.laser.physics_emit_tick(
             k,
             enable=enable_factor,
             f_offset_hz=ev0["laser.dfreq_hz"],
@@ -310,7 +310,7 @@ class ReferenceEngine:
         p_chip = p_w * input_transmission * loss * ramp
         lam = C0 / f_hz
         # ones density
-        rho = self.dp.pattern(k, density=ev0["data.ones_density"], traffic_on=ev0["data.driver_enable"])
+        rho = self.dp.physics_transmit_bits(k, density=ev0["data.ones_density"], traffic_on=ev0["data.driver_enable"])
         # fault mask and dac_glitch
         fault = fault_mask(
             B,
@@ -569,7 +569,7 @@ class ReferenceEngine:
             out_rl[bidx, optics.RING_LINE_OUTPUT_ROW_LEVEL_ONE_BUS_OUTPUT_POWER, nidx, declared_lines]
             - out_rl[bidx, optics.RING_LINE_OUTPUT_ROW_LEVEL_ZERO_BUS_OUTPUT_POWER, nidx, declared_lines]
         )
-        self.dp.errors(k, oma)
+        self.dp.physics_accumulate_receiver_errors(k, oma)
         if self.temps.hw.S:
             self.temps.tick(k, self.t_obs[:, thermal_system.temp_obs])
         if self.rbk is not None:

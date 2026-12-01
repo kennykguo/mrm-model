@@ -124,14 +124,14 @@ from .signals import (
     CompressionError,
     ScenarioError,
     SignalSpec,
-    signal_id,
+    helper_signal_index,
 )
 
 __all__ = [
     # errors
     "ScenarioError", "CompressionError",
     # signal table
-    "SignalSpec", "SIGNALS", "SIGNAL_BY_NAME", "signal_id", "LEVELS",
+    "SignalSpec", "SIGNALS", "SIGNAL_BY_NAME", "helper_signal_index", "LEVELS",
     "SIG_T_BASE_K", "SIG_XPU_RISE_K", "SIG_AGGRESSOR_W", "SIG_LASER_DFREQ_HZ", "SIG_LASER_POWER_DELTA_DB",
     "SIG_LASER_LINE_ENABLE", "SIG_INPUT_LOSS_DELTA_DB", "SIG_ONES_DENSITY", "SIG_TRANSITION_DENSITY",
     "SIG_SWING_SCALE", "SIG_DRIVER_ENABLE", "SIG_BIAS_OFFSET_V", "SIG_BIAS_V", "SIG_FAULT_ADC_DROP",

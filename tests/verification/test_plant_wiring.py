@@ -70,12 +70,12 @@ class ReferencePlant:
         self.arr = self.sc.compile(dt_s=self.dt, n_rings=N, n_lines=L, batch=B, seed=scenario_seed,
                                    aggressor_sites=agg_names)
         self.cache = self.arr.new_cache()
-        self.laser = LaserBank(LaserHw.from_plant_params(pp), scenario_seeds=rng.batch_seeds(scenario_seed, B),
+        self.laser = LaserBank(LaserHw.assembly_laser_from_preset(pp), scenario_seeds=rng.batch_seeds(scenario_seed, B),
                                time_compression=self.sc.time_compression)
         nseeds = rng.batch_seeds(noise_seed, B)
         self.mon = MonitorBank(MonitorHw.from_plant_params(pp), nseeds, pop_period_ticks=pop_period)
         self.temps = TempSensorBank(TempSensorsHw.from_plant_params(pp), nseeds, pop_period_ticks=pop_period)
-        self.dp = DatapathBank(DatapathHw.from_plant_params(pp), nseeds, pop_period_ticks=pop_period)
+        self.dp = DatapathBank(DatapathHw.assembly_datapath_from_preset(pp), nseeds, pop_period_ticks=pop_period)
         self.noise_seeds = nseeds
         # thermal + self-heating state
         self.coef = sysm.physics_linear_hold_coefficients(self.dt)
@@ -137,7 +137,7 @@ class ReferencePlant:
         ev0 = self.arr.evaluate(int(k), self.cache)
         ev1 = self.arr.evaluate(int(k) + 1, self.cache)
         # 1. laser lines at the module output, then the chip input (scenario: line enable, dfreq, power, input loss)
-        f_hz, p_w = self.laser.tick(
+        f_hz, p_w = self.laser.physics_emit_tick(
             k,
             enable=ev0["laser.line_enable"],
             f_offset_hz=ev0["laser.dfreq_hz"],
@@ -148,7 +148,7 @@ class ReferencePlant:
         )
         lam = C0 / f_hz
         # 2. ones density of the traffic
-        rho = self.dp.pattern(k, density=ev0["data.ones_density"], traffic_on=ev0["data.driver_enable"])
+        rho = self.dp.physics_transmit_bits(k, density=ev0["data.ones_density"], traffic_on=ev0["data.driver_enable"])
         # 3. bias DAC (the scenario owns tx.bias in g26; z from the counter RNG, stream dac_bias)
         z = np.zeros((B, N))
         rng.fill_normal(z, self.noise_seeds, np.int64(rng.stream_id("dac_bias")), np.int64(k), np.int64(0))
@@ -364,7 +364,7 @@ class ReferencePlant:
             out_rl[:, optics.RING_LINE_OUTPUT_ROW_LEVEL_ONE_BUS_OUTPUT_POWER, np.arange(N), line]
             - out_rl[:, optics.RING_LINE_OUTPUT_ROW_LEVEL_ZERO_BUS_OUTPUT_POWER, np.arange(N), line]
         )
-        self.dp.errors(k, np.abs(oma))
+        self.dp.physics_accumulate_receiver_errors(k, np.abs(oma))
         self.temps.tick(k, self.t_obs[:, sysm.temp_obs])
         self.last = dict(
             p_chip=p_chip,
@@ -399,11 +399,11 @@ class ReferencePlant:
         sensors.update(s2)
         new.update(n2)
         last = self.last
-        self.dp.bitstat_from_monitor(k, self.mon, last["out_r"][:, optics.RING_OUTPUT_ROW_LEVEL_ONE_TOTAL_CLOCKWISE_DROP_POWER],
+        self.dp.physics_sample_monitor_window(k, self.mon, last["out_r"][:, optics.RING_OUTPUT_ROW_LEVEL_ONE_TOTAL_CLOCKWISE_DROP_POWER],
                                      last["out_r"][:, optics.RING_OUTPUT_ROW_LEVEL_ZERO_TOTAL_CLOCKWISE_DROP_POWER], np.zeros((self.B, self.N), np.int64),
                                      density=last["dens"],
                                      rin_per_hz=np.asarray(self.pp.laser.rin_per_hz).reshape(-1))
-        s3, n3 = self.dp.release(k)
+        s3, n3 = self.dp.io_release_lane_counts(k)
         sensors.update(s3)
         new.update(n3)
         sensors["tx.heater.applied"] = self.heater.io_latched_heater_codes.astype(np.uint16)
@@ -591,11 +591,11 @@ def test_integrator_keys_reach_the_leaf_adapters(tmp_path):
                                             "ring.heater.readback.average=true"])
         pp = params.realize(cfg, 2, seeds=1)
         base = params.realize(params.load("g26"), 2, seeds=1)
-    dp = DatapathHw.from_plant_params(pp)
+    dp = DatapathHw.assembly_datapath_from_preset(pp)
     np.testing.assert_allclose(dp.link_t, 10 ** (-0.5), rtol=1e-12)
     np.testing.assert_allclose(dp.oma_sens_w, 1e-3 * 10 ** (-1.1), rtol=1e-12)
     assert dp.bitstat_tau_s == pytest.approx(1.0 / (2 * math.pi * 20e9), rel=1e-12)
-    dp0 = DatapathHw.from_plant_params(base)
+    dp0 = DatapathHw.assembly_datapath_from_preset(base)
     np.testing.assert_allclose(dp0.link_t, 10 ** (-0.3), rtol=1e-12)             # module default 3 dB
     mon = MonitorHw.from_plant_params(pp)
     assert mon.stuck_flagged == 0
@@ -640,8 +640,8 @@ def test_every_preset_builds_every_leaf(preset):
     electrical.BiasDacParams.assembly_bias_from_plant(pp)
     MonitorHw.from_plant_params(pp)
     TempSensorsHw.from_plant_params(pp)
-    DatapathHw.from_plant_params(pp)
-    LaserHw.from_plant_params(pp)
+    DatapathHw.assembly_datapath_from_preset(pp)
+    LaserHw.assembly_laser_from_preset(pp)
     assert hp.law.shape == (3,)
     spec = ControllerSpec.from_config(cfg, n_batch=3, nominal=cfg)
     assert spec.period_ticks >= 1

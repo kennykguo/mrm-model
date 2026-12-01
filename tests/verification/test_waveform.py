@@ -251,7 +251,7 @@ def test_time_domain_lockin_matches_linearization():
 
 def test_prbs_is_the_datapath_prbs():
     for k in (7, 9, 15):
-        assert np.array_equal(prbs(k), datapath.prbs_bits(k, datapath.PRBS_TAPS[k]))
+        assert np.array_equal(prbs(k), datapath.assembly_prbs_cycle(k, datapath.PRBS_TAPS[k]))
         m, t = pattern_stats(prbs(k))
         assert m == pytest.approx(2 ** (k - 1) / (2 ** k - 1))
         assert t == pytest.approx(2 ** (k - 1) / (2 ** k - 1))

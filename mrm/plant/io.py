@@ -15,7 +15,7 @@
 # latest channels hold their last value.
 # new flags identify deliveries at the current edge.
 # interval counts report events since the preceding release.
-# pack_obs_row defines the flags for each channel.
+# packing_released_observation defines the flags for each channel.
 # B denotes worlds and N rings per world.
 # compiled helpers take arrays and scalars and also run without numba.
 from __future__ import annotations
@@ -34,12 +34,11 @@ from numba import njit
 from mrm.core.channels import OBS_ACTIVE_RING, OBS_TICK
 from mrm.core.timing import fifo_capacity
 
-__all__ = [
-    "SRC_NAMES", "DST_NAMES", "ChannelMaps", "pack_obs_row", "clip_act_row", "pipe_push_row", "pipe_pop_row",
-    "apply_act_row", "pipe_capacity", "ActuatorBank", "SensorBank",
-    "OM_SRC", "OM_VAL_OFFSET", "OM_VAL_SIZE", "OM_NEW_OFFSET", "OM_NEW_SIZE", "OM_AUX",
-    "AM_DST", "AM_OFFSET", "AM_SIZE", "AM_MIN", "AM_MAX", "AM_PER_RING",
-]
+__all__ = ['SRC_NAMES', 'DST_NAMES', 'ChannelMaps', 'packing_released_observation', 'validation_clip_actuator_codes',
+ 'io_enqueue_command_vector', 'io_release_due_command_vector', 'io_latch_actuator_registers',
+ 'helper_command_queue_capacity', 'ActuatorBank', 'SensorBank', 'OM_SRC', 'OM_VAL_OFFSET', 'OM_VAL_SIZE',
+ 'OM_NEW_OFFSET', 'OM_NEW_SIZE', 'OM_AUX', 'AM_DST', 'AM_OFFSET', 'AM_SIZE', 'AM_MIN', 'AM_MAX',
+ 'AM_PER_RING']
 
 # sensor sources (obs_map column 0)
 SRC_MON_SAMPLES = 0     # tx.monitor.samples - the released monitor codes (N, M)
@@ -152,8 +151,6 @@ class ChannelMaps:
                    obs_size=int(layout.obs_size), act_size=int(layout.act_size), act_init=initial_codes,
                    m=int(spec.samples_per_step))
 
-    from_spec = packing_channel_maps
-
 
 # return the command slots needed for one push per controller edge and a pop every plant tick.
 def helper_command_queue_capacity(
@@ -164,8 +161,6 @@ def helper_command_queue_capacity(
 ):
     # a command can arrive at each edge while earlier commands are waiting to latch.
     return fifo_capacity(int(latency_ticks), max(int(period_ticks), 1), 1)
-
-pipe_capacity = helper_command_queue_capacity
 
 
 # write one world's obs_i64 (AbiLayout of mrm.core.channels) from the released sensor values.
@@ -280,8 +275,6 @@ def packing_released_observation(
                     # some channels share one delivery flag across multiple values.
                     obs[new_offset + n] = is_new
 
-pack_obs_row = packing_released_observation
-
 
 # clip one world's flat action array to each channel's allowed range in place.
 # clip before any dtype cast.
@@ -318,8 +311,6 @@ def validation_clip_actuator_codes(
                 clipped_count += 1
     return clipped_count
 
-clip_act_row = validation_clip_actuator_codes
-
 
 # queue a complete action vector for its latch_tick.
 # vals has shape (D, act_size), ticks (D,), and meta (2,) holds [head, count].
@@ -350,8 +341,6 @@ def io_enqueue_command_vector(
     meta[1] += 1
     # the complete vector and its latch tick now occupy one slot.
     return True
-
-pipe_push_row = io_enqueue_command_vector
 
 
 # copy all commands due by now into out, leaving the newest due vector.
@@ -384,8 +373,6 @@ def io_release_due_command_vector(
         meta[1] -= 1
         command_ready = True
     return command_ready
-
-pipe_pop_row = io_release_due_command_vector
 
 
 # route one latched action vector to DAC command arrays and held registers.
@@ -436,8 +423,6 @@ def io_latch_actuator_registers(
                 # the remaining destination is the per-line laser tuning register.
                 tune[j] = command_code
 
-apply_act_row = io_latch_actuator_registers
-
 
 # Python form of the controller pipeline and the non-DAC actuator registers for B worlds (the NumPy reference engine uses it - the compiled kernel uses the same njit helpers on its own arrays).
 # `push(edge_tick, act)` queues a validated (B, act_size) command vector to latch at edge + latency_ticks - `pop(tick)` returns (heater_cmd, heater_valid, bias_cmd, bias_valid, popped (B,)) for the plant interval [tick, tick + 1) and updates `assign`, `bs_thr`, `pga`, `tune`.
@@ -445,7 +430,7 @@ class ActuatorBank:
 
     # allocate independent command queues and initialize the held registers for each simulated bank.
     # axes - B = simulated worlds, N = physical rings.
-    def assembly_actuator_bank(
+    def __init__(
         self: ActuatorBank,  # self = bank (mixed units) - per-world command queues and held registers - type ActuatorBank
         maps: ChannelMaps,  # maps = M (mixed units) - flattened sensor and actuator channel maps - type ChannelMaps
         batch: int,  # batch = B (1) - number of simulated devices - type int scalar
@@ -490,8 +475,6 @@ class ActuatorBank:
                 self.act[:, o:o + sz] = init_bias
         self._scratch = np.zeros_like(self.act[0])
 
-    __init__ = assembly_actuator_bank
-
     # Queue a validated (B, act_size) command vector computed at edge_tick (latches at edge + latency).
     # axes - A = flat action slots, B = simulated worlds.
     def io_enqueue_controller_actions(
@@ -508,8 +491,6 @@ class ActuatorBank:
             if not io_enqueue_command_vector(self.vals[b], self.ticks[b], self.meta[b], act[b],
                                  np.int64(edge_tick + self.latency_ticks)):
                 raise RuntimeError("controller pipeline overflow (more edges in flight than its capacity)")
-
-    push = io_enqueue_controller_actions
 
     # return the heater and bias commands due at tick, their valid flags, and a per-world popped flag.
     # also update held non-DAC registers.
@@ -547,14 +528,12 @@ class ActuatorBank:
             popped,
         )
 
-    pop = io_release_controller_actions
-
 
 # the sensor side of the plant for the Python reference engine - monitor, temperature sensors, heater readback and the data path, released as the channel dictionaries (with their new-sample flags).
 class SensorBank:
 
     # bind each installed sensor bank to the same controller-edge release.
-    def assembly_sensor_bank(
+    def __init__(
         self: SensorBank,  # self = bank (mixed units) - installed sensor banks and delivery state - type SensorBank
         monitor: MonitorBank,  # monitor = monitor (mixed units) - drop-monitor acquisition bank - type MonitorBank
         temps: TempSensorBank | None = None,  # temps = temps (mixed units) - optional temperature acquisition bank - type TempSensorBank | None
@@ -564,8 +543,6 @@ class SensorBank:
         None  # return = None - attach the installed measurement banks - type None
     ):
         self.monitor, self.temps, self.readback, self.datapath = monitor, temps, readback, datapath
-
-    __init__ = assembly_sensor_bank
 
     # release channel values and new flags before the controller runs at tick now.
     # run the optional bitstat callback before releasing data-path counts.
@@ -595,7 +572,7 @@ class SensorBank:
             # finish the optional threshold window before exposing its new count.
             if bitstat is not None:
                 bitstat()
-            bank_sensors, bank_new_flags = self.datapath.release(now)
+            bank_sensors, bank_new_flags = self.datapath.io_release_lane_counts(now)
             sensors.update(bank_sensors)
             new.update(bank_new_flags)
         n_worlds, n_rings = heater_applied.shape
@@ -608,14 +585,3 @@ class SensorBank:
             sensors,
             new,
         )
-
-    release = io_release_sensor_channels
-
-__all__ += [
-    "helper_command_queue_capacity",
-    "packing_released_observation",
-    "validation_clip_actuator_codes",
-    "io_enqueue_command_vector",
-    "io_release_due_command_vector",
-    "io_latch_actuator_registers",
-]

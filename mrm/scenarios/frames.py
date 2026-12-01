@@ -9,7 +9,7 @@ import numpy as np
 
 from .components import Component, ResetSpec
 from .evaluation import scen_eval, scen_next_break_b, scen_render
-from .signals import SI_CLIP, SI_NC, SIGNAL_BY_NAME, SIGNALS, ScenarioError, signal_id
+from .signals import SI_CLIP, SI_NC, SIGNAL_BY_NAME, SIGNALS, ScenarioError, helper_signal_index
 
 
 # hold the arrays used by the scenario kernels.
@@ -97,7 +97,7 @@ class ScenarioArrays:
     # scen_next_break_b for one signal and batch element.
     def next_break(self, signal: str, tick: int, b: int = 0) -> int:
         component_row, table_row = self.row(b)
-        return int(scen_next_break_b(np.int64(signal_id(signal)), np.int64(tick), self.compression, self.sig_i64,
+        return int(scen_next_break_b(np.int64(helper_signal_index(signal)), np.int64(tick), self.compression, self.sig_i64,
                                      self.comp_i64, component_row, table_row))
 
     # evaluate on ticks tick0 + i*stride (i < n_ticks), or on explicit `ticks` - returns a DisturbanceFrame.
@@ -162,7 +162,7 @@ class DisturbanceFrame:
         self.aggressor_sites = tuple(self.aggressor_sites)
         T = None
         for k, v in self.signals.items():
-            signal_id(k)
+            helper_signal_index(k)
             a = np.asarray(v, dtype=np.float64)
             if a.ndim == 1:
                 a = a[:, None, None]

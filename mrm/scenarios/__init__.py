@@ -18,7 +18,7 @@ from mrm.scenarios.generators import (
     SIGNALS, SIGNAL_BY_NAME, AggressorSpec, CompressionError, Component, ConvergenceCertificate, ConvergenceReport,
     DisturbanceFrame, ResetSpec, Scenario, ScenarioArrays, ScenarioError, SignalSpec, assess_convergence,
     check_time_compression, convergence_plan, require_compression_validated, scen_eval, scen_eval_b, scen_init_b,
-    scen_eval_signal_b, scen_next_break_b, scen_render, signal_id, stack,
+    scen_eval_signal_b, scen_next_break_b, scen_render, helper_signal_index, stack,
 )
 from mrm.scenarios.calibrate import (
     AggressorTarget, CalibratedWaveform, FosterResponse, calibrate_aggressor_power, calibrate_scenario,
@@ -28,7 +28,7 @@ from mrm.scenarios.registry import available, create, describe, from_config, reg
 from mrm.scenarios import library
 
 __all__ = [
-    "SIGNALS", "SIGNAL_BY_NAME", "SignalSpec", "signal_id", "Component", "AggressorSpec", "ResetSpec", "Scenario",
+    "SIGNALS", "SIGNAL_BY_NAME", "SignalSpec", "helper_signal_index", "Component", "AggressorSpec", "ResetSpec", "Scenario",
     "ScenarioArrays", "DisturbanceFrame", "ScenarioError", "CompressionError", "stack",
     "scen_eval", "scen_init_b", "scen_eval_b", "scen_eval_signal_b", "scen_next_break_b", "scen_render",
     "check_time_compression", "convergence_plan", "assess_convergence", "require_compression_validated",

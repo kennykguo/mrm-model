@@ -35,9 +35,9 @@ sys.path.insert(0, str(ROOT / "tools"))
 from mrm.plant import optics  # noqa: E402
 from mrm.plant import phase  # noqa: E402
 from mrm.plant import electrical  # noqa: E402
-from mrm.plant.laser import laser_tick_row  # noqa: E402
+from mrm.plant.laser import physics_emit_laser_lines_for_world  # noqa: E402
 from mrm.plant.sensing import monitor_tick_row, temp_tick_row, readback_tick_row  # noqa: E402
-from mrm.plant.datapath import errors_tick_ber_row, pattern_tick_row  # noqa: E402
+from mrm.plant.datapath import physics_accumulate_errors_from_ber_for_world, physics_transmit_pattern_for_world  # noqa: E402
 from mrm.sim import kernel  # noqa: E402
 from mrm.sim.kernel import _world_row  # noqa: E402
 from mrm.sim.metrics import metrics_tick_row  # noqa: E402
@@ -62,7 +62,7 @@ def p_laser(P, S, b, k0, n):
     en_b = lf[kernel.LF_EN_B] > 0.5
     for i in range(n):
         k = k0 + i
-        laser_tick_row(k, P.dt, P.las_tcomp, P.las_grid_s, P.las_depth, P.las_f0[b], P.las_p0[b], P.las_frate[b],
+        physics_emit_laser_lines_for_world(k, P.dt, P.las_tcomp, P.las_grid_s, P.las_depth, P.las_f0[b], P.las_p0[b], P.las_frate[b],
                        P.las_prate[b], P.las_frw[b], P.las_prw[b], P.las_rho_f[b], P.las_rho_p[b], P.las_module,
                        P.las_nmod, P.las_rin[b], en_b, lf[kernel.LF_DF], lf[kernel.LF_PS], lf[kernel.LF_TUNE_HZ],
                        P.las_key_drift[b], P.las_key_rin[b], S.las_cache_j[b], S.las_wlo[b], S.las_whi[b],
@@ -75,7 +75,7 @@ def p_pattern(P, S, b, k0, n):
     ri = S.ring_int[b]
     rbb = S.ring_bool[b]
     for i in range(n):
-        pattern_tick_row(k0 + i, P.dp_mode, P.dp_bpt_i, P.dp_bpt_f, rf[kernel.RF_DENS], rbb[kernel.RB_DP_ON],
+        physics_transmit_pattern_for_world(k0 + i, P.dp_mode, P.dp_bpt_i, P.dp_bpt_f, rf[kernel.RF_DENS], rbb[kernel.RB_DP_ON],
                          P.dp_words, P.dp_pre, P.dp_period, P.dp_key_pat[b], ri[kernel.RI_DP_BITPOS],
                          ri[kernel.RI_DP_N1], ri[kernel.RI_DP_NB], rf[kernel.RF_RHO])
 
@@ -218,7 +218,7 @@ def p_sensors(P, S, b, k0, n):
                          S.mo_si[b], S.mo_fx[b], S.mo_fc[b], S.mo_fv[b], S.mo_fr[b], S.mo_fm[b],
                          r8[kernel.R8_MO_SAMPLED])
         S.mo_fm[b, :, 1] = 0                 # keep the FIFO from filling (no release in this loop)
-        errors_tick_ber_row(kk, rf[kernel.RF_BER], ri[kernel.RI_DP_NB], P.dp_err_period, P.dp_err_lat[b],
+        physics_accumulate_errors_from_ber_for_world(kk, rf[kernel.RF_BER], ri[kernel.RI_DP_NB], P.dp_err_period, P.dp_err_lat[b],
                             P.dp_key_dp[b], rf[kernel.RF_DP_LAM], S.dp_fv[b], S.dp_fr[b], S.dp_fm[b],
                             rbb[kernel.RB_ERR_NEW])
         S.dp_fm[b, :, 1] = 0

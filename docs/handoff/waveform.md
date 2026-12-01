@@ -21,7 +21,7 @@ Contract items: 07 P2-6 (waveform mode and the normalized LUT), D9 (relOMA = OMA
    is the exact linearization, including backscatter and loss modulation. For g = 0 it equals the Sacher & Poon /
    Karimelahi closed form to 1e-10 (poles -kappa/2 +- i Delta, zero at -(kappa_i + kappa_d)). It reproduces every row
    of the 03 section 5.6 bandwidth and peaking table to its printed digits (including the q rows).
-2. `driver`: patterns are PRBS7/9/15/23/31 (the same sequence as `mrm.plant.datapath.prbs_bits`) and cyclic Markov
+2. `driver`: patterns are PRBS7/9/15/23/31 (the same sequence as `mrm.plant.datapath.assembly_prbs_cycle`) and cyclic Markov
    patterns with a given mark density and transition density. The NRZ source has Gaussian edges (an assumed form) and
    drives the junction through R_drv. The junction network is one node (C_pad = 0) or two nodes, with C_j(V) and
    R_s(V) from the junction table. It is integrated by RK4 with substeps. The energy dissipated in R_s per

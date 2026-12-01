@@ -27,7 +27,8 @@ from mrm.control.api import ControllerSpec
 from mrm.core import rng
 from mrm.params.realize import RealizeError
 from mrm.plant import sensing
-from mrm.plant.datapath import _SLOT_BS_N1, prbs_table, prbs_window_ones
+from mrm.plant.traffic.constants import _SLOT_BS_N1
+from mrm.plant.datapath import cache_prbs_count_table, helper_count_prbs_window_ones
 from mrm.plant.plant import Plant
 from mrm.scenarios import library
 from mrm.scenarios import registry as scenario_registry
@@ -87,10 +88,10 @@ def test_bitstat_window_is_the_exact_prbs_window_at_every_edge(mode):
     plant, spec = _plant(cfg)
     seen = _bitstat_at_edges(plant, spec, 300)
     assert len(seen) >= 30 and seen[0][0] == 0
-    words, pre, period = prbs_table(int(mode[4:]))
+    words, pre, period = cache_prbs_count_table(int(mode[4:]))
     win = int(plant.P.dp_win_bits)
     for tick, n1, pos in seen:
-        want = np.array([[prbs_window_ones(words, pre, period, (int(p) - win) % period, win) for p in row]
+        want = np.array([[helper_count_prbs_window_ones(words, pre, period, (int(p) - win) % period, win) for p in row]
                          for row in pos])
         np.testing.assert_array_equal(n1, want, err_msg=f"edge {tick}")
     # the window is not degenerate: it moves with the sequence

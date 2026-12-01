@@ -534,7 +534,7 @@ Config sources are read from the code that builds each group in mrm/params/reali
 | `dp_mode` |  | Bit pattern mode (PATTERN_* of mrm.plant.datapath). | index | () | `pp.flags.pattern_noise` |
 | `dp_bpt_i` |  | Bits per tick when it is an integer (else -1). | count | () | `pp.datapath.bitrate_hz`, `pp.timing.dt_s` |
 | `dp_bpt_f` |  | Bits per tick. | count | () | `pp.datapath.bitrate_hz`, `pp.timing.dt_s` |
-| `dp_words` |  | PRBS table: packed bit words. datapath.prbs_table of the PRBS order. |  | (n_w,) | `pp.flags.pattern_noise` |
+| `dp_words` |  | PRBS table: packed bit words. datapath.cache_prbs_count_table of the PRBS order. |  | (n_w,) | `pp.flags.pattern_noise` |
 | `dp_pre` |  | PRBS table: prefix ones counts. | count | (n_w + 1,) | `pp.flags.pattern_noise` |
 | `dp_period` |  | PRBS period (0: no table). | count | () | `pp.flags.pattern_noise` |
 | `dp_key_pat` |  | Counter-RNG key of the bit pattern (noise seed). | key | (B,) | `seed.pattern` |
@@ -763,21 +763,21 @@ One plant step [k, k + h) runs these parts in this order (kernel._world_loop). E
 
 | value | symbol | kind | meaning | unit | shape | updated by | depends on |
 |---|---|---|---|---|---|---|---|
-| `S.act` |  | ctrl_io | Held command vector act_i64 (every actuator channel), clipped to the channel ranges. A controller reset fills the heater and bias entries from the latched registers (kernel._sync_act_a). Initial value: Plant._reset: the channels' init values and the initial DAC codes. | code | (B, A) | controller.step, kernel._push_act_a, io.clip_act_row | `P.act_map` `S.obs` `act.datapath.bitstat_threshold` `act.laser.tune` `act.monitor.pga_select` `act.tx.assignment` `act.tx.bias` `act.tx.heater` `ring_int.bi_reg` `ring_int.he_reg` |
+| `S.act` |  | ctrl_io | Held command vector act_i64 (every actuator channel), clipped to the channel ranges. A controller reset fills the heater and bias entries from the latched registers (kernel._sync_act_a). Initial value: Plant._reset: the channels' init values and the initial DAC codes. | code | (B, A) | controller.step, kernel._push_act_a, io.validation_clip_actuator_codes | `P.act_map` `S.obs` `act.datapath.bitstat_threshold` `act.laser.tune` `act.monitor.pga_select` `act.tx.assignment` `act.tx.bias` `act.tx.heater` `ring_int.bi_reg` `ring_int.he_reg` |
 | `S.ctrl_s_f64` |  | ctrl_io | Float state of the compiled controller. Also written by the fast kernel (controller.fast_kernel). |  | (B, n) | controller.step | `S.ctrl_p_f64` `S.ctrl_s_f64_init` `S.obs` |
 | `S.ctrl_s_i64` |  | ctrl_io | Integer state of the compiled controller. Also written by the fast kernel (controller.fast_kernel). |  | (B, n) | controller.step | `S.ctrl_p_i64` `S.ctrl_s_i64_init` `S.obs` |
 | `S.fact` |  | ctrl_io | Fast-kernel action: heater and bias code offsets (held until the next call). | code | (B, 2N) | controller.fast_kernel | `S.ctrl_s_f64` `S.ctrl_s_i64` `S.fobs` |
 | `S.fobs` |  | ctrl_io | Fast-kernel observation: [tick, N, new, code, sample tick] of the samples released now. | code | (B, 2 + 3N) | kernel._fast_tick_a | `P.mo_lat` `S.mo_fm` `S.mo_fr` `S.mo_fv` `ring_int.fast_seen` |
 | `S.mo_samples` |  | ctrl_io | Monitor samples released at the last edge (channel tx.monitor.samples). | code | (B, N, M) | sensing.monitor_release_row | `P.mo_lat` `S.mo_fm` `S.mo_fr` `S.mo_fv` |
 | `S.mo_ticks` |  | ctrl_io | Sample tick of each released monitor sample (channel tx.monitor.sample_ticks). | tick | (B, N, M) | sensing.monitor_release_row | `P.mo_lat` `S.mo_fm` `S.mo_fr` |
-| `S.obs` |  | ctrl_io | Observation vector obs_i64 packed at the edge (every sensor channel and its new flag). | code | (B, n_obs) | io.pack_obs_row | `P.obs_map` `P.schedule` `S.mo_samples` `S.mo_ticks` `S.ts_latest` `S.ts_new` `ring_bool.err_valid` `ring_bool.mo_new` `ring_bool.mo_over` `ring_bool.mo_valid` `ring_bool.rb_new` `ring_int.bi_reg` `ring_int.bs_above` `ring_int.dp_bits` `ring_int.dp_err` `ring_int.dp_ones` `ring_int.he_reg` `ring_int.mo_count` `ring_int.mo_latest` `ring_int.rb_i` `ring_int.rb_v` `world_int.edge_idx` |
-| `S.pipe_meta` |  | state | Controller pipeline: [head, count]. | index | (B, 2) | io.pipe_push_row, io.pipe_pop_row | `P.ctrl_latency` |
-| `S.pipe_ticks` |  | state | Controller pipeline: latch tick of each queued command. | tick | (B, D) | io.pipe_push_row | `P.ctrl_latency` |
-| `S.pipe_vals` |  | state | Controller pipeline: queued command vectors (the controller latency). | code | (B, D, A) | io.pipe_push_row | `S.act` |
-| `S.sat` |  | counter | Clip count of every command element (run total). | count | (B, A) | io.clip_act_row | `P.act_map` `S.act` |
+| `S.obs` |  | ctrl_io | Observation vector obs_i64 packed at the edge (every sensor channel and its new flag). | code | (B, n_obs) | io.packing_released_observation | `P.obs_map` `P.schedule` `S.mo_samples` `S.mo_ticks` `S.ts_latest` `S.ts_new` `ring_bool.err_valid` `ring_bool.mo_new` `ring_bool.mo_over` `ring_bool.mo_valid` `ring_bool.rb_new` `ring_int.bi_reg` `ring_int.bs_above` `ring_int.dp_bits` `ring_int.dp_err` `ring_int.dp_ones` `ring_int.he_reg` `ring_int.mo_count` `ring_int.mo_latest` `ring_int.rb_i` `ring_int.rb_v` `world_int.edge_idx` |
+| `S.pipe_meta` |  | state | Controller pipeline: [head, count]. | index | (B, 2) | io.io_enqueue_command_vector, io.io_release_due_command_vector | `P.ctrl_latency` |
+| `S.pipe_ticks` |  | state | Controller pipeline: latch tick of each queued command. | tick | (B, D) | io.io_enqueue_command_vector | `P.ctrl_latency` |
+| `S.pipe_vals` |  | state | Controller pipeline: queued command vectors (the controller latency). | code | (B, D, A) | io.io_enqueue_command_vector | `S.act` |
+| `S.sat` |  | counter | Clip count of every command element (run total). | count | (B, A) | io.validation_clip_actuator_codes | `P.act_map` `S.act` |
 | `S.ts_latest` |  | ctrl_io | Latest released temperature-sensor code (held; channel temp.<name>). | code | (B, S) | sensing.temp_release_row | `S.ts_fm` `S.ts_fr` `S.ts_fv` |
 | `S.ts_new` |  | ctrl_io | True when a temperature-sensor code was released at the edge. | flag | (B, S) | sensing.temp_release_row | `S.ts_fm` `S.ts_fr` |
-| `ring_bool.err_valid` |  | ctrl_io | True when a new error count was released at the edge (channel rx.error_count_valid). | flag | (B, N) | datapath.errors_release_row | `S.dp_fm` `S.dp_fr` |
+| `ring_bool.err_valid` |  | ctrl_io | True when a new error count was released at the edge (channel rx.error_count_valid). | flag | (B, N) | datapath.io_release_error_counts_for_world | `S.dp_fm` `S.dp_fr` |
 | `ring_bool.mo_new` |  | ctrl_io | True when at least one monitor sample was released at the edge. | flag | (B, N) | sensing.monitor_release_row | `S.mo_fm` `S.mo_fr` |
 | `ring_bool.mo_over` |  | ctrl_io | True when a released monitor sample clipped at an ADC rail (channel adc_overrange). | flag | (B, N) | sensing.monitor_release_row | `S.mo_fm` `S.mo_fr` `S.mo_fv` |
 | `ring_bool.mo_valid` |  | ctrl_io | False when a fault masked a released monitor sample (channel monitor_valid). Initial value: Plant._reset: True. | flag | (B, N) | sensing.monitor_release_row | `S.mo_fm` `S.mo_fr` `S.mo_fv` |
@@ -786,11 +786,11 @@ One plant step [k, k + h) runs these parts in this order (kernel._world_loop). E
 | `ring_float.mu1` | $\mu_1$ | tick | Ideal monitor code of NRZ level 1 for the bit-statistics sampler. | code | (B, N) | sensing.monitor_level_codes_row | `P.mo_pga` `P.mo_pr` `P.mo_pw` `ring_float.p_bg` `ring_float.t_adc` `ring_float.t_pd` `ring_int.pga` `selfheat.r_drop_sum1` |
 | `ring_float.sig0` | $\sigma_0$ | tick | Noise of a level-0 bit sample at the sampler bandwidth. | code | (B, N) | sensing.monitor_level_codes_row | `P.dp_bs_stia` `P.dp_bs_tau` `P.dp_rin` `P.mo_pga` `P.mo_pr` `P.mo_pw` `P.mo_shot` `ring_float.p_bg` `ring_float.t_adc` `ring_float.t_pd` `ring_int.pga` `selfheat.r_drop_sum0` |
 | `ring_float.sig1` | $\sigma_1$ | tick | Noise of a level-1 bit sample at the sampler bandwidth. | code | (B, N) | sensing.monitor_level_codes_row | `P.dp_bs_stia` `P.dp_bs_tau` `P.dp_rin` `P.mo_pga` `P.mo_pr` `P.mo_pw` `P.mo_shot` `ring_float.p_bg` `ring_float.t_adc` `ring_float.t_pd` `ring_int.pga` `selfheat.r_drop_sum1` |
-| `ring_int.bs_a0` |  | counter | Above-threshold samples of the zeros in the latest window. | count | (B, N) | datapath.bitstat_window_row | `P.dp_key_dp` `P.dp_win_bits` `ring_float.mu0` `ring_float.sig0` `ring_int.bs_n1` `ring_int.bs_thr` |
-| `ring_int.bs_a1` |  | counter | Above-threshold samples of the ones in the latest window. | count | (B, N) | datapath.bitstat_window_row | `P.dp_key_dp` `ring_float.mu1` `ring_float.sig1` `ring_int.bs_n1` `ring_int.bs_thr` |
-| `ring_int.bs_above` |  | ctrl_io | Bit-statistics samples above the threshold in the latest window (channel datapath.bitstat_above). | count | (B, N) | datapath.bitstat_window_row | `P.dp_key_dp` `P.dp_mode` `P.dp_period` `P.dp_pre` `P.dp_win_bits` `P.dp_words` `ring_float.dens` `ring_float.mu0` `ring_float.mu1` `ring_float.sig0` `ring_float.sig1` `ring_int.bs_thr` `ring_int.dp_bitpos` |
-| `ring_int.bs_n1` |  | counter | Ones in the latest bit-statistics window (known to the transmitter). | count | (B, N) | datapath.bitstat_window_row | `P.dp_key_dp` `P.dp_mode` `P.dp_win_bits` `ring_float.dens` `ring_int.dp_bitpos` |
-| `ring_int.dp_err` |  | ctrl_io | Latest released error count (held; channel rx.error_count). | count | (B, N) | datapath.errors_release_row | `S.dp_fm` `S.dp_fr` `S.dp_fv` |
+| `ring_int.bs_a0` |  | counter | Above-threshold samples of the zeros in the latest window. | count | (B, N) | datapath.physics_monitor_bit_window_for_world | `P.dp_key_dp` `P.dp_win_bits` `ring_float.mu0` `ring_float.sig0` `ring_int.bs_n1` `ring_int.bs_thr` |
+| `ring_int.bs_a1` |  | counter | Above-threshold samples of the ones in the latest window. | count | (B, N) | datapath.physics_monitor_bit_window_for_world | `P.dp_key_dp` `ring_float.mu1` `ring_float.sig1` `ring_int.bs_n1` `ring_int.bs_thr` |
+| `ring_int.bs_above` |  | ctrl_io | Bit-statistics samples above the threshold in the latest window (channel datapath.bitstat_above). | count | (B, N) | datapath.physics_monitor_bit_window_for_world | `P.dp_key_dp` `P.dp_mode` `P.dp_period` `P.dp_pre` `P.dp_win_bits` `P.dp_words` `ring_float.dens` `ring_float.mu0` `ring_float.mu1` `ring_float.sig0` `ring_float.sig1` `ring_int.bs_thr` `ring_int.dp_bitpos` |
+| `ring_int.bs_n1` |  | counter | Ones in the latest bit-statistics window (known to the transmitter). | count | (B, N) | datapath.physics_monitor_bit_window_for_world | `P.dp_key_dp` `P.dp_mode` `P.dp_win_bits` `ring_float.dens` `ring_int.dp_bitpos` |
+| `ring_int.dp_err` |  | ctrl_io | Latest released error count (held; channel rx.error_count). | count | (B, N) | datapath.io_release_error_counts_for_world | `S.dp_fm` `S.dp_fr` `S.dp_fv` |
 | `ring_int.fast_seen` |  | state | Release tick of the last monitor sample the fast kernel received. Initial value: Plant._reset: -1. | tick | (B, N) | kernel._fast_tick_a | `P.fast_on` `S.mo_fr` |
 | `ring_int.mo_count` |  | ctrl_io | Monitor samples released at the last edge (channel tx.monitor.count). | count | (B, N) | sensing.monitor_release_row | `P.mo_lat` `S.mo_fm` `S.mo_fr` `S.mo_fv` |
 | `ring_int.mo_latest` |  | ctrl_io | Latest released monitor ADC code (held; channel tx.monitor.latest). | code | (B, N) | sensing.monitor_release_row | `P.mo_lat` `S.mo_fm` `S.mo_fr` `S.mo_fv` |
@@ -805,22 +805,22 @@ One plant step [k, k + h) runs these parts in this order (kernel._world_loop). E
 | `world_int.sat_first_elem` |  | counter | act_i64 index of the first out-of-range command element. | index | (B,) | kernel._first_out_of_range_a | `P.act_map` `S.act` |
 | `world_int.sat_first_tick` |  | counter | Tick of the first out-of-range command element (-1 none). Initial value: Plant._reset: -1. | tick | (B,) | kernel._first_out_of_range_a | `P.act_map` `S.act` |
 | `world_int.sat_first_val` |  | counter | Value of the first out-of-range command element. | code | (B,) | kernel._first_out_of_range_a | `P.act_map` `S.act` |
-| `world_int.sat_total` |  | counter | Command elements clipped to their channel range (run total). | count | (B,) | kernel._push_act_a, io.clip_act_row | `P.act_map` `S.act` |
+| `world_int.sat_total` |  | counter | Command elements clipped to their channel range (run total). | count | (B,) | kernel._push_act_a, io.validation_clip_actuator_codes | `P.act_map` `S.act` |
 
 ### Commands latched
 
 | value | symbol | kind | meaning | unit | shape | updated by | depends on |
 |---|---|---|---|---|---|---|---|
-| `S.act_popped` |  | tick | Command vector popped from the pipeline at its latch tick (also the round-robin save). | code | (B, A) | io.pipe_pop_row | `S.pipe_meta` `S.pipe_ticks` `S.pipe_vals` |
-| `S.tune` |  | ctrl_io | laser.tune register of each line. Initial value: Plant._reset: the channel's init value. | code | (B, L) | io.apply_act_row | `P.act_map` `S.act_popped` |
+| `S.act_popped` |  | tick | Command vector popped from the pipeline at its latch tick (also the round-robin save). | code | (B, A) | io.io_release_due_command_vector | `S.pipe_meta` `S.pipe_ticks` `S.pipe_vals` |
+| `S.tune` |  | ctrl_io | laser.tune register of each line. Initial value: Plant._reset: the channel's init value. | code | (B, L) | io.io_latch_actuator_registers | `P.act_map` `S.act_popped` |
 | `ring_bool.popped` |  | tick | True when a heater command latched at this tick (input of the slew metric). | flag | (B, N) | kernel._world_loop | `ring_bool.val_h` |
-| `ring_bool.val_b` |  | tick | True when a bias command is valid at this tick (latched, or the scenario bias). | flag | (B, N) | io.apply_act_row | `P.act_map` `P.bias_ctrl` `S.act_popped` |
-| `ring_bool.val_h` |  | tick | True when a heater command latched at this tick. | flag | (B, N) | io.apply_act_row | `P.act_map` `S.act_popped` |
-| `ring_int.assign` |  | ctrl_io | tx.assignment register: the line the controller declares for the ring (-1 none). Initial value: Plant._reset: -1, or the channel's init value. | index | (B, N) | io.apply_act_row | `P.act_map` `S.act_popped` |
-| `ring_int.bi_cmd` |  | tick | Bias command of this tick: the latched controller command, or the scenario bias converted to a code when the scenario owns tx.bias. Also written in section bias (kernel._world_loop) when P.bias_ctrl == 0. | code | (B, N) | io.apply_act_row | `P.act_map` `P.bi_bits` `P.bi_vmax` `P.bi_vmin` `P.bias_ctrl` `S.act_popped` `S.sc_v0` |
-| `ring_int.bs_thr` |  | ctrl_io | datapath.bitstat_threshold register (monitor codes). Initial value: Plant._reset: the channel's init value. | code | (B, N) | io.apply_act_row | `P.act_map` `S.act_popped` |
-| `ring_int.he_cmd` |  | tick | Heater command latched at this tick. | code | (B, N) | io.apply_act_row | `P.act_map` `S.act_popped` |
-| `ring_int.pga` |  | ctrl_io | monitor.pga_select register (index into the PGA gains). Initial value: Plant._reset: the channel's init value. | index | (B, N) | io.apply_act_row | `P.act_map` `S.act_popped` |
+| `ring_bool.val_b` |  | tick | True when a bias command is valid at this tick (latched, or the scenario bias). | flag | (B, N) | io.io_latch_actuator_registers | `P.act_map` `P.bias_ctrl` `S.act_popped` |
+| `ring_bool.val_h` |  | tick | True when a heater command latched at this tick. | flag | (B, N) | io.io_latch_actuator_registers | `P.act_map` `S.act_popped` |
+| `ring_int.assign` |  | ctrl_io | tx.assignment register: the line the controller declares for the ring (-1 none). Initial value: Plant._reset: -1, or the channel's init value. | index | (B, N) | io.io_latch_actuator_registers | `P.act_map` `S.act_popped` |
+| `ring_int.bi_cmd` |  | tick | Bias command of this tick: the latched controller command, or the scenario bias converted to a code when the scenario owns tx.bias. Also written in section bias (kernel._world_loop) when P.bias_ctrl == 0. | code | (B, N) | io.io_latch_actuator_registers | `P.act_map` `P.bi_bits` `P.bi_vmax` `P.bi_vmin` `P.bias_ctrl` `S.act_popped` `S.sc_v0` |
+| `ring_int.bs_thr` |  | ctrl_io | datapath.bitstat_threshold register (monitor codes). Initial value: Plant._reset: the channel's init value. | code | (B, N) | io.io_latch_actuator_registers | `P.act_map` `S.act_popped` |
+| `ring_int.he_cmd` |  | tick | Heater command latched at this tick. | code | (B, N) | io.io_latch_actuator_registers | `P.act_map` `S.act_popped` |
+| `ring_int.pga` |  | ctrl_io | monitor.pga_select register (index into the PGA gains). Initial value: Plant._reset: the channel's init value. | index | (B, N) | io.io_latch_actuator_registers | `P.act_map` `S.act_popped` |
 
 ### Scenario
 
@@ -837,14 +837,14 @@ One plant step [k, k + h) runs these parts in this order (kernel._world_loop). E
 
 | value | symbol | kind | meaning | unit | shape | updated by | depends on |
 |---|---|---|---|---|---|---|---|
-| `S.las_cache_j` |  | cache | Grid index of the cached Brownian values of the laser drift (-1 empty). Initial value: Plant._reset: -1. | index | (B, 1) | laser.laser_tick_row | `P.las_grid_s` `P.las_tcomp` |
-| `S.las_whi` |  | cache | Brownian values of the line and module drifts at grid point j + 1. | 1 | (B, 2, L + n_mod) | laser.laser_tick_row | `P.las_depth` `P.las_grid_s` `P.las_key_drift` |
-| `S.las_wlo` |  | cache | Brownian values of the line and module drifts at grid point j. | 1 | (B, 2, L + n_mod) | laser.laser_tick_row | `P.las_depth` `P.las_grid_s` `P.las_key_drift` |
+| `S.las_cache_j` |  | cache | Grid index of the cached Brownian values of the laser drift (-1 empty). Initial value: Plant._reset: -1. | index | (B, 1) | laser.physics_emit_laser_lines_for_world | `P.las_grid_s` `P.las_tcomp` |
+| `S.las_whi` |  | cache | Brownian values of the line and module drifts at grid point j + 1. | 1 | (B, 2, L + n_mod) | laser.physics_emit_laser_lines_for_world | `P.las_depth` `P.las_grid_s` `P.las_key_drift` |
+| `S.las_wlo` |  | cache | Brownian values of the line and module drifts at grid point j. | 1 | (B, 2, L + n_mod) | laser.physics_emit_laser_lines_for_world | `P.las_depth` `P.las_grid_s` `P.las_key_drift` |
 | `line_float.df` |  | tick | Frequency offset of the line from the scenario (signal laser.dfreq_hz). | Hz | (B, L) | kernel._world_loop | `S.sc_v0` |
 | `line_float.en_b` |  | tick | 1 when the line is on (scenario enable factor above 0). | flag | (B, L) | kernel._world_loop | `S.sc_v0` |
-| `line_float.f` | $f_L$ | tick | Line frequency in this tick (static error, drift, random walk, scenario step and laser.tune). | Hz | (B, L) | laser.laser_tick_row | `P.dt` `P.las_depth` `P.las_f0` `P.las_frate` `P.las_frw` `P.las_grid_s` `P.las_key_drift` `P.las_module` `P.las_nmod` `P.las_rho_f` `P.las_tcomp` `S.las_cache_j` `S.las_whi` `S.las_wlo` `line_float.df` `line_float.tune_hz` |
+| `line_float.f` | $f_L$ | tick | Line frequency in this tick (static error, drift, random walk, scenario step and laser.tune). | Hz | (B, L) | laser.physics_emit_laser_lines_for_world | `P.dt` `P.las_depth` `P.las_f0` `P.las_frate` `P.las_frw` `P.las_grid_s` `P.las_key_drift` `P.las_module` `P.las_nmod` `P.las_rho_f` `P.las_tcomp` `S.las_cache_j` `S.las_whi` `S.las_wlo` `line_float.df` `line_float.tune_hz` |
 | `line_float.lam` | $\lambda_L$ | tick | Line wavelength c / f. | m | (B, L) | kernel._world_loop | `line_float.f` |
-| `line_float.p` | $P_L$ | tick | Line power at the laser-module output in this tick (drift, random walk, RIN, scenario scale). | W | (B, L) | laser.laser_tick_row | `P.dt` `P.las_depth` `P.las_grid_s` `P.las_key_drift` `P.las_key_rin` `P.las_module` `P.las_nmod` `P.las_p0` `P.las_prate` `P.las_prw` `P.las_rho_p` `P.las_rin` `P.las_tcomp` `S.las_cache_j` `S.las_whi` `S.las_wlo` `line_float.en_b` `line_float.ps` |
+| `line_float.p` | $P_L$ | tick | Line power at the laser-module output in this tick (drift, random walk, RIN, scenario scale). | W | (B, L) | laser.physics_emit_laser_lines_for_world | `P.dt` `P.las_depth` `P.las_grid_s` `P.las_key_drift` `P.las_key_rin` `P.las_module` `P.las_nmod` `P.las_p0` `P.las_prate` `P.las_prw` `P.las_rho_p` `P.las_rin` `P.las_tcomp` `S.las_cache_j` `S.las_whi` `S.las_wlo` `line_float.en_b` `line_float.ps` |
 | `line_float.pchip` | $P_{L,\mathrm{chip}}$ | tick | Line power at the chip input: module power x input transmission x scenario loss x ramp. | W | (B, L) | kernel._world_loop | `P.las_input_t` `line_float.p` `world_float.loss_val` `world_float.ramp` |
 | `line_float.pdb_key` |  | cache | Scenario power step (dB) whose factor is in line_float.pdb_pow (cache key). Initial value: Plant._reset: nan (no key). | dB | (B, L) | kernel._world_loop | `S.sc_v0` |
 | `line_float.pdb_pow` |  | cache | Linear factor 10^(dB/10) of the scenario power step. | 1 | (B, L) | kernel._world_loop | `line_float.pdb_key` |
@@ -862,14 +862,14 @@ One plant step [k, k + h) runs these parts in this order (kernel._world_loop). E
 | `ring_float.boff` |  | tick | Bias voltage offset from the scenario (an offset on tx.bias). | V | (B, N) | kernel._world_loop | `S.sc_v0` |
 | `ring_float.dens` |  | tick | Ones density of the lane from the scenario (signal data.ones_density). Initial value: Plant._reset: the scenario value at k0. | 1 | (B, N) | kernel._world_loop | `S.sc_v0` |
 | `ring_float.en` |  | tick | Driver enable from the scenario: 1 sends data, 0 is idle. | 1 | (B, N) | kernel._world_loop | `S.sc_v0` |
-| `ring_float.rho` |  | tick | Realized ones density of the bits of the tick (the NRZ level weight the optics use). | 1 | (B, N) | datapath.pattern_tick_row | `P.dp_bpt_f` `P.dp_bpt_i` `P.dp_key_pat` `P.dp_mode` `P.dp_period` `P.dp_pre` `P.dp_words` `ring_bool.dp_on` `ring_float.dens` `ring_int.dp_bitpos` |
+| `ring_float.rho` |  | tick | Realized ones density of the bits of the tick (the NRZ level weight the optics use). | 1 | (B, N) | datapath.physics_transmit_pattern_for_world | `P.dp_bpt_f` `P.dp_bpt_i` `P.dp_key_pat` `P.dp_mode` `P.dp_period` `P.dp_pre` `P.dp_words` `ring_bool.dp_on` `ring_float.dens` `ring_int.dp_bitpos` |
 | `ring_float.swing` |  | tick | Swing scale from the scenario (signal data.swing_scale). Written, not read by the kernel (ring_float.swing_v holds the applied swing). | 1 | (B, N) | kernel._world_loop | `S.sc_v0` |
 | `ring_float.swing_v` | $V_1 - V_0$ | tick | Junction swing V_hi - V_lo applied in this tick (first the driver swing times the scenario scale, then the clamped levels). Written twice per step: the requested swing before the NRZ levels, the applied swing after them. | V | (B, N) | kernel._world_loop | `P.drv_swing` `S.sc_v0` `ring_float.v_hi` `ring_float.v_lo` |
 | `ring_float.td` |  | tick | Transition density of the lane from the scenario (signal data.transition_density). | 1 | (B, N) | kernel._world_loop | `S.sc_v0` |
-| `ring_int.dp_bitpos` |  | state | Position of the lane in its PRBS sequence. Initial value: Plant._reset: a uniform draw of P.dp_key_pat. | index | (B, N) | datapath.pattern_tick_row | `P.dp_bpt_f` `P.dp_bpt_i` `P.dp_period` `ring_bool.dp_on` |
+| `ring_int.dp_bitpos` |  | state | Position of the lane in its PRBS sequence. Initial value: Plant._reset: a uniform draw of P.dp_key_pat. | index | (B, N) | datapath.physics_transmit_pattern_for_world | `P.dp_bpt_f` `P.dp_bpt_i` `P.dp_period` `ring_bool.dp_on` |
 | `ring_int.dp_bits` |  | ctrl_io | Bits sent since the last controller edge (channel tx.bits). Set to 0 at each controller edge after the observation. | count | (B, N) | kernel._world_loop | `ring_int.dp_nb` |
-| `ring_int.dp_n1` |  | tick | Ones sent in this tick. | count | (B, N) | datapath.pattern_tick_row | `P.dp_bpt_f` `P.dp_bpt_i` `P.dp_key_pat` `P.dp_mode` `P.dp_period` `P.dp_pre` `P.dp_words` `ring_bool.dp_on` `ring_float.dens` `ring_int.dp_bitpos` |
-| `ring_int.dp_nb` |  | tick | Bits sent in this tick. | count | (B, N) | datapath.pattern_tick_row | `P.dp_bpt_f` `P.dp_bpt_i` `P.dp_key_pat` `P.dp_mode` `ring_bool.dp_on` |
+| `ring_int.dp_n1` |  | tick | Ones sent in this tick. | count | (B, N) | datapath.physics_transmit_pattern_for_world | `P.dp_bpt_f` `P.dp_bpt_i` `P.dp_key_pat` `P.dp_mode` `P.dp_period` `P.dp_pre` `P.dp_words` `ring_bool.dp_on` `ring_float.dens` `ring_int.dp_bitpos` |
+| `ring_int.dp_nb` |  | tick | Bits sent in this tick. | count | (B, N) | datapath.physics_transmit_pattern_for_world | `P.dp_bpt_f` `P.dp_bpt_i` `P.dp_key_pat` `P.dp_mode` `ring_bool.dp_on` |
 | `ring_int.dp_ones` |  | ctrl_io | Ones sent since the last controller edge (channel tx.ones_count). Set to 0 at each controller edge after the observation. | count | (B, N) | kernel._world_loop | `ring_int.dp_n1` |
 
 ### Fault mask
@@ -1028,15 +1028,15 @@ One plant step [k, k + h) runs these parts in this order (kernel._world_loop). E
 | `ring_float.t_adc` | $T_{\mathrm{ADC}}$ | tick | Temperature of the monitor ADC reference: the package base, or the PD observer (ring.monitor.adc_ref_site). Initial value: Plant._init_t_adc. | K | (B, N) | kernel._world_loop | `P.mo_adc_site` `ring_float.t_pd` `world_float.t_base1` |
 | `ring_float.t_pd` | $T_{\mathrm{PD}}$ | state | Temperature of the monitor PD observer (or the ring temperature when the system has no PD observer). Initial value: Plant._reset: the base temperature. | K | (B, N) | kernel._world_loop | `P.th_pd_obs` `S.th_t_obs` `ring_float.t_ring` |
 | `ring_int.decl` |  | tick | Declared line of the ring: tx.assignment when valid, else channel_plan.ring_to_line. Initial value: Plant._reset: P.ring_to_line. | index | (B, N) | kernel._decl | `P.n_lines` `P.ring_to_line` `ring_int.assign` |
-| `ring_float.ber` | $\mathrm{BER}$ | truth | Instantaneous BER of the declared line from its OMA. | 1 | (B, N) | datapath.ber_from_oma | `P.dp_ber_floor` `P.dp_link_t` `P.dp_oma_sens` `P.dp_q_ref` `ring_float.oma` |
+| `ring_float.ber` | $\mathrm{BER}$ | truth | Instantaneous BER of the declared line from its OMA. | 1 | (B, N) | datapath.physics_receiver_bit_error_probability | `P.dp_ber_floor` `P.dp_link_t` `P.dp_oma_sens` `P.dp_q_ref` `ring_float.oma` |
 
 ### Sensors
 
 | value | symbol | kind | meaning | unit | shape | updated by | depends on |
 |---|---|---|---|---|---|---|---|
-| `S.dp_fm` |  | state | Error-counter FIFO: [head, count]. | index | (B, N, 2) | datapath.errors_tick_ber_row, datapath.errors_release_row | `P.dp_err_period` |
-| `S.dp_fr` |  | state | Error-counter FIFO: release tick of each queued count. | tick | (B, N, D) | datapath.errors_tick_ber_row | `P.dp_err_lat` `P.dp_err_period` |
-| `S.dp_fv` |  | state | Error-counter FIFO: queued error counts. | count | (B, N, D) | datapath.errors_tick_ber_row | `P.dp_err_period` `P.dp_key_dp` `ring_float.dp_lam` |
+| `S.dp_fm` |  | state | Error-counter FIFO: [head, count]. | index | (B, N, 2) | datapath.physics_accumulate_errors_from_ber_for_world, datapath.io_release_error_counts_for_world | `P.dp_err_period` |
+| `S.dp_fr` |  | state | Error-counter FIFO: release tick of each queued count. | tick | (B, N, D) | datapath.physics_accumulate_errors_from_ber_for_world | `P.dp_err_lat` `P.dp_err_period` |
+| `S.dp_fv` |  | state | Error-counter FIFO: queued error counts. | count | (B, N, D) | datapath.physics_accumulate_errors_from_ber_for_world | `P.dp_err_period` `P.dp_key_dp` `ring_float.dp_lam` |
 | `S.mo_fc` |  | state | Monitor flicker-noise pole coefficients in use. | 1 | (B, N, J) | sensing.monitor_tick_row | `P.mo_fl` |
 | `S.mo_fm` |  | state | Monitor ADC FIFO: [head, count]. | index | (B, N, 2) | sensing.monitor_tick_row, sensing.monitor_release_row | `P.mo_period` `P.mo_phase` |
 | `S.mo_fr` |  | state | Monitor ADC FIFO: release tick of each sample (sample tick + latency). | tick | (B, N, D) | sensing.monitor_tick_row | `P.mo_lat` `P.mo_period` `P.mo_phase` |
@@ -1056,9 +1056,9 @@ One plant step [k, k + h) runs these parts in this order (kernel._world_loop). E
 | `S.ts_primed` |  | state | 1 when the temperature sensor's flicker state was initialized. | flag | (B, S) | sensing.temp_tick_row |  |
 | `S.ts_sampled` |  | tick | Temperature-sensor sample result of the tick: 0 none, 1 queued, 2 lost. | flag | (B, S) | sensing.temp_tick_row | `P.ts_period` `S.ts_fm` |
 | `S.ts_st` |  | state | Temperature-sensor conversion state: [sum of T over the window, ticks]. | K, tick | (B, S, 2) | sensing.temp_tick_row | `P.ts_period` `S.ts_in` |
-| `ring_bool.err_new` |  | tick | True when an error count was queued at this tick. Written, not read by the kernel. | flag | (B, N) | datapath.errors_tick_ber_row | `P.dp_err_period` |
+| `ring_bool.err_new` |  | tick | True when an error count was queued at this tick. Written, not read by the kernel. | flag | (B, N) | datapath.physics_accumulate_errors_from_ber_for_world | `P.dp_err_period` |
 | `ring_float.bits` |  | tick | Bits sent in this step, for the metrics (set to 0 after them). | count | (B, N) | kernel._world_loop | `ring_int.dp_nb` |
-| `ring_float.dp_lam` |  | state | Expected errors accumulated in the open error-counting period (Poisson mean). | count | (B, N) | datapath.errors_tick_ber_row | `P.dp_err_period` `ring_float.ber` `ring_int.dp_nb` |
+| `ring_float.dp_lam` |  | state | Expected errors accumulated in the open error-counting period (Poisson mean). | count | (B, N) | datapath.physics_accumulate_errors_from_ber_for_world | `P.dp_err_period` `ring_float.ber` `ring_int.dp_nb` |
 | `ring_float.ppd_prev` |  | state | Monitor PD power at the end of the previous step. | W | (B, N) | kernel._world_loop | `selfheat.r_drop_sum` |
 | `ring_int8.mo_sampled` |  | tick | Monitor sample result of the tick: 0 none, 1 queued, 2 lost to a full FIFO. | flag | (B, N) | sensing.monitor_tick_row | `P.mo_period` `P.mo_phase` `S.mo_fm` |
 | `ring_int8.rb_sampled` |  | tick | Readback sample result of the tick: 0 none, 1 queued, 2 lost to a full FIFO. | flag | (B, N) | sensing.readback_tick_row | `P.rb_period` `S.rb_fm` |

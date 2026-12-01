@@ -699,7 +699,7 @@ device from `offset_sigma_k` and `gain_error_sigma_frac`), `adc_bits` (S, int; 0
 (B,N), `level_convention` (B,1 int: 0 centered, 1 one_sided); BER and bit-statistics hardware
 `rx_sensitivity_oma_w` (B,N, W at `ber_ref`), `ber_ref` (B,1), `link_transmission` (B,1, exp(-link_loss)),
 `ber_floor` (B,1), `bitstat_bw_hz` (B,1), `bitstat_noise_a_per_rt_hz` (B,1). Absent values are nan (or 0 for
-powers); `mrm.plant.datapath.DatapathHw.from_plant_params` then uses its module defaults.
+powers); `mrm.plant.datapath.DatapathHw.assembly_datapath_from_preset` then uses its module defaults.
 
 ### laser (`LaserParams`)
 

@@ -34,9 +34,9 @@ from mrm.control.api import CompiledController, ActionValidator, ControllerSpec,
 from mrm.core import rng
 from mrm.core.timing import edge_jitter, fifo_capacity
 from mrm.plant import electrical, optics, phase, selfheat, sensing, thermal
-from mrm.plant.datapath import PATTERN_PRBS, PRBS_TABLE_MAX_K, SLOT_PRBS_PHASE, DatapathHw, prbs_table
+from mrm.plant.datapath import PATTERN_PRBS, PRBS_TABLE_MAX_K, SLOT_PRBS_PHASE, DatapathHw, cache_prbs_count_table
 from mrm.plant.io import (AM_DST, AM_OFFSET, AM_SIZE, DST_ASSIGN, DST_BIAS, DST_BS_THR, DST_HEATER, DST_PGA, DST_TUNE,
-                          ChannelMaps, pipe_capacity, pipe_push_row)
+                          ChannelMaps, helper_command_queue_capacity, io_enqueue_command_vector)
 from mrm.plant.laser import LaserHw
 from mrm.scenarios.generators import SI_NC, Scenario, scen_eval
 from mrm.sim import kernel
@@ -292,7 +292,7 @@ class Plant:
         if abs(spec.tick_s - self.dt) > 1e-15 * self.dt:
             raise ValueError("spec.tick_s differs from pp.timing.dt_s")
         self.spec = spec
-        self.maps = ChannelMaps.from_spec(spec)
+        self.maps = ChannelMaps.packing_channel_maps(spec)
         self.validator = ActionValidator(spec)
         # controller delay precedes all later DAC and sensor latencies.
         self.controller_latency_ticks = int(controller_latency_ticks)
@@ -406,15 +406,15 @@ class Plant:
         rb_hw = sensing.ReadbackHw.from_plant_params(pp) if rb_on else None
         self.readback_hw = rb_hw
         # derive traffic clocks and error statistics from the realized device and link settings.
-        dp_hw = DatapathHw.from_plant_params(pp)
+        dp_hw = DatapathHw.assembly_datapath_from_preset(pp)
         self.datapath_hw = dp_hw
         # only short PRBS periods are tabulated for exact pattern counting.
         if dp_hw.mode == PATTERN_PRBS and dp_hw.prbs_k <= PRBS_TABLE_MAX_K:
-            words, pre, prbs_period = prbs_table(dp_hw.prbs_k)
+            words, pre, prbs_period = cache_prbs_count_table(dp_hw.prbs_k)
         else:
             # a zero period tells the traffic kernel to use the non-tabulated model.
             words, pre, prbs_period = np.zeros(1, np.int64), np.zeros(2, np.int64), 0
-        las_hw = LaserHw.from_plant_params(pp)
+        las_hw = LaserHw.assembly_laser_from_preset(pp)
         self.laser_hw = las_hw
         # scenario
         sysm_agg = tuple(sysm.src_names[i] for i in sysm.aggressor_src)
@@ -516,7 +516,7 @@ class Plant:
             las_rho_p=packing_world_parameter_vector(las_hw.rho_p, B),
             las_rin=packing_world_parameter_vector(las_hw.rin_per_hz, B),
             las_module=packing_contiguous_kernel_array(las_hw.lines.source_laser, np.int64),
-            las_nmod=int(las_hw.lines.n_lasers),
+            las_nmod=int(las_hw.lines.helper_source_module_count),
             las_grid_s=float(las_hw.grid_s),
             las_depth=int(las_hw.depth),
             las_tcomp=float(self.scenario.time_compression),
@@ -707,9 +707,9 @@ class Plant:
         A = max(self.maps.act_size, 1)
         # commands are pushed once per edge.
         # with a tick jitter of J ticks two edges can be period - J apart
-        pcap = pipe_capacity(self.controller_latency_ticks, max(period - int(spec.tick_jitter_ticks), 1))
+        pcap = helper_command_queue_capacity(self.controller_latency_ticks, max(period - int(spec.tick_jitter_ticks), 1))
         R = max(rec.rec_i.shape[0], 1)
-        nlm = L + int(las_hw.lines.n_lasers)
+        nlm = L + int(las_hw.lines.helper_source_module_count)
         self._caps = {"monitor": mon_cap, "temp": ts_cap, "readback": rb_cap, "errors": dp_cap, "pipeline": pcap}
         S = kernel.KState(
             # per-ring and per-world state blocks (rows named by state_spec — RF_*, RI_*, ...)
@@ -1103,7 +1103,7 @@ class Plant:
         rf[:, kernel.RF_BI_VT] = v0
         # match initial average voltage to the fully settled end voltage.
         rf[:, kernel.RF_BI_VAVG] = v0
-        # data path — PRBS phases use tick-zero draws, matching DatapathBank.reset
+        # data path — PRBS phases use tick-zero draws, matching DatapathBank.assembly_reset_lane_counters
         if P.dp_period > 0:
             # derive reproducible starting phases separately for each device.
             for b in range(B):
@@ -1382,11 +1382,11 @@ class Plant:
                 # S is the plant state holding the actuator values and command queues.
                 S = self.S
                 # increase capacity before retrying so a burst of user commands cannot discard an older vector.
-                if not pipe_push_row(S.pipe_vals[b], S.pipe_ticks[b], S.pipe_meta[b], S.act[b], latch):
+                if not io_enqueue_command_vector(S.pipe_vals[b], S.pipe_ticks[b], S.pipe_meta[b], S.act[b], latch):
                     self._grow_pipeline()
                     S = self.S
                     # retry the same command on the enlarged buffer before advancing physical time.
-                    if not pipe_push_row(S.pipe_vals[b], S.pipe_ticks[b], S.pipe_meta[b], S.act[b], latch):
+                    if not io_enqueue_command_vector(S.pipe_vals[b], S.pipe_ticks[b], S.pipe_meta[b], S.act[b], latch):
                         raise RuntimeError("controller pipeline: push failed after growing it")
         self.run(int(n_ticks), mode=kernel.MODE_OPEN)
 

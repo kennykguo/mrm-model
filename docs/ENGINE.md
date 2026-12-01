@@ -792,7 +792,7 @@ Use the following change points so that the compiled engine, reference and docum
 |---|---|
 | State row, `KState` array or `KParams` field | Define it only in `mrm/sim/state_spec.py`, with name, meaning, unit, kind, `updated_by` and `depends_on`. Fill it in `Plant._build` / `Plant._reset` and write it in the kernel. |
 | Truth field or record channel | Append to `TRUTH_FIELDS`; never reorder it. Write it in `kernel.truth_row` and `kernel_ref`, and extend the parity test. |
-| Sensor or actuator channel | Declare it in `mrm/core/channels.py`; IDs are append-only. Produce sensors in `kernel._release_a`; consume actuators in `_world_loop` (interval inputs) / `apply_act_row`. Add the reference implementation. `ChannelMaps.from_spec` maps names to kernel slots. |
+| Sensor or actuator channel | Declare it in `mrm/core/channels.py`; IDs are append-only. Produce sensors in `kernel._release_a`; consume actuators in `_world_loop` (interval inputs) / `apply_act_row`. Add the reference implementation. `ChannelMaps.packing_channel_maps` maps names to kernel slots. |
 | Scenario signal | Add it in `mrm.scenarios.generators`, with an append-only signal ID. Read it in `_world_loop`, using `_signal_offset` obtained once per block in `_world_block`. Choose its auto-substep class: linear FOH or held. |
 | Kernel cache | Key the cached value on its inputs and invalidate it in `Plant._reset`, as with `RI_HE_TCODE`, `LF_PDB_KEY` and the optics adapter's NaN keys. Never assume an input stays constant. |
 | Fidelity switch | Add an integer `KParams` field from `PlantParams` flags and branch inside the kernel. Never use a module-level constant. |

@@ -13,7 +13,7 @@ import numpy as np
 
 from .components import AggressorSpec, Component, ResetSpec
 from .frames import DisturbanceFrame, ScenarioArrays
-from .signals import CompressionError, ScenarioError, signal_id
+from .signals import CompressionError, ScenarioError, helper_signal_index
 
 # maximum compressed ramp rate as a fraction of the fast-transient rate, dimensionless.
 # this keeps a slow drift below the rates that the control loop must track.
@@ -55,7 +55,7 @@ class Scenario:
         if not (math.isfinite(c) and c >= 1.0):
             raise CompressionError(f"time_compression must be a finite number >= 1, got {self.time_compression!r}")
         for k in self.defaults:
-            signal_id(k)
+            helper_signal_index(k)
         labels = [x.label for x in self.components if x.label]
         dup = {l for l in labels if labels.count(l) > 1}
         if dup:
