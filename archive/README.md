@@ -6,6 +6,7 @@ For a current experiment, start with the [repository map](../docs/README.md). Th
 
 | Archived document | Why it was moved | Current reference |
 | --- | --- | --- |
+| [October model review](docs/model_review_2026_10.md) | The 51 numbered findings belong to the October hardware comparisons and implementation review. | [Current limitations and checked measurements](../docs/KNOWN_ISSUES.md) |
 | [Engine brief](docs/handoff/ENGINE_BRIEF.md) | The integrated engine guide replaced the original brief. | [Engine guide](../docs/ENGINE.md) |
 | [October textbook guide (PDF)](docs/guide/mrm_guide.pdf) and [LaTeX source](docs/guide/mrm_guide.tex) | Its worked equations remain available here. Line numbers, API names and run instructions describe the October checkout. | [Current experiment guide](../docs/guide/experiment/main.pdf) and [evidence guide](../docs/guide/evidence/main.pdf) |
 | [Name changes](docs/RENAMES.md) | A lookup for names in old runs and commits. | [Current package map](../docs/README.md) |

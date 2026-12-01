@@ -9,7 +9,7 @@ Targets: heater-node tau 5.0 us (VAL-8a) and waveguide tau 10.0 us (VAL-8b), 63 
 3.18/13.01 us of a different imec device is a cross-check only (VAL-8e). The replication uses OUR materials
 (mrm.materials) on the printed geometry and boundary conditions; dimensions imec does not print are assumptions,
 swept in the artefact. Validation tests report the outcome; they do not block CI. The three tests of VAL-8a, VAL-8b
-and VAL-8c are known failures (docs/KNOWN_ISSUES.md, "The thermal FEM artefact misses the imec targets").
+and VAL-8c are known failures (docs/KNOWN_ISSUES.md, "How much confidence should I place in a heating transient?").
 """
 from __future__ import annotations
 

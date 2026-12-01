@@ -494,9 +494,9 @@ provenance** is recomputed and `PlantParams.diagnostics["relation_notes"]` says 
 | relation | members | equations (SI) |
 |---|---|---|
 | `R3_geometry` | `ring.geometry.radius_um`, `ring.optics.n_g`, `ring.optics.fsr_thz` or `fsr_nm`; `n_eff`, `resonance_offset_nm` -> `order` | FSR = c/(n_g 2 pi R). One of R, n_g, FSR free. m = round(n_eff L/lambda_res), lambda_res = lambda_line - offset; then n_eff_phase = m lambda_res/L (the order rounding moves into n_eff, \|correction\| <= lambda/(2L)), so the cold resonance sits exactly at the offset and the FSR keeps its hypothesis. `fsr_nm` is the wavelength FSR at the assigned line. With sampled geometry the radius and the order are the nominal-geometry device's and the FSR follows each device's n_g (section 7.1). |
-| `R1_thermo_optic` | `ring.thermal.dlambda_dt_pm_per_k` (s0), `dlambda_dt_ref_ring_temp_c` (T0), `dlambda_dt_beta_per_k` (beta), `ring.optics.n_g`; -> `ring.optics.dn_eff_dt_per_k` | s(T) = (lambda/n_g)(dn_eff/dT(T) + n_eff alpha_L(T)) = s0 (1 + beta (T - T0)). dn_eff/dT(T0) = s0 n_g/lambda - n_eff alpha_L(T0); d2n_eff/dT2 = s0 beta n_g/lambda - n_eff dalpha_L/dT. beta = 0 when `fidelity.thermo_optic_order` = 1. s0 is the single anchor; setting dn_eff_dt is a load error. |
+| `R1_thermo_optic` | `ring.thermal.dlambda_dt_pm_per_k` (s0), `dlambda_dt_ref_ring_temp_c` (T0), `dlambda_dt_beta_per_k` (beta), `ring.optics.n_g`; -> `ring.optics.dn_eff_dt_per_k` | s(T) = (lambda/n_g)(dn_eff/dT(T) + n_eff alpha_L(T)) = s0 (1 + beta (T - T0)). dn_eff/dT(T0) = s0 n_g/lambda - n_eff alpha_L(T0); d2n_eff/dT2 = s0 beta n_g/lambda - n_eff dalpha_L/dT. A physical beta of zero gives a constant slope. s0 is the single anchor; setting dn_eff_dt is a load error. |
 | `R2_heater_efficiency` | `ring.heater.p_fsr_mw` (anchor), optional `ring.heater.p_fsr_ref_wavelength_nm` -> `ring.heater.efficiency_nm_per_mw` | efficiency = FSR_lambda/P_FSR, FSR_lambda = lambda_ref^2 FSR/c at the line the P_FSR measurement was made on (`derived.heater.p_fsr_span_m`), so the efficiency and Z are the same on every line; without the key FSR_lambda is at each ring's assigned line (Z then follows lambda_line^2). The efficiency in pm/mW inherits the FSR hypothesis. |
-| `R2_heater_z` | -> `ring.thermal.z_heater_ring_k_per_mw`, `ring.thermal.t_ring_lock_c` | T_lock solves int_{T_ref}^{T_lock} s dT = resonance_offset mod FSR_lambda (`derived.optics.lock_offset_m`: the heater only red-shifts, so a sampled ring with a negative offset, or one above an FSR, locks the nearest order blue of its line; equal to the offset for 0 <= offset < FSR). `fidelity.heater_anchor: fsr_integral` (default since the integration): Z = dT_FSR/P_FSR with int_{T_meas}^{T_meas+dT_FSR} s dT = FSR_lambda of R2_heater_efficiency (needs `ring.heater.p_fsr_ref_temp_c`). `lock_slope` (the design review's form): Z = efficiency/s(T_lock). See section 13 item 1. |
+| `R2_heater_z` | -> `ring.thermal.z_heater_ring_k_per_mw`, `ring.thermal.t_ring_lock_c` | T_lock solves int_{T_ref}^{T_lock} s dT = resonance_offset mod FSR_lambda (`derived.optics.lock_offset_m`: the heater only red-shifts, so a sampled ring with a negative offset, or one above an FSR, locks the nearest order blue of its line; equal to the offset for 0 <= offset < FSR). The measured heater sweep fixes Z = dT_FSR/P_FSR with int_{T_meas}^{T_meas+dT_FSR} s dT = FSR_lambda of R2_heater_efficiency (needs `ring.heater.p_fsr_ref_temp_c`). Section 13 compares the historical local-slope estimate. See section 13 item 1. |
 | `R4_loss_budget` | `ring.optics.loss_budget.{alpha_fca, alpha_other_abs, alpha_scatter, alpha_bend_radiation}_db_per_cm`, `q_intrinsic`, `heat_fraction` | all four components: alpha_i = sum, Q_i = 2 pi n_g/(lambda_res alpha_i), eta = (fca + other)/alpha_i. Or no component and `heat_fraction` given (relation `R4_heat_fraction`, after R4_q): alpha_heat = eta alpha_i with alpha_i from Q_i. A partial budget is an error; neither is an error. |
 | `R4_q` | `q_loaded`, `q_intrinsic`, `q_through`, `q_drop`, optional `kappa_d_over_kappa` | 1/Q_L = 1/Q_i + 1/Q_t + 1/Q_d (with kappa_d_over_kappa = x: Q_d = Q_L/x; when `q_drop` is given too, Q_L/Q_d must equal x). Derived per-pass couplings use the exact energy decay per round trip: K^2 = 1 - exp(-omega T_rt/Q), a = exp(-omega T_rt/(2 Q_i)), T_rt = n_g L/c, so one parameter set serves the exact ring and TCMT. With sampled geometry the anchors hold for the nominal-geometry device and each device's couplers move with its geometry (section 7.1). |
 | `R5_latency` | one owner per I/O channel: `ring.monitor.adc_latency_s` (tx.monitor), `ring.heater.latency_s` (tx.heater), `ring.bias_dac.latency_s` (tx.bias), `ring.heater.readback.latency_s`, `datapath.error_count_latency_s`; sensors in `temp_sensors[].latency_s`; the controller declares `Controller.latency_ticks` in code | ticks = round(latency_s x latency_scale/dt). The deleted `controller_interface.*_latency_samples` keys are load errors. |
@@ -515,11 +515,7 @@ Order of work:
 5. conversion to SI;
 6. relations R3, R1, R2, R4, R5 on the arrays; with a sampled geometry first on the nominal-geometry device of every
    world (its radius, order and anchor couplings, section 7.1), then on the devices;
-7. thermal: `ThermalInputs` is always built; with `thermal_hook="auto"` and `mrm.plant.thermal` importable,
-   `assemble(InterimRom(...) | load_rom(path), layout.sites, N, ThermalScales(...), temp_sensors=...,
-   ring_pitch_um=...)` builds `PlantParams.thermal.system`. For the ROM model a per-world `dc_scale` =
-   mean_i Z_heater->ring,i / Z_FEM(heater->ring) is applied (`rom_dc_scale`, warned outside [0.5, 2]) and
-   Z_opt comes from the ROM;
+7. The thermal assembly uses each world's heater calibration, optical absorption, site positions and measured response times. The assembled system is stored in `PlantParams.thermal.system`.
 8. timing: periods and latencies to ticks; assertions (ADC period >= 1 tick, integrate-and-dump window >= 1 tick and
    <= one ADC period, controller period >= the heater DAC's minimum update period, bias DAC period >= 1 tick);
 9. no silent nan: every optics, thermal, laser and junction array the plant always uses must be finite, and every
@@ -610,13 +606,13 @@ evaluating it at the cold resonance instead of the line scales it by lambda_res_
 | field | unit | shape | meaning |
 |---|---|---|---|
 | `dlambda_dt_s0_m_per_k` | m/K | B,N | s0 at T0 (after the hypothesis and the geometry Jacobian) |
-| `dlambda_dt_beta_per_k` | 1/K | B,1 | beta (0 for order 1 or H86) |
+| `dlambda_dt_beta_per_k` | 1/K | B,1 | slope change with temperature (0 for H86) |
 | `dlambda_dt_t0_k` | K | B,1 | T0 |
 | `t_ring_lock_k` | K | B,N | ring temperature at lock when the ambient is `t_ref_k` |
 | `s_lock_m_per_k` | m/K | B,N | s(T_lock), the ambient disturbance gain at lock |
 | `heater_efficiency_m_per_w` | m/W | B,N | FSR_lambda/P_FSR (R2) |
 | `z_heater_ring_k_per_w` | K/W | B,N | Z_heater->ring(0) (R2) |
-| `z_ratio_opt_heater` | 1 | B,1 | Z_opt->ring(0)/Z_heater->ring(0) (ROM: from the FEM) |
+| `z_ratio_opt_heater` | 1 | B,1 | Z_opt->ring(0)/Z_heater->ring(0) |
 | `z_opt_ring_k_per_w` | K/W | B,N | Z_opt->ring(0) |
 | `self_heating_gain_m_per_w` | m/W | B,N | s(T_lock) Z_opt->ring per absorbed W |
 | `system` | object | | `mrm.plant.thermal.ThermalSystem` from the hook, or None |
@@ -774,11 +770,9 @@ while they do not exist).
 1. **R2 form.** The design review writes Z_heater->ring(0) = efficiency/dlambda/dT(T_lock). With the g26 beta (1.24e-3 /K, the
    secant of the solver curve) and the 7.6 nm offset, T_lock ~ 134 degC, so this Z is 4.0 % lower (5.475 against
    5.704 K/mW) than the Z that makes the integral of s(T) over the P_FSR measurement equal one FSR; with per-ring
-   offset variation it also makes a thermal resistance depend on the ring's offset. The default is
-   therefore `fidelity.heater_anchor: fsr_integral` (schema and g26): Z depends only on FSR, P_FSR and s(T), the
+   offset variation it also makes a thermal resistance depend on the ring's offset. The model integrates the full sweep. Z depends only on FSR, P_FSR and s(T), the
    exact inversion of the anchor measurement, taken at the P_FSR measurement line
-   (`ring.heater.p_fsr_ref_wavelength_nm`), so Z is the same on every line. `lock_slope` (the review's form) stays
-   selectable. The two agree when beta = 0 (archive/docs/handoff/integrator.md).
+   (`ring.heater.p_fsr_ref_wavelength_nm`), so Z is the same on every line. Old experiments using `lock_slope` must be recalculated to use this anchor. The two agree when beta = 0 (archive/docs/handoff/integrator.md).
 2. `ring.optics.fsr_thz` was added next to the review's `fsr_nm`, because the review states its FSR windows in THz.
 3. Geometry sigmas are `die_sigma_nm` / `ring_sigma_nm` per dimension (the review's `width_nm_sigma` breaks the grammar).
 4. Provenance ranks of `private` and `override` are not in the review; see section 2.
@@ -815,19 +809,19 @@ is current.
 | `meta.sources` | map |  |  | setting | extra source keys declared by this file {key: citation} (private and test presets) |
 | `meta.generation_mix` | str |  |  | setting | free text: which hardware generation each block comes from |
 | `meta.inventory` | map |  |  | setting | completeness inventory of docs/research/00_prior_notes_checklist.md: {section: {item: {status: key \| excluded \| unknown, keys: [...], reason: ...}}} (validated by tests/closure/test_presets.py) |
-| `fidelity.self_heating` | enum |  |  | setting; enum: on, off; default on | optical self-heating: the absorbed light heats its own ring |
-| `fidelity.thermo_optic_order` | enum |  |  | setting; enum: 1, 2; default 2 | 1: constant dlambda/dT; 2: s0*(1+beta*(T-T0)) |
-| `fidelity.thermal_model` | enum |  |  | setting; enum: interim, rom; default interim | interim three-pole model with preset numbers (used until the FEM ROM of the heater family exists), or a FEM reduced-order model (ROM) artefact |
+| `fidelity.self_heating` | enum |  |  | setting; enum: on; default on | absorbed light heats its ring during the implicit thermal step |
+| `fidelity.thermo_optic_order` | enum |  |  | setting; enum: 2; default 2 | integrate the measured temperature-dependent resonance slope |
+| `fidelity.thermal_model` | enum |  |  | setting; enum: interim; default interim | thermal response tied to the measured heater and crosstalk anchors |
 | `fidelity.junction_model` | enum |  |  | setting; enum: analytic; default analytic | analytic depletion junction |
-| `fidelity.optics_model` | enum |  |  | setting; enum: exact; default exact | exact two-direction add-drop ring - the steady-state TCMT comparison is archived |
-| `fidelity.backscatter` | enum |  |  | setting; enum: off, on; default off | CW/CCW coupling by backscatter |
-| `fidelity.shot_noise` | enum |  |  | setting; enum: on, off; default on | photodiode shot noise |
-| `fidelity.pattern_noise` | enum |  |  | setting; enum: off, binomial, prbs7, prbs9, prbs15, prbs23, prbs31; default off | ones-density noise of the data pattern |
-| `fidelity.data_modulation` | enum |  |  | setting; enum: mean, lut; default mean | mark-density mean or LUT correction |
-| `fidelity.nonlinear_optics` | enum |  |  | setting; enum: off; default off | TPA/FCA/Kerr: excluded with a computed bound |
-| `fidelity.heater_anchor` | enum |  |  | setting; enum: lock_slope, fsr_integral; default fsr_integral | how relation R2 turns the measured P_FSR into Z_heater->ring. fsr_integral (default): Z = dT_FSR/P_FSR, with the integral of s(T) over the P_FSR sweep equal to one FSR; this is the exact inversion of the anchor measurement. lock_slope (the first design form): Z = efficiency/s(T_lock); it is 4 % low at the g26 nominal, and it makes Z depend on each ring's sampled offset |
+| `fidelity.optics_model` | enum |  |  | setting; enum: exact; default exact | exact two-direction add-drop ring |
+| `fidelity.backscatter` | enum |  |  | setting; enum: on; default on | use the ring's physical mode splitting in the field equation |
+| `fidelity.shot_noise` | enum |  |  | setting; enum: on; default on | photodiode shot noise from the collected current |
+| `fidelity.pattern_noise` | enum |  |  | setting; enum: off, binomial, prbs7, prbs9, prbs15, prbs23, prbs31; default off | transmitted traffic pattern during one plant tick |
+| `fidelity.data_modulation` | enum |  |  | setting; enum: mean; default mean | weight the optical responses of both data levels by mark density |
+| `fidelity.nonlinear_optics` | enum |  |  | setting; enum: off; default off | TPA/FCA/Kerr excluded by the model's power bound |
+| `fidelity.heater_anchor` | enum |  |  | setting; enum: fsr_integral; default fsr_integral | infer thermal resistance over the full measured free spectral range |
 | `sim.dt_plant_s` | float |  | s | setting; required | plant tick; every hardware period and latency is a whole number of ticks |
-| `sim.substep_policy` | enum |  |  | setting; enum: fixed, auto; default fixed | fixed: one substep per tick; auto: exact multi-tick thermal steps, with optics substeps only where needed |
+| `sim.substep_policy` | enum |  |  | setting; enum: fixed; default fixed | update heat, optical fields and measurements on every plant tick |
 | `sim.min_samples_per_dither_period` | int |  |  | setting; default 8 | auto substeps: least number of samples per dither period while a dither is active (a rule of the auto-substep design; realize() keeps it in TimingParams, but the current kernel does not read it) |
 | `sim.max_detuning_step_pm` | float |  | pm | setting; default 0.2 | auto substeps: the largest resonance move in one substep |
 | `sim.reset_protocol` | enum |  |  | setting; enum: laser_ramp, branch_low, branch_high; default laser_ramp | start-up history of Plant.reset(): laser_ramp (the lasers turn on over sim.reset_ramp_s with every heater at code_min), branch_low (lasers on at once, cold branch) or branch_high (lasers on at once, hot self-locked branch) |
@@ -880,49 +874,48 @@ is current.
 | `ring.optics.index_weight_oxide` | float | ring |  |  | dn_eff/dn_SiO2 of the bent mode (solver; used only by the implied_index_weight diagnostic) |
 | `ring.optics.dn_eff_dt_per_k` | float | ring | per_k | derived only | thermo-optic coefficient of the bent mode at T0 (R1); never set it |
 | `ring.optics.alpha_l_per_k` | float | die | per_k |  | ring length expansion at T0, substrate-clamped |
-| `ring.optics.alpha_l_slope_per_k2` | float | die | per_k2 | required if fidelity.thermo_optic_order=2 | d alpha_L / dT |
-| `ring.optics.backscatter_splitting_ghz` | float | ring | ghz | required if fidelity.backscatter=on | CW/CCW mode splitting 2\|beta\|/2pi (not the coupling rate) |
+| `ring.optics.alpha_l_slope_per_k2` | float | die | per_k2 | required | d alpha_L / dT |
+| `ring.optics.backscatter_splitting_ghz` | float | ring | ghz |  | CW/CCW mode splitting 2\|beta\|/2pi (not the coupling rate) |
 | `ring.optics.backscatter_orders` | int |  |  | setting; default 5 | M_b: number of independent complex beta values, one per longitudinal order, repeated periodically over the orders (use 5 or more) |
 | `ring.optics.tcmt_orders` | int |  |  | setting; default 3 | reserved legacy setting - unused by exact ring optics |
 | `ring.thermal.dlambda_dt_pm_per_k` | float | ring | pm_per_k | required | s0 = dlambda/dT at the ring temperature T0: the single thermo-optic anchor (R1) |
 | `ring.thermal.dlambda_dt_ref_ring_temp_c` | float | die | c | required | T0 of s0 |
-| `ring.thermal.dlambda_dt_beta_per_k` | float | die | per_k | required if fidelity.thermo_optic_order=2 | beta of s(T) = s0*(1+beta*(T-T0)) |
+| `ring.thermal.dlambda_dt_beta_per_k` | float | die | per_k | required | beta of s(T) = s0*(1+beta*(T-T0)) |
 | `ring.thermal.z_heater_ring_k_per_mw` | float | ring | k_per_mw | derived only | Z_heater->ring(0) (R2) |
 | `ring.thermal.t_ring_lock_c` | float | ring | c | derived only | ring temperature at lock when the ambient is the offset reference temperature (diagnostic) |
 | `ring.thermal.z_ratio_opt_heater` | float | die |  | required | Z_opt->ring(0)/Z_heater->ring(0) (>= 1 for an external heater, by reciprocity) |
 | `ring.thermal.reference_rise_frac` | float | die | frac |  | fraction of the ring's mode-weighted temperature rise registered by the thermometer behind Lightmatter's printed degC values (hypothesis H86_sensor: 0.77-0.86; 1 = the ring itself). Not used by the plant; replicas and degC scenario targets read it from PlantParams.values |
 | `ring.thermal.family` | enum |  |  | setting; per-world switch; enum: inring_noundercut, silicide_undercut, metal_above; default inring_noundercut | heater family hypothesis |
 | `ring.thermal.stack` | enum |  |  | setting; per-world switch; enum: side_by_side, stacked_eic; default side_by_side | die-stack hypothesis |
-| `ring.thermal.rom_file` | str |  |  | setting; required if fidelity.thermal_model=rom; forbidden if fidelity.thermal_model=interim | extracted/thermal_rom_<family>_<film>.npz |
-| `ring.thermal.tau_fast_s` | float | die | s | required if fidelity.thermal_model=interim; forbidden if fidelity.thermal_model=rom | interim model, heater-to-own-ring path: fast pole |
-| `ring.thermal.share_fast_frac` | float | die | frac | required if fidelity.thermal_model=interim; forbidden if fidelity.thermal_model=rom | interim model, heater-to-own-ring path: DC share of the fast pole |
-| `ring.thermal.tau_slow_s` | float | die | s | required if fidelity.thermal_model=interim; forbidden if fidelity.thermal_model=rom | interim model, heater-to-own-ring path: slow pole |
-| `ring.thermal.tail_tau_s` | float | die | s | required if fidelity.thermal_model=interim; forbidden if fidelity.thermal_model=rom | interim model, heater-to-own-ring path: die/package tail pole |
-| `ring.thermal.tail_share_frac` | float | die | frac | required if fidelity.thermal_model=interim; forbidden if fidelity.thermal_model=rom | interim model, heater-to-own-ring path: DC share of the tail (slow share = 1 - fast - tail) |
-| `ring.thermal.selfheat_tau_s` | float | die | s | required if fidelity.thermal_model=interim; forbidden if fidelity.thermal_model=rom | sub-us waveguide-core pole of the optical self-heating path |
-| `ring.thermal.selfheat_share_frac` | float | die | frac | forbidden if fidelity.thermal_model=rom | DC share of Z_opt in the sub-us pole (rest follows the heater poles); absent: (z - 1)/z, the largest passive share (mrm.plant.thermal.InterimRom) |
-| `ring.thermal.heater_self_ratio` | float | die |  | forbidden if fidelity.thermal_model=rom | R_th,H / Z_heater->ring(0): heater resistor observing its own heater |
-| `ring.thermal.heater_node_tau_s` | float | die | s | forbidden if fidelity.thermal_model=rom | extra pole of the heater-resistor observer |
-| `ring.thermal.xt_next_frac` | float | die | frac | forbidden if fidelity.thermal_model=rom | interim crosstalk to the second rank of neighbours |
-| `ring.thermal.site_ref_um` | float | die | um | forbidden if fidelity.thermal_model=rom | interim site coupling: equals xt_nearest_frac at this distance |
-| `ring.thermal.site_max_frac` | float | die | frac | forbidden if fidelity.thermal_model=rom | interim site coupling cap |
-| `ring.thermal.site_floor_frac` | float | die | frac | forbidden if fidelity.thermal_model=rom | interim site coupling floor at long range (die sensors, far sites), fraction of the self DC: the package term; absent: xt_floor_frac |
-| `ring.thermal.pd_offset_um` | list_float | global | um | forbidden if fidelity.thermal_model=rom | monitor PD offset from the ring centre (x, y) |
-| `ring.thermal.temp_sensor_offset_um` | list_float | global | um | forbidden if fidelity.thermal_model=rom | ring-attached sensor offset (x, y) |
-| `ring.thermal.driver_offset_um` | list_float | global | um | forbidden if fidelity.thermal_model=rom | driver offset from the ring centre (x, y) |
-| `ring.thermal.xt_tau_law` | enum |  |  | setting; enum: capped, literal; default capped | crosstalk time-constant law: capped (monotone in distance) or literal (the interim law as first specified; not monotone) |
-| `ring.thermal.crosstalk_dynamics` | enum |  |  | setting; enum: imec, self; default imec | imec first-order crosstalk, or the self shape (textbook corner) |
+| `ring.thermal.tau_fast_s` | float | die | s | required | interim model, heater-to-own-ring path: fast pole |
+| `ring.thermal.share_fast_frac` | float | die | frac | required | interim model, heater-to-own-ring path: DC share of the fast pole |
+| `ring.thermal.tau_slow_s` | float | die | s | required | interim model, heater-to-own-ring path: slow pole |
+| `ring.thermal.tail_tau_s` | float | die | s | required | interim model, heater-to-own-ring path: die/package tail pole |
+| `ring.thermal.tail_share_frac` | float | die | frac | required | interim model, heater-to-own-ring path: DC share of the tail (slow share = 1 - fast - tail) |
+| `ring.thermal.selfheat_tau_s` | float | die | s | required | sub-us waveguide-core pole of the optical self-heating path |
+| `ring.thermal.selfheat_share_frac` | float | die | frac |  | DC share of Z_opt in the sub-us pole (rest follows the heater poles); absent: (z - 1)/z, the largest passive share (mrm.plant.thermal.InterimRom) |
+| `ring.thermal.heater_self_ratio` | float | die |  |  | R_th,H / Z_heater->ring(0): heater resistor observing its own heater |
+| `ring.thermal.heater_node_tau_s` | float | die | s |  | extra pole of the heater-resistor observer |
+| `ring.thermal.xt_next_frac` | float | die | frac |  | interim crosstalk to the second rank of neighbours |
+| `ring.thermal.site_ref_um` | float | die | um |  | interim site coupling: equals xt_nearest_frac at this distance |
+| `ring.thermal.site_max_frac` | float | die | frac |  | interim site coupling cap |
+| `ring.thermal.site_floor_frac` | float | die | frac |  | interim site coupling floor at long range (die sensors, far sites), fraction of the self DC: the package term; absent: xt_floor_frac |
+| `ring.thermal.pd_offset_um` | list_float | global | um |  | monitor PD offset from the ring centre (x, y) |
+| `ring.thermal.temp_sensor_offset_um` | list_float | global | um |  | ring-attached sensor offset (x, y) |
+| `ring.thermal.driver_offset_um` | list_float | global | um |  | driver offset from the ring centre (x, y) |
+| `ring.thermal.xt_tau_law` | enum |  |  | setting; enum: capped; default capped | monotone time constant with distance and a far-field cap |
+| `ring.thermal.crosstalk_dynamics` | enum |  |  | setting; enum: imec; default imec | first-order response anchored to imec crosstalk data |
 | `ring.thermal.scaling_hypothesis` | enum |  |  | setting; per-world switch; enum: resistance, capacitance, independent; default resistance | how tau scales with the residue |
-| `ring.thermal.xt_nearest_frac` | float | die | frac | required if fidelity.thermal_model=interim; forbidden if fidelity.thermal_model=rom | interim crosstalk to the nearest neighbour, fraction of the self DC |
-| `ring.thermal.xt_floor_frac` | float | die | frac | required if fidelity.thermal_model=interim; forbidden if fidelity.thermal_model=rom | interim crosstalk floor to every other ring |
-| `ring.thermal.xt_tau_ref_s` | float | die | s | required if fidelity.thermal_model=interim; forbidden if fidelity.thermal_model=rom | tau_xt = max(xt_tau_min_s, xt_tau_ref_s*(d/xt_dist_ref_um)^2), d the heat-source-to-victim distance (centre distance less the ring radii) |
-| `ring.thermal.xt_dist_ref_um` | float | die | um | required if fidelity.thermal_model=interim; forbidden if fidelity.thermal_model=rom | reference heat-source-to-victim distance of xt_tau_ref_s (imec: 60 um at a 100 um pitch) |
-| `ring.thermal.xt_tau_min_s` | float | die | s | required if fidelity.thermal_model=interim; forbidden if fidelity.thermal_model=rom | floor of the crosstalk time constant |
-| `ring.thermal.xt_tau_far_s` | float | die | s | forbidden if fidelity.thermal_model=rom | crosstalk time constant beyond xt_far_um (absent: the printed X2 table, see mrm.plant.thermal.physics_crosstalk_time_constant_s) |
-| `ring.thermal.xt_far_um` | float | die | um | forbidden if fidelity.thermal_model=rom | distance beyond which xt_tau_far_s applies |
+| `ring.thermal.xt_nearest_frac` | float | die | frac | required | interim crosstalk to the nearest neighbour, fraction of the self DC |
+| `ring.thermal.xt_floor_frac` | float | die | frac | required | interim crosstalk floor to every other ring |
+| `ring.thermal.xt_tau_ref_s` | float | die | s | required | tau_xt = max(xt_tau_min_s, xt_tau_ref_s*(d/xt_dist_ref_um)^2), d the heat-source-to-victim distance (centre distance less the ring radii) |
+| `ring.thermal.xt_dist_ref_um` | float | die | um | required | reference heat-source-to-victim distance of xt_tau_ref_s (imec: 60 um at a 100 um pitch) |
+| `ring.thermal.xt_tau_min_s` | float | die | s | required | floor of the crosstalk time constant |
+| `ring.thermal.xt_tau_far_s` | float | die | s |  | crosstalk time constant beyond xt_far_um (absent: the printed X2 table, see mrm.plant.thermal.physics_crosstalk_time_constant_s) |
+| `ring.thermal.xt_far_um` | float | die | um |  | distance beyond which xt_tau_far_s applies |
 | `ring.thermal.transport_delay_s` | float | die | s |  | optional per-pair transport delay |
 | `ring.heater.p_fsr_mw` | float | ring | mw | required | heater power per FSR: the heater anchor (R2) |
-| `ring.heater.p_fsr_ref_temp_c` | float | die | c | required if fidelity.heater_anchor=fsr_integral | stage temperature of the P_FSR measurement (fsr_integral form) |
+| `ring.heater.p_fsr_ref_temp_c` | float | die | c | required | stage temperature of the P_FSR measurement (fsr_integral form) |
 | `ring.heater.p_fsr_ref_wavelength_nm` | float | die | nm |  | wavelength of the line the P_FSR measurement was made on: R2 takes FSR_lambda there, so the efficiency and Z_heater->ring are the same on every line (absent: each ring's line) |
 | `ring.heater.efficiency_nm_per_mw` | float | ring | nm_per_mw | derived only | FSR/P_FSR (R2; derived) |
 | `ring.heater.r_cold_ohm` | float | ring | ohm | required | heater resistance at r_ref_temp_c |

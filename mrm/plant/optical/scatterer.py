@@ -14,8 +14,6 @@ from mrm.plant.optical.layout import (
 
 # exact ring - per-line kernels - - - - -
 # wrap an absolute resonance order into a repeating table
-# assume positive passed in idx
-# x
 @njit(cache=True)
 def _helper_wrap_order_index(
     order_index: int,  # order_index = n (1) - signed absolute resonance order - type int scalar
@@ -23,12 +21,8 @@ def _helper_wrap_order_index(
 ) -> (
     int  # return = n mod M_b (1) - index in the repeating order table - type int scalar
 ):
-    # reduce the order modulo the table length to repeat the stored scatterer sequence.
-    wrapped_index = order_index % order_count
-    # count backward from the end of the repeated order table for negative indices.
-    if wrapped_index < 0:
-        wrapped_index += order_count
-    return wrapped_index
+    # A positive table length places even a negative resonance order in [0, order_count).
+    return order_index % order_count
 
 # interpolate each scatterer's complex amplitude reflection coefficient and phase derivative.
 # APPROXIMATION: the two scatterers lie at one-quarter and three-quarters of a ring trip.

@@ -199,7 +199,7 @@ class CtrlBPlant(ReferencePlant):
             o["a0"][n, line],
             o["trt"][n, line],
         )
-        return p_in * np.abs(r1.p_thru - r0.p_thru)
+        return p_in * np.abs(r1.physics_through_port_power - r0.physics_through_port_power)
 
     def oma_penalty_db(self, assignment=None, span_fwhm: float = 3.0, n_grid: int = 241):
         """(B, N) OMA penalty (dB) of each ring at its declared line against the best static OMA over resonance

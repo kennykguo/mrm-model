@@ -4,7 +4,7 @@ An ordinary experiment starts with `.venv/bin/mrm run`. The helpers here answer 
 
 | Job | Start here | Result |
 | --- | --- | --- |
-| Find out whether a particular test ran | [test_results.py](test_results.py) followed by a test name or target ID | Searches saved JUnit reports and prints each matching result and the pytest identifier to rerun. |
+| Find out whether a particular test ran | [test_results.py](test_results.py) followed by a test name or target ID | Searches saved JUnit reports by outcome or name. Give `--explain` a full pytest identifier to find its source, purpose and rerun command. |
 | Limit memory during a simulation or an offline solver job | [memguard.py](memguard.py) followed by `--` and the command | Runs the command and reports its exit code and peak memory use. |
 | Measure time spent in a plant tick | [perf_bench.py](perf_bench.py) for repeatable cases, [perf_profile.py](perf_profile.py) for a profile | Timings and diagnostics. Read the command's help before comparing machines or thread counts. |
 | Compare controller results | [scorecard_compare.py](scorecard_compare.py) | A comparison using the cases defined in that script. For a custom experiment, use the run's own metrics. |

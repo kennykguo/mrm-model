@@ -177,7 +177,8 @@ def physics_absorbed_power_at_trial_temperature(
         complex_workspace,
         real_workspace,
     )
-    # chain rule through resonance wavelength lambda - dP/dT = (dP/dlambda)*(dlambda/dT).
+    # At fixed incident power, coupler strengths and loss, temperature moves the resonance wavelength lambda.
+    # The chain rule gives dP/dT (W/K) = dP/dlambda (W/m) times dlambda/dT (m/K).
     return (
         absorbed_power_w,
         d_absorbed_power_d_resonance_wavelength * tuning_slope_m_per_k,

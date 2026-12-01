@@ -474,6 +474,8 @@ def test_rom_roundtrip_sha256_and_tamper(tmp_path):
     p2 = thermal.io_save_rom(tmp_path / "b.npz", rom, side)
     sp = p2.with_name(p2.stem + ".sidecar.json")
     assert sp.exists()
+    assert thermal.io_build_rom_sidecar_path(str(p2)) == sp
+    assert thermal.io_find_rom_sidecar_path(str(p2)) == sp
     side2 = json.loads(sp.read_text())
     side2["schema"] = "thermal_rom/0"
     sp.write_text(json.dumps(side2))

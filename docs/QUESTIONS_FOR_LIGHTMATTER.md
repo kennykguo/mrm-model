@@ -290,7 +290,7 @@ lock on a wrong channel at power-up is a failure my model shows.
    out: never fit them.
 6. Do not run `python -m mrm.validation.report --preset <name>` as it is: it writes docs/VALIDATION.md unless `--out`
    is given, and it always writes its data and charts to docs/validation/<name>/, which git does not ignore. The
-   calibration refit and the report regeneration of docs/KNOWN_ISSUES.md items 1-2 are due when the answers arrive.
+   calibration refit and the report regeneration of the [October review, items 1 and 2](../archive/docs/model_review_2026_10.md) are due when the answers arrive.
 
 ### Ranking changes against the design review
 

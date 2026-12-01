@@ -9,7 +9,8 @@ Start with the question you want the result to answer. A golden file captures a 
 | Do sampled device parameters satisfy their physical relations? | [Parameter relations](../mrm/params/relations.py) | [Closure tests](closure/test_relations.py) |
 | Does nearby heating disturb the lock? | [A1 experiment](../experiments/examples/a1_pi_lock.yaml) | Run overview in the [replay viewer](../webviz/README.md). For changes relative to the original device, see the [golden cases](golden/README.md). |
 | Does the model reproduce a published measurement? | [Target definitions](../mrm/validation/targets/) and [measurement protocols](../mrm/validation/replicas.py) | Search for the target ID, such as `VAL-4c`, in the [validation report](../docs/VALIDATION.md). |
-| Does the replay show what the simulation recorded? | [Data generator](../webviz/generate.py) | [Independent replay checks](../webviz/check_data.py) and `webviz/site/data/checks.json` |
+| Does my offline replay show the recorded world and ring? | [Replay exporter](../webviz/export_run.py) | [HDF5 slice and mixed-run checks](verification/test_saved_replay.py) |
+| Does the curated viewer agree with a fresh run? | [Curated data generator](../webviz/generate.py) | [Independent checks](../webviz/check_data.py) and `webviz/site/data/checks.json` |
 
 ## Save a searchable result
 
@@ -32,3 +33,24 @@ Search saved results across runs with a test name, module or target ID. Each mat
 .venv/bin/python tools/test_results.py VAL-8c
 .venv/bin/python tools/test_results.py --status failure --under runs/checks
 ```
+
+## Why was a particular check written?
+
+Copy its full pytest identifier from a saved result. This prints its source line, its stated purpose when available, and the command that repeats that particular case.
+
+```sh
+.venv/bin/python tools/test_results.py --explain \
+  'tests/validation/test_thermal_replication.py::test_val8_efficiency[VAL-8c]'
+```
+
+The measurement ID in brackets selects the device condition. Open the printed line to see the prediction, the target and the acceptance test. If you want a test that has never run in this checkout, search the collected cases first. For example, `.venv/bin/python -m pytest --collect-only -q tests -k val8` lists the matching identifiers.
+
+| Directory | Question it answers |
+| --- | --- |
+| [verification](verification/) | Does a specific calculation, software interface, scenario or recorder work as designed? Look for a file named after the part you are changing. |
+| [closure](closure/) | Can the preset values, units and source relationships all hold at the same time? |
+| [validation](validation/) | Does the prediction fall within the tolerance of a held-out target? Look for the measurement ID. |
+| [calibration](calibration/) | Did the fit use its allowed data and produce a consistent saved preset? |
+| [golden](golden/) and [hdl](hdl/) | Does the simulation still reproduce a saved result, and does the hardware-language controller replay the saved commands? |
+| [perf](perf/) | How long does this workload take on the machine used for the run? |
+| [data](data/) | Which small inputs do the software tests run against? |

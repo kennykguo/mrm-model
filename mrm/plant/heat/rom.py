@@ -37,16 +37,14 @@ def io_sha256_file(
     return digest.hexdigest()
 
 
-# `<stem>.sidecar.json` (the convention of mrm/extraction/common.py).
-# `<name>.sidecar.json` and `<stem>.json` (the name mrm/extraction/thermal_fem.artefact_paths writes) are also read.
-# x all these helpers can be moved somewhere else?
+# Give a thermal archive its standard metadata name, for example chip.npz and chip.sidecar.json.
 def io_build_rom_sidecar_path(
     path: str | Path,  # path = path (1) - thermal artifact path - type str or Path
 ) -> (
     Path  # return = path (1) - canonical sidecar artifact path - type Path
 ):
     # give the metadata the same stem as the numeric archive so the loader can pair them.
-    return path.with_name(path.stem + ".sidecar.json")
+    return Path(path).with_suffix(".sidecar.json")
 
 
 # find the first existing sidecar path.
@@ -55,10 +53,12 @@ def io_find_rom_sidecar_path(
 ) -> (
     Path | None  # return = path (1) - existing sidecar path or no match - type Path or None
 ):
-    # same candidates as mrm.params.config.sidecar_candidates (minus the .meta.json names)
-    for candidate in (io_build_rom_sidecar_path(path), path.with_name(path.name + ".sidecar.json"), path.with_suffix(".json")):
+    archive = Path(path)
+    # Older exports kept the full archive name or used a plain JSON suffix.
+    for candidate in (io_build_rom_sidecar_path(archive), archive.with_name(archive.name + ".sidecar.json"),
+                      archive.with_suffix(".json")):
         # use the first existing metadata file in the supported search order.
-        if candidate.exists():
+        if candidate.is_file():
             return candidate
     return None
 

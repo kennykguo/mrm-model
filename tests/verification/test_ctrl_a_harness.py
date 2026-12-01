@@ -312,7 +312,7 @@ class LoopPlant(ReferencePlant):
             self.packed_i,
             self.p_max,
             self.d2p_max,
-            10,
+            selfheat.DEFAULT_MAX_ITER,
             1e-9,
             1,
             self.g_work,

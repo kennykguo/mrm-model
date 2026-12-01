@@ -87,18 +87,17 @@ def physics_write_bus_output_powers(
     for line_index in range(line_count):
         # suffix product - averaged power transfer from just after ring at position pos to the bus output
         downstream_power_transmission = bus_t2_out
-        for bus_position in range(ring_count - 1, -1, -1): # traversing backwards, over all laser lines
+        # Walk upstream so each ring inherits the known transmission from its output to the end of the bus.
+        for bus_position in range(ring_count - 1, -1, -1):
             ring_index = bus_order[bus_position]
             ring_input_power_w = out_rl[RING_LINE_OUTPUT_ROW_INPUT_POWER, ring_index, line_index]
             # divide out the incident power only for a ring that receives light.
             if ring_input_power_w > 0.0:
-                # 0
                 # change only this ring's data level when estimating the corresponding bank output power.
                 out_rl[RING_LINE_OUTPUT_ROW_LEVEL_ONE_BUS_OUTPUT_POWER, ring_index, line_index] = (
                     out_rl[RING_LINE_OUTPUT_ROW_LEVEL_ONE_THROUGH_POWER, ring_index, line_index]
                     * downstream_power_transmission
                 )
-                # 1
                 # attenuate the level-zero through power by the following bus segment.
                 out_rl[RING_LINE_OUTPUT_ROW_LEVEL_ZERO_BUS_OUTPUT_POWER, ring_index, line_index] = (
                     out_rl[RING_LINE_OUTPUT_ROW_LEVEL_ZERO_THROUGH_POWER, ring_index, line_index]
@@ -113,12 +112,9 @@ def physics_write_bus_output_powers(
                 out_rl[RING_LINE_OUTPUT_ROW_LEVEL_ONE_BUS_OUTPUT_POWER, ring_index, line_index] = 0.0
                 out_rl[RING_LINE_OUTPUT_ROW_LEVEL_ZERO_BUS_OUTPUT_POWER, ring_index, line_index] = 0.0
                 mean_through_fraction = 0.0
-            downstream_power_transmission *= mean_through_fraction * bus_t2[ring_index] # through fraction is alr reversed
-            # traverse fwd
-            # eg.
-            # the waveguide segment before C.
-            # C itself.
-            # everything already accounted for after C.
+            # The preceding ring also sends its light through this segment and this ring.
+            downstream_power_transmission *= mean_through_fraction * bus_t2[ring_index]
+        # The last bus position supplies the through power entering the final output segment.
         last_ring_index = bus_order[ring_count - 1]
         # attenuate the last ring's through power by its output segment transmission.
         out_l[LASER_LINE_OUTPUT_ROW_BUS_OUTPUT_POWER, line_index] = (

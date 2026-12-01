@@ -645,7 +645,7 @@ scenario files changed only in the text of the input descriptions.
   loss across the bank); `p_in_mw` carries that.
 - Key frames are the instantaneous state at the frame's end; the traces are window means.
 - In A1, ring 0's large excursion is a limit of the plant with the present numbers (heater authority), not of the
-  controller (docs/KNOWN_ISSUES.md, "Ring 0 cannot reduce heater power far enough at the hot end of A1 and A2").
+  controller (the [October review, issue 38](../archive/docs/model_review_2026_10.md)).
 - Site: waveguides are drawn 3x their width; the PD, driver and aggressor discs use the FEM extraction's assumed site
   radii (the plant uses points); the heater annulus is the extraction's assumed geometry; the heater column is a
   power gauge, not a structure. The spectra, map, bus light, loop gain and heat-source split are at the nearest key

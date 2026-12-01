@@ -22,7 +22,7 @@
 # kernels also run without numba.
 # model limitation - all resonance orders receive the same wavelength shift.
 # physics_write_ring_optical_inputs_for_data_level explains its accuracy limits.
-# see docs/KNOWN_ISSUES.md, 'the phase model shifts all resonance orders together'.
+# see archive/docs/model_review_2026_10.md, issue 15 on shifting all resonance orders together.
 from __future__ import annotations
 
 import math

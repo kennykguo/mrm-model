@@ -26,7 +26,7 @@ from mrm.plant.heat.sites import (
 # axes - B = simulated worlds, N = physical rings.
 def _helper_broadcast_interim_ring_parameter(
     n: int,  # n = N (1) - physical ring count - type int scalar
-    v: ArrayLike,  # v = parameter (field units) - interim parameter to broadcast - type array-like, scalar, (B,), or (B, N)
+    v: ArrayLike,  # v = parameter (field units) - interim parameter to broadcast - type array-like, scalar, (B,), (B, 1), or (B, N)
     name: str,  # name = name (1) - element name or diagnostic parameter label - type str
 ) -> (
     Float64Array  # return = parameter (input units) - parameter broadcast over worlds and rings - type float64 ndarray, shape (1 or B, 1 or N)
@@ -38,10 +38,10 @@ def _helper_broadcast_interim_ring_parameter(
     # a vector supplies one value per world shared across its rings.
     if values.ndim == 1:
         return values[:, None]
-    # a two-dimensional table already has the required world and ring axes.
+    # One column shares the world value across its rings. N columns give each ring its own value.
     if values.ndim == 2 and values.shape[1] in (1, n):
         return values
-    raise ValueError(f"InterimRom.{name}: expected scalar, (B,) or (B, N), got shape {values.shape}")
+    raise ValueError(f"InterimRom.{name}: expected scalar, (B,), (B, 1) or (B, N), got shape {values.shape}")
 
 
 # InterimRom fields as (B|1, N|1) arrays, with defaults resolved and bounds checked.
