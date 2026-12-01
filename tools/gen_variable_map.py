@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import inspect
 import dataclasses
 import importlib
 import json
@@ -257,8 +258,15 @@ def realize_sources(known: set, unc_names: set) -> dict:
     field's sources."""
     realize_mod = importlib.import_module("mrm.params.realize")    # (mrm.params.realize is also a function name)
     relations_mod = importlib.import_module("mrm.params.relations")
-    tree = ast.parse((ROOT / "mrm" / "params" / "realize.py").read_text())
-    mod_funcs = {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
+    params_dir = ROOT / "mrm" / "params"
+    sources = [params_dir / "realize.py", *sorted((params_dir / "realization").glob("*.py"))]
+    mod_funcs = {}
+    for path in sources:
+        for node in ast.parse(path.read_text()).body:
+            if isinstance(node, ast.FunctionDef):
+                if node.name in mod_funcs:
+                    raise ValueError(f"ambiguous realization helper {node.name} in {path}")
+                mod_funcs[node.name] = node
     group_of = {}
     for f in dataclasses.fields(realize_mod.PlantParams):
         t = f.type if isinstance(f.type, str) else getattr(f.type, "__name__", "")
@@ -267,7 +275,7 @@ def realize_sources(known: set, unc_names: set) -> dict:
     param_src: dict = defaultdict(set)              # (function, parameter) -> sources from its call sites
     # cfg.<property> (Config.n_rings, n_lines): the paths its property body reads (mrm/params/config.py)
     cfg_props = {}
-    ctree = ast.parse((ROOT / "mrm" / "params" / "config.py").read_text())
+    ctree = ast.parse(inspect.getsource(importlib.import_module("mrm.params.config").Config))
     for c in ctree.body:
         if isinstance(c, ast.ClassDef) and c.name == "Config":
             for f in c.body:
@@ -427,7 +435,7 @@ def realize_sources(known: set, unc_names: set) -> dict:
 def plantparams_fields() -> list:
     """[(group, field, comment)] of every PlantParams group field (the comments of mrm/params/realize.py)."""
     realize_mod = importlib.import_module("mrm.params.realize")
-    src = (ROOT / "mrm" / "params" / "realize.py").read_text().splitlines()
+    src = Path(inspect.getfile(realize_mod.PlantParams)).read_text().splitlines()
     tree = ast.parse("\n".join(src))
     comments = {}
     for node in tree.body:
@@ -934,7 +942,7 @@ def render_markdown(model: dict) -> str:
 
     # layer 3
     out += ["", "## 3. Frozen per-run parameters", "", "### PlantParams (mrm.params.realize)", "",
-            "Config sources are read from the code that builds each group in mrm/params/realize.py.", "",
+            "Config sources are read from the device draw in mrm/params/realize.py and the group builders in mrm/params/realization/.", "",
             "| field | symbol | meaning | config sources |", "|---|---|---|---|"]
     for n in model["nodes"]:
         if n.get("type") == "plantparams":

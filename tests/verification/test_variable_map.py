@@ -362,7 +362,9 @@ def _branch_tex() -> list:
                "others": [[q for q in qs if q != f] for f in qs],
                "t": ["derived.geometry.dln_kappa2_through", "derived.geometry.dln_kappa2_drop"]}
     out = []
-    for path, kw in (("mrm/params/relations.py", "tex"), ("mrm/params/realize.py", "formula_tex")):
+    realization = sorted((ROOT / "mrm" / "params" / "realization").glob("*.py"))
+    for path, kw in [("mrm/params/relations.py", "tex"), ("mrm/params/realize.py", "formula_tex"),
+                     *((path, "formula_tex") for path in realization)]:
         tree = ast.parse((ROOT / path).read_text())
         env = {"SYMBOLS": SYMBOLS}
         for node in tree.body:

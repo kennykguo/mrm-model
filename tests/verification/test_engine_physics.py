@@ -982,9 +982,9 @@ def test_truth_fed_oracle_runs_on_the_engine():
     points agree: the oracle's own target, the engine's oracle lock reference (MetricsSpec lock_reference='oracle',
     parabola-refined) and the steady-state survey within 1.5 pm; the held rings end within 3 pm of the
     engine's reference (the two oracles differ in their OMA port: the ring's own through port vs the bus output)."""
-    from mrm.sim.runner import load_inputs
+    from mrm.sim.runner import assembly_run_inputs
     from mrm.validation.oracle import Oracle
-    cfg, pp, _ = load_inputs(_g26_config(), batch=1, seeds=1, uncertainty="nominal", variation="off")
+    cfg, pp, _ = assembly_run_inputs(_g26_config(), batch=1, seeds=1, uncertainty="nominal", variation="off")
     qs = solve_locked_steady_state(pp, cfg=cfg, ambient_c=[25.0], bias_v=[1.05])
     codes = qs.heater_code[0, 0].astype(np.int64)
     orc = Oracle(pp, cfg)

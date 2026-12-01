@@ -22,7 +22,7 @@ from mrm.control.api import ControllerSpec
 from mrm.plant.plant import DEFAULT_SH_DT_MAX_K
 from mrm.plant.plant import Plant
 from mrm.sim import kernel
-from mrm.sim import runner
+from mrm.sim import run_inputs, runner
 from mrm.sim.metrics import RecordSpec
 
 BASELINES = ("pi_lock", "pi_lock_c", "dither_lockin", "dither_lockin_c", "bias_dither", "es_po", "es_sine",
@@ -39,8 +39,8 @@ def cfg():
 
 def _plant(cfg, record=None, ticks=0):
     """A Plant of one nominal world with the config's scenario, not reset. record / ticks: trace specs and length."""
-    c, pp, _ = runner.load_inputs(cfg, uncertainty="nominal", variation="off")
-    sc = runner._make_scenario(None, c)
+    c, pp, _ = runner.assembly_run_inputs(cfg, uncertainty="nominal", variation="off")
+    sc = run_inputs.assembly_run_scenario(None, c)
     spec = ControllerSpec.from_config(c, n_batch=1, nominal=c, scenario_drives=sc.drives, scenario_offsets=sc.offsets)
     return Plant(pp, sc, spec, record=record, record_ticks=ticks)
 
@@ -158,7 +158,7 @@ def test_settle_reports_its_largest_step_against_the_selfheat_bound(cfg):
     root was skipped."""
     pl = _plant(cfg)
     assert float(pl.P.dt_max_k) == DEFAULT_SH_DT_MAX_K
-    c = runner.load_inputs(cfg, uncertainty="nominal", variation="off")[0]
+    c = runner.assembly_run_inputs(cfg, uncertainty="nominal", variation="off")[0]
     out = {}
     for protocol in ("branch_low", "branch_high"):
         for dt_max in (None, 400.0):
@@ -182,8 +182,8 @@ def test_selfheat_bound_is_one_value_for_both_substep_policies(cfg):
     """KParams.dt_max_k is DEFAULT_SH_DT_MAX_K under the fixed and the auto policy alike (the auto rules cap a
     substep's resonance move at sim.max_detuning_step_pm, so no scaling is needed), and a full-scale heater step from
     a settled cold start moves a ring by less than the bound in one tick."""
-    c, pp, _ = runner.load_inputs(cfg, uncertainty="nominal", variation="off")
-    sc = runner._make_scenario(None, c)
+    c, pp, _ = runner.assembly_run_inputs(cfg, uncertainty="nominal", variation="off")
+    sc = run_inputs.assembly_run_scenario(None, c)
     spec = ControllerSpec.from_config(c, n_batch=1, nominal=c, scenario_drives=sc.drives, scenario_offsets=sc.offsets)
     for policy in ("fixed", "auto"):
         pl = Plant(pp, sc, spec, substep_policy=policy)

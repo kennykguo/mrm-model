@@ -75,7 +75,7 @@ def test_warm_start_from_the_factory_table():
     starts from the table: no map phase, every ring on its line, sooner than the cold start (~19 ms)."""
     from mrm.plant.plant import Plant
     cfg = load_g26(knowledge=KNOW)
-    _, pp, _ = runner.load_inputs(cfg, batch=1, uncertainty="nominal", variation="off")
+    _, pp, _ = runner.assembly_run_inputs(cfg, batch=1, uncertainty="nominal", variation="off")
     spec = make_spec(cfg, 1)
 
     class Station:

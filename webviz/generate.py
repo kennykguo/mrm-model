@@ -71,7 +71,7 @@ from mrm.sim import experiment  # noqa: E402
 from mrm.sim.experiments import case_plan  # noqa: E402
 from mrm.sim import kernel  # noqa: E402
 from mrm.sim import metrics  # noqa: E402
-from mrm.sim import runner  # noqa: E402
+from mrm.sim import lock_conditions, run_inputs, runner  # noqa: E402
 from mrm.sim.metrics import RecordSpec  # noqa: E402
 from mrm.units import C0  # noqa: E402
 
@@ -1250,7 +1250,7 @@ def _running_check(run, scored, m):
 def capture_thermal_inputs(cfg, uncertainty="nominal", variation="off", seeds=None):
     """The InterimRom, ThermalScales and assembly arguments that mrm.params.realize passes to
     mrm.plant.thermal.assembly_thermal_system for this config and world, through realize's own thermal_hook."""
-    sd = runner._seeds(seeds)
+    sd = run_inputs.assembly_run_seeds(seeds)
     cap = {}
 
     def assemble(rom, layout, n, scales, **kw):
@@ -1542,10 +1542,10 @@ def static_s_curve(pp, sysm, truth, u_now, ring=0, t_below_k=75.0, t_above_k=20.
         if p <= 0:
             out["code"][i] = np.nan
             continue
-        cc = runner._code_for_power(hp, 0, ring, p, out["t_h"][i])
+        cc = lock_conditions._code_for_power(hp, 0, ring, p, out["t_h"][i])
         if math.isfinite(cc) and cc > hp.code_lo:
-            p_hi = runner._heater_drive(hp, 0, ring, cc, out["t_h"][i])[0]
-            p_lo = runner._heater_drive(hp, 0, ring, cc - 1, out["t_h"][i])[0]
+            p_hi = lock_conditions._heater_drive(hp, 0, ring, cc, out["t_h"][i])[0]
+            p_lo = lock_conditions._heater_drive(hp, 0, ring, cc - 1, out["t_h"][i])[0]
             cc = cc - 1 + (p - p_lo) / max(p_hi - p_lo, 1e-30)
         out["code"][i] = cc
     return out

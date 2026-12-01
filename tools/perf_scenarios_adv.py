@@ -91,7 +91,7 @@ def _lock_codes(cfg):
     """(N,) steady-state lock codes of the nominal world of ``cfg``."""
     from mrm.control.api import ControllerSpec
     from mrm.plant.plant import Plant
-    _, pp, _ = runner.load_inputs(cfg, batch=1, seeds=0, uncertainty="nominal", variation="off")
+    _, pp, _ = runner.assembly_run_inputs(cfg, batch=1, seeds=0, uncertainty="nominal", variation="off")
     spec = ControllerSpec.from_config(cfg, n_batch=1, nominal=cfg)
     return np.asarray(runner.warm_start_codes(Plant(pp, None, spec), cfg, mode="locked_steady_state"), float)[0]
 

@@ -142,7 +142,7 @@ def test_a1_through_the_cusp_engine(which):
     from test_ctrl_b_engine import WithAssignment
     cfg = load_g26(overrides=["controller_interface.bind.tx.assignment=controller"], knowledge=KNOW)
     spec = make_spec(cfg, 1)
-    _, pp, _ = runner.load_inputs(cfg, batch=1, uncertainty="nominal", variation="off")
+    _, pp, _ = runner.assembly_run_inputs(cfg, batch=1, uncertainty="nominal", variation="off")
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         csc, _ = assembly_calibrated_scenario(library.a1_slide10_aggressor(), pp)

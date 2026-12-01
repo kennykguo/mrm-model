@@ -254,7 +254,7 @@ Uncertainty entries that change no leaf:
 
 ### PlantParams (mrm.params.realize)
 
-Config sources are read from the code that builds each group in mrm/params/realize.py.
+Config sources are read from the device draw in mrm/params/realize.py and the group builders in mrm/params/realization/.
 
 | field | symbol | meaning | config sources |
 |---|---|---|---|

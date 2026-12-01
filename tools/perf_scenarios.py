@@ -120,7 +120,7 @@ def run_one(name: str, plant_kw: dict):
         # the steady-state lock codes of the nominal world, only to size the end of the ramp
         from mrm.plant.plant import Plant
         from mrm.control.api import ControllerSpec
-        _, pp, _ = runner.load_inputs(cfg, batch=1, seeds=0, uncertainty="nominal", variation="off")
+        _, pp, _ = runner.assembly_run_inputs(cfg, batch=1, seeds=0, uncertainty="nominal", variation="off")
         spec = ControllerSpec.from_config(cfg, n_batch=1, nominal=cfg)
         codes = runner.warm_start_codes(Plant(pp, None, spec), cfg, mode="locked_steady_state")
         c_end = np.minimum(np.asarray(codes, float)[0] * 1.15, 65535.0)        # 65535: g26 ring.heater.code_max

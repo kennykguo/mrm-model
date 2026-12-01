@@ -32,7 +32,7 @@ from mrm.control.api import ControllerSpec
 from mrm.plant.plant import Plant
 from mrm.scenarios import library
 from mrm.sim import kernel
-from mrm.sim import runner
+from mrm.sim import run_inputs, runner
 from mrm.sim.metrics import RecordSpec
 
 # the thermal state arrays and the ring_float rows that the settle writes (compared world by world)
@@ -87,8 +87,8 @@ def test_settle_holds_the_scenario_inputs_of_the_reset_tick(cfg):
 
 def _nominal_plant(cfg, B):
     """A Plant of B nominal worlds (no variation) with the config's scenario and noise seed 11, not reset."""
-    c, pp, _ = runner.load_inputs(cfg, batch=B, uncertainty="nominal", variation="off")
-    sc = runner._make_scenario(None, c)
+    c, pp, _ = runner.assembly_run_inputs(cfg, batch=B, uncertainty="nominal", variation="off")
+    sc = run_inputs.assembly_run_scenario(None, c)
     spec = ControllerSpec.from_config(c, n_batch=B, nominal=c, scenario_drives=sc.drives, scenario_offsets=sc.offsets)
     return Plant(pp, sc, spec, noise_seed=11)
 
