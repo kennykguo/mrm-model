@@ -490,12 +490,12 @@ def test_ring_from_plant_params_matches_plant_optics(g26):
     pp = g26
     ring = RingTCMT.from_plant_params(pp, 0, 0, v_bias=1.0, x_bias=0.5)
     assert ring.x(1.0) == pytest.approx(0.5, abs=1e-9)
-    phase_params = phase.PhaseParams.from_plant_params(pp)
+    phase_params = phase.PhaseParams.packing_ring_phase_parameters(pp)
     n_r = pp.n_rings
     lam = np.array([ring.meta["lambda_line_m"]])
     for v in (0.2, 1.0, 1.8):
         rows = {k: np.zeros((n_r, 1)) for k in ("p0", "p1", "a0", "a1", "e0", "e1", "kt", "kd", "trt")}
-        phase.ring_optics_row(phase_params.ring[0], lam, np.full(n_r, ring.meta["t_ring_k"]),
+        phase.physics_evaluate_ring_optical_inputs(phase_params.ring[0], lam, np.full(n_r, ring.meta["t_ring_k"]),
                               np.full(n_r, ring.meta["t_ring_k"]), np.full(n_r, v), np.full(n_r, v),
                               phase_params.grid, phase_params.dneff[0], phase_params.alpha_fca[0],
                               phase_params.capacitance[0], phase_params.r_series[0], rows["p0"], rows["p1"],
@@ -523,7 +523,7 @@ def test_ring_from_plant_params_lock_order(g26):
         r2 = RingTCMT.from_plant_params(pp, 0, 0, v_bias=1.0, x_bias=0.5, order=m0 + 1)
     assert r1.meta["t_ring_k"] == pytest.approx(r0.meta["t_ring_k"], abs=1e-9)
     assert r2.meta["order"] == m0 + 1 and r2.x(1.0) == pytest.approx(0.5, abs=1e-9)
-    phase_params = phase.PhaseParams.from_plant_params(pp)
+    phase_params = phase.PhaseParams.packing_ring_phase_parameters(pp)
     rp = phase_params.ring[0][0]
     fsr = rp[phase.RP_LAM_RES] ** 2 / (rp[phase.RP_N_G] * rp[phase.RP_LEN])
     s_mean = fsr / (r2.meta["t_ring_k"] - r0.meta["t_ring_k"])          # mean thermal slope over one FSR

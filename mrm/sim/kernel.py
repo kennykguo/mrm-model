@@ -340,7 +340,7 @@ def _sh_out_blocks(args_f, args_i):
 @njit(cache=True, _nrt=False)
 def dphi_dlamres(lam_l, shift, t_rt):
     """d phi / d lambda_res (rad/m) at line lam_l (m) of a ring whose cold phase curve is translated rigidly by the
-    resonance shift ``shift`` (m), with t_rt (s) the group delay n_g(x) L / c from mrm.plant.phase.ring_optics_row:
+    resonance shift ``shift`` (m), with t_rt (s) the group delay n_g(x) L / c from mrm.plant.phase.physics_evaluate_ring_optical_inputs:
     2 pi n_g(x) L / x^2 = 2 pi c t_rt / x^2, x = lam_l - shift (mrm.plant.phase equation 2). The slope at the
     shifted coordinate x, not at lam_l: (lam_l / x)^2 - 1 = 2 shift / lam is 1.2 % for the 7.6 nm the g26 rings are
     heated by, which is the error of 2 pi c t_rt / lam_l^2 (it scaled every detuning and the in-tick thermo-optic
@@ -441,7 +441,7 @@ def _eo(args_i, j):
 def eng_lines_changed(args_f, args_i, lam_l):
     """True when the line wavelengths differ from those the K^2 rows were computed for (or none were); records
     lam_l as the new key. The K^2 at a line depends only on the line wavelength and the world's ring constants
-    (mrm.plant.phase.coupling_row), so skipping the recomputation while lam_l is unchanged is exact."""
+    (mrm.plant.phase.physics_evaluate_coupler_power_fractions), so skipping the recomputation while lam_l is unchanged is exact."""
     o = _eo(args_i, E_LAM)
     changed = False
     for l in range(lam_l.shape[0]):
@@ -2059,14 +2059,14 @@ def _world_loop(step_fn, fast_fn, b, k0, n_ticks, mode, resume, P, S, n_r, n_l, 
         # --- optics inputs at the previous ring temperature, written straight into the self-heating rows
         for n in range(n_r):
             r8[R8_JFLAGS, n] = 0
-        _ph.ring_optics_levels_ws(rp, lf[LF_LAM], rf[RF_T_RING], rf[RF_T_HEATER], rf[RF_V_LO], rf[RF_V_HI],
+        _ph.physics_evaluate_binary_ring_optical_inputs_with_workspace(rp, lf[LF_LAM], rf[RF_T_RING], rf[RF_T_HEATER], rf[RF_V_LO], rf[RF_V_HI],
                                   P.jt_grid, jt_dn, jt_al, jt_c, jt_rs, phi0r, phi1r, a0, a1, e0, e1, trt, jx[0],
                                   jx[1], jx[2], r8[R8_JFLAGS], ph_ws)
         # --- optics inputs: K^2 at the lines (and the Truth FWHM per line) only when the line wavelengths moved
         #     (exact: functions of lam and constants only); reference temperature and slope rows
         lines_new = eng_lines_changed(args_f, args_i, lf[LF_LAM])
         if lines_new:
-            _ph.coupling_row(rp, lf[LF_LAM], k2t, k2d)
+            _ph.physics_evaluate_coupler_power_fractions(rp, lf[LF_LAM], k2t, k2d)
             for n in range(n_r):
                 for l in range(n_l):
                     args_f[o_fwhm + n * n_l + l] = lf[LF_LAM, l] * lf[LF_LAM, l] * fwhm_b[n] / C0
@@ -2076,7 +2076,7 @@ def _world_loop(step_fn, fast_fn, b, k0, n_ticks, mode, resume, P, S, n_r, n_l, 
             p1[n] = rf[RF_RHO, n]
             rf[RF_RS, n] = 0.5 * (jx[2, n, 0] + jx[2, n, 1])
             tref[n] = rf[RF_T_RING, n]
-            s_l, b_l = _ph.local_thermo_optic(rf[RF_T_RING, n], rp[n, _ph.RP_S0], rp[n, _ph.RP_BETA],
+            s_l, b_l = _ph.physics_rebase_thermal_tuning_coefficients(rf[RF_T_RING, n], rp[n, _ph.RP_S0], rp[n, _ph.RP_BETA],
                                               rp[n, _ph.RP_T0])
             s0v[n] = s_l
             betav[n] = b_l

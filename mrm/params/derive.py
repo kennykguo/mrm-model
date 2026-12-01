@@ -252,7 +252,7 @@ def derive(cfg: "Config", *, thermal_hook="auto") -> Derived:
 def next_order_distances(p: PlantParams, b: int = 0) -> tuple[np.ndarray, np.ndarray, list[dict]]:
     from mrm.plant import optics
     from mrm.plant import phase
-    phase_params = phase.PhaseParams.from_plant_params(p)
+    phase_params = phase.PhaseParams.packing_ring_phase_parameters(p)
     f_lines = np.asarray(p.laser.line_freq_hz, float)[b]
     n_lines = f_lines.size
     directions = tuple(p.laser.direction) if len(p.laser.direction) == n_lines else ("tx",) * n_lines
@@ -329,14 +329,14 @@ def _code_power_slope_w(params: PlantParams, codes: np.ndarray) -> np.ndarray:
 def _cold_ring_optics(phase_params, b: int, n: int, lam: np.ndarray) -> dict:
     from mrm.plant import phase
     ring_row = np.ascontiguousarray(phase_params.ring[b, n][None, :])
-    table_row = phase_params.table_row(b)
+    table_row = phase_params.helper_junction_table_row(b)
     lam = np.ascontiguousarray(lam, dtype=float)
     n_lam = lam.size
     reference_temp_k = np.array([ring_row[0, phase.RP_T_REF]])
     reference_bias_v = np.array([ring_row[0, phase.RP_V_REF]])
     out = {k: np.zeros((1, n_lam)) for k in ("phi0", "phi1", "a0", "a1", "e0", "e1", "k2t", "k2d", "trt")}
     unused_outputs = [np.zeros((1, 2)) for _ in range(3)]
-    phase.ring_optics_row(ring_row, lam, reference_temp_k, reference_temp_k.copy(), reference_bias_v,
+    phase.physics_evaluate_ring_optical_inputs(ring_row, lam, reference_temp_k, reference_temp_k.copy(), reference_bias_v,
         reference_bias_v.copy(), phase_params.grid, phase_params.dneff[table_row],
                           phase_params.alpha_fca[table_row], phase_params.capacitance[table_row],
                           phase_params.r_series[table_row], out["phi0"], out["phi1"], out["a0"], out["a1"],

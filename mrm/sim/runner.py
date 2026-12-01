@@ -540,7 +540,7 @@ def quasi_static(cfg_or_params, *, ambient_c=None, bias_v=None, batch: int = 1, 
     is stated at 1 mW into the MRM: pass 1e-3 / input transmission; the rings after the first in bus order then get
     the bus segment loss on top, up to 0.6 % less in g26). Light reaching each ring: the chip power
     times the through transmission of the rings before it at their lock points (single pass) and the bus segment
-    loss between rings (``mrm.plant.phase.bus_t2_from_plant_params``, as the plant). The bank's heater
+    loss between rings (``mrm.plant.phase.physics_bus_segment_power_transmission``, as the plant). The bank's heater
     powers at the lock codes are checked against the array heater supply limit (``supply_scale``,
     ``supply_limited``; 07 P1-12).
 
@@ -576,7 +576,7 @@ def quasi_static(cfg_or_params, *, ambient_c=None, bias_v=None, batch: int = 1, 
     bv = np.linspace(1.0, 3.75, 12) if bias_v is None else np.atleast_1d(np.asarray(bias_v, float))
     A, V = amb.size, bv.size
     sysm = pp.thermal.system
-    phs = ph.PhaseParams.from_plant_params(pp)
+    phs = ph.PhaseParams.packing_ring_phase_parameters(pp)
     hp = el.HeaterDriverParams.from_plant_params(pp)
     G = th.dc_gain(sysm)                                     # (B, O, S) K/W
     ring_obs, heater_obs = sysm.ring_obs, sysm.heater_obs
@@ -586,7 +586,7 @@ def quasi_static(cfg_or_params, *, ambient_c=None, bias_v=None, batch: int = 1, 
     bus = np.asarray(pp.layout.bus_order)
     p_chip = (np.asarray(pp.laser.power_w, float) * np.asarray(pp.laser.input_transmission, float).reshape(-1, 1)
               if p_in_w is None else np.broadcast_to(np.asarray(p_in_w, float), (B, L)).copy())
-    bus_t2 = ph.bus_t2_from_plant_params(pp)                 # (B, N) bus segment before each ring
+    bus_t2 = ph.physics_bus_segment_power_transmission(pp)                 # (B, N) bus segment before each ring
     swing = np.nan_to_num(np.asarray(pp.datapath.swing_pp_v, float)) * np.ones((B, N))
     level = np.asarray(pp.datapath.level_convention).reshape(-1)
     fwhm_hz = np.asarray(pp.optics.fwhm_hz, float)
@@ -607,7 +607,7 @@ def quasi_static(cfg_or_params, *, ambient_c=None, bias_v=None, batch: int = 1, 
     x = np.linspace(-1.5, 1.5, int(n_scan))
     rows = []
     for b in range(B):
-        r = phs.table_row(b)
+        r = phs.helper_junction_table_row(b)
         rows.append((phs.ring[b], phs.grid, phs.dneff[r], phs.alpha_fca[r], phs.capacitance[r], phs.r_series[r]))
     pd_src = np.asarray(sysm.driver_src)
     pj_src = np.asarray(sysm.junction_src)
@@ -638,7 +638,7 @@ def quasi_static(cfg_or_params, *, ambient_c=None, bias_v=None, batch: int = 1, 
                 # code_min (the first order a heater-up acquisition reaches, 07 P0-1); kept for every iteration
                 o = {k: np.zeros((N, L)) for k in ("phi0", "phi1", "a0", "a1", "e0", "e1", "k2t", "k2d", "trt")}
                 shift, cj, rsv, jf = np.zeros((N, 2)), np.zeros((N, 2)), np.zeros((N, 2)), np.zeros(N, np.int8)
-                ph.ring_optics_row(rp, np.ascontiguousarray(lam_l[b]), t_ring, t_heat, vlo, vhi, grid, dn, al, cc,
+                ph.physics_evaluate_ring_optical_inputs(rp, np.ascontiguousarray(lam_l[b]), t_ring, t_heat, vlo, vhi, grid, dn, al, cc,
                                    rs, o["phi0"], o["phi1"], o["a0"], o["a1"], o["e0"], o["e1"], o["k2t"], o["k2d"],
                                    o["trt"], shift, cj, rsv, jf)
                 m_up = np.zeros(N, np.int64)
@@ -682,7 +682,7 @@ def quasi_static(cfg_or_params, *, ambient_c=None, bias_v=None, batch: int = 1, 
                     for _ in range(max(1, int(iterations))):
                         o = {k: np.zeros((N, L)) for k in ("phi0", "phi1", "a0", "a1", "e0", "e1", "k2t", "k2d", "trt")}
                         shift, cj, rsv, jf = np.zeros((N, 2)), np.zeros((N, 2)), np.zeros((N, 2)), np.zeros(N, np.int8)
-                        ph.ring_optics_row(rp, np.ascontiguousarray(lam_l[b]), t_ring, t_heat, vlo, vhi, grid, dn, al,
+                        ph.physics_evaluate_ring_optical_inputs(rp, np.ascontiguousarray(lam_l[b]), t_ring, t_heat, vlo, vhi, grid, dn, al,
                                            cc, rs, o["phi0"], o["phi1"], o["a0"], o["a1"], o["e0"], o["e1"], o["k2t"],
                                            o["k2d"], o["trt"], shift, cj, rsv, jf)
                         # d phi / d lambda_res at the shifted coordinate x = lambda_line - shift (mrm.sim.kernel
@@ -910,7 +910,7 @@ def _hold_in_data_state(ds, b, N, L, vb, swing_b, level_b, rp, grid, dn, al, cc,
     for _ in range(iterations):
         o = {k: np.zeros((N, L)) for k in ("phi0", "phi1", "a0", "a1", "e0", "e1", "k2t", "k2d", "trt")}
         shift, cj, rsv, jf = np.zeros((N, 2)), np.zeros((N, 2)), np.zeros((N, 2)), np.zeros(N, np.int8)
-        ph.ring_optics_row(rp, lam, t_ring, t_heat, vlo, vhi, grid, dn, al, cc, rs, o["phi0"], o["phi1"], o["a0"],
+        ph.physics_evaluate_ring_optical_inputs(rp, lam, t_ring, t_heat, vlo, vhi, grid, dn, al, cc, rs, o["phi0"], o["phi1"], o["a0"],
                            o["a1"], o["e0"], o["e1"], o["k2t"], o["k2d"], o["trt"], shift, cj, rsv, jf)
         p_ring = p_chip_b.copy()
         t_target = np.zeros(N)

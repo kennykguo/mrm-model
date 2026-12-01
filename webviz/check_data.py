@@ -116,14 +116,14 @@ def ring_closed_form(phi, k2t, k2d, a):
 
 def phase_rows(pp, truth, lam, t_ring=None):
     """Phase-model rows of every ring at the wavelengths lam (m) at a Truth state: dict of (N, W) arrays."""
-    phs = phase.PhaseParams.from_plant_params(pp)
-    r = phs.table_row(0)
+    phs = phase.PhaseParams.packing_ring_phase_parameters(pp)
+    r = phs.helper_junction_table_row(0)
     N, W = pp.n_rings, lam.size
     o = {k: np.zeros((N, W)) for k in ("phi0", "phi1", "a0", "a1", "e0", "e1", "k2t", "k2d", "trt")}
     shift, cj, rs, fl = np.zeros((N, 2)), np.zeros((N, 2)), np.zeros((N, 2)), np.zeros(N, np.int8)
     c = truth.conditions[0]
     tr = truth.fields["t_ring_k"][0] if t_ring is None else t_ring
-    phase.ring_optics_row(phs.ring[0], np.ascontiguousarray(lam, float), np.ascontiguousarray(tr, float),
+    phase.physics_evaluate_ring_optical_inputs(phs.ring[0], np.ascontiguousarray(lam, float), np.ascontiguousarray(tr, float),
                           np.ascontiguousarray(truth.fields["t_heater_k"][0]), np.ascontiguousarray(c.v_lo),
                           np.ascontiguousarray(c.v_hi), phs.grid, phs.dneff[r], phs.alpha_fca[r], phs.capacitance[r],
                           phs.r_series[r], o["phi0"], o["phi1"], o["a0"], o["a1"], o["e0"], o["e1"], o["k2t"], o["k2d"],

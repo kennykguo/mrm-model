@@ -346,9 +346,9 @@ class DriverJunction:
                           r_drv_ohm: float | None = None, r_s_scale: float = 1.0) -> "DriverJunction":
         from mrm.plant import phase
 
-        phase_params = phase.PhaseParams.from_plant_params(pp)
+        phase_params = phase.PhaseParams.packing_ring_phase_parameters(pp)
         ring_rows = phase_params.ring[b]                 # (N, N_RP) - the phase-model parameters of world b
-        table_row = phase_params.table_row(b)            # row of the junction table for world b
+        table_row = phase_params.helper_junction_table_row(b)            # row of the junction table for world b
         n_rings = ring_rows.shape[0]
         grid = phase_params.grid
         c_j_tab = np.empty(grid.size)
@@ -357,7 +357,7 @@ class DriverJunction:
         flags = np.zeros(n_rings, np.int8)
         t_ref = np.ascontiguousarray(ring_rows[:, phase.RING_PARAMETER_COLUMN_REFERENCE_TEMPERATURE])
         for i, v in enumerate(grid):
-            phase.evaluate_ring_resonance_shifts(ring_rows, t_ref, np.full(n_rings, float(v)), phase_params.grid,
+            phase.physics_evaluate_ring_resonance_shifts(ring_rows, t_ref, np.full(n_rings, float(v)), phase_params.grid,
                                       phase_params.dneff[table_row], phase_params.alpha_fca[table_row],
                                       phase_params.capacitance[table_row], phase_params.r_series[table_row], shift,
                                       fca_loss, c_j_rings, r_s_rings, flags)

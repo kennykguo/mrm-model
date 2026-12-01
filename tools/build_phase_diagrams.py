@@ -76,7 +76,7 @@ def notch(board, x, y, width, height, center, dashed=False):
 
 
 def make_boards():
-    b = Board("01-reference-state", "what does the reference ring already contain?", "PhaseParams.from_plant_params",
+    b = Board("01-reference-state", "what does the reference ring already contain?", "PhaseParams.packing_ring_phase_parameters",
               "reference bias is already included in the configured resonance and loss")
     b.ring(590, 680, 215, True)
     b.label(590, 350, "reference device", True)
@@ -175,7 +175,7 @@ def make_boards():
     b.label(900,1430,"capacitance grows with junction length")
     b.label(900,1500,"parallel conduction lowers resistance")
 
-    b = Board("06-voltage-tables", "how does a voltage become device properties?", "junction_eval_row; PhaseParams.from_plant_params",
+    b = Board("06-voltage-tables", "how does a voltage become device properties?", "junction_eval_row; PhaseParams.packing_ring_phase_parameters",
               "piecewise-linear interpolation; values outside the table hold the endpoint and flag clipping; the reference index and loss are subtracted downstream")
     props=[("index change",lambda t:.12+.65*math.sqrt(t)), ("junction loss",lambda t:.9-.62*math.sqrt(t)),
            ("capacitance",lambda t:.86-.65*math.sqrt(t)), ("series resistance",lambda t:.22+.5*t*t)]

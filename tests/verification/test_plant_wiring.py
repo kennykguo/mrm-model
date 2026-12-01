@@ -60,7 +60,7 @@ class ReferencePlant:
         # this reference implements the implicit self-heating path; with fidelity.self_heating off the plant runs
         # bus_propagate_nb at the previous ring temperatures and thermal_advance_b without absorbed power
         assert pp.flags.self_heating == 1, "ReferencePlant implements fidelity.self_heating: on only"
-        self.phase = phase.PhaseParams.from_plant_params(pp)
+        self.phase = phase.PhaseParams.packing_ring_phase_parameters(pp)
         self.heater_p = electrical.HeaterDriverParams.from_plant_params(pp)
         self.heater = electrical.HeaterBank(self.heater_p, initial_code=0)
         self.bias_p = electrical.BiasDacParams.from_plant_params(pp)
@@ -93,10 +93,10 @@ class ReferencePlant:
         self.n_iter = np.zeros((B, N), np.int64)
         self.u_heater = np.zeros((B, N))
         # optics: one packed self-heating row per world (mrm.plant.optics.pack_selfheat_args), with the bus segment
-        # loss between rings (mrm.plant.phase.bus_t2_from_plant_params)
+        # loss between rings (mrm.plant.phase.physics_bus_segment_power_transmission)
         self.method = "tcmt" if pp.flags.optics_model else "exact"
         lam0 = C0 / np.asarray(pp.laser.line_freq_hz, float)
-        self.bus_t2 = phase.bus_t2_from_plant_params(pp)
+        self.bus_t2 = phase.physics_bus_segment_power_transmission(pp)
         rows = []
         for b in range(B):
             out = self._optics_inputs(b, lam0[b], np.zeros(N), np.zeros(N))
@@ -122,8 +122,8 @@ class ReferencePlant:
         N, L = self.N, lam.shape[0]
         out = {n: np.zeros((N, L)) for n in ("phi0", "phi1", "a0", "a1", "e0", "e1", "k2t", "k2d", "trt")}
         out.update(shift=np.zeros((N, 2)), cj=np.zeros((N, 2)), rs=np.zeros((N, 2)), flags=np.zeros(N, np.int8))
-        row = phase_params.table_row(b)
-        phase.ring_optics_row(phase_params.ring[b], np.ascontiguousarray(lam), self.t_ring[b], self.t_heater[b],
+        row = phase_params.helper_junction_table_row(b)
+        phase.physics_evaluate_ring_optical_inputs(phase_params.ring[b], np.ascontiguousarray(lam), self.t_ring[b], self.t_heater[b],
                               np.ascontiguousarray(v0, dtype=float), np.ascontiguousarray(v1, dtype=float),
                               phase_params.grid, phase_params.dneff[row], phase_params.alpha_fca[row],
                               phase_params.capacitance[row], phase_params.r_series[row], out["phi0"], out["phi1"],
@@ -208,10 +208,10 @@ class ReferencePlant:
             rp = self.phase.ring[b]
             for n in range(N):
                 tref[n] = self.t_ring[b, n]
-                s0[n], beta[n] = phase.local_thermo_optic(
+                s0[n], beta[n] = phase.physics_rebase_thermal_tuning_coefficients(
                     self.t_ring[b, n], rp[n, phase.RP_S0], rp[n, phase.RP_BETA], rp[n, phase.RP_T0]
                 )
-            r = self.phase.table_row(b)
+            r = self.phase.helper_junction_table_row(b)
             electrical.junction_swing_capacitance_row(
                 v_lo[b],
                 v_hi[b],
@@ -634,7 +634,7 @@ def test_every_preset_builds_every_leaf(preset):
         cfg = params.load(preset)
         pp = params.realize(cfg, 3, seeds=4)
     assert pp.thermal.system is not None
-    phase_params = phase.PhaseParams.from_plant_params(pp)
+    phase_params = phase.PhaseParams.packing_ring_phase_parameters(pp)
     assert np.all(np.isfinite(phase_params.ring))
     hp = electrical.HeaterDriverParams.from_plant_params(pp)
     electrical.BiasDacParams.from_plant_params(pp)

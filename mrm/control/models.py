@@ -23,9 +23,9 @@ self-locking side of 07 P0-1). ``lambda_res`` is the mean of the two NRZ levels'
 Default target: the OMA-optimal detuning among open-loop-stable points of the nominal model (07 P0-1 item 7,
 :func:`oma_optimal_detuning`). The solve uses the plant's own static laws:
 
-1. ring temperature T_R from the R1 law (``mrm.plant.phase.resonance_shift_row``) so that delta = target;
+1. ring temperature T_R from the R1 law (``mrm.plant.phase.physics_evaluate_ring_resonance_shifts``) so that delta = target;
 2. exact bus optics at the ring temperatures (``ring_optics_row`` + ``bus_propagate``, NRZ-averaged with the ones
-   density, with the bus segment loss between rings, ``phase.bus_t2_from_plant_params``): absorbed power P_abs, drop
+   density, with the bus segment loss between rings, ``phase.physics_bus_segment_power_transmission``): absorbed power P_abs, drop
    power P_drop, bus power, OMA per ring;
 3. data-activity heat (``junction_swing_capacitance_row``, ``data_activity_heat_row``);
 4. thermal DC gains (``mrm.plant.thermal.dc_gain``): heater powers P_h such that every ring observer is at T_R
@@ -239,7 +239,7 @@ def _phase(pp):
     from mrm.plant import phase as ph
     cache = getattr(pp, "_ctrl_c_phase", None)
     if cache is None:
-        cache = ph.PhaseParams.from_plant_params(pp)
+        cache = ph.PhaseParams.packing_ring_phase_parameters(pp)
         try:
             object.__setattr__(pp, "_ctrl_c_phase", cache)
         except Exception:      # noqa: BLE001 - a frozen object without __dict__: recompute each time
@@ -253,13 +253,13 @@ def resonance_detuning_m(pp, b: int, t_ring_k, cond: Conditions, line_of_ring=No
     from mrm.plant import phase as ph
     P = _phase(pp)
     rp = P.ring[b]
-    r = P.table_row(b)
+    r = P.helper_junction_table_row(b)
     N = rp.shape[0]
     t = np.ascontiguousarray(np.broadcast_to(np.asarray(t_ring_k, float), (N,)))
     sh = np.zeros((2, N))
     for lv, v in enumerate((cond.v_lo, cond.v_hi)):
         fal, cj, rs, fl = np.zeros(N), np.zeros(N), np.zeros(N), np.zeros(N, np.int8)
-        ph.resonance_shift_row(rp, t, np.ascontiguousarray(v, dtype=float), P.grid, P.dneff[r], P.alpha_fca[r],
+        ph.physics_evaluate_ring_resonance_shifts(rp, t, np.ascontiguousarray(v, dtype=float), P.grid, P.dneff[r], P.alpha_fca[r],
                                P.capacitance[r], P.r_series[r], sh[lv], fal, cj, rs, fl)
     line = np.asarray(pp.layout.ring_to_line if line_of_ring is None else line_of_ring, np.int64).reshape(-1)
     return rp[:, ph.RP_LAM_RES] + sh.mean(axis=0) - cond.lam_m[line]
@@ -283,26 +283,26 @@ def _ring_temperature_for(pp, b, target_m, cond: Conditions, t0=None) -> np.ndar
 def bank_optics(pp, b: int, t_ring_k, t_heater_k, cond: Conditions, lam_m=None):
     """Exact bus optics of world b at ring/heater temperatures (N,): returns (BusResult, rs (N,) ohm, cj_eff (N,) F).
 
-    Uses mrm.plant.phase.ring_optics_row and mrm.plant.optics.bus_propagate (NRZ-averaged with cond.rho, bus segment
-    loss from mrm.plant.phase.bus_t2_from_plant_params), the same laws as the plant tick."""
+    Uses mrm.plant.phase.physics_evaluate_ring_optical_inputs and mrm.plant.optics.bus_propagate (NRZ-averaged with cond.rho, bus segment
+    loss from mrm.plant.phase.physics_bus_segment_power_transmission), the same laws as the plant tick."""
     from mrm.plant import electrical as el
     from mrm.plant import optics as op
     from mrm.plant import phase as ph
     P = _phase(pp)
     rp = P.ring[b]
-    r = P.table_row(b)
+    r = P.helper_junction_table_row(b)
     N = rp.shape[0]
     lam = np.ascontiguousarray(cond.lam_m if lam_m is None else lam_m, dtype=float)
     L = lam.shape[0]
     o = {n: np.zeros((N, L)) for n in ("phi0", "phi1", "a0", "a1", "e0", "e1", "k2t", "k2d", "trt")}
     sh, cj, rs, fl = np.zeros((N, 2)), np.zeros((N, 2)), np.zeros((N, 2)), np.zeros(N, np.int8)
-    ph.ring_optics_row(rp, lam, np.ascontiguousarray(t_ring_k, dtype=float),
+    ph.physics_evaluate_ring_optical_inputs(rp, lam, np.ascontiguousarray(t_ring_k, dtype=float),
                        np.ascontiguousarray(t_heater_k, dtype=float), np.ascontiguousarray(cond.v_lo, dtype=float),
                        np.ascontiguousarray(cond.v_hi, dtype=float), P.grid, P.dneff[r], P.alpha_fca[r],
                        P.capacitance[r], P.r_series[r], o["phi0"], o["phi1"], o["a0"], o["a1"], o["e0"], o["e1"],
                        o["k2t"], o["k2d"], o["trt"], sh, cj, rs, fl)
     rb = np.asarray(pp.optics.backscatter_rb)[b]
-    bus_t2 = ph.bus_t2_from_plant_params(pp)[b]          # bus segment loss between rings (phase equation 6)
+    bus_t2 = ph.physics_bus_segment_power_transmission(pp)[b]          # bus segment loss between rings (phase equation 6)
     method = "tcmt" if int(pp.flags.optics_model) else "exact"
     res = op.bus_propagate(np.ascontiguousarray(cond.p_chip_w, dtype=float), o["phi0"], o["k2t"], o["k2d"], o["a0"],
                            o["trt"], o["e0"], bus_order=np.asarray(pp.layout.bus_order, np.int64), bus_t2=bus_t2,

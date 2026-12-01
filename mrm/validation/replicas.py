@@ -311,7 +311,7 @@ class StaticRing:
         if topology == "all_pass":
             rp[phase.RP_K2D] = 0.0
         self.rp = rp
-        table_row = phase_params.table_row(self.b)
+        table_row = phase_params.helper_junction_table_row(self.b)
         self.grid = phase_params.grid
         # (dneff, alpha_fca, capacitance, r_series) columns of the junction table, in the order phase.*_row expect
         self.junction_tables = (np.ascontiguousarray(phase_params.dneff[table_row]),
@@ -428,12 +428,12 @@ class StaticRing:
         cw = v_hi is None
         v1 = v0 if cw else _writeable_full(v_hi, (M,))
         rp = _writeable_full(self.rp, (M, phase.N_RP))
-        # phase.ring_optics_row returns phase, amplitude and heat fraction eta for each level.
+        # phase.physics_evaluate_ring_optical_inputs returns phase, amplitude and heat fraction eta for each level.
         # it also returns couplings, round-trip time, junction shift, capacitance, series resistance and flags.
         out = {k: np.zeros((M, L)) for k in ("phi0", "phi1", "a0", "a1", "e0", "e1", "k2t", "k2d", "trt")}
         out.update(shift=np.zeros((M, 2)), cj=np.zeros((M, 2)), rs=np.zeros((M, 2)), flags=np.zeros(M, np.int8))
         dn_tab, al_tab, c_tab, rs_tab = self.junction_tables
-        phase.ring_optics_row(rp, lam, t_ring_k, t_heater_k, v0, v1, self.grid, dn_tab, al_tab, c_tab, rs_tab,
+        phase.physics_evaluate_ring_optical_inputs(rp, lam, t_ring_k, t_heater_k, v0, v1, self.grid, dn_tab, al_tab, c_tab, rs_tab,
                               out["phi0"], out["phi1"], out["a0"], out["a1"], out["e0"], out["e1"], out["k2t"],
                               out["k2d"], out["trt"], out["shift"], out["cj"], out["rs"], out["flags"])
         exact0 = optics.ring_exact(out["phi0"], out["k2t"], out["k2d"], out["a0"], out["trt"], rb=self.rb)
@@ -458,7 +458,7 @@ class StaticRing:
         shift_m, fca_loss, c_j, r_s = (np.zeros(M) for _ in range(4))
         flags = np.zeros(M, np.int8)
         dn_tab, al_tab, c_tab, rs_tab = self.junction_tables
-        phase.resonance_shift_row(rp, np.full(M, self.t_ref), v, self.grid, dn_tab, al_tab, c_tab, rs_tab, shift_m,
+        phase.physics_evaluate_ring_resonance_shifts(rp, np.full(M, self.t_ref), v, self.grid, dn_tab, al_tab, c_tab, rs_tab, shift_m,
                                   fca_loss, c_j, r_s, flags)
         return shift_m
 
@@ -490,7 +490,7 @@ class StaticRing:
         level_outs = [np.zeros((1, x.size)) for _ in range(9)]       # phi0 first (see optics())
         pair_outs = [np.zeros((1, 2)) for _ in range(3)]             # shift, cj, rs
         v_ref = np.array([self.rp[phase.RP_V_REF]])
-        phase.ring_optics_row(rp, x, np.array([self.t_ref]), np.array([self.t_ref]), v_ref, v_ref, self.grid,
+        phase.physics_evaluate_ring_optical_inputs(rp, x, np.array([self.t_ref]), np.array([self.t_ref]), v_ref, v_ref, self.grid,
                               *self.junction_tables, *level_outs, *pair_outs, np.zeros(1, np.int8))
         return level_outs[0][0]
 
@@ -884,7 +884,7 @@ def _plant_cache(pp) -> dict:
     if cache is not None:
         return cache
     from mrm.plant.sensing import MonitorHw
-    cache = {"phase": phase.PhaseParams.from_plant_params(pp), "dc": thermal.dc_gain(pp.thermal.system),
+    cache = {"phase": phase.PhaseParams.packing_ring_phase_parameters(pp), "dc": thermal.dc_gain(pp.thermal.system),
              "heater": electrical.HeaterDriverParams.from_plant_params(pp), "monitor": MonitorHw.from_plant_params(pp)}
     try:
         object.__setattr__(pp, "_replica_cache", cache)
@@ -921,7 +921,7 @@ def bank_gains(pp, b: int = 0) -> dict:
 
 # power transmission of the bus segment between consecutive rings - exp(-bus_loss x spacing).
 # bus_loss in 1/m (laser.bus_loss_per_m), spacing in m (layout.ring_spacing_on_bus_m).
-# the plant's bus walk uses the same factor (phase.bus_t2_from_plant_params).
+# the plant's bus walk uses the same factor (phase.physics_bus_segment_power_transmission).
 # returns 1 when the spacing is not given.
 def _bus_segment_t2(pp, b: int = 0) -> float:
     spacing_m = getattr(pp.layout, "ring_spacing_on_bus_m", None)
@@ -2823,7 +2823,7 @@ def adjacent_order_penalty(plant, target=None, **kw) -> ReplicaResult:
                 level_outs = [np.zeros((1, M)) for _ in range(9)]       # phi0 first (see StaticRing.optics())
                 pair_outs = [np.zeros((1, 2)) for _ in range(3)]        # shift, cj, rs
                 flags = np.zeros(1, np.int8)
-                phase.ring_optics_row(rp, x, np.array([r.t_ref]), np.array([r.t_ref]), np.array([0.0]),
+                phase.physics_evaluate_ring_optical_inputs(rp, x, np.array([r.t_ref]), np.array([r.t_ref]), np.array([0.0]),
                                       np.array([0.0]), r.grid, *r.junction_tables, *level_outs, *pair_outs, flags)
                 phi = level_outs[0][0]
                 q = phi / (2 * np.pi)

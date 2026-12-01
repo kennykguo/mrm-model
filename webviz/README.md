@@ -518,7 +518,7 @@ frame they copy Truth (temperatures, bias levels, line wavelengths, optics outpu
 compiled path the taps cut each kernel block into 10-tick blocks that end on controller edges; under the fixed
 substep policy that changes nothing (checked below).
 
-**Spectra.** The model's phase model (`mrm.plant.phase.ring_optics_row`: thermo-optic shift at the ring temperature,
+**Spectra.** The model's phase model (`mrm.plant.phase.physics_evaluate_ring_optical_inputs`: thermo-optic shift at the ring temperature,
 junction shift at each bias level, loss at the ring and heater temperatures, couplings at each wavelength) and its
 exact add-drop ring (`mrm.plant.optics.ring_exact`), evaluated at the ring's state at the key frame. No new
 physics and no other constants.

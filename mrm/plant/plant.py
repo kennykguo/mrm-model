@@ -229,13 +229,13 @@ class Plant:
         sseeds = _rng.batch_seeds(self.scenario_seed, B)
         self._nseeds, self._sseeds = nseeds, sseeds
         # phase / junction
-        phs = ph.PhaseParams.from_plant_params(pp)
+        phs = ph.PhaseParams.packing_ring_phase_parameters(pp)
         self.phase = phs
         # self-heating rows (mrm.plant.optics.pack_selfheat_args), one per world; the bus segment transmissions are
         # constants of the world (mrm.plant.phase equation 6), every other row entry is rewritten by the kernel
         method = "tcmt" if int(pp.flags.optics_model) else "exact"
         lam0 = C0 / np.asarray(pp.laser.line_freq_hz, float)
-        bus_t2 = ph.bus_t2_from_plant_params(pp)
+        bus_t2 = ph.physics_bus_segment_power_transmission(pp)
         rows = []
         for b in range(B):
             rows.append(op.pack_selfheat_args(

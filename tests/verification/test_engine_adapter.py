@@ -100,10 +100,10 @@ def test_engine_adapter_is_bit_identical(ovr):
 
 
 def test_ring_optics_row_split():
-    """phase.ring_optics_row = ring_optics_levels_row + coupling_row (the kernel calls coupling_row only when the
+    """phase.physics_evaluate_ring_optical_inputs = ring_optics_levels_row + coupling_row (the kernel calls coupling_row only when the
     line wavelengths change)."""
     plant, ref = _run_reference_engine(n=5)
-    phase_params = phase.PhaseParams.from_plant_params(plant.pp)
+    phase_params = phase.PhaseParams.packing_ring_phase_parameters(plant.pp)
     N, L = plant.N, plant.L
     lam = np.linspace(1.3026e-6, 1.3186e-6, L)
     rng = np.random.default_rng(1)
@@ -113,13 +113,13 @@ def test_ring_optics_row_split():
     v1 = v0 + 0.8
     outs = [np.zeros((N, L)) for _ in range(9)] + [np.zeros((N, 2)) for _ in range(3)] + [np.zeros(N, np.int8)]
     outs2 = [np.zeros((N, L)) for _ in range(9)] + [np.zeros((N, 2)) for _ in range(3)] + [np.zeros(N, np.int8)]
-    r = phase_params.table_row(0)
+    r = phase_params.helper_junction_table_row(0)
     args = (phase_params.ring[0], lam, t, t_heater, v0, v1, phase_params.grid, phase_params.dneff[r],
             phase_params.alpha_fca[r], phase_params.capacitance[r], phase_params.r_series[r])
-    phase.ring_optics_row(*args, *outs)
+    phase.physics_evaluate_ring_optical_inputs(*args, *outs)
     o = outs2
-    phase.ring_optics_levels_row(*args, o[0], o[1], o[2], o[3], o[4], o[5], o[8], o[9], o[10], o[11], o[12])
-    phase.coupling_row(phase_params.ring[0], lam, o[6], o[7])
+    phase.physics_evaluate_binary_ring_optical_inputs(*args, o[0], o[1], o[2], o[3], o[4], o[5], o[8], o[9], o[10], o[11], o[12])
+    phase.physics_evaluate_coupler_power_fractions(phase_params.ring[0], lam, o[6], o[7])
     for x, y in zip(outs, outs2):
         np.testing.assert_array_equal(x, y)
 

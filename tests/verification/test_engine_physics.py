@@ -616,7 +616,7 @@ def test_bias_step_instant_shift_then_selfheat_relaxation(one_ring_lock):
     jump = d[k_on] - d[k_on - 1]
     # junction-table shift between the two biases at the ring temperature (mean of the two NRZ levels)
     rp = pl.phase.ring[0]
-    r = pl.phase.table_row(0)
+    r = pl.phase.helper_junction_table_row(0)
     out = []
     for vb in (v[k_on - 1], v[k_on]):
         sw = float(pl.P.drv_swing[0, 0])
@@ -625,7 +625,7 @@ def test_bias_step_instant_shift_then_selfheat_relaxation(one_ring_lock):
         f, c, rs, fl = np.zeros(1), np.zeros(1), np.zeros(1), np.zeros(1, np.int8)
         tot = 0.0
         for vv in (lo, hi):
-            phase.resonance_shift_row(rp, np.array([pl.S.ring_float[0, kernel.RF_T_RING, 0]]), np.array([vv]),
+            phase.physics_evaluate_ring_resonance_shifts(rp, np.array([pl.S.ring_float[0, kernel.RF_T_RING, 0]]), np.array([vv]),
                                       pl.phase.grid, pl.phase.dneff[r], pl.phase.alpha_fca[r],
                                       pl.phase.capacitance[r], pl.phase.r_series[r], sh, f, c, rs, fl)
             tot += 0.5 * sh[0]
@@ -924,7 +924,7 @@ def test_truth_detuning_is_the_phase_model_resonance():
     pl = _plant(cfg, heater_code=np.full((1, 8), 30000))
     pl.advance(None, 300)
     rp = pl.phase.ring[0]
-    r = pl.phase.table_row(0)
+    r = pl.phase.helper_junction_table_row(0)
     N = pl.N
     seen = []
     for code in (30000, 36000, 40000):
@@ -937,7 +937,7 @@ def test_truth_detuning_is_the_phase_model_resonance():
         def mean_phase(lam, n):
             o = {k: np.zeros((N, 1)) for k in ("phi0", "phi1", "a0", "a1", "e0", "e1", "k2t", "k2d", "trt")}
             sh, cj, rs, jf = np.zeros((N, 2)), np.zeros((N, 2)), np.zeros((N, 2)), np.zeros(N, np.int8)
-            phase.ring_optics_row(rp, np.array([lam]), t_ring, t_h, vlo, vhi, pl.phase.grid, pl.phase.dneff[r],
+            phase.physics_evaluate_ring_optical_inputs(rp, np.array([lam]), t_ring, t_h, vlo, vhi, pl.phase.grid, pl.phase.dneff[r],
                                   pl.phase.alpha_fca[r], pl.phase.capacitance[r], pl.phase.r_series[r], o["phi0"],
                                   o["phi1"], o["a0"], o["a1"], o["e0"], o["e1"], o["k2t"], o["k2d"], o["trt"], sh,
                                   cj, rs, jf)

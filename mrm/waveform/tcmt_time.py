@@ -423,9 +423,9 @@ class RingTCMT:
         from mrm.plant import phase
         from mrm.plant.optics import physics_energy_decay_rates_from_ring
 
-        phase_params = phase.PhaseParams.from_plant_params(pp)
+        phase_params = phase.PhaseParams.packing_ring_phase_parameters(pp)
         ring_rows = phase_params.ring[b]                 # (N, N_RP) - the phase-model parameters of world b
-        table_row = phase_params.table_row(b)            # row of the junction table for world b
+        table_row = phase_params.helper_junction_table_row(b)            # row of the junction table for world b
         n_rings = ring_rows.shape[0]
         if lambda_line_m is None:
             line_idx = int(pp.layout.ring_to_line[ring]) if line is None else int(line)
@@ -444,7 +444,7 @@ class RingTCMT:
             t_ring_arr = np.full(n_rings, float(t_ring))
             t_heater_arr = np.full(n_rings, float(t_ring if t_heater_k is None else t_heater_k))
             v_arr = np.full(n_rings, float(v))
-            phase.evaluate_ring_optical_inputs(ring_rows, lam_lines, t_ring_arr, t_heater_arr, v_arr, v_arr, phase_params.grid,
+            phase.physics_evaluate_ring_optical_inputs(ring_rows, lam_lines, t_ring_arr, t_heater_arr, v_arr, v_arr, phase_params.grid,
                                   phase_params.dneff[table_row], phase_params.alpha_fca[table_row],
                                   phase_params.capacitance[table_row], phase_params.r_series[table_row],
                                   out["phi0"], out["phi1"], out["a0"], out["a1"], out["eta0"], out["eta1"],

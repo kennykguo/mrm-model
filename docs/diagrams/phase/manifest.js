@@ -9,7 +9,7 @@ window.PHASE_DIAGRAMS = [
   {
     "slug": "01-reference-state",
     "title": "what does the reference ring already contain?",
-    "code": "PhaseParams.from_plant_params",
+    "code": "PhaseParams.packing_ring_phase_parameters",
     "subtitle": "reference bias is already included in the configured resonance and loss"
   },
   {
@@ -39,7 +39,7 @@ window.PHASE_DIAGRAMS = [
   {
     "slug": "06-voltage-tables",
     "title": "how does a voltage become device properties?",
-    "code": "junction_eval_row; PhaseParams.from_plant_params",
+    "code": "junction_eval_row; PhaseParams.packing_ring_phase_parameters",
     "subtitle": "piecewise-linear interpolation; values outside the table hold the endpoint and flag clipping; the reference index and loss are subtracted downstream"
   },
   {

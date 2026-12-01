@@ -93,7 +93,7 @@ class ReferenceEngine:
         self.maps = plant.maps
         nseeds = _rng.batch_seeds(plant.noise_seed, B)
         sseeds = _rng.batch_seeds(plant.scenario_seed, B)
-        self.phase = ph.PhaseParams.from_plant_params(pp)
+        self.phase = ph.PhaseParams.packing_ring_phase_parameters(pp)
         self.heater = el.HeaterBank(plant.heater_params, initial_code=plant.S.ri[:, K.RI_HE_REG])
         self.bias = el.BiasBank(plant.bias_params, initial_code=plant.S.ri[:, K.RI_BI_REG])
         self.arr = plant.scen_arrays
@@ -276,8 +276,8 @@ class ReferenceEngine:
         for b in range(B):
             o = {n_: np.zeros((N, L)) for n_ in ("phi0", "phi1", "a0", "a1", "e0", "e1", "k2t", "k2d", "trt")}
             shift, cj, rs, jfl = np.zeros((N, 2)), np.zeros((N, 2)), np.zeros((N, 2)), np.zeros(N, np.int8)
-            r = Ph.table_row(b)
-            ph.ring_optics_row(Ph.ring[b], np.ascontiguousarray(lam[b]), self.t_ring[b], self.t_heater[b],
+            r = Ph.helper_junction_table_row(b)
+            ph.physics_evaluate_ring_optical_inputs(Ph.ring[b], np.ascontiguousarray(lam[b]), self.t_ring[b], self.t_heater[b],
                                np.ascontiguousarray(v_lo[b]), np.ascontiguousarray(v_hi[b]), Ph.grid, Ph.dneff[r],
                                Ph.alpha_fca[r], Ph.capacitance[r], Ph.r_series[r], o["phi0"], o["phi1"], o["a0"],
                                o["a1"], o["e0"], o["e1"], o["k2t"], o["k2d"], o["trt"], shift, cj, rs, jfl)
@@ -298,7 +298,7 @@ class ReferenceEngine:
             rp = Ph.ring[b]
             for n in range(N):
                 tref[n] = self.t_ring[b, n]
-                s0[n], beta[n] = ph.local_thermo_optic(self.t_ring[b, n], rp[n, ph.RP_S0], rp[n, ph.RP_BETA],
+                s0[n], beta[n] = ph.physics_rebase_thermal_tuning_coefficients(self.t_ring[b, n], rp[n, ph.RP_S0], rp[n, ph.RP_BETA],
                                                        rp[n, ph.RP_T0])
             # the engine's cumulative-table form (equal to electrical.junction_swing_capacitance_row to 1e-12,
             # tests/verification/test_kernel_parity.py), so that the parity can be bit for bit

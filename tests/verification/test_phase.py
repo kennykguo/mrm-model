@@ -2,7 +2,7 @@
 
 Read this first
 ---------------
-The tests run phase.ring_optics_row (through ``_optics_inputs``) on the real g26 preset (realize, B = 2, sampled
+The tests run phase.physics_evaluate_ring_optical_inputs (through ``_optics_inputs``) on the real g26 preset (realize, B = 2, sampled
 worlds and devices) and compare it with the closed forms of the mrm.plant.phase module docstring:
 
 - the reference state reproduces lambda_res_cold, the round-trip amplitude, eta, K^2 and the FSR;
@@ -36,11 +36,11 @@ def pp():
 
 @pytest.fixture(scope="module")
 def phase_params(pp):
-    return phase.PhaseParams.from_plant_params(pp)
+    return phase.PhaseParams.packing_ring_phase_parameters(pp)
 
 
 def _optics_inputs(phase_params, b, lam, t_ring, t_heater, v0, v1):
-    """The optics inputs of world b from phase.ring_optics_row, as a dict of (N, L) arrays (and (N, 2) / (N,) ones).
+    """The optics inputs of world b from phase.physics_evaluate_ring_optical_inputs, as a dict of (N, L) arrays (and (N, 2) / (N,) ones).
 
     lam: line wavelengths (L,) m; t_ring, t_heater: (N,) K; v0, v1: junction voltages of the two NRZ levels (N,) V.
     Keys: phi0/phi1 (rad), a0/a1 (round-trip amplitude), e0/e1 (heat fraction eta), k2t/k2d (K^2), trt (s), shift
@@ -51,8 +51,8 @@ def _optics_inputs(phase_params, b, lam, t_ring, t_heater, v0, v1):
     out = {k: np.zeros((N, L)) for k in ("phi0", "phi1", "a0", "a1", "e0", "e1", "k2t", "k2d", "trt")}
     shift, cj, rs = np.zeros((N, 2)), np.zeros((N, 2)), np.zeros((N, 2))
     flags = np.zeros(N, np.int8)
-    row = phase_params.table_row(b)
-    phase.ring_optics_row(rp, np.ascontiguousarray(lam, dtype=float), np.asarray(t_ring, float),
+    row = phase_params.helper_junction_table_row(b)
+    phase.physics_evaluate_ring_optical_inputs(rp, np.ascontiguousarray(lam, dtype=float), np.asarray(t_ring, float),
                           np.asarray(t_heater, float), np.asarray(v0, float), np.asarray(v1, float),
                           phase_params.grid, phase_params.dneff[row], phase_params.alpha_fca[row],
                           phase_params.capacitance[row], phase_params.r_series[row], out["phi0"], out["phi1"],
@@ -85,7 +85,7 @@ def test_heated_ring_resonates_where_r1_puts_it(pp, phase_params):
     t_ref, v_ref = rp[:, phase.RP_T_REF], rp[:, phase.RP_V_REF]
     for dt in (-20.0, 35.0, 110.0):
         t = t_ref + dt
-        shift = np.array([phase.thermal_shift_m(t[k], t_ref[k], rp[k, phase.RP_S0], rp[k, phase.RP_BETA],
+        shift = np.array([phase.physics_thermal_resonance_shift_m(t[k], t_ref[k], rp[k, phase.RP_S0], rp[k, phase.RP_BETA],
                                                 rp[k, phase.RP_T0])
                           for k in range(pp.n_rings)])
         for k in range(pp.n_rings):
@@ -99,15 +99,15 @@ def test_r1_shift_and_local_law(pp, phase_params):
     rp = phase_params.ring[0]
     s0, beta, t0, t_ref = rp[0, phase.RP_S0], rp[0, phase.RP_BETA], rp[0, phase.RP_T0], rp[0, phase.RP_T_REF]
     for t_prev in (t_ref - 10.0, t_ref + 60.0):
-        s_l, b_l = phase.local_thermo_optic(t_prev, s0, beta, t0)
+        s_l, b_l = phase.physics_rebase_thermal_tuning_coefficients(t_prev, s0, beta, t0)
         for dT in (-3.0, 0.4, 7.0):
-            want = (phase.thermal_shift_m(t_prev + dT, t_ref, s0, beta, t0)
-                    - phase.thermal_shift_m(t_prev, t_ref, s0, beta, t0))
+            want = (phase.physics_thermal_resonance_shift_m(t_prev + dT, t_ref, s0, beta, t0)
+                    - phase.physics_thermal_resonance_shift_m(t_prev, t_ref, s0, beta, t0))
             assert s_l * (dT + 0.5 * b_l * dT * dT) == pytest.approx(want, rel=1e-12, abs=0)
     # s(T) = d shift / dT = s0 (1 + beta (T - T0))
     h = 1e-3
-    d = (phase.thermal_shift_m(t_ref + h, t_ref, s0, beta, t0)
-         - phase.thermal_shift_m(t_ref - h, t_ref, s0, beta, t0)) / (2 * h)
+    d = (phase.physics_thermal_resonance_shift_m(t_ref + h, t_ref, s0, beta, t0)
+         - phase.physics_thermal_resonance_shift_m(t_ref - h, t_ref, s0, beta, t0)) / (2 * h)
     assert d == pytest.approx(s0 * (1 + beta * (t_ref - t0)), rel=1e-9, abs=0)
 
 
@@ -198,7 +198,7 @@ def test_rigid_comb_against_the_solver_table():
         warnings.simplefilter("ignore")
         cfg = params.load("g26")
         pnom = params.realize(cfg, 1, seeds=0, uncertainty="nominal", variation="off")
-    phs = phase.PhaseParams.from_plant_params(pnom)
+    phs = phase.PhaseParams.packing_ring_phase_parameters(pnom)
     f = np.asarray(pnom.laser.line_freq_hz)[0]
     kappas = []
     for n in (0, 4, 7):

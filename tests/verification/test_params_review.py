@@ -61,7 +61,7 @@ def g26_dies():
 
 
 def _at_line_ln_k2(optics, which):
-    """ln K^2 of a coupler at the ring's line, as mrm.plant.phase.coupling_row evaluates it."""
+    """ln K^2 of a coupler at the ring's line, as mrm.plant.phase.physics_evaluate_coupler_power_fractions evaluates it."""
     k2 = getattr(optics, f"kappa2_{which}")
     d = getattr(optics, f"dln_kappa2_{which}_dlambda_per_m")
     return np.log(k2) + d * (optics.lambda_line_m - optics.lambda_res_cold_m)

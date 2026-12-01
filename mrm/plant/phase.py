@@ -1,12 +1,12 @@
 # convert temperature, junction bias, and laser wavelength into ring-optics inputs.
 # PhaseParams packs fixed ring parameters and the junction table.
-# evaluate_ring_optical_inputs computes one world's optical inputs at both data levels.
-# the engine calls evaluate_binary_ring_optical_inputs_with_workspace and evaluate_coupler_power_fractions separately so it can reuse quantities that have not changed.
+# physics_evaluate_ring_optical_inputs computes one world's optical inputs at both data levels.
+# the engine calls physics_evaluate_binary_ring_optical_inputs_with_workspace and physics_evaluate_coupler_power_fractions separately so it can reuse quantities that have not changed.
 # heat and bias shift the resonance.
 # the cold phase curve moves by that shift, so phase changes at a fixed laser wavelength.
-# evaluate_ring_resonance_shifts describes the shift.
-# write_ring_optical_inputs_for_data_level describes phase, loss, absorbed fraction, and round-trip delay.
-# evaluate_coupler_power_fractions evaluates couplers at the actual laser wavelength.
+# physics_evaluate_ring_resonance_shifts describes the shift.
+# physics_write_ring_optical_inputs_for_data_level describes phase, loss, absorbed fraction, and round-trip delay.
+# physics_evaluate_coupler_power_fractions evaluates couplers at the actual laser wavelength.
 # phase changes circulating light and absorbed heat.
 # temperature changes phase in return.
 # this module evaluates optics inputs at a supplied temperature.
@@ -21,7 +21,7 @@
 # B denotes worlds, N rings, L laser lines, and G junction-grid points.
 # kernels also run without numba.
 # model limitation - all resonance orders receive the same wavelength shift.
-# write_ring_optical_inputs_for_data_level explains its accuracy limits.
+# physics_write_ring_optical_inputs_for_data_level explains its accuracy limits.
 # see docs/KNOWN_ISSUES.md, 'the phase model shifts all resonance orders together'.
 from __future__ import annotations
 
@@ -36,11 +36,30 @@ from numba import njit
 from mrm.plant.electrical import junction_eval_row, junction_table_from_plant_params
 from mrm.units import C0
 
-__all__ = ["RING_PARAMETER_COLUMN_COLD_RESONANCE_WAVELENGTH", "RING_PARAMETER_COLUMN_EFFECTIVE_INDEX", "RING_PARAMETER_COLUMN_GROUP_INDEX", "RING_PARAMETER_COLUMN_GROUP_INDEX_WAVELENGTH_DERIVATIVE", "RING_PARAMETER_COLUMN_ROUND_TRIP_LENGTH", "RING_PARAMETER_COLUMN_REFERENCE_TEMPERATURE", "RING_PARAMETER_COLUMN_THERMAL_TUNING_SLOPE", "RING_PARAMETER_COLUMN_RELATIVE_THERMAL_TUNING_CURVATURE", "RING_PARAMETER_COLUMN_TUNING_EXPANSION_TEMPERATURE",
-           "RING_PARAMETER_COLUMN_THROUGH_POWER_COUPLING", "RING_PARAMETER_COLUMN_DROP_POWER_COUPLING", "RING_PARAMETER_COLUMN_LOG_THROUGH_COUPLING_WAVELENGTH_DERIVATIVE", "RING_PARAMETER_COLUMN_LOG_DROP_COUPLING_WAVELENGTH_DERIVATIVE", "RING_PARAMETER_COLUMN_INTRINSIC_POWER_LOSS_PER_LENGTH", "RING_PARAMETER_COLUMN_NONABSORPTIVE_POWER_LOSS_PER_LENGTH", "RING_PARAMETER_COLUMN_LOG_LOSS_RING_TEMPERATURE_DERIVATIVE",
-           "RING_PARAMETER_COLUMN_LOG_LOSS_HEATER_TEMPERATURE_DERIVATIVE", "RING_PARAMETER_COLUMN_JUNCTION_FILL_FRACTION", "RING_PARAMETER_COLUMN_REFERENCE_REVERSE_BIAS", "RING_PARAMETER_COLUMN_REFERENCE_JUNCTION_INDEX_CHANGE", "RING_PARAMETER_COLUMN_REFERENCE_JUNCTION_POWER_LOSS_PER_LENGTH", "RING_PARAMETER_COLUMN_COUNT", "PhaseParams",
-           "evaluate_ring_optical_inputs", "evaluate_binary_ring_optical_inputs", "evaluate_coupler_power_fractions", "evaluate_ring_resonance_shifts", "rebase_thermal_tuning_coefficients",
-           "calculate_thermal_resonance_shift_m", "calculate_bus_segment_power_transmission"]
+__all__ = ['RING_PARAMETER_COLUMN_COLD_RESONANCE_WAVELENGTH', 'RING_PARAMETER_COLUMN_EFFECTIVE_INDEX',
+ 'RING_PARAMETER_COLUMN_GROUP_INDEX', 'RING_PARAMETER_COLUMN_GROUP_INDEX_WAVELENGTH_DERIVATIVE',
+ 'RING_PARAMETER_COLUMN_ROUND_TRIP_LENGTH', 'RING_PARAMETER_COLUMN_REFERENCE_TEMPERATURE',
+ 'RING_PARAMETER_COLUMN_THERMAL_TUNING_SLOPE', 'RING_PARAMETER_COLUMN_RELATIVE_THERMAL_TUNING_CURVATURE',
+ 'RING_PARAMETER_COLUMN_TUNING_EXPANSION_TEMPERATURE', 'RING_PARAMETER_COLUMN_THROUGH_POWER_COUPLING',
+ 'RING_PARAMETER_COLUMN_DROP_POWER_COUPLING',
+ 'RING_PARAMETER_COLUMN_LOG_THROUGH_COUPLING_WAVELENGTH_DERIVATIVE',
+ 'RING_PARAMETER_COLUMN_LOG_DROP_COUPLING_WAVELENGTH_DERIVATIVE',
+ 'RING_PARAMETER_COLUMN_INTRINSIC_POWER_LOSS_PER_LENGTH',
+ 'RING_PARAMETER_COLUMN_NONABSORPTIVE_POWER_LOSS_PER_LENGTH',
+ 'RING_PARAMETER_COLUMN_LOG_LOSS_RING_TEMPERATURE_DERIVATIVE',
+ 'RING_PARAMETER_COLUMN_LOG_LOSS_HEATER_TEMPERATURE_DERIVATIVE',
+ 'RING_PARAMETER_COLUMN_JUNCTION_FILL_FRACTION', 'RING_PARAMETER_COLUMN_REFERENCE_REVERSE_BIAS',
+ 'RING_PARAMETER_COLUMN_REFERENCE_JUNCTION_INDEX_CHANGE',
+ 'RING_PARAMETER_COLUMN_REFERENCE_JUNCTION_POWER_LOSS_PER_LENGTH', 'RING_PARAMETER_COLUMN_COUNT',
+ 'PhaseParams', 'physics_evaluate_ring_optical_inputs', 'physics_evaluate_binary_ring_optical_inputs',
+ 'physics_evaluate_coupler_power_fractions', 'physics_evaluate_ring_resonance_shifts',
+ 'physics_rebase_thermal_tuning_coefficients', 'physics_thermal_resonance_shift_m',
+ 'physics_bus_segment_power_transmission', 'physics_evaluate_ring_resonance_shifts_with_workspace',
+ 'physics_intrinsic_loss_temperature_factor', 'physics_write_ring_optical_inputs_for_data_level',
+ 'physics_evaluate_binary_ring_optical_inputs_with_workspace', 'RP_LAM_RES', 'RP_N_EFF', 'RP_N_G', 'RP_DNG',
+ 'RP_LEN', 'RP_T_REF', 'RP_S0', 'RP_BETA', 'RP_T0', 'RP_K2T', 'RP_K2D', 'RP_DLNK2T', 'RP_DLNK2D',
+ 'RP_ALPHA_I', 'RP_ALPHA_NONHEAT', 'RP_CT_RING', 'RP_CT_HEATER', 'RP_FILL', 'RP_V_REF', 'RP_FDN_REF',
+ 'RP_FAL_REF', 'N_RP']
 
 
 # packed per-ring parameters (PhaseParams)
@@ -142,8 +161,6 @@ class PhaseParams:
         # each row of the leading axis holds a separately realized device.
         return int(self.ring.shape[0])
 
-    batch = helper_world_count
-
     # return the row containing this world's analytic junction response.
     def helper_junction_table_row(
         self: PhaseParams,  # self = parameters (mixed units) - packed ring parameters and junction tables - type PhaseParams record
@@ -153,8 +170,6 @@ class PhaseParams:
     ):
         # the factory builds the rows in world order.
         return world_index
-
-    table_row = helper_junction_table_row
 
     # pack realized optics, thermal, and junction parameters into the fixed RP_* layout.
     # cache its ring-level values at the reference bias so this reference state reproduces the specified resonance and intrinsic loss.
@@ -219,8 +234,6 @@ class PhaseParams:
                    capacitance=np.ascontiguousarray(junction_table.capacitance_f_per_m),
                    r_series=np.ascontiguousarray(junction_table.r_series_ohm_m))
 
-    from_plant_params = packing_ring_phase_parameters
-
 
 # bus-segment transmission
 # return the bus segment's power transmission just before each ring, shaped (B, N).
@@ -256,8 +269,6 @@ def physics_bus_segment_power_transmission(
     # the input segment keeps unit transmission because the first ring defines the bus entrance.
     return power_transmission
 
-calculate_bus_segment_power_transmission = physics_bus_segment_power_transmission
-
 
 # resonance shift and optical-input kernels
 
@@ -277,8 +288,6 @@ def physics_thermal_resonance_shift_m(
 ):
     # integrate the local wavelength slope between the reference and operating temperatures.
     return s0 * ((t_k - t_ref_k) + 0.5 * beta * ((t_k - t0) ** 2 - (t_ref_k - t0) ** 2))
-
-calculate_thermal_resonance_shift_m = physics_thermal_resonance_shift_m
 
 
 # express the same thermal tuning law about the previous temperature.
@@ -305,11 +314,9 @@ def physics_rebase_thermal_tuning_coefficients(
         beta / tuning_slope_ratio,
     )
 
-rebase_thermal_tuning_coefficients = physics_rebase_thermal_tuning_coefficients
-
 
 # write each ring's resonance shift and junction properties at the supplied temperature and bias.
-# calculate_thermal_resonance_shift_m gives the thermal contribution in m.
+# physics_thermal_resonance_shift_m gives the thermal contribution in m.
 # add lambda_res*(fdn(V) - fdn(V_ref))/n_g, where fdn is the ring-level effective-index change.
 # this uses d(lambda)/lambda = d(n_eff)/n_g.
 # source - docs/research/03_mrm_compact_models.md, section 5.2.
@@ -319,7 +326,7 @@ rebase_thermal_tuning_coefficients = physics_rebase_thermal_tuning_coefficients
 # write N shifts in m, free-carrier losses in 1/m, capacitances in F, and series resistances in ohm.
 # OR FLAG_GRID_CLIP into out_flags for voltages outside the table.
 # this wrapper allocates scratch space.
-# evaluate_ring_resonance_shifts_with_workspace accepts reusable scratch instead.
+# physics_evaluate_ring_resonance_shifts_with_workspace accepts reusable scratch instead.
 # x
 # axes - G = junction voltage grid points, N = physical rings.
 @njit(cache=True)
@@ -343,10 +350,8 @@ def physics_evaluate_ring_resonance_shifts(
     physics_evaluate_ring_resonance_shifts_with_workspace(ring_parameters, t_ring_k, reverse_bias_v, bias_grid_v, junction_index_change_table, junction_loss_table_per_m, junction_capacitance_table_f_per_m, junction_resistance_table_ohm_m, out_resonance_shift_m, out_junction_loss_per_m, out_junction_capacitance_f, out_series_resistance_ohm,
                        out_junction_flags, np.empty(ring_parameters.shape[0]))
 
-evaluate_ring_resonance_shifts = physics_evaluate_ring_resonance_shifts
 
-
-# compute evaluate_ring_resonance_shifts with caller-owned scratch fdn, avoiding a per-call allocation.
+# compute physics_evaluate_ring_resonance_shifts with caller-owned scratch fdn, avoiding a per-call allocation.
 # fdn has N entries and receives ring-level effective-index change, including the junction fill fraction.
 # x
 # axes - G = junction voltage grid points, N = physical rings.
@@ -378,8 +383,6 @@ def physics_evaluate_ring_resonance_shifts_with_workspace(
         # the group index converts the change from reference index into a resonance-wavelength shift.
         out_resonance_shift_m[ring_index] = thermal_shift + ring_parameters[ring_index, RING_PARAMETER_COLUMN_COLD_RESONANCE_WAVELENGTH] * (junction_index_change[ring_index] - ring_parameters[ring_index, RING_PARAMETER_COLUMN_REFERENCE_JUNCTION_INDEX_CHANGE]) / ring_parameters[ring_index, RING_PARAMETER_COLUMN_GROUP_INDEX]
 
-evaluate_ring_resonance_shifts_with_workspace = physics_evaluate_ring_resonance_shifts_with_workspace
-
 
 # return the common temperature multiplier for both data levels' intrinsic loss.
 # exp(c_ring*(T_ring - T_ref) + c_heater*(T_heater - T_ref)).
@@ -399,8 +402,6 @@ def physics_intrinsic_loss_temperature_factor(
     reference_temperature_k = ring_parameters[ring_index, RING_PARAMETER_COLUMN_REFERENCE_TEMPERATURE]
     # integrate the two log-loss slopes from their shared reference temperature before exponentiating.
     return math.exp(ring_parameters[ring_index, RING_PARAMETER_COLUMN_LOG_LOSS_RING_TEMPERATURE_DERIVATIVE] * (ring_temperature_k - reference_temperature_k) + ring_parameters[ring_index, RING_PARAMETER_COLUMN_LOG_LOSS_HEATER_TEMPERATURE_DERIVATIVE] * (heater_temperature_k - reference_temperature_k))
-
-calculate_intrinsic_loss_temperature_factor = physics_intrinsic_loss_temperature_factor
 
 
 # write phase, field transmission, absorbed loss fraction, and optional delay for one ring/data level.
@@ -509,11 +510,9 @@ def physics_write_ring_optical_inputs_for_data_level(
                 / C0
             )
 
-write_ring_optical_inputs_for_data_level = physics_write_ring_optical_inputs_for_data_level
 
-
-# the part of `evaluate_ring_optical_inputs` that depends on the ring state - phases, loss, heat fraction, group delay, level shifts and junction values.
-# arguments follow evaluate_ring_optical_inputs.
+# the part of `physics_evaluate_ring_optical_inputs` that depends on the ring state - phases, loss, heat fraction, group delay, level shifts and junction values.
+# arguments follow physics_evaluate_ring_optical_inputs.
 # axes - G = junction voltage grid points, L = laser lines, N = physical rings.
 @njit(cache=True)
 def physics_evaluate_binary_ring_optical_inputs(
@@ -546,10 +545,8 @@ def physics_evaluate_binary_ring_optical_inputs(
                           out_level_one_phase_rad, out_level_zero_field_transmission, out_level_one_field_transmission, out_level_zero_absorbed_loss_fraction, out_level_one_absorbed_loss_fraction, out_round_trip_delay_s, out_resonance_shift_m, out_junction_capacitance_f, out_series_resistance_ohm, out_junction_flags,
                           np.empty((6, ring_parameters.shape[0])))
 
-evaluate_binary_ring_optical_inputs = physics_evaluate_binary_ring_optical_inputs
 
-
-# `evaluate_binary_ring_optical_inputs` with the scratch ws (6, N) passed in, so the per-tick call of the kernel allocates nothing.
+# `physics_evaluate_binary_ring_optical_inputs` with the scratch ws (6, N) passed in, so the per-tick call of the kernel allocates nothing.
 # workspace row 0 stores the resonance shift in m.
 # row 1 stores ring-level free-carrier power loss in 1/m.
 # row 2 stores junction capacitance in F.
@@ -612,8 +609,6 @@ def physics_evaluate_binary_ring_optical_inputs_with_workspace(
                 physics_write_ring_optical_inputs_for_data_level(ring_parameters, ring_index, laser_wavelengths_m, resonance_shift_m[ring_index], junction_power_loss_per_m[ring_index], loss_temperature_factor[ring_index], out_level_one_phase_rad, out_level_one_field_transmission, out_level_one_absorbed_loss_fraction, out_round_trip_delay_s,
                             False)
 
-evaluate_binary_ring_optical_inputs_with_workspace = physics_evaluate_binary_ring_optical_inputs_with_workspace
-
 
 # write per-pass through/drop power coupling at each actual laser wavelength.
 # K_j^2(lambda) = K_j,ref^2*exp(dln_kappa2_j_dlambda*(lambda - lambda_res_cold)).
@@ -651,8 +646,6 @@ def physics_evaluate_coupler_power_fractions(
             # the drop coupler needs the same passive bound independently.
             out_drop_power_coupling[ring_index, line_index] = drop_power_coupling if drop_power_coupling < 1.0 else 1.0 - 1e-15
 
-evaluate_coupler_power_fractions = physics_evaluate_coupler_power_fractions
-
 
 # compute all optics inputs for one world at both data levels.
 # rp is (N, RING_PARAMETER_COLUMN_COUNT).
@@ -665,7 +658,7 @@ evaluate_coupler_power_fractions = physics_evaluate_coupler_power_fractions
 # the delay uses level 0.
 # write (N, 2) arrays for resonance shifts in m, capacitances in F, and series resistances in ohm.
 # out_flags has N int8 junction-clipping flags.
-# this is evaluate_binary_ring_optical_inputs followed by evaluate_coupler_power_fractions.
+# this is physics_evaluate_binary_ring_optical_inputs followed by physics_evaluate_coupler_power_fractions.
 # x
 # axes - G = junction voltage grid points, L = laser lines, N = physical rings.
 @njit(cache=True)
@@ -701,37 +694,3 @@ def physics_evaluate_ring_optical_inputs(
                            out_level_one_phase_rad, out_level_zero_field_transmission, out_level_one_field_transmission, out_level_zero_absorbed_loss_fraction, out_level_one_absorbed_loss_fraction, out_round_trip_delay_s, out_resonance_shift_m, out_junction_capacitance_f, out_series_resistance_ohm,
                            out_junction_flags)
     physics_evaluate_coupler_power_fractions(ring_parameters, laser_wavelengths_m, out_through_power_coupling, out_drop_power_coupling)
-
-evaluate_ring_optical_inputs = physics_evaluate_ring_optical_inputs
-
-
-# previous names remain aliases for callers that use the established API.
-bus_t2_from_plant_params = calculate_bus_segment_power_transmission
-thermal_shift_m = calculate_thermal_resonance_shift_m
-local_thermo_optic = rebase_thermal_tuning_coefficients
-resonance_shift_row = evaluate_ring_resonance_shifts
-resonance_shift_ws = evaluate_ring_resonance_shifts_with_workspace
-_loss_temperature_factor = calculate_intrinsic_loss_temperature_factor
-_fill_level = write_ring_optical_inputs_for_data_level
-ring_optics_levels_row = evaluate_binary_ring_optical_inputs
-ring_optics_levels_ws = evaluate_binary_ring_optical_inputs_with_workspace
-coupling_row = evaluate_coupler_power_fractions
-ring_optics_row = evaluate_ring_optical_inputs
-
-__all__ += ['bus_t2_from_plant_params', 'thermal_shift_m', 'local_thermo_optic', 'resonance_shift_row', 'resonance_shift_ws', '_loss_temperature_factor', '_fill_level', 'ring_optics_levels_row', 'ring_optics_levels_ws', 'coupling_row', 'ring_optics_row']
-
-__all__ += ['RP_LAM_RES', 'RP_N_EFF', 'RP_N_G', 'RP_DNG', 'RP_LEN', 'RP_T_REF', 'RP_S0', 'RP_BETA', 'RP_T0', 'RP_K2T', 'RP_K2D', 'RP_DLNK2T', 'RP_DLNK2D', 'RP_ALPHA_I', 'RP_ALPHA_NONHEAT', 'RP_CT_RING', 'RP_CT_HEATER', 'RP_FILL', 'RP_V_REF', 'RP_FDN_REF', 'RP_FAL_REF', 'N_RP']
-
-__all__ += [
-    "physics_bus_segment_power_transmission",
-    "physics_thermal_resonance_shift_m",
-    "physics_rebase_thermal_tuning_coefficients",
-    "physics_evaluate_ring_resonance_shifts",
-    "physics_evaluate_ring_resonance_shifts_with_workspace",
-    "physics_intrinsic_loss_temperature_factor",
-    "physics_write_ring_optical_inputs_for_data_level",
-    "physics_evaluate_binary_ring_optical_inputs",
-    "physics_evaluate_binary_ring_optical_inputs_with_workspace",
-    "physics_evaluate_coupler_power_fractions",
-    "physics_evaluate_ring_optical_inputs",
-]

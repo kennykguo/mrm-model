@@ -212,10 +212,10 @@ class LoopPlant(ReferencePlant):
             dpl[:] = 2.0 * math.pi * C0 * o["trt"] / (lam[b][None, :] ** 2)
             rp = self.phase.ring[b]
             tref[:] = self.t_ring[b]
-            g = 1.0 + rp[:, phase.RP_BETA] * (self.t_ring[b] - rp[:, phase.RP_T0])  # phase.local_thermo_optic
+            g = 1.0 + rp[:, phase.RP_BETA] * (self.t_ring[b] - rp[:, phase.RP_T0])  # phase.physics_rebase_thermal_tuning_coefficients
             s0[:] = rp[:, phase.RP_S0] * g
             beta[:] = rp[:, phase.RP_BETA] / g
-            r = self.phase.table_row(b)
+            r = self.phase.helper_junction_table_row(b)
             electrical.junction_swing_capacitance_row(
                 v_lo[b],
                 v_hi[b],
@@ -355,10 +355,10 @@ class LoopPlant(ReferencePlant):
         # ---- Truth (tests only): detuning of each ring to its own line at the end of the interval, and OMA
         shift = np.zeros((B, N))
         for b in range(B):
-            r = self.phase.table_row(b)
+            r = self.phase.helper_junction_table_row(b)
             sh_lv = np.zeros(N)
             fal, cj, rs, flg = np.zeros(N), np.zeros(N), np.zeros(N), np.zeros(N, np.int8)
-            phase.resonance_shift_row(
+            phase.physics_evaluate_ring_resonance_shifts(
                 self.phase.ring[b],
                 self.t_ring[b],
                 v_lo[b],
@@ -374,7 +374,7 @@ class LoopPlant(ReferencePlant):
                 flg,
             )
             sh_hi = np.zeros(N)
-            phase.resonance_shift_row(
+            phase.physics_evaluate_ring_resonance_shifts(
                 self.phase.ring[b],
                 self.t_ring[b],
                 v_hi[b],

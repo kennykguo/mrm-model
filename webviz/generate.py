@@ -25,7 +25,7 @@ Everything written here is model output, never a sketch:
   scenario_<id>.json   Engine runs through the case pipeline of mrm.sim.experiment (_plan and _execute, the code path
                        of `mrm run <file>`). So the summary metrics are those of the experiment files. The per-frame
                        traces come from the engine's RecordSpec records.
-  spectra_<id>.json    The model's phase model (mrm.plant.phase.ring_optics_row) and exact ring
+  spectra_<id>.json    The model's phase model (mrm.plant.phase.physics_evaluate_ring_optical_inputs) and exact ring
                        (mrm.plant.optics.ring_exact), evaluated at the state of each ring at a key frame (Truth: ring
                        and heater-resistor temperature, the two NRZ junction levels, ones density).
   thermal_<id>.json    The model's thermal system with one extra point observer per grid node. It is built by
@@ -740,14 +740,14 @@ def arrays_check(sj, R):
 class Spectra:
     """Per-ring through and drop transmission from the model's phase model and exact ring at a Truth state.
 
-    The phase model (mrm.plant.phase.ring_optics_row) gives, for each ring and wavelength: the round-trip phase
+    The phase model (mrm.plant.phase.physics_evaluate_ring_optical_inputs) gives, for each ring and wavelength: the round-trip phase
     phi0 / phi1 (rad) and amplitude a0 / a1 of NRZ level 0 / 1, the fraction e0 / e1 of the ring loss that is
     absorbed (heat), the power couplings k2t (through) and k2d (drop) and the round-trip time trt (s). The exact ring
     (mrm.plant.optics.ring_exact) turns them into the through, drop and loss of each level."""
 
     def __init__(self, pp):
         self.pp = pp
-        self.phs = phase.PhaseParams.from_plant_params(pp)
+        self.phs = phase.PhaseParams.packing_ring_phase_parameters(pp)
         if int(pp.flags.optics_model) != 0:
             raise RuntimeError("the spectra assume the exact-ring optics model (g26 default)")
         rb = np.asarray(pp.optics.backscatter_rb)
@@ -769,11 +769,11 @@ class Spectra:
         t_ring (N,) in K replaces the ring temperatures of the Truth state (for the self-heating slope)."""
         t_ring0, t_heat, v0, v1, _ = self.levels(truth)
         t_ring = t_ring0 if t_ring is None else np.ascontiguousarray(t_ring, float)
-        phs, r = self.phs, self.phs.table_row(0)
+        phs, r = self.phs, self.phs.helper_junction_table_row(0)
         N, W = self.pp.n_rings, lam.size
         o = {k: np.zeros((N, W)) for k in ("phi0", "phi1", "a0", "a1", "e0", "e1", "k2t", "k2d", "trt")}
         shift, cj, rs, fl = np.zeros((N, 2)), np.zeros((N, 2)), np.zeros((N, 2)), np.zeros(N, np.int8)
-        phase.ring_optics_row(phs.ring[0], np.ascontiguousarray(lam, float), t_ring, t_heat, v0, v1, phs.grid,
+        phase.physics_evaluate_ring_optical_inputs(phs.ring[0], np.ascontiguousarray(lam, float), t_ring, t_heat, v0, v1, phs.grid,
                               phs.dneff[r], phs.alpha_fca[r], phs.capacitance[r], phs.r_series[r], o["phi0"], o["phi1"],
                               o["a0"], o["a1"], o["e0"], o["e1"], o["k2t"], o["k2d"], o["trt"], shift, cj, rs, fl)
         o["shift"] = shift
@@ -1469,8 +1469,8 @@ def static_s_curve(pp, sysm, truth, u_now, ring=0, t_below_k=75.0, t_above_k=20.
     u_rest[ws] = 0.0
     rest_r = float(G[ro] @ u_rest)
     rest_h = float(G[ho] @ u_rest)
-    phs = phase.PhaseParams.from_plant_params(pp)
-    r = phs.table_row(0)
+    phs = phase.PhaseParams.packing_ring_phase_parameters(pp)
+    r = phs.helper_junction_table_row(0)
     rp_all = phs.ring[0]
     lam_l = np.asarray(truth.lam_m[0], float)
     p_in = np.asarray(
@@ -1492,7 +1492,7 @@ def static_s_curve(pp, sysm, truth, u_now, ring=0, t_below_k=75.0, t_above_k=20.
                 for k in ("phi0", "phi1", "a0", "a1", "e0", "e1", "k2t", "k2d", "trt")
             }
             shift, cj, rs, fl = np.zeros((N, 2)), np.zeros((N, 2)), np.zeros((N, 2)), np.zeros(N, np.int8)
-            phase.ring_optics_row(
+            phase.physics_evaluate_ring_optical_inputs(
                 rp_all,
                 lam_l,
                 np.full(N, T[i]),

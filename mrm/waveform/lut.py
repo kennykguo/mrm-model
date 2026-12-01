@@ -396,7 +396,7 @@ def lut_eval_strict_nb(ax_xc, ax_w, ax_p1, ax_td, ax_tr, ax_tau, ax_re, tab6, ta
     return status
 
 
-# lUT keys from the plant's optics inputs of one (ring, line) (the mrm.plant.phase.evaluate_ring_optical_inputs outputs).
+# lUT keys from the plant's optics inputs of one (ring, line) (the mrm.plant.phase.physics_evaluate_ring_optical_inputs outputs).
 # inputs — the round-trip phases phi0, phi1 (rad) and amplitudes a0, a1 (-) of the two NRZ levels, the per-pass K^2 of the through and drop couplers, the group delay t_rt (s), the bit rate (1/s) and the 10-90 % rise time of the junction-charge edge (s).
 # the rates come from the logarithmic mapping (mrm.plant.optics.physics_energy_decay_rates_from_ring), and Delta_l = (phi_l - 2 pi m)/t_rt with m the order nearest the mean phase.
 # the normalization uses the mean kappa of the two levels.

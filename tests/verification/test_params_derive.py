@@ -105,7 +105,7 @@ def test_next_order_distance(derived):
     from mrm.plant import phase
     from mrm.sim import kernel
     p = derived.params
-    phs = phase.PhaseParams.from_plant_params(p)
+    phs = phase.PhaseParams.packing_ring_phase_parameters(p)
     f = np.asarray(p.laser.line_freq_hz)[0]
     want = []
     for n in range(p.n_rings):

@@ -58,7 +58,7 @@ def seg(g26):
 
 def test_bus_t2_from_plant_params(g26, seg):
     pp = _nominal_pp(g26)
-    t2 = phase.bus_t2_from_plant_params(pp)
+    t2 = phase.physics_bus_segment_power_transmission(pp)
     order = np.asarray(pp.layout.bus_order)
     assert t2.shape == (1, pp.n_rings)
     assert t2[0, order[0]] == 1.0                     # the chip input loss covers the path to the first ring
@@ -66,7 +66,7 @@ def test_bus_t2_from_plant_params(g26, seg):
     assert seg == pytest.approx(0.99916, abs=1e-5)
     # zero or absent spacing: every segment transmits 1
     for ov in ("optical_path.ring_spacing_on_bus_um=0.0", "optical_path.ring_spacing_on_bus_um=null"):
-        assert np.all(phase.bus_t2_from_plant_params(_nominal_pp(_cfg(ov))) == 1.0)
+        assert np.all(phase.physics_bus_segment_power_transmission(_nominal_pp(_cfg(ov))) == 1.0)
 
 
 @pytest.mark.parametrize("self_heating", ["on", "off"])
@@ -82,7 +82,7 @@ def test_engine_applies_the_bus_segment_loss(g26, seg, self_heating):
     v = optics.selfheat_views(pl.S.selfheat_float[0], pl.P.selfheat_int[0])
     np.testing.assert_array_equal(
         v[optics.SELF_HEATING_VIEW_INDEX_BUS_SEGMENT_POWER_TRANSMISSION],
-        phase.bus_t2_from_plant_params(pl.pp)[0],
+        phase.physics_bus_segment_power_transmission(pl.pp)[0],
     )
     assert float(v[optics.SELF_HEATING_VIEW_INDEX_BUS_OUTPUT_SEGMENT_POWER_TRANSMISSION][0]) == 1.0
     out_rl, out_l = (
@@ -119,7 +119,7 @@ def test_derive_p_in_ring_uses_the_plant_segment_law(g26):
     the chip-input power times the plant's segment transmissions along the bus."""
     d = derive(g26)
     pp = d.params
-    t2 = phase.bus_t2_from_plant_params(pp)[0]
+    t2 = phase.physics_bus_segment_power_transmission(pp)[0]
     order = np.asarray(pp.layout.bus_order)
     walk = np.ones(pp.n_rings)
     acc = 1.0
