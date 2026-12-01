@@ -40,7 +40,7 @@ import pytest
 from mrm import params
 from mrm.control.api import ActionValidator, ControllerSpec, Observation, controller_telemetry
 from mrm.plant import optics
-from mrm.scenarios import calibrate_scenario, foster_from_system, generators, library, assembly_scenario_stack
+from mrm.scenarios import assembly_calibrated_scenario, assembly_heater_responses, generators, library, assembly_scenario_stack
 from mrm.units import C0
 
 from test_plant_wiring import ReferencePlant
@@ -93,10 +93,10 @@ def calibrated(sc: generators.Scenario, pp, *, ring_t0_k=None) -> generators.Sce
         if ring_t0_k is not None:
             m["ring_t0_k"] = np.asarray(ring_t0_k, float).reshape(-1)
         model[a.site] = m
-        resp[a.site] = foster_from_system(sysm, victim_ring=a.victim_ring, site=a.site)
+        resp[a.site] = assembly_heater_responses(sysm, victim_ring=a.victim_ring, site=a.site)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        sc, _ = calibrate_scenario(sc, resp, model=model)
+        sc, _ = assembly_calibrated_scenario(sc, resp, model=model)
     return sc
 
 

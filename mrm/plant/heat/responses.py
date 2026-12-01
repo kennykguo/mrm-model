@@ -9,6 +9,7 @@ from functools import partial
 from mrm.plant.heat.constants import (
     Complex128Array, Float64Array, Int64Array, LAG_OPT_CROSS_RING, LAG_OPT_SELF, NumericArray, RealValue,
 )
+from mrm.plant.heat.ramps import physics_integrated_unit_step
 from mrm.plant.heat.steps import (
     physics_advance_thermal_states, physics_write_observer_temperatures,
 )
@@ -182,7 +183,7 @@ def _physics_lag_ramp_gain(
     time = times_s[None, None, :]
     tau = time_constants_s[..., None]
     # integrate the lag step response from zero to t to obtain the response per unit power ramp rate.
-    return gains_k_per_w[..., None] * (time + tau * np.expm1(-time / tau))
+    return gains_k_per_w[..., None] * physics_integrated_unit_step(time, tau)
 
 
 # report each lag's steady temperature rise per watt after a constant power step settles.

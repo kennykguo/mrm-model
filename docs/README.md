@@ -29,6 +29,10 @@ Start with one question. If ring 0 loses its drive swing for two milliseconds, h
 | Could an assumption explain this result? | Check the actual world choices and the preset source first. The issue list describes missing measurements, conditions under which the model misses and the result you should interpret cautiously. [Known limitations](KNOWN_ISSUES.md) · [Open hardware questions](QUESTIONS_FOR_LIGHTMATTER.md) |
 | Which test or independent calculation checks it? | Tests cover physical identities, compiled-versus-reference behavior, previous simulations and measurement protocols. The optional local `spice/` study supplies a separate circuit representation. Mesh and CAD assets describe assumed geometry used in solver studies and visual inspection. [Test guide](../tests/README.md) · [Mesh and CAD](../thermal-bank-mesh/) |
 
+### What if the experiment specifies temperature instead of heater power?
+
+In A1, the published curve describes the disturbance at one ring. The plant needs the watts delivered by a nearby heater. Before the run, the scenario fitter takes that world's heat path to the ring and finds a nonnegative power waveform that comes closest to the curve. Its record keeps both the power and the remaining error. A heater can add power quickly, but turning it off still leaves the ring to cool at its own rate. Read the fit error before treating the requested temperature as achieved. [A1 target](../mrm/scenarios/disturbances/heaters.py) · [Fit and residuals](../mrm/scenarios/heater_fit/fit.py) · [Independent checks](../tests/verification/test_heater_target.py)
+
 ### Where do the other folders enter?
 
 - **To run something**, start with [worked setups](../experiments/worked/), [other example experiments](../experiments/examples/) or [acceptance experiments](../experiments/acceptance/). The [command dispatcher](../mrm/cli.py) routes each command to its implementation. The [examples folder](../examples/) contains controller templates and a notebook.

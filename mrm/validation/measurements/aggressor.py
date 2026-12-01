@@ -48,7 +48,7 @@ def _aggressor_ratio(pp, ring: StaticRing) -> float | None:
 # returns (scenario, CalibratedWaveform, site).
 def _calibrated_aggressor(pp, *, which: str = "a1", victim_ring: int = 0, referencing: str = "resonance",
                           waveform: str | None = None, reading: str | None = None, ring_t0: str = "lock"):
-    from mrm.scenarios import calibrate_scenario, foster_from_system, library
+    from mrm.scenarios import assembly_calibrated_scenario, assembly_heater_responses, library
     site = _aggressor_site(pp)
     if site is None:
         raise ReplicaBlocked("the plant has no aggressor site in its thermal system")
@@ -64,10 +64,10 @@ def _calibrated_aggressor(pp, *, which: str = "a1", victim_ring: int = 0, refere
              "t_ref_k": np.asarray(pp_thermal.dlambda_dt_t0_k)[:, 0]}
     if ring_t0 == "lock":
         model["ring_t0_k"] = np.asarray(pp_thermal.t_ring_lock_k)[:, victim_ring]
-    response = foster_from_system(pp_thermal.system, victim_ring=victim_ring, site=site)
+    response = assembly_heater_responses(pp_thermal.system, victim_ring=victim_ring, site=site)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        calibrated, waveforms = calibrate_scenario(scenario, {site: response}, model=model)
+        calibrated, waveforms = assembly_calibrated_scenario(scenario, {site: response}, model=model)
     return calibrated, waveforms[site], site
 
 
@@ -86,7 +86,7 @@ def _aggressor_rises(pp, cw, *, n_periods: int = 4, n_samples: int = 256) -> dic
     power_w = np.zeros((t.size, pp.batch, sysm.helper_source_count))
     agg_src = _aggressor_src(sysm)
     for b in range(pp.batch):
-        power_w[:, b, agg_src] = cw.power_at(t, b=b if cw.power_w.shape[0] > 1 else 0)
+        power_w[:, b, agg_src] = cw.physics_knot_power_at_time(t, b=b if cw.power_w.shape[0] > 1 else 0)
     obs_k = thermal.physics_simulate_temperature_history(sysm, power_w, step_s, hold="foh", t_base_k=0.0)
     last_period = obs_k[-(2 * n_samples + 1):-1:2]                       # one period, every other sample
     return {"t_s": t[-(2 * n_samples + 1):-1:2] - (n_periods - 1) * period,

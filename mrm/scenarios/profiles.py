@@ -9,19 +9,21 @@ from numpy.typing import ArrayLike
 # NumPy version of the trapezoid raw value (0 -> 1 -> 0) at local times x (array - all times in the same unit).
 def helper_trapezoid_profile(
     x: ArrayLike,  # x = time (s) - evaluation times, scalar or array of any shape - type ArrayLike
-    period: float,  # period = period (s) - duration of one full waveform cycle - type float scalar
+    period: float | None,  # period = period (s) - cycle length or None for a single rise and fall - type float | None
     rise: float,  # rise = rise (s) - duration of the increasing segment - type float scalar
     high: float,  # high = plateau (s) - time spent at the peak - type float scalar
     fall: float,  # fall = fall (s) - duration of the decreasing segment - type float scalar
 ) -> (
     np.ndarray | np.float64  # return = profile (1) - normalized waveform value at each input time, with the shape of x - type np.ndarray | np.float64
 ):
-    # Taking time modulo the period locates each point inside one full cycle.
-    xm = np.mod(np.asarray(x, dtype=np.float64), period)
+    time = np.asarray(x, dtype=np.float64)
+    # Preserve elapsed time for a single pulse and reduce a repeated input to its phase in one cycle.
+    xm = time if period is None else np.mod(time, period)
     out = np.zeros_like(xm)
     # A zero rise time creates an instantaneous edge and needs no sloped samples.
     if rise > 0:
-        m = xm < rise
+        # A one-shot waveform stays at zero before onset. The positive rise occupies the first segment.
+        m = (xm >= 0.0) & (xm < rise)
         # Elapsed rise time divided by the rise duration gives the fraction of full amplitude.
         out[m] = xm[m] / rise
     # The plateau starts at the end of the rise and lasts for the requested high duration.

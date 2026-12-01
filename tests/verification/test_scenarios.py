@@ -420,29 +420,29 @@ def test_foster_ramp_is_integral_of_step():
     t = np.concatenate([[0.0, 1e-12, 1e-9], np.geomspace(1e-7, 0.1, 50)])
     from scipy.integrate import quad
     for ti in t[::7]:
-        want = quad(lambda s: float(FOSTER.step(s)), 0, ti, limit=200, points=[2e-6, 1.3e-5])[0] if ti > 0 else 0.0
-        assert FOSTER.ramp(ti) == pytest.approx(want, rel=1e-8, abs=1e-18)
+        want = quad(lambda s: float(FOSTER.physics_step_response(s)), 0, ti, limit=200, points=[2e-6, 1.3e-5])[0] if ti > 0 else 0.0
+        assert FOSTER.physics_integrated_step(ti) == pytest.approx(want, rel=1e-8, abs=1e-18)
 
 
 def test_response_matrices_closed_form_equals_numerical():
-    A1, _ = calibrate.periodic_response_matrix(FOSTER, 0.1307, 48, 4)
-    A2, info = calibrate.periodic_response_matrix(FOSTER.step, 0.1307, 48, 4)
+    A1, _ = calibrate.assembly_periodic_response_matrix(FOSTER, 0.1307, 48, 4)
+    A2, info = calibrate.assembly_periodic_response_matrix(FOSTER.physics_step_response, 0.1307, 48, 4)
     assert np.max(np.abs(A1 - A2)) < 1e-9 * np.max(np.abs(A1))
-    assert np.allclose(A1.sum(axis=1), FOSTER.dc())                  # sum of all hats = 1 W -> DC gain
-    B1 = calibrate.transient_response_matrix(FOSTER, 0.05, 48, 4)
-    B2 = calibrate.transient_response_matrix(FOSTER.step, 0.05, 48, 4)
+    assert np.allclose(A1.sum(axis=1), FOSTER.physics_steady_gain())                  # sum of all hats = 1 W -> DC gain
+    B1 = calibrate.assembly_transient_response_matrix(FOSTER, 0.05, 48, 4)
+    B2 = calibrate.assembly_transient_response_matrix(FOSTER.physics_step_response, 0.05, 48, 4)
     assert np.max(np.abs(B1 - B2)) < 1e-9 * np.max(np.abs(B1))
 
 
 def test_periodic_matrix_equals_long_foh_simulation():
     P, n, os_ = 0.1307, 64, 4
     D = P / n
-    A, _ = calibrate.periodic_response_matrix(FOSTER, P, n, os_)
+    A, _ = calibrate.assembly_periodic_response_matrix(FOSTER, P, n, os_)
     p = np.abs(np.sin(np.arange(n) * 0.3)) + 0.1
     h = D / os_
     tt = np.arange(0, 3 * P + 0.5 * h, h)                            # slowest pole 4 ms << P
     u = np.interp(np.mod(tt, P), np.append(np.arange(n) * D, P), np.append(p, p[0]))
-    r, _ = calibrate.simulate_foster_foh(FOSTER, u, h)
+    r, _ = calibrate.physics_foster_power_trace(FOSTER, u, h)
     last = slice(tt.size - n * os_ - 1, tt.size - 1)
     idx = np.round(np.mod(tt[last], P) / h).astype(int) % (n * os_)
     assert np.max(np.abs(r[last] - (A @ p)[idx])) < 1e-9 * np.max(np.abs(r))
@@ -451,15 +451,15 @@ def test_periodic_matrix_equals_long_foh_simulation():
 def test_calibration_recovers_a_known_power():
     P, n = 0.1, 64
     true = 0.05 + 0.04 * np.sin(2 * np.pi * np.arange(n) / n) ** 2
-    A, _ = calibrate.periodic_response_matrix(FOSTER, P, n, 4)
+    A, _ = calibrate.assembly_periodic_response_matrix(FOSTER, P, n, 4)
     rise = A @ true
     t_s = np.arange(n * 4) * (P / n / 4)
     tgt = calibrate.AggressorTarget(units="temperature", form="table", period_s=P, t_base_k=300.0,
                                     table_t_s=t_s, table_k=300.0 + rise)
-    cw = calibrate.calibrate_aggressor_power(FOSTER, tgt, n_knots=n, oversample=4, reg=1e-9)
+    cw = calibrate.solver_aggressor_power(FOSTER, tgt, n_knots=n, oversample=4, reg=1e-9)
     assert cw.residual_rms_k[0] < 1e-6 * rise.max()
     assert np.max(np.abs(cw.power_w[0] - true)) < 1e-4 * true.max()
-    assert cw.provenance == "calibrated" and cw.record()["assumed_thermal_response"][0]["form"] == "foster"
+    assert cw.provenance == "calibrated" and cw.packing_fit_record()["assumed_thermal_response"][0]["form"] == "foster"
 
 
 def test_resonance_referencing_applies_dlambda_dt_once():
@@ -467,19 +467,19 @@ def test_resonance_referencing_applies_dlambda_dt_once():
     tgt = sc.aggressors[0].target
     t = np.linspace(0, tgt.period_s, 400, endpoint=False)
     for s0, beta in ((66e-12, 1.4e-3), (85.86e-12, 0.0), (70e-12, 1.0e-3)):
-        x = tgt.ring_rise_k(t, s0_m_per_k=s0, beta_per_k=beta, t_ref_k=298.15)
-        back = calibrate.rise_to_resonance_m(x, s0_m_per_k=s0, beta_per_k=beta, t_ref_k=298.15, t_base_k=tgt.t_base_k)
-        assert np.allclose(back, tgt.resonance_m(t), rtol=1e-12, atol=1e-20)    # plant shift == target shift
+        x = tgt.solver_target_ring_rise(t, s0_m_per_k=s0, beta_per_k=beta, t_ref_k=298.15)
+        back = calibrate.physics_shift_from_ring_rise(x, s0_m_per_k=s0, beta_per_k=beta, t_ref_k=298.15, t_base_k=tgt.t_base_k)
+        assert np.allclose(back, tgt.physics_target_resonance_shift(t), rtol=1e-12, atol=1e-20)    # plant shift == target shift
     # under H86 with beta = 0 the rise equals the printed excursion; under a lower dlambda/dT it is larger
-    x86 = tgt.ring_rise_k(t, s0_m_per_k=calibrate.LM_DLAMBDA_DT_M_PER_K)
-    assert np.allclose(x86, tgt.excursion_k(t))
-    x66 = tgt.ring_rise_k(t, s0_m_per_k=66e-12)
+    x86 = tgt.solver_target_ring_rise(t, s0_m_per_k=calibrate.LM_DLAMBDA_DT_M_PER_K)
+    assert np.allclose(x86, tgt.physics_plotted_excursion(t))
+    x66 = tgt.solver_target_ring_rise(t, s0_m_per_k=66e-12)
     assert np.max(x66) / np.max(x86) == pytest.approx(85.8644 / 66.0, rel=1e-4)    # 1.2-1.3x (design review)
     # temperature referencing: no dlambda/dT, divided by the thermometer fraction
     tt = library.assembly_a1_slide10_aggressor(referencing="temperature", thermometer_fraction=0.8).aggressors[0].target
-    assert np.allclose(tt.ring_rise_k(t), tgt.excursion_k(t) / 0.8)
+    assert np.allclose(tt.solver_target_ring_rise(t), tgt.physics_plotted_excursion(t) / 0.8)
     with pytest.raises(ValueError, match="dlambda/dT"):
-        tgt.ring_rise_k(t)
+        tgt.solver_target_ring_rise(t)
 
 
 def test_nonnegativity_is_enforced_and_reported():
@@ -488,11 +488,11 @@ def test_nonnegativity_is_enforced_and_reported():
     tgt = calibrate.AggressorTarget(units="temperature", form="trapezoid", period_s=0.1, t_base_k=300.0, t_low_k=300.0,
                                     delta_k=50.0, rise_s=0.0995, high_s=0.0, fall_s=0.0005)
     slow = calibrate.FosterResponse([0.02], [500.0])                          # 20 ms pole: cannot fall 50 K in 0.5 ms
-    cw = calibrate.calibrate_aggressor_power(slow, tgt, n_knots=200, reg=1e-6)
+    cw = calibrate.solver_aggressor_power(slow, tgt, n_knots=200, reg=1e-6)
     assert np.all(cw.power_w >= 0) and cw.lower_bound_fraction[0] > 0
     assert cw.residual_max_k[0] > 5.0                                 # honest: the return edge is not reachable
-    unc = np.linalg.lstsq(calibrate.periodic_response_matrix(slow, 0.1, 200, 4)[0],
-                          tgt.ring_rise_k(np.arange(800) * 0.1 / 800), rcond=None)[0]
+    unc = np.linalg.lstsq(calibrate.assembly_periodic_response_matrix(slow, 0.1, 200, 4)[0],
+                          tgt.solver_target_ring_rise(np.arange(800) * 0.1 / 800), rcond=None)[0]
     assert unc.min() < 0                                              # the unconstrained answer would cool
 
 
@@ -502,11 +502,11 @@ def test_a1_end_to_end_through_the_kernel():
         sc.assembly_scenario_arrays(dt_s=DT, n_rings=2, n_lines=2)
     resp = calibrate.FosterResponse([4.5e-4, 4e-3], [500.0, 50.0], info={"note": "test path"})
     model = {"s0_m_per_k": [70e-12, 85.86e-12], "beta_per_k": 1.4e-3, "t_ref_k": 298.15}
-    sc2, cal = scenarios.calibrate_scenario(sc, {"agg": [resp, resp]}, model=model, n_knots=256)
+    sc2, cal = scenarios.assembly_calibrated_scenario(sc, {"agg": [resp, resp]}, model=model, n_knots=256)
     cw = cal["agg"]
     assert cw.power_w.shape == (2, 256) and np.all(cw.power_w >= 0)
     assert cw.residual_rms_k.max() < 0.05 and cw.residual_rms_m.max() < 4e-12
-    assert cw.peak_power_w[0] > cw.peak_power_w[1]                    # lower dlambda/dT -> more heat needed
+    assert cw.physics_peak_power_w[0] > cw.physics_peak_power_w[1]                    # lower dlambda/dT -> more heat needed
     rec = sc2.aggressors[0].record
     assert rec["provenance"] == "calibrated" and rec["assumed_thermal_response"][0]["taus_s"] == [4.5e-4, 4e-3]
     # the kernel's piecewise-linear power through an exact FOH reproduces the target in periodic steady state
@@ -519,9 +519,9 @@ def test_a1_end_to_end_through_the_kernel():
     t = fr.helper_sample_times_s()
     for b in range(2):
         u = fr.signals["thermal.aggressor_w"][:, b, 1]
-        r, _ = calibrate.simulate_foster_foh(resp, u, stride * DT)
+        r, _ = calibrate.physics_foster_power_trace(resp, u, stride * DT)
         last = t >= 3 * P
-        y = sc.aggressors[0].target.ring_rise_k(t[last], s0_m_per_k=model["s0_m_per_k"][b], beta_per_k=1.4e-3,
+        y = sc.aggressors[0].target.solver_target_ring_rise(t[last], s0_m_per_k=model["s0_m_per_k"][b], beta_per_k=1.4e-3,
                                                 t_ref_k=298.15)
         err = r[last] - y
         assert np.sqrt(np.mean(err ** 2)) < 1.5 * cw.residual_rms_k[b] + 1e-3
@@ -531,15 +531,15 @@ def test_a1_end_to_end_through_the_kernel():
 def test_transient_target_from_rest():
     tgt = calibrate.AggressorTarget(units="temperature", form="trapezoid", period_s=None, horizon_s=0.02,
                                     t_base_k=300.0, t_low_k=300.0, delta_k=10.0, rise_s=0.01, high_s=1.0, fall_s=0.0)
-    cw = calibrate.calibrate_aggressor_power(FOSTER, tgt, n_knots=100, reg=1e-7)
+    cw = calibrate.solver_aggressor_power(FOSTER, tgt, n_knots=100, reg=1e-7)
     assert cw.residual_rms_k[0] < 0.05
     sc = scenarios.Scenario("t", aggressors=(generators.AggressorSpec("agg", target=tgt),))
-    sc2, _ = scenarios.calibrate_scenario(sc, {"agg": FOSTER}, n_knots=100, reg=1e-7)
+    sc2, _ = scenarios.assembly_calibrated_scenario(sc, {"agg": FOSTER}, n_knots=100, reg=1e-7)
     fr = sc2.assembly_scenario_record(dt_s=1e-5, n_ticks=2001)
     u = fr.signals["thermal.aggressor_w"][:, 0, 0]
     assert u[0] == 0.0
-    r, _ = calibrate.simulate_foster_foh(FOSTER, u, 1e-5)
-    assert np.max(np.abs(r[200:] - tgt.ring_rise_k(fr.helper_sample_times_s()[200:]))) < 0.3
+    r, _ = calibrate.physics_foster_power_trace(FOSTER, u, 1e-5)
+    assert np.max(np.abs(r[200:] - tgt.solver_target_ring_rise(fr.helper_sample_times_s()[200:]))) < 0.3
 
 
 @pytest.mark.parametrize("periodic", [True, False])
@@ -555,12 +555,12 @@ def test_mean_power_is_the_time_mean_of_the_waveform(periodic):
                                         t_base_k=300.0, t_low_k=300.0, delta_k=10.0, rise_s=0.01, high_s=1.0,
                                         fall_s=0.0)
         t_end = 0.02
-    cw = calibrate.calibrate_aggressor_power(FOSTER, tgt, n_knots=64, reg=1e-7)
+    cw = calibrate.solver_aggressor_power(FOSTER, tgt, n_knots=64, reg=1e-7)
     t = np.linspace(0.0, t_end, 64 * 50 + 1)                   # 50 samples per knot: exact for a piecewise-linear p
-    p = cw.power_at(t)
+    p = cw.physics_knot_power_at_time(t)
     time_mean_w = np.sum(0.5 * (p[1:] + p[:-1]) * np.diff(t)) / t_end
-    assert cw.mean_power_w[0] == pytest.approx(time_mean_w, rel=1e-9)
-    assert cw.record()["mean_power_w"] == pytest.approx([time_mean_w], rel=1e-9)
+    assert cw.physics_mean_power_w[0] == pytest.approx(time_mean_w, rel=1e-9)
+    assert cw.packing_fit_record()["mean_power_w"] == pytest.approx([time_mean_w], rel=1e-9)
 
 
 def test_foster_from_system_duck_typed_with_the_thermal_module():
@@ -568,11 +568,11 @@ def test_foster_from_system_duck_typed_with_the_thermal_module():
     lay = thermal.LayoutSites.assembly_straight_ring_layout(4, 30.0, aggressor_xy_um=[[0.0, 20.0]], aggressor_names=("aggressor",))
     sysm = thermal.assembly_thermal_system(thermal.InterimRom(), lay, 4, sources=("heater", "aggressor"),
                             observers=("ring_mode_weighted",))
-    resp = scenarios.foster_from_system(sysm, victim_ring=0, site="aggressor")
+    resp = scenarios.assembly_heater_responses(sysm, victim_ring=0, site="aggressor")
     assert len(resp) == sysm.helper_world_count
     g = thermal.physics_thermal_step_response(sysm, [1e-4, 1e-2], obs=[sysm.helper_observer_index("ring_mode_weighted", ring=0)],
                               src=[sysm.helper_source_index("aggressor", name="aggressor")])[0, 0, 0]
-    assert np.allclose(resp[0].step([1e-4, 1e-2]), g)
+    assert np.allclose(resp[0].physics_step_response([1e-4, 1e-2]), g)
 
 
 # ------------------------------ Library numbers (Lightmatter notes with their corrections, thermal notes, textbook REF)
@@ -580,25 +580,25 @@ def test_foster_from_system_duck_typed_with_the_thermal_module():
 def test_a1_numbers_follow_the_corrected_slide10_fit():
     tgt = scenarios.assembly_named_scenario("a1").aggressors[0].target
     assert tgt.form == "rectified_sine"
-    assert tgt.peak_rate_k_per_s() == pytest.approx(2127.2, abs=0.5)        # pi dT / P (CAL-13a derived)
-    assert tgt.mean_rate_k_per_s() == pytest.approx(1354.3, abs=0.5)        # 2 dT / P
-    assert tgt.printed_k(0.0) - 273.15 == pytest.approx(113.6)              # cusp at t = 0
-    assert tgt.printed_k(tgt.period_s / 2) - 273.15 == pytest.approx(25.1)
+    assert tgt.physics_peak_temperature_rate() == pytest.approx(2127.2, abs=0.5)        # pi dT / P (CAL-13a derived)
+    assert tgt.physics_mean_temperature_rate() == pytest.approx(1354.3, abs=0.5)        # 2 dT / P
+    assert tgt.physics_plotted_temperature(0.0) - 273.15 == pytest.approx(113.6)              # cusp at t = 0
+    assert tgt.physics_plotted_temperature(tgt.period_s / 2) - 273.15 == pytest.approx(25.1)
     assert tgt.s_ref_m_per_k * 1e12 == pytest.approx(85.86, abs=0.01)       # 15 GHz/degC at 1310 nm
     tri = scenarios.assembly_named_scenario("a1", waveform="symmetric_triangle").aggressors[0].target
-    assert tri.printed_k(0.0) == pytest.approx(tgt.printed_k(0.0))
-    assert tri.peak_rate_k_per_s() == pytest.approx(2 * 88.5 / 0.1307)
+    assert tri.physics_plotted_temperature(0.0) == pytest.approx(tgt.physics_plotted_temperature(0.0))
+    assert tri.physics_peak_temperature_rate() == pytest.approx(2 * 88.5 / 0.1307)
 
 
 def test_a2_readings():
     tri = scenarios.assembly_named_scenario("a2").aggressors[0].target
-    assert tri.delta_k == pytest.approx(80.8) and tri.peak_rate_k_per_s() == pytest.approx(1616.0)
+    assert tri.delta_k == pytest.approx(80.8) and tri.physics_peak_temperature_rate() == pytest.approx(1616.0)
     saw = scenarios.assembly_named_scenario("a2", reading="one_sided_sawtooth").aggressors[0].target
     assert saw.rise_s == pytest.approx(80.0 / 808.0) and saw.fall_s == pytest.approx(0.1 - 80.0 / 808.0)
     assert saw.delta_k / saw.rise_s == pytest.approx(808.0)
     rs = scenarios.assembly_named_scenario("a2", reading="rectified_sine").aggressors[0].target
     # ~2538 degC/s (Lightmatter notes, "The 808 degC/s definition")
-    assert rs.peak_rate_k_per_s() == pytest.approx(math.pi * 80.8 / 0.1)
+    assert rs.physics_peak_temperature_rate() == pytest.approx(math.pi * 80.8 / 0.1)
 
 
 def test_pd_adjacent_stress_scenarios_are_a1_a2_at_the_stress_site():
@@ -616,7 +616,7 @@ def test_pd_adjacent_stress_scenarios_are_a1_a2_at_the_stress_site():
             ref.helper_heater_sites == (library.AGGRESSOR_SITE,)
         a, b = sc.aggressors[0], ref.aggressors[0]
         assert a.victim_ring == b.victim_ring == 1 and a.helper_needs_calibration and b.helper_needs_calibration
-        assert np.array_equal(a.target.printed_k(t), b.target.printed_k(t))
+        assert np.array_equal(a.target.physics_plotted_temperature(t), b.target.physics_plotted_temperature(t))
         assert a.target.period_s == b.target.period_s and a.target.units == b.target.units
         assert sc.defaults == ref.defaults
         with pytest.raises(scenarios.ScenarioError, match="site"):        # the stress builders fix the site
@@ -855,14 +855,14 @@ def test_ring_t0_changes_the_rise_by_the_second_order_term_only():
     tgt = library.assembly_a1_slide10_aggressor().aggressors[0].target
     t = np.linspace(0, tgt.period_s, 200, endpoint=False)
     kw = dict(s0_m_per_k=70e-12, beta_per_k=1.4e-3, t_ref_k=298.15)
-    cold = tgt.ring_rise_k(t, **kw)
-    hot = tgt.ring_rise_k(t, ring_t0_k=398.15, **kw)
+    cold = tgt.solver_target_ring_rise(t, **kw)
+    hot = tgt.solver_target_ring_rise(t, ring_t0_k=398.15, **kw)
     assert np.all(hot <= cold + 1e-12)                                      # s(T) is larger when hot
     assert np.max(cold) / np.max(hot) == pytest.approx((1 + 1.4e-3 * 100 + 1.4e-3 * np.max(hot) / 2)
                                                        / (1 + 1.4e-3 * np.max(cold) / 2), rel=1e-9)
-    cw = calibrate.calibrate_aggressor_power([FOSTER, FOSTER], tgt, s0_m_per_k=70e-12, beta_per_k=1.4e-3,
+    cw = calibrate.solver_aggressor_power([FOSTER, FOSTER], tgt, s0_m_per_k=70e-12, beta_per_k=1.4e-3,
                                              t_ref_k=[298.15, 298.15], ring_t0_k=[298.15, 398.15], n_knots=128)
-    assert cw.peak_power_w[1] < cw.peak_power_w[0] and cw.record()["model"]["ring_t0_k"] == [298.15, 398.15]
+    assert cw.physics_peak_power_w[1] < cw.physics_peak_power_w[0] and cw.packing_fit_record()["model"]["ring_t0_k"] == [298.15, 398.15]
 
 
 # ------------------------------------------------------------------ Adversarial review additions (bugs fixed in review)
@@ -898,7 +898,7 @@ def test_next_break_is_per_tick_where_the_sum_may_clip():
     fr = arr.assembly_disturbance_frame(n_ticks=120)
     _assert_linear_spans(arr, fr, "laser.line_enable", 110, 1e-12)
     resp = calibrate.FosterResponse([4.5e-4], [500.0])
-    a1, _ = scenarios.calibrate_scenario(scenarios.assembly_named_scenario("a1"), {"aggressor": resp}, model={"s0_m_per_k": 70e-12},
+    a1, _ = scenarios.assembly_calibrated_scenario(scenarios.assembly_named_scenario("a1"), {"aggressor": resp}, model={"s0_m_per_k": 70e-12},
                                          n_knots=64)
     for sc in (a1, scenarios.assembly_named_scenario("a6", dark_s=0.1), scenarios.assembly_named_scenario("b2", gap_s=1e-3),
                scenarios.assembly_named_scenario("b5", laser_turn_on_s=1e-3), scenarios.assembly_named_scenario("traffic", t_stop_s=1.0),
@@ -946,7 +946,7 @@ def test_additive_component_on_undriven_bias_is_an_error():
 def test_a1_and_warm_start_stack_with_a_soak():
     """A1's 25 degC base and warm_start's ambient are signal defaults: a stacked soak (absolute) replaces them."""
     resp = calibrate.FosterResponse([4.5e-4], [500.0])
-    sc, _ = scenarios.calibrate_scenario(
+    sc, _ = scenarios.assembly_calibrated_scenario(
         generators.assembly_scenario_stack([
             scenarios.assembly_named_scenario("a1"),
             scenarios.assembly_named_scenario("a4", time_compression=100),
@@ -1013,13 +1013,13 @@ def test_calibrate_scenario_per_site_model_and_offset_warning():
     two = scenarios.Scenario("two", aggressors=(
         generators.AggressorSpec("a", victim_ring=0, target=library.assembly_a1_slide10_aggressor().aggressors[0].target),
         generators.AggressorSpec("b", victim_ring=1, target=library.assembly_a1_slide10_aggressor().aggressors[0].target)))
-    _, cal = scenarios.calibrate_scenario(two, {"a": resp, "b": resp}, n_knots=64,
+    _, cal = scenarios.assembly_calibrated_scenario(two, {"a": resp, "b": resp}, n_knots=64,
                                           model={"a": {"s0_m_per_k": 70e-12}, "b": {"s0_m_per_k": 85.86e-12}})
-    assert cal["a"].peak_power_w[0] == pytest.approx(cal["b"].peak_power_w[0] * 85.86 / 70.0, rel=1e-3)
+    assert cal["a"].physics_peak_power_w[0] == pytest.approx(cal["b"].physics_peak_power_w[0] * 85.86 / 70.0, rel=1e-3)
     with pytest.raises(scenarios.ScenarioError, match="per site"):
-        scenarios.calibrate_scenario(two, {"a": resp, "b": resp}, model={"a": {"s0_m_per_k": 70e-12}})
+        scenarios.assembly_calibrated_scenario(two, {"a": resp, "b": resp}, model={"a": {"s0_m_per_k": 70e-12}})
     with pytest.warns(RuntimeWarning, match="not applied"):
-        scenarios.calibrate_scenario(scenarios.assembly_named_scenario("a1"), {"aggressor": resp}, model={"s0_m_per_k": 70e-12},
+        scenarios.assembly_calibrated_scenario(scenarios.assembly_named_scenario("a1"), {"aggressor": resp}, model={"s0_m_per_k": 70e-12},
                                      n_knots=64, fit_offset=True)
 
 
@@ -1028,8 +1028,8 @@ def test_a2_ramp_per_period_reading():
     'period' may be one ramp, so both ramps run at 808 degC/s for 100 ms."""
     tgt = scenarios.assembly_named_scenario("a2", reading="ramp_per_period").aggressors[0].target
     assert tgt.period_s == pytest.approx(0.2) and tgt.delta_k == pytest.approx(80.8)
-    assert tgt.peak_rate_k_per_s() == pytest.approx(808.0) and tgt.mean_rate_k_per_s() == pytest.approx(808.0, rel=1e-3)
-    assert tgt.printed_k(0.1) - 273.15 == pytest.approx(105.8)
+    assert tgt.physics_peak_temperature_rate() == pytest.approx(808.0) and tgt.physics_mean_temperature_rate() == pytest.approx(808.0, rel=1e-3)
+    assert tgt.physics_plotted_temperature(0.1) - 273.15 == pytest.approx(105.8)
 
 
 def test_mapped_ramps_are_curved_for_next_break():
@@ -1054,19 +1054,19 @@ def test_calibration_with_mixed_sign_residues_matches_exact_foh():
     # two-stage cascade (zero initial slope, delayed rise): r = A tau1/(tau1 - tau2), -A tau2/(tau1 - tau2); + a tail
     A, t1, t2 = 200.0, 2e-3, 3e-4
     resp = calibrate.FosterResponse([t2, t1, 2e-2], [-A * t2 / (t1 - t2), A * t1 / (t1 - t2), 30.0])
-    g = resp.step(np.geomspace(1e-7, 1.0, 400))
+    g = resp.physics_step_response(np.geomspace(1e-7, 1.0, 400))
     assert np.all(g >= -1e-12) and np.all(np.diff(g) >= -1e-12)        # a physical (monotone) delayed rise
-    sc, cal = scenarios.calibrate_scenario(scenarios.assembly_named_scenario("a1"), {"aggressor": resp},
+    sc, cal = scenarios.assembly_calibrated_scenario(scenarios.assembly_named_scenario("a1"), {"aggressor": resp},
                                            model={"s0_m_per_k": 70e-12, "beta_per_k": 1.4e-3, "t_ref_k": 298.15},
                                            n_knots=256)
     cw = cal["aggressor"]
     P = cw.period_s
     arr = sc.assembly_scenario_arrays(dt_s=1e-5, n_rings=1, n_lines=1)
     fr = arr.assembly_disturbance_frame(n_ticks=int(round(8 * P / 1e-5)))
-    r, _ = calibrate.simulate_foster_foh(resp, fr.signals["thermal.aggressor_w"][:, 0, 0], 1e-5)
+    r, _ = calibrate.physics_foster_power_trace(resp, fr.signals["thermal.aggressor_w"][:, 0, 0], 1e-5)
     t = fr.helper_sample_times_s()
     last = t >= 7 * P - 1e-9                                         # slowest pole 20 ms: settled after 7 periods
-    y = sc.aggressors[0].target.ring_rise_k(t[last], s0_m_per_k=70e-12, beta_per_k=1.4e-3, t_ref_k=298.15)
+    y = sc.aggressors[0].target.solver_target_ring_rise(t[last], s0_m_per_k=70e-12, beta_per_k=1.4e-3, t_ref_k=298.15)
     assert np.sqrt(np.mean((r[last] - y) ** 2)) < 1.2 * cw.residual_rms_k[0] + 1e-3
     assert np.all(cw.power_w >= 0)
 

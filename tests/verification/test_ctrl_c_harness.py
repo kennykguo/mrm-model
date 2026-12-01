@@ -101,18 +101,18 @@ def with_config_defaults(sc: Scenario, cfg) -> Scenario:
 
 def calibrate(sc, pp):
     """Aggressor calibration of a library scenario on the plant's own thermal system, as the engine does."""
-    from mrm.scenarios import calibrate_scenario, foster_from_system
+    from mrm.scenarios import assembly_calibrated_scenario, assembly_heater_responses
     if not sc.aggressors:
         return sc
     model = {a.site: {"s0_m_per_k": pp.thermal.dlambda_dt_s0_m_per_k[:, a.victim_ring],
                       "beta_per_k": pp.thermal.dlambda_dt_beta_per_k[:, 0],
                       "t_ref_k": pp.thermal.dlambda_dt_t0_k[:, 0],
                       "ring_t0_k": pp.thermal.t_ring_lock_k[:, a.victim_ring]} for a in sc.aggressors}
-    resp = {a.site: foster_from_system(pp.thermal.system, victim_ring=a.victim_ring, site=a.site)
+    resp = {a.site: assembly_heater_responses(pp.thermal.system, victim_ring=a.victim_ring, site=a.site)
             for a in sc.aggressors}
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        sc, _ = calibrate_scenario(sc, resp, model=model)
+        sc, _ = assembly_calibrated_scenario(sc, resp, model=model)
     return sc
 
 

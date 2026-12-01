@@ -96,7 +96,7 @@ def stabilizer_code_vs_T(plant, target=None, *, method: str = "quasi_static", ru
                                                       float(ris["ring"][:, :, 0].max())],
                         lane_rise_k=np.max(ris["ring"][:, 0, :], axis=0).tolist(), infeasible_samples=n_inf,
                         calibration_residual_rms_k=np.asarray(cw.residual_rms_k).tolist(),
-                        peak_power_mw=(np.asarray(cw.peak_power_w) * 1e3).tolist(), t_base_c=t_base - T0_K)
+                        peak_power_mw=(np.asarray(cw.physics_peak_power_w) * 1e3).tolist(), t_base_c=t_base - T0_K)
         return _median_stats(stats, output), {"per_die": stats, **info}
 
     if method == "dynamic":

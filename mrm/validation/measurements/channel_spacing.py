@@ -19,26 +19,26 @@ from mrm.validation.measurements.static_ring import StaticRing, _fsr_m
 
 # Replica - aggressor trajectory in resonance units (CAL-13a/b)
 # the victim ring's aggressor-only response over one period, converted to the printed degC.
-# the response is an exact FOH simulation of the victim's Foster response in periodic steady state (mrm.scenarios.calibrate.simulate_foster_foh), independent of the calibration's own response matrix.
+# the response is an exact FOH simulation of the victim's Foster response in periodic steady state (mrm.scenarios.calibrate.physics_foster_power_trace), independent of the calibration's own response matrix.
 # Conversion -
 # resonance referencing y = T_base + shift / s_ref, with the model's R1 law from the ring's starting temperature -
 # temperature referencing y = T_base + thermometer_fraction x rise.
 # returns t_s, y_c (degC), rise_k and t_start_k.
 def _victim_trajectory_c(pp, cw, target_obj, *, victim: int = 0, ring_t0: str = "lock", n_periods: int = 4,
                          n_samples: int = 512) -> dict:
-    from mrm.scenarios.calibrate import foster_from_system, rise_to_resonance_m, simulate_foster_foh
+    from mrm.scenarios.calibrate import assembly_heater_responses, physics_shift_from_ring_rise, physics_foster_power_trace
     site = _aggressor_site(pp)
-    resp = foster_from_system(pp.thermal.system, victim_ring=victim, site=site)[0]
+    resp = assembly_heater_responses(pp.thermal.system, victim_ring=victim, site=site)[0]
     P = float(cw.period_s)
     h = P / n_samples
     t = np.arange(n_periods * n_samples + 1) * h
-    rise, _ = simulate_foster_foh(resp, cw.power_at(t, b=0), h)
+    rise, _ = physics_foster_power_trace(resp, cw.physics_knot_power_at_time(t, b=0), h)
     tl = t[-(n_samples + 1):-1] - (n_periods - 1) * P
     x = rise[-(n_samples + 1):-1]
     tt = pp.thermal
     t_start = float(np.asarray(tt.t_ring_lock_k)[0, victim]) if ring_t0 == "lock" else target_obj.t_base_k
     if target_obj.units == "resonance":
-        sh = rise_to_resonance_m(x, s0_m_per_k=float(np.asarray(tt.dlambda_dt_s0_m_per_k)[0, victim]),
+        sh = physics_shift_from_ring_rise(x, s0_m_per_k=float(np.asarray(tt.dlambda_dt_s0_m_per_k)[0, victim]),
                                  beta_per_k=float(np.asarray(tt.dlambda_dt_beta_per_k)[0, 0]),
                                  t_ref_k=float(np.asarray(tt.dlambda_dt_t0_k)[0, 0]), t_base_k=t_start)
         y = target_obj.t_base_k - T0_K + sh / target_obj.s_ref_m_per_k
@@ -75,8 +75,8 @@ def aggressor_trajectory(plant, target=None, **kw) -> ReplicaResult:
                             detail={"rms_vs_target_c": rms, "victim_rise_k": [float(tr["rise_k"].min()),
                                                                               float(tr["rise_k"].max())],
                                     "calibration_residual_rms_k": np.asarray(cw.residual_rms_k).tolist(),
-                                    "peak_power_mw": float(np.asarray(cw.peak_power_w)[0] * 1e3),
-                                    "mean_power_mw": float(np.asarray(cw.mean_power_w)[0] * 1e3)})
+                                    "peak_power_mw": float(np.asarray(cw.physics_peak_power_w)[0] * 1e3),
+                                    "mean_power_mw": float(np.asarray(cw.physics_mean_power_w)[0] * 1e3)})
         out.conditions = {**_plant_meta(cfg, pp), "aggressor": "A1 slide-10", "waveform": wf, "referencing": ref,
                           "s_ref_pm_per_k": tgt.s_ref_m_per_k * 1e12,
                           "ring_t0": "lock temperature (ring.thermal.t_ring_lock_c)",

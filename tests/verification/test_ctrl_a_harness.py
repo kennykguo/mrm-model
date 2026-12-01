@@ -439,7 +439,7 @@ def stacked(cfg, *extra, t_base_c: float | None = None):
 def calibrated(pp, sc):
     """Calibrate every pending aggressor of ``sc`` on the plant's own thermal system, on the Truth side as the engine
     does. The calibration model takes ring_t0 = the ring lock temperature."""
-    from mrm.scenarios.calibrate import calibrate_scenario, foster_from_system
+    from mrm.scenarios.calibrate import assembly_calibrated_scenario, assembly_heater_responses
     if not sc.helper_uncalibrated_sites:
         return sc
     t = pp.thermal
@@ -447,10 +447,10 @@ def calibrated(pp, sc):
                       "beta_per_k": t.dlambda_dt_beta_per_k[:, 0], "t_ref_k": t.dlambda_dt_t0_k[:, 0],
                       "ring_t0_k": t.t_ring_lock_k[:, a.victim_ring]}
              for a in sc.aggressors}
-    resp = {a.site: foster_from_system(t.system, victim_ring=a.victim_ring, site=a.site) for a in sc.aggressors}
+    resp = {a.site: assembly_heater_responses(t.system, victim_ring=a.victim_ring, site=a.site) for a in sc.aggressors}
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        out, _ = calibrate_scenario(sc, resp, model=model)
+        out, _ = assembly_calibrated_scenario(sc, resp, model=model)
     return out
 
 

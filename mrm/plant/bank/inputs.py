@@ -14,7 +14,7 @@ from mrm.scenarios.generators import Scenario
 # 'base' starts at the package base temperature.
 # return (calibrated scenario, per-site calibration records).
 # see archive/docs/handoff/scenarios.md, section 8.
-def assembly_calibrated_scenario(
+def assembly_plant_heater_inputs(
     sc: Scenario,  # sc = scenario (mixed units) - time-dependent laser, temperature, traffic and fault inputs - type Scenario
     pp: PlantParams,  # pp = parameters (mixed units) - realized hardware and physical coefficients per world - type PlantParams
     *,
@@ -29,7 +29,7 @@ def assembly_calibrated_scenario(
             sc,
             {},
         )
-    from mrm.scenarios import calibrate_scenario, foster_from_system
+    from mrm.scenarios import assembly_calibrated_scenario, assembly_heater_responses
     thermal_system = pp.thermal.system
     thermo_optic_models, thermal_responses = {}, {}
     # each aggressor targets a particular ring and therefore needs that ring’s thermal response.
@@ -46,11 +46,11 @@ def assembly_calibrated_scenario(
         if ring_t0 == "lock":
             tuning_model["ring_t0_k"] = np.asarray(pp.thermal.t_ring_lock_k)[:, aggressor.victim_ring]
         thermo_optic_models[aggressor.site] = tuning_model
-        thermal_responses[aggressor.site] = foster_from_system(thermal_system, victim_ring=aggressor.victim_ring,
+        thermal_responses[aggressor.site] = assembly_heater_responses(thermal_system, victim_ring=aggressor.victim_ring,
             site=aggressor.site)
-    calibrated_scenario, calibrations = calibrate_scenario(sc, thermal_responses, model=thermo_optic_models)
+    calibrated_scenario, calibrations = assembly_calibrated_scenario(sc, thermal_responses, model=thermo_optic_models)
     # retain the calibration records so the applied heating can be reproduced.
     return (
         calibrated_scenario,
-        {k: v.record() for k, v in calibrations.items()},
+        {site: fit.packing_fit_record() for site, fit in calibrations.items()},
     )

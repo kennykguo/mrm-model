@@ -30,7 +30,7 @@ from mrm.plant.bank.arrays import (
     packing_copy_controller_buffer, packing_share_controller_buffer, helper_retain_settled_worlds,
     validation_check_kernel_storage,
 )
-from mrm.plant.bank.inputs import assembly_calibrated_scenario
+from mrm.plant.bank.inputs import assembly_plant_heater_inputs
 from mrm.plant.bank.truth import Truth
 from mrm.plant.io import (
     AM_DST, AM_OFFSET, AM_SIZE, DST_BIAS, DST_HEATER, ChannelMaps, io_enqueue_command_vector,
@@ -119,7 +119,7 @@ class Plant:
         self.aggressor_calibration = {}
         # only unresolved targets require a conversion from temperature or wavelength to applied watts.
         if sc.helper_uncalibrated_sites and calibrate_aggressors:
-            sc, self.aggressor_calibration = assembly_calibrated_scenario(sc, pp)
+            sc, self.aggressor_calibration = assembly_plant_heater_inputs(sc, pp)
         self.scenario = sc
         # derive a controller interface when the caller supplied the configuration alone.
         if spec is None:
@@ -650,4 +650,4 @@ class Plant:
                 "saturation_counts": self.S.sat[:, :self.maps.act_size].copy(), "fifo_capacities": dict(self._caps)}
 
 
-__all__ = ['Plant', 'Truth', 'assembly_calibrated_scenario', 'DEFAULT_SH_DT_MAX_K']
+__all__ = ['Plant', 'Truth', 'assembly_plant_heater_inputs', 'DEFAULT_SH_DT_MAX_K']

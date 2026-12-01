@@ -95,9 +95,9 @@ value = out[b, arr.layout[name][0] : arr.layout[name][0] + arr.layout[name][1]]
 An aggressor with a target (`a1`, `a2`, or `scenario.target`) has no power until calibrated; `compile()` raises.
 
 ```python
-from mrm.scenarios import calibrate_scenario, foster_from_system
-resp = foster_from_system(thermal_system, victim_ring=a.victim_ring, site=a.site)   # list per world (duck-typed)
-sc, cal = calibrate_scenario(sc, {a.site: resp}, model={
+from mrm.scenarios import assembly_calibrated_scenario, assembly_heater_responses
+resp = assembly_heater_responses(thermal_system, victim_ring=a.victim_ring, site=a.site)   # list per world (duck-typed)
+sc, cal = assembly_calibrated_scenario(sc, {a.site: resp}, model={
     "s0_m_per_k": pp.thermal.dlambda_dt_s0_m_per_k[:, a.victim_ring],   # (B,)
     "beta_per_k": pp.thermal.dlambda_dt_beta_per_k[:, 0],               # (B,)
     "t_ref_k":    pp.thermal.dlambda_dt_t0_k[:, 0],                     # (B,)
@@ -108,7 +108,7 @@ cal[a.site].residual_rms_k, .residual_max_k, .residual_rms_m, .record()   # tagg
 
 With several aggressors whose victims differ, pass `model={site: {...}}` (one model per site; s0 is per victim ring).
 
-- `foster_from_system` reads `helper_observer_index`, `helper_source_index('aggressor', name=)`, `lag_obs`, `lag_src`, `taus_s`,
+- `assembly_heater_responses` reads `helper_observer_index`, `helper_source_index('aggressor', name=)`, `lag_obs`, `lag_src`, `taus_s`,
   `res_k_per_w` of `mrm.plant.thermal.ThermalSystem`; any callable step response g(t) (K/W) also works.
 - The power is periodic piecewise linear (256 knots per period by default), >= 0 (a heater only heats), solved by
   BVLS with a Tikhonov difference penalty; the periodic steady state is exact (closed-form geometric sum) for Foster
@@ -212,7 +212,7 @@ With several aggressors whose victims differ, pass `model={site: {...}}` (one mo
 - **engine (`mrm/sim/kernel.py`, `runner.py`, `plant.py`)**: consume the arrays as in section 3; add
   `thermal.xpu_rise_k` to `thermal.t_base_k` for the ROM base temperature (keep both in records); map
   `aggressor_sites` to `ThermalSystem.aggressor_src` by name; FOH the aggressor power (piecewise linear, exact); call
-  `calibrate_scenario` after `realize()` when `scenario.pending_aggressors` is not empty (section 4); apply
+  `assembly_calibrated_scenario` after `realize()` when `scenario.pending_aggressors` is not empty (section 4); apply
   `laser.dfreq_hz`, `laser.power_delta_db`, `laser.line_enable`, `optical.input_loss_delta_db` to the line powers and
   frequencies; pass `drives`/`offsets` to `ControllerSpec.from_config(..., scenario_drives=, scenario_offsets=)`;
   honour `ResetSpec`; refuse to report compressed results without `validation_compression_certificate` (section 5).
@@ -223,7 +223,7 @@ With several aggressors whose victims differ, pass `model={site: {...}}` (one mo
 - **params (schema)**: no new keys required. Optional: a `scenario.fast_rate_ref_k_per_s` setting if users should
   change the compression reference from a config (today: `Scenario.replace(fast_rate_ref_k_per_s=...)`).
 - **validation (replicas)**: `aggressor_trajectory` can build its target with `library.assembly_a1_slide10_aggressor()`
-  (`aggressors[0].target.printed_k / resonance_m / ring_rise_k`), which encodes CAL-13a exactly (cusp at t = 0).
+  (`aggressors[0].target.physics_plotted_temperature / resonance_m / ring_rise_k`), which encodes CAL-13a exactly (cusp at t = 0).
   `laser_line_statistics` can render `laser_drift` (linear or random walk) for CAL-12c/d.
 - **docs/CHANGELOG.md owner**: "07 P0-9 'parabolic segments' replaced by the rectified sine (01 verification log
   item 5); scenario kernels compute in ticks; time-compression reference = 2127 K/s".
@@ -256,7 +256,7 @@ Fixed (each has a test in `tests/verification/test_scenarios.py`, "Adversarial r
    now records `aggressor_sites`. It also no longer mutates the caller's `signals` dict.
 9. `from_config` now applies the 07 P0-10 compression rule at load (it ran only at compile) and converts
    `scenario.ambient_c` etc. through `mrm.params.units.to_si` (the single SI conversion) instead of its own +273.15.
-10. Calibration: BVLS non-convergence now warns; `calibrate_scenario(fit_offset=True)` warns that the fitted offset is
+10. Calibration: BVLS non-convergence now warns; `assembly_calibrated_scenario(fit_offset=True)` warns that the fitted offset is
     not applied; `model` may be given per site ({site: {s0_m_per_k, ...}}) because s0 is per victim ring.
 11. A periodic `pwl` whose table runs past its period is rejected; `aggressor_direct` takes `victim_ring`; unknown
     `scenario.aggressor` keys raise ScenarioError instead of TypeError.

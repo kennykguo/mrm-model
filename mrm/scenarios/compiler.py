@@ -134,7 +134,7 @@ def assembly_compiled_disturbance(
     if pending_sites:
         # Calibration must convert the target into a heat input before constructing kernel tables.
         raise ScenarioError(f"scenario {scenario.name!r}: aggressor(s) {list(pending_sites)} have a target but no power waveform; "
-                            f"run mrm.scenarios.calibrate.calibrate_scenario with the plant's thermal response "
+                            f"run mrm.scenarios.calibrate.assembly_calibrated_scenario with the plant's thermal response "
                             f"first (the power is calibrated so that the victim ring follows the target)")
     # Prefer the engine's column order when supplied. Otherwise use the heater order declared by this scenario.
     sites = tuple(aggressor_sites) if aggressor_sites is not None else scenario.helper_heater_sites

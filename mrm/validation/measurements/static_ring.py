@@ -255,9 +255,9 @@ class StaticRing:
     # invert thermal_shift_m.
     # return the ring temperature in K for a shift of shift_m in m.
     def t_for_shift(self, shift_m) -> np.ndarray:
-        from mrm.scenarios.calibrate import resonance_to_rise_k
+        from mrm.scenarios.calibrate import solver_ring_rise_from_shift
         d = np.asarray(shift_m, dtype=float)
-        return self.t_ref + resonance_to_rise_k(d, s0_m_per_k=self.s0, beta_per_k=self.beta, t_ref_k=self.t0,
+        return self.t_ref + solver_ring_rise_from_shift(d, s0_m_per_k=self.s0, beta_per_k=self.beta, t_ref_k=self.t0,
                                                 t_base_k=self.t_ref)
 
     # round-trip phase (rad) of the cold phase curve (T_ref, reference bias) at wavelengths x (L,) in m.

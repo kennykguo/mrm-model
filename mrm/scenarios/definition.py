@@ -112,7 +112,7 @@ class Scenario:
     # linear selects interpolation between knots.
     # period_s makes the table periodic with spacing period_s / n.
     # otherwise the final value is held.
-    # calibrate.calibrate_scenario uses this method.
+    # calibrate.assembly_calibrated_scenario uses this method.
     # record is stored on the AggressorSpec.
     def assembly_heater_waveform(
         self: Scenario,  # self = scenario (mixed units) - named time-dependent disturbances, initial inputs and timing assumptions - type Scenario
@@ -268,7 +268,7 @@ class Scenario:
             "components": [c.packing_component_record() for c in self.components],
             "aggressors": [{"site": a.site, "victim_ring": a.victim_ring,
                             # A direct-power heater has no calibration target. A calibrated heater retains the definition of its victim-ring target.
-                            "target": None if a.target is None else a.target.describe(),
+                            "target": None if a.target is None else a.target.packing_target_record(),
                             "power": [c.packing_component_record() for c in a.power]} for a in self.aggressors],
             "defaults": {k: np.asarray(v, dtype=np.float64).tolist() for k, v in sorted(self.defaults.items())},
             # An absent reset lets the experiment choose the starting state.

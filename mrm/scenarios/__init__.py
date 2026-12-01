@@ -9,7 +9,7 @@
 # read `library.py` for named experiments and their source assumptions.
 # read `registry.py` for name lookup and config assembly.
 # `calibrate.py` fits heater power when an aggressor is specified by its target temperature or resonance motion instead of power.
-# For A1, build the named scenario, extract the heater-to-ring response, then fit heater power with `calibrate_scenario`.
+# For A1, build the named scenario, extract the heater-to-ring response, then fit heater power with `assembly_calibrated_scenario`.
 # compile the resulting scenario with the plant tick, ring and line counts, batch size, seed, and aggressor sites.
 # a target must be calibrated first.
 # the signal and kernel-array contract is in `archive/docs/handoff/scenarios.md`.
@@ -21,8 +21,8 @@ from mrm.scenarios.generators import (
     assembly_signal_values, helper_last_linear_tick, assembly_disturbance_history, helper_signal_index, assembly_scenario_stack,
 )
 from mrm.scenarios.calibrate import (
-    AggressorTarget, CalibratedWaveform, FosterResponse, calibrate_aggressor_power, calibrate_scenario,
-    foster_from_system, resonance_to_rise_k, rise_to_resonance_m,
+    AggressorTarget, CalibratedWaveform, FosterResponse, solver_aggressor_power, assembly_calibrated_scenario,
+    assembly_heater_responses, solver_ring_rise_from_shift, physics_shift_from_ring_rise,
 )
 from mrm.scenarios.registry import helper_scenario_names, assembly_named_scenario, packing_builder_help, assembly_scenario_from_config, assembly_scenario_registration, helper_scenario_builder
 from mrm.scenarios import library
@@ -33,7 +33,7 @@ __all__ = [
     "assembly_batch_disturbances", "assembly_signal_defaults", "assembly_world_disturbances", "assembly_signal_values", "helper_last_linear_tick", "assembly_disturbance_history",
     "validation_compression_rates", "assembly_convergence_plan", "validation_convergence_results", "validation_compression_certificate",
     "ConvergenceCertificate", "ConvergenceReport",
-    "AggressorTarget", "CalibratedWaveform", "FosterResponse", "calibrate_aggressor_power", "calibrate_scenario",
-    "foster_from_system", "resonance_to_rise_k", "rise_to_resonance_m",
+    "AggressorTarget", "CalibratedWaveform", "FosterResponse", "solver_aggressor_power", "assembly_calibrated_scenario",
+    "assembly_heater_responses", "solver_ring_rise_from_shift", "physics_shift_from_ring_rise",
     "helper_scenario_names", "assembly_named_scenario", "packing_builder_help", "assembly_scenario_from_config", "assembly_scenario_registration", "helper_scenario_builder", "library",
 ]

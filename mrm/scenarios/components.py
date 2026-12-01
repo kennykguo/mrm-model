@@ -273,7 +273,7 @@ def _packing_profile_fingerprint(
 # target - calibrate.AggressorTarget, or None when the user gives power directly.
 # power - thermal.aggressor_w components with site set.
 # an empty tuple with a target means calibration is pending.
-# Scenario.assembly_scenario_arrays requires calibrate.calibrate_scenario to fill these components first.
+# Scenario.assembly_scenario_arrays requires calibrate.assembly_calibrated_scenario to fill these components first.
 # record - calibration residuals, assumed thermal response and provenance, or the provenance of direct power.
 # note - free text outside the fingerprint.
 @dataclass(frozen=True, eq=False)
