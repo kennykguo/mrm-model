@@ -53,3 +53,28 @@ def test_a1_paragraph_ring_0_nearest(derived):
                                         rail_ms=[9.75, 0.0, 0.0], first_ms=[58.5, None, None]), period_s=0.27)
     assert ("Ring 0 gets the most heat: its heater reaches code 0 at 58.5 ms and stays at that rail for 9.75 ms in "
             "total, so the ring leaves its operating point by up to 455 pm. The other rings stay within 12 pm.") in text
+
+
+@pytest.mark.parametrize("splitting_ghz", [0.0, 7.0])
+def test_curated_spectrum_uses_the_replayed_device(splitting_ghz, monkeypatch):
+    """A real device can generate a spectrum, and its saved splitting reaches both optical data levels."""
+    import numpy as np
+    from mrm.params import io_load_device, realize
+    from mrm.plant import optics
+
+    monkeypatch.syspath_prepend(str(ROOT / "webviz"))
+    from generate import Spectra
+
+    cfg = io_load_device("g26", overrides={"ring.optics.backscatter_splitting_ghz": splitting_ghz})
+    pp = realize(cfg, uncertainty="nominal", variation="off", thermal_hook=None)
+    spectra = Spectra(pp)
+    phase = 2 * np.pi * pp.optics.order[0, 0] + np.linspace(-0.08, 0.08, 7)
+    rows = {name: np.full((1, phase.size), value) for name, value in
+            (("k2t", 0.05), ("k2d", 0.01), ("a0", 0.99), ("a1", 0.98), ("trt", 1e-12))}
+    rows.update(phi0=phase[None, :], phi1=(phase + 0.01)[None, :])
+    for level, result in enumerate(spectra.ring_response(rows, 0, slice(None))):
+        expected = optics.physics_evaluate_exact_ring_response(
+            rows[f"phi{level}"][0], rows["k2t"][0], rows["k2d"][0], rows[f"a{level}"][0],
+            rows["trt"][0], rb=pp.optics.backscatter_rb[0, 0])
+        np.testing.assert_array_equal(result.physics_through_port_power, expected.physics_through_port_power)
+        np.testing.assert_array_equal(result.drop, expected.drop)

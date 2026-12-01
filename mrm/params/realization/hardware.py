@@ -72,7 +72,7 @@ def _junction(vals, optional, per_ring, per_die, BN, B1) -> JunctionParams:
 # build driver limits, DAC errors, and readback parameters.
 # check the usable code range against DAC bits.
 # draw per-bit normal errors and a uniform INL bow for each device from separate variation keys.
-def _heater(cfg, vals, switches, optional, per_ring, per_die, BN, B1, seeds) -> HeaterParams:
+def _heater(cfg, vals, switches, optional, per_ring, per_die, BN, B1, seeds, variation_mode) -> HeaterParams:
     bits = int(cfg.helper_device_value("ring.heater.dac_bits"))
     code_min = cfg.helper_device_value("ring.heater.code_min")
     code_max = cfg.helper_device_value("ring.heater.code_max")
@@ -82,9 +82,16 @@ def _heater(cfg, vals, switches, optional, per_ring, per_die, BN, B1, seeds) -> 
         raise RealizeError(f"ring.heater: need 0 <= code_min < code_max <= 2^dac_bits - 1 (got {code_min}, {code_max})")
     max_update_hz = cfg.helper_device_value("ring.heater.dac_max_update_hz")
     B, N = BN
-    stream = int(rng.Stream.VARIATION)
-    bit_error_normal = _helper_world_normals(seeds, stream, "ring.heater.dac_bit_errors", N * bits, 0).reshape(B, N, bits)
-    inl_bow = 2.0 * _helper_world_uniforms(seeds, stream, "ring.heater.dac_inl_bow", N, 0) - 1.0
+    # Each sampled converter has its own fixed bit weights and integral nonlinearity.
+    if variation_mode == "sample":
+        stream = int(rng.Stream.VARIATION)
+        # Use separate random addresses for bit mismatch and the deviation at midscale.
+        bit_error_normal = _helper_world_normals(seeds, stream, "ring.heater.dac_bit_errors", N * bits, 0).reshape(B, N, bits)
+        inl_bow = 2.0 * _helper_world_uniforms(seeds, stream, "ring.heater.dac_inl_bow", N, 0) - 1.0
+    else:
+        # The mean of each zero-centered fabrication error is zero in the nominal converter.
+        bit_error_normal = np.zeros((B, N, bits))
+        inl_bow = np.zeros(BN)
     power_max_w = cfg.helper_device_value("array.heater_total_power_max_w")
     current_max_a = cfg.helper_device_value("array.heater_supply_current_max_a")
     return HeaterParams(
@@ -116,9 +123,15 @@ def _heater(cfg, vals, switches, optional, per_ring, per_die, BN, B1, seeds) -> 
 # a given dark current needs its reference temperature.
 # use the inferred Ge activation energy when absent so dark current retains its temperature law.
 # convert reference-tap options and record defaults through the caller's helper.
-def _monitor(cfg, vals, timing, optional, per_ring, per_die, BN, B1) -> MonitorParams:
+def _monitor(cfg, vals, timing, optional, per_ring, per_die, BN, B1, variation_mode) -> MonitorParams:
     front_end = str(cfg.helper_device_value("ring.monitor.afe_type"))
     pga_gains = cfg.helper_device_value("ring.monitor.pga_gains")
+    inl = per_die(optional("ring.monitor.adc_inl_lsb", B1, 0.0))
+    dnl = per_die(optional("ring.monitor.adc_dnl_lsb", B1, 0.0))
+    # These amplitudes describe random manufacturing errors. The nominal converter uses their zero-mean deviations.
+    if variation_mode == "off":
+        inl = np.zeros_like(inl)
+        dnl = np.zeros_like(dnl)
     return MonitorParams(
         responsivity_a_per_w=per_ring(vals["ring.monitor.responsivity_a_per_w"]),
         gain_scale=per_die(optional("ring.monitor.gain_scale", B1, 1.0, "1 (no nuisance scale)")),
@@ -136,8 +149,8 @@ def _monitor(cfg, vals, timing, optional, per_ring, per_die, BN, B1) -> MonitorP
         adc_full_scale_a=per_die(vals["ring.monitor.adc_full_scale_ua"]),
         adc_offset_codes=per_ring(optional("ring.monitor.adc_offset_codes", BN, 0.0)),
         adc_gain_error_frac=per_ring(optional("ring.monitor.adc_gain_error_frac", BN, 0.0)),
-        adc_inl_lsb=per_die(optional("ring.monitor.adc_inl_lsb", B1, 0.0)),
-        adc_dnl_lsb=per_die(optional("ring.monitor.adc_dnl_lsb", B1, 0.0)),
+        adc_inl_lsb=inl,
+        adc_dnl_lsb=dnl,
         input_noise_a_per_rt_hz=per_die(optional("ring.monitor.input_noise_pa_per_rt_hz", B1, 0.0)),
         flicker_corner_hz=per_die(optional("ring.monitor.flicker_corner_hz", B1, 0.0)),
         adc_ref_tempco_per_k=per_die(optional("ring.monitor.adc_ref_tempco_ppm_per_k", B1, 0.0)),
@@ -232,7 +245,7 @@ _SENSOR_TYPES = ("diode", "rtd", "thermistor")
 # build sensor arrays from the table and draw device offset and gain errors.
 # resolve named sites or retain attachment strings.
 # convert values to SI and scale each sensor latency by the world's latency factor before rounding.
-def _temp_sensors(cfg, layout: LayoutParams, seeds, latency_scale, B: int, dt: float) -> TempSensorParams:
+def _temp_sensors(cfg, layout: LayoutParams, seeds, latency_scale, B: int, dt: float, variation_mode: str) -> TempSensorParams:
     records = cfg.helper_device_value("temp_sensors") or []
     S = len(records)
 
@@ -260,9 +273,15 @@ def _temp_sensors(cfg, layout: LayoutParams, seeds, latency_scale, B: int, dt: f
         period_ticks.append(int(round(1.0 / (float(rate) * dt))) if rate else 0)
         if r.get("latency_s") is not None:
             latency_ticks[:, i] = np.rint(float(r["latency_s"]) * latency_scale[:, 0] / dt).astype(np.int64)
-    stream = int(rng.Stream.VARIATION)
-    z_offset = _helper_world_normals(seeds, stream, "temp_sensors.offset", max(S, 1), 0)[:, :S]
-    z_gain = _helper_world_normals(seeds, stream, "temp_sensors.gain_error", max(S, 1), 0)[:, :S]
+    # Offset and gain spread are fixed on each manufactured thermometer, independent of measurement noise.
+    if variation_mode == "sample":
+        stream = int(rng.Stream.VARIATION)
+        z_offset = _helper_world_normals(seeds, stream, "temp_sensors.offset", max(S, 1), 0)[:, :S]
+        z_gain = _helper_world_normals(seeds, stream, "temp_sensors.gain_error", max(S, 1), 0)[:, :S]
+    else:
+        # The center of either calibration-error distribution is zero, even for a nonzero quoted tolerance.
+        z_offset = np.zeros((B, S))
+        z_gain = np.zeros((B, S))
     return TempSensorParams(
         names=tuple(names), type=np.asarray(types, dtype=np.int64), site_index=np.asarray(site_indices, dtype=np.int64),
         attach=tuple(attach), sample_period_ticks=np.asarray(period_ticks, dtype=np.int64), latency_ticks=latency_ticks,

@@ -65,7 +65,7 @@ The fitter lives in \file{mrm/calibration}{\key{mrm/calibration/}}. \key{latest_
 \sub{Held-out validation asks a different question}
 \key{validation.yaml} records targets withheld from fitting. Compare predictions against each target's tolerance and conditions. \key{bounds.yaml} records bounds checks. The \file{mrm/validation/targets/README.md}{target register} explains frozen hashes, data overlap and comparisons that only check one solver against another. The \file{docs/VALIDATION.md}{validation report} lists the revision and computation date for its sections, including older results.
 
-One comparison tried 0 and 7 GHz splitting against eight held-out targets (VAL-2a through VAL-5, including lettered targets). Only VAL-3b passed its tolerance at either setting. VAL-4c measured a 0.9 dB spread in relative optical modulation on G26. The two modeled spreads were 3.233 and 3.234 dB. Both overstate that spread. This observation gives little leverage for choosing a splitting. A successful numerical rerun of the worked pulse provides no further hardware measurement.
+One comparison tried 0 and 7 GHz splitting against eight held-out targets (VAL-2a through VAL-5, including lettered targets). Only VAL-3b passed at either setting. For VAL-4a and VAL-4b, the bias sweep never reached the measured modulation contour, so the model could give no crossing voltage. VAL-4c measured a 0.9 dB spread in relative optical modulation on G26. The two modeled spreads were 3.233 and 3.234 dB. Both overstate that spread. This observation gives little leverage for choosing a splitting. A successful numerical rerun of the worked pulse provides no further hardware measurement.
 
 \sub{How to investigate a surprising score}
 \begin{enumerate}

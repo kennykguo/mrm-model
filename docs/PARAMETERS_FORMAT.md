@@ -534,10 +534,10 @@ Order of work:
 each keyed by (seed_b, stream) with the Philox counter (tick = crc32(entry name) & 0x7fffffff, ring = element
 index, slot = component). Consequences: element b of a batch equals a B = 1 run with seed `seeds[b]`; adding or
 removing an entry never changes another entry's draws; the same device seed gives the same devices in every world.
-Results are identical under `NUMBA_DISABLE_JIT=1`.
+These device draws reproduce with JIT compilation disabled. The compiled and uncompiled time-stepping engines can differ in floating-point rounding. [Numerical reproduction](KNOWN_ISSUES.md)
 
 **Modes.** `uncertainty`: `nominal | sample | lhs` (default `experiment.uncertainty`, else `sample`). `variation`:
-`off | sample` (default `experiment.variation`, else `sample`).
+`off | sample` (default `experiment.variation`, else `sample`). With variation off, fixed offsets stay in the device. Random thermometer calibration errors and converter bit and curvature errors take their zero-mean values. The measurement noise stream is independent.
 
 ## 10. `PlantParams` reference (for the engine)
 

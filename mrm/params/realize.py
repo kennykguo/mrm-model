@@ -454,7 +454,7 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
 
     # 6c. remaining groups
     junction = _junction(si_values, optional, per_ring, per_die, BN, B1)
-    heater = _heater(cfg, si_values, switches, optional, per_ring, per_die, BN, B1, element_seeds["device"])
+    heater = _heater(cfg, si_values, switches, optional, per_ring, per_die, BN, B1, element_seeds["device"], variation_mode)
     timing = _timing(cfg, si_values, latency_scale, diagnostics)
     bias = BiasDacParams(
         bits=int(cfg.helper_device_value("ring.bias_dac.bits")), v_min_v=per_die(si_values["ring.bias_dac.v_min_v"]),
@@ -465,8 +465,8 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
         noise_rms_codes=per_die(optional("ring.bias_dac.noise_rms_codes", B1, 0.0)))
     if np.any(bias.v_max_v <= bias.v_min_v):
         raise RealizeError("ring.bias_dac: v_max_v must exceed v_min_v")
-    monitor = _monitor(cfg, si_values, timing, optional, per_ring, per_die, BN, B1)
-    temp_sensors = _temp_sensors(cfg, layout, element_seeds["device"], latency_scale, B, timing.dt_s)
+    monitor = _monitor(cfg, si_values, timing, optional, per_ring, per_die, BN, B1, variation_mode)
+    temp_sensors = _temp_sensors(cfg, layout, element_seeds["device"], latency_scale, B, timing.dt_s, variation_mode)
     datapath_default = "nan (mrm.plant.datapath default)"
     datapath = DatapathParams(
         bitrate_hz=per_die(optional("datapath.bitrate_gbps", B1, np.nan, "nan (absent)")),

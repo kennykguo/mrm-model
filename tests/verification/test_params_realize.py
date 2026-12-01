@@ -471,3 +471,24 @@ def test_zero_junction_denominator_is_rejected_at_input_and_after_drawing_a_worl
     cfg = io_load_device(MINI)
     with pytest.raises(RealizeError, match=path):
         realize(cfg, batch=2, grid={path: [0.7, 0.0]}, variation="off", thermal_hook=None)
+
+
+def test_nominal_electronics_keep_known_offsets_without_drawing_mismatch():
+    """The fabrication seed matters for sampled converters and thermometers. The nominal device uses their mean."""
+    from mrm.plant import sensing
+
+    cfg = io_load_device("g26", overrides={"ring.monitor.adc_offset_codes": 3,
+                                           "variation.ring.monitor.adc_offset_codes.ring_sigma": 0.0})
+    for mode in ("off", "sample"):
+        pp = realize(cfg, 2, {"device": [1000, 1001], "uncertainty": [2000, 2000]},
+                     uncertainty="nominal", variation=mode, thermal_hook=None)
+        hw = sensing.MonitorHw.assembly_monitor_from_plant(pp)
+        np.testing.assert_array_equal(hw.pr[:, :, sensing.PR_OFFSET], 3.0)
+        assert np.all(pp.monitor.input_noise_a_per_rt_hz > 0)
+        for realized in (pp.heater.dac_bit_err_z, pp.heater.inl_bow_u, pp.temp_sensors.offset_k,
+                         pp.temp_sensors.gain_error_frac, hw.pr[:, :, sensing.PR_INL_BOW]):
+            if mode == "off":
+                np.testing.assert_array_equal(realized, 0.0)
+            else:
+                assert np.any(realized[0] != realized[1])
+        np.testing.assert_array_equal(hw.pw[:, sensing.PW_DNL], 0.0 if mode == "off" else 0.5)

@@ -749,8 +749,6 @@ class Spectra:
     def __init__(self, pp):
         self.pp = pp
         self.phs = phase.PhaseParams.packing_ring_phase_parameters(pp)
-        if int(pp.flags.optics_model) != 0:
-            raise RuntimeError("the spectra assume the exact-ring optics model (g26 default)")
         self.backscatter = np.asarray(pp.optics.backscatter_rb)[0]
         self.offsets_m = np.linspace(-SPECTRUM_HALF_NM, SPECTRUM_HALF_NM, SPECTRUM_POINTS) * 1e-9
 
