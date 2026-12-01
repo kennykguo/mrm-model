@@ -121,7 +121,7 @@ def test_bitstat_lock_recovers_from_a_laser_power_step():
     D / (c - y_bg), which does not depend on the optical power, and returns towards its detuning."""
     import math
     from mrm.scenarios import generators
-    power_step = generators.step("laser.power_delta_db", 4e-3, 10 * math.log10(1.1))       # +10 % at 4 ms
+    power_step = generators.assembly_step("laser.power_delta_db", 4e-3, 10 * math.log10(1.1))       # +10 % at 4 ms
     step = generators.Scenario(name="pstep", components=(power_step,))
     out = {}
     for name, ctrl in (("bitstat", BitStatLock(rings=[0])), ("monitor", RampAcquire(rings=[0], alpha=0.75))):

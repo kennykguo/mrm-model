@@ -11,7 +11,9 @@ import numpy as np
 
 from mrm.core import rng
 
-from .components import Component, _world_array
+from .wavelength import physics_frequency_shift_hz
+from mrm.units import C0
+from .components import Component, _packing_world_values
 from .compression import check_time_compression, component_max_rate
 from .definition import Scenario
 from .frames import ScenarioArrays
@@ -133,6 +135,12 @@ def _check_element_rows(c: Component, tv: np.ndarray, idx: list[int]) -> None:
 # |m''| <= 2 |r''| max|1 - 2 r| + 4 r'^2.
 # Below, c1 = max |r'|, c2 = max |r''| and m12 = max |1 - 2 r|.
 def _smooth_curvature(c: Component, amp_max: float) -> float:
+    if c.kind == "wavelength_sweep":
+        rise, _, fall, start, change = c.params
+        shortest = min(start, start + change)
+        # The fastest ramp has the largest curvature of c/lambda, attained at the shortest wavelength.
+        speed = abs(change) / min(t for t in (rise, fall) if t > 0)
+        return amp_max * 2.0 * C0 * speed ** 2 / shortest ** 3
     if c.kind == "rect_sine":
         c1, c2, m12 = math.pi / c.period_s, (math.pi / c.period_s) ** 2, 1.0
     elif c.kind == "sine":
@@ -157,6 +165,9 @@ def _raw_range(c: Component) -> tuple[float, float]:
     p = c.params
     if k == "const":
         lo, hi = 1.0, 1.0
+    elif k == "wavelength_sweep":
+        end = physics_frequency_shift_hz(p[3], p[4])
+        lo, hi = min(0.0, end), max(0.0, end)
     elif k in ("trapezoid", "rect_sine", "smooth_step"):
         lo, hi = 0.0, 1.0
     elif k == "sine":
@@ -246,7 +257,7 @@ def _compile_scenario(sc: Scenario, *, dt_s: float, n_rings: int, n_lines: int, 
     entries: list[tuple[Component, int, int, list[int]]] = []
     idx_of: dict[int, list[int]] = {}
     for c in sc.all_components:
-        spec = c.spec
+        spec = c.helper_signal_spec
         w = widths[spec.level]
         if c.site is not None:
             idx = [sites.index(c.site)]
@@ -293,16 +304,16 @@ def _compile_scenario(sc: Scenario, *, dt_s: float, n_rings: int, n_lines: int, 
     # duplicate random draws on one signal (same stream and slot, different components) are almost always a bug
     seen_slots: dict[tuple[str, str, int], Component] = {}
     for c, _lo, _hi, _ in entries:
-        if c.is_random:
-            k = (c.signal, c.stream, c.slot)
+        if c.helper_uses_random_draws:
+            k = (c.signal, c.stream, c.helper_draw_slot)
             if k in seen_slots and seen_slots[k] is not c:
                 raise ScenarioError(f"components {seen_slots[k].label or seen_slots[k].kind!r} and "
-                                    f"{c.label or c.kind!r} on {c.signal} share stream {c.stream} and slot {c.slot} "
+                                    f"{c.label or c.kind!r} on {c.signal} share stream {c.stream} and slot {c.helper_draw_slot} "
                                     f"(identical draws): give them different labels or links")
             seen_slots[k] = c
 
     # per-world rows - bs = 1 when every component is shared by all worlds, else B
-    world_counts = [c.world_count() for c, *_ in entries]
+    world_counts = [c.helper_world_count() for c, *_ in entries]
     for n in world_counts:
         if n not in (1, batch):
             raise ScenarioError(f"per-world arrays have {n} rows but the batch is {batch}")
@@ -337,7 +348,7 @@ def _compile_scenario(sc: Scenario, *, dt_s: float, n_rings: int, n_lines: int, 
 
     # one row of comp_i64 / comp_f64 per entry
     for ci, (c, lo, hi, pos) in enumerate(entries):
-        spec = c.spec
+        spec = c.helper_signal_spec
         sid = spec.id
         if sig_i64[sid, SI_NC] == 0:
             sig_i64[sid, SI_C0] = ci
@@ -356,7 +367,7 @@ def _compile_scenario(sc: Scenario, *, dt_s: float, n_rings: int, n_lines: int, 
         comp_i64[ci, CI_E_HI] = hi
         comp_i64[ci, CI_MAP] = MAPS.index(c.map)
         comp_i64[ci, CI_DIST] = DISTS.index(c.dist)
-        comp_i64[ci, CI_SLOT] = c.slot
+        comp_i64[ci, CI_SLOT] = c.helper_draw_slot
         # tables (times in ticks, values in signal units), appended side by side to tab_f64
         tab = None
         if c.kind == "pwl":
@@ -399,8 +410,8 @@ def _compile_scenario(sc: Scenario, *, dt_s: float, n_rings: int, n_lines: int, 
             cache_off += 2 * (1 if c.common else hi - lo)
         comp_i64[ci, CI_FLAGS] = flags
         # floats (times converted to ticks)
-        amp = tile(_world_array(c.amp, "amp")[:, None])[:, 0]
-        offset = tile(_world_array(c.offset, "offset")[:, None])[:, 0]
+        amp = tile(_packing_world_values(c.amp, "amp")[:, None])[:, 0]
+        offset = tile(_packing_world_values(c.offset, "offset")[:, None])[:, 0]
         to_ticks = lambda v: _to_ticks(v, dt_s)              # noqa: E731  seconds -> ticks, snapped to the grid
         comp_f64[:, ci, CF_T0] = to_ticks(c.t0_s)
         comp_f64[:, ci, CF_T1] = to_ticks(c.t1_s)
@@ -409,7 +420,7 @@ def _compile_scenario(sc: Scenario, *, dt_s: float, n_rings: int, n_lines: int, 
         comp_f64[:, ci, CF_PERIOD] = to_ticks(c.period_s)
         comp_f64[:, ci, CF_PHASE] = to_ticks(c.phase_s)
         kind_params = list(c.params)
-        if c.kind == "trapezoid":
+        if c.kind in ("trapezoid", "wavelength_sweep"):
             kind_params[0], kind_params[1], kind_params[2] = (to_ticks(kind_params[0]), to_ticks(kind_params[1]),
                                                               to_ticks(kind_params[2]))
             excess = kind_params[0] + kind_params[1] + kind_params[2] - to_ticks(c.period_s)
@@ -441,7 +452,7 @@ def _compile_scenario(sc: Scenario, *, dt_s: float, n_rings: int, n_lines: int, 
         v_hi[sig_off + lo:sig_off + hi] += val_hi
         # aliasing guard - require at least 4 ticks per fast period.
         # this is a design choice.
-        if c.kind in ("sine", "rect_sine", "trapezoid") and not c.slow and c.period_s < 4 * dt_s:
+        if c.kind in ("sine", "rect_sine", "trapezoid", "wavelength_sweep") and not c.slow and c.period_s < 4 * dt_s:
             warnings.warn(f"{c.label or c.kind} on {c.signal}: period {c.period_s} s is below 4 plant ticks "
                           f"({dt_s} s); it aliases on the tick grid", RuntimeWarning, stacklevel=3)
 
@@ -466,7 +477,7 @@ def _compile_scenario(sc: Scenario, *, dt_s: float, n_rings: int, n_lines: int, 
             keys[b, ci] = rng.helper_world_stream_key(np.int64(seeds[b]), np.int64(sid))
     cache0 = np.zeros((batch, cache_off), dtype=np.float64)
     for ci, (c, lo, hi, _) in enumerate(entries):
-        if c.is_random:
+        if c.helper_uses_random_draws:
             o = comp_i64[ci, CI_CACHE_OFF]
             w = 3 if c.kind == "random_walk" else 2
             for e in range(1 if c.common else hi - lo):

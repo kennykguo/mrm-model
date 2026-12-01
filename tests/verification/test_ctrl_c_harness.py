@@ -48,7 +48,7 @@ from mrm.control import models
 from mrm.control.api import ActionValidator, ControllerSpec, Observation
 from mrm.core import timing
 from mrm.plant import electrical
-from mrm.scenarios.generators import Scenario, const
+from mrm.scenarios.generators import Scenario, assembly_constant
 
 from test_plant_wiring import ReferencePlant
 
@@ -75,7 +75,7 @@ def realize(cfg, B=1, uncertainty="nominal", variation="off", seeds=7):
 def quiet_scenario(**const_signals) -> Scenario:
     """Absolute constants only; no aggressor, no drift. :func:`build_rig` adds the config's defaults (ambient,
     scenario bias, bias offset, transition density) with :func:`with_config_defaults`."""
-    comps = tuple(const(k, v, absolute=True) for k, v in const_signals.items())
+    comps = tuple(assembly_constant(k, v, absolute=True) for k, v in const_signals.items())
     return Scenario(name="quiet", components=comps)
 
 
@@ -141,7 +141,7 @@ class Rig:
     def conditions(self, b: int) -> models.Conditions:
         """Truth conditions of world b at the last plant tick (lines, chip power, junction levels, data)."""
         last = self.plant.last
-        ev = self.plant.arr.evaluate(int(self.k), self.plant.cache)
+        ev = self.plant.arr.assembly_signals_at_tick(int(self.k), self.plant.cache)
         aggressor_w = np.asarray(ev["thermal.aggressor_w"][b]) if self.plant.sys.aggressor_src.size else None
         return models.Conditions(lam_m=np.ascontiguousarray(last["lam"][b]),
                                  p_chip_w=np.ascontiguousarray(last["p_chip"][b]),
@@ -225,7 +225,7 @@ def _presettle_aggressor(rig: Rig, n_pre: int) -> np.ndarray:
     which = np.array([col[int(s)] for s in sysm.lag_src[m]])
     x = np.zeros((rig.B, m.size))
     def p_at(k):
-        return rig.plant.arr.evaluate(int(k), rig.plant.cache)["thermal.aggressor_w"][:, which]
+        return rig.plant.arr.assembly_signals_at_tick(int(k), rig.plant.cache)["thermal.aggressor_w"][:, which]
     p0 = p_at(rig.k - n_pre)
     for k in range(rig.k - n_pre, rig.k):
         p1 = p_at(k + 1)

@@ -409,7 +409,7 @@ def load_case(sd):
     sc = None
     if sd["id"] == "laser_step":
         base = scenario_registry.from_config(exp.cfg)
-        step = generators.Scenario(name="laser_step", components=(generators.step(
+        step = generators.Scenario(name="laser_step", components=(generators.assembly_step(
             "laser.power_delta_db", sd["step_s"], 10.0 * math.log10(1.1), label="laser_step_10pct",
             provenance="assumed", source="", note="webviz: +10 % on every laser line (as tools/perf_scenarios.py)"),),
             description=f"+10 % laser power on every line at {sd['step_s']} s")
@@ -532,7 +532,7 @@ def scenario_json(R):
     ticks = np.arange(0, n_end + 1, SAMPLE, dtype=np.int64)
     sig = [s for s in ("thermal.aggressor_w", "thermal.t_base_k", "laser.power_delta_db", "laser.line_enable")
            if s in arr.layout]
-    fr = arr.render(ticks=ticks, signals=sig)
+    fr = arr.assembly_disturbance_frame(ticks=ticks, signals=sig)
     drives = {}
     dec = sd["dec"]
 
@@ -1570,7 +1570,7 @@ def _bistability_scenario(cfg, ring_line, all_lines):
     if all_lines:
         return sc
     off = tuple(l for l in range(int(cfg.helper_device_value("array.n_rings"))) if l != ring_line)
-    return sc + generators.Scenario(name="one_line", components=(generators.const(
+    return sc + generators.Scenario(name="one_line", components=(generators.assembly_constant(
         "laser.line_enable", -1.0, elements=off, label="webviz_one_line", provenance="assumed", source="",
         note="webviz bistability: only the swept ring's own line on"),), description="only one line on")
 

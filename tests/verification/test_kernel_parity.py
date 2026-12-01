@@ -210,7 +210,7 @@ def _reset_pulse(t_s=210.5e-6):
     """A die-common scenario controller reset (fault.controller_reset) rising at t_s (s), 3 us long."""
     from mrm.scenarios import generators
     return generators.Scenario(name="controller_reset", components=(
-        generators.pwl("fault.controller_reset", [0.0, t_s, t_s, t_s + 3e-6, t_s + 3e-6, 1.0], [0, 0, 1, 1, 0, 0],
+        generators.assembly_linear_table("fault.controller_reset", [0.0, t_s, t_s, t_s + 3e-6, t_s + 3e-6, 1.0], [0, 0, 1, 1, 0, 0],
                        absolute=True),))
 
 
@@ -221,10 +221,10 @@ def _rich_scenario():
     from mrm.scenarios import generators
     from mrm.scenarios import library
     faults = generators.Scenario(name="faults", components=(
-        generators.pulse("fault.adc_drop", 120e-6, 140e-6, 1.0, elements=(1,)),
-        generators.pulse("fault.adc_stuck", 160e-6, 180e-6, 1.0, elements=(2,)),
-        generators.pulse("fault.adc_saturate", 190e-6, 200e-6, 1.0, elements=(3,)),
-        generators.pulse("fault.dac_glitch_codes", 230e-6, 240e-6, 500.0, elements=(4,))))
+        generators.assembly_pulse("fault.adc_drop", 120e-6, 140e-6, 1.0, elements=(1,)),
+        generators.assembly_pulse("fault.adc_stuck", 160e-6, 180e-6, 1.0, elements=(2,)),
+        generators.assembly_pulse("fault.adc_saturate", 190e-6, 200e-6, 1.0, elements=(3,)),
+        generators.assembly_pulse("fault.dac_glitch_codes", 230e-6, 240e-6, 500.0, elements=(4,))))
     return (library.aggressor_direct(power_w=0.1, period_s=200e-6, duty=0.5)
             + library.laser_failover(line=0, t_fail_s=100e-6, gap_s=20e-6)
             + library.fibre_loss_step(t_s=150e-6) + library.traffic_start_stop(t_start_s=50e-6, t_stop_s=300e-6)

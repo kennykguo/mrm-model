@@ -11,6 +11,7 @@ from typing import Any
 
 import numpy as np
 
+from .component_inputs import validation_scenario_index
 from .components import AggressorSpec, Component, ResetSpec
 from .frames import DisturbanceFrame, ScenarioArrays
 from .signals import CompressionError, ScenarioError, helper_signal_index
@@ -150,7 +151,7 @@ class Scenario:
     # Sites of the aggressors that still wait for their power calibration.
     @property
     def pending_aggressors(self) -> tuple[str, ...]:
-        return tuple(a.site for a in self.aggressors if a.pending)
+        return tuple(a.site for a in self.aggressors if a.helper_needs_calibration)
 
     # Names of the signals that a component or a default of this scenario sets.
     def signals_used(self) -> set[str]:
@@ -177,10 +178,10 @@ class Scenario:
     def fingerprint(self, *, include_compression: bool = True) -> str:
         d = {
             "name": self.name,
-            "components": [c.describe() for c in self.components],
+            "components": [c.packing_component_record() for c in self.components],
             "aggressors": [{"site": a.site, "victim_ring": a.victim_ring,
                             "target": None if a.target is None else a.target.describe(),
-                            "power": [c.describe() for c in a.power]} for a in self.aggressors],
+                            "power": [c.packing_component_record() for c in a.power]} for a in self.aggressors],
             "defaults": {k: np.asarray(v, dtype=np.float64).tolist() for k, v in sorted(self.defaults.items())},
             "reset": None if self.reset is None else dataclasses.asdict(self.reset),
         }
@@ -200,7 +201,7 @@ class Scenario:
                          f"{' [slow]' if c.slow else ''}{' [absolute]' if c.absolute else ''}; "
                          f"{c.provenance} {c.source}; {c.note}")
         for a in self.aggressors:
-            state = "PENDING CALIBRATION" if a.pending else a.record.get("provenance", "direct")
+            state = "PENDING CALIBRATION" if a.helper_needs_calibration else a.record.get("provenance", "direct")
             lines.append(f"  aggressor {a.site} -> victim ring {a.victim_ring}: {state}")
         if self.reset is not None:
             lines.append(f"  reset: {self.reset.start} (heater_init {self.reset.heater_init}, factory_cal "
@@ -218,8 +219,8 @@ class Scenario:
                 aggressor_sites: Sequence[str] | None = None, check_compression: bool = True) -> "ScenarioArrays":
         from .compiler import _compile_scenario
 
-        return _compile_scenario(self, dt_s=float(dt_s), n_rings=int(n_rings), n_lines=int(n_lines),
-                                 batch=int(batch), seed=int(seed), aggressor_sites=aggressor_sites,
+        return _compile_scenario(self, dt_s=float(dt_s), n_rings=validation_scenario_index(n_rings, "ring count"), n_lines=validation_scenario_index(n_lines, "line count"),
+                                 batch=validation_scenario_index(batch, "world count"), seed=validation_scenario_index(seed, "scenario seed"), aggressor_sites=aggressor_sites,
                                  check_compression=check_compression)
 
     # evaluate every signal on a tick grid (for plots, the NumPy reference kernel and tests).
@@ -228,12 +229,12 @@ class Scenario:
                aggressor_sites: Sequence[str] | None = None) -> "DisturbanceFrame":
         arr = self.compile(dt_s=dt_s, n_rings=n_rings, n_lines=n_lines, batch=batch, seed=seed,
                            aggressor_sites=aggressor_sites)
-        return arr.render(n_ticks=n_ticks, ticks=ticks, stride_ticks=stride_ticks, tick0=tick0)
+        return arr.assembly_disturbance_frame(n_ticks=n_ticks, ticks=ticks, stride_ticks=stride_ticks, tick0=tick0)
 
-    # a scenario that replays a recorded DisturbanceFrame through the kernel (as `sampled` components).
+    # a scenario that replays a recorded DisturbanceFrame at its original sampling times.
     @classmethod
     def from_frame(cls, frame: "DisturbanceFrame", name: str = "recorded", **kw) -> "Scenario":
-        return cls(name=name, components=frame.to_components(), **kw)
+        return cls(name=name, components=frame.assembly_replay_components(), **kw)
 
 
 # Combine scenarios into one.

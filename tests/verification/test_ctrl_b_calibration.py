@@ -128,12 +128,12 @@ def test_factory_procedure_plan_and_scenario():
     assert [len(g) for g in FactoryProcedure(group_size=None).plan(spec)["groups"]] == [4, 4]
     sc = proc.scenario(spec)
     arr = sc.compile(dt_s=spec.tick_s, n_rings=8, n_lines=8, batch=1, aggressor_sites=())
-    cache = arr.new_cache()
+    cache = arr.cache_draw_history()
     per = plan["period_ticks"]
     for (a, b, gi, si) in plan["schedule"][:4]:
         mid = (a + b) // 2 * per
-        np.testing.assert_allclose(arr.evaluate(mid, cache)["laser.line_enable"][0], plan["sets"][si].astype(float))
-    assert arr.evaluate(0, cache)["thermal.t_base_k"][0, 0] == pytest.approx(298.15)
+        np.testing.assert_allclose(arr.assembly_signals_at_tick(mid, cache)["laser.line_enable"][0], plan["sets"][si].astype(float))
+    assert arr.assembly_signals_at_tick(0, cache)["thermal.t_base_k"][0, 0] == pytest.approx(298.15)
     # without the supply knowledge one ring at a time
     assert all(len(g) == 1 for g in FactoryProcedure(group_size=None).plan(make_spec(load_g26(), 1))["groups"])
 

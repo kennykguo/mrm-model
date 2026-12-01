@@ -19,7 +19,7 @@ import pytest
 
 from mrm.control import models
 from mrm.control.baselines import kalman_lqg, mpc
-from mrm.scenarios.generators import Scenario, const
+from mrm.scenarios.generators import Scenario, assembly_constant
 
 from test_ctrl_c_harness import load_cfg
 
@@ -32,7 +32,7 @@ runner = pytest.importorskip("mrm.sim.runner")
                          ids=["kalman_lqg", "mpc"])
 def test_cold_start_through_the_engine(make):
     cfg = load_cfg()
-    sc = Scenario(name="line0", components=(const("laser.line_enable", 0.0, absolute=True,
+    sc = Scenario(name="line0", components=(assembly_constant("laser.line_enable", 0.0, absolute=True,
                                                   elements=tuple(range(1, 8))),))
     ctrl = make()
     r = runner.run(cfg, controller=ctrl, scenario=sc, duration_s=16e-3, batch=1, uncertainty="nominal",

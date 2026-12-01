@@ -61,11 +61,11 @@ def assembly_reset_device_state(
     S.ring_int[:, kernel.RI_BI_TCODE] = -1
     S.line_float[:, kernel.LF_PDB_KEY] = np.nan
     S.world_float[:, kernel.WF_LOSS_KEY] = np.nan
-    S.sc_cache[...] = plant.scen_arrays.new_cache()
+    S.sc_cache[...] = plant.scen_arrays.cache_draw_history()
     # scenario values at k0 (signals without components keep their defaults)
     arr = plant.scen_arrays
-    out = arr.new_out()
-    scen_eval(np.int64(k0), *arr.kernel_args(S.sc_cache), out)
+    out = arr.assembly_signal_output()
+    scen_eval(np.int64(k0), *arr.packing_evaluator_inputs(S.sc_cache), out)
     S.sc_v0[...] = out
     S.sc_v1[...] = out
     S.sc_vp[...] = out

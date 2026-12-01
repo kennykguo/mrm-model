@@ -168,7 +168,7 @@ def test_bitstat_ratio_lock_under_a_swing_loss():
     judges the median over eight noise seeds (bound 4 pm), with every seed in LOCK on the red side. Measured, seeds
     1-8: 3.03 0.88 2.77 3.75 2.99 6.52 5.76 3.22 pm (median 3.1). The tail of that distribution reaches 6.2-6.5 pm,
     and a small model change (for example a 0.6 % change of the bus-output power) moves a single seed within it."""
-    swing_loss = generators.step("data.swing_scale", 3.5e-3, -0.2)          # swing 1 -> 0.8 at 3.5 ms
+    swing_loss = generators.assembly_step("data.swing_scale", 3.5e-3, -0.2)          # swing 1 -> 0.8 at 3.5 ms
     sc = generators.Scenario(name="swing", components=(swing_loss,))
     pps = []
     for seed in range(1, 9):

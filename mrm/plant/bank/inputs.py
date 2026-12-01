@@ -35,7 +35,7 @@ def assembly_calibrated_scenario(
     # each aggressor targets a particular ring and therefore needs that ring’s thermal response.
     for aggressor in sc.aggressors:
         # keep the existing waveform for sources specified directly in watts.
-        if not aggressor.pending:
+        if not aggressor.helper_needs_calibration:
             continue
         tuning_model = {
             "s0_m_per_k": np.asarray(pp.thermal.dlambda_dt_s0_m_per_k)[:, aggressor.victim_ring],

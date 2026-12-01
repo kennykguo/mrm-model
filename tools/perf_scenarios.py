@@ -111,7 +111,7 @@ def run_one(name: str, plant_kw: dict):
     elif name == "laser_step":
         cfg = load_g26()
         scenario = library.static() + generators.Scenario(name="pstep", components=(
-            generators.step("laser.power_delta_db", 5e-3, 10.0 * math.log10(1.1), label="pstep",
+            generators.assembly_step("laser.power_delta_db", 5e-3, 10.0 * math.log10(1.1), label="pstep",
                             provenance="assumed", source="", note="perf baseline +10 % laser power"),))
         res = runner.run(cfg, None, scenario, duration_s=25e-3, record=record_specs(1),
                          heater_code="locked_steady_state", reset_protocol="branch_high", settle=True, **common)

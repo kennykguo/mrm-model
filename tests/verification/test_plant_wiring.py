@@ -36,7 +36,7 @@ from mrm.plant.datapath import DatapathBank, DatapathHw
 from mrm.plant.laser import LaserBank, LaserHw
 from mrm.plant.sensing import MonitorBank, MonitorHw, TempSensorBank, TempSensorsHw, packing_device_fault_flags
 from mrm.scenarios import registry as scenario_registry
-from mrm.scenarios.generators import Scenario, const
+from mrm.scenarios.generators import Scenario, assembly_constant
 from mrm.units import C0
 
 
@@ -69,7 +69,7 @@ class ReferencePlant:
         agg_names = tuple(sysm.src_names[i] for i in sysm.aggressor_src)
         self.arr = self.sc.compile(dt_s=self.dt, n_rings=N, n_lines=L, batch=B, seed=scenario_seed,
                                    aggressor_sites=agg_names)
-        self.cache = self.arr.new_cache()
+        self.cache = self.arr.cache_draw_history()
         self.laser = LaserBank(LaserHw.assembly_laser_from_preset(pp), scenario_seeds=rng.assembly_world_seeds(scenario_seed, B),
                                time_compression=self.sc.time_compression)
         nseeds = rng.assembly_world_seeds(noise_seed, B)
@@ -114,7 +114,7 @@ class ReferencePlant:
 
     # ---------------------------------------------------------------------------------------------------------- helpers
     def _sig(self, k, name):
-        return self.arr.evaluate(int(k), self.cache)[name]
+        return self.arr.assembly_signals_at_tick(int(k), self.cache)[name]
 
     def _optics_inputs(self, b, lam, v0, v1):
         phase_params = self.phase
@@ -133,8 +133,8 @@ class ReferencePlant:
     # -------------------------------------------------------------------------------------- one plant interval [k, k+1)
     def tick(self, k: int, heater_cmd=None):
         pp, sysm, B, N = self.pp, self.sys, self.B, self.N
-        ev0 = self.arr.evaluate(int(k), self.cache)
-        ev1 = self.arr.evaluate(int(k) + 1, self.cache)
+        ev0 = self.arr.assembly_signals_at_tick(int(k), self.cache)
+        ev1 = self.arr.assembly_signals_at_tick(int(k) + 1, self.cache)
         # 1. laser lines at the module output, then the chip input (scenario: line enable, dfreq, power, input loss)
         f_hz, p_w = self.laser.physics_emit_tick(
             k,
@@ -464,8 +464,8 @@ def test_heater_moves_the_ring_by_the_r2_resistance(g26_setup):
     # lasers and drivers off: with +4 dBm per line a ring heated by ~10 K reaches the line three channels blue of its
     # own (7.6 nm offset, 2.29 nm grid) and self-heats on it, and the data-activity heat (CV^2 f in the
     # junction, ~0.14 mW at 9.9 K/mW, plus ~4.5 mW of driver heat per ring) adds ~2 K; both are real but not this check
-    dark = Scenario(name="dark", components=(const("laser.line_enable", 0.0, absolute=True),
-                                             const("data.driver_enable", 0.0, absolute=True)))
+    dark = Scenario(name="dark", components=(assembly_constant("laser.line_enable", 0.0, absolute=True),
+                                             assembly_constant("data.driver_enable", 0.0, absolute=True)))
     plant = ReferencePlant(pp, cfg, scenario=dark)
     code = np.full((1, pp.n_rings), 12000, np.int64)
     for k in range(400):

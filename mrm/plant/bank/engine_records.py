@@ -450,11 +450,11 @@ def assembly_engine_records(
         rb_fr=np.zeros((B, N, rb_cap), np.int64),
         rb_fm=np.zeros((B, N, 2), np.int64),
         # scenario evaluation cache and values
-        sc_cache=scen_arr.new_cache(),
-        sc_v0=scen_arr.new_out(),
-        sc_v1=scen_arr.new_out(),
-        sc_va=scen_arr.new_out(),
-        sc_vp=scen_arr.new_out(),
+        sc_cache=scen_arr.cache_draw_history(),
+        sc_v0=scen_arr.assembly_signal_output(),
+        sc_v1=scen_arr.assembly_signal_output(),
+        sc_va=scen_arr.assembly_signal_output(),
+        sc_vp=scen_arr.assembly_signal_output(),
         # compiled controller rows (bound by bind_compiled), command and observation vectors, pipeline
         ctrl_p_i64=np.zeros((B, 1), np.int64),
         # the controller state uses separate integer and floating buffers to preserve its compiled layout.

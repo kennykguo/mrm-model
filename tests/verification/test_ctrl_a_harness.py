@@ -127,13 +127,13 @@ class LoopPlant(ReferencePlant):
         self.sc = sc
         self.arr = sc.compile(dt_s=self.dt, n_rings=self.N, n_lines=self.L, batch=self.B,
                               seed=self.scenario_seed if seed is None else seed, aggressor_sites=agg_names)
-        self.cache = self.arr.new_cache()
+        self.cache = self.arr.cache_draw_history()
         self._ev_cache = {}
 
     def _eval(self, k):
         ev = self._ev_cache.get(k)
         if ev is None:
-            ev = {n: v.copy() for n, v in self.arr.evaluate(int(k), self.cache).items()}
+            ev = {n: v.copy() for n, v in self.arr.assembly_signals_at_tick(int(k), self.cache).items()}
             self._ev_cache = {k: ev, **{kk: vv for kk, vv in self._ev_cache.items() if kk == k - 1}}
         return ev
 
@@ -495,7 +495,7 @@ def laser_power_step_scenario(cfg, t_s: float, delta_db: float):
     """Every line's power steps by ``delta_db`` at ``t_s``. The power at the ring is one axis of the uncertainty set,
     and a power step is the known failure mode of a side-of-fringe lock (it looks like a detuning change)."""
     from mrm.scenarios import generators
-    power_step = generators.step("laser.power_delta_db", t_s, delta_db, label="power_step", provenance="assumed")
+    power_step = generators.assembly_step("laser.power_delta_db", t_s, delta_db, label="power_step", provenance="assumed")
     st = generators.Scenario(name="laser_power_step", components=(power_step,))
     return stacked(cfg, st)
 
@@ -570,7 +570,7 @@ def placed(overrides=(), *, batch: int = 1, nominal: bool = True, seeds: int = 0
         plant = LoopPlant(pp, cfg, period_ticks=spec.period_ticks)
         if power_delta_db:
             from mrm.scenarios import generators
-            offset = generators.const("laser.power_delta_db", float(power_delta_db), label="power_offset",
+            offset = generators.assembly_constant("laser.power_delta_db", float(power_delta_db), label="power_offset",
                                       provenance="assumed")
             low = generators.Scenario(name="power_offset", components=(offset,))
             plant.set_scenario(stacked(cfg, low))

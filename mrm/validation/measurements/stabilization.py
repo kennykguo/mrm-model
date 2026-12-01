@@ -143,11 +143,11 @@ def stabilizer_code_vs_T(plant, target=None, *, method: str = "quasi_static", ru
 # use median codes before and after the step.
 # return the mean change across lanes of world 0 in codes.
 def _stabilizer_dynamic(cfg, pp, a, *, run_fn, target, bias: float, mode: str) -> ReplicaResult:
-    from mrm.scenarios.generators import Scenario, const, step
+    from mrm.scenarios.generators import Scenario, assembly_constant, assembly_step
     tl, thi = [float(x) for x in a["t_c"]]
     dur = float(a.get("duration_s", 2e-3))
     sc = Scenario(name="ambient_step", components=(
-        const("thermal.t_base_k", tl + T0_K, absolute=True), step("thermal.t_base_k", 0.5 * dur, thi - tl)))
+        assembly_constant("thermal.t_base_k", tl + T0_K, absolute=True), assembly_step("thermal.t_base_k", 0.5 * dur, thi - tl)))
     tr = _dynamic_lock(cfg, pp, mode, bias=bias, t_base=tl + T0_K, run_fn=run_fn, scenario=sc, duration_s=dur)
     t = tr["t_s"]
     c = tr["heater_code"]

@@ -9,7 +9,9 @@ from typing import Any
 
 import numpy as np
 
-from .components import Component, _world_array
+from mrm.units import C0
+
+from .components import Component, _packing_world_values
 from .definition import COMPRESSION_RATE_FRACTION, Scenario
 from .signals import CompressionError, ScenarioError
 
@@ -19,7 +21,7 @@ from .signals import CompressionError, ScenarioError
 # jumps, such as steps and random levels, count as 0 because this rule compares ramp rates.
 # the random-walk estimate is |drift| + 4 sigma / sqrt(knot_s).
 def component_max_rate(c: Component) -> float:
-    amp = float(np.max(np.abs(_world_array(c.amp, "amp"))))
+    amp = float(np.max(np.abs(_packing_world_values(c.amp, "amp"))))
     p = c.params
     if c.kind == "pwl":
         table_times_s = np.asarray(c.table_t, dtype=np.float64)
@@ -29,6 +31,11 @@ def component_max_rate(c: Component) -> float:
         positive_steps = time_steps_s > 0
         return (amp * float(np.max(value_steps[..., positive_steps] / time_steps_s[positive_steps]))
                 if np.any(positive_steps) else 0.0)
+    if c.kind == "wavelength_sweep":
+        rise, _, fall, start, change = p
+        shortest = min(start, start + change)
+        # The magnitude of df/dt is c times the wavelength speed divided by wavelength squared.
+        return amp * C0 * abs(change) / (min(rise, fall) * shortest ** 2)
     if c.kind == "trapezoid":
         edge_rates_per_s = [1.0 / x for x in (p[0], p[2]) if x > 0]
         return amp * max(edge_rates_per_s) if edge_rates_per_s else 0.0
@@ -73,12 +80,12 @@ def check_time_compression(sc: Scenario, *, fraction: float = COMPRESSION_RATE_F
         if not comp.slow:
             continue
         rate = component_max_rate(comp)
-        to_k_per_s = comp.spec.rate_to_k_per_s
+        to_k_per_s = comp.helper_signal_spec.rate_to_k_per_s
         name = comp.label or comp.kind
         if to_k_per_s is None:
-            rep["components"][name] = {"rate_per_s": rate * factor, "unit": comp.spec.unit, "checked": False}
+            rep["components"][name] = {"rate_per_s": rate * factor, "unit": comp.helper_signal_spec.unit, "checked": False}
             if factor > 1.0 and rate > 0.0:
-                warnings.warn(f"{name} on {comp.signal} is time-compressed but its unit ({comp.spec.unit}) has no "
+                warnings.warn(f"{name} on {comp.signal} is time-compressed but its unit ({comp.helper_signal_spec.unit}) has no "
                               f"K/s equivalent; the time-compression rate rule cannot check it", RuntimeWarning,
                               stacklevel=3)
             continue

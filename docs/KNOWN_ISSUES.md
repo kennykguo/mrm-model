@@ -21,6 +21,10 @@ The separate finite-element study predicts how quickly a published imec heater a
 
 The separate eight-ring FEM check also missed its acceptance limit. Its largest specified discrepancy was 13.89%, against a 10% limit. You can inspect exactly which quantity was compared in the saved bank calculation. [Eight-ring response](../mrm/data/extracted/thermal_rom_inring_noundercut_160.json)
 
+## What does the A3 laser sweep move?
+
+A3 scans the laser past a ring. During its rising ramp, the default “heating” direction moves a 1310 nm reference line to 1306 nm in 80 ms. The die temperature stays under the thermal model's control. Every selected line receives the same frequency shift, so a line starting at a different wavelength travels a slightly different distance in nanometers. Earlier runs used a constant frequency ramp and fell about 12 pm short at the reference line. In the corrected A3 acceptance run, peak lock error reached 14.019 pm against a 5 pm target. The line assignment, resonance-order and bit-error criteria passed. [Run this experiment](../experiments/acceptance/a3_laser_sweep.yaml) · [Sweep definition](../mrm/scenarios/library.py) · [Wavelength check](../tests/verification/test_scenarios.py)
+
 ## Can I use the bit counts to study a particular data pattern?
 
 At a requested one-bit fraction of one half, the model counts the actual repeating PRBS7, PRBS9, PRBS15 and PRBS23 patterns. With a PRBS pattern selected, it draws a random ones count for each PRBS31 window and for windows at an intermediate density other than one half. A fully idle or fully active window gives the exact count. The PRBS31 result can describe average traffic, but it cannot identify which bits in that sequence caused an excursion. [Counting equation](../mrm/plant/traffic/transmission.py) · [Pattern checks](../tests/verification/test_datapath.py)

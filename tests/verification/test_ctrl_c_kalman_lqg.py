@@ -35,7 +35,7 @@ from mrm.control import registry
 from mrm.control.api import ControllerSpec
 from mrm.control.baselines import kalman_lqg
 from mrm.scenarios import registry as scenario_registry
-from mrm.scenarios.generators import Scenario, step
+from mrm.scenarios.generators import Scenario, assembly_step
 
 from test_ctrl_c_harness import build_rig, hold, load_cfg, lock_metrics, realize, run_loop
 
@@ -188,7 +188,7 @@ def test_laser_power_step(cfg):
     """+0.5 dB on every line at 0.6 ms. A monitor set-point lock moves its lock point (the drop code scales with the
     power, a known failure mode of a set-point lock); the loop must stay locked and settle within 0.5 ms with no
     oscillation."""
-    sc = Scenario(name="pstep", components=(step("laser.power_delta_db", 6e-4, 0.5),))
+    sc = Scenario(name="pstep", components=(assembly_step("laser.power_delta_db", 6e-4, 0.5),))
     rig = build_rig(cfg, scenario=sc)
     hold(rig, 30)
     k_start = rig.k                     # the warm start also runs ticks: the loop starts at tick 37 in g26, not 30
@@ -259,7 +259,7 @@ def test_laser_power_drop_past_the_set_point(cfg):
     LOCK), but its ``locked`` telemetry drops to 0: it does not claim a lock it lost."""
     out = {}
     for db in (-1.0, -1.5):
-        sc = Scenario(name="pdrop", components=(step("laser.power_delta_db", 6e-4, db),))
+        sc = Scenario(name="pdrop", components=(assembly_step("laser.power_delta_db", 6e-4, db),))
         rig = build_rig(cfg, scenario=sc)
         hold(rig, 30)
         tr = run_loop(rig, kalman_lqg.KalmanLQG(), 2600)
@@ -351,8 +351,8 @@ def test_cold_start_acquisition_single_line(cfg):
     with their next order (FSR 10.3 nm vs a 9.16 nm four-line span). With all lines on, this test's bank run left
     rings 0-4 on wrong lines or in acquisition. Line arbitration is the WDM supervisor's job (docs/ARCHITECTURE.md,
     section 6, "Controllers shipped with the model")."""
-    from mrm.scenarios.generators import const
-    sc = Scenario(name="line0", components=(const("laser.line_enable", 0.0, absolute=True,
+    from mrm.scenarios.generators import assembly_constant
+    sc = Scenario(name="line0", components=(assembly_constant("laser.line_enable", 0.0, absolute=True,
                                                   elements=tuple(range(1, 8))),))
     rig = build_rig(cfg, scenario=sc, warm_detuning_m=None)
     ctrl = kalman_lqg.KalmanLQG(start="cold", ramp_step=80.0, probe_step=20.0)

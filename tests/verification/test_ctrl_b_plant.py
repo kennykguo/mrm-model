@@ -78,7 +78,7 @@ def make_spec(cfg, batch, scenario=None):
 def laser_ramp(ramp_s: float) -> generators.Scenario:
     """Lines ramp from 0 to full power over ``ramp_s`` (the start-up protocol sim.reset_protocol: laser_ramp)."""
     return generators.Scenario(name="laser_ramp", components=(
-        generators.pwl("laser.line_enable", [0.0, ramp_s], [0.0, 1.0], absolute=True, label="laser_ramp"),))
+        generators.assembly_linear_table("laser.line_enable", [0.0, ramp_s], [0.0, 1.0], absolute=True, label="laser_ramp"),))
 
 
 def calibrated(sc: generators.Scenario, pp, *, ring_t0_k=None) -> generators.Scenario:
@@ -392,8 +392,8 @@ def test_truth_detuning_sign_and_scale(nominal_bench):
     """Heating a ring moves its resonance red: the Truth detuning grows by s(T) dT, and the cold nominal detuning
     against the ring's own line is minus the 7.6 nm design offset (modulo the FSR)."""
     cfg, pp, spec = nominal_bench
-    dark = generators.Scenario(name="dark", components=(generators.const("laser.line_enable", 0.0, absolute=True),
-                                                        generators.const("data.driver_enable", 0.0, absolute=True)))
+    dark = generators.Scenario(name="dark", components=(generators.assembly_constant("laser.line_enable", 0.0, absolute=True),
+                                                        generators.assembly_constant("data.driver_enable", 0.0, absolute=True)))
     plant = CtrlBPlant(pp, cfg, spec, scenario=dark)
     plant.tick(0)
     d0 = plant.detuning_m()[0]

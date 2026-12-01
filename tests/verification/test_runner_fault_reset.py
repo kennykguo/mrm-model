@@ -45,7 +45,7 @@ def _swing_step(p, pf, s, sf, obs, act):
 
 def _scenario(t_s: float):
     """The g26 scenario plus a 3 us controller-reset pulse at t_s (s)."""
-    comp = generators.pwl("fault.controller_reset", [0.0, t_s, t_s, t_s + 3e-6, t_s + 3e-6, 1.0], [0, 0, 1, 1, 0, 0],
+    comp = generators.assembly_linear_table("fault.controller_reset", [0.0, t_s, t_s, t_s + 3e-6, t_s + 3e-6, 1.0], [0, 0, 1, 1, 0, 0],
                           absolute=True)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")

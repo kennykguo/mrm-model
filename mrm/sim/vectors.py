@@ -324,8 +324,8 @@ class VectorRecorder:
         return VectorStream(
             ticks=np.asarray(self._ticks, dtype=np.int64), obs=obs, act=act,
             written=(np.stack(self._written) if K else np.zeros((0, len(lay.act)), bool)),
-            reset_before=np.asarray(self._reset, dtype=bool), layout_rows=_json_rows(lay.describe()),
-            layout_fingerprint=lay.fingerprint(), spec_fingerprint=spec.fingerprint(), act_in=act_in,
+            reset_before=np.asarray(self._reset, dtype=bool), layout_rows=_json_rows(lay.packing_layout_rows()),
+            layout_fingerprint=lay.helper_layout_fingerprint(), spec_fingerprint=spec.fingerprint(), act_in=act_in,
             spec_i64=si, spec_f64=sf, meta=m)
 
 

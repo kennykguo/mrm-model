@@ -10,7 +10,7 @@ def gradual_recovery(*, rings, t_on_s, t_off_s, residual_swing, recovery_s=0.002
         raise ValueError("residual_swing is a fraction between zero and one")
 
     # Two values at the same time make a vertical edge. Distinct times make a ramp.
-    swing = generators.pwl(
+    swing = generators.assembly_linear_table(
         "data.swing_scale",
         [0.0, t_on_s, t_on_s, t_off_s, t_off_s + recovery_s],
         [1.0, 1.0, residual_swing, residual_swing, 1.0],

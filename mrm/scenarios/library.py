@@ -24,8 +24,8 @@ import math
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-import numpy as np
-
+from mrm.scenarios.component_inputs import validation_element_indices, validation_scenario_index
+from mrm.scenarios.wavelength import physics_frequency_shift_hz
 from mrm.scenarios import generators
 from mrm.scenarios.calibrate import LAMBDA_REF_M, LM_DLAMBDA_DT_M_PER_K, AggressorTarget
 from mrm.scenarios.published_inputs import (
@@ -35,7 +35,7 @@ from mrm.scenarios.published_inputs import (
     LASER_POWER_DRIFT_PCT_PER_24H, SWEEP_RATE_NM_PER_S, SWEEP_SPAN_NM, SWEEP_PERIOD_S, REMATE_N,
     REMATE_MEAN_DB, REMATE_MEAN_PLUS_3SIGMA_DB, SUN_STEP_S, SQUELCH_OMA_DBM, JUNCTION_RANGE_C, BIAS_RANGE_V,
 )
-from mrm.units import C0, T0_K
+from mrm.units import T0_K
 
 __all__ = [
     "static", "a1_slide10_aggressor", "a2_808_aggressor", "a1_slide10_aggressor_pd_adjacent",
@@ -103,7 +103,7 @@ def a1_slide10_aggressor(*, site: str = "aggressor", victim_ring: int = 0, refer
     defaults = {"thermal.t_base_k": _c_to_k(t_base_c)} if set_base else {}
     return generators.Scenario(
         name="a1_slide10_aggressor", defaults=defaults,
-        aggressors=(generators.AggressorSpec(site=site, victim_ring=int(victim_ring), target=target,
+        aggressors=(generators.AggressorSpec(site=site, victim_ring=victim_ring, target=target,
                                              note="power calibrated so that the victim ring follows the target"),),
         description=f"A1 slide-10 aggressor ({waveform}, {referencing} referencing): {t_max_c} - {delta_t_k} "
                     f"|sin(pi t/{period_s})| degC at ring {victim_ring}",
@@ -168,7 +168,7 @@ def a2_808_aggressor(*, site: str = "aggressor", victim_ring: int = 0, referenci
     defaults = {"thermal.t_base_k": _c_to_k(base_c)} if set_base else {}     # a default - stacks with soak / cold start
     return generators.Scenario(
         name="a2_808_aggressor", defaults=defaults,
-        aggressors=(generators.AggressorSpec(site=site, victim_ring=int(victim_ring), target=target),),
+        aggressors=(generators.AggressorSpec(site=site, victim_ring=victim_ring, target=target),),
         description=f"A2 808 degC/s aggressor, reading {reading}, dT {swing_k:.4g} K, period {period_s} s",
         provenance=({"item": "A2", "value": [rate_k_per_s, t_low_c, period_s], "provenance": "printed",
                      "source": "LM26-P", "note": f"reading {reading} (hypothesis)"},))
@@ -248,27 +248,27 @@ def aggressor_direct(*, site: str = "aggressor", waveform: str = "square", power
                                        "verification log item 5): use a1_slide10_aggressor with a target, or "
                                        "waveform='rectified_sine' for a power waveform")
     if waveform == "square":
-        component = generators.square("thermal.aggressor_w", period_s, duty, amp=power_w, **component_options)
+        component = generators.assembly_square("thermal.aggressor_w", period_s, duty, amp=power_w, **component_options)
     elif waveform == "burst":
         if burst_on_s <= 0:
             raise generators.ScenarioError("burst needs burst_on_s > 0")
-        component = generators.const("thermal.aggressor_w", power_w, **component_options)
+        component = generators.assembly_constant("thermal.aggressor_w", power_w, **component_options)
     elif waveform == "sawtooth":
-        component = generators.sawtooth("thermal.aggressor_w", period_s, fall_s=fall_s, amp=power_w,
+        component = generators.assembly_sawtooth("thermal.aggressor_w", period_s, fall_s=fall_s, amp=power_w,
             **component_options)
     elif waveform == "triangle":
-        component = generators.triangle("thermal.aggressor_w", period_s, amp=power_w, **component_options)
+        component = generators.assembly_triangle("thermal.aggressor_w", period_s, amp=power_w, **component_options)
     elif waveform == "rectified_sine":
-        component = generators.rect_sine("thermal.aggressor_w", period_s, amp=power_w, **component_options)
+        component = generators.assembly_rectified_sine("thermal.aggressor_w", period_s, amp=power_w, **component_options)
     elif waveform == "const":
-        component = generators.const("thermal.aggressor_w", power_w, **component_options)
+        component = generators.assembly_constant("thermal.aggressor_w", power_w, **component_options)
     else:
         raise generators.ScenarioError(f"unknown aggressor waveform {waveform!r}")
     if burst_on_s > 0:
-        component = generators.with_burst(component, burst_on_s, burst_off_s)
+        component = generators.assembly_burst(component, burst_on_s, burst_off_s)
     record = {"provenance": provenance, "source": "", "note": f"direct power waveform {waveform}"}
     return generators.Scenario(name="aggressor_direct",
-                               aggressors=(generators.AggressorSpec(site=site, victim_ring=int(victim_ring),
+                               aggressors=(generators.AggressorSpec(site=site, victim_ring=victim_ring,
                                                                     power=(component,), record=record),),
                                description=f"direct aggressor power {waveform} {power_w} W at {site}")
 
@@ -317,7 +317,7 @@ def soak(*, t_low_c: float = SOAK_T_LOW_C, t_high_c: float = SOAK_T_HIGH_C, cycl
         raise generators.ScenarioError("start must be low or high")
     phase = 0.0 if start == "low" else cycle_s / 2
     total = n_cycles * cycle_s
-    component = generators.triangle("thermal.t_base_k", cycle_s, amp=t_high_c - t_low_c, offset=_c_to_k(t_low_c),
+    component = generators.assembly_triangle("thermal.t_base_k", cycle_s, amp=t_high_c - t_low_c, offset=_c_to_k(t_low_c),
                             absolute=True, slow=compressible, phase_s=phase, t1_s=total, hold_after=True, label="soak",
                             stream="scenario_soak", provenance="read-off", source="LM26-S",
                             note="slide 10 left: 33-108 degC, ~90 cycles of ~20.3 min, ~0.124 degC/s, 30.4 h")
@@ -343,7 +343,7 @@ def xpu_power_step(*, rate_k_per_s: float = XPU_RATE_K_PER_S_RANGE[1], t_peak_ra
                    t_down_s: float | None = None) -> generators.Scenario:
     rise_duration_s = 2.0 * t_peak_rate_s                                       # duration of the rise, s
     rise_k = 2.0 * rise_duration_s * rate_k_per_s / math.pi if delta_k is None else float(delta_k)
-    components = [generators.smooth_step("thermal.xpu_rise_k", t0_s, rise_duration_s, amp=rise_k, label="xpu_up",
+    components = [generators.assembly_smooth_step("thermal.xpu_rise_k", t0_s, rise_duration_s, amp=rise_k, label="xpu_up",
         stream="scenario_xpu",
                                     provenance="printed", source="textbook-REF",
                                     note=f"[MRVL] {rate_k_per_s} degC/s within ~{t_peak_rate_s * 1e3:.0f} ms "
@@ -351,7 +351,7 @@ def xpu_power_step(*, rate_k_per_s: float = XPU_RATE_K_PER_S_RANGE[1], t_peak_ra
     if t_down_s is not None:
         if t_down_s < t0_s + rise_duration_s:
             raise generators.ScenarioError("t_down_s must come after the rise has finished")
-        components.append(generators.smooth_step("thermal.xpu_rise_k", t_down_s, rise_duration_s, amp=-rise_k,
+        components.append(generators.assembly_smooth_step("thermal.xpu_rise_k", t_down_s, rise_duration_s, amp=-rise_k,
             label="xpu_down",
                                             stream="scenario_xpu", provenance="assumed",
                                             note="return to the old state"))
@@ -382,26 +382,28 @@ def laser_drift(*, mode: str = "linear", drift_nm_per_24h: float = LASER_DRIFT_N
     if mode not in ("linear", "random_walk"):
         raise generators.ScenarioError("mode must be linear or random_walk")
     wavelength_m = lambda_nm * 1e-9
-    frequency_change_24h_hz = _dnu_hz(wavelength_sign * drift_nm_per_24h * 1e-9,
-        wavelength_m)                         # Hz per 24 h
+    change_m = wavelength_sign * drift_nm_per_24h * 1e-9
+    if not (math.isfinite(wavelength_m) and math.isfinite(change_m) and min(wavelength_m, wavelength_m + change_m) > 0):
+        raise generators.ScenarioError("laser drift must start and end at a positive finite wavelength")
+    frequency_change_24h_hz = physics_frequency_shift_hz(wavelength_m, change_m)
     power_change_24h_db = 10.0 * math.log10(1.0 + power_sign * power_drift_pct_per_24h / 100.0)          # dB per 24 h
-    elements = _elements(lines)
+    elements = validation_element_indices(lines)
     component_options = dict(elements=elements, slow=compressible, stream="scenario_laser_drift", provenance="printed",
               source="YOLE")
     if mode == "linear":
-        components = (generators.random_walk("laser.dfreq_hz", knot_s=knot_s, sigma_per_rt_s=0.0,
+        components = (generators.assembly_random_walk("laser.dfreq_hz", knot_s=knot_s, sigma_per_rt_s=0.0,
                                         drift_per_s=frequency_change_24h_hz / _DAY_S, label="laser_freq_drift",
                                         note="linear drift at the 24 h limit", **component_options),
-                 generators.random_walk("laser.power_delta_db", knot_s=knot_s, sigma_per_rt_s=0.0,
+                 generators.assembly_random_walk("laser.power_delta_db", knot_s=knot_s, sigma_per_rt_s=0.0,
                                         drift_per_s=power_change_24h_db / _DAY_S, label="laser_power_drift",
                                         note="linear drift at the 24 h limit", **component_options))
     else:
         threshold_sigma = 3.48          # derived - 4 (1 - Phi(z)) = 1e-3
-        components = (generators.random_walk("laser.dfreq_hz", knot_s=knot_s,
+        components = (generators.assembly_random_walk("laser.dfreq_hz", knot_s=knot_s,
                                         sigma_per_rt_s=abs(frequency_change_24h_hz) / threshold_sigma / math.sqrt(_DAY_S), common=common,
                                         label="laser_freq_drift", note="random walk, 1e-3 to exceed the "
                                         "24 h limit", **component_options),
-                 generators.random_walk("laser.power_delta_db", knot_s=knot_s,
+                 generators.assembly_random_walk("laser.power_delta_db", knot_s=knot_s,
                                         sigma_per_rt_s=abs(power_change_24h_db) / threshold_sigma / math.sqrt(_DAY_S), common=common,
                                         label="laser_power_drift", note="random walk", **component_options))
     return generators.Scenario(name="laser_drift", components=components, time_compression=time_compression,
@@ -420,16 +422,21 @@ def laser_sweep_emulation(*, rate_nm_per_s: float = SWEEP_RATE_NM_PER_S, span_nm
                           t0_s: float = 0.0, lambda_nm: float = LAMBDA_REF_M * 1e9) -> generators.Scenario:
     if direction not in ("heating", "cooling"):
         raise generators.ScenarioError("direction must be heating or cooling")
+    if not (math.isfinite(span_nm) and span_nm > 0 and math.isfinite(rate_nm_per_s) and rate_nm_per_s > 0):
+        raise generators.ScenarioError("laser sweep span and rate must be positive and finite")
     ramp_s = span_nm / rate_nm_per_s
     plateau_s = (period_s - 2 * ramp_s) / 2
     if plateau_s < 0:
         raise generators.ScenarioError(f"two {ramp_s} s ramps do not fit in a {period_s} s period")
-    amplitude_hz = abs(_dnu_hz(span_nm * 1e-9, lambda_nm * 1e-9)) * (1.0 if direction == "heating" else -1.0)
-    component = generators.trapezoid("laser.dfreq_hz", period_s, ramp_s, plateau_s, ramp_s, amp=amplitude_hz,
-        elements=_elements(lines),
-                             t0_s=t0_s, label="laser_sweep", stream="scenario_laser_sweep", provenance="printed",
-                             source="SIB",
-                             note="50 nm/s over 4 nm (printed); 0.44 s period (read-off); 0.14 s plateaus (inferred)")
+    # Each selected line receives the same frequency offset calculated at lambda_nm.
+    # Heating a ring moves its resonance red. Scanning the laser blue produces the same direction of relative detuning.
+    change_m = (-span_nm if direction == "heating" else span_nm) * 1e-9
+    component = generators.Component(
+        "laser.dfreq_hz", "wavelength_sweep", period_s=period_s,
+        params=(ramp_s, plateau_s, ramp_s, lambda_nm * 1e-9, change_m),
+        elements=validation_element_indices(lines), t0_s=t0_s, label="laser_sweep", stream="scenario_laser_sweep",
+        provenance="printed", source="SIB",
+        note="The published example uses 50 nm/s over 4 nm. Its 0.44 s period is read off and the plateaus are inferred.")
     return generators.Scenario(name="laser_sweep_emulation", components=(component,),
                                description=f"laser sweep {rate_nm_per_s} nm/s over {span_nm} nm, period {period_s} s")
 
@@ -441,14 +448,14 @@ def laser_sweep_emulation(*, rate_nm_per_s: float = SWEEP_RATE_NM_PER_S, span_nm
 def laser_failover(*, line: int = 0, t_fail_s: float = 0.01, gap_s: float = 0.0, dfreq_step_ghz: float = 10.0,
                    dpower_db: float = -1.0) -> generators.Scenario:
     t_on = t_fail_s + gap_s
-    components = [generators.step("laser.dfreq_hz", t_on, dfreq_step_ghz * 1e9, elements=(int(line),),
+    components = [generators.assembly_step("laser.dfreq_hz", t_on, dfreq_step_ghz * 1e9, elements=(validation_scenario_index(line, "laser line"),),
                              label="failover_freq", stream="scenario_failover", provenance="assumed", source="YOLE",
                              note="spare laser residual tuning error (assumed size)"),
-             generators.step("laser.power_delta_db", t_on, dpower_db, elements=(int(line),), label="failover_power",
+             generators.assembly_step("laser.power_delta_db", t_on, dpower_db, elements=(validation_scenario_index(line, "laser line"),), label="failover_power",
                              stream="scenario_failover", provenance="assumed", source="YOLE",
                              note="spare laser power difference (assumed size)")]
     if gap_s > 0:
-        components.append(generators.pulse("laser.line_enable", t_fail_s, t_on, -1.0, elements=(int(line),),
+        components.append(generators.assembly_pulse("laser.line_enable", t_fail_s, t_on, -1.0, elements=(validation_scenario_index(line, "laser line"),),
                                       label="failover_dark", stream="scenario_failover", provenance="assumed",
                                       note="line dark during the switch-over"))
     return generators.Scenario(name="laser_failover", components=tuple(components),
@@ -464,7 +471,7 @@ def line_enable(*, events: Sequence[Sequence[Any]] = ((0.01, 0, False),)) -> gen
     per_line: dict[int, list[tuple[float, float]]] = {}
     for event in events:
         time_s, lines, on = float(event[0]), event[1], bool(event[2])
-        for line_index in _elements(lines) or ():
+        for line_index in validation_element_indices(lines) or ():
             per_line.setdefault(line_index, []).append((time_s, 1.0 if on else 0.0))
     components = []
     for line_index, line_events in sorted(per_line.items()):
@@ -494,7 +501,7 @@ def connector_remate(*, n_remates: int = REMATE_N, interval_s: float = 1.0, t0_s
         -> generators.Scenario:
     loss_sigma_db = (REMATE_MEAN_PLUS_3SIGMA_DB - REMATE_MEAN_DB) / 3.0 if sigma_db is None else float(sigma_db)
     end_s = t0_s + n_remates * interval_s
-    components = [generators.random_levels("optical.input_loss_delta_db", interval_s=interval_s, dist="normal", a=0.0,
+    components = [generators.assembly_random_levels("optical.input_loss_delta_db", interval_s=interval_s, dist="normal", a=0.0,
                                       b=loss_sigma_db, lo=-mean_db, t0_s=t0_s, t1_s=end_s, hold_after=True,
                                           label="remate_loss",
                                       stream="scenario_remate", provenance="literature", source="textbook-REF",
@@ -503,7 +510,7 @@ def connector_remate(*, n_remates: int = REMATE_N, interval_s: float = 1.0, t0_s
     if dark_s > 0:
         if dark_s >= interval_s:
             raise generators.ScenarioError("dark_s must be shorter than interval_s")
-        components.append(generators.square("laser.line_enable", interval_s, dark_s / interval_s, amp=-1.0, t0_s=t0_s,
+        components.append(generators.assembly_square("laser.line_enable", interval_s, dark_s / interval_s, amp=-1.0, t0_s=t0_s,
                                        t1_s=end_s, label="remate_dark", stream="scenario_remate", provenance="assumed",
                                        note="connector open during each insertion"))
     return generators.Scenario(name="connector_remate", components=tuple(components),
@@ -515,7 +522,7 @@ def connector_remate(*, n_remates: int = REMATE_N, interval_s: float = 1.0, t0_s
 # the default +1.05 dB is the 3-sigma change of one re-mate (derived from [ECTC] via textbook Ch18).
 def fibre_loss_step(*, t_s: float = 0.01, delta_db: float = REMATE_MEAN_PLUS_3SIGMA_DB - REMATE_MEAN_DB) \
         -> generators.Scenario:
-    component = generators.step("optical.input_loss_delta_db", t_s, delta_db, label="fibre_loss_step",
+    component = generators.assembly_step("optical.input_loss_delta_db", t_s, delta_db, label="fibre_loss_step",
                         stream="scenario_fibre", provenance="literature", source="textbook-REF",
                         note="3-sigma re-mate change (derived)")
     return generators.Scenario(name="fibre_loss_step", components=(component,),
@@ -536,7 +543,7 @@ def traffic_start_stop(*, t_start_s: float = 0.01, t_stop_s: float | None = None
     edges = [t_start_s] + ([t_stop_s] if t_stop_s is not None else [])
     def st(on, off):                    # state before the start, after the start (and after the stop)
         return [off, on] + ([off] if t_stop_s is not None else [])
-    elements = _elements(rings)
+    elements = validation_element_indices(rings)
     component_options = dict(elements=elements, stream="scenario_traffic", provenance="assumed", source="",
               note="traffic on/off state (07 P0-11)")
     components = (_state_pwl("data.driver_enable", edges, st(1.0, 0.0), label="traffic_driver", **component_options),
@@ -558,8 +565,8 @@ def squelch(*, t_on_s: float = 0.01, t_off_s: float | None = None, residual_swin
         -> generators.Scenario:
     # add residual - 1 to the nominal swing factor.
     # the lower bound clips the result to zero when traffic is already off.
-    component = generators.pulse("data.swing_scale", t_on_s, math.inf if t_off_s is None else t_off_s,
-                         float(residual_swing) - 1.0, elements=_elements(rings), label="squelch",
+    component = generators.assembly_pulse("data.swing_scale", t_on_s, math.inf if t_off_s is None else t_off_s,
+                         float(residual_swing) - 1.0, elements=validation_element_indices(rings), label="squelch",
                          stream="scenario_squelch", provenance="printed", source="OCP",
                          note="OCI squelch: <= -15 dBm OMA with average power kept")
     return generators.Scenario(name="squelch", components=(component,), description=f"squelch from {t_on_s} s")
@@ -575,7 +582,7 @@ def idle(*, t0_s: float = 0.01, t1_s: float | None = None, level: float = 0.0, r
     edges = [t0_s] + ([t1_s] if t1_s is not None else [])
     def st(v_idle, v_norm):             # state before t0_s, while idle (and after t1_s)
         return [v_norm, v_idle] + ([v_norm] if t1_s is not None else [])
-    elements = _elements(rings)
+    elements = validation_element_indices(rings)
     component_options = dict(elements=elements, stream="scenario_idle", provenance="assumed", source="",
         note="idle constant level")
     components = (_state_pwl("data.ones_density", edges, st(float(level), 0.5), label="idle_ones", **component_options),
@@ -601,7 +608,7 @@ def training_pattern(*, bits: str = "10", t0_s: float = 0.01, duration_s: float 
 
     def st(v_pat, v_norm):              # state before t0_s, during the pattern (and after it)
         return [v_norm, v_pat] + ([v_norm] if duration_s is not None else [])
-    component_options = dict(elements=_elements(rings), stream="scenario_training", provenance="assumed", source="",
+    component_options = dict(elements=validation_element_indices(rings), stream="scenario_training", provenance="assumed", source="",
               note=f"training word {word!r}: ones {ones_fraction:.4g}, transitions {transition_density:.4g} per bit (derived)")
     components = (_state_pwl("data.ones_density", edges, st(ones_fraction, 0.5), label="training_ones",
         **component_options),
@@ -620,7 +627,7 @@ def ones_density_steps(*, levels: Sequence[float] = (0.0, 0.5, 1.0), step_s: flo
     level_values = [float(x) for x in levels]
     if not level_values or any(not 0.0 <= x <= 1.0 for x in level_values):
         raise generators.ScenarioError("levels must be in [0, 1]")
-    elements = _elements(rings)
+    elements = validation_element_indices(rings)
     component_options = dict(elements=elements, absolute=True, t0_s=t0_s, hold_before=True,
         stream="scenario_ones_density",
               provenance="printed", source="SUN15", note="ones density steps every 200 ms (Sun et al. 2015)")
@@ -632,17 +639,17 @@ def ones_density_steps(*, levels: Sequence[float] = (0.0, 0.5, 1.0), step_s: flo
             times_s += [i * step_s, (i + 1) * step_s]
             ones_values += [x, x]
         transition_values = [2 * x * (1 - x) for x in ones_values]
-        components = (generators.pwl("data.ones_density", times_s, ones_values, periodic=True, period_s=n * step_s,
+        components = (generators.assembly_linear_table("data.ones_density", times_s, ones_values, periodic=True, period_s=n * step_s,
             label="ones_cycle",
                                 **component_options),
-                 generators.pwl("data.transition_density", times_s, transition_values, periodic=True,
+                 generators.assembly_linear_table("data.transition_density", times_s, transition_values, periodic=True,
                      period_s=n * step_s,
                                 label="td_cycle", **component_options))
     elif mode == "random":
-        components = (generators.random_levels("data.ones_density", interval_s=step_s, dist="choice",
+        components = (generators.assembly_random_levels("data.ones_density", interval_s=step_s, dist="choice",
             choices=level_values,
                                           common=common, link="ones_density", label="ones_random", **component_options),
-                 generators.random_levels("data.transition_density", interval_s=step_s, dist="choice",
+                 generators.assembly_random_levels("data.transition_density", interval_s=step_s, dist="choice",
                      choices=level_values,
                                           common=common, link="ones_density", map="bernoulli_td", label="td_random",
                                           **component_options))
@@ -659,7 +666,7 @@ def ones_density_steps(*, levels: Sequence[float] = (0.0, 0.5, 1.0), step_s: flo
 # 100 kHz keeps 10 samples per period at the 1 us tick.
 def bias_ripple(*, amplitude_v: float = 0.005, freq_hz: float = 100e3, rings=None, phase_s: float = 0.0,
                 t0_s: float = 0.0) -> generators.Scenario:
-    component = generators.sine("tx.bias_offset_v", 1.0 / freq_hz, amp=amplitude_v, elements=_elements(rings),
+    component = generators.assembly_sine("tx.bias_offset_v", 1.0 / freq_hz, amp=amplitude_v, elements=validation_element_indices(rings),
                         phase_s=phase_s, t0_s=t0_s, label="bias_ripple", stream="scenario_bias", provenance="assumed",
                         source="", note="supply ripple (assumed size and frequency)")
     return generators.Scenario(name="bias_ripple", components=(component,),
@@ -668,7 +675,7 @@ def bias_ripple(*, amplitude_v: float = 0.005, freq_hz: float = 100e3, rings=Non
 
 # a bias droop or step of `delta_v` (V) at t_s (s) on `tx.bias_offset_v` (additive. the size is assumed).
 def bias_step(*, t_s: float = 0.01, delta_v: float = -0.05, rings=None) -> generators.Scenario:
-    component = generators.step("tx.bias_offset_v", t_s, delta_v, elements=_elements(rings), label="bias_step",
+    component = generators.assembly_step("tx.bias_offset_v", t_s, delta_v, elements=validation_element_indices(rings), label="bias_step",
                         stream="scenario_bias", provenance="assumed", note="bias droop (assumed)")
     return generators.Scenario(name="bias_step", components=(component,),
         description=f"bias step {delta_v} V at {t_s} s")
@@ -683,7 +690,7 @@ def reloma_plane(*, biases_v: Sequence[float] = (1.0, 1.5, 2.0, 2.25, 2.5, 3.0, 
                  sweep_s: float = 10.0) -> generators.Scenario:
     n_biases = len(biases_v)
     # a triangle (up for bias 0, down for bias 1, ...), so the base temperature never jumps by 105 K between biases
-    base_temp = generators.triangle("thermal.t_base_k", 2.0 * sweep_s, amp=t_high_c - t_low_c,
+    base_temp = generators.assembly_triangle("thermal.t_base_k", 2.0 * sweep_s, amp=t_high_c - t_low_c,
                                     offset=_c_to_k(t_low_c), absolute=True, t1_s=n_biases * sweep_s, hold_after=True,
                                     label="reloma_temperature", stream="scenario_reloma", provenance="printed",
                                     source="LM26-S", note="0-105 degC closed-loop junction range")
@@ -703,13 +710,13 @@ def reloma_plane(*, biases_v: Sequence[float] = (1.0, 1.5, 2.0, 2.25, 2.5, 3.0, 
 def cold_start(*, ambient_c_range: Sequence[float] = JUNCTION_RANGE_C, laser_turn_on_s: float = 0.0,
                lines=None) -> generators.Scenario:
     lo, hi = float(ambient_c_range[0]), float(ambient_c_range[1])
-    components = [generators.random_levels("thermal.t_base_k", interval_s=math.inf, dist="uniform", a=_c_to_k(lo),
+    components = [generators.assembly_random_levels("thermal.t_base_k", interval_s=math.inf, dist="uniform", a=_c_to_k(lo),
                                       b=_c_to_k(hi), absolute=True, label="cold_ambient",
                                       stream="scenario_cold_start", provenance="printed", source="LM26-S",
                                       note="ambient uniform over 0-105 degC")]
     if laser_turn_on_s > 0:
-        components.append(generators.pwl("laser.line_enable", [0.0, laser_turn_on_s], [0.0, 1.0], absolute=True,
-                                    elements=_elements(lines), label="laser_turn_on", stream="scenario_cold_start",
+        components.append(generators.assembly_linear_table("laser.line_enable", [0.0, laser_turn_on_s], [0.0, 1.0], absolute=True,
+                                    elements=validation_element_indices(lines), label="laser_turn_on", stream="scenario_cold_start",
                                     provenance="assumed", note="laser turn-on ramp"))
     return generators.Scenario(name="cold_start", components=tuple(components),
                                reset=generators.ResetSpec(start="cold", heater_init="zero", factory_cal=False,
@@ -736,20 +743,6 @@ def _c_to_k(t_c: float) -> float:
     return float(t_c) + T0_K
 
 
-# frequency change (Hz) of a wavelength change — dnu = -c dlambda / lambda^2 (first order. m in, Hz out).
-def _dnu_hz(dlambda_m: float, lambda_m: float) -> float:
-    return -C0 * dlambda_m / (lambda_m * lambda_m)
-
-
-# element indices as a tuple — None stays None (all elements), an int becomes a 1-tuple.
-def _elements(x) -> tuple[int, ...] | None:
-    if x is None:
-        return None
-    if isinstance(x, (int, np.integer)):
-        return (int(x),)
-    return tuple(int(i) for i in x)
-
-
 # build an absolute piecewise-constant signal from edges and interval states.
 # start with states[0].
 # each edge switches to the next state.
@@ -769,5 +762,5 @@ def _state_pwl(signal: str, edges_s: Sequence[float], states: Sequence[float], *
         values += [float(states[i]), float(states[i + 1])]
     if len(times_s) == 1:
         times_s, values = [0.0, 1.0], [values[0], values[0]]
-    return generators.pwl(signal, times_s, values, absolute=True, elements=elements, label=label, stream=stream,
+    return generators.assembly_linear_table(signal, times_s, values, absolute=True, elements=elements, label=label, stream=stream,
                           provenance=provenance, source=source, note=note)

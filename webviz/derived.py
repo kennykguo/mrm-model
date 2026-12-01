@@ -640,8 +640,8 @@ def inputs_json(R, S_frames):
     per = dec // SAMPLE
     n_end = S_frames * dec
     ticks = np.arange(0, n_end + 1, SAMPLE, dtype=np.int64)
-    fr = arr.render(ticks=ticks)
-    active = set(arr.active_signals)
+    fr = arr.assembly_disturbance_frame(ticks=ticks)
+    active = set(arr.helper_active_signals)
     out = []
     for spec in generators.SIGNALS:
         if spec.name not in arr.layout:

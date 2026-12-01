@@ -151,7 +151,7 @@ def test_online_barrel_shift_when_the_chip_cools():
     from mrm.scenarios import generators
     cfg = load_g26(overrides=["controller_interface.bind.tx.assignment=controller",
                               "array.heater_supply_current_max_a=0.16"], knowledge=KNOW)
-    base_temp = generators.pwl("thermal.t_base_k", [0.0, 30e-3, 35e-3], [298.15, 298.15, 258.15], absolute=True,
+    base_temp = generators.assembly_linear_table("thermal.t_base_k", [0.0, 30e-3, 35e-3], [298.15, 298.15, 258.15], absolute=True,
                                label="cool")                         # -40 K from 30 ms to 35 ms
     cool = generators.Scenario(name="cool", components=(base_temp,))
     ctrl = WdmSupervisor(policy="cyclic")

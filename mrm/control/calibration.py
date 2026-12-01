@@ -171,7 +171,7 @@ class FactoryProcedure:
         tv = np.array(t_k)
         v = np.array(vals).T                                  # (L, n)
         # the note text is part of the scenario fingerprint - keep it as it is
-        comps = (generators.pwl("laser.line_enable", tv, v[None, :, :], absolute=True, label="factory_lines",
+        comps = (generators.assembly_linear_table("laser.line_enable", tv, v[None, :, :], absolute=True, label="factory_lines",
                                 provenance="assumed", note="factory line coding (07 P1-1)"),)
         return generators.Scenario(name="factory_cal", components=comps,
                                    defaults={"thermal.t_base_k": self.ambient_c + 273.15},

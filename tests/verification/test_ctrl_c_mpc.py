@@ -148,12 +148,12 @@ def test_mpc_code_limit_binds(cfg):
     stays within [code_min + margin, code_max - margin], the rings that reach the limit report bound_active, and the
     filter (propagated with the applied command) stays finite and consistent (no wind-up: the command leaves the
     limit as soon as the demand falls)."""
-    from mrm.scenarios.generators import Scenario, step
+    from mrm.scenarios.generators import Scenario, assembly_step
     from mrm.control.api import ControllerSpec
     spec = ControllerSpec.from_config(cfg, n_batch=1, nominal=cfg)
     u0 = mpc.LinearMPC().build_mpc(spec).lqg.u0
     margin = int(65535 - np.ceil(u0.max()) - 30)
-    sc = Scenario(name="pstep", components=(step("laser.power_delta_db", 4e-4, 0.5),))
+    sc = Scenario(name="pstep", components=(assembly_step("laser.power_delta_db", 4e-4, 0.5),))
     rig = build_rig(cfg, scenario=sc)
     hold(rig, 30)
     ctrl = mpc.LinearMPC(code_margin=margin)

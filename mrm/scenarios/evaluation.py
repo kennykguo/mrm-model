@@ -8,6 +8,7 @@ from numba import njit
 
 from mrm.core import rng
 
+from .wavelength import physics_frequency_shift_hz
 from .signals import (
     CF_AMP,
     CF_BURST_OFF,
@@ -52,6 +53,7 @@ from .signals import (
     K_SINE,
     K_SMOOTH_STEP,
     K_TRAPEZOID,
+    K_WAVELENGTH_SWEEP,
     MAP_BERNOULLI_TD,
     NO_BREAK,
     SF_HI,
@@ -191,17 +193,21 @@ def _raw_value(kind, x, period, p0, p1, p2, p3, p4, flags, dist, tab, tab_off, t
                cache, cache_off):
     if kind == K_CONST:
         return 1.0
-    if kind == K_TRAPEZOID:                                  # p0 rise, p1 high, p2 fall (ticks)
+    if kind == K_TRAPEZOID or kind == K_WAVELENGTH_SWEEP:
         xm = _mod_positive(x, period)
         if xm < p0:
-            return xm / p0
-        xm -= p0
-        if xm < p1:
-            return 1.0
-        xm -= p1
-        if xm < p2:
-            return 1.0 - xm / p2
-        return 0.0
+            fraction = xm / p0
+        else:
+            xm -= p0
+            if xm < p1:
+                fraction = 1.0
+            else:
+                xm -= p1
+                fraction = 1.0 - xm / p2 if xm < p2 else 0.0
+        # The published optical scan is linear in wavelength. Convert the instantaneous wavelength at each evaluation.
+        if kind == K_WAVELENGTH_SWEEP:
+            return physics_frequency_shift_hz(p3, fraction * p4)
+        return fraction
     if kind == K_RECT_SINE:
         return abs(math.sin(math.pi * (_mod_positive(x, period) / period)))
     if kind == K_SINE:
@@ -224,6 +230,9 @@ def _raw_value(kind, x, period, p0, p1, p2, p3, p4, flags, dist, tab, tab_off, t
             return tab[val_off + n - 1]
         ta = tab[tab_off + i]
         tb = tab[tab_off + i + 1]
+        # A bias sample can be followed by an absent command. At the knot its own value is exact even when the next value is NaN.
+        if x_tab == ta:
+            return tab[val_off + i]
         fr = (x_tab - ta) / (tb - ta)
         return tab[val_off + i] + fr * (tab[val_off + i + 1] - tab[val_off + i])
     if kind == K_SAMPLED:                                    # p0 sample interval (ticks)
@@ -247,7 +256,7 @@ def _raw_value(kind, x, period, p0, p1, p2, p3, p4, flags, dist, tab, tab_off, t
             i0 = np.int64(math.floor(u))
             fr = u - i0
             i1 = i0 + 1
-        if (flags & FL_LINEAR) != 0:
+        if (flags & FL_LINEAR) != 0 and fr != 0.0:
             return tab[base + i0] + fr * (tab[base + i1] - tab[base + i0])
         return tab[base + i0]
     if kind == K_RANDOM_WALK:                                # p0 knot (ticks), p1 sd per knot, p2 drift per knot
@@ -403,7 +412,7 @@ def _raw_next_break(kind, x, period, p0, p1, p2, flags, tab, tab_off, tab_len, h
     inf = math.inf
     if kind == K_CONST:
         return inf
-    if kind == K_TRAPEZOID:                                  # corners at p0, p0 + p1, p0 + p1 + p2 and the period end
+    if kind == K_TRAPEZOID or kind == K_WAVELENGTH_SWEEP:   # corners at p0, p0 + p1, p0 + p1 + p2 and the period end
         xm = _mod_positive(x, period)
         best = period - xm
         for pos in (p0, p0 + p1, p0 + p1 + p2):

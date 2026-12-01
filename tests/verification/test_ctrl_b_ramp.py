@@ -163,7 +163,7 @@ def test_laser_power_step(nominal):
     (a known limit of a fraction-of-peak lock without re-normalization). The loop must hold lock (no re-acquisition,
     no excursion beyond the moved point after it settles)."""
     cfg, pp, spec = nominal
-    power_step = generators.step("laser.power_delta_db", 2e-3, 10 * math.log10(1.1))       # +10 % at 2 ms
+    power_step = generators.assembly_step("laser.power_delta_db", 2e-3, 10 * math.log10(1.1))       # +10 % at 2 ms
     step = generators.Scenario(name="pstep", components=(power_step,))
     plant = CtrlBPlant(pp, cfg, spec, scenario=step)
     plant.assignment[0, 0] = RING0_FIRST_LINE

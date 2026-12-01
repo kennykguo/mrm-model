@@ -5,6 +5,12 @@ import dataclasses
 import hashlib
 import math
 import zlib
+from numpy.typing import ArrayLike
+
+from .component_inputs import (
+    validation_element_indices, validation_profile_parameters, validation_profile_table, validation_scenario_index,
+    _packing_profile_value,
+)
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
@@ -23,52 +29,35 @@ from .signals import (
     helper_signal_index,
 )
 
-# NumPy reference shapes (used by calibrate.py, the library and the tests)
-
-# NumPy version of the trapezoid raw value (0 -> 1 -> 0) at local times x (array - all times in the same unit).
-def np_trapezoid(x, period, rise, high, fall):
-    xm = np.mod(np.asarray(x, dtype=np.float64), period)
-    out = np.zeros_like(xm)
-    if rise > 0:
-        m = xm < rise
-        out[m] = xm[m] / rise
-    m = (xm >= rise) & (xm < rise + high)
-    out[m] = 1.0
-    if fall > 0:
-        m = (xm >= rise + high) & (xm < rise + high + fall)
-        out[m] = 1.0 - (xm[m] - rise - high) / fall
-    return out
-
-
-# NumPy version of the rect_sine raw value |sin(pi x / P)|, P = `period`.
-def np_rect_sine(x, period):
-    return np.abs(np.sin(np.pi * np.mod(np.asarray(x, dtype=np.float64), period) / period))
-
-
-# NumPy version of the smooth_step raw value - a raised-cosine step, 0 before x = 0 and 1 after `duration`.
-def np_smooth_step(x, duration):
-    x = np.asarray(x, dtype=np.float64)
-    return np.where(x <= 0, 0.0, np.where(x >= duration, 1.0, 0.5 * (1.0 - np.cos(np.pi * np.clip(x, 0, duration)
-                                                                                    / duration))))
-
-
 # data model
 
 # Counter-RNG slot - the low 20 bits of the CRC-32 of `text` (0 <= slot <= mrm.core.rng.SLOT_MAX = 2**20 - 1).
-def _rng_slot(text: str) -> int:
+def _helper_random_slot(
+    text: str,  # text = identity (1) - link name or component identifiers used to address a random-event draw - type str scalar
+) -> (
+    int  # return = slot (1) - stable 20-bit counter address for this component - type int scalar
+):
+    # The generator reserves 20 bits for the slot. Masking a stable checksum gives the same address in separate Python processes.
     return zlib.crc32(text.encode("utf-8")) & 0xFFFFF
 
 
 # `v` as a 1-D float array - one value shared by all worlds (length 1) or one value per world (length B).
-def _world_array(v, name: str) -> np.ndarray:
+def _packing_world_values(
+    v: ArrayLike,  # v = values (signal units) - scalar for all devices or array with shape (worlds,) where worlds counts devices - type ArrayLike
+    name: str,  # name = field (1) - component or property name to report on error - type str scalar
+) -> (
+    np.ndarray  # return = settings (signal units) - shape (rows,) where rows is one for a shared value or the number of simulated worlds - type np.ndarray
+):
     a = np.atleast_1d(np.asarray(v, dtype=np.float64))
+    # An amplitude or offset describes a scalar per world. Waveform samples belong in the value table.
     if a.ndim != 1:
+        # A multidimensional setting would confuse the world axis with signal elements.
         raise ScenarioError(f"{name} must be a scalar or a (B,) array of per-world values, got shape {a.shape}")
     return a
 
 
 # define one generator on one signal.
-# use the builder functions, such as const and pwl.
+# Use the public functions in generators.py to construct a constant, pulse or table.
 # signal - name from SIGNALS.
 # kind - name from KINDS.
 # elements - signal element indices, or None for all.
@@ -139,103 +128,143 @@ class Component:
     note: str = ""
     label: str = ""
 
-    def __post_init__(self):
-        spec = SIGNAL_BY_NAME.get(self.signal)
-        if spec is None:
-            helper_signal_index(self.signal)                    # raises with a suggestion
-        if self.kind not in KINDS:
-            raise ScenarioError(f"unknown generator kind {self.kind!r}; known: {KINDS}")
-        if self.map not in MAPS:
-            raise ScenarioError(f"unknown map {self.map!r}; known: {MAPS}")
-        if self.dist not in DISTS:
-            raise ScenarioError(f"unknown distribution {self.dist!r}; known: {DISTS}")
-        if spec.level == "aggressor":
-            if self.site is None:
-                raise ScenarioError(f"{self.signal} components need site=<aggressor site name>")
-        elif self.site is not None:
-            raise ScenarioError(f"site= is only for thermal.aggressor_w, not {self.signal}")
+    # Validate and freeze one waveform before compilation or fingerprinting.
+    def __post_init__(
+        self: Component,  # self = component (signal units) - one contribution to a named scenario disturbance - type Component
+    ) -> (
+        None  # return = None - validate this scenario record before it is used - type None
+    ):
+        spec = SIGNALS[helper_signal_index(self.signal)]
+        # A generator kind, value mapping and distribution must each have a known numerical implementation.
+        if self.kind not in KINDS or self.map not in MAPS or self.dist not in DISTS:
+            # The signal compiler cannot assign a meaning to an unregistered combination.
+            raise ScenarioError(f"unknown generator kind, map or distribution: {self.kind!r}, {self.map!r}, {self.dist!r}")
+        # The wavelength scan computes a frequency in hertz for the optical input.
+        if self.kind == "wavelength_sweep" and (self.signal != "laser.dfreq_hz" or self.map != "identity"):
+            raise ScenarioError("a wavelength sweep supplies laser.dfreq_hz directly")
+        # Heat power enters a named heater site. Ring and line signals instead use element indices.
+        if (spec.level == "aggressor") != (self.site is not None):
+            # Mixing the two address types would apply the disturbance to the wrong physical location.
+            raise ScenarioError("thermal.aggressor_w needs site=<aggressor site name>; other signals use elements")
+        # Time compression is valid only for external signals designated slow at the device boundary.
         if self.slow and not spec.slow_eligible:
-            raise CompressionError(
-                f"{self.label or self.kind} on {self.signal}: only slow exogenous signals may be time-compressed "
-                f"(compression must never speed up a fast transient); eligible: "
-                f"{[s.name for s in SIGNALS if s.slow_eligible]}")
+            # Speeding up an ineligible disturbance changes its relation to the plant’s physical response.
+            raise CompressionError(f"{self.signal}: only slow exogenous signals may be time-compressed")
+        # The scenario namespace keeps disturbance draws separate from hardware and measurement noise.
         if not self.stream.startswith("scenario_"):
-            raise ScenarioError(f"stream {self.stream!r} must be named scenario_<name> (mrm.core.rng)")
-        if not (self.t1_s > self.t0_s):
-            raise ScenarioError(f"{self.label or self.kind}: window [t0, t1) = [{self.t0_s}, {self.t1_s}) is empty")
-        p = tuple(float(v) for v in self.params) + (0.0,) * (5 - len(self.params))      # always 5 parameters
-        object.__setattr__(self, "params", p[:5])
-        periodic_kinds = ("trapezoid", "rect_sine", "sine")
-        if (self.kind in periodic_kinds or self.periodic) and not (self.period_s > 0 or self.kind == "sampled"):
-            raise ScenarioError(f"{self.label or self.kind}: period_s must be > 0")
-        if self.kind == "trapezoid":
-            r, h, f = p[0], p[1], p[2]
-            if min(r, h, f) < 0 or r + h + f > self.period_s * (1 + 1e-12):
-                raise ScenarioError(f"trapezoid rise/high/fall {r, h, f} must be >= 0 and fit in period "
-                                    f"{self.period_s}")
-        if self.kind == "smooth_step" and not p[0] > 0:
-            raise ScenarioError("smooth_step needs a duration > 0")
-        if self.kind in ("random_walk", "sampled") and not p[0] > 0:
-            raise ScenarioError(f"{self.kind} needs an interval > 0")
-        if self.kind == "random_levels" and not p[0] > 0:
-            raise ScenarioError("random_levels needs an interval > 0 (math.inf for a single level)")
-        if self.kind in ("pwl", "sampled") or (self.kind == "random_levels" and self.dist == "choice"):
-            if self.table_v is None:
-                raise ScenarioError(f"{self.label or self.kind} needs table_v")
-        if self.kind == "pwl":
-            tt = np.asarray(self.table_t, dtype=np.float64)
-            if tt.ndim != 1 or tt.size < 1 or np.any(np.diff(tt) < 0) or not np.all(np.isfinite(tt)):
-                raise ScenarioError("pwl table_t must be a non-decreasing finite 1-D array")
+            # Use the named scenario stream so a seed reproduces this draw.
+            raise ScenarioError(f"stream {self.stream!r} must be named scenario_<name>")
+        # A disturbance can run indefinitely, but needs a finite onset and an end after it begins.
+        if not math.isfinite(self.t0_s) or not self.t1_s > self.t0_s:
+            # Time outside a valid half-open interval cannot select the requested waveform.
+            raise ScenarioError(f"{self.label or self.kind}: invalid time window [{self.t0_s}, {self.t1_s})")
+        # Phase offsets and gating durations must locate real positions on the scenario clock.
+        if not all(map(math.isfinite, (self.phase_s, self.burst_phase_s, self.burst_on_s, self.burst_off_s))):
+            # An infinite or missing phase cannot determine whether the gate is open.
+            raise ScenarioError(f"{self.kind}: phase and burst durations must be finite")
+        # The on and off portions of a burst are elapsed times.
         if self.burst_on_s < 0 or self.burst_off_s < 0:
+            # A negative gate duration reverses the cycle ordering.
             raise ScenarioError("burst_on_s and burst_off_s must be >= 0")
+        # The Bernoulli transition formula assumes a probability between zero and one.
         if self.map == "bernoulli_td" and self.kind == "random_walk":
+            # An unconstrained walk can leave that range, invalidating its transition density.
             raise ScenarioError("map bernoulli_td needs a bounded raw value in [0, 1]; a random walk is unbounded")
-        _world_array(self.amp, "amp")
-        _world_array(self.offset, "offset")
+        object.__setattr__(self, "elements", validation_element_indices(self.elements))
+        params = validation_profile_parameters(self.kind, self.dist, self.params, self.period_s, self.periodic)
+        object.__setattr__(self, "params", params)
+        # Amplitude and offset may vary by device. Freeze each setting with its original scalar or vector shape.
+        for name in ("amp", "offset"):
+            value = _packing_profile_value(getattr(self, name), name, allow_missing=False)
+            _packing_world_values(value, name)
+            object.__setattr__(self, name, value)
+        times, values = validation_profile_table(self.kind, self.dist, self.signal, self.table_t, self.table_v,
+                                                 self.period_s, self.periodic)
+        object.__setattr__(self, "table_t", times)
+        object.__setattr__(self, "table_v", values)
 
     # helpers used by compile and the checks
     # the SignalSpec of the component's signal.
     @property
-    def spec(self) -> SignalSpec:
+    def helper_signal_spec(
+        self: Component,  # self = component (signal units) - one contribution to a named scenario disturbance - type Component
+    ) -> (
+        SignalSpec  # return = signal (mixed units) - name, units, element type, bounds and default for the affected quantity - type SignalSpec
+    ):
         return SIGNAL_BY_NAME[self.signal]
 
     # True for the kinds that draw from the counter RNG.
     @property
-    def is_random(self) -> bool:
+    def helper_uses_random_draws(
+        self: Component,  # self = component (signal units) - one contribution to a named scenario disturbance - type Component
+    ) -> (
+        bool  # return = random (1) - whether this waveform needs clock-indexed random draws - type bool scalar
+    ):
         return self.kind in ("random_walk", "random_levels")
 
     # Counter-RNG slot - from the link when set (linked components share draws), else from signal, label, kind.
     @property
-    def slot(self) -> int:
-        return _rng_slot(self.link or f"{self.signal}|{self.label}|{self.kind}")
+    def helper_draw_slot(
+        self: Component,  # self = component (signal units) - one contribution to a named scenario disturbance - type Component
+    ) -> (
+        int  # return = slot (1) - repeatable counter address shared by components with an explicit link - type int scalar
+    ):
+        # An explicit link lets two disturbances share the same random draw. Otherwise their signal, label and shape identify separate slots.
+        return _helper_random_slot(self.link or f"{self.signal}|{self.label}|{self.kind}")
 
     # Number of per-world rows (1 if every field is shared by all worlds).
-    def world_count(self) -> int:
-        n = {len(_world_array(self.amp, "amp")), len(_world_array(self.offset, "offset"))}
+    def helper_world_count(
+        self: Component,  # self = component (signal units) - one contribution to a named scenario disturbance - type Component
+    ) -> (
+        int  # return = count (worlds) - number of distinct world rows, or one for shared inputs - type int scalar
+    ):
+        n = {len(_packing_world_values(self.amp, "amp")), len(_packing_world_values(self.offset, "offset"))}
+        # Only a table of recorded samples can contribute additional per-device rows.
         if self.table_v is not None and self.kind in ("pwl", "sampled"):
             tv = np.asarray(self.table_v, dtype=np.float64)
+            # One-dimensional values describe time alone. A second axis introduces an explicit world count.
             if tv.ndim >= 2:
                 n.add(tv.shape[0])
         n.discard(1)
+        # All non-broadcast inputs must identify the same set of devices.
         if len(n) > 1:
+            # Inconsistent counts leave no one-to-one assignment of values to worlds.
             raise ScenarioError(f"{self.label or self.kind}: per-world arrays disagree in length {sorted(n)}")
+        # When every value was shared, a single stored row suffices for the batch.
         return n.pop() if n else 1
 
     # JSON-friendly description (arrays as sha256 digests) - used by fingerprints and manifests.
-    def describe(self) -> dict:
-        def enc(v):
-            if v is None:
-                return None
-            a = np.asarray(v, dtype=np.float64)
-            if a.ndim == 0:
-                return float(a)
-            return {"shape": list(a.shape), "sha256": hashlib.sha256(np.ascontiguousarray(a).tobytes()).hexdigest()}
+    def packing_component_record(
+        self: Component,  # self = component (signal units) - one contribution to a named scenario disturbance - type Component
+    ) -> (
+        dict  # return = record (mixed units) - JSON-ready scalar settings and table digests used to identify the experiment - type dict
+    ):
         d = {f.name: getattr(self, f.name) for f in dataclasses.fields(self)}
+        # Replace each potentially large numerical input by its content identity in the run record.
         for k in ("amp", "offset", "table_t", "table_v"):
-            d[k] = enc(d[k])
+            d[k] = _packing_profile_fingerprint(d[k])
         d["params"] = list(self.params)
+        # A missing selector means all elements. An explicit selector retains its order in the saved record.
         d["elements"] = None if self.elements is None else list(self.elements)
         return d
+
+
+# Retain scalar values and identify numerical tables by both their dimensions and their contents.
+def _packing_profile_fingerprint(
+    value: Any,  # value = data (signal units) - scalar, numerical array or missing optional table - type Any
+) -> (
+    float | dict | None  # return = record (signal units) - the scalar itself, a table shape and digest, or None when absent - type float | dict | None
+):
+    # Optional tables are absent for analytic profiles.
+    if value is None:
+        # Leave that absence visible in the component identity.
+        return None
+    array = np.asarray(value, dtype=np.float64)
+    # A zero-dimensional value represents one scalar input.
+    if array.ndim == 0:
+        # Encode the number directly so it stays readable in the run record.
+        return float(array)
+    return {"shape": list(array.shape), "sha256": hashlib.sha256(np.ascontiguousarray(array).tobytes()).hexdigest()}
 
 
 # define an on-die heater whose power in W enters the thermal ROM.
@@ -256,9 +285,26 @@ class AggressorSpec:
     record: Mapping[str, Any] = field(default_factory=dict)
     note: str = ""
 
+    # Identify the physical ring used to calibrate the disturbance power at this site.
+    def __post_init__(
+        self: AggressorSpec,  # self = aggressor (W) - heater site, calibration target and victim ring - type AggressorSpec
+    ) -> (
+        None  # return = None - validate this scenario record before it is used - type None
+    ):
+        ring = validation_scenario_index(self.victim_ring, "aggressor victim ring")
+        # Calibration refers to a physical zero-based victim ring on the device.
+        if ring < 0:
+            # A negative index could otherwise select a ring from the opposite end of the bank.
+            raise ScenarioError("aggressor victim ring must be nonnegative")
+        object.__setattr__(self, "victim_ring", ring)
+
     # True while the aggressor has a target but no calibrated power yet.
     @property
-    def pending(self) -> bool:
+    def helper_needs_calibration(
+        self: AggressorSpec,  # self = aggressor (W) - heater site, target and supplied heating power - type AggressorSpec
+    ) -> (
+        bool  # return = pending (1) - whether the target still needs to be converted to a heater power waveform - type bool scalar
+    ):
         return self.target is not None and not self.power
 
 
@@ -276,8 +322,17 @@ class ResetSpec:
     factory_cal: bool = True
     note: str = ""
 
-    def __post_init__(self):
+    # Check the initial-state labels recorded by this scenario.
+    def __post_init__(
+        self: ResetSpec,  # self = reset (1) - requested initial thermal state and heater initialization - type ResetSpec
+    ) -> (
+        None  # return = None - validate this scenario record before it is used - type None
+    ):
+        # A cold start and a warm biased start are the two declared initial conditions.
         if self.start not in ("cold", "warm"):
+            # An unknown start would leave the initial plant state ambiguous.
             raise ScenarioError(f"reset start must be cold or warm, got {self.start!r}")
+        # The reset description records either factory heater values or zero codes.
         if self.heater_init not in ("factory", "zero"):
+            # Reject unknown heater initialization labels before the scenario is serialized.
             raise ScenarioError(f"heater_init must be factory or zero, got {self.heater_init!r}")

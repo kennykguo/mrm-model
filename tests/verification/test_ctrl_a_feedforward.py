@@ -37,7 +37,7 @@ def run_ramp(ctrl, rate_k_per_s=1000.0, dur_s=0.006):
     loop = harness.ClosedLoop(plant, spec, ctrl)
     loop.run(6000)                                    # MAP + lock (locked by ~3.9 ms) + 2 ms
     t0 = (plant.k_next + 1000) * plant.dt
-    base_ramp = generators.pwl("thermal.t_base_k", [0.0, dur_s], [0.0, rate_k_per_s * dur_s], t0_s=t0, label="ramp",
+    base_ramp = generators.assembly_linear_table("thermal.t_base_k", [0.0, dur_s], [0.0, rate_k_per_s * dur_s], t0_s=t0, label="ramp",
                                provenance="assumed")
     ramp = generators.Scenario(name="base_ramp", components=(base_ramp,))
     plant.set_scenario(harness.stacked(cfg, ramp))

@@ -440,10 +440,10 @@ def _warm_plant(pp, cfg, scenario, code, warm):
 
 def _cw_scenario(t_base_k, bias_v):
     """A static CW scenario: base temperature ``t_base_k`` (K), driver off (no data swing), bias ``bias_v`` (V)."""
-    from mrm.scenarios.generators import Scenario, const
+    from mrm.scenarios.generators import Scenario, assembly_constant
     return Scenario(name="cw_static", defaults={"thermal.t_base_k": float(t_base_k)}, components=(
-        const("data.swing_scale", 0.0, absolute=True), const("data.driver_enable", 0.0, absolute=True),
-        const("tx.bias_v", float(bias_v), absolute=True)))
+        assembly_constant("data.swing_scale", 0.0, absolute=True), assembly_constant("data.driver_enable", 0.0, absolute=True),
+        assembly_constant("tx.bias_v", float(bias_v), absolute=True)))
 
 
 @pytest.fixture(scope="module")
@@ -492,13 +492,13 @@ class ReferenceLockRunner:
 
     def __call__(self, req):
         from mrm.plant.optics import RING_OUTPUT_ROW_TOTAL_CLOCKWISE_DROP_POWER, RING_LINE_OUTPUT_ROW_INPUT_POWER
-        from mrm.scenarios.generators import Scenario, const
+        from mrm.scenarios.generators import Scenario, assembly_constant
 
         pp, cfg = req.pp, req.cfg
         assert pp.n_rings == 1, "ReferenceLockRunner computes ring 0's gain only"
         warm = req.options["warm_state"]
         bias = float(req.options["bias_v"])
-        sc = req.scenario + Scenario(name="bias", components=(const("tx.bias_v", bias, absolute=True),))
+        sc = req.scenario + Scenario(name="bias", components=(assembly_constant("tx.bias_v", bias, absolute=True),))
         code = np.asarray(req.initial_code, dtype=float).copy()
         w = {k: (np.asarray(v)[0, 0] if np.ndim(v) else v) for k, v in warm.items()}
         plant = _warm_plant(pp, cfg, sc, code.astype(np.int64), w)

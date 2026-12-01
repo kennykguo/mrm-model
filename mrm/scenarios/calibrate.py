@@ -223,10 +223,10 @@ class AggressorTarget:
     def printed_k(self, t_s) -> np.ndarray:
         x = np.asarray(t_s, dtype=np.float64) + self.phase_s
         if self.form == "rectified_sine":
-            return self.t_max_k - self.delta_k * generators.np_rect_sine(x, self.period_s)
+            return self.t_max_k - self.delta_k * generators.helper_rectified_sine_profile(x, self.period_s)
         if self.form == "trapezoid":
             period = self.period_s if self.period_s is not None else 1e300
-            return self.t_low_k + self.delta_k * generators.np_trapezoid(x, period, self.rise_s, self.high_s,
+            return self.t_low_k + self.delta_k * generators.helper_trapezoid_profile(x, period, self.rise_s, self.high_s,
                 self.fall_s)
         times_s = np.asarray(self.table_t_s, dtype=np.float64)
         temperatures_k = np.asarray(self.table_k, dtype=np.float64)
@@ -699,7 +699,7 @@ def calibrate_scenario(scenario: "generators.Scenario", responses: Mapping[str, 
     out = {}
     calibrated_scenario = scenario
     for aggressor in scenario.aggressors:
-        if not aggressor.pending:
+        if not aggressor.helper_needs_calibration:
             continue
         if aggressor.site not in responses:
             raise generators.ScenarioError(f"no thermal response given for aggressor site {aggressor.site!r}")

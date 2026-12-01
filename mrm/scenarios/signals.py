@@ -207,7 +207,8 @@ K_SMOOTH_STEP = 5
 K_RANDOM_WALK = 6
 K_RANDOM_LEVELS = 7
 K_SAMPLED = 8
-KINDS = ("const", "pwl", "trapezoid", "rect_sine", "sine", "smooth_step", "random_walk", "random_levels", "sampled")
+K_WAVELENGTH_SWEEP = 9
+KINDS = ("const", "pwl", "trapezoid", "rect_sine", "sine", "smooth_step", "random_walk", "random_levels", "sampled", "wavelength_sweep")
 
 # output maps applied to the raw value - comp_i64[c, CI_MAP].
 MAP_IDENTITY = 0

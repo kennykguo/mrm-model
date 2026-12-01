@@ -100,12 +100,12 @@ def _line_moves():
     """Static scenario plus line moves: a ramp of every line, steps of lines 0 and 3, line 5 dark for 1 ms and a
     0.5 dB laser power drop."""
     return library.static() + generators.Scenario(name="line_moves", components=(
-        generators.pwl("laser.dfreq_hz", [0.0, 2e-3, 10e-3, 30e-3], [0.0, 0.0, 5e9, 5e9], label="ramp",
+        generators.assembly_linear_table("laser.dfreq_hz", [0.0, 2e-3, 10e-3, 30e-3], [0.0, 0.0, 5e9, 5e9], label="ramp",
                        **PROVENANCE_KW),
-        generators.step("laser.dfreq_hz", 12e-3, 10e9, elements=(0,), label="step0", **PROVENANCE_KW),
-        generators.step("laser.dfreq_hz", 14e-3, 30e9, elements=(3,), label="step3", **PROVENANCE_KW),
-        generators.pulse("laser.line_enable", 16e-3, 17e-3, -1.0, elements=(5,), label="dark5", **PROVENANCE_KW),
-        generators.step("laser.power_delta_db", 18e-3, -0.5, label="pdrop", **PROVENANCE_KW)))
+        generators.assembly_step("laser.dfreq_hz", 12e-3, 10e9, elements=(0,), label="step0", **PROVENANCE_KW),
+        generators.assembly_step("laser.dfreq_hz", 14e-3, 30e9, elements=(3,), label="step3", **PROVENANCE_KW),
+        generators.assembly_pulse("laser.line_enable", 16e-3, 17e-3, -1.0, elements=(5,), label="dark5", **PROVENANCE_KW),
+        generators.assembly_step("laser.power_delta_db", 18e-3, -0.5, label="pdrop", **PROVENANCE_KW)))
 
 
 def run_one(name: str, plant_kw: dict):
@@ -146,9 +146,9 @@ def run_one(name: str, plant_kw: dict):
     elif name == "faults_pi":
         cfg = load_g26()
         scenario = library.static() + generators.Scenario(name="faults", components=(
-            generators.pulse("fault.dac_glitch_codes", 6e-3, 9e-3, 40.0, elements=(0, 1, 2, 3), label="glitch",
+            generators.assembly_pulse("fault.dac_glitch_codes", 6e-3, 9e-3, 40.0, elements=(0, 1, 2, 3), label="glitch",
                              **PROVENANCE_KW),
-            generators.pulse("fault.adc_drop", 7e-3, 8e-3, 1.0, elements=(5,), label="drop", **PROVENANCE_KW)))
+            generators.assembly_pulse("fault.adc_drop", 7e-3, 8e-3, 1.0, elements=(5,), label="drop", **PROVENANCE_KW)))
         res = runner.run(cfg, registry.create("pi_lock_c", {}), scenario, duration_s=12e-3,
                          record=record_specs(1, fields=FIELDS + ("er_db", "il_db")), **warm, **common)
     elif name == "backscatter_pi":

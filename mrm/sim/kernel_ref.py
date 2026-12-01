@@ -107,7 +107,7 @@ class ReferenceEngine:
         )
         self.bias = electrical.BiasBank(plant.bias_params, initial_code=plant.S.ring_int[:, kernel.RI_BI_REG])
         self.arr = plant.scen_arrays
-        self.cache = self.arr.new_cache()
+        self.cache = self.arr.cache_draw_history()
         self.laser = LaserBank(
             plant.laser_hw,
             scenario_seeds=scenario_seeds,
@@ -174,7 +174,7 @@ class ReferenceEngine:
         # initialize the first released state before advancing any interval.
         # use scenario ones density at the start tick, not a tick's realized n1/nb.
         # use the reset temperature for either ring.monitor.adc_ref_site choice.
-        dens0 = self.arr.evaluate(self.tick, self.arr.new_cache())["data.ones_density"]
+        dens0 = self.arr.assembly_signals_at_tick(self.tick, self.arr.cache_draw_history())["data.ones_density"]
         self.last = {
             "rho": np.zeros((B, N)),
             "dens": np.array(dens0, float),
@@ -287,8 +287,8 @@ class ReferenceEngine:
             self.edge_j += 1
         heater_cmd, heater_valid, bias_cmd, bias_valid, popped = self.act.io_release_controller_actions(k)
         popped_r = heater_valid.copy()
-        ev0 = self.arr.evaluate(k, self.cache)
-        ev1 = self.arr.evaluate(k + 1, self.cache)
+        ev0 = self.arr.assembly_signals_at_tick(k, self.cache)
+        ev1 = self.arr.assembly_signals_at_tick(k + 1, self.cache)
         # remember a rising reset fault until the next controller edge.
         reset_signal = np.asarray(ev0["fault.controller_reset"]).reshape(B, -1)[:, 0] >= 0.5
         self._ctrl_reset |= reset_signal & ~self._ctrl_reset_prev

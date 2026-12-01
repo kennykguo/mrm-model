@@ -119,7 +119,7 @@ To try open loop under the same disturbance and start from cold:
 For another controller, change \key{controller.name} in your YAML. The \file{examples/controllers/template_python_controller.py}{Python controller template} defines the inputs and outputs.
 
 \sub{Change the waveform}
-Open \file{experiments/worked/recovery_ramp.py}{\key{experiments/worked/recovery_ramp.py}}. It uses the ring and pulse times from the same YAML. In the two lists passed to \key{pwl}, each time in seconds pairs with a drive-swing fraction. Two entries at 6 ms step from one to zero. From 8 to 10 ms the fraction rises linearly to one.
+Open \file{experiments/worked/recovery_ramp.py}{\key{experiments/worked/recovery_ramp.py}}. It uses the ring and pulse times from the same YAML. In the two lists passed to \key{assembly_linear_table}, each time in seconds pairs with a drive-swing fraction. Two entries at 6 ms step from one to zero. From 8 to 10 ms the fraction rises linearly to one.
 \begin{cmd}
 PYTHONPATH=experiments/worked .venv/bin/mrm run experiments/worked/pulse.yaml \
   --set 'scenario.name=recovery_ramp:gradual_recovery'

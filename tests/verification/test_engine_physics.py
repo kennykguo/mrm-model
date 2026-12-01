@@ -247,7 +247,7 @@ def test_selfheat_hysteresis_and_fold_edges(one_ring_lock):
     assert abs(yo_dn - folds[1][1]) < 0.02 * hw, (yo_dn / hw, folds[1][1] / hw)
     # -10 dBm at the ring (G P_abs,max ~ 0.4 HWHM, below the bistability onset): swept across the line (y_o from
     # about -1.6 to +1.6 HWHM), up and down sweeps coincide and nothing jumps
-    low = _scenario_plus(cfg, generators.const("laser.power_delta_db", -14.0))
+    low = _scenario_plus(cfg, generators.assembly_constant("laser.power_delta_db", -14.0))
     pl2 = _plant(cfg, low)
     a, b = code + 3000, code + 5200
     pl2.physics_advance_with_commands({"tx.heater": np.full((1, 1), a, np.int64)}, 300)
@@ -283,7 +283,7 @@ def test_selfheat_dt_convergence():
     for dt in (1e-6, 1.25e-7):
         cfg = _g26_config(*base, f"sim.dt_plant_s={dt}")
         per_us = int(round(1e-6 / dt))
-        sc = _scenario_plus(cfg, generators.const("laser.power_delta_db", 5.0))
+        sc = _scenario_plus(cfg, generators.assembly_constant("laser.power_delta_db", 5.0))
         pl = _plant(cfg, sc)
         _settle_on_upper_branch(pl, int(code * 1.1), n_up=200 * per_us, n_ramp=300 * per_us, n_hold=400 * per_us)
         finals.append(pl.S.ring_float[0, kernel.RF_DET, 0])
@@ -304,7 +304,7 @@ def test_selfheat_no_oscillation_on_stable_branch(one_ring_lock):
     step into the fastest self-heating lag) would oscillate (its multiplier a - (1 - a) r |dP_abs/dT| is below -1), a
     heater step up and one down on the self-locked branch relax without changing direction from tick to tick."""
     cfg, qs, code = one_ring_lock
-    sc = _scenario_plus(cfg, generators.const("laser.power_delta_db", 5.0))
+    sc = _scenario_plus(cfg, generators.assembly_constant("laser.power_delta_db", 5.0))
     pl = _plant(cfg, sc, record=[("detuning_m", 1, "last")], n_rec=3000)
     c9 = int(code * 1.1)
     _settle_on_upper_branch(pl, c9, n_up=300, n_ramp=300, n_hold=400)
@@ -512,7 +512,7 @@ def test_power_step_formula():
     qs, code = _lock_code(cfg)
     t_step = 1500
     for frac in (0.10, 0.01):
-        sc = _scenario_plus(cfg, generators.step("laser.power_delta_db", t_step * 1e-6, 10 * math.log10(1 + frac)))
+        sc = _scenario_plus(cfg, generators.assembly_step("laser.power_delta_db", t_step * 1e-6, 10 * math.log10(1 + frac)))
         pl = _plant(cfg, sc)
         _settle_on_upper_branch(pl, code, n_up=300, n_ramp=300, n_hold=t_step - 600 - 1)
         li = _line_inputs(pl)
@@ -550,11 +550,11 @@ def test_neighbour_lock_steps_by_cross_residue():
     c1 = 15000
     t0 = 400
     n = 25000
-    off = (generators.const("laser.line_enable", 0.0, absolute=True, elements=(1,)),
-           generators.const("laser.line_enable", 0.0, absolute=True, elements=(0,)))
+    off = (generators.assembly_constant("laser.line_enable", 0.0, absolute=True, elements=(1,)),
+           generators.assembly_constant("laser.line_enable", 0.0, absolute=True, elements=(0,)))
     rec = [("t_ring_k", 1, "last"), ("p_abs_w", 1, "last"), ("p_heater_w", 1, "last")]
     runs = {}
-    for name, comps in (("light", off + (generators.step("laser.line_enable", t0 * 1e-6, 1.0, elements=(0,)),)),
+    for name, comps in (("light", off + (generators.assembly_step("laser.line_enable", t0 * 1e-6, 1.0, elements=(0,)),)),
                         ("dark", off)):
         pl = _plant(cfg, _scenario_plus(cfg, *comps), record=rec, n_rec=n, heater_code=np.array([[code0, c1]]))
         pl.physics_advance_with_commands(None, t0)
@@ -602,7 +602,7 @@ def test_bias_step_instant_shift_then_selfheat_relaxation(one_ring_lock):
     s (Z_opt dP_abs + Z_junction dP_j + Z_driver dP_d) (blue: the ring absorbs less)."""
     cfg, qs, code = one_ring_lock
     t0 = 1500
-    sc = _scenario_plus(cfg, generators.step("tx.bias_v", t0 * 1e-6, 0.5))
+    sc = _scenario_plus(cfg, generators.assembly_step("tx.bias_v", t0 * 1e-6, 0.5))
     pl = _plant(cfg, sc, record=[("detuning_m", 1, "last"), ("bias_v", 1, "last"), ("t_ring_k", 1, "last")],
                 n_rec=3000)
     _settle_on_upper_branch(pl, code, n_up=300, n_ramp=300, n_hold=t0 - 600)
@@ -658,8 +658,8 @@ def test_traffic_enable_step_and_transition_density(one_ring_lock):
     _, qs, code = one_ring_lock
     cfg = _g26_config(*ONE_RING, *DRIVER_ON)
     t0 = 1500
-    sc = _scenario_plus(cfg, generators.const("data.driver_enable", 0.0, absolute=True),
-                        generators.step("data.driver_enable", t0 * 1e-6, 1.0))
+    sc = _scenario_plus(cfg, generators.assembly_constant("data.driver_enable", 0.0, absolute=True),
+                        generators.assembly_step("data.driver_enable", t0 * 1e-6, 1.0))
     pl = _plant(cfg, sc)
     _settle_on_upper_branch(pl, code, n_up=300, n_ramp=300, n_hold=t0 - 601)
     d0 = pl.S.ring_float[0, kernel.RF_DET, 0]
@@ -690,7 +690,7 @@ def test_monitor_tracks_intracavity_energy():
     at any detuning; and with the lasers off the monitor reads the Arrhenius dark current at the PD observer
     temperature, which the heater warms (test_dark_current_vs_heater)."""
     cfg = _g26_config(*ONE_RING, *CLEAN)
-    sc = _scenario_plus(cfg, generators.const("data.swing_scale", 0.0, absolute=True))     # squelch: one junction level
+    sc = _scenario_plus(cfg, generators.assembly_constant("data.swing_scale", 0.0, absolute=True))     # squelch: one junction level
     pl = _plant(cfg, sc)
     mhw = pl.monitor_hw
     for code in (0, 15000, 22000, 26000):
@@ -704,7 +704,7 @@ def test_monitor_tracks_intracavity_energy():
         ratio = li["e0"] * (1 - a) * (1 + t2 * t2 * a) / (li["k2d"] * a)
         lhs = (tr.i_monitor_a[0, 0] - i_dark[0, 0]) * ratio
         assert lhs == pytest.approx(resp * tr.p_abs_w[0, 0], rel=1e-9)
-    dark = _scenario_plus(cfg, generators.const("laser.line_enable", 0.0, absolute=True))
+    dark = _scenario_plus(cfg, generators.assembly_constant("laser.line_enable", 0.0, absolute=True))
     i_m = []
     for code in (0, 30000):
         pl2 = _plant(cfg, dark, heater_code=np.full((1, 1), code))
@@ -857,7 +857,7 @@ def test_auto_substeps_match_fixed():
     qs, code = _lock_code(cfg)
     res = {}
     for pol in ("fixed", "auto"):
-        sc = _scenario_plus(cfg, generators.pwl("thermal.t_base_k", [0.0, 1.5e-3, 6.5e-3], [0.0, 0.0, 1.0]))
+        sc = _scenario_plus(cfg, generators.assembly_linear_table("thermal.t_base_k", [0.0, 1.5e-3, 6.5e-3], [0.0, 0.0, 1.0]))
         pl = _plant(cfg, sc, record=[("detuning_m", 100, "mean"), ("t_ring_k", 100, "last")], n_rec=6500,
                     substep_policy=pol)
         _settle_on_upper_branch(pl, code, n_up=300, n_ramp=300, n_hold=900)
@@ -886,9 +886,9 @@ def test_auto_substeps_resolve_disturbance_steps():
     cfg = _g26_config(*ONE_RING, *CLEAN, "controller_interface.update_rate_hz=10000.0")
     qs, code = _lock_code(cfg)
     t_step = 1630
-    for comp in (generators.step("laser.power_delta_db", t_step * 1e-6, 1.0),
-                 (generators.const("data.driver_enable", 0.0, absolute=True),
-                  generators.step("data.driver_enable", t_step * 1e-6, 1.0))):
+    for comp in (generators.assembly_step("laser.power_delta_db", t_step * 1e-6, 1.0),
+                 (generators.assembly_constant("data.driver_enable", 0.0, absolute=True),
+                  generators.assembly_step("data.driver_enable", t_step * 1e-6, 1.0))):
         comps = comp if isinstance(comp, tuple) else (comp,)
         res = {}
         for pol in ("fixed", "auto"):

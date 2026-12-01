@@ -19,7 +19,7 @@ import pytest
 from mrm.control import models
 from mrm.control import registry
 from mrm.scenarios import registry as scenario_registry
-from mrm.scenarios.generators import Scenario, step
+from mrm.scenarios.generators import Scenario, assembly_step
 from mrm.validation import oracle
 
 from test_ctrl_c_harness import build_rig, hold, load_cfg, lock_metrics, realize, run_loop
@@ -84,7 +84,7 @@ def test_oracle_follows_a_laser_power_step(cfg):
     target within the self-heating transient. The OMA-optimal detuning itself does not move: at a fixed detuning the
     ring is linear in the input power, so OMA(delta) only scales (self-heating changes the heater power that holds the
     point and the loop gain, not the optics at that point)."""
-    sc = Scenario(name="pstep", components=(step("laser.power_delta_db", 4e-4, 0.5),))
+    sc = Scenario(name="pstep", components=(assembly_step("laser.power_delta_db", 4e-4, 0.5),))
     rig = build_rig(cfg, scenario=sc)
     hold(rig, 30)
     orc = oracle.Oracle()
@@ -121,7 +121,7 @@ def test_retarget_edge_has_no_rate_kick(cfg):
                 self.pairs.append((out["tx.heater"], twin_codes))
             return out
 
-    sc = Scenario(name="pstep", components=(step("laser.power_delta_db", 4e-4, 0.5),))
+    sc = Scenario(name="pstep", components=(assembly_step("laser.power_delta_db", 4e-4, 0.5),))
     rig = build_rig(cfg, scenario=sc)
     hold(rig, 30)
     orc = TwinOracle()
