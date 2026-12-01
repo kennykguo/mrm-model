@@ -62,7 +62,7 @@ class Derived:
 # trace free or derived values recursively.
 # missing records or a dependency cycle fall back to assumed.
 def effective_provenance(path: str, cfg: "Config", derivations: dict, _seen: set | None = None) -> str:
-    from mrm.params.config import weakest
+    from mrm.params.config import helper_weakest_evidence
     stack = _seen if _seen is not None else frozenset()     # the recursion path (guards cycles only)
     if path in stack:
         return "assumed"
@@ -75,7 +75,7 @@ def effective_provenance(path: str, cfg: "Config", derivations: dict, _seen: set
         return "assumed" if leaf is None else leaf.provenance
     input_provenance = [effective_provenance(i, cfg, derivations, stack) for i in derivation.inputs
              if i in cfg.leaves or i in derivations]
-    return weakest(input_provenance) if input_provenance else "assumed"
+    return helper_weakest_evidence(input_provenance) if input_provenance else "assumed"
 
 
 # derive
@@ -227,12 +227,12 @@ def derive(cfg: "Config", *, thermal_hook="auto") -> Derived:
         diagnostics["rom_dc_scale"] = np.asarray(params.diagnostics["rom_dc_scale"])
         inputs["rom_dc_scale"] = [relations.P_Z, "ring.thermal.rom_file"]
 
-    from mrm.params.config import weakest
+    from mrm.params.config import helper_weakest_evidence
     provenance = {}
     for name, diagnostic_inputs in inputs.items():
         input_provenance = [effective_provenance(i, cfg,
             params.derivations) for i in diagnostic_inputs if i in cfg.leaves or i in params.derivations]
-        provenance[name] = weakest(input_provenance) if input_provenance else "assumed"
+        provenance[name] = helper_weakest_evidence(input_provenance) if input_provenance else "assumed"
     return Derived(params=params, diagnostics=diagnostics, inputs=inputs, provenance=provenance, warnings=warnings)
 
 

@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from mrm.params.config import ConfigError, load, yaml_load
+from mrm.params.config import ConfigError, load, io_read_yaml
 from mrm.params.realize import realize
 from mrm.params.relations import (OverdeterminedError, UnderdeterminedError, integral_s, residuals,
                                   solve_t_for_shift)
@@ -27,7 +27,7 @@ C0 = 299792458.0              # speed of light in vacuum, m/s
 
 def mini():
     """A fresh copy of the mini.yaml mapping (each test changes its own copy)."""
-    return copy.deepcopy(yaml_load(MINI.read_text()))
+    return copy.deepcopy(io_read_yaml(MINI.read_text()))
 
 
 def leaf(v, prov="assumed"):

@@ -38,6 +38,14 @@ def test_default_artefact_committed():
     assert ("inring_noundercut", 160) in PRESENT
 
 
+def test_comparisons_stay_with_the_study_that_produced_them(tmp_path):
+    """Two thermal studies must retain their own results, even when they run the same comparison."""
+    for study, residual in (("coarse", 0.03), ("fine", 0.01)):
+        thermal_fem.io_write_comparison(tmp_path / study, "crosscheck_analytic", {"rel_err": np.float64(residual)})
+    for study, residual in (("coarse", 0.03), ("fine", 0.01)):
+        assert json.loads((tmp_path / study / "crosscheck_analytic.json").read_text()) == {"rel_err": residual}
+
+
 def test_contract_shapes(rom):
     taus = rom["taus_s"]
     K = taus.size

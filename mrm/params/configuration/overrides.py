@@ -6,10 +6,10 @@ from typing import Any
 
 from mrm.params import schema
 from mrm.params.configuration.artifacts import (
-    resolve_from,
+    io_read_solver_value,
 )
 from mrm.params.configuration.choices import (
-    _hypothesis_choice_map,
+    _assembly_hypothesis_choices,
 )
 from mrm.params.configuration.definitions import (
     _ALTERNATIVE_FIELDS,
@@ -41,7 +41,7 @@ def _make_leaf(path: str, d: dict, origin: list[str], cfg: Config, errs: list[st
         at = value.get("at", at)
     if from_spec is not None:
         try:
-            value, artefact = resolve_from(from_spec, at, cfg.data_root)
+            value, artefact = io_read_solver_value(from_spec, at, cfg.data_root)
         except ArtefactError as e:
             # use a fallback only while the artefact file is missing.
             # report invalid existing files.
@@ -106,7 +106,7 @@ def _apply_alt(cfg: Config, path: str, name: str, errs: list[str]) -> None:
             errs.append(f"alts: no uncertainty entry {entry_name!r}; known: {sorted(cfg.uncertainty)}")
             return
         if entry.kind == "hypothesis":
-            choices = _hypothesis_choice_map(entry)
+            choices = _assembly_hypothesis_choices(entry)
             if name not in choices:
                 errs.append(f"alts: uncertainty.{entry_name} has no choice {name!r}; known: {sorted(choices)}")
                 return
@@ -151,7 +151,7 @@ def _apply_alt(cfg: Config, path: str, name: str, errs: list[str]) -> None:
                 # pin this entry so a later draw cannot replace the selected value.
                 entry.pinned = "override"
             continue
-        choice_map = _hypothesis_choice_map(entry)
+        choice_map = _assembly_hypothesis_choices(entry)
         touching = {c: m[path] for c, m in choice_map.items() if path in m}
         if not touching:
             continue
@@ -181,7 +181,7 @@ def _validate_label_entry(cfg: Config, entry: UncertaintyEntry, choice_map: dict
     if not isinstance(label_map, dict):
         errs.append(f"{where}: a label entry needs map: {{<choice of uncertainty.{leader.name}>: <choice>}}")
         return
-    leader_choices = list(_hypothesis_choice_map(leader))
+    leader_choices = list(_assembly_hypothesis_choices(leader))
     label_map = {str(k): str(v) for k, v in label_map.items()}
     if set(label_map) != set(leader_choices):
         errs.append(f"{where}: map must name every choice of uncertainty.{leader.name} exactly once "
@@ -218,7 +218,7 @@ def _resolve_label_entries(cfg: Config, errs: list[str]) -> None:
         if (leader is None or leader.kind != "hypothesis" or leader.follows is not None
                 or not isinstance(label_map, dict)):
             continue
-        allowed = [c for c in _hypothesis_choice_map(leader) if str(label_map.get(c)) == str(entry.pinned)]
+        allowed = [c for c in _assembly_hypothesis_choices(leader) if str(label_map.get(c)) == str(entry.pinned)]
         if leader.restrict is not None:
             allowed = [c for c in allowed if c in leader.restrict]
         if leader.pinned is not None:
@@ -266,7 +266,7 @@ def _pin_for_leaf_override(cfg: Config, path: str) -> None:
     for entry in cfg.uncertainty.values():
         if entry.target == path and entry.kind in ("interval", "dist"):
             entry.pinned = "override"
-        elif entry.kind == "hypothesis" and any(path in m for m in _hypothesis_choice_map(entry).values()):
+        elif entry.kind == "hypothesis" and any(path in m for m in _assembly_hypothesis_choices(entry).values()):
             cfg.warnings.append(f"override of {path} conflicts with hypothesis uncertainty.{entry.name}; the "
                                 f"hypothesis is pinned to its nominal choice and {path} keeps the override")
             entry.pinned = entry.fields.get("nominal")
@@ -349,7 +349,7 @@ def _apply_override(cfg: Config, path: str, v: Any, errs: list[str]) -> None:
             for entry in cfg.uncertainty.values():
                 if entry.kind != "hypothesis":
                     continue
-                choice_map = _hypothesis_choice_map(entry)
+                choice_map = _assembly_hypothesis_choices(entry)
                 touching = {c: m[path] for c, m in choice_map.items() if path in m}
                 if not touching:
                     continue

@@ -10,14 +10,14 @@ from pathlib import Path
 import pytest
 
 from mrm.params import schema
-from mrm.params.config import ConfigError, load, yaml_load
+from mrm.params.config import ConfigError, load, io_read_yaml
 
 MINI = Path(__file__).resolve().parents[1] / "data" / "mini.yaml"   # the small 4-ring test config
 
 
 def _mini_dict():
     """A fresh copy of tests/data/mini.yaml as a dict (safe to modify)."""
-    return copy.deepcopy(yaml_load(MINI.read_text()))
+    return copy.deepcopy(io_read_yaml(MINI.read_text()))
 
 
 def test_archived_tcmt_is_rejected_in_config():

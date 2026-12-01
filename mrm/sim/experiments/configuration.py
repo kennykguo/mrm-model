@@ -72,13 +72,13 @@ def _is_preset_file(p: Path) -> bool:
 def _strip_file(path: Path, stack: tuple = ()) -> tuple[Path, dict, list[dict]]:
     import yaml
 
-    from mrm.params.config import _resolve_file, yaml_load
+    from mrm.params.config import _io_find_preset, io_read_yaml
     from mrm.sim.manifest import file_sha256
     path = Path(path).resolve()
     if path in stack:
         raise ExperimentError(f"extends cycle at {path}")
     text = path.read_text()
-    data = yaml_load(text) or {}
+    data = io_read_yaml(text) or {}
     if not isinstance(data, dict):
         raise ExperimentError(f"{path}: top level must be a mapping")
     chain = [{"file": str(path), "sha256": file_sha256(path)}]
@@ -97,7 +97,7 @@ def _strip_file(path: Path, stack: tuple = ()) -> tuple[Path, dict, list[dict]]:
     new_par: list[str] = []
     ext_par: dict = {}
     for par in plist:
-        pp = _resolve_file(par, path.parent)
+        pp = _io_find_preset(par, path.parent)
         if _is_preset_file(pp):
             new_par.append(str(pp))
             chain.append({"file": str(pp), "sha256": file_sha256(pp)})
@@ -136,7 +136,7 @@ _STRIPPED_ORIGIN: dict[str, str] = {}
 def _input_copies(path: Path) -> list[dict]:
     import yaml
 
-    from mrm.params.config import PRESET_DIR, _resolve_file, yaml_load
+    from mrm.params.config import PRESET_DIR, _io_find_preset, io_read_yaml
     out: list[dict | None] = []
 
     def visit(p: Path, name: str, stack: tuple) -> None:
@@ -146,12 +146,12 @@ def _input_copies(path: Path) -> list[dict]:
         out.append(None)
         raw = p.read_bytes()
         text = raw.decode()
-        data = yaml_load(text) or {}
+        data = io_read_yaml(text) or {}
         parents = data.get("extends") if isinstance(data, dict) else None
         plist = [parents] if isinstance(parents, str) else list(parents or [])
         new, changed = [], False
         for par in plist:
-            pp = _resolve_file(par, p.parent).resolve()
+            pp = _io_find_preset(par, p.parent).resolve()
             if _is_preset_file(pp):
                 if str(par).endswith((".yaml", ".yml")):
                     new.append(str(pp.relative_to(PRESET_DIR.resolve()).with_suffix("")))
@@ -190,8 +190,8 @@ def _enum_word(path: str, v: Any) -> Any:
 
 # 'path=value' strings -> {path: value} for mrm.params.load (values parsed once, enum words kept).
 def _param_overrides(items: Sequence[str]) -> dict:
-    from mrm.params.config import parse_overrides
-    return {p: _enum_word(p, v) for p, v in parse_overrides(list(items)).items()}
+    from mrm.params.config import helper_parse_overrides
+    return {p: _enum_word(p, v) for p, v in helper_parse_overrides(list(items)).items()}
 
 
 # 'path=value' with the value as YAML flow text (JSON for numbers, lists and maps - strings as they are).
@@ -204,8 +204,8 @@ def _override_str(path: str, v: Any) -> str:
 
 # Split overrides into mrm.params overrides ("path=value" strings) and extension options (nested dict).
 def _route_overrides(overrides) -> tuple[list[str], dict]:
-    from mrm.params.config import parse_overrides
-    po = parse_overrides(overrides)
+    from mrm.params.config import helper_parse_overrides
+    po = helper_parse_overrides(overrides)
     plain: list[str] = []
     ext: dict = {}
     for p, v in po.items():
@@ -225,8 +225,8 @@ def _route_overrides(overrides) -> tuple[list[str], dict]:
 
 # Normalize overrides to a list of "path=value" strings (the form manifests store).
 def _plain_override_list(overrides) -> list[str]:
-    from mrm.params.config import parse_overrides
-    return [_override_str(p, v) for p, v in parse_overrides(overrides).items()]
+    from mrm.params.config import helper_parse_overrides
+    return [_override_str(p, v) for p, v in helper_parse_overrides(overrides).items()]
 
 
 # hold the resolved config, validated options and input provenance.
@@ -361,7 +361,7 @@ class Experiment:
 # Extra overrides and alternatives reload an existing Experiment.
 def load(source, overrides=None, alts=None, *, corner_files: Mapping[str, str | Path] | None = None) -> Experiment:
     from mrm import params
-    from mrm.params.config import _resolve_file
+    from mrm.params.config import _io_find_preset
     if isinstance(source, Experiment):
         if not overrides and not alts:
             return source
@@ -378,13 +378,13 @@ def load(source, overrides=None, alts=None, *, corner_files: Mapping[str, str | 
     if isinstance(source, Mapping):
         raise ExperimentError("an experiment needs a file (extends: and run reproduction); write the mapping to a "
                               "YAML file")
-    path = _resolve_file(source)
+    path = _io_find_preset(source)
     stripped, ext, chain = _strip_file(path)
     plain, ext_ov = _route_overrides(overrides)
     alts_d = {}
     if alts:
-        from mrm.params.config import _parse_alts
-        alts_d = _parse_alts(alts)
+        from mrm.params.config import _helper_parse_alternatives
+        alts_d = _helper_parse_alternatives(alts)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", category=UserWarning)
         cfg = params.load(stripped, overrides=_param_overrides(plain), alts=alts_d)
@@ -417,9 +417,9 @@ def from_config(cfg, options: Mapping | None = None) -> Experiment:
                  "alts": dict(getattr(cfg, "alts_applied", {}) or {}), "chain": []}
     files = [f for f in getattr(cfg, "files", []) if f and not f.startswith("<")]
     if files:
-        from mrm.params.config import _resolve_file
+        from mrm.params.config import _io_find_preset
         try:
-            last = _resolve_file(files[-1])
+            last = _io_find_preset(files[-1])
         except Exception:                                       # noqa: BLE001
             last = None
         if last is not None and last.exists():
@@ -554,8 +554,8 @@ def _corner_data(exp: Experiment, given: str) -> tuple[Path, dict]:
     snap = (exp.source.get("corner_copies") or {}).get(str(given))
     if snap is not None:
         return Path(snap["original"]), yaml.safe_load(snap["text"]) or {}
-    from mrm.params.config import _resolve_file
-    p = _resolve_file(str(given))
+    from mrm.params.config import _io_find_preset
+    p = _io_find_preset(str(given))
     return p, _corner_file_data(p)
 
 
@@ -573,7 +573,7 @@ def _corner_strings(exp: Experiment) -> list[str]:
 # Take copies now so edits during a run cannot change its inputs.
 # `corner_files` redirects recorded names to rerun copies.
 def _snapshot_corners(exp: Experiment, corner_files: Mapping[str, str | Path] | None = None) -> None:
-    from mrm.params.config import _resolve_file
+    from mrm.params.config import _io_find_preset
     copies = exp.source.setdefault("input_copies", [])
     snaps = exp.source.setdefault("corner_copies", {})
     for given in _corner_strings(exp):
@@ -581,7 +581,7 @@ def _snapshot_corners(exp: Experiment, corner_files: Mapping[str, str | Path] | 
             continue
         src = (corner_files or {}).get(given)
         try:
-            p = Path(src) if src is not None else _resolve_file(given)
+            p = Path(src) if src is not None else _io_find_preset(given)
         except Exception:                                       # noqa: BLE001 - _corners reports a missing corner
             continue
         if src is None and _is_preset_file(p):

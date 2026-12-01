@@ -598,7 +598,7 @@ def main(argv=None):
             common.write_artefact(f"coupling_{name}", data, side, out_dir=out_dir)
             common.log(f"redesigned coupling_{name}")
         return out_dir
-    st = coupler_fields.CmtSettings.quick_settings() if args.quick else coupler_fields.CmtSettings()
+    st = coupler_fields.CmtSettings.assembly_quick_settings() if args.quick else coupler_fields.CmtSettings()
     if args.no_meep:
         st.meep2d = False
     st.meep2d_json = args.meep2d_json

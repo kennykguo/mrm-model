@@ -463,7 +463,7 @@ def build(preset: str = "g26") -> dict:
     from mrm import params
     from mrm.core import channels
     from mrm.params import schema
-    from mrm.params.config import _hypothesis_choice_map
+    from mrm.params.config import _assembly_hypothesis_choices
     from mrm.params.realize import JACOBIAN_TARGETS
     from mrm.params import symbols
     from mrm.params.table import _unit_label
@@ -502,9 +502,9 @@ def build(preset: str = "g26") -> dict:
     for name, e in sorted(cfg.uncertainty.items()):
         f = e.fields
         if e.kind == "hypothesis":
-            paths = sorted({p for m in _hypothesis_choice_map(e).values() for p in m})
+            paths = sorted({p for m in _assembly_hypothesis_choices(e).values() for p in m})
             for p in paths:
-                draws[p].append(f"uncertainty {name} (hypothesis: {', '.join(sorted(_hypothesis_choice_map(e)))})")
+                draws[p].append(f"uncertainty {name} (hypothesis: {', '.join(sorted(_assembly_hypothesis_choices(e)))})")
         elif e.target:
             if e.kind == "interval":
                 d = f"[{f.get('low')}, {f.get('high')}] {f.get('dist', 'uniform')} {f.get('mode', 'absolute')}"
@@ -544,7 +544,7 @@ def build(preset: str = "g26") -> dict:
     # uncertainty entries that change no leaf (world-level scales and switches)
     g_unc = None
     for name, e in sorted(cfg.uncertainty.items()):
-        targets = e.target or sorted({p for m in _hypothesis_choice_map(e).values() for p in m})
+        targets = e.target or sorted({p for m in _assembly_hypothesis_choices(e).values() for p in m})
         if targets:
             continue
         g_unc = group("in:uncertainty", 1, "uncertainty (no target leaf)",
@@ -552,7 +552,7 @@ def build(preset: str = "g26") -> dict:
                       "latency scale, scenario hypotheses.")
         f = e.fields
         detail = (f"[{f.get('low')}, {f.get('high')}]" if e.kind == "interval"
-                  else ", ".join(sorted(_hypothesis_choice_map(e))) if e.kind == "hypothesis" else "")
+                  else ", ".join(sorted(_assembly_hypothesis_choices(e))) if e.kind == "hypothesis" else "")
         node("unc." + name, 1, g_unc, label=name, type="uncertainty", value=f"{e.kind} {detail}".strip(),
              provenance=f.get("provenance", ""), source=f.get("source", ""), note=f.get("note", ""),
              meaning="Uncertainty draw (one per world) without a target leaf.",

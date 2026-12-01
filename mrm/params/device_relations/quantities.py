@@ -165,8 +165,8 @@ def _max_rel_diff(a, b) -> float:
 
 # the member with the weakest provenance (a member without one counts as 'assumed').
 def _weakest_member(ctx: RelationContext, members) -> str:
-    from mrm.params.config import provenance_rank
-    return max(members, key=lambda m: provenance_rank(ctx.prov.get(m, "assumed")))
+    from mrm.params.config import helper_evidence_rank
+    return max(members, key=lambda m: helper_evidence_rank(ctx.prov.get(m, "assumed")))
 
 
 # check a relation with every member given and resolve allowed disagreement.
@@ -186,10 +186,10 @@ def _resolve_overdetermined(ctx: RelationContext, name: str, resid: float, membe
     if resid > tolerance:
         raise OverdeterminedError(f"{name}: relative residual {resid:.3g} exceeds tolerance_rel {tolerance:g} "
                                   f"(members {', '.join(members)})")
-    weakest = _weakest_member(ctx, members)
-    recompute(weakest)
-    derivation = ctx.derivations.get(weakest)
+    helper_weakest_evidence = _weakest_member(ctx, members)
+    recompute(helper_weakest_evidence)
+    derivation = ctx.derivations.get(helper_weakest_evidence)
     if derivation is not None:
         derivation.note = (f"overdetermined within tolerance_rel={tolerance:g} (residual {resid:.3g}); recomputed this member, the "
-                  f"weakest provenance ({ctx.prov.get(weakest)})")
-    ctx.notes[name] = f"residual {resid:.3g} <= tolerance_rel {tolerance:g}; recomputed {weakest}"
+                  f"weakest provenance ({ctx.prov.get(helper_weakest_evidence)})")
+    ctx.notes[name] = f"residual {resid:.3g} <= tolerance_rel {tolerance:g}; recomputed {helper_weakest_evidence}"

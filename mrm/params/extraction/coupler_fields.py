@@ -29,9 +29,14 @@ class CmtSettings:
     meep2d_json: str | None = None  # stored Meep 2-D rows (from --meep2d-only) to use instead of new runs
     jac: bool = True                # compute the geometry Jacobian
 
-    # coarse settings for --quick (tests) — coarse meshes, four gaps, three wavelengths, A only, no Jacobian.
+    # Return a short coupling study for checking the extraction code with four gaps and three wavelengths.
     @classmethod
-    def quick_settings(cls):
+    def assembly_quick_settings(
+        cls: type[CmtSettings],  # cls = settings type (1) - study settings class to construct - type type[CmtSettings]
+    ) -> (
+        CmtSettings  # return = settings (mixed units) - coarse study settings for fast verification - type CmtSettings
+    ):
+        # Coarse sampling keeps the verification run short. Use the full study for production estimates.
         return cls(quick=True, mesh_scale=3.0, dx_um=0.01, du_um=0.005, dz_um=0.04, gaps_nm=(100, 200, 300, 400),
                    lam_table_nm=(1300.0, 1310.0, 1320.0), method_b=False, meep2d=False, jac=False)
 

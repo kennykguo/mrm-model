@@ -18,7 +18,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from mrm.params.config import load, yaml_load
+from mrm.params.config import load, io_read_yaml
 from mrm.params.derive import BISTABILITY_FACTOR, derive
 from mrm.params.relations import integral_s
 from mrm.params.table import diff, explain, show, table
@@ -187,7 +187,7 @@ def test_provenance_propagates_weakest(derived):
     assert derived.provenance["bistability_ratio"] == "assumed"
     assert derived.provenance["fsr_thz"] == "printed"
     # an FSR solved from n_g (inferred) and a printed radius inherits the weaker of the two
-    m = copy.deepcopy(yaml_load(MINI.read_text()))
+    m = copy.deepcopy(io_read_yaml(MINI.read_text()))
     m["ring"]["geometry"]["radius_um"] = {"value": 7.5, "provenance": "printed", "generation": "G25",
                                           "source": "LM-T"}
     m["ring"]["optics"]["fsr_thz"] = {"value": None, "provenance": "derived"}

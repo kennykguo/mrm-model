@@ -338,7 +338,7 @@ convergence scales before any solve (previously it failed in `production_mesh_bi
 - `mesh.memory` (modes, coupling) and `mesh.meep_fem_prediction` (study): the cap that applied, the peak RSS, what was
   reduced and why, the mesh counts, the 6 GB estimate, and a re-run command.
 - `inputs.geometry.provenance` = "assumed" (the per-field dict moved to `provenance_by_field`) and
-  `inputs.materials.provenance` = "literature", the junction sidecar convention. `mrm.params.config.resolve_from` now
+  `inputs.materials.provenance` = "literature", the junction sidecar convention. `mrm.params.config.io_read_solver_value` now
   labels values from these artefacts `solver(assumed-geometry, literature-materials)`, which ranks as assumed. Before
   this change it labelled them bare `solver`, which ranked too strong. The presets set explicit provenance on every
   leaf they load from these files, so the config hash does not change. `common.geometry_input` and

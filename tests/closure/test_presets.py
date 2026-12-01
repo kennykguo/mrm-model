@@ -88,7 +88,7 @@ def patched_make_leaf(path: str, d: dict, origin: list[str], cfg, errs: list[str
         at = val.get("at", at)
     if spec is not None:
         try:
-            val, art = pconfig.resolve_from(spec, at, cfg.data_root)
+            val, art = pconfig.io_read_solver_value(spec, at, cfg.data_root)
         except pconfig.ArtefactError as e:
             fb = (d.get("alternatives") or {}).get(FALLBACK)
             if _artefact_missing(e) and isinstance(fb, dict) and "value" in fb:
@@ -194,7 +194,7 @@ def realize(cfg, batch=1, **kw):
 
 def _hypothesis_choices(entry) -> list[str]:
     """The choice names of a hypothesis uncertainty entry."""
-    return list(pconfig._hypothesis_choice_map(entry))
+    return list(pconfig._assembly_hypothesis_choices(entry))
 
 
 def _max_residual(pp) -> float:
@@ -390,7 +390,7 @@ def test_inventory_covers_the_checklist():
 
 
 def test_every_source_key_is_declared():
-    known = pconfig.load_sources()
+    known = pconfig.io_read_source_names()
     assert known is not None, "mrm/params/sources.yaml is missing"
     needed = {"BU-45CLO", "CO22-JLT", "CO22-TCPMT", "CO24-JOM", "DEC19", "GF-ECIO", "HC", "HOTI26", "LM-P", "LM-T",
               "LM26-P", "LM26-S", "OCP", "PAT-4", "PECC", "SIB", "SMTAI", "YOLE", "textbook-REF"}
@@ -540,7 +540,7 @@ def test_reset_ramp_covers_ten_slow_thermal_poles(name):
     ts = _interval_max(cfg.uncertainty["thermal.time_scale_slow"])
     fam = cfg.uncertainty["thermal.family"]
     leaf = cfg.leaves["ring.thermal.tau_slow_s"]
-    cmap = pconfig._hypothesis_choice_map(fam)
+    cmap = pconfig._assembly_hypothesis_choices(fam)
     for c in _reachable_choices(fam):
         sel = (cmap.get(c) or {}).get("ring.thermal.tau_slow_s")
         if fam.pinned or sel is None:
@@ -629,7 +629,7 @@ def test_corner_pins_what_it_says_in_every_world(name):
 
 def _mini_with_n_g(spec: str) -> dict:
     """tests/data/mini.yaml with ring.optics.n_g read from artefact ``spec`` (and a fallback alternative of 4.0)."""
-    raw = pconfig._read_yaml(ROOT / "tests" / "data" / "mini.yaml")      # the loader's YAML (1.0e6 is a float)
+    raw = pconfig._io_read_device_document(ROOT / "tests" / "data" / "mini.yaml")      # the loader's YAML (1.0e6 is a float)
     raw["ring"]["optics"]["n_g"] = {
         "value": {"from": spec}, "provenance": "solver(assumed-geometry)", "generation": "none", "source": "R01",
         "range": [3.8, 4.4],

@@ -13,7 +13,7 @@ from mrm.params.extraction.heat_study.convergence import richardson
 from mrm.params.extraction.heat_study.device import CROSS_R_UM, FAMILIES, FILMS, default_config, log
 from mrm.params.extraction.heat_study.mesh3d import run_3d
 from mrm.params.extraction.heat_study.observations import build_ring_model, mode_weight
-from mrm.params.extraction.heat_study.results import _write_aux
+from mrm.params.extraction.heat_study.results import io_write_comparison
 
 
 # Limit on the superposition error of the 8-ring bank - max |y_bank(t) - y_ROM(t)| / y_ROM(inf) of the crosstalk.
@@ -247,6 +247,6 @@ def stage_three_d(fams, films, opts, out):
                 update_sidecar(f2, fl, "crosscheck_3d", {"see": f"thermal_rom_{fam}_{int(film)}.json",
                                                           "note": "3-D bank run on the default family only"}, out)
             update_sidecar(f2, fl, "validation", sup, out)
-    _write_aux(out, "crosscheck_3d", res)
+    io_write_comparison(out, "crosscheck_3d", res)
     return {k: v for k, v in res.items() if k != "bank"} | {"bank_summary": {k: v for k, v in res["bank"].items()
                                                                               if k not in ("pairs",)}}

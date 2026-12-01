@@ -94,8 +94,8 @@ def test_dotted_override_refines_a_map_option_from_the_file(tmp_path):
 
 def test_params_override_maps_yaml_booleans_to_enum_words():
     """--set experiment.variation=off: YAML 1.1 reads off as False; mrm.params maps it to the enum word."""
-    from mrm.params.config import parse_overrides
-    assert parse_overrides(["experiment.variation=off", "experiment.histogram=off"]) == {
+    from mrm.params.config import helper_parse_overrides
+    assert helper_parse_overrides(["experiment.variation=off", "experiment.histogram=off"]) == {
         "experiment.variation": "off", "experiment.histogram": False}
 
 

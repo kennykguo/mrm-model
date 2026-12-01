@@ -201,13 +201,13 @@ def artefacts_used(cfg, pp=None, *, data_root: str | Path | None = None) -> list
     if materials.exists():
         add("materials.json", "mrm.materials", True)
     out = []
-    from mrm.params.config import sidecar_candidates
+    from mrm.params.config import io_sidecar_paths
     for rel, e in sorted(found.items()):
         p = Path(rel) if Path(rel).is_absolute() else root / rel
         e["exists"] = p.exists()
         e["sha256"] = file_sha256(p) if p.is_file() else None
         sidecar = None
-        for c in sidecar_candidates(p):
+        for c in io_sidecar_paths(p):
             if c.is_file() and c != p:
                 sidecar = c
                 break

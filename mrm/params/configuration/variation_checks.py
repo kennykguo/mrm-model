@@ -5,7 +5,7 @@ import difflib
 
 from mrm.params import schema
 from mrm.params.configuration.choices import (
-    _hypothesis_choice_map,
+    _assembly_hypothesis_choices,
 )
 from mrm.params.configuration.definitions import (
     _GEOMETRY_DIM_FIELDS,
@@ -14,7 +14,7 @@ from mrm.params.configuration.definitions import (
     _UNCERTAINTY_FIELDS,
     _VARIATION_FIELDS,
     GENERATIONS,
-    _check_provenance_word,
+    _validation_evidence_label,
 )
 from mrm.params.configuration.overrides import (
     _validate_label_entry,
@@ -23,10 +23,10 @@ from mrm.params.configuration.records import (
     Config,
 )
 from mrm.params.configuration.value_checks import (
-    _check_type,
-    _in_bounds,
-    _level_sizes,
-    _numeric,
+    _validation_field_value,
+    _validation_within_bounds,
+    _helper_device_axis_sizes,
+    _validation_numeric_value,
 )
 from mrm.params.units import parse_key
 
@@ -38,7 +38,7 @@ def _check_entry_provenance(fields: dict, where: str, strict: bool, cfg: Config,
         if strict:
             errs.append(f"{where}: entry has no provenance")
         return
-    _check_provenance_word(prov, where, errs)
+    _validation_evidence_label(prov, where, errs)
     if strict and prov != "override":
         for f in ("generation", "source"):
             if fields.get(f) is None:
@@ -84,7 +84,7 @@ def _validate_uncertainty(cfg: Config, strict: bool, errs: list[str]) -> None:
             if kind != "hypothesis" and cfg.is_given(target) is False and target in cfg.leaves:
                 errs.append(f"{where}: target {target!r} is a free relation member (null or derived); vary an input")
         if kind == "hypothesis":
-            choice_map = _hypothesis_choice_map(entry)
+            choice_map = _assembly_hypothesis_choices(entry)
             if not choice_map:
                 errs.append(f"{where}: needs choices (a list with target:, or {{choice: {{path: alternative}}}})")
                 continue
@@ -145,9 +145,9 @@ def _validate_uncertainty(cfg: Config, strict: bool, errs: list[str]) -> None:
                             if a.get("value") is None:
                                 errs.append(f"{where}.choices.{c}: {p} needs {{value, provenance}}")
                             else:
-                                _check_type(key, a["value"], f"{where}.choices.{c}.{p}", _level_sizes(cfg), errs)
+                                _validation_field_value(key, a["value"], f"{where}.choices.{c}.{p}", _helper_device_axis_sizes(cfg), errs)
                                 if "provenance" in a:
-                                    _check_provenance_word(a["provenance"], f"{where}.choices.{c}.{p}", errs)
+                                    _validation_evidence_label(a["provenance"], f"{where}.choices.{c}.{p}", errs)
                     elif not key.physical:
                         if not key.per_world:
                             errs.append(f"{where}.choices.{c}: {p} is not a per-world switch")
@@ -164,23 +164,23 @@ def _validate_uncertainty(cfg: Config, strict: bool, errs: list[str]) -> None:
             bounds = []
             if kind == "interval":
                 lo, hi = entry.fields.get("low"), entry.fields.get("high")
-                if not all(_numeric(x) for x in (lo, hi)) or lo > hi:
+                if not all(_validation_numeric_value(x) for x in (lo, hi)) or lo > hi:
                     errs.append(f"{where}: needs numbers low <= high")
                 else:
                     bounds = [lo, hi]
                 d = entry.fields.get("dist", "uniform")
                 if d not in ("uniform", "loguniform", "triangular"):
                     errs.append(f"{where}: dist {d!r} must be uniform, loguniform or triangular")
-                if d == "loguniform" and _numeric(lo) and lo <= 0:
+                if d == "loguniform" and _validation_numeric_value(lo) and lo <= 0:
                     errs.append(f"{where}: loguniform needs low > 0")
                 nominal = entry.fields.get("nominal")
-                if d == "triangular" and bounds and _numeric(nominal) and not bounds[0] <= nominal <= bounds[1]:
+                if d == "triangular" and bounds and _validation_numeric_value(nominal) and not bounds[0] <= nominal <= bounds[1]:
                     errs.append(f"{where}: the triangular mode (nominal {nominal}) must lie in [low, high]")
             else:
                 d = entry.fields.get("dist", "normal")
                 if d not in ("normal", "lognormal"):
                     errs.append(f"{where}: dist {d!r} must be normal or lognormal")
-                if (not _numeric(entry.fields.get("mean")) or not _numeric(entry.fields.get("sigma"))
+                if (not _validation_numeric_value(entry.fields.get("mean")) or not _validation_numeric_value(entry.fields.get("sigma"))
                         or entry.fields["sigma"] < 0):
                     errs.append(f"{where}: needs numbers mean and sigma >= 0")
                 elif d == "lognormal" and entry.fields["mean"] <= 0:
@@ -188,20 +188,20 @@ def _validate_uncertainty(cfg: Config, strict: bool, errs: list[str]) -> None:
                 truncate = entry.fields.get("truncate")
                 if truncate is not None:
                     if not (isinstance(truncate, (list,
-                        tuple)) and len(truncate) == 2 and _numeric(list(truncate)) and truncate[0] < truncate[1]):
+                        tuple)) and len(truncate) == 2 and _validation_numeric_value(list(truncate)) and truncate[0] < truncate[1]):
                         errs.append(f"{where}: truncate must be [low, high] with low < high")
                     else:
                         bounds = list(truncate)
             corner_specs = (entry.fields.get("corners") or {}).values()
             values = bounds + [c["value"] if isinstance(c, dict) else c for c in corner_specs]
-            values = [x for x in values if _numeric(x)]
+            values = [x for x in values if _validation_numeric_value(x)]
             if target_key is not None and mode == "absolute" and target_key.bounds is not None:
-                if values and not _in_bounds(values, *target_key.bounds):
+                if values and not _validation_within_bounds(values, *target_key.bounds):
                     errs.append(f"{where}: values {values} reach outside the physical bounds {list(target_key.bounds)} "
                                 f"of {target}")
             leaf_range = cfg.leaves[target].range if (target_key is not None and target in cfg.leaves) else None
             if (mode == "absolute" and isinstance(leaf_range, tuple) and len(leaf_range) == 2
-                    and _numeric(list(leaf_range))):
+                    and _validation_numeric_value(list(leaf_range))):
                 # a world's value of the target is the drawn or pinned value itself, so the leaf's declared range must hold every one of them (a range includes every selectable value)
                 out = [x for x in values if not float(leaf_range[0]) <= float(x) <= float(leaf_range[1])]
                 if out:
@@ -262,7 +262,7 @@ def _validate_variation(cfg: Config, strict: bool, errs: list[str]) -> None:
             errs.append(f"{where}: a multiplicative (scale, lognormal or rel_sigma) variation of an affine (_c) or "
                         f"logarithmic (_dbm) value has no meaning; use mode offset with sigmas in K or dB")
         corr = entry.fields.get("corr_length_um")
-        if corr is not None and not (_numeric(corr) and corr > 0):
+        if corr is not None and not (_validation_numeric_value(corr) and corr > 0):
             errs.append(f"{where}.corr_length_um: must be a number > 0")
         sigma_fields = [f for f in ("die_sigma", "ring_sigma", "line_sigma", "rel_sigma") if f in entry.fields]
         if not sigma_fields:
@@ -289,7 +289,7 @@ def _validate_variation(cfg: Config, strict: bool, errs: list[str]) -> None:
                     errs.append(f"variation.geometry.{d}: fields must be {sorted(_GEOMETRY_DIM_FIELDS)}")
                     continue
                 for f, x in geometry[d].items():
-                    if not _numeric(x) or x < 0 or (f == "corr_length_um" and x == 0):
+                    if not _validation_numeric_value(x) or x < 0 or (f == "corr_length_um" and x == 0):
                         errs.append(f"variation.geometry.{d}.{f}: must be a number >= 0 (corr_length_um > 0)")
         if "width_closes_gaps" in geometry and not isinstance(geometry["width_closes_gaps"], bool):
             errs.append("variation.geometry.width_closes_gaps: must be true or false")

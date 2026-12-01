@@ -60,7 +60,7 @@ from mrm.params.extraction.heat_study.reduction import (
     _collocated, _fit_from_responses, _pair_model, _responses, build_roms, fit_models, reference_data,
     verify,
 )
-from mrm.params.extraction.heat_study.results import _write_aux
+from mrm.params.extraction.heat_study.results import io_write_comparison
 from mrm.params.extraction.heat_study.settings import RunOptions
 from mrm.params.extraction.heat_study.sidecars import (
     analytic_disagreements, derive_sidecar_fields, g25_rom_dc_scales, stage_propagate,
@@ -81,7 +81,7 @@ __all__ = [
     '_bin_points', '_collocated', '_disk_points', '_dlambda_dt_arrays', '_film_k', '_fit_from_responses',
     '_graded_nodes', '_heater_section_points', '_jsonable', '_layered_rects', '_metrics_for',
     '_mode_weight_arrays', '_mode_weight_impl', '_neff_femwell', '_pair_model', '_responses', '_site_dist',
-    '_stack_rects', '_write_aux', 'amg_factory', 'analytic_disagreements', 'artefact_paths',
+    '_stack_rects', 'io_write_comparison', 'amg_factory', 'analytic_disagreements', 'artefact_paths',
     'assumption_ranges', 'bank_driven_rings', 'bank_geometry3d', 'build_ring_model', 'build_roms',
     'build_site_model', 'classify', 'conservative_mesh_bound', 'convergence_study', 'default_config',
     'derive_sidecar_fields', 'dlambda_dt_hypotheses', 'extract', 'film_structures', 'fit_ladder',
@@ -119,7 +119,7 @@ def main(argv=None) -> int:
     stages = a.stage or ["all"]
     if "all" in stages:
         stages = list(STAGES)
-    opts = RunOptions.quick_options() if a.quick else RunOptions()
+    opts = RunOptions.assembly_quick_options() if a.quick else RunOptions()
     if a.h3d_levels:
         opts = dataclasses.replace(opts, h3d_levels=tuple(sorted(a.h3d_levels, reverse=True)))
     if a.h3d_bank is not None:

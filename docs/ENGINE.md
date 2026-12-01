@@ -4,7 +4,7 @@ A run follows one device through time. In the worked example, the device has eig
 
 ## Which device am I simulating?
 
-The loader follows the experiment's `extends` chain, resolves each parameter and loads any named solver table from disk. Realization turns that description into one set of physical values per world. One world is a complete bank. For a single G26 world the ring index runs from 0 through 7. Ring 7 and world 7 identify different things. [Device preset](../experiments/worked/device.yaml) · [Realization](../mrm/params/realize.py) · [Where the numbers came from](guide/evidence/main.pdf)
+The loader follows the experiment's `extends` chain, resolves each parameter and loads any named solver table from disk. Realization turns that description into one set of physical values per world. Use a bare name such as `g26` for a shipped preset. Use a file path for your own device. If a path with an explicit directory is missing, the loader reports the missing file. One world is a complete bank. For a single G26 world the ring index runs from 0 through 7. Ring 7 and world 7 identify different things. [Device preset](../experiments/worked/device.yaml) · [Realization](../mrm/params/realize.py) · [Where the numbers came from](guide/evidence/main.pdf)
 
 | Experiment | What changes | Where the result lives |
 | --- | --- | --- |

@@ -8,7 +8,7 @@ from mrm.params.extraction.heat_study.device import CROSS_R_UM
 
 
 # extraction driver
-# run settings of every stage (the defaults are the production run. quick_options is the test run).
+# run settings of every stage (the defaults are the production run. assembly_quick_options is the test run).
 @dataclass
 class RunOptions:
     quick: bool = False
@@ -28,7 +28,12 @@ class RunOptions:
 
     # the cheap settings of --quick (coarse meshes, few poles and distances, no step-error run).
     @classmethod
-    def quick_options(cls) -> "RunOptions":
+    def assembly_quick_options(
+        cls: type[RunOptions],  # cls = settings type (1) - study settings class to construct - type type[RunOptions]
+    ) -> (
+        RunOptions  # return = settings (mixed units) - coarse study settings for fast verification - type RunOptions
+    ):
+        # Coarse sampling keeps the verification run short. Use the full study for production estimates.
         return cls(quick=True, scales=(2.5, 2.5 / np.sqrt(2)), prod_scale=2.5 / np.sqrt(2), n_poles=14,
                    per_decade=2.0, n_per_level=12,
                    step_error_estimate=False, cross_r=(20.0, 50.0, 100.0, 300.0, 1000.0, 2000.0), polish=True)

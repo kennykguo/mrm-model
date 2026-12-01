@@ -120,7 +120,7 @@ def main(argv=None):
                              lam_guess_um=MEEP_CYL_LAM_GUESS_UM)
         Path(args.meep_cyl_only).write_text(json.dumps(common._jsonable(rows), indent=1))
         return Path(args.meep_cyl_only)
-    st = Settings.quick_settings() if args.quick else Settings()
+    st = Settings.assembly_quick_settings() if args.quick else Settings()
     if args.no_tidy3d:
         st.tidy3d = False
     if args.mesh_scale is not None:

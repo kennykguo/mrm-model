@@ -19,7 +19,7 @@
 # nominal = params.derive(cfg)
 # the parameter views expose the rendering functions defined in table.py.
 from mrm.params.config import (ArtefactError, Config, ConfigError, Leaf, UncertaintyEntry, VariationEntry, load,
-                               provenance_rank, weakest)
+                               helper_evidence_rank, helper_weakest_evidence)
 from mrm.params.derive import Derived, derive, effective_provenance
 from mrm.params.realize import PlantParams, RealizeError, realize
 from mrm.params.relations import OverdeterminedError, UnderdeterminedError, residuals
@@ -28,5 +28,5 @@ from mrm.params.units import from_si, parse_key, to_si
 
 __all__ = ["load", "Config", "Leaf", "UncertaintyEntry", "VariationEntry", "ConfigError", "ArtefactError", "realize",
            "PlantParams", "RealizeError", "derive", "Derived", "effective_provenance", "OverdeterminedError",
-           "UnderdeterminedError", "residuals", "to_si", "from_si", "parse_key", "provenance_rank", "weakest",
+           "UnderdeterminedError", "residuals", "to_si", "from_si", "parse_key", "helper_evidence_rank", "helper_weakest_evidence",
            "explain", "table", "show", "diff", "validate"]

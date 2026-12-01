@@ -293,7 +293,7 @@ def write_bench_preset(results: Mapping[str, Any], path: str | Path | None = Non
 def bench_preset_document(results: Mapping[str, Any]) -> tuple[dict, list[str]]:
     from mrm.params import config
     doc, _ = preset_document(results)
-    bench_raw = config.yaml_load((_preset_dir() / f"{fit_groups.BENCH}.yaml").read_text())
+    bench_raw = config.io_read_yaml((_preset_dir() / f"{fit_groups.BENCH}.yaml").read_text())
     device_paths = [d["path"] for g in results["groups"].values() for d in g["decisions"]
                     if d.get("scope") == "device"]
     out: dict = {"extends": fit_groups.BENCH, "meta": {
@@ -363,7 +363,7 @@ def _round_sig(x: Any, sig: int = 6) -> Any:
 # the g26 preset file as a mapping (as written, no inheritance resolved).
 def _raw_g26() -> dict:
     from mrm.params import config
-    return config.yaml_load((_preset_dir() / "g26.yaml").read_text())
+    return config.io_read_yaml((_preset_dir() / "g26.yaml").read_text())
 
 
 # the mapping at dotted `path` of a preset mapping, or None (also when the node is not a mapping).

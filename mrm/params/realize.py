@@ -121,7 +121,7 @@ __all__ = [
 def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, grid: dict | None = None, *,
             uncertainty: str | None = None, variation: str | None = None,
             thermal_hook: Any = "auto") -> PlantParams:
-    from mrm.params.config import weakest
+    from mrm.params.config import helper_weakest_evidence
 
     B = int(batch)
     if B < 1:
@@ -181,7 +181,7 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
                 nominal_choice_or_value = nominal if nominal in allowed else allowed[0]
                 choice_index = np.full(B, choices.index(nominal_choice_or_value), dtype=np.int64)
             else:
-                # choice names are strings (config._hypothesis_choice_map) - YAML may give weight keys as numbers (160 - 0.7)
+                # choice names are strings (config._assembly_hypothesis_choices) - YAML may give weight keys as numbers (160 - 0.7)
                 weight_by_choice = {str(k): v for k, v in (entry.fields.get("weights") or {}).items()}
                 weights = np.array([float(weight_by_choice.get(c, 1.0)) if c in allowed else 0.0 for c in choices])
                 if weights.sum() <= 0:
@@ -219,7 +219,7 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
                     leaf_arrays[p][mask] = _broadcast(selected_value, key.level, int(mask.sum()), N, L, p)
                     # provenance used to pick the member recomputed in an overdetermined relation
                     provenance[p] = (alt_provenance if mask.all()
-                                     else weakest([provenance.get(p, "assumed"), alt_provenance]))
+                                     else helper_weakest_evidence([provenance.get(p, "assumed"), alt_provenance]))
         else:
             # each numeric world draw replaces, scales, or offsets its target.
             mode = entry.fields.get("mode", "absolute")

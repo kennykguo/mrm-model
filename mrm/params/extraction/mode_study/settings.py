@@ -20,7 +20,7 @@ R_REF_RULE_DECEA = ("fixed at the centreline of the printed 10 um outer radius (
 # numerical settings saved with each extraction.
 # mesh sizes scale from a 10 nm core mesh.
 # finite-difference steps use um, K, or dimensionless refractive index.
-# `quick_settings` reduces the work for checks.
+# `assembly_quick_settings` reduces the work for checks.
 @dataclass
 class Settings:
     quick: bool = False
@@ -47,7 +47,12 @@ class Settings:
 
     # coarse settings for --quick (tests) — coarse mesh, few points, no Tidy3D, PML or mode families.
     @classmethod
-    def quick_settings(cls) -> "Settings":
+    def assembly_quick_settings(
+        cls: type[Settings],  # cls = settings type (1) - study settings class to construct - type type[Settings]
+    ) -> (
+        Settings  # return = settings (mixed units) - coarse study settings for fast verification - type Settings
+    ):
+        # Coarse sampling keeps the verification run short. Use the full study for production estimates.
         return cls(quick=True, mesh_scale=3.0, conv_scales=(4.0, 3.5, 3.0), lam_grid_nm=(1260, 1310, 1360),
                    t_list_c=(25.0, 105.0), jac_steps_nm=(("width_nm", 10.0),), tidy3d=False, pml=False,
                    families=False)

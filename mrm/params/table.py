@@ -176,11 +176,11 @@ def table(cfg: Config, *, derived: bool = True, materials: bool = True, thermal_
         out += ["", "## Uncertainty (one draw per world)", "",
                 "| entry | kind | target / choices | values | nominal | provenance | source |",
                 "|---|---|---|---|---|---|---|"]
-        from mrm.params.config import _hypothesis_choice_map
+        from mrm.params.config import _assembly_hypothesis_choices
         for name, entry in sorted(cfg.uncertainty.items()):
             fields = entry.fields
             if entry.kind == "hypothesis":
-                target_text = ", ".join(sorted(_hypothesis_choice_map(entry)))
+                target_text = ", ".join(sorted(_assembly_hypothesis_choices(entry)))
                 w = fields.get("weights")
                 values_text = (("weights " + ", ".join(f"{k}: {_format_number(x)}" for k, x in w.items())) if w
                         else "equal weights")
@@ -319,9 +319,9 @@ def explain(cfg: Config, path: str, *, max_depth: int = 6, thermal_hook="auto") 
         if key is not None and key.relation:
             lines.append(f"  member of: {', '.join(key.relation)}")
         for n, entry in sorted(cfg.uncertainty.items()):
-            from mrm.params.config import _hypothesis_choice_map
+            from mrm.params.config import _assembly_hypothesis_choices
             if entry.target == path or (entry.kind == "hypothesis"
-                                    and any(path in m for m in _hypothesis_choice_map(entry).values())):
+                                    and any(path in m for m in _assembly_hypothesis_choices(entry).values())):
                 lines.append(f"  varied per world by uncertainty.{n} ({entry.kind})")
         if path in cfg.variation:
             lines.append(f"  varied per device by variation.{path}")

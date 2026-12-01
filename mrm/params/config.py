@@ -19,17 +19,17 @@ from typing import Any, Iterable, Mapping
 
 from mrm.params import schema
 from mrm.params.configuration.artifacts import (
-    resolve_from,
-    sidecar_candidates,
+    io_read_solver_value,
+    io_sidecar_paths,
 )
 from mrm.params.configuration.checks import (
-    _validate,
+    _validation_resolved_device,
 )
 from mrm.params.configuration.choices import (
-    _apply_enum_aliases,
-    _hypothesis_choice_map,
-    _parse_alts,
-    parse_overrides,
+    _helper_update_setting_names,
+    _assembly_hypothesis_choices,
+    _helper_parse_alternatives,
+    helper_parse_overrides,
 )
 from mrm.params.configuration.definitions import (
     _ALTERNATIVE_FIELDS,
@@ -43,15 +43,15 @@ from mrm.params.configuration.definitions import (
     PROVENANCE_WORDS,
     ArtefactError,
     ConfigError,
-    provenance_rank,
-    weakest,
+    helper_evidence_rank,
+    helper_weakest_evidence,
 )
 from mrm.params.configuration.inheritance import (
-    _flatten_file,
-    _load_chain,
-    _read_yaml,
-    _resolve_file,
-    load_sources,
+    _packing_device_document,
+    _io_read_preset_chain,
+    _io_read_device_document,
+    _io_find_preset,
+    io_read_source_names,
 )
 from mrm.params.configuration.overrides import (
     _apply_alt,
@@ -67,7 +67,7 @@ from mrm.params.configuration.records import (
     VariationEntry,
 )
 from mrm.params.configuration.yaml_reader import (
-    yaml_load,
+    io_read_yaml,
 )
 
 __all__ = [
@@ -85,19 +85,19 @@ __all__ = [
     'UncertaintyEntry',
     'VariationEntry',
     '_ALTERNATIVE_FIELDS',
-    '_hypothesis_choice_map',
+    '_assembly_hypothesis_choices',
     '_make_leaf',
-    '_parse_alts',
-    '_read_yaml',
-    '_resolve_file',
+    '_helper_parse_alternatives',
+    '_io_read_device_document',
+    '_io_find_preset',
     'load',
-    'load_sources',
-    'parse_overrides',
-    'provenance_rank',
-    'resolve_from',
-    'sidecar_candidates',
-    'weakest',
-    'yaml_load',
+    'io_read_source_names',
+    'helper_parse_overrides',
+    'helper_evidence_rank',
+    'io_read_solver_value',
+    'io_sidecar_paths',
+    'helper_weakest_evidence',
+    'io_read_yaml',
 ]
 
 
@@ -124,15 +124,15 @@ def load(preset: str | Path | Mapping, overrides: Mapping[str, Any] | Iterable[s
         kind = (data.get("meta") or {}).get("kind", "preset")
         if data.get("extends"):
             raise ConfigError("a mapping preset cannot use extends:; write it to a file")
-        flat = _flatten_file(data, "<mapping>", errors)
+        flat = _packing_device_document(data, "<mapping>", errors)
         for p, node in flat.nodes.items():
             key = schema.lookup(p)
             if node.is_bare and kind in _STRICT_KINDS and key is not None and key.physical and node.bare is not None:
                 errors.append(f"<mapping>: {p}: bare value in a preset")
         cfg.name = str((data.get("meta") or {}).get("name", "<mapping>"))
     else:
-        path = _resolve_file(preset)
-        flat, kind = _load_chain(path, (), errors)
+        path = _io_find_preset(preset)
+        flat, kind = _io_read_preset_chain(path, (), errors)
         cfg.name = str(flat.meta.get("name", path.stem))
     cfg.kind = kind
     cfg.files = flat.files
@@ -141,9 +141,9 @@ def load(preset: str | Path | Mapping, overrides: Mapping[str, Any] | Iterable[s
 
     # sources
     if sources is None:
-        source_keys = load_sources()
+        source_keys = io_read_source_names()
     elif isinstance(sources, (str, Path)):
-        source_keys = load_sources(Path(sources))
+        source_keys = io_read_source_names(Path(sources))
     else:
         source_keys = set(sources)
     extra_source_keys = set((flat.meta.get("sources") or {}).keys())
@@ -186,17 +186,17 @@ def load(preset: str | Path | Mapping, overrides: Mapping[str, Any] | Iterable[s
             _pin_for_leaf_override(cfg, path)
 
     # select alternatives from files, then from the argument
-    for p, name in list(flat.alts.items()) + list(_parse_alts(alts).items()):
+    for p, name in list(flat.alts.items()) + list(_helper_parse_alternatives(alts).items()):
         _apply_alt(cfg, p, name, errors)
     # overrides
-    for p, v in parse_overrides(overrides).items():
+    for p, v in helper_parse_overrides(overrides).items():
         _apply_override(cfg, p, v, errors)
     # a pinned label entry pins (or restricts) the entry it follows
     _resolve_label_entries(cfg, errors)
-    _apply_enum_aliases(cfg)
+    _helper_update_setting_names(cfg)
 
     try:
-        _validate(cfg, errors)
+        _validation_resolved_device(cfg, errors)
     except Exception as e:  # noqa: BLE001 - a broken config may break validation - report what was found
         if not errors:
             raise

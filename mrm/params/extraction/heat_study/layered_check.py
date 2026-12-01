@@ -8,7 +8,7 @@ from mrm.params.extraction.heat_study.device import ThermalConfig, default_confi
 from mrm.params.extraction.heat_study.diffusion import AxisymFEM
 from mrm.params.extraction.heat_study.mesh import Rect, _stack_rects, classify
 from mrm.params.extraction.heat_study.observations import _annulus_points
-from mrm.params.extraction.heat_study.results import _write_aux
+from mrm.params.extraction.heat_study.results import io_write_comparison
 
 
 # exact layered solution (analytic check)
@@ -269,5 +269,5 @@ def stage_analytic(fams, films, opts, out):
     for fam in fams:
         for film in films:
             update_sidecar(fam, film, "crosscheck_analytic", payload, out)
-    _write_aux(out, "crosscheck_analytic", payload)
+    io_write_comparison(out, "crosscheck_analytic", payload)
     return {k: {kk: vv for kk, vv in v.items() if kk != "records"} for k, v in results.items()}

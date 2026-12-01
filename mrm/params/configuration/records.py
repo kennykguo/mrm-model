@@ -13,7 +13,7 @@ import yaml
 
 from mrm.params import schema
 from mrm.params.configuration.artifacts import (
-    resolve_from,
+    io_read_solver_value,
 )
 from mrm.params.configuration.definitions import (
     DATA_ROOT,
@@ -184,7 +184,7 @@ class Config:
             at = alt.get("at")
             if isinstance(alt.get("value"), dict):
                 at = alt["value"].get("at", at)
-            value, info = resolve_from(spec, at, self.data_root)      # cached by file and mtime
+            value, info = io_read_solver_value(spec, at, self.data_root)      # reuse a decoded table only after verifying its bytes
             # keep the stored artefact reference.
             # resolving this copy must not change the config hash.
             alt = dict(alt, value=value, provenance=alt.get("provenance") or info["provenance"], artefact=info)

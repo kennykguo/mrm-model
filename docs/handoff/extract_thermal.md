@@ -1,5 +1,9 @@
 # Handoff: extract_thermal (`mrm/extraction/thermal_fem.py`, `mrm/extraction/mor.py`)
 
+
+To find the complete independent comparisons from a new study, look in its output directory for `crosscheck_analytic.json` and `crosscheck_3d.json` after running the corresponding stages. When a device sidecar already exists in that directory, the stage adds its result there too. [Result writer](../../mrm/params/extraction/heat_study/results.py)
+
+
 To reproduce this study in the current checkout, use the modules under `mrm.params.extraction`. The commands and paths below describe the original run.
 
 Status (2026-10-09, resumed run): finished from the committed results. This pass ran no solver. It checked the
@@ -77,7 +81,7 @@ aggressor); `observers` = (ring_mode_weighted, heater_resistor, monitor_pd, temp
 `site_offsets_um` (n, 2) for monitor_pd, temp_sensor, driver, aggressor; extras `dc_self_k_per_w` (5, 4),
 `dc_cross_k_per_w` (5, 4, D) (exact FEM DC; the residues sum to them to 1e-12), `family`, `film_nm`, `schema`.
 
-Sidecar `<stem>.json` (read by `mrm.plant.thermal.io_load_rom` and `mrm.params.config.sidecar_candidates`; the plant
+Sidecar `<stem>.json` (read by `mrm.plant.thermal.io_load_rom` and `mrm.params.config.io_sidecar_paths`; the plant
 tests rely on this name): `schema`, `sha256`, `created_utc`, `family`, `film_nm`, `inputs` (every geometry
 assumption with its provenance, the material values used, `materials_provenance()`, the femwell mode info),
 `tool_versions`, `mesh` (model sizes, the convergence study, `memory_cap`), `rom` (fit details), `validation` (full-FEM

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from typing import Any
 
 import yaml
 
@@ -19,6 +20,10 @@ _Loader.add_implicit_resolver(
     list("-+0123456789."))
 
 
-# parse YAML text with `_Loader`.
-def yaml_load(text: str):
+# Decode a device document so scientific notation such as 1e6 becomes a numeric value.
+def io_read_yaml(
+    text: str,  # text = source (1) - YAML document as supplied by the reader - type str scalar
+) -> (
+    Any  # return = value (mixed units) - decoded mappings, sequences or scalar represented by the YAML - type Any
+):
     return yaml.load(text, Loader=_Loader)

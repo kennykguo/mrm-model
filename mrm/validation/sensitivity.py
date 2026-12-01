@@ -303,7 +303,7 @@ class EntryAxis:
 class UncertaintySpace:
 
     def __init__(self, cfg):
-        from mrm.params.config import _hypothesis_choice_map
+        from mrm.params.config import _assembly_hypothesis_choices
         self.cfg = cfg
         self.names: list[str] = sorted(cfg.uncertainty)
         self.axes: dict[str, EntryAxis] = {}
@@ -311,7 +311,7 @@ class UncertaintySpace:
             entry = cfg.uncertainty[name]
             fields = dict(entry.fields)
             if entry.kind == "hypothesis":
-                choices = tuple(_hypothesis_choice_map(entry))
+                choices = tuple(_assembly_hypothesis_choices(entry))
                 allowed = entry.restrict or list(choices)
                 weight_of = {str(k): v for k, v in (fields.get("weights") or {}).items()}
                 weights = np.array([float(weight_of.get(c, 1.0)) if c in allowed else 0.0 for c in choices])

@@ -81,7 +81,7 @@ def test_val8_mesh_converged(val8):
 @pytest.mark.slow
 def test_val8_reruns(tmp_path):
     """A quick rerun of the VAL-8 stage writes the artefact, and the waveguide is slower than the heater node."""
-    comp = thermal_fem.stage_val8([], [], thermal_fem.RunOptions.quick_options(), tmp_path)
+    comp = thermal_fem.stage_val8([], [], thermal_fem.RunOptions.assembly_quick_options(), tmp_path)
     assert "VAL-8a" in comp
     d = json.loads((tmp_path / "thermal_val8_imec.json").read_text())
     assert d["nominal"]["tau_wg_us"] > d["nominal"]["tau_heater_us"]

@@ -77,8 +77,8 @@ def _broadcast(value, level: str, B: int, N: int, L: int, path: str) -> np.ndarr
 
 # {choice — {path — alternative name | value}} of a hypothesis entry (config's helper, imported lazily).
 def _hypothesis_choices(e) -> dict:
-    from mrm.params.config import _hypothesis_choice_map
-    return _hypothesis_choice_map(e)
+    from mrm.params.config import _assembly_hypothesis_choices
+    return _assembly_hypothesis_choices(e)
 
 
 # (B,) uniforms of one uncertainty entry — its Latin-hypercube column, or counter-RNG draws.

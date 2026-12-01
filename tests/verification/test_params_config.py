@@ -23,14 +23,14 @@ import numpy as np
 import pytest
 import yaml
 
-from mrm.params.config import (ArtefactError, ConfigError, load, provenance_rank, weakest, yaml_load)
+from mrm.params.config import (ArtefactError, ConfigError, load, helper_evidence_rank, helper_weakest_evidence, io_read_yaml)
 
 MINI = Path(__file__).resolve().parents[1] / "data" / "mini.yaml"   # the small 4-ring test config
 
 
 def _mini_dict():
     """A fresh copy of tests/data/mini.yaml as a dict (safe to modify)."""
-    return copy.deepcopy(yaml_load(MINI.read_text()))
+    return copy.deepcopy(io_read_yaml(MINI.read_text()))
 
 
 def _write_yaml(tmp_path, name, data):
@@ -59,14 +59,14 @@ def test_mini_loads_and_reports():
 
 
 def test_yaml_reads_exponent_without_sign():
-    assert yaml_load("a: 1.0e6\nb: 1e6\nc: 2") == {"a": 1e6, "b": 1e6, "c": 2}
+    assert io_read_yaml("a: 1.0e6\nb: 1e6\nc: 2") == {"a": 1e6, "b": 1e6, "c": 2}
 
 
 def test_provenance_ranking():
-    assert provenance_rank("printed") < provenance_rank("solver") < provenance_rank("assumed")
-    assert provenance_rank("solver(assumed-geometry)") == provenance_rank("assumed")
-    assert weakest(["printed", "literature", "inferred"]) == "literature"
-    assert weakest(["override", "printed"]) == "override"
+    assert helper_evidence_rank("printed") < helper_evidence_rank("solver") < helper_evidence_rank("assumed")
+    assert helper_evidence_rank("solver(assumed-geometry)") == helper_evidence_rank("assumed")
+    assert helper_weakest_evidence(["printed", "literature", "inferred"]) == "literature"
+    assert helper_weakest_evidence(["override", "printed"]) == "override"
 
 
 # ----------------------------------------------------------------------------------------------------- provenance rules
@@ -367,7 +367,7 @@ def test_from_artefact(tmp_path):
     cfg = load(d, data_root=tmp_path)
     ng = cfg.leaf("ring.optics.n_g")
     assert ng.value == 4.05 and ng.provenance == "solver(assumed-geometry)"
-    assert provenance_rank(ng.provenance) == provenance_rank("assumed")
+    assert helper_evidence_rank(ng.provenance) == helper_evidence_rank("assumed")
     assert ng.artefact["sha256"] and ng.artefact["key"] == "n_g"
     assert cfg.leaf("ring.thermal.dlambda_dt_pm_per_k").value == pytest.approx(71.0)
 
@@ -389,6 +389,60 @@ def test_from_artefact_sha_mismatch_and_missing(tmp_path):
                                   "generation": "none", "source": "R06"}
     with pytest.raises(ConfigError, match="provenance 'solver'"):
         load(d, data_root=tmp_path)
+
+
+def test_missing_explicit_file_cannot_select_a_different_shipped_device(tmp_path):
+    with pytest.raises(ConfigError, match="g26.yaml.*not found"):
+        load(tmp_path / "g26.yaml")
+
+
+@pytest.mark.parametrize("contents", ["false", "0", "[]"])
+def test_non_mapping_device_document_names_the_invalid_file(tmp_path, contents):
+    path = tmp_path / "device.yaml"
+    path.write_text(contents)
+    with pytest.raises(ConfigError, match="device.yaml: top level must be a mapping"):
+        load(path)
+
+
+def test_per_ring_integer_field_must_cover_the_whole_device():
+    device = _mini_dict()
+    device["ring"]["optics"]["order"] = _leaf([110, 111])
+    with pytest.raises(ConfigError, match="ring-level list has 2 values, expected 4"):
+        load(device)
+
+
+def test_restored_file_timestamp_cannot_hide_modified_solver_values(tmp_path):
+    import os
+    from mrm.params.config import io_read_solver_value
+
+    path = _artefact(tmp_path)
+    ref = "extracted/modes_test.json:n_g"
+    assert io_read_solver_value(ref, None, tmp_path)[0] == 4.05
+    stamp = path.stat()
+    path.write_text(path.read_text().replace("4.05", "5.05"))
+    os.utime(path, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+    with pytest.raises(ArtefactError, match="sha256"):
+        io_read_solver_value(ref, None, tmp_path)
+
+
+@pytest.mark.parametrize("axis,values,expected", [
+    ([105, 25], [75, 67], 71.0),
+    ([25, 105], [67, 75], 71.0),
+    ([25, 105, 65], [67, 75, 71], None),
+    ([25, 25, 105], [67, 68, 75], None),
+    ([25, 105], [67], None),
+    ([25, 105], [67, float("nan")], None),
+])
+def test_physical_interpolation_pairs_each_sample_with_its_coordinate(tmp_path, axis, values, expected):
+    from mrm.params.config import io_read_solver_value
+
+    _artefact(tmp_path, data={"slope": {"t_c": axis, "value": values}})
+    args = ("extracted/modes_test.json:slope", {"t_c": 65}, tmp_path)
+    if expected is None:
+        with pytest.raises(ArtefactError):
+            io_read_solver_value(*args)
+    else:
+        assert io_read_solver_value(*args)[0] == expected
 
 
 def test_from_artefact_in_alternative(tmp_path):

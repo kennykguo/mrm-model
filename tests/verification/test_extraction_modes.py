@@ -198,14 +198,14 @@ def test_production_mesh_bias(xs):
 def test_sidecar_provenance_words(name):
     """The runtime loader labels values from these artefacts solver(assumed-geometry, literature-materials) (the
     junction sidecar convention), so they rank as 'assumed' in the provenance order."""
-    from mrm.params.config import PROVENANCE_RANK, provenance_rank, resolve_from
+    from mrm.params.config import PROVENANCE_RANK, helper_evidence_rank, io_read_solver_value
     _, side, _ = _load_artefact(name)
     assert side["inputs"]["geometry"]["provenance"] == "assumed"
     assert isinstance(side["inputs"]["geometry"]["provenance_by_field"], dict)
     assert side["inputs"]["materials"]["provenance"] == "literature"
-    _, info = resolve_from(f"extracted/{name}.json:schema", None, DATA.parent)
+    _, info = io_read_solver_value(f"extracted/{name}.json:schema", None, DATA.parent)
     assert "assumed-geometry" in info["provenance"] and "literature-materials" in info["provenance"]
-    assert provenance_rank(info["provenance"]) == PROVENANCE_RANK.index("assumed")
+    assert helper_evidence_rank(info["provenance"]) == PROVENANCE_RANK.index("assumed")
 
 
 @pytest.mark.parametrize("name", [f"modes_{x}" for x in XSECS_MODES + ("decea2019",)]
@@ -501,7 +501,7 @@ def test_solver_reproduces_femwell_and_bessel():
     femwell_modes = compute_modes(b0, eps, wavelength=1.31, num_modes=2, order=2, radius=7.5)
     te = max([m for m in femwell_modes if m.te_fraction > 0.5], key=lambda m: m.n_eff.real)
     assert np.real(mi.n_eff) == pytest.approx(np.real(te.n_eff), abs=1e-10)
-    bb = modes.bessel_benchmark(modes.Settings.quick_settings())
+    bb = modes.bessel_benchmark(modes.Settings.assembly_quick_settings())
     for r in bb["rows"]:
         if r["h_nm"] == 10.0:
             assert abs(r["err_exact"]) < 1e-6

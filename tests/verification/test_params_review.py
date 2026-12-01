@@ -28,7 +28,7 @@ import pytest
 
 from mrm.params import derive, load, realize
 from mrm.params import relations
-from mrm.params.config import ConfigError, yaml_load
+from mrm.params.config import ConfigError, io_read_yaml
 from mrm.params.derive import effective_provenance
 from mrm.params.table import explain
 from mrm.units import C0
@@ -145,7 +145,7 @@ def test_coupler_spreads_come_from_one_local_gap_sigma(g26_dies):
 def test_mini_coupling_jacobian_moves_a_free_coupler():
     """The geometry moves a coupler whichever R4 member is free (mini: Q_t free under the Q_L anchor; before, an
     output on a free member raised): K_t^2 of each device is the nominal device's times exp(J dg)."""
-    d = copy.deepcopy(yaml_load(MINI.read_text()))
+    d = copy.deepcopy(io_read_yaml(MINI.read_text()))
     d["ring"]["geometry"]["jacobian"]["value"]["of"]["ln_kappa2_through_per_nm"] = [0.01, 0.0]
     cfg = load(d)
     p = realize(cfg, 64, 0, uncertainty="nominal", thermal_hook=None)
@@ -203,7 +203,7 @@ def test_bend_radiation_is_exponential_in_the_geometry(g26_dies):
 
 def test_exp_output_without_evaluations_uses_the_secant_over_the_leaf():
     """An inline Jacobian without evaluations: d ln alpha_rad/dp = J/alpha_rad (first-order equal, always > 0)."""
-    d = copy.deepcopy(yaml_load(MINI.read_text()))
+    d = copy.deepcopy(io_read_yaml(MINI.read_text()))
     d["ring"]["geometry"]["jacobian"]["value"]["of"]["alpha_rad_db_per_cm_per_nm"] = [-1.0, 0.0]
     cfg = load(d)
     p = realize(cfg, 64, 0, uncertainty="nominal", thermal_hook=None)
@@ -230,7 +230,7 @@ def test_heater_z_is_the_same_on_every_line():
     g25 = derive(_load_quiet("g25_test_vehicle")).diagnostics["z_heater_ring_k_per_mw"]
     np.testing.assert_allclose(z, g25[0], rtol=1e-12)
     # without the key every ring keeps its own line (the previous form): Z ~ lambda_line^2
-    doc = yaml_load((ROOT / "mrm" / "params" / "presets" / "g26.yaml").read_text())
+    doc = io_read_yaml((ROOT / "mrm" / "params" / "presets" / "g26.yaml").read_text())
     del doc["ring"]["heater"]["p_fsr_ref_wavelength_nm"]
     d2 = derive(_load_quiet(doc))
     z2 = d2.diagnostics["z_heater_ring_k_per_mw"]
@@ -297,15 +297,15 @@ def test_world_values_and_alternatives_lie_in_the_leaf_range():
                 v = a.get("value")
                 if isinstance(v, (int, float)) and not isinstance(v, bool):
                     assert lf.range[0] <= v <= lf.range[1], (name, path, an, v)
-    d = copy.deepcopy(yaml_load(MINI.read_text()))
+    d = copy.deepcopy(io_read_yaml(MINI.read_text()))
     d["uncertainty"]["q_loaded"]["corners"]["too_low"] = 2000
     with pytest.raises(ConfigError, match="outside the range"):
         load(d)
-    d = copy.deepcopy(yaml_load(MINI.read_text()))
+    d = copy.deepcopy(io_read_yaml(MINI.read_text()))
     d["ring"]["optics"]["q_loaded"]["alternatives"]["far"] = {"value": 9000, "provenance": "assumed"}
     with pytest.raises(ConfigError, match="can never be selected"):
         load(d)
-    d = copy.deepcopy(yaml_load(MINI.read_text()))
+    d = copy.deepcopy(io_read_yaml(MINI.read_text()))
     d["ring"]["optics"]["q_loaded"]["alternatives"]["talk"] = None
     with pytest.raises(ConfigError, match="null"):
         load(d)
@@ -445,14 +445,14 @@ def test_pinning_a_label_entry_pins_its_leader():
     # every corner of the robustness set still loads on the calibrated preset
     from mrm.sim.experiment import NAMED_CORNERS
     for corner in NAMED_CORNERS:
-        doc = yaml_load((ROOT / "mrm" / "params" / "presets" / f"{corner}.yaml").read_text())
+        doc = io_read_yaml((ROOT / "mrm" / "params" / "presets" / f"{corner}.yaml").read_text())
         _load_quiet("g26_calibrated", alts=dict(doc.get("alts") or {}))
 
 
 def test_label_entry_validation():
     """A label entry is never drawn and sets nothing: follows names a hypothesis, map covers every leader choice with
     a label of its own choices, its choices are empty, and its nominal is the leader nominal's label."""
-    base = copy.deepcopy(yaml_load(MINI.read_text()))
+    base = copy.deepcopy(io_read_yaml(MINI.read_text()))
     base["uncertainty"]["thermo_label"] = {
         "kind": "hypothesis", "follows": "thermo_optic",
         "map": {"H_solver": "rising", "H86": "flat", "bench": "rising"},

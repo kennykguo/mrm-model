@@ -24,7 +24,7 @@ import numpy as np
 import pytest
 
 from mrm.params.realize import SELFHEAT_LAG_GAIN_MAX
-from mrm.params.config import load, yaml_load
+from mrm.params.config import load, io_read_yaml
 from mrm.params.realize import PlantParams, RealizeError, realize
 
 MINI = Path(__file__).resolve().parents[1] / "data" / "mini.yaml"   # the small 4-ring test config
@@ -33,7 +33,7 @@ ROOT = Path(__file__).resolve().parents[2]                           # repositor
 
 def _mini_dict():
     """A fresh copy of tests/data/mini.yaml as a dict (safe to modify)."""
-    return copy.deepcopy(yaml_load(MINI.read_text()))
+    return copy.deepcopy(io_read_yaml(MINI.read_text()))
 
 
 @pytest.fixture(scope="module")

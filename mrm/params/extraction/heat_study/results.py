@@ -1,16 +1,22 @@
-# Save a named auxiliary study result in the temporary study cache.
+# Store a complete thermal comparison with the outputs of the study that produced it.
 from __future__ import annotations
 
 import json
-import pathlib
-import tempfile
+from pathlib import Path
 
 from mrm.params.extraction.heat_study.artifacts import _jsonable
 
 
-# Stage results are recorded in the sidecars.
-# this keeps a copy outside the artefact folder for debugging.
-def _write_aux(out, name: str, payload: dict):
-    d = pathlib.Path(tempfile.gettempdir()) / "mrm_thermal_stage_cache"
-    d.mkdir(parents=True, exist_ok=True)
-    (d / f"{name}.json").write_text(json.dumps(_jsonable(payload), indent=1))
+# Save the named comparison alongside the per-device response files so independent studies keep independent results.
+def io_write_comparison(
+    out: Path,  # out = directory (1) - output directory selected for this thermal study - type Path
+    name: str,  # name = comparison (1) - name identifying the independent calculation - type str scalar
+    payload: dict,  # payload = result (mixed units) - source settings, predictions and residuals - type dict
+) -> (
+    None  # return = None - write the comparison as readable JSON in the selected study directory - type None
+):
+    # The study can run a comparison before generating any per-device response files.
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    # Include the comparison name so the analytic and three-dimensional checks can coexist.
+    (out / f"{name}.json").write_text(json.dumps(_jsonable(payload), indent=2) + "\n")
