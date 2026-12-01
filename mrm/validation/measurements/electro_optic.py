@@ -210,7 +210,7 @@ def laser_line_statistics(plant, target=None, **kw) -> ReplicaResult:
         return out
     from mrm.scenarios import library
     mode = a.get("drift_mode", "linear")
-    sc = library.laser_drift(mode=mode)
+    sc = library.assembly_laser_drift(mode=mode)
     nb = 1 if mode == "linear" else B
     cfg, pp = resolve_plant(plant)
     L = pp.n_lines

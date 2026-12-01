@@ -42,7 +42,7 @@ REC = [RecordSpec("detuning_m", 1, "last"), RecordSpec("heater_code", 10, "last"
 
 def _aggressor_scenario():
     """A direct square aggressor: 0.05 W at the g26 aggressor site, period 2 ms, duty 0.5, phase 1 ms."""
-    return library.aggressor_direct(waveform="square", power_w=0.05, period_s=2e-3, duty=0.5, phase_s=1e-3)
+    return library.assembly_aggressor_direct(waveform="square", power_w=0.05, period_s=2e-3, duty=0.5, phase_s=1e-3)
 
 
 # ------------------------------------------------- exact reference of fx_pi_update (Python integers, Fraction rounding)

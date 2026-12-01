@@ -29,7 +29,7 @@ TIGHT_SUPPLY = "array.heater_supply_current_max_a=0.10"      # 0.10 A instead of
 def _run(cfg, ctrl, duration_s, batch=1, uncertainty="nominal", variation="off", seeds=None, record=None):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return runner.run(cfg, controller=ctrl, scenario=library.static(), duration_s=duration_s, batch=batch,
+        return runner.run(cfg, controller=ctrl, scenario=library.assembly_static(), duration_s=duration_s, batch=batch,
                           seeds=seeds, uncertainty=uncertainty, variation=variation, reset_protocol="branch_low",
                           record=record or [("p_heater_w", 10, "max")])
 

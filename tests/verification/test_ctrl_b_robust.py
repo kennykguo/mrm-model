@@ -70,7 +70,7 @@ def _run(make_ctrl, preset, duration_s, batch=1, sampled=False, scenario=None, s
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         res = runner.run(cfg, controller=ctrl if assignment is None else DeclareAssignment(ctrl, assignment),
-                         scenario=library.static() if scenario is None else scenario, duration_s=duration_s,
+                         scenario=library.assembly_static() if scenario is None else scenario, duration_s=duration_s,
                          batch=batch, seeds=seeds, uncertainty="sample" if sampled else "nominal",
                          variation="sample" if sampled else "off", reset_protocol="branch_low",
                          record=[("lam_res_m", 50, "max"), ("lam_res_m", 50, "min")])

@@ -189,7 +189,7 @@ def _self_ref_scenario(sc):
         raise ExperimentError(f"experiment.self_reference: scenario {sc.name!r} drives the base temperature with "
                               f"a component (its operating point at t = 0 is not a static one); use "
                               f"metrics.lock_reference oracle or line")
-    return library.static().assembly_scenario_variant(defaults=dict(sc.defaults), reset=sc.reset)
+    return library.assembly_static().assembly_scenario_variant(defaults=dict(sc.defaults), reset=sc.reset)
 
 
 # the controller object of an entry (None - open loop).

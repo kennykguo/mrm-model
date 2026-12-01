@@ -72,7 +72,7 @@ CONFIG_SCENARIO = "config"
 
 #: run options shared by every golden run (07 P1-1 warm start: the oracle lock codes, settled thermal state)
 DEFAULT_RUN_KWARGS: dict = {"uncertainty": "nominal", "variation": "off", "seeds": 0, "batch": 1,
-                            "heater_code": "quasi_static", "settle": True}
+                            "heater_code": "locked_steady_state", "settle": True}
 
 
 @dataclass(frozen=True)
@@ -117,7 +117,7 @@ _RUNS = (GoldenRun("open_loop", None), GoldenRun("pi_lock_c", "pi_lock_c"),
 GOLDEN_CASES: dict[str, GoldenCase] = {
     "g26__static": GoldenCase(
         name="g26__static", preset="g26", scenario="static", duration_s=20e-3, runs=_RUNS,
-        description="static lock: g26 nominal world, 25 degC, settled warm start at the quasi-static lock codes"),
+        description="static lock: g26 nominal world, 25 degC, settled warm start at the locked-steady-state lock codes"),
     "g26__a1_slide10_aggressor": GoldenCase(
         name="g26__a1_slide10_aggressor", preset="g26", scenario="a1_slide10_aggressor",
         scenario_params={"phase_s": _A1_PERIOD_S / 2}, duration_s=_A1_PERIOD_S, runs=_RUNS,
@@ -218,7 +218,16 @@ def run_golden_case(case: GoldenCase, *, progress: Callable[[str], None] | None 
     from mrm.sim import runner
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", category=UserWarning)
-        cfg = params.io_load_device(case.preset, overrides=list(case.overrides) or None)
+        overrides = list(case.overrides)
+        # All three historical runs used zero splitting. Pin that device property independently of future preset revisions.
+        if case.name in {"g26__static", "g26__a1_slide10_aggressor", "g26__soak_compressed"}:
+            overrides.insert(0, "ring.optics.backscatter_splitting_ghz=0")
+        policy = "fixed"
+        # The soak's original file records this numerical schedule in the old configuration format.
+        if case.name == "g26__soak_compressed" and "sim.substep_policy=auto" in overrides:
+            overrides.remove("sim.substep_policy=auto")
+            policy = "auto"
+        cfg = params.io_load_device(case.preset, overrides=overrides or None)
     arrays: dict = {}
     text: dict = {}
     runs_meta = {}
@@ -228,13 +237,13 @@ def run_golden_case(case: GoldenCase, *, progress: Callable[[str], None] | None 
             if case.scenario_params:
                 raise ValueError(f"golden case {case.name}: scenario 'config' takes its parameters from the "
                                  f"overrides (scenario.params.<p>), not scenario_params")
-            sc = scen_registry.from_config(cfg)
+            sc = scen_registry.assembly_scenario_from_config(cfg)
         else:
-            sc = scen_registry.create(case.scenario, **dict(case.scenario_params))
+            sc = scen_registry.assembly_named_scenario(case.scenario, **dict(case.scenario_params))
         ctrl = None if r.controller is None else registry.create(r.controller, dict(r.controller_params))
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", category=UserWarning)
-            res = runner.run(cfg, ctrl, sc, duration_s=case.duration_s, **dict(case.run_kwargs))
+            res = runner._run_with_timing(policy, cfg, ctrl, sc, duration_s=case.duration_s, **dict(case.run_kwargs))
         a, t = flatten_metrics(res.metrics, f"{r.label}/")
         arrays.update(a)
         text.update(t)
@@ -492,7 +501,7 @@ def _vectors_run(args: argparse.Namespace) -> int:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", category=UserWarning)
             cfg = params.io_load_device(args.preset, overrides=list(args.override) or None)
-        sc = scen_registry.create(args.scenario, **(json.loads(args.scenario_params) if args.scenario_params
+        sc = scen_registry.assembly_named_scenario(args.scenario, **(json.loads(args.scenario_params) if args.scenario_params
                                                     else {}))
         ctrl = registry.create(args.controller, json.loads(args.params) if args.params else {})
         kw = dict(uncertainty="nominal", variation="off", seeds=args.seeds)

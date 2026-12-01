@@ -4,6 +4,7 @@ Start with the question you want the result to answer. A golden file captures a 
 
 | Question | Implementation or experiment | Where to look |
 | --- | --- | --- |
+| Does my scenario change the intended ring or laser line at the time I requested? | [Worked pulse](../experiments/worked/pulse.yaml) and [named disturbance builders](../mrm/scenarios/disturbances/) | [Authoring checks](verification/test_scenario_authoring.py) · [Dotted override through the plant clock](verification/test_scenarios.py) |
 | Does the compiled tick give the same answer as the Python calculation? | [Compiled kernel](../mrm/sim/kernel.py) and [reference engine](../mrm/sim/kernel_ref.py) | [Kernel parity checks](verification/test_kernel_parity.py) |
 | Do steady-state ring fields conserve energy? | [Ring optics](../mrm/plant/optics.py) | [Exact fields, independent scattering solver and energy tests](verification/test_optics.py) |
 | Do sampled device parameters satisfy their physical relations? | [Parameter relations](../mrm/params/relations.py) | [Closure tests](closure/test_relations.py) |

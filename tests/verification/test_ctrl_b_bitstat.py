@@ -133,7 +133,7 @@ def test_squelch_freezes_and_holds(nominal):
     """Squelch (B1: swing to 0, average kept) from 2.5 ms to 4 ms: no eye, so the statistic and the eye P&O freeze;
     the inner lock holds; after the squelch the eye loop resumes."""
     cfg, pp, spec = nominal
-    sc = library.squelch(t_on_s=2.5e-3, t_off_s=4.0e-3, rings=[0])
+    sc = library.assembly_squelch(t_on_s=2.5e-3, t_off_s=4.0e-3, rings=[0])
     plant = CtrlBPlant(pp, cfg, spec, scenario=sc)
     plant.assignment[0, 0] = LINE
     ctrl = BitStatLock(rings=[0])

@@ -35,7 +35,7 @@ Conditions (the same for every controller; they are written into the scorecard):
   mean relOMA) over the scored window (engine oracle: the best stable relOMA point, refreshed every 1 ms; the
   controller never sees it). Lines: the line each ring ends on (engine line_on, -1 = none) against the declared
   line.
-- A1: mrm.scenarios.library.a1_slide10_aggressor with phase_s = P/2, so t = 0 is the rounded minimum (aggressor
+- A1: mrm.scenarios.library.assembly_a1_slide10_aggressor with phase_s = P/2, so t = 0 is the rounded minimum (aggressor
   near zero power, the warm start is honest) and the hot cusp is at t = 65.35 ms; duration one period (130.7 ms).
   The aggressor power is calibrated by the engine (resonance referencing at ring 0). Two runs: ``a1``, the g26
   default site ``aggressor`` (0, -30) um, 55 um from ring 0's monitor PD; and ``a1_pd_adjacent``, the STRESS
@@ -266,7 +266,7 @@ def test_controller_runs_closed_loop_on_the_engine(name):
     out = {"name": name, "start": CASES[name][1], "note": CASES[name][3], "errors": []}
     try:
         t_w = time.perf_counter()
-        res, ctrl = _run(name, library.static(), STEADY_S)
+        res, ctrl = _run(name, library.assembly_static(), STEADY_S)
         _closed_loop_checks(res, name)
         st = _score_steady(res)
         out["steady"] = st
@@ -278,8 +278,8 @@ def test_controller_runs_closed_loop_on_the_engine(name):
         lk = st["t_lock_s"][st["within_5pm"]]
         t0 = (float(np.max(lk)) + 1e-3) if st["within_5pm"].any() else 10e-3
         out["a1_t0_s"] = t0
-        for key, a1 in (("a1", library.a1_slide10_aggressor(phase_s=library.A1_PERIOD_S / 2)),
-                        ("a1_pd_adjacent", library.a1_slide10_aggressor_pd_adjacent(phase_s=library.A1_PERIOD_S / 2))):
+        for key, a1 in (("a1", library.assembly_a1_slide10_aggressor(phase_s=library.A1_PERIOD_S / 2)),
+                        ("a1_pd_adjacent", library.assembly_a1_slide10_aggressor_pd_adjacent(phase_s=library.A1_PERIOD_S / 2))):
             t_w = time.perf_counter()
             r1, _ = _run(name, a1, A1_S)
             _closed_loop_checks(r1, name)

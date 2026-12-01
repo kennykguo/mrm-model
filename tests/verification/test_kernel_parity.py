@@ -226,11 +226,11 @@ def _rich_scenario():
         generators.assembly_pulse("fault.adc_saturate", 190e-6, 200e-6, 1.0, elements=(3,)),
         generators.assembly_pulse("fault.dac_glitch_codes", 230e-6, 240e-6, 500.0, elements=(4,))))
     return (generators.assembly_scenario_stack([
-        library.aggressor_direct(power_w=0.1, period_s=200e-6, duty=0.5),
-        library.laser_failover(line=0, t_fail_s=100e-6, gap_s=20e-6),
-        library.fibre_loss_step(t_s=150e-6),
-        library.traffic_start_stop(t_start_s=50e-6, t_stop_s=300e-6),
-        library.bias_step(t_s=250e-6),
+        library.assembly_aggressor_direct(power_w=0.1, period_s=200e-6, duty=0.5),
+        library.assembly_laser_failover(line=0, t_fail_s=100e-6, gap_s=20e-6),
+        library.assembly_fibre_loss_step(t_s=150e-6),
+        library.assembly_traffic_start_stop(t_start_s=50e-6, t_stop_s=300e-6),
+        library.assembly_bias_step(t_s=250e-6),
         faults,
         _reset_pulse(),
     ]))

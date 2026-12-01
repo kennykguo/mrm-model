@@ -21,7 +21,7 @@ Open \file{experiments/worked/device.yaml}{\key{experiments/worked/device.yaml}}
 Copy the four YAML files in \key{experiments/worked/} together. They share the local \key{device.yaml} through relative paths. Edit the value, source and uncertainty there. The suffix gives the input unit. The model converts it to SI.
 
 \sub{Write the disturbance}
-Open \file{experiments/worked/pulse.yaml}{\key{experiments/worked/pulse.yaml}}. The named scenario \key{squelch} changes the fraction of normal drive swing during a time window.
+Open \file{experiments/worked/pulse.yaml}{\key{experiments/worked/pulse.yaml}}. The \key{squelch} scenario changes the ring's electrical swing. You choose the fraction. The published squelch limit concerns optical output.
 \begin{cmd}
 scenario:
   name: squelch

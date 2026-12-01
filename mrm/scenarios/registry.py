@@ -95,32 +95,32 @@ def _assembly_registered_builder(
 # the library scenarios and aliases
 
 for _name, _fn, _al in (
-        ("static", library.static, ("none",)),
-        ("a1_slide10_aggressor", library.a1_slide10_aggressor, ("a1",)),
-        ("a2_808_aggressor", library.a2_808_aggressor, ("a2",)),
+        ("static", library.assembly_static, ("none",)),
+        ("a1_slide10_aggressor", library.assembly_a1_slide10_aggressor, ("a1",)),
+        ("a2_808_aggressor", library.assembly_a2_808_aggressor, ("a2",)),
         # monitor-heating stress cases at a site 5 um from PD0 in g26.
         # these layouts test dark-current runaway and are not realistic devices.
-        ("a1_slide10_aggressor_pd_adjacent", library.a1_slide10_aggressor_pd_adjacent, ("a1_pd_adjacent",)),
-        ("a2_808_aggressor_pd_adjacent", library.a2_808_aggressor_pd_adjacent, ("a2_pd_adjacent",)),
-        ("laser_sweep_emulation", library.laser_sweep_emulation, ("a3",)),
-        ("soak", library.soak, ("a4",)),
-        ("connector_remate", library.connector_remate, ("a6",)),
-        ("reloma_plane", library.reloma_plane, ("a7",)),
-        ("squelch", library.squelch, ("b1",)),
-        ("laser_failover", library.laser_failover, ("b2",)),
-        ("xpu_power_step", library.xpu_power_step, ("b3",)),
-        ("cold_start", library.cold_start, ("b5",)),
-        ("warm_start", library.warm_start, ()),
-        ("laser_drift", library.laser_drift, ()),
-        ("fibre_loss_step", library.fibre_loss_step, ()),
-        ("traffic_start_stop", library.traffic_start_stop, ("traffic",)),
-        ("idle", library.idle, ()),
-        ("training_pattern", library.training_pattern, ("training",)),
-        ("ones_density_steps", library.ones_density_steps, ("sun_ones_density",)),
-        ("bias_ripple", library.bias_ripple, ()),
-        ("bias_step", library.bias_step, ()),
-        ("line_enable", library.line_enable, ()),
-        ("aggressor_direct", library.aggressor_direct, ())):
+        ("a1_slide10_aggressor_pd_adjacent", library.assembly_a1_slide10_aggressor_pd_adjacent, ("a1_pd_adjacent",)),
+        ("a2_808_aggressor_pd_adjacent", library.assembly_a2_808_aggressor_pd_adjacent, ("a2_pd_adjacent",)),
+        ("laser_sweep_emulation", library.assembly_laser_sweep_emulation, ("a3",)),
+        ("soak", library.assembly_soak, ("a4",)),
+        ("connector_remate", library.assembly_connector_remate, ("a6",)),
+        ("reloma_plane", library.assembly_reloma_plane, ("a7",)),
+        ("squelch", library.assembly_squelch, ("b1",)),
+        ("laser_failover", library.assembly_laser_failover, ("b2",)),
+        ("xpu_power_step", library.assembly_xpu_power_step, ("b3",)),
+        ("cold_start", library.assembly_cold_start, ("b5",)),
+        ("warm_start", library.assembly_warm_start, ()),
+        ("laser_drift", library.assembly_laser_drift, ()),
+        ("fibre_loss_step", library.assembly_fibre_loss_step, ()),
+        ("traffic_start_stop", library.assembly_traffic_start_stop, ("traffic",)),
+        ("idle", library.assembly_idle, ()),
+        ("training_pattern", library.assembly_training_pattern, ("training",)),
+        ("ones_density_steps", library.assembly_ones_density_steps, ("sun_ones_density",)),
+        ("bias_ripple", library.assembly_bias_ripple, ()),
+        ("bias_step", library.assembly_bias_step, ()),
+        ("line_enable", library.assembly_line_enable, ()),
+        ("aggressor_direct", library.assembly_aggressor_direct, ())):
     assembly_scenario_registration(_name, aliases=_al)(_fn)
 
 
@@ -151,6 +151,10 @@ def helper_scenario_builder(
     # An external builder is written as module:callable in the experiment file.
     if ":" in key:
         module_name, attribute_name = key.split(":", 1)
+        # Older saved setups addressed a shipped scenario by module and YAML name.
+        if module_name == library.__name__ and attribute_name in _REGISTRY:
+            # Resolve that recorded ID through the catalogue, which has one Python builder for each disturbance.
+            return _REGISTRY[attribute_name]
         # Import the chosen module and select exactly that named object.
         try:
             builder = getattr(importlib.import_module(module_name), attribute_name)
@@ -314,7 +318,6 @@ def assembly_scenario_from_config(
             builder_params = params.get(builder_name, {})
         else:
             # A single builder can receive a flat option map or one nested under its configuration name.
-            # accept flat options or one map under this builder's name or alias.
             canonical = ALIASES.get(str(builder_name).lower(), builder_name)
             named_params = params.get(builder_name, params.get(canonical))
             # Unwrap a named map only if it is the entire option block, so no sibling setting disappears.
@@ -337,9 +340,9 @@ def assembly_scenario_from_config(
     target_options = packing_nested_options(get("scenario.target") or {})
     # An explicit heat source or victim-ring target adds a local heater disturbance.
     if aggressor_options or target_options:
-        parts.append(library.aggressor_from_config(aggressor_options, target_options))
+        parts.append(library.assembly_aggressor_from_config(aggressor_options, target_options))
     # When no disturbance was selected, start with the ordinary static scenario.
-    scenario = generators.assembly_scenario_stack(parts, name="+".join(names) or None) if parts else library.static()
+    scenario = generators.assembly_scenario_stack(parts, name="+".join(names) or None) if parts else library.assembly_static()
     defaults = dict(scenario.defaults)
     # Connect the four configuration-level starting values to their physical signal names.
     for key, signal_name in (("scenario.ambient_c", "thermal.t_base_k"), ("scenario.bias_v", "tx.bias_v"),

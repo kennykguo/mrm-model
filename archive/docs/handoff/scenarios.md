@@ -222,7 +222,7 @@ With several aggressors whose victims differ, pass `model={site: {...}}` (one mo
 - **plant sensing (not built)**: fault masks `fault.adc_drop|adc_stuck|adc_saturate` (>= 0.5 = active), (B, N).
 - **params (schema)**: no new keys required. Optional: a `scenario.fast_rate_ref_k_per_s` setting if users should
   change the compression reference from a config (today: `Scenario.replace(fast_rate_ref_k_per_s=...)`).
-- **validation (replicas)**: `aggressor_trajectory` can build its target with `library.a1_slide10_aggressor()`
+- **validation (replicas)**: `aggressor_trajectory` can build its target with `library.assembly_a1_slide10_aggressor()`
   (`aggressors[0].target.printed_k / resonance_m / ring_rise_k`), which encodes CAL-13a exactly (cusp at t = 0).
   `laser_line_statistics` can render `laser_drift` (linear or random walk) for CAL-12c/d.
 - **docs/CHANGELOG.md owner**: "07 P0-9 'parabolic segments' replaced by the rectified sine (01 verification log

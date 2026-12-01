@@ -58,8 +58,8 @@ def aggressor_feasibility(plant, target=None, *, run_fn=None, **kw) -> ReplicaRe
     for ctrl in names:
         for rd in readings:
             rd_ = {"delta_t_per_period": "symmetric_triangle"}.get(rd, rd)
-            sc = (library.a1_slide10_aggressor(site=site, victim_ring=victim) if which == "a1" else
-                  library.a2_808_aggressor(site=site, victim_ring=victim, reading=rd_ or "symmetric_triangle"))
+            sc = (library.assembly_a1_slide10_aggressor(site=site, victim_ring=victim) if which == "a1" else
+                  library.assembly_a2_808_aggressor(site=site, victim_ring=victim, reading=rd_ or "symmetric_triangle"))
             per = sc.aggressors[0].target.period_s
             t_base = float(sc.defaults.get("thermal.t_base_k", 298.15))
             # the run function must respect the stated controller limits (rate, total latency)

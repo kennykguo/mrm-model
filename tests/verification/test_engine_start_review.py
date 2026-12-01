@@ -68,7 +68,7 @@ def test_settle_holds_the_scenario_inputs_of_the_reset_tick(cfg):
     settles exactly like one that switches on at 5 ms (both off at t = 0), and one that switches off at 10 us exactly
     like one that stays on for 5 ms (both on at t = 0)."""
     def agg(t0_s, period_s):
-        return library.aggressor_direct(power_w=0.1, period_s=period_s, duty=0.5, t0_s=t0_s)
+        return library.assembly_aggressor_direct(power_w=0.1, period_s=period_s, duty=0.5, t0_s=t0_s)
     off_early, off_late = _run(cfg, agg(10e-6, 0.02)), _run(cfg, agg(5e-3, 0.02))
     on_early, on_late = _run(cfg, agg(0.0, 20e-6)), _run(cfg, agg(0.0, 10e-3))
     for a, b in ((off_early, off_late), (on_early, on_late)):
@@ -180,9 +180,9 @@ def test_warm_start_codes_take_the_data_state_of_the_reset_tick(cfg):
     which the ones density changes (docs/ENGINE.md, "Start states")."""
     rec = [RecordSpec("detuning_m", 100, "last")]
     kw = dict(duration_s=3e-3, record=rec)
-    st = _run(cfg, library.static(), **kw)
-    tr = _run(cfg, library.traffic_start_stop(t_start_s=0.01), **kw)
-    od = _run(cfg, library.ones_density_steps(), **kw)
+    st = _run(cfg, library.assembly_static(), **kw)
+    tr = _run(cfg, library.assembly_traffic_start_stop(t_start_s=0.01), **kw)
+    od = _run(cfg, library.assembly_ones_density_steps(), **kw)
     d0 = _detuning_pm(st)
     for res, bound in ((tr, 2.0), (od, 6.0)):
         dev = np.max(np.abs(_detuning_pm(res) - d0))
@@ -233,8 +233,8 @@ def test_pi_lock_holds_every_ring_through_a_traffic_start_from_the_warm_start(cf
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         r = runner.run(cfg, "pi_lock_c", scenarios.assembly_scenario_stack([
-            library.static(),
-            library.traffic_start_stop(t_start_s=0.01),
+            library.assembly_static(),
+            library.assembly_traffic_start_stop(t_start_s=0.01),
         ]),
                        duration_s=20e-3, uncertainty="nominal", variation="off", heater_code="locked_steady_state",
                        settle=True, record=rec)

@@ -64,7 +64,7 @@ def run_engine(ctrl, duration_s, scenario=None, record=(("detuning_m", 10, "mean
     cfg = load_g26(knowledge=KNOW) if cfg is None else cfg
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return runner.run(cfg, controller=ctrl, scenario=library.static() if scenario is None else scenario,
+        return runner.run(cfg, controller=ctrl, scenario=library.assembly_static() if scenario is None else scenario,
                           duration_s=duration_s, batch=1, uncertainty="nominal", variation="off",
                           record=list(record), reset_protocol="branch_low", **kw)
 
@@ -137,12 +137,12 @@ def test_bitstat_lock_recovers_from_a_laser_power_step():
 
 def test_ramp_lock_recovers_from_a_line_failover_gap():
     """[B2] laser failover with a 1 ms dark gap on ring 0's line (line 7) at 3 ms, then the spare laser at +10 GHz and
-    -1 dB (mrm.scenarios.library.laser_failover). In the dark the lock is lost and the self-heating goes away (the
+    -1 dB (mrm.scenarios.library.assembly_laser_failover). In the dark the lock is lost and the self-heating goes away (the
     resonance moves ~1 nm blue); the re-search covers only this resonance, in a window moved by the drift the loop
     had tracked, and FAIL re-arms after fail_rearm_s. Ring 0 must end locked on the red side of line 7 again. Before a
     fix the re-search ran in the full window: a search still climbing when the light came back took the next
     resonance up (a foreign line), and a FAIL was final."""
-    sc = library.laser_failover(line=7, t_fail_s=3e-3, gap_s=1e-3)
+    sc = library.assembly_laser_failover(line=7, t_fail_s=3e-3, gap_s=1e-3)
     ctrl = RampAcquire(rings=[0])
     res = run_engine(ctrl, 14e-3, scenario=sc, assignment=[7, 1, 2, 3, 4, 5, 6, 7])
     f = ctrl.fsm

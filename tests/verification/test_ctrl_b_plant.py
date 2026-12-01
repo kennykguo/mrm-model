@@ -113,7 +113,7 @@ class CtrlBPlant(ReferencePlant):
 
     def __init__(self, pp, cfg, spec, *, scenario=None, noise_seed: int = 11, scenario_seed: int = 5,
                  laser_ramp_s: float | None = None, aggressor_delay_s: float | None = None):
-        sc = library.static() if scenario is None else scenario
+        sc = library.assembly_static() if scenario is None else scenario
         if laser_ramp_s:
             sc = assembly_scenario_stack([sc, laser_ramp(laser_ramp_s)])
         sc = calibrated(sc, pp)

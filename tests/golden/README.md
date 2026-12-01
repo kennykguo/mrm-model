@@ -15,6 +15,8 @@ run conditions and the comparison rule are in `mrm/control/cli.py` (`GOLDEN_CASE
 | `g26__a1_slide10_aggressor.npz` | the fast aggressor (A1 slide-10), one period from the cool minimum | open_loop, pi_lock_c, fxp_pi |
 | `g26__soak_compressed.npz` | the compressed soak: one 20.3 min cycle 33 -> 108 -> 33 degC at time compression 100 (12.18 s), auto substeps, scored from 5 ms; the c = 100 case of the A4 convergence experiment, which validated compression 100 (a compressed result needs agreement at compression 1, 10 and 100) | pi_lock_c only (no convergence experiment covers the others); slow (95 s on an idle machine, ~3.5 min under load) |
 
+These historical recordings assume zero mode splitting. The G26 preset also records a 7 GHz estimate for a sensitivity comparison. The golden cases explicitly request the original physical value so their differences isolate changes to the solver or controller.
+
 Every run: g26 nominal world, seeds 0, B = 1, heaters at the steady-state lock codes with the thermal state
 settled; fixed 1 us ticks except the soak (auto). The static and A1 cases build their scenario by registry name (no
 config defaults: the bias is not driven and sits at the bias DAC's initial 1.0 V); the soak takes the scenario of
@@ -41,7 +43,7 @@ Regenerate only with a CHANGELOG line that names the new file's sha256 (first 12
 `vectors.load_vectors(path).sha256()`; `test_golden.py::test_every_golden_file_is_in_the_changelog` checks it).
 test_vectors.py checks that today's plant still produces the committed file:
 
-    mrm vectors record --preset g26 --scenario aggressor_direct \
+    mrm vectors record --preset g26 --override ring.optics.backscatter_splitting_ghz=0 --scenario aggressor_direct \
         --scenario-params '{"waveform": "square", "power_w": 0.05, "period_s": 0.002, "duty": 0.5, "phase_s": 0.001}' \
         --controller mrm.control.fxp:FxpPi --duration-s 4e-3 --out <dir>/fxp_pi__g26__aggressor_square
     # then copy <dir>/fxp_pi__g26__aggressor_square.npz here

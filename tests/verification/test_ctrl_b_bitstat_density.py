@@ -43,7 +43,7 @@ def setup():
     cfg = load_g26(knowledge=KNOW)
     pp = realize(cfg, 1, nominal=True)
     spec = make_spec(cfg, 1)
-    sc = library.ones_density_steps(levels=(0.5, 1.0, 0.5, 0.0, 0.5), step_s=STEP, t0_s=T0, rings=[0])
+    sc = library.assembly_ones_density_steps(levels=(0.5, 1.0, 0.5, 0.0, 0.5), step_s=STEP, t0_s=T0, rings=[0])
     return cfg, pp, spec, sc
 
 

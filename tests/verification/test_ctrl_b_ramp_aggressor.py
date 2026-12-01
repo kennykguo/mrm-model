@@ -74,7 +74,7 @@ def test_a2_reference_plant():
     pp = realize(cfg, 1, nominal=True)
     spec = make_spec(cfg, 1)
     lo, hi = _window(spec)
-    plant = CtrlBPlant(pp, cfg, spec, scenario=library.a2_808_aggressor(), aggressor_delay_s=T_ON)
+    plant = CtrlBPlant(pp, cfg, spec, scenario=library.assembly_a2_808_aggressor(), aggressor_delay_s=T_ON)
     ctrl = RampAcquire(rings=[0], w_start=max(lo - 0.04, 0.0), w_lo=lo, w_hi=hi)
     rec, val = run_closed_loop(plant, ctrl, int((T_ON + 12e-3) / spec.tick_s), record_every=2)
     assert plant.truth()["nearest_line"][0, 0] == 0
@@ -114,7 +114,7 @@ def test_a2_full_cycle_engine(line):
         lo, hi = _window(spec)
     ctrl = RampAcquire(rings=[0], w_start=max(lo - 0.04, 0.0), w_lo=lo, w_hi=hi)
     run_ctrl = WithAssignment(ctrl, [4, 1, 2, 3, 4, 5, 6, 7]) if line == 4 else ctrl
-    res = _engine(run_ctrl, cfg, library.a2_808_aggressor(), 110e-3,
+    res = _engine(run_ctrl, cfg, library.assembly_a2_808_aggressor(), 110e-3,
                   [("detuning_m", 100, "mean"), ("detuning_m", 100, "max"), ("detuning_m", 100, "min"),
                    ("heater_code", 100, "min")])
     mean, mx, mn = (_env(res.trace, s)["value"][:, 0, 0] * 1e12 for s in ("mean", "max", "min"))
@@ -145,7 +145,7 @@ def test_a1_through_the_cusp_engine(which):
     _, pp, _ = runner.assembly_run_inputs(cfg, batch=1, uncertainty="nominal", variation="off")
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        csc, _ = assembly_calibrated_scenario(library.a1_slide10_aggressor(), pp)
+        csc, _ = assembly_calibrated_scenario(library.assembly_a1_slide10_aggressor(), pp)
     period = csc.aggressors[0].power[0].period_s
     t_min = 2e-3
     aggs = tuple(dataclasses.replace(a, power=tuple(dataclasses.replace(c, phase_s=period / 2 - t_min)
@@ -181,7 +181,7 @@ def test_a2_pd_adjacent_stress_dark_current():
     spec = make_spec(cfg, 1)
     lo, hi = _window(spec)
     ctrl = RampAcquire(rings=[0], w_start=max(lo - 0.04, 0.0), w_lo=lo, w_hi=hi)
-    res = _engine(ctrl, cfg, library.a2_808_aggressor_pd_adjacent(), 45e-3,
+    res = _engine(ctrl, cfg, library.assembly_a2_808_aggressor_pd_adjacent(), 45e-3,
                   [("detuning_m", 100, "mean"), ("t_pd_k", 100, "max")])
     mean = _env(res.trace, "mean")["value"][:, 0, 0] * 1e12
     t_pd = [v for k, v in res.trace.items() if k.startswith("t_pd_k")][0]["value"][:, 0, 0] - 273.15

@@ -29,7 +29,7 @@ FAST_RATE_REF_K_PER_S = math.pi * 88.5 / 0.1307
 
 
 # collect named disturbances, aggressors, defaults, time compression and reset settings.
-# build one with library.py or registry.create / from_config.
+# Choose a shipped disturbance with assembly_named_scenario or read the experiment with assembly_scenario_from_config.
 # Combine simultaneous disturbances with assembly_scenario_stack.
 # Compile a scenario to evaluate its waveforms in the plant, or sample it directly on a chosen recording grid.
 # times are on the real scenario axis.
@@ -329,9 +329,9 @@ class Scenario:
     ) -> (
         ScenarioArrays  # return = compiled (mixed units) - waveform tables and random keys for this plant clock and batch - type ScenarioArrays
     ):
-        from .compiler import _compile_scenario
+        from .compiler import assembly_compiled_disturbance
 
-        return _compile_scenario(
+        return assembly_compiled_disturbance(
             self, dt_s=float(dt_s),
             n_rings=validation_scenario_index(n_rings, "ring count"),
             n_lines=validation_scenario_index(n_lines, "line count"),

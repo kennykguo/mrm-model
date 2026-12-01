@@ -100,7 +100,7 @@ def _line_moves():
     """Static scenario plus line moves: a ramp of every line, steps of lines 0 and 3, line 5 dark for 1 ms and a
     0.5 dB laser power drop."""
     return generators.assembly_scenario_stack([
-        library.static(),
+        library.assembly_static(),
         generators.Scenario(name="line_moves", components=(
         generators.assembly_linear_table("laser.dfreq_hz", [0.0, 2e-3, 10e-3, 30e-3], [0.0, 0.0, 5e9, 5e9], label="ramp",
                        **PROVENANCE_KW),
@@ -120,8 +120,8 @@ def run_one(name: str, plant_kw: dict):
     if name == "agg_edge_pi":
         cfg = load_g26()
         scenario = generators.assembly_scenario_stack([
-            library.static(),
-            library.aggressor_direct(waveform="square", power_w=0.5, period_s=4e-3,
+            library.assembly_static(),
+            library.assembly_aggressor_direct(waveform="square", power_w=0.5, period_s=4e-3,
                                                                duty=0.5, t0_s=1e-3),
         ])
         res = runner.run(cfg, registry.create("pi_lock_c", {}), scenario, duration_s=16e-3, record=record_specs(1),
@@ -137,25 +137,25 @@ def run_one(name: str, plant_kw: dict):
             ctrl = Ramp2(codes, np.minimum(codes * 1.35, 65535.0), 1e-3, 15e-3)      # 65535: g26 code_max
         else:
             ctrl = Ramp2(codes, codes * 0.6, 1e-3, 9e-3, 17e-3)
-        res = runner.run(cfg, ctrl, library.static(), duration_s=18e-3, record=record_specs(1),
+        res = runner.run(cfg, ctrl, library.assembly_static(), duration_s=18e-3, record=record_specs(1),
                          heater_code=codes[None, :], reset_protocol="branch_high", settle=True, **common)
     elif name == "traffic_idle_pi":
         cfg = load_g26()
         scenario = (generators.assembly_scenario_stack([
-            library.static(),
-            library.traffic_start_stop(t_start_s=4e-3, t_stop_s=12e-3),
-            library.bias_ripple(),
+            library.assembly_static(),
+            library.assembly_traffic_start_stop(t_start_s=4e-3, t_stop_s=12e-3),
+            library.assembly_bias_ripple(),
         ]))
         res = runner.run(cfg, registry.create("pi_lock_c", {}), scenario, duration_s=16e-3, record=record_specs(1),
                          **warm, **common)
     elif name == "auto_pi10k":
         cfg = load_g26(("controller_interface.update_rate_hz=10000.0",))
-        res = runner._run_with_timing("auto", cfg, registry.create("pi_lock_c", {}), library.static(), duration_s=30e-3,
+        res = runner._run_with_timing("auto", cfg, registry.create("pi_lock_c", {}), library.assembly_static(), duration_s=30e-3,
                          record=record_specs(10), **warm, **common)
     elif name == "faults_pi":
         cfg = load_g26()
         scenario = generators.assembly_scenario_stack([
-            library.static(),
+            library.assembly_static(),
             generators.Scenario(name="faults", components=(
             generators.assembly_pulse("fault.dac_glitch_codes", 6e-3, 9e-3, 40.0, elements=(0, 1, 2, 3), label="glitch",
                              **PROVENANCE_KW),
@@ -165,12 +165,12 @@ def run_one(name: str, plant_kw: dict):
                          record=record_specs(1, fields=FIELDS + ("er_db", "il_db")), **warm, **common)
     elif name == "backscatter_pi":
         cfg = load_g26(("ring.optics.backscatter_splitting_ghz=7.0",))
-        res = runner.run(cfg, registry.create("pi_lock_c", {}), library.static(), duration_s=10e-3,
+        res = runner.run(cfg, registry.create("pi_lock_c", {}), library.assembly_static(), duration_s=10e-3,
                          record=record_specs(1), **warm, **common)
     elif name == "mc8_auto":
         cfg = load_g26(("controller_interface.update_rate_hz=10000.0",))
         common.update(uncertainty="sample", variation="sample", seeds=2000, batch=8)
-        res = runner._run_with_timing("auto", cfg, registry.create("pi_lock_c", {}), library.static(), duration_s=8e-3,
+        res = runner._run_with_timing("auto", cfg, registry.create("pi_lock_c", {}), library.assembly_static(), duration_s=8e-3,
                          record=record_specs(10, "mean"), **warm,
                          n_threads=int(os.environ.get("MRM_PERF_THREADS", "4")), **common)
     else:

@@ -41,7 +41,7 @@ REC = [RecordSpec("detuning_m", 1, "last"), RecordSpec("heater_code", 10, "last"
 
 
 def scenario():
-    return library.aggressor_direct(waveform="square", power_w=0.05, period_s=2e-3, duty=0.5, phase_s=1e-3)
+    return library.assembly_aggressor_direct(waveform="square", power_w=0.05, period_s=2e-3, duty=0.5, phase_s=1e-3)
 
 
 @pytest.fixture(scope="module")

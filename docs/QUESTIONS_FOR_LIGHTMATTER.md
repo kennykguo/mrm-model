@@ -191,7 +191,7 @@ and the slope (up to 2 times) of the temperature disturbance a controller must r
 > `H86_sensor` choice) and `uncertainty.aggressor.referencing` (`resonance` | `temperature`); the sensitivity itself ->
 > pin `uncertainty.thermo_optic` or write `ring.thermal.dlambda_dt_pm_per_k` with
 > `ring.thermal.dlambda_dt_ref_ring_temp_c` and `ring.thermal.dlambda_dt_beta_per_k` (CAL-6 is never fitted); the
-> 100 ms period -> the `reading` argument of `a2_808_aggressor` in mrm/scenarios/library.py (`symmetric_triangle`,
+> 100 ms period -> the `reading` argument of `assembly_a2_808_aggressor` in mrm/scenarios/disturbances/heaters.py (`symmetric_triangle`,
 > `rectified_sine`, `one_sided_sawtooth`, `ramp_per_period`) and CAL-13b; same heater -> the `aggressor` record of
 > `layout.sites` (A1 and A2 both use it now).
 
@@ -223,7 +223,7 @@ together; I would keep it out of every fit and use it only as an independent che
 and the turn-on sequence decides whether a cold ring heats itself onto a wrong channel.
 
 > **Goes in** (Kenny only): drift together -> the `common` argument of `laser_drift` in
-> mrm/scenarios/library.py and the die/line split of the `variation` entry `laser.line_offset_ghz`; RIN ->
+> mrm/scenarios/disturbances/laser.py and the die/line split of the `variation` entry `laser.line_offset_ghz`; RIN ->
 > `laser.rin_db_per_hz`; squelch -> the `squelch` scenario (`residual_swing`); turn-on -> `sim.reset_protocol`,
 > `sim.reset_ramp_s`; polarization -> the `pol` field of `channel_plan.lines`; traffic -> the `traffic_start_stop`,
 > `idle` and `training_pattern` scenarios and `datapath.transition_density`; junction ->

@@ -259,7 +259,7 @@ def test_random_levels_distributions_and_bernoulli_link():
     arr, fr = _render(scenarios.Scenario("n", components=(n,)), n_ticks=4000)
     v = _signal(fr, "optical.input_loss_delta_db")
     assert v.min() >= -0.43 and abs(np.median(v) - 0.1) < 0.03 and v.std() == pytest.approx(0.33, rel=0.1)
-    sc = library.ones_density_steps(mode="random", levels=(0.0, 0.25, 0.5, 1.0), step_s=1e-5, common=False)
+    sc = library.assembly_ones_density_steps(mode="random", levels=(0.0, 0.25, 0.5, 1.0), step_s=1e-5, common=False)
     _, fr = _render(sc, n_ticks=2000, n_rings=3)
     p = fr.signals["data.ones_density"][:, 0]
     td = fr.signals["data.transition_density"][:, 0]
@@ -307,7 +307,7 @@ def test_next_break_gives_linear_spans():
 # ----------------------------------------------------------------------------------------------------- Time compression
 
 def test_compression_speeds_up_only_slow_components():
-    base = library.soak(n_cycles=3)
+    base = library.assembly_soak(n_cycles=3)
     fast = generators.assembly_square("thermal.xpu_rise_k", 10.0, 0.5, amp=1.0, label="fast")
     sc1 = generators.assembly_scenario_stack([base, scenarios.Scenario("f", components=(fast,))])
     sc50 = sc1.assembly_scenario_variant(time_compression=50.0)
@@ -322,20 +322,20 @@ def test_compression_speeds_up_only_slow_components():
 
 @pytest.mark.filterwarnings("ignore:.*no K/s equivalent")
 def test_compression_load_time_rule():
-    rep = scenarios.check_time_compression(library.soak().assembly_scenario_variant(time_compression=100))
+    rep = scenarios.check_time_compression(library.assembly_soak().assembly_scenario_variant(time_compression=100))
     assert rep["components"]["soak"]["max_compression"] == pytest.approx(
         0.01 * generators.FAST_RATE_REF_K_PER_S / (75.0 / 609.0), rel=1e-9)                    # about 173
     with pytest.raises(scenarios.CompressionError, match="time_compression rule"):
-        library.soak().assembly_scenario_variant(time_compression=1000).assembly_scenario_arrays(dt_s=1.0, n_rings=1, n_lines=1)
+        library.assembly_soak().assembly_scenario_variant(time_compression=1000).assembly_scenario_arrays(dt_s=1.0, n_rings=1, n_lines=1)
     # laser frequency rates are compared through 15 GHz/degC; the 24 h drift allows huge compression
-    rep = scenarios.check_time_compression(library.laser_drift().assembly_scenario_variant(time_compression=1000))
+    rep = scenarios.check_time_compression(library.assembly_laser_drift().assembly_scenario_variant(time_compression=1000))
     assert rep["components"]["laser_freq_drift"]["max_compression"] > 1e6
     with pytest.raises(scenarios.CompressionError):
         scenarios.Scenario("x", time_compression=0.5)
 
 
 def test_convergence_plan_assessment_and_certificate():
-    sc = library.soak()
+    sc = library.assembly_soak()
     plan = scenarios.convergence_plan(sc)
     assert sorted(plan) == [1.0, 10.0, 100.0]
     assert plan[100.0][1] == pytest.approx(library.SOAK_CYCLE_S / 100) and plan[100.0][0].time_compression == 100.0
@@ -364,9 +364,9 @@ def test_convergence_plan_assessment_and_certificate():
 @pytest.mark.filterwarnings("ignore:.*no K/s equivalent")
 def test_disturbance_frame_roundtrip():
     sc = (generators.assembly_scenario_stack([
-        library.soak(n_cycles=2),
-        library.ones_density_steps(step_s=0.5),
-        library.laser_drift(mode="random_walk", knot_s=1.0),
+        library.assembly_soak(n_cycles=2),
+        library.assembly_ones_density_steps(step_s=0.5),
+        library.assembly_laser_drift(mode="random_walk", knot_s=1.0),
     ]))
     _, fr = _render(sc, n_ticks=200, stride=25, dt=1.0, n_rings=2, n_lines=2, batch=2, seed=4)
     replay = scenarios.Scenario.assembly_recorded_scenario(fr)
@@ -380,15 +380,15 @@ import json, numpy as np
 from mrm import scenarios
 from mrm.scenarios import library
 sc = (scenarios.assembly_scenario_stack([
-    library.soak(n_cycles=2),
-    library.ones_density_steps(mode="random", step_s=0.01),
-    library.laser_drift(mode="random_walk", knot_s=0.5),
-    library.connector_remate(interval_s=0.05),
-    library.xpu_power_step(),
-    library.bias_ripple(freq_hz=500.0),
-    library.laser_sweep_emulation(),
-    library.squelch(t_on_s=0.01, t_off_s=0.02),
-    library.laser_failover(gap_s=0.003),
+    library.assembly_soak(n_cycles=2),
+    library.assembly_ones_density_steps(mode="random", step_s=0.01),
+    library.assembly_laser_drift(mode="random_walk", knot_s=0.5),
+    library.assembly_connector_remate(interval_s=0.05),
+    library.assembly_xpu_power_step(),
+    library.assembly_bias_ripple(freq_hz=500.0),
+    library.assembly_laser_sweep_emulation(),
+    library.assembly_squelch(t_on_s=0.01, t_off_s=0.02),
+    library.assembly_laser_failover(gap_s=0.003),
 ]))
 arr = sc.assembly_scenario_arrays(dt_s=1e-4, n_rings=2, n_lines=2, batch=2, seed=9)
 fr = arr.assembly_disturbance_frame(n_ticks=300, stride_ticks=7)
@@ -462,7 +462,7 @@ def test_calibration_recovers_a_known_power():
 
 
 def test_resonance_referencing_applies_dlambda_dt_once():
-    sc = library.a1_slide10_aggressor()
+    sc = library.assembly_a1_slide10_aggressor()
     tgt = sc.aggressors[0].target
     t = np.linspace(0, tgt.period_s, 400, endpoint=False)
     for s0, beta in ((66e-12, 1.4e-3), (85.86e-12, 0.0), (70e-12, 1.0e-3)):
@@ -475,7 +475,7 @@ def test_resonance_referencing_applies_dlambda_dt_once():
     x66 = tgt.ring_rise_k(t, s0_m_per_k=66e-12)
     assert np.max(x66) / np.max(x86) == pytest.approx(85.8644 / 66.0, rel=1e-4)    # 1.2-1.3x (design review)
     # temperature referencing: no dlambda/dT, divided by the thermometer fraction
-    tt = library.a1_slide10_aggressor(referencing="temperature", thermometer_fraction=0.8).aggressors[0].target
+    tt = library.assembly_a1_slide10_aggressor(referencing="temperature", thermometer_fraction=0.8).aggressors[0].target
     assert np.allclose(tt.ring_rise_k(t), tgt.excursion_k(t) / 0.8)
     with pytest.raises(ValueError, match="dlambda/dT"):
         tgt.ring_rise_k(t)
@@ -717,8 +717,8 @@ def test_traffic_squelch_idle_and_ones_density():
 
 def test_traffic_description_names_a_stop_at_zero():
     """A stop at t = 0.0 s is a stop: the description names it (only None means no stop)."""
-    assert library.traffic_start_stop(t_start_s=0.0, t_stop_s=0.0).description == "traffic on at 0.0 s, off at 0.0 s"
-    assert library.traffic_start_stop(t_start_s=0.0).description == "traffic on at 0.0 s"
+    assert library.assembly_traffic_start_stop(t_start_s=0.0, t_stop_s=0.0).description == "traffic on at 0.0 s, off at 0.0 s"
+    assert library.assembly_traffic_start_stop(t_start_s=0.0).description == "traffic on at 0.0 s"
 
 
 def test_bias_cold_warm_reloma_line_enable():
@@ -746,8 +746,8 @@ def test_bias_cold_warm_reloma_line_enable():
 
 def test_registry_names_aliases_and_errors():
     assert {"a1_slide10_aggressor", "soak", "laser_sweep_emulation", "connector_remate"} <= set(scenarios.helper_scenario_names())
-    assert scenarios.helper_scenario_builder("A1") is library.a1_slide10_aggressor and scenarios.helper_scenario_builder("b3") is library.xpu_power_step
-    assert scenarios.helper_scenario_builder("mrm.scenarios.library:soak") is library.soak
+    assert scenarios.helper_scenario_builder("A1") is library.assembly_a1_slide10_aggressor and scenarios.helper_scenario_builder("b3") is library.assembly_xpu_power_step
+    assert scenarios.helper_scenario_builder("mrm.scenarios.library:soak") is library.assembly_soak
     with pytest.raises(scenarios.ScenarioError, match="did you mean"):
         scenarios.helper_scenario_builder("soack")
     with pytest.raises(scenarios.ScenarioError, match="period_ss"):
@@ -821,8 +821,8 @@ def test_unlabeled_duplicates_are_detected():
 
 def test_scen_eval_b_skips_constant_signals_after_init():
     arr = (generators.assembly_scenario_stack([
-        library.xpu_power_step(),
-        library.squelch(),
+        library.assembly_xpu_power_step(),
+        library.assembly_squelch(),
     ])).assembly_scenario_arrays(dt_s=1e-4, n_rings=2, n_lines=2)
     assert set(arr.helper_active_signals) == {"thermal.xpu_rise_k", "data.swing_scale"}
     out = arr.assembly_signal_output()[0]
@@ -843,15 +843,15 @@ def test_frame_replay_holds_first_sample_and_strictest_compression_reference():
                      n_rings=1, n_lines=1)
     assert np.allclose(_signal(out, "thermal.t_base_k"), [300.0, 300.0, 304.0, 320.0, 320.0])
     loose = scenarios.Scenario("l", fast_rate_ref_k_per_s=1e5)
-    assert generators.assembly_scenario_stack([library.soak(), loose]).fast_rate_ref_k_per_s == pytest.approx(
+    assert generators.assembly_scenario_stack([library.assembly_soak(), loose]).fast_rate_ref_k_per_s == pytest.approx(
         generators.FAST_RATE_REF_K_PER_S)
-    sc = generators.assembly_scenario_stack([library.soak(), library.a2_808_aggressor(reading="one_sided_sawtooth")])
+    sc = generators.assembly_scenario_stack([library.assembly_soak(), library.assembly_a2_808_aggressor(reading="one_sided_sawtooth")])
     # the strictest reference, not the 80,800 K/s return edge
     assert sc.fast_rate_ref_k_per_s == pytest.approx(generators.FAST_RATE_REF_K_PER_S)
 
 
 def test_ring_t0_changes_the_rise_by_the_second_order_term_only():
-    tgt = library.a1_slide10_aggressor().aggressors[0].target
+    tgt = library.assembly_a1_slide10_aggressor().aggressors[0].target
     t = np.linspace(0, tgt.period_s, 200, endpoint=False)
     kw = dict(s0_m_per_k=70e-12, beta_per_k=1.4e-3, t_ref_k=298.15)
     cold = tgt.ring_rise_k(t, **kw)
@@ -1010,8 +1010,8 @@ def test_from_config_applies_the_compression_rule_at_load():
 def test_calibrate_scenario_per_site_model_and_offset_warning():
     resp = calibrate.FosterResponse([4.5e-4], [500.0])
     two = scenarios.Scenario("two", aggressors=(
-        generators.AggressorSpec("a", victim_ring=0, target=library.a1_slide10_aggressor().aggressors[0].target),
-        generators.AggressorSpec("b", victim_ring=1, target=library.a1_slide10_aggressor().aggressors[0].target)))
+        generators.AggressorSpec("a", victim_ring=0, target=library.assembly_a1_slide10_aggressor().aggressors[0].target),
+        generators.AggressorSpec("b", victim_ring=1, target=library.assembly_a1_slide10_aggressor().aggressors[0].target)))
     _, cal = scenarios.calibrate_scenario(two, {"a": resp, "b": resp}, n_knots=64,
                                           model={"a": {"s0_m_per_k": 70e-12}, "b": {"s0_m_per_k": 85.86e-12}})
     assert cal["a"].peak_power_w[0] == pytest.approx(cal["b"].peak_power_w[0] * 85.86 / 70.0, rel=1e-3)

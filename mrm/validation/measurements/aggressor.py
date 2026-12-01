@@ -53,10 +53,10 @@ def _calibrated_aggressor(pp, *, which: str = "a1", victim_ring: int = 0, refere
     if site is None:
         raise ReplicaBlocked("the plant has no aggressor site in its thermal system")
     if which == "a1":
-        scenario = library.a1_slide10_aggressor(site=site, victim_ring=victim_ring, referencing=referencing,
+        scenario = library.assembly_a1_slide10_aggressor(site=site, victim_ring=victim_ring, referencing=referencing,
                                                 waveform=waveform or "rectified_sine")
     else:
-        scenario = library.a2_808_aggressor(site=site, victim_ring=victim_ring, referencing=referencing,
+        scenario = library.assembly_a2_808_aggressor(site=site, victim_ring=victim_ring, referencing=referencing,
                                             reading=reading or "symmetric_triangle")
     pp_thermal = pp.thermal
     model = {"s0_m_per_k": np.asarray(pp_thermal.dlambda_dt_s0_m_per_k)[:, victim_ring],

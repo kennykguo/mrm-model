@@ -444,7 +444,7 @@ def test_starts_and_randomized_scenarios():
     def scen(rng):
         phase_s = float(rng.uniform(0.0, library.A1_PERIOD_S))
         phases.append(phase_s)
-        return library.a1_slide10_aggressor(phase_s=phase_s)
+        return library.assembly_a1_slide10_aggressor(phase_s=phase_s)
     e = MRMEnv("g26", num_envs=2, start="cold", scenario=scen, max_episode_steps=3)
     obs, _ = e.reset(seed=1)
     assert np.all(e.obs_layout.to_codes(obs)["tx.heater.applied"] == 0)

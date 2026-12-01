@@ -81,13 +81,13 @@ from mrm.scenarios import library
 cfg = params.load("g26")                                    # preset (or a YAML path, overrides=, alts=)
 
 # open loop, nominal world, 2 ms, record the detuning every 10 us (mean and min/max envelope)
-r = runner.run(cfg, None, library.static(), duration_s=2e-3, uncertainty="nominal", variation="off",
+r = runner.run(cfg, None, library.assembly_static(), duration_s=2e-3, uncertainty="nominal", variation="off",
                record=[RecordSpec("detuning_m", 10, "mean"), *envelope("detuning_m", 10)])
 r.trace["detuning_m@10:mean"]["value"]                      # (S, B, N), metres
 r.metrics["max_abs_detuning_pm"]                             # (B, N)
 
 # a registered controller from a settled warm start at the oracle lock codes, under the A1 aggressor
-r = runner.run(cfg, "pi_lock", library.a1_slide10_aggressor(phase_s=library.A1_PERIOD_S / 2), duration_s=0.1307,
+r = runner.run(cfg, "pi_lock", library.assembly_a1_slide10_aggressor(phase_s=library.A1_PERIOD_S / 2), duration_s=0.1307,
                uncertainty="nominal", variation="off", heater_code="locked_steady_state", settle=True,
                metrics={"lock_reference": "oracle"})
 

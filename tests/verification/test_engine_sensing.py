@@ -120,7 +120,7 @@ def _quiet_run(site=None, ambient_c=None, *, zero_tempco=False):
     if zero_tempco:
         ovr.append("ring.monitor.adc_ref_tempco_ppm_per_k=0")
     cfg = _load_config("teaching_basic", ovr)
-    sc = library.static(ambient_c=ambient_c) if ambient_c is not None else None
+    sc = library.assembly_static(ambient_c=ambient_c) if ambient_c is not None else None
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         return runner.run(cfg, controller=None, scenario=sc, duration_s=2e-4, batch=1, seeds=0,
