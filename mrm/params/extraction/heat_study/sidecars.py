@@ -61,11 +61,18 @@ def validation_analytic_disagreements(
     big = [x for x in out if x["response_of_self_dc"] >= 1e-5]
     # the largest absolute error as a fraction of the self DC.
     emax = max((abs(x["err_of_self_dc"]) for x in out), default=0.0)
+    mesh_note = "each available mesh change is listed beside the corresponding disagreement"
+    # Describe a mesh change as far smaller only if every listed comparison above the response floor is at least tenfold apart.
+    if big and all(x["fem_mesh_change"] is not None and
+                   abs(x["fem_mesh_change"]) <= 0.1 * abs(x["rel_err"]) for x in big):
+        mesh_note = "the FEM mesh change there is listed and is far smaller than the disagreement"
+    # A one-level run has no refinement measurement from which to judge the size of its mesh error.
+    elif big and all(x["fem_mesh_change"] is None for x in big):
+        mesh_note = "no mesh change was measured at these points"
     return {"threshold_rel": rel, "n": len(out), "records": out, "max_err_of_self_dc": emax,
             "note": f"every point listed has an absolute error <= {emax:.3g} of the self DC; points whose response is "
                     f">= 1e-5 of the self DC: {sorted({(x['pair'], x['f_hz']) for x in big})} (cause, Hankel "
-                    "quadrature or FEM, not separated; the FEM mesh change there is listed and is far smaller than "
-                    "the disagreement)"}
+                    f"quadrature or FEM, not separated; {mesh_note})"}
 
 
 # Bookkeeping derived from numbers that a sidecar already holds (no solver. used by --stage propagate).

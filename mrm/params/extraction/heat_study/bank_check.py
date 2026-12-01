@@ -1,14 +1,10 @@
 # Check whether separate single-ring thermal responses predict the full eight-ring bank.
 from __future__ import annotations
 
-import hashlib
-import json
 import pathlib
-import tempfile
 import numpy as np
-from mrm import materials
 
-from mrm.params.extraction.heat_study.artifacts import _helper_jsonable, io_artefact_paths, io_update_sidecar
+from mrm.params.extraction.heat_study.artifacts import io_update_sidecar
 from mrm.params.extraction.heat_study.convergence import validation_richardson_mesh_error
 from mrm.params.extraction.heat_study.device import CROSS_R_UM, FAMILIES, FILMS, assembly_default_config, io_log_progress
 from mrm.params.extraction.heat_study.mesh3d import physics_three_d_response
@@ -154,23 +150,9 @@ def io_stage_three_d(
     # bank comparison - place n_bank rings along x and drive the first ring and one near the middle.
     centres = [(pitch * k, 0.0) for k in range(n_bank)]
     driven = helper_bank_driven_rings(n_bank)
-    # cache of the bank solve (temp dir) - keyed by everything that enters it, so a changed config, mode weight, materials file or mesh is never served a stale bank result
-    cache_key = hashlib.sha256(json.dumps(_helper_jsonable({
-        "cfg": cfg.packing_config_record(), "mode": mw_coarse.info, "materials": materials.packing_material_sources(), "n_bank": n_bank,
-        "pitch": pitch, "h_b": h_bank, "driven": driven}),
-        sort_keys=True).encode()).hexdigest()[:16]
-    cache = pathlib.Path(tempfile.gettempdir()) / f"mrm_thermal_bank3d_{cache_key}.npz"
-    # reuse a cached bank solve whose key matches every input.
-    if cache.exists():
-        cached = np.load(cache, allow_pickle=False)
-        dc_bank, steps_bank, info_bank = cached["dcB"], cached["yB"], json.loads(str(cached["info"]))
-        info_bank["cached"] = True
-        io_log_progress(f"3-D bank: reusing {cache.name}")
-    else:
-        # otherwise solve the bank and cache its DC gains and step responses.
-        dc_bank, rom_bank, info_bank = physics_three_d_response(cfg, centres, driven, h_bank, mw_coarse, leads=True, bus=True)
-        steps_bank = rom_bank.physics_step_response(t_grid)
-        np.savez(cache, dcB=dc_bank, yB=steps_bank, info=np.array(json.dumps(_helper_jsonable(info_bank))))
+    # Solve the bank with the same materials, optical weights and solver as the single ring above.
+    dc_bank, rom_bank, info_bank = physics_three_d_response(cfg, centres, driven, h_bank, mw_coarse, leads=True, bus=True)
+    steps_bank = rom_bank.physics_step_response(t_grid)
     steps_ax = rom_ax.physics_step_response(t_grid)
     # every driven ring i to every other ring j - the bank against the axisymmetric ROM at the same distance, split into the 3-D discretization part (single ring vs axisymmetric) and the multibody part (bank vs single ring)
     pairs = []
@@ -233,25 +215,8 @@ def io_stage_three_d(
         interp[str(d)] = {"interp": v, "exact": ax_ref["xt"][d], "rel_err": v / ax_ref["xt"][d] - 1,
                           "interp_linear_runtime": vl, "rel_err_linear_runtime": vl / ax_ref["xt"][d] - 1}
     res["distance_interpolation"] = interp
-    # read the previous crosscheck_3d record of this artefact.
-    prev = {}
-    _, js_prev = io_artefact_paths(fam, int(film), out)
-    # a missing sidecar leaves the previous record empty.
-    if js_prev.exists():
-        prev = json.loads(js_prev.read_text()).get("stages", {}).get("crosscheck_3d", {})
-    prev_arcs_h = (prev.get("silicide_arcs", {}).get("info_full") or {}).get("h_ring_um")
-    # io_update_sidecar replaces the stage record - keep the memory-cap record, and the arithmetic derived from the previous levels only when this run used the same 3-D meshes (otherwise it is stale)
-    if "memory_cap" in prev:
-        res["memory_cap"] = prev["memory_cap"]
-    prev_levels = [lv.get("h_ring_um") for lv in (prev.get("single_ring_no_leads") or {}).get("levels", [])]
-    prev_hb = ((prev.get("bank") or {}).get("info") or {}).get("h_ring_um")
-    # keep the derived equal-mesh values only when this run used the same 3-D meshes.
-    if "derived_equal_mesh" in prev and prev_levels == list(levels) and prev_hb == h_bank:
-        res["derived_equal_mesh"] = prev["derived_equal_mesh"]
-    # reuse the silicide-arc result when its inputs and mesh are unchanged.
-    if not opts.quick and "silicide_arcs" in prev and prev_arcs_h is not None and abs(prev_arcs_h - levels[-1]) < 1e-9:
-        res["silicide_arcs"] = prev["silicide_arcs"]          # unchanged inputs and mesh - reuse the earlier result
-    elif not opts.quick:
+    # Arc heating depends on today's material properties and optical weights even at the same mesh spacing.
+    if not opts.quick:
         # non-axisymmetric family - four silicide arcs (GF PDK) against two full annuli, same total power
         cfg_sil = assembly_default_config("silicide_undercut", film, bottom_bc="dirichlet", sub_um=200.0)
         mw_sil = physics_mode_weight(cfg_sil).helper_coarse_weights(0.1)

@@ -585,7 +585,15 @@ def test_a1_numbers_follow_the_corrected_slide10_fit():
     assert tgt.physics_plotted_temperature(0.0) - 273.15 == pytest.approx(113.6)              # cusp at t = 0
     assert tgt.physics_plotted_temperature(tgt.period_s / 2) - 273.15 == pytest.approx(25.1)
     assert tgt.s_ref_m_per_k * 1e12 == pytest.approx(85.86, abs=0.01)       # 15 GHz/degC at 1310 nm
-    tri = scenarios.assembly_named_scenario("a1", waveform="symmetric_triangle").aggressors[0].target
+    study = scenarios.assembly_named_scenario("a1", waveform="symmetric_triangle", dlambda_dt_ref_pm_per_k=70)
+    tri = study.aggressors[0].target
+    assert "symmetric triangle" in study.description and "sin(" not in study.description
+    assert tgt.provenance == "read-off" and tri.provenance == study.provenance[0]["provenance"] == "assumed"
+    assert "0.34" not in tri.note
+    assert study.provenance[1]["source"] == "scenario input"
+    assert study.provenance[1]["value"] == pytest.approx(70e-12, rel=1e-12, abs=0)
+    edited = scenarios.assembly_named_scenario("a1", delta_t_k=60).aggressors[0].target
+    assert edited.provenance == "assumed"
     assert tri.physics_plotted_temperature(0.0) == pytest.approx(tgt.physics_plotted_temperature(0.0))
     assert tri.physics_peak_temperature_rate() == pytest.approx(2 * 88.5 / 0.1307)
 

@@ -59,11 +59,27 @@ def assembly_a1_slide10_aggressor(
     if waveform not in ("rectified_sine", "symmetric_triangle"):
         # An unknown waveform would make the heater calibration solve a different physical experiment.
         raise generators.ScenarioError(f"A1 waveform must be rectified_sine or symmetric_triangle, got {waveform!r}")
-    # The target stores metres per kelvin. Use the published slope unless the experiment supplies one in pm/K.
-    reference_slope_m_per_k = (
-        LM_DLAMBDA_DT_M_PER_K if dlambda_dt_ref_pm_per_k is None else dlambda_dt_ref_pm_per_k * 1e-12
-    )
+    # The published 15 GHz/K slope is converted at 1310 nm. A scenario may supply its own slope in pm/K.
+    if dlambda_dt_ref_pm_per_k is None:
+        reference_slope_m_per_k = LM_DLAMBDA_DT_M_PER_K
+        slope_source, slope_provenance = "LM26-P", "printed"
+    else:
+        # One picometre is 1e-12 m. Record that the experiment supplied this value.
+        reference_slope_m_per_k = dlambda_dt_ref_pm_per_k * 1e-12
+        slope_source, slope_provenance = "scenario input", "assumed"
+    # The measured fit error belongs to the published rectified sine at its original amplitude and period.
+    if (waveform == "rectified_sine" and t_max_c == A1_T_MAX_C and
+            delta_t_k == A1_DELTA_T_K and period_s == A1_PERIOD_S):
+        curve_source, provenance = "LM26-S", "read-off"
+        curve_note = "slide 10 temperature panel; rectified-sine fit 0.34 degC rms (01 verification log item 5)"
+    else:
+        # A new shape, temperature range or period is an experimental assumption.
+        curve_source, provenance = "scenario input", "assumed"
+        curve_note = "scenario waveform and parameters selected for comparison with the slide-10 fit"
     common = dict(
+        provenance=provenance,
+        source=curve_source,
+        note=curve_note,
         units=referencing,
         period_s=float(period_s),
         t_base_k=physics_kelvin_from_celsius(float(t_base_c)),
@@ -71,9 +87,6 @@ def assembly_a1_slide10_aggressor(
         s_ref_m_per_k=reference_slope_m_per_k,
         thermometer_fraction=thermometer_fraction,
         name="A1 slide-10 aggressor",
-        provenance="read-off",
-        source="LM26-S",
-        note="slide 10 temperature panel; rectified-sine fit 0.34 degC rms (01 verification log item 5)",
     )
     # The fitted sine is anchored at the observed peak temperature and falls over the first half-cycle.
     if waveform == "rectified_sine":
@@ -108,29 +121,30 @@ def assembly_a1_slide10_aggressor(
                 note="power calibrated so that the victim ring follows the target",
             ),
         ),
-        description=f"A1 slide-10 aggressor ({waveform}, {referencing} referencing): {t_max_c} - {delta_t_k} "
-        f"|sin(pi t/{period_s})| degC at ring {victim_ring}",
+        description=(f"A1 target at ring {victim_ring} ({referencing} referencing). "
+                     f"{waveform.replace('_', ' ')} from {t_max_c - delta_t_k:g} to {t_max_c:g} degC, "
+                     f"period {period_s:g} s, time offset {phase_s:g} s."),
         provenance=(
             {
                 "item": "A1 trajectory",
                 "value": [t_max_c, delta_t_k, period_s],
-                "provenance": "read-off",
-                "source": "LM26-S",
-                "note": "01 verification log item 5 (rectified sine, corrected)",
+                "provenance": provenance,
+                "source": curve_source,
+                "note": curve_note,
             },
             {
-                "item": "15 GHz/degC",
+                "item": "reference wavelength shift per kelvin (m/K)",
                 "value": reference_slope_m_per_k,
-                "provenance": "printed",
-                "source": "LM26-P",
-                "note": "aside in section 1; used only to express printed degC as resonance",
+                "provenance": slope_provenance,
+                "source": slope_source,
+                "note": "the published 15 GHz/K gives the default slope at 1310 nm",
             },
             {
                 "item": "A1 base temperature",
                 "value": t_base_c,
                 "provenance": "assumed",
                 "source": "LM26-P",
-                "note": "package at the printed 25 degC lower end during the run (signal default)",
+                "note": "assumed package temperature with the local heater off",
             },
         ),
     )

@@ -504,6 +504,9 @@ def test_analytic_disagreements_with_one_mesh_level():
     rec = thermal_fem.validation_analytic_disagreements(ca)
     assert rec["n"] == 1
     assert rec["records"][0]["fem_mesh_change"] is None
+    assert "no mesh change was measured" in rec["note"]
+    ca["results"]["c"]["records"][0]["fem_mesh_change"] = 0.06
+    assert "far smaller" not in thermal_fem.validation_analytic_disagreements(ca)["note"]
 
 
 def test_bank_driven_rings_are_distinct():

@@ -34,6 +34,15 @@ def validation_richardson_extrapolation(
 ):
     h = np.asarray(h, float)
     f = np.asarray(f, float)
+    # Each mesh size needs one finite result so a failed optical solve cannot masquerade as convergence.
+    if h.ndim != 1 or f.shape != h.shape or not h.size or not np.all(np.isfinite(f)):
+        raise ValueError("supply one finite optical result for each mesh level")
+    # Distinct positive spacings define the refinement ratios in the power law.
+    if not np.all(np.isfinite(h)) or np.any(h <= 0) or len(np.unique(h)) != len(h):
+        raise ValueError("mesh spacings must be finite, positive and distinct")
+    # With the order prescribed, two spacings still have to determine the continuum value and coefficient.
+    if p is not None and (len(h) < 2 or not np.isfinite(p) or p <= 0):
+        raise ValueError("a fixed positive finite order needs at least two levels")
     # sort the levels finest first.
     order = np.argsort(h)
     h, f = h[order], f[order]
@@ -50,11 +59,11 @@ def validation_richardson_extrapolation(
         f1, f2, f3 = f[:3]
         # solve (f3 - f2)/(f2 - f1) = (h3^p - h2^p)/(h2^p - h1^p) for p by bisection
         d21, d32 = f2 - f1, f3 - f2
-        # zero or sign-changing differences are not monotone.
+        # A plateau leaves the order undetermined. A reversal contradicts a single nonconstant power law.
         if d21 == 0 or d32 == 0 or np.sign(d21) != np.sign(d32):
             # f0 is the finest value and err the larger of the two changes.
             out.update(f0=float(f1), p=None, err=float(max(abs(d21), abs(d32))), monotone=False)
-            # no power law fits non-monotone changes.
+            # Keep the measured changes as the error estimate when the order cannot be inferred.
             return out
         # the observed ratio of successive changes.
         ratio = d32 / d21

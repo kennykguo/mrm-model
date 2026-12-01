@@ -17,4 +17,8 @@ Run this from the repository root with the extraction dependencies installed. It
   --family inring_noundercut --film 160 --stage analytic --quick --out runs/thermal-check
 ```
 
-The independent bank study uses `--stage 3d` and writes `crosscheck_3d.json` in its chosen directory. Its mesh, boundary conditions and memory requirements are recorded in the [full thermal study](../../archive/docs/handoff/extract_thermal.md). To check the shipped responses without rerunning a solver, run `.venv/bin/python -m pytest -q tests/verification/test_thermal_rom.py -m 'not slow'`. [Saved response files](../../mrm/data/extracted/)
+## Repeat the bank comparison
+
+Use the same command with `--stage 3d`. Choose a new output directory. The file `crosscheck_3d.json` contains each driven ring, each neighboring ring and their largest difference over the 10 ns to 10 ms step response. With `--quick` the solver uses three rings and a coarser mesh. Remove `--quick` for the eight-ring comparison and the separate study of silicide heater arcs. The bank and the arcs are solved afresh. Earlier versions could reuse a previous result after the solver or its inputs had changed. [Bank calculation](../../mrm/params/extraction/heat_study/bank_check.py) · [Original mesh settings and memory use](../../archive/docs/handoff/extract_thermal.md)
+
+To inspect the six shipped response files, run `.venv/bin/python -m pytest -q tests/verification/test_thermal_rom.py -m 'not slow'`. The 13.89% value above belongs to the saved eight-ring study. [Saved response files](../../mrm/data/extracted/)

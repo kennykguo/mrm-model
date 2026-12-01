@@ -27,6 +27,19 @@ XSECS_COUPLING = ("rib160", "rib200", "strip400x200")
 LIGHTMATTER_XSECS = ("rib160", "rib200")
 
 
+def test_optical_mesh_error_uses_distinct_finite_levels():
+    """A failed mode solve supplies no error bound. Three valid unequal spacings recover a known quadratic limit."""
+    h = np.array([4.0, 1.0, 2.5])
+    result = common.validation_richardson_extrapolation(h, 3 + 0.25 * h**2)
+    assert result["p"] == pytest.approx(2)
+    assert result["f0"] == pytest.approx(3)
+    assert result["err"] == pytest.approx(0.25)
+    for mesh, values, order in ((h, [1, 2, np.nan], None), ([1, 1], [2, 3], 2), ([1], [2], 2),
+                                ([0, 1], [2, 3], 2), ([1, 2], [3], None), ([1, 2], [3, 4], np.inf)):
+        with pytest.raises(ValueError):
+            common.validation_richardson_extrapolation(mesh, values, order)
+
+
 def _q_loaded_ok(q):
     """True if the loaded Q q sits near the published 3500-4200 window (3400-4300 accepted)."""
     return 3400.0 <= q <= 4300.0
