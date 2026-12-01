@@ -601,7 +601,7 @@ def _serialize_json_value(value):
 # cfg can be a Config or a mapping in configuration units.
 # this repeats the static grid rule so the controller API does not need to import the device realization code.
 def nominal_line_grid_hz(cfg, n_lines: int) -> list[float] | None:
-    from mrm.params.units import to_si
+    from mrm.params.units import helper_to_si
 
     # the config value of `key` in config units (a `{value: ...}` leaf is unwrapped).
     def read_config_value(key):
@@ -620,7 +620,7 @@ def nominal_line_grid_hz(cfg, n_lines: int) -> list[float] | None:
             frequency_thz = (
                 frequency_thz.get("value") if isinstance(frequency_thz, Mapping) else frequency_thz
             )
-            line_frequencies_hz.append(float(to_si("freq_thz", frequency_thz)))
+            line_frequencies_hz.append(float(helper_to_si("freq_thz", frequency_thz)))
         return line_frequencies_hz
     center_frequency_thz, line_spacing_ghz = (
         read_config_value("channel_plan.center_thz"),
@@ -629,8 +629,8 @@ def nominal_line_grid_hz(cfg, n_lines: int) -> list[float] | None:
     if center_frequency_thz is None or line_spacing_ghz is None:
         return None
     center_frequency_hz, line_spacing_hz = (
-        float(to_si("channel_plan.center_thz", center_frequency_thz)),
-        float(to_si("channel_plan.spacing_ghz", line_spacing_ghz)),
+        float(helper_to_si("channel_plan.center_thz", center_frequency_thz)),
+        float(helper_to_si("channel_plan.spacing_ghz", line_spacing_ghz)),
     )
     return [
         center_frequency_hz + (line_index - (n_lines - 1) / 2.0) * line_spacing_hz

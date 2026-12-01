@@ -22,11 +22,11 @@ from mrm.params.config import (ArtefactError, Config, ConfigError, Leaf, Uncerta
                                helper_evidence_rank, helper_weakest_evidence)
 from mrm.params.derive import Derived, derive, effective_provenance
 from mrm.params.realize import PlantParams, RealizeError, realize
-from mrm.params.relations import OverdeterminedError, UnderdeterminedError, residuals
+from mrm.params.relations import OverdeterminedError, UnderdeterminedError, validation_relation_residuals
 from mrm.params.table import diff, explain, show, table, validate
-from mrm.params.units import from_si, parse_key, to_si
+from mrm.params.units import helper_from_si, helper_split_unit_suffix, helper_to_si
 
 __all__ = ["io_load_device", "Config", "Leaf", "UncertaintyEntry", "VariationEntry", "ConfigError", "ArtefactError", "realize",
            "PlantParams", "RealizeError", "derive", "Derived", "effective_provenance", "OverdeterminedError",
-           "UnderdeterminedError", "residuals", "to_si", "from_si", "parse_key", "helper_evidence_rank", "helper_weakest_evidence",
+           "UnderdeterminedError", "validation_relation_residuals", "helper_to_si", "helper_from_si", "helper_split_unit_suffix", "helper_evidence_rank", "helper_weakest_evidence",
            "explain", "table", "show", "diff", "validate"]

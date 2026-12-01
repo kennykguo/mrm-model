@@ -7,9 +7,6 @@ import numpy as np
 
 from mrm.core import rng
 from mrm.params import relations, schema
-from mrm.params.realization.layout import (
-    _dark_ea_default_j,
-)
 from mrm.params.realization.properties import (
     HeaterParams,
     JunctionParams,
@@ -23,7 +20,18 @@ from mrm.params.realization.world_draws import (
     _helper_world_normals,
     _helper_world_uniforms,
 )
-from mrm.params.units import to_si
+from mrm.params.schema_catalog import JUNCTION_POSITIVE_INPUTS
+from mrm.params.units import helper_to_si
+
+
+# default Ge PD dark-current activation energy in J — mrm.materials.ge_pd_dark_ea_ev() (0.37 eV, inferred).
+def _helper_dark_activation_energy_j(
+) -> (
+    float  # return = energy (J) - inferred activation energy for the germanium monitor photodiode - type float scalar
+):
+    from mrm.materials import ge_pd_dark_ea_ev
+    # The material estimate is quoted in electronvolts and the dark-current law uses joules.
+    return float(helper_to_si("dark_activation_ev", ge_pd_dark_ea_ev()))
 
 
 # whole plant ticks of a period key, or of the period 1/rate of a rate key (`default` when absent or <= 0).
@@ -32,7 +40,7 @@ def _period_ticks(cfg, path: str, default: int, rate: bool = True) -> int:
     if value is None:
         return default
     dt = float(cfg.helper_value_in_si("sim.dt_plant_s"))
-    si_value = float(to_si(path, value))
+    si_value = float(helper_to_si(path, value))
     if si_value <= 0:
         return default
     ticks = (1.0 / si_value if rate else si_value) / dt
@@ -41,6 +49,11 @@ def _period_ticks(cfg, path: str, default: int, rate: bool = True) -> int:
 
 # build the depletion law from the ring tuning slope at zero bias.
 def _junction(vals, optional, per_ring, per_die, BN, B1) -> JunctionParams:
+    # A sweep or fabrication draw can reach values absent from the checked nominal preset.
+    for path in JUNCTION_POSITIVE_INPUTS:
+        # Active junction length and built-in voltage are denominators of the physical response.
+        if not np.all(np.isfinite(vals[path]) & (vals[path] > 0)):
+            raise RealizeError(f"{path} must be finite and positive in every simulated world")
     fill_fraction = per_ring(vals["ring.junction.fill_fraction"])
     eff_at_0v = per_ring(vals["ring.junction.eff_at_0v_pm_per_v"])
     v_bi = per_die(vals["ring.junction.v_bi_v"])
@@ -87,10 +100,10 @@ def _heater(cfg, vals, switches, optional, per_ring, per_die, BN, B1, seeds) -> 
         dac_inl_lsb=per_die(optional("ring.heater.dac_inl_lsb", B1, 0.0)),
         dac_dnl_lsb=per_die(optional("ring.heater.dac_dnl_lsb", B1, 0.0)),
         compliance_v=per_die(optional("ring.heater.driver_compliance_v", B1, np.inf, "inf (no compliance limit)")),
-        max_update_hz=float(to_si("dac_max_update_hz", max_update_hz)) if max_update_hz is not None else math.inf,
+        max_update_hz=float(helper_to_si("dac_max_update_hz", max_update_hz)) if max_update_hz is not None else math.inf,
         readback_present=bool(cfg.helper_device_value("ring.heater.readback.present")),
-        supply_power_max_w=float(to_si("max_w", power_max_w)) if power_max_w is not None else math.inf,
-        supply_current_max_a=float(to_si("max_a", current_max_a)) if current_max_a is not None else math.inf,
+        supply_power_max_w=float(helper_to_si("max_w", power_max_w)) if power_max_w is not None else math.inf,
+        supply_current_max_a=float(helper_to_si("max_a", current_max_a)) if current_max_a is not None else math.inf,
         dac_bit_err_z=bit_error_normal, inl_bow_u=inl_bow,
         readback_adc_bits=int(cfg.helper_device_value("ring.heater.readback.adc_bits") or 0),
         readback_v_full_scale_v=per_die(optional("ring.heater.readback.v_full_scale_v", B1, np.nan, "nan (absent)")),
@@ -113,7 +126,7 @@ def _monitor(cfg, vals, timing, optional, per_ring, per_die, BN, B1) -> MonitorP
         dark_t0_k=per_die(vals["ring.monitor.dark_t0_c"]) if "ring.monitor.dark_t0_c" in vals else _need_absent(
             vals, "ring.monitor.dark_i0_na", "ring.monitor.dark_t0_c", B1),
         # retain the Arrhenius temperature law using the inferred 0.37 eV activation energy.
-        dark_activation_j=per_die(optional("ring.monitor.dark_activation_ev", B1, _dark_ea_default_j(),
+        dark_activation_j=per_die(optional("ring.monitor.dark_activation_ev", B1, _helper_dark_activation_energy_j(),
                                            "0.37 eV (inferred, mrm.materials.ge_pd_dark_ea_ev)")),
         background_fraction=per_ring(optional("ring.monitor.background_fraction", BN, 0.0)),
         afe_type=int(front_end == "integrate_dump"),
@@ -182,7 +195,7 @@ def _timing(cfg, vals, latency_scale, diag) -> TimingParams:
                     "ring.monitor.adc_mux.channels_per_adc = 1")
     max_update_hz = cfg.helper_device_value("ring.heater.dac_max_update_hz")
     if controller_ticks and max_update_hz:
-        min_period = 1.0 / float(to_si("dac_max_update_hz", max_update_hz))
+        min_period = 1.0 / float(helper_to_si("dac_max_update_hz", max_update_hz))
         if controller_ticks * dt_s < min_period * (1 - 1e-9):
             errors.append(f"controller period {controller_ticks * dt_s:g} s is shorter than the heater DAC's minimum "
                         f"update period {min_period:g} s")
@@ -205,9 +218,9 @@ def _timing(cfg, vals, latency_scale, diag) -> TimingParams:
         bias_latency_ticks=latency_ticks("tx.bias"), readback_latency_ticks=latency_ticks("heater.readback"),
         readback_period_ticks=_period_ticks(cfg, "ring.heater.readback.rate_hz", default=0),
         error_count_latency_ticks=latency_ticks("rx.error_count"), latency_scale=latency_scale.copy(),
-        reset_protocol=schema.enum_code("sim.reset_protocol", cfg.helper_device_value("sim.reset_protocol")),
+        reset_protocol=schema.helper_enum_code("sim.reset_protocol", cfg.helper_device_value("sim.reset_protocol")),
         reset_ramp_ticks=int(round(float(ramp_s) / dt_s)) if ramp_s else 0,
-        substep_policy=schema.enum_code("sim.substep_policy", cfg.helper_device_value("sim.substep_policy")),
+        substep_policy=schema.helper_enum_code("sim.substep_policy", cfg.helper_device_value("sim.substep_policy")),
         max_detuning_step_m=float(cfg.helper_device_value("sim.max_detuning_step_pm") or 0.2) * 1e-12,
         min_samples_per_dither_period=int(cfg.helper_device_value("sim.min_samples_per_dither_period") or 8))
 
@@ -227,7 +240,7 @@ def _temp_sensors(cfg, layout: LayoutParams, seeds, latency_scale, B: int, dt: f
         out = np.zeros((B, S))
         for i, r in enumerate(records):
             v = r.get(fname)
-            out[:, i] = float(to_si(unit_key, v)) if v is not None else default
+            out[:, i] = float(helper_to_si(unit_key, v)) if v is not None else default
         return out
     names, types, site_indices, attach, period_ticks, latency_ticks = [], [], [], [], [], np.zeros((B, S),
         dtype=np.int64)
@@ -259,5 +272,5 @@ def _temp_sensors(cfg, layout: LayoutParams, seeds, latency_scale, B: int, dt: f
         gain_error_frac=col("gain_error_sigma_frac", "gain_error_sigma_frac") * z_gain,
         self_heating_k=col("self_heating_k", "self_heating_k"),
         adc_bits=np.asarray([int(r.get("adc_bits") or 0) for r in records], dtype=np.int64),
-        code_zero_k=np.asarray([float(to_si("code_zero_c", r["code_zero_c"])) if r.get("code_zero_c") is not None
+        code_zero_k=np.asarray([float(helper_to_si("code_zero_c", r["code_zero_c"])) if r.get("code_zero_c") is not None
                                 else np.nan for r in records], dtype=float))

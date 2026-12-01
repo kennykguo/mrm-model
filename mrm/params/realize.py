@@ -27,8 +27,8 @@ from mrm.params.configuration.choices import _assembly_hypothesis_choices, packi
 from mrm.params.realization.relation_worlds import solver_world_relations
 from mrm.params.realization.distributions import helper_uncertainty_quantile
 from mrm.params.realization.checks import (
-    _assert_finite,
-    _si_values,
+    _validation_finite_device_inputs,
+    _assembly_si_inputs,
 )
 from mrm.params.realization.geometry import (
     _JACOBIAN_INPUT_DIMS,
@@ -52,10 +52,10 @@ from mrm.params.realization.heat import (
 )
 from mrm.params.realization.layout import (
     WORLD_VARIABLES,
-    _layout,
-    _line_derivations,
-    _line_meta,
-    line_frequencies_hz,
+    _assembly_device_layout,
+    _assembly_wavelength_derivations,
+    _assembly_line_metadata,
+    assembly_line_frequencies_hz,
 )
 from mrm.params.realization.properties import (
     BiasDacParams,
@@ -104,7 +104,7 @@ __all__ = [
     'TimingParams',
     'WORLD_VARIABLES',
     '_JACOBIAN_INPUT_DIMS',
-    'line_frequencies_hz',
+    'assembly_line_frequencies_hz',
     'realize',
 ]
 
@@ -134,7 +134,7 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
     if variation_mode not in ("off", "sample"):
         raise RealizeError(f"variation mode {variation_mode!r} must be off or sample")
     element_seeds = _assembly_device_seeds(seeds, B, cfg)          # {"device": (B,), "uncertainty": (B,)} int64
-    layout = _layout(cfg, N, L)
+    layout = _assembly_device_layout(cfg, N, L)
     diagnostics: dict[str, Any] = {"uncertainty_mode": uncertainty_mode, "variation_mode": variation_mode,
                             "defaults_used": [], "clipped": {}}
 
@@ -143,7 +143,7 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
     # per-element values of table leaves (a hypothesis may set them per world) - only the geometry Jacobians are read (by _apply_geometry)
     tables: dict[str, list] = {}
     for path, leaf in cfg.leaves.items():
-        key = schema.lookup(path)
+        key = schema.SCHEMA.get(path)
         if key is None or leaf.helper_needs_relation:
             continue
         if key.type == "float" and key.level in ("die", "ring", "line"):
@@ -153,7 +153,7 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
     switches: dict[str, np.ndarray] = {}                 # per-world enum switches as (B, 1) int codes
     for k in schema.SCHEMA.values():
         if k.per_world:
-            switches[k.path] = np.full((B, 1), schema.enum_code(k.path, cfg.helper_device_value(k.path)), dtype=np.int64)
+            switches[k.path] = np.full((B, 1), schema.helper_enum_code(k.path, cfg.helper_device_value(k.path)), dtype=np.int64)
     provenance = {p: lf.provenance for p, lf in cfg.leaves.items()}
     world_evidence: dict[str, np.ndarray] = {}
 
@@ -199,9 +199,9 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
                 for p, a in choice_map[c].items():
                     if p in override_paths:
                         continue
-                    key = schema.lookup(p)
+                    key = schema.SCHEMA.get(p)
                     if key is not None and not key.physical:
-                        switches[p][mask, 0] = schema.enum_code(p, a)
+                        switches[p][mask, 0] = schema.helper_enum_code(p, a)
                         continue
                     if isinstance(a, str):
                         alternative = cfg.packing_input_alternative(p, a)
@@ -285,11 +285,11 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
         _apply_variation(cfg, leaf_arrays, element_seeds["device"], layout, B, N, L, diagnostics)
 
     # 4. convert sampled values to SI
-    grid_frequencies_hz, directions = line_frequencies_hz(cfg)
+    grid_frequencies_hz, directions = assembly_line_frequencies_hz(cfg)
     grid_wavelengths_m = C0 / grid_frequencies_hz
     line_wavelengths_m = np.tile(grid_wavelengths_m[layout.ring_to_line][None, :], (B,
         1))   # (B, N) m - wavelength of each ring's line
-    si_values, given = _si_values(cfg, leaf_arrays, line_wavelengths_m)
+    si_values, given = _assembly_si_inputs(cfg, leaf_arrays, line_wavelengths_m)
 
     # 5. solve the physical relations using the sampled inputs
     latency_scale = world.get("timing.latency_scale")
@@ -305,7 +305,7 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
         for p in (relations.P_QL, relations.P_QT, relations.P_QD, relations.P_XD):
             if p in leaf_arrays:
                 nominal_arrays[p] = leaf_arrays[p]
-        nominal_si_values, nominal_given = _si_values(cfg, nominal_arrays, line_wavelengths_m)
+        nominal_si_values, nominal_given = _assembly_si_inputs(cfg, nominal_arrays, line_wavelengths_m)
         nominal_ctx = relations.RelationContext(vals=nominal_si_values, given=nominal_given,
                                                 prov=dict(provenance), **relation_options)
         solver_world_relations(nominal_ctx, world_evidence)
@@ -330,10 +330,10 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
         for p in ("derived.optics.kappa2_through", "derived.optics.kappa2_drop"):
             si_values[p.replace("derived.optics.", "derived.geometry.nominal_")] = ctx.coupling_anchor[
                 p.rsplit(".", 1)[1]]
-    _line_derivations(cfg, ctx)
+    _assembly_wavelength_derivations(cfg, ctx)
     individual_solutions = solver_world_relations(ctx, world_evidence)
     si_values = ctx.vals
-    residuals = relations.residuals(si_values)
+    residuals = relations.validation_relation_residuals(si_values)
     diagnostics["relation_residuals"] = residuals
     diagnostics["relation_notes"] = dict(ctx.notes)
     if individual_solutions:
@@ -495,19 +495,19 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
         bus_loss_per_m=per_die(optional("optical_path.bus_loss_db_per_mm", B1, 0.0)),
         rin_per_hz=per_die(optional("laser.rin_db_per_hz", B1, 0.0)),
         linewidth_hz=per_die(optional("laser.linewidth_mhz", B1, 0.0)),
-        direction=directions, **_line_meta(cfg, L))
+        direction=directions, **_assembly_line_metadata(cfg, L))
     flags = FidelityFlags(
         self_heating=1,
         thermo_optic_order=2,
         thermal_model=0, junction_model=0,
         backscatter=int(np.any(optics.backscatter_splitting_hz)),
         shot_noise=1,
-        pattern_noise=schema.enum_code("fidelity.pattern_noise", cfg.helper_device_value("fidelity.pattern_noise")),
+        pattern_noise=schema.helper_enum_code("fidelity.pattern_noise", cfg.helper_device_value("fidelity.pattern_noise")),
         data_modulation=0,
         heater_anchor=1)
 
     # 7a. check required finite inputs and each driver law's full scale
-    _assert_finite(optics, thermal, heater, laser, junction)
+    _validation_finite_device_inputs(optics, thermal, heater, laser, junction)
 
     # 7b. check the numerical cross-ring lag and physical relation closure
     lag = _selfheat_lag_gain(cfg, optics, thermal, laser, layout, timing.dt_s, system, thermal_module)

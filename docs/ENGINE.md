@@ -45,6 +45,6 @@ Use the run directory printed by the command. `manifest.json` identifies the wor
 
 ### Features not built yet
 
-The reference-tap photodiode is a reserved device setting. The plant rejects a preset that enables it. External controllers can exchange observations and commands through the bridge. An in-kernel external bridge remains a historical proposal. [Device schema](../mrm/params/schema.py) · [Bridge](../mrm/sim/bridge.py)
+The reference-tap photodiode is a reserved device setting. The plant rejects a preset that enables it. External controllers can exchange observations and commands through the bridge. An in-kernel external bridge remains a historical proposal. [Device schema](../mrm/params/schema_catalog.py) · [Bridge](../mrm/sim/bridge.py)
 
 The [archived engineering reference](../archive/docs/engine_reference.md) preserves the numbered sections cited in older studies, including controller comparisons, timing measurements and historical integration options.

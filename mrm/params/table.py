@@ -22,7 +22,7 @@ from mrm.params import schema
 from mrm.params.config import Config, ConfigError, io_load_device
 from mrm.params.derive import DIAGNOSTIC_UNITS, Derived, derive, effective_provenance
 from mrm.params.realize import realize
-from mrm.params.units import from_si, parse_key
+from mrm.params.units import helper_from_si, helper_split_unit_suffix
 
 __all__ = ["show", "table", "explain", "diff", "validate", "register_cli", "format_value", "keys_markdown"]
 
@@ -30,7 +30,7 @@ __all__ = ["show", "table", "explain", "diff", "validate", "register_cli", "form
 # the unit suffix of a config path as written in the key (`pm_per_k`), or "" when it has none.
 def _unit_label(path: str) -> str:
     try:
-        _, spec = parse_key(path)
+        _, spec = helper_split_unit_suffix(path)
     except ValueError:
         return ""
     return spec.expr or ""
@@ -123,9 +123,9 @@ def _derived_rows(cfg: Config, d: Derived) -> list[tuple]:
         value = values.get(path)
         if value is None or path.startswith("derived.timing"):
             continue
-        key = schema.lookup(path)
+        key = schema.SCHEMA.get(path)
         if key is not None:
-            display_value = from_si(path, np.asarray(value, float))
+            display_value = helper_from_si(path, np.asarray(value, float))
             unit = _unit_label(path)
         else:
             display_value, unit = np.asarray(value), "SI"
@@ -262,8 +262,8 @@ def _explain_derived(path: str, cfg: Config, d: Derived, depth: int, max_depth: 
     if derivation is None:
         lines.append(f"{pad}{path}: (not set)")
         return
-    if schema.lookup(path) is not None and value is not None:
-        shown = f"{format_value(np.asarray(from_si(path, np.asarray(value, float))).ravel())} {_unit_label(path)}"
+    if schema.SCHEMA.get(path) is not None and value is not None:
+        shown = f"{format_value(np.asarray(helper_from_si(path, np.asarray(value, float))).ravel())} {_unit_label(path)}"
     else:
         shown = f"{format_value(np.asarray(value).ravel())} SI" if value is not None else "?"
     provenance = effective_provenance(path, cfg, d.params.derivations)
@@ -315,7 +315,7 @@ def explain(cfg: Config, path: str, *, max_depth: int = 6, thermal_hook="auto") 
                 lines.append(f"  alternative {n}: {format_value(alternative_value)} ({a.get('provenance',
                     leaf.provenance)}){mark}")
         lines.append("  chain: " + " -> ".join(leaf.origin))
-        key = schema.lookup(path)
+        key = schema.SCHEMA.get(path)
         if key is not None and key.relation:
             lines.append(f"  member of: {', '.join(key.relation)}")
         for n, entry in sorted(cfg.uncertainty.items()):
@@ -338,7 +338,7 @@ def explain(cfg: Config, path: str, *, max_depth: int = 6, thermal_hook="auto") 
     if path in nominal_view.params.derivations:
         _explain_derived(path, cfg, nominal_view, 0, max_depth, lines, frozenset())
         return "\n".join(lines)
-    suggestions = schema.suggest(path)
+    suggestions = schema.helper_suggest_fields(path)
     raise ConfigError(f"{path!r} is not a leaf, derived quantity or diagnostic of this config"
                       + (f" (did you mean {', '.join(suggestions)}?)" if suggestions else ""))
 
@@ -412,7 +412,7 @@ def keys_markdown() -> str:
         return " and ".join(f"{p}={'|'.join(map(str, v))}" for p, v in c)
     out = ["| key | type | level | unit | rules | meaning |", "|---|---|---|---|---|---|"]
     for key in schema.SCHEMA.values():
-        unit = parse_key(key.path)[1].expr or ""
+        unit = helper_split_unit_suffix(key.path)[1].expr or ""
         rules = []
         if not key.physical:
             rules.append("setting")
@@ -432,7 +432,7 @@ def keys_markdown() -> str:
             rules.append("enum: " + ", ".join(map(str, key.enum)))
         if key.default is not None and not key.physical:
             rules.append(f"default {key.default}")
-        type_text = key.type + (f" ({key.table_kind}: " + ", ".join(f.name for f in key.fields) + ")" if key.fields else "")
+        type_text = key.type + (f" ({key.table_kind}: " + ", ".join(f.helper_field_name for f in key.fields) + ")" if key.fields else "")
         out.append(f"| `{key.path}` | {type_text} | {key.level if key.physical else ''} | {unit} | {'; '.join(rules)} | "
                    f"{_md_cell(key.doc)} |")
     return "\n".join(out) + "\n"

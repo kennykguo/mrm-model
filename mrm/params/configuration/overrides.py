@@ -76,9 +76,9 @@ def _assembly_apply_override(
         errs.append(f"override {path!r}: not a variation entry field")
         # An unknown variation field cannot define a device distribution.
         return
-    key = schema.lookup(path)
+    key = schema.SCHEMA.get(path)
     # Open maps accept application-specific data such as controller template parameters.
-    if schema.is_open(path):
+    if schema.helper_is_open_field(path):
         cfg.open_values[path] = v
         cfg.overrides_applied[path] = v
         # An open-map value has no separate physical or schema setting to update.
@@ -91,7 +91,7 @@ def _assembly_apply_override(
             errs.append(f"override {path!r}: {msg}")
         else:
             # For an unfamiliar path, suggest nearby names from the current schema.
-            suggestions = schema.suggest(path)
+            suggestions = schema.helper_suggest_fields(path)
             # A nearby valid key makes it possible to correct a mistyped experiment setting.
             errs.append(f"override {path!r}: unknown key" + (f" (did you mean {', '.join(suggestions)}?)" if suggestions else ""))
         # Leave unknown keys out of the resolved experiment.

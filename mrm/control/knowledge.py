@@ -162,8 +162,8 @@ class NominalView:
             v = v["value"]
         if v is None:
             return default
-        from mrm.params.units import to_si
-        return to_si(key, v)
+        from mrm.params.units import helper_to_si
+        return helper_to_si(key, v)
 
     @property
     def leaves(self) -> dict:

@@ -43,7 +43,7 @@ def _helper_enum_word(
     # Only Boolean values lose an original word such as off or yes during YAML decoding.
     if not isinstance(v, bool):
         return v
-    key = schema.lookup(path)
+    key = schema.SCHEMA.get(path)
     # Ordinary Boolean fields and enums explicitly admitting the Boolean already have the correct value.
     if key is None or key.type != "enum" or v in key.enum:
         return v

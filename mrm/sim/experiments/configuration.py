@@ -179,7 +179,7 @@ def _input_copies(path: Path) -> list[dict]:
 # Recover the intended word only when the enum contains exactly one match for the boolean, as in `--set experiment.variation=off`.
 def _enum_word(path: str, v: Any) -> Any:
     from mrm.params import schema
-    key = schema.lookup(path)
+    key = schema.SCHEMA.get(path)
     if isinstance(v, bool) and key is not None and key.type == "enum" and v not in key.enum:
         words = [w for w in key.enum if isinstance(w, str) and w in (("on", "yes", "true") if v else
                                                                         ("off", "no", "false"))]
@@ -474,7 +474,7 @@ def _options_from_cfg(cfg) -> dict:
     open_values = getattr(cfg, "open_values", {}) or {}
     for k in EXTENSION_KEYS:
         path = f"experiment.{k.name}"
-        if schema.lookup(path) is None and not schema.is_open(path):
+        if schema.SCHEMA.get(path) is None and not schema.helper_is_open_field(path):
             continue
         base = cfg.helper_device_value(path) if cfg.validation_contains_input(path) else None
         sub = {kk[len(path) + 1:]: v for kk, v in open_values.items() if kk.startswith(path + ".")}

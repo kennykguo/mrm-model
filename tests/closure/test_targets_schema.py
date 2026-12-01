@@ -393,7 +393,7 @@ def test_units_agree_with_params_grammar(sets):
     units = {t.unit for role in targets_io.TARGET_ROLES for t in sets[role]} - {"1", "mixed"}
     for u in sorted(units):
         x = np.array([0.5, 2.0])
-        theirs = pu.to_si(f"quantity_{u}", x)
+        theirs = pu.helper_to_si(f"quantity_{u}", x)
         assert np.allclose(targets_io.to_si(x, u), theirs, rtol=1e-12), u
 
 

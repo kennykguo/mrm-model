@@ -88,7 +88,7 @@ def _assembly_pin_alternative(
                     leaf.selected_alt = None
                     leaf.origin.append(f"set by uncertainty.{entry_name}={name}")
                 # A nonphysical per-world switch stores its selected setting directly.
-                elif schema.lookup(p) is not None and not schema.lookup(p).physical:
+                elif schema.SCHEMA.get(p) is not None and not schema.SCHEMA.get(p).physical:
                     cfg.settings[p] = a
         else:
             # A numeric entry can be pinned at a bound, at its nominal value, or at a named corner.

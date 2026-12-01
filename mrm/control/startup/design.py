@@ -128,7 +128,7 @@ class NominalDesign:
 # value of `key` in SI (numeric) or as stored, None when it is missing or not a number.
 # cfg accepts an mrm.params Config in SI or a plain mapping in config units.
 # plain mappings use Python dictionaries or nested value records.
-# mrm.params.units.to_si converts them once using each key's unit suffix.
+# mrm.params.units.helper_to_si converts them once using each key's unit suffix.
 # see docs/ARCHITECTURE.md for units, naming, and provenance.
 def _config_value(cfg, key, numeric=True):
     if cfg is None:
@@ -140,8 +140,8 @@ def _config_value(cfg, key, numeric=True):
             value = helper_design_getter(cfg)(key, None)
             value = value.get("value") if isinstance(value, Mapping) and "value" in value else value
             if numeric and value is not None:
-                from mrm.params.units import to_si
-                value = to_si(key, float(value))
+                from mrm.params.units import helper_to_si
+                value = helper_to_si(key, float(value))
     except (KeyError, TypeError, ValueError):
         return None
     if value is None:
@@ -168,8 +168,8 @@ def _range_si(cfg, key):
             declared_range = entry.get("range") if isinstance(entry, Mapping) else None
         if declared_range is None or len(declared_range) != 2:
             return None
-        from mrm.params.units import to_si
-        lo, hi = (float(to_si(key, float(x))) for x in declared_range)
+        from mrm.params.units import helper_to_si
+        lo, hi = (float(helper_to_si(key, float(x))) for x in declared_range)
     except (KeyError, TypeError, ValueError, AttributeError):
         return None
     return (min(lo, hi), max(lo, hi)) if np.isfinite(lo) and np.isfinite(hi) else None

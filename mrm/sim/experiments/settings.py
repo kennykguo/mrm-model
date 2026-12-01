@@ -83,7 +83,7 @@ class ExperimentError(ValueError):
 
 # extension keys
 # describe one `experiment.<name>` option for strict validation.
-# mrm/params/schema.py also defines the key and must use the same default.
+# mrm/params/schema_catalog.py also defines the key and must use the same default.
 @dataclass(frozen=True)
 class OptionKey:
     name: str
@@ -159,7 +159,7 @@ def _helper_external_option(
 
     # Known schema keys and open subtrees stay with the loader so its normal validation still runs.
     path = f"experiment.{name}"
-    return name in _EXTENSION_BY_NAME and schema.lookup(path) is None and not schema.is_open(path)
+    return name in _EXTENSION_BY_NAME and schema.SCHEMA.get(path) is None and not schema.helper_is_open_field(path)
 
 
 # Catch misspelled settings while the file name or override is still available for the error.
@@ -172,7 +172,7 @@ def _validation_experiment_key(
 
     path = f"experiment.{name}"
     # The parent of a declared setting is also a valid YAML section.
-    if name in _EXTENSION_BY_NAME or schema.lookup(path) is not None or schema.is_open(path) or any(
+    if name in _EXTENSION_BY_NAME or schema.SCHEMA.get(path) is not None or schema.helper_is_open_field(path) or any(
         key.startswith(path + ".") for key in schema.SCHEMA
     ):
         return

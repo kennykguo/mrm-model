@@ -20,7 +20,7 @@ from mrm.params.configuration.definitions import (
     DATA_ROOT,
     ConfigError,
 )
-from mrm.params.units import to_si
+from mrm.params.units import helper_to_si
 
 
 # a validated config with values in config units and metadata for each physical leaf.
@@ -95,7 +95,7 @@ class Config:
         # An open key can hold controller or scenario data outside the physical schema.
         if path in self.open_values:
             return self.open_values[path]
-        key = schema.lookup(path)
+        key = schema.SCHEMA.get(path)
         # An omitted schema input can have a documented default.
         if key is not None and key.default is not None:
             return key.default
@@ -122,7 +122,7 @@ class Config:
         if value is None:
             return default
         # The schema’s unit suffix sets the SI conversion for this physical field.
-        return to_si(path, value)
+        return helper_to_si(path, value)
 
     # number of rings N (array.n_rings).
     @property

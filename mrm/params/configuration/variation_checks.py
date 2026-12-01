@@ -6,7 +6,7 @@ from mrm.params.configuration.definitions import _VARIATION_FIELDS, _GEOMETRY_DI
 from mrm.params.configuration.entry_evidence import _validation_entry_evidence, _validation_entry_fields
 from mrm.params.configuration.records import Config
 from mrm.params.configuration.value_checks import _validation_finite_number
-from mrm.params.units import parse_key
+from mrm.params.units import helper_split_unit_suffix
 
 
 # Check the spreads and the device axes that receive independent manufacturing errors.
@@ -22,10 +22,10 @@ def _validation_device_variation(
         where = f"variation.{path}"
         _validation_entry_fields(entry.fields, _VARIATION_FIELDS, where, errs)
         _validation_entry_evidence(entry.fields, where, strict, cfg, errs)
-        key = schema.lookup(path)
+        key = schema.SCHEMA.get(path)
         # A misspelled key has no axis along which a device spread could be drawn.
         if key is None:
-            suggestions = schema.suggest(path)
+            suggestions = schema.helper_suggest_fields(path)
             # When a similar key exists, include it in the diagnostic without changing the input.
             errs.append(f"{where}: {path!r} is not a schema key (variation is keyed by config path)"
                         + (f" (did you mean {', '.join(suggestions)}?)" if suggestions else ""))
@@ -61,7 +61,7 @@ def _validation_device_variation(
         if dist == "lognormal" and mode != "scale":
             errs.append(f"{where}: lognormal variation is multiplicative (mode: scale)")
         # Offsets preserve the meaning of a temperature difference or a power difference in dB.
-        if mode == "scale" and parse_key(path)[1].kind in ("celsius", "dbm"):
+        if mode == "scale" and helper_split_unit_suffix(path)[1].kind in ("celsius", "dbm"):
             errs.append(f"{where}: a multiplicative (scale, lognormal or rel_sigma) variation of an affine (_c) or "
                         f"logarithmic (_dbm) value has no meaning; use mode offset with sigmas in K or dB")
         corr = entry.fields.get("corr_length_um")

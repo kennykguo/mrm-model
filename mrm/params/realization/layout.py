@@ -9,7 +9,7 @@ from mrm.params.realization.properties import (
     LayoutParams,
     RealizeError,
 )
-from mrm.params.units import to_si
+from mrm.params.units import helper_to_si
 
 # untargeted uncertainty entries that realize() consumes by name (others are passed through in PlantParams.world)
 WORLD_VARIABLES = {
@@ -20,47 +20,73 @@ WORLD_VARIABLES = {
 
 # nominal grid frequencies (L,) in Hz and line directions.
 # from the `channel_plan.lines` table when given, else `center + (k - (L - 1)/2) * spacing` for k = 0..L-1 (a grid "centered at" the centre frequency, increasing frequency with k).
-def line_frequencies_hz(cfg: "Config") -> tuple[np.ndarray, tuple]:
+def assembly_line_frequencies_hz(
+    cfg: Config,  # cfg = device (mixed units) - resolved preset in its declared units - type Config
+) -> tuple[
+    np.ndarray,  # return[0] = frequencies (Hz) - one nominal optical frequency per line, shape equal to line count - type np.ndarray
+    tuple,  # return[1] = directions (1) - transmit or receive label for each line in the same order - type tuple
+]:
     lines = cfg.helper_device_value("channel_plan.lines")
+    # An explicit channel table can describe unequal spacing and both propagation directions.
     if lines:
-        frequencies_hz = np.array([to_si("freq_thz", r["freq_thz"]) for r in lines], dtype=float)
-        return frequencies_hz, tuple(r.get("direction", "tx") for r in lines)
+        frequencies_hz = np.array([helper_to_si("freq_thz", r["freq_thz"]) for r in lines], dtype=float)
+        # Preserve the order and direction of each listed line when assigning ring wavelengths.
+        return (
+            frequencies_hz,
+            tuple(r.get("direction", "tx") for r in lines),
+        )
     L = int(cfg.helper_device_value("channel_plan.n_lines"))
-    center_hz = to_si("channel_plan.center_thz", cfg.helper_device_value("channel_plan.center_thz"))
-    spacing_hz = to_si("channel_plan.spacing_ghz", cfg.helper_device_value("channel_plan.spacing_ghz"))
+    center_hz = helper_to_si("channel_plan.center_thz", cfg.helper_device_value("channel_plan.center_thz"))
+    spacing_hz = helper_to_si("channel_plan.spacing_ghz", cfg.helper_device_value("channel_plan.spacing_ghz"))
     k = np.arange(L, dtype=float)
-    return center_hz + (k - (L - 1) / 2.0) * spacing_hz, tuple(["tx"] * L)
+    # Subtract the midpoint index so even and odd line counts are both centered on the preset frequency.
+    return (
+        center_hz + (k - (L - 1) / 2.0) * spacing_hz,
+        ("tx",) * L,
+    )
 
 
 # source_laser and pol of each line from the `channel_plan.lines` table ('' and 'te' when not given).
-def _line_meta(cfg: "Config", L: int) -> dict:
+def _assembly_line_metadata(
+    cfg: Config,  # cfg = device (mixed units) - resolved preset in its declared units - type Config
+    L: int,  # L = lines (1) - number of laser lines in the channel plan - type int scalar
+) -> (
+    dict  # return = metadata (1) - source laser and polarization labels in line order - type dict
+):
     lines = cfg.helper_device_value("channel_plan.lines") or []
+    # An explicit line can identify its source laser and its transverse polarization.
     if lines:
         return {"source_laser": tuple(str(r.get("source_laser") or "") for r in lines),
                 "pol": tuple(str(r.get("pol") or "te") for r in lines)}
+    # A generated grid uses transverse-electric polarization with an unspecified laser name.
     return {"source_laser": ("",) * L, "pol": ("te",) * L}
 
 
-# default Ge PD dark-current activation energy in J — mrm.materials.ge_pd_dark_ea_ev() (0.37 eV, inferred).
-def _dark_ea_default_j() -> float:
-    from mrm.materials import ge_pd_dark_ea_ev
-    return float(to_si("dark_activation_ev", ge_pd_dark_ea_ev()))
-
-
 # named sites (ring<i> first, then layout.sites), ring distances, bus order and ring-to-line assignment.
-def _layout(cfg: "Config", N: int, L: int) -> LayoutParams:
+def _assembly_device_layout(
+    cfg: Config,  # cfg = device (mixed units) - resolved preset in its declared units - type Config
+    N: int,  # N = rings (1) - number of rings placed on the optical bus - type int scalar
+    L: int,  # L = lines (1) - number of laser lines in the channel plan - type int scalar
+) -> (
+    LayoutParams  # return = layout (SI units) - site positions, distances, bus order and assigned line of each ring - type LayoutParams
+):
     sites = dict(cfg.helper_device_value("layout.sites") or {})
     pitch = cfg.helper_device_value("layout.ring_pitch_um")
     names, positions_um, kinds = [], [], []
     ring_indices = []
+    # Ring sites occupy the first slots in ring-index order for the thermal and optical arrays.
     for i in range(N):
         site_name = f"ring{i}"
+        # An explicit physical site supplies both coordinates of this ring.
         if site_name in sites:
             r = sites[site_name]
             p = (r["x_um"], r["y_um"])
+        # For an evenly spaced bank, ring index sets the displacement along the row.
         elif pitch is not None:
+            # The index times the pitch gives the coordinate in micrometres.
             p = (i * float(pitch), 0.0)
         else:
+            # A lone ring needs no separation, while a bank needs locations to calculate crosstalk.
             if N > 1:
                 raise RealizeError("layout: give layout.ring_pitch_um or ring<i> sites for every ring")
             p = (0.0, 0.0)
@@ -68,27 +94,34 @@ def _layout(cfg: "Config", N: int, L: int) -> LayoutParams:
         names.append(site_name)
         positions_um.append(p)
         kinds.append("ring")
+    # Append independent sensors and heat sources after the ring sites.
     for site_name, r in sites.items():
+        # A ring site already occupies its physical position in the table.
         if site_name in names:
             continue
         names.append(site_name)
         positions_um.append((r["x_um"], r["y_um"]))
         kinds.append(r.get("kind", "other"))
-    xy_m = np.asarray(to_si("x_um", np.asarray(positions_um, dtype=float)), dtype=float).reshape(-1, 2)   # um -> m
+    # Convert both Cartesian coordinates to metres before calculating physical distances.
+    xy_m = np.asarray(helper_to_si("x_um", np.asarray(positions_um, dtype=float)), dtype=float).reshape(-1, 2)   # um -> m
     ring_positions_m = xy_m[ring_indices]
+    # The Euclidean separation of each ring pair sets its thermal coupling distance.
     ring_distances_m = np.sqrt(((ring_positions_m[:, None, :] - ring_positions_m[None, :, :]) ** 2).sum(-1))
     bus_order = np.asarray(cfg.helper_device_value("array.bus_order") or list(range(N)), dtype=np.int64)
     ring_to_line = np.asarray(cfg.helper_device_value("channel_plan.ring_to_line") or list(range(N)), dtype=np.int64)
+    # A through-bus path must visit every physical ring exactly once.
     if sorted(bus_order.tolist()) != list(range(N)):
         raise RealizeError(f"array.bus_order must be a permutation of 0..{N - 1}")
+    # Each ring reads exactly one valid laser line from the channel plan.
     if ring_to_line.shape != (N,) or np.any(ring_to_line < 0) or np.any(ring_to_line >= L):
         raise RealizeError(f"channel_plan.ring_to_line must hold {N} line indices in 0..{L - 1}")
     bus_spacing_um = cfg.helper_device_value("optical_path.ring_spacing_on_bus_um")
+    # An omitted optical path spacing has no separate propagation length between rings.
     return LayoutParams(site_names=tuple(names), site_xy_m=xy_m, site_kind=tuple(kinds),
                         ring_site_index=np.asarray(ring_indices, dtype=np.int64), ring_xy_m=ring_positions_m,
-                            ring_distance_m=ring_distances_m,
+                        ring_distance_m=ring_distances_m,
                         bus_order=bus_order, ring_to_line=ring_to_line,
-                        ring_spacing_on_bus_m=float(to_si("optical_path.ring_spacing_on_bus_um",
+                        ring_spacing_on_bus_m=float(helper_to_si("optical_path.ring_spacing_on_bus_um",
                             bus_spacing_um)) if bus_spacing_um else 0.0)
 
 
@@ -98,7 +131,13 @@ LINE_PLAN_INPUTS = ("channel_plan.lines", "channel_plan.center_thz", "channel_pl
 
 
 # record how the line and cold-resonance wavelengths are made (`mrm params explain`, provenance).
-def _line_derivations(cfg: "Config", ctx: relations.RelationContext) -> None:
+def _assembly_wavelength_derivations(
+    cfg: Config,  # cfg = device (mixed units) - resolved preset in its declared units - type Config
+    ctx: relations.RelationContext,  # ctx = relations (mixed SI units) - context recording how each result follows from the supplied inputs - type relations.RelationContext
+) -> (
+    None  # return = None - record the sources and equations of both wavelengths for later inspection - type None
+):
+    # The citation chain follows the explicit frequencies when supplied, otherwise the inputs of the uniform grid.
     inputs = ("channel_plan.lines",) if cfg.helper_device_value("channel_plan.lines") else LINE_PLAN_INPUTS[1:]
     ctx.derivations["derived.optics.lambda_line_m"] = relations.Derivation(
         "derived.optics.lambda_line_m", "channel_plan", inputs,

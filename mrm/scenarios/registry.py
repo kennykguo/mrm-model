@@ -199,13 +199,13 @@ def from_config(cfg) -> g.Scenario:
         parts.append(lib.aggressor_from_config(agg, tgt))
     sc = g.stack(parts, name="+".join(names) or None) if parts else lib.static()
     defaults = dict(sc.defaults)
-    from mrm.params.units import to_si                # the single config-units -> SI conversion (07 P1-15)
+    from mrm.params.units import helper_to_si                # the single config-units -> SI conversion (07 P1-15)
     for key, sig in (("scenario.ambient_c", "thermal.t_base_k"), ("scenario.bias_v", "tx.bias_v"),
                      ("scenario.bias_offset_v", "tx.bias_offset_v"),
                      ("datapath.transition_density", "data.transition_density")):
         v = get(key)
         if v is not None:
-            defaults[sig] = to_si(key, v)
+            defaults[sig] = helper_to_si(key, v)
     tc = get("scenario.time_compression")
     if tc is not None and float(tc) != 1.0:
         if sc.time_compression not in (1.0, float(tc)):

@@ -4,7 +4,7 @@ from __future__ import annotations
 from mrm.params import schema
 from mrm.params.configuration.records import Config, UncertaintyEntry
 from mrm.params.configuration.value_checks import _validation_finite_number, _validation_numeric_value, _validation_within_bounds
-from mrm.params.units import parse_key
+from mrm.params.units import helper_split_unit_suffix
 
 
 # Return valid endpoints of a bounded draw so the caller can check them against the device.
@@ -91,9 +91,9 @@ def _validation_numeric_uncertainty(
     if mode not in ("absolute", "scale", "offset"):
         errs.append(f"{where}: mode {mode!r} must be absolute, scale or offset")
     # A standalone uncertainty has no schema entry specifying native units.
-    target_key = schema.lookup(target) if target is not None else None
+    target_key = schema.SCHEMA.get(target) if target is not None else None
     # Multiplying a Celsius reading depends on the chosen zero and multiplying dBm scales a logarithm.
-    if target_key is not None and mode == "scale" and parse_key(target)[1].kind in ("celsius", "dbm"):
+    if target_key is not None and mode == "scale" and helper_split_unit_suffix(target)[1].kind in ("celsius", "dbm"):
         errs.append(f"{where}: mode scale multiplies {target}, an affine (_c) or logarithmic (_dbm) value; use "
                     f"mode offset")
     # An interval has two direct physical endpoints.

@@ -128,7 +128,7 @@ driver temp_sensors layout array uncertainty variation
 controller_interface controller scenario metrics experiment datapath
 ```
 
-`mrm/params/schema.py` is the authoritative list of keys. `docs/PARAMETERS.md` is generated from that
+`mrm/params/schema_catalog.py` is the authoritative list of keys. `docs/PARAMETERS.md` is generated from that
 schema and the presets.
 
 Some keys of the first design are gone: `ring.optics.absorbed_fraction` (the heat fraction now comes from a

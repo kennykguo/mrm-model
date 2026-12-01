@@ -189,7 +189,7 @@ def _md_math(s) -> str:
 _SKIP_NAMES = {"vals", "cfg", "optional", "per_ring", "per_die", "BN", "B1", "BL", "B", "N", "L", "np", "math",
                "relations", "schema", "self", "element_seeds", "seeds", "diag", "ctx", "residuals", "thermal_module",
                "fields", "_freeze", "float", "int", "bool", "str", "tuple", "dict", "list", "range", "len", "max",
-               "min", "abs", "round", "to_si", "rng", "C0", "math"}
+               "min", "abs", "round", "helper_to_si", "rng", "C0", "math"}
 #: names of PlantParams group objects inside realize.py: ``timing.adc_period_ticks`` refers to that group's field
 _GROUP_VARS = {"timing": "timing", "layout": "layout", "optics": "optics", "thermal": "thermal", "heater": "heater",
                "junction": "junction", "monitor": "monitor", "laser": "laser", "datapath": "datapath",
@@ -570,11 +570,11 @@ def build(preset: str = "g26") -> dict:
     for p, d in sorted(derivations.items()):
         g = group("der:" + d.relation, 2, d.relation)
         v = pp.values.get(p)
-        unit = _unit_label(p) if schema.lookup(p) is not None else "SI"
+        unit = _unit_label(p) if schema.SCHEMA.get(p) is not None else "SI"
         disp = v
-        if v is not None and schema.lookup(p) is not None:
+        if v is not None and schema.SCHEMA.get(p) is not None:
             try:
-                disp = params.from_si(p, np.asarray(v, float))
+                disp = params.helper_from_si(p, np.asarray(v, float))
             except Exception:  # noqa: BLE001 - a non-numeric value keeps its SI form
                 disp = v
         node("cfg." + p, 2, g, label=p.split(".", 1)[-1], path=p, type="derived", relation=d.relation,

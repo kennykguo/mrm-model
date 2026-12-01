@@ -8,8 +8,9 @@ from typing import Any
 import numpy as np
 
 from mrm.params import schema
+from mrm.params.schema_catalog import JUNCTION_POSITIVE_INPUTS
 from mrm.params.configuration.records import Config
-from mrm.params.units import to_si
+from mrm.params.units import helper_to_si
 
 
 # Recognize a finite scalar suitable for a physical quantity.
@@ -88,10 +89,10 @@ def _validation_table_records(
             continue
         # Nested tables and scalar entries use the same field rules as top-level values.
         for name, value in record.items():
-            field = schema.table_field(key, name)
+            field = schema.helper_table_field(key, name)
             # Only fields defined by the table schema have a type and unit interpretation.
             if field is None:
-                suggestions = difflib.get_close_matches(str(name), [item.name for item in key.fields], n=1)
+                suggestions = difflib.get_close_matches(str(name), [item.helper_field_name for item in key.fields], n=1)
                 # Offer a spelling hint only when a known field resembles the one supplied.
                 hint = f" (did you mean {suggestions[0]!r}?)" if suggestions else ""
                 errs.append(f"{where}{tag}: unknown field {name!r}{hint}")
@@ -131,6 +132,9 @@ def _validation_field_value(
             # Floating-point parameters also accept literal integer values in the specified unit.
             elif kind == "float" and not _validation_finite_number(value):
                 errs.append(f"{where}: expected a number, got {value!r}")
+            # A junction with zero active length or built-in potential has no finite calibrated voltage response.
+            elif key.path in JUNCTION_POSITIVE_INPUTS and value <= 0:
+                errs.append(f"{where}: {key.path} must be positive for the analytic junction response")
     # A switch must be stated as a Boolean before it can enable physical hardware.
     elif kind == "bool" and not isinstance(v, bool):
         errs.append(f"{where}: expected true/false, got {v!r}")
@@ -190,7 +194,7 @@ def _validation_period_in_ticks(
     # Presence, positivity and finiteness are reported by the field checks before a tick count is meaningful.
     if not _validation_numeric_value(v) or not _validation_finite_number(dt) or dt <= 0:
         return
-    values = np.atleast_1d(np.asarray(to_si(path, v), dtype=float))
+    values = np.atleast_1d(np.asarray(helper_to_si(path, v), dtype=float))
     # Different rings can specify different rates or delays.
     for value in values:
         # The reciprocal converts cycles per second to the time between hardware events.

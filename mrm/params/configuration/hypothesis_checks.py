@@ -73,7 +73,7 @@ def _validation_nominal_hypothesis(
         # Explicit experiment overrides take precedence over this nominal assignment.
         if p in skip:
             continue
-        k = schema.lookup(p)
+        k = schema.SCHEMA.get(p)
         # The separate choice check reports unrecognized device fields.
         if k is None:
             continue
@@ -112,7 +112,7 @@ def _validation_hypothesis_values(
 ):
     # Check every physical change made by this choice before any world can draw it.
     for p, a in selections.items():
-        key = schema.lookup(p)
+        key = schema.SCHEMA.get(p)
         # A world cannot assign an input that has no schema entry.
         if key is None:
             errs.append(f"{where}: {p!r} is not a schema key")

@@ -122,7 +122,7 @@ def _key_exists(key: str, cfg) -> bool:
     if key.startswith("variation."):
         rest = key[len("variation."):]
         return (rest == "geometry" and bool(cfg.geometry)) or rest in cfg.variation
-    return schema.lookup(key) is not None
+    return schema.SCHEMA.get(key) is not None
 
 
 # ---------------------------------------------------------------------------------------------------------------- tests

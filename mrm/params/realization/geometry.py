@@ -213,7 +213,7 @@ def _apply_geometry(cfg, leaf_arrays, tables, seeds, layout, B, N, diag) -> dict
 def _apply_variation(cfg, leaf_arrays, seeds, layout, B, N, L, diag) -> None:
     for path in sorted(cfg.variation):
         entry = cfg.variation[path].fields
-        key = schema.lookup(path)
+        key = schema.SCHEMA.get(path)
         level = entry.get("level", key.level)
         dist = entry.get("dist", "normal")
         mode = entry.get("mode", "scale" if (dist == "lognormal" or "rel_sigma" in entry) else "offset")

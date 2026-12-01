@@ -1,6 +1,6 @@
 # physical constants and scalar conversion helpers.
 # internal calculations use SI.
-# configuration conversion belongs to params.units.to_si.
+# configuration conversion belongs to params.units.helper_to_si.
 # helpers here serve scripts and checks.
 # SI defining constants are exact.
 # EPS0 is a measured vacuum permittivity.

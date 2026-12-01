@@ -138,7 +138,7 @@ def io_load_device(
         flat = _packing_device_document(data, "<mapping>", errors)
         # Check raw numbers before the loader tags bare experiment values as overrides.
         for p, node in flat.nodes.items():
-            key = schema.lookup(p)
+            key = schema.SCHEMA.get(p)
             # A shipped physical value needs an evidence record to identify its source.
             if node.is_bare and kind in _STRICT_KINDS and key is not None and key.physical and node.bare is not None:
                 errors.append(f"<mapping>: {p}: bare value in a preset")
@@ -179,9 +179,9 @@ def io_load_device(
     # leaves and settings
     # Each merged key becomes a physical input, fixed setting or open scenario/controller value.
     for path, node in flat.nodes.items():
-        key = schema.lookup(path)
+        key = schema.SCHEMA.get(path)
         # The schema permits controller and scenario records to carry their own fields.
-        if schema.is_open(path):
+        if schema.helper_is_open_field(path):
             cfg.open_values[path] = node.bare
             # The open subtree has no physical-unit or provenance record to resolve.
             continue

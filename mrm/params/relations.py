@@ -1,6 +1,6 @@
 # solve the algebraic relations that keep the ring parameters consistent.
-# `solve` updates a `RelationContext` in dependency order.
-# `residuals` checks the resulting equations over the batch.
+# `solver_device_relations` updates a `RelationContext` in dependency order.
+# `validation_relation_residuals` checks the resulting equations over the batch.
 # all values are SI, even when their config path ends in nm, um, or mW.
 # arrays broadcast over worlds and rings.
 # the relation groups connect geometry and free spectral range, temperature and resonance, heater power and tuning, optical loss and Q, then I/O latency.
@@ -106,8 +106,8 @@ __all__ = [
     'UnderdeterminedError',
     '_TWO_PI',
     'integral_s',
-    'residuals',
-    'solve',
+    'validation_relation_residuals',
+    'solver_device_relations',
     'solve_t_for_shift',
 ]
 
@@ -116,7 +116,12 @@ RELATION_NAMES = [r.name for r in RELATIONS]
 
 
 # run every relation in dependency order on the context (in place) and return it.
-def solve(ctx: RelationContext) -> RelationContext:
+def solver_device_relations(
+    ctx: RelationContext,  # ctx = context (mixed SI units) - supplied anchors, value arrays and evidence for this batch - type RelationContext
+) -> (
+    RelationContext  # return = solved (mixed SI units) - same context holding consistent values and their derivations - type RelationContext
+):
+    # Geometry supplies the free spectral range needed by the later tuning and heater equations.
     for relation in RELATIONS:
         relation.solver(ctx)
     return ctx
@@ -125,9 +130,15 @@ def solve(ctx: RelationContext) -> RelationContext:
 # return each relation's largest relative residual after solving.
 # `realize` requires residuals at or below 1e-12.
 # a missing required value produces NaN so that the closure check rejects the incomplete result.
-def residuals(vals: dict) -> dict[str, float]:
+def validation_relation_residuals(
+    vals: dict,  # vals = values (mixed SI units) - realized quantities indexed by full preset or derived path - type dict
+) -> (
+    dict[str, float]  # return = residuals (1) - maximum relative error per relation, NaN for a missing required value - type dict
+):
     out = {}
+    # A different relation can fail in each world, so save a separate worst-case error for each equation.
     for relation in RELATIONS:
+        # The residual uses the solved values and the equation of this relation.
         try:
             out[relation.name] = float(relation.residual(vals))
         except KeyError:

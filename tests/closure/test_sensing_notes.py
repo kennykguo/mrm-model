@@ -32,7 +32,7 @@ def _nominal():
 def test_background_fraction_doc_names_the_total_bus_power():
     """The schema doc (and the generated key appendix) said 'fraction of the line power'; the kernel applies the
     fraction to the sum of every line's bus power at the ring (3-8 x one line in g26)."""
-    doc = schema.lookup("ring.monitor.background_fraction").doc
+    doc = schema.SCHEMA.get("ring.monitor.background_fraction").doc
     assert "line power" not in doc
     assert "total bus power" in doc and "all lines" in doc
     cfg, _ = _nominal()

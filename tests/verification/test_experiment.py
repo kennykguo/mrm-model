@@ -572,7 +572,7 @@ def test_extension_keys_known_to_the_schema_are_read_from_the_config(tmp_path, m
     """Forward compatibility: once mrm/params/schema.py knows an extension key, it stays in the
     Config and the experiment reads it from there instead of ignoring it."""
     from mrm.params import schema
-    key = schema.S("experiment.start", "enum", "test", enum=experiment.STARTS)
+    key = schema.assembly_setting("experiment.start", "enum", "test", enum=experiment.STARTS)
     monkeypatch.setitem(schema.SCHEMA, "experiment.start", key)
     monkeypatch.setattr(schema, "OPEN_PREFIXES", schema.OPEN_PREFIXES + ("experiment.self_reference",))
     text = BASE_YAML.replace("score_from_s: 0.001", "score_from_s: 0.001\n      self_reference: {duration_s: 0.01}")

@@ -46,8 +46,8 @@ def _nominal_value(nominal, key: str, setting: bool = False):
     if value is None or setting or isinstance(value, str):
         return value
     try:
-        from mrm.params.units import to_si
-        return float(to_si(key, value))
+        from mrm.params.units import helper_to_si
+        return float(helper_to_si(key, value))
     except Exception:
         try:
             return float(value)

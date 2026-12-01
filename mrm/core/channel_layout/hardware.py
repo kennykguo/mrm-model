@@ -97,12 +97,12 @@ class ChannelHardware:
     @classmethod
     def from_config(cls, cfg) -> "ChannelHardware":
         has_si = callable(helper_design_getter(cfg, si=True))
-        to_si = None
+        helper_to_si = None
         if not has_si:
             try:                                   # plain mapping in config units - convert by key suffix
-                from mrm.params.units import to_si
+                from mrm.params.units import helper_to_si
             except ImportError:                    # pragma: no cover - params layer absent
-                to_si = None
+                helper_to_si = None
 
         # the value of one config key - SI for numbers, as given for settings - None if absent.
         def read_key(key, numeric):
@@ -110,8 +110,8 @@ class ChannelHardware:
                 return helper_design_getter(cfg, si=True)(key, None)
             v = helper_design_getter(cfg)(key, None)
             v = v.get("value") if isinstance(v, Mapping) and "value" in v else v
-            if v is not None and numeric and to_si is not None:
-                v = to_si(key, v)
+            if v is not None and numeric and helper_to_si is not None:
+                v = helper_to_si(key, v)
             return v
 
         hardware_fields: dict[str, object] = {}
@@ -163,7 +163,7 @@ _BOOL_FIELDS = frozenset({"heater_readback_present", "laser_tune"})
 _NON_NUMERIC_FIELDS = _INT_FIELDS | _BOOL_FIELDS | {"afe_type", "pga_gains"}
 
 
-# ChannelHardware field -> config key (the keys of mrm/params/schema.py)
+# ChannelHardware field -> config key (the keys of mrm/params/schema_catalog.py)
 HARDWARE_KEYS: dict[str, str] = {
     "heater_dac_bits": "ring.heater.dac_bits",
     "heater_code_min": "ring.heater.code_min",

@@ -52,7 +52,7 @@ def solver_world_relations(
     # With the same evidence, the vectorized solver makes the same choice for the entire batch.
     if not world_count:
         # Each equation sees one evidence ranking for all its device rows.
-        relations.solve(ctx)
+        relations.solver_device_relations(ctx)
         # The batch context already contains the complete derivation and its diagnostics.
         return []
     solutions = []
@@ -69,7 +69,7 @@ def solver_world_relations(
                       latency_scale=_packing_world_value(ctx.latency_scale, world), coupling_anchor=anchor,
                       radius_hold=_packing_world_value(ctx.radius_hold, world), order_hold=_packing_world_value(ctx.order_hold, world))
         # Resolve radius, linewidth and thermal relations with the source labels belonging to this device.
-        solutions.append(relations.solve(one))
+        solutions.append(relations.solver_device_relations(one))
     # Restore the original world order. Physical quantities can be given in one device and derived in another.
     for path in solutions[0].vals:
         ctx.vals[path] = _packing_relation_values([one.vals[path] for one in solutions])

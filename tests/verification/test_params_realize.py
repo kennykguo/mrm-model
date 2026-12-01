@@ -459,3 +459,15 @@ def test_thermal_hypotheses_are_switches_not_scales():
     assert set(p.thermal_inputs.scales) == {"time_scale_fast", "time_scale_slow"}
     assert set(np.unique(p.thermal_inputs.family)) == {0, 2}
     np.testing.assert_array_equal(p.thermal_inputs.family[:, 0] == 2, p.world["thermal.family"] == 1)
+
+
+@pytest.mark.parametrize("path", ["ring.junction.v_bi_v", "ring.junction.fill_fraction"])
+def test_zero_junction_denominator_is_rejected_at_input_and_after_drawing_a_world(path):
+    """A positive active length and built-in potential are required by the analytic junction response."""
+    from mrm.params import ConfigError
+
+    with pytest.raises(ConfigError, match=path):
+        io_load_device(MINI, overrides={path: 0.0})
+    cfg = io_load_device(MINI)
+    with pytest.raises(RealizeError, match=path):
+        realize(cfg, batch=2, grid={path: [0.7, 0.0]}, variation="off", thermal_hook=None)

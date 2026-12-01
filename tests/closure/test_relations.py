@@ -18,7 +18,7 @@ import pytest
 
 from mrm.params.config import ConfigError, io_load_device, io_read_yaml
 from mrm.params.realize import realize
-from mrm.params.relations import (OverdeterminedError, UnderdeterminedError, integral_s, residuals,
+from mrm.params.relations import (OverdeterminedError, UnderdeterminedError, integral_s, validation_relation_residuals,
                                   solve_t_for_shift)
 
 MINI = Path(__file__).resolve().parents[1] / "data" / "mini.yaml"      # small preset for relation tests
@@ -47,7 +47,7 @@ def test_every_relation_closes():
     p = run(d, 64)
     res = p.diagnostics["relation_residuals"]
     assert all(v <= 1e-12 for v in res.values()), res
-    assert residuals(dict(p.values)) == res
+    assert validation_relation_residuals(dict(p.values)) == res
 
 
 def test_derive_closure_efficiency_times_pfsr_is_fsr():

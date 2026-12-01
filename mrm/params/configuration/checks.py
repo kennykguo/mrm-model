@@ -57,7 +57,7 @@ def _validation_resolved_device(
     # unknown keys, types, provenance fields
     # Check the actual physical values and the evidence attached to them together.
     for path, leaf in cfg.leaves.items():
-        key = schema.lookup(path)
+        key = schema.SCHEMA.get(path)
         # An unknown path cannot supply units or equations for a physical quantity.
         if key is None:
             msg = schema.DELETED.get(path)
@@ -66,7 +66,7 @@ def _validation_resolved_device(
                 errs.append(f"{path}: {msg}")
             else:
                 # A new spelling can often be matched to a nearby registered quantity.
-                suggestions = schema.suggest(path)
+                suggestions = schema.helper_suggest_fields(path)
                 # Only include an alternative spelling when one is plausible.
                 errs.append(f"unknown key {path!r}" + (f" (did you mean {', '.join(suggestions)}?)" if suggestions else ""))
             # The remaining checks require a registered physical field.
@@ -177,13 +177,13 @@ def _validation_resolved_device(
                 if isinstance(r, dict):
                     # Only schema fields documented as periods or rates carry a clock constraint.
                     for fname, field_value in r.items():
-                        field_key = schema.table_field(key, fname)
+                        field_key = schema.helper_table_field(key, fname)
                         # An identified timing field uses the same integer clock as the containing device.
                         if field_key is not None and field_key.tick:
                             _validation_period_in_ticks(f"{path}.{fname}", field_key.tick, field_value, dt, errs)
     # Settings have their own types and physical bounds even when they carry no evidence record.
     for path, v in cfg.settings.items():
-        key = schema.lookup(path)
+        key = schema.SCHEMA.get(path)
         # An unregistered setting cannot affect a current experiment.
         if key is None:
             msg = schema.DELETED.get(path)
@@ -192,7 +192,7 @@ def _validation_resolved_device(
                 errs.append(f"{path}: {msg}")
             else:
                 # An unrecognized spelling can be compared against the known settings.
-                suggestions = schema.suggest(path)
+                suggestions = schema.helper_suggest_fields(path)
                 # Show a spelling suggestion only when the schema has a close match.
                 errs.append(f"unknown key {path!r}" + (f" (did you mean {', '.join(suggestions)}?)" if suggestions else ""))
             # Validation cannot infer a type for an unknown setting.
@@ -215,7 +215,7 @@ def _validation_resolved_device(
     present = {p for p, lf in cfg.leaves.items() if lf.value is not None} | {
         # Physical and ordinary settings together determine which conditional inputs are present.
         p for p, v in cfg.settings.items() if v is not None}
-    base_errors = schema.check_conditions(cfg.helper_device_value, present)
+    base_errors = schema.validation_required_fields(cfg.helper_device_value, present)
     errs.extend(base_errors)
     # check required inputs for every reachable switch choice, including non-nominal worlds.
     for entry_name, entry in sorted(cfg.uncertainty.items()):
@@ -225,12 +225,12 @@ def _validation_resolved_device(
         # Check each choice, including choices absent from the nominal run.
         for c, m in _assembly_hypothesis_choices(entry).items():
             switches = {p: a for p, a in m.items()
-                        if (k := schema.lookup(p)) is not None and k.per_world and not k.physical}
+                        if (k := schema.SCHEMA.get(p)) is not None and k.per_world and not k.physical}
             # A hypothesis that changes only a physical value cannot enable a different set of required fields.
             if not switches:
                 continue
             # Evaluate the conditional schema with this hypothetical set of switches.
-            for msg in schema.check_conditions(
+            for msg in schema.validation_required_fields(
                     partial(_helper_hypothesis_setting, switches=switches, cfg=cfg), present):
                 # Report each new problem with the choice that makes it reachable.
                 if msg not in base_errors:

@@ -45,12 +45,12 @@ def test_key_format():
 
 def test_extend_rejects_duplicates():
     with pytest.raises(ValueError, match="twice"):
-        schema.extend([schema.Key("sim.dt_plant_s")])
+        schema.assembly_register_keys([schema.Key("sim.dt_plant_s")])
 
 
 def test_did_you_mean():
-    assert "ring.heater.r_cold_ohm" in schema.suggest("ring.heater.r_cold_ohms")
-    assert "ring.optics.q_loaded" in schema.suggest("ring.optics.q_load")
+    assert "ring.heater.r_cold_ohm" in schema.helper_suggest_fields("ring.heater.r_cold_ohms")
+    assert "ring.optics.q_loaded" in schema.helper_suggest_fields("ring.optics.q_load")
 
 
 def test_typo_override_is_an_error_with_suggestion():
@@ -120,5 +120,14 @@ def test_bias_binding_forbids_scenario_bias():
 
 
 def test_enum_code():
-    assert schema.enum_code("ring.heater.driver_mode", "current") == 1
-    assert schema.relation_members("R3_geometry")
+    assert schema.helper_enum_code("ring.heater.driver_mode", "current") == 1
+    assert schema.helper_relation_members("R3_geometry")
+
+
+def test_rejected_schema_extension_leaves_the_supported_keys_unchanged(monkeypatch):
+    """A failed group registration must not introduce a key only some callers know about."""
+    monkeypatch.setattr(schema, "SCHEMA", schema.SCHEMA.copy())
+    new = schema.Key("test.extension")
+    with pytest.raises(ValueError, match="registered twice"):
+        schema.assembly_register_keys([new, schema.SCHEMA["sim.dt_plant_s"]])
+    assert new.path not in schema.SCHEMA

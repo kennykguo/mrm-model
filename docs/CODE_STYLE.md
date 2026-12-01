@@ -70,7 +70,7 @@ sentences (close to ASD-STE100: one idea per sentence, active voice, no chains o
   there, and the kernel, the variable map (`tools/gen_variable_map.py`) and the tests follow.
 - **Do not rename** anything that a user types or that is written to disk: YAML and config keys, CLI commands and
   flags, experiment kinds, trace and metric names in saved files, golden-file keys. If such a name must change, keep
-  the old name working as an alias (see `ENUM_ALIASES` in `mrm/params/schema.py`).
+  the old name working as an alias (see `ENUM_ALIASES` in `mrm/params/schema_catalog.py`).
 
 ## layout of a file
 

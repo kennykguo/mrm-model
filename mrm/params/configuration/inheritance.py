@@ -296,9 +296,9 @@ def _packing_device_section(
         warnings.warn(f"{fname}: {path} is a retired setting and has no effect on exact ring optics", stacklevel=2)
         # The obsolete optical order count supplies no property to current worlds.
         return
-    key = schema.lookup(path)
+    key = schema.SCHEMA.get(path)
     # Open objects and map-valued settings must retain their internal keys.
-    if schema.is_open(path) or (key is not None and key.type == "map" and not key.physical):
+    if schema.helper_is_open_field(path) or (key is not None and key.type == "map" and not key.physical):
         flat.nodes[path] = _FlatNode(bare=copy.deepcopy(v), is_bare=True, origin=[fname])
         # The entire mapping belongs to one setting at this path.
         return
@@ -358,7 +358,7 @@ def _assembly_inherited_device(
         if previous is None or previous.is_bare or node.is_bare:
             # A strict preset must continue to say where a changed physical value came from.
             if previous is not None and not previous.is_bare and node.is_bare and child_kind in _STRICT_KINDS:
-                key = schema.lookup(path)
+                key = schema.SCHEMA.get(path)
                 # Nonphysical settings may legitimately use a bare scalar.
                 if key is not None and key.physical:
                     errs.append(f"{filename}: {path}: bare value replaces a provenance leaf; restate it as "
@@ -475,7 +475,7 @@ def _io_read_preset_chain(
     for p, node in flat.nodes.items():
         # Experiment overrides may set bare values, while device presets require evidence.
         if node.is_bare and kind in _STRICT_KINDS:
-            key = schema.lookup(p)
+            key = schema.SCHEMA.get(p)
             # Only nonempty physical values require the source and generation fields.
             if key is not None and key.physical and node.bare is not None:
                 errs.append(f"{source_path}: {p}: bare value in a preset; write {{value, provenance, generation, source}} "

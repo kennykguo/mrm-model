@@ -683,12 +683,12 @@ def test_from_config_with_the_mini_preset():
     rule (centre/spacing preset), ring_to_line defaults to the identity, and the spec reads no physical leaf. So a
     different physics alternative leaves its fingerprint unchanged: a controller knows the same in every world."""
     from mrm import params
-    from mrm.params.realize import line_frequencies_hz
+    from mrm.params.realize import assembly_line_frequencies_hz
     know = ["controller_interface.knowledge=[line_grid, ring_to_line]"]
     cfg = params.io_load_device(MINI, overrides=know)
     s = ControllerSpec.from_config(cfg, n_batch=2)
     assert s.n_rings == cfg.helper_ring_count and s.n_lines == cfg.helper_line_count
-    assert np.allclose(s.line_grid_hz, line_frequencies_hz(cfg)[0], rtol=0, atol=1.0)
+    assert np.allclose(s.line_grid_hz, assembly_line_frequencies_hz(cfg)[0], rtol=0, atol=1.0)
     assert s.ring_to_line == tuple(range(s.n_rings))
     assert s.adc.rate_hz == cfg.helper_value_in_si("ring.monitor.adc_rate_hz") and s.adc.period_ticks == 4
     assert s.temp_sensors[0].name == "die0" and "temp.die0" in s.channels

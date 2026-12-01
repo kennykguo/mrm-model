@@ -32,10 +32,10 @@ def _validation_world_uncertainty(
         target = entry.fields.get("target")
         # Untargeted entries may supply a shared quantity for other calculations.
         if target is not None:
-            key = schema.lookup(target)
+            key = schema.SCHEMA.get(target)
             # A targeted draw needs a known physical key or setting.
             if key is None:
-                sugg = schema.suggest(target)
+                sugg = schema.helper_suggest_fields(target)
                 # Include a nearby known key when it helps the user locate a spelling error.
                 errs.append(f"{where}: target {target!r} is not a schema key"
                             + (f" (did you mean {', '.join(sugg)}?)" if sugg else ""))
