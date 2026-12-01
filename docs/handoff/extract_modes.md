@@ -1,6 +1,12 @@
 # Handoff: extract_modes (`mrm/extraction/common.py`, `modes.py`, `coupling.py`)
 
-To reproduce this study in the current checkout, use the modules under `mrm.params.extraction`. The commands and paths below describe the original run.
+For a new device, start with the [evidence guide](../guide/evidence/main.pdf). To reproduce one calculation on a coarse mesh, install the `extract` extra and run this command from the repository root. `--out` keeps the new results in the named run directory.
+
+```sh
+.venv/bin/python tools/memguard.py --heavy -- .venv/bin/python -m mrm.params.extraction.modes --quick --study no --xsec strip400x200 --out runs/mode-check
+```
+
+The [mesh and finite-element solver](../../mrm/params/extraction/mode_study/fem.py) find the guided field. The [cross-section study](../../mrm/params/extraction/mode_study/cross_section.py) writes its properties and source record. The [independent bend checks](../../mrm/params/extraction/mode_study/bend_checks.py) compare a separate isolated ring. Set `MRM_MEEP_PYTHON` to the path of a Python interpreter with Meep installed to repeat the FDTD check. The commands and machine settings below record the original study.
 
 Status (second resumed run, 2026-10-09): finished from the results that existed when a session restart stopped the
 first run. The data files are committed (0a9941e, df1f69e; `modes_study_bend.json` in 812fd1c) and are unchanged.

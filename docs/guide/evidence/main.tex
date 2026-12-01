@@ -36,14 +36,15 @@ Resonance splitting & Unknown on G26. The nominal assumption is 0 GHz. An estima
 \newpage
 \parttitle{OFFLINE SOLVERS \hfill 2 / 3}{Which calculations reach the running model?}
 \sub{Optical modes and couplers supply parameter tables}
-The mode solver finds how an optical field propagates through an assumed waveguide cross-section and how its phase changes with wavelength and temperature. The coupler calculation estimates power transfer between nearby waveguides and how fabrication changes it. Open \file{mrm/params/extraction/modes.py}{\key{mrm/params/extraction/modes.py}} or \file{mrm/params/extraction/coupling.py}{\key{coupling.py}} to see how those tables were made.
+The mode solver finds how an optical field propagates through an assumed waveguide cross-section and how its phase changes with wavelength and temperature. The coupler calculation estimates power transfer between nearby waveguides and how fabrication changes it. The \file{mrm/params/extraction/mode_study/fem.py}{mode solver} computes the field. The \file{mrm/params/extraction/mode_study/cross_section.py}{cross-section study} and \file{mrm/params/extraction/coupling.py}{coupler study} write the tables. The \file{docs/handoff/extract_modes.md}{optical study record} gives a command to reproduce one.
 
 The committed results are in \file{mrm/data/extracted}{\key{mrm/data/extracted/}}. For example, \key{modes_rib160.json} contains the temperature grid behind the 65.075 pm/K value. \key{coupling_rib160.json} includes the geometry sensitivities used when a device's coupler gaps vary. The preset's \key{from} entries name the table and field to read. A normal run loads saved values; it has no reason to solve Maxwell's equations again. Accurate numerical solutions for an assumed geometry can still describe a different chip.
 
 \sub{Meep checked an isolated resonance}
 Finite-difference time-domain simulation (FDTD) advances electromagnetic fields on a grid. This study used Meep's cylindrical coordinates for an isolated ring with a 7.5 micrometer radius. The saved 80-pixels-per-micrometer run found a resonance at 1.32903 micrometers. Coarser grids give different answers. The study reports about 5 nm uncertainty in its extrapolation. This limits what that comparison can resolve about a small resonance shift.
 
-The experiment planner reads the compact mode and coupler data above. The Meep runs are independent numerical checks. Their geometry and numerical convergence limit the comparison to the physical transmitter. \file{docs/research/05_tools_smoke/t03_meep_cyl_ring.py}{Meep setup} \quad
+At 30 pixels per micrometer, two runs gave 1.35271 micrometers. The fitted radiation quality factor changed sign between runs. The observation was too short to resolve that slow decay. The running model reads its linewidth from the device inputs. \file{docs/research/05_tools_smoke/verify/t03_res30_repeat.json}{Repeated run} \quad
+\file{docs/research/05_tools_smoke/t03_meep_cyl_ring.py}{Meep setup} \quad
 \file{docs/research/05_tools_smoke/out/t03_meep_cyl_res80_m89.json}{Saved resonance} \quad
 \file{docs/research/05_tools.md}{Resolution study}
 

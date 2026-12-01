@@ -330,6 +330,17 @@ def test_bend_study_settles_formulation():
     assert v["pml_vs_hankel_max_rel_err_q"] < 0.005
 
 
+def test_meep_rows_match_the_entire_ring():
+    """Only FDTD rows for the same cross-section, radius, mode number and materials can check the FEM resonance."""
+    from mrm.params.extraction.mode_study.bend_checks import validation_matching_ring_rows
+
+    case = {"R": 3.0, "m": 36, "W": 0.4, "H": 0.2, "nsi": 3.5, "nox": 1.45}
+    same = {"params": case}
+    rows = [same, {"params": {}}, {"params": {**case, "H": None}}]
+    rows.extend({"params": {**case, key: value * 1.03}} for key, value in case.items())
+    assert validation_matching_ring_rows(rows, 3.0, 36, 3.5, 1.45) == [same]
+
+
 def test_bend_study_meep_and_scaling():
     """Cylindrical Meep (stored runs, Richardson) lands on the exact-transform prediction, not on the isotropic one,
     and the isotropic map's excess bend shift scales as 1/R^2."""

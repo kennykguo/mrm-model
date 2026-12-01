@@ -1,0 +1,25 @@
+{
+  "source": "docs/research/05_tools_smoke/t03_meep_cyl_ring.py",
+  "date_utc": "2026-12-01",
+  "arguments": [
+    30,
+    89
+  ],
+  "result": {
+    "resolution": 30,
+    "m": 89,
+    "R_um": 7.5,
+    "modes": [
+      {
+        "freq": 0.7392547392111097,
+        "lam_um": 1.3527136817102352,
+        "Q": 670469715960.0338,
+        "amp": 2.93328870098054
+      }
+    ],
+    "seconds": 25.3,
+    "lambda_res_um": 1.3527136817102352,
+    "Q_rad": 670469715960.0338,
+    "n_eff_bend": 2.554787352515686
+  }
+}
