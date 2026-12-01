@@ -15,17 +15,30 @@ CASES = {
 }
 
 
+def definitions(tree):
+    """Index every function by lexical scope, including local functions inside a branch."""
+    result = {}
+    pending = [("", tree)]
+    while pending:
+        owner, node = pending.pop()
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            owner = f"{owner}.{node.name}" if owner else node.name
+            if not isinstance(node, ast.ClassDef):
+                result.setdefault(owner, []).append(node)
+        pending.extend((owner, child) for child in reversed(list(ast.iter_child_nodes(node))))
+    # A property and its setter share a name. Source lines distinguish those definitions.
+    return {name if len(nodes) == 1 else f"{name}@{node.lineno}": node
+            for name, nodes in result.items() for node in nodes}
+
+
 def isolated_function(source, qualified_name):
-    lines = source.splitlines()
-    body = ast.parse(source).body
-    parts = qualified_name.split(".")
-    for index, name in enumerate(parts):
-        expected = (ast.FunctionDef, ast.AsyncFunctionDef) if index == len(parts) - 1 else (ast.ClassDef,)
-        matches = [node for node in body if isinstance(node, expected) and node.name == name]
-        if len(matches) != 1:
-            raise ValueError(f"expected one definition of {qualified_name}, found {len(matches)} at {name}")
-        node = matches[0]
-        body = node.body
+    nodes = definitions(ast.parse(source))
+    if qualified_name not in nodes:
+        raise ValueError(f"no unique definition of {qualified_name}")
+    return function_lines(source.splitlines(), nodes[qualified_name])
+
+
+def function_lines(lines, node):
     first = min([node.lineno, *(item.lineno for item in node.decorator_list)])
     opening = lines[first - 1]
     indent = opening[:len(opening) - len(opening.lstrip())]

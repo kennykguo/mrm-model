@@ -1,0 +1,1 @@
+when writing or reviewing Python function documentation, apply the [isolated-function review](linting/semantics/README.md) before presenting the work. read the function once on its own before consulting its callers. run the [required Ruff and documentation checks](linting/README.md) within their configured scopes. model-generated semantic findings remain advisory.

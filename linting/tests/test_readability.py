@@ -24,9 +24,9 @@ def physics_temperature_rise(
 """
 
 
-@pytest.mark.parametrize("path", TARGETS, ids=lambda path: path.stem)
-def test_physics_module_meets_readability_contract(path):
-    assert check_source(path.read_text()) == []
+@pytest.mark.parametrize("path", TARGETS, ids=lambda path: str(path.relative_to(check.ROOT)))
+def test_module_meets_readability_contract(path):
+    assert check_source(path.read_text(), path) == []
 
 
 @pytest.mark.parametrize(("old", "new", "expected"), [
@@ -171,5 +171,5 @@ def test_cli_requires_explicit_python_files(tmp_path, arg):
 
 def test_default_scope_is_independent_of_working_directory(tmp_path):
     result = subprocess.run([sys.executable, SCRIPT], cwd=tmp_path, capture_output=True, text=True)
-    assert result.returncode == 0, result.stdout
-    assert result.stdout == "0 readability findings\n"
+    from_root = subprocess.run([sys.executable, SCRIPT], cwd=check.ROOT, capture_output=True, text=True)
+    assert (result.returncode, result.stdout, result.stderr) == (from_root.returncode, from_root.stdout, from_root.stderr)

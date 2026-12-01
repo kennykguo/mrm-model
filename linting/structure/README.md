@@ -4,11 +4,11 @@ can a reader find the purpose, physical quantities and explanation for each deci
 
 ## which functions are checked?
 
-the default scope is every function definition in every Python file directly under `mrm/plant/`. this includes public and private functions, methods, properties, static methods, class methods, async functions and Numba kernels. decorators and visibility give no exemptions. nested definitions are inspected and produce a violation on the enclosing function.
+the default scope is every function definition in every Python file anywhere under `mrm/`. this includes public and private functions, methods, properties, static methods, class methods, async functions and Numba kernels. decorators and visibility give no exemptions. nested definitions are inspected and produce a violation on the enclosing function.
 
 the source directory lives in [rules.toml](rules.toml). its Python modules, including the package initializer and future additions, enter the checker and its regression tests automatically. explicit paths on the command line replace the default list for that run. each path must name an existing Python file. the checker reads source without importing it.
 
-the naming rule applies to `def` and `async def`. variables, classes, arguments, serialized field names, import aliases and assignments are outside that rule. existing public names and Python hooks such as `__post_init__` can bind directly to a category-prefixed implementation. the alias shares the original callable or descriptor.
+The naming rule applies to `def` and `async def`. Implement Python protocols under the name Python calls, such as `__init__` or `__post_init__`. Their purpose, contracts and body still receive the same checks. Ordinary functions use the category names below.
 
 the separate [runtime annotation test](../tests/test_type_contracts.py) resolves input and result annotations against the actual namespace of every module in the same scope. this catches names that parse successfully but fail at runtime.
 
@@ -69,3 +69,9 @@ from the repository root, run the default scope or pass the path to one Python f
 ```
 
 a finding gives the file, line, rule and reason. the exit code is 0 for a clean run, 1 for findings and 2 for invalid input.
+
+## How large should a module be?
+
+The checker reports `module-size` after 800 physical lines, including comments and blank lines. Split around a responsibility a reader can name, such as recording traces, planning a sweep, or fitting a thermal response. Keep the explanatory comments with their calculations.
+
+Give each function one name. The checker follows module and class assignments, renamed imports of package functions, and same-name re-exports. It reports `function-alias` when a second spelling is introduced. Update imports, callers, entry points and examples together. An ordinary import or re-export under the original name preserves that name.

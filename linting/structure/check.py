@@ -4,6 +4,8 @@ from __future__ import annotations
 import argparse
 import ast
 from dataclasses import dataclass
+from functools import lru_cache
+from importlib.util import resolve_name
 import io
 from pathlib import Path
 import re
@@ -13,15 +15,17 @@ import unicodedata
 
 ROOT = Path(__file__).resolve().parents[2]
 RULES = tomllib.loads(Path(__file__).with_name("rules.toml").read_text())
-PLANT_DIRECTORY = ROOT / RULES["scope"]["directory"]
-TARGETS = tuple(sorted(PLANT_DIRECTORY.glob("*.py")))
+SOURCE_DIRECTORY = ROOT / RULES["scope"]["directory"]
+TARGETS = tuple(sorted(SOURCE_DIRECTORY.rglob("*.py")))
 if not TARGETS:
-    raise ValueError(f"no Python modules found in the configured scope - {PLANT_DIRECTORY}")
+    raise ValueError(f"no Python modules found in the configured scope - {SOURCE_DIRECTORY}")
 CATEGORIES = RULES["categories"]
 MAX_STATEMENTS_PER_EXPLANATION = RULES["comments"]["max_statements_per_explanation"]
 FUNCTION_NAME = re.compile(r"_?([a-z]+)_([a-z][a-z0-9]*(?:_[a-z0-9]+)*)")
 VERB_CATEGORIES = {verb: category for category, spec in CATEGORIES.items() for verb in spec["exclusive_verbs"]}
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
+# Python and dataclasses look up these methods by their protocol name.
+PROTOCOL_METHODS = frozenset({"__init__", "__post_init__", "__getattr__", "__dir__", "__getitem__", "__len__", "__repr__"})
 SHAPE = re.compile(r"(?:shape|capacity at least|broadcast to)\s*\(([^)]*)\)")
 AXIS = re.compile(r"\b[A-Z](?:_[a-z]+)?\b")
 NUMERICAL_CALLS = {
@@ -203,7 +207,9 @@ class Checker:
         if not any(meaningful(comment) for comment in header):
             self.report(node.lineno, "purpose", "explain what this function does above its first decorator or definition")
         match = FUNCTION_NAME.fullmatch(node.name)
-        if match is None or match[1] not in CATEGORIES:
+        if node.name in PROTOCOL_METHODS:
+            pass
+        elif match is None or match[1] not in CATEGORIES:
             self.report(node.lineno, "name", "start with a registered category followed by a descriptive snake_case name")
         else:
             role, subject = match.groups()
@@ -336,12 +342,101 @@ class Checker:
                 explained = False
 
 
-def check_source(source):
+def import_bindings(node, package):
+    if isinstance(node, ast.Import):
+        return {item.asname or item.name.split(".")[0]: item.name if item.asname else item.name.split(".")[0]
+                for item in node.names}
+    prefix = "." * node.level + (node.module or "")
+    if node.level:
+        if not package:
+            return {}
+        try:
+            prefix = resolve_name(prefix, package)
+        except ImportError:
+            return {}
+    return {item.asname or item.name: f"{prefix}.{item.name}" for item in node.names}
+
+
+@lru_cache
+def package_bindings(module):
+    """Read declarations without importing model code or starting an offline solver."""
+    if module.split(".")[0] != "mrm":
+        return {}, set()
+    base = ROOT.joinpath(*module.split("."))
+    path = base.with_suffix(".py")
+    if not path.is_file():
+        path = base / "__init__.py"
+    if not path.is_file():
+        return {}, set()
+    package = module if path.name == "__init__.py" else module.rpartition(".")[0]
+    imports, functions = {}, set()
+    try:
+        tree = ast.parse(path.read_bytes())
+    except SyntaxError:
+        return {}, set()
+    for node in tree.body:
+        if isinstance(node, FUNCTIONS):
+            functions.add(node.name)
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            imports.update(import_bindings(node, package))
+    return imports, functions
+
+
+def imported_function(name):
+    seen = set()
+    while name and name not in seen:
+        seen.add(name)
+        module, _, local = name.rpartition(".")
+        imports, functions = package_bindings(module)
+        if local in functions:
+            return name
+        name = imports.get(local)
+    return None
+
+
+def check_source(source, path=None):
     try:
         tree = ast.parse(source)
     except SyntaxError as error:
         return [Finding(error.lineno or 1, "syntax", error.msg)]
     checker = Checker(source)
+    line_count = len(source.splitlines())
+    limit = RULES["modules"]["max_lines"]
+    if line_count > limit:
+        checker.report(limit + 1, "module-size", f"{line_count} lines exceed {limit}; split this module by responsibility")
+    package = ""
+    if path is not None and path.resolve().is_relative_to(ROOT):
+        package = ".".join(path.resolve().parent.relative_to(ROOT).parts)
+    imports = {}
+    for node in tree.body:
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            imports.update(import_bindings(node, package))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            bindings = import_bindings(node, package)
+            for item in node.names:
+                if item.asname and item.name != item.asname and imported_function(bindings.get(item.asname)):
+                    checker.report(node.lineno, "function-alias", f"import {item.name} under its own name")
+    local_methods = {f"{node.name}.{child.name}" for node in tree.body if isinstance(node, ast.ClassDef)
+                     for child in node.body if isinstance(child, FUNCTIONS)}
+    for scope in [tree, *(node for node in ast.walk(tree) if isinstance(node, ast.ClassDef))]:
+        # Local variables may hold callbacks. A second name in the module or class creates a second API.
+        functions = {node.name for node in scope.body if isinstance(node, FUNCTIONS)}
+        for statement in scope.body:
+            if not isinstance(statement, (ast.Assign, ast.AnnAssign)) or not isinstance(statement.value, (ast.Name, ast.Attribute)):
+                continue
+            rhs = ast.unparse(statement.value)
+            head, dot, tail = rhs.partition(".")
+            if rhs not in functions and rhs not in local_methods and (
+                head not in imports or not imported_function(imports[head] + dot + tail)
+            ):
+                continue
+            targets = statement.targets if isinstance(statement, ast.Assign) else [statement.target]
+            for target in targets:
+                if isinstance(target, ast.Name) and target.id != rhs.rsplit(".", 1)[-1]:
+                    checker.report(statement.lineno, "function-alias",
+                                   f"use {rhs} at its callers and remove the name {target.id}")
+                    functions.add(target.id)
     for node in ast.walk(tree):
         if isinstance(node, FUNCTIONS):
             checker.function(node)
@@ -362,7 +457,7 @@ def main():
                 source = stream.read()
         except (OSError, UnicodeError, SyntaxError) as error:
             parser.error(f"cannot read {path} - {error}")
-        for finding in check_source(source):
+        for finding in check_source(source, path):
             print(f"{path}:{finding.line}: {finding.rule} - {finding.reason}")
             findings += 1
     print(f"{findings} readability findings")

@@ -11,14 +11,14 @@ from linting.structure.check import ROOT, TARGETS
 
 
 # resolve each annotation against the real module namespace, including compiled kernels and private methods.
-@pytest.mark.parametrize("path", TARGETS, ids=lambda path: path.stem)
-def test_plant_function_type_contracts(path):
+@pytest.mark.parametrize("path", TARGETS, ids=lambda path: str(path.relative_to(ROOT)))
+def test_function_type_contracts(path):
     module = import_module(".".join(path.relative_to(ROOT).with_suffix("").parts))
     source = path.read_text()
     lines = source.splitlines()
     tree = ast.parse(source)
     for node in ast.walk(tree):
-        if not isinstance(node, ast.FunctionDef):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
         args = node.args.posonlyargs + node.args.args + node.args.kwonlyargs
         args += [arg for arg in (node.args.vararg, node.args.kwarg) if arg is not None]

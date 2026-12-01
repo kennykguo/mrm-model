@@ -40,6 +40,8 @@ to request a model review, use an authenticated Codex CLI. the first pass receiv
 
 each pass runs in an empty directory with tools disabled. the runner attaches the cited source lines to its report and rejects responses that use tools. confirmed findings include the proposed comment. candidates with insufficient evidence appear under `unverified_lines`. a completed review exits 0, including when it has findings. an invocation or validation error exits 2. edits are left to the author. [reviewer prompt](reviewer_prompt.md)
 
+For every definition under `mrm/`, run `.venv/bin/python -m linting.semantics.package_review`. Reports are stored under `runs/checks/semantics/<source path>/<qualified name>.json`. Pass one or more module paths to narrow the run. Set `--jobs` to the number of modules to review concurrently. A successful exit means every requested review completed. Findings are advisory.
+
 ## how is the reviewer calibrated?
 
 ```sh

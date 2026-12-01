@@ -72,3 +72,10 @@ def test_private_method_can_use_its_local_callers_and_callees(tmp_path):
     path.write_text("class Ring:\n    def advance(self):\n        return self._rise()\n"
                     "    def _rise(self):\n        return gain()\ndef gain():\n    return 1\n")
     assert review.local_references(path, "Ring._rise") == [(path, "Ring.advance"), (path, "gain")]
+
+
+def test_nested_calls_only_supply_evidence_to_the_function_that_calls_them(tmp_path):
+    path = tmp_path / "nested.py"
+    path.write_text("def heat():\n    return 1\ndef outer():\n    def inner():\n        return heat()\n    return inner()\n")
+    assert review.local_references(path, "heat") == [(path, "outer.inner")]
+    assert review.local_references(path, "outer.inner") == [(path, "outer"), (path, "heat")]

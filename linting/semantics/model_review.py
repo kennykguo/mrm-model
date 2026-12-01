@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 import argparse
+from copy import deepcopy
 import ast
 import json
 from pathlib import Path
 import subprocess
 import tempfile
 
-from .excerpt import CASES, ROOT, case_excerpt, isolated_function
+from .excerpt import CASES, ROOT, case_excerpt, definitions, isolated_function
 
 HERE = Path(__file__).resolve().parent
 PROMPT = (HERE / "reviewer_prompt.md").read_text()
@@ -31,7 +32,12 @@ def ask_codex(model, payload):
     # an empty working directory and fresh session prevent repo instructions and prior answers from entering the evidence.
     with tempfile.TemporaryDirectory(prefix="function-review-") as directory:
         schema = Path(directory) / "schema.json"
-        schema.write_text(json.dumps(SCHEMA))
+        response_schema = deepcopy(SCHEMA)
+        # Only the verification pass can mark a suspected gap as unsupported by its context.
+        if payload["pass"] == "isolated":
+            judgment = response_schema["properties"]["steps"]["items"]["properties"]["judgment"]
+            judgment["enum"] = [verdict for verdict in VERDICTS if verdict != "unverified"]
+        schema.write_text(json.dumps(response_schema))
         command = ["codex", "exec", "--ephemeral", "--ignore-user-config", "--ignore-rules",
                    "--skip-git-repo-check", "--sandbox", "read-only", "--json", "--model", model,
                    "--output-schema", str(schema), "-c", 'web_search="disabled"',
@@ -84,29 +90,33 @@ def checked_steps(steps, excerpt, requested=None, verifying=False):
 def local_references(path, qualified_name):
     # direct same-module calls establish a checkable relationship without guessing other objects' types.
     tree = ast.parse(path.read_text())
-    definitions = {}
-    pending = [("", tree.body)]
-    while pending:
-        owner, body = pending.pop()
-        for node in body:
-            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                continue
-            name = f"{owner}.{node.name}" if owner else node.name
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                definitions[name] = node
-            else:
-                pending.append((name, node.body))
+    nodes = definitions(tree)
     edges = {}
-    for name, node in definitions.items():
+    for name, node in nodes.items():
         owner = name.rpartition(".")[0]
         targets = []
-        for call in (n.func for n in ast.walk(node) if isinstance(n, ast.Call)):
+        pending = list(reversed(node.body))
+        while pending:
+            child = pending.pop()
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+                continue  # calls inside a nested definition belong to its own body
+            pending.extend(reversed(list(ast.iter_child_nodes(child))))
+            if not isinstance(child, ast.Call):
+                continue
+            call = child.func
             if isinstance(call, ast.Name):
-                targets.append(call.id)
+                # Local definitions shadow outer functions. Class attributes require self/cls qualification.
+                scope = name
+                while scope and scope in nodes:
+                    if f"{scope}.{call.id}" in nodes:
+                        break
+                    scope = scope.rpartition(".")[0]
+                local = f"{scope}.{call.id}" if scope in nodes else call.id
+                targets.append(local)
             elif (owner and isinstance(call, ast.Attribute) and isinstance(call.value, ast.Name)
                   and call.value.id in ("self", "cls")):
                 targets.append(f"{owner}.{call.attr}")
-        edges[name] = [other for other in targets if other in definitions and other != name]
+        edges[name] = [other for other in targets if other in nodes and other != name]
     callers = [name for name, callees in edges.items() if qualified_name in callees]
     neighbors = list(dict.fromkeys(callers + edges.get(qualified_name, [])))
     return [(path, name) for name in neighbors[:2]]

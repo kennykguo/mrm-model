@@ -1,6 +1,9 @@
 # default paths are relative to the repository root and do not depend on the working directory.
 [scope]
-directory = "mrm/plant"
+directory = "mrm"
+
+[modules]
+max_lines = 800
 
 [comments]
 max_statements_per_explanation = 6
