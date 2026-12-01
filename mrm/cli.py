@@ -1,15 +1,12 @@
-"""``mrm`` command-line entry point, built on a subcommand registry (07 P1-17, P2-12).
-
-Each command group is registered with :func:`register`:
-
-    register(name, help, setup(parser), run(args) -> int)
-
-Providers are modules that expose ``register_cli(register)``. They are listed in :data:`PROVIDERS` and imported
-lazily; a provider whose module does not exist yet is skipped, so later agents add ``run``, ``sweep``, ``mc``,
-``compare``, ``robust``, ``acceptance``, ``rerun``, ``report`` and ``golden`` by appending one line to
-:data:`PROVIDERS` (or by calling :func:`register` before :func:`main`). Two providers that register the same name
-are an error.
-"""
+# build the `mrm` command line from package-provided commands.
+# each provider receives a callback that registers its commands.
+# setup adds arguments to its parser.
+# run executes the parsed command and returns an exit code.
+# PROVIDERS lists modules to load when the parser is built, keeping imports light.
+# skip a provider if its own module or parent package is absent.
+# raise dependency errors from an existing provider.
+# duplicate names with different run functions are errors.
+# add a provider to extend the command line.
 from __future__ import annotations
 
 import argparse
@@ -18,74 +15,91 @@ import sys
 from dataclasses import dataclass
 from typing import Callable, Sequence
 
-__all__ = ["Command", "COMMANDS", "PROVIDERS", "register", "build_parser", "main"]
+__all__ = ["Command", "COMMANDS", "PROVIDERS", "assembly_register_command", "assembly_command_parser", "io_run_command"]
 
 
+# one top-level subcommand (or command group) — its name, help text, argument setup and run function.
 @dataclass(frozen=True)
 class Command:
-    """One top-level subcommand (or command group)."""
     name: str
     help: str
     setup: Callable[[argparse.ArgumentParser], None]
     run: Callable[[argparse.Namespace], int]
 
 
-COMMANDS: dict[str, Command] = {}
+RegisterCommand = Callable[[str, str, Callable[[argparse.ArgumentParser], None], Callable[[argparse.Namespace], int]], None]
 
-#: ``module:function`` providers, imported lazily; missing modules are skipped (they belong to later agents)
+COMMANDS: dict[str, Command] = {}       # name -> Command, filled by the providers
+
+# `module:function` providers, imported when the parser is built - a provider whose module (or a parent package) does not exist is skipped
 PROVIDERS: list[str] = [
-    "mrm.params.table:register_cli",       # mrm params show | table | explain | diff | validate
+    "mrm.params.table:register_cli",       # mrm params show | table | explain | diff | keys | validate
     "mrm.sim.cli:register_cli",            # mrm run | sweep | mc | compare | robust | acceptance | rerun
-    "mrm.validation.cli:register_cli",     # mrm report (the generated docs/VALIDATION.md)
+    "mrm.validation.cli:assembly_register_report",     # mrm report (the generated docs/VALIDATION.md)
     "mrm.control.cli:register_cli",        # mrm golden | bridge | vectors
-    "mrm.calibration.cli:register_cli",    # mrm calibrate
+    "mrm.calibration.cli:assembly_register_calibration",    # mrm calibrate
 ]
-_LOADED = False
+_PROVIDERS_LOADED = False               # True after every provider has registered
 
 
-def register(name: str, help: str, setup: Callable[[argparse.ArgumentParser], None],
-             run: Callable[[argparse.Namespace], int]) -> None:
-    """Register a top-level command. ``setup`` adds its arguments; ``run`` returns the exit code."""
+# attach a name, parser setup and executor to the shared command registry.
+def assembly_register_command(
+    name: str,  # name = command (1) - token typed after mrm - type str scalar
+    help: str,  # help = description (1) - text shown beside the command and on its help page - type str scalar
+    setup: Callable[[argparse.ArgumentParser], None],  # setup = options (1) - callback that declares the command arguments - type callable
+    run: Callable[[argparse.Namespace], int],  # run = execute (1) - callback that receives the parsed arguments and returns an exit code - type callable
+) -> None:  # return = None - add or refresh this command in COMMANDS - type None
+    # one command name must always dispatch to the same executor, even when a provider registers twice.
     if name in COMMANDS and COMMANDS[name].run is not run:
         raise ValueError(f"mrm command {name!r} is registered twice")
     COMMANDS[name] = Command(name, help, setup, run)
 
 
-def _load_providers() -> None:
-    global _LOADED
-    if _LOADED:
+# discover command providers when a parser is requested so importing the package stays lightweight.
+def _assembly_register_providers() -> None:  # return = None - populate the registry from installed providers - type None
+    global _PROVIDERS_LOADED
+    # later parser instances reuse the complete registry.
+    if _PROVIDERS_LOADED:
         return
+    # the provider specification identifies a module and its registration callback.
     for spec in PROVIDERS:
-        mod_name, _, fn_name = spec.partition(":")
+        module_name, _, function_name = spec.partition(":")
+        # optional command groups can be absent from an installation.
         try:
-            mod = importlib.import_module(mod_name)
-        except ModuleNotFoundError as e:
-            if e.name and (mod_name == e.name or mod_name.startswith(e.name + ".")):
-                continue                     # provider not written yet
+            module = importlib.import_module(module_name)
+        except ModuleNotFoundError as error:  # distinguish an absent provider from a broken dependency
+            # Python can report the missing parent package when the provider is unavailable.
+            if error.name and (module_name == error.name or module_name.startswith(error.name + ".")):
+                continue
+            # a missing dependency inside an installed provider must reach the caller.
             raise
-        getattr(mod, fn_name or "register_cli")(register)
-    _LOADED = True
+        getattr(module, function_name or "register_cli")(assembly_register_command)
+    _PROVIDERS_LOADED = True
 
 
-def build_parser() -> argparse.ArgumentParser:
-    """The argparse parser with every registered command."""
-    _load_providers()
-    ap = argparse.ArgumentParser(prog="mrm", description="Microring modulator plant model (mrm)")
-    sub = ap.add_subparsers(dest="command", required=True)
+# construct the command-line parser with a subparser for every registered experiment or tool.
+def assembly_command_parser() -> argparse.ArgumentParser:  # return = parser (1) - configured root parser - type ArgumentParser
+    _assembly_register_providers()
+    parser = argparse.ArgumentParser(prog="mrm", description="Microring modulator plant model (mrm)")
+    commands = parser.add_subparsers(dest="command", required=True)
+    # alphabetical registration gives a stable help listing across installations.
     for name in sorted(COMMANDS):
-        c = COMMANDS[name]
-        sp = sub.add_parser(name, help=c.help, description=c.help)
-        c.setup(sp)
-        sp.set_defaults(_run=c.run)
-    return ap
+        command = COMMANDS[name]
+        command_parser = commands.add_parser(name, help=command.help, description=command.help)
+        command.setup(command_parser)
+        command_parser.set_defaults(_run=command.run)
+    return parser
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    """Entry point of the ``mrm`` console script."""
-    ap = build_parser()
-    args = ap.parse_args(list(sys.argv[1:] if argv is None else argv))
+# dispatch the user's subcommand and return the status expected by the shell.
+def io_run_command(
+    argv: Sequence[str] | None = None,  # argv = arguments (1) - arguments after the executable name, or None for this process - type sequence of strings or None
+) -> int:  # return = status (1) - shell exit code from the chosen command - type int scalar
+    parser = assembly_command_parser()
+    # argparse reads this process's arguments automatically when argv is None.
+    args = parser.parse_args(argv)
     return int(args._run(args) or 0)
 
 
 if __name__ == "__main__":  # pragma: no cover
-    sys.exit(main())
+    sys.exit(io_run_command())

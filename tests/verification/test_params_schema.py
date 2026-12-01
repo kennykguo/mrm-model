@@ -74,14 +74,13 @@ def test_deleted_key_message():
         load(d)
 
 
-def test_thermal_model_rom_requires_rom_file_and_forbids_tau_fast():
-    d = _mini_dict()
-    d["fidelity"]["thermal_model"] = "rom"
-    with pytest.raises(ConfigError) as e:
-        load(d)
-    msg = str(e.value)
-    assert "rom_file" in msg and "required" in msg
-    assert "ring.thermal.tau_fast_s" in msg and "forbidden" in msg
+@pytest.mark.parametrize(("key", "value"), [
+    ("thermal_model", "rom"), ("thermo_optic_order", 1), ("heater_anchor", "lock_slope"),
+    ("self_heating", "off"), ("shot_noise", "off"), ("backscatter", "off"), ("data_modulation", "lut"),
+])
+def test_experiments_cannot_select_an_alternative_calculation(key, value):
+    with pytest.raises(ConfigError, match=f"fidelity.{key}"):
+        load(_mini_dict(), overrides={f"fidelity.{key}": value})
 
 
 def test_driver_mode_requires_its_full_scale():
@@ -108,7 +107,7 @@ def test_junction_requires_analytic_tuning_efficiency():
 def test_enum_value_checked():
     d = _mini_dict()
     d["fidelity"]["thermal_model"] = "romm"
-    with pytest.raises(ConfigError, match="did you mean 'rom'"):
+    with pytest.raises(ConfigError, match="fidelity.thermal_model"):
         load(d)
 
 

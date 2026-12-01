@@ -43,11 +43,12 @@ def test_nominal_view_is_b1(derived):
     assert derived.params.diagnostics["variation_mode"] == "off"
 
 
-def test_self_heating_gain_equals_efficiency_times_z_ratio(derived):
-    # self-heating gain = heater efficiency x Z_opt->ring / Z_heater->ring (1.5 in mini), under the default form of
-    # the heater relation R2 (lock_slope)
+def test_self_heating_gain_uses_local_slope_and_optical_thermal_resistance(derived):
     t = derived.params.thermal
-    want = t.heater_efficiency_m_per_w[0] * 1.5 * 1e9    # pm/mW
+    delta_k = t.t_ring_lock_k[0] - t.dlambda_dt_t0_k[0]
+    local_slope = t.dlambda_dt_s0_m_per_k[0] * (1 + t.dlambda_dt_beta_per_k[0] * delta_k)
+    # In the mini preset, an absorbed optical watt heats the ring 1.5 times as much as a heater watt.
+    want = local_slope * t.z_heater_ring_k_per_w[0] * 1.5 * 1e9    # pm/mW
     np.testing.assert_allclose(derived.diagnostics["self_heating_gain_pm_per_mw"], want, rtol=1e-12)
 
 
@@ -154,7 +155,9 @@ def test_identifiable_block(derived):
     # voltage drive: dP/dcode = 2 V_fs^2 c / ((2^bits - 1)^2 R), the ideal transfer c/(2^bits - 1) of
     # mrm.plant.electrical.dac_frac
     grid = derived.diagnostics["heater_code_grid"]
-    want = 2 * 1.6 ** 2 * grid[:, None] / (65535.0 ** 2 * 45.4) * p.thermal.heater_efficiency_m_per_w[0] * 1e12
+    heater_w_per_code = 2 * 1.6 ** 2 * grid[:, None] / (65535.0 ** 2 * 45.4)
+    local_slope = p.thermal.s_lock_m_per_k[0] * p.thermal.z_heater_ring_k_per_w[0]
+    want = heater_w_per_code * local_slope * 1e12
     np.testing.assert_allclose(derived.diagnostics["heater_pm_per_code"], want, rtol=1e-12)
 
 

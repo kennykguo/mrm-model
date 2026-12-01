@@ -203,9 +203,9 @@ def test_update_rewrites_a_changed_definition_without_a_changelog_line(tmp_path,
 def test_cli_lists_and_checks(capsys, tmp_path):
     """``mrm golden --list`` lists the cases; --update without --reason exits 2; a missing file exits 1."""
     from mrm import cli
-    assert cli.main(["golden", "--list"]) == 0
+    assert cli.io_run_command(["golden", "--list"]) == 0
     out = capsys.readouterr().out
     assert "g26__static" in out and "g26__soak_compressed" in out
-    assert cli.main(["golden", "--update"]) == 2                             # no --reason
-    assert cli.main(["golden", "--case", "g26__static", "--dir", str(tmp_path)]) == 1   # missing file
+    assert cli.io_run_command(["golden", "--update"]) == 2                             # no --reason
+    assert cli.io_run_command(["golden", "--case", "g26__static", "--dir", str(tmp_path)]) == 1   # missing file
     assert "missing" in capsys.readouterr().out

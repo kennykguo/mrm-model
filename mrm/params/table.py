@@ -535,7 +535,7 @@ def _setup_params(p: argparse.ArgumentParser) -> None:
     command_parser.add_argument("--batch", type=int, default=4, help="sampled batch size for the realize check")
 
 
-# register the `params` command group with `mrm.cli.register`.
+# register the `params` command group with `mrm.cli.assembly_register_command`.
 def register_cli(register) -> None:
     register("params", "inspect presets: show | table | explain | diff | validate | keys", _setup_params,
              _run_params)

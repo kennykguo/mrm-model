@@ -765,7 +765,7 @@ Each diagnostic's provenance is the weakest of its inputs.
 - `mrm params validate g26 g26_*` loads, derives and realizes a sampled batch; exit code 1 on any error;
 - `mrm params keys` prints the appendix below.
 
-`mrm/cli.py` is a registry: other command groups register with `mrm.cli.register(name, help, setup, run)` from a
+`mrm/cli.py` is a registry: other command groups register with `mrm.cli.assembly_register_command(name, help, setup, run)` from a
 provider module listed in `mrm.cli.PROVIDERS` (`mrm.sim.cli`, `mrm.validation.cli`, ... are pre-listed and skipped
 while they do not exist).
 

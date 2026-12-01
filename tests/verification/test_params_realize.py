@@ -231,8 +231,6 @@ def test_selfheat_lag_bound():
     ring_thermal["xt_tau_far_s"]["value"] = 2e-6
     with pytest.raises(RealizeError, match="per-substep gain"):
         realize(load(d), 1, 0, uncertainty="nominal", variation="off", thermal_hook=None)
-    d["fidelity"]["self_heating"] = "off"
-    realize(load(d), 1, 0, uncertainty="nominal", variation="off", thermal_hook=None)
 
 
 def test_thermal_inputs_without_hook(cfg):
@@ -287,10 +285,23 @@ def test_alt_selection_survives_sampling():
     assert np.all(p.optics.q_loaded == 3500)
 
 
+def test_g26_device_splitting_is_independent_in_each_world():
+    path = "ring.optics.backscatter_splitting_ghz"
+    cfg = load("g26")
+    nominal = realize(cfg, 1, 0, uncertainty="nominal", variation="off", thermal_hook=None)
+    other_device = realize(load("g26", alts={path: "aim_ring"}), 1, 0, uncertainty="nominal",
+                           variation="off", thermal_hook=None)
+    batch = realize(cfg, 2, 0, grid={path: [0, 7]}, variation="off", thermal_hook=None)
+    assert np.all(nominal.optics.backscatter_splitting_hz == 0)
+    assert np.all(other_device.optics.backscatter_splitting_hz == 7e9)
+    assert np.all(batch.optics.backscatter_rb[0] == 0)
+    assert np.all(np.abs(batch.optics.backscatter_rb[1]) > 0)
+
+
 def test_backscatter_per_order():
     """Backscatter per longitudinal order: an independent complex beta per order with E|beta|^2 = (splitting/2)^2,
     and rb = 2 pi beta/FSR."""
-    cfg = load(MINI, overrides={"fidelity.backscatter": "on", "ring.optics.backscatter_splitting_ghz": 4.0})
+    cfg = load(MINI, overrides={"ring.optics.backscatter_splitting_ghz": 4.0})
     p = realize(cfg, 500, 0, thermal_hook=None)
     rb = p.optics.backscatter_rb
     assert rb.shape == (500, 4, 5) and rb.dtype == np.complex128
@@ -361,10 +372,10 @@ def test_g26_crosstalk_tau_uses_each_rings_radius():
     system = p.thermal.system
     r = p.optics.radius_m[0] * 1e6
     m = np.flatnonzero((system.lag_obs == system.ring_obs[0]) & (system.lag_src == system.heater_src[1]))
-    assert system.taus_s[0, m[0]] == pytest.approx(float(thermal.crosstalk_tau_s(50.0 - r[0] - r[1])), rel=1e-12)
+    assert system.taus_s[0, m[0]] == pytest.approx(float(thermal.physics_crosstalk_time_constant_s(50.0 - r[0] - r[1])), rel=1e-12)
     assert system.taus_s[0, m[0]] == pytest.approx(1.521e-3, rel=2e-3)
     m = np.flatnonzero((system.lag_obs == system.pd_obs[0]) & (system.lag_src == system.heater_src[0]))
-    assert system.taus_s[0, m[0]] == pytest.approx(float(thermal.crosstalk_tau_s(25.0 - r[0])), rel=1e-12)
+    assert system.taus_s[0, m[0]] == pytest.approx(float(thermal.physics_crosstalk_time_constant_s(25.0 - r[0])), rel=1e-12)
 
 
 def test_non_finite_values_are_refused(cfg):
@@ -382,7 +393,7 @@ def test_select_cuts_nested_thermal_objects(cfg):
     sel = big.select(2)
     for name in ("taus_s", "res_k_per_w"):
         np.testing.assert_array_equal(getattr(sel.thermal.system, name), getattr(one.thermal.system, name))
-    assert sel.thermal.system.batch == 1
+    assert sel.thermal.system.helper_world_count == 1
     for tin in (sel.thermal.inputs, sel.thermal_inputs):
         np.testing.assert_array_equal(tin.z_heater_ring_k_per_w, one.thermal_inputs.z_heater_ring_k_per_w)
         assert all(np.asarray(v).shape[0] == 1 for v in tin.scales.values())

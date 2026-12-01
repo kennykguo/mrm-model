@@ -29,7 +29,7 @@ TIMES_S = np.logspace(-7, 0, 20000)        # time grid for the step responses, s
 
 def _fem(src: str, obs: str, d_um: float):
     """(DC K/W, t63 s, Z_heater->ring K/W) of a cross pair of the in-ring FEM ROM at centre distance d_um."""
-    rom = thermal.load_rom(ROM, warn=False)
+    rom = thermal.io_load_rom(ROM, warn=False)
     si, oi = rom.sources.index(src), rom.observers.index(obs)
     r = np.array([np.interp(d_um, rom.cross_r_um, rom.cross_res[si, oi, :, k]) for k in range(rom.taus_s.size)])
     # normalized step response y(t) = sum_k r_k (1 - exp(-t / tau_k)) / sum_k r_k (Foster poles of the ROM)
@@ -81,7 +81,7 @@ def test_tec_held_package_reaches_the_fem_crosstalk():
     fdc2, ft2, _ = _fem("heater", "ring_mode_weighted", 100.0)
     assert dc2 / z0 == pytest.approx(fdc2 / fz0, rel=0.1)
     assert ft2 / 3.0 <= tau2 <= ft2 * 3.0                 # the FEM response is far from first order at 100 um
-    die = system.observer_index("temp_sensor", name="die0")
+    die = system.helper_observer_index("temp_sensor", name="die0")
     ddc, _ = _lag(system, die, system.heater_src[0])
     fdd, _, _ = _fem("heater", "temp_sensor", 1000.0)
     assert ddc / z0 == pytest.approx(fdd / fz0, rel=0.1)
@@ -100,12 +100,12 @@ def test_far_site_floor_is_the_package_term():
     unchanged."""
     system = _nominal("g26").thermal.system
     z0 = _z0(system)
-    die = system.observer_index("temp_sensor", name="die0")
+    die = system.helper_observer_index("temp_sensor", name="die0")
     dc, tau = _lag(system, die, system.heater_src[0])
     assert dc / z0 == pytest.approx(0.015, rel=1e-9) and tau == pytest.approx(8.99e-3)
     for name, frac in (("g26_tec_package", 0.0009),):
         s2 = _nominal(name).thermal.system
-        assert _lag(s2, s2.observer_index("temp_sensor", name="die0"), s2.heater_src[0])[0] / _z0(s2) == \
+        assert _lag(s2, s2.helper_observer_index("temp_sensor", name="die0"), s2.heater_src[0])[0] / _z0(s2) == \
             pytest.approx(frac, rel=1e-9)
     # stacked EIC and the textbook family keep the site floor equal to the ring floor, as before the new key
     with warnings.catch_warnings():

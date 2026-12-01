@@ -28,7 +28,7 @@ def _not_built_item() -> str:
 
 
 def test_engine_md_lists_no_registered_command_as_not_built():
-    cli._load_providers()
+    cli._assembly_register_providers()
     names = sorted(cli.COMMANDS)
     assert "report" in names, names
     item = _not_built_item()
@@ -41,7 +41,7 @@ def test_cli_provider_comments_do_not_call_a_registered_provider_planned():
     """mrm/cli.py PROVIDERS: a provider whose module registers commands is not '(planned)'."""
     src = (ROOT / "mrm" / "cli.py").read_text()
     planned = re.findall(r'"([\w.]+):register_cli",\s*#[^\n]*\(planned\)', src)
-    cli._load_providers()
+    cli._assembly_register_providers()
     registered = {c.run.__module__ for c in cli.COMMANDS.values()}
     stale = [m for m in planned if any(r == m or r.startswith(m + ".") for r in registered)]
     assert not stale, stale

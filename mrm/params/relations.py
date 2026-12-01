@@ -137,8 +137,6 @@ class RelationContext:
     vals: dict[str, np.ndarray]
     given: set[str]
     prov: dict[str, str]
-    order2: bool = True                     # fidelity.thermo_optic_order == 2 (False - beta and dalpha_L/dT are 0)
-    heater_anchor: str = "lock_slope"       # fidelity.heater_anchor - "lock_slope" or "fsr_integral" (R2_heater_z)
     tolerance: dict[str, float] = field(default_factory=dict)   # relation name -> stated tolerance_rel
     dt: float | None = None                 # plant tick sim.dt_plant_s (s), for the latencies in ticks (R5)
     latency_scale: np.ndarray | float = 1.0  # per-world factor on every I/O latency (uncertainty)
@@ -378,10 +376,8 @@ def _residual_r3_geometry(v: dict) -> float:
 
 # R1 thermo-optic
 
-# return beta in 1/K, or zeros when the thermo-optic model is first order.
+# read the fractional change in resonance slope per kelvin.
 def _thermo_optic_beta(ctx: RelationContext):
-    if not ctx.order2:
-        return np.zeros_like(np.asarray(ctx.vals[P_S0], float)[..., :1])
     if not ctx.known(P_BETA):
         raise UnderdeterminedError("R1_thermo_optic: thermo_optic_order 2 needs ring.thermal.dlambda_dt_beta_per_k")
     return ctx.vals[P_BETA]
@@ -392,7 +388,6 @@ def _thermo_optic_beta(ctx: RelationContext):
 # resonance shifts through both index change and length expansion.
 # subtract the expansion contribution to solve `dn_eff/dT = s0*n_g/lambda - n_eff*alpha_L`.
 # second order uses beta and the expansion slope to derive `d2n_eff/dT2`.
-# first order sets both slopes of the temperature coefficients to zero.
 def _solve_r1_thermo_optic(ctx: RelationContext) -> None:
     name = "R1_thermo_optic"
     wavelength_m = ctx.vals["derived.optics.lambda_line_m"]
@@ -406,9 +401,9 @@ def _solve_r1_thermo_optic(ctx: RelationContext) -> None:
         "derived.thermal.beta_eff_per_k",
         beta,
         name,
-        (P_BETA,) if ctx.order2 else (),
-        "beta (0 when fidelity.thermo_optic_order = 1)",
-        tex=r"\beta_T\quad \text{(0 when fidelity.thermo\_optic\_order = 1)}",
+        (P_BETA,),
+        "fractional change in resonance slope per kelvin",
+        tex=r"\beta_T",
     )
     have_s, have_dn = ctx.known(P_S0), ctx.known(P_DNDT)
     if have_s and have_dn:
@@ -455,14 +450,14 @@ def _solve_r1_thermo_optic(ctx: RelationContext) -> None:
             f"{name}: ring.thermal.dlambda_dt_pm_per_k is the single thermo-optic anchor and "
             f"must be given (setting dn_eff_dt_per_k is a load error)"
         )
-    d_expansion_coefficient_dtemp_per_k2 = ctx.vals.get(P_ALPHA_L_SLOPE, 0.0) if ctx.order2 else 0.0
+    d_expansion_coefficient_dtemp_per_k2 = ctx.vals[P_ALPHA_L_SLOPE]
     ctx.set(
         "derived.optics.alpha_l_slope_eff_per_k2",
         np.asarray(d_expansion_coefficient_dtemp_per_k2, float),
         name,
         (P_ALPHA_L_SLOPE,),
-        "dalpha_L/dT (0 when thermo_optic_order = 1)",
-        tex=r"\mathrm{d}\alpha_L/\mathrm{d}T\quad \text{(0 when thermo\_optic\_order = 1)}",
+        "temperature derivative of the length expansion coefficient",
+        tex=r"\mathrm{d}\alpha_L/\mathrm{d}T",
     )
     ctx.set(
         "derived.optics.d2n_eff_dt2_per_k2",
@@ -574,27 +569,21 @@ def _solve_r2_heater_z(ctx: RelationContext) -> None:
             tex=r"\int_{T_{\mathrm{ref}}}^{T_{\mathrm{lock}}} s(T)\,\mathrm{d}T = "
                 r"\delta_0 \bmod \Delta\lambda_{\mathrm{FSR}}")
     s_lock = s0 * (1.0 + beta * (t_lock - t0))
-    ctx.set("derived.thermal.s_lock_m_per_k", s_lock, name, (P_S0, P_BETA, P_TLOCK), "s(T_lock)",
+    ctx.set("derived.thermal.s_lock_m_per_k", s_lock, name, (P_S0, P_T0, P_BETA, P_TLOCK), "s(T_lock)",
             tex=r"s(T_{\mathrm{lock}}) = s_0\,\bigl(1 + \beta_T\,(T_{\mathrm{lock}} - T_0)\bigr)")
-    efficiency_m_per_w = ctx.vals[P_EFF]
-    if ctx.heater_anchor == "lock_slope":
-        resistance_k_per_w = efficiency_m_per_w / s_lock
-        formula = "Z_heater->ring(0) = efficiency / s(T_lock)  (R2 lock_slope)"
-        formula_tex, eq = r"R_{\mathrm{th}} = \frac{\eta_{\mathrm{tune}}}{s(T_{\mathrm{lock}})}", "0.5"
-        inputs = (P_EFF, P_S0, P_BETA, P_TLOCK)
-    else:
-        if not ctx.known(P_PFSR_T):
-            raise UnderdeterminedError(f"{name}: fsr_integral needs ring.heater.p_fsr_ref_temp_c")
-        t_meas = ctx.vals[P_PFSR_T]
-        t_hot = solve_t_for_shift(t_meas, ctx.vals[P_FSR_SPAN], t0, s0, beta)
-        ctx.set("derived.thermal.dt_fsr_k", t_hot - t_meas, name, (P_FSR_SPAN, P_PFSR_T, P_S0, P_BETA),
-                "int_{T_meas}^{T_meas+dT} s dT = FSR_lambda of the P_FSR measurement",
-                tex=r"\int_{T_{\mathrm{meas}}}^{T_{\mathrm{meas}} + \Delta T_{\mathrm{FSR}}} s(T)\,\mathrm{d}T = "
-                    r"\Delta\lambda_{\mathrm{FSR,meas}}")
-        resistance_k_per_w = (t_hot - t_meas) / ctx.vals[P_PFSR]
-        formula = "Z_heater->ring(0) = dT_FSR / P_FSR"
-        formula_tex, eq = r"R_{\mathrm{th}} = \frac{\Delta T_{\mathrm{FSR}}}{P_{\mathrm{FSR}}}", "2.12"
-        inputs = ("derived.thermal.dt_fsr_k", P_PFSR)
+    # P_FSR spans a full resonance order. Integrating the slope over that sweep gives its temperature rise.
+    if not ctx.known(P_PFSR_T):
+        raise UnderdeterminedError(f"{name}: fsr_integral needs ring.heater.p_fsr_ref_temp_c")
+    t_meas = ctx.vals[P_PFSR_T]
+    t_hot = solve_t_for_shift(t_meas, ctx.vals[P_FSR_SPAN], t0, s0, beta)
+    ctx.set("derived.thermal.dt_fsr_k", t_hot - t_meas, name, (P_FSR_SPAN, P_PFSR_T, P_S0, P_T0, P_BETA),
+            "int_{T_meas}^{T_meas+dT} s dT = FSR_lambda of the P_FSR measurement",
+            tex=r"\int_{T_{\mathrm{meas}}}^{T_{\mathrm{meas}} + \Delta T_{\mathrm{FSR}}} s(T)\,\mathrm{d}T = "
+                r"\Delta\lambda_{\mathrm{FSR,meas}}")
+    resistance_k_per_w = (t_hot - t_meas) / ctx.vals[P_PFSR]
+    formula = "Z_heater->ring(0) = dT_FSR / P_FSR"
+    formula_tex, eq = r"R_{\mathrm{th}} = \frac{\Delta T_{\mathrm{FSR}}}{P_{\mathrm{FSR}}}", "2.12"
+    inputs = ("derived.thermal.dt_fsr_k", P_PFSR)
     if ctx.known(P_Z):
         residual = _max_rel_diff(ctx.vals[P_Z], resistance_k_per_w)
         _resolve_overdetermined(ctx, name, residual, [P_Z],
@@ -611,12 +600,9 @@ def _residual_r2_heater(v: dict) -> float:
     s0, t0, beta = v[P_S0], v[P_T0], v["derived.thermal.beta_eff_per_k"]
     shift = integral_s(v[P_TLOCK], t0, s0, beta) - integral_s(v[P_OFFSET_T], t0, s0, beta)
     r_lock = float(np.max(np.abs(shift - np.mod(v[P_OFFSET], v["derived.optics.fsr_m"])) / v["derived.optics.fsr_m"]))
-    if "derived.thermal.dt_fsr_k" in v:
-        t_meas = v[P_PFSR_T]
-        shift = integral_s(t_meas + v[P_Z] * v[P_PFSR], t0, s0, beta) - integral_s(t_meas, t0, s0, beta)
-        r_z = _max_rel_diff(shift, span)
-    else:
-        r_z = _max_rel_diff(v[P_Z] * v["derived.thermal.s_lock_m_per_k"], v[P_EFF])
+    t_meas = v[P_PFSR_T]
+    shift = integral_s(t_meas + v[P_Z] * v[P_PFSR], t0, s0, beta) - integral_s(t_meas, t0, s0, beta)
+    r_z = _max_rel_diff(shift, span)
     return max(r_eff, r_lock, r_z)
 
 
@@ -915,7 +901,7 @@ RELATIONS: tuple[Relation, ...] = (
     Relation("R2_heater_efficiency", (P_PFSR, P_EFF), _solve_r2_heater_efficiency, lambda v: 0.0,
              "efficiency = FSR/P_FSR"),
     Relation("R2_heater_z", (P_Z, P_EFF, P_S0, P_TLOCK), _solve_r2_heater_z, _residual_r2_heater,
-             "Z_heater->ring(0) = dT_FSR/P_FSR (fsr_integral, default) or efficiency/s(T_lock) (lock_slope)"),
+             "Z_heater->ring(0) = dT_FSR/P_FSR, integrating the measured thermal tuning curve"),
     Relation("R4_loss_budget", LOSS_COMPONENTS + (P_QI, P_ETA), _solve_r4_loss_budget, lambda v: 0.0,
              "alpha_i = sum of components; Q_i = 2 pi n_g/(lambda alpha_i); eta = (fca + other)/alpha_i"),
     Relation("R4_q", (P_QL, P_QI, P_QT, P_QD, P_XD), _solve_r4_q, _residual_r4_q, "1/Q_L = 1/Q_i + 1/Q_t + 1/Q_d"),

@@ -635,13 +635,13 @@ def test_batch_of_worlds_over_the_bridge(cfg):
 def test_cli_commands(tmp_path, spec):
     from mrm import cli
     p = tmp_path / "mrm_bridge.h"
-    assert cli.main(["bridge", "c-header", "--profile", "minimal", "--scenario", "aggressor_direct", "--out",
+    assert cli.io_run_command(["bridge", "c-header", "--profile", "minimal", "--scenario", "aggressor_direct", "--out",
                      str(p)]) == 0
     assert bridge.FrameLayout.from_spec(spec, "minimal").fingerprint() in p.read_text()
     q = tmp_path / "fxp_pi.c"
-    assert cli.main(["bridge", "c-example", "--out", str(q)]) == 0 and q.read_text() == bridge.C_FXP_PI_SOURCE
+    assert cli.io_run_command(["bridge", "c-example", "--out", str(q)]) == 0 and q.read_text() == bridge.C_FXP_PI_SOURCE
     gv = str(Path(__file__).resolve().parents[2] / "tests" / "golden" / "vectors" / "fxp_pi__g26__aggressor_square.npz")
-    assert cli.main(["vectors", "replay", gv]) == 0
-    assert cli.main(["vectors", "replay", gv, "--params", '{"ki": 0.0149}']) == 1      # other gains: mismatches
-    assert cli.main(["vectors", "hex", gv, "--out", str(tmp_path / "gv")]) == 0
+    assert cli.io_run_command(["vectors", "replay", gv]) == 0
+    assert cli.io_run_command(["vectors", "replay", gv, "--params", '{"ki": 0.0149}']) == 1      # other gains: mismatches
+    assert cli.io_run_command(["vectors", "hex", gv, "--out", str(tmp_path / "gv")]) == 0
     assert (tmp_path / "gv.obs.hex").exists() and (tmp_path / "gv.layout.vh").exists()

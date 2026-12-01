@@ -140,7 +140,7 @@ def test_missing_preset_is_a_clean_error(capsys):
 
 def test_cli_registered(capsys):
     from mrm import cli
-    ap = cli.build_parser()
+    ap = cli.assembly_command_parser()
     assert "report" in cli.COMMANDS
     with pytest.raises(SystemExit) as e:
         ap.parse_args(["report", "--help"])

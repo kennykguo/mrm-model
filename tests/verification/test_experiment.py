@@ -10,6 +10,7 @@ its cases and estimates its cost. No engine runs here: test_experiment_runs.py r
 """
 from __future__ import annotations
 
+from mrm.sim.experiments import case_plan, configuration, protocols, scoring
 import math
 import textwrap
 import warnings
@@ -18,9 +19,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from mrm.sim.experiments import case_plan, configuration, scoring
 from mrm.sim import experiment
-from mrm.sim.metrics import RecordSpec
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -131,8 +130,8 @@ def test_old_kind_name_loads_as_locked_steady_state(tmp_path):
     assert experiment.load(_write(tmp_path, "run.yaml", BASE_YAML),
                            overrides=["experiment.kind=quasi_static"]).kind == "locked_steady_state"
     assert experiment.load(_write(tmp_path, "run2.yaml", BASE_YAML)).legacy_hashes() == []
-    assert experiment.canonical_case_label("quasi_static/corner/x") == "locked_steady_state/corner/x"
-    assert experiment.canonical_case_label("pi_lock_c/corner/x") == "pi_lock_c/corner/x"
+    assert experiment.helper_current_case_label("quasi_static/corner/x") == "locked_steady_state/corner/x"
+    assert experiment.helper_current_case_label("pi_lock_c/corner/x") == "pi_lock_c/corner/x"
 
 
 def test_compare_runs_maps_old_kind_names():
@@ -412,7 +411,7 @@ def test_estimate_record_memory_uses_each_case_ring_count(tmp_path):
 
 def test_a_bad_sweep_point_fails_before_any_case_runs(tmp_path, monkeypatch):
     calls = []
-    monkeypatch.setattr(case_plan, "_execute", lambda *a, **k: calls.append(a) or None)
+    monkeypatch.setattr(protocols, "_execute", lambda *a, **k: calls.append(a) or None)
     p = _write(tmp_path, "e.yaml", BASE_YAML)
     for grid in ("{ring.optics.q_loaded: [3600, -1]}", "{corner: [g26_h86, g26]}",
                  "{controller: [pi_lock_c, {name: pi_lock_c, params: {no_such_param: 1}}]}"):
@@ -535,7 +534,7 @@ def test_estimate_uses_the_measured_engine_speed(tmp_path):
     labels = [r["case"] for r in soak["cases"]]
     assert labels == ["convergence_c1", "convergence_c10", "convergence_c100", "main"]
     assert soak["cases"][0]["ticks"] == 1_218_000_000 and soak["cases"][-1]["ticks"] == 1_096_200_000
-    assert soak["substep_policy"] == "auto"
+    assert soak["substep_policy"] == "fixed"
 
 
 def test_every_shipped_experiment_file_loads_and_estimates():

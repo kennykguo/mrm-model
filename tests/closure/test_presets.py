@@ -316,13 +316,13 @@ def test_corners_cover_07_section_4_8():
             "g26_textbook_thermal"} <= set(CORNERS)
 
 
-def test_teaching_basic_switches_off_selfheating_and_noise():
+def test_teaching_basic_keeps_physics_and_uses_quiet_electronics():
     cfg = load("teaching_basic")
-    assert cfg.get("fidelity.self_heating") == "off"
-    assert cfg.get("fidelity.shot_noise") == "off"
+    assert cfg.get("fidelity.self_heating") == "on"
+    assert cfg.get("fidelity.shot_noise") == "on"
     assert cfg.get("experiment.uncertainty") == "nominal" and cfg.get("experiment.variation") == "off"
     pp = realize(cfg, 2, seeds=0)
-    assert pp.flags.self_heating == 0 and pp.flags.shot_noise == 0
+    assert pp.flags.self_heating == 1 and pp.flags.shot_noise == 1
     assert np.all(pp.monitor.input_noise_a_per_rt_hz == 0)
     np.testing.assert_array_equal(pp.optics.q_loaded[0], pp.optics.q_loaded[1])   # one nominal world
 

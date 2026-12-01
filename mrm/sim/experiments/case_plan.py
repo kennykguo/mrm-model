@@ -18,7 +18,7 @@ from mrm.sim.experiments.configuration import (
     Experiment,
     _corners,
     _corners_from_names,
-    _ov_str,
+    _override_str,
 )
 from mrm.sim.experiments.scoring import (
     default_records,
@@ -33,10 +33,10 @@ from mrm.sim.experiments.settings import (
 from mrm.sim.metrics import RecordSpec
 
 
-# ================================================================================================ cases
+# cases
+# one runner call of an experiment (also what `estimate` costs).
 @dataclass
 class Case:
-    """One runner call of an experiment (also what :func:`estimate` costs)."""
     label: str
     controller: dict | None = None            # {name, params, overrides, alts, start, label}
     overrides: tuple = ()
@@ -45,7 +45,7 @@ class Case:
     seeds: dict | None = None
     uncertainty: str = "nominal"
     variation: str = "off"
-    scenario: Any = None                      # None: the config's scenario section; or a Scenario
+    scenario: Any = None                      # None - the config's scenario section - or a Scenario
     duration_s: float = 0.0
     record: list | None = None                # RecordSpec list or None (resolved at execution when 'default')
     record_default: bool = False
@@ -55,10 +55,9 @@ class Case:
     meta: dict = field(default_factory=dict)
 
 
+# Outcome of one case - the summarize() metrics (plus derived metrics), traces, final Truth fields, the runner's manifest inputs, warnings and wall time.
 @dataclass
 class CaseResult:
-    """Outcome of one case: the summarize() metrics (plus derived metrics), traces, final Truth fields, the
-    runner's manifest inputs, warnings and wall time."""
     label: str
     metrics: dict
     trace: dict | None
@@ -71,12 +70,14 @@ class CaseResult:
     meta: dict = field(default_factory=dict)
 
 
+# What `run` returns.
+# summary holds the kind-specific reduction also saved in metrics.json.
+# report holds the text report.
+# passed is the acceptance or robust criteria outcome, or None when no criteria apply.
+# status is ok, failed for unmet criteria, or refused for unvalidated compression.
+# run_dir is the saved directory, or None when no run is written.
 @dataclass
 class ExperimentResult:
-    """What :func:`run` returns. ``summary``: the kind-specific reduction (also in metrics.json); ``report``: the
-    text report; ``passed``: acceptance / robust criteria outcome (None when the kind has none); ``status``: 'ok',
-    'failed' (criteria) or 'refused' (an unvalidated compression); ``run_dir``: the run directory (None when not
-    written)."""
     kind: str
     name: str
     experiment_hash: str
@@ -90,9 +91,9 @@ class ExperimentResult:
     manifest: dict = field(default_factory=dict)
     extra: dict = field(default_factory=dict)
 
+    # the metrics of the main case (kind run) or of the only case - else {label: metrics}.
     @property
     def metrics(self) -> dict:
-        """The metrics of the main case (kind run) or of the only case; else {label: metrics}."""
         if "main" in self.cases:
             return self.cases["main"].metrics
         if len(self.cases) == 1:
@@ -100,6 +101,7 @@ class ExperimentResult:
         return {k: v.metrics for k, v in self.cases.items()}
 
 
+# a controller entry {name, params, overrides, alts, start, label} from a name or a mapping (checked).
 def _controller_entry(e) -> dict:
     if isinstance(e, str):
         return {"name": e, "params": {}, "overrides": [], "alts": {}, "start": None, "label": e}
@@ -118,9 +120,9 @@ def _controller_entry(e) -> dict:
             "alts": dict(e.get("alts") or {}), "start": st, "label": str(e.get("label", e["name"]))}
 
 
+# build a controller entry from this Config's controller section.
+# rebuild entries marked `from_config` from each case's Config so sweeps over controller.name and controller.params.<p> reach the controller.
 def _controller_from_cfg(cfg) -> dict | None:
-    """The ``controller`` section of a Config as an entry (``from_config``: rebuilt from each case's own Config, so a
-    sweep over ``controller.params.<p>`` or ``controller.name`` reaches the controller)."""
     name = cfg.get("controller.name")
     if not name:
         return None
@@ -134,10 +136,15 @@ def _controller_from_cfg(cfg) -> dict | None:
             "from_config": True}
 
 
+# the entry of the experiment's `controller` section (None - open loop).
 def _main_controller(exp: Experiment) -> dict | None:
     return _controller_from_cfg(exp.cfg)
 
 
+# choose the case start state.
+# use the controller entry first, then experiment.start, then the scenario's ResetSpec.
+# a warm ResetSpec selects warm.
+# Any other ResetSpec, or no setting, selects cold.
 def _start_of(exp: Experiment, entry: dict | None, sc) -> str:
     if entry is not None and entry.get("start"):
         return entry["start"]
@@ -150,42 +157,45 @@ def _start_of(exp: Experiment, entry: dict | None, sc) -> str:
     return "cold"
 
 
+# the runner options of a start state (STARTS).
 def _start_kwargs(start: str) -> dict:
     if start == "warm":
-        # the quasi-static oracle lock codes, a ring that its heater-up order cannot lock (negative heater power)
-        # moved to the next, bluer order (integrator 2026-10-10; identical codes when every ring has one, e.g. the
-        # nominal g26 world)
-        return {"heater_code": "quasi_static_reachable", "settle": True, "reset_protocol": "branch_high"}
+        # the oracle lock codes of solve_locked_steady_state, with a ring that its heater-up order cannot lock (negative heater power) moved to the next, bluer order (the codes are identical when every ring has one, for example in the nominal g26 world)
+        return {"heater_code": "locked_steady_state_reachable", "settle": True, "reset_protocol": "branch_high"}
     if start == "cold_settled":
         return {"settle": True, "reset_protocol": "branch_low"}
     return {}
 
 
+# Plant ticks per controller period (1 without a controller rate).
 def _period_ticks(cfg) -> int:
     dt = float(cfg.get("sim.dt_plant_s"))
     rate = cfg.get("controller_interface.update_rate_hz")
     return max(1, int(round(1.0 / (float(rate) * dt)))) if rate else 1
 
 
+# the Scenario of a config's scenario section.
 def _scenario(cfg):
-    from mrm.scenarios import registry as scen_registry
-    return scen_registry.from_config(cfg)
+    from mrm.scenarios import registry as scenario_registry
+    return scenario_registry.from_config(cfg)
 
 
+# True when a component of the scenario sets the base temperature (absolute thermal.t_base_k).
 def _drives_base_temperature(sc) -> bool:
     return any(c.signal in ("thermal.t_base_k",) and getattr(c, "absolute", False) for c in sc.all_components)
 
 
+# the static scenario with the main scenario's signal defaults (ambient, bias, transition density).
 def _self_ref_scenario(sc):
-    """The static scenario with the main scenario's signal defaults (ambient, bias, transition density)."""
-    from mrm.scenarios import library as lib
+    from mrm.scenarios import library
     if _drives_base_temperature(sc):
         raise ExperimentError(f"experiment.self_reference: scenario {sc.name!r} drives the base temperature with "
                               f"a component (its operating point at t = 0 is not a static one); use "
                               f"metrics.lock_reference oracle or line")
-    return lib.static().replace(defaults=dict(sc.defaults), reset=sc.reset)
+    return library.static().replace(defaults=dict(sc.defaults), reset=sc.reset)
 
 
+# the controller object of an entry (None - open loop).
 def _make_controller(entry: dict | None):
     if entry is None:
         return None
@@ -193,6 +203,7 @@ def _make_controller(entry: dict | None):
     return registry.create(entry["name"], dict(entry.get("params") or {}))
 
 
+# the final Truth as a dict of arrays (for trace.h5).
 def _truth_dict(t) -> dict:
     out = {k: np.asarray(v) for k, v in (t.fields or {}).items()}
     for k in ("p_chip_w", "p_out_w", "lam_m", "t_obs"):
@@ -203,35 +214,45 @@ def _truth_dict(t) -> dict:
     return out
 
 
+# choose a monitor-envelope window length in plant ticks.
+# scoring starts at sf_ticks and the run ends at n_ticks.
+# a window must start at the scoring boundary to avoid mixing unscored startup into its extremes.
+# a window must end at the run boundary to include the last ticks.
+# the greatest common divisor of the two boundaries satisfies both with the fewest windows.
+# use that divisor if it gives at most max_windows windows.
+# Otherwise choose the smallest divisor of sf_ticks at or above the minimum window length.
+# this can leave an incomplete final window unrecorded.
+# if no divisor is possible, use the minimum length and discard the window that crosses the scoring boundary.
 def _monitor_decimation(n_ticks: int, sf_ticks: int, max_windows: int = 10_000) -> int:
-    """Window length (ticks) of the monitor min / max record of a self-referenced run.
-
-    The windows must start at the scoring start ``sf_ticks`` (a window that straddles it would mix the unscored
-    start-up into the extremes) and should end at ``n_ticks`` (the record keeps complete windows only, so a remainder
-    would leave the last ticks unjudged). The largest common divisor g = gcd(n_ticks, sf_ticks) does both with the
-    fewest windows; it is used when it keeps <= max_windows windows. Otherwise the smallest divisor of sf_ticks that
-    keeps <= max_windows windows (the last n_ticks mod d ticks are then not covered), else that minimum length (the
-    window holding the scoring start is dropped)."""
-    n, sf = int(n_ticks), int(sf_ticks)
-    lo = max(1, -(-n // max_windows))
-    g = math.gcd(n, sf) if sf > 0 else n
-    if g >= lo:
-        return g
-    if sf >= lo:
-        return min(d for d in range(lo, sf + 1) if sf % d == 0)
-    return lo
+    total_ticks, score_start_tick = int(n_ticks), int(sf_ticks)
+    min_window_ticks = max(1, -(-total_ticks // max_windows))
+    aligned_window_ticks = math.gcd(total_ticks, score_start_tick) if score_start_tick > 0 else total_ticks
+    if aligned_window_ticks >= min_window_ticks:
+        return aligned_window_ticks
+    if score_start_tick >= min_window_ticks:
+        return min(window_ticks for window_ticks in range(min_window_ticks, score_start_tick + 1)
+                   if score_start_tick % window_ticks == 0)
+    return min_window_ticks
 
 
+# the runner options that come from the extension keys (threads, histogram, oracle).
 def _runner_kwargs(exp: Experiment) -> dict:
     return {"n_threads": exp.n_threads, "histogram": bool(exp.option("histogram")), "oracle": bool(exp.option(
         "oracle"))}
 
 
+# run one case and its optional self-reference pre-run.
+# the pre-run measures each ring's steady detuning in pm and monitor current in A under static conditions.
+# start the main run again with the same worlds, controller and start settings.
+# use the measured detuning as its lock target.
+# Monitor min/max windows then give current errors relative to that operating point.
+# a side-of-fringe lock has a deliberate offset from the line and oracle.
+# this reference measures loop dynamics around that offset.
+# return metrics, traces, final Truth, provenance, warnings and wall time in s.
 def _execute(exp: Experiment, case: Case, log: Callable = None) -> CaseResult:
-    """Run one case (and its self-reference pre-run) on the engine."""
     from mrm.sim import runner
     t0 = time.perf_counter()
-    # the case's own Config and controller (a from_config entry is rebuilt from it: sweeps over controller.params)
+    # rebuild a from_config controller from this case so controller.params sweeps take effect
     cfg, entry, ov, alts = _case_config(exp, case)
     sc = case.scenario if case.scenario is not None else _scenario(cfg)
     start_kw = _start_kwargs(case.start)
@@ -243,85 +264,87 @@ def _execute(exp: Experiment, case: Case, log: Callable = None) -> CaseResult:
     ref = None
     metrics_kw: dict = {}
     caught: list[str] = []
-    rkw = _runner_kwargs(exp)
+    runner_kw = _runner_kwargs(exp)
     with warnings.catch_warnings(record=True) as wl:
         warnings.simplefilter("always")
         if case.self_reference is not None:
-            sr = dict(case.self_reference)
-            dur = float(sr.get("duration_s", 0.02))
-            win = float(sr.get("window_s", 0.005))
+            ref_opts = dict(case.self_reference)
+            dur = float(ref_opts.get("duration_s", 0.02))
+            win = float(ref_opts.get("window_s", 0.005))
             dt_s = float(cfg.get("sim.dt_plant_s"))
-            per = _period_ticks(cfg)
-            # ~10 window means inside the reference window (whole controller periods): bounded memory at any B
-            dec = max(per, per * int(round(win / dt_s / 10.0 / per)))
-            rec = [RecordSpec("detuning_m", dec, "mean"), RecordSpec("i_monitor_a", dec, "mean")]
-            pre = runner.run(cfg, _make_controller(entry), _self_ref_scenario(sc), duration_s=dur,
-                             batch=case.batch, seeds=seeds, record=rec, uncertainty=case.uncertainty,
-                             variation=case.variation, **start_kw, **rkw)
-            tr = pre.trace
-            t = np.asarray(tr[rec[0].key]["t_s"])                  # window END times
-            # the windows that lie inside the last window_s of the pre-run (start >= end - window_s)
-            sel = (t - dec * dt_s) >= (t[-1] - win) - 0.5 * dt_s if t.size else np.zeros(0, bool)
-            if not np.any(sel):
-                raise ExperimentError(f"experiment.self_reference: no complete {dec}-tick window inside the last "
+            period = _period_ticks(cfg)
+            # keep about 10 mean samples in the reference window, each spanning whole controller periods
+            ref_dec = max(period, period * int(round(win / dt_s / 10.0 / period)))
+            rec = [RecordSpec("detuning_m", ref_dec, "mean"), RecordSpec("i_monitor_a", ref_dec, "mean")]
+            pre_run = runner.run(cfg, _make_controller(entry), _self_ref_scenario(sc), duration_s=dur,
+                                 batch=case.batch, seeds=seeds, record=rec, uncertainty=case.uncertainty,
+                                 variation=case.variation, **start_kw, **runner_kw)
+            pre_trace = pre_run.trace
+            t_end = np.asarray(pre_trace[rec[0].key]["t_s"])            # window end times in s
+            # include only complete windows inside the final window_s of the pre-run
+            in_window = ((t_end - ref_dec * dt_s) >= (t_end[-1] - win) - 0.5 * dt_s if t_end.size
+                         else np.zeros(0, bool))
+            if not np.any(in_window):
+                raise ExperimentError(f"experiment.self_reference: no complete {ref_dec}-tick window inside the last "
                                       f"window_s = {win} s of the {dur} s pre-run")
-            d_ref = np.median(np.asarray(tr[rec[0].key]["value"])[sel], axis=0) * 1e12      # (B, N) pm
-            i_ref = np.median(np.asarray(tr[rec[1].key]["value"])[sel], axis=0)             # (B, N) A
+            d_ref = np.median(np.asarray(pre_trace[rec[0].key]["value"])[in_window], axis=0) * 1e12    # (B, N) pm
+            i_ref = np.median(np.asarray(pre_trace[rec[1].key]["value"])[in_window], axis=0)           # (B, N) A
             ref = {"d_ref_pm": d_ref, "i_monitor_ref_a": i_ref, "duration_s": dur, "window_s": win,
-                   "wall_s": pre.wall_s, "n_windows": int(np.sum(sel))}
+                   "wall_s": pre_run.wall_s, "n_windows": int(np.sum(in_window))}
             metrics_kw = {"lock_reference": "target", "lock_target_pm": d_ref}
-            # monitor envelope for the monitor-error metrics: windows aligned on the scoring start and on the end
-            # of the run (the min / max of window extremes is exact at any decimation), at most ~10 000 windows
+            # align monitor-envelope windows with the scoring boundaries when possible.
+            # Taking min/max over these window extremes preserves the exact extremes of all recorded ticks.
             sf_ticks = int(round(float(exp.option("score_from_s") or 0.0) / dt_s))
-            dmon = _monitor_decimation(n_ticks, sf_ticks)
-            mon = [RecordSpec("i_monitor_a", dmon, "min"), RecordSpec("i_monitor_a", dmon, "max")]
+            mon_dec = _monitor_decimation(n_ticks, sf_ticks)
+            mon = [RecordSpec("i_monitor_a", mon_dec, "min"), RecordSpec("i_monitor_a", mon_dec, "max")]
             have = {r.key for r in (record or [])}
             record = list(record or []) + [r for r in mon if r.key not in have]
-        sf = exp.option("score_from_s")
+        score_from_s = exp.option("score_from_s")
         res = runner.run(cfg, _make_controller(entry), sc, duration_s=case.duration_s, batch=case.batch,
                          seeds=seeds, record=record or None, metrics=metrics_kw or None,
                          uncertainty=case.uncertainty, variation=case.variation,
-                         **({"score_from_s": sf} if sf else {}), **start_kw, **rkw)
+                         **({"score_from_s": score_from_s} if score_from_s else {}), **start_kw, **runner_kw)
     for w in wl:
         msg = f"{w.category.__name__}: {w.message}"
         if msg not in caught:
             caught.append(msg)
-    m = dict(res.metrics)
+    metrics = dict(res.metrics)
     ws_info = (res.manifest_inputs.get("warm_start") or {})
     if ws_info.get("no_code") is not None:
-        m["warm_start_no_code"] = np.asarray(ws_info["no_code"], bool)
+        metrics["warm_start_no_code"] = np.asarray(ws_info["no_code"], bool)
     if ws_info.get("supply_limited") is not None:
-        m["warm_start_supply_limited"] = np.asarray(ws_info["supply_limited"], bool)            # (B,)
+        metrics["warm_start_supply_limited"] = np.asarray(ws_info["supply_limited"], bool)            # (B,)
     if ws_info.get("order_hopped") is not None:
-        m["warm_start_order_hopped"] = np.asarray(ws_info["order_hopped"], bool)
+        metrics["warm_start_order_hopped"] = np.asarray(ws_info["order_hopped"], bool)
     if ref is not None and res.trace:
         t_w = np.asarray(res.trace[mon[0].key]["t_s"])
-        keep = (t_w - dmon * dt_s) >= float(exp.option("score_from_s") or 0.0) - 0.5 * dt_s   # windows after it
+        keep = (t_w - mon_dec * dt_s) >= float(exp.option("score_from_s") or 0.0) - 0.5 * dt_s   # windows after it
         lo = np.asarray(res.trace[mon[0].key]["value"])[keep]
         hi = np.asarray(res.trace[mon[1].key]["value"])[keep]
         iref = ref["i_monitor_ref_a"]
         with np.errstate(divide="ignore", invalid="ignore"):
-            m["monitor_error_pct_min"] = (lo.min(axis=0) - iref) / iref * 100.0 if lo.size else np.full_like(iref,
-                                                                                                         np.nan)
-            m["monitor_error_pct_max"] = (hi.max(axis=0) - iref) / iref * 100.0 if hi.size else np.full_like(iref,
-                                                                                                         np.nan)
-            m["monitor_dev_ua_max"] = (np.maximum(np.abs(hi.max(axis=0) - iref), np.abs(lo.min(axis=0) - iref))
-                                       * 1e6 if lo.size else np.full_like(iref, np.nan))
+            metrics["monitor_error_pct_min"] = ((lo.min(axis=0) - iref) / iref * 100.0 if lo.size
+                                                else np.full_like(iref, np.nan))
+            metrics["monitor_error_pct_max"] = ((hi.max(axis=0) - iref) / iref * 100.0 if hi.size
+                                                else np.full_like(iref, np.nan))
+            metrics["monitor_dev_ua_max"] = (np.maximum(np.abs(hi.max(axis=0) - iref), np.abs(lo.min(axis=0) - iref))
+                                             * 1e6 if lo.size else np.full_like(iref, np.nan))
     wall = time.perf_counter() - t0
-    mi = dict(res.manifest_inputs)
-    mi["start"] = case.start
-    mi["controller_entry"] = entry
-    mi["overrides"] = ov
-    mi["alts"] = alts
-    mi["case_config_hash"] = cfg.hash()
+    manifest_inputs = dict(res.manifest_inputs)
+    manifest_inputs["start"] = case.start
+    manifest_inputs["controller_entry"] = entry
+    manifest_inputs["overrides"] = ov
+    manifest_inputs["alts"] = alts
+    manifest_inputs["case_config_hash"] = cfg.hash()
     if log:
         log(f"  {case.label}: B = {case.batch}, {case.duration_s:g} s simulated, {wall:.1f} s wall")
-    return CaseResult(label=case.label, metrics=m, trace=res.trace, truth_final=_truth_dict(res.truth_final),
-                      manifest_inputs=mi, wall_s=wall, warnings=caught, reference=ref, group=case.group,
+    return CaseResult(label=case.label, metrics=metrics, trace=res.trace, truth_final=_truth_dict(res.truth_final),
+                      manifest_inputs=manifest_inputs, wall_s=wall, warnings=caught, reference=ref, group=case.group,
                       meta=dict(case.meta))
 
 
-# ================================================================================================ planning
+# planning
+# experiment.duration_s, else the scenario's duration (compressed, whole ticks).
 def _duration(exp: Experiment, sc=None) -> float:
     d = exp.duration_s
     if d is not None:
@@ -332,27 +355,39 @@ def _duration(exp: Experiment, sc=None) -> float:
     raise ExperimentError("experiment.duration_s is required (the scenario declares no duration)")
 
 
-def _unc_var(exp: Experiment, *, default_unc: str, default_var: str) -> tuple[str, str]:
+# (uncertainty, variation) of a case - the experiment's own values when the file or --set gives them, else the kind's defaults.
+def _uncertainty_variation(exp: Experiment, *, default_unc: str, default_var: str) -> tuple[str, str]:
     u = exp.get("experiment.uncertainty") if exp.given("experiment.uncertainty") else default_unc
     v = exp.get("experiment.variation") if exp.given("experiment.variation") else default_var
     return str(u), str(v)
 
 
+# build the cases for this experiment kind without running the engine.
+# `run` has one main case with batch worlds and default Truth records.
+# `sweep` follows the Cartesian product of grid axes.
+# `mc` chunks sample-mode worlds at max_worlds_per_plant and offsets all seeds by the first world.
+# a Latin-hypercube design must stay in one Plant because its samples depend on the total world count.
+# `compare` uses each controller on a nominal world, named corners and n_mc worlds.
+# `robust` uses the same sets for one controller.
+# both default to NAMED_CORNERS and 256 Latin-hypercube worlds.
+# `acceptance` uses a main case with batch worlds, then only the corners and n_mc worlds requested.
+# these kinds default to metrics only.
+# return no cases for locked_steady_state because its handler uses a static grid.
+# `_kind_run` adds convergence cases when compression needs validation.
+# `estimate` includes their cost separately.
 def _plan(exp: Experiment) -> list[Case]:
-    """The cases an experiment runs (kind-specific; the convergence cases of a compressed run are added by
-    _kind_run itself and costed by :func:`estimate`)."""
     kind = exp.kind
     if kind not in KINDS:
         raise ExperimentError(f"experiment.kind {kind!r} not in {KINDS}")
     cfg = exp.cfg
     sc = _scenario(cfg)
-    if kind == "quasi_static":
+    if kind == "locked_steady_state":
         return []
     ctrl = _main_controller(exp)
     sref = exp.option("self_reference")
     if kind == "run":
-        u, v = _unc_var(exp, default_unc=str(exp.get("experiment.uncertainty")),
-                        default_var=str(exp.get("experiment.variation")))
+        u, v = _uncertainty_variation(exp, default_unc=str(exp.get("experiment.uncertainty")),
+                                      default_var=str(exp.get("experiment.variation")))
         rec = exp.option("record")
         n_ticks = int(round(_duration(exp, sc) / float(cfg.get("sim.dt_plant_s"))))
         return [Case("main", controller=ctrl, batch=exp.batch, uncertainty=u, variation=v,
@@ -367,8 +402,8 @@ def _plan(exp: Experiment) -> list[Case]:
         cases = []
         for i, (assign, ov, alts, centry) in enumerate(_grid_points(exp)):
             c = centry if centry is not None else ctrl
-            u, v = _unc_var(exp, default_unc=str(exp.get("experiment.uncertainty")),
-                            default_var=str(exp.get("experiment.variation")))
+            u, v = _uncertainty_variation(exp, default_unc=str(exp.get("experiment.uncertainty")),
+                                          default_var=str(exp.get("experiment.variation")))
             cases.append(Case(f"point_{i:03d}", controller=c, overrides=tuple(ov), alts=alts, batch=exp.batch,
                               uncertainty=u, variation=v, duration_s=dur, record=rec,
                               start=_start_of(exp, c, sc), self_reference=sref, group="sweep",
@@ -376,8 +411,8 @@ def _plan(exp: Experiment) -> list[Case]:
         return cases
     if kind == "mc":
         n = exp.n_mc or exp.batch
-        u, v = _unc_var(exp, default_unc=str(exp.get("experiment.uncertainty")),
-                        default_var=str(exp.get("experiment.variation")))
+        u, v = _uncertainty_variation(exp, default_unc=str(exp.get("experiment.uncertainty")),
+                                      default_var=str(exp.get("experiment.variation")))
         if u == "nominal":
             raise ExperimentError("experiment.kind mc needs experiment.uncertainty sample or lhs")
         cap = int(exp.option("max_worlds_per_plant"))
@@ -415,7 +450,7 @@ def _plan(exp: Experiment) -> list[Case]:
             lab = e["label"] if e is not None else "open_loop"
             st = _start_of(exp, e, sc)
             if kind == "acceptance":
-                u, v = _unc_var(exp, default_unc="nominal", default_var="off")
+                u, v = _uncertainty_variation(exp, default_unc="nominal", default_var="off")
                 cases.append(Case("main" if len(entries) == 1 else f"{lab}/main", controller=e, batch=exp.batch,
                                   uncertainty=u, variation=v, duration_s=dur, record=rec, start=st,
                                   self_reference=sref, group=lab, meta={"set": "main"}))
@@ -428,7 +463,7 @@ def _plan(exp: Experiment) -> list[Case]:
                                   variation="off", duration_s=dur, record=rec, start=st, self_reference=sref,
                                   group=lab, meta={"set": "corner", "corner": cn}))
             if n_mc:
-                u, v = _unc_var(exp, default_unc="lhs", default_var=str(exp.get("experiment.variation")))
+                u, v = _uncertainty_variation(exp, default_unc="lhs", default_var=str(exp.get("experiment.variation")))
                 if kind == "acceptance" and not exp.given("experiment.uncertainty"):
                     u = "lhs"
                 if u == "nominal":
@@ -440,45 +475,48 @@ def _plan(exp: Experiment) -> list[Case]:
     raise ExperimentError(f"unhandled kind {kind}")  # pragma: no cover
 
 
+# build the sweep grid's Cartesian product in grid-key order.
+# ordinary keys set config paths in config units.
+# `alt:<path>` selects a leaf alternative or uncertainty entry.
+# `corner` merges a corner's alternatives.
+# `controller` selects a controller entry.
+# return one (assignment, overrides, alts, controller entry) tuple per point.
 def _grid_points(exp: Experiment) -> list[tuple[dict, list[str], dict, dict | None]]:
-    """[(assignment, overrides, alts, controller entry)] for every point of the sweep grid (Cartesian product, in
-    the order of the grid keys)."""
     grid = exp.grid
     if not grid:
         raise ExperimentError("experiment.kind sweep needs experiment.grid {key: [values]}")
     keys = list(grid)
-    vals = []
+    axis_values = []
     for k in keys:
         v = grid[k]
         if not isinstance(v, (list, tuple)) or not v:
             raise ExperimentError(f"experiment.grid.{k}: a non-empty list of values")
-        vals.append(list(v))
-    pts = []
-    for combo in itertools.product(*vals):
-        ov, alts, centry = [], {}, None
-        assign = {}
+        axis_values.append(list(v))
+    points = []
+    for combo in itertools.product(*axis_values):
+        overrides, alts, controller_entry = [], {}, None
+        assignment = {}
         for k, v in zip(keys, combo):
-            assign[k] = v
+            assignment[k] = v
             if k == "corner":
                 alts.update(_corners_from_names([v], exp)[0][1])
             elif k == "controller":
-                centry = _controller_entry(v)
+                controller_entry = _controller_entry(v)
             elif k.startswith("alt:"):
                 alts[k[4:]] = str(v)
             else:
-                ov.append(_ov_str(k, v))
-        pts.append((assign, ov, alts, centry))
-    return pts
+                overrides.append(_override_str(k, v))
+        points.append((assignment, overrides, alts, controller_entry))
+    return points
 
 
-# ================================================================================================ convergence
+# compression convergence
+# hash the config, start state, world definitions and scoring settings covered by a certificate.
+# omit the experiment section and scenario.time_compression.
+# this lets one certificate cover another duration or compression factor with the same plant, controller and scenario.
+# `worlds` holds batch, uncertainty, variation, seeds and score_from_s.
+# a nominal-world certificate cannot cover sampled worlds.
 def plant_fingerprint(cfg, start: str, worlds: Mapping | None = None) -> str:
-    """Fingerprint of everything a compression convergence certificate covers (07 P0-10): the resolved config
-    without the ``experiment`` section and without ``scenario.time_compression`` (so the certificate of one
-    experiment holds for another of the same plant, controller and scenario, e.g. another duration), plus the start
-    state and ``worlds``: what defines the worlds the convergence was shown on and how they were scored ({batch,
-    uncertainty, variation, seeds, score_from_s}; a certificate shown on the nominal world does not cover sampled
-    worlds)."""
     from mrm.sim.manifest import to_jsonable
     tree = copy.deepcopy(cfg.resolved_tree())
     tree.pop("experiment", None)
@@ -489,16 +527,15 @@ def plant_fingerprint(cfg, start: str, worlds: Mapping | None = None) -> str:
     return hashlib.sha256(blob.encode()).hexdigest()
 
 
+# the world-defining settings of a case (plant_fingerprint `worlds`).
 def _worlds_of(exp: Experiment, case: Case) -> dict:
-    """The world-defining settings of a case (plant_fingerprint ``worlds``)."""
     return {"batch": int(case.batch), "uncertainty": case.uncertainty, "variation": case.variation,
             "seeds": dict(case.seeds if case.seeds is not None else exp.seeds),
             "score_from_s": float(exp.option("score_from_s") or 0.0)}
 
 
+# a ConvergenceCertificate from a run directory or its convergence.json (a relative path is relative to the working directory).
 def load_certificate(path: str | Path):
-    """A ConvergenceCertificate from a run directory or its convergence.json (a relative path is relative to the
-    working directory)."""
     from mrm.scenarios import ConvergenceCertificate
     p = Path(path)
     if p.is_dir():
@@ -513,15 +550,17 @@ def load_certificate(path: str | Path):
     return ConvergenceCertificate.from_dict(cert)
 
 
+# resolve one case's Config, controller entry, overrides and alternatives.
+# apply the case's overrides first and the controller entry's overrides second.
+# Rebuild a `from_config` controller from the resolved Config so controller parameter sweeps take effect.
+# return all four values.
 def _case_config(exp: Experiment, case: Case):
-    """(Config, controller entry) of one case: the experiment config with the case's and its controller entry's
-    overrides and alternatives; a from_config entry is rebuilt from that Config (sweeps over controller.params)."""
     entry = case.controller
-    ov = list(case.overrides) + (list(entry.get("overrides", [])) if entry else [])
+    overrides = list(case.overrides) + (list(entry.get("overrides", [])) if entry else [])
     alts = dict(case.alts)
     if entry:
         alts.update(entry.get("alts") or {})
-    cfg = exp.config(tuple(ov), alts)
+    cfg = exp.config(tuple(overrides), alts)
     if entry is not None and entry.get("from_config"):
         entry = _controller_from_cfg(cfg)
-    return cfg, entry, ov, alts
+    return cfg, entry, overrides, alts

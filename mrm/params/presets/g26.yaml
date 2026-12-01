@@ -228,24 +228,8 @@ meta:
       "crosstalk": {status: unknown, keys: [ring.thermal.xt_nearest_frac], reason: "imec literature (1-10 %); PAT-1 calls it negligible"}
       "production distributions": {status: unknown, keys: [variation.geometry, variation.ring.heater.p_fsr_mw], reason: "G25 60-die wafer maps (P_FSR, R) and 500-part responsivity only; geometry spread from Berkeley literature"}
 
-fidelity:
-  self_heating: "on"                 # on in every preset except teaching_* (self-heating changes the lock side)
-  thermo_optic_order: 2              # one thermo-optic anchor — s(T) = s0 (1 + beta (T - T0))
-  thermal_model: interim             # docs/ARCHITECTURE.md 5.3: interim until the FEM ROM passes the calibration split
-  junction_model: analytic
-  optics_model: exact
-  backscatter: "off"                 # schema default; turn on for BiDi and reflection studies (cost, plant_optics 2)
-  shot_noise: "on"
-  pattern_noise: "off"
-  data_modulation: mean
-  nonlinear_optics: "off"            # TPA, FCA, and Kerr — excluded with a computed bound
-  heater_anchor: fsr_integral       # Z = dT_FSR/P_FSR from the full tuning interval.
-                                   # lock_slope is 4-5 percent lower and depends on offset.
-                                   # select it explicitly with --set for comparison.
-
 sim:
   dt_plant_s: 1.0e-6                 # 1 us is enough because the self-heating solve is implicit
-  substep_policy: fixed
   reset_protocol: laser_ramp         # reset through a defined history — the lasers ramp up, every heater at code_min
   # The lasers ramp over >= 10 tau_slow. tau_slow x time_scale_slow is at most 2 x 45.7 us (undercut
   # family) in the drawn worlds and 300 us in the textbook corner (time scales pinned at 1), so 3 ms covers every
@@ -631,12 +615,15 @@ ring:
     alpha_l_slope_per_k2: {value: 8.4e-9, provenance: literature, generation: none, source: OKA84,
                            note: "d alpha_L/dT at 298 K (mrm.materials: 8.42e-9 /K^2)"}
     backscatter_splitting_ghz:
-      value: 7.0
-      provenance: inferred
+      value: 0.0
+      provenance: assumed
       generation: none
-      source: BAH18
-      range: [1.0, 10.0]
-      note: "CW/CCW splitting 2|beta|/2pi: r_bs = 0.0124 per round trip (AIM ring, Bahadori 2018) gives ~7 GHz at FSR 1.8 THz (03 key finding 7); 07 P2-2 range 1-10 GHz. Used only with fidelity.backscatter on"
+      source: MODEL
+      range: [0.0, 10.0]
+      note: "G26 has no measured splitting in the source data. The nominal reference uses an unsplit ring. The same field equations accept finite splitting in a physical parameter sweep."
+      alternatives:
+        aim_ring: {value: 7.0, provenance: inferred, generation: none, source: BAH18,
+                   note: "Bahadori 2018 reports r_bs = 0.0124 per round trip for an AIM ring. At FSR 1.8 THz this implies about 7 GHz separation of the two resonances. Prior study range 1–10 GHz."}
     backscatter_orders: 5
     tcmt_orders: 3
   thermal:
@@ -707,8 +694,6 @@ ring:
     family: inring_noundercut          # default family; "heater and PN inside the ring" (LM26-S slide 7 schematic)
     stack: side_by_side                # G26 SerDes beside the PIC
     scaling_hypothesis: resistance     # tau scales with its residue (tau = RC)
-    xt_tau_law: capped                 # docs/handoff/plant_thermal.md 6.1: the uncapped crosstalk law is not monotone
-    crosstalk_dynamics: imec
     tau_fast_s:
       value: 3.18e-6
       provenance: literature

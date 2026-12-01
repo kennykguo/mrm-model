@@ -10,6 +10,7 @@ comparison; corner contents in the experiment hash and in inputs/; and doc strin
 """
 from __future__ import annotations
 
+from mrm.sim.experiments import case_plan, configuration, scoring, settings
 import json
 import inspect
 import re
@@ -20,7 +21,6 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from mrm.sim.experiments import case_plan, configuration, scoring
 from mrm.sim import experiment
 from mrm.sim import manifest
 
@@ -273,7 +273,7 @@ def test_named_corner_presets_reach_the_compare_hash(tmp_path, monkeypatch):
 # ----------------------------------------------------------------------------------- doc text that names code behaviour
 
 def test_warm_start_option_doc_names_the_runner_mode_it_uses():
-    doc = experiment._EXTENSION_BY_NAME["start"].doc
+    doc = settings._EXTENSION_BY_NAME["start"].doc
     kw = case_plan._start_kwargs("warm")
     assert f"heater_code='{kw['heater_code']}'" in doc and kw["reset_protocol"] in doc
 

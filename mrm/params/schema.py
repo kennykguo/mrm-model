@@ -22,7 +22,7 @@
 from __future__ import annotations
 
 import difflib
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Callable, Iterable
 
 from mrm.params.units import UnitError, parse_key
@@ -82,7 +82,7 @@ class Key:
 
 
 # build an all-pairs condition, allowing multiple values at each path.
-# when("fidelity.thermal_model", "rom") tests one path.
+# when("ring.heater.driver_mode", "current") selects a current-driven heater.
 # pass (path, allowed_values) pairs to combine paths.
 def when(*pairs) -> Condition:
     if len(pairs) >= 2 and isinstance(pairs[0], str):
@@ -124,6 +124,7 @@ ENUM_ALIASES = {
 }
 # keys that were deleted or renamed - a file that still uses one gets this message instead of a did-you-mean
 DELETED = {
+    "ring.thermal.rom_file": "FEM artefacts are evaluated by the offline thermal validation tools",
     "ring.optics.absorbed_fraction": "deleted: the heat fraction now comes from ring.optics.loss_budget",
     "ring.optics.d2n_eff_dt2_per_k2": "deleted: relation R1 derives d2n_eff/dT2 from s(T) = s0*(1 + beta*(T - T0)); "
                                       "set ring.thermal.dlambda_dt_beta_per_k",
@@ -150,9 +151,6 @@ DELETED = {
 
 # shared conditions, records
 
-_THERMAL_ROM = when("fidelity.thermal_model", "rom")
-_THERMAL_INTERIM = when("fidelity.thermal_model", "interim")
-_THERMO_OPTIC_ORDER2 = when("fidelity.thermo_optic_order", 2)
 
 _SITE_FIELDS = (
     P("x_um", doc="site x position", level="global"),
@@ -200,36 +198,32 @@ _KEYS: list[Key] = [
       "tests/closure/test_presets.py)"),
 
     # fidelity
-    S("fidelity.self_heating", "enum", "optical self-heating: the absorbed light heats its own ring",
-      enum=("on", "off"), default="on"),
-    S("fidelity.thermo_optic_order", "enum", "1: constant dlambda/dT; 2: s0*(1+beta*(T-T0))",
-      enum=(1, 2), default=2),
-    S("fidelity.thermal_model", "enum", "interim three-pole model with preset numbers (used until the FEM ROM of the "
-      "heater family exists), or a FEM reduced-order model (ROM) artefact", enum=("interim", "rom"),
-      default="interim"),
-    S("fidelity.junction_model", "enum", "analytic depletion junction",
-      enum=("analytic",), default="analytic"),
-    S("fidelity.optics_model", "enum", "exact two-direction add-drop ring - the steady-state TCMT comparison is archived",
-      enum=("exact",), default="exact"),
-    S("fidelity.backscatter", "enum", "CW/CCW coupling by backscatter", enum=("off", "on"), default="off"),
-    S("fidelity.shot_noise", "enum", "photodiode shot noise", enum=("on", "off"), default="on"),
-    S("fidelity.pattern_noise", "enum", "ones-density noise of the data pattern",
+    # Single-value entries also validate previously saved runs that record the model explicitly.
+    S("fidelity.self_heating", "enum", "absorbed light heats its ring during the implicit thermal step",
+      enum=("on",), default="on"),
+    S("fidelity.thermo_optic_order", "enum", "integrate the measured temperature-dependent resonance slope",
+      enum=(2,), default=2),
+    S("fidelity.thermal_model", "enum", "thermal response tied to the measured heater and crosstalk anchors",
+      enum=("interim",), default="interim"),
+    S("fidelity.junction_model", "enum", "analytic depletion junction", enum=("analytic",), default="analytic"),
+    S("fidelity.optics_model", "enum", "exact two-direction add-drop ring", enum=("exact",), default="exact"),
+    S("fidelity.backscatter", "enum", "use the ring's physical mode splitting in the field equation",
+      enum=("on",), default="on"),
+    S("fidelity.shot_noise", "enum", "photodiode shot noise from the collected current", enum=("on",), default="on"),
+    S("fidelity.pattern_noise", "enum", "transmitted traffic pattern during one plant tick",
       enum=("off", "binomial", "prbs7", "prbs9", "prbs15", "prbs23", "prbs31"), default="off"),
-    S("fidelity.data_modulation", "enum", "mark-density mean or LUT correction", enum=("mean", "lut"),
-      default="mean"),
-    S("fidelity.nonlinear_optics", "enum", "TPA/FCA/Kerr: excluded with a computed bound", enum=("off",),
-      default="off"),
-    S("fidelity.heater_anchor", "enum", "how relation R2 turns the measured P_FSR into Z_heater->ring. fsr_integral "
-      "(default): Z = dT_FSR/P_FSR, with the integral of s(T) over the P_FSR sweep equal to one FSR; this is the "
-      "exact inversion of the anchor measurement. lock_slope (the first design form): Z = efficiency/s(T_lock); it "
-      "is 4 % low at the g26 nominal, and it makes Z depend on each ring's sampled offset",
-      enum=("lock_slope", "fsr_integral"), default="fsr_integral"),
+    S("fidelity.data_modulation", "enum", "weight the optical responses of both data levels by mark density",
+      enum=("mean",), default="mean"),
+    S("fidelity.nonlinear_optics", "enum", "TPA/FCA/Kerr excluded by the model's power bound",
+      enum=("off",), default="off"),
+    S("fidelity.heater_anchor", "enum", "infer thermal resistance over the full measured free spectral range",
+      enum=("fsr_integral",), default="fsr_integral"),
 
     # sim
     S("sim.dt_plant_s", "float", "plant tick; every hardware period and latency is a whole number of ticks",
       required=True, bounds=(1e-8, 1e-4)),
-    S("sim.substep_policy", "enum", "fixed: one substep per tick; auto: exact multi-tick thermal steps, with optics "
-      "substeps only where needed", enum=("fixed", "auto"), default="fixed"),
+    S("sim.substep_policy", "enum", "update heat, optical fields and measurements on every plant tick",
+      enum=("fixed",), default="fixed"),
     S("sim.min_samples_per_dither_period", "int", "auto substeps: least number of samples per dither period while "
       "a dither is active (a rule of the auto-substep design; realize() keeps it in TimingParams, but the current "
       "kernel does not read it)", default=8),
@@ -334,9 +328,9 @@ _KEYS: list[Key] = [
       level="ring", derived_only=True, relation=("R1_thermo_optic",)),
     P("ring.optics.alpha_l_per_k", doc="ring length expansion at T0, substrate-clamped",
       bounds=(0.0, 1e-4)),
-    P("ring.optics.alpha_l_slope_per_k2", doc="d alpha_L / dT", bounds=(-1e-7, 1e-7), required_if=_THERMO_OPTIC_ORDER2),
+    P("ring.optics.alpha_l_slope_per_k2", doc="d alpha_L / dT", bounds=(-1e-7, 1e-7), required=True),
     P("ring.optics.backscatter_splitting_ghz", doc="CW/CCW mode splitting 2|beta|/2pi (not the coupling rate)",
-      level="ring", required_if=when("fidelity.backscatter", "on"), bounds=(0.0, 100.0)),
+      level="ring", bounds=(0.0, 100.0)),
     S("ring.optics.backscatter_orders", "int", "M_b: number of independent complex beta values, one per longitudinal "
       "order, repeated periodically over the orders (use 5 or more)", default=5, bounds=(1, 64)),
     S("ring.optics.tcmt_orders", "int", "reserved legacy setting - unused by exact ring optics", default=3, bounds=(1, 63)),
@@ -347,7 +341,7 @@ _KEYS: list[Key] = [
       bounds=(10.0, 200.0)),
     P("ring.thermal.dlambda_dt_ref_ring_temp_c", doc="T0 of s0", required=True, relation=("R1_thermo_optic",),
       bounds=(-50.0, 250.0)),
-    P("ring.thermal.dlambda_dt_beta_per_k", doc="beta of s(T) = s0*(1+beta*(T-T0))", required_if=_THERMO_OPTIC_ORDER2,
+    P("ring.thermal.dlambda_dt_beta_per_k", doc="beta of s(T) = s0*(1+beta*(T-T0))", required=True,
       relation=("R1_thermo_optic",), bounds=(-0.01, 0.01)),
     P("ring.thermal.z_heater_ring_k_per_mw", doc="Z_heater->ring(0) (R2)", level="ring", derived_only=True,
       relation=("R2_heater_z",)),
@@ -363,62 +357,57 @@ _KEYS: list[Key] = [
       enum=("inring_noundercut", "silicide_undercut", "metal_above"), default="inring_noundercut", per_world=True),
     S("ring.thermal.stack", "enum", "die-stack hypothesis", enum=("side_by_side", "stacked_eic"),
       default="side_by_side", per_world=True),
-    S("ring.thermal.rom_file", "str", "extracted/thermal_rom_<family>_<film>.npz", required_if=_THERMAL_ROM,
-      forbidden_if=_THERMAL_INTERIM),
-    P("ring.thermal.tau_fast_s", doc="interim model, heater-to-own-ring path: fast pole", required_if=_THERMAL_INTERIM,
-      forbidden_if=_THERMAL_ROM, bounds=(1e-8, 1e-2)),
+    P("ring.thermal.tau_fast_s", doc="interim model, heater-to-own-ring path: fast pole", required=True,
+      bounds=(1e-8, 1e-2)),
     P("ring.thermal.share_fast_frac", doc="interim model, heater-to-own-ring path: DC share of the fast pole",
-      required_if=_THERMAL_INTERIM, forbidden_if=_THERMAL_ROM, bounds=(0.0, 1.0)),
-    P("ring.thermal.tau_slow_s", doc="interim model, heater-to-own-ring path: slow pole", required_if=_THERMAL_INTERIM,
-      forbidden_if=_THERMAL_ROM, bounds=(1e-8, 1.0)),
+      required=True, bounds=(0.0, 1.0)),
+    P("ring.thermal.tau_slow_s", doc="interim model, heater-to-own-ring path: slow pole", required=True,
+      bounds=(1e-8, 1.0)),
     P("ring.thermal.tail_tau_s", doc="interim model, heater-to-own-ring path: die/package tail pole",
-      required_if=_THERMAL_INTERIM, forbidden_if=_THERMAL_ROM, bounds=(1e-6, 10.0)),
+      required=True, bounds=(1e-6, 10.0)),
     P("ring.thermal.tail_share_frac", doc="interim model, heater-to-own-ring path: DC share of the tail (slow share "
-      "= 1 - fast - tail)", required_if=_THERMAL_INTERIM, forbidden_if=_THERMAL_ROM, bounds=(0.0, 1.0)),
+      "= 1 - fast - tail)", required=True, bounds=(0.0, 1.0)),
     P("ring.thermal.selfheat_tau_s", doc="sub-us waveguide-core pole of the optical self-heating path",
-      required_if=_THERMAL_INTERIM, forbidden_if=_THERMAL_ROM, bounds=(1e-9, 1e-4)),
+      required=True, bounds=(1e-9, 1e-4)),
     P("ring.thermal.selfheat_share_frac", doc="DC share of Z_opt in the sub-us pole (rest follows the heater "
       "poles); absent: (z - 1)/z, the largest passive share (mrm.plant.thermal.InterimRom)",
-      forbidden_if=_THERMAL_ROM, bounds=(0.0, 1.0)),
+      bounds=(0.0, 1.0)),
     P("ring.thermal.heater_self_ratio", doc="R_th,H / Z_heater->ring(0): heater resistor observing its own heater",
-      forbidden_if=_THERMAL_ROM, bounds=(1.0, 10.0)),
-    P("ring.thermal.heater_node_tau_s", doc="extra pole of the heater-resistor observer", forbidden_if=_THERMAL_ROM,
+      bounds=(1.0, 10.0)),
+    P("ring.thermal.heater_node_tau_s", doc="extra pole of the heater-resistor observer",
       bounds=(1e-9, 1e-3)),
-    P("ring.thermal.xt_next_frac", doc="interim crosstalk to the second rank of neighbours", forbidden_if=_THERMAL_ROM,
+    P("ring.thermal.xt_next_frac", doc="interim crosstalk to the second rank of neighbours",
       bounds=(0.0, 0.5)),
     P("ring.thermal.site_ref_um", doc="interim site coupling: equals xt_nearest_frac at this distance",
-      forbidden_if=_THERMAL_ROM, bounds=(1.0, 1e4)),
-    P("ring.thermal.site_max_frac", doc="interim site coupling cap", forbidden_if=_THERMAL_ROM, bounds=(0.0, 1.0)),
+      bounds=(1.0, 1e4)),
+    P("ring.thermal.site_max_frac", doc="interim site coupling cap", bounds=(0.0, 1.0)),
     P("ring.thermal.site_floor_frac", doc="interim site coupling floor at long range (die sensors, far sites), "
-      "fraction of the self DC: the package term; absent: xt_floor_frac", forbidden_if=_THERMAL_ROM,
+      "fraction of the self DC: the package term; absent: xt_floor_frac",
       bounds=(0.0, 0.5)),
-    P("ring.thermal.pd_offset_um", "list_float", "monitor PD offset from the ring centre (x, y)", level="global",
-      forbidden_if=_THERMAL_ROM),
-    P("ring.thermal.temp_sensor_offset_um", "list_float", "ring-attached sensor offset (x, y)", level="global",
-      forbidden_if=_THERMAL_ROM),
-    P("ring.thermal.driver_offset_um", "list_float", "driver offset from the ring centre (x, y)", level="global",
-      forbidden_if=_THERMAL_ROM),
-    S("ring.thermal.xt_tau_law", "enum", "crosstalk time-constant law: capped (monotone in distance) or literal (the "
-      "interim law as first specified; not monotone)", enum=("capped", "literal"), default="capped"),
-    S("ring.thermal.crosstalk_dynamics", "enum", "imec first-order crosstalk, or the self shape (textbook corner)",
-      enum=("imec", "self"), default="imec"),
+    P("ring.thermal.pd_offset_um", "list_float", "monitor PD offset from the ring centre (x, y)", level="global"),
+    P("ring.thermal.temp_sensor_offset_um", "list_float", "ring-attached sensor offset (x, y)", level="global"),
+    P("ring.thermal.driver_offset_um", "list_float", "driver offset from the ring centre (x, y)", level="global"),
+    S("ring.thermal.xt_tau_law", "enum", "monotone time constant with distance and a far-field cap",
+      enum=("capped",), default="capped"),
+    S("ring.thermal.crosstalk_dynamics", "enum", "first-order response anchored to imec crosstalk data",
+      enum=("imec",), default="imec"),
     S("ring.thermal.scaling_hypothesis", "enum", "how tau scales with the residue",
       enum=("resistance", "capacitance", "independent"), default="resistance", per_world=True),
     P("ring.thermal.xt_nearest_frac", doc="interim crosstalk to the nearest neighbour, fraction of the self DC",
-      required_if=_THERMAL_INTERIM, forbidden_if=_THERMAL_ROM, bounds=(0.0, 0.5)),
-    P("ring.thermal.xt_floor_frac", doc="interim crosstalk floor to every other ring", required_if=_THERMAL_INTERIM,
-      forbidden_if=_THERMAL_ROM, bounds=(0.0, 0.5)),
+      required=True, bounds=(0.0, 0.5)),
+    P("ring.thermal.xt_floor_frac", doc="interim crosstalk floor to every other ring", required=True,
+      bounds=(0.0, 0.5)),
     P("ring.thermal.xt_tau_ref_s", doc="tau_xt = max(xt_tau_min_s, xt_tau_ref_s*(d/xt_dist_ref_um)^2), d the "
       "heat-source-to-victim distance (centre distance less the ring radii)",
-      required_if=_THERMAL_INTERIM, forbidden_if=_THERMAL_ROM, bounds=(1e-6, 1.0)),
+      required=True, bounds=(1e-6, 1.0)),
     P("ring.thermal.xt_dist_ref_um", doc="reference heat-source-to-victim distance of xt_tau_ref_s (imec: 60 um at "
-      "a 100 um pitch)", required_if=_THERMAL_INTERIM,
-      forbidden_if=_THERMAL_ROM, bounds=(1.0, 1e4)),
-    P("ring.thermal.xt_tau_min_s", doc="floor of the crosstalk time constant", required_if=_THERMAL_INTERIM,
-      forbidden_if=_THERMAL_ROM, bounds=(1e-7, 1.0)),
+      "a 100 um pitch)", required=True,
+      bounds=(1.0, 1e4)),
+    P("ring.thermal.xt_tau_min_s", doc="floor of the crosstalk time constant", required=True,
+      bounds=(1e-7, 1.0)),
     P("ring.thermal.xt_tau_far_s", doc="crosstalk time constant beyond xt_far_um (absent: the printed X2 table, see "
-      "mrm.plant.thermal.crosstalk_tau_s)", forbidden_if=_THERMAL_ROM, bounds=(1e-6, 1.0)),
-    P("ring.thermal.xt_far_um", doc="distance beyond which xt_tau_far_s applies", forbidden_if=_THERMAL_ROM,
+      "mrm.plant.thermal.crosstalk_tau_s)", bounds=(1e-6, 1.0)),
+    P("ring.thermal.xt_far_um", doc="distance beyond which xt_tau_far_s applies",
       bounds=(1.0, 1e5)),
     P("ring.thermal.transport_delay_s", doc="optional per-pair transport delay", bounds=(0.0, 1e-3)),
 
@@ -426,7 +415,7 @@ _KEYS: list[Key] = [
     P("ring.heater.p_fsr_mw", doc="heater power per FSR: the heater anchor (R2)", level="ring",
       required=True, relation=("R2_heater_efficiency",), bounds=(1.0, 200.0)),
     P("ring.heater.p_fsr_ref_temp_c", doc="stage temperature of the P_FSR measurement (fsr_integral form)",
-      bounds=(-50.0, 150.0), required_if=when("fidelity.heater_anchor", "fsr_integral")),
+      bounds=(-50.0, 150.0), required=True),
     P("ring.heater.p_fsr_ref_wavelength_nm", doc="wavelength of the line the P_FSR measurement was made on: R2 takes "
       "FSR_lambda there, so the efficiency and Z_heater->ring are the same on every line (absent: each ring's line)",
       relation=("R2_heater_efficiency", "R2_heater_z"), bounds=(500.0, 3000.0)),

@@ -233,7 +233,7 @@ RF = Block("ring_float", "Per-ring floats S.ring_float", "Float values of each r
       "S.th_x S.th_u0 S.th_u1 world_float.t_base1 P.th_a P.th_c0 P.th_c1 P.th_lag_src P.th_obs_ptr P.th_heater_obs "
       "P.th_heater_src P.th_src_scale"),
     F("he_g", "Self gain from this step's heater power to its heater-resistor observer.", "K/W", "tick",
-      "heater_split: kernel._th_gains",
+      "heater_split: kernel._thermal_gains",
       "P.th_c0 P.th_c1 P.th_lag_src P.th_obs_ptr P.th_heater_obs P.th_heater_src P.th_src_scale"),
     # thermal and self-heating
     F("p_prev",
@@ -474,7 +474,7 @@ RI = Block("ring_int", "Per-ring integers S.ring_int", "Integer values of each r
       "ring_float.t_ring selfheat.tref selfheat.s0 selfheat.beta selfheat.phi0r selfheat.phi1r selfheat.dpl "
       "selfheat.fwhm P.wrong_window"),
     F("decl", "Declared line of the ring: tx.assignment when valid, else channel_plan.ring_to_line.", "index",
-      "tick", "sense_in: kernel._decl", "ring_int.assign P.ring_to_line P.n_lines",
+      "tick", "sense_in: kernel._declared_line_a", "ring_int.assign P.ring_to_line P.n_lines",
       init="Plant._reset: P.ring_to_line"),
     F("fast_seen", "Release tick of the last monitor sample the fast kernel received.", "tick", "state",
       "edge: kernel._fast_tick_a", "S.mo_fr P.fast_on", init="Plant._reset: -1"),
@@ -577,8 +577,8 @@ WI = Block("world_int", "Per-world integers S.world_int", "Integer values of eac
     F("sh_iter", "Ring evaluations of the self-heating solve (run total).", "count", "counter",
       "thermal: kernel._world_loop", "ring_int.n_iter"),
     F("last_h", "Length h of the previous step: 1 tick at the fixed policy; at the auto policy the largest power of "
-      "two that the rules of kernel._auto_h_a allow (at most double the previous one).", "tick", "state",
-      "bookkeeping: kernel._world_loop, kernel._auto_h_a",
+      "two that the rules of kernel._auto_substep_a allow (at most double the previous one).", "tick", "state",
+      "bookkeeping: kernel._world_loop, kernel._auto_substep_a",
       "P.policy P.au_max_pow P.au_max_det P.au_pabs_tol P.fast_on world_float.rate_m_per_tick ring_float.p_abs "
       "ring_float.pabs_prev "
       "world_int.edge_next S.pipe_meta S.pipe_ticks P.reset_protocol P.ramp_ticks world_int.k_reset "
@@ -719,44 +719,44 @@ SH_ROWS = (
       meaning="Linewidth lam_l^2 fwhm_hz / c of every ring at every line (the wrong-line window of Truth).",
       note="Computed again only when a line wavelength changes (selfheat.lam_key).",
       sym=r"\Delta\lambda_{\mathrm{FWHM}}"),
-    R("lam_key", "kernel.E_LAM", "(B, L)", "m", "cache", "optics_in: kernel.eng_lines_changed", "line_float.lam",
+    R("lam_key", "kernel.E_LAM", "(B, L)", "m", "cache", "optics_in: kernel.cache_update_laser_wavelengths", "line_float.lam",
       meaning="Line wavelengths that selfheat.k2t, selfheat.k2d and selfheat.fwhm were computed for (cache key; nan: "
       "none)."),
     # outputs of the optics walk (written by the commit of each ring in the thermal step)
-    R("r_drop_sum", "optics.RING_OUTPUT_ROW_TOTAL_CLOCKWISE_DROP_POWER", "(B, N)", "W", "tick", "thermal: kernel.eng_commit, kernel._bus_walk",
+    R("r_drop_sum", "optics.RING_OUTPUT_ROW_TOTAL_CLOCKWISE_DROP_POWER", "(B, N)", "W", "tick", "thermal: kernel.eng_commit",
       "selfheat.p_in selfheat.t2 selfheat.p1 selfheat.phi0r selfheat.phi1r selfheat.a0 selfheat.a1 selfheat.k2t "
       "selfheat.k2d selfheat.trt selfheat.psi ring_float.t_new P.bus_order "
       "P.use_tcmt P.m_orders", sym=r"P_{\mathrm{drop}}"),
-    R("r_abs_sum", "optics.RING_OUTPUT_ROW_TOTAL_ABSORBED_POWER", "(B, N)", "W", "tick", "thermal: kernel.eng_commit, kernel._bus_walk",
+    R("r_abs_sum", "optics.RING_OUTPUT_ROW_TOTAL_ABSORBED_POWER", "(B, N)", "W", "tick", "thermal: kernel.eng_commit",
       "selfheat.p_in selfheat.t2 selfheat.p1 selfheat.phi0r selfheat.phi1r selfheat.a0 selfheat.a1 selfheat.e0 "
       "selfheat.e1 selfheat.k2t selfheat.k2d selfheat.trt selfheat.psi ring_float.t_new "
       "P.bus_order P.use_tcmt P.m_orders", sym=r"P_{\mathrm{abs}}"),
-    R("r_drop_sum1", "optics.RING_OUTPUT_ROW_LEVEL_ONE_TOTAL_CLOCKWISE_DROP_POWER", "(B, N)", "W", "tick", "thermal: kernel.eng_commit, kernel._bus_walk",
+    R("r_drop_sum1", "optics.RING_OUTPUT_ROW_LEVEL_ONE_TOTAL_CLOCKWISE_DROP_POWER", "(B, N)", "W", "tick", "thermal: kernel.eng_commit",
       "selfheat.p_in selfheat.t2 selfheat.phi1r selfheat.a1 selfheat.k2t selfheat.k2d selfheat.trt selfheat.psi "
       "ring_float.t_new P.bus_order"),
-    R("r_drop_sum0", "optics.RING_OUTPUT_ROW_LEVEL_ZERO_TOTAL_CLOCKWISE_DROP_POWER", "(B, N)", "W", "tick", "thermal: kernel.eng_commit, kernel._bus_walk",
+    R("r_drop_sum0", "optics.RING_OUTPUT_ROW_LEVEL_ZERO_TOTAL_CLOCKWISE_DROP_POWER", "(B, N)", "W", "tick", "thermal: kernel.eng_commit",
       "selfheat.p_in selfheat.t2 selfheat.phi0r selfheat.a0 selfheat.k2t selfheat.k2d selfheat.trt selfheat.psi "
       "ring_float.t_new P.bus_order"),
-    R("rl_pin", "optics.RING_LINE_OUTPUT_ROW_INPUT_POWER", "(B, N, L)", "W", "tick", "thermal: kernel.eng_commit, kernel._bus_walk",
+    R("rl_pin", "optics.RING_LINE_OUTPUT_ROW_INPUT_POWER", "(B, N, L)", "W", "tick", "thermal: kernel.eng_commit",
       "selfheat.p_in selfheat.t2 selfheat.p1 selfheat.phi0r selfheat.phi1r selfheat.a0 selfheat.a1 selfheat.k2t "
       "selfheat.k2d ring_float.t_new P.bus_order", sym=r"P_{\mathrm{in}}"),
-    R("rl_thru1", "optics.RING_LINE_OUTPUT_ROW_LEVEL_ONE_THROUGH_POWER", "(B, N, L)", "W", "tick", "thermal: kernel.eng_commit, kernel._bus_walk",
+    R("rl_thru1", "optics.RING_LINE_OUTPUT_ROW_LEVEL_ONE_THROUGH_POWER", "(B, N, L)", "W", "tick", "thermal: kernel.eng_commit",
       "selfheat.rl_pin selfheat.phi1r selfheat.a1 selfheat.k2t selfheat.k2d selfheat.trt selfheat.psi ring_float.t_new",
       sym=r"P_{\mathrm{thru}}(V_1)"),
-    R("rl_thru0", "optics.RING_LINE_OUTPUT_ROW_LEVEL_ZERO_THROUGH_POWER", "(B, N, L)", "W", "tick", "thermal: kernel.eng_commit, kernel._bus_walk",
+    R("rl_thru0", "optics.RING_LINE_OUTPUT_ROW_LEVEL_ZERO_THROUGH_POWER", "(B, N, L)", "W", "tick", "thermal: kernel.eng_commit",
       "selfheat.rl_pin selfheat.phi0r selfheat.a0 selfheat.k2t selfheat.k2d selfheat.trt selfheat.psi ring_float.t_new",
       sym=r"P_{\mathrm{thru}}(V_0)"),
-    R("rl_pout1", "optics.RING_LINE_OUTPUT_ROW_LEVEL_ONE_BUS_OUTPUT_POWER", "(B, N, L)", "W", "tick", "thermal: kernel.eng_commit, kernel._bus_walk",
+    R("rl_pout1", "optics.RING_LINE_OUTPUT_ROW_LEVEL_ONE_BUS_OUTPUT_POWER", "(B, N, L)", "W", "tick", "thermal: kernel.eng_commit",
       "selfheat.rl_thru1 selfheat.p1 selfheat.phi0r selfheat.phi1r selfheat.a0 selfheat.a1 selfheat.k2t selfheat.k2d "
       "selfheat.t2 ring_float.t_new P.bus_order",
       note="uncertain: the downstream rings that shape this value are summarized as the same rows (every ring "
            "after this one on the bus).", sym=r"P_1"),
-    R("rl_pout0", "optics.RING_LINE_OUTPUT_ROW_LEVEL_ZERO_BUS_OUTPUT_POWER", "(B, N, L)", "W", "tick", "thermal: kernel.eng_commit, kernel._bus_walk",
+    R("rl_pout0", "optics.RING_LINE_OUTPUT_ROW_LEVEL_ZERO_BUS_OUTPUT_POWER", "(B, N, L)", "W", "tick", "thermal: kernel.eng_commit",
       "selfheat.rl_thru0 selfheat.p1 selfheat.phi0r selfheat.phi1r selfheat.a0 selfheat.a1 selfheat.k2t selfheat.k2d "
       "selfheat.t2 ring_float.t_new P.bus_order",
       note="uncertain: the downstream rings that shape this value are summarized as the same rows (every ring "
            "after this one on the bus).", sym=r"P_0"),
-    R("l_pout", "optics.LASER_LINE_OUTPUT_ROW_BUS_OUTPUT_POWER", "(B, L)", "W", "tick", "thermal: kernel.eng_commit, kernel._bus_walk",
+    R("l_pout", "optics.LASER_LINE_OUTPUT_ROW_BUS_OUTPUT_POWER", "(B, L)", "W", "tick", "thermal: kernel.eng_commit",
       "selfheat.p_in selfheat.t2 selfheat.p1 selfheat.phi0r selfheat.phi1r selfheat.a0 selfheat.a1 selfheat.k2t "
       "selfheat.k2d ring_float.t_new P.bus_order",
       sym=r"P_{\mathrm{bus,out}}"),
@@ -820,11 +820,11 @@ KSTATE = (
       init="Plant._reset: the initial heater code"),
     # thermal
     A("th_x", "Lag states of the thermal system (one first-order lag per source-observer pole).", "K", "(B, X)",
-      "state", "thermal: kernel._implicit_step_eng, thermal.thermal_advance_b", "P.th_a P.th_c0 P.th_c1 S.th_u0 "
+      "state", "thermal: kernel._implicit_step_eng, thermal.physics_advance_thermal_state_and_temperatures_for_world", "P.th_a P.th_c0 P.th_c1 S.th_u0 "
       "S.th_u1 ring_float.p_new P.th_lag_src P.th_lag_kind P.th_src_ring P.th_opt_lags P.th_src_scale",
       init="Plant._reset: 0 (cold); Plant.settle: the steady state"),
     A("th_t_obs", "Temperature of every thermal observer: rings, heaters, PDs, temperature sensors.", "K", "(B, O)",
-      "state", "thermal: kernel._implicit_step_eng, thermal.thermal_advance_b",
+      "state", "thermal: kernel._implicit_step_eng, thermal.physics_advance_thermal_state_and_temperatures_for_world",
       "S.th_x world_float.t_base1 P.th_obs_ptr P.th_lag_obs", init="Plant._reset: the base temperature"),
     A("th_g", "Implicit self-heating gain of each observer in this step.", "K/W", "(B, O)", "tick",
       "thermal: kernel._implicit_step_eng", "P.th_c0 P.th_c1 P.th_lag_kind P.th_obs_ptr P.th_src_scale"),
@@ -912,7 +912,7 @@ KSTATE = (
       "P.sc_comp P.sc_sig_i P.sc_sig_f P.sc_def P.sc_comp_i P.sc_comp_f P.sc_tab P.sc_keys S.sc_cache",
       init="Plant._reset: the scenario at k0"),
     A("sc_va", "Scenario outputs at k + h tried by the auto policy (scratch).", "SI", "(B, V)", "tick",
-      "substep: kernel._auto_h_a", "S.sc_v1 P.sc_comp P.sc_sig_i P.sc_comp_i P.sc_comp_f P.sc_tab P.sc_keys"),
+      "substep: kernel._auto_substep_a", "S.sc_v1 P.sc_comp P.sc_sig_i P.sc_comp_i P.sc_comp_f P.sc_tab P.sc_keys"),
     A("sc_vp", "Scenario outputs at the start of the previous step (scenario-event detection of the auto policy).",
       "SI", "(B, V)", "state", "scenario: kernel._world_loop", "S.sc_v0"),
     # controller
@@ -1110,10 +1110,10 @@ KPARAM_GROUPS = (
         K("fwhm_hz", "Loaded linewidth of each ring.", "Hz", "(B, N)", "pp.optics.fwhm_hz",
           sym=r"\Delta f_{\mathrm{FWHM}}"),
         K("z_opt_self", "DC self-heating impedance: ring temperature rise per absorbed watt.", "K/W", "(B, N)",
-          "pp.thermal.system", note="thermal.selfheat_dc_k_per_w(ThermalSystem).", sym=r"R_{\mathrm{th,opt}}"),
+          "pp.thermal.system", note="thermal.physics_self_heating_dc_gain_k_per_w(ThermalSystem).", sym=r"R_{\mathrm{th,opt}}"),
         K("dt_max_k", "|T - T_ref| that the self-heating bounds cover.", "K", "()", "plant.DEFAULT_SH_DT_MAX_K"),
         K("sh_max_iter", "Iteration limit of the self-heating solve per ring.", "count", "()", "plant.sh_max_iter",
-          note="10, a constant of Plant._build."),
+          note="selfheat.DEFAULT_MAX_ITER."),
         K("sh_tol", "|F| tolerance of the self-heating solve.", "K", "()", "plant.sh_tol_k"),
         K("sh_n_outer", "Gauss-Seidel sweeps of the cross-ring heat at the fixed policy.", "count", "()",
           "plant.sh_n_outer", note="1, a constant of Plant._build."),
@@ -1237,7 +1237,7 @@ KPARAM_GROUPS = (
     )),
     ParamGroup("thermal", "Thermal system", (
         K("th_a", "Lag decay factor exp(-h/tau) of every lag, per substep power of two.", "1", "(B|1, n_pow, X)",
-          "pp.thermal.system", note="ThermalSystem.coefficients(dt 2^p); Plant.settle swaps in DC tables."),
+          "pp.thermal.system", note="ThermalSystem.physics_linear_hold_coefficients(dt 2^p); Plant.settle swaps in DC tables."),
         K("th_c0", "First-order-hold input coefficient of the start-of-step power, per lag and substep power.", "K/W",
           "(B|1, n_pow, X)", "pp.thermal.system"),
         K("th_c1", "First-order-hold input coefficient of the end-of-step power, per lag and substep power.", "K/W",
@@ -1259,8 +1259,8 @@ KPARAM_GROUPS = (
         K("th_agg_src", "Source of each aggressor site.", "index", "(n_agg,)", "pp.thermal.system"),
         K("th_pd_obs", "Monitor PD observer of each ring (-1 none).", "index", "(N,)", "pp.thermal.system"),
         K("th_temp_obs", "Observer of each temperature sensor.", "index", "(S,)", "pp.thermal.system"),
-        K("th_src_scale", "Power scale of each source (ones).", "1", "(Q,)", "plant.th_src_scale",
-          note="Ones in Plant._build."),
+        K("th_src_scale", "Simulation multiplier for each heat source’s temperature rise per watt.", "1", "(Q,)", "plant.th_src_scale",
+          note="Fixed at 1 in normal runs. Vary a source’s multiplier to test robustness to thermal gain uncertainty."),
     )),
     ParamGroup("monitor", "Monitor PD, AFE and ADC", (
         K("mo_pr", "Monitor values of each ring (PR_*: responsivity, background, baseline, gain error, offset, INL "

@@ -144,10 +144,10 @@ class OpticsParams(_Frozen):
     d2n_eff_dt2_per_k2: np.ndarray     # (B,N) (R1)
     alpha_l_per_k: np.ndarray          # (B,1) length expansion at T0
     alpha_l_slope_per_k2: np.ndarray   # (B,1) (0 when absent or order 1)
-    backscatter_splitting_hz: np.ndarray  # (B,N) mode splitting (0 when backscatter is off or absent)
+    backscatter_splitting_hz: np.ndarray  # (B,N) mode splitting (0 for an ideal unsplit ring)
     fwhm_hz: np.ndarray                # (B,N) c/(lambda Q_L)
     alpha_fca_per_m: np.ndarray        # (B,N) junction FCA loss at the reference bias (nan without a loss budget)
-    backscatter_rb: np.ndarray         # (B,N,M_b) complex128 rb_n = 2 pi beta_n/FSR per order (zeros when off)
+    backscatter_rb: np.ndarray         # (B,N,M_b) complex128 rb_n = 2 pi beta_n/FSR per order (zeros for an unsplit ring)
     tcmt_orders: int                   # reserved legacy count - unused by exact optics
 
 
@@ -167,7 +167,7 @@ class ThermalParams(_Frozen):
     z_ratio_opt_heater: np.ndarray     # (B,1)
     z_opt_ring_k_per_w: np.ndarray     # (B,N) z_ratio * Z_heater->ring
     self_heating_gain_m_per_w: np.ndarray  # (B,N) s(T_lock) * Z_opt->ring  (per absorbed W)
-    system: Any = None                 # result of mrm.plant.thermal.assemble, or None
+    system: Any = None                 # result of mrm.plant.thermal.assembly_thermal_system, or None
     inputs: Any = None                 # ThermalInputs (always present)
 
 
@@ -178,7 +178,7 @@ class ThermalParams(_Frozen):
 # family and stack are enum codes with name tables.
 # `scales` holds untargeted thermal uncertainty draws as `(B,)` factors.
 # `dt_s` is the plant tick in seconds.
-# `model` selects interim dynamics or a reduced-order model loaded from `rom_path`.
+# model and rom_path identify the thermal source in recorded realizations.
 # layout sites and ring pitch keep um for the assembly API.
 @dataclass(frozen=True)
 class ThermalInputs:
@@ -921,9 +921,7 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
     # 5. solve the physical relations using the sampled inputs
     latency_scale = world.get("timing.latency_scale")
     latency_scale = np.ones((B, 1)) if latency_scale is None else np.asarray(latency_scale, float).reshape(B, 1)
-    relation_options = dict(order2=int(cfg.get("fidelity.thermo_optic_order")) == 2,
-                       heater_anchor=str(cfg.get("fidelity.heater_anchor")),
-                       tolerance={r: float(d["tolerance_rel"]) for r, d in cfg.relations_cfg.items()
+    relation_options = dict(tolerance={r: float(d["tolerance_rel"]) for r, d in cfg.relations_cfg.items()
                                   if "tolerance_rel" in d},
                        dt=float(cfg.si("sim.dt_plant_s")), latency_scale=latency_scale)
     ctx = relations.RelationContext(vals=si_values, given=given, prov=provenance, **relation_options)
@@ -985,7 +983,6 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
         x = np.asarray(x, float)
         return np.broadcast_to(x.reshape(x.shape[0], 1) if x.ndim == 2 and x.shape[1] == 1 else x, B1).copy()
 
-    order2 = ctx.order2
     s0 = per_ring(si_values[relations.P_S0])
     beta = per_die(si_values["derived.thermal.beta_eff_per_k"])
     t0 = per_die(si_values[relations.P_T0])
@@ -1020,9 +1017,8 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
         dn_eff_dt_per_k=per_ring(si_values[relations.P_DNDT]),
         d2n_eff_dt2_per_k2=per_ring(si_values["derived.optics.d2n_eff_dt2_per_k2"]),
         alpha_l_per_k=per_die(si_values[relations.P_ALPHA_L]),
-        alpha_l_slope_per_k2=per_die(optional(relations.P_ALPHA_L_SLOPE, B1, 0.0)) if order2 else np.zeros(B1),
-        backscatter_splitting_hz=per_ring(optional("ring.optics.backscatter_splitting_ghz", BN, 0.0, "0 (off)"))
-        if cfg.get("fidelity.backscatter") == "on" else np.zeros(BN),
+        alpha_l_slope_per_k2=per_die(optional(relations.P_ALPHA_L_SLOPE, B1, 0.0)),
+        backscatter_splitting_hz=per_ring(optional("ring.optics.backscatter_splitting_ghz", BN, 0.0, "zero splitting when unspecified")),
         fwhm_hz=C0 / (lam_res * q_l),
         alpha_fca_per_m=per_ring(si_values[relations.P_A_FCA]) if relations.P_A_FCA in si_values else np.full(BN,
             np.nan),
@@ -1040,7 +1036,6 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
         z_ratio_opt_heater=z_ratio, z_opt_ring_k_per_w=z_opt, self_heating_gain_m_per_w=s_lock * z_opt)
 
     # 6b. thermal inputs and the assembly hook (owned by mrm.plant.thermal)
-    thermal_model = str(cfg.get("fidelity.thermal_model"))
     interim = {}
     for p in schema.SCHEMA:
         if p.startswith("ring.thermal.") and (p.endswith("_s") or p.endswith("_frac") or p.endswith("_um")):
@@ -1053,13 +1048,10 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
     family_key = schema.SCHEMA["ring.thermal.family"]
     stack_key = schema.SCHEMA["ring.thermal.stack"]
     scaling_key = schema.SCHEMA["ring.thermal.scaling_hypothesis"]
-    rom_path = None
-    if thermal_model == "rom":
-        rom_path = str((cfg.data_root / cfg.get("ring.thermal.rom_file")).resolve())
     sites = dict(cfg.get("layout.sites") or {})
     sensor_records = list(cfg.get("temp_sensors") or [])
     thermal_inputs = ThermalInputs(
-        model=thermal_model, rom_path=rom_path, interim=interim, z_heater_ring_k_per_w=_freeze(z_h),
+        model="interim", rom_path=None, interim=interim, z_heater_ring_k_per_w=_freeze(z_h),
         z_opt_ring_k_per_w=_freeze(z_opt), dlambda_dt_s0_m_per_k=_freeze(s0),
         dlambda_dt_beta_per_k=_freeze(beta), dlambda_dt_t0_k=_freeze(t0),
         family=_freeze(switches["ring.thermal.family"]), family_names=family_key.enum,
@@ -1074,17 +1066,12 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
             from mrm.plant import thermal as thermal_module  # optional at import
         except ImportError:
             thermal_module = None
-        if thermal_module is not None and not hasattr(thermal_module, "assemble"):
+        if thermal_module is not None and not hasattr(thermal_module, "assembly_thermal_system"):
             thermal_module = None
     elif thermal_hook is not None:
         thermal_module = thermal_hook            # a module-like object exposing the same API (tests)
     if thermal_module is not None:
-        system, z_opt_rom = _assemble_thermal(thermal_module, cfg, thermal_inputs, si_values, N, diagnostics)
-        if z_opt_rom is not None:               # ROM model - Z_opt comes from the FEM, not from z_ratio
-            z_opt = z_opt_rom
-            thermal_core["z_opt_ring_k_per_w"] = z_opt
-            thermal_core["z_ratio_opt_heater"] = per_die(np.mean(z_opt / z_h, axis=1, keepdims=True))
-            thermal_core["self_heating_gain_m_per_w"] = s_lock * z_opt
+        system = _assemble_thermal(thermal_module, cfg, thermal_inputs, si_values, N)
     diagnostics["thermal_hook"] = getattr(thermal_module, "__name__", None) if thermal_module is not None else None
     thermal = ThermalParams(**thermal_core, system=system, inputs=thermal_inputs)
 
@@ -1133,23 +1120,23 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
         linewidth_hz=per_die(optional("laser.linewidth_mhz", B1, 0.0)),
         direction=directions, **_line_meta(cfg, L))
     flags = FidelityFlags(
-        self_heating=int(cfg.get("fidelity.self_heating") == "on"),
-        thermo_optic_order=int(cfg.get("fidelity.thermo_optic_order")),
-        thermal_model=int(thermal_model == "rom"), junction_model=0,
+        self_heating=1,
+        thermo_optic_order=2,
+        thermal_model=0, junction_model=0,
         optics_model=0,
-        backscatter=int(cfg.get("fidelity.backscatter") == "on"),
-        shot_noise=int(cfg.get("fidelity.shot_noise") == "on"),
+        backscatter=int(np.any(optics.backscatter_splitting_hz)),
+        shot_noise=1,
         pattern_noise=schema.enum_code("fidelity.pattern_noise", cfg.get("fidelity.pattern_noise")),
-        data_modulation=int(cfg.get("fidelity.data_modulation") == "lut"),
-        heater_anchor=int(cfg.get("fidelity.heater_anchor") == "fsr_integral"))
+        data_modulation=0,
+        heater_anchor=1)
 
     # 7a. check required finite inputs and each driver law's full scale
     _assert_finite(optics, thermal, heater, laser, junction)
 
     # 7b. check the numerical cross-ring lag and physical relation closure
-    lag = _selfheat_lag_gain(cfg, optics, thermal, laser, layout, timing.dt_s, thermal_model, system, thermal_module)
+    lag = _selfheat_lag_gain(cfg, optics, thermal, laser, layout, timing.dt_s, system, thermal_module)
     diagnostics["selfheat_lag_gain"] = lag
-    if flags.self_heating and lag is not None and not lag < SELFHEAT_LAG_GAIN_MAX:
+    if lag is not None and not lag < SELFHEAT_LAG_GAIN_MAX:
         raise RealizeError(f"self-heating: the lagged cross-ring optical heating has a per-substep gain of {lag:.3g} "
                            f">= {SELFHEAT_LAG_GAIN_MAX} at dt = {timing.dt_s:g} s; reduce sim.dt_plant_s")
     bad = {k: v for k, v in residuals.items() if not v <= 1e-12}      # nan (a non-finite input) fails too
@@ -1465,12 +1452,12 @@ def _apply_variation(cfg, leaf_arrays, seeds, layout, B, N, L, diag) -> None:
 # sample independent real and imaginary normals for each device and order.
 # normalize so `E[abs(beta)**2] = (splitting/2)**2` and set `rb = 2*pi*beta/FSR`.
 # with variation off, beta is real and equals half the splitting.
-# return zeros when backscatter is off.
+# an unspecified splitting gives a physically unsplit ring.
 def _backscatter_rb(cfg, vals, seeds, variation_mode, B: int, N: int) -> np.ndarray:
     n_orders = int(cfg.get("ring.optics.backscatter_orders"))
     out = np.zeros((B, N, n_orders), dtype=np.complex128)
-    if cfg.get("fidelity.backscatter") != "on" or "ring.optics.backscatter_splitting_ghz" not in vals:
-        return out
+    if "ring.optics.backscatter_splitting_ghz" not in vals:
+        return _freeze(out)
     half_splitting_hz = np.broadcast_to(np.asarray(vals["ring.optics.backscatter_splitting_ghz"], float), (B, N)) / 2.0
     fsr = np.broadcast_to(np.asarray(vals["derived.optics.fsr_hz"], float), (B, N))
     if variation_mode == "off":
@@ -1733,11 +1720,7 @@ _INTERIM_FIELDS_UM = ("xt_dist_ref_um", "xt_far_um", "site_ref_um")
 # the interim model uses config time constants and the derived heater gain.
 # convert distance fields back to um where its API requires them.
 # a scalar distance option must agree across worlds.
-# the reduced-order model uses a checksum-verified artefact.
-# scale its DC gains per world to match the mean derived heater gain.
-# warn when that factor is outside 0.5 to 2.
-# return its optical-to-ring gains when the hook supports them.
-def _assemble_thermal(thermal_module, cfg, thermal_inputs: ThermalInputs, vals: dict, N: int, diag: dict):
+def _assemble_thermal(thermal_module, cfg, thermal_inputs: ThermalInputs, vals: dict, N: int):
     B = thermal_inputs.z_heater_ring_k_per_w.shape[0]
     scale_fields = {f.name for f in fields(thermal_module.ThermalScales)}
     unknown = set(thermal_inputs.scales) - scale_fields
@@ -1745,53 +1728,36 @@ def _assemble_thermal(thermal_module, cfg, thermal_inputs: ThermalInputs, vals: 
         raise RealizeError(f"uncertainty.thermal.{sorted(unknown)} are not ThermalScales fields {sorted(scale_fields)}")
     scales = {k: np.asarray(v, float) for k, v in thermal_inputs.scales.items()}
     scales["scaling_hypothesis"] = list(thermal_inputs.scaling_hypothesis)
-    z_opt_rom = None
-    if thermal_inputs.model == "interim":
-        model_options = {"z_heater_ring_k_per_w": np.asarray(thermal_inputs.z_heater_ring_k_per_w),
-              "z_ratio_opt_heater": np.asarray(vals["ring.thermal.z_ratio_opt_heater"], float).reshape(-1)}
-        for f in _INTERIM_FIELDS_SI:
-            p = "ring.thermal." + f
-            if p in vals:
-                model_options[f] = np.broadcast_to(np.asarray(vals[p], float), (B, 1))[:, 0].copy()
-        for f in _INTERIM_FIELDS_UM:
-            p = "ring.thermal." + f
-            if p in vals:
-                # the per-world value (a hypothesis may set it) - InterimRom takes one float, so worlds must agree
-                v = np.asarray(vals[p], float).reshape(-1) / 1e-6          # SI m -> um (the InterimRom unit)
-                if np.max(v) - np.min(v) > 1e-9 * max(float(np.max(np.abs(v))), 1.0):
-                    raise RealizeError(f"{p} differs between worlds ({np.min(v):g}..{np.max(v):g} um); the interim "
-                                       f"thermal model takes one value per batch: pin the hypothesis that sets it")
-                model_options[f] = float(v[0])
-            elif cfg.get(p) is not None:
-                model_options[f] = float(cfg.get(p))
-        for f in ("pd_offset_um", "temp_sensor_offset_um", "driver_offset_um"):
-            v = cfg.get("ring.thermal." + f)
-            if v is not None:
-                model_options[f] = tuple(float(x) for x in v)
-        model_options["xt_tau_law"] = str(cfg.get("ring.thermal.xt_tau_law"))
-        model_options["crosstalk_dynamics"] = str(cfg.get("ring.thermal.crosstalk_dynamics"))
-        # each ring's r_ref (R3, (B, N) in um) - the crosstalk tau law takes heat-source-to-victim distances, the centre distance less the ring radii (mrm.plant.thermal.crosstalk_tau_s)
-        model_options["ring_radius_um"] = np.broadcast_to(np.asarray(vals[relations.P_RADIUS], float), (B, N)) / 1e-6
-        rom = thermal_module.InterimRom(**model_options)
-    else:
-        rom = thermal_module.load_rom(thermal_inputs.rom_path)
-        source_index = list(rom.sources).index("heater")
-        observer_index = list(rom.observers).index("ring_mode_weighted")
-        fem_gain_k_per_w = float(np.sum(rom.self_res[source_index, observer_index]))
-        dc_scale = np.mean(np.asarray(thermal_inputs.z_heater_ring_k_per_w), axis=1) / fem_gain_k_per_w
-        diag["rom_dc_scale"] = dc_scale.copy()
-        if np.any((dc_scale < 0.5) | (dc_scale > 2.0)):
-            import warnings
-            warnings.warn(f"rom_dc_scale {dc_scale.min():.3g}..{dc_scale.max():.3g} is outside [0.5, 2]: the FEM "
-                          f"stack disagrees with the measured heater efficiency under this dlambda/dT", stacklevel=3)
-        previous_scale = scales.get("dc_scale")
-        scales["dc_scale"] = dc_scale if previous_scale is None else dc_scale * previous_scale
-    system = thermal_module.assemble(rom, thermal_inputs.sites_um, N, thermal_module.ThermalScales(**scales),
+    model_options = {"z_heater_ring_k_per_w": np.asarray(thermal_inputs.z_heater_ring_k_per_w),
+          "z_ratio_opt_heater": np.asarray(vals["ring.thermal.z_ratio_opt_heater"], float).reshape(-1)}
+    for f in _INTERIM_FIELDS_SI:
+        p = "ring.thermal." + f
+        if p in vals:
+            model_options[f] = np.broadcast_to(np.asarray(vals[p], float), (B, 1))[:, 0].copy()
+    for f in _INTERIM_FIELDS_UM:
+        p = "ring.thermal." + f
+        if p in vals:
+            # the per-world value (a hypothesis may set it) - InterimRom takes one float, so worlds must agree
+            v = np.asarray(vals[p], float).reshape(-1) / 1e-6          # SI m -> um (the InterimRom unit)
+            if np.max(v) - np.min(v) > 1e-9 * max(float(np.max(np.abs(v))), 1.0):
+                raise RealizeError(f"{p} differs between worlds ({np.min(v):g}..{np.max(v):g} um); the interim "
+                                   f"thermal model takes one value per batch: pin the hypothesis that sets it")
+            model_options[f] = float(v[0])
+        elif cfg.get(p) is not None:
+            model_options[f] = float(cfg.get(p))
+    for f in ("pd_offset_um", "temp_sensor_offset_um", "driver_offset_um"):
+        v = cfg.get("ring.thermal." + f)
+        if v is not None:
+            model_options[f] = tuple(float(x) for x in v)
+    model_options["xt_tau_law"] = str(cfg.get("ring.thermal.xt_tau_law"))
+    model_options["crosstalk_dynamics"] = str(cfg.get("ring.thermal.crosstalk_dynamics"))
+    # each ring's r_ref (R3, (B, N) in um) - the crosstalk tau law takes heat-source-to-victim distances, the centre distance less the ring radii (mrm.plant.thermal.physics_crosstalk_time_constant_s)
+    model_options["ring_radius_um"] = np.broadcast_to(np.asarray(vals[relations.P_RADIUS], float), (B, N)) / 1e-6
+    rom = thermal_module.InterimRom(**model_options)
+    system = thermal_module.assembly_thermal_system(rom, thermal_inputs.sites_um, N, thermal_module.ThermalScales(**scales),
                                      temp_sensors=thermal_inputs.temp_sensors,
                                      ring_pitch_um=thermal_inputs.ring_pitch_um)
-    if thermal_inputs.model == "rom" and hasattr(thermal_module, "selfheat_dc_k_per_w"):
-        z_opt_rom = np.broadcast_to(thermal_module.selfheat_dc_k_per_w(system), (B, N)).copy()
-    return system, z_opt_rom
+    return system
 
 
 # bound the feedback gain from delaying cross-ring absorption by one step.
@@ -1801,7 +1767,6 @@ def _assemble_thermal(thermal_module, cfg, thermal_inputs: ThermalInputs, vals: 
 # combine the largest Lorentzian absorption slope with thermal gains and the fraction of each cross-ring response reached in one step.
 # use the assembled system's cross-path calculation when available.
 # otherwise use interim poles and distances.
-# return None for a ROM without a usable assembled-system hook.
 def _selfheat_lag_gain(
     cfg,
     optics: OpticsParams,
@@ -1809,7 +1774,6 @@ def _selfheat_lag_gain(
     laser: LaserParams,
     layout: LayoutParams,
     dt: float,
-    thermal_model: str,
     system,
     thermal_module=None,
 ) -> float | None:
@@ -1841,16 +1805,14 @@ def _selfheat_lag_gain(
     if (
         system is not None
         and thermal_module is not None
-        and hasattr(thermal_module, "cross_optical_lag_gain")
+        and hasattr(thermal_module, "physics_cross_optical_lag_gain")
     ):
         power_temp_derivative_bound_w_per_k = (
             power_resonance_derivative_bound_w_per_m * thermal.s_lock_m_per_k
         )  # (B,N) W/K
         return float(
-            np.max(thermal_module.cross_optical_lag_gain(system, dt, power_temp_derivative_bound_w_per_k))
+            np.max(thermal_module.physics_cross_optical_lag_gain(system, dt, power_temp_derivative_bound_w_per_k))
         )
-    if thermal_model == "rom":
-        return None
     interim = thermal.inputs.interim
     dist_m = layout.ring_distance_m  # (N,N) m - ring centre-to-centre distance
     positive_distances_m = dist_m[dist_m > 0]
@@ -1884,12 +1846,12 @@ def _selfheat_lag_gain(
     far_m = interim_value("xt_far_m")
     law = str(cfg.get("ring.thermal.xt_tau_law"))
     try:
-        from mrm.plant.thermal import crosstalk_tau_s
+        from mrm.plant.thermal import physics_crosstalk_time_constant_s
     except ImportError:  # pragma: no cover - the thermal module is part of the package
-        crosstalk_tau_s = None
-    if crosstalk_tau_s is not None:
+        calculate_crosstalk_time_constant_s = None
+    if physics_crosstalk_time_constant_s is not None:
         far_s = interim_value("xt_tau_far_s")
-        tau = crosstalk_tau_s(
+        tau = physics_crosstalk_time_constant_s(
             d_um,
             interim_value("xt_tau_ref_s"),
             float(np.asarray(interim["xt_dist_ref_m"]).ravel()[0]) * 1e6,

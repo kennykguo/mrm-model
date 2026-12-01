@@ -1,20 +1,11 @@
-# deterministic g26 plant for first experiments.
-# disable optical self-heating and noise. use ideal converter linearity,
-# nominal uncertainty choices, and no device variation.
-# retain g26 thermo-optics, thermal poles, heater law, and ring optics.
-# self-heating may be disabled only in teaching_* presets.
+# nominal g26 with quiet electronics and ideal converter linearity.
 extends: g26
 meta:
   name: teaching_basic
   kind: preset
   description: >-
-    g26 with self-heating off, shot/electronic/RIN/sensor noise off, ideal DAC and ADC linearity, nominal world and no
-    device variation: a deterministic plant for first experiments.
-
-fidelity:
-  self_heating: "off"
-  shot_noise: "off"
-  pattern_noise: "off"
+    A single nominal device with ideal converter linearity and reduced electronic noise.
+    The optical heating and photocurrent shot noise follow the same equations as in g26.
 
 experiment:
   uncertainty: nominal

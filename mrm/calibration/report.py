@@ -10,82 +10,103 @@ from __future__ import annotations
 
 import time
 import warnings
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 from mrm.calibration import preset
 from mrm.calibration.core import calibration_targets, jsonable
+from mrm.params.config import Config
 from mrm.validation import replicas
-from mrm.validation.targets_io import evaluate
+from mrm.validation.targets_io import Target, evaluate
 
-__all__ = ["before_after", "format_table"]
+__all__ = ["validation_before_after", "helper_format_comparison", "helper_format_fit_summary"]
 
 
-# {target id — {"before" — record, "after" — record, "plant_after" — name, "fit" — bool}} for every calibration target (or only `ids`).
-# `results` is the fit record.
-# it builds the calibrated bench when `bench_preset_path` is None or missing.
-# a record holds the replica status, value, first notes and runtime (s), and, for a successful run, the tolerance verdict and the residuals.
-def before_after(results: Mapping[str, Any], *, ids: Sequence[str] | None = None,
-                 preset_path: str | Path = preset.PRESET_PATH,
-                 bench_preset_path: str | Path | None = preset.BENCH_PRESET_PATH, log=print) -> dict[str, dict]:
-    targets = calibration_targets()
+# compare the same measured target on its original device model and its calibrated model.
+def validation_before_after(
+    results: Mapping[str, Any],  # results = fit (1) - fitted device parameters and widened uncertainty ranges - type mapping
+    *,
+    ids: Sequence[str] | None = None,  # ids = selection (1) - target identifiers to include, all when empty - type sequence of strings or None
+    preset_path: str | Path = preset.PRESET_PATH,  # preset_path = bank (1) - calibrated G26 preset on disk - type path
+    bench_preset_path: str | Path | None = preset.BENCH_PRESET_PATH,  # bench_preset_path = bench (1) - optional calibrated G25 preset on disk - type path or None
+    log: Callable[[str], object] = print,  # log = emit (1) - receive a progress line for each completed comparison - type callable
+) -> dict[str, dict]:  # return = comparisons (1) - predictions, residuals and device identity keyed by target - type dict
+    # a saved G25 preset pins the fitted device used for the bench measurements.
     if bench_preset_path is not None and Path(bench_preset_path).exists():
         bench, bench_name = preset.bank_config(bench_preset_path), Path(bench_preset_path).stem
     else:
+        # a fit record can reconstruct the calibrated bench before a preset file has been written.
         bench, bench_name = preset.bench_config(results), "g25_test_vehicle + calibrated device leaves"
     bank = preset.bank_config(preset_path)
     table = {}
+    # each replica records its own notes and the comparison log reports its verdict.
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        for target_id, target in targets.items():
+        # run the original and calibrated model under the same target protocol.
+        for target_id, target in calibration_targets().items():
+            # an empty selection requests the complete calibration table.
             if ids and target_id not in ids:
                 continue
-            before = _replica_record(target, None)
-            after = _replica_record(target, bench if target.generation == "G25" else bank)
-            table[target_id] = {"before": before, "after": after, "plant_after": bench_name
-                        if target.generation == "G25" else Path(preset_path).stem, "fit": bool(target.fit)}
-            log(f"  {target_id}: before {before.get('level')} (|r| {_fmt_residual(before.get('max_abs_residual'))}) -> "
-                f"after {after.get('level')} (|r| {_fmt_residual(after.get('max_abs_residual'))})")
+            # G25 targets describe the bench chip. Other targets describe the G26 bank.
+            plant, name = (bench, bench_name) if target.generation == "G25" else (bank, Path(preset_path).stem)
+            before = _validation_replica_record(target, None)
+            after = _validation_replica_record(target, plant)
+            table[target_id] = {"before": before, "after": after, "plant_after": name, "fit": bool(target.fit)}
+            log(f"  {target_id}: before {before.get('level')} (|r| {_helper_format_residual(before.get('max_abs_residual'))}) -> "
+                f"after {after.get('level')} (|r| {_helper_format_residual(after.get('max_abs_residual'))})")
     return table
 
 
 # a plain-text table of the before/after verdicts and residuals (`table` — the result of `before_after`).
-def format_table(table: Mapping[str, dict]) -> str:
-    rows = [f"{'id':8s} {'before':>10s} {'|res| before':>14s} {'after':>10s} {'|res| after':>13s}"]
+def helper_format_comparison(
+    table: Mapping[str, dict],  # table = comparisons (1) - original and fitted result keyed by target identifier - type mapping
+) -> str:  # return = text (1) - one row per target with its verdicts and largest absolute residuals - type str
+    rows = [f"{'id':8s} {'before':>10s} {'Max error before':>16s} {'after':>10s} {'Max error after':>15s}"]
+    # keep each target in its own row so both residuals refer to the same measurement.
     for target_id, record in table.items():
         before, after = record["before"], record["after"]
-        rows.append(f"{target_id:8s} {str(before.get('level')):>10s} {_fmt_residual(before.get('max_abs_residual')):>14s} "
-                    f"{str(after.get('level')):>10s} {_fmt_residual(after.get('max_abs_residual')):>13s}")
+        rows.append(f"{target_id:8s} {str(before.get('level')):>10s} {_helper_format_residual(before.get('max_abs_residual')):>16s} "
+                    f"{str(after.get('level')):>10s} {_helper_format_residual(after.get('max_abs_residual')):>15s}")
     return "\n".join(rows)
 
 
 # markdown tables of a fit record — per group, the hypothesis comparison and the leaf decisions.
-def summary_markdown(results: Mapping[str, Any]) -> str:
+def helper_format_fit_summary(
+    results: Mapping[str, Any],  # results = fits (1) - hypotheses, scores and parameter decisions grouped by calibration fit - type mapping
+) -> str:  # return = markdown (1) - fit comparisons and recorded uncertainty for each parameter - type str
     out = []
+    # each fit group compares hypotheses against its own set of measurements.
     for g, group in results["groups"].items():
         out.append(f"### {g} ({', '.join(group['targets'])}), nominal `{group['nominal']}`\n")
-        out.append("| hypothesis | chi2 | dof | k | LR | LR (Birge) | dAIC |")
+        out.append("| Hypothesis | Chi-squared | Degrees of freedom | Fitted parameters | Likelihood ratio | Birge-scaled likelihood ratio | AIC difference |")
         out.append("|---|---|---|---|---|---|---|")
+        # each row reports one hypothesis against the same measurements.
         for r in group["comparison"]["rows"]:
             out.append(f"| {r['hypothesis']} | {r['chi2']:.4g} | {r['dof']} | {r['n_params']} | "
                        f"{r['likelihood_ratio']:.3g} | {r['likelihood_ratio_birge']:.3g} | {r['delta_aic']:.3g} |")
         out.append("")
-        out.append("| leaf | value | was | provenance | 95 % profile hull | width/prior | rule |")
+        out.append("| Parameter | Selected value | Previous value | Source | 95% profile range | Range / prior width | Decision rule |")
         out.append("|---|---|---|---|---|---|---|")
+        # the range describes which parameter values the measurements can distinguish.
         for decision in group["decisions"]:
             ident = decision["identifiable"]
             hull = ident.get("profile_95")
+            # a missing profile range means the fit supplied no interval.
             hull_text = f"{hull[0]:.4g} .. {hull[1]:.4g}" if hull else "-"
             v = decision["value"]
+            # format continuous parameters and preserve categorical parameter names.
             value_text = f"{v:.5g}" if isinstance(v, (int, float)) else str(v)
             previous_value = decision["previous_value"]
+            # the original parameter uses the same precision for comparison.
             previous_text = f"{previous_value:.5g}" if isinstance(previous_value, (int, float)) else str(previous_value)
             width_frac = ident.get("width_frac")
+            # record the fit proposal even when the decision retained the previous value.
             out.append(f"| `{decision['path']}` | {value_text}{'' if decision.get('write_value',
                 True) else ' (not written)'} | "
                        f"{previous_text} ({decision['previous_provenance']}) | {decision['provenance']} | {hull_text} | "
                        f"{'-' if width_frac is None else f'{width_frac:.2f}'} | {ident.get('rule', '')} |")
+            # list alternative values beside the parameter that they describe.
             for an, a in (decision.get("alternatives") or {}).items():
                 out.append(f"| &nbsp;&nbsp;alt `{an}` | {a['value']:.5g} | | {a.get('provenance')} | | | |")
         out.append("")
@@ -93,11 +114,16 @@ def summary_markdown(results: Mapping[str, Any]) -> str:
 
 
 # run target `t` through its replica on `plant` (None — the target's own uncalibrated preset).
-def _replica_record(t, plant) -> dict:
+def _validation_replica_record(
+    t: Target,  # t = target (1) - measured quantity, experiment protocol and acceptance tolerance - type Target
+    plant: Config | None,  # plant = model (1) - realized-input preset or None for the original device preset - type Config or None
+) -> dict:  # return = record (1) - predicted value, elapsed seconds and any tolerance verdict - type dict
     started = time.time()
     result = replicas.run_target(t, plant)
+    # retain the elapsed seconds and a short diagnostic even when the replica cannot produce a value.
     record: dict[str, Any] = {"status": result.status, "value": jsonable(result.value), "notes": list(result.notes)[:3],
                            "runtime_s": time.time() - started}
+    # only a completed prediction can be scored against the measured value.
     if result.status == "ok":
         evaluation = evaluate(t, result.value)
         record.update(level=evaluation.level, passed=evaluation.passed,
@@ -106,5 +132,8 @@ def _replica_record(t, plant) -> dict:
 
 
 # a residual to 4 significant digits, or "-" when there is none.
-def _fmt_residual(x) -> str:
+def _helper_format_residual(
+    x: float | None,  # x = error (target units) - largest absolute difference between measurement and prediction - type float scalar or None
+) -> str:  # return = text (1) - residual rounded to four significant figures or a dash for missing data - type str
+    # a dash keeps missing predictions distinct from exact agreement.
     return "-" if x is None else f"{x:.4g}"

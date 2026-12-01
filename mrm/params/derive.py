@@ -144,8 +144,8 @@ def derive(cfg: "Config", *, thermal_hook="auto") -> Derived:
     diagnostics["p_abs_peak_mw"] = peak_absorbed_w * 1e3
     diagnostics["self_heating_gain_pm_per_mw"] = selfheat_gain_m_per_w * 1e12 * 1e-3
     diagnostics["bistability_ratio"] = selfheat_gain_m_per_w * peak_absorbed_w / (BISTABILITY_FACTOR * fwhm_m)
-    selfheat_inputs = [relations.P_EFF, "ring.thermal.z_ratio_opt_heater", relations.P_TLOCK, relations.P_S0,
-        relations.P_BETA]
+    tuning_inputs = ["derived.thermal.s_lock_m_per_k", relations.P_Z]
+    selfheat_inputs = [*tuning_inputs, "ring.thermal.z_ratio_opt_heater"]
     absorption_inputs = [relations.P_QL, relations.P_QI, relations.P_QT, relations.P_QD, relations.P_ETA,
                 "laser.power_per_line_dbm", "optical_path.chip_input_loss_db", "optical_path.bus_loss_db_per_mm"]
     inputs["self_heating_gain_pm_per_mw"] = selfheat_inputs
@@ -200,12 +200,11 @@ def derive(cfg: "Config", *, thermal_hook="auto") -> Derived:
     code_grid = np.unique(np.linspace(max(heater.code_min, 1), heater.code_max, 5).round().astype(np.int64))
     # use the local tuning slope at lock.
     # the fsr_integral efficiency averages sensitivity over a full FSR sweep, so it can differ when beta is nonzero.
-    tuning_m_per_w = (thermal_params.heater_efficiency_m_per_w[0] if params.flags.heater_anchor == 0
-                      else thermal_params.s_lock_m_per_k[0] * thermal_params.z_heater_ring_k_per_w[0])
+    tuning_m_per_w = thermal_params.s_lock_m_per_k[0] * thermal_params.z_heater_ring_k_per_w[0]
     diagnostics["heater_code_grid"] = code_grid
     diagnostics["heater_pm_per_code"] = _code_power_slope_w(params, code_grid.astype(float)) * tuning_m_per_w[None,
         :] * 1e12
-    inputs["heater_pm_per_code"] = [relations.P_EFF, "ring.heater.r_cold_ohm", "ring.heater.dac_bits",
+    inputs["heater_pm_per_code"] = [*tuning_inputs, "ring.heater.r_cold_ohm", "ring.heater.dac_bits",
                                     "ring.heater.full_scale_v", "ring.heater.full_scale_a", "ring.heater.full_scale_w"]
     diagnostics["fwhm_pm"] = fwhm_m * 1e12
     inputs["fwhm_pm"] = [relations.P_QL, relations.P_OFFSET]
@@ -269,8 +268,8 @@ def next_order_distances(p: PlantParams, b: int = 0) -> tuple[np.ndarray, np.nda
         if other_tx_hz.size == 0:
             continue
         ring_row = phase_params.ring[b, n]
-        cold_resonance_m = float(ring_row[phase.RP_LAM_RES])
-        own_order = round(float(ring_row[phase.RP_N_EFF] * ring_row[phase.RP_LEN]) / cold_resonance_m)   # n_eff L = m lambda_res
+        cold_resonance_m = float(ring_row[phase.RING_PARAMETER_COLUMN_COLD_RESONANCE_WAVELENGTH])
+        own_order = round(float(ring_row[phase.RING_PARAMETER_COLUMN_EFFECTIVE_INDEX] * ring_row[phase.RING_PARAMETER_COLUMN_ROUND_TRIP_LENGTH]) / cold_resonance_m)   # n_eff L = m lambda_res
         shift = C0 / f_lines[own_line] - cold_resonance_m                                # the lock - order m on its line
         max_order_offset = int(math.ceil(span / fsr[n])) + 1
         order_offsets = np.array([k for k in range(-max_order_offset, max_order_offset + 1) if k != 0], dtype=float)
@@ -332,8 +331,8 @@ def _cold_ring_optics(phase_params, b: int, n: int, lam: np.ndarray) -> dict:
     table_row = phase_params.helper_junction_table_row(b)
     lam = np.ascontiguousarray(lam, dtype=float)
     n_lam = lam.size
-    reference_temp_k = np.array([ring_row[0, phase.RP_T_REF]])
-    reference_bias_v = np.array([ring_row[0, phase.RP_V_REF]])
+    reference_temp_k = np.array([ring_row[0, phase.RING_PARAMETER_COLUMN_REFERENCE_TEMPERATURE]])
+    reference_bias_v = np.array([ring_row[0, phase.RING_PARAMETER_COLUMN_REFERENCE_REVERSE_BIAS]])
     out = {k: np.zeros((1, n_lam)) for k in ("phi0", "phi1", "a0", "a1", "e0", "e1", "k2t", "k2d", "trt")}
     unused_outputs = [np.zeros((1, 2)) for _ in range(3)]
     phase.physics_evaluate_ring_optical_inputs(ring_row, lam, reference_temp_k, reference_temp_k.copy(), reference_bias_v,

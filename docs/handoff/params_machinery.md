@@ -98,7 +98,7 @@ B = 1 run with seed `seeds[b]` (tested), and results are identical under `NUMBA_
   already linear.
 
 ### integrator
-- `pyproject.toml`: nothing needed for params (`mrm = "mrm.cli:main"` exists; `params/presets/*.yaml` is in
+- `pyproject.toml`: nothing needed for params (`mrm = "mrm.cli:io_run_command"` exists; `params/presets/*.yaml` is in
   package-data).
 - `mrm/cli.py` pre-lists providers `mrm.sim.cli`, `mrm.validation.cli`, `mrm.control.cli` (skipped while missing);
   each exposes `register_cli(register)`.

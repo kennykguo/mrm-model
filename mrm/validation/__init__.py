@@ -42,14 +42,21 @@ __all__ = ["REPLICA_NAMES", "Evaluation", "ExcludedItem", "Target", "TargetSchem
            *_REPLICA_EXPORTS]
 
 
-# lazy re-export of mrm.validation.replicas (and of the submodules themselves).
-def __getattr__(name: str) -> Any:
+# load replica implementations on first access so reading target definitions stays independent of the plant.
+def __getattr__(
+    name: str,  # name = attribute (1) - validation name requested by Python or an importer - type str scalar
+) -> Any:  # return = export (1) - requested module, replica function, class or constant - type object from the defining module
+    # the submodule names themselves resolve to module objects.
     if name in ("replicas", "targets_io"):
         return import_module(f"mrm.validation.{name}")
+    # the public replica names live together with their measurement protocols.
     if name in _REPLICA_EXPORTS:
         return getattr(import_module("mrm.validation.replicas"), name)
+    # a miss must behave like ordinary Python attribute lookup.
     raise AttributeError(f"module 'mrm.validation' has no attribute {name!r}")
 
 
-def __dir__() -> list[str]:
+# make deferred replica names discoverable through dir() before their modules load.
+def __dir__() -> list[str]:  # return = names (1) - sorted local and deferred module attributes - type list of strings
+    # the union includes both loaded names and lazy exports once, in lookup order for display.
     return sorted(set(globals()) | set(__all__))

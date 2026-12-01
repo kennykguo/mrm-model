@@ -55,7 +55,7 @@ def g26():
 
 @pytest.fixture(scope="module")
 def rom():
-    return thermal.load_rom(ROM, warn=False)
+    return thermal.io_load_rom(ROM, warn=False)
 
 
 def test_selfheat_note_quotes_the_rom_step_fractions(g26, rom):
@@ -75,8 +75,8 @@ def test_selfheat_note_quotes_the_rom_step_fractions(g26, rom):
     below = _numbers_in(r"([\d.]+) % of the DC sits in poles below 1 us", note)[0]
     assert below == pytest.approx(100 * r[rom.taus_s < 1e-6].sum() / r.sum(), abs=0.06)
     system = pp.thermal.system
-    yi = thermal.step_response(system, np.array([1e-6]), obs=[system.ring_obs[0]], src=[system.wg_src[0]])[0, 0, 0, 0]
-    dci = thermal.dc_gain(system)[0][system.ring_obs[0], system.wg_src[0]]
+    yi = thermal.physics_thermal_step_response(system, np.array([1e-6]), obs=[system.ring_obs[0]], src=[system.wg_src[0]])[0, 0, 0, 0]
+    dci = thermal.physics_thermal_dc_gain(system)[0][system.ring_obs[0], system.wg_src[0]]
     assert _numbers_in(r"the interim path reaches (\d+) % at 1 us", note)[0] == pytest.approx(100 * yi / dci, abs=0.6)
 
 
@@ -98,8 +98,8 @@ def test_heater_node_tau_is_tagged_as_the_excess_pole(g26, rom):
     assert _numbers_in(r"heater_resistor response \(t63 ([\d.]+) us\)", note)[0] == pytest.approx(t_hh, abs=0.006)
     system = pp.thermal.system
     t = np.logspace(-8, -3, 50001)
-    y = thermal.step_response(system, t, obs=[system.heater_obs[0]], src=[system.heater_src[0]])[0, 0, 0]
-    y = y / thermal.dc_gain(system)[0][system.heater_obs[0], system.heater_src[0]]
+    y = thermal.physics_thermal_step_response(system, t, obs=[system.heater_obs[0]], src=[system.heater_src[0]])[0, 0, 0]
+    y = y / thermal.physics_thermal_dc_gain(system)[0][system.heater_obs[0], system.heater_src[0]]
     t63_i = float(t[np.argmax(y >= 1.0 - np.exp(-1.0))]) * 1e6
     assert _numbers_in(r"interim Z_HH has t63 ([\d.]+) us", note)[0] == pytest.approx(t63_i, abs=0.06)
     h = float(cfg.leaves["ring.thermal.heater_self_ratio"].value)

@@ -23,9 +23,14 @@ _LUT_NAMES = ("LutDomainError", "WaveformLUT", "build_lut", "load_lut", "lut_eva
               "lut_query_nb", "normalized_correction", "normalized_node")
 
 
-def __getattr__(name):
-    # the LUT names are imported on first use (PEP 562), so `python -m mrm.waveform.lut` does not import lut.py twice (once as a package member, once as __main__)
+# resolve the waveform lookup-table API without importing its command-line module at package initialization.
+def __getattr__(
+    name: str,  # name = attribute (1) - waveform name requested by Python or an importer - type str scalar
+) -> object:  # return = export (1) - lookup-table class, exception or function named by the caller - type object from the lookup-table module
+    # importing on demand also lets python -m mrm.waveform.lut run the module once.
     if name in _LUT_NAMES:
         from mrm.waveform import lut
+        # return the class or callable directly so its identity matches a direct import.
         return getattr(lut, name)
+    # all other missing names follow normal module lookup behavior.
     raise AttributeError(f"module 'mrm.waveform' has no attribute {name!r}")

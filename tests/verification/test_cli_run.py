@@ -39,15 +39,15 @@ def exp_file(tmp_path):
 
 
 def test_commands_are_registered():
-    cli._load_providers()
+    cli._assembly_register_providers()
     for name in ("run", "sweep", "mc", "compare", "robust", "acceptance", "rerun"):
         assert name in cli.COMMANDS
     from mrm.sim import cli as sim_cli
-    sim_cli.register_cli(cli.register)                 # registering again with the same functions is allowed
+    sim_cli.register_cli(cli.assembly_register_command)                 # registering again with the same functions is allowed
 
 
 def test_dry_run_prints_the_estimate(exp_file, capsys):
-    assert cli.main(["run", str(exp_file), "--dry-run"]) == 0
+    assert cli.io_run_command(["run", str(exp_file), "--dry-run"]) == 0
     out = capsys.readouterr().out
     assert "dry run: cli_exp" in out and "| main | 1 | 3000 |" in out
     assert "estimated wall time" in out and "estimated peak RAM" in out
@@ -56,7 +56,7 @@ def test_dry_run_prints_the_estimate(exp_file, capsys):
 
 def test_run_then_rerun_is_bit_identical(exp_file, tmp_path, capsys):
     runs = tmp_path / "runs"
-    assert cli.main(["run", str(exp_file), "--runs-dir", str(runs), "--quiet",
+    assert cli.io_run_command(["run", str(exp_file), "--runs-dir", str(runs), "--quiet",
                      "--set", "controller.params.fraction=0.65"]) == 0
     out = capsys.readouterr().out
     assert out.splitlines()[0].startswith("Performance is conditional")
@@ -64,14 +64,14 @@ def test_run_then_rerun_is_bit_identical(exp_file, tmp_path, capsys):
     man = json.loads((d / "manifest.json").read_text())
     assert "controller.params.fraction=0.65" in man["source"]["overrides"]
     assert man["argv"][:2] == ["mrm", "run"]
-    assert cli.main(["rerun", str(d), "--quiet"]) == 0
+    assert cli.io_run_command(["rerun", str(d), "--quiet"]) == 0
     out = capsys.readouterr().out
     assert "bit-for-bit identical" in out
     assert len(list(runs.iterdir())) == 2                  # the rerun goes beside the original
 
 
 def test_kind_commands_force_the_kind(exp_file, tmp_path, capsys):
-    assert cli.main(["mc", str(exp_file), "--no-write", "--quiet", "--set", "experiment.n_mc=2",
+    assert cli.io_run_command(["mc", str(exp_file), "--no-write", "--quiet", "--set", "experiment.n_mc=2",
                      "--set", "experiment.uncertainty=sample", "--json"]) == 0
     s = json.loads(capsys.readouterr().out)
     assert s["status"] == "ok" and s["summary"]["quantiles"]["excursion_count"]["n"] == 2
@@ -84,10 +84,10 @@ def test_acceptance_exit_codes(exp_file, tmp_path, capsys):
     bad = tmp_path / "bad.yaml"
     bad.write_text(textwrap.dedent(EXP.replace("kind: run", "kind: acceptance")) +
                    "  acceptance: [{id: never, metric: max_abs_detuning_pm, op: '<', value: 0.0}]\n")
-    assert cli.main(["acceptance", str(ok), "--no-write", "--quiet"]) == 0
+    assert cli.io_run_command(["acceptance", str(ok), "--no-write", "--quiet"]) == 0
     out = capsys.readouterr().out
     assert "| cli_exp | PASS |" in out
-    assert cli.main(["acceptance", str(ok), str(bad), "--no-write", "--quiet"]) == 1
+    assert cli.io_run_command(["acceptance", str(ok), str(bad), "--no-write", "--quiet"]) == 1
     out = capsys.readouterr().out
     assert "| cli_exp | FAIL | never |" in out
 
@@ -95,23 +95,23 @@ def test_acceptance_exit_codes(exp_file, tmp_path, capsys):
 def test_errors_exit_1_without_traceback(tmp_path, capsys):
     p = tmp_path / "broken.yaml"
     p.write_text(textwrap.dedent(EXP.replace("start: warm", "start: lukewarm")))
-    assert cli.main(["run", str(p), "--no-write"]) == 1
+    assert cli.io_run_command(["run", str(p), "--no-write"]) == 1
     assert "lukewarm" in capsys.readouterr().err
-    assert cli.main(["rerun", str(tmp_path)]) == 1
+    assert cli.io_run_command(["rerun", str(tmp_path)]) == 1
     assert "not a run directory" in capsys.readouterr().err
 
 
 def test_usage_errors_exit_2_and_dry_run_honours_threads(exp_file, capsys):
-    assert cli.main(["run", str(exp_file), "--alt", "uncertainty.thermo_optic", "--dry-run"]) == 2
+    assert cli.io_run_command(["run", str(exp_file), "--alt", "uncertainty.thermo_optic", "--dry-run"]) == 2
     assert "expected PATH=NAME" in capsys.readouterr().err
-    assert cli.main(["acceptance", str(exp_file), "--alt", "nonsense", "--dry-run"]) == 2
+    assert cli.io_run_command(["acceptance", str(exp_file), "--alt", "nonsense", "--dry-run"]) == 2
     capsys.readouterr()
-    assert cli.main(["run", str(exp_file), "--dry-run", "--threads", "3"]) == 0
+    assert cli.io_run_command(["run", str(exp_file), "--dry-run", "--threads", "3"]) == 0
     assert ", 3 threads" in capsys.readouterr().out
 
 
 def test_acceptance_all_dry_run(capsys):
-    assert cli.main(["acceptance", "--all", "--dry-run"]) == 0
+    assert cli.io_run_command(["acceptance", "--all", "--dry-run"]) == 0
     out = capsys.readouterr().out
     for name in ("acc_a1_slide10_aggressor", "acc_a4_soak", "acc_a7_reloma_plane", "acc_b5_cold_start"):
         assert f"dry run: {name}" in out

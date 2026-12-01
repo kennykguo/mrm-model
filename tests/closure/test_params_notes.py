@@ -98,7 +98,8 @@ def test_heater_notes_quote_the_realized_z_and_hold_the_g25_droop():
         return float(derive(_load("g25_test_vehicle", **kw)).diagnostics["z_heater_ring_k_per_mw"][0])
     cfg = _load()
     z0 = z()
-    z_ls = z(overrides=["fidelity.heater_anchor=lock_slope"])
+    bench = realize(_load("g25_test_vehicle"), 1, seeds=0, uncertainty="nominal", variation="off").thermal
+    z_ls = float((bench.heater_efficiency_m_per_w / bench.s_lock_m_per_k)[0, 0]) * 1e-3
     ratio = float(cfg.get("ring.thermal.heater_self_ratio"))
     tcr = float(cfg.get("ring.heater.tcr_per_k"))
     assert tcr * ratio * z0 == pytest.approx(0.00904, rel=2e-4)

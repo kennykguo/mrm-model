@@ -11,23 +11,31 @@ from __future__ import annotations
 
 import argparse
 
-__all__ = ["register_cli"]
+from mrm.cli import RegisterCommand
+
+__all__ = ["assembly_register_report"]
 
 
 # add `mrm report` to the `mrm.cli` registry.
-def register_cli(register) -> None:
+def assembly_register_report(
+    register: RegisterCommand,  # register = add (1) - callback that installs the report command in the main parser - type callable
+) -> None:  # return = None - make the validation report available from the command line - type None
     register("report", "regenerate docs/VALIDATION.md (targets, closure, identifiability, uncertainty, ranking, "
-                       "generation mix, textbook)", _report_setup, _report_run)
+                       "generation mix, textbook)", _assembly_report_options, _io_validation_report)
 
 
 # add the arguments of `mrm report` to the sub-parser `p`.
-def _report_setup(p: argparse.ArgumentParser) -> None:
+def _assembly_report_options(
+    p: argparse.ArgumentParser,  # p = parser (1) - existing report subparser to configure - type ArgumentParser
+) -> None:  # return = None - attach the validation report options to the supplied parser - type None
     from mrm.validation.report import build_parser
     build_parser(p)
 
 
 # run `mrm report` with the parsed arguments.
 # returns the exit code.
-def _report_run(a: argparse.Namespace) -> int:
+def _io_validation_report(
+    a: argparse.Namespace,  # a = arguments (1) - parsed report mode, preset and output options - type Namespace
+) -> int:  # return = status (1) - command exit code including a stale report on a check - type int scalar
     from mrm.validation.report import run_args
     return run_args(a)

@@ -41,13 +41,9 @@ def run(d, B=8, **kw):
     return realize(load(d), B, 0, **kw)
 
 
-@pytest.mark.parametrize("order, anchor", [(2, "lock_slope"), (1, "lock_slope"), (2, "fsr_integral")])
-def test_every_relation_closes(order, anchor):
+def test_every_relation_closes():
+    # Sample the uncertain thermo-optic coefficients with the same heat-balance equations in every world.
     d = mini()
-    d["fidelity"]["thermo_optic_order"] = order
-    d["fidelity"]["heater_anchor"] = anchor
-    if anchor == "fsr_integral":
-        d["ring"]["heater"]["p_fsr_ref_temp_c"] = leaf(25.0, "printed")
     p = run(d, 64)
     res = p.diagnostics["relation_residuals"]
     assert all(v <= 1e-12 for v in res.values()), res
@@ -82,27 +78,14 @@ def test_r1_load_error_for_dn_eff_dt():
         load(d)
 
 
-def test_r2_heater_z_forms():
-    p = run(mini(), 4)
-    t = p.thermal
-    np.testing.assert_allclose(t.z_heater_ring_k_per_w * t.s_lock_m_per_k, t.heater_efficiency_m_per_w, rtol=1e-14)
-    d = mini()
-    d["fidelity"]["heater_anchor"] = "fsr_integral"
-    d["ring"]["heater"]["p_fsr_ref_temp_c"] = leaf(25.0, "printed")
-    q = run(d, 4)
+def test_heater_power_for_one_fsr_reproduces_measured_wavelength_span():
+    q = run(mini(), 4)
     tq = q.thermal
     t_meas = 298.15
     shift = (integral_s(t_meas + tq.z_heater_ring_k_per_w * q.heater.p_fsr_w, tq.dlambda_dt_t0_k,
                         tq.dlambda_dt_s0_m_per_k, tq.dlambda_dt_beta_per_k)
              - integral_s(t_meas, tq.dlambda_dt_t0_k, tq.dlambda_dt_s0_m_per_k, tq.dlambda_dt_beta_per_k))
     np.testing.assert_allclose(shift, q.optics.fsr_hz * q.optics.lambda_line_m ** 2 / C0, rtol=1e-12)
-    # The two forms agree when beta = 0 (H86 worlds) and differ by 5 to 15 % otherwise; under lock_slope Z also
-    # follows each ring's sampled offset through T_lock (an open doubt: docs/handoff/params_machinery.md, "Contract
-    # doubts").
-    r = tq.z_heater_ring_k_per_w / t.z_heater_ring_k_per_w
-    flat = t.dlambda_dt_beta_per_k[:, 0] == 0
-    np.testing.assert_allclose(r[flat], 1.0, rtol=1e-12)
-    assert np.all(np.abs(r[~flat] - 1) < 0.2)
 
 
 def test_r3_order_and_phase():

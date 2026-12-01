@@ -14,38 +14,38 @@ MINI = str(ROOT / "tests" / "data" / "mini.yaml")      # the small 4-ring test c
 
 
 def test_validate_ok(capsys):
-    assert cli.main(["params", "validate", MINI, "--no-thermal-hook"]) == 0
+    assert cli.io_run_command(["params", "validate", MINI, "--no-thermal-hook"]) == 0
     assert "mini.yaml: OK" in capsys.readouterr().out
 
 
 def test_validate_fails_on_bad_override(capsys):
-    assert cli.main(["params", "validate", MINI, "--set", "ring.optics.q_loaded=99999"]) == 1
+    assert cli.io_run_command(["params", "validate", MINI, "--set", "ring.optics.q_loaded=99999"]) == 1
     assert "FAILED" in capsys.readouterr().out
 
 
 def test_show_explain_diff(capsys):
-    assert cli.main(["params", "show", MINI]) == 0
+    assert cli.io_run_command(["params", "show", MINI]) == 0
     assert "ring.heater.p_fsr_mw = 25.45" in capsys.readouterr().out
-    assert cli.main(["params", "explain", MINI, "ring.thermal.z_heater_ring_k_per_mw", "--no-thermal-hook"]) == 0
+    assert cli.io_run_command(["params", "explain", MINI, "ring.thermal.z_heater_ring_k_per_mw", "--no-thermal-hook"]) == 0
     assert "R2_heater_z" in capsys.readouterr().out
-    assert cli.main(["params", "diff", MINI, MINI, "--alt-b", "uncertainty.thermo_optic=H86"]) == 0
+    assert cli.io_run_command(["params", "diff", MINI, MINI, "--alt-b", "uncertainty.thermo_optic=H86"]) == 0
     assert "alt=H86" in capsys.readouterr().out
-    assert cli.main(["params", "show", MINI, "--set", "ring.heater.r_cold_ohms=1"]) == 1
+    assert cli.io_run_command(["params", "show", MINI, "--set", "ring.heater.r_cold_ohms=1"]) == 1
     assert "r_cold_ohm" in capsys.readouterr().err
 
 
 def test_table_out(tmp_path, capsys):
     out = tmp_path / "P.md"
-    assert cli.main(["params", "table", MINI, "--out", str(out), "--no-thermal-hook"]) == 0
+    assert cli.io_run_command(["params", "table", MINI, "--out", str(out), "--no-thermal-hook"]) == 0
     assert out.read_text().startswith("# Parameters: `mini`")
 
 
 def test_registry():
-    cli._load_providers()
+    cli._assembly_register_providers()
     assert "params" in cli.COMMANDS
     with pytest.raises(ValueError, match="twice"):
-        cli.register("params", "dup", lambda p: None, lambda a: 0)
-    ap = cli.build_parser()
+        cli.assembly_register_command("params", "dup", lambda p: None, lambda a: 0)
+    ap = cli.assembly_command_parser()
     assert ap.prog == "mrm"
 
 
@@ -70,12 +70,12 @@ def test_format_doc_key_list_is_current():
 
 
 def test_keys_command(capsys):
-    assert cli.main(["params", "keys"]) == 0
+    assert cli.io_run_command(["params", "keys"]) == 0
     assert "`ring.thermal.dlambda_dt_pm_per_k`" in capsys.readouterr().out
 
 
 def test_realize_errors_exit_1_without_traceback(capsys):
     """A config that loads but cannot be realized (here the geometry relation R3 is overdetermined) gives an error
     message, not a traceback."""
-    assert cli.main(["params", "table", MINI, "--set", "ring.geometry.radius_um=7.5", "--no-thermal-hook"]) == 1
+    assert cli.io_run_command(["params", "table", MINI, "--set", "ring.geometry.radius_um=7.5", "--no-thermal-hook"]) == 1
     assert "OverdeterminedError" in capsys.readouterr().err

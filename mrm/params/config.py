@@ -1383,6 +1383,13 @@ def _check_type(key: schema.Key, v: Any, where: str, level_sizes: dict[str, int]
             errs.append(f"{where}: expected a string, got {v!r}")
     elif type_name == "enum":
         if v not in key.enum:
+            # A recorded choice may describe retired physics. Give the current law and the physical input to vary.
+            if len(key.enum) == 1:
+                message = f"{where}: {v!r} is unsupported. The model uses {key.enum[0]!r} ({key.doc})."
+                if key.path == "fidelity.backscatter":
+                    message += " Set ring.optics.backscatter_splitting_ghz=0 for an unsplit ring."
+                errs.append(message)
+                return
             suggestions = difflib.get_close_matches(str(v), [str(e) for e in key.enum], n=1)
             errs.append(f"{where}: {v!r} is not one of {list(key.enum)}"
                         + (f" (did you mean {suggestions[0]!r}?)" if suggestions else ""))

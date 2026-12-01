@@ -11,12 +11,11 @@ dependencies = ["numpy", "scipy", "matplotlib", "pyyaml", "numba", "h5py"]   # h
 
 [project.optional-dependencies]
 extract = ["femwell", "scikit-fem", "gmsh", "meshio", "shapely", "pyamg", "tidy3d"]
-rl = ["gymnasium"]
 hdl = ["cocotb"]                 # optional HDL co-simulation stretch (tests/hdl runs Icarus only)
-dev = ["pytest"]
+dev = ["pytest", "ruff==0.17.6"]
 
 [project.scripts]
-mrm = "mrm.cli:main"
+mrm = "mrm.cli:io_run_command"
 
 [tool.setuptools.packages.find]
 include = ["mrm*"]
@@ -25,8 +24,13 @@ include = ["mrm*"]
 mrm = ["params/presets/*.yaml", "params/*.yaml", "data/**/*", "validation/targets/*.yaml",
        "validation/targets/README.md"]
 
+[tool.ruff]
+extend = "linting/ruff/ruff.toml"
+
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "linting/tests"]
+# archived feature tests run only when their paths are selected explicitly.
+norecursedirs = ["archive", ".*", "*.egg", "_darcs", "build", "CVS", "dist", "node_modules", "venv"]
 markers = ["slow: long-running test (solver or long simulation)",
            "perf: performance measurement against the compute budget of docs/ENGINE.md section 9 (machine dependent)",
            "calibration: calibration fit residuals (reported, not CI-blocking; run pytest -m calibration)"]
