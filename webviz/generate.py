@@ -2027,7 +2027,7 @@ def meta_json(date, results, cap, pp, sysm, specs):
         },
         "limits": [
             "Every number is the g26 preset's nominal world: many inputs are assumed, inferred or from imec and G25 "
-            "devices, not from a measured G26 die (docs/EXPLAINED.md).",
+            "devices. See docs/KNOWN_ISSUES.md for the G26 thermal evidence.",
             "The thermal map is the model's lumped point-site law (one pole per source and distance), not a 3-D "
             "field solve; it is exact at the monitor PDs (same law) and under-reads near and inside a ring, whose "
             "temperature is its own lumped observer (ring_rise_k).",

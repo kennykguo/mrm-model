@@ -41,7 +41,7 @@ A few terms used below:
    convergence experiment; this takes at least 4.8 hours.
 
 5. **The result tables from 2026-10-10 are historical records.** Sections 7 and 12 of
-   `docs/handoff/experiments.md` report 348.7 pm for A1 ring 0; the updated value is 454.9 pm.
+   `archive/docs/handoff/experiments.md` report 348.7 pm for A1 ring 0; the updated value is 454.9 pm.
    The stress-site figures in `examples/controllers/README.md` have not been measured again.
 
 ## 2. Model accuracy: validation findings (confirmed, not fixed)

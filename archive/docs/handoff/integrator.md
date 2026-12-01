@@ -280,7 +280,7 @@ same date. No solver was re-run.
   `docs/handoff/controller_scorecard.md` / `.json`.
 - Docs: `docs/ENGINE.md` (sections 2, 5, 10), `docs/CHANGELOG.md`, `docs/handoff/perf.md` (section 7),
   `archive/docs/handoff/controllers_a.md` (section 8: the A1/A2-rate re-run, old vs new site), resolution notes and re-run
-  rows in `archive/docs/handoff/{controllers_a,controllers_b,controllers_c}.md and docs/handoff/{extract_thermal,scenarios}.md`,
+  rows in the archived controller and scenario handoffs and in `docs/handoff/extract_thermal.md`,
   `docs/PARAMETERS_FORMAT.md` (the site `note` field), `examples/controllers/README.md`.
 
 ### 7.2 Geometry: what changes and what does not (interim thermal model, g26 nominal)
@@ -468,7 +468,7 @@ RL stage integration". Nothing was committed.
 - New golden file `tests/golden/g26__soak_compressed.npz`; tests/golden/README.md.
 - Docs: docs/ENGINE.md (sections 1, 2, 3, 5, 6, 10; new 11 experiments, 12 bridge / vectors / golden traces, 13 RL
   env), docs/ARCHITECTURE.md section 2 (the files that exist), docs/CHANGELOG.md, this section, and integration
-  notes in docs/handoff/{experiments (section 12), hardware (section 9)}.md and the archived learning handoff (section 10).
+  notes in archive/docs/handoff/experiments.md (section 12), archive/docs/handoff/hardware.md (section 9) and the archived learning handoff (section 10).
 
 ### 8.2 Decisions
 
@@ -524,7 +524,7 @@ Still open (owner):
 
 ### 8.4 Findings
 
-1. Acceptance table (g26 nominal, pi_lock_c; B5 wdm_supervisor): see docs/handoff/experiments.md section 12. The nine
+1. Acceptance table (g26 nominal, pi_lock_c; B5 wdm_supervisor): see archive/docs/handoff/experiments.md section 12. The nine
    quick experiments give the same verdicts and values as the review runs (every shared array bit-identical, A7 apart
    from two corners' coverage, below).
 2. The supply limit (8.2 item 2): A7's nominal plane is never supply-limited (coverage 1, PASS unchanged); the
@@ -555,7 +555,7 @@ Still open (owner):
 - tools/perf_bench.py (7 x 3000 ticks, load 5.2, AC): b1 9.41 us (min 9.09), b1lock 9.47 us, b64 2.37 us per
   world-tick (min 1.99); Newton iterations 1.704 / 1.817 per ring and tick, as in perf.md 8.5 (b1 9.12, b1lock
   9.37, b64 1.95 at load 2.4). Unchanged engine.
-- Experiments end to end: every file of experiments/acceptance and experiments/examples (docs/handoff/experiments.md
+- Experiments end to end: every file of experiments/acceptance and experiments/examples (archive/docs/handoff/experiments.md
   section 12): A4, A7, B3, B5 pass; A1, A2, A3, A6, B1, B2 fail as before; the nine quick acceptance runs equal the
   review runs bit for bit in every shared array (A7 apart from two corners' coverage, the supply limit); the A4 main
   case equals the builder's recorded A4 bit for bit (48 + 18 arrays). `mrm rerun` of the new A1, A7 and B5 runs:

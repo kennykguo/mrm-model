@@ -37,7 +37,7 @@ to 1.15 x the lock code in 40 ms: every ring jumps across self-heating folds, up
 The controller scorecard of 8646691 is saved as `runs/perf_baseline/controller_scorecard_8646691.json`.
 
 Timing at the baseline (load 2.5-2.8, quiet machine): B = 1 fixed 54-55 us per tick (b1 and b1lock), B = 64 fixed
-11.1 us per world-tick (8 threads). (docs/handoff/engine.md section 4 reports 94 us at load 8-10: the machine was
+11.1 us per world-tick (8 threads). (archive/docs/handoff/engine.md section 4 reports 94 us at load 8-10: the machine was
 busier then.) Newton iterations per ring and tick 1.70-1.82 (2.7-2.8 ring evaluations).
 
 ## 3. Log of changes
@@ -642,7 +642,7 @@ the known thermal-artefact failures). test_kernel_parity.py + test_engine_adapte
    the general path the engine writes RING_LINE_OUTPUT_ROW_ABSORBED_POWER_ROUND_TRIP_PHASE_DERIVATIVE / RING_OUTPUT_ROW_ABSORBED_POWER_RESONANCE_WAVELENGTH_DERIVATIVE, which the reference leaves at zero (documented
    above EXT_I in kernel.py, since round 1): the test skips those two fields there.
 3. Stale references, fixed: optics.py cited R2-12 for the coupler-cache constants (R2-13 in 8.2); the
-   `_heater_split_all` docstring named the removed `_heater_split_tables`; docs/handoff/engine.md section 2 listed
+   `_heater_split_all` docstring named the removed `_heater_split_tables`; archive/docs/handoff/engine.md section 2 listed
    the removed `_edge` and `_push_act` among the remaining wrappers.
 4. Noted, not changed: the margin to 10 us is 0.55-0.95 us (b1lock 9.43, b1 9.07 at load 1.5-2.1), so a loaded
    machine can still exceed the budget; the 1-ulp JIT / no-JIT Truth difference above is older than round 2.

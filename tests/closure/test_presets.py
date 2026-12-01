@@ -10,7 +10,7 @@ has computed the derived ones. These tests block CI. For every preset in ``mrm/p
 3. every corner preset (``meta.kind: corner``) is a thin ``extends:`` file that only selects alternatives (never a
    copy of a preset with other numbers), and every selection it makes changes the realized plant;
 4. the completeness inventory ``meta.inventory`` of g26 covers every item of
-   ``docs/research/00_prior_notes_checklist.md`` (key, excluded with a reason, or unknown with a note), and every key
+   ``archive/docs/research/00_prior_notes_checklist.md`` (key, excluded with a reason, or unknown with a note), and every key
    it names exists;
 5. the solver-derived leaves use the ``{from: "extracted/..."}`` form with a ``fallback`` alternative, and every
    source key exists in ``mrm/params/sources.yaml``;
@@ -43,7 +43,7 @@ from mrm.params import schema
 
 ROOT = Path(__file__).resolve().parents[2]
 PRESET_DIR = ROOT / "mrm" / "params" / "presets"
-CHECKLIST = ROOT / "docs" / "research" / "00_prior_notes_checklist.md"
+CHECKLIST = ROOT / "archive" / "docs" / "research" / "00_prior_notes_checklist.md"
 PRESETS = sorted(p.stem for p in PRESET_DIR.glob("*.yaml"))
 CORNERS = [p for p in PRESETS if (yaml.safe_load((PRESET_DIR / f"{p}.yaml").read_text()).get("meta") or {}).get(
     "kind") == "corner"]

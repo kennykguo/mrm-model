@@ -94,7 +94,7 @@ def test_soak_file_content_and_case():
     assert g.meta["case"] == json.loads(json.dumps(c.definition()))
     assert {k.split("/")[0] for k in g.arrays} == {"pi_lock_c"}
     assert g.meta["runs"]["pi_lock_c"]["controller_path"] == "compiled"
-    # The c = 100 run held its order and line over the whole 75 K swing (docs/handoff/experiments.md, "Acceptance
+    # The c = 100 run held its order and line over the whole 75 K swing (archive/docs/handoff/experiments.md, "Acceptance
     # table"): no change of the order nearest the declared line (a bound on max |detuning| cannot see a hop, since
     # |d| <= FSR/2 by construction) and no wrong-line event.
     assert int(g.arrays["pi_lock_c/order_changes"].sum()) == 0

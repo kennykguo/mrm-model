@@ -23,7 +23,7 @@ pabs_slope_bound_nb(k, pin(L), p1_k, a0, a1, eta0, eta1, k2_th, k2_dr, two_level
 bus_finalize_nb(p_in_w, bus_order, bus_t2, bus_t2_out, out_rl, out_l)
 ```
 
-Ready-made self-heating adapter (new; the `pabs_fn` / `commit_fn` ABI that `docs/handoff/plant_thermal.md` section 3
+Ready-made self-heating adapter (new; the `pabs_fn` / `commit_fn` ABI that `archive/docs/handoff/plant_thermal.md` section 3
 asks the optics owner for):
 
 ```

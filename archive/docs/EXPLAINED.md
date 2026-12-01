@@ -113,7 +113,7 @@ check. By default, bias stays at 1.05 V and the controller drives only the heate
 
 ## Which numbers should you believe?
 
-The default preset is [`g26.yaml`](../mrm/params/presets/g26.yaml). It combines G26 publications, earlier
+The default preset is [`g26.yaml`](../../mrm/params/presets/g26.yaml). It combines G26 publications, earlier
 G25 measurements, foundry information, other groups' devices, simulations of assumed geometry and
 explicit assumptions. **It is a working hypothesis of the device.**
 
@@ -131,7 +131,7 @@ A few useful scales, for the nominal preset:
 
 Every parameter records where it came from: directly published, read from a figure, inferred by
 arithmetic, computed by a solver, taken from other literature, or assumed. See
-[PARAMETERS.md](PARAMETERS.md) for the full table and sources.
+[PARAMETERS.md](../../docs/PARAMETERS.md) for the full table and sources.
 
 When a value is unknown, the model can try several plausible choices. A **world** is one complete
 choice of those uncertain values. The **nominal world** uses the defaults; **corners** are selected
@@ -154,8 +154,8 @@ The largest differences are:
 
 These choices materially change controller behaviour. Neither set has been verified against your
 actual device. Several textbook choices remain available as alternative worlds. For the evidence
-behind each disagreement, see the comparison in [PARAMETERS.md](PARAMETERS.md) and the
-[textbook audit](research/06_textbook_audit.md).
+behind each disagreement, see the comparison in [PARAMETERS.md](../../docs/PARAMETERS.md) and the
+[textbook audit](../../docs/research/06_textbook_audit.md).
 
 ## Try it
 
@@ -182,7 +182,7 @@ Add `--dry-run` to estimate a run's cost before executing it.
 
 ### Use your own controller
 
-Copy [`template_python_controller.py`](../examples/controllers/template_python_controller.py) to
+Copy [`template_python_controller.py`](../../examples/controllers/template_python_controller.py) to
 `examples/controllers/my_lock.py`. Give its `@register(...)` entry and `name` attribute a unique name,
 then edit `step()`. The template uses an assumed peak reading; supply a measured or calibrated peak
 for serious use. The shipped PI controller includes its own peak-mapping procedure.
@@ -196,7 +196,7 @@ learned from measurements. Internal simulator “Truth” is for evaluating the 
   --set controller.name=examples.controllers.my_lock:MyIntegralLock
 ```
 
-Change the class name after the colon if you rename it. `python -m mrm.cli` lets Python import your controller from the repository. Use `--set PATH=VALUE` for a one-run override, or `--alt PATH=NAME` for a stored alternative. The [controller guide](../examples/controllers/README.md) covers the other templates and bias control. Use experiment files for comparisons: calling a scenario by name through the Python runner currently uses different signal defaults, including 1.0 V bias instead of 1.05 V.
+Change the class name after the colon if you rename it. `python -m mrm.cli` lets Python import your controller from the repository. Use `--set PATH=VALUE` for a one-run override, or `--alt PATH=NAME` for a stored alternative. The [controller guide](../../examples/controllers/README.md) covers the other templates and bias control. Use experiment files for comparisons: calling a scenario by name through the Python runner currently uses different signal defaults, including 1.0 V bias instead of 1.05 V.
 
 ### Read the result
 
@@ -213,7 +213,7 @@ Each run saves a directory under `runs/`, including `report.txt`, the resolved c
 
 
 Check both lock quality and modulation quality: a steady ring can still transmit poorly. The
-[engine guide](ENGINE.md) explains trace access and reproducible reruns.
+[engine guide](../../docs/ENGINE.md) explains trace access and reproducible reruns.
 
 ## What the model can tell you today
 
@@ -229,5 +229,5 @@ reduce heater power. Assumed shared-supply limits also prevent lock in some samp
 - **Startup and robustness remain open.** The supplied wavelength supervisor can accept a wrong line
 in some worlds, and even warm-start runs can lose rings when uncertain parameters are sampled.
 
-[KNOWN_ISSUES.md](KNOWN_ISSUES.md) records the details. For implementation contracts see
-[ARCHITECTURE.md](ARCHITECTURE.md); for engine behaviour see [ENGINE.md](ENGINE.md).
+[KNOWN_ISSUES.md](../../docs/KNOWN_ISSUES.md) records the details. For implementation contracts see
+[ARCHITECTURE.md](../../docs/ARCHITECTURE.md); for engine behaviour see [ENGINE.md](../../docs/ENGINE.md).

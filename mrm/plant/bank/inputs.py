@@ -13,7 +13,7 @@ from mrm.scenarios.generators import Scenario
 # ring_t0='lock' starts at pp.thermal.t_ring_lock_k for controller studies.
 # 'base' starts at the package base temperature.
 # return (calibrated scenario, per-site calibration records).
-# see docs/handoff/scenarios.md, section 8.
+# see archive/docs/handoff/scenarios.md, section 8.
 def assembly_calibrated_scenario(
     sc: Scenario,  # sc = scenario (mixed units) - time-dependent laser, temperature, traffic and fault inputs - type Scenario
     pp: PlantParams,  # pp = parameters (mixed units) - realized hardware and physical coefficients per world - type PlantParams

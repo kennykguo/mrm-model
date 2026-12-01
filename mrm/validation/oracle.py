@@ -125,7 +125,7 @@ def oracle_target(pp, conditions, *, stable_margin: float = 0.0, cfg=None) -> Or
 # relOMA = OMA / P_in in dB, with P_in the power of the ring's line at the ring (W).
 # P_in is the reference of the printed definition ("1 mW of laser into the MRM", Bunandar, Hot Chips 37, slide 16).
 # the OMA of `oracle_target` is measured at the bus output, after the downstream rings.
-# so this relOMA is a little lower than the through-port relOMA of the replicas and of the engine (about 0.35 dB at g26 nominal. see docs/handoff/replicas.md, "Findings the predictions reveal", item 7).
+# so this relOMA is a little lower than the through-port relOMA of the replicas and of the engine (about 0.35 dB at g26 nominal. see archive/docs/handoff/replicas.md, "Findings the predictions reveal", item 7).
 def reloma_db(oma_w, p_in_w) -> np.ndarray:
     return 10.0 * np.log10(np.maximum(np.asarray(oma_w, float), 1e-300) / np.asarray(p_in_w, float))
 

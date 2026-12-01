@@ -20,7 +20,7 @@ heaters at the quasi-static oracle lock codes with the thermal state settled; 07
   only. This is exactly the c = 100 case of the 07 P0-10 convergence experiment of
   experiments/acceptance/a4_soak.yaml, whose certificate (one cycle at c = 1, 10, 100 agreeing on max detuning,
   wrong-line and FSR-hop events, heater range and integrated errors) validates compression 100 for this plant,
-  controller, start and world (docs/handoff/experiments.md section 7). The open loop and fxp_pi are not run here:
+  controller, start and world (archive/docs/handoff/experiments.md section 7). The open loop and fxp_pi are not run here:
   no convergence experiment covers them, and 07 P0-10 allows no compressed result without one. 95 s idle, ~3.5 min
   under load.
 

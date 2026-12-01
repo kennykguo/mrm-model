@@ -12,7 +12,7 @@
 # for example, create A1, extract its aggressor-to-victim thermal response, then call `calibrate_scenario` with the ring's temperature sensitivity.
 # compile the resulting scenario with the plant tick, ring and line counts, batch size, seed, and aggressor sites.
 # a target must be calibrated first.
-# the signal and kernel-array contract is in `docs/handoff/scenarios.md`.
+# the signal and kernel-array contract is in `archive/docs/handoff/scenarios.md`.
 
 from mrm.scenarios.generators import (
     SIGNALS, SIGNAL_BY_NAME, AggressorSpec, CompressionError, Component, ConvergenceCertificate, ConvergenceReport,

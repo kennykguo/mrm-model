@@ -103,7 +103,7 @@ SENS_CONTROLLER = "pi_lock_c"           # the controller that runs in every sect
 SENS_TOP = 8                            # entries selected by the largest normalized tornado swing across metrics
 
 # fixed caveats for target-table flags. Preserve these report strings.
-# see docs/handoff/replicas.md, 'Findings the predictions reveal' and 'Decisions and deviations'.
+# see archive/docs/handoff/replicas.md, 'Findings the predictions reveal' and 'Decisions and deviations'.
 # the target split also requires caveats about shared evidence - docs/handoff/validation_targets.md.
 TARGET_FLAGS: dict[str, str] = {
     "CAL-3a": "R2 anchors P_FSR: close to the target by construction (replicas 4.6)",

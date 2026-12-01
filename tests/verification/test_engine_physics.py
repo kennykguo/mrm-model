@@ -813,7 +813,7 @@ def test_nonlinear_bounds():
 
 @pytest.mark.xfail(strict=True, reason="the design review's literal bounds (TPA < 0.2 dB/cm, TPA-carrier shift < "
                    "5 pm at 1 ns and < 0.5 pm at 0.1 ns, Kerr < 1 pm) fail at +9 dBm, Q 4200, beta 2 cm/GW; the "
-                   "compact-model notes give the same magnitudes (9-28 pm at 8 mW, 1 ns). See docs/handoff/engine.md.")
+                   "compact-model notes give the same magnitudes (9-28 pm at 8 mW, 1 ns). See archive/docs/handoff/engine.md.")
 def test_nonlinear_bounds_07_literal():
     m = _nonlinear_magnitudes(2.0e-11, 1e-9, 6.7e-18, a_eff_m2=0.15e-12)
     m01 = _nonlinear_magnitudes(2.0e-11, 1e-10, 6.7e-18, a_eff_m2=0.15e-12)

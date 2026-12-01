@@ -25,7 +25,7 @@ meta:
     Solver (mrm/data/extracted, assumed geometry): bent-mode indices, dlambda/dT(T), Jacobian, bend radiation, coupler
     dispersion. PAT-2: integrating ADC. Everything else is assumed and says so.
   inventory:
-    # docs/research/00_prior_notes_checklist.md: every item is a key, excluded with a reason, or unknown.
+    # archive/docs/research/00_prior_notes_checklist.md: every item is a key, excluded with a reason, or unknown.
     # key — represented by the listed parameter, uncertainty, or variation paths.
     # excluded — omitted with a reason. unknown — no public value, with its substitute stated.
     A:

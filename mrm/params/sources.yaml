@@ -70,7 +70,7 @@ sources:
   ARO82: "N. D. Arora, J. R. Hauser, D. J. Roulston, IEEE TED 29, 292 (1982): doped-Si mobility; heater TCR 1.0-1.8e-3 /K (02 section 9)."
   BER-FAB: "Berkeley MRM fabrication-variation figures quoted by the textbook (REF.fabOffsetGlobalNm = 6 nm, fabOffsetLocalNm = 2 nm). Literature, not Lightmatter."
   # ------------------------------------------------------------------------------------------------- research notes of this repository
-  R00: "docs/research/00_capstone_brief.md and 00_prior_notes_checklist.md."
+  R00: "archive/docs/research/00_capstone_brief.md and 00_prior_notes_checklist.md."
   R01: "docs/research/01_lightmatter_public.md (Lightmatter corpus, GF 45SPCLO platform, read-offs, verification log)."
   R02: "docs/research/02_materials.md and mrm/data/materials.json (via mrm.materials)."
   R03: "docs/research/03_mrm_compact_models.md (compact-model equations, G25 fits, parameter table)."

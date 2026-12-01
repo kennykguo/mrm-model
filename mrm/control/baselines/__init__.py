@@ -9,7 +9,7 @@ finds them without an explicit import (the registry imports this package once on
   ``wdm_supervisor`` (archive/docs/handoff/controllers_b.md);
 - controllers C (model based): ``kalman_lqg``, ``kalman_lqg_c``, ``mpc``, ``mpc_c`` (archive/docs/handoff/controllers_c.md);
 - ``fxp_pi``: mrm.control.fxp.FxpPi, the fixed-point reference PI of the golden vectors and the bridge
-  (docs/handoff/hardware.md; registered by its "module:Class" path, so mrm.control.fxp is imported on first use).
+  (archive/docs/handoff/hardware.md; registered by its "module:Class" path, so mrm.control.fxp is imported on first use).
 
 The Truth-fed oracle (mrm.validation.oracle) is not a baseline and is never registered (07 P1-1).
 """

@@ -34,4 +34,4 @@ keep public keyword arguments, recorded field names, configuration keys, and pac
 retain conventional matrix names when their state-space role is clear.
 reflow long code expressions without changing operation order or wrapping comment statements.
 
-verification and progress are recorded in [the readability record](READABILITY_PASS.md).
+the [earlier reading notes](../archive/docs/READABILITY_PASS.md) preserve the worked derivations and historical checks.

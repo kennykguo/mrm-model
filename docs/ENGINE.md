@@ -30,7 +30,7 @@ The engine implements these requirements of the design review
 
 This guide replaces `archive/docs/handoff/ENGINE_BRIEF.md`. That brief remains useful for its tables of
 physics-kernel signatures and `PlantParams` consumers in sections 2, 4 and 5. Design decisions and
-review records are in [handoff/engine.md](handoff/engine.md); contract changes are in
+review records are in [handoff/engine.md](../archive/docs/handoff/engine.md); contract changes are in
 [CHANGELOG.md](CHANGELOG.md).
 
 ### Where the code lives
@@ -140,7 +140,7 @@ After such an edit, clear the kernel cache before running:
 Without module arguments, the tool clears the kernel and every physics/helper module it calls;
 with arguments, it clears the named modules. Run it after every `njit` edit and before timing or
 exact comparisons. Deleting `mrm/sim/__pycache__/kernel.*.nbi` and `kernel.*.nbc` is the manual kernel-only
-equivalent. The contrary advice in `docs/handoff/engine.md` is outdated; see `docs/handoff/perf.md`.
+equivalent. The contrary advice in `archive/docs/handoff/engine.md` is outdated; see `docs/handoff/perf.md`.
 
 ## 2. Inputs
 
@@ -426,7 +426,7 @@ integration uses power-of-two steps up to `auto_max_ticks` (64) when actuators a
 scenario is linear and the detuning rate is small. Steps stop at controller edges, record-window
 boundaries and oracle ticks. A scenario event forces a one-tick step, and step size h can at most
 double from one step to the next. The thermal step is exact for any h; sensors still run every
-plant tick. See `docs/handoff/engine.md` section 3, item 10.
+plant tick. See `archive/docs/handoff/engine.md` section 3, item 10.
 
 A block boundary—one `Plant.physics_run_ticks` call—also ends a substep. Growth then restarts from that shortened
 step, so **automatic trajectories can depend on where blocks end**.
@@ -687,7 +687,7 @@ registry in `mrm/sim/state_spec.py`. The kernel imports them from there.
 
 The kernel is one explicitly typed `@njit(nogil=True, cache=True)` chunk function. Worlds run in
 contiguous chunks on a thread pool because Numba `prange` cannot accept the 180-array namedtuple
-(`docs/handoff/engine.md` section 3, item 1). Results are bit-identical across thread counts.
+(`archive/docs/handoff/engine.md` section 3, item 1). Results are bit-identical across thread counts.
 
 Do not close over config values: numba freezes them at compile time, so a changed value is silently ignored. Do
 not pass dispatcher arguments: they stop numba from keeping the kernel in its disk cache. The self-heating adapter
@@ -779,7 +779,7 @@ controller owns it. The optics slope is:
 
     dphi_dlamres = 2 pi c t_rt / (lambda - shift)^2
 
-See `docs/handoff/engine.md` section 3, item 6. `detuning_hwhm` divides detuning by
+See `archive/docs/handoff/engine.md` section 3, item 6. `detuning_hwhm` divides detuning by
 `lambda_line^2 fwhm_hz / (2 c)`. The rigidly translated phase model retains the cold wavelength
 width `lambda_res^2 fwhm_hz / c`, which is 1.2% narrower at G26's 7.6 nm lock.
 This affects only diagnostic normalization; see the phase-model limitation in section 10.
@@ -811,7 +811,7 @@ After any kernel edit or change to an `njit` function it calls, clear the kernel
 
 These measurements use an eight-core M2 on AC power, Low Power Mode off, G26 with N = L = 8,
 a warm cache, and the optimizations from performance round 2. See `docs/handoff/perf.md`
-section 8 and `docs/handoff/engine.md` section 4 for the breakdown.
+section 8 and `archive/docs/handoff/engine.md` section 4 for the breakdown.
 
 | case | us per world-tick | simulated s per wall s |
 |---|---|---|
@@ -961,11 +961,11 @@ ring's own operating point. In the 2026-10-16 rerun after iterated order hopping
 - One ring has no code, down from nine; 101 rings hop; two worlds are supply-limited.
 
 The run is recorded under `runs/engine_fix/exp`. Controller owners need to analyse these worlds
-before making a claim over the uncertainty set; see `docs/handoff/experiments.md` section 12.
+before making a claim over the uncertainty set; see `archive/docs/handoff/experiments.md` section 12.
 
 ### Recorded acceptance outcomes
 
-The acceptance table in `docs/handoff/experiments.md` section 12 records these outcomes on nominal
+The acceptance table in `archive/docs/handoff/experiments.md` section 12 records these outcomes on nominal
 G26 with `pi_lock_c`, except B5, which uses `wdm_supervisor`:
 
 | Recorded outcome | Cases |
@@ -981,7 +981,7 @@ and hop criterion are stale (KNOWN_ISSUES.md).
 The remaining items are the controller telemetry metrics; `fidelity.data_modulation: lut` (the waveform LUT
 exists; see `docs/handoff/waveform.md` section 3); reference-tap and `datapath.bitstat_ones`
 channels; `DacFacts.law`; one shared knowledge-token vocabulary; `run_lock_request` for replicas
-(`docs/handoff/replicas.md` section 6); Verilator/cocotb closed-loop HDL co-simulation (section 12);
+(`archive/docs/handoff/replicas.md` section 6); Verilator/cocotb closed-loop HDL co-simulation (section 12);
 an in-kernel bridge. the archived learning tools retain their separate reset and throughput limitations (section 13).
 
 Building a plant explicitly refuses `ring.monitor.reference_tap.present: true`.
@@ -993,7 +993,7 @@ Bridged runs currently take the Python path.
 
 An experiment file is an `mrm.params` config with `meta.kind: experiment`. It `extends:` a preset
 and adds `controller`, `scenario`, `metrics` and `experiment` sections. Every `experiment.*` key
-is defined in the schema. Keys and defaults are documented in `docs/handoff/experiments.md`
+is defined in the schema. Keys and defaults are documented in `archive/docs/handoff/experiments.md`
 section 3 and the appendix of [PARAMETERS_FORMAT.md](PARAMETERS_FORMAT.md).
 
 This is an abridged example from `experiments/acceptance/a1_slide10_aggressor.yaml`:

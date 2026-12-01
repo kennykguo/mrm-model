@@ -225,7 +225,7 @@ def table(cfg: Config, *, derived: bool = True, materials: bool = True, thermal_
         out += ["", "## Generation mix", "", _md_cell(generation_mix)]
     inventory = (cfg.meta or {}).get("inventory")
     if isinstance(inventory, dict) and inventory:
-        out += ["", "## Inventory of docs/research/00_prior_notes_checklist.md", "",
+        out += ["", "## Inventory of archive/docs/research/00_prior_notes_checklist.md", "",
                 "Every item of the prior-notes checklist is a key, excluded with a reason, or unknown (with what "
                 "stands in for it).", "", "| section | item | status | keys | reason |", "|---|---|---|---|---|"]
         for section, items in inventory.items():

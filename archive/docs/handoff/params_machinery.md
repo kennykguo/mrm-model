@@ -12,7 +12,7 @@ what other owners need to do, and the doubts.
 ## 1. Thermal hook (resolved against the published API)
 
 My task text said `mrm.plant.thermal.assembly_thermal_system(rom_or_interim_spec, layout, scales)`. The thermal owner published
-`assemble(rom, layout, n_rings, scales, *, temp_sensors, ring_pitch_um, ...)` (docs/handoff/plant_thermal.md).
+`assemble(rom, layout, n_rings, scales, *, temp_sensors, ring_pitch_um, ...)` (archive/docs/handoff/plant_thermal.md).
 `realize()` calls exactly that:
 
 - interim: `InterimRom(z_heater_ring_k_per_w=(B, N) from R2, z_ratio_opt_heater=(B,), every ring.thermal.* interim

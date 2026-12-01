@@ -60,7 +60,7 @@ Physical keys need a leaf mapping in every strict kind.
 `scenario.aggressor`, `scenario.target`, `scenario.external_reflection`, `experiment.grid`,
 `experiment.controllers`, `meta.sources`, and the experiment layer's `experiment.record`, `experiment.corners`,
 `experiment.self_reference`, `experiment.acceptance` (validated by `mrm.sim.experiment`, which also checks every
-other `experiment.*` key again; docs/handoff/experiments.md section 3).
+other `experiment.*` key again; archive/docs/handoff/experiments.md section 3).
 
 **Unknown keys are errors** everywhere else, with a did-you-mean suggestion; keys deleted from the
 first design give the reason (for example `ring.optics.absorbed_fraction` -> "deleted: the heat fraction now comes
@@ -807,7 +807,7 @@ is current.
 | `meta.description` | str |  |  | setting | free text |
 | `meta.sources` | map |  |  | setting | extra source keys declared by this file {key: citation} (private and test presets) |
 | `meta.generation_mix` | str |  |  | setting | free text: which hardware generation each block comes from |
-| `meta.inventory` | map |  |  | setting | completeness inventory of docs/research/00_prior_notes_checklist.md: {section: {item: {status: key \| excluded \| unknown, keys: [...], reason: ...}}} (validated by tests/closure/test_presets.py) |
+| `meta.inventory` | map |  |  | setting | completeness inventory of archive/docs/research/00_prior_notes_checklist.md: {section: {item: {status: key \| excluded \| unknown, keys: [...], reason: ...}}} (validated by tests/closure/test_presets.py) |
 | `fidelity.self_heating` | enum |  |  | setting; enum: on; default on | absorbed light heats its ring during the implicit thermal step |
 | `fidelity.thermo_optic_order` | enum |  |  | setting; enum: 2; default 2 | integrate the measured temperature-dependent resonance slope |
 | `fidelity.thermal_model` | enum |  |  | setting; enum: interim; default interim | thermal response tied to the measured heater and crosstalk anchors |

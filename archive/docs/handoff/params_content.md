@@ -43,7 +43,7 @@ use the loader instead of their adapter):
                           "textbook", "disagrees", "targets", "residual", "identifiable"})
  _ALT_FIELDS = frozenset({"value", "from", "at", "provenance", "generation", "source", "note"})
  _STRICT_KINDS = ("preset", "corner", "private", "test")
-+#: name of the leaf alternative a missing ``from:`` artefact falls back to (docs/handoff/params_content.md 1)
++#: name of the leaf alternative a missing ``from:`` artefact falls back to (archive/docs/handoff/params_content.md 1)
 +ARTEFACT_FALLBACK_ALT = "fallback"
  _PROV_RE = re.compile(r"^([a-z-]+)(?:\((.*)\))?$")
 @@ -876,6 +878,7 @@
@@ -119,7 +119,7 @@ tests/closure/test_presets.py -m ""` re-run: see section 4 for what to check.
 
 ## 2. Request to params_machinery (table.py): render the inventory and the generation mix in PARAMETERS.md
 
-`docs/research/00_prior_notes_checklist.md` asks that every item be modelled, excluded with a reason, or listed as
+`archive/docs/research/00_prior_notes_checklist.md` asks that every item be modelled, excluded with a reason, or listed as
 unknown "in docs/PARAMETERS.md". The inventory lives in `g26.yaml` under `meta.inventory` (schema key added, an open
 subtree validated by `test_inventory_covers_the_checklist`: all 188 items of sections A-K and of the OFC 2026
 "does not give" list). `table()` does not print `cfg.meta` yet. Patch (tested on the scratch copy; regenerate
@@ -134,7 +134,7 @@ PARAMETERS.md after applying it):
 +        out += ["", "## Generation mix (07 4.9 item 6)", "", _md(gm)]
 +    inv = (cfg.meta or {}).get("inventory")
 +    if isinstance(inv, dict) and inv:
-+        out += ["", "## Inventory of docs/research/00_prior_notes_checklist.md", "",
++        out += ["", "## Inventory of archive/docs/research/00_prior_notes_checklist.md", "",
 +                "Every item of the prior-notes checklist is a key, excluded with a reason, or unknown (with what stands "
 +                "in for it).", "", "| section | item | status | keys | reason |", "|---|---|---|---|---|"]
 +        for sec, items in inv.items():

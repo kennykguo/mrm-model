@@ -228,7 +228,7 @@ reader annotations remain intact, and generated comments use the new identifiers
 verification complete - the broad physics, engine, extraction, parameter, and controller run passed 710 tests with 4 expected failures.
 the focused final-revision run passed 104 tests with 1 expected failures.
 source hashes match the checked files. no numerical equations, operation order, or runtime literals changed.
-the naming rules and representative quantities are in [physical quantity names](QUANTITY_NAMES.md).
+the naming rules and representative quantities are in [physical quantity names](../../docs/QUANTITY_NAMES.md).
 
 ## workspace walkthrough - 25 october 2026
 
@@ -292,7 +292,7 @@ the 20 contract checks pass with JIT enabled and with JIT disabled.
 the focused integration run passes 191 tests with one expected failure and the previously reproduced lossless-ring exception failure.
 no new numerical failures were found.
 benchmarks remain about 4.6 us for one level, 8.4 us for two levels, and 13.5 us with phase derivatives.
-see [optics input and output types](../archive/docs/OPTICS_TYPES.md) for the data layouts and validation boundary.
+see [optics input and output types](OPTICS_TYPES.md) for the data layouts and validation boundary.
 
 ## optics comment placement - 27 october 2026
 
@@ -546,7 +546,7 @@ all 151 authored functions and methods have typed same-line physical contracts, 
 function names, workspace names, and phase column names state their physical role. prior API names remain aliases.
 record fields, configuration keys, numeric layouts, arithmetic, defaults, and loop order remain unchanged.
 comments use short lowercase statements with dashes. existing reader annotations remain intact.
-detailed thermal equations and assumptions are retained in docs/THERMAL_IMPLEMENTATION_NOTES.md.
+detailed thermal equations and assumptions are retained in archive/docs/THERMAL_IMPLEMENTATION_NOTES.md.
 the normalized calculation AST matches the starting source in all three files.
 272 physics checks pass with one expected failure and the separately reproduced legacy TCMT-requesting phase failure.
 seven engine and self-heating integration checks pass.

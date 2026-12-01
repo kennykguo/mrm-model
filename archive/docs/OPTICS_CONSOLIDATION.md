@@ -22,7 +22,7 @@ compare absorbed power, derivatives, and committed outputs with the archived imp
 retain independent dense-field, energy-balance, binary-average, and finite-difference checks.
 run engine parity, thermal integration, and non-soak golden checks.
 measure the performance cost of removing the specialized zero-backscatter calculation.
-record results in docs/READABILITY_PASS.md.
+record results in archive/docs/READABILITY_PASS.md.
 
 ## result - 28 october 2026
 

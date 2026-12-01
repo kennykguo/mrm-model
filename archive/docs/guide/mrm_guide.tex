@@ -423,7 +423,7 @@ grep -rn "07 P0-1" mrm docs                             # follow a tag of docs/r
 \end{lstlisting}
 \textbf{Read these four documents first, in this order.}
 \begin{enumerate}[nosep]
-  \item \cd{docs/EXPLAINED.md}: a plain overview of the model, written for you.
+  \item \cd{archive/docs/EXPLAINED.md}: a plain overview of the model, written for you.
   \item \cd{docs/KNOWN_ISSUES.md}: what is still wrong or out of date.
   \item \cd{docs/ENGINE.md}, sections 3--6: how one simulation step runs.
   \item \cd{docs/ARCHITECTURE.md}, section 2: which folder holds which part.
@@ -1077,7 +1077,7 @@ scale, driver mode, monitor gain (0.5--2), dark current, latency scale.}
 \end{itemize}
 
 \subsection*{First things to do}
-Run these one at a time. They come from \cd{docs/EXPLAINED.md} lines 60--78 at commit \texttt{3db791e}, where they
+Run these one at a time. They come from \cd{archive/docs/EXPLAINED.md} lines 60--78 at commit \texttt{3db791e}, where they
 were tested. The current \cd{EXPLAINED.md} has only two of them: the first run (section ``Try it'') and the first
 \cd{my_lock} run (section ``Use your own controller''). Copy the commands from \cd{archive/docs/guide/mrm_guide.tex}: a line
 break in this PDF adds a $\hookrightarrow$ sign.
@@ -1100,8 +1100,8 @@ cp examples/controllers/template_python_controller.py examples/controllers/my_lo
 \begin{itemize}
   \item In \cd{my_lock.py}, rename the class and the name in \texttt{@register(...)}. Use the new class name after the
   colon.
-  \item The plot script was in \cd{docs/EXPLAINED.md} lines 96--119 at commit \texttt{3db791e}. The current
-  \cd{EXPLAINED.md} does not have it. To read the old file, run \texttt{git show 3db791e:docs/EXPLAINED.md}.
+  \item The plot script was in \cd{archive/docs/EXPLAINED.md} lines 96--119 at commit \texttt{3db791e}. The current
+  \cd{EXPLAINED.md} does not have it. To read the old file, run \texttt{git show 3db791e:archive/docs/EXPLAINED.md}.
   \item Under A1, ring 0 leaves its point by 445 to 475\,pm (the template gives 445\,pm). That is the limit of heater
   authority, not of your loop.
   \item The robust run takes about 2.5 minutes. It prints FAIL and exits with code 1 when one world breaks a

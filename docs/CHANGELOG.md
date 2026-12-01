@@ -145,7 +145,7 @@ tests/golden/test_golden.py (the soak check).
   examples/controllers/README.md says its ~2 pm (type 2: 2.8 pm) A1 figure is the 20 K-swing rate test, and that the
   full A1 at the default site loses ring 0 by ~455 pm with its heater at code 0 for ~15 ms (rerun today:
   max_abs_lock_error_pm 454.9 pm on ring 0, rings 1-7 within 14.7 pm; the dither figure is ~120 pm, was ~110).
-  ENGINE.md section 11, docs/handoff/experiments.md (sections 3, 6, 7, 9, 10) and scenarios.md section 5 are
+  ENGINE.md section 11, archive/docs/handoff/experiments.md (sections 3, 6, 7, 9, 10) and scenarios.md section 5 are
   updated; experiments/examples/soak_reuse_certificate.yaml states the code condition.
 - golden: tests/golden/g26__static.npz updated (data sha256 db0e87402522): experiments review: new lock-independent metric order_changes (and world/order_changes), the count of changes of the order nearest the declared line; every other metric unchanged (runs/experiments_docs_fix/golden_compare_before_update.log)
 - golden: tests/golden/g26__a1_slide10_aggressor.npz updated (data sha256 b4fcdc12a09a): experiments review: new lock-independent metric order_changes (and world/order_changes), the count of changes of the order nearest the declared line; every other metric unchanged (runs/experiments_docs_fix/golden_compare_before_update.log)
@@ -512,7 +512,7 @@ Seven findings of the physics_sensing review, confirmed by an independent verifi
 tests/verification/test_engine_sensing.py and tests/closure/test_sensing_notes.py (13 of their 16 tests fail on the
 pre-fix logic, runs/physics_sensing_fix/new_tests_before.log). Records: runs/physics_sensing_fix/ (pre / post
 regression scenarios and compare.log, golden_check.log, scorecard before / after, the VALIDATION reports before).
-Details: docs/handoff/plant_sensing.md section 6.
+Details: archive/docs/handoff/plant_sensing.md section 6.
 
 - **Engine fix: the bit-statistics window takes the scenario's ones density** (physics_sensing-1). The kernel
   (`_release_a`) and `mrm.sim.kernel_ref` passed the realized per-tick density n1/nb (`RF_RHO`) to
@@ -618,7 +618,7 @@ the former distance convention; scorecards before / after; the VALIDATION report
   die sensor die0 sees each heater with 1.5 % of Z0, 85 K/W, one 9 ms pole, stated in PARAMETERS.md; 0.09 % under
   side_by_side_tec_held), and the corner `g26_tec_package`, added to `mrm.sim.experiment.NAMED_CORNERS` (07 4.8 lists
   12; robust and compare runs and the report band now include it). Weighting the choice in the sampled set is left to
-  the content owner (it would change every sampled-world result; docs/handoff/params_content.md). The open conflict is
+  the content owner (it would change every sampled-world result; archive/docs/handoff/params_content.md). The open conflict is
   the new VALIDATION.md row closure-crosstalk-dynamics with its strict xfail
   `tests/closure/test_thermal_crosstalk.py::test_g26_default_crosstalk_matches_the_fem_rom`.
 - **Notes** (physics_thermal-4, -6): `ring.thermal.heater_node_tau_s` is tagged `assumed` (it is the pole of the
@@ -810,7 +810,7 @@ are 7-49 % larger; under A1 the self-heating corners (eta high, z_ratio 2) lose 
 ## 2026-10-10: experiments, hardware and RL stage integration
 
 Three tasks, built and reviewed separately, integrated here: experiments (07 P0-10, P1-17, P2-12, 4.8; details in
-docs/handoff/experiments.md), hardware (07 P1-21, 4.9; docs/handoff/hardware.md) and rl (07 P1-22, P1-19;
+archive/docs/handoff/experiments.md), hardware (07 P1-21, 4.9; archive/docs/handoff/hardware.md) and rl (07 P1-22, P1-19;
 archive/docs/handoff/rl.md). Integrator record: archive/docs/handoff/integrator.md section 8. No kernel or leaf njit code changed:
 every regression and adversarial scenario of tools/perf_scenarios*.py is bit-identical to runs/perf_r2/final3 and
 final3_adv (0 of 476 + 1132 signals differ), and so is the default warm start.
@@ -1075,9 +1075,9 @@ Requested by other owners (recorded here as asked):
   no validation value or tolerance changed; BND-1 windows corrected, BND-2 margin text corrected, BND-3 split into
   BND-3a/3b; reasons in the file headers and docs/handoff/validation_targets.md.
 - 07 P0-9 "parabolic segments" (slide-10 aggressor) replaced by the rectified sine (01 verification log item 5);
-  scenario kernels compute in ticks; time-compression reference rate 2127 K/s (docs/handoff/scenarios.md).
+  scenario kernels compute in ticks; time-compression reference rate 2127 K/s (archive/docs/handoff/scenarios.md).
 - Material coefficients are read from mrm/data/materials.json, the cleaned copy of docs/research/02_materials.json
   with the verification-log corrections; 07 P1-3's thin-film k (56-66 W/(m K), +-25 %) is superseded by
   `mrm.materials.k_si_film_w_per_m_k` (02 log #14; docs/handoff/materials.md).
 - FSR window A is 1.47 THz, not 07's 1.32-1.48 THz interval (its interior puts a second order within 2 FWHM of a
-  TX line; BND-1 review; docs/handoff/params_content.md section 5).
+  TX line; BND-1 review; archive/docs/handoff/params_content.md section 5).

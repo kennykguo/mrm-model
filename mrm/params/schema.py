@@ -112,7 +112,7 @@ TOP_SECTIONS = ("meta", "fidelity", "sim", "channel_plan", "laser", "optical_pat
 SPECIAL_TOP = ("extends", "alts", "relations")
 # subtrees that other registries validate - controller and scenario parameters, sweep grids, and the experiment
 # records, corners, self reference and acceptance criteria (mrm.sim.experiment). tests/closure/test_presets.py
-# checks meta.inventory against docs/research/00_prior_notes_checklist.md.
+# checks meta.inventory against archive/docs/research/00_prior_notes_checklist.md.
 OPEN_PREFIXES = ("meta.sources", "meta.inventory", "controller.params", "scenario.params", "scenario.aggressor",
                  "scenario.target", "scenario.external_reflection", "experiment.grid", "experiment.controllers",
                  "experiment.record", "experiment.corners", "experiment.self_reference", "experiment.acceptance",
@@ -194,7 +194,7 @@ _KEYS: list[Key] = [
     S("meta.description", "str", "free text"),
     S("meta.sources", "map", "extra source keys declared by this file {key: citation} (private and test presets)"),
     S("meta.generation_mix", "str", "free text: which hardware generation each block comes from"),
-    S("meta.inventory", "map", "completeness inventory of docs/research/00_prior_notes_checklist.md: {section: "
+    S("meta.inventory", "map", "completeness inventory of archive/docs/research/00_prior_notes_checklist.md: {section: "
       "{item: {status: key | excluded | unknown, keys: [...], reason: ...}}} (validated by "
       "tests/closure/test_presets.py)"),
 

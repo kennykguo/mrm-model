@@ -585,7 +585,7 @@ scenario files changed only in the text of the input descriptions.
 5. **Bistability.** The engine's jumps fall at the static folds: up-sweep jump 12, 38, 78 codes after the cold-branch
    fold and down-sweep fall 7, 18, 56 codes before the hot-branch fold at 0, +4, +8 dBm (loop widths 444, 2626,
    9822 codes). The lag grows with the loop width (a faster ramp in degC per ms against the 3 ms package tail).
-   The static hot-branch folds sit 32, 12 and 5 pm blue of the line. docs/EXPLAINED.md of commit ee381af (section
+   The static hot-branch folds sit 32, 12 and 5 pm blue of the line. archive/docs/EXPLAINED.md of commit ee381af (section
    2.4, "Self-heating") gives about 9 pm at +4 dBm, measured from the drop peak.
 6. **Independent re-check** (`check_data.py`, a second script that does not reuse generate.py's code paths; review
    of 2026-10-17). Every difference is at the rounding of the exported numbers:
@@ -631,7 +631,7 @@ scenario files changed only in the text of the input descriptions.
 ## Limits
 
 - Every number is the g26 preset's nominal world. Many inputs are assumed, inferred or taken from imec and G25
-  devices, not measured on a G26 die (docs/EXPLAINED.md, docs/PARAMETERS.md). The heat dynamics come from imec
+  devices, not measured on a G26 die (archive/docs/EXPLAINED.md, docs/PARAMETERS.md). The heat dynamics come from imec
   measurements and assumptions (a natural-convection package); G26's own time constants and crosstalk are unknown.
 - The temperature map uses the model's lumped point-site law, not a 3-D field solve. It is exact at the monitor PDs
   and the die sensor, and wrong near and inside a ring (it under-reads the ring by 2-9 K at its centre and much

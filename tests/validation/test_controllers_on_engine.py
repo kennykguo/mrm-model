@@ -410,7 +410,7 @@ def _write_scorecard(results: dict) -> str:
               "- A1 is calibrated by resonance referencing (ring 0's resonance follows the printed 88.5 K swing at "
               "85.86 pm/K). Near the hot cusp ring 0 then needs less than zero heater power: in the default-layout "
               "runs its heater sits at code 0 for several ms (column 'at code 0'), and the error there is set by "
-              "heater authority, not by the controller (the replicas' CAL-9 finding, docs/handoff/replicas.md).",
+              "heater authority, not by the controller (the replicas' CAL-9 finding, archive/docs/handoff/replicas.md).",
               "- In the stress scenario the monitor PD of ring 0 passes 600 degC near the cusp; its Arrhenius dark "
               "current reads as light on the monitor, so monitor-based locks are dragged red and then lost; a ring "
               "at full-scale heater then disturbs its neighbours. The default site (55 um from the PD) removes that "

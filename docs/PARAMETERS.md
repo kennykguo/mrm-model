@@ -352,7 +352,7 @@ Materials model `materials/1` at 1310 nm (sha256 c87c67dbe863).
 
 G26 (LM26-P, LM26-S, QDSOA): channel plan, laser power at the module, 8 rings per bus, drop-port monitor topology, 16-bit heater DAC, bias axis 1.0-3.75 V, 50 Gb/s NRZ, 2 s BER interval, the ~15 GHz/degC aside (H86). G25 (LM-P, LM-T via the textbook): Q_L, notch depths, blue offset 7.6 nm, heater P_FSR/R/V, droop fit, junction efficiency ladder, responsivity, +4 dBm at the ring, 1.3 Vpp driver. GF 45SPCLO (GF-IMAPS, GF-BIAN, GF-ECIO): 160 nm film, 2 um BOX, passive loss, Ge PD dark current. Literature (imec CO22/CO24): thermal poles and crosstalk. Solver (mrm/data/extracted, assumed geometry): bent-mode indices, dlambda/dT(T), Jacobian, bend radiation, coupler dispersion. PAT-2: integrating ADC. Everything else is assumed and says so.
 
-## Inventory of docs/research/00_prior_notes_checklist.md
+## Inventory of archive/docs/research/00_prior_notes_checklist.md
 
 Every item of the prior-notes checklist is a key, excluded with a reason, or unknown (with what stands in for it).
 

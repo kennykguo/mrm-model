@@ -6,7 +6,7 @@
 - [PNG](previews/eight-ring-system.png)
 - [drawing source](../../../tools/build_eight_ring_system.py)
 - [nominal preset](../../../mrm/params/presets/g26.yaml)
-- [system model](../../EXPLAINED.md)
+- [system model](../../../archive/docs/EXPLAINED.md)
 
 optical bus · eight independent lanes · heater control · monitor readout · thermal paths · receiver model.
 

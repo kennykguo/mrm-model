@@ -60,7 +60,7 @@ def default_run_fn() -> Callable[[LockRunRequest], Mapping[str, np.ndarray]]:
     fn = getattr(runner, "run_lock_request", None)
     if fn is None:
         raise ReplicaBlocked("mrm.sim.runner has no run_lock_request(LockRunRequest) adapter yet "
-                             "(docs/handoff/replicas.md)")
+                             "(archive/docs/handoff/replicas.md)")
     return fn
 
 

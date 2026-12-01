@@ -1,14 +1,14 @@
 # Handoff: scenarios (`mrm/scenarios/*`)
 
-To write a disturbance, start with the [worked experiment](../guide/experiment/main.pdf). This reference describes the arrays passed from a scenario to the plant.
+To write a disturbance, start with the [worked experiment](../../../docs/guide/experiment/main.pdf). This reference describes the arrays passed from a scenario to the plant.
 
 | Question | Source |
 | --- | --- |
-| What can I vary and in what units? | [Signal definitions](../../mrm/scenarios/signals.py) |
-| How do I specify a pulse or a ramp? | [Waveform builders](../../mrm/scenarios/generators.py) and [worked ramp](../../experiments/worked/recovery_ramp.py) |
-| Where did a built-in disturbance get its numbers? | [Named scenarios](../../mrm/scenarios/library.py) and [input sources](../../mrm/scenarios/published_inputs.py) |
-| How does the scenario reach the plant? | [Scenario definition](../../mrm/scenarios/definition.py), [compiler](../../mrm/scenarios/compiler.py) and [tick evaluator](../../mrm/scenarios/evaluation.py) |
-| Can I replay an input or speed up a slow drift? | [Sampled frames](../../mrm/scenarios/frames.py) and [compression checks](../../mrm/scenarios/compression.py) |
+| What can I vary and in what units? | [Signal definitions](../../../mrm/scenarios/signals.py) |
+| How do I specify a pulse or a ramp? | [Waveform builders](../../../mrm/scenarios/generators.py) and [worked ramp](../../../experiments/worked/recovery_ramp.py) |
+| Where did a built-in disturbance get its numbers? | [Named scenarios](../../../mrm/scenarios/library.py) and [input sources](../../../mrm/scenarios/published_inputs.py) |
+| How does the scenario reach the plant? | [Scenario definition](../../../mrm/scenarios/definition.py), [compiler](../../../mrm/scenarios/compiler.py) and [tick evaluator](../../../mrm/scenarios/evaluation.py) |
+| Can I replay an input or speed up a slow drift? | [Sampled frames](../../../mrm/scenarios/frames.py) and [compression checks](../../../mrm/scenarios/compression.py) |
 
 ## 1. What a scenario is
 

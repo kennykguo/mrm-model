@@ -166,7 +166,7 @@ SIGNALS: tuple[SignalSpec, ...] = (
                consumer="plant sensing (>= 0.5: code at full scale)"),
     SignalSpec(SIG_FAULT_DAC_GLITCH_CODES, "fault.dac_glitch_codes", "ring", "code", 0.0,
                path="Fault: heater DAC glitch (proposal: additive heater code after the DAC FIFO, per tick)",
-               consumer="plant electrical (proposal; docs/handoff/plant_electrical.md asked for the interface)"),
+               consumer="plant electrical (proposal; archive/docs/handoff/plant_electrical.md asked for the interface)"),
     SignalSpec(SIG_FAULT_CONTROLLER_RESET, "fault.controller_reset", "die", "flag", 0.0, lo=0.0, hi=1.0,
                path="Fault: controller reset (controller_reset_at)",
                consumer="runner (>= 0.5: reset the controller state at the next edge)"),

@@ -1,8 +1,6 @@
 # Architecture: how the parts fit together
 
-This document says how the model's parts fit together: the package layout, units, configuration, saved solver
-results, controller interfaces and accuracy rules. Read [EXPLAINED.md](EXPLAINED.md) for the physical intuition
-and [ENGINE.md](ENGINE.md) for how to run or change the simulator.
+This reference covers units, device inputs and the order of a simulation tick. For your first run, follow the [worked experiment](guide/experiment/main.pdf). If a result looks surprising, use the [evidence guide](guide/evidence/main.pdf) to trace its inputs.
 
 The main flow is:
 
@@ -243,6 +241,6 @@ The [design review](research/07_design_critique.md) records the original require
 The evidence behind the parameters is in `docs/research/01..06`: 01 covers Lightmatter publications
 and the GF 45SPCLO platform; 02 covers materials, with `02_materials.json`; 03 covers compact-model
 equations; 04 covers thermal data and control literature; 05 covers tools; and 06 audits the textbook.
-The project brief is [research/00_capstone_brief.md](research/00_capstone_brief.md).
+The project brief is [research/00_capstone_brief.md](../archive/docs/research/00_capstone_brief.md).
 
 The optional learning environment and fixed-point neural inference helper are preserved in [archive/rl](../archive/rl/README.md), outside the installed package.
