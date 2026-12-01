@@ -13,7 +13,7 @@
 # indices depend on the declared input distributions.
 # hypothesis weights set how often discrete choices occur.
 # UncertaintySpace maps uniforms to the same draws as realize.
-# injected_lhs temporarily supplies a chosen design, and check_injection verifies the actual draws.
+# assembly_use_world_design temporarily supplies a chosen design, and check_injection verifies the actual draws.
 # Jacobian residuals use sigmas and parameters use prior half-widths.
 # a singular value of about 3.92 gives a linearized 95 percent interval half the prior width.
 # this is only a necessary screen.
@@ -27,15 +27,14 @@ from dataclasses import dataclass, field
 from typing import Any, Iterator, Mapping, Sequence
 
 import numpy as np
-from scipy.special import ndtr, ndtri
+from mrm.params.realization.world_design import LHS_CLIP, assembly_use_world_design
+from mrm.params.realization.distributions import helper_uncertainty_quantile, helper_uncertainty_rank
 
 __all__ = ["SobolResult", "sobol_design", "saltelli_stack", "split_stack", "sobol_indices",
            "given_data_first_order", "ishigami",
-           "ishigami_indices", "EntryAxis", "UncertaintySpace", "injected_lhs", "check_injection",
+           "ishigami_indices", "EntryAxis", "UncertaintySpace", "assembly_use_world_design", "check_injection",
            "tornado_table", "screen_top", "identifiability", "HALF_PRIOR_SINGULAR_VALUE", "LHS_CLIP"]
 
-# realize() clips every Latin-hypercube column to [LHS_CLIP, 1 - LHS_CLIP] (u is dimensionless)
-LHS_CLIP = 1e-12
 # 97.5 % quantile of the standard normal - the half-width of a two-sided 95 % interval, in sigmas
 _Z_95 = 1.959963984540054
 # singular value (sigmas per prior half-width) at which a direction's 95 % half-width is 0.5 prior half-widths, that is, its 95 % interval is half the prior range (the half-prior rule)
@@ -269,7 +268,7 @@ class EntryAxis:
         if self.kind == "hypothesis":
             idx = min(int(np.searchsorted(np.asarray(self.cdf), u, side="right")), len(self.choices) - 1)
             return self.choices[idx]
-        return float(_interval_x(self.fields, self.kind, np.array([u]))[0])
+        return float(helper_uncertainty_quantile(self.fields, self.kind, np.array([u]))[0])
 
     # a u that realize maps to `value` — the middle of the choice's bin, or the inverse CDF of a number.
     def u_of_value(self, value: Any) -> float:
@@ -283,7 +282,7 @@ class EntryAxis:
                                  "the sampled set cannot reach it")
             lo = self.cdf[i - 1] if i > 0 else 0.0
             return 0.5 * (lo + self.cdf[i])
-        return float(_interval_u(self.fields, self.kind, float(value)))
+        return float(helper_uncertainty_rank(self.fields, self.kind, float(value)))
 
     # (label, u) of the one-at-a-time points — u = 0 and 1 (the ends) for an interval.
     # u = 0.025 and 0.975 for a dist entry, truncated or not.
@@ -396,34 +395,6 @@ class UncertaintySpace:
         return v if isinstance(v, str) else f"{v:.4g}"
 
 
-# make `mrm.params.realize(..., uncertainty='lhs')` take its Latin-hypercube matrix from `U` (B, D).
-# Inside the context, realize gets `U` in place of `scipy.stats.qmc.LatinHypercube(d=D, seed).random(B)`.
-# a call with another d or B raises, so an unexpected realize inside the context is loud, not silently wrong.
-@contextlib.contextmanager
-def injected_lhs(U: np.ndarray) -> Iterator[None]:
-    from scipy.stats import qmc
-    U = np.array(U, float)
-    if U.ndim != 2:
-        raise ValueError("U must be (B, D)")
-    original = qmc.LatinHypercube
-
-    class _FixedDesign:
-        def __init__(self, d, *args, **kwargs):
-            if int(d) != U.shape[1]:
-                raise RuntimeError(f"injected_lhs: realize asked for d = {d}, the design has {U.shape[1]} columns")
-
-        def random(self, n=1, *args, **kwargs):
-            if int(n) != U.shape[0]:
-                raise RuntimeError(f"injected_lhs: realize asked for {n} rows, the design has {U.shape[0]}")
-            return U.copy()
-
-    qmc.LatinHypercube = _FixedDesign
-    try:
-        yield
-    finally:
-        qmc.LatinHypercube = original
-
-
 # realize `space.cfg` with `U` injected and compare each world's draws with the intended values.
 # returns {"ok" — bool, "mismatches" — [str] (the first 20), "n_mismatches" — int, "worlds" — B}.
 # it reads `PlantParams.world`, which holds a hypothesis as a choice index and an interval as a value.
@@ -431,7 +402,7 @@ def check_injection(space: UncertaintySpace, U: np.ndarray, *, rtol: float = 1e-
     from mrm import params
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        with injected_lhs(U):
+        with assembly_use_world_design(U):
             plant = params.realize(space.cfg, U.shape[0], seeds=0, uncertainty="lhs", variation="off")
     expected = space.expected_world(U)
     mismatches = []
@@ -447,74 +418,6 @@ def check_injection(space: UncertaintySpace, U: np.ndarray, *, rtol: float = 1e-
                 mismatches.append(f"{n}[{b}]: realize drew {float(draws[b])!r}, intended {v!r}")
     return {"ok": not mismatches, "mismatches": mismatches[:20], "n_mismatches": len(mismatches),
         "worlds": int(U.shape[0])}
-
-
-# values of an interval or dist entry with fields `f` at the uniforms `u`.
-# a copy of `mrm.params.realize._interval_x` (same formulas. tests/verification/test_sensitivity.py keeps the two in step).
-# Interval — uniform, loguniform, or triangular with the mode at the nominal (or the midpoint).
-# Dist — normal or lognormal, optionally truncated exactly through the inverse CDF.
-def _interval_x(f: Mapping, kind: str, u: np.ndarray) -> np.ndarray:
-    if kind == "interval":
-        lo, hi = float(f["low"]), float(f["high"])
-        distribution = f.get("dist", "uniform")
-        if distribution == "uniform":
-            return lo + (hi - lo) * u
-        if distribution == "loguniform":
-            return np.exp(np.log(lo) + (np.log(hi) - np.log(lo)) * u)
-        mode = float(f.get("nominal", 0.5 * (lo + hi))) if isinstance(f.get("nominal"), (int,
-            float)) else 0.5 * (lo + hi)
-        mode_cdf = (mode - lo) / (hi - lo) if hi > lo else 0.5
-        return np.where(u < mode_cdf, lo + np.sqrt(u * (hi - lo) * (mode - lo)),
-            hi - np.sqrt((1 - u) * (hi - lo) * (hi - mode)))
-    mean, sigma = float(f["mean"]), float(f["sigma"])
-    lognormal = f.get("dist", "normal") == "lognormal"
-    truncation = f.get("truncate")
-    if truncation:
-        a, b = _truncation_z(f, mean, sigma, lognormal)
-        u = ndtr(a) + u * (ndtr(b) - ndtr(a))
-    z = ndtri(np.clip(u, 1e-300, 1 - 1e-16))
-    return mean * np.exp(sigma * z) if lognormal else mean + sigma * z
-
-
-# the `truncate: [lo, hi]` bounds of a dist entry in z units.
-# Normal — x = mean + sigma z.
-# Lognormal — x = mean exp(sigma z), so z = ln(x / mean) / sigma (a lower bound <= 0 is no bound).
-def _truncation_z(f: Mapping, mean: float, sigma: float, lognormal: bool) -> tuple[float, float]:
-    lo_hi = np.asarray(f["truncate"], float)
-    if lognormal:
-        with np.errstate(divide="ignore"):
-            zb = np.log(np.maximum(lo_hi, 0.0) / mean) / max(sigma, 1e-300)
-    else:
-        zb = (lo_hi - mean) / max(sigma, 1e-300)
-    return float(zb[0]), float(zb[1])
-
-
-# inverse of `_interval_x` — the u that gives the value `x` (config units).
-def _interval_u(f: Mapping, kind: str, x: float) -> float:
-    if kind == "interval":
-        lo, hi = float(f["low"]), float(f["high"])
-        if not lo <= x <= hi:
-            raise ValueError(f"value {x} outside [{lo}, {hi}]")
-        if hi == lo:
-            return 0.5
-        distribution = f.get("dist", "uniform")
-        if distribution == "uniform":
-            return (x - lo) / (hi - lo)
-        if distribution == "loguniform":
-            return (math.log(x) - math.log(lo)) / (math.log(hi) - math.log(lo))
-        mode = float(f.get("nominal", 0.5 * (lo + hi))) if isinstance(f.get("nominal"), (int,
-            float)) else 0.5 * (lo + hi)
-        if x < mode:
-            return (x - lo) ** 2 / ((hi - lo) * (mode - lo))
-        return 1.0 - (hi - x) ** 2 / ((hi - lo) * (hi - mode)) if hi > mode else 1.0
-    mean, sigma = float(f["mean"]), float(f["sigma"])
-    lognormal = f.get("dist", "normal") == "lognormal"
-    z = math.log(x / mean) / sigma if lognormal else (x - mean) / sigma
-    u = float(ndtr(z))
-    if f.get("truncate"):
-        a, b = _truncation_z(f, mean, sigma, lognormal)
-        u = (u - float(ndtr(a))) / (float(ndtr(b)) - float(ndtr(a)))
-    return u
 
 
 # tornado (one entry at a time)

@@ -14,6 +14,8 @@ The loader follows the experiment's `extends` chain, resolves each parameter and
 
 In the Monte Carlo example the same pulse reaches every world. Separate seeds control the uncertain parameters, manufacturing variation, noise and randomized scenario inputs. Keep the seeds and model version to reproduce a draw. The planner can divide a large set into batches. Inside each batch the engine assigns contiguous groups of worlds to worker threads, up to one worker per world. Asking for eight threads with one world still simulates one device. [Sweep](../experiments/worked/pulse_sweep.yaml) · [Monte Carlo](../experiments/worked/pulse_mc.yaml) · [Batch planner](../mrm/sim/experiments/case_plan.py) · [Thread dispatch](../mrm/sim/kernel.py)
 
+If you give a numeric input a truncated distribution, the two limits are in the input's native units. For example, a monitor dark current with mean 1 nA, standard deviation 0.1 nA and limits 2.0–2.1 nA draws only from that upper tail. Independent numerical integration checks the probability assigned within such narrow tails. A sensitivity study can also prescribe the probability ranks of particular worlds and check which physical values they reproduce. [Draw calculation](../mrm/params/realization/distributions.py) · [Independent probability checks](../tests/verification/test_sensitivity.py)
+
 ## How do the device and disturbance meet?
 
 1. **Start the bank.** A warm start selects heater codes and settles the thermal state under the starting conditions. Read the warm-start diagnostics for any ring that could not reach its requested operating point. A cold start includes acquisition in the trajectory. [Starting codes](../mrm/sim/warm_start.py) · [Thermal settling](../mrm/plant/plant.py)

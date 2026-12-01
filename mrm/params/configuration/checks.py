@@ -24,10 +24,8 @@ from mrm.params.configuration.value_checks import (
     _helper_device_axis_sizes,
     _validation_numeric_value,
 )
-from mrm.params.configuration.variation_checks import (
-    _validate_uncertainty,
-    _validate_variation,
-)
+from mrm.params.configuration.uncertainty_checks import _validation_world_uncertainty
+from mrm.params.configuration.variation_checks import _validation_device_variation
 
 
 # Look up a setting as it would be seen under one named uncertainty choice.
@@ -252,5 +250,5 @@ def _validation_resolved_device(
         # A negative tolerance has no interpretation as an allowed relative difference.
         elif "tolerance_rel" in d and not (isinstance(d["tolerance_rel"], (int, float)) and d["tolerance_rel"] >= 0):
             errs.append(f"relations.{r}.tolerance_rel must be a number >= 0")
-    _validate_uncertainty(cfg, strict, errs)
-    _validate_variation(cfg, strict, errs)
+    _validation_world_uncertainty(cfg, strict, errs)
+    _validation_device_variation(cfg, strict, errs)

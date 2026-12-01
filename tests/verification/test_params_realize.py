@@ -176,6 +176,23 @@ def test_variation_truncated_to_range():
     assert r.min() >= 0.94 and r.max() <= 0.96 and r.std() > 0.004
 
 
+@pytest.mark.parametrize("seeds", [[1.5], [True], np.array([2**63], dtype=np.uint64)])
+def test_explicit_world_seeds_do_not_silently_change_identity(cfg, seeds):
+    with pytest.raises(RealizeError, match="seeds"):
+        realize(cfg, 1, seeds, thermal_hook=None)
+
+
+def test_truncated_tail_reaches_the_device_world():
+    """The monitor current must fall inside the specified range even ten standard deviations from its mean."""
+    d = _mini_dict()
+    d["uncertainty"]["dark"] = {"kind": "dist", "target": "ring.monitor.dark_i0_na", "dist": "normal",
+                                "mean": 1.0, "sigma": 0.1, "truncate": [2.0, 2.1], "provenance": "assumed",
+                                "generation": "none", "source": "TEST"}
+    p = realize(load(d), 50, 0, variation="off", thermal_hook=None)
+    assert np.all((p.world["dark"] >= 2.0) & (p.world["dark"] <= 2.1))
+    assert np.unique(p.world["dark"]).size == 50
+
+
 def test_geometry_jacobian_correlation():
     """The sampled correlation of (resonance offset, K_d^2) matches the prediction from the geometry Jacobian."""
     d = _mini_dict()

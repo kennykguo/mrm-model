@@ -122,7 +122,10 @@ def _apply_alt(cfg: Config, path: str, name: str, errs: list[str]) -> None:
                 elif schema.lookup(p) is not None and not schema.lookup(p).physical:
                     cfg.settings[p] = a
         else:
-            corners = dict(entry.fields.get("corners") or {})
+            corners = entry.fields.get("corners", {})
+            if not isinstance(corners, dict):
+                errs.append(f"uncertainty.{entry_name}.corners: expected a mapping of names to values")
+                return
             if name in ("low", "high"):
                 if name not in entry.fields:
                     errs.append(f"alts: uncertainty.{entry_name} has no {name!r}")
@@ -132,7 +135,7 @@ def _apply_alt(cfg: Config, path: str, name: str, errs: list[str]) -> None:
                 entry.pinned = "nominal"
             elif name in corners:
                 c = corners[name]
-                entry.pinned = c["value"] if isinstance(c, dict) else c
+                entry.pinned = c.get("value") if isinstance(c, dict) else c
             else:
                 errs.append(f"alts: uncertainty.{entry_name} has no corner {name!r}; known: low, high, nominal, "
                             f"{sorted(corners)}")

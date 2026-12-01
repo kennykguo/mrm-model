@@ -23,6 +23,8 @@ import numpy as np
 
 from mrm.params import relations, schema
 from mrm.params.config import Config
+from mrm.params.configuration.choices import _assembly_hypothesis_choices
+from mrm.params.realization.distributions import helper_uncertainty_quantile
 from mrm.params.realization.checks import (
     _assert_finite,
     _si_values,
@@ -72,13 +74,12 @@ from mrm.params.realization.properties import (
     TimingParams,
     _freeze,
 )
+from mrm.params.realization.world_design import assembly_latin_hypercube_columns
 from mrm.params.realization.world_draws import (
-    _broadcast,
-    _draw_uniform,
-    _hypothesis_choices,
-    _interval_nominal,
-    _interval_x,
-    _seed_arrays,
+    _helper_broadcast_device_input,
+    _helper_uncertainty_uniforms,
+    _helper_nominal_draw,
+    _assembly_device_seeds,
 )
 from mrm.units import C0
 
@@ -102,7 +103,6 @@ __all__ = [
     'TimingParams',
     'WORLD_VARIABLES',
     '_JACOBIAN_INPUT_DIMS',
-    '_interval_x',
     'line_frequencies_hz',
     'realize',
 ]
@@ -133,7 +133,7 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
         raise RealizeError(f"uncertainty mode {uncertainty_mode!r} must be nominal, sample or lhs")
     if variation_mode not in ("off", "sample"):
         raise RealizeError(f"variation mode {variation_mode!r} must be off or sample")
-    element_seeds = _seed_arrays(seeds, B, cfg)          # {"device": (B,), "uncertainty": (B,)} int64
+    element_seeds = _assembly_device_seeds(seeds, B, cfg)          # {"device": (B,), "uncertainty": (B,)} int64
     layout = _layout(cfg, N, L)
     diagnostics: dict[str, Any] = {"uncertainty_mode": uncertainty_mode, "variation_mode": variation_mode,
                             "defaults_used": [], "clipped": {}}
@@ -147,7 +147,7 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
         if key is None or leaf.is_free:
             continue
         if key.type == "float" and key.level in ("die", "ring", "line"):
-            leaf_arrays[path] = _broadcast(leaf.value, key.level, B, N, L, path)
+            leaf_arrays[path] = _helper_broadcast_device_input(leaf.value, key.level, B, N, L, path)
         elif key.type == "table" and path.startswith("ring.geometry.jacobian"):
             tables[path] = [leaf.value] * B
     switches: dict[str, np.ndarray] = {}                 # per-world enum switches as (B, 1) int codes
@@ -162,16 +162,14 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
     names = sorted(cfg.uncertainty)
     lhs_columns: dict[str, np.ndarray] = {}
     if uncertainty_mode == "lhs" and names:
-        from scipy.stats import qmc
-        u = qmc.LatinHypercube(d=len(names), seed=int(element_seeds["uncertainty"][0])).random(B)
-        lhs_columns = {n: np.clip(u[:, i], 1e-12, 1 - 1e-12) for i, n in enumerate(names)}
+        lhs_columns = assembly_latin_hypercube_columns(names, B, int(element_seeds["uncertainty"][0]))
     for name in names:
         entry = cfg.uncertainty[name]
         if entry.kind == "hypothesis" and entry.follows is not None:
             continue                        # derive this label from its leader below
         if entry.kind == "hypothesis":
             # each world choice selects leaf alternatives or switch values.
-            choice_map = _hypothesis_choices(entry)
+            choice_map = _assembly_hypothesis_choices(entry)
             choices = list(choice_map)
             allowed = entry.restrict or choices
             nominal = str(entry.fields.get("nominal"))
@@ -187,7 +185,7 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
                 if weights.sum() <= 0:
                     raise RealizeError(f"uncertainty.{name}: weights sum to zero")
                 cdf = np.cumsum(weights / weights.sum())
-                u = _draw_uniform(name, uncertainty_mode, element_seeds["uncertainty"], lhs_columns)
+                u = _helper_uncertainty_uniforms(name, uncertainty_mode, element_seeds["uncertainty"], lhs_columns)
                 choice_index = np.minimum(np.searchsorted(cdf, u, side="right"),
                                           len(choices) - 1).astype(np.int64)
             world[name] = choice_index
@@ -216,7 +214,7 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
                         continue
                     if p not in leaf_arrays:
                         raise RealizeError(f"uncertainty.{name}: {p} is not a realizable numeric leaf")
-                    leaf_arrays[p][mask] = _broadcast(selected_value, key.level, int(mask.sum()), N, L, p)
+                    leaf_arrays[p][mask] = _helper_broadcast_device_input(selected_value, key.level, int(mask.sum()), N, L, p)
                     # provenance used to pick the member recomputed in an overdetermined relation
                     provenance[p] = (alt_provenance if mask.all()
                                      else helper_weakest_evidence([provenance.get(p, "assumed"), alt_provenance]))
@@ -226,7 +224,7 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
             if entry.pinned == "override":
                 continue
             if entry.pinned == "nominal" or (entry.pinned is None and uncertainty_mode == "nominal"):
-                nominal_choice_or_value = _interval_nominal(entry, mode)
+                nominal_choice_or_value = _helper_nominal_draw(entry, mode)
                 if nominal_choice_or_value is None:   # keep the base value when no absolute nominal is supplied
                     world[name] = (leaf_arrays[entry.target][:, 0].copy() if entry.target in leaf_arrays
                                    else np.full(B, np.nan))
@@ -235,7 +233,8 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
             elif entry.pinned is not None:
                 x = np.full(B, float(entry.pinned))
             else:
-                x = _interval_x(entry, _draw_uniform(name, uncertainty_mode, element_seeds["uncertainty"], lhs_columns))
+                u = _helper_uncertainty_uniforms(name, uncertainty_mode, element_seeds["uncertainty"], lhs_columns)
+                x = helper_uncertainty_quantile(entry.fields, entry.kind, u)
             world[name] = x
             if entry.target is not None:
                 if entry.target not in leaf_arrays:
@@ -252,7 +251,7 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
         entry = cfg.uncertainty[name]
         if entry.kind != "hypothesis" or entry.follows is None:
             continue
-        choices = list(_hypothesis_choices(entry))
+        choices = list(_assembly_hypothesis_choices(entry))
         leader_choices = world_choices[entry.follows]
         choice_index = np.array([choices.index(entry.label_of(leader_choices[i])) for i in world[entry.follows]],
                                 dtype=np.int64)

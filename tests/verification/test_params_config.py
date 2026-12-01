@@ -500,6 +500,29 @@ def test_interval_and_dist_entry_checks():
         load(entry(kind="dist", target="ring.monitor.dark_i0_na", dist="lognormal", mean=0.0, sigma=1.0))
 
 
+@pytest.mark.parametrize(("fields", "problem"), [
+    ({"kind": "interval", "low": [3500], "high": 4000}, "low <= high"),
+    ({"kind": "dist", "mean": 3800, "sigma": [25]}, "sigma"),
+    ({"kind": "dist", "mean": 3800, "sigma": 0, "truncate": [3600, 3700]}, "only possible value"),
+    ({"kind": "interval", "low": 3500, "high": 4000, "corners": ["fast"]}, "corners"),
+    ({"kind": "interval", "low": 3500, "high": 4000, "corners": {"fast": {}}}, "corners.fast"),
+    ({"kind": "interval", "low": 3500, "high": 4000, "nominal": float("nan")}, "nominal"),
+])
+def test_invalid_uncertainty_is_reported_before_worlds_are_drawn(fields, problem):
+    device = _mini_dict()
+    device["uncertainty"]["q_loaded"] = dict(fields, target="ring.optics.q_loaded",
+                                               provenance="assumed", source="TEST", generation="none")
+    with pytest.raises(ConfigError, match=problem):
+        load(device)
+
+
+def test_random_hypothesis_needs_finite_weights():
+    device = _mini_dict()
+    device["uncertainty"]["thermo_optic"]["weights"] = {"H86": float("nan")}
+    with pytest.raises(ConfigError, match="weights"):
+        load(device)
+
+
 def test_alternative_values_and_ranges_are_checked():
     d = _mini_dict()
     d["ring"]["optics"]["q_loaded"]["alternatives"]["bad"] = {"value": "high", "provenance": "assumed"}

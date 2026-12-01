@@ -20,8 +20,8 @@ from mrm.params.realization.properties import (
     TimingParams,
 )
 from mrm.params.realization.world_draws import (
-    _normal,
-    _uniform,
+    _helper_world_normals,
+    _helper_world_uniforms,
 )
 from mrm.params.units import to_si
 
@@ -70,8 +70,8 @@ def _heater(cfg, vals, switches, optional, per_ring, per_die, BN, B1, seeds) -> 
     max_update_hz = cfg.get("ring.heater.dac_max_update_hz")
     B, N = BN
     stream = int(rng.Stream.VARIATION)
-    bit_error_normal = _normal(seeds, stream, "ring.heater.dac_bit_errors", N * bits, 0).reshape(B, N, bits)
-    inl_bow = 2.0 * _uniform(seeds, stream, "ring.heater.dac_inl_bow", N, 0) - 1.0
+    bit_error_normal = _helper_world_normals(seeds, stream, "ring.heater.dac_bit_errors", N * bits, 0).reshape(B, N, bits)
+    inl_bow = 2.0 * _helper_world_uniforms(seeds, stream, "ring.heater.dac_inl_bow", N, 0) - 1.0
     power_max_w = cfg.get("array.heater_total_power_max_w")
     current_max_a = cfg.get("array.heater_supply_current_max_a")
     return HeaterParams(
@@ -248,8 +248,8 @@ def _temp_sensors(cfg, layout: LayoutParams, seeds, latency_scale, B: int, dt: f
         if r.get("latency_s") is not None:
             latency_ticks[:, i] = np.rint(float(r["latency_s"]) * latency_scale[:, 0] / dt).astype(np.int64)
     stream = int(rng.Stream.VARIATION)
-    z_offset = _normal(seeds, stream, "temp_sensors.offset", max(S, 1), 0)[:, :S]
-    z_gain = _normal(seeds, stream, "temp_sensors.gain_error", max(S, 1), 0)[:, :S]
+    z_offset = _helper_world_normals(seeds, stream, "temp_sensors.offset", max(S, 1), 0)[:, :S]
+    z_gain = _helper_world_normals(seeds, stream, "temp_sensors.gain_error", max(S, 1), 0)[:, :S]
     return TempSensorParams(
         names=tuple(names), type=np.asarray(types, dtype=np.int64), site_index=np.asarray(site_indices, dtype=np.int64),
         attach=tuple(attach), sample_period_ticks=np.asarray(period_ticks, dtype=np.int64), latency_ticks=latency_ticks,

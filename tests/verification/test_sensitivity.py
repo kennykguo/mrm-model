@@ -148,25 +148,52 @@ def g26_space():
     return sensitivity.UncertaintySpace(cfg)
 
 
-def test_forward_map_matches_realize_formulas():
-    """sensitivity._interval_x is a copy of realize._interval_x: keep them in step."""
-    import importlib
-    realize_module = importlib.import_module("mrm.params.realize")
+def test_physical_draw_round_trips_to_the_same_probability():
+    """A sensitivity design must reproduce a requested device value when simulated."""
+    from mrm.params.realization.distributions import helper_uncertainty_quantile, helper_uncertainty_rank
     u = np.linspace(0.001, 0.999, 41)
-
-    class E:                                    # the two fields of an uncertainty entry that _interval_x reads
-        def __init__(self, kind, f):
-            self.kind, self.fields = kind, f
     cases = [("interval", {"low": 1.0, "high": 3.0}), ("interval", {"low": 0.5, "high": 2.0, "dist": "loguniform"}),
              ("interval", {"low": 0.0, "high": 4.0, "dist": "triangular", "nominal": 1.0}),
              ("dist", {"mean": 2.0, "sigma": 0.3}), ("dist", {"mean": 2.0, "sigma": 0.3, "truncate": [1.5, 2.8]}),
              ("dist", {"mean": 2.0, "sigma": 0.3, "dist": "lognormal", "truncate": [1.0, 3.0]})]
     for kind, f in cases:
-        mine = sensitivity._interval_x(f, kind, u)
-        theirs = realize_module._interval_x(E("interval" if kind == "interval" else "dist", f), u)
-        np.testing.assert_allclose(mine, theirs, rtol=1e-14)
-        back = np.array([sensitivity._interval_u(f, kind, float(x)) for x in mine])
+        values = helper_uncertainty_quantile(f, kind, u)
+        back = np.array([helper_uncertainty_rank(f, kind, float(x)) for x in values])
         np.testing.assert_allclose(back, u, atol=1e-9)
+
+
+@pytest.mark.parametrize("limits", [(10.0, 11.0), (-41.0, -40.0)])
+def test_truncated_tail_probability_matches_integrated_density(limits):
+    """Normal CDF subtraction loses these tails. Integrating a rescaled density still resolves their mass."""
+    from scipy.integrate import quad
+    from mrm.params.realization.distributions import helper_uncertainty_quantile, helper_uncertainty_rank
+
+    low, high = limits
+    anchor = min((low, high), key=abs)
+    def density(z):
+        return np.exp(-0.5 * (z - anchor) * (z + anchor))
+
+    total = quad(density, low, high)[0]
+    ranks = np.array([0.1, 0.5, 0.9])
+    for law in ("normal", "lognormal"):
+        center = 0.0 if law == "normal" else 1.0
+        bounds = [low, high] if law == "normal" else np.exp([low, high]).tolist()
+        fields = {"dist": law, "mean": center, "sigma": 1.0, "truncate": bounds}
+        values = helper_uncertainty_quantile(fields, "dist", ranks)
+        assert np.all((bounds[0] < values) & (values < bounds[1]))
+        scaled = values if law == "normal" else np.log(values)
+        measured = [quad(density, low, z)[0] / total for z in scaled]
+        np.testing.assert_allclose(measured, ranks, atol=1e-12, rtol=0)
+        np.testing.assert_allclose([helper_uncertainty_rank(fields, "dist", x) for x in values], ranks, atol=1e-12, rtol=0)
+
+
+def test_constant_distribution_can_be_injected_at_its_only_value():
+    from mrm.params.realization.distributions import helper_uncertainty_quantile, helper_uncertainty_rank
+    fields = {"dist": "normal", "mean": 8.0, "sigma": 0.0, "truncate": [7.0, 9.0]}
+    assert helper_uncertainty_rank(fields, "dist", 8.0) == 0.5
+    np.testing.assert_array_equal(helper_uncertainty_quantile(fields, "dist", np.array([0.1, 0.9])), [8.0, 8.0])
+    with pytest.raises(ValueError, match="fixed value"):
+        helper_uncertainty_rank(fields, "dist", 9.0)
 
 
 def test_space_nominal_and_points(g26_space):
@@ -205,19 +232,36 @@ def test_injection_reaches_realize(g26_space):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         nom = params.realize(sp.cfg, 1, seeds=0, uncertainty="nominal", variation="off")
-        with sensitivity.injected_lhs(U[:1]):
+        with sensitivity.assembly_use_world_design(U[:1]):
             inj = params.realize(sp.cfg, 1, seeds=0, uncertainty="lhs", variation="off")
     for n in sp.names:
         # realize clips u to [1e-12, 1 - 1e-12]: a nominal at an interval end (transport delay 0 s) becomes 2e-18 s
         np.testing.assert_allclose(np.asarray(inj.world[n], float), np.asarray(nom.world[n], float), rtol=1e-12,
                                    atol=1e-15)
-    # the patch is removed afterwards, and a wrong shape is loud
-    from scipy.stats import qmc
-    assert qmc.LatinHypercube.__name__ == "LatinHypercube"
+    # A batch cannot borrow design rows belonging to a different number of worlds.
     with pytest.raises(RuntimeError, match="rows"):
-        with sensitivity.injected_lhs(U[:2]), warnings.catch_warnings():
+        with sensitivity.assembly_use_world_design(U[:2]), warnings.catch_warnings():
             warnings.simplefilter("ignore")
             params.realize(sp.cfg, 3, seeds=0, uncertainty="lhs", variation="off")
+
+
+def test_another_experiment_keeps_its_own_latin_hypercube():
+    """An active sensitivity design cannot alter an independent experiment or a SciPy sampler."""
+    from concurrent.futures import ThreadPoolExecutor
+    from scipy.stats import qmc
+    from mrm.params.realization.world_design import assembly_latin_hypercube_columns, assembly_use_world_design
+    names = ["a", "b"]
+    original = qmc.LatinHypercube
+    ordinary = assembly_latin_hypercube_columns(names, 4, 31)["a"]
+    with ThreadPoolExecutor(max_workers=1) as pool, assembly_use_world_design(np.full((4, 2), 0.25)):
+        assert qmc.LatinHypercube is original
+        np.testing.assert_array_equal(assembly_latin_hypercube_columns(names, 4, 31)["a"], np.full(4, 0.25))
+        independent = pool.submit(assembly_latin_hypercube_columns, names, 4, 31).result()
+        np.testing.assert_array_equal(independent["a"], ordinary)
+        with assembly_use_world_design(np.full((4, 2), 0.75)):
+            np.testing.assert_array_equal(assembly_latin_hypercube_columns(names, 4, 31)["a"], np.full(4, 0.75))
+        np.testing.assert_array_equal(assembly_latin_hypercube_columns(names, 4, 31)["a"], np.full(4, 0.25))
+    np.testing.assert_array_equal(assembly_latin_hypercube_columns(names, 4, 31)["a"], ordinary)
 
 
 def test_given_data_first_order():

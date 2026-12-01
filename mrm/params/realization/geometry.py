@@ -5,7 +5,8 @@ import math
 from typing import Any
 
 import numpy as np
-from scipy.special import ndtr, ndtri
+from scipy.special import ndtri
+from scipy.stats import truncnorm
 
 from mrm.core import rng
 from mrm.params import relations, schema
@@ -15,8 +16,8 @@ from mrm.params.realization.properties import (
     _freeze,
 )
 from mrm.params.realization.world_draws import (
-    _normal,
-    _uniform,
+    _helper_world_normals,
+    _helper_world_uniforms,
 )
 
 # each output names a target, application rule, and sign.
@@ -116,8 +117,8 @@ def _apply_geometry(cfg, leaf_arrays, tables, seeds, layout, B, N, diag) -> dict
         if not spec:
             continue
         name = f"variation.geometry.{dim}"
-        die_normal = _normal(seeds, int(rng.Stream.VARIATION), name, 1, slot=0)
-        ring_normal = _normal(seeds, int(rng.Stream.VARIATION), name, N, slot=1)
+        die_normal = _helper_world_normals(seeds, int(rng.Stream.VARIATION), name, 1, slot=0)
+        ring_normal = _helper_world_normals(seeds, int(rng.Stream.VARIATION), name, N, slot=1)
         chol = _correlation_cholesky(layout, spec.get("corr_length_um"))
         if chol is not None:
             ring_normal = ring_normal @ chol.T
@@ -232,20 +233,24 @@ def _apply_variation(cfg, leaf_arrays, seeds, layout, B, N, L, diag) -> None:
         single_component = ((sigma_die == 0.0) + (sigma_element == 0.0 and rel_sigma == 0.0) == 1
                   and not entry.get("corr_length_um"))
         if dist == "uniform":
-            die_draw = math.sqrt(3.0) * (2.0 * _uniform(seeds, stream, name, 1, 0) - 1.0)
-            element_draw = math.sqrt(3.0) * (2.0 * _uniform(seeds, stream, name, k, 1) - 1.0)
+            die_draw = math.sqrt(3.0) * (2.0 * _helper_world_uniforms(seeds, stream, name, 1, 0) - 1.0)
+            element_draw = math.sqrt(3.0) * (2.0 * _helper_world_uniforms(seeds, stream, name, k, 1) - 1.0)
         else:
-            die_uniform = _uniform(seeds, stream, name, 1, 0)
-            element_uniform = _uniform(seeds, stream, name, k, 1)
+            die_uniform = _helper_world_uniforms(seeds, stream, name, 1, 0)
+            element_uniform = _helper_world_uniforms(seeds, stream, name, k, 1)
             if (single_component and mode == "offset" and range_lo is not None and dist == "normal"
                     and (sigma_die == 0.0 or level == "die")):
                 # exact truncation of a single normal component to the leaf range (inverse CDF)
                 sigma = sigma_element if sigma_element else sigma_die
-                u = element_uniform
+                # A fixed range represents a deterministic property regardless of the declared spread.
+                if range_lo == range_hi:
+                    leaf_arrays[path] = np.full_like(base, range_lo)
+                    continue
+                # Use the same die or local random stream as an unbounded draw of this property.
+                u = element_uniform if sigma_element else die_uniform
                 a = (range_lo - base) / sigma
                 b = (range_hi - base) / sigma
-                u = ndtr(a) + u * (ndtr(b) - ndtr(a))
-                leaf_arrays[path] = base + sigma * ndtri(np.clip(u, 1e-300, 1 - 1e-16))
+                leaf_arrays[path] = base + sigma * truncnorm.ppf(u, a, b)
                 continue
             die_draw, element_draw = ndtri(die_uniform), ndtri(element_uniform)
         if level == "ring":
@@ -285,8 +290,8 @@ def _backscatter_rb(cfg, vals, seeds, variation_mode, B: int, N: int) -> np.ndar
         beta = np.repeat(half_splitting_hz[:, :, None], n_orders, axis=2).astype(np.complex128)
     else:
         stream = int(rng.Stream.VARIATION)
-        real_normal = _normal(seeds, stream, "ring.optics.backscatter", N * n_orders, 0).reshape(B, N, n_orders)
-        imag_normal = _normal(seeds, stream, "ring.optics.backscatter", N * n_orders, 1).reshape(B, N, n_orders)
+        real_normal = _helper_world_normals(seeds, stream, "ring.optics.backscatter", N * n_orders, 0).reshape(B, N, n_orders)
+        imag_normal = _helper_world_normals(seeds, stream, "ring.optics.backscatter", N * n_orders, 1).reshape(B, N, n_orders)
         beta = half_splitting_hz[:, :, None] * (real_normal + 1j * imag_normal) / math.sqrt(2.0)
     out[...] = 2.0 * math.pi * beta / fsr[:, :, None]
     return _freeze(out)

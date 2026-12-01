@@ -72,7 +72,7 @@ def evaluate_worlds(preset: str, U: np.ndarray, *, chunk: int = 256, n_threads: 
             f = Path(td) / f"sens_{i0}.yaml"
             f.write_text(_sensitivity_experiment_yaml(preset, U_chunk.shape[0], first_world=i0))
             t1 = time.perf_counter()
-            with sensitivity.injected_lhs(U_chunk):
+            with sensitivity.assembly_use_world_design(U_chunk):
                 res = experiment.run(str(f), write=False, log=lambda s: None,
                                      options={"n_threads": int(n_threads),
                                               "max_worlds_per_plant": max(512, U_chunk.shape[0])})
