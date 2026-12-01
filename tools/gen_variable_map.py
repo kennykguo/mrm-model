@@ -692,15 +692,15 @@ def build(preset: str = "g26") -> dict:
                  unit=row.get("unit", ""), shape="(" + ", ".join(map(str, row["shape"])) + ")",
                  reaches=state_spec.ACT_TARGETS.get(name, "").split())
             edges.add(("ctrl.controller", "act." + name, "cmd"))
-    truth_comments = _comments(ROOT / "mrm" / "sim" / "metrics.py", r'^\s*"(\w+)",\s*#\s*\d+\s+(.*)$')
+    truth_comments = _comments(ROOT / "mrm" / "sim" / "scoring" / "fields.py", r'^\s*"(\w+)",\s*#\s*\d+\s+(.*)$')
     g_tr = group("out:truth", 5, "Truth (never seen by a controller)", "Per-ring Truth fields of every step "
                  "(mrm.sim.metrics.TRUTH_FIELDS, S.truth).")
     for name in metrics.TRUTH_FIELDS:
         node("truth." + name, 5, g_tr, label=name, type="truth", symbol=state_spec.TRUTH_SYMBOLS.get(name, ""),
              meaning=truth_comments.get(name, ""),
-             unit=_unit_from_name(name), storage=f"S.truth[:, {metrics.TR[name]}]", updated_by=["kernel._truth_a"])
+             unit=_unit_from_name(name), storage=f"S.truth[:, {metrics.TR[name]}]", updated_by=["truth._truth_a"])
         deps_of["truth." + name] = state_spec.TRUTH_SOURCES.get(name, "").split()
-    slot_comments = _comments(ROOT / "mrm" / "sim" / "metrics.py", r"^(A[FI]_[A-Z0-9_]+) = [^#]*#\s*(.*)$")
+    slot_comments = _comments(ROOT / "mrm" / "sim" / "scoring" / "fields.py", r"^(A[FI]_[A-Z0-9_]+) = [^#]*#\s*(.*)$")
     g_m = group("out:metrics", 5, "Summary metrics", "Per-ring results of mrm.sim.metrics.summarize from the "
                 "streaming accumulators.")
     for key, used, slots in _summary_metrics():
@@ -965,7 +965,7 @@ def render_markdown(model: dict) -> str:
 
     # layer 4
     out += ["## 4. Per-tick state", "", "One plant step [k, k + h) runs these parts in this order "
-            "(kernel._world_loop). Each table lists the values the part writes.", "",
+            "(mrm.sim.tick.timeline._world_loop). Each table lists the values the part writes.", "",
             "| # | key | part | what it does |", "|---|---|---|---|"]
     for i, s in enumerate(model["sections"]):
         out.append(f"| {i} | `{s['key']}` | {s['title']} | {_md_cell(s['what'])} |")

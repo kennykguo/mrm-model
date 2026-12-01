@@ -26,6 +26,8 @@ For a current experiment, start with the [repository map](../docs/README.md). Th
 | [Feedback controllers](docs/handoff/controllers_a.md), [acquisition and supervision](docs/handoff/controllers_b.md), [model-based controllers](docs/handoff/controllers_c.md) and [control interface review](docs/handoff/core_control_api.md) | The original implementation reviews include controller internals, old test counts and comparisons for particular commits. | [Controller interface](../examples/controllers/template_python_controller.py), [engine scorecard](../docs/handoff/controller_scorecard.md) and [test guide](../tests/README.md) |
 | [Learning handoff pointer](docs/handoff/rl.md) | Points to the implementation history of the retired learning environment. | [Learning archive](rl/README.md) |
 
+The [numbered engine reference](docs/engine_reference.md) preserves the older execution options, timing studies and controller comparisons cited by past experiments. The [current engine guide](../docs/ENGINE.md) follows the device, world, time window and score in a saved run.
+
 ### Retired implementations
 
 - [heater DAC and PWM](heater-pwm/README.md) - retired driver, switching waveform and historical comparisons.

@@ -37,7 +37,7 @@ def _sources(*globs):
     out = {}
     for g in globs:
         for p in sorted(ROOT.glob(g)):
-            if p.name != "state_spec.py" and "__pycache__" not in p.parts:
+            if p.name != "state_spec.py" and "state_layout" not in p.parts and "__pycache__" not in p.parts:
                 out[p] = p.read_text()
     return out
 
@@ -88,7 +88,7 @@ def test_every_index_constant_in_the_code_is_registered():
     consts = state_spec.index_constants()
     bad = {}
     for p, text in _sources("mrm/**/*.py", "tools/*.py", "tests/**/*.py").items():
-        if p.name == "kernel.py":
+        if p.name == "kernel.py" or p.parent.name == "tick":
             used = set(_CONST_RX.findall(text))
         else:
             used = {m.split(".", 1)[1]

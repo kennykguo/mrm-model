@@ -26,7 +26,7 @@ For an accuracy question, start with the evidence for the particular number. The
 
 ### One tick through the modules
 
-The engine schedules sensor releases, controller updates and plant calculations on an integer clock. Section 4 of the [engine reference](ENGINE.md) gives the timing at each boundary.
+The engine schedules sensor releases, controller updates and plant calculations on an integer clock. The [engine guide](ENGINE.md#how-do-the-device-and-disturbance-meet) follows a measurement and command through that clock.
 
 ```text
 controller edge (mrm/core/timing.py)   sensors release their samples, the controller steps, commands are queued

@@ -74,7 +74,8 @@ def _add_acc_to_calls(src: str, callee: str, new_name: str) -> str:
             c = src[j]
             depth += (c == "(") - (c == ")")
             j += 1
-        out.append(new_name + "(" + src[m.end():j - 1] + ", acc)")
+        arguments = src[m.end():j - 1].rstrip().removesuffix(",")
+        out.append(new_name + "(" + arguments + ", acc)")
         i = j
     return "".join(out)
 
@@ -85,9 +86,10 @@ def instrument(name: str, ns: dict, callees=()):
     loops and branches are attributed correctly. ``callees``: (kernel name, instrumented function) pairs whose calls
     are redirected (their time is then itemized and not counted in the caller's section; the caller resumes its
     own clock after the call). Returns an njit function with an extra trailing ``acc`` argument."""
-    src = textwrap.dedent(inspect.getsource(getattr(kernel, name).py_func))
+    function = getattr(kernel, name).py_func
+    src = textwrap.dedent(inspect.getsource(function))
     nrt = "_nrt=False" not in src.split("def ", 1)[0]      # compile as the kernel does (with or without the runtime)
-    ns = dict(ns)
+    ns = {**ns, **function.__globals__}
     for cname, cfun in callees:
         src = _add_acc_to_calls(src, cname, cname + "_i")
         ns[cname + "_i"] = cfun
@@ -103,13 +105,16 @@ def instrument(name: str, ns: dict, callees=()):
             in_sig = True
         if in_sig:
             if ln.rstrip().endswith("):"):
-                out.append(ln[:ln.rstrip().rindex(")")] + ", acc):")
+                if ln.strip() == "):":
+                    out.extend(("    acc,", ln))
+                else:
+                    out.append(ln[:ln.rstrip().rindex(")")].rstrip().removesuffix(",") + ", acc):")
                 out.append(f"    _tl = cntvct()\n    _cur = {cur0}")
                 in_sig = False
             else:
                 out.append(ln)
             continue
-        mc = re.match(r"^(\s*)# ---\s*(.*)$", ln)
+        mc = re.match(r"^(\s*)# (?:---\s*|\d+(?:-\d+)?\.\s*(?=\[))(.*)$", ln)
         if mc:
             ind = mc.group(1)
             LABELS.append(f"{name[:14]}: {mc.group(2)[:60]}")
@@ -126,6 +131,9 @@ def instrument(name: str, ns: dict, callees=()):
         k = 0
         while k < len(lines):
             ln = lines[k]
+            if cname + "_i(" in ln and not ln.lstrip().startswith("return "):
+                indent = ln[:len(ln) - len(ln.lstrip())]
+                res.append(f"{indent}_t = cntvct(); acc[_cur] += _t - _tl")
             res.append(ln)
             if cname + "_i(" in ln:
                 ind = re.match(r"^(\s*)", ln).group(1)
@@ -150,7 +158,12 @@ def build():
     ns = dict(kernel.__dict__)
     implicit_step = instrument("_implicit_step_eng", ns)
     truth = instrument("_truth_a", ns)
-    loop = instrument("_world_loop", ns, callees=(("_implicit_step_eng", implicit_step), ("_truth_a", truth)))
+    endpoint = instrument("io_record_world_endpoint", ns, callees=(("_truth_a", truth),))
+    phases = [(name, instrument(name, ns)) for name in (
+        "io_apply_world_inputs", "physics_prepare_ring_drive", "physics_apply_heater_drive", "io_sample_world_sensors",
+    )]
+    loop = instrument("_world_loop", ns, callees=(*phases, ("_implicit_step_eng", implicit_step),
+                                                 ("io_record_world_endpoint", endpoint)))
     world_block = instrument("_world_block", ns, callees=(("_world_loop", loop),))
 
     @njit

@@ -281,20 +281,24 @@ def build():
                 end += 1
             record_locations[identity] = {"path": preset.relative_to(ROOT).as_posix(), "line": index + 1,
                                           "end": end, "code": "\n".join(preset_lines[index:end])}
-    registry_path = ROOT / "mrm/sim/state_spec.py"
-    registry_lines = registry_path.read_text().splitlines()
     registry_entries = {}
-    for call in ast.walk(ast.parse("\n".join(registry_lines))):
-        if isinstance(call, ast.Call) and call.args and isinstance(call.args[0], ast.Constant) and isinstance(call.args[0].value, str):
-            registry_entries.setdefault(call.args[0].value, []).append(call)
+    for registry_path in sorted((ROOT / "mrm/sim/state_layout").glob("*.py")):
+        registry_lines = registry_path.read_text().splitlines()
+        source_path = registry_path.relative_to(ROOT).as_posix()
+        for call in ast.walk(ast.parse("\n".join(registry_lines))):
+            if not isinstance(call, ast.Call) or not call.args:
+                continue
+            name = call.args[0]
+            if isinstance(name, ast.Constant) and isinstance(name.value, str):
+                registry_entries.setdefault(name.value, []).append((source_path, registry_lines, call))
     for record in variables["nodes"]:
         if record["id"].startswith("cfg."):
             continue
         matches = registry_entries.get(record["id"].rsplit(".", 1)[-1], [])
-        exact = [call for call in matches if len(call.args) > 1 and isinstance(call.args[1], ast.Constant) and call.args[1].value == record.get("meaning")]
+        exact = [entry for entry in matches if len(entry[2].args) > 1 and isinstance(entry[2].args[1], ast.Constant)
+                 and entry[2].args[1].value == record.get("meaning")]
         if len(exact) == 1 or len(matches) == 1:
-            call = exact[0] if len(exact) == 1 else matches[0]
-            record_locations[record["id"]] = source_record("mrm/sim/state_spec.py", registry_lines, call)
+            record_locations[record["id"]] = source_record(*(exact[0] if len(exact) == 1 else matches[0]))
 
     for record in records.values():
         if record["family"] != "function":
