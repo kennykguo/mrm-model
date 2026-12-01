@@ -13,7 +13,10 @@ from mrm.params.extraction.mode_study.settings import CONV_QUANTITIES
 # self-consistent radius (um) for the design FSR — r = c / (2 pi n_g,bent(r) FSR).
 # it starts from the straight n_g and iterates with the bent n_g at the current radius (at most 6 passes, until the radius moves by less than 2e-5 um).
 # returns r_ref_um and the iteration history.
-def find_r_ref(ex: Extractor, fsr_hz: float = common.FSR_DESIGN_HZ) -> dict:
+def find_r_ref(
+    ex: Extractor,
+    fsr_hz: float = common.FSR_DESIGN_HZ,
+) -> dict:
     _, ng_straight, _ = ex.ng()
     radius_um = common.r_for_fsr_um(ng_straight, fsr_hz)
     history = [{"r_um": radius_um, "n_g_used": ng_straight, "from": "straight"}]
@@ -29,7 +32,10 @@ def find_r_ref(ex: Extractor, fsr_hz: float = common.FSR_DESIGN_HZ) -> dict:
 
 
 # n_eff (straight, bent exact, bent isotropic), n_g, dn_eff/dT and the Si index weight on each mesh of the convergence series (settings.conv_scales), with a Richardson extrapolation of each quantity.
-def mesh_convergence(ex: Extractor, R: float) -> dict:
+def mesh_convergence(
+    ex: Extractor,
+    R: float,
+) -> dict:
     rows = []
     for scale in ex.settings.conv_scales:
         started = time.time()
@@ -56,7 +62,12 @@ def mesh_convergence(ex: Extractor, R: float) -> dict:
 # if no convergence order can be fitted, the limit falls back to the finest value.
 # the production bias then measures its difference from that value.
 # `finest_level_error` retains the separate estimate for the finest mesh.
-def production_mesh_bias(conv: dict, production_scale: float, lam0_nm: float, n_g: float) -> dict:
+def production_mesh_bias(
+    conv: dict,
+    production_scale: float,
+    lam0_nm: float,
+    n_g: float,
+) -> dict:
     h_prod = 10.0 * production_scale
     rows = conv["rows"]
     out: dict = {"production_h_core_nm": h_prod, "finest_h_core_nm": min(r["h_core_nm"] for r in rows),
@@ -92,7 +103,12 @@ def production_mesh_bias(conv: dict, production_scale: float, lam0_nm: float, n_
 # this function records, in the convention of the FEM's `discretization_error` — the distance of Tidy3D's finest grid to its limit, the limit of a first-order fit of the two finest grids, and the range of delta that follows.
 # the bend SHIFT (bent - straight on the same grid) converges much faster and is the sharper check (`femwell_exact_bend_shift` against `tidy3d_bend_shift`).
 # None without a Tidy3D block.
-def tidy3d_crosscheck_uncertainty(cc: dict, lam0_nm: float, n_g: float, fem_f0: float | None = None) -> dict | None:
+def tidy3d_crosscheck_uncertainty(
+    cc: dict,
+    lam0_nm: float,
+    n_g: float,
+    fem_f0: float | None = None,
+) -> dict | None:
     be = (cc or {}).get("bent_extrapolated")
     if not be or cc.get("tidy3d_n_eff") is None or len(be.get("f", [])) < 2:
         return None

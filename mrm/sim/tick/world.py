@@ -41,15 +41,15 @@ from mrm.sim.tick.layout import (
 )
 from mrm.sim.tick.optical_state import (
     E_FWHM,
-    _ext_offset,
+    _packing_extension_offset,
 )
 from mrm.sim.tick.timeline import (
     _world_loop,
 )
 from mrm.sim.tick.views import (
-    _input_row_views,
-    _signal_offset,
-    _world_row,
+    _packing_optical_input_views,
+    _packing_signal_offset,
+    _helper_world_row,
 )
 
 
@@ -71,7 +71,17 @@ from mrm.sim.tick.views import (
 # prepare this world's array views, thermal tables and scratch arrays once per block.
 # then call `_world_loop` for the plant event order.
 @njit(cache=True)
-def _world_block(step_fn, fast_fn, b, k0, n_ticks, mode, resume, P, S):
+def _world_block(
+    step_fn,
+    fast_fn,
+    b,
+    k0,
+    n_ticks,
+    mode,
+    resume,
+    P,
+    S,
+):
     n_r = P.n_rings
     n_l = P.n_lines
     # views of this world's arrays, taken once per block
@@ -85,7 +95,7 @@ def _world_block(step_fn, fast_fn, b, k0, n_ticks, mode, resume, P, S):
     truth = S.truth[b]
     packed_f = S.selfheat_float[b]
     packed_i = P.selfheat_int[b]
-    ring_rows, line_rows = _input_row_views(packed_f, packed_i)
+    ring_rows, line_rows = _packing_optical_input_views(packed_f, packed_i)
     o_pin = packed_i[optics.SELF_HEATING_HEADER_INDEX_BUS_INPUT_POWER_OFFSET]
     p_in = packed_f[o_pin : o_pin + n_l]
     p1 = ring_rows[optics.SELF_HEATING_RING_ROW_PROBABILITY_OF_ONE]
@@ -103,7 +113,7 @@ def _world_block(step_fn, fast_fn, b, k0, n_ticks, mode, resume, P, S):
     trt = line_rows[optics.SELF_HEATING_RING_LINE_ROW_ROUND_TRIP_GROUP_DELAY]
     dpl = line_rows[optics.SELF_HEATING_RING_LINE_ROW_PHASE_RESONANCE_WAVELENGTH_DERIVATIVE]
     out_rl, out_r, out_l = optics.packing_view_self_heating_optical_outputs(packed_f, packed_i)
-    o_fwhm = _ext_offset(packed_i, E_FWHM)
+    o_fwhm = _packing_extension_offset(packed_i, E_FWHM)
     fwhm_b = P.fwhm_hz[b]
     v0 = S.sc_v0[b]
     v1 = S.sc_v1[b]
@@ -113,25 +123,25 @@ def _world_block(step_fn, fast_fn, b, k0, n_ticks, mode, resume, P, S):
     sc_tab = P.sc_tab[bsc]
     sc_keys = P.sc_keys[b]
     sc_cache = S.sc_cache[b]
-    off_ctrl_reset = _signal_offset(P, _SIG_CONTROLLER_RESET)
-    off_line_enable = _signal_offset(P, _SIG_LINE_ENABLE)
-    off_laser_dfreq = _signal_offset(P, _SIG_LASER_DFREQ)
-    off_power_db = _signal_offset(P, _SIG_LASER_POWER_DB)
-    off_input_loss = _signal_offset(P, _SIG_INPUT_LOSS_DB)
-    off_ones_density = _signal_offset(P, _SIG_ONES_DENSITY)
-    off_trans_density = _signal_offset(P, _SIG_TRANSITION_DENSITY)
-    off_swing_scale = _signal_offset(P, _SIG_SWING_SCALE)
-    off_driver_enable = _signal_offset(P, _SIG_DRIVER_ENABLE)
-    off_bias_offset = _signal_offset(P, _SIG_BIAS_OFFSET)
-    off_bias_v = _signal_offset(P, _SIG_BIAS_V)
-    off_fault_drop = _signal_offset(P, _SIG_FAULT_ADC_DROP)
-    off_fault_stuck = _signal_offset(P, _SIG_FAULT_ADC_STUCK)
-    off_fault_saturate = _signal_offset(P, _SIG_FAULT_ADC_SATURATE)
-    off_fault_glitch = _signal_offset(P, _SIG_FAULT_DAC_GLITCH)
-    off_aggressor = _signal_offset(P, _SIG_AGGRESSOR)
-    off_t_base = _signal_offset(P, _SIG_T_BASE)
-    off_xpu_rise = _signal_offset(P, _SIG_XPU_RISE)
-    swing = _world_row(P.drv_swing, b)
+    off_ctrl_reset = _packing_signal_offset(P, _SIG_CONTROLLER_RESET)
+    off_line_enable = _packing_signal_offset(P, _SIG_LINE_ENABLE)
+    off_laser_dfreq = _packing_signal_offset(P, _SIG_LASER_DFREQ)
+    off_power_db = _packing_signal_offset(P, _SIG_LASER_POWER_DB)
+    off_input_loss = _packing_signal_offset(P, _SIG_INPUT_LOSS_DB)
+    off_ones_density = _packing_signal_offset(P, _SIG_ONES_DENSITY)
+    off_trans_density = _packing_signal_offset(P, _SIG_TRANSITION_DENSITY)
+    off_swing_scale = _packing_signal_offset(P, _SIG_SWING_SCALE)
+    off_driver_enable = _packing_signal_offset(P, _SIG_DRIVER_ENABLE)
+    off_bias_offset = _packing_signal_offset(P, _SIG_BIAS_OFFSET)
+    off_bias_v = _packing_signal_offset(P, _SIG_BIAS_V)
+    off_fault_drop = _packing_signal_offset(P, _SIG_FAULT_ADC_DROP)
+    off_fault_stuck = _packing_signal_offset(P, _SIG_FAULT_ADC_STUCK)
+    off_fault_saturate = _packing_signal_offset(P, _SIG_FAULT_ADC_SATURATE)
+    off_fault_glitch = _packing_signal_offset(P, _SIG_FAULT_DAC_GLITCH)
+    off_aggressor = _packing_signal_offset(P, _SIG_AGGRESSOR)
+    off_t_base = _packing_signal_offset(P, _SIG_T_BASE)
+    off_xpu_rise = _packing_signal_offset(P, _SIG_XPU_RISE)
+    swing = _helper_world_row(P.drv_swing, b)
     input_t = P.las_input_t[b]
     ring_phase = P.ph_ring[b]
     jt_dn = P.jt_dn[b]
@@ -149,9 +159,9 @@ def _world_block(step_fn, fast_fn, b, k0, n_ticks, mode, resume, P, S):
     x_th = S.th_x[b]
     t_obs = S.th_t_obs[b]
     th_g = S.th_g[b]
-    th_a = _world_row(P.th_a, b)
-    th_c0 = _world_row(P.th_c0, b)
-    th_c1 = _world_row(P.th_c1, b)
+    th_a = _helper_world_row(P.th_a, b)
+    th_c0 = _helper_world_row(P.th_c0, b)
+    th_c1 = _helper_world_row(P.th_c1, b)
     # lag-pass tables (see "thermal lag-pass tables" above) - the lag lists now, the gains of each substep length on first use (P may change between blocks - Plant.solver_settled_thermal_state swaps the coefficient tables).
     th_idx_exo, th_idx_cross, th_idx_ax, th_unit, th_hs_lo, th_hs_hi = _lag_lists(
         P.th_lag_src, P.th_lag_kind, P.th_obs_ptr, P.th_heater_obs, P.th_heater_src, P.th_src_scale
@@ -188,25 +198,25 @@ def _world_block(step_fn, fast_fn, b, k0, n_ticks, mode, resume, P, S):
     fact = S.fact[b]  # fast-kernel action - [heater offset[N], bias offset[N]] (codes)
     # bias DAC
     bi_code_max = (1 << P.bi_bits) - 1
-    bi_vmin = _world_row(P.bi_vmin, b)
-    bi_vmax = _world_row(P.bi_vmax, b)
-    bi_bit_err = _world_row(P.bi_bit_err, b)
-    bi_bow = _world_row(P.bi_bow, b)
-    bi_noise = _world_row(P.bi_noise, b)
+    bi_vmin = _helper_world_row(P.bi_vmin, b)
+    bi_vmax = _helper_world_row(P.bi_vmax, b)
+    bi_bit_err = _helper_world_row(P.bi_bit_err, b)
+    bi_bow = _helper_world_row(P.bi_bow, b)
+    bi_noise = _helper_world_row(P.bi_noise, b)
     bi_key = P.bi_key[b]
-    bi_lat = _world_row(P.bi_lat, b)
+    bi_lat = _helper_world_row(P.bi_lat, b)
     bi_fifo = S.bi_fifo[b]
-    bi_slew = _world_row(P.bi_slew, b)
-    bi_settle = _world_row(P.bi_settle, b)
+    bi_slew = _helper_world_row(P.bi_slew, b)
+    bi_settle = _helper_world_row(P.bi_settle, b)
     # heater DAC
     he_full = (1 << P.he_bits) - 1
-    he_law = _world_row(P.he_law, b)
-    he_bit_err = _world_row(P.he_bit_err, b)
-    he_bow = _world_row(P.he_bow, b)
-    he_lat = _world_row(P.he_lat, b)
+    he_law = _helper_world_row(P.he_law, b)
+    he_bit_err = _helper_world_row(P.he_bit_err, b)
+    he_bow = _helper_world_row(P.he_bow, b)
+    he_lat = _helper_world_row(P.he_lat, b)
     he_fifo = S.he_fifo[b]
-    he_slew = _world_row(P.he_slew, b)
-    he_settle = _world_row(P.he_settle, b)
+    he_slew = _helper_world_row(P.he_slew, b)
+    he_settle = _helper_world_row(P.he_settle, b)
     # sensors
     assign = ring_int[RI_ASSIGN]
     ring_to_line = P.ring_to_line
@@ -214,13 +224,13 @@ def _world_block(step_fn, fast_fn, b, k0, n_ticks, mode, resume, P, S):
     oma_sens = P.dp_oma_sens[b]
     n_temp = S.ts_in.shape[1]
     ts_in = S.ts_in[b]
-    mo_lat = _world_row(P.mo_lat, b)
+    mo_lat = _helper_world_row(P.mo_lat, b)
     mo_pw = P.mo_pw[b]
     en_b = np.empty(n_l, np.bool_)  # laser line enable of the step (no allocation per tick)
-    truth_ws = np.empty((3, n_r))  # scratch of _truth_a
+    truth_ws = np.empty((3, n_r))  # scratch of _physics_evaluate_world_truth
     # controller edge - this world's controller parameters and state, observation and command vectors, pipeline
-    ctrl_p_i64 = _world_row(S.ctrl_p_i64, b)
-    ctrl_p_f64 = _world_row(S.ctrl_p_f64, b)
+    ctrl_p_i64 = _helper_world_row(S.ctrl_p_i64, b)
+    ctrl_p_f64 = _helper_world_row(S.ctrl_p_f64, b)
     ctrl_s_i64 = S.ctrl_s_i64[b]
     ctrl_s_f64 = S.ctrl_s_f64[b]
     obs_i64 = S.obs[b]

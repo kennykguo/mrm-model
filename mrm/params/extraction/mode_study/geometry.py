@@ -55,15 +55,22 @@ class XSec:
 
     # true for a rib (a slab stays beside the core), False for a strip.
     @property
-    def is_rib(self) -> bool:
+    def is_rib(
+        self: XSec,
+    ) -> bool:
         return self.slab_nm > 0.0
 
     # a copy with some fields changed (for sweeps and Jacobians).
-    def replace(self, **kw) -> "XSec":
+    def replace(
+        self: XSec,
+        **kw,
+    ) -> "XSec":
         return dataclasses.replace(self, **kw)
 
     # the cross-section as the `xsec` record of the artefacts.
-    def as_dict(self) -> dict:
+    def as_dict(
+        self: XSec,
+    ) -> dict:
         return {"name": self.name, "width_nm": self.width_nm, "film_nm": self.film_nm, "slab_nm": self.slab_nm,
                 "sidewall_deg": self.sidewall_deg, "clad": {"top": f"SiO2 ({self.top_kind})",
                                                            "box": f"SiO2 ({self.box_kind}), {self.box_um} um",
@@ -117,8 +124,14 @@ XSECS: dict[str, XSec] = {
 # refractive index of each region at (lambda in um, T in K), from `mrm.materials` (the only allowed source).
 # Regions — si (core and slab), box, clad (top cladding), air.
 # `dn` adds a perturbation to some regions (used for the index weights dn_eff/dn_i).
-def indices(xs: XSec, lam_um: float, t_k: float, *, si_level: str = "frey",
-            dn: Mapping[str, float] | None = None) -> dict[str, float]:
+def indices(
+    xs: XSec,
+    lam_um: float,
+    t_k: float,
+    *,
+    si_level: str = "frey",
+    dn: Mapping[str, float] | None = None,
+) -> dict[str, float]:
     from mrm import materials
     lam_m = lam_um * 1e-6
     with warnings.catch_warnings():
@@ -136,7 +149,13 @@ def indices(xs: XSec, lam_um: float, t_k: float, *, si_level: str = "frey",
 
 
 # material group index n_g,i = n - lambda dn/dlambda of each region (same models as `indices`).
-def group_indices(xs: XSec, lam_um: float, t_k: float, *, si_level: str = "frey") -> dict[str, float]:
+def group_indices(
+    xs: XSec,
+    lam_um: float,
+    t_k: float,
+    *,
+    si_level: str = "frey",
+) -> dict[str, float]:
     from mrm import materials
     lam_m = lam_um * 1e-6
     with warnings.catch_warnings():
@@ -149,7 +168,11 @@ def group_indices(xs: XSec, lam_um: float, t_k: float, *, si_level: str = "frey"
 
 
 # thermo-optic coefficient dn_i/dT of each region, 1/K (from mrm.materials).
-def dn_dt(xs: XSec, lam_um: float, t_k: float) -> dict[str, float]:
+def dn_dt(
+    xs: XSec,
+    lam_um: float,
+    t_k: float,
+) -> dict[str, float]:
     from mrm import materials
     lam_m = lam_um * 1e-6
     with warnings.catch_warnings():
@@ -165,7 +188,11 @@ def dn_dt(xs: XSec, lam_um: float, t_k: float) -> dict[str, float]:
 # the Si polygon (shapely) of a rib or strip centred at x0_um, with the film bottom at y = 0.
 # units — um.
 # the width is taken at mid-height of the sidewall, so a sloped wall widens the bottom and narrows the top by the same amount.
-def si_polygons(xs: XSec, x0_um: float = 0.0, width_nm: float | None = None):
+def si_polygons(
+    xs: XSec,
+    x0_um: float = 0.0,
+    width_nm: float | None = None,
+):
     import shapely
     width_um = (xs.width_nm if width_nm is None else width_nm) * 1e-3
     film_um, slab_um = xs.film_nm * 1e-3, xs.slab_nm * 1e-3

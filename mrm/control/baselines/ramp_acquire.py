@@ -77,7 +77,10 @@ class RampAcquire(BaseController):
     name = "ramp_acquire"
     Params = RampParams
 
-    def reset(self, spec: ControllerSpec) -> None:
+    def reset(
+        self: RampAcquire,
+        spec: ControllerSpec,
+    ) -> None:
         super().reset(spec)
         require_simultaneous(spec, self.name)
         if self.params.side != "red":
@@ -88,7 +91,10 @@ class RampAcquire(BaseController):
         self.started = False
         self.y = np.full((spec.n_batch, spec.n_rings), np.nan)
 
-    def step(self, obs: Observation) -> dict[str, np.ndarray]:
+    def step(
+        self: RampAcquire,
+        obs: Observation,
+    ) -> dict[str, np.ndarray]:
         acquisition = self.fsm
         y, valid, clip = monitor_mean(obs, None if np.all(np.isnan(self.y)) else self.y)
         self.y = y
@@ -105,7 +111,7 @@ class RampAcquire(BaseController):
         acquisition.auto_rearm()
         return {"tx.heater": acquisition.step(y, valid, clip)}
 
-    def telemetry(self) -> dict[str, np.ndarray]:
+    def telemetry(self: RampAcquire) -> dict[str, np.ndarray]:
         acquisition = self.fsm
         peak_codes = np.where(np.isfinite(acquisition.w_pk), code_of_w(np.nan_to_num(acquisition.w_pk),
             acquisition.code_max, acquisition.q), -1)
@@ -130,7 +136,13 @@ class RampAcquire(BaseController):
 class AcquireThenLock(BaseController):
     name = "acquire_then_lock"
 
-    def __init__(self, acquire=None, lock=None, handoff_steps: int = 20, lock_controller=None):
+    def __init__(
+        self: AcquireThenLock,
+        acquire=None,
+        lock=None,
+        handoff_steps: int = 20,
+        lock_controller=None,
+    ) -> None:
         super().__init__()
         self.acquire = RampAcquire(dict(acquire or {}))
         self.lock_spec = dict(lock or {"name": "mrm.control.baselines.pi_lock:PiLock"})
@@ -142,17 +154,26 @@ class AcquireThenLock(BaseController):
         self.latency_ticks = max(int(getattr(self.lock_ctrl, "latency_ticks", 0) or 0), 0)
 
     @classmethod
-    def from_params(cls, params):
+    def from_params(
+        cls: type[AcquireThenLock],
+        params,
+    ) -> "AcquireThenLock":
         params = dict(params or {})
         return cls(params.get("acquire"), params.get("lock"), int(params.get("handoff_steps", 20)))
 
-    def reset(self, spec: ControllerSpec) -> None:
+    def reset(
+        self: AcquireThenLock,
+        spec: ControllerSpec,
+    ) -> None:
         super().reset(spec)
         self.acquire.reset(spec)
         self.handed = False
         self.held = 0
 
-    def step(self, obs: Observation) -> dict[str, np.ndarray]:
+    def step(
+        self: AcquireThenLock,
+        obs: Observation,
+    ) -> dict[str, np.ndarray]:
         if self.handed:
             return self.lock_ctrl.step(obs)
         out = self.acquire.step(obs)
@@ -164,7 +185,7 @@ class AcquireThenLock(BaseController):
             self.handed = True
         return out
 
-    def telemetry(self) -> dict[str, np.ndarray]:
+    def telemetry(self: AcquireThenLock) -> dict[str, np.ndarray]:
         from mrm.control.api import controller_telemetry
         tel = controller_telemetry(self.lock_ctrl) if self.handed else self.acquire.telemetry()
         tel = dict(tel)

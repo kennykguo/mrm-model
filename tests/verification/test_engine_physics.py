@@ -101,7 +101,7 @@ def _line_inputs(pl, n=0, b=0):
     rp = pl.phase.ring[b, n]
     shift = 0.5 * (pl.S.junction[b, 0, n, 0] + pl.S.junction[b, 0, n, 1]) + s0 * (dT + 0.5 * beta * dT * dT)
     m = int(pl.S.ring_int[b, kernel.RI_ORDER, n])
-    xm = kernel.cold_coordinate(rp, lam - shift, float(m))
+    xm = kernel.solver_cold_phase_coordinate(rp, lam - shift, float(m))
     return dict(phi0=v[optics.SELF_HEATING_VIEW_INDEX_LEVEL_ZERO_REFERENCE_ROUND_TRIP_PHASE][n, l], phi1=v[optics.SELF_HEATING_VIEW_INDEX_LEVEL_ONE_REFERENCE_ROUND_TRIP_PHASE][n, l], a0=v[optics.SELF_HEATING_VIEW_INDEX_LEVEL_ZERO_ROUND_TRIP_FIELD_TRANSMISSION][n, l],
                 a1=v[optics.SELF_HEATING_VIEW_INDEX_LEVEL_ONE_ROUND_TRIP_FIELD_TRANSMISSION][n, l], e0=v[optics.SELF_HEATING_VIEW_INDEX_LEVEL_ZERO_ABSORBED_SHARE_OF_INTRINSIC_LOSS][n, l], e1=v[optics.SELF_HEATING_VIEW_INDEX_LEVEL_ONE_ABSORBED_SHARE_OF_INTRINSIC_LOSS][n, l],
                 k2t=v[optics.SELF_HEATING_VIEW_INDEX_THROUGH_COUPLER_POWER_COUPLING][n, l], k2d=v[optics.SELF_HEATING_VIEW_INDEX_DROP_COUPLER_POWER_COUPLING][n, l], trt=v[optics.SELF_HEATING_VIEW_INDEX_ROUND_TRIP_GROUP_DELAY][n, l],
@@ -309,7 +309,7 @@ def test_selfheat_no_oscillation_on_stable_branch(one_ring_lock):
     c9 = int(code * 1.1)
     _settle_on_upper_branch(pl, c9, n_up=300, n_ramp=300, n_hold=400)
     # the explicit multiplier at the operating point (fastest own lag)
-    _, kslope = kernel.eng_pabs(pl.S.ring_float[0, kernel.RF_T_RING, 0], 0, pl.S.selfheat_float[0],
+    _, kslope = kernel.physics_trial_absorption_for_tick(pl.S.ring_float[0, kernel.RF_T_RING, 0], 0, pl.S.selfheat_float[0],
                                 pl.P.selfheat_int[0])
     tau, r = _own_heating_lags(pl)
     f = int(np.argmin(tau))
@@ -354,7 +354,7 @@ def _optics_rows_slope(pl, t, dT=1e-4):
     for d in (dT, 0.0):
         S.ring_float[0, kernel.RF_T_RING, 0] += d
         pl.physics_advance_with_commands(None, 1)
-        out.append(kernel.eng_pabs(t, 0, S.selfheat_float[0], pl.P.selfheat_int[0])[0])
+        out.append(kernel.physics_trial_absorption_for_tick(t, 0, S.selfheat_float[0], pl.P.selfheat_int[0])[0])
         for arr, c in zip(S, snap):
             arr[...] = c
         pl.tick = tick
@@ -374,7 +374,7 @@ def _static_equilibria(pl, p_heater):
     z_or = G[ro, thermal_sys.wg_src[0]]
     a_f, a_i = S.selfheat_float[0], P.selfheat_int[0]
     T = np.linspace(t_rest, t_rest + z_or * 3e-3, 3001)
-    F = np.array([t - t_rest - z_or * kernel.eng_pabs(t, 0, a_f, a_i)[0] for t in T])
+    F = np.array([t - t_rest - z_or * kernel.physics_trial_absorption_for_tick(t, 0, a_f, a_i)[0] for t in T])
     return t_rest, z_or, T[:-1][np.sign(F[:-1]) != np.sign(F[1:])]
 
 
@@ -413,9 +413,9 @@ def test_selfheat_divergence_rate(dt):
         if roots.size == 3:
             t_mid = roots[1]
             for _ in range(50):
-                p, dp = kernel.eng_pabs(t_mid, 0, a_f, a_i)
+                p, dp = kernel.physics_trial_absorption_for_tick(t_mid, 0, a_f, a_i)
                 t_mid -= (t_mid - t_rest - z_or * p) / (1.0 - z_or * dp)
-            if z_or * kernel.eng_pabs(t_mid, 0, a_f, a_i)[1] > 1.5:
+            if z_or * kernel.physics_trial_absorption_for_tick(t_mid, 0, a_f, a_i)[1] > 1.5:
                 c_sel = c
                 break
     assert c_sel is not None
@@ -439,9 +439,9 @@ def test_selfheat_divergence_rate(dt):
         assert roots.size == 3, "the code is not inside the bistable region"
         t_mid = roots[1]
         for _ in range(50):                                   # refine the middle root (Newton)
-            p, dp = kernel.eng_pabs(t_mid, 0, packed_f, packed_i)
+            p, dp = kernel.physics_trial_absorption_for_tick(t_mid, 0, packed_f, packed_i)
             t_mid -= (t_mid - t_rest - z_or * p) / (1.0 - z_or * dp)
-        p_mid, kslope = kernel.eng_pabs(t_mid, 0, packed_f, packed_i)
+        p_mid, kslope = kernel.physics_trial_absorption_for_tick(t_mid, 0, packed_f, packed_i)
         mids.append(t_mid)
         final = it > 0 and abs(mids[-1] - mids[-2]) < 1e-9
         # inject the static state (every lag at its steady value), with a 10 uK perturbation on the last pass

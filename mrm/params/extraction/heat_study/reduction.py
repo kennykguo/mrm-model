@@ -39,7 +39,11 @@ class FitResult:
 # flatten model pairs into fit data without changing their iteration order.
 # return metadata (model, source, observer, distance, row, column), complex frequency responses with shape (n_pairs, len(F_FIT_HZ)), step responses with shape (n_pairs, len(T_FIT_S)), and exact DC gains with shape (n_pairs,).
 # all response values are in K/W.
-def _responses(models: list, roms: dict, dcs: dict):
+def _responses(
+    models: list,
+    roms: dict,
+    dcs: dict,
+):
     meta, Hf, Yt, dc = [], [], [], []
     for ms in models:
         fm = roms[ms.name]
@@ -50,12 +54,20 @@ def _responses(models: list, roms: dict, dcs: dict):
             Hf.append(H[i, j])
             Yt.append(Y[i, j])
             dc.append(dcs[ms.name][i, j])
-    return meta, np.array(Hf), np.array(Yt), np.array(dc)
+    return (
+        meta,
+        np.array(Hf),
+        np.array(Yt),
+        np.array(dc),
+    )
 
 
 # Krylov ROM and exact DC gains of each model (the ROM supplies the dense fit data).
 # returns (roms, dcs, rom_info), dicts keyed by model name.
-def build_roms(models: list, per_decade: float = 3.0):
+def build_roms(
+    models: list,
+    per_decade: float = 3.0,
+):
     roms, dcs, rom_info = {}, {}, {}
     for ms in models:
         t0 = time.time()
@@ -66,7 +78,11 @@ def build_roms(models: list, per_decade: float = 3.0):
         rom_info[ms.name] = dict(roms[ms.name].meta, seconds=round(time.time() - t0, 1),
                                  dc_rel_err_max=float(np.max(np.abs(rom_dc - dcs[ms.name]) / np.abs(dcs[ms.name]))))
         log(f"ROM {ms.name}: order {roms[ms.name].taus.size}, {rom_info[ms.name]['seconds']} s")
-    return roms, dcs, rom_info
+    return (
+        roms,
+        dcs,
+        rom_info,
+    )
 
 
 # fit one shared set of Foster poles to every source-observer pair.
@@ -75,9 +91,18 @@ def build_roms(models: list, per_decade: float = 3.0):
 # polish uses self pairs and cross distances polish_d in um.
 # min_ratio limits the ratio of adjacent time constants.
 # return a FitResult.
-def fit_models(models: list, n_poles: int = 20, tau_min: float = 3e-9, tau_max: float = 3.0, per_decade: float = 3.0,
-               polish: bool = True, cross_r=CROSS_R_UM, polish_d=(20.0, 50.0, 100.0, 300.0, 1000.0),
-               min_ratio: float = 1.5, roms=None) -> FitResult:
+def fit_models(
+    models: list,
+    n_poles: int = 20,
+    tau_min: float = 3e-9,
+    tau_max: float = 3.0,
+    per_decade: float = 3.0,
+    polish: bool = True,
+    cross_r=CROSS_R_UM,
+    polish_d=(20.0, 50.0, 100.0, 300.0, 1000.0),
+    min_ratio: float = 1.5,
+    roms=None,
+) -> FitResult:
     if roms is not None:
         roms, dcs, rom_info = roms
         meta, Hf, Yt, dc = _responses(models, roms, dcs)
@@ -99,8 +124,23 @@ def fit_models(models: list, n_poles: int = 20, tau_min: float = 3e-9, tau_max: 
 
 
 # the common-pole fit of the flattened responses (see `fit_models`), sorted back into a FitResult.
-def _fit_from_responses(models, roms, dcs, rom_info, meta, Hf, Yt, dc, n_poles, tau_min, tau_max, polish, cross_r,
-                        polish_d, min_ratio) -> FitResult:
+def _fit_from_responses(
+    models,
+    roms,
+    dcs,
+    rom_info,
+    meta,
+    Hf,
+    Yt,
+    dc,
+    n_poles,
+    tau_min,
+    tau_max,
+    polish,
+    cross_r,
+    polish_d,
+    min_ratio,
+) -> FitResult:
     polish_rows = [k for k, m in enumerate(meta) if m[3] is None or m[3] in polish_d]
     # driving-point pairs (source weight = observer weight, or nearly - the absorption density and the resonance weight differ only by the ~1 % oxide share) have positive modal residues - fit them non-negative
     driving_point = {(SOURCES.index("heater"), OBSERVERS.index("heater_resistor")),
@@ -142,7 +182,12 @@ def _fit_from_responses(models, roms, dcs, rom_info, meta, Hf, Yt, dc, n_poles, 
 
 
 # the fitted Foster model of one pair (d None - the self pair).
-def _pair_model(fr: FitResult, s: int, o: int, d) -> mor.Foster:
+def _pair_model(
+    fr: FitResult,
+    s: int,
+    o: int,
+    d,
+) -> mor.Foster:
     if d is None:
         return mor.Foster(fr.taus, fr.self_res[s, o])
     return mor.Foster(fr.taus, fr.cross_res[s, o, list(fr.cross_r).index(d)])
@@ -150,7 +195,11 @@ def _pair_model(fr: FitResult, s: int, o: int, d) -> mor.Foster:
 
 # True for a ring source to a ring observer of the same ring.
 # these pairs get the full-band frequency check.
-def _collocated(s: int, o: int, d) -> bool:
+def _collocated(
+    s: int,
+    o: int,
+    d,
+) -> bool:
     return d is None and SOURCES[s] in RING_SOURCES and OBSERVERS[o] in ("ring_mode_weighted", "heater_resistor")
 
 
@@ -160,8 +209,14 @@ def _collocated(s: int, o: int, d) -> bool:
 # each model's record contains Hex with shape (O, S, F), and, when time_check is true, tt in s and Y with shape (O, S, T) in K/W.
 # step_error_estimate repeats time stepping with twice the step size.
 # one third of the response difference estimates the fine-grid error for this second-order scheme, normalized by the DC gain.
-def reference_data(models: list, n_per_level: int = 40, dt0: float = 0.25e-9, t_end: float = 2e-2,
-                   step_error_estimate: bool = True, time_check: bool = True) -> dict:
+def reference_data(
+    models: list,
+    n_per_level: int = 40,
+    dt0: float = 0.25e-9,
+    t_end: float = 2e-2,
+    step_error_estimate: bool = True,
+    time_check: bool = True,
+) -> dict:
     ref = {}
     for ms in models:
         t0 = time.time()
@@ -190,8 +245,17 @@ def reference_data(models: list, n_per_level: int = 40, dt0: float = 0.25e-9, t_
 # Time - max |dy| / y(inf) over 10 ns .. 10 ms.
 # the summaries
 # (self, nearest neighbour at the pitch, all pairs) pass when they are below the thresholds of the ROM accuracy rule (docs/ARCHITECTURE.md, '5.3 Thermal ROM') - < 2 % of the steady state in time, < 0.3 dB and < 3 deg.
-def verify(fr: FitResult, models: list, pitch_um: float, time_check: bool = True, n_per_level: int = 40,
-           dt0: float = 0.25e-9, t_end: float = 2e-2, step_error_estimate: bool = True, ref: dict | None = None) -> dict:
+def verify(
+    fr: FitResult,
+    models: list,
+    pitch_um: float,
+    time_check: bool = True,
+    n_per_level: int = 40,
+    dt0: float = 0.25e-9,
+    t_end: float = 2e-2,
+    step_error_estimate: bool = True,
+    ref: dict | None = None,
+) -> dict:
     out = {"pitch_um": pitch_um, "f_ver_hz": F_VER_HZ.tolist(), "nn_band_floor": NONCOLLOCATED_BAND_FLOOR,
            "time_window_s": [1e-8, 1e-2]}
     fv = F_VER_HZ[F_VER_HZ <= 1e6]

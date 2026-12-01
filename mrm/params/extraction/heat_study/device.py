@@ -34,7 +34,9 @@ PERMC = "MMD_AT_PLUS_A"     # symmetric fill-reducing ordering for SuperLU (the 
 
 
 # Print a progress line with the seconds since the module was imported.
-def log(msg: str) -> None:
+def log(
+    msg: str,
+) -> None:
     print(f"[thermal_fem {time.time() - _LOG_T0:7.1f}s] {msg}", flush=True)
 
 
@@ -114,47 +116,65 @@ class ThermalConfig:
     # derived
     # Si film thickness, um.
     @property
-    def film_thick_um(self) -> float:
+    def film_thick_um(
+        self: ThermalConfig,
+    ) -> float:
         return self.film_nm * 1e-3
 
     # Slab thickness, um.
     @property
-    def slab_thick_um(self) -> float:
+    def slab_thick_um(
+        self: ThermalConfig,
+    ) -> float:
         return self.slab_nm * 1e-3
 
     # Rib width, um.
     @property
-    def rib_width_um(self) -> float:
+    def rib_width_um(
+        self: ThermalConfig,
+    ) -> float:
         return self.width_nm * 1e-3
 
     # Radius of the cylinder with the same area as the square die, um.
     @property
-    def die_radius_um(self) -> float:
+    def die_radius_um(
+        self: ThermalConfig,
+    ) -> float:
         return self.die_side_mm * 1e3 / np.sqrt(np.pi)
 
     # Bottom of the substrate, um.
     @property
-    def z_bot(self) -> float:
+    def z_bot(
+        self: ThermalConfig,
+    ) -> float:
         return -self.box_um - self.sub_um
 
     # Top of the pre-metal oxide = bottom of the lower BEOL level, um.
     @property
-    def z_beol0(self) -> float:
+    def z_beol0(
+        self: ThermalConfig,
+    ) -> float:
         return self.clad_um
 
     # Boundary between the lower and the upper BEOL level, um.
     @property
-    def z_beol1(self) -> float:
+    def z_beol1(
+        self: ThermalConfig,
+    ) -> float:
         return self.clad_um + self.beol_lo_um
 
     # Top of the upper BEOL level = bottom of the passivation, um.
     @property
-    def z_beol2(self) -> float:
+    def z_beol2(
+        self: ThermalConfig,
+    ) -> float:
         return self.clad_um + self.beol_lo_um + self.beol_hi_um
 
     # Top of the passivation (the adiabatic top surface), um.
     @property
-    def z_top(self) -> float:
+    def z_top(
+        self: ThermalConfig,
+    ) -> float:
         return self.z_beol2 + self.pass_um
 
     # return heater annuli as (r0, r1, z0, z1, material), with lengths in um.
@@ -166,7 +186,9 @@ class ThermalConfig:
     # ring_geometry adds its boundary-resistance shell.
     # imec_w_above uses the same shape as metal_above.
     # imec_config selects metal_above.
-    def heater_rects(self):
+    def heater_rects(
+        self: ThermalConfig,
+    ) -> list:
         R, w, tf = self.radius_um, self.rib_width_um, self.film_thick_um
         if self.family == "inring_noundercut":
             r1 = R - w / 2 - self.heater_gap_um
@@ -186,25 +208,38 @@ class ThermalConfig:
 
     # (inner, outer) slab extent from the rib edges, um.
     # the in-ring families extend the slab to the heater.
-    def slab_extents(self):
+    def slab_extents(
+        self: ThermalConfig,
+    ):
         s_in, s_out = self.slab_in_um, self.slab_out_um
         if self.family == "inring_noundercut":
             s_in = max(s_in, self.heater_gap_um)
         if self.family == "silicide_undercut":
             s_in = max(s_in, self.sil_gap_um)
             s_out = max(s_out, self.sil_gap_um)
-        return s_in, s_out
+        return (
+            s_in,
+            s_out,
+        )
 
     # Radius of the air cavity under the ring (silicide_undercut), um - outer silicide edge + margin.
-    def undercut_radius_um(self) -> float:
+    def undercut_radius_um(
+        self: ThermalConfig,
+    ) -> float:
         return self.radius_um + self.rib_width_um / 2 + self.sil_gap_um + self.sil_width_um + self.undercut_margin_um
 
-    def to_dict(self) -> dict:
+    def to_dict(
+        self: ThermalConfig,
+    ) -> dict:
         return dataclasses.asdict(self)
 
 
 # the default ThermalConfig of a family and film (nm), with any field overridden by `kw`.
-def default_config(family: str = "inring_noundercut", film_nm: float = 160.0, **kw) -> ThermalConfig:
+def default_config(
+    family: str = "inring_noundercut",
+    film_nm: float = 160.0,
+    **kw,
+) -> ThermalConfig:
     return ThermalConfig(family=family, film_nm=float(film_nm), **kw)
 
 
@@ -246,7 +281,10 @@ ASSUMPTIONS = {
 # the mrm.materials fit is valid for 150-300 nm, so thinner films (the slab, the CMOS film) are clamped to 150 nm.
 # Ju & Goodson measured ~74 W/(m K) at 74 nm, above the fit's 45, so the clamp is the better estimate.
 # the uncertainty recorded for it is +/-25 %.
-def _film_k(t_k: float, thickness_nm: float) -> float:
+def _film_k(
+    t_k: float,
+    thickness_nm: float,
+) -> float:
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", materials.MaterialRangeWarning)
         return float(materials.physics_silicon_film_conductivity(t_k, max(float(thickness_nm), 150.0)))
@@ -258,7 +296,10 @@ def _film_k(t_k: float, thickness_nm: float) -> float:
 # only the effective BEOL levels are anisotropic.
 # mrm.materials supplies the values except the assumed cavity-air values and BEOL metal fill.
 # each FEM solve holds these values fixed.
-def material_table(cfg: ThermalConfig, t_k: float | None = None) -> dict:
+def material_table(
+    cfg: ThermalConfig,
+    t_k: float | None = None,
+) -> dict:
     temperature_k = float(cfg.t_k if t_k is None else t_k)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", materials.MaterialRangeWarning)
@@ -287,7 +328,11 @@ def material_table(cfg: ThermalConfig, t_k: float | None = None) -> dict:
         kr = fill * k_cu + (1 - fill) * k_d                     # lines in plane - parallel
         kz = fill_via * k_cu + k_d / max(1 - fill, 1e-6)               # vias + dielectric gaps between levels
         rc = fill * rc_cu + (1 - fill) * rc_d
-        return kr, kz, rc
+        return (
+            kr,
+            kz,
+            rc,
+        )
 
     # the shell adds metal/dielectric boundary resistance tbr in m^2 K/W to the oxide resistance.
     # its conductivity k_shell is in W/(m K).

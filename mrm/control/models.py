@@ -21,9 +21,9 @@
 # plain Config and explicit PlantParams are also accepted for verification and the Truth-fed oracle.
 # a registered controller must not pass sampled parameters through those verification entry points.
 # combine command latency and mean measurement age on the heater-input path.
-# LinearModel.delayed includes fractional delay with past inputs as extra states.
-# measurement_age_ticks accounts for ADC integration, converter latency, controller/ADC phase, and mux staggering.
-# see _model_for_ring for the feedback equations and delay_discretize for the held-input delay model.
+# LinearModel.assembly_delayed_model includes fractional delay with past inputs as extra states.
+# helper_measurement_age_ticks accounts for ADC integration, converter latency, controller/ADC phase, and mux staggering.
+# see _model_for_ring for the feedback equations and assembly_delayed_zero_order_hold for the held-input delay model.
 from __future__ import annotations
 
 from collections.abc import Iterable
@@ -43,6 +43,7 @@ from mrm.control.design_models.equilibrium import (
     StaticPoint,
     static_point,
 )
+from mrm.params.realization.properties import PlantParams
 from mrm.core.device_inputs import helper_design_fingerprint
 from mrm.control.design_models.knowledge import (
     KNOWLEDGE_TOKEN,
@@ -58,9 +59,9 @@ from mrm.control.design_models.optical_target import (
 )
 from mrm.control.design_models.response import (
     LinearModel,
-    delay_discretize,
-    discretize_zoh,
-    measurement_age_ticks,
+    assembly_delayed_zero_order_hold,
+    assembly_zero_order_hold,
+    helper_measurement_age_ticks,
 )
 from mrm.control.knowledge import KnowledgeError
 
@@ -78,11 +79,11 @@ __all__ = [
     'bank_optics',
     'check_knowledge',
     'conditions_from_config',
-    'delay_discretize',
-    'discretize_zoh',
+    'assembly_delayed_zero_order_hold',
+    'assembly_zero_order_hold',
     'linearize',
     'linearize_bank',
-    'measurement_age_ticks',
+    'helper_measurement_age_ticks',
     'nominal_plant_params',
     'oma_curve',
     'oma_optimal_detuning',
@@ -98,7 +99,11 @@ __all__ = [
 # for rest or steady initialization, grouped state i equals x[lag_index[i]]/residue[i].
 # lags with the same source and tau evolve in proportion to their residues.
 # the ring observer's lag is chosen when it exists.
-def ring_block_lags(pp, b: int, n: int):
+def ring_block_lags(
+    pp,
+    b: int,
+    n: int,
+):
     sysm = pp.thermal.system
     bb = b if sysm.helper_world_count > 1 else 0
     obs = [int(sysm.ring_obs[n]), int(sysm.heater_obs[n])]
@@ -112,7 +117,7 @@ def ring_block_lags(pp, b: int, n: int):
             continue
         s = src.index(int(sysm.lag_src[m]))
         groups.setdefault((s, float(np.round(sysm.taus_s[bb, m], 15))), []).append(m)
-    keys = sorted(groups, key=lambda kv: (kv[0], kv[1]))
+    keys = sorted(groups)
     idx, res, srcs = [], [], []
     for key in keys:
         ms = groups[key]
@@ -121,7 +126,11 @@ def ring_block_lags(pp, b: int, n: int):
         idx.append(m)
         res.append(float(sysm.res_k_per_w[bb, m]))
         srcs.append(key[0])
-    return np.array(idx, np.int64), np.array(res), np.array(srcs, np.int64)
+    return (
+        np.array(idx, np.int64),
+        np.array(res),
+        np.array(srcs, np.int64),
+    )
 
 
 # form a minimal ring/heater thermal block with heater and waveguide sources.
@@ -129,7 +138,11 @@ def ring_block_lags(pp, b: int, n: int):
 # that state satisfies dz/dt=(u_src-z)/tau exactly.
 # each observer reads sum(r*z).
 # returns (A, B (k, 2), C (2, k), poles).
-def _ring_thermal_block(pp, b, n):
+def _ring_thermal_block(
+    pp,
+    b,
+    n,
+):
     from mrm.plant.thermal import physics_thermal_state_space
     sysm = pp.thermal.system
     obs = [int(sysm.ring_obs[n]), int(sysm.heater_obs[n])]
@@ -143,7 +156,7 @@ def _ring_thermal_block(pp, b, n):
             continue
         key = (s, float(np.round(tau[m], 15)))
         groups.setdefault(key, []).append(m)
-    keys = sorted(groups, key=lambda kv: (kv[0], kv[1]))
+    keys = sorted(groups)
     k = len(keys)
     Az = np.zeros((k, k))
     Bz = np.zeros((k, 2))
@@ -155,7 +168,12 @@ def _ring_thermal_block(pp, b, n):
         for m in groups[key]:
             r = Bm[m, s] * t                    # residue r_m (K/W) - Bm = r / tau
             Cz[:, i] += C[:, m] * r
-    return Az, Bz, Cz, np.diag(Az)
+    return (
+        Az,
+        Bz,
+        Cz,
+        np.diag(Az),
+    )
 
 
 # close ring n's thermal block with local heater and optical slopes, then discretize.
@@ -253,7 +271,7 @@ def _model_for_ring(
         Cc = np.concatenate([Cc, np.zeros((2, 1))], axis=1)
         A, Bc = A2, B2
         names = names + ("settle",)
-    Ad, Bd = discretize_zoh(A, Bc, Ts)
+    Ad, Bd = assembly_zero_order_hold(A, Bc, Ts)
     total_delay_ticks = tau_u + tau_m
     return LinearModel(
         A=Ad,
@@ -282,44 +300,78 @@ def _adc_phases(pp) -> np.ndarray:
     return np.asarray(MonitorHw.assembly_monitor_from_plant(pp).phase, np.int64).reshape(-1)
 
 
-# return (Ts, tau_u, tau_m, dt) for world b, all in s.
-# Ts is the controller period, and dt is the plant tick.
-# tau_u includes controller latency, heater DAC latency, and whole-tick thermal transport delay.
-# tau_m is mean measurement age at the controller edge.
-# use the ring's adc_phase_ticks and controller phase zero from ControllerSpec.from_config.
-def _loop_timing(pp, cfg, Ts, latency_ticks, measurement, transport_delay: bool = True, b: int = 0,
-                 adc_phase_ticks: int = 0):
+# select a shared or world-specific hardware timing value without changing its units.
+def _helper_world_timing_value(
+    world: int,  # world = b (1) - zero-based realization index - type int scalar
+    values: object,  # values = timing (field units) - shared scalar or flattened series of per-world settings - type array-like of length one or batch size
+) -> float:  # return = timing (field units) - selected delay or window in its supplied units - type float scalar
+    timing = np.asarray(values, float).reshape(-1)
+    # a single hardware setting applies to every simulated world.
+    return float(timing[world if timing.size > 1 else 0])
+
+
+# assemble the controller sample period and the actuation and sensing delays for one ring.
+def _assembly_loop_timing(
+    pp: PlantParams,  # pp = device (mixed units) - realized sensing, actuation and thermal timing - type PlantParams
+    cfg: object,  # cfg = design (mixed units) - nominal configuration supplying the controller update rate - type configuration object
+    Ts: float | None,  # Ts = period (s) - requested controller update interval or None for the configured period - type float or None
+    latency_ticks: int,  # latency_ticks = pipeline (plant ticks) - controller computation delay before a command is issued - type int scalar
+    measurement: str,  # measurement = mode (1) - mean or latest ADC sample, or none for direct state observation - type str
+    transport_delay: bool = True,  # transport_delay = include transport (1) - include thermal transport on the command path - type bool
+    b: int = 0,  # b = world (1) - realization whose hardware delays apply - type int scalar
+    adc_phase_ticks: int = 0,  # adc_phase_ticks = sample phase (plant ticks) - ring sampling offset relative to tick zero - type int scalar
+) -> tuple[
+    float,  # return[0] = period (s) - controller interval aligned to whole plant ticks - type float scalar
+    float,  # return[1] = command delay (plant ticks) - computation, DAC and selected thermal transport delays - type float scalar
+    float,  # return[2] = measurement age (plant ticks) - average age of the observed signal at the controller edge - type float scalar
+    float,  # return[3] = dt (s) - duration of one plant tick - type float scalar
+]:
     from mrm.plant.sensing import AFE_INTEGRATE_DUMP
     timing = pp.timing
     dt = float(timing.dt_s)
 
-    def wb(x):
-        a = np.asarray(x, float).reshape(-1)
-        return float(a[b if a.size > 1 else 0])
+    # use the device schedule when the caller supplies no controller period.
     if Ts is None:
         rate = _cfg_si(cfg, "controller_interface.update_rate_hz", None)
+        # the reciprocal update rate gives seconds per update, with tick timing as the fallback.
         Ts = (1.0 / rate) if rate else int(timing.controller_period_ticks) * dt
+    # controller edges can only occur on integer multiples of the plant tick.
     period = int(round(Ts / dt))
+    # tolerate roundoff when converting an exact tick multiple between seconds and ticks.
     if abs(period * dt - Ts) > 1e-9 * Ts:
         raise ValueError(f"Ts = {Ts} s is not a whole number of plant ticks ({dt} s)")
-    dac_delay_ticks = wb(timing.heater_latency_ticks)
+    dac_delay_ticks = _helper_world_timing_value(b, timing.heater_latency_ticks)
+    # include the travel time from heater to thermal response when requested.
     if transport_delay:
         transport_delay_s = getattr(pp.thermal.system, "transport_delay_s", None)
+        # devices with an explicit transport delay apply it in whole plant ticks.
         if transport_delay_s is not None:
-            dac_delay_ticks += float(np.rint(wb(transport_delay_s) / dt))
+            # divide seconds by the tick duration before rounding to a hardware event time.
+            dac_delay_ticks += float(np.rint(_helper_world_timing_value(b, transport_delay_s) / dt))
+    # command propagation starts after the controller pipeline issues the code.
     tau_u = float(latency_ticks) + dac_delay_ticks
     monitor = pp.monitor
     afe_id = int(np.asarray(monitor.afe_type).reshape(-1)[0])
-    window_ticks = int(wb(timing.integration_window_ticks)) if afe_id == AFE_INTEGRATE_DUMP else 1
-    afe_delay_ticks = 0.0 if afe_id == AFE_INTEGRATE_DUMP else wb(monitor.afe_tau_s) / dt
-    adc_latency_ticks = int(wb(timing.monitor_latency_ticks))
-    if measurement == "none":            # full state at the edge (the Truth-fed oracle) - actuation delay only
+    # an integrating converter reports a window average, whereas the RC front end samples once.
+    window_ticks = int(_helper_world_timing_value(b, timing.integration_window_ticks)) if afe_id == AFE_INTEGRATE_DUMP else 1
+    # the RC time constant contributes signal age in addition to converter latency.
+    afe_delay_ticks = 0.0 if afe_id == AFE_INTEGRATE_DUMP else _helper_world_timing_value(b, monitor.afe_tau_s) / dt
+    adc_latency_ticks = int(_helper_world_timing_value(b, timing.monitor_latency_ticks))
+    # direct observation uses the state at the controller edge and has zero sample age.
+    if measurement == "none":
         tau_m = 0.0
     else:
-        tau_m = measurement_age_ticks(period, int(timing.adc_period_ticks), adc_latency_ticks, window_ticks,
+        # the converter phase and sample selection determine the age at each update edge.
+        tau_m = helper_measurement_age_ticks(period, int(timing.adc_period_ticks), adc_latency_ticks, window_ticks,
             mode=measurement,
                                       afe_tau_ticks=afe_delay_ticks, adc_phase_ticks=int(adc_phase_ticks))
-    return float(period * dt), tau_u, tau_m, dt
+    # convert the scheduling period back to seconds while preserving the two delays in ticks.
+    return (
+        float(period * dt),
+        tau_u,
+        tau_m,
+        dt,
+    )
 
 
 _BANK_CACHE: dict[tuple, list] = {}   # (fingerprint, op point, Ts, latency, measurement) -> models (cleared above 32)
@@ -329,9 +381,18 @@ _BANK_CACHE: dict[tuple, list] = {}   # (fingerprint, op point, Ts, latency, mea
 # returns N LinearModels.
 # `pp` (default - `nominal_plant_params` of `nominal_cfg`), `b` and `cond` (default - `conditions_from_config`) exist for verification against a known world and for the Truth-fed oracle - a controller never passes them.
 # results for the nominal design are cached (config fingerprint, operating point, Ts, latency, measurement).
-def linearize_bank(nominal_cfg, operating_point: OperatingPoint | None = None, Ts: float | None = None, *,
-                   latency_ticks: int = 0, measurement: str = "mean", knowledge: Iterable[str] | None = None,
-                   pp=None, b: int = 0, cond: Conditions | None = None) -> list[LinearModel]:
+def linearize_bank(
+    nominal_cfg,
+    operating_point: OperatingPoint | None = None,
+    Ts: float | None = None,
+    *,
+    latency_ticks: int = 0,
+    measurement: str = "mean",
+    knowledge: Iterable[str] | None = None,
+    pp=None,
+    b: int = 0,
+    cond: Conditions | None = None,
+) -> list[LinearModel]:
     if knowledge is not None:
         check_knowledge(knowledge, who="linearize")
     nominal_cfg = _model_config(nominal_cfg)
@@ -356,7 +417,16 @@ def linearize_bank(nominal_cfg, operating_point: OperatingPoint | None = None, T
 
 
 # the work of `linearize_bank` - the detuning target, one static point, then one model per ring.
-def _linearize_bank(nominal_cfg, point, Ts, latency_ticks, measurement, pp, b, cond=None):
+def _linearize_bank(
+    nominal_cfg,
+    point,
+    Ts,
+    latency_ticks,
+    measurement,
+    pp,
+    b,
+    cond=None,
+):
     cond = conditions_from_config(pp, b, cfg=nominal_cfg, op=point) if cond is None else cond
     N = int(pp.n_rings)
     if point.detuning_m is not None:
@@ -371,27 +441,42 @@ def _linearize_bank(nominal_cfg, point, Ts, latency_ticks, measurement, pp, b, c
     phases = _adc_phases(pp) if measurement != "none" else np.zeros(N, np.int64)
     out = []
     for n in range(N):        # tau_m per ring - an ADC mux samples the rings that share a converter at staggered phases
-        Ts_, tau_u, tau_m, dt = _loop_timing(pp, nominal_cfg, Ts, latency_ticks, measurement, b=b,
+        Ts_, tau_u, tau_m, dt = _assembly_loop_timing(pp, nominal_cfg, Ts, latency_ticks, measurement, b=b,
                                              adc_phase_ticks=int(phases[n]))
         out.append(_model_for_ring(static_state, pp, b, n, Ts_, tau_u, tau_m, dt, settle_time_s))
     return out
 
 
+# evaluate the total dropped optical power when each ring sits at its requested detuning.
+def _physics_drop_at_detuning(
+    pp: PlantParams,  # pp = plant (mixed units) - optical, thermal and layout parameters of the bank - type PlantParams
+    b: int,  # b = world (1) - zero-based index into the realized parameter batch - type int scalar
+    cond: Conditions,  # cond = conditions (mixed units) - applied optical and electrical operating conditions - type Conditions
+    detuning_m: np.ndarray,  # detuning_m = delta (m) - resonance wavelength minus assigned laser wavelength per ring - type ndarray of length ring count
+) -> np.ndarray:  # return = drop (W) - dropped optical power summed over lines for each ring - type ndarray of length ring count
+    ring_temperature = _ring_temperature_for(pp, b, detuning_m, cond)
+    heater_temperature = _heater_t_for(pp, b, ring_temperature, cond)
+    # evaluate the optical bank with the temperatures corresponding to the requested wavelengths.
+    return bank_optics(pp, b, ring_temperature, heater_temperature, cond)[0].drop_sum
+
+
 # Stable-side detuning (> 0) where the drop power is frac of its peak (bisection per ring).
-def _detuning_for_fraction(pp, b, cond, frac):
+def _detuning_for_fraction(
+    pp,
+    b,
+    cond,
+    frac,
+):
     if not 0.0 < frac < 1.0:
         raise ValueError("detuning_frac_of_peak must be in (0, 1)")
     N = int(pp.n_rings)
 
-    def drop(x):
-        t = _ring_temperature_for(pp, b, x, cond)
-        return bank_optics(pp, b, t, _heater_t_for(pp, b, t, cond), cond)[0].drop_sum
-    peak_drop_w = drop(np.zeros(N))
+    peak_drop_w = _physics_drop_at_detuning(pp, b, cond, np.zeros(N))
     lo = np.zeros(N)
     hi = np.full(N, 2e-9)
     for _ in range(50):
         mid = 0.5 * (lo + hi)
-        above = drop(mid) > frac * peak_drop_w
+        above = _physics_drop_at_detuning(pp, b, cond, mid) > frac * peak_drop_w
         lo = np.where(above, mid, lo)
         hi = np.where(above, hi, mid)
     return 0.5 * (lo + hi)
@@ -407,9 +492,15 @@ def _detuning_for_fraction(pp, b, cond, frac):
 # measurement selects block 'mean', 'latest', or 'none' for a full-state oracle with no measurement delay.
 # knowledge, when supplied, is checked first.
 # unpack the result as A, B, C, D, delay_ticks if useful.
-def linearize(nominal_cfg, operating_point: OperatingPoint | None = None, Ts: float | None = None, *,
-              latency_ticks: int = 0, measurement: str = "mean", knowledge: Iterable[str] | None = None
-              ) -> LinearModel:
+def linearize(
+    nominal_cfg,
+    operating_point: OperatingPoint | None = None,
+    Ts: float | None = None,
+    *,
+    latency_ticks: int = 0,
+    measurement: str = "mean",
+    knowledge: Iterable[str] | None = None,
+) -> LinearModel:
     point = OperatingPoint() if operating_point is None else operating_point
     models = linearize_bank(nominal_cfg, point, Ts, latency_ticks=latency_ticks, measurement=measurement,
                             knowledge=knowledge)

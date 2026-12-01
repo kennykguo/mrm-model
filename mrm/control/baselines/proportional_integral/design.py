@@ -6,6 +6,7 @@ from mrm.core.device_inputs import helper_design_getter
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass
+from functools import partial
 
 import numba as nb
 import numpy as np
@@ -24,7 +25,11 @@ _LAMBDA_DEFAULT_M = 1310e-9      # O-band grid centre (printed G26), used only w
 
 # one value of `spec.nominal` (a Config with `si`/`get`, or a mapping of dotted keys in config units).
 # Numbers come back in SI, settings as given - None when absent.
-def _nominal_value(nominal, key: str, setting: bool = False):
+def _nominal_value(
+    nominal,
+    key: str,
+    setting: bool = False,
+):
     if nominal is None:
         return None
     if not setting and callable(helper_design_getter(nominal, si=True)):
@@ -86,49 +91,54 @@ class NominalModel:
     lambda_m: float = _LAMBDA_DEFAULT_M
 
     @classmethod
-    def from_spec(cls, spec: ControllerSpec) -> "NominalModel":
+    def from_spec(
+        cls: type[NominalModel],
+        spec: ControllerSpec,
+    ) -> "NominalModel":
         tokens = set(spec.knowledge or ())
         nominal_design = spec.nominal
         centre_wavelength_m = _SPEED_OF_LIGHT_M_PER_S / float(np.mean(spec.line_grid_hz)) if spec.line_grid_hz else _LAMBDA_DEFAULT_M
         model_fields: dict = {"tokens": tuple(sorted(tokens & set(KNOWLEDGE_KEYS))), "lambda_m": centre_wavelength_m}
 
-        def num(key):
-            return _nominal_value(nominal_design, key)
+        numeric_value = partial(_nominal_value, nominal_design)
         if "heater_law" in tokens:
             law = _nominal_value(nominal_design, "ring.heater.driver_mode", setting=True)
-            model_fields.update(law=None if law is None else str(law), v_fs_v=num("ring.heater.full_scale_v"),
-                      i_fs_a=num("ring.heater.full_scale_a"), p_fs_w=num("ring.heater.full_scale_w"),
-                      r_cold_ohm=num("ring.heater.r_cold_ohm"))
-            bits = num("ring.heater.dac_bits")
+            model_fields.update(law=None if law is None else str(law), v_fs_v=numeric_value("ring.heater.full_scale_v"),
+                      i_fs_a=numeric_value("ring.heater.full_scale_a"), p_fs_w=numeric_value("ring.heater.full_scale_w"),
+                      r_cold_ohm=numeric_value("ring.heater.r_cold_ohm"))
+            bits = numeric_value("ring.heater.dac_bits")
             model_fields["dac_bits"] = spec.heater_dac.bits if bits is None else int(bits)
         if "heater_r_nominal" in tokens and model_fields.get("r_cold_ohm") is None:
-            model_fields["r_cold_ohm"] = num("ring.heater.r_cold_ohm")
+            model_fields["r_cold_ohm"] = numeric_value("ring.heater.r_cold_ohm")
         if "heater_efficiency" in tokens:
-            p_fsr_w = num("ring.heater.p_fsr_mw")
-            fsr_hz = num("ring.optics.fsr_thz")
+            p_fsr_w = numeric_value("ring.heater.p_fsr_mw")
+            fsr_hz = numeric_value("ring.optics.fsr_thz")
             if p_fsr_w and fsr_hz:
                 # FSR in pm (lambda^2 FSR_hz / c) per mW of heater power that tunes one FSR
                 model_fields["pm_per_mw"] = (centre_wavelength_m * centre_wavelength_m * fsr_hz / _SPEED_OF_LIGHT_M_PER_S * 1e12) / (p_fsr_w * 1e3)
         if "dlambda_dt_nominal" in tokens:
-            tuning_slope = num("ring.thermal.dlambda_dt_pm_per_k")
+            tuning_slope = numeric_value("ring.thermal.dlambda_dt_pm_per_k")
             model_fields["dlambda_dt_pm_per_k"] = None if tuning_slope is None else tuning_slope * 1e12
         if "linewidth" in tokens:
-            loaded_q = num("ring.optics.q_loaded")
+            loaded_q = numeric_value("ring.optics.q_loaded")
             model_fields["fwhm_pm"] = None if not loaded_q else centre_wavelength_m / loaded_q * 1e12
         if "thermal_dynamics" in tokens:
-            model_fields.update(tau_slow_s=num("ring.thermal.tau_slow_s"), tau_fast_s=num("ring.thermal.tau_fast_s"),
-                      share_fast=num("ring.thermal.share_fast_frac"))
+            model_fields.update(tau_slow_s=numeric_value("ring.thermal.tau_slow_s"), tau_fast_s=numeric_value("ring.thermal.tau_fast_s"),
+                      share_fast=numeric_value("ring.thermal.share_fast_frac"))
         if "bias_efficiency" in tokens:
-            bias_efficiency = num("ring.junction.eff_at_0v_pm_per_v")
-            fill_fraction = num("ring.junction.fill_fraction")
+            bias_efficiency = numeric_value("ring.junction.eff_at_0v_pm_per_v")
+            fill_fraction = numeric_value("ring.junction.fill_fraction")
             model_fields.update(
                 bias_eff_pm_per_v=(None if bias_efficiency is None
                                    else bias_efficiency * 1e12 * (1.0 if fill_fraction is None else fill_fraction)),
-                      bias_v_bi_v=num("ring.junction.v_bi_v"), bias_exponent=num("ring.junction.depletion_exponent"))
+                      bias_v_bi_v=numeric_value("ring.junction.v_bi_v"), bias_exponent=numeric_value("ring.junction.depletion_exponent"))
         return cls(**model_fields)
 
     # nominal dP/dcode (W per code) at `code` - None without the `heater_law` token.
-    def dp_dcode_w(self, code) -> np.ndarray | None:
+    def dp_dcode_w(
+        self: NominalModel,
+        code,
+    ) -> np.ndarray | None:
         if self.law is None or self.dac_bits is None:
             return None
         full = float((1 << int(self.dac_bits)) - 1)
@@ -143,7 +153,10 @@ class NominalModel:
 
     # Open-loop heater tuning (pm per code - no self-heating relief, no TCR).
     # None unless both `heater_law` and `heater_efficiency` are known.
-    def pm_per_code(self, code) -> np.ndarray | None:
+    def pm_per_code(
+        self: NominalModel,
+        code,
+    ) -> np.ndarray | None:
         d = self.dp_dcode_w(code)
         if d is None or self.pm_per_mw is None:
             return None
@@ -158,7 +171,10 @@ LAW_NONE, LAW_QUADRATIC, LAW_LINEAR = 0, 1, 2
 # 'auto' takes the nominal driver law when the `heater_law` token is given (voltage/current -> quadratic, power -> linear).
 # Without the token it assumes a quadratic law (voltage or current drive - the designer's assumption - the design review lists both as hypotheses).
 # the other values are 'quadratic' | 'linear' | 'none'.
-def law_code(schedule: str, nominal: NominalModel) -> int:
+def law_code(
+    schedule: str,
+    nominal: NominalModel,
+) -> int:
     if schedule == "auto":
         return LAW_LINEAR if nominal.law == "power" else LAW_QUADRATIC
     try:
@@ -172,7 +188,13 @@ def law_code(schedule: str, nominal: NominalModel) -> int:
 # other laws give one.
 # this compensates driver slope changes, about 1.9 times over the G26 voltage-drive range.
 @nb.njit(cache=True)
-def sigma_schedule(law, code, code_ref, sig_min, sig_max):
+def sigma_schedule(
+    law,
+    code,
+    code_ref,
+    sig_min,
+    sig_max,
+):
     if law != LAW_QUADRATIC:
         return 1.0
     c = code if code > 1.0 else 1.0
@@ -187,28 +209,51 @@ def sigma_schedule(law, code, code_ref, sig_min, sig_max):
 # Mean monitor code of the samples released since the last step, (B, N) float64, and the has-new-data mask.
 # Rings without a sample keep `y_prev`.
 # Integer codes sum exactly in float64, so this equals a sequential loop bit for bit (the compiled controllers' arithmetic).
-def monitor_block_mean(obs: Observation, y_prev: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def monitor_block_mean(
+    obs: Observation,
+    y_prev: np.ndarray,
+) -> tuple[
+    np.ndarray,
+    np.ndarray,
+]:
     samples = np.asarray(obs.sensors["tx.monitor.samples"], dtype=np.float64)
     count = np.asarray(obs.sensors["tx.monitor.count"]).astype(np.int64)
     mask = np.arange(samples.shape[-1])[None, None, :] < count[..., None]
     sample_sum = np.where(mask, samples, 0.0).sum(axis=-1)
     has_new = count > 0
-    return np.where(has_new, sample_sum / np.maximum(count, 1), y_prev), has_new
+    return (
+        np.where(has_new, sample_sum / np.maximum(count, 1), y_prev),
+        has_new,
+    )
 
 
 # (y, ok) - block mean (held without new data) and the update mask = new data & monitor_valid & active ring.
-def block_inputs(obs: Observation, y_prev: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def block_inputs(
+    obs: Observation,
+    y_prev: np.ndarray,
+) -> tuple[
+    np.ndarray,
+    np.ndarray,
+]:
     y, has = monitor_block_mean(obs, y_prev)
     ok = has.copy()
     if "monitor_valid" in obs.sensors:
         ok &= np.asarray(obs.sensors["monitor_valid"], dtype=bool)
     if obs.active is not None:
         ok &= np.asarray(obs.active, dtype=bool)[None, :]
-    return y, ok
+    return (
+        y,
+        ok,
+    )
 
 
 # Broadcast a scalar, a per-ring list (N,) or a (B, N) array to `shape` = (B, N) - None stays None.
-def per_ring(value, shape, name: str, dtype=float):
+def per_ring(
+    value,
+    shape,
+    name: str,
+    dtype=float,
+):
     if value is None:
         return None
     a = np.asarray(value, dtype=dtype)
@@ -223,7 +268,12 @@ def per_ring(value, shape, name: str, dtype=float):
 
 # a `pcls` dataclass from a mapping (or an instance) plus keyword overrides.
 # Unknown keys raise TypeError - BaseController's rule, for the compiled controllers that do not derive from it.
-def make_params(pcls, params, overrides, name: str):
+def make_params(
+    pcls,
+    params,
+    overrides,
+    name: str,
+):
     import dataclasses
     if params is not None and isinstance(params, pcls):
         return dataclasses.replace(params, **overrides) if overrides else params
@@ -241,12 +291,22 @@ def make_params(pcls, params, overrides, name: str):
 # T is controller period.
 # the nominal loop approximation is k_c/(T_i*s)*exp(-s*delay), giving the chosen crossover.
 # g26's total sensing/controller/actuation delay is about 12 us, motivating the 2.5 kHz default.
-def design_pi_gains(spec: ControllerSpec, nominal: NominalModel, crossover_hz: float,
-                    ti_s: float | None) -> tuple[float, float]:
+def design_pi_gains(
+    spec: ControllerSpec,
+    nominal: NominalModel,
+    crossover_hz: float,
+    ti_s: float | None,
+) -> tuple[
+    float,
+    float,
+]:
     integral_time_s = float(ti_s) if ti_s is not None else (float(nominal.tau_slow_s) if nominal.tau_slow_s else 13e-6)
     if integral_time_s <= 0 or crossover_hz <= 0:
         raise ValueError("ti_s and crossover_hz must be > 0")
-    return 2.0 * math.pi * float(crossover_hz) * integral_time_s, spec.period_s / integral_time_s
+    return (
+        2.0 * math.pi * float(crossover_hz) * integral_time_s,
+        spec.period_s / integral_time_s,
+    )
 
 
 ST_HOLD = 0          # start delay (start_delay_s > 0, any start mode) - hold the hand-off code, then the start state

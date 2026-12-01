@@ -81,9 +81,18 @@ def _diff_matrix(nu: int) -> np.ndarray:
     return D
 
 
-def design_mpc(lqg: LqgDesign, *, Np: int = 20, Nu: int = 4, q_pm: float = 1.0, r_codes: float = 40.0,
-               slew_codes: float = 500.0, rho_scale: float = 0.1, sigma: float = 1e-9, alpha: float = 1.6
-               ) -> MpcDesign:
+def design_mpc(
+    lqg: LqgDesign,
+    *,
+    Np: int = 20,
+    Nu: int = 4,
+    q_pm: float = 1.0,
+    r_codes: float = 40.0,
+    slew_codes: float = 500.0,
+    rho_scale: float = 0.1,
+    sigma: float = 1e-9,
+    alpha: float = 1.6,
+) -> MpcDesign:
     """Prediction and QP matrices of every ring (module docstring). Np >= Nu >= 1."""
     if not (Np >= Nu >= 1):
         raise ValueError(f"need Np >= Nu >= 1, got Np={Np}, Nu={Nu}")
@@ -129,8 +138,22 @@ def design_mpc(lqg: LqgDesign, *, Np: int = 20, Nu: int = 4, q_pm: float = 1.0, 
                      sigma=float(sigma), alpha=float(alpha), slew=float(slew_codes))
 
 
-def admm_box_qp(P, q, A, lo, hi, Minv, rho, sigma=1e-9, alpha=1.6, x0=None, z0=None, y0=None, max_iter=200,
-                tol=1e-6):
+def admm_box_qp(
+    P,
+    q,
+    A,
+    lo,
+    hi,
+    Minv,
+    rho,
+    sigma=1e-9,
+    alpha=1.6,
+    x0=None,
+    z0=None,
+    y0=None,
+    max_iter=200,
+    tol=1e-6,
+):
     """ADMM (OSQP form) for min 1/2 x'Px + q'x s.t. lo <= A x <= hi, vectorized over leading axes.
 
     P (..., n, n) (or broadcastable), q (..., n), A (m, n), lo/hi (..., m), Minv (..., n, n) =
@@ -176,7 +199,10 @@ def admm_box_qp(P, q, A, lo, hi, Minv, rho, sigma=1e-9, alpha=1.6, x0=None, z0=N
     return x, z, y, iters, rp, rd
 
 
-def mpc_equivalent_gain(md: MpcDesign, ring: int):
+def mpc_equivalent_gain(
+    md: MpcDesign,
+    ring: int,
+):
     """The unconstrained MPC as a linear law U0 = -k_z z - k_p u_prev (first row of -P^-1 [Fq, gprev])."""
     Pinv = np.linalg.inv(md.P[ring])
     kz = (Pinv @ md.Fq[ring])[0]
@@ -229,7 +255,10 @@ class LinearMPC(KalmanLQG):
         qp_rho_scale: float = 0.1
         qp_alpha: float = 1.6
 
-    def build_mpc(self, spec: ControllerSpec) -> MpcDesign:
+    def build_mpc(
+        self: LinearMPC,
+        spec: ControllerSpec,
+    ) -> MpcDesign:
         p = self.params
         lqg = self.build_design(spec)
         slew = float(p.slew_codes_per_step)
@@ -245,7 +274,10 @@ class LinearMPC(KalmanLQG):
         return design_mpc(lqg, Np=p.horizon_steps, Nu=p.control_moves, q_pm=p.q_pm, r_codes=p.r_du_codes,
                           slew_codes=slew, rho_scale=p.qp_rho_scale, alpha=p.qp_alpha)
 
-    def reset(self, spec: ControllerSpec) -> None:
+    def reset(
+        self: LinearMPC,
+        spec: ControllerSpec,
+    ) -> None:
         self.mpc = md = self.build_mpc(spec)
         super().reset(spec)
         B, N = spec.n_batch, spec.n_rings
@@ -266,7 +298,7 @@ class LinearMPC(KalmanLQG):
         self._mpc_spec = spec
         return super().build_design(spec)
 
-    def _bounds(self):
+    def _bounds(self: LinearMPC):
         md = self.mpc
         d = md.lqg
         p = self.params
@@ -284,7 +316,10 @@ class LinearMPC(KalmanLQG):
         hi[..., Nu] += uprev
         return lo, hi, uprev
 
-    def _control(self, lock: np.ndarray) -> np.ndarray:
+    def _control(
+        self: LinearMPC,
+        lock: np.ndarray,
+    ) -> np.ndarray:
         md = self.mpc
         d = md.lqg
         p = self.params
@@ -312,7 +347,7 @@ class LinearMPC(KalmanLQG):
                                     (u >= self.code_max - p.code_margin - tol))
         return u
 
-    def telemetry(self) -> dict[str, np.ndarray]:
+    def telemetry(self: LinearMPC) -> dict[str, np.ndarray]:
         t = super().telemetry()
         B, N = self.u.shape
         t["qp_iterations"] = self.qp_iter.astype(float)
@@ -331,15 +366,26 @@ class LinearMPC(KalmanLQG):
 _MHDR = 16
 
 
-def _mpc_ring_block(nz, nu):
+def _packing_mpc_ring_block(
+    nz,
+    nu,
+):
     return nz * nz + 7 * nz + 5 + nu * nz + nu + nu * nu + 1
 
 
-def _pack_mpc(md: MpcDesign, mode_latest: bool, code_min: float, code_max: float, lock_pm: float, max_iter: int,
-              tol: float, code_margin: float) -> np.ndarray:
+def _packing_mpc(
+    md: MpcDesign,
+    mode_latest: bool,
+    code_min: float,
+    code_max: float,
+    lock_pm: float,
+    max_iter: int,
+    tol: float,
+    code_margin: float,
+) -> np.ndarray:
     d = md.lqg
     N, nz, nu = d.Phi.shape[0], d.nz, md.Nu
-    per = _mpc_ring_block(nz, nu)
+    per = _packing_mpc_ring_block(nz, nu)
     out = np.zeros(_MHDR + N * per)
     out[:_MHDR] = [N, nz, d.nc, d.nw, 1.0 if mode_latest else 0.0, code_min, code_max, lock_pm, md.Np, nu,
                    md.slew, md.sigma, md.alpha, max_iter, tol, code_margin]
@@ -353,7 +399,10 @@ def _pack_mpc(md: MpcDesign, mode_latest: bool, code_min: float, code_max: float
 
 
 @nb.njit(cache=True)
-def mpc_init(spec_i64, spec_f64):
+def mpc_init(
+    spec_i64,
+    spec_f64,
+):
     """Compiled init: unpack the packed design and the channel offsets."""
     n_user_f = spec_f64.shape[0] - 8
     pf = np.empty(n_user_f)
@@ -379,7 +428,14 @@ def mpc_init(spec_i64, spec_f64):
 
 
 @nb.njit(cache=True)
-def mpc_step(p_i, p_f, s_i, s_f, obs, act):
+def mpc_step(
+    p_i,
+    p_f,
+    s_i,
+    s_f,
+    obs,
+    act,
+) -> None:
     """Compiled step (warm start, lock only): Kalman update as kalman_lqg, then the ADMM QP of LinearMPC (per-ring
     stopping rule, as admm_box_qp)."""
     N = p_i[0]
@@ -564,7 +620,11 @@ class CompiledMpc(CompiledController):
 
     name = "mpc_c"
 
-    def __init__(self, params=None, **kw):
+    def __init__(
+        self: CompiledMpc,
+        params=None,
+        **kw,
+    ) -> None:
         self._py = LinearMPC(params, **kw)
         p = self._py.params
         if p.start != "warm" or p.probe_peak:
@@ -573,21 +633,27 @@ class CompiledMpc(CompiledController):
         self.params = p
 
     @classmethod
-    def from_params(cls, params):
+    def from_params(
+        cls: type[CompiledMpc],
+        params,
+    ) -> "CompiledMpc":
         return cls(params)
 
-    def reset(self, spec: ControllerSpec) -> None:
+    def reset(
+        self: CompiledMpc,
+        spec: ControllerSpec,
+    ) -> None:
         self._py.spec = spec
         md = self._py.build_mpc(spec)
         self.mpc = md
         p = self.params
-        self.params_f64 = _pack_mpc(md, p.measurement == "latest", float(spec.heater_dac.code_min),
+        self.params_f64 = _packing_mpc(md, p.measurement == "latest", float(spec.heater_dac.code_min),
                                     float(spec.heater_dac.code_max), float(p.lock_pm), int(p.qp_max_iter),
                                     float(p.qp_tol), float(p.code_margin))
         self.params_i64 = np.array([1 if p.measurement == "latest" else 0], np.int64)
         super().reset(spec)
 
-    def telemetry(self) -> dict[str, np.ndarray]:
+    def telemetry(self: CompiledMpc) -> dict[str, np.ndarray]:
         d = self.mpc.lqg
         _, _, s_i, s_f = self.state
         B = s_f.shape[0]

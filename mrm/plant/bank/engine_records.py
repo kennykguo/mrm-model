@@ -75,7 +75,7 @@ def assembly_engine_records(
                 )
         )
     # extend the packed optical storage with columns used by the compiled engine.
-    packed_f0, packed_i = kernel.extend_selfheat_rows(
+    packed_f0, packed_i = kernel.packing_extend_self_heating_rows(
         np.stack([r[0] for r in rows]), np.stack([r[1] for r in rows])
     )
     plant._packed_f0 = packed_f0
@@ -180,7 +180,7 @@ def assembly_engine_records(
         jt_al=packing_contiguous_kernel_array(phase_prm.alpha_fca),
         jt_c=packing_contiguous_kernel_array(phase_prm.capacitance),
         jt_rs=packing_contiguous_kernel_array(phase_prm.r_series),
-        jt_cum=packing_contiguous_kernel_array(kernel.cumulative_capacitance(phase_prm.grid, phase_prm.capacitance)),
+        jt_cum=packing_contiguous_kernel_array(kernel.physics_integrated_charge_table(phase_prm.grid, phase_prm.capacitance)),
         # optics and self-heating solve
         selfheat_int=packing_contiguous_kernel_array(packed_i, np.int64),
         bus_order=packing_contiguous_kernel_array(pp.layout.bus_order, np.int64),

@@ -41,7 +41,11 @@ from mrm.params.extraction.mode_study.settings import (
 # record numerical errors separately from material and geometry uncertainty.
 # normal cross-sections also get a Tidy3D comparison, geometry derivatives, parasitic-mode checks, and an alternative radius.
 # the de Cea case instead compares the model with the published ring.
-def extract_xsec(xs: common.XSec, st: Settings, out_dir: Path) -> dict:
+def extract_xsec(
+    xs: common.XSec,
+    st: Settings,
+    out_dir: Path,
+) -> dict:
     from mrm import materials
     t_start = time.time()
     extractor = Extractor(xs, st)

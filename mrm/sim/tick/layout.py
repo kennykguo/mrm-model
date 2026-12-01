@@ -324,7 +324,14 @@ STEP_FT = types.FunctionType(STEP_SIG)
 
 # leave controller state and commands unchanged for an inactive controller or fast kernel.
 @njit(STEP_SIG, cache=True)
-def null_step(p_i64, p_f64, s_i64, s_f64, obs_i64, act_i64):
+def null_step(
+    p_i64,
+    p_f64,
+    s_i64,
+    s_f64,
+    obs_i64,
+    act_i64,
+):
     return None
 
 

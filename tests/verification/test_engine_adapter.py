@@ -74,11 +74,11 @@ def test_engine_adapter_is_bit_identical(ovr):
         for q, k in enumerate(order):
             ts = [t_ring[k] - 0.3, t_ring[k], t_ring[k] + 1e-3, t_ring[k] + 0.7]
             for t in ts:
-                pn = kernel.eng_pabs(float(t), int(k), a_new, ai)
+                pn = kernel.physics_trial_absorption_for_tick(float(t), int(k), a_new, ai)
                 po = optics.physics_absorbed_power_at_trial_temperature(float(t), int(k), a_old, ai_slope)
                 assert pn[0] == po[0] and pn[1] == po[1], (b, k, t, pn, po)
             tc = float(ts[-1]) if q % 2 == 0 else float(t_ring[k] + 0.2)
-            kernel.eng_commit(tc, int(k), a_new, ai, True)
+            kernel.physics_commit_optical_power_for_tick(tc, int(k), a_new, ai, True)
             optics.physics_commit_optics_at_solved_temperature(tc, int(k), a_old, ai_slope if q % 2 == 0 else ai)
             on, oo = _copy_outputs(a_new, ai), _copy_outputs(a_old, ai)
             for x, y in zip(on, oo):
@@ -230,9 +230,9 @@ def test_engine_solve_reports_a_nan_gain_as_failed():
     ai = np.ascontiguousarray(ref.packed_i[0])
     af = np.ascontiguousarray(ref.packed_f[0]).copy()
     t_other = float(ref.t_ring[0][0])
-    p_ref = kernel.eng_pabs(t_other, 0, af, ai)[0]
+    p_ref = kernel.physics_trial_absorption_for_tick(t_other, 0, af, ai)[0]
     for g, status in ((np.nan, selfheat.STATUS_NAN_GAIN), (0.0, selfheat.STATUS_CONVERGED)):
-        t, p, d, it, st = kernel._solve_ring_eng(0, af, ai, t_other, g, t_other, 1e-3, 1.0, 10, 1e-9)
+        t, p, d, it, st = kernel._solver_ring_temperature_for_tick(0, af, ai, t_other, g, t_other, 1e-3, 1.0, 10, 1e-9)
         assert t == t_other and p == p_ref and it == 0 and st == status, (g, st)
 
 

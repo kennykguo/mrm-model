@@ -38,7 +38,10 @@ from mrm.core.timing import (
 # their count channels track how many entries are valid.
 class _ChildObservationWindow:
 
-    def __init__(self, spec_child: ControllerSpec):
+    def __init__(
+        self: _ChildObservationWindow,
+        spec_child: ControllerSpec,
+    ) -> None:
         self.spec = spec_child
         self.max_samples_per_step = spec_child.samples_per_step
         self.sensor_values: dict[str, np.ndarray] = {}
@@ -54,7 +57,7 @@ class _ChildObservationWindow:
         self.initialized = False
 
     # Clear accumulated samples, counts, and flags after delivery - retain latest-value channels.
-    def _clear_observation_window(self):
+    def _clear_observation_window(self: _ChildObservationWindow) -> None:
         for channel_name, channel_spec in self.spec.sensors.items():
             if channel_spec.agg == "block":
                 self.sensor_values[channel_name][...] = 0
@@ -70,7 +73,10 @@ class _ChildObservationWindow:
             sample_flags[...] = False
 
     # add one base update's measurements to this child's collection window.
-    def add_observation(self, obs: Observation) -> None:
+    def add_observation(
+        self: _ChildObservationWindow,
+        obs: Observation,
+    ) -> None:
         spec = self.spec
         if not self.initialized:
             for channel_name, channel_spec in spec.sensors.items():
@@ -138,7 +144,12 @@ class _ChildObservationWindow:
                 self.new_sample_flags[channel_name] |= np.asarray(obs.new[channel_name], dtype=bool)
 
     # Copy the collected measurements into a child Observation, then clear the window.
-    def release_observation(self, tick: int, dt_s: float, active: np.ndarray | None) -> Observation:
+    def release_observation(
+        self: _ChildObservationWindow,
+        tick: int,
+        dt_s: float,
+        active: np.ndarray | None,
+    ) -> Observation:
         child_observation = Observation(
             tick,
             dt_s,
@@ -170,7 +181,12 @@ class _ChildObservationWindow:
 # this wrapper runs on the Python path.
 # compiled composition and child fast_kernel callbacks are not supported.
 class CompositeController(_HeldCommandMixin):
-    def __init__(self, children: Sequence[tuple], schedule: str = "simultaneous", name: str = "composite"):
+    def __init__(
+        self: CompositeController,
+        children: Sequence[tuple],
+        schedule: str = "simultaneous",
+        name: str = "composite",
+    ) -> None:
         if schedule not in SCHEDULES:
             raise ValueError(f"schedule {schedule!r} must be one of {SCHEDULES}")
         if not children:
@@ -204,7 +220,10 @@ class CompositeController(_HeldCommandMixin):
 
     # from `controller.params` - {children: [{name, rate_hz, params?, phase_ticks?}], schedule?}.
     @classmethod
-    def from_params(cls, params: Mapping[str, Any]) -> "CompositeController":
+    def from_params(
+        cls: type[CompositeController],
+        params: Mapping[str, Any],
+    ) -> "CompositeController":
         from mrm.control import registry
 
         child_controllers = []
@@ -222,14 +241,20 @@ class CompositeController(_HeldCommandMixin):
         )
 
     # the period of every child in plant ticks (each rate must give a whole number of ticks).
-    def child_periods(self, tick_s: float) -> list[int]:
+    def child_periods(
+        self: CompositeController,
+        tick_s: float,
+    ) -> list[int]:
         return [
             validation_rate_period_ticks(child_rate_hz, tick_s, f"controller.params.children[{child_index}].rate_hz")
             for child_index, (_, child_rate_hz, _) in enumerate(self.children)
         ]
 
     # find the common tick interval that fits every child's update period and phase.
-    def base_period_ticks(self, tick_s: float) -> int:
+    def base_period_ticks(
+        self: CompositeController,
+        tick_s: float,
+    ) -> int:
         base_period = 0
         for child_period, (_, _, child_phase) in zip(self.child_periods(tick_s), self.children):
             base_period = math.gcd(base_period, child_period)
@@ -237,7 +262,10 @@ class CompositeController(_HeldCommandMixin):
         return base_period
 
     # check the base grid, then reset every child with its own spec (its period, phase and schedule).
-    def reset(self, spec: ControllerSpec) -> None:
+    def reset(
+        self: CompositeController,
+        spec: ControllerSpec,
+    ) -> None:
         if spec.schedule != "simultaneous":
             raise ValueError(
                 f"CompositeController: controller_interface.schedule = {spec.schedule!r}; the engine "
@@ -267,7 +295,10 @@ class CompositeController(_HeldCommandMixin):
             child_controller.reset(child_spec)
 
     # Collect observations, run children whose update is due, and merge their commands.
-    def step(self, obs: Observation) -> dict[str, np.ndarray]:
+    def step(
+        self: CompositeController,
+        obs: Observation,
+    ) -> dict[str, np.ndarray]:
         spec = self.spec
         if spec is None:
             raise RuntimeError("CompositeController: call reset(spec) first")
@@ -321,7 +352,7 @@ class CompositeController(_HeldCommandMixin):
         return {channel_name: self._held_commands[channel_name].copy() for channel_name in written_channels}
 
     # every child's telemetry, keys prefixed `<child name>.` (`<name><index>.` when two share a name).
-    def telemetry(self) -> dict[str, np.ndarray]:
+    def telemetry(self: CompositeController) -> dict[str, np.ndarray]:
         combined_telemetry = {}
         child_names = [child.name for child, _, _ in self.children]
         for child_index, (child_controller, _, _) in enumerate(self.children):

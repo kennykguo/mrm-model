@@ -42,7 +42,7 @@ SH_ROWS = (
       note="Computed again only when a line wavelength changes (selfheat.lam_key).", sym=r"\kappa_d^2(\lambda_L)"),
     R("trt", "optics.SELF_HEATING_RING_LINE_ROW_ROUND_TRIP_GROUP_DELAY", "(B, N, L)", "s", "tick", "optics_in: phase.physics_evaluate_binary_ring_optical_inputs_with_workspace",
       "P.ph_ring line_float.lam ring_float.t_ring", sym=r"\tau_{\mathrm{rt}}(\lambda_L)"),
-    R("dpl", "optics.SELF_HEATING_RING_LINE_ROW_PHASE_RESONANCE_WAVELENGTH_DERIVATIVE", "(B, N, L)", "rad/m", "tick", "optics_in: optical_state.dphi_dlamres",
+    R("dpl", "optics.SELF_HEATING_RING_LINE_ROW_PHASE_RESONANCE_WAVELENGTH_DERIVATIVE", "(B, N, L)", "rad/m", "tick", "optics_in: optical_state.physics_shifted_phase_sensitivity",
       "line_float.lam S.junction selfheat.trt", sym=r"\mathrm{d}\phi/\mathrm{d}\lambda_r"),
     R("fwhm", "kernel.E_FWHM", "(B, N, L)", "m", "tick", "optics_in: drive.physics_prepare_ring_drive", "line_float.lam P.fwhm_hz",
       meaning="Linewidth lam_l^2 fwhm_hz / c of every ring at every line (the wrong-line window of Truth).",
@@ -52,40 +52,40 @@ SH_ROWS = (
       meaning="Line wavelengths that selfheat.k2t, selfheat.k2d and selfheat.fwhm were computed for (cache key; nan: "
       "none)."),
     # outputs of the optics walk (written by the commit of each ring in the thermal step)
-    R("r_drop_sum", "optics.RING_OUTPUT_ROW_TOTAL_CLOCKWISE_DROP_POWER", "(B, N)", "W", "tick", "thermal: absorption.eng_commit",
+    R("r_drop_sum", "optics.RING_OUTPUT_ROW_TOTAL_CLOCKWISE_DROP_POWER", "(B, N)", "W", "tick", "thermal: absorption.physics_commit_optical_power_for_tick",
       "selfheat.p_in selfheat.t2 selfheat.p1 selfheat.phi0r selfheat.phi1r selfheat.a0 selfheat.a1 selfheat.k2t "
       "selfheat.k2d selfheat.trt selfheat.psi ring_float.t_new P.bus_order "
       "", sym=r"P_{\mathrm{drop}}"),
-    R("r_abs_sum", "optics.RING_OUTPUT_ROW_TOTAL_ABSORBED_POWER", "(B, N)", "W", "tick", "thermal: absorption.eng_commit",
+    R("r_abs_sum", "optics.RING_OUTPUT_ROW_TOTAL_ABSORBED_POWER", "(B, N)", "W", "tick", "thermal: absorption.physics_commit_optical_power_for_tick",
       "selfheat.p_in selfheat.t2 selfheat.p1 selfheat.phi0r selfheat.phi1r selfheat.a0 selfheat.a1 selfheat.e0 "
       "selfheat.e1 selfheat.k2t selfheat.k2d selfheat.trt selfheat.psi ring_float.t_new "
       "P.bus_order", sym=r"P_{\mathrm{abs}}"),
-    R("r_drop_sum1", "optics.RING_OUTPUT_ROW_LEVEL_ONE_TOTAL_CLOCKWISE_DROP_POWER", "(B, N)", "W", "tick", "thermal: absorption.eng_commit",
+    R("r_drop_sum1", "optics.RING_OUTPUT_ROW_LEVEL_ONE_TOTAL_CLOCKWISE_DROP_POWER", "(B, N)", "W", "tick", "thermal: absorption.physics_commit_optical_power_for_tick",
       "selfheat.p_in selfheat.t2 selfheat.phi1r selfheat.a1 selfheat.k2t selfheat.k2d selfheat.trt selfheat.psi "
       "ring_float.t_new P.bus_order"),
-    R("r_drop_sum0", "optics.RING_OUTPUT_ROW_LEVEL_ZERO_TOTAL_CLOCKWISE_DROP_POWER", "(B, N)", "W", "tick", "thermal: absorption.eng_commit",
+    R("r_drop_sum0", "optics.RING_OUTPUT_ROW_LEVEL_ZERO_TOTAL_CLOCKWISE_DROP_POWER", "(B, N)", "W", "tick", "thermal: absorption.physics_commit_optical_power_for_tick",
       "selfheat.p_in selfheat.t2 selfheat.phi0r selfheat.a0 selfheat.k2t selfheat.k2d selfheat.trt selfheat.psi "
       "ring_float.t_new P.bus_order"),
-    R("rl_pin", "optics.RING_LINE_OUTPUT_ROW_INPUT_POWER", "(B, N, L)", "W", "tick", "thermal: absorption.eng_commit",
+    R("rl_pin", "optics.RING_LINE_OUTPUT_ROW_INPUT_POWER", "(B, N, L)", "W", "tick", "thermal: absorption.physics_commit_optical_power_for_tick",
       "selfheat.p_in selfheat.t2 selfheat.p1 selfheat.phi0r selfheat.phi1r selfheat.a0 selfheat.a1 selfheat.k2t "
       "selfheat.k2d ring_float.t_new P.bus_order", sym=r"P_{\mathrm{in}}"),
-    R("rl_thru1", "optics.RING_LINE_OUTPUT_ROW_LEVEL_ONE_THROUGH_POWER", "(B, N, L)", "W", "tick", "thermal: absorption.eng_commit",
+    R("rl_thru1", "optics.RING_LINE_OUTPUT_ROW_LEVEL_ONE_THROUGH_POWER", "(B, N, L)", "W", "tick", "thermal: absorption.physics_commit_optical_power_for_tick",
       "selfheat.rl_pin selfheat.phi1r selfheat.a1 selfheat.k2t selfheat.k2d selfheat.trt selfheat.psi ring_float.t_new",
       sym=r"P_{\mathrm{thru}}(V_1)"),
-    R("rl_thru0", "optics.RING_LINE_OUTPUT_ROW_LEVEL_ZERO_THROUGH_POWER", "(B, N, L)", "W", "tick", "thermal: absorption.eng_commit",
+    R("rl_thru0", "optics.RING_LINE_OUTPUT_ROW_LEVEL_ZERO_THROUGH_POWER", "(B, N, L)", "W", "tick", "thermal: absorption.physics_commit_optical_power_for_tick",
       "selfheat.rl_pin selfheat.phi0r selfheat.a0 selfheat.k2t selfheat.k2d selfheat.trt selfheat.psi ring_float.t_new",
       sym=r"P_{\mathrm{thru}}(V_0)"),
-    R("rl_pout1", "optics.RING_LINE_OUTPUT_ROW_LEVEL_ONE_BUS_OUTPUT_POWER", "(B, N, L)", "W", "tick", "thermal: absorption.eng_commit",
+    R("rl_pout1", "optics.RING_LINE_OUTPUT_ROW_LEVEL_ONE_BUS_OUTPUT_POWER", "(B, N, L)", "W", "tick", "thermal: absorption.physics_commit_optical_power_for_tick",
       "selfheat.rl_thru1 selfheat.p1 selfheat.phi0r selfheat.phi1r selfheat.a0 selfheat.a1 selfheat.k2t selfheat.k2d "
       "selfheat.t2 ring_float.t_new P.bus_order",
       note="uncertain: the downstream rings that shape this value are summarized as the same rows (every ring "
            "after this one on the bus).", sym=r"P_1"),
-    R("rl_pout0", "optics.RING_LINE_OUTPUT_ROW_LEVEL_ZERO_BUS_OUTPUT_POWER", "(B, N, L)", "W", "tick", "thermal: absorption.eng_commit",
+    R("rl_pout0", "optics.RING_LINE_OUTPUT_ROW_LEVEL_ZERO_BUS_OUTPUT_POWER", "(B, N, L)", "W", "tick", "thermal: absorption.physics_commit_optical_power_for_tick",
       "selfheat.rl_thru0 selfheat.p1 selfheat.phi0r selfheat.phi1r selfheat.a0 selfheat.a1 selfheat.k2t selfheat.k2d "
       "selfheat.t2 ring_float.t_new P.bus_order",
       note="uncertain: the downstream rings that shape this value are summarized as the same rows (every ring "
            "after this one on the bus).", sym=r"P_0"),
-    R("l_pout", "optics.LASER_LINE_OUTPUT_ROW_BUS_OUTPUT_POWER", "(B, L)", "W", "tick", "thermal: absorption.eng_commit",
+    R("l_pout", "optics.LASER_LINE_OUTPUT_ROW_BUS_OUTPUT_POWER", "(B, L)", "W", "tick", "thermal: absorption.physics_commit_optical_power_for_tick",
       "selfheat.p_in selfheat.t2 selfheat.p1 selfheat.phi0r selfheat.phi1r selfheat.a0 selfheat.a1 selfheat.k2t "
       "selfheat.k2d ring_float.t_new P.bus_order",
       sym=r"P_{\mathrm{bus,out}}"),

@@ -87,7 +87,9 @@ __all__ = [
 
 # command line (see the module comments).
 # returns the output directory (or the --meep-cyl-only file).
-def main(argv=None):
+def main(
+    argv: list[str] | None = None,
+):
     parser = argparse.ArgumentParser(description='extract waveguide properties for the simulator, once, outside the control loop.')
     parser.add_argument("--quick", action="store_true")
     parser.add_argument("--xsec", nargs="*", default=["strip400x200", "rib160", "rib200", "decea2019"])

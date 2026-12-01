@@ -369,20 +369,20 @@ def test_parity_without_jit():
 
 
 def test_swing_capacitance_equals_electrical():
-    """The engine's cumulative-table C_eff (kernel.swing_capacitance_row) equals
+    """The engine's cumulative-table C_eff (kernel.physics_swing_capacitance_row) equals
     mrm.plant.electrical.physics_effective_swing_capacitance_row, inside, across and outside the grid."""
     from mrm.plant import electrical
     rng = np.random.default_rng(0)
     grid = np.linspace(-0.5, 4.0, 451)
     c = ((1.0 + 0.3 * np.cos(3 * grid)) * 1e-10)[None, :]
-    cum = kernel.cumulative_capacitance(grid, c)
+    cum = kernel.physics_integrated_charge_table(grid, c)
     for _ in range(20):
         lo = rng.uniform(-1.0, 4.5, 8)
         hi = lo + rng.uniform(0.0, 2.0, 8)
         hi[0] = lo[0] + 1e-12                         # the vanishing-swing branch
         a, b = np.zeros(8), np.zeros(8)
         electrical.physics_effective_swing_capacitance_row(lo, hi, grid, c[0], np.full(8, 0.6), np.full(8, 4e-5), a)
-        kernel.swing_capacitance_row(lo, hi, grid, c[0], cum[0], np.full(8, 0.6), np.full(8, 4e-5), b)
+        kernel.physics_swing_capacitance_row(lo, hi, grid, c[0], cum[0], np.full(8, 0.6), np.full(8, 4e-5), b)
         np.testing.assert_allclose(b, a, rtol=1e-12)
 
 

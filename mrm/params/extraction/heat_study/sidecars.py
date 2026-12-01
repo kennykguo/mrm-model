@@ -20,7 +20,10 @@ from mrm.params.extraction.heat_study.uncertainty import assumption_ranges
 # rom_dc_scale per dlambda/dT hypothesis for every g25_consistency variant - (FSR/P_FSR) / (Z * dlambda/dT).
 # g25 - the stored g25_consistency record.
 # hyp - the hypotheses of `dlambda_dt_hypotheses`.
-def g25_rom_dc_scales(g25: dict, hyp: dict) -> list:
+def g25_rom_dc_scales(
+    g25: dict,
+    hyp: dict,
+) -> list:
     eff = float(g25["efficiency_nm_per_mw"])
     return [{h: eff * 1e3 / hv["pm_per_k"] / v["z_heater_ring_k_per_mw"] for h, hv in hyp.items()}
             for v in g25["variants"]]
@@ -31,7 +34,10 @@ def g25_rom_dc_scales(g25: dict, hyp: dict) -> list:
 # use self DC when present, otherwise the largest sampled self response, as in the Robin check.
 # this separates large relative error on a tiny response from a large absolute discrepancy.
 # fem_mesh_change is absent for one-level runs.
-def analytic_disagreements(ca: dict, rel: float = 0.01) -> dict:
+def analytic_disagreements(
+    ca: dict,
+    rel: float = 0.01,
+) -> dict:
     out = []
     for case, r in ca["results"].items():
         recs = r.get("records", [])
@@ -57,7 +63,11 @@ def analytic_disagreements(ca: dict, rel: float = 0.01) -> dict:
 # recompute g25_consistency rom_dc_scale for each current dlambda/dT hypothesis.
 # use the same hypothesis set as rom_dc_scale.
 # Changes `d` in place and returns it.
-def derive_sidecar_fields(d: dict, family: str, film_nm: float) -> dict:
+def derive_sidecar_fields(
+    d: dict,
+    family: str,
+    film_nm: float,
+) -> dict:
     conv = (d.get("mesh") or {}).get("convergence")
     if conv and conv.get("richardson") and len(conv.get("levels", [])) >= 3:
         conv["conservative_bound"] = conservative_mesh_bound(conv)
@@ -82,7 +92,12 @@ def derive_sidecar_fields(d: dict, family: str, film_nm: float) -> dict:
 # rewrite the VAL-8 sidecar, refresh rom_dc_scale with available optical-mode artefacts, and add derive_sidecar_fields bookkeeping.
 # copy the default family's analytic and 3-D bank records into the other sidecars.
 # the default reference is inring_noundercut with a 160 nm film.
-def stage_propagate(fams, films, opts, out):
+def stage_propagate(
+    fams,
+    films,
+    opts,
+    out,
+) -> dict:
     v8 = pathlib.Path(out) / "thermal_val8_imec.json"
     if v8.exists():
         write_val8_sidecar(v8)

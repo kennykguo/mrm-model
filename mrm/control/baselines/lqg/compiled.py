@@ -25,7 +25,7 @@ from mrm.control.baselines.lqg.observer import (
 )
 from mrm.core.channels import ActId, ObsId
 
-# p_f64 starts with a header, then one _ring_block(nz) block per ring.
+# p_f64 starts with a header, then one _packing_ring_block(nz) block per ring.
 # each block has nz^2+7*nz+5 entries.
 # its fields are Phi, Gz, Cy, Cd, Lk, Kf, zu, zd, u0, y0, y_zero, y_pk, and det0.
 # s_f64 has per-ring [z, u, innov] blocks of nz+2 entries, then nz scratch entries.
@@ -60,14 +60,20 @@ _N_IP = 10
 
 
 # Length of one ring's block of the packed design (p_f64).
-def _ring_block(nz):
+def _packing_ring_block(nz):
     return nz * nz + 7 * nz + 5
 
 
 # the packed design p_f64 of the compiled LQG (layout above).
-def _pack_design(d: LqgDesign, mode_latest: bool, code_min: float, code_max: float, lock_pm: float) -> np.ndarray:
+def _packing_design(
+    d: LqgDesign,
+    mode_latest: bool,
+    code_min: float,
+    code_max: float,
+    lock_pm: float,
+) -> np.ndarray:
     N, nz = d.Phi.shape[0], d.nz
-    ring_block_size = _ring_block(nz)
+    ring_block_size = _packing_ring_block(nz)
     out = np.zeros(_LQG_HEADER_LEN + N * ring_block_size)
     out[:_LQG_HEADER_LEN] = [N, nz, d.nc, d.nw, 1.0 if mode_latest else 0.0, code_min, code_max, lock_pm]
     for n in range(N):
@@ -88,7 +94,10 @@ _HEATER = int(ActId.TX_HEATER)
 
 # compiled init - unpack the packed design (user float parameters) and the channel offsets.
 @nb.njit(cache=True)
-def lqg_init(spec_i64, spec_f64):
+def lqg_init(
+    spec_i64,
+    spec_f64,
+):
     n_user_f = spec_f64.shape[0] - SPEC_F_HEADER
     pf = np.empty(n_user_f)
     for i in range(n_user_f):
@@ -108,20 +117,32 @@ def lqg_init(spec_i64, spec_f64):
     pi[_IP_MODE] = helper_integer_controller_parameter(spec_i64, 0)
     s_f = np.zeros(N * (nz + 2) + nz)           # per-ring state, then nz of scratch
     s_i = np.zeros(1 + N, np.int64)
-    return pi, pf, s_i, s_f
+    return (
+        pi,
+        pf,
+        s_i,
+        s_f,
+    )
 
 
 # compiled step (warm start, lock only) - identical arithmetic to KalmanLQG in ST_LOCK.
 # o* are the offsets of ring n's design blocks in p_f, and state_offset is the start of its state in s_f.
 @nb.njit(cache=True)
-def lqg_step(p_i, p_f, s_i, s_f, obs, act):
+def lqg_step(
+    p_i,
+    p_f,
+    s_i,
+    s_f,
+    obs,
+    act,
+) -> None:
     N = p_i[_IP_N_RINGS]
     nz = p_i[_IP_NZ]
     m = p_i[_IP_M]
     latest = p_f[_H_LATEST] > 0.5
     cmin = p_f[_H_CODE_MIN]
     cmax = p_f[_H_CODE_MAX]
-    per = nz * nz + 7 * nz + 5                   # _ring_block(nz)
+    per = nz * nz + 7 * nz + 5                   # _packing_ring_block(nz)
     first = s_i[0] == 0
     for n in range(N):
         o = _LQG_HEADER_LEN + n * per
@@ -214,7 +235,11 @@ def compiled_kalman_lqg(**params) -> "CompiledLqg":
 class CompiledLqg(CompiledController):
     name = "kalman_lqg_c"
 
-    def __init__(self, params=None, **kw):
+    def __init__(
+        self: CompiledLqg,
+        params=None,
+        **kw,
+    ) -> None:
         self._py = KalmanLQG(params, **kw)
         p = self._py.params
         if p.start != "warm" or p.probe_peak:
@@ -223,18 +248,24 @@ class CompiledLqg(CompiledController):
         self.params = p
 
     @classmethod
-    def from_params(cls, params):
+    def from_params(
+        cls: type[CompiledLqg],
+        params,
+    ) -> "CompiledLqg":
         return cls(params)
 
-    def reset(self, spec: ControllerSpec) -> None:
+    def reset(
+        self: CompiledLqg,
+        spec: ControllerSpec,
+    ) -> None:
         d = self._py.build_design(spec)
         self.design = d
-        self.params_f64 = _pack_design(d, self.params.measurement == "latest", float(spec.heater_dac.code_min),
+        self.params_f64 = _packing_design(d, self.params.measurement == "latest", float(spec.heater_dac.code_min),
                                        float(spec.heater_dac.code_max), float(self.params.lock_pm))
         self.params_i64 = np.array([1 if self.params.measurement == "latest" else 0], np.int64)
         super().reset(spec)
 
-    def telemetry(self) -> dict[str, np.ndarray]:
+    def telemetry(self: CompiledLqg) -> dict[str, np.ndarray]:
         d = self.design
         _, _, s_i, s_f = self.state
         B = s_f.shape[0]

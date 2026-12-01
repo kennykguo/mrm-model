@@ -64,7 +64,10 @@ FAMILY_FIELDS = {"inring_noundercut": ("heater_gap_um", "heater_width_um", "heat
 # table covers pitch and site offsets through the radial cross_res table.
 # not swept uses NOT_SWEPT_RANGES where available, with unknown sensitivity.
 # numerical marks tbr_shell_um as a numerical shell thickness rather than physical geometry.
-def assumption_ranges(family: str, film_nm: float) -> dict:
+def assumption_ranges(
+    family: str,
+    film_nm: float,
+) -> dict:
     cfg = default_config(family, film_nm)
     jac = {p: (step, sig) for p, step, sig in JAC_COMMON + JAC_FAMILY[family]}
     sweep_vals: dict = {}
@@ -127,7 +130,12 @@ def assumption_ranges(family: str, film_nm: float) -> dict:
 
 
 # key_metrics of one configuration at mesh level `scale` (a new mode weight unless `mw` is given).
-def _metrics_for(cfg: ThermalConfig, scale: float, t_k=None, mw=None):
+def _metrics_for(
+    cfg: ThermalConfig,
+    scale: float,
+    t_k=None,
+    mw=None,
+):
     mw = mw or mode_weight(cfg)
     mw_coarse = mw.coarse(0.1)
     ring_model = build_ring_model(cfg, scale, mw, mw_coarse, cross_r=(cfg.pitch_um,), t_k=t_k)
@@ -140,7 +148,11 @@ def _metrics_for(cfg: ThermalConfig, scale: float, t_k=None, mw=None):
 # recompute DC gains and 63 % times at T_SCALE_K, in K, and store ratios to 300 K.
 # this holds material values fixed within each solve.
 # use a coarse mesh because ratios converge faster than absolute metrics.
-def uncertainty(family: str, film_nm: float, opts: RunOptions) -> dict:
+def uncertainty(
+    family: str,
+    film_nm: float,
+    opts: RunOptions,
+) -> dict:
     scale = 2.0 if not opts.quick else 3.0
     base_cfg = default_config(family, film_nm)
     if opts.quick:
@@ -232,7 +244,12 @@ def uncertainty(family: str, film_nm: float, opts: RunOptions) -> dict:
 
 # Stage "uncertainty" - run `uncertainty` for every family and film and merge it into the sidecars.
 # it also writes the top-level k_temp_scaling record - per pair, the DC ratio and the tau ratio against T (K).
-def stage_uncertainty(fams, films, opts, out):
+def stage_uncertainty(
+    fams,
+    films,
+    opts,
+    out,
+):
     res = {}
     for fam in fams:
         for film in films:

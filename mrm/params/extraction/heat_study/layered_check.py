@@ -24,21 +24,32 @@ class LayeredAnalytic:
     # layers - [(thickness_m, k_r, k_z, rho_c)] from the bottom up (SI).
     # bottom - 'dirichlet' or 'robin' with the contact conductance h, W/(m^2 K).
     # z_if - the interface heights, m, from the bottom (0) to the top.
-    def __init__(self, layers, bottom="dirichlet", h=None):
+    def __init__(
+        self: LayeredAnalytic,
+        layers,
+        bottom: str = "dirichlet",
+        h=None,
+    ) -> None:
         self.layers = [tuple(map(float, L)) for L in layers]
         self.bottom = bottom
         self.h = h
         self.z_if = np.concatenate([[0.0], np.cumsum([L[0] for L in self.layers])])
 
     # Sub-layers between all interfaces and the requested planes - (z0, z1, k_r, k_z, rho_c).
-    def _split(self, planes):
+    def _helper_split(
+        self: LayeredAnalytic,
+        planes,
+    ):
         zs = np.unique(np.concatenate([self.z_if, np.asarray(planes, float)]))
         out = []
         for z0, z1 in zip(zs[:-1], zs[1:]):
             i = min(np.searchsorted(self.z_if, 0.5 * (z0 + z1)) - 1, len(self.layers) - 1)
             _, kr, kz, rc = self.layers[i]
             out.append((z0, z1, kr, kz, rc))
-        return zs, out
+        return (
+            zs,
+            out,
+        )
 
     # return the Hankel-domain Green response from source height z_s to observer height z_o.
     # heights are in m from the stack bottom.
@@ -50,8 +61,14 @@ class LayeredAnalytic:
     # (Y_c + Y_L tanh(gamma d)).
     # propagation to the observer uses sech(gamma d) / (1 + (Y_L/Y_c) tanh(gamma d)).
     # d is layer thickness in m.
-    def green(self, xi, s, z_s, z_o):
-        zs, sub = self._split([z_s, z_o])
+    def green(
+        self: LayeredAnalytic,
+        xi,
+        s,
+        z_s,
+        z_o,
+    ):
+        zs, sub = self._helper_split([z_s, z_o])
         n = len(sub)
         gamma = [np.sqrt((kr * xi ** 2 + s * rc) / kz + 0j) for (_, _, kr, kz, rc) in sub]
         y_c = [kz * gg for (_, _, _, kz, _), gg in zip(sub, gamma)]
@@ -96,11 +113,19 @@ class LayeredAnalytic:
     # the transform tends to one at zero.
     # for an annulus, O(xi) = 2 (a2 J1(xi a2) - a1 J1(xi a1)) / (xi (a2^2 - a1^2)).
     @staticmethod
-    def annulus_transform(xi, a1, a2):
+    def physics_annulus_transform(
+        xi: np.ndarray | float,  # xi = xi (1/m) - nonnegative radial wavenumbers - type float scalar or array of any shape
+        a1: float,  # a1 = a_inner (m) - inner radius of the uniformly weighted area - type float scalar
+        a2: float,  # a2 = a_outer (m) - outer radius of the uniformly weighted area - type float scalar
+    ) -> np.ndarray | float:  # return = O (1) - area average of the radial Bessel function - type float scalar or array with the input shape
         from scipy.special import j1
+        # x is the evaluation wavenumber (1/m), floored near zero to recover the unit limit without dividing by zero.
         x = np.maximum(xi, 1e-30)
+        # a disk has no inner boundary to subtract from the radial integral.
         if a1 <= 0:
+            # integrating r J0(x r) over a disk gives a2 J1(x a2)/x before area normalization.
             return 2 * a2 * j1(x * a2) / (x * a2 ** 2)
+        # subtract the inner disk integral from the outer one and divide by the annular area.
         return 2 * (a2 * j1(x * a2) - a1 * j1(x * a1)) / (x * (a2 ** 2 - a1 ** 2))
 
     # return H(s) in K/W from a uniform annular source to a volume-average annular observer.
@@ -112,7 +137,15 @@ class LayeredAnalytic:
     # the Bessel factor averages the displaced victim annulus.
     # use a log lead-in, a linear oscillation-resolving grid, then a log tail.
     # average source and observer heights with n_gauss-point Gauss-Legendre rules.
-    def response(self, s, src, obs, d=0.0, n_gauss=4, xi_max=None):
+    def response(
+        self: LayeredAnalytic,
+        s,
+        src,
+        obs,
+        d: float = 0.0,
+        n_gauss=4,
+        xi_max=None,
+    ):
         from scipy.special import j0
         a_max = max(src[1], obs[1], d)
         t_min = min(src[3] - src[2], obs[3] - obs[2])
@@ -127,7 +160,7 @@ class LayeredAnalytic:
         x0 = 1e-3 / self.z_if[-1]
         xi = np.concatenate([np.geomspace(x0, dxi, 600, endpoint=False), np.linspace(dxi, n_lin * dxi, n_lin),
                              np.geomspace(n_lin * dxi * 1.001, max(xi_max, n_lin * dxi * 1.01), 2000)])
-        w = self.annulus_transform(xi, *src[:2]) * self.annulus_transform(xi, *obs[:2]) * j0(xi * d) * xi / (2 * np.pi)
+        w = self.physics_annulus_transform(xi, *src[:2]) * self.physics_annulus_transform(xi, *obs[:2]) * j0(xi * d) * xi / (2 * np.pi)
         gx, gw = np.polynomial.legendre.leggauss(n_gauss)
         zs_pts = src[2] + (gx + 1) / 2 * (src[3] - src[2])
         zo_pts = obs[2] + (gx + 1) / 2 * (obs[3] - obs[2])
@@ -140,7 +173,9 @@ class LayeredAnalytic:
 
 # a laterally uniform stack (a continuous film layer) for the FEM-vs-analytic check.
 # robin False - a Dirichlet bottom under a 200 um substrate and a die radius of 600 um.
-def layered_check_config(robin: bool):
+def layered_check_config(
+    robin: bool,
+):
     cfg = default_config("inring_noundercut", 160.0)
     if not robin:
         cfg.bottom_bc, cfg.sub_um, cfg.die_side_mm = "dirichlet", 200.0, 600.0 * np.sqrt(np.pi) / 1e3
@@ -148,7 +183,9 @@ def layered_check_config(robin: bool):
 
 
 # Rects of the layered check - the plain stack, a continuous Si film, the source annulus "src" (the rib) and an observer annulus "htr" 2-3 um inside it.
-def _layered_rects(cfg: ThermalConfig):
+def _layered_rects(
+    cfg: ThermalConfig,
+):
     Rd = cfg.die_radius_um
     R, w, tf = cfg.radius_um, cfg.rib_width_um, cfg.film_thick_um
     rects = _stack_rects(cfg, keepout_r=None)
@@ -159,7 +196,10 @@ def _layered_rects(cfg: ThermalConfig):
 
 
 # 1-D nodes through every break point, spacing h_fn(x) inside each interval (stretched to fit exactly).
-def _graded_nodes(breaks, h_fn):
+def _graded_nodes(
+    breaks,
+    h_fn,
+):
     breaks = np.unique(np.asarray(breaks, float))
     out = [breaks[0]]
     for a, b in zip(breaks[:-1], breaks[1:]):
@@ -176,7 +216,11 @@ def _graded_nodes(breaks, h_fn):
 
 
 # Structured, interface-aligned P2-ready triangle mesh for the layered check (independent of gmsh).
-def layered_tensor_mesh(cfg: ThermalConfig, rects, scale: float):
+def layered_tensor_mesh(
+    cfg: ThermalConfig,
+    rects,
+    scale: float,
+):
     from skfem import MeshTri
     R, w, tf = cfg.radius_um, cfg.rib_width_um, cfg.film_thick_um
     r_lo, r_hi = R - w / 2 - 3.2, R + w / 2 + 0.2
@@ -196,14 +240,23 @@ def layered_tensor_mesh(cfg: ThermalConfig, rects, scale: float):
     zn = _graded_nodes(zb, hz)
     m = MeshTri.init_tensor(rn, zn)
     cen = m.p[:, m.t].mean(axis=1)
-    return m.p, m.t, classify(rects, cen[0], cen[1])
+    return (
+        m.p,
+        m.t,
+        classify(rects, cen[0], cen[1]),
+    )
 
 
 # check the axisymmetric FEM against the exact layered solution at DC and in frequency.
 # use a structured mesh aligned with the interfaces to make this check independent of gmsh.
 # compare the Dirichlet stack at every listed frequency.
 # compare the Robin stack only at f >= 100 Hz, where the finite die edge has little effect relative to the laterally infinite analytic stack.
-def stage_analytic(fams, films, opts, out):
+def stage_analytic(
+    fams,
+    films,
+    opts,
+    out,
+) -> dict:
     results = {}
     f_list = [0.0, 10.0, 1e3, 1e4, 1e5, 1e6, 1e7] if not opts.quick else [0.0, 1e4, 1e6]
     dists = [0.0, 20.0, 50.0, 100.0, 300.0] if not opts.quick else [0.0, 50.0]

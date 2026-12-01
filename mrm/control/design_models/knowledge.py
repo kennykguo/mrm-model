@@ -22,8 +22,11 @@ def _model_config(cfg):
 
 
 # Raise `KnowledgeError` unless every token of `required` is in `knowledge`.
-def check_knowledge(knowledge: Iterable[str], required: Sequence[str] = (KNOWLEDGE_TOKEN,), who: str = "controller"
-                    ) -> None:
+def check_knowledge(
+    knowledge: Iterable[str],
+    required: Sequence[str] = (KNOWLEDGE_TOKEN,),
+    who: str = "controller",
+) -> None:
     have = set(knowledge or ())
     missing = [t for t in required if t not in have]
     if missing:
@@ -58,7 +61,11 @@ def nominal_plant_params(cfg):
 
 
 # `cfg.helper_value_in_si(key)` in SI, or `default` when the key is absent or `cfg` has no `si`.
-def _cfg_si(cfg, key, default=None):
+def _cfg_si(
+    cfg,
+    key,
+    default=None,
+):
     si = helper_design_getter(cfg, si=True)
     if callable(si):
         try:

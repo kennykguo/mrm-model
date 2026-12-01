@@ -65,7 +65,10 @@ class MidRanging(PiLock):
         outer_gain: float = 0.02           # heater re-centring gain per step
         saturation_fallback: bool = True   # bias at a rail: the heater also runs the PI on the error (docstring)
 
-    def reset(self, spec: ControllerSpec) -> None:
+    def reset(
+        self: MidRanging,
+        spec: ControllerSpec,
+    ) -> None:
         if spec.bindings.get("tx.bias") != "controller":
             raise ValueError(f"{self.name}: needs controller_interface.bind.tx.bias: controller")
         super().reset(spec)
@@ -88,7 +91,10 @@ class MidRanging(PiLock):
         self.s_b = np.full(sh, np.nan)
         self.resettle = np.zeros(sh, bool)     # after a fall: the PI settles at the set-point before RUN again
 
-    def step(self, obs: Observation) -> dict[str, np.ndarray]:
+    def step(
+        self: MidRanging,
+        obs: Observation,
+    ) -> dict[str, np.ndarray]:
         spec = self._require_controller_spec()
         p = self.params
         y, ok = block_inputs(obs, self.y)
@@ -177,7 +183,7 @@ class MidRanging(PiLock):
         self.first = False
         return {"tx.heater": out_h, "tx.bias": np.rint(self.b).astype(np.int64)}
 
-    def telemetry(self) -> dict[str, np.ndarray]:
+    def telemetry(self: MidRanging) -> dict[str, np.ndarray]:
         t = super().telemetry()
         t.update(bias_codes=self.b.copy(), bias_slope_per_code=self.s_b.copy(),
                  mid_state=self.mstate.astype(float), bias_offset_codes=self.b - self.b_mid)

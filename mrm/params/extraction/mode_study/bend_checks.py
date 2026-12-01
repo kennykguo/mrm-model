@@ -32,7 +32,9 @@ TIDY3D_T01_JSON = common.ROOT / "docs" / "research" / "05_tools_smoke" / "out" /
 # 2-D (y-uniform) ring — the exact Bessel-function eigenvalue against the FEM with the exact and isotropic maps.
 # a ring of width 0.4 um, core index 2.9 in index 1.45, at 1.31 um, for both polarizations (H axial = our TE0, E axial = our TM0) and at R = 3 and 6.5 um (3 um only with --quick).
 # the exact n_eff is the largest root of the field-matching determinant over the azimuthal order nu (n_eff = nu / (k0 R)).
-def bessel_benchmark(st: Settings) -> dict:
+def bessel_benchmark(
+    st: Settings,
+) -> dict:
     import shapely
     from femwell.mesh import mesh_from_OrderedDict
     from scipy.optimize import brentq
@@ -123,8 +125,15 @@ print(json.dumps(dict(res=res, m=m, modes=modes, lam_um=(1 / best["freq"]) if be
 # the cylindrical Meep runs (light — < 0.5 GB, one core), one subprocess per run.
 # each resolution (px/um) runs without and with subpixel averaging, and one more averaged run is made at 120 px/um.
 # returns one row per run (the parsed JSON line, or the error).
-def meep_cyl_runs(*, R: float, m_order: int, nsi: float, nox: float, lam_guess_um: float,
-                  resolutions=(30, 40, 60, 80)) -> list:
+def meep_cyl_runs(
+    *,
+    R: float,
+    m_order: int,
+    nsi: float,
+    nox: float,
+    lam_guess_um: float,
+    resolutions=(30, 40, 60, 80),
+) -> list:
     rows = []
     with tempfile.TemporaryDirectory() as td:
         sp = Path(td) / "meep_cyl.py"
@@ -176,8 +185,14 @@ def validation_matching_ring_rows(
 # cylindrical Meep check of the bend formulation — the exact 3-D vectorial ring for one azimuthal order.
 # the 400 x 200 nm strip with constant indices at R = 3 um, at several resolutions with Richardson extrapolation, is compared with the FEM predictions (exact and isotropic maps) of the same resonance.
 # `precomputed` is a JSON file of rows from `meep_cyl_runs`, run outside the heavy lock (a light job).
-def meep_check(st: Settings, *, R: float = MEEP_CYL_R_UM, m_order: int | None = None, resolutions=(30, 40, 60, 80),
-               precomputed: str | None = None) -> dict:
+def meep_check(
+    st: Settings,
+    *,
+    R: float = MEEP_CYL_R_UM,
+    m_order: int | None = None,
+    resolutions=(30, 40, 60, 80),
+    precomputed: str | None = None,
+) -> dict:
     # Saved FDTD rows can be compared with a new FEM solution on a machine without Meep.
     if not os.path.isfile(common.MEEP_PYTHON) and not (precomputed and Path(precomputed).is_file()):
         return {"skipped": "meep interpreter not found and no saved rows supplied"}
@@ -234,7 +249,13 @@ def meep_check(st: Settings, *, R: float = MEEP_CYL_R_UM, m_order: int | None = 
 # the verdict uses the averaged series.
 # Its estimate is the mid-range of the three extrapolations, and its uncertainty their half-range.
 # (The observed order is about 1, so a first-order fit is the model. the half-range measures how far the series is from that asymptote.)
-def meep_series_verdict(rows: list, pred: dict) -> tuple[dict, dict | None]:
+def meep_series_verdict(
+    rows: list,
+    pred: dict,
+) -> tuple[
+    dict,
+    dict | None,
+]:
     series = {}
     for avg in (False, True):
         ok = sorted([r for r in rows if r.get("lam_um") and bool(r.get("eps_averaging")) == avg],
@@ -265,14 +286,20 @@ def meep_series_verdict(rows: list, pred: dict) -> tuple[dict, dict | None]:
                    "exact_inside_extrapolation_range": bool(lo <= pred["exact"] <= hi),
                    "isotropic_inside_extrapolation_range": bool(lo <= pred["isotropic"] <= hi),
                    "finest_minus_estimate_nm": (a["lam_um"][0] - f0) * 1e3}
-    return series, verdict
+    return (
+        series,
+        verdict,
+    )
 
 
 # how much the cylindrical-Meep extrapolation depends on the convergence order (pure arithmetic).
 # the verdict's `extrapolation_uncertainty_nm` is the half-range of three extrapolations that share the finest levels, so it does not include the order uncertainty — the finest run is still about 10 nm from the limit, and 0.1 in the order moves the limit by about 1.2 nm.
 # Here every consecutive triple of the averaged series (finest first) gets its own free-order Richardson fit, and the spread of their limits is the wider uncertainty.
 # it also gives the order that the two finest levels need to land exactly on each FEM prediction.
-def meep_order_sensitivity(series_avg: dict | None, pred: dict) -> dict | None:
+def meep_order_sensitivity(
+    series_avg: dict | None,
+    pred: dict,
+) -> dict | None:
     if not series_avg or len(series_avg.get("lam_um", [])) < 3:
         return None
     res, lam = list(series_avg["res"]), [float(v) for v in series_avg["lam_um"]]
@@ -324,7 +351,9 @@ def meep_order_sensitivity(series_avg: dict | None, pred: dict) -> dict | None:
 # the reference is the exact complex resonance frequency of the annulus for a fixed integer azimuthal order m (J inside, J/Y in the core, outgoing Hankel H^(2) outside. scipy with complex argument).
 # the FEM gives a complex n_eff at the real lambda.
 # then Q_FEM = n_g / (2 |Im n_eff|) and Q_exact = Re k / (2 |Im k|).
-def pml_benchmark_2d(st: Settings) -> dict:
+def pml_benchmark_2d(
+    st: Settings,
+) -> dict:
     import shapely
     from femwell.mesh import mesh_from_OrderedDict
     from scipy.special import h2vp, hankel2, jv, jvp, yv, yvp

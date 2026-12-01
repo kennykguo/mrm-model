@@ -63,7 +63,10 @@ def default_mask(width: int) -> int:
 # ---- per-step kernels (numba; int64 state, mask < 2**63) -------------------------------------------------------
 
 @nb.njit(cache=True)
-def lfsr_step(state, mask):
+def lfsr_step(
+    state,
+    mask,
+):
     """One Galois right-shift step. Returns (new_state, output_bit). state and mask are int64, state != 0."""
     out = state & 1
     s = state >> 1
@@ -73,7 +76,11 @@ def lfsr_step(state, mask):
 
 
 @nb.njit(cache=True)
-def lfsr_bits(state, mask, k):
+def lfsr_bits(
+    state,
+    mask,
+    k,
+):
     """Clock the register k times (1 <= k <= 62) and collect the output bits LSB-first into an int64.
 
     Returns (new_state, value) with 0 <= value < 2**k. Use it for a uniform k-bit dither code.
@@ -87,14 +94,21 @@ def lfsr_bits(state, mask, k):
 
 
 @nb.njit(cache=True)
-def lfsr_pm1(state, mask):
+def lfsr_pm1(
+    state,
+    mask,
+):
     """One step, mapped to a dither sign: returns (new_state, +1 or -1). Output bit 1 -> +1, 0 -> -1."""
     s, b = lfsr_step(state, mask)
     return s, 2 * b - 1
 
 
 @nb.njit(cache=True)
-def lfsr_fill_pm1(states, mask, out):
+def lfsr_fill_pm1(
+    states,
+    mask,
+    out,
+) -> None:
     """Vector form: for each i, advance states[i] one step and write the sign to out[i]. In place."""
     for i in range(states.shape[0]):
         s, sgn = lfsr_pm1(states[i], mask)
@@ -103,7 +117,11 @@ def lfsr_fill_pm1(states, mask, out):
 
 
 @nb.njit(cache=True)
-def lfsr_period_bruteforce(mask, seed, max_steps):
+def lfsr_period_bruteforce(
+    mask,
+    seed,
+    max_steps,
+):
     """Steps until the state returns to ``seed`` (or -1 after max_steps). Test helper for small widths."""
     s = seed
     for k in range(1, max_steps + 1):
@@ -119,7 +137,12 @@ class Lfsr:
     Parameters: width (2..63), seed (non-zero, < 2**width), mask (default: :func:`default_mask`).
     """
 
-    def __init__(self, width: int, seed: int = 1, mask: int | None = None):
+    def __init__(
+        self: Lfsr,
+        width: int,
+        seed: int = 1,
+        mask: int | None = None,
+    ) -> None:
         self.width = int(width)
         self.mask = default_mask(self.width) if mask is None else int(mask)
         if not (self.mask >> (self.width - 1)) & 1 or self.mask >= (1 << self.width):
@@ -130,17 +153,20 @@ class Lfsr:
         self.state = seed
 
     @property
-    def period(self) -> int:
+    def period(self: Lfsr) -> int:
         """2**width - 1 when the mask is maximal (see :func:`is_maximal`)."""
         return (1 << self.width) - 1
 
-    def step(self) -> int:
+    def step(self: Lfsr) -> int:
         """Advance one step and return the output bit."""
         s, b = lfsr_step(np.int64(self.state), np.int64(self.mask))
         self.state = int(s)
         return int(b)
 
-    def bits(self, k: int) -> int:
+    def bits(
+        self: Lfsr,
+        k: int,
+    ) -> int:
         """Advance k steps (1 <= k <= 62) and return the k output bits, LSB-first."""
         if not 1 <= int(k) <= 62:
             raise ValueError(f"Lfsr.bits: k must be in 1..62 (an int64 holds the result), got {k}")
@@ -148,14 +174,17 @@ class Lfsr:
         self.state = int(s)
         return int(v)
 
-    def pm1(self) -> int:
+    def pm1(self: Lfsr) -> int:
         """Advance one step and return a dither sign (+1 or -1)."""
         return 2 * self.step() - 1
 
 
 # ---- verification utilities (plain Python integers) -----------------------------------------------------------
 
-def charpoly(width: int, mask: int) -> int:
+def charpoly(
+    width: int,
+    mask: int,
+) -> int:
     """Characteristic polynomial of the Galois register as an int (bit k = coefficient of x^k)."""
     rev = 0
     for j in range(width):
@@ -164,7 +193,7 @@ def charpoly(width: int, mask: int) -> int:
     return (1 << width) | rev
 
 
-def _is_probable_prime(n: int) -> bool:
+def _helper_is_probable_prime(n: int) -> bool:
     if n < 2:
         return False
     small = (2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37)   # deterministic Miller-Rabin bases for n < 3.3e24
@@ -188,7 +217,7 @@ def _is_probable_prime(n: int) -> bool:
     return True
 
 
-def _pollard_brent(n: int) -> int:
+def _helper_pollard_brent(n: int) -> int:
     if n % 2 == 0:
         return 2
     rnd = random.Random(n)
@@ -218,14 +247,14 @@ def _pollard_brent(n: int) -> int:
             return g
 
 
-def _prime_factors(n: int) -> set[int]:
+def _helper_prime_factors(n: int) -> set[int]:
     out: set[int] = set()
     stack = [n]
     while stack:
         m = stack.pop()
         if m == 1:
             continue
-        if _is_probable_prime(m):
+        if _helper_is_probable_prime(m):
             out.add(m)
             continue
         for p in range(2, 1000):
@@ -236,12 +265,16 @@ def _prime_factors(n: int) -> set[int]:
                 stack.append(m)
                 break
         else:
-            d = _pollard_brent(m)
+            d = _helper_pollard_brent(m)
             stack += [d, m // d]
     return out
 
 
-def _x_pow_mod(e: int, p: int, n: int) -> int:
+def _helper_x_pow_mod(
+    e: int,
+    p: int,
+    n: int,
+) -> int:
     """x^e mod p over GF(2), p of degree n."""
     def mulmod(a: int, b: int) -> int:
         r = 0
@@ -262,12 +295,15 @@ def _x_pow_mod(e: int, p: int, n: int) -> int:
     return r
 
 
-def is_maximal(width: int, mask: int) -> bool:
+def is_maximal(
+    width: int,
+    mask: int,
+) -> bool:
     """True iff the Galois register (width, mask) has period 2**width - 1 (order test on its characteristic poly)."""
     if not (mask >> (width - 1)) & 1 or mask >= (1 << width):
         return False
     p = charpoly(width, mask)
     order = (1 << width) - 1
-    if _x_pow_mod(order, p, width) != 1:
+    if _helper_x_pow_mod(order, p, width) != 1:
         return False
-    return all(_x_pow_mod(order // q, p, width) != 1 for q in _prime_factors(order))
+    return all(_helper_x_pow_mod(order // q, p, width) != 1 for q in _helper_prime_factors(order))

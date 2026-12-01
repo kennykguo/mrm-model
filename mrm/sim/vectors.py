@@ -21,7 +21,7 @@ in-kernel path) or call :func:`run_recorded`, then :func:`record_vectors`::
     paths = vectors.record_vectors(rr, "runs/vec/fxp_pi")      # fxp_pi.npz, fxp_pi.obs.hex, ..., fxp_pi.layout.vh
     vec = vectors.load_vectors(paths["npz"])
     res = vectors.replay(FxpPi(), vec, spec)                    # Python protocol, needs the run's ControllerSpec
-    res = vectors.replay_abi(fxp.fxp_pi_init, fxp.fxp_pi_step, vec)   # compiled ABI, no spec needed (RTL view)
+    res = vectors.replay_abi(fxp.assembly_fixed_pi_state, fxp.helper_fixed_pi_step, vec)   # compiled ABI, no spec needed (RTL view)
 
 What is recorded per controller edge k (K edges, B worlds)
 ----------------------------------------------------------
@@ -101,40 +101,48 @@ class VectorStream:
     meta: dict = field(default_factory=dict)
 
     @property
-    def n_records(self) -> int:
+    def n_records(self: VectorStream) -> int:
         return int(self.ticks.shape[0])
 
     @property
-    def n_batch(self) -> int:
+    def n_batch(self: VectorStream) -> int:
         return int(self.obs.shape[1])
 
     @property
-    def obs_size(self) -> int:
+    def obs_size(self: VectorStream) -> int:
         return int(self.obs.shape[2])
 
     @property
-    def act_size(self) -> int:
+    def act_size(self: VectorStream) -> int:
         return int(self.act.shape[2])
 
     @property
-    def act_fields(self) -> list[dict]:
+    def act_fields(self: VectorStream) -> list[dict]:
         """Rows of the action vector, in order (name, offset, size, shape, dtype, id)."""
         return [r for r in self.layout_rows if r["vector"] == "act"]
 
-    def field(self, name: str, vector: str = "obs") -> dict:
+    def field(
+        self: VectorStream,
+        name: str,
+        vector: str = "obs",
+    ) -> dict:
         """The layout row of ``name`` in ``vector`` ('obs', 'new' or 'act')."""
         for r in self.layout_rows:
             if r["vector"] == vector and r["name"] == name:
                 return r
         raise KeyError(f"{vector} channel {name!r} is not in these vectors")
 
-    def channel(self, name: str, vector: str = "obs") -> np.ndarray:
+    def channel(
+        self: VectorStream,
+        name: str,
+        vector: str = "obs",
+    ) -> np.ndarray:
         """(K, B, size) slice of one channel ('obs' and 'new' read obs, 'act' reads act)."""
         r = self.field(name, vector)
         src = self.act if vector == "act" else self.obs
         return src[:, :, r["offset"]:r["offset"] + r["size"]]
 
-    def arrays(self) -> dict[str, np.ndarray]:
+    def arrays(self: VectorStream) -> dict[str, np.ndarray]:
         """The arrays that the sha256 covers, in a fixed order (absent optional arrays left out)."""
         out = {}
         for k in _ARRAYS:
@@ -143,7 +151,7 @@ class VectorStream:
                 out[k] = np.ascontiguousarray(v)
         return out
 
-    def sha256(self) -> str:
+    def sha256(self: VectorStream) -> str:
         """sha256 of every array (name, dtype, shape and bytes), hex."""
         h = hashlib.sha256()
         for k, v in self.arrays().items():
@@ -166,7 +174,10 @@ def stream_of(run) -> VectorStream:
 
 
 # ---------------------------------------------------------------------------------------------------- recording
-def clip_held_command(ctrl: CompiledController, spec: ControllerSpec) -> None:
+def clip_held_command(
+    ctrl: CompiledController,
+    spec: ControllerSpec,
+) -> None:
     """Clip a CompiledController's held command ``ctrl.act`` (B, act_size) in place to each actuator's channel range.
 
     This is what the engine does after a compiled step: the kernel clips the held vector itself
@@ -200,7 +211,12 @@ class VectorRecorder:
     (``telemetry``, ``load_factory_cal``, parameters) are forwarded to the wrapped controller.
     """
 
-    def __init__(self, controller: Any, *, max_steps: int | None = None):
+    def __init__(
+        self: VectorRecorder,
+        controller: Any,
+        *,
+        max_steps: int | None = None,
+    ) -> None:
         if getattr(controller, "truth_fed", False):
             raise TypeError("a Truth-fed controller (the oracle) cannot be recorded: it reads Truth, not the "
                             "observation (07 P1-1)")
@@ -214,12 +230,15 @@ class VectorRecorder:
         self.spec: ControllerSpec | None = None
         self._clear()
 
-    def __getattr__(self, item):            # forwards telemetry, load_factory_cal, params, ...
+    def __getattr__(
+        self: VectorRecorder,
+        item,
+    ):            # forwards telemetry, load_factory_cal, params, ...
         if item == "inner":
             raise AttributeError(item)
         return getattr(self.inner, item)
 
-    def _clear(self) -> None:
+    def _clear(self: VectorRecorder) -> None:
         self._ticks: list[int] = []
         self._obs: list[np.ndarray] = []
         self._act: list[np.ndarray] = []
@@ -230,7 +249,10 @@ class VectorRecorder:
         self.truncated = False
         self._spec_arrays = None
 
-    def reset(self, spec: ControllerSpec) -> None:
+    def reset(
+        self: VectorRecorder,
+        spec: ControllerSpec,
+    ) -> None:
         if self.spec is None or spec.layout.helper_layout_fingerprint() != self.spec.layout.helper_layout_fingerprint():
             if self.spec is not None and self._ticks:
                 raise VectorError("the controller was reset with a different ABI layout mid-run")
@@ -251,7 +273,10 @@ class VectorRecorder:
                 raise VectorError("spec arrays changed at a controller reset")
             self._spec_arrays = (si, sf)
 
-    def _held_before(self, obs: Observation) -> np.ndarray:
+    def _held_before(
+        self: VectorRecorder,
+        obs: Observation,
+    ) -> np.ndarray:
         """The CompiledController's held command on entry of step (its own .applied rule on the first step)."""
         c = self.inner
         held = np.array(c.act, dtype=np.int64, copy=True)
@@ -262,7 +287,10 @@ class VectorRecorder:
                     held[:, f.offset:f.offset + f.size] = np.asarray(obs.sensors[rb]).reshape(held.shape[0], -1)
         return held
 
-    def step(self, obs: Observation) -> dict[str, np.ndarray]:
+    def step(
+        self: VectorRecorder,
+        obs: Observation,
+    ) -> dict[str, np.ndarray]:
         spec = self.spec
         if spec is None:
             raise RuntimeError("VectorRecorder: call reset(spec) first")
@@ -298,7 +326,10 @@ class VectorRecorder:
             self.truncated = True
         return actions
 
-    def stream(self, meta: Mapping[str, Any] | None = None) -> VectorStream:
+    def stream(
+        self: VectorRecorder,
+        meta: Mapping[str, Any] | None = None,
+    ) -> VectorStream:
         """The recorded streams (copies)."""
         spec = self.spec
         if spec is None:
@@ -316,7 +347,10 @@ class VectorRecorder:
              "latency_ticks": self.latency_ticks, "truncated": bool(self.truncated), "n_batch": B,
              "n_rings": spec.n_rings, "tick_s": spec.tick_s, "period_ticks": spec.period_ticks,
              "samples_per_step": spec.samples_per_step}
-        desc = getattr(self.inner, "describe", None)
+        # Built-in fixed-point controllers expose their register settings. External controllers may implement describe.
+        desc = getattr(self.inner, "packing_register_settings", None)
+        if not callable(desc):
+            desc = getattr(self.inner, "describe", None)
         if callable(desc):
             m["controller_params"] = desc()
         m.update(dict(meta or {}))
@@ -339,14 +373,24 @@ class RecordedRun:
     result: Any
     vectors: VectorStream
 
-    def __getattr__(self, item):
+    def __getattr__(
+        self: RecordedRun,
+        item,
+    ):
         if item in ("result", "vectors"):
             raise AttributeError(item)
         return getattr(self.result, item)
 
 
-def run_recorded(cfg_or_params, controller, scenario=None, duration_s: float = 1e-3, *,
-                 max_steps: int | None = None, **run_kwargs) -> RecordedRun:
+def run_recorded(
+    cfg_or_params,
+    controller,
+    scenario=None,
+    duration_s: float = 1e-3,
+    *,
+    max_steps: int | None = None,
+    **run_kwargs,
+) -> RecordedRun:
     """``mrm.sim.runner.run`` with the controller wrapped in a :class:`VectorRecorder` (Python path).
 
     ``controller`` is an object or a registry name (``controller_params=`` as in run). The stream's ``meta`` gets
@@ -389,7 +433,13 @@ def _stem(path) -> Path:
     return p.with_suffix("") if p.suffix == ".npz" else p
 
 
-def record_vectors(run, path, *, hex: bool = True, meta: Mapping[str, Any] | None = None) -> dict[str, Path]:
+def record_vectors(
+    run,
+    path,
+    *,
+    hex: bool = True,
+    meta: Mapping[str, Any] | None = None,
+) -> dict[str, Path]:
     """Write the vectors of ``run`` (a RecordedRun, VectorRecorder or VectorStream) to ``path`` (a stem; ``.npz``
     is stripped). Returns {'npz', 'obs_hex', 'act_hex', ['act_in_hex'], 'ticks_hex', 'written_hex', 'vh'} paths.
     The parent directory is created."""
@@ -453,7 +503,11 @@ def load_vectors(path) -> VectorStream:
     return vec
 
 
-def write_hex(path, words: np.ndarray, comments=()) -> Path:
+def write_hex(
+    path,
+    words: np.ndarray,
+    comments=(),
+) -> Path:
     """Write int64 ``words`` (any shape, row-major) as 64-bit two's-complement hex, one word per line, after ``//``
     comment lines. Returns the path."""
     p = Path(path)
@@ -508,7 +562,11 @@ def layout_vh(vec: VectorStream) -> str:
 
 
 # ---------------------------------------------------------------------------------------------------- replay
-def observation_from_flat(spec: ControllerSpec, obs_i64: np.ndarray, tick: int | None = None) -> Observation:
+def observation_from_flat(
+    spec: ControllerSpec,
+    obs_i64: np.ndarray,
+    tick: int | None = None,
+) -> Observation:
     """An Observation (B worlds) from flat obs_i64 rows (B, obs_size) in ``spec.layout`` (channel dtypes), with the
     round-robin active ring of the header (07 P2-7) as ``active``."""
     o = np.asarray(obs_i64, dtype=np.int64)
@@ -531,11 +589,15 @@ class ReplayResult:
     first: dict | None              # the first mismatch {k, tick, b, channel, index, recorded, replayed}
 
     @property
-    def ok(self) -> bool:
+    def ok(self: ReplayResult) -> bool:
         return self.mismatches == 0
 
 
-def _check_layout(spec: ControllerSpec, vec: VectorStream, check_spec: bool) -> None:
+def _check_layout(
+    spec: ControllerSpec,
+    vec: VectorStream,
+    check_spec: bool,
+) -> None:
     if spec.layout.helper_layout_fingerprint() != vec.layout_fingerprint:
         raise VectorError(f"layout {spec.layout.helper_layout_fingerprint()} of this spec != {vec.layout_fingerprint} of the "
                           f"vectors")
@@ -546,7 +608,13 @@ def _check_layout(spec: ControllerSpec, vec: VectorStream, check_spec: bool) -> 
         raise VectorError(f"spec B = {spec.n_batch}, vectors B = {vec.n_batch}")
 
 
-def replay(controller, vec: VectorStream, spec: ControllerSpec, *, check_spec: bool = True) -> ReplayResult:
+def replay(
+    controller,
+    vec: VectorStream,
+    spec: ControllerSpec,
+    *,
+    check_spec: bool = True,
+) -> ReplayResult:
     """Feed the recorded observations to ``controller`` through the Python protocol (reset at every
     ``reset_before``) and compare its actions with the recorded ones on the written channels.
 
@@ -577,8 +645,14 @@ def replay(controller, vec: VectorStream, spec: ControllerSpec, *, check_spec: b
     return _result(vec, out, wr)
 
 
-def replay_abi(init_fn: Callable, step_fn: Callable, vec: VectorStream, *, spec_i64: np.ndarray | None = None,
-               spec_f64: np.ndarray | None = None) -> ReplayResult:
+def replay_abi(
+    init_fn: Callable,
+    step_fn: Callable,
+    vec: VectorStream,
+    *,
+    spec_i64: np.ndarray | None = None,
+    spec_f64: np.ndarray | None = None,
+) -> ReplayResult:
     """Replay at the compiled ABI, without a ControllerSpec (the RTL test-bench view, 07 P0-9):
     ``p, pf, s, sf = init_fn(spec_i64, spec_f64)`` per world; at each record ``act = act_in[k]`` (the held command)
     and ``step_fn(p, pf, s, sf, obs[k, b], act)``. Spec arrays default to the recorded ones (CompiledController
@@ -610,7 +684,14 @@ def replay_abi(init_fn: Callable, step_fn: Callable, vec: VectorStream, *, spec_
     return _result(vec, out, wr)
 
 
-def compare_actions(vec: VectorStream, act: np.ndarray, written: np.ndarray | None = None) -> tuple[int, dict | None]:
+def compare_actions(
+    vec: VectorStream,
+    act: np.ndarray,
+    written: np.ndarray | None = None,
+) -> tuple[
+    int,
+    dict | None,
+]:
     """(number of differing elements on written channels, first mismatch or None) of ``act`` against ``vec``."""
     act = np.asarray(act, dtype=np.int64)
     if act.shape != vec.act.shape:

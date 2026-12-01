@@ -102,7 +102,9 @@ STAGES = ("extract", "uncertainty", "analytic", "3d", "val8", "propagate")
 
 
 # Command line - run the chosen stages (default - all) for the chosen families and films.
-def main(argv=None) -> int:
+def main(
+    argv: list[str] | None = None,
+) -> int:
     ap = argparse.ArgumentParser(prog="python -m mrm.params.extraction.thermal_fem", description='Heat-conduction FEM of a ring modulator in its chip stack, reduced to the thermal ROM that the simulator reads.')
     ap.add_argument("--family", choices=FAMILIES, action="append")
     ap.add_argument("--film", type=int, choices=FILMS, action="append")

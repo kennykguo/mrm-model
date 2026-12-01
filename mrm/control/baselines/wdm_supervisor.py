@@ -60,16 +60,16 @@ budget, FSR window for the pattern fit). Truth and sampled parameters are never 
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
 
 import numpy as np
 
 from mrm.control.api import BaseController, ControllerSpec, Observation
-from mrm.control.baselines.ramp_acquire import (ST_FAIL, ST_HOLD, ST_LOCK, RampFSM, RampParams,
+from mrm.control.baselines.ramp_acquire import (ST_FAIL, ST_HOLD, ST_LOCK, RampFSM,
                                                 monitor_mean, require_simultaneous)
 from mrm.control.calibration import (FactoryCalTable, code_of_w, drop_first, fsr_prior_hz, heater_current_a,
                                      heater_power_w, label_bank_by_pattern, label_lines_by_pattern, law_exponents,
                                      with_first)
+from mrm.control.baselines.wdm_parameters import WdmParams
 from mrm.control.registry import register
 
 __all__ = ["WdmParams", "WdmSupervisor", "PH_WAIT", "PH_MAP", "PH_ASSIGN", "PH_ACQUIRE", "PH_TRACK", "PHASE_NAMES"]
@@ -78,35 +78,6 @@ PH_WAIT, PH_MAP, PH_ASSIGN, PH_ACQUIRE, PH_TRACK = 0, 1, 2, 3, 4
 PHASE_NAMES = ("wait", "map", "assign", "acquire", "track")
 
 
-@dataclass
-class WdmParams(RampParams):
-    """:class:`RampParams` (per-ring acquisition and lock) plus the supervisor's settings (module docstring).
-
-    policy: fixed | cyclic | any (cyclic and any need tx.assignment bound to the controller); map_w_max: top of the
-    map sweep (drive units): a map records L + 2 resonances (the first is left out of the line fit, being often a
-    landing from a state captured at the sweep start), so it must pass one FSR plus two resonances (0.68-0.75 at
-    g26 nominal; 0.85 by default); map_dw: map sweep step (None: fwhm_w / 2.5 from the nominal linewidth, else
-    0.006); supply_margin: usable fraction of the nominal supply limits; excess_code_frac,
-    excess_steps: PAT-1 "excessive power" test in TRACK; verify_height_frac: wrong-line test of an acquired peak
-    against its mapped height; window_frac: half-width of the acquisition window above the target resonance, as a
-    fraction of the local resonance spacing; start_delay_s: wait before the map (laser turn-on), counted from the
-    first step after a reset; w_min_target: lowest drive a lock target may have (0, off, by default). PAT-1 [0050]
-    keeps heater headroom so the heater can back off when the chip warms (a target at w ~ 0 is often a partial lock:
-    its peak below w = 0), which a positive floor (e.g. 3 nominal linewidths, ~0.045 at g26) buys by taking such a
-    line one order up; but under a tight supply the lowest-power map IS the one at w ~ 0 (the 0.10 A barrel shift of
-    tests/verification/test_ctrl_b_wdm_slow.py: with a 0.045 floor three rings could not be placed), so it is off.
-    The online PAT-1 rotation (towards lower power) never applies it.
-    """
-    policy: str = "cyclic"
-    map_w_max: float = 0.85
-    map_dw: float | None = None
-    supply_margin: float = 0.95
-    excess_code_frac: float = 0.97
-    excess_steps: int = 200
-    verify_height_frac: float = 0.5
-    window_frac: float = 0.5
-    start_delay_s: float = 100e-6
-    w_min_target: float = 0.0
 
 
 @register("wdm_supervisor")
@@ -125,20 +96,35 @@ class WdmSupervisor(BaseController):
     name = "wdm_supervisor"
     Params = WdmParams
 
-    def __init__(self, params=None, *, factory_table: FactoryCalTable | None = None, **overrides):
+    def __init__(
+        self: WdmSupervisor,
+        params=None,
+        *,
+        factory_table: FactoryCalTable | None = None,
+        **overrides,
+    ) -> None:
         super().__init__(params, **overrides)
         self.table = factory_table
 
     @classmethod
-    def from_params(cls, params):
+    def from_params(
+        cls: type[WdmSupervisor],
+        params,
+    ) -> "WdmSupervisor":
         return cls(dict(params or {}))
 
-    def load_factory_cal(self, table: FactoryCalTable | None) -> None:
+    def load_factory_cal(
+        self: WdmSupervisor,
+        table: FactoryCalTable | None,
+    ) -> None:
         """Warm start (07 P1-1): use this factory table at the next reset (None = cold start)."""
         self.table = table
 
     # ------------------------------------------------------------------------------------------------ reset
-    def reset(self, spec: ControllerSpec) -> None:
+    def reset(
+        self: WdmSupervisor,
+        spec: ControllerSpec,
+    ) -> None:
         super().reset(spec)
         require_simultaneous(spec, self.name)
         p = self.params
@@ -201,17 +187,26 @@ class WdmSupervisor(BaseController):
         f.state[:] = ST_HOLD
 
     # ------------------------------------------------------------------------------------------------ helpers
-    def _power(self, codes) -> np.ndarray | None:
+    def _power(
+        self: WdmSupervisor,
+        codes,
+    ) -> np.ndarray | None:
         if self.d.heater_law is None or self.d.p_drive_fs_w is None:
             return None
         return heater_power_w(codes, self.d)
 
-    def _current(self, codes) -> np.ndarray | None:
+    def _current(
+        self: WdmSupervisor,
+        codes,
+    ) -> np.ndarray | None:
         if self.d.heater_law is None or not self.d.r_cold_ohm:
             return None
         return heater_current_a(codes, self.d)
 
-    def _budget_ok(self, codes_b: np.ndarray) -> bool:
+    def _budget_ok(
+        self: WdmSupervisor,
+        codes_b: np.ndarray,
+    ) -> bool:
         """Nominal supply estimate of one element's heater codes against the margin x limit (True if unknown)."""
         p, i = self._power(codes_b), self._current(codes_b)
         ok = True
@@ -221,7 +216,12 @@ class WdmSupervisor(BaseController):
             ok &= float(np.sum(i)) <= self.params.supply_margin * self.d.supply_current_max_a
         return bool(ok)
 
-    def _w_cap(self, b, n, w_max: float) -> float:
+    def _w_cap(
+        self: WdmSupervisor,
+        b,
+        n,
+        w_max: float,
+    ) -> float:
         """Largest drive of ring n (<= w_max) that keeps the element's nominal supply estimate within the budget
         with every other ring at its present code (w_max when the supply is unknown)."""
         f = self.fsm
@@ -235,7 +235,11 @@ class WdmSupervisor(BaseController):
             ok_w = float(w)
         return ok_w
 
-    def _ring_events(self, b, n):
+    def _ring_events(
+        self: WdmSupervisor,
+        b,
+        n,
+    ):
         """(w (K,), line (K,), floor_w (K,), height (K,)) of ring n: factory table or own map."""
         if self.table is not None:
             w, ln = self.table.events(b, n)
@@ -251,7 +255,10 @@ class WdmSupervisor(BaseController):
             return w + shift, ln, np.maximum(fl + shift, 0.0), h
         return self.events[b][n], self.labels[b][n], self.ev_floor_w[b][n], self.ev_height[b][n]
 
-    def _table_shift(self, b) -> float:
+    def _table_shift(
+        self: WdmSupervisor,
+        b,
+    ) -> float:
         """Drive shift of the factory table to the present die temperature (nominal dlambda/dT and tuning)."""
         t = self.table
         d = self.d
@@ -260,7 +267,14 @@ class WdmSupervisor(BaseController):
             return 0.0
         return -(self.t_die_c[b] - float(t.t_cal_c[b])) * d.s0_m_per_k / d.tuning_m_per_w_drive
 
-    def _target_index(self, b, n, line, w_min=None, w_below=None):
+    def _target_index(
+        self: WdmSupervisor,
+        b,
+        n,
+        line,
+        w_min=None,
+        w_below=None,
+    ):
         """Index of the resonance of ``line`` to acquire: the lowest at or above w_min (default: the headroom floor
         ``w_min_target``), or (w_below) the highest below that drive."""
         if line < 0:
@@ -277,7 +291,10 @@ class WdmSupervisor(BaseController):
         cand = idx[w[idx] >= w_min]
         return int(cand[np.argmin(w[cand])]) if cand.size else -1
 
-    def _plan_assignment(self, b) -> None:
+    def _plan_assignment(
+        self: WdmSupervisor,
+        b,
+    ) -> None:
         """Choose the map (policy) and the target resonance of every ring for element b."""
         N, L = self.N, self.L
         cost = np.full((N, L), np.inf)
@@ -328,7 +345,12 @@ class WdmSupervisor(BaseController):
         self.assigned[b] = lines
         self.target_ev[b] = np.where(lines >= 0, evi[np.arange(N), np.clip(lines, 0, L - 1)], -1)
 
-    def _start_ring(self, b, n, from_zero: bool = False) -> bool:
+    def _start_ring(
+        self: WdmSupervisor,
+        b,
+        n,
+        from_zero: bool = False,
+    ) -> bool:
         """Start the acquisition of ring n of element b in a window around its target resonance k.
 
         The window is half the local spacing on each side of the resonance's drive plus the drift estimate: zero for
@@ -371,7 +393,11 @@ class WdmSupervisor(BaseController):
         self.acq_uncertain[b, n] = False
         return True
 
-    def _verify_lock(self, b, n) -> None:
+    def _verify_lock(
+        self: WdmSupervisor,
+        b,
+        n,
+    ) -> None:
         """Check a fresh lock of ring n against its map (cold start) or table (warm start); sets ``acq_uncertain``.
 
         Under a common drift d of the ring's comb since the map, the resonance found must sit at w[k] + d and the
@@ -410,7 +436,10 @@ class WdmSupervisor(BaseController):
         self.acq_uncertain[b, n] = bool(bad)
 
     # ------------------------------------------------------------------------------------------------ step
-    def step(self, obs: Observation) -> dict[str, np.ndarray]:
+    def step(
+        self: WdmSupervisor,
+        obs: Observation,
+    ) -> dict[str, np.ndarray]:
         p = self.params
         f = self.fsm
         y, valid, clip = monitor_mean(obs, None if np.all(np.isnan(self.y)) else self.y)
@@ -466,7 +495,11 @@ class WdmSupervisor(BaseController):
             out["tx.assignment"] = self.assigned.astype(np.int64)
         return out
 
-    def _map_step(self, b, y):
+    def _map_step(
+        self: WdmSupervisor,
+        b,
+        y,
+    ) -> None:
         f = self.fsm
         if self.cursor[b] >= self.N:
             self.phase[b] = PH_ASSIGN
@@ -494,7 +527,11 @@ class WdmSupervisor(BaseController):
             if self.cursor[b] >= self.N:
                 self.phase[b] = PH_ASSIGN
 
-    def _take_map(self, b, n) -> int:
+    def _take_map(
+        self: WdmSupervisor,
+        b,
+        n,
+    ) -> int:
         """Store ring n's map (drives, floor drives, heights above the floor) from the FSM; flag a ring that sat
         on a line at its start (the monitor high at w = 0, then falling: captured by self-heating). Returns the
         number of resonances."""
@@ -512,7 +549,11 @@ class WdmSupervisor(BaseController):
         self.captured[b, n] |= bool(np.isfinite(ys) and ys - fl > 0.3 * hmed)
         return k
 
-    def _label_fresh(self, b, n) -> None:
+    def _label_fresh(
+        self: WdmSupervisor,
+        b,
+        n,
+    ) -> None:
         """Line labels of ring n's fresh map: the bank fit's FSR, exponent and curvature narrow the search when a
         bank map was taken (cyclic / any); else, once two rings of this world have confident fresh-map fits, their
         median FSR, exponent and curvature narrow it (one design, one heater family: the same narrowing as the bank
@@ -552,7 +593,10 @@ class WdmSupervisor(BaseController):
         self.labels[b][n] = np.asarray(fit["lines"], np.int64)
         self.map_ok[b, n] = bool(fit["ok"])
 
-    def _label(self, b):
+    def _label(
+        self: WdmSupervisor,
+        b,
+    ) -> None:
         grid = self.spec.line_grid_hz
         evs = [self.events[b][n] for n in range(self.N)]
         if grid is None:
@@ -568,7 +612,10 @@ class WdmSupervisor(BaseController):
             self.map_ok[b, n] = bool(fits[n]["ok"])
         self.fits[b] = fits
 
-    def _acquire_step(self, b):
+    def _acquire_step(
+        self: WdmSupervisor,
+        b,
+    ) -> None:
         f = self.fsm
         if self.cursor[b] >= self.N:
             self.phase[b] = PH_TRACK
@@ -665,7 +712,10 @@ class WdmSupervisor(BaseController):
             self.cursor[b] += 1
             self.busy[b] = False
 
-    def _track_step(self, b):
+    def _track_step(
+        self: WdmSupervisor,
+        b,
+    ) -> None:
         f = self.fsm
         p = self.params
         # a ring that lost its lock in TRACK and whose re-search failed (no light for a while: a line failover gap,
@@ -713,7 +763,7 @@ class WdmSupervisor(BaseController):
         self.busy[b] = False
 
     # ------------------------------------------------------------------------------------------------ telemetry
-    def telemetry(self) -> dict[str, np.ndarray]:
+    def telemetry(self: WdmSupervisor) -> dict[str, np.ndarray]:
         f = self.fsm
         p_est = self._power(f.code)
         return {"state": f.state.astype(float), "phase": np.repeat(self.phase[:, None], self.N, 1).astype(float),

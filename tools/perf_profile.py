@@ -8,8 +8,8 @@ after that each component on the evolving state, in its own compiled loop (n cal
 
 - the inputs of an interval: scenario, laser, data pattern (pattern_tick_row), phase.physics_evaluate_binary_ring_optical_inputs, the
   substep constants (cache_refresh_engine_optics), the self-heating bounds, the swing capacitance and the data heat;
-- the implicit self-heating step of the bank, and eng_pabs on every ring (one ring evaluation each);
-- the sensors of a tick (monitor, errors, temperature, readback) and the monitor alone, truth_row, the oracle, the
+- the implicit self-heating step of the bank, and physics_trial_absorption_for_tick on every ring (one ring evaluation each);
+- the sensors of a tick (monitor, errors, temperature, readback) and the monitor alone, physics_record_world_truth, the oracle, the
   metrics and the controller edge (release_row).
 
 Each loop runs one component again and again on a state that the other components do not advance. So a number is
@@ -39,7 +39,7 @@ from mrm.plant.laser import physics_emit_laser_lines_for_world  # noqa: E402
 from mrm.plant.sensing import physics_monitor_tick_row, physics_temperature_sensor_tick_row, physics_heater_readback_tick_row  # noqa: E402
 from mrm.plant.datapath import physics_accumulate_errors_from_ber_for_world, physics_transmit_pattern_for_world  # noqa: E402
 from mrm.sim import kernel  # noqa: E402
-from mrm.sim.kernel import _world_row  # noqa: E402
+from mrm.sim.kernel import _helper_world_row  # noqa: E402
 from mrm.sim.metrics import packing_accumulate_world_scores  # noqa: E402
 import perf_bench  # noqa: E402
 
@@ -53,7 +53,7 @@ REPEATS = 5                 # timed repeats per case (the report gives their med
 @njit(cache=True)
 def p_scen(P, S, b, k0, n):
     for i in range(n):
-        kernel._scenario_eval(P, S, b, k0 + i + 1, S.sc_v1[b])
+        kernel._assembly_world_scenario_values(P, S, b, k0 + i + 1, S.sc_v1[b])
 
 
 @njit(cache=True)
@@ -136,7 +136,7 @@ def p_swing_heat(P, S, b, n):
     rp = P.ph_ring[b]
     tb = b if P.jt_dn.shape[0] > 1 else 0
     for i in range(n):
-        kernel.swing_capacitance_row(rf[kernel.RF_V_LO], rf[kernel.RF_V_HI], P.jt_grid, P.jt_c[tb], P.jt_cum[tb],
+        kernel.physics_swing_capacitance_row(rf[kernel.RF_V_LO], rf[kernel.RF_V_HI], P.jt_grid, P.jt_c[tb], P.jt_cum[tb],
                                      rp[:, phase.RING_PARAMETER_COLUMN_JUNCTION_FILL_FRACTION], rp[:, phase.RING_PARAMETER_COLUMN_ROUND_TRIP_LENGTH], rf[kernel.RF_CJ])
         electrical.physics_switching_heat_row(rf[kernel.RF_CJ], rf[kernel.RF_SWING_V], P.dp_bitrate[b], rf[kernel.RF_TD],
                                           rf[kernel.RF_EN], rf[kernel.RF_RS], P.drv_r_out[b:b + 1],
@@ -145,12 +145,12 @@ def p_swing_heat(P, S, b, n):
 
 
 def implicit_tables(P, S, b):
-    """The per-block tables that kernel._world_block builds for _implicit_step_eng (fixed policy, substep power 0).
+    """The per-block tables that kernel._world_block builds for _solver_coupled_temperatures_for_tick (fixed policy, substep power 0).
 
     Returns the arguments of p_implicit after b: (coef, uu, ms_exo, ms_cross, idx_ax, opt_tab, obs_end, gobs, unit)."""
-    ta = _world_row(P.th_a, b)[0]
-    tc0 = _world_row(P.th_c0, b)[0]
-    tc1 = _world_row(P.th_c1, b)[0]
+    ta = _helper_world_row(P.th_a, b)[0]
+    tc0 = _helper_world_row(P.th_c0, b)[0]
+    tc1 = _helper_world_row(P.th_c1, b)[0]
     idx_exo, idx_cross, idx_ax, unit, hs_lo, hs_hi = kernel._lag_lists(P.th_lag_src, P.th_lag_kind, P.th_obs_ptr,
                                                                   P.th_heater_obs, P.th_heater_src, P.th_src_scale)
     m_tot, n_obs, n_src = ta.shape[0], P.th_obs_ptr.shape[0] - 1, P.th_src_scale.shape[0]
@@ -178,7 +178,7 @@ def p_implicit(P, S, b, coef, uu, ms_exo, ms_cross, idx_ax, opt_tab, obs_end, go
     p_cross = np.empty(P.n_rings)
     tot = 0
     for i in range(n):
-        kernel._implicit_step_eng(x, coef, uu, ms_exo, ms_cross, idx_ax, opt_tab, P.th_lag_obs, P.th_obs_ptr, obs_end,
+        kernel._solver_coupled_temperatures_for_tick(x, coef, uu, ms_exo, ms_cross, idx_ax, opt_tab, P.th_lag_obs, P.th_obs_ptr, obs_end,
                                   P.th_ring_obs, P.bus_order, P.th_src_scale, unit, S.world_float[b, kernel.WF_T_BASE1],
                                   rf[kernel.RF_P_PREV], rf[kernel.RF_T_BRANCH], S.selfheat_float[b], P.selfheat_int[b],
                                   rf[kernel.RF_PMAX], rf[kernel.RF_D2P], P.sh_max_iter, P.sh_tol, P.sh_n_outer,
@@ -197,7 +197,7 @@ def p_eval(P, S, b, n):
     acc = 0.0
     for i in range(n):
         for k in range(P.n_rings):
-            p, d = kernel.eng_pabs(rf[kernel.RF_T_RING, k] + 1e-4 * (i & 1), k, S.selfheat_float[b], P.selfheat_int[b])
+            p, d = kernel.physics_trial_absorption_for_tick(rf[kernel.RF_T_RING, k] + 1e-4 * (i & 1), k, S.selfheat_float[b], P.selfheat_int[b])
             acc += p
     return acc
 
@@ -212,7 +212,7 @@ def p_sensors(P, S, b, k0, n):
     for i in range(n):
         kk = k0 + i
         physics_monitor_tick_row(kk, rf[kernel.RF_P_PD], rf[kernel.RF_P_BG], rf[kernel.RF_T_PD], rf[kernel.RF_T_ADC],
-                         ri[kernel.RI_PGA], r8[kernel.R8_FAULT], P.mo_pr[b], P.mo_pw[b], _world_row(P.mo_lat, b),
+                         ri[kernel.RI_PGA], r8[kernel.R8_FAULT], P.mo_pr[b], P.mo_pw[b], _helper_world_row(P.mo_lat, b),
                          P.mo_phase, P.mo_pga, P.mo_fl[b], P.mo_afe, P.mo_win, P.mo_period, P.mo_cmax, P.mo_shot,
                          P.mo_stuck, P.mo_slot, P.mo_key_adc[b], P.mo_key_shot[b], P.mo_key_dnl[b], S.mo_sf[b],
                          S.mo_si[b], S.mo_fx[b], S.mo_fc[b], S.mo_fv[b], S.mo_fr[b], S.mo_fm[b],
@@ -241,7 +241,7 @@ def p_monitor(P, S, b, k0, n):
     r8 = S.ring_int8[b]
     for i in range(n):
         physics_monitor_tick_row(k0 + i, rf[kernel.RF_P_PD], rf[kernel.RF_P_BG], rf[kernel.RF_T_PD], rf[kernel.RF_T_ADC],
-                         ri[kernel.RI_PGA], r8[kernel.R8_FAULT], P.mo_pr[b], P.mo_pw[b], _world_row(P.mo_lat, b),
+                         ri[kernel.RI_PGA], r8[kernel.R8_FAULT], P.mo_pr[b], P.mo_pw[b], _helper_world_row(P.mo_lat, b),
                          P.mo_phase, P.mo_pga, P.mo_fl[b], P.mo_afe, P.mo_win, P.mo_period, P.mo_cmax, P.mo_shot,
                          P.mo_stuck, P.mo_slot, P.mo_key_adc[b], P.mo_key_shot[b], P.mo_key_dnl[b], S.mo_sf[b],
                          S.mo_si[b], S.mo_fx[b], S.mo_fc[b], S.mo_fv[b], S.mo_fr[b], S.mo_fm[b],
@@ -252,13 +252,13 @@ def p_monitor(P, S, b, k0, n):
 @njit(cache=True)
 def p_truth(P, S, b, n):
     for i in range(n):
-        kernel.truth_row(P, S, b)
+        kernel.physics_record_world_truth(P, S, b)
 
 
 @njit(cache=True)
 def p_oracle(P, S, b, n):
     for i in range(n):
-        kernel._oracle(P, S, b)
+        kernel._physics_record_oracle_for_world(P, S, b)
 
 
 @njit(cache=True)
@@ -333,10 +333,10 @@ def main(argv=None):
         ("  sh_bounds", p_bounds, (P, S, b, n)),
         ("  swing capacitance + data heat", p_swing_heat, (P, S, b, n)),
         ("implicit self-heating step (bank)", p_implicit, (P, S, b, *implicit_tables(P, S, b), n)),
-        ("ring evaluation eng_pabs x N rings", p_eval, (P, S, b, n)),
+        ("ring evaluation physics_trial_absorption_for_tick x N rings", p_eval, (P, S, b, n)),
         ("sensors of a tick (monitor, errors, temp, readback)", p_sensors, (P, S, b, k0, n)),
         ("  monitor_tick_row", p_monitor, (P, S, b, k0, n)),
-        ("truth_row", p_truth, (P, S, b, n)),
+        ("physics_record_world_truth", p_truth, (P, S, b, n)),
         ("oracle (per call; 1 per 1000 ticks)", p_oracle, (P, S, b, max(n // 20, 10))),
         ("packing_accumulate_world_scores", p_metrics, (P, S, b, k0, n)),
         ("controller edge release_row (per edge)", p_release, (P, S, b, k0, max(n // 10, 10))),

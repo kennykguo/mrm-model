@@ -19,7 +19,11 @@ _ADC_SCALED_CHANNELS = frozenset(r["name"] for r in V1_CHANNEL_TABLE if r.get("s
 
 # access to a channel that the controller interface does not declare.
 class UndeclaredChannelError(KeyError):
-    def __str__(self) -> str:  # KeyError would print the repr of the message
+    # display the interface diagnostic without KeyError adding quotation marks.
+    def __str__(
+        self: UndeclaredChannelError,  # self = error (1) - exception carrying the channel diagnostic - type UndeclaredChannelError
+    ) -> str:  # return = message (1) - text presented to the controller author - type str
+        # an exception constructed without a diagnostic has an empty display string.
         return str(self.args[0]) if self.args else ""
 
 

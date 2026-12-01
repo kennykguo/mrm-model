@@ -32,7 +32,11 @@ from mrm.sim.experiments.settings import (
 
 
 # set d[parts[0]][parts[1]]...[parts[-1]] = v, creating the inner dicts.
-def _set_nested(d: dict, parts: Sequence[str], v: Any) -> None:
+def _set_nested(
+    d: dict,
+    parts: Sequence[str],
+    v: Any,
+) -> None:
     for p in parts[:-1]:
         d = d.setdefault(p, {})
         if not isinstance(d, dict):
@@ -67,7 +71,14 @@ def _is_preset_file(p: Path) -> bool:
 # make `extends` paths absolute and strip non-preset parents recursively.
 # return the temporary path, merged extension options and the input hash chain.
 # Merge parents first so the child's options win.
-def _strip_file(path: Path, stack: tuple = ()) -> tuple[Path, dict, list[dict]]:
+def _strip_file(
+    path: Path,
+    stack: tuple = (),
+) -> tuple[
+    Path,
+    dict,
+    list[dict],
+]:
     import yaml
 
     from mrm.params.config import _io_find_preset, io_read_yaml
@@ -116,7 +127,11 @@ def _strip_file(path: Path, stack: tuple = ()) -> tuple[Path, dict, list[dict]]:
     if not out.exists():
         out.write_text(out_text)
     _STRIPPED_ORIGIN[str(out.resolve())] = str(path)
-    return out, {**ext_par, **ext}, chain
+    return (
+        out,
+        {**ext_par, **ext},
+        chain,
+    )
 
 
 # stripped temp file -> the experiment file it was made from (Config.files shows the originals)
@@ -137,7 +152,11 @@ def _input_copies(path: Path) -> list[dict]:
     from mrm.params.config import PRESET_DIR, _io_find_preset, io_read_yaml
     out: list[dict | None] = []
 
-    def visit(p: Path, name: str, stack: tuple) -> None:
+    def visit(
+        p: Path,
+        name: str,
+        stack: tuple,
+    ) -> None:
         if p in stack:
             raise ExperimentError(f"extends cycle at {p}")
         slot = len(out)
@@ -175,7 +194,10 @@ def _input_copies(path: Path) -> list[dict]:
 # recover an enum word that YAML 1.1 read as a boolean.
 # words such as off and on need quotes in YAML 1.1.
 # Recover the intended word only when the enum contains exactly one match for the boolean, as in `--set experiment.variation=off`.
-def _enum_word(path: str, v: Any) -> Any:
+def _enum_word(
+    path: str,
+    v: Any,
+) -> Any:
     from mrm.params import schema
     key = schema.SCHEMA.get(path)
     if isinstance(v, bool) and key is not None and key.type == "enum" and v not in key.enum:
@@ -193,7 +215,10 @@ def _param_overrides(items: Sequence[str]) -> dict:
 
 
 # 'path=value' with the value as YAML flow text (JSON for numbers, lists and maps - strings as they are).
-def _override_str(path: str, v: Any) -> str:
+def _override_str(
+    path: str,
+    v: Any,
+) -> str:
     if isinstance(v, str):
         return f"{path}={v}"
     from mrm.sim.manifest import packing_json_value
@@ -201,7 +226,10 @@ def _override_str(path: str, v: Any) -> str:
 
 
 # Split overrides into mrm.params overrides ("path=value" strings) and extension options (nested dict).
-def _route_overrides(overrides) -> tuple[list[str], dict]:
+def _route_overrides(overrides) -> tuple[
+    list[str],
+    dict,
+]:
     from mrm.params.config import helper_parse_overrides
     po = helper_parse_overrides(overrides)
     plain: list[str] = []
@@ -218,7 +246,10 @@ def _route_overrides(overrides) -> tuple[list[str], dict]:
             _set_nested(ext, parts[1:], v)
         else:
             plain.append(_override_str(p, v))
-    return plain, ext
+    return (
+        plain,
+        ext,
+    )
 
 
 # Normalize overrides to a list of "path=value" strings (the form manifests store).
@@ -240,7 +271,11 @@ class Experiment:
 
     # config access
     # the experiment's Config with extra overrides and alternatives (a corner, a sweep point, a controller entry's bindings) - cached.
-    def config(self, overrides: Sequence[str] = (), alts: Mapping[str, str] | None = None):
+    def config(
+        self: Experiment,
+        overrides: Sequence[str] = (),
+        alts: Mapping[str, str] | None = None,
+    ):
         if not overrides and not alts:
             return self.cfg
         key = (tuple(overrides), tuple(sorted((alts or {}).items())))
@@ -259,52 +294,62 @@ class Experiment:
         return self._cache[key]
 
     # Resolved extension option (the given value or its default).
-    def option(self, name: str) -> Any:
+    def option(
+        self: Experiment,
+        name: str,
+    ) -> Any:
         v = self.options.get(name)
         return _EXTENSION_BY_NAME[name].default if v is None else v
 
     # core settings
     # a setting of the experiment's config (mrm.params Config.helper_device_value).
-    def get(self, key: str, default: Any = None) -> Any:
+    def get(
+        self: Experiment,
+        key: str,
+        default: Any = None,
+    ) -> Any:
         return self.cfg.helper_device_value(key, default)
 
     @property
-    def kind(self) -> str:
+    def kind(self: Experiment) -> str:
         return str(self.get("experiment.kind", "run"))
 
     @property
-    def name(self) -> str:
+    def name(self: Experiment) -> str:
         return str(self.cfg.name)
 
     @property
-    def seeds(self) -> dict:
+    def seeds(self: Experiment) -> dict:
         out = {}
         for k in ("device", "uncertainty", "noise", "scenario"):
             out[k] = int(self.get(f"experiment.seeds.{k}", 0) or 0)
         return out
 
     @property
-    def batch(self) -> int:
+    def batch(self: Experiment) -> int:
         return int(self.get("experiment.batch", 1) or 1)
 
     @property
-    def n_mc(self) -> int | None:
+    def n_mc(self: Experiment) -> int | None:
         v = self.get("experiment.n_mc", None)
         return None if v is None else int(v)
 
     @property
-    def duration_s(self) -> float | None:
+    def duration_s(self: Experiment) -> float | None:
         v = self.get("experiment.duration_s", None)
         return None if v is None else float(v)
 
     # True when the config sets `key` explicitly (not the schema default).
-    def given(self, key: str) -> bool:
+    def given(
+        self: Experiment,
+        key: str,
+    ) -> bool:
         return bool(self.cfg.validation_contains_input(key))
 
     # experiment.grid with --set experiment.grid.<path>=...
     # overrides merged in (they win).
     @property
-    def grid(self) -> dict:
+    def grid(self: Experiment) -> dict:
         g = self.cfg.open_values.get("experiment.grid")
         out = dict(g) if isinstance(g, Mapping) else {}
         for k, v in self.cfg.open_values.items():
@@ -313,7 +358,7 @@ class Experiment:
         return out
 
     @property
-    def n_threads(self) -> int:
+    def n_threads(self: Experiment) -> int:
         v = self.option("n_threads")
         return int(v) if v else int(os.cpu_count() or 1)
 
@@ -325,15 +370,18 @@ class Experiment:
     # without corners, retain the existing hash.
     # an edit of a corner preset changes the hash, and rerun refuses.
     @property
-    def hash(self) -> str:
+    def hash(self: Experiment) -> str:
         return self._hash()
 
     # the hash this experiment had under each old name of its kind (`KIND_ALIASES`) - a run directory recorded before the rename still reruns (`rerun`).
-    def legacy_hashes(self) -> list[str]:
+    def legacy_hashes(self: Experiment) -> list[str]:
         return [self._hash(kind_word=old) for old, new in KIND_ALIASES.items() if new == self.kind]
 
     # `hash`, with `kind_word` as experiment.kind when given (`legacy_hashes`).
-    def _hash(self, kind_word: str | None = None) -> str:
+    def _hash(
+        self: Experiment,
+        kind_word: str | None = None,
+    ) -> str:
         opts = {k.name: self.option(k.name) for k in EXTENSION_KEYS}
         from mrm.sim.manifest import packing_json_value
         blob_d: dict = {"config": config_hash_without_options(self.cfg, kind_word=kind_word),
@@ -345,7 +393,7 @@ class Experiment:
         return hashlib.sha256(blob.encode()).hexdigest()
 
     # every extension option with its default filled in, and whether it was given.
-    def resolved_options(self) -> dict:
+    def resolved_options(self: Experiment) -> dict:
         return {k.name: {"value": self.option(k.name), "given": self.options.get(k.name) is not None}
                 for k in EXTENSION_KEYS}
 
@@ -357,7 +405,13 @@ class Experiment:
 # `alts` maps config paths to alternatives.
 # `corner_files` maps a recorded corner name or path to its copied file for `rerun`.
 # Extra overrides and alternatives reload an existing Experiment.
-def load(source, overrides=None, alts=None, *, corner_files: Mapping[str, str | Path] | None = None) -> Experiment:
+def load(
+    source,
+    overrides=None,
+    alts=None,
+    *,
+    corner_files: Mapping[str, str | Path] | None = None,
+) -> Experiment:
     from mrm import params
     from mrm.params.config import _io_find_preset
     if isinstance(source, Experiment):
@@ -409,7 +463,10 @@ def load(source, overrides=None, alts=None, *, corner_files: Mapping[str, str | 
 
 # an Experiment from a loaded Config (`mrm.run(mrm.params.io_load_device('exp.yaml'))` - extension options from `options` or their defaults).
 # Corners and sweeps reload the config's last file with its applied overrides and alternatives.
-def from_config(cfg, options: Mapping | None = None) -> Experiment:
+def from_config(
+    cfg,
+    options: Mapping | None = None,
+) -> Experiment:
     opts = _validate_options({**_options_from_cfg(cfg), **dict(options or {})})
     src: dict = {"path": None, "stripped": None, "overrides": [], "param_overrides": [],
                  "alts": dict(getattr(cfg, "alts_applied", {}) or {}), "chain": []}
@@ -435,7 +492,10 @@ def from_config(cfg, options: Mapping | None = None) -> Experiment:
 
 
 # `over` merged into a copy of `base` (nested mappings merged, other values replaced).
-def _deep_merge(base: dict, over: Mapping) -> dict:
+def _deep_merge(
+    base: dict,
+    over: Mapping,
+) -> dict:
     out = dict(base)
     for k, v in over.items():
         if isinstance(v, Mapping) and isinstance(out.get(k), Mapping):
@@ -450,7 +510,11 @@ def _deep_merge(base: dict, over: Mapping) -> dict:
 # Extension options enter Experiment.hash separately, so they count once.
 # this also preserves hashes from run directories made before these keys entered mrm/params/schema.py.
 # `kind_word` substitutes an old experiment.kind name for Experiment.legacy_hashes.
-def config_hash_without_options(cfg, *, kind_word: str | None = None) -> str:
+def config_hash_without_options(
+    cfg,
+    *,
+    kind_word: str | None = None,
+) -> str:
     tree = copy.deepcopy(cfg.packing_device_tree())
     sec = tree.get("experiment")
     if kind_word is not None and isinstance(sec, dict) and "kind" in sec:
@@ -533,14 +597,26 @@ def _corner_file_data(path) -> dict:
 # return the original path and parsed YAML for a corner.
 # read non-preset files from the snapshot taken at load time.
 # read presets from their current files.
-def _corner_data(exp: Experiment, given: str) -> tuple[Path, dict]:
+def _corner_data(
+    exp: Experiment,
+    given: str,
+) -> tuple[
+    Path,
+    dict,
+]:
     import yaml
     snap = (exp.source.get("corner_copies") or {}).get(str(given))
     if snap is not None:
-        return Path(snap["original"]), yaml.safe_load(snap["text"]) or {}
+        return (
+            Path(snap["original"]),
+            yaml.safe_load(snap["text"]) or {},
+        )
     from mrm.params.config import _io_find_preset
     p = _io_find_preset(str(given))
-    return p, _corner_file_data(p)
+    return (
+        p,
+        _corner_file_data(p),
+    )
 
 
 # every corner given by name or path (experiment.corners, a grid `corner` axis), in order.
@@ -556,7 +632,10 @@ def _corner_strings(exp: Experiment) -> list[str]:
 # fill exp.source['corner_copies'] and add an inputs/ entry `_corner_<i>_<name>` for each file.
 # Take copies now so edits during a run cannot change its inputs.
 # `corner_files` redirects recorded names to rerun copies.
-def _snapshot_corners(exp: Experiment, corner_files: Mapping[str, str | Path] | None = None) -> None:
+def _snapshot_corners(
+    exp: Experiment,
+    corner_files: Mapping[str, str | Path] | None = None,
+) -> None:
     from mrm.params.config import _io_find_preset
     copies = exp.source.setdefault("input_copies", [])
     snaps = exp.source.setdefault("corner_copies", {})
@@ -578,19 +657,34 @@ def _snapshot_corners(exp: Experiment, corner_files: Mapping[str, str | Path] | 
 
 
 # (name, alts) of one experiment.corners item - a {name, alts} mapping, a corner preset name or a corner file.
-def _corner_entry(exp: Experiment, it) -> tuple[str, dict]:
+def _corner_entry(
+    exp: Experiment,
+    it,
+) -> tuple[
+    str,
+    dict,
+]:
     if isinstance(it, Mapping):
         if "name" not in it or "alts" not in it:
             raise ExperimentError(f"corner {it!r}: needs name and alts")
-        return str(it["name"]), dict(it["alts"])
+        return (
+            str(it["name"]),
+            dict(it["alts"]),
+        )
     p, data = _corner_data(exp, str(it))
     if (data.get("meta") or {}).get("kind") != "corner" or set(data) - {"extends", "meta", "alts"}:
         raise ExperimentError(f"corner {it!r}: {p} is not a corner preset (meta.kind corner, only alts)")
-    return str(it), dict(data.get("alts") or {})
+    return (
+        str(it),
+        dict(data.get("alts") or {}),
+    )
 
 
 # [(name, alts)] of experiment.corners (preset names, corner files or {name, alts}), or the defaults.
-def _corners(exp: Experiment, default: Sequence[str]) -> list[tuple[str, dict]]:
+def _corners(
+    exp: Experiment,
+    default: Sequence[str],
+) -> list[tuple[str, dict]]:
     spec = exp.option("corners")
     items = list(default) if spec is None else list(spec)
     return [_corner_entry(exp, it) for it in items]
@@ -610,7 +704,10 @@ def _corner_contents(exp: Experiment) -> list[list]:
 
 
 # [(name, alts)] of a grid `corner` axis (corner preset names or corner files).
-def _corners_from_names(names, exp: Experiment) -> list[tuple[str, dict]]:
+def _corners_from_names(
+    names,
+    exp: Experiment,
+) -> list[tuple[str, dict]]:
     out = []
     for n in names:
         _, data = _corner_data(exp, str(n))

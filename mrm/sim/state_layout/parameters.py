@@ -61,7 +61,7 @@ KPARAM_GROUPS = (
           "pp.junction.series_resistance_ohm pp.junction.fill_fraction pp.optics.length_m"),
         K("jt_cum", "Cumulative charge table: the integral of jt_c over the grid.", "C/m", "(B, G)",
           "pp.junction.capacitance_at_0v_f pp.junction.fill_fraction pp.optics.length_m pp.junction.v_bi_v pp.junction.depletion_exponent",
-          note="kernel.cumulative_capacitance(jt_grid, jt_c)."),
+          note="kernel.physics_integrated_charge_table(jt_grid, jt_c)."),
         K("selfheat_int", "Integer header of the self-heating rows: sizes, offsets, flags, bus order.", "index",
           "(B, n_i)", "pp.layout.bus_order"),
         K("bus_order", "Ring index at each bus position.", "index", "(N,)", "pp.layout.bus_order"),

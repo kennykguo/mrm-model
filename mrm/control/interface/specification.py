@@ -78,7 +78,7 @@ class ControllerSpec:
     error_count_period_ticks: int | None = None
     tick_jitter_ticks: int = 0
 
-    def __post_init__(self):
+    def __post_init__(self: ControllerSpec) -> None:
         # a controller reads the design only through the knowledge filter (also after dataclasses.replace)
         object.__setattr__(self, "knowledge", tuple(self.knowledge or ()))
         object.__setattr__(self, "nominal", knowledge_view(self.nominal, self.knowledge))
@@ -86,37 +86,37 @@ class ControllerSpec:
     # derived facts
     # Controller update rate, 1 / (period_ticks * tick_s).
     @property
-    def rate_hz(self) -> float:
+    def rate_hz(self: ControllerSpec) -> float:
         return 1.0 / (self.period_ticks * self.tick_s)
 
     # Controller period, period_ticks * tick_s (s).
     @property
-    def period_s(self) -> float:
+    def period_s(self: ControllerSpec) -> float:
         return self.period_ticks * self.tick_s
 
     # alias of samples_per_step (M) - maximum monitor samples per ring in one controller update.
     @property
-    def samples_per_tick(self) -> int:
+    def samples_per_tick(self: ControllerSpec) -> int:
         return self.samples_per_step
 
     # Per-ring monitor ADC sample rate (Hz), = adc.rate_hz.
     @property
-    def adc_rate_hz(self) -> float:
+    def adc_rate_hz(self: ControllerSpec) -> float:
         return self.adc.rate_hz
 
     # largest monitor ADC code, = adc.full_scale_codes.
     @property
-    def adc_full_scale_codes(self) -> int:
+    def adc_full_scale_codes(self: ControllerSpec) -> int:
         return self.adc.full_scale_codes
 
     # Monitor ADC conversion latency in ticks, = adc.latency_ticks.
     @property
-    def adc_latency_ticks(self) -> int:
+    def adc_latency_ticks(self: ControllerSpec) -> int:
         return self.adc.latency_ticks
 
     # values of channel shape symbols - B worlds, N rings, L lines, M samples, and S temperature sensors.
     @property
-    def dims(self) -> dict[str, int]:
+    def dims(self: ControllerSpec) -> dict[str, int]:
         return {
             "B": self.n_batch,
             "N": self.n_rings,
@@ -126,7 +126,10 @@ class ControllerSpec:
         }
 
     # Concrete (B, ...) shape of a declared channel.
-    def shape_of(self, channel: str) -> tuple[int, ...]:
+    def shape_of(
+        self: ControllerSpec,
+        channel: str,
+    ) -> tuple[int, ...]:
         if channel not in self.channels:
             raise UndeclaredChannelError(
                 f"channel {channel!r} is not declared for this controller (declared: {sorted(self.channels)})"
@@ -137,13 +140,19 @@ class ControllerSpec:
     # with round_robin, update j selects ring j % n_rings.
     # a delayed update keeps its original
     # update index - j = (tick - phase_ticks) // period_ticks.
-    def active_ring(self, tick: int) -> int:
+    def active_ring(
+        self: ControllerSpec,
+        tick: int,
+    ) -> int:
         if self.schedule != "round_robin":
             return -1
         return int((int(tick) - self.phase_ticks) // self.period_ticks) % self.n_rings
 
     # return one True entry for the active ring, or None when all rings can update.
-    def active_mask(self, tick: int) -> np.ndarray | None:
+    def active_mask(
+        self: ControllerSpec,
+        tick: int,
+    ) -> np.ndarray | None:
         active_ring_index = self.active_ring(tick)
         if active_ring_index < 0:
             return None
@@ -153,7 +162,7 @@ class ControllerSpec:
 
     # Actuator channels bound to the controller.
     @property
-    def actuators(self) -> dict[str, ChannelSpec]:
+    def actuators(self: ControllerSpec) -> dict[str, ChannelSpec]:
         return {
             channel_name: channel_spec
             for channel_name, channel_spec in self.channels.items()
@@ -162,7 +171,7 @@ class ControllerSpec:
 
     # Sensor channels exposed to the controller.
     @property
-    def sensors(self) -> dict[str, ChannelSpec]:
+    def sensors(self: ControllerSpec) -> dict[str, ChannelSpec]:
         return {
             channel_name: channel_spec
             for channel_name, channel_spec in self.channels.items()
@@ -184,7 +193,7 @@ class ControllerSpec:
     # nominal is always filtered through the same knowledge permissions.
     @classmethod
     def build(
-        cls,
+        cls: type[ControllerSpec],
         *,
         n_batch: int,
         n_rings: int,
@@ -441,7 +450,7 @@ class ControllerSpec:
     # nominal is the nominal design, never a randomly sampled world.
     @classmethod
     def from_config(
-        cls,
+        cls: type[ControllerSpec],
         cfg,
         *,
         n_batch: int,
@@ -452,25 +461,15 @@ class ControllerSpec:
         line_grid_hz: Sequence[float] | None = None,
     ) -> "ControllerSpec":
 
-        # the config value of `key` in config units (a `{value: ...}` leaf is unwrapped).
-        def read_config_value(key, default=None):
-            config_value = helper_design_getter(cfg)(key, None)
-            config_value = (
-                config_value.get("value")
-                if isinstance(config_value, Mapping) and "value" in config_value
-                else config_value
-            )
-            return default if config_value is None else config_value
-
         hardware = ChannelHardware.assembly_channel_hardware(cfg)
-        n_rings = int(read_config_value("array.n_rings"))
+        n_rings = int(_helper_config_value(cfg, "array.n_rings"))
         n_lines = getattr(cfg, "n_lines", None)
         if n_lines is None:
-            lines = read_config_value("channel_plan.lines")
-            n_lines = len(lines) if lines else int(read_config_value("channel_plan.n_lines", 1))
+            lines = _helper_config_value(cfg, "channel_plan.lines")
+            n_lines = len(lines) if lines else int(_helper_config_value(cfg, "channel_plan.n_lines", 1))
         actuator_bindings = {}
         for channel_name in assembly_hardware_channels(hardware, n_lines=int(n_lines)):
-            actuator_owner = read_config_value(f"controller_interface.bind.{channel_name}")
+            actuator_owner = _helper_config_value(cfg, f"controller_interface.bind.{channel_name}")
             if isinstance(actuator_owner, str):
                 actuator_bindings[channel_name] = actuator_owner
         if line_grid_hz is None:
@@ -479,24 +478,24 @@ class ControllerSpec:
         controller_rate_hz = (
             helper_design_getter(cfg, si=True)("controller_interface.update_rate_hz", None)
             if supports_si_units
-            else read_config_value("controller_interface.update_rate_hz")
+            else _helper_config_value(cfg, "controller_interface.update_rate_hz")
         )
         plant_tick_s = (
-            helper_design_getter(cfg, si=True)("sim.dt_plant_s", None) if supports_si_units else read_config_value("sim.dt_plant_s")
+            helper_design_getter(cfg, si=True)("sim.dt_plant_s", None) if supports_si_units else _helper_config_value(cfg, "sim.dt_plant_s")
         )
         edge_jitter_s = (
             helper_design_getter(cfg, si=True)("controller_interface.tick_jitter_s", None)
             if supports_si_units
-            else read_config_value("controller_interface.tick_jitter_s")
+            else _helper_config_value(cfg, "controller_interface.tick_jitter_s")
         )
         if controller_rate_hz is None or plant_tick_s is None:
             raise ValueError("config needs sim.dt_plant_s and controller_interface.update_rate_hz")
         # match mrm.params.realize - an omitted ring_to_line maps ring n to line n
-        ring_to_line = read_config_value("channel_plan.ring_to_line")
+        ring_to_line = _helper_config_value(cfg, "channel_plan.ring_to_line")
         ring_to_line = list(range(n_rings)) if ring_to_line is None else ring_to_line
         if expose is None:
             # None exposes every sensor channel - build() rejects unknown names
-            expose = read_config_value("controller_interface.expose")
+            expose = _helper_config_value(cfg, "controller_interface.expose")
             if isinstance(expose, str):
                 expose = [expose]
         return cls.build(
@@ -510,20 +509,24 @@ class ControllerSpec:
             scenario_drives=scenario_drives,
             scenario_offsets=scenario_offsets,
             expose=expose,
-            bus_order=read_config_value("array.bus_order"),
+            bus_order=_helper_config_value(cfg, "array.bus_order"),
             line_grid_hz=line_grid_hz,
             ring_to_line=ring_to_line,
-            knowledge=tuple(read_config_value("controller_interface.knowledge", ())),
+            knowledge=tuple(_helper_config_value(cfg, "controller_interface.knowledge", ())),
             nominal=nominal,
-            schedule=read_config_value("controller_interface.schedule", "simultaneous"),
-            on_out_of_range=read_config_value("controller_interface.on_out_of_range", "clip"),
+            schedule=_helper_config_value(cfg, "controller_interface.schedule", "simultaneous"),
+            on_out_of_range=_helper_config_value(cfg, "controller_interface.on_out_of_range", "clip"),
             tick_jitter_s=float(edge_jitter_s or 0.0),
         )
 
     # Copy this interface for a different update interval and phase.
     # recalculate sample capacity and array layout - keep channel IDs.
     # CompositeController uses this to give each child its own timing.
-    def with_period(self, period_ticks: int, phase_ticks: int = 0) -> "ControllerSpec":
+    def with_period(
+        self: ControllerSpec,
+        period_ticks: int,
+        phase_ticks: int = 0,
+    ) -> "ControllerSpec":
         period_ticks = int(period_ticks)
         if period_ticks < 1:
             raise TimingError(f"controller period must be >= 1 tick, got {period_ticks}")
@@ -551,12 +554,12 @@ class ControllerSpec:
         )
 
     # return a serializable description of this interface, including the filtered nominal design.
-    def to_dict(self) -> dict:
+    def to_dict(self: ControllerSpec) -> dict:
         serialized_spec = {}
         for field in dataclasses.fields(self):
             field_value = getattr(self, field.name)
             if field.name == "nominal":
-                serialized_spec[field.name] = _serialize_nominal_design(field_value)
+                serialized_spec[field.name] = _helper_serialize_nominal_design(field_value)
             elif field.name == "channels":
                 serialized_spec[field.name] = {
                     channel_name: dataclasses.asdict(channel_spec)
@@ -576,13 +579,13 @@ class ControllerSpec:
 
     # return a 16-character SHA-256 identifier for this interface.
     # it describes permitted interface facts, so it must not change with random seeds or device draws.
-    def fingerprint(self) -> str:
-        serialized_spec = json.dumps(self.to_dict(), sort_keys=True, default=_serialize_json_value)
+    def fingerprint(self: ControllerSpec) -> str:
+        serialized_spec = json.dumps(self.to_dict(), sort_keys=True, default=_helper_serialize_json_value)
         return hashlib.sha256(serialized_spec.encode()).hexdigest()[:16]
 
 
 # JSON form of the NumPy scalars, arrays and sets in a spec (else the repr).
-def _serialize_json_value(value):
+def _helper_serialize_json_value(value):
     if isinstance(value, (np.integer,)):
         return int(value)
     if isinstance(value, (np.floating,)):
@@ -594,25 +597,33 @@ def _serialize_json_value(value):
     return repr(value)
 
 
+# read a dotted configuration key in its declared units and unwrap an annotated value leaf.
+def _helper_config_value(
+    cfg: object,  # cfg = design (mixed units) - nominal configuration exposing the model key getter - type object
+    key: str,  # key = path (1) - dotted configuration field to look up - type str
+    default: object = None,  # default = fallback (field units) - value used when the field is missing or null - type object
+) -> object:  # return = value (field units) - unwrapped setting or supplied fallback - type object
+    value = helper_design_getter(cfg)(key, None)
+    # annotated leaves store the setting alongside its units and provenance.
+    if isinstance(value, Mapping) and "value" in value:
+        value = value["value"]
+    # explicit null has the same meaning as an absent setting for controller construction.
+    return default if value is None else value
+
+
 # read nominal laser frequencies in Hz without building a sampled device.
 # use channel_plan.lines when supplied.
 # Otherwise, place n_lines frequencies symmetrically around center_thz, spaced by spacing_ghz.
 # return None if neither description is available.
 # cfg can be a Config or a mapping in configuration units.
 # this repeats the static grid rule so the controller API does not need to import the device realization code.
-def nominal_line_grid_hz(cfg, n_lines: int) -> list[float] | None:
+def nominal_line_grid_hz(
+    cfg,
+    n_lines: int,
+) -> list[float] | None:
     from mrm.params.units import helper_to_si
 
-    # the config value of `key` in config units (a `{value: ...}` leaf is unwrapped).
-    def read_config_value(key):
-        config_value = helper_design_getter(cfg)(key, None)
-        return (
-            config_value.get("value")
-            if isinstance(config_value, Mapping) and "value" in config_value
-            else config_value
-        )
-
-    lines = read_config_value("channel_plan.lines")
+    lines = _helper_config_value(cfg, "channel_plan.lines")
     if lines:
         line_frequencies_hz = []
         for line_config in lines:
@@ -623,8 +634,8 @@ def nominal_line_grid_hz(cfg, n_lines: int) -> list[float] | None:
             line_frequencies_hz.append(float(helper_to_si("freq_thz", frequency_thz)))
         return line_frequencies_hz
     center_frequency_thz, line_spacing_ghz = (
-        read_config_value("channel_plan.center_thz"),
-        read_config_value("channel_plan.spacing_ghz"),
+        _helper_config_value(cfg, "channel_plan.center_thz"),
+        _helper_config_value(cfg, "channel_plan.spacing_ghz"),
     )
     if center_frequency_thz is None or line_spacing_ghz is None:
         return None
@@ -639,7 +650,7 @@ def nominal_line_grid_hz(cfg, n_lines: int) -> list[float] | None:
 
 
 # the nominal design in the canonical spec content - its fingerprint, its to_dict, a dict, or its repr.
-def _serialize_nominal_design(nominal_design):
+def _helper_serialize_nominal_design(nominal_design):
     if nominal_design is None:
         return None
     identity = helper_design_fingerprint(nominal_design)

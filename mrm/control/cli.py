@@ -103,7 +103,7 @@ class GoldenCase:
     description: str = ""
     pending: str | None = None
 
-    def definition(self) -> dict:
+    def definition(self: GoldenCase) -> dict:
         """JSON-serializable definition (stored in the file; a changed definition is reported by the check)."""
         d = asdict(self)
         d["runs"] = [asdict(r) if not isinstance(r, dict) else r for r in self.runs]
@@ -161,7 +161,10 @@ def golden_dir() -> Path:
     return Path(env) if env else _repo_root() / "tests" / "golden"
 
 
-def golden_path(name: str, directory: Path | str | None = None) -> Path:
+def golden_path(
+    name: str,
+    directory: Path | str | None = None,
+) -> Path:
     return Path(directory or golden_dir()) / f"{name}.npz"
 
 
@@ -170,7 +173,13 @@ def changelog_path() -> Path:
 
 
 # ------------------------------------------------------------------------------------------------ data
-def flatten_metrics(m: Mapping[str, Any], prefix: str = "") -> tuple[dict, dict]:
+def flatten_metrics(
+    m: Mapping[str, Any],
+    prefix: str = "",
+) -> tuple[
+    dict,
+    dict,
+]:
     """(numeric arrays, text values) of a nested metrics dict, keys joined with '/'."""
     arrays, text = {}, {}
     for k, v in m.items():
@@ -190,7 +199,10 @@ def flatten_metrics(m: Mapping[str, Any], prefix: str = "") -> tuple[dict, dict]
     return arrays, text
 
 
-def data_sha256(arrays: Mapping[str, np.ndarray], text: Mapping[str, Any]) -> str:
+def data_sha256(
+    arrays: Mapping[str, np.ndarray],
+    text: Mapping[str, Any],
+) -> str:
     """sha256 over the sorted metric arrays (name, dtype, shape, bytes) and the text settings."""
     h = hashlib.sha256()
     for k in sorted(arrays):
@@ -208,7 +220,11 @@ def _environment() -> dict:
             "llvmlite": llvmlite.__version__, "machine": platform.machine(), "system": platform.system()}
 
 
-def run_golden_case(case: GoldenCase, *, progress: Callable[[str], None] | None = None) -> GoldenData:
+def run_golden_case(
+    case: GoldenCase,
+    *,
+    progress: Callable[[str], None] | None = None,
+) -> GoldenData:
     """Run every controller of ``case`` and collect its metrics (keys ``<label>/<metric>``)."""
     if case.pending:
         raise RuntimeError(f"golden case {case.name} is pending: {case.pending}")
@@ -252,8 +268,8 @@ def run_golden_case(case: GoldenCase, *, progress: Callable[[str], None] | None 
                               "scenario_fingerprint": mi.get("scenario_fingerprint"),
                               "spec_fingerprint": mi.get("spec_fingerprint"), "n_ticks": mi.get("n_ticks"),
                               "controller": mi.get("controller"), "controller_path": mi.get("controller_path"),
-                              "aggressor_calibration": _jsonable(mi.get("aggressor_calibration")),
-                              "settle": _jsonable((mi.get("warm_start") or {}).get("settle")),
+                              "aggressor_calibration": _helper_jsonable(mi.get("aggressor_calibration")),
+                              "settle": _helper_jsonable((mi.get("warm_start") or {}).get("settle")),
                               "wall_s": round(time.perf_counter() - t0, 3)}
         if progress:
             progress(f"{case.name}/{r.label}: {time.perf_counter() - t0:.1f} s")
@@ -262,12 +278,19 @@ def run_golden_case(case: GoldenCase, *, progress: Callable[[str], None] | None 
     return GoldenData(arrays=arrays, text=text, meta=meta)
 
 
-def _jsonable(x):
+def _helper_jsonable(
+    x: object,  # x = input (mixed units) - metadata tree before JSON serialization - type object
+) -> object:  # return = metadata (mixed units) - values in their decoded JSON representation - type object
     return json.loads(json.dumps(x, default=lambda o: o.tolist() if isinstance(o, np.ndarray) else
                                  (o.item() if isinstance(o, np.generic) else repr(o))))
 
 
-def save_golden(path: Path | str, data: GoldenData, *, reason: str) -> Path:
+def save_golden(
+    path: Path | str,
+    data: GoldenData,
+    *,
+    reason: str,
+) -> Path:
     """Write a golden file (metrics arrays + ``__text__`` + ``__meta__`` JSON). ``reason`` is recorded."""
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -295,8 +318,13 @@ def load_golden(path: Path | str) -> GoldenData:
     return GoldenData(arrays=arrays, text=text, meta=meta)
 
 
-def compare_golden(ref: GoldenData, new: GoldenData, *, rtol: float = RTOL,
-                   atol_scale: float = ATOL_SCALE) -> list[str]:
+def compare_golden(
+    ref: GoldenData,
+    new: GoldenData,
+    *,
+    rtol: float = RTOL,
+    atol_scale: float = ATOL_SCALE,
+) -> list[str]:
     """Differences of ``new`` against ``ref`` (empty when equal within the stated rule; module docstring)."""
     out: list[str] = []
     for k in sorted(set(ref.arrays) | set(new.arrays)):
@@ -353,7 +381,11 @@ def compare_golden(ref: GoldenData, new: GoldenData, *, rtol: float = RTOL,
     return out
 
 
-def changelog_line(name: str, data: GoldenData, reason: str) -> str:
+def changelog_line(
+    name: str,
+    data: GoldenData,
+    reason: str,
+) -> str:
     """The CHANGELOG line that must accompany a golden update (contains the 12-digit data hash)."""
     return (f"- golden: tests/golden/{name}.npz updated (data sha256 {data.meta['data_sha256'][:12]}): "
             f"{reason}")
@@ -368,8 +400,12 @@ def _select(names: Sequence[str] | None) -> list[GoldenCase]:
     return [GOLDEN_CASES[n] for n in names]
 
 
-def check_golden(names: Sequence[str] | None = None, directory: Path | str | None = None, *,
-                 progress: Callable[[str], None] | None = None) -> dict[str, list[str] | str]:
+def check_golden(
+    names: Sequence[str] | None = None,
+    directory: Path | str | None = None,
+    *,
+    progress: Callable[[str], None] | None = None,
+) -> dict[str, list[str] | str]:
     """Run the cases and compare them with their files: {case: differences (empty = equal) | 'pending: ...' |
     'missing: ...'}."""
     out: dict[str, list[str] | str] = {}
@@ -385,8 +421,13 @@ def check_golden(names: Sequence[str] | None = None, directory: Path | str | Non
     return out
 
 
-def update_golden(names: Sequence[str] | None, reason: str, directory: Path | str | None = None, *,
-                  progress: Callable[[str], None] | None = None) -> list[str]:
+def update_golden(
+    names: Sequence[str] | None,
+    reason: str,
+    directory: Path | str | None = None,
+    *,
+    progress: Callable[[str], None] | None = None,
+) -> list[str]:
     """Recompute and write the golden files of ``names`` (all non-pending cases if None). Returns the CHANGELOG
     lines to add (one per file whose data changed)."""
     if not reason or not reason.strip():

@@ -208,7 +208,7 @@ def test_replay_python_protocol_is_bit_exact(recorded, spec):
 
 
 def test_replay_compiled_abi_is_bit_exact(recorded):
-    res = vectors.replay_abi(fxp.fxp_pi_init, fxp.fxp_pi_step, recorded.vectors)
+    res = vectors.replay_abi(fxp.assembly_fixed_pi_state, fxp.helper_fixed_pi_step, recorded.vectors)
     assert res.ok, res.first
 
 
@@ -220,7 +220,7 @@ def test_replay_detects_a_different_controller(recorded, spec):
     assert res.mismatches > 0 and res.first["channel"] == "tx.heater"
     si = recorded.vectors.spec_i64.copy()
     si[si[api.SPEC_I_USER] + 1] += 1                                   # ki is FxpPi's user integer 1
-    assert not vectors.replay_abi(fxp.fxp_pi_init, fxp.fxp_pi_step, recorded.vectors, spec_i64=si).ok
+    assert not vectors.replay_abi(fxp.assembly_fixed_pi_state, fxp.helper_fixed_pi_step, recorded.vectors, spec_i64=si).ok
 
 
 def test_replay_needs_the_same_interface(recorded, cfg):
@@ -246,7 +246,7 @@ def test_replay_without_jit_is_bit_exact(recorded, tmp_path):
     paths = vectors.record_vectors(recorded, tmp_path / "v", hex=False)
     code = ("import sys; from mrm.sim import vectors; from mrm.control import fxp\n"
             "v = vectors.load_vectors(sys.argv[1])\n"
-            "r = vectors.replay_abi(fxp.fxp_pi_init, fxp.fxp_pi_step, v)\n"
+            "r = vectors.replay_abi(fxp.assembly_fixed_pi_state, fxp.helper_fixed_pi_step, v)\n"
             "print('MISMATCHES', r.mismatches, r.first)\n")
     env = dict(os.environ, NUMBA_DISABLE_JIT="1")
     out = subprocess.run([sys.executable, "-c", code, str(paths["npz"])], capture_output=True, text=True, env=env,
@@ -285,7 +285,7 @@ def test_python_controller_vectors_and_written_mask(cfg, spec):
     res = vectors.replay(_HoldPlus(), v, spec)
     assert res.ok, res.first
     with pytest.raises(vectors.VectorError, match="spec arrays"):
-        vectors.replay_abi(fxp.fxp_pi_init, fxp.fxp_pi_step, v)
+        vectors.replay_abi(fxp.assembly_fixed_pi_state, fxp.helper_fixed_pi_step, v)
 
 
 def test_recorder_refuses_fast_kernel_and_truth_fed():
@@ -313,7 +313,7 @@ def test_reset_marks_and_replay_resets(recorded, spec):
     assert np.flatnonzero(w.reset_before).tolist() == [0, 100]
     assert not np.array_equal(w.act[100:], v.act[100:150])          # the reset re-captured the set-point
     assert vectors.replay(FxpPi(), w, spec).ok
-    assert vectors.replay_abi(fxp.fxp_pi_init, fxp.fxp_pi_step, w).ok
+    assert vectors.replay_abi(fxp.assembly_fixed_pi_state, fxp.helper_fixed_pi_step, w).ok
 
 
 # ----------------------------------------------------------------------------------------- the committed golden vectors
@@ -327,7 +327,7 @@ def test_golden_vector_file_replays_bit_exact():
     assert v.meta["controller"] == "fxp_pi" and v.n_records == 400
     c = FxpPi()
     assert v.meta["controller_params"]["kp_raw"] == c.kp_raw and v.meta["controller_params"]["ki_raw"] == c.ki_raw
-    res = vectors.replay_abi(fxp.fxp_pi_init, fxp.fxp_pi_step, v)
+    res = vectors.replay_abi(fxp.assembly_fixed_pi_state, fxp.helper_fixed_pi_step, v)
     assert res.ok, res.first
 
 

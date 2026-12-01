@@ -4,11 +4,11 @@ the classic integrator failure.
 The design review (docs/research/07_design_critique.md) asks for "float against fixed point within bounds; fixed
 point against RTL, bit-exact". Here:
 
-- Fixed point against itself: fx_pi_update against an exact big-integer reference on random operands (every rounding
+- Fixed point against itself: helper_fixed_pi_update against an exact big-integer reference on random operands (every rounding
   mode, the accumulator saturation, the integrator clamp and the output clamp); the closed loop on the compiled path, on
   the Python path and on the Python path without JIT (test_vectors.py) is bit-identical.
 - Float against fixed point: the float64 twin (same structure, unquantized gains, no accumulator width) on the SAME
-  observations stays within ``mrm.control.fxp.pi_float_bound_codes`` = 1 + 2^-(F+1) (sum |e| + |e_k|) codes at every
+  observations stays within ``mrm.control.fxp.validation_fixed_pi_error_bound`` = 1 + 2^-(F+1) (sum |e| + |e_k|) codes at every
   step (derived in its docstring: the gains are the only quantized operands; docs/research states no numeric
   float-vs-fixed rule). In closed loop the two runs see the same noise draws (counter-based RNG) and differ only through
   the controller: measured and bounded below.
@@ -45,7 +45,7 @@ def _aggressor_scenario():
     return library.assembly_aggressor_direct(waveform="square", power_w=0.05, period_s=2e-3, duty=0.5, phase_s=1e-3)
 
 
-# ------------------------------------------------- exact reference of fx_pi_update (Python integers, Fraction rounding)
+# --------------------------------------- exact reference of helper_fixed_pi_update (Python integers, Fraction rounding)
 
 def _round(q: Fraction, rnd: int) -> int:
     """Round the exact fraction q to an integer with the Rounding mode rnd."""
@@ -66,7 +66,7 @@ def _round(q: Fraction, rnd: int) -> int:
 
 
 def ref_pi_update(e, integ, kp, ki, u0, frac, acc_bits, lo, hi, rnd):
-    """Exact reference of fxp.fx_pi_update with Python integers: (output code, new integrator)."""
+    """Exact reference of fxp.helper_fixed_pi_update with Python integers: (output code, new integrator)."""
     a = integ + e * ki
     a = max(-(1 << (acc_bits - 1)), min((1 << (acc_bits - 1)) - 1, a))
     a = max((lo - u0) << frac, min((hi - u0) << frac, a))
@@ -90,7 +90,7 @@ def test_fx_pi_update_matches_exact_reference():
         e = rng.randint(-65535, 65535) if rng.random() < 0.7 else rng.randint(-50, 50)
         integ = rng.randint(-(1 << (acc_bits - 1)), (1 << (acc_bits - 1)) - 1)
         rnd = rng.randint(0, 4)
-        got = fxp.fx_pi_update(e, integ, kp, ki, u0, frac, acc_bits, lo, hi, rnd)
+        got = fxp.helper_fixed_pi_update(e, integ, kp, ki, u0, frac, acc_bits, lo, hi, rnd)
         assert (int(got[0]), int(got[1])) == ref_pi_update(e, integ, kp, ki, u0, frac, acc_bits, lo, hi, rnd), \
             (e, integ, kp, ki, u0, frac, acc_bits, lo, hi, rnd)
         n += 1
@@ -99,21 +99,21 @@ def test_fx_pi_update_matches_exact_reference():
 
 def test_fxp_pi_quantizes_and_checks_its_formats():
     c = FxpPi()
-    assert c.frac_bits == 20 and str(c.gain_format) == "Q3.20" and c.acc_format.bits == 40
+    assert c.frac_bits == 20 and str(c.gain_format) == "Q3.20" and c.acc_format.helper_word_width == 40
     assert c.kp_raw == round(0.0193 * 2**20) and c.ki_raw == round(0.0148 * 2**20)
-    assert abs(c.kp_q - 0.0193) <= 2**-21 and abs(c.ki_q - 0.0148) <= 2**-21
+    assert abs(c.helper_quantized_proportional_gain - 0.0193) <= 2**-21 and abs(c.helper_quantized_integral_gain - 0.0148) <= 2**-21
     with pytest.raises(OverflowError):
         FxpPi(kp=9.0)                                   # outside Q3.20 (|k| < 8): a design error, never saturated
     with pytest.raises(ValueError, match="fraction bits"):
         FxpPi(gain_format="Q3.20", acc_format="Q19.16")
     with pytest.raises(ValueError, match="int64"):
         FxpPi(gain_format="Q30.20", acc_format="Q19.20")
-    d = FxpPi(setpoint_codes=[40000] * 8).describe()
+    d = FxpPi(setpoint_codes=[40000] * 8).packing_register_settings()
     assert d["setpoint_codes"] == (40000,) * 8 and d["rounding"] == "half_up"
 
 
 def test_fxp_pi_refuses_a_monitor_wider_than_its_error_register():
-    """The int64 exactness of fx_pi_update rests on a 17-bit error (a monitor spanning < 2^16 codes): an 18-bit ADC
+    """The int64 exactness of helper_fixed_pi_update rests on a 17-bit error (a monitor spanning < 2^16 codes): an 18-bit ADC
     is refused at reset instead of silently overflowing the sized products."""
     from mrm.sim import bridge
     with warnings.catch_warnings():
@@ -130,7 +130,7 @@ def test_fxp_pi_refuses_a_monitor_wider_than_its_error_register():
 @nb.njit(cache=True)
 def float_pi_init(spec_i64, spec_f64):
     """Init of the float twin: FxpPi's integer parameters, plus the float gains (kp, ki) from the user floats."""
-    p, _pf, s, _sf = fxp.fxp_pi_init(spec_i64, spec_f64)
+    p, _pf, s, _sf = fxp.assembly_fixed_pi_state(spec_i64, spec_f64)
     n = p[0]
     pf = np.zeros(2)
     pf[0] = api.helper_float_controller_parameter(spec_f64, 0)
@@ -191,7 +191,7 @@ def recorded(cfg):
 
 def test_float_vs_fixed_on_the_same_observations_within_the_derived_bound(recorded):
     """Replay the fixed-point run's observations through the float twin: |u_fixed - u_float| <= 1 + 2^-(F+1)
-    (sum |e| + |e_k|) at every update (pi_float_bound_codes). Measured on this run: at most 1 code."""
+    (sum |e| + |e_k|) at every update (validation_fixed_pi_error_bound). Measured on this run: at most 1 code."""
     v = recorded.vectors
     c = FxpPi()
     res = vectors.replay_abi(float_pi_init, float_pi_step, v,
@@ -210,7 +210,7 @@ def test_float_vs_fixed_on_the_same_observations_within_the_derived_bound(record
         ks = np.flatnonzero(upd[:, i])
         e[ks[1:], i] = y[ks[1:], i] - y[first[i], i]
     abs_sum = np.cumsum(np.abs(e), axis=0)
-    bound = np.vectorize(fxp.pi_float_bound_codes)(abs_sum, np.abs(e), c.frac_bits)
+    bound = np.vectorize(fxp.validation_fixed_pi_error_bound)(abs_sum, np.abs(e), c.frac_bits)
     # a held step keeps the bound of the ring's last update (forward fill along k)
     last = np.where(upd, np.arange(len(y))[:, None], 0)
     last = np.maximum.accumulate(last, axis=0)
@@ -250,11 +250,11 @@ def _integrate(e_seq, ki, int_frac, gain_frac=20):
     """Integrator kept with ``int_frac`` fraction bits: each ki*e (exact at gain_frac bits) is rounded to int_frac
     bits (half-even) before it is accumulated, as an RTL integrator register of that width would be."""
     kq = QFormat(3, gain_frac)
-    ki_raw = kq.quantize(ki)
+    ki_raw = kq.packing_quantized_codes(ki)
     acc = 0
     out = []
     for e in e_seq:
-        inc = fxp.fx_cast(np.int64(e) * ki_raw, gain_frac, 40, int_frac, True, int(Rounding.HALF_EVEN),
+        inc = fxp.helper_fixed_cast(np.int64(e) * ki_raw, gain_frac, 40, int_frac, True, int(Rounding.HALF_EVEN),
                           int(Overflow.SATURATE))
         acc += int(inc)
         out.append(acc * 2.0 ** -int_frac)
@@ -276,5 +276,5 @@ def test_integrator_without_fraction_bits_stalls():
     c = FxpPi()
     a = 0
     for _ in range(200):
-        u, a = fxp.fx_pi_update(20, a, c.kp_raw, c.ki_raw, 30000, 20, 40, 0, 65535, int(Rounding.HALF_UP))
-    assert int(u) == 30000 + round(c.kp_q * 20 + c.ki_q * 20 * 200)
+        u, a = fxp.helper_fixed_pi_update(20, a, c.kp_raw, c.ki_raw, 30000, 20, 40, 0, 65535, int(Rounding.HALF_UP))
+    assert int(u) == 30000 + round(c.helper_quantized_proportional_gain * 20 + c.helper_quantized_integral_gain * 20 * 200)

@@ -20,7 +20,12 @@ _OPTICS_OUT_KEYS = ("phi0", "phi1", "a0", "a1", "e0", "e1", "k2t", "k2d", "trt")
 # enable values at least 0.5 turn the driver on.
 # clip ones density to zero through one, matching the kernel.
 # `differs` marks worlds needing a second heat solve.
-def _data_state_arrays(data_state, B: int, N: int, transition_density_cfg: np.ndarray) -> dict:
+def _data_state_arrays(
+    data_state,
+    B: int,
+    N: int,
+    transition_density_cfg: np.ndarray,
+) -> dict:
     given = dict(data_state or {})
     bad = sorted(set(given) - set(DATA_STATE_KEYS))
     if bad:
@@ -45,10 +50,42 @@ def _data_state_arrays(data_state, B: int, N: int, transition_density_cfg: np.nd
 # retain the single-pass bus and DC thermal map.
 # iterate from the supplied temperatures.
 # return absorbed power, heater power, ring temperature, and heater temperature, each with N values.
-def _hold_in_data_state(data_arrays, b, N, L, v_bias, swing_b, level_b, rp, v_grid, dneff_tab, alpha_tab, cap_tab,
-                        rs_tab, lam_b, t_amb_k, t_ring_k, t_heater_k, det_m, phi_lock, m_up, bus_order, ring_to_line,
-                        bus_t2_b, p_chip_b, ring_fn, rb_fn, thermal_sys, gain_b, ring_obs, heater_obs, junction_src,
-                        driver_src, pp, iterations):
+def _hold_in_data_state(
+    data_arrays,
+    b,
+    N,
+    L,
+    v_bias,
+    swing_b,
+    level_b,
+    rp,
+    v_grid,
+    dneff_tab,
+    alpha_tab,
+    cap_tab,
+    rs_tab,
+    lam_b,
+    t_amb_k,
+    t_ring_k,
+    t_heater_k,
+    det_m,
+    phi_lock,
+    m_up,
+    bus_order,
+    ring_to_line,
+    bus_t2_b,
+    p_chip_b,
+    ring_fn,
+    rb_fn,
+    thermal_sys,
+    gain_b,
+    ring_obs,
+    heater_obs,
+    junction_src,
+    driver_src,
+    pp,
+    iterations,
+):
     from mrm.plant import electrical, phase
     driver_enable = data_arrays["driver_enable"][b]
     transition_density = data_arrays["transition_density"][b]
@@ -92,7 +129,7 @@ def _hold_in_data_state(data_arrays, b, N, L, v_bias, swing_b, level_b, rp, v_gr
             p_abs_w[n] = p_bus_w[l] * ((1.0 - ones_fraction) * optics_outputs["e0"][n, l] * float(level_zero.p_loss[0])
                                        + ones_fraction * optics_outputs["e1"][n, l] * float(level_one.p_loss[0]))
             dlam_dt = rp[n, phase.RING_PARAMETER_COLUMN_THERMAL_TUNING_SLOPE] * (1 + rp[n, phase.RING_PARAMETER_COLUMN_RELATIVE_THERMAL_TUNING_CURVATURE] * (t_ring_k[n] - rp[n, phase.RING_PARAMETER_COLUMN_TUNING_EXPANSION_TEMPERATURE]))
-            d_now = kernel.resonance_detuning(rp[n], lam_b[l], 0.5 * (shift[n, 0] + shift[n, 1]), float(m_up[n]))
+            d_now = kernel.physics_resonance_detuning(rp[n], lam_b[l], 0.5 * (shift[n, 0] + shift[n, 1]), float(m_up[n]))
             t_target_k[n] = t_ring_k[n] + (det_m[n] - d_now) / dlam_dt
             p_bus_w[l] *= (1.0 - ones_fraction) * float(level_zero.physics_through_port_power[0]) + ones_fraction * float(level_one.physics_through_port_power[0])
         src_w = np.zeros(thermal_sys.helper_source_count)
@@ -115,13 +152,28 @@ def _hold_in_data_state(data_arrays, b, N, L, v_bias, swing_b, level_b, rp, v_gr
         t_obs_k = t_amb_k + gain_b @ src_w
         t_ring_k = t_obs_k[ring_obs]
         t_heater_k = t_obs_k[heater_obs]
-    return p_abs_w, p_heater_w, t_ring_k, t_heater_k
+    return (
+        p_abs_w,
+        p_heater_w,
+        t_ring_k,
+        t_heater_k,
+    )
 
 
 # return power in W, voltage in V, and current in A before supply droop.
 # use the static heater driver law with DAC errors and resistance at t_heater_k.
 # the thermal state already includes heating, so pass zero extra self-heating gain.
-def _heater_drive(heater_params, b, n, code, t_heater_k) -> tuple[float, float, float]:
+def _heater_drive(
+    heater_params,
+    b,
+    n,
+    code,
+    t_heater_k,
+) -> tuple[
+    float,
+    float,
+    float,
+]:
     from mrm.plant import electrical
     law = int(heater_params.law[b if heater_params.law.shape[0] > 1 else 0])
     bit_errors = heater_params.bit_err_lsb[min(b, heater_params.bit_err_lsb.shape[0] - 1)]
@@ -145,13 +197,23 @@ def _heater_drive(heater_params, b, n, code, t_heater_k) -> tuple[float, float, 
                                 row(heater_params.v_full_scale_v), row(heater_params.i_full_scale_a),
                                 row(heater_params.p_full_scale_w), row(heater_params.compliance_v), power_w,
                                     voltage_v, current_a, resistance_ohm, flags)
-    return float(power_w[0]), float(voltage_v[0]), float(current_a[0])
+    return (
+        float(power_w[0]),
+        float(voltage_v[0]),
+        float(current_a[0]),
+    )
 
 
 # find the smallest code reaching p_w at the solved heater temperature.
 # bisect the monotone static code-to-power map, including resistance temperature dependence.
 # return NaN when maximum code cannot reach the requested power.
-def _code_for_power(heater_params, b, n, p_w, t_heater_k):
+def _code_for_power(
+    heater_params,
+    b,
+    n,
+    p_w,
+    t_heater_k,
+):
     def power(code):
         return _heater_drive(heater_params, b, n, code, t_heater_k)[0]
     low_code, high_code = int(heater_params.code_lo), int(heater_params.code_hi)

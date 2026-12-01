@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 # outputs
-# What each Truth field (mrm.sim.metrics.TRUTH_FIELDS - meanings in the comments there) is computed from (kernel._truth_a, the oracle for oracle_reloma).
+# What each Truth field (mrm.sim.metrics.TRUTH_FIELDS - meanings in the comments there) is computed from (kernel._physics_evaluate_world_truth, the oracle for oracle_reloma).
 TRUTH_SOURCES = {
     "t_ring_k": "ring_float.t_ring", "t_heater_k": "ring_float.t_heater", "t_pd_k": "ring_float.t_pd",
     "p_heater_w": "ring_float.he_p", "p_abs_w": "selfheat.r_abs_sum", "lam_res_m": "line_float.lam ring_float.det",

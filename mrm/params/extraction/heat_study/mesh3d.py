@@ -30,7 +30,12 @@ class Shape3:
     priority: int = 0
 
     # Boolean mask of the points (x, y, z) inside the shape (edges included).
-    def contains(self, x, y, z):
+    def contains(
+        self: Shape3,
+        x,
+        y,
+        z,
+    ):
         if self.kind == "box":
             x0, x1, y0, y1, z0, z1 = self.par
             return (x >= x0) & (x <= x1) & (y >= y0) & (y <= y1) & (z >= z0) & (z <= z1)
@@ -50,8 +55,14 @@ class Shape3:
 # for the bank test, `leads` adds the heater leads (a via and an M1 Cu line to +y) and `bus` a straight bus waveguide along x.
 # `arcs` = [(centre angle, span)] in rad splits each heater annulus into resistor arcs.
 # the box extends margin_um beyond the rings.
-def bank_geometry3d(cfg: ThermalConfig, centres, margin_um: float = 400.0, leads: bool = True,
-                    bus: bool = True, arcs=None) -> tuple:
+def bank_geometry3d(
+    cfg: ThermalConfig,
+    centres,
+    margin_um: float = 400.0,
+    leads: bool = True,
+    bus: bool = True,
+    arcs=None,
+) -> tuple:
     xs = [c[0] for c in centres]
     x0, x1 = min(xs) - margin_um, max(xs) + margin_um
     y0, y1 = -margin_um, margin_um
@@ -98,15 +109,25 @@ def bank_geometry3d(cfg: ThermalConfig, centres, margin_um: float = 400.0, leads
         # the bus runs along x below the first ring, with a 0.2 um gap to the rib
         y_bus = centres[0][1] - (R + w / 2 + 0.2 + w / 2)
         shapes.append(Shape3("bus", "box", (x0, x1, y_bus - w / 2, y_bus + w / 2, 0.0, tf), "si_film", 3))
-    return shapes, (x0, x1, y0, y1)
+    return (
+        shapes,
+        (x0, x1, y0, y1),
+    )
 
 
 # Conforming tetrahedral mesh of the shapes (gmsh OCC fragment), um.
 # Size field - h_ring in a box around the film of each ring, 3 h_ring in a wider box from 1 um into the BOX to 0.4 um above the pre-metal oxide, and elsewhere 4 h_ring + `growth` per um of distance from the row of rings, capped at h_far.
 # Leads and bus get their own size boxes.
 # returns p (3, N), t (4, E) and the shape index of each tetrahedron (by its centroid, highest priority wins).
-def mesh_3d(shapes: list, cfg: ThermalConfig, centres, h_ring: float, h_far: float = 60.0, growth: float = 0.25,
-            verbose: bool = False):
+def mesh_3d(
+    shapes: list,
+    cfg: ThermalConfig,
+    centres,
+    h_ring: float,
+    h_far: float = 60.0,
+    growth: float = 0.25,
+    verbose: bool = False,
+):
     import gmsh
 
     gmsh.initialize()
@@ -202,7 +223,11 @@ def mesh_3d(shapes: list, cfg: ThermalConfig, centres, h_ring: float, h_far: flo
         best[m] = shp.priority
     if np.any(reg < 0):
         raise RuntimeError("unclassified tetrahedra")
-    return p, t, reg
+    return (
+        p,
+        t,
+        reg,
+    )
 
 
 # return solve(X) for a symmetric positive-definite matrix A.
@@ -210,7 +235,9 @@ def mesh_3d(shapes: list, cfg: ThermalConfig, centres, h_ring: float, h_far: flo
 # stiffness-dominated matrices use pyamg smoothed aggregation if its operator complexity is small.
 # otherwise use Jacobi.
 # large 3-D Krylov reductions pass this callable as their factor factory.
-def amg_factory(A):
+def amg_factory(
+    A,
+):
     import pyamg
 
     A = sp.csr_matrix(A)
@@ -256,7 +283,17 @@ def amg_factory(A):
 # region_vector and point_vector return free-DOF vectors, whereas the AxisymFEM versions return full-DOF vectors.
 class Fem3D:
 
-    def __init__(self, p, t, reg, shapes, mats, z_bot, bc="dirichlet", h_bottom=2e4):
+    def __init__(
+        self: Fem3D,
+        p,
+        t,
+        reg,
+        shapes,
+        mats,
+        z_bot,
+        bc: str = "dirichlet",
+        h_bottom: float = 2e4,
+    ) -> None:
         from skfem import Basis, BilinearForm, ElementTetP1, FacetBasis, LinearForm, MeshTet  # noqa: F401
 
         self.mesh = MeshTet(np.ascontiguousarray(p), np.ascontiguousarray(t))
@@ -284,7 +321,11 @@ class Fem3D:
             fb = FacetBasis(self.mesh, ElementTetP1(), facets=bottom)
 
             @BilinearForm
-            def robin(u, v, w):
+            def robin(
+                u,
+                v,
+                w,
+            ):
                 return h_bottom * 1e-12 * u * v
 
             K = K + robin.assemble(fb)
@@ -297,7 +338,10 @@ class Fem3D:
         self.n = self.free.size
 
     # Uniform load over the named shapes, normalized to sum 1 (a 1 W source or a volume-average observer).
-    def region_vector(self, names) -> np.ndarray:
+    def region_vector(
+        self: Fem3D,
+        names,
+    ) -> np.ndarray:
         from skfem import LinearForm
         nq = self.basis.quadrature[0].shape[1]
         ids = [i for i, s_ in enumerate(self.shapes) if s_.name in names]
@@ -313,17 +357,23 @@ class Fem3D:
     # Observer row v_i = sum_p w_p phi_i(x_p), with the weights normalized to sum 1.
     # pts (3, N) in um.
     # P1 interpolation, with a memory-bounded tetrahedron locator (a KD-tree of the centroids, batched barycentric tests over growing candidate lists. see `locate_tets`).
-    def point_vector(self, pts, wts) -> np.ndarray:
+    def point_vector(
+        self: Fem3D,
+        pts,
+        wts,
+    ) -> np.ndarray:
         pts = np.asarray(pts, float)
         w = np.asarray(wts, float)
         w = w / w.sum()
-        elem, bary = locate_tets(self.mesh.p, self.mesh.t, pts, tree=self._tree())
+        elem, bary = locate_tets(self.mesh.p, self.mesh.t, pts, tree=self._cache_tree())
         v = np.zeros(self.basis.N)
         np.add.at(v, self.mesh.t[:, elem].T.ravel(), (bary * w[:, None]).ravel())
         return v[self.free]
 
     # KD-tree of the tetrahedron centroids (built once).
-    def _tree(self):
+    def _cache_tree(
+        self: Fem3D,
+    ):
         from scipy.spatial import cKDTree
         if not hasattr(self, "_ctree"):
             self._ctree = cKDTree(self.mesh.p[:, self.mesh.t].mean(axis=1).T)
@@ -336,7 +386,14 @@ class Fem3D:
 # multiply the candidate count by four for unlocated points, up to 3072.
 # tol is the allowed negative barycentric coordinate.
 # if no candidate contains a point, use the best tested candidate and clip its negative coordinates before normalizing.
-def locate_tets(p, t, pts, tree=None, k0: int = 12, tol: float = 1e-9):
+def locate_tets(
+    p,
+    t,
+    pts,
+    tree=None,
+    k0: int = 12,
+    tol: float = 1e-9,
+):
     from scipy.spatial import cKDTree
     tree = tree or cKDTree(p[:, t].mean(axis=1).T)
     n_points = pts.shape[1]
@@ -379,19 +436,31 @@ def locate_tets(p, t, pts, tree=None, k0: int = 12, tol: float = 1e-9):
         elem[pending_points] = best_element[pending_points]
         clipped_barycentric = np.clip(best_barycentric[pending_points], 0, None)
         bary[pending_points] = clipped_barycentric / clipped_barycentric.sum(axis=1, keepdims=True)
-    return elem, bary
+    return (
+        elem,
+        bary,
+    )
 
 
 # the ring_mode_weighted observer of a ring centred at (cx, cy), um - the mode-weight cross-section swept around the ring at nphi angles.
 # returns points (3, N), um, and weights w_obs r.
-def ring_points_3d(mw_coarse: ModeWeight, cfg: ThermalConfig, cx: float, cy: float, nphi: int = 48):
+def ring_points_3d(
+    mw_coarse: ModeWeight,
+    cfg: ThermalConfig,
+    cx: float,
+    cy: float,
+    nphi: int = 48,
+):
     phi = (np.arange(nphi) + 0.5) * 2 * np.pi / nphi
     r = mw_coarse.r[:, None]
     x = cx + r * np.cos(phi)[None, :]
     y = cy + r * np.sin(phi)[None, :]
     z = np.broadcast_to(mw_coarse.z[:, None], x.shape)
     w = np.broadcast_to((mw_coarse.w_obs * mw_coarse.r)[:, None], x.shape)
-    return np.vstack([x.ravel(), y.ravel(), z.ravel()]), w.ravel()
+    return (
+        np.vstack([x.ravel(), y.ravel(), z.ravel()]),
+        w.ravel(),
+    )
 
 
 # build, mesh and reduce a 3-D model.
@@ -399,8 +468,19 @@ def ring_points_3d(mw_coarse: ModeWeight, cfg: ThermalConfig, cx: float, cy: flo
 # Sources - the heaters of the rings `driven` (indices into `centres`).
 # Observers, in row order - ring_mode_weighted of every ring, heater_resistor of every ring, then ring_mode_weighted at every `victims` position (probe only - no ring structure there).
 # h_ring - element size at the rings, um.
-def run_3d(cfg: ThermalConfig, centres, driven, h_ring, mw_coarse, leads, bus, per_decade=2.0, margin=400.0, arcs=None,
-           victims=()):
+def run_3d(
+    cfg: ThermalConfig,
+    centres,
+    driven,
+    h_ring,
+    mw_coarse,
+    leads,
+    bus,
+    per_decade: float = 2.0,
+    margin: float = 400.0,
+    arcs=None,
+    victims=(),
+):
     t0 = time.time()
     shapes, _ = bank_geometry3d(cfg, centres, margin_um=margin, leads=leads, bus=bus, arcs=arcs)
     if victims:
@@ -428,4 +508,8 @@ def run_3d(cfg: ThermalConfig, centres, driven, h_ring, mw_coarse, leads, bus, p
             "rom_dc_rel_err": float(np.max(np.abs(fm.dc - dc) / np.abs(dc))), "leads": leads, "bus": bus,
             "margin_um": margin}
     log(f"3-D model ({len(centres)} rings, h {h_ring}): {info}")
-    return dc, fm, info
+    return (
+        dc,
+        fm,
+        info,
+    )

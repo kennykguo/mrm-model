@@ -179,7 +179,10 @@ __all__ = [
 ]
 
 
-def _check_pi_params(p, name: str) -> None:
+def _validation_pi_params(
+    p,
+    name: str,
+) -> None:
     if p.start not in _START:
         raise ValueError(f"{name}: start must be one of {sorted(_START)}, got {p.start!r}")
     if not 0.05 <= p.fraction <= 0.98:
@@ -255,29 +258,64 @@ class PiLock(BaseController):
         start_delay_s: float = 0.0         # hold the hand-off code this long before starting (thermal settling)
         latency_ticks: int = 0             # digital pipeline depth, ticks (the command latches this late)
 
-    def __init__(self, params=None, **overrides):
+    def __init__(
+        self: PiLock,
+        params=None,
+        **overrides,
+    ) -> None:
         super().__init__(params, **overrides)
-        _check_pi_params(self.params, self.name)
+        _validation_pi_params(self.params, self.name)
         self.latency_ticks = int(self.params.latency_ticks)
 
     # the per-step settings tuple of `_pi_ring_step` (same order as its unpacking).
-    def _cfg(self, spec: ControllerSpec) -> tuple:
+    def _cfg(
+        self: PiLock,
+        spec: ControllerSpec,
+    ) -> tuple:
         p = self.params
         self.nominal = NominalModel.from_spec(spec)
         self.law = law_code(p.schedule, self.nominal)
         self.k_c, self.t_ratio = design_pi_gains(spec, self.nominal, p.crossover_hz, p.ti_s)
         self.code_lo, self.code_hi = float(spec.heater_dac.code_min), float(spec.heater_dac.code_max)
-        return (float(p.fraction), self.k_c, self.t_ratio, float(p.k2), float(p.sigma_min), float(p.sigma_max),
-                float(p.map_step_codes), float(p.ramp_step_codes), float(p.recapture_step_codes), float(p.fall_frac),
-                0.0,                          # spare slot (_FP_RESERVED of the compiled layout)
-                float(p.capture_ratio), float(p.capture_min_codes), float(p.lock_tol),
-                float(p.fine_step_codes), float(p.near_ratio), float(p.peak_drop_frac), float(p.guard_frac),
-                float(p.guard_codes), float(p.fall_level), float(p.recapture_level), float(p.recapture_drop),
-                int(self.law), int(p.fit_half_width), int(p.map_settle_steps),
-                int(p.slope_window), int(p.ref_steps), int(round(p.start_delay_s / spec.period_s)), self.code_lo,
-                self.code_hi, float(spec.adc.full_scale_codes), float(p.recapture_span_codes))
+        return (
+            float(p.fraction),
+            self.k_c,
+            self.t_ratio,
+            float(p.k2),
+            float(p.sigma_min),
+            float(p.sigma_max),
+            float(p.map_step_codes),
+            float(p.ramp_step_codes),
+            float(p.recapture_step_codes),
+            float(p.fall_frac),
+            0.0,                          # spare slot (_FP_RESERVED of the compiled layout)
+            float(p.capture_ratio),
+            float(p.capture_min_codes),
+            float(p.lock_tol),
+            float(p.fine_step_codes),
+            float(p.near_ratio),
+            float(p.peak_drop_frac),
+            float(p.guard_frac),
+            float(p.guard_codes),
+            float(p.fall_level),
+            float(p.recapture_level),
+            float(p.recapture_drop),
+            int(self.law),
+            int(p.fit_half_width),
+            int(p.map_settle_steps),
+            int(p.slope_window),
+            int(p.ref_steps),
+            int(round(p.start_delay_s / spec.period_s)),
+            self.code_lo,
+            self.code_hi,
+            float(spec.adc.full_scale_codes),
+            float(p.recapture_span_codes),
+        )
 
-    def reset(self, spec: ControllerSpec) -> None:
+    def reset(
+        self: PiLock,
+        spec: ControllerSpec,
+    ) -> None:
         super().reset(spec)
         params = self.params
         shape = (spec.n_batch, spec.n_rings)
@@ -299,7 +337,10 @@ class PiLock(BaseController):
         self.first = True
         self.y = np.zeros(shape)
 
-    def step(self, obs: Observation) -> dict[str, np.ndarray]:
+    def step(
+        self: PiLock,
+        obs: Observation,
+    ) -> dict[str, np.ndarray]:
         spec = self._require_controller_spec()
         y, ok = block_inputs(obs, self.y)
         self.y = y
@@ -321,17 +362,32 @@ class PiLock(BaseController):
         return {"tx.heater": out}
 
     # (B, N) float array of one per-ring state attribute (u, y, peak, slope, st, ...).
-    def ring_values(self, attr: str) -> np.ndarray:
+    def ring_values(
+        self: PiLock,
+        attr: str,
+    ) -> np.ndarray:
         return np.array([[float(getattr(r, attr)) for r in row] for row in self.rings])
 
-    def telemetry(self) -> dict[str, np.ndarray]:
+    def telemetry(self: PiLock) -> dict[str, np.ndarray]:
         return _pi_telemetry(self.params, self.nominal, self.code_lo, self.code_hi, self.ring_values("st"),
                              self.ring_values("u"), self.ring_values("y"), self.ring_values("peak"),
                              self.ring_values("slope"), self.ring_values("lock_cnt"), self.ring_values("n_fall"))
 
 
 # telemetry of both PiLock forms from the (B, N) state arrays.
-def _pi_telemetry(p, nominal, lo, hi, st, u, y, peak, slope, lock_cnt, n_fall) -> dict[str, np.ndarray]:
+def _pi_telemetry(
+    p,
+    nominal,
+    lo,
+    hi,
+    st,
+    u,
+    y,
+    peak,
+    slope,
+    lock_cnt,
+    n_fall,
+) -> dict[str, np.ndarray]:
     measured_peak = np.where(peak > 0, peak, np.nan)
     normalized_monitor = y / measured_peak
     if nominal.fwhm_pm:
@@ -349,7 +405,13 @@ def _pi_telemetry(p, nominal, lo, hi, st, u, y, peak, slope, lock_cnt, n_fall) -
 
 
 # a per-ring table of the compiled ABI - (N,) floats from None (`default`), a scalar or N values.
-def _ring_list(v, n: int, name: str, default: float, owner: str) -> np.ndarray:
+def _ring_list(
+    v,
+    n: int,
+    name: str,
+    default: float,
+    owner: str,
+) -> np.ndarray:
     if v is None:
         return np.full(n, default, dtype=float)
     values = np.asarray(v, dtype=float).ravel()
@@ -369,16 +431,26 @@ def _ring_list(v, n: int, name: str, default: float, owner: str) -> np.ndarray:
 class PiLockCompiled(CompiledController):
     name = "pi_lock_c"
 
-    def __init__(self, params=None, **overrides):
+    def __init__(
+        self: PiLockCompiled,
+        params=None,
+        **overrides,
+    ) -> None:
         self.params = PiLock._make_params(params, overrides)
-        _check_pi_params(self.params, "pi_lock_c")
+        _validation_pi_params(self.params, "pi_lock_c")
         super().__init__("pi_lock_c", pi_init, pi_step, latency_ticks=int(self.params.latency_ticks))
 
     @classmethod
-    def from_params(cls, params):
+    def from_params(
+        cls: type[PiLockCompiled],
+        params,
+    ) -> "PiLockCompiled":
         return cls(params)
 
-    def reset(self, spec: ControllerSpec) -> None:
+    def reset(
+        self: PiLockCompiled,
+        spec: ControllerSpec,
+    ) -> None:
         p = self.params
         n = spec.n_rings
         cfg = PiLock._cfg(self, spec)               # sets nominal, law, k_c, t_ratio, code_lo, code_hi
@@ -398,7 +470,11 @@ class PiLockCompiled(CompiledController):
         super().reset(spec)
 
     # (B, N) values of per-ring state slot k (a _FS_* slot, or an _IS_* slot with ints=True).
-    def ring_values(self, k: int, ints: bool = False) -> np.ndarray:
+    def ring_values(
+        self: PiLockCompiled,
+        k: int,
+        ints: bool = False,
+    ) -> np.ndarray:
         p_i, _, s_i, s_f = self.state
         n = self.spec.n_rings
         if ints:
@@ -406,7 +482,7 @@ class PiLockCompiled(CompiledController):
         R = _FS_HIST + int(p_i[0, _IP_J]) + 2 * int(p_i[0, _IP_H])
         return np.stack([s_f[:, i * R + k] for i in range(n)], axis=1)
 
-    def telemetry(self) -> dict[str, np.ndarray]:
+    def telemetry(self: PiLockCompiled) -> dict[str, np.ndarray]:
         return _pi_telemetry(self.params, self.nominal, self.code_lo, self.code_hi,
                              self.ring_values(_IS_STATE, True), self.ring_values(_FS_U), self.ring_values(_FS_Y),
                              self.ring_values(_FS_PEAK), self.ring_values(_FS_SLOPE),

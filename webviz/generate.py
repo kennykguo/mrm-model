@@ -826,7 +826,7 @@ class Spectra:
             phi = o[f"phi{lvl}"][k, 0]
             m0 = round(phi / (2 * math.pi))
             # the order whose resonance is nearest the line in wavelength (as Truth's lam_res)
-            d, m = min(((kernel.resonance_detuning(rp, lam_line, o["shift"][k, lvl], float(mm)), mm)
+            d, m = min(((kernel.physics_resonance_detuning(rp, lam_line, o["shift"][k, lvl], float(mm)), mm)
                         for mm in (m0 - 1, m0, m0 + 1)), key=lambda dm: abs(dm[0]))
             lam_r = lam_line + d
             o2 = self.phase_rows(truth, np.array([lam_r]))
@@ -1529,7 +1529,7 @@ def static_s_curve(pp, sysm, truth, u_now, ring=0, t_below_k=75.0, t_above_k=20.
             out["p_h"][i], out["p_abs"][i], out["drop"][i] = p_h, p_abs, drop
             if it == 3:
                 m = round(0.5 * (o["phi0"][k, line] + o["phi1"][k, line]) / (2 * math.pi))
-                out["det"][i] = kernel.resonance_detuning(
+                out["det"][i] = kernel.physics_resonance_detuning(
                     rp_all[k], lam_l[line], 0.5 * (shift[k, 0] + shift[k, 1]), float(m)
                 )
     out["t_h"] = t_h

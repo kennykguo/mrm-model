@@ -67,12 +67,16 @@ class KalmanLQG(BaseController):
         relock_guard_codes: float | None = None   # None - half the nominal hysteresis
         fold_frac: float = 0.6
 
-    def __init__(self, params=None, **kw):
+    def __init__(
+        self: KalmanLQG,
+        params=None,
+        **kw,
+    ) -> None:
         super().__init__(params, **kw)
         self.latency_ticks = int(self.params.latency_ticks)
 
     # -- design (shared with the MPC and the compiled version)
-    def _operating_point(self) -> linear_models.OperatingPoint:
+    def _operating_point(self: KalmanLQG) -> linear_models.OperatingPoint:
         p = self.params
         if p.target == "oma_opt":
             return linear_models.OperatingPoint()
@@ -85,7 +89,10 @@ class KalmanLQG(BaseController):
         raise ValueError(f"target {p.target!r}: oma_opt | detuning | frac_of_peak")
 
     # Linearize spec.nominal (only the nominal design, as the knowledge rules allow) and design the Kalman/LQR gains (deterministic in spec).
-    def build_design(self, spec: ControllerSpec) -> LqgDesign:
+    def build_design(
+        self: KalmanLQG,
+        spec: ControllerSpec,
+    ) -> LqgDesign:
         params = self.params
         linear_models.check_knowledge(spec.knowledge, who=self.name)
         if spec.nominal is None:
@@ -109,14 +116,17 @@ class KalmanLQG(BaseController):
                              f"point: code range, driver compliance or an open-loop-unstable target)")
         return design
 
-    def _acquisition(self) -> Acquisition:
+    def _acquisition(self: KalmanLQG) -> Acquisition:
         p = self.params
         return Acquisition(start=p.start, probe_peak=p.probe_peak, ramp_step=p.ramp_step,
                            ramp_margin_codes=p.ramp_margin_codes, probe_step=p.probe_step,
                            probe_fine_step=p.probe_fine_step, relock_step=p.relock_step,
                            relock_guard_codes=p.relock_guard_codes, fold_frac=p.fold_frac)
 
-    def reset(self, spec: ControllerSpec) -> None:
+    def reset(
+        self: KalmanLQG,
+        spec: ControllerSpec,
+    ) -> None:
         super().reset(spec)
         if self.params.measurement not in ("mean", "latest"):
             raise ValueError("measurement must be mean | latest")
@@ -153,20 +163,27 @@ class KalmanLQG(BaseController):
             sp, n = lm.op, lm.ring
             p_pk = sp.p_abs_w[n] * sp.p_drop_peak_w[n] / sp.p_drop_w[n]
             shift = sp.s_m_per_k[n] * sp.z_opt_k_per_w[n] * p_pk
-            per_code = lm.dc_gain()[1, 0] * lm.selfheat_factor
+            per_code = lm.solver_static_gain()[1, 0] * lm.helper_selfheat_factor
             out.append(shift / per_code)
         return np.array(out)
 
     # -- helpers
     # Measurement on the nominal scale (identity until a peak has been measured).
-    def _norm(self, y):
+    def _norm(
+        self: KalmanLQG,
+        y,
+    ) -> np.ndarray:
         d = self.design
         ypk = self.mem["ypk"]
         scale = (d.y_pk - d.y_zero)[None] / np.maximum(ypk - d.y_zero[None], 1.0)
         return np.where(ypk == d.y_pk[None], y, d.y_zero[None] + (y - d.y_zero[None]) * scale)
 
     # Steady state that explains the measurement at the applied command (warm hand-over).
-    def _init_filter(self, mask, y_n):
+    def _init_filter(
+        self: KalmanLQG,
+        mask,
+        y_n,
+    ) -> None:
         design = self.design
         command_deviation = self.u - design.u0[None]
         monitor_gain_u = np.einsum("nz,nz->n", design.Cy, design.zu)[None]
@@ -178,13 +195,19 @@ class KalmanLQG(BaseController):
     # Heater command (B, N) float codes from the posterior estimate (LQG - u0 - Kf z).
     # `lock` marks the rings in ST_LOCK (the others are ignored by the caller).
     # Subclasses (the MPC) replace this law.
-    def _control(self, lock: np.ndarray) -> np.ndarray:
+    def _control(
+        self: KalmanLQG,
+        lock: np.ndarray,
+    ) -> np.ndarray:
         d = self.design
         udev = -np.einsum("nz,bnz->bn", d.Kf, self.z)
         return d.u0[None] + udev
 
     # advance the estimate with the clipped issued command and the modelled delay states.
-    def _predict(self, mask):
+    def _predict(
+        self: KalmanLQG,
+        mask,
+    ) -> None:
         d = self.design
         udev = self.u - d.u0[None]
         zp = np.einsum("nij,bnj->bni", d.Phi, self.z) + udev[..., None] * d.Gz[None]
@@ -199,7 +222,10 @@ class KalmanLQG(BaseController):
     # delayed states carry them to their modelled actuation time.
     # acquisition states instead run _acq_step and initialize the filter at handoff.
     # retain this measurement/control/prediction order.
-    def step(self, obs: Observation) -> dict[str, np.ndarray]:
+    def step(
+        self: KalmanLQG,
+        obs: Observation,
+    ) -> dict[str, np.ndarray]:
         spec = self._require_controller_spec()
         design = self.design
         y, ok, _ = _measure(obs, self.params.measurement)
@@ -248,7 +274,7 @@ class KalmanLQG(BaseController):
         self._predict(self.state == ST_LOCK)
         return {"tx.heater": u_new.astype(np.int64)}
 
-    def telemetry(self) -> dict[str, np.ndarray]:
+    def telemetry(self: KalmanLQG) -> dict[str, np.ndarray]:
         design = self.design
         lock = self.state == ST_LOCK
         detuning_error_pm = np.einsum("nz,bnz->bn", design.Cd, self.z)          # pm deviation from the target

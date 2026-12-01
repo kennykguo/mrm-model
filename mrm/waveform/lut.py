@@ -52,11 +52,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
-from numba import njit, prange
+from numba import njit
 
 from mrm.waveform.driver import markov_bits, pattern_stats
-from mrm.waveform.eye import _best_phase
-from mrm.waveform.tcmt_time import _mode_step
+from mrm.waveform.normalized import _build_group_nb, normalized_correction, normalized_node, samples_per_bit_for
 
 __all__ = [
     "SCHEMA", "EXTRACTED_DIR", "DEFAULT_AXES", "F6_U_TD", "F6_OMA_D_TD", "N_F6", "F7_OMA_T_TD", "N_F7",
@@ -107,176 +106,9 @@ _STATUS_NAMES = {ST_XC: "|x_c| (detuning/HWHM)", ST_W: "w (swing/FWHM)", ST_P1: 
                  ST_TD: "transition density (incl. td <= 2 min(p1, 1 - p1))", ST_TR: "rise time/UI",
                  ST_TAU: "tau_p/UI", ST_RE: "kappa_e/kappa", ST_NONFINITE: "non-finite input"}
 
-_LN9 = math.log(9.0)   # 10-90 % rise of a single pole = tau_e ln 9
-
-
 # a query outside the stored validity domain of the waveform LUT.
 class LutDomainError(ValueError):
     pass
-
-
-# samples per UI of a normalized node — at least `base`, and h <= tau_p/2 (rounded up to a multiple of 8).
-def samples_per_bit_for(tau_ui: float, base: int = 32) -> int:
-    return max(int(base), 8 * int(math.ceil(2.0 / (8.0 * tau_ui))))
-
-
-# normalized node
-# run one normalized node on an arbitrary cyclic pattern (for example a PRBS), without the table.
-# x0, x1 — the static detunings (2 Delta/kappa) of levels 0 and 1.
-# tau_ui = tau_p/UI.
-# tr_ui = t_r/UI.
-# returns {"u_td", "u_st", "c_mean", "oma_drop_td", "oma_drop_st", "oma_thru_td" (n_re,), "oma_thru_st" (n_re,), "re", "p1", "td", "samples_per_bit"}, with the OMA in u units (drop) and in P_in units (through).
-def normalized_node(x0: float, x1: float, bits, tau_ui: float, tr_ui: float, re_grid=(0.5,), *,
-                    samples_per_bit: int | None = None, n_warm: int | None = None) -> dict:
-    bits = np.ascontiguousarray(np.asarray(bits, dtype=np.uint8))
-    samples = samples_per_bit_for(tau_ui) if samples_per_bit is None else int(samples_per_bit)
-    warm_bits = min(bits.size, 32) if n_warm is None else int(n_warm)
-    coupling_ratios = np.ascontiguousarray(np.asarray(re_grid, dtype=float))
-    energy_outputs = np.zeros(4)
-    through_outputs = np.zeros((2, coupling_ratios.size))
-    _normalized_node_nb(float(x0), float(x1), bits, warm_bits, samples, float(tau_ui), float(tr_ui),
-        coupling_ratios, energy_outputs, through_outputs)
-    p1, td = pattern_stats(bits)
-    return {"u_td": energy_outputs[0], "u_st": energy_outputs[1], "c_mean": energy_outputs[0] / energy_outputs[1],
-        "oma_drop_td": energy_outputs[2], "oma_drop_st": energy_outputs[3],
-            "oma_thru_td": through_outputs[0].copy(), "oma_thru_st": through_outputs[1].copy(),
-                "re": coupling_ratios, "p1": p1, "td": td,
-            "samples_per_bit": samples}
-
-
-# mean-energy correction c = <u>_time / <u>_static of one normalized node (drop, loss, heat).
-def normalized_correction(x0, x1, bits, tau_ui, tr_ui, **kw) -> float:
-    return normalized_node(x0, x1, bits, tau_ui, tr_ui, **kw)["c_mean"]
-
-
-# l(x) = 1/(1 + x^2) — the static normalized stored energy at detuning x.
-@njit(cache=True)
-def _lorentzian(x):
-    return 1.0 / (1.0 + x * x)
-
-
-# largest |level_diff| over the phases, refined by the parabola vertex (the OMA definition of eye.py).
-@njit(cache=True)
-def _oma_max(level_diff):
-    n_phase = level_diff.shape[0]
-    abs_diff = np.empty(n_phase)
-    for j in range(n_phase):
-        abs_diff[j] = abs(level_diff[j])
-    _j_best, _d, peak = _best_phase(abs_diff)
-    return peak
-
-
-# one normalized node (module comments).
-# Simulates the cyclic pattern `bits` (warm-up n_warm bits, then n + 1 recorded bits) at s samples per UI.
-# Writes out6 (4,) = (u_td, u_st with the pattern's p1, oma_drop_td, oma_drop_st) and out7 (2, n_re) =
-# (oma_thru_td, oma_thru_st) per r_e.
-@njit(cache=True)
-def _normalized_node_nb(x0, x1, bits, n_warm, s, tau_ui, tr_ui, re_grid, out6, out7):
-    n = bits.shape[0]
-    n_tot = n_warm + n + 1
-    h = 1.0 / s                                        # step (UI)
-    half_rate = 0.5 / tau_ui                           # 1/(2 tau_p) - the field decay rate (1/UI)
-    beta = -1j * half_rate                             # forcing -i/(2 tau_p)
-    dx = x1 - x0
-    # the single-pole edge e(t) relaxes toward the current bit by this factor per half step
-    edge_decay = math.exp(-0.5 * h * _LN9 / tr_ui) if tr_ui > 0.0 else 0.0
-    b_rec = np.empty((n + 1) * s, np.complex128)       # b at the recorded samples
-    edge = float(bits[(-n_warm) % n])
-    b = -1j / (1.0 + 1j * (x0 + dx * edge))            # start in the static state of the first bit
-    for i in range(n_tot):
-        bit = float(bits[(i - n_warm) % n])
-        if tr_ui <= 0.0:
-            edge = bit
-        recording = i >= n_warm
-        base = (i - n_warm) * s
-        for j in range(s):
-            if recording:
-                b_rec[base + j] = b
-            edge0 = edge
-            edge_mid = bit + (edge0 - bit) * edge_decay
-            edge1 = bit + (edge_mid - bit) * edge_decay
-            lam0 = -half_rate * (1.0 + 1j * (x0 + dx * edge0))
-            lam_mid = -half_rate * (1.0 + 1j * (x0 + dx * edge_mid))
-            lam1 = -half_rate * (1.0 + 1j * (x0 + dx * edge1))
-            b = _mode_step(b, beta, lam0, lam_mid, lam1, h)
-            edge = edge1
-    u_sum = 0.0
-    for k in range(n * s):
-        z = b_rec[k]
-        u_sum += z.real * z.real + z.imag * z.imag
-    n_ones = 0
-    for k in range(n):
-        n_ones += int(bits[k])
-    p1_emp = n_ones / n
-    lor0 = _lorentzian(x0)
-    lor1 = _lorentzian(x1)
-    out6[0] = u_sum / (n * s)
-    out6[1] = p1_emp * lor1 + (1.0 - p1_emp) * lor0
-    out6[3] = abs(lor1 - lor0)
-    n_re = re_grid.shape[0]
-    for r in range(n_re):
-        out7[1, r] = 4.0 * re_grid[r] * (1.0 - re_grid[r]) * abs(lor1 - lor0)
-    if n_ones == 0 or n_ones == n:
-        out6[2] = 0.0
-        for r in range(n_re):
-            out7[0, r] = 0.0
-        return
-    # conditional sums over the phases j in [0, 2s) - sample k s + j is labelled with bit k
-    n_phase = 2 * s
-    u_sum_by_bit = np.zeros((2, n_phase))
-    im_sum_by_bit = np.zeros((2, n_phase))
-    for k in range(n):
-        bit_k = bits[k]
-        for j in range(n_phase):
-            z = b_rec[k * s + j]
-            u_sum_by_bit[bit_k, j] += z.real * z.real + z.imag * z.imag
-            im_sum_by_bit[bit_k, j] += z.imag
-    n1_f = float(n_ones)
-    n0_f = float(n - n_ones)
-    level_diff = np.empty(n_phase)
-    for j in range(n_phase):
-        level_diff[j] = u_sum_by_bit[1, j] / n1_f - u_sum_by_bit[0, j] / n0_f
-    out6[2] = _oma_max(level_diff)
-    for r in range(n_re):
-        r_e = re_grid[r]
-        for j in range(n_phase):
-            # through power / P_in = 1 + 4 r_e Im(b) + 4 r_e^2 u (module comments) - the 1 cancels in P1 - P0
-            level_diff[j] = 4.0 * r_e * (im_sum_by_bit[1, j] / n1_f - im_sum_by_bit[0, j] / n0_f) + 4.0 * r_e * r_e * (
-                u_sum_by_bit[1, j] / n1_f - u_sum_by_bit[0, j] / n0_f)
-        out7[0, r] = _oma_max(level_diff)
-
-
-# all (xc, w, tr, tau) nodes of one pattern, in parallel.
-# out6 (nxc, nw, ntr, ntau, 4) and out7 (nxc, nw, ntr, ntau, 2, nre) as in `_normalized_node_nb`.
-@njit(cache=True, parallel=True)
-def _build_group_nb(ax_xc, ax_w, ax_tr, ax_tau, s_tau, re_grid, bits, n_warm, out6, out7):
-    nxc = ax_xc.shape[0]
-    nw = ax_w.shape[0]
-    ntr = ax_tr.shape[0]
-    ntau = ax_tau.shape[0]
-    total = nxc * nw * ntr * ntau
-    for flat in prange(total):
-        # flat index -> (ix, iw, ir, it), C order over (xc, w, tr, tau)
-        it = flat % ntau
-        r1 = flat // ntau
-        ir = r1 % ntr
-        r2 = r1 // ntr
-        iw = r2 % nw
-        ix = r2 // nw
-        xc = ax_xc[ix]
-        w = ax_w[iw]
-        if w <= 0.0:                    # no swing - the static level, OMA 0
-            static_energy = _lorentzian(xc)
-            out6[ix, iw, ir, it, 0] = static_energy
-            out6[ix, iw, ir, it, 1] = static_energy
-            out6[ix, iw, ir, it, 2] = 0.0
-            out6[ix, iw, ir, it, 3] = 0.0
-            for f in range(2):
-                for r in range(out7.shape[5]):
-                    out7[ix, iw, ir, it, f, r] = 0.0
-            continue
-        _normalized_node_nb(xc - w, xc + w, bits, n_warm, s_tau[it], ax_tau[it], ax_tr[ir], re_grid,
-                            out6[ix, iw, ir, it], out7[ix, iw, ir, it])
 
 
 # lookup kernels
@@ -287,8 +119,25 @@ def _build_group_nb(ax_xc, ax_w, ax_tr, ax_tau, s_tau, re_grid, bits, n_warm, ou
 # it allocates nothing, so an engine kernel can call it (about 1-2 us per call).
 # tab6 (N_F6, n6) and tab7 (N_F7, n6 n_re) are the C-ordered flattened tables over (xc, w, p1, td, tr, tau[, re]).
 @njit(cache=True)
-def lut_eval_nb(ax_xc, ax_w, ax_p1, ax_td, ax_tr, ax_tau, ax_re, tab6, tab7, x0, x1, p1, td, tr_ui, tau_ui, r_e,
-                out):
+def lut_eval_nb(
+    ax_xc: np.ndarray,
+    ax_w: np.ndarray,
+    ax_p1: np.ndarray,
+    ax_td: np.ndarray,
+    ax_tr: np.ndarray,
+    ax_tau: np.ndarray,
+    ax_re: np.ndarray,
+    tab6: np.ndarray,
+    tab7: np.ndarray,
+    x0: float,
+    x1: float,
+    p1: float,
+    td: float,
+    tr_ui: float,
+    tau_ui: float,
+    r_e: float,
+    out: np.ndarray,
+) -> int:
     status = 0
     if not (math.isfinite(x0) and math.isfinite(x1) and math.isfinite(p1) and math.isfinite(td)
             and math.isfinite(tr_ui) and math.isfinite(tau_ui) and math.isfinite(r_e)):
@@ -307,13 +156,13 @@ def lut_eval_nb(ax_xc, ax_w, ax_p1, ax_td, ax_tr, ax_tau, ax_re, tab6, tab7, x0,
     if td > 2.0 * min(p, 1.0 - p) + 1e-9 or td < 0.0:
         status |= ST_TD
     # per axis (0 xc, 1 w, 2 p1, 3 td, 4 tr, 5 tau, 6 re) - cell index i<a>, fraction f<a> in the cell, outside flag o<a>
-    i0, f0, o0 = _locate_cell(ax_xc, xc)
-    i1, f1, o1 = _locate_cell(ax_w, w)
-    i2, f2, o2 = _locate_cell(ax_p1, p)
-    i3, f3, o3 = _locate_cell(ax_td, td)
-    i4, f4, o4 = _locate_cell(ax_tr, tr_ui)
-    i5, f5, o5 = _locate_cell(ax_tau, tau_ui)
-    i6, f6, o6 = _locate_cell(ax_re, r_e)
+    i0, f0, o0 = _helper_locate_cell(ax_xc, xc)
+    i1, f1, o1 = _helper_locate_cell(ax_w, w)
+    i2, f2, o2 = _helper_locate_cell(ax_p1, p)
+    i3, f3, o3 = _helper_locate_cell(ax_td, td)
+    i4, f4, o4 = _helper_locate_cell(ax_tr, tr_ui)
+    i5, f5, o5 = _helper_locate_cell(ax_tau, tau_ui)
+    i6, f6, o6 = _helper_locate_cell(ax_re, r_e)
     if o0:
         status |= ST_XC
     if o1:
@@ -389,8 +238,25 @@ def lut_eval_nb(ax_xc, ax_w, ax_p1, ax_td, ax_tr, ax_tau, ax_re, tab6, tab7, x0,
 # `lut_eval_nb` that raises ValueError outside the validity domain.
 # the Python wrapper WaveformLUT.eval names the offending keys.
 @njit(cache=True)
-def lut_eval_strict_nb(ax_xc, ax_w, ax_p1, ax_td, ax_tr, ax_tau, ax_re, tab6, tab7, x0, x1, p1, td, tr_ui, tau_ui,
-                       r_e, out):
+def lut_eval_strict_nb(
+    ax_xc: np.ndarray,
+    ax_w: np.ndarray,
+    ax_p1: np.ndarray,
+    ax_td: np.ndarray,
+    ax_tr: np.ndarray,
+    ax_tau: np.ndarray,
+    ax_re: np.ndarray,
+    tab6: np.ndarray,
+    tab7: np.ndarray,
+    x0: float,
+    x1: float,
+    p1: float,
+    td: float,
+    tr_ui: float,
+    tau_ui: float,
+    r_e: float,
+    out: np.ndarray,
+) -> int:
     status = lut_eval_nb(ax_xc, ax_w, ax_p1, ax_td, ax_tr, ax_tau, ax_re, tab6, tab7, x0, x1, p1, td, tr_ui, tau_ui,
                          r_e, out)
     if status != 0:
@@ -404,7 +270,18 @@ def lut_eval_strict_nb(ax_xc, ax_w, ax_p1, ax_td, ax_tr, ax_tau, ax_re, tab6, ta
 # the normalization uses the mean kappa of the two levels.
 # Writes out (5,) = (x0, x1, t_r/UI, tau_p/UI, r_e).
 @njit(cache=True)
-def lut_query_nb(phi0, phi1, k2_th, k2_dr, a0, a1, t_rt_s, bitrate_hz, rise_time_s, out):
+def lut_query_nb(
+    phi0: float,
+    phi1: float,
+    k2_th: float,
+    k2_dr: float,
+    a0: float,
+    a1: float,
+    t_rt_s: float,
+    bitrate_hz: float,
+    rise_time_s: float,
+    out: np.ndarray,
+) -> None:
     order = math.floor(0.5 * (phi0 + phi1) / (2.0 * math.pi) + 0.5)
     kappa_e = -math.log1p(-k2_th) / t_rt_s
     kappa_d = -math.log1p(-k2_dr) / t_rt_s
@@ -420,18 +297,37 @@ def lut_query_nb(phi0, phi1, k2_th, k2_dr, a0, a1, t_rt_s, bitrate_hz, rise_time
 
 # (i, f, outside) of v on the increasing axis ax — the cell [ax[i], ax[i+1]], the fraction f in it, and whether v lies outside the axis (then v is clamped to the nearest end).
 @njit(cache=True)
-def _locate_cell(ax, v):
+def _helper_locate_cell(
+    ax: np.ndarray,
+    v: float,
+) -> tuple[
+    int,
+    float,
+    bool,
+]:
     n = ax.shape[0]
     if v < ax[0]:
-        return 0, 0.0, True
+        return (
+            0,
+            0.0,
+            True,
+        )
     if v > ax[n - 1]:
-        return n - 2, 1.0, True
+        return (
+            n - 2,
+            1.0,
+            True,
+        )
     i = np.searchsorted(ax, v, side="right") - 1
     if i > n - 2:
         i = n - 2
     if i < 0:
         i = 0
-    return i, (v - ax[i]) / (ax[i + 1] - ax[i]), False
+    return (
+        i,
+        (v - ax[i]) / (ax[i + 1] - ax[i]),
+        False,
+    )
 
 
 # table object
@@ -453,7 +349,9 @@ class WaveformLUT:
     path: str | None = None
     sha256: str | None = None
 
-    def __post_init__(self):
+    def __post_init__(
+        self: WaveformLUT,
+    ) -> None:
         self.axes = {k: np.ascontiguousarray(np.asarray(v, dtype=float)) for k, v in self.axes.items()}
         for k in _TAB6_AXES + ("re",):
             axis = self.axes[k]
@@ -466,7 +364,9 @@ class WaveformLUT:
 
     # validity domain {key — [lo, hi]} (plus the feasibility rule td <= 2 min(p1, 1 - p1)).
     @property
-    def domain(self) -> dict:
+    def domain(
+        self: WaveformLUT,
+    ) -> dict:
         axes = self.axes
         return {"abs_xc": [0.0, float(axes["xc"][-1])], "w": [0.0, float(axes["w"][-1])],
                 "p1": [float(axes["p1"][0]), float(axes["p1"][-1])], "td": [0.0, float(axes["td"][-1])],
@@ -475,17 +375,39 @@ class WaveformLUT:
                 "r_e": [float(axes["re"][0]), float(axes["re"][-1])]}
 
     # (ax_xc, ax_w, ax_p1, ax_td, ax_tr, ax_tau, ax_re, tab6, tab7) — the leading arguments of lut_eval_nb.
-    def kernel_args(self) -> tuple:
+    def kernel_args(
+        self: WaveformLUT,
+    ) -> tuple:
         axes = self.axes
-        return (axes["xc"], axes["w"], axes["p1"], axes["td"], axes["tr"], axes["tau"], axes["re"], self.tab6,
-            self.tab7)
+        return (
+            axes["xc"],
+            axes["w"],
+            axes["p1"],
+            axes["td"],
+            axes["tr"],
+            axes["tau"],
+            axes["re"],
+            self.tab6,
+            self.tab7,
+        )
 
     # python lookup.
     # with `strict`, raises LutDomainError outside the domain and names the keys.
     # else returns
     # the clamped values with "status".
     # Keys — c_mean, c_oma_thru, d_oma_thru, c_oma_drop, d_oma_drop, d_mean_u, status.
-    def eval(self, x0, x1, p1, td, tr_ui, tau_ui, r_e=0.5, *, strict: bool = True) -> dict:
+    def eval(
+        self: WaveformLUT,
+        x0,
+        x1,
+        p1,
+        td,
+        tr_ui,
+        tau_ui,
+        r_e=0.5,
+        *,
+        strict: bool = True,
+    ) -> dict:
         out = np.zeros(N_OUT)
         status = lut_eval_nb(*self.kernel_args(), float(x0), float(x1), float(p1), float(td), float(tr_ui),
                              float(tau_ui), float(r_e), out)
@@ -501,7 +423,14 @@ class WaveformLUT:
 
     # artefact
     # write waveform_lut_<name>.npz (float32 tables, compressed) and its sidecar waveform_lut_<name>.json.
-    def save(self, name: str, out_dir: Path | None = None) -> tuple[Path, Path]:
+    def save(
+        self: WaveformLUT,
+        name: str,
+        out_dir: Path | None = None,
+    ) -> tuple[
+        Path,
+        Path,
+    ]:
         directory = Path(out_dir) if out_dir is not None else EXTRACTED_DIR
         directory.mkdir(parents=True, exist_ok=True)
         path = directory / f"waveform_lut_{name}.npz"
@@ -533,12 +462,19 @@ class WaveformLUT:
         side_path = directory / f"waveform_lut_{name}.json"
         side_path.write_text(json.dumps(sidecar, indent=1, sort_keys=False))
         self.path, self.sha256 = str(path), sidecar["sha256"]
-        return path, side_path
+        return (
+            path,
+            side_path,
+        )
 
 
 # load waveform_lut_<name>.npz (or a path), and verify its sha256 against the sidecar and its config hash.
 # the artefact rules are in docs/ARCHITECTURE.md, "Artefact formats".
-def load_lut(name_or_path: str | Path = "nrz", *, verify: bool = True) -> WaveformLUT:
+def load_lut(
+    name_or_path: str | Path = "nrz",
+    *,
+    verify: bool = True,
+) -> WaveformLUT:
     path = Path(name_or_path)
     if path.suffix != ".npz":
         path = EXTRACTED_DIR / f"waveform_lut_{name_or_path}.npz"
@@ -589,8 +525,15 @@ def _config_hash(config: dict) -> str:
 # the td = 0
 # and w = 0 nodes are exact without simulation (no transitions — the static levels. no swing — u = L(x_c), OMA 0).
 # U_TD is stored as c_node x U_ST(nominal p1), so the analytic static part of the lookup carries the node's own correction exactly.
-def build_lut(axes: dict | None = None, *, n_bits: int = 1024, n_warm: int = 32, base_samples: int = 32,
-              seed: int = 2026, progress: bool = False) -> WaveformLUT:
+def build_lut(
+    axes: dict | None = None,
+    *,
+    n_bits: int = 1024,
+    n_warm: int = 32,
+    base_samples: int = 32,
+    seed: int = 2026,
+    progress: bool = False,
+) -> WaveformLUT:
     import time
 
     ax = {k: np.asarray(v, dtype=float) for k, v in (DEFAULT_AXES if axes is None else axes).items()}
@@ -641,8 +584,15 @@ def build_lut(axes: dict | None = None, *, n_bits: int = 1024, n_warm: int = 32,
 # the test quantity of the LUT requirement — |c_mean - 1|, the correction to the mean drop power, for PRBS data.
 # for PRBS-`order` data at tau_p/UI = tau_ui (3 ps at a 20 ps UI is 0.15), computed directly (without the table) over a grid of detuning x_c, swing w and edge rise time t_r/UI.
 # returns the maximum and where it occurs, the largest swing below which the correction stays under `limit` for every x_c and t_r, the maxima per swing and the full grid ("c_mean").
-def prbs_mean_correction_check(tau_ui: float = 0.15, *, order: int = 9, xc=None, w=None, tr=None,
-                               limit: float = 0.03) -> dict:
+def prbs_mean_correction_check(
+    tau_ui: float = 0.15,
+    *,
+    order: int = 9,
+    xc=None,
+    w=None,
+    tr=None,
+    limit: float = 0.03,
+) -> dict:
     from mrm.waveform.driver import prbs
     xc = np.asarray(DEFAULT_AXES["xc"] if xc is None else xc, float)
     w = np.asarray([0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.6, 0.8, 1.0] if w is None else w, float)
@@ -671,8 +621,13 @@ def prbs_mean_correction_check(tau_ui: float = 0.15, *, order: int = 9, xc=None,
 # the through-OMA difference |d(oma_td - oma_st)| relative to the largest static through OMA at that swing (4 r_e (1 - r_e) max_x |L(x + w) - L(x - w)|).
 # and the OMA ratio error where the static OMA exceeds 25 % of that maximum.
 # practical=True restricts the queries to x_c 0.3-3, w 0.05-0.6, p1 = td = 0.5, t_r <= 0.5, tau 0.1-0.2 and r_e 0.4-0.6.
-def interpolation_check(lut: WaveformLUT, n_random: int = 200, seed: int = 7, n_bits: int = 1024,
-                        practical: bool = False) -> dict:
+def interpolation_check(
+    lut: WaveformLUT,
+    n_random: int = 200,
+    seed: int = 7,
+    n_bits: int = 1024,
+    practical: bool = False,
+) -> dict:
     rng = np.random.default_rng(seed)
     axes = lut.axes
     err_c_mean, err_oma_diff, err_oma_ratio = [], [], []

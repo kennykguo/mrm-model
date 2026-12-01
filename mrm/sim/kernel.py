@@ -11,12 +11,12 @@ import numpy as np
 from numba import njit, types
 
 from mrm.sim.tick.absorption import (
-    eng_commit,
-    eng_pabs,
+    physics_commit_optical_power_for_tick,
+    physics_trial_absorption_for_tick,
 )
 from mrm.sim.tick.charge import (
-    cumulative_capacitance,
-    swing_capacitance_row,
+    physics_integrated_charge_table,
+    physics_swing_capacitance_row,
 )
 from mrm.sim.tick.delivery import (
     _sync_act_a,
@@ -38,7 +38,7 @@ from mrm.sim.tick.heat_paths import (
     _thermal_gains,
 )
 from mrm.sim.tick.heat_step import (
-    _implicit_step_eng,
+    _solver_coupled_temperatures_for_tick,
 )
 from mrm.sim.tick.heaters import (
     physics_apply_heater_drive,
@@ -281,16 +281,16 @@ from mrm.sim.tick.optical_state import (
     E_THRU,
     N_EXT,
     cache_update_laser_wavelengths,
-    cold_coordinate,
-    dphi_dlamres,
-    extend_selfheat_rows,
-    resonance_detuning,
+    solver_cold_phase_coordinate,
+    physics_shifted_phase_sensitivity,
+    packing_extend_self_heating_rows,
+    physics_resonance_detuning,
 )
 from mrm.sim.tick.oracle import (
-    _oracle,
+    _physics_record_oracle_for_world,
 )
 from mrm.sim.tick.self_heating import (
-    _solve_ring_eng,
+    _solver_ring_temperature_for_tick,
 )
 from mrm.sim.tick.sensors import (
     io_sample_world_sensors,
@@ -302,12 +302,12 @@ from mrm.sim.tick.timeline import (
     _world_loop,
 )
 from mrm.sim.tick.truth import (
-    _truth_a,
-    truth_row,
+    _physics_evaluate_world_truth,
+    physics_record_world_truth,
 )
 from mrm.sim.tick.views import (
-    _scenario_eval,
-    _world_row,
+    _assembly_world_scenario_values,
+    _helper_world_row,
 )
 from mrm.sim.tick.world import (
     _world_block,
@@ -545,29 +545,29 @@ __all__ = [
     '_as_unsigned_array_index',
     '_auto_substep_a',
     '_find_dead_sources',
-    '_implicit_step_eng',
+    '_solver_coupled_temperatures_for_tick',
     '_lag_lists',
     '_lag_pair_tables',
     '_layout_sig',
     '_live_lags',
-    '_oracle',
+    '_physics_record_oracle_for_world',
     '_pack_lag_coefs',
     '_pack_source_inputs',
-    '_scenario_eval',
-    '_solve_ring_eng',
+    '_assembly_world_scenario_values',
+    '_solver_ring_temperature_for_tick',
     '_sync_act_a',
     '_thermal_gains',
-    '_truth_a',
+    '_physics_evaluate_world_truth',
     '_world_block',
     '_world_loop',
-    '_world_row',
+    '_helper_world_row',
     'cache_update_laser_wavelengths',
-    'cold_coordinate',
-    'cumulative_capacitance',
-    'dphi_dlamres',
-    'eng_commit',
-    'eng_pabs',
-    'extend_selfheat_rows',
+    'solver_cold_phase_coordinate',
+    'physics_integrated_charge_table',
+    'physics_shifted_phase_sensitivity',
+    'physics_commit_optical_power_for_tick',
+    'physics_trial_absorption_for_tick',
+    'packing_extend_self_heating_rows',
     'get_run_block',
     'io_apply_world_inputs',
     'io_record_world_endpoint',
@@ -576,15 +576,27 @@ __all__ = [
     'physics_apply_heater_drive',
     'physics_prepare_ring_drive',
     'release_row',
-    'resonance_detuning',
-    'swing_capacitance_row',
-    'truth_row',
+    'physics_resonance_detuning',
+    'physics_swing_capacitance_row',
+    'physics_record_world_truth',
 ]
 
 
 # run complete blocks for worlds b0 <= b < b1.
 # worlds share no tick barrier or reduction, so each can advance independently.
-def _run_chunk_py(step_fn, fast_fn, P, S, k0, n_ticks, mode, resume, b0, b1, done):
+def _run_chunk_py(
+    step_fn,
+    fast_fn,
+    P,
+    S,
+    k0,
+    n_ticks,
+    mode,
+    resume,
+    b0,
+    b1,
+    done,
+) -> None:
     for b in range(b0, b1):
         done[b] = _world_block(step_fn, fast_fn, b, k0, n_ticks, mode, resume, P, S)
 
@@ -606,7 +618,10 @@ def _threads() -> int:
 # cache each chunk function by argument types across processes.
 # dtype or dimension changes need a new function, while size and value changes do not.
 # NUMBA_DISABLE_JIT=1 runs the Python function sequentially.
-def get_run_block(P, S):
+def get_run_block(
+    P,
+    S,
+):
     from numba.core.config import DISABLE_JIT
     if DISABLE_JIT:
         chunk = _run_chunk_py
@@ -621,7 +636,18 @@ def get_run_block(P, S):
             chunk = njit(sig, nogil=True, cache=True)(_run_chunk_py)
             _RUN_CHUNKS[sig] = chunk
 
-    def run_block(step_fn, fast_fn, P, S, k0, n_ticks, mode, resume, done, n_threads=None):
+    def run_block(
+        step_fn,
+        fast_fn,
+        P,
+        S,
+        k0,
+        n_ticks,
+        mode,
+        resume,
+        done,
+        n_threads=None,
+    ) -> None:
         global _POOL
         n_worlds = done.shape[0]
         worker_count = min(n_worlds, _threads() if n_threads is None else max(1, int(n_threads)))

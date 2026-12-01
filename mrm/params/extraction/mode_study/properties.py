@@ -13,7 +13,10 @@ from mrm.units import T0_K
 
 # bent n_eff over the wavelength grid (nm) at radius R (um) and T_ref, with polynomial fits about lambda0.
 # poly2 holds c0, c1, c2 of n_eff = c0 + c1 d + c2 d^2 with d = lambda - lambda0 in nm (poly3 to third order), and the largest residuals of the quadratic fit.
-def lambda_sweep(ex: Extractor, R: float) -> dict:
+def lambda_sweep(
+    ex: Extractor,
+    R: float,
+) -> dict:
     lam_nm = np.array(ex.settings.lam_grid_nm, float)
     if ex.xs.lam0_um != common.LAM0_UM:                    # de Cea - +-50 nm about its own lambda0
         lam_nm = np.round(ex.xs.lam0_um * 1e3 + (lam_nm - 1310.0), 3)
@@ -33,7 +36,10 @@ def lambda_sweep(ex: Extractor, R: float) -> dict:
 # dlambda/dT = (lambda / n_g) (dn_eff/dT + n_eff alpha_L), pm/K, with the substrate-clamped alpha_L of Si.
 # the thermo-optic part alone is reported too.
 # Also an n_eff(lambda, T) table on five wavelengths (one with --quick).
-def thermal_sweep(ex: Extractor, R: float) -> dict:
+def thermal_sweep(
+    ex: Extractor,
+    R: float,
+) -> dict:
     from mrm import materials
     rows = []
     for tc in ex.settings.t_list_c:
@@ -61,7 +67,11 @@ def thermal_sweep(ex: Extractor, R: float) -> dict:
 # the identity sum_i n_g,i dn_eff/dn_i = n_g (material group indices n_g,i) checks the weights against the FD
 # group index.
 # `identity_residual` is the difference.
-def index_weight_block(ex: Extractor, R: float | None, t_k: float | None = None) -> dict:
+def index_weight_block(
+    ex: Extractor,
+    R: float | None,
+    t_k: float | None = None,
+) -> dict:
     t_k = ex.t_ref_k if t_k is None else t_k
     weights = ex.index_weights_fd(R=R, t_k=t_k)
     ng_material = common.group_indices(ex.xs, ex.lam0_um, t_k)
@@ -83,7 +93,10 @@ def index_weight_block(ex: Extractor, R: float | None, t_k: float | None = None)
 
 # poynting power and electric-energy fractions per material, the Poynting mode area (um^2), the TE fraction
 # and the power centroid x (um, positive = outer side) of one mode.
-def fractions_block(m: common.ModeSol, xs: common.XSec) -> dict:
+def fractions_block(
+    m: common.ModeSol,
+    xs: common.XSec,
+) -> dict:
     regs = ["core"] + (["slab"] if xs.is_rib else []) + ["box", "clad"] + (["air"] if "air" in m.regions else [])
     power_fractions = {r: m.power_fraction(r) for r in regs}
     energy_fractions = {r: m.energy_fraction(r) for r in regs}
@@ -105,8 +118,15 @@ def fractions_block(m: common.ModeSol, xs: common.XSec) -> dict:
 # report the first successful configuration.
 # with `full`, four more choices of PML strength, thickness, and window estimate the spread.
 # loss below 1e-6 dB/cm is treated as numerical noise and reported as zero with an upper bound.
-def radiation_loss(ex: Extractor, R: float, *, family: str = "TE0", full: bool = True,
-                   n_guess: float | None = None, near: float | None = None) -> dict:
+def radiation_loss(
+    ex: Extractor,
+    R: float,
+    *,
+    family: str = "TE0",
+    full: bool = True,
+    n_guess: float | None = None,
+    near: float | None = None,
+) -> dict:
     cfgs = [(1.0, 2.0, 0.0)]
     if full:
         cfgs += [(1.0, 4.0, 0.0), (1.5, 2.0, 0.0), (1.0, 2.0, 1.0), (2.0, 3.0, 1.0)]
@@ -138,7 +158,13 @@ def radiation_loss(ex: Extractor, R: float, *, family: str = "TE0", full: bool =
 
 # tidy3D local-solver cross-check of n_eff at the same r_ref (um), straight and bent (the mean of +R and -R), on three grids with Richardson extrapolation.
 # compared with the FEM values (exact and isotropic bend).
-def tidy3d_block(ex: Extractor, R: float, fem_bent: float, fem_straight: float, fem_iso: float) -> dict:
+def tidy3d_block(
+    ex: Extractor,
+    R: float,
+    fem_bent: float,
+    fem_straight: float,
+    fem_iso: float,
+) -> dict:
     rows = []
     for dl in ex.settings.tidy3d_dl:
         t0 = time.time()
@@ -166,7 +192,10 @@ def tidy3d_block(ex: Extractor, R: float, fem_bent: float, fem_straight: float, 
 # check whether TM0 and TE1 could produce additional ring resonances.
 # solve straight and bent modes, then record confinement and radiation loss.
 # a family that fails the guidance checks cannot provide a useful high-Q dip.
-def family_block(ex: Extractor, R: float) -> dict:
+def family_block(
+    ex: Extractor,
+    R: float,
+) -> dict:
     n = common.indices(ex.xs, ex.lam0_um, ex.t_ref_k)
     n_slab = {p: slab_neff(n["box"], n["si"], n["clad"], ex.xs.slab_nm * 1e-3, ex.lam0_um, p) if ex.xs.is_rib else None
               for p in ("TE", "TM")}
@@ -212,7 +241,11 @@ def family_block(ex: Extractor, R: float) -> dict:
 # geometry Jacobian by central differences at fixed r_ref and T_ref, per nm of width, film and slab.
 # outputs — n_eff, lambda_res (at fixed order and radius — (lambda0 / n_g) dn_eff/dp), n_g, dlambda/dT and alpha_rad (from the first PML configuration).
 # `base` holds the nominal n_g.
-def jacobian_block(ex: Extractor, R: float, base: dict) -> dict:
+def jacobian_block(
+    ex: Extractor,
+    R: float,
+    base: dict,
+) -> dict:
     from mrm import materials
     d_names, rows = [], {}
     outs = {"n_eff_per_nm": [], "lambda_res_nm_per_nm": [], "n_g_per_nm": [], "dlambda_dt_pm_per_k_per_nm": [],
@@ -254,7 +287,11 @@ def jacobian_block(ex: Extractor, R: float, base: dict) -> dict:
 
 
 # n_eff, n_g and the PML radiation loss for several slab thicknesses (nm) at radius R (um).
-def slab_sweep(ex: Extractor, R: float, slabs_nm=(40.0, 50.0, 60.0, 80.0, 100.0)) -> dict:
+def slab_sweep(
+    ex: Extractor,
+    R: float,
+    slabs_nm=(40.0, 50.0, 60.0, 80.0, 100.0),
+) -> dict:
     rows = []
     for s in slabs_nm:
         xs2 = ex.xs.replace(slab_nm=s)
@@ -274,7 +311,14 @@ def slab_sweep(ex: Extractor, R: float, slabs_nm=(40.0, 50.0, 60.0, 80.0, 100.0)
 # n_Si = 3.485 at 1545.2 nm.
 # the film is "roughly 100 nm", so the model is also swept over 80-120 nm.
 # `weights` and `fractions` are the index-weight and fraction blocks of the bent mode.
-def decea_compare(ex: Extractor, R: float, n_b: float, ng_b: float, weights: dict, fractions: dict) -> dict:
+def decea_compare(
+    ex: Extractor,
+    R: float,
+    n_b: float,
+    ng_b: float,
+    weights: dict,
+    fractions: dict,
+) -> dict:
     R_out = 10.0
     lam = ex.lam0_um
     gamma_rob = weights["perturbation"]["si"]

@@ -37,7 +37,18 @@ class Var:
 # `by` gives the writer description.
 # `deps` is a space-separated list of dependency names.
 # the helper turns that list into an immutable tuple.
-def F(name, meaning, unit, kind, by, deps="", note="", init="", const=None, sym="") -> Var:
+def F(
+    name,
+    meaning,
+    unit,
+    kind,
+    by,
+    deps="",
+    note="",
+    init="",
+    const=None,
+    sym="",
+) -> Var:
     return Var(name, meaning, unit, kind, by, _split(deps), note, init, const, sym)
 
 
@@ -58,16 +69,19 @@ class Block:
 
     # the row names in layout order.
     @property
-    def names(self) -> tuple:
+    def names(self: Block) -> tuple:
         return tuple(f.name for f in self.fields)
 
     # return the row index name, using its explicit override or this block prefix.
-    def const(self, f: Var) -> str:
+    def const(
+        self: Block,
+        f: Var,
+    ) -> str:
         return f.const or self.prefix + f.name.upper()
 
     # map each row name to its position in the block.
     @property
-    def index(self) -> dict:
+    def index(self: Block) -> dict:
         return {n: i for i, n in enumerate(self.names)}
 
 
@@ -91,7 +105,18 @@ class ShRow:
 
 
 # build a packed self-heating row and split its dependency names into a tuple.
-def R(name, const, shape, unit, kind, by, deps="", meaning=None, note="", sym="") -> ShRow:
+def R(
+    name,
+    const,
+    shape,
+    unit,
+    kind,
+    by,
+    deps="",
+    meaning=None,
+    note="",
+    sym="",
+) -> ShRow:
     return ShRow(name, const, shape, unit, kind, by, _split(deps), meaning, note, sym)
 
 
@@ -116,7 +141,19 @@ class Arr:
 
 
 # build a KState array record and split its dependency names into a tuple.
-def A(name, meaning, unit, shape, kind, by, deps="", note="", init="", block=None, sym="") -> Arr:
+def A(
+    name,
+    meaning,
+    unit,
+    shape,
+    kind,
+    by,
+    deps="",
+    note="",
+    init="",
+    block=None,
+    sym="",
+) -> Arr:
     return Arr(name, meaning, unit, shape, kind, by, _split(deps), note, init, block, sym)
 
 
@@ -145,5 +182,13 @@ class ParamGroup:
 
 
 # build a fixed kernel parameter and split its source names into a tuple.
-def K(name, meaning, unit, shape, src="", note="", sym="") -> Param:
+def K(
+    name,
+    meaning,
+    unit,
+    shape,
+    src="",
+    note="",
+    sym="",
+) -> Param:
     return Param(name, meaning, unit, shape, _split(src), note, sym)

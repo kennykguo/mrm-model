@@ -24,8 +24,18 @@ from mrm.params.extraction.heat_study.mesh import Rect
 # material properties are fixed for each solve.
 class AxisymFEM:
 
-    def __init__(self, p, t, region, rects: list[Rect], mats: dict, z_bot: float, bc: str = "robin",
-                 h_bottom: float = 2e4, order: int = 2):
+    def __init__(
+        self: AxisymFEM,
+        p,
+        t,
+        region,
+        rects: list[Rect],
+        mats: dict,
+        z_bot: float,
+        bc: str = "robin",
+        h_bottom: float = 2e4,
+        order: int = 2,
+    ) -> None:
         from skfem import Basis, ElementTriP1, ElementTriP2, FacetBasis, MeshTri, BilinearForm
         from skfem.helpers import dot, grad  # noqa: F401
 
@@ -60,7 +70,11 @@ class AxisymFEM:
             fb = FacetBasis(self.mesh, elem, facets=bottom)
 
             @BilinearForm
-            def robin(u, v, w):
+            def robin(
+                u,
+                v,
+                w,
+            ):
                 return 2 * np.pi * w.x[0] * h_bottom * 1e-12 * u * v      # h in W/(m^2 K), area in um^2
 
             K = K + robin.assemble(fb)
@@ -77,7 +91,10 @@ class AxisymFEM:
 
     # functionals
     # Density per element from {region name: density} (0 outside the named regions).
-    def _elem_weights(self, regions: dict) -> np.ndarray:
+    def _helper_elem_weights(
+        self: AxisymFEM,
+        regions: dict,
+    ) -> np.ndarray:
         dens = np.zeros(self.mesh.nelements)
         for name, d in regions.items():
             ids = [i for i, n in enumerate(self.region_names) if n == name]
@@ -90,11 +107,14 @@ class AxisymFEM:
     # used as a source column, the vector distributes 1 W.
     # used as an observer row, it gives the same volume-weighted temperature average.
     # restrict removes fixed-temperature DOFs before a solve.
-    def region_vector(self, regions: dict) -> np.ndarray:
+    def region_vector(
+        self: AxisymFEM,
+        regions: dict,
+    ) -> np.ndarray:
         from skfem import LinearForm
 
         nq = self.basis.quadrature[0].shape[1]
-        dens = np.repeat(self._elem_weights(regions)[:, None], nq, axis=1)
+        dens = np.repeat(self._helper_elem_weights(regions)[:, None], nq, axis=1)
 
         @LinearForm
         def lf(v, w):
@@ -107,7 +127,11 @@ class AxisymFEM:
     # pts (2, N) - the points (r, z), um.
     # wts (N,) - positive weights.
     # returns the full-DOF vector.
-    def point_vector(self, pts, wts) -> np.ndarray:
+    def point_vector(
+        self: AxisymFEM,
+        pts,
+        wts,
+    ) -> np.ndarray:
         pts = np.asarray(pts, float)
         w = np.asarray(wts, float)
         w = w / w.sum()
@@ -118,7 +142,10 @@ class AxisymFEM:
         return v
 
     # Full-DOF vectors (N,) or (N, m) -> free DOFs.
-    def restrict(self, V) -> np.ndarray:
+    def restrict(
+        self: AxisymFEM,
+        V,
+    ) -> np.ndarray:
         V = np.asarray(V)
         return V[self.free] if V.ndim == 1 else V[self.free, :]
 
@@ -126,21 +153,33 @@ class AxisymFEM:
     # exact DC gains C K^-1 B, (O, S) in K/W.
     # B (n, S) and C (O, n) are on the free DOFs.
     # the factorization of K is cached until `release`.
-    def dc(self, B, C) -> np.ndarray:
+    def dc(
+        self: AxisymFEM,
+        B,
+        C,
+    ) -> np.ndarray:
         if self._lu0 is None:
             self._lu0 = spla.splu(self.K, permc_spec=PERMC)
         X = self._lu0.solve(np.asarray(B, float))
         return np.asarray(C @ X)
 
     # drop the cached DC factorization (memory).
-    def release(self) -> None:
+    def release(
+        self: AxisymFEM,
+    ) -> None:
         self._lu0 = None
 
     # return C (K + j omega M)^-1 B in K/W at frequencies f_hz.
     # B has shape (n_free, S), C has shape (O, n_free), and the complex result has shape (O, S, F).
     # omega = 2 pi f in rad/s.
     # each nonzero frequency requires a separate sparse LU factorization.
-    def freq(self, B, C, f_hz, log_fn=None) -> np.ndarray:
+    def freq(
+        self: AxisymFEM,
+        B,
+        C,
+        f_hz,
+        log_fn=None,
+    ) -> np.ndarray:
         B = np.asarray(B, complex)
         out = np.zeros((C.shape[0], B.shape[1], len(f_hz)), complex)
         for i, f in enumerate(f_hz):
@@ -161,7 +200,15 @@ class AxisymFEM:
     # each step first uses the trapezoidal rule to reach t + g dt, then BDF2 to reach t + dt.
     # g = 2 - sqrt(2) makes both stages use M + a dt K, where a = g/2.
     # one LU serves each step-size level.
-    def step(self, B, C, dt0: float = 0.25e-9, n_per_level: int = 40, t_end: float = 2e-2, log_fn=None):
+    def step(
+        self: AxisymFEM,
+        B,
+        C,
+        dt0: float = 0.25e-9,
+        n_per_level: int = 40,
+        t_end: float = 2e-2,
+        log_fn=None,
+    ):
         g = 2.0 - np.sqrt(2.0)
         a = g / 2.0
         c1 = 1.0 / (g * (2.0 - g))
@@ -185,14 +232,25 @@ class AxisymFEM:
             if log_fn:
                 log_fn(f"  step: t = {t:.3e} s (dt {dt:.2e})")
             dt *= 2.0
-        return np.array(ts), np.moveaxis(np.array(ys), 0, -1)
+        return (
+            np.array(ts),
+            np.moveaxis(np.array(ys), 0, -1),
+        )
 
     # reduce M dT/dt + K T to a rational-Krylov Galerkin ROM in Foster form.
     # residues have shape (O, S, r) in K/W.
     # real shifts span f_lo to f_hi in Hz, with per_decade shifts per decade plus a zero shift.
     # mor.py builds the basis and projects the matrices.
-    def krylov_modal(self, B, C, f_lo: float = 1e-3, f_hi: float = 3e9, per_decade: float = 3.0,
-                     n_moments: int = 2, log_fn=None) -> mor.Foster:
+    def krylov_modal(
+        self: AxisymFEM,
+        B,
+        C,
+        f_lo: float = 1e-3,
+        f_hi: float = 3e9,
+        per_decade: float = 3.0,
+        n_moments: int = 2,
+        log_fn=None,
+    ) -> mor.Foster:
         shifts = mor.log_shifts(f_lo, f_hi, per_decade)
         V = mor.rational_krylov_basis(self.K, self.M, np.asarray(B, float), shifts, n_moments=n_moments)
         fm = mor.galerkin_modal(self.K, self.M, B, C, V)

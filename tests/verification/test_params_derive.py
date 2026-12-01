@@ -105,7 +105,7 @@ def test_index_weight_below_ceiling_under_h_solver(derived):
 def test_next_order_distance(derived):
     """BND-1 diagnostic from the plant's phase model: every other order of a ring locked on its own line sits
     where the cold phase curve, translated by the lock shift, puts it. Checked against the kernel's independent order
-    solve (mrm.sim.kernel.cold_coordinate, exact derivative). Before the physics_optics review the diagnostic used
+    solve (mrm.sim.kernel.solver_cold_phase_coordinate, exact derivative). Before the physics_optics review the diagnostic used
     the ideal comb f_line + k FSR (here [600, 1000, 1000, 600] GHz: 4 lines at -600, -200, 200, 600 GHz, FSR
     1.8 THz), which leaves out the lock shift's squeeze of the comb and the dispersion."""
     from mrm.plant import phase
@@ -123,7 +123,7 @@ def test_next_order_distance(derived):
         fsr_m = lam_res ** 2 * p.optics.fsr_hz[0, n] / C0
         best = math.inf
         for k in (-2, -1, 1, 2):                         # span 1.2 THz < FSR: orders +-1, +-2
-            x = kernel.cold_coordinate(rp, lam_res - k * fsr_m, float(m + k))
+            x = kernel.solver_cold_phase_coordinate(rp, lam_res - k * fsr_m, float(m + k))
             best = min(best, float(np.min(np.abs(C0 / (x + shift) - np.delete(f, a)))))
         want.append(best / 1e9)
     np.testing.assert_allclose(derived.diagnostics["next_order_distance_ghz"], want, rtol=1e-9)

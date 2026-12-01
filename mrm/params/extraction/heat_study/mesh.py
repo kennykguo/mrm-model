@@ -24,14 +24,20 @@ class Rect:
     priority: int = 0
 
     # Boolean mask of the points (r, z) inside the rect (edges included).
-    def contains(self, r, z):
+    def contains(
+        self: Rect,
+        r,
+        z,
+    ):
         return (r >= self.r0) & (r <= self.r1) & (z >= self.z0) & (z <= self.z1)
 
 
 # build model A - a ring rib, slabs, heater and optional cavity in the full stack.
 # the ring sits at cfg.radius_um from the axis.
 # overlapping rectangles encode material priority.
-def ring_geometry(cfg: ThermalConfig) -> list[Rect]:
+def ring_geometry(
+    cfg: ThermalConfig,
+) -> list[Rect]:
     R, w, tf, ts = cfg.radius_um, cfg.rib_width_um, cfg.film_thick_um, cfg.slab_thick_um
     Rd = cfg.die_radius_um
     rects = _stack_rects(cfg, keepout_r=R + cfg.keepout_um)
@@ -56,7 +62,9 @@ def ring_geometry(cfg: ThermalConfig) -> list[Rect]:
 # the driver heats the inner disk.
 # the aggressor heats both the inner disk and the outer annulus.
 # their separate physical sites enter through observer distances.
-def site_geometry(cfg: ThermalConfig) -> list[Rect]:
+def site_geometry(
+    cfg: ThermalConfig,
+) -> list[Rect]:
     tc = cfg.cmos_film_nm * 1e-3
     rects = _stack_rects(cfg, keepout_r=None)
     rects += [Rect("drv", 0.0, cfg.driver_radius_um, 0.0, tc, "si_cmos", 2),
@@ -67,7 +75,10 @@ def site_geometry(cfg: ThermalConfig) -> list[Rect]:
 # build stack rectangles across the full die radius.
 # keepout_r in um replaces BEOL metal with dielectric inside that radius.
 # None disables the keep-out.
-def _stack_rects(cfg: ThermalConfig, keepout_r) -> list[Rect]:
+def _stack_rects(
+    cfg: ThermalConfig,
+    keepout_r,
+) -> list[Rect]:
     Rd = cfg.die_radius_um
     rects = [Rect("sub", 0.0, Rd, cfg.z_bot, -cfg.box_um, "si_sub"),
              Rect("box", 0.0, Rd, -cfg.box_um, 0.0, "box"),
@@ -85,7 +96,11 @@ def _stack_rects(cfg: ThermalConfig, keepout_r) -> list[Rect]:
 # highest priority wins.
 # a later rectangle wins a tie.
 # points outside every rectangle receive -1.
-def classify(rects: list[Rect], r, z) -> np.ndarray:
+def classify(
+    rects: list[Rect],
+    r,
+    z,
+) -> np.ndarray:
     r = np.asarray(r)
     z = np.asarray(z)
     region_indices = np.full(r.shape, -1, int)
@@ -116,7 +131,12 @@ class MeshSpec:
 
 
 # Mesh controls for model "ring" or "site" - size boxes around the rib, the film structures, the heater (and its shell) and the site disks, plus a band through the thin layers.
-def mesh_spec_for(cfg: ThermalConfig, rects: list[Rect], scale: float, model: str) -> MeshSpec:
+def mesh_spec_for(
+    cfg: ThermalConfig,
+    rects: list[Rect],
+    scale: float,
+    model: str,
+) -> MeshSpec:
     spec = MeshSpec(scale=scale)
     tf = cfg.film_thick_um
     if model == "ring":
@@ -148,7 +168,11 @@ def mesh_spec_for(cfg: ThermalConfig, rects: list[Rect], scale: float, model: st
 # mesh the rectangle union with conforming gmsh triangles.
 # return p with shape (2, N) for node coordinates (r, z) in um, t with shape (3, E) for counter-clockwise node indices, and region with shape (E,) for rectangle indices.
 # classify assigns material by centroid.
-def mesh_axisym(rects: list[Rect], spec: MeshSpec, verbose: bool = False):
+def mesh_axisym(
+    rects: list[Rect],
+    spec: MeshSpec,
+    verbose: bool = False,
+):
     import gmsh
 
     gmsh.initialize(["-nt", "1"] if not verbose else [])
@@ -217,4 +241,8 @@ def mesh_axisym(rects: list[Rect], spec: MeshSpec, verbose: bool = False):
     region = classify(rects, centroids_um[0], centroids_um[1])
     if np.any(region < 0):
         raise RuntimeError("unclassified elements")
-    return p, t, region
+    return (
+        p,
+        t,
+        region,
+    )

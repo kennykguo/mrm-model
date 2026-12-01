@@ -19,7 +19,9 @@ from mrm.params.extraction.heat_study.mesh import (
 # Si film pieces of the cross-section, relative to the rib centre - [(x0, x1, y0, y1, name)], um.
 # x = r - R, y = z.
 # the pieces are the core, the two slabs and the doped-Si heater strips (if any).
-def film_structures(cfg: ThermalConfig):
+def film_structures(
+    cfg: ThermalConfig,
+):
     w, tf, ts = cfg.rib_width_um, cfg.film_thick_um, cfg.slab_thick_um
     s_in, s_out = cfg.slab_extents()
     out = [(-w / 2, w / 2, 0.0, tf, "core"),
@@ -48,7 +50,10 @@ class ModeWeight:
 
     # Re-bin onto an h_um x h_um grid (weighted centroids).
     # Used for the victim annulus of the cross terms.
-    def coarse(self, h_um: float) -> "ModeWeight":
+    def coarse(
+        self: ModeWeight,
+        h_um: float,
+    ) -> "ModeWeight":
         return _bin_points(self.r, self.z, self.w_obs, self.w_src, h_um, dict(self.info, bin_um=h_um))
 
 
@@ -56,7 +61,14 @@ class ModeWeight:
 # place each cell at the centroid weighted by w_obs + w_src.
 # sum source and observer weights separately.
 # discard cells below 1e-7 of the largest combined weight.
-def _bin_points(r, z, w_obs, w_src, bin_um, info):
+def _bin_points(
+    r,
+    z,
+    w_obs,
+    w_src,
+    bin_um,
+    info,
+):
     radial_cells = np.floor((r - r.min()) / bin_um).astype(int)
     height_cells = np.floor((z - z.min()) / bin_um).astype(int)
     cell_keys = radial_cells * (height_cells.max() + 1) + height_cells
@@ -76,7 +88,11 @@ def _bin_points(r, z, w_obs, w_src, bin_um, info):
 # the femwell solve runs in a short-lived subprocess.
 # this releases its memory peak before the thermal FEM starts.
 # uniform_core uses the analytic rib-weight fallback without a subprocess.
-def mode_weight(cfg: ThermalConfig, res_um: float = 0.02, bin_um: float = 0.02) -> ModeWeight:
+def mode_weight(
+    cfg: ThermalConfig,
+    res_um: float = 0.02,
+    bin_um: float = 0.02,
+) -> ModeWeight:
     if cfg.mode_weight == "uniform_core":
         return _mode_weight_impl(cfg, res_um, bin_um)
     import concurrent.futures as cf
@@ -87,16 +103,30 @@ def mode_weight(cfg: ThermalConfig, res_um: float = 0.02, bin_um: float = 0.02) 
 
 
 # the ModeWeight as plain arrays (what the subprocess returns).
-def _mode_weight_arrays(cfg, res_um, bin_um):
+def _mode_weight_arrays(
+    cfg,
+    res_um,
+    bin_um,
+):
     mw = _mode_weight_impl(cfg, res_um, bin_um)
-    return mw.r, mw.z, mw.w_obs, mw.w_src, mw.info
+    return (
+        mw.r,
+        mw.z,
+        mw.w_obs,
+        mw.w_src,
+        mw.info,
+    )
 
 
 # solve the TE0 cross-section with femwell and convert it to point weights.
 # cfg.mode_bent applies femwell's conformal map at the ring radius.
 # uniform_core instead uses uniform rib weights for quick runs and sensitivity checks.
 # select the TE mode with the most core power.
-def _mode_weight_impl(cfg: ThermalConfig, res_um: float = 0.02, bin_um: float = 0.02) -> ModeWeight:
+def _mode_weight_impl(
+    cfg: ThermalConfig,
+    res_um: float = 0.02,
+    bin_um: float = 0.02,
+) -> ModeWeight:
     R, tf = cfg.radius_um, cfg.film_thick_um
     if cfg.mode_weight == "uniform_core":
         w = cfg.rib_width_um
@@ -170,16 +200,29 @@ def _mode_weight_impl(cfg: ThermalConfig, res_um: float = 0.02, bin_um: float = 
 # the victim is given by its cross-section points (r_p, z_p), um, measured from the victim centre, with weights w_p.
 # each point is swept around the victim centre at nphi angles phi.
 # returns the axisymmetric coordinates (rho, z) about the source axis, rho = sqrt(d^2 + r_p^2 + 2 d r_p cos phi), and the volume weights w_p r_p.
-def _annulus_points(r_p, z_p, w_p, d: float, nphi: int = 24):
+def _annulus_points(
+    r_p,
+    z_p,
+    w_p,
+    d: float,
+    nphi: int = 24,
+):
     phi = (np.arange(nphi) + 0.5) * 2 * np.pi / nphi
     rho = np.sqrt(d ** 2 + r_p[:, None] ** 2 + 2 * d * r_p[:, None] * np.cos(phi[None, :]))
     zz = np.broadcast_to(z_p[:, None], rho.shape)
     ww = np.broadcast_to((w_p * r_p)[:, None], rho.shape)
-    return np.vstack([rho.ravel(), zz.ravel()]), ww.ravel()
+    return (
+        np.vstack([rho.ravel(), zz.ravel()]),
+        ww.ravel(),
+    )
 
 
 # Midpoints (r, z) of an nr x nz grid on each heater rect, um, with their area weights, um^2.
-def _heater_section_points(cfg: ThermalConfig, nr: int = 5, nz: int = 3):
+def _heater_section_points(
+    cfg: ThermalConfig,
+    nr: int = 5,
+    nz: int = 3,
+):
     rs, zs, ws = [], [], []
     for (r0, r1, z0, z1, _m) in cfg.heater_rects():
         rr = r0 + (np.arange(nr) + 0.5) / nr * (r1 - r0)
@@ -188,19 +231,32 @@ def _heater_section_points(cfg: ThermalConfig, nr: int = 5, nz: int = 3):
         rs.append(R_.ravel())
         zs.append(Z_.ravel())
         ws.append(np.full(R_.size, (r1 - r0) * (z1 - z0) / R_.size))
-    return np.concatenate(rs), np.concatenate(zs), np.concatenate(ws)
+    return (
+        np.concatenate(rs),
+        np.concatenate(zs),
+        np.concatenate(ws),
+    )
 
 
 # Disk of radius a (um) at height z (um), centred at distance d (um) from the source axis.
 # returns the axisymmetric coordinates (rho, z) of a polar grid on the disk, and weights proportional to the area element r dr dtheta (r only - dr and dtheta are uniform, and point_vector normalizes the weights).
-def _disk_points(d: float, a: float, z: float, nr: int = 4, nth: int = 16):
+def _disk_points(
+    d: float,
+    a: float,
+    z: float,
+    nr: int = 4,
+    nth: int = 16,
+):
     rr = (np.arange(nr) + 0.5) / nr * a
     th = (np.arange(nth) + 0.5) * 2 * np.pi / nth
     R_, T_ = np.meshgrid(rr, th, indexing="ij")
     x = d + R_ * np.cos(T_)
     y = R_ * np.sin(T_)
     rho = np.sqrt(x ** 2 + y ** 2)
-    return np.vstack([rho.ravel(), np.full(rho.size, z)]), R_.ravel()
+    return (
+        np.vstack([rho.ravel(), np.full(rho.size, z)]),
+        R_.ravel(),
+    )
 
 
 # return (pts, wts) for observer obs at centre distance d in um from the source axis.
@@ -209,7 +265,12 @@ def _disk_points(d: float, a: float, z: float, nr: int = 4, nth: int = 16):
 # pts has shape (2, N) in um.
 # wts has shape (N,) and point_vector normalizes it.
 # cross terms assume a radially symmetric source field and use centre distances greater than twice the ring radius.
-def observer_points(cfg: ThermalConfig, obs: str, d: float, mw_coarse: ModeWeight):
+def observer_points(
+    cfg: ThermalConfig,
+    obs: str,
+    d: float,
+    mw_coarse: ModeWeight,
+):
     if obs == "ring_mode_weighted":
         return _annulus_points(mw_coarse.r, mw_coarse.z, mw_coarse.w_obs, d)
     if obs == "heater_resistor":
@@ -223,7 +284,11 @@ def observer_points(cfg: ThermalConfig, obs: str, d: float, mw_coarse: ModeWeigh
 
 
 # Distance between sites a and b, um, from their offsets to the ring centre (b None - the ring centre itself).
-def _site_dist(cfg: ThermalConfig, a: str, b: str | None) -> float:
+def _site_dist(
+    cfg: ThermalConfig,
+    a: str,
+    b: str | None,
+) -> float:
     oa = np.array(cfg.site_offsets_um[a], float)
     ob = np.zeros(2) if b is None else np.array(cfg.site_offsets_um[b], float)
     return float(np.hypot(*(oa - ob)))
@@ -249,7 +314,10 @@ class ModelSet:
     info: dict              # mesh size record for the sidecar
 
     # Row of C for an observer key.
-    def row(self, key) -> int:
+    def row(
+        self: ModelSet,
+        key,
+    ) -> int:
         return self.keys.index(key)
 
 
@@ -259,8 +327,15 @@ class ModelSet:
 # cross_r - centre distances of the cross rows, um.
 # t_k - material temperature, K (default cfg.t_k).
 # bc - bottom boundary condition (default cfg.bottom_bc).
-def build_ring_model(cfg: ThermalConfig, scale: float, mw: ModeWeight, mw_coarse: ModeWeight,
-                     cross_r=CROSS_R_UM, t_k: float | None = None, bc: str | None = None) -> ModelSet:
+def build_ring_model(
+    cfg: ThermalConfig,
+    scale: float,
+    mw: ModeWeight,
+    mw_coarse: ModeWeight,
+    cross_r=CROSS_R_UM,
+    t_k: float | None = None,
+    bc: str | None = None,
+) -> ModelSet:
     rects = ring_geometry(cfg)
     # junction heat - the slab within contact_offset of the rib edges (same material, split regions)
     R, w, ts, contact_um = cfg.radius_um, cfg.rib_width_um, cfg.slab_thick_um, cfg.contact_offset_um
@@ -299,8 +374,14 @@ def build_ring_model(cfg: ThermalConfig, scale: float, mw: ModeWeight, mw_coarse
 # Model B - the driver and aggressor disks at the origin, in the plain stack.
 # the aggressor column heats the whole disk of aggressor_radius_um (the inner "drv" disk and the outer "agg" annulus).
 # Its own-site rows sit at the site distances of site_offsets_um.
-def build_site_model(cfg: ThermalConfig, scale: float, mw_coarse: ModeWeight, cross_r=CROSS_R_UM,
-                     t_k: float | None = None, bc: str | None = None) -> ModelSet:
+def build_site_model(
+    cfg: ThermalConfig,
+    scale: float,
+    mw_coarse: ModeWeight,
+    cross_r=CROSS_R_UM,
+    t_k: float | None = None,
+    bc: str | None = None,
+) -> ModelSet:
     rects = site_geometry(cfg)
     spec = mesh_spec_for(cfg, rects, scale, "site")
     p, t, reg = mesh_axisym(rects, spec)
@@ -331,7 +412,9 @@ def build_site_model(cfg: ThermalConfig, scale: float, mw_coarse: ModeWeight, cr
 # distance is in um, or None for a self pair.
 # row indexes C and column indexes B.
 # site self rows apply only to their named source.
-def pair_list(ms: ModelSet):
+def pair_list(
+    ms: ModelSet,
+):
     pairs = []
     for column, src in enumerate(ms.sources):
         source_index = SOURCES.index(src)

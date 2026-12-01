@@ -11,13 +11,22 @@ from mrm.control.startup.design import (
 
 
 # Drive coordinate w = (code/code_max)^q (array or scalar).
-def w_of_code(code, code_max: int, q: int):
+def w_of_code(
+    code,
+    code_max: int,
+    q: int,
+):
     x = np.clip(np.asarray(code, dtype=np.float64) / float(code_max), 0.0, 1.0)
     return x ** q
 
 
 # Nearest heater code for drive coordinate w (int64), clipped to [code_min, code_max].
-def code_of_w(w, code_max: int, q: int, code_min: int = 0):
+def code_of_w(
+    w,
+    code_max: int,
+    q: int,
+    code_min: int = 0,
+):
     x = np.clip(np.asarray(w, dtype=np.float64), 0.0, 1.0) ** (1.0 / q)
     return np.clip(np.rint(x * code_max), code_min, code_max).astype(np.int64)
 
@@ -30,7 +39,10 @@ def code_of_w(w, code_max: int, q: int, code_min: int = 0):
 # floor its denominator at 1e-3.
 # power drive uses P=x*P_drive_fs.
 # require nominal heater law and full-scale power.
-def heater_power_w(code, d: NominalDesign):
+def heater_power_w(
+    code,
+    d: NominalDesign,
+):
     if d.heater_law is None or d.p_drive_fs_w is None:
         raise ValueError("heater_power_w needs the heater_nominal knowledge token")
     code_fraction = np.clip(np.asarray(code, dtype=np.float64) / d.code_max, 0.0, 1.0)
@@ -48,7 +60,10 @@ def heater_power_w(code, d: NominalDesign):
 # current drive returns its set current.
 # other laws use sqrt(P/R(T)).
 # for power-linear drive this is RMS current, matching electrical.physics_apply_supply_limits.
-def heater_current_a(code, d: NominalDesign):
+def heater_current_a(
+    code,
+    d: NominalDesign,
+):
     if not d.r_cold_ohm:
         raise ValueError("heater_current_a needs the heater_nominal knowledge token")
     power_w = heater_power_w(code, d)
@@ -63,7 +78,12 @@ def heater_current_a(code, d: NominalDesign):
 # Positions (in FSR units, from 0) of the first `k` line crossings of a ring heated from the crossing of `first_line`, with their line indices and relative orders.
 # Heating lowers the resonance frequency - the resonance meets line m (order offset j) when it has moved by frac((f_first - f_m) / FSR) + j FSRs.
 # returns (v (k,), lines (k,), orders (k,)).
-def predicted_pattern(line_freq_hz, fsr_hz: float, first_line: int, k: int):
+def predicted_pattern(
+    line_freq_hz,
+    fsr_hz: float,
+    first_line: int,
+    k: int,
+):
     line_frequencies_hz = np.asarray(line_freq_hz, dtype=np.float64)
     n_lines = line_frequencies_hz.size
     fractional_crossings = np.mod((line_frequencies_hz[first_line] - line_frequencies_hz) / float(fsr_hz), 1.0)
@@ -72,18 +92,29 @@ def predicted_pattern(line_freq_hz, fsr_hz: float, first_line: int, k: int):
     lines = np.tile(np.arange(n_lines), repetitions)
     orders = np.repeat(np.arange(repetitions), n_lines)
     crossing_order = np.argsort(all_crossings, kind="stable")[:k]
-    return all_crossings[crossing_order], lines[crossing_order], orders[crossing_order]
+    return (
+        all_crossings[crossing_order],
+        lines[crossing_order],
+        orders[crossing_order],
+    )
 
 
 # g(w) = w^gamma / (1 + c w^gamma) on the grid (gamma, c) - (G*C, K) rows, and the (gamma, c) of each row.
 # g maps the drive coordinate w of each resonance to its (scaled) resonance shift - gamma is the drive-law exponent and c the curvature (heater-resistor droop and thermo-optic curvature).
-def _drive_shift_map(w, cs, gammas):
+def _drive_shift_map(
+    w,
+    cs,
+    gammas,
+):
     rows, map_parameters = [], []
     for exponent in gammas:
         powered_drive = np.power(np.maximum(w, 0.0), exponent)
         rows.append(powered_drive[None, :] / (1.0 + cs[:, None] * powered_drive[None, :]))
         map_parameters += [(float(exponent), float(c)) for c in cs]
-    return np.concatenate(rows, axis=0), map_parameters
+    return (
+        np.concatenate(rows, axis=0),
+        map_parameters,
+    )
 
 
 # label sweep resonances using their spacing pattern and the nominal laser grid.
@@ -202,7 +233,12 @@ def label_lines_by_pattern(
 
 
 # True when the best FSR or curvature sits on the first or last point of its search grid (a grid of one point has no edge).
-def _on_edge(fsr, c, fs, cs) -> bool:
+def _on_edge(
+    fsr,
+    c,
+    fs,
+    cs,
+) -> bool:
     e = False
     if fs.size > 1:
         e |= bool(np.isclose(fsr, fs[0], rtol=0, atol=0.25 * (fs[1] - fs[0]))
@@ -218,12 +254,18 @@ def _on_edge(fsr, c, fs, cs) -> bool:
 # a power-linear driver
 # read in the q = 2 coordinate shows P ~ w^(1/2), and a voltage or current driver read with q = 1 shows P ~ w^2.
 # so both are tried - (1, 1/2) for q = 2 and (1, 2) for q = 1.
-def law_exponents(design: "NominalDesign | None", q: int) -> tuple:
+def law_exponents(
+    design: "NominalDesign | None",
+    q: int,
+) -> tuple:
     return (1.0, 0.5) if int(q) == 2 else (1.0, 2.0)
 
 
 # the resonances to fit - every map without its lowest resonance when it has at least L + 2 (the first one is often a landing from a state captured at the sweep start, with a different self-heating offset).
-def drop_first(events: Sequence, n_lines: int) -> list[np.ndarray]:
+def drop_first(
+    events: Sequence,
+    n_lines: int,
+) -> list[np.ndarray]:
     out = []
     for e in events:
         w = np.sort(np.asarray(e, dtype=np.float64).ravel())
@@ -232,7 +274,11 @@ def drop_first(events: Sequence, n_lines: int) -> list[np.ndarray]:
 
 
 # Extend a fit made without the lowest resonance (`drop_first`) to every resonance of `w_all` - the dropped one is the crossing just before the first fitted one in the cyclic line order.
-def with_first(fit: dict, w_all, line_freq_hz) -> dict:
+def with_first(
+    fit: dict,
+    w_all,
+    line_freq_hz,
+) -> dict:
     w = np.sort(np.asarray(w_all, dtype=np.float64).ravel())
     k = len(fit["lines"])
     if k == w.size or k == 0 or not np.isfinite(fit.get("fsr_hz", np.nan)):
@@ -251,14 +297,21 @@ def with_first(fit: dict, w_all, line_freq_hz) -> dict:
 # a nominal +/-15% window of 1.53-2.07 THz misses a window-A world at 1.47 THz.
 # that restricted fit can confidently assign the wrong pattern.
 # tests/verification/test_ctrl_b_calibration.py checks this case.
-def fsr_prior_hz(design: NominalDesign | None, rel: float = 0.2, default=(1.3e12, 2.1e12),
-                 margin: float = 0.03) -> tuple:
+def fsr_prior_hz(
+    design: NominalDesign | None,
+    rel: float = 0.2,
+    default=(1.3e12, 2.1e12),
+    margin: float = 0.03,
+) -> tuple:
     if design is not None and design.fsr_hz:
         lo, hi = design.fsr_hz * (1.0 - rel), design.fsr_hz * (1.0 + rel)
         rng = getattr(design, "fsr_range_hz", None)
         if rng is not None:
             lo, hi = min(lo, rng[0] * (1.0 - margin)), max(hi, rng[1] * (1.0 + margin))
-        return (lo, hi)
+        return (
+            lo,
+            hi,
+        )
     return default
 
 

@@ -25,7 +25,9 @@ SUPERPOSITION_TARGET = 0.10
 # y_ax is the axisymmetric single-ring Krylov ROM for the same variant at the exact bank distances.
 # this comparison excludes Foster-fit and cross_r_um distance-interpolation errors.
 # record those errors separately in validation.all_pairs and stages.crosscheck_3d.distance_interpolation.
-def superposition_record(c3d: dict) -> dict:
+def superposition_record(
+    c3d: dict,
+) -> dict:
     bank = c3d["bank"]
     err = float(bank["max_step_err_frac_all"])
     h = bank.get("h_ring_um", (bank.get("info") or {}).get("h_ring_um"))
@@ -49,7 +51,9 @@ def superposition_record(c3d: dict) -> dict:
 
 # indices of the driven rings in the 3-D bank of n_bank rings - the first ring and ring n_bank // 2 - 1 (one in the middle), each driven once.
 # for n_bank <= 3 both are ring 0, so only ring 0 is driven.
-def bank_driven_rings(n_bank: int) -> list:
+def bank_driven_rings(
+    n_bank: int,
+) -> list:
     return sorted({0, n_bank // 2 - 1}) if n_bank > 2 else [0]
 
 
@@ -61,7 +65,12 @@ def bank_driven_rings(n_bank: int) -> list:
 # full runs also compare four silicide resistor arcs with two complete annuli.
 # all comparisons use a Dirichlet bottom under 200 um of substrate to limit lateral truncation error.
 # save results in crosscheck_3d and copy validation.superposition_* into every artefact sidecar.
-def stage_three_d(fams, films, opts, out):
+def stage_three_d(
+    fams,
+    films,
+    opts,
+    out,
+):
     fam, film = "inring_noundercut", 160.0
     cfg = default_config(fam, film, bottom_bc="dirichlet", sub_um=200.0)
     if opts.quick:

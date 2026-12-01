@@ -33,7 +33,9 @@ HEATER_EFFICIENCY_NM_PER_MW = {
 
 # dlambda/dT hypotheses in pm/K at about 25 C, each with its source.
 # H_solver comes from the modes artefact of the same film when it exists (else the proxy H_solver_proxy).
-def dlambda_dt_hypotheses(film_nm: float) -> dict:
+def dlambda_dt_hypotheses(
+    film_nm: float,
+) -> dict:
     hyp = {"H86": {"pm_per_k": 85.9, "source": "G26 ~15 GHz/C aside (printed), the required robustness corner"},
            "materials_ceiling": {"pm_per_k": float(materials.physics_ring_thermal_shift_ceiling(1.31e-6, 298.15)[0]),
                                  "source": "mrm.materials dlambda_dt_ceiling_pm_per_k (n_eff/n_g = 0.6), 298 K"},
@@ -64,7 +66,10 @@ def dlambda_dt_hypotheses(film_nm: float) -> dict:
 # a value outside [0.5, 2] is flagged (warn).
 # Also the heater-to-ring gain (K/mW) each pair requires.
 # z_heater_ring_k_per_w - the FEM DC gain, K/W.
-def rom_dc_scale(z_heater_ring_k_per_w: float, film_nm: float) -> dict:
+def rom_dc_scale(
+    z_heater_ring_k_per_w: float,
+    film_nm: float,
+) -> dict:
     z = z_heater_ring_k_per_w * 1e-3     # K/mW
     hyp = dlambda_dt_hypotheses(film_nm)
     tab = {}
@@ -99,15 +104,24 @@ def tool_versions() -> dict:
 
 
 # (npz path, sidecar json path) of the ROM artefact of a family and film (nm).
-def artefact_paths(family: str, film_nm: float, out_dir=OUT_DIR):
+def artefact_paths(
+    family: str,
+    film_nm: float,
+    out_dir=OUT_DIR,
+):
     out_dir = pathlib.Path(out_dir)
     stem = f"thermal_rom_{family}_{int(film_nm)}"
-    return out_dir / f"{stem}.npz", out_dir / f"{stem}.json"
+    return (
+        out_dir / f"{stem}.npz",
+        out_dir / f"{stem}.json",
+    )
 
 
 # convert containers and numpy values to JSON-compatible types.
 # map non-finite Python floats to None.
-def _jsonable(x):
+def _jsonable(
+    x,
+):
     if isinstance(x, dict):
         return {str(k): _jsonable(v) for k, v in x.items()}
     if isinstance(x, (list, tuple)):
@@ -129,7 +143,12 @@ def _jsonable(x):
 # returns both paths.
 # the poles are stored fastest first (taus_s increasing).
 # if a sidecar already exists, the stage records, the k_temp_scaling and the superposition_* validation keys are kept - they come from the FEM, not from this fit.
-def write_artefact(cfg: ThermalConfig, fr: FitResult, sidecar: dict, out_dir=OUT_DIR):
+def write_artefact(
+    cfg: ThermalConfig,
+    fr: FitResult,
+    sidecar: dict,
+    out_dir=OUT_DIR,
+):
     npz_path, js_path = artefact_paths(cfg.family, cfg.film_nm, out_dir)
     npz_path.parent.mkdir(parents=True, exist_ok=True)
     names = list(cfg.site_offsets_um)
@@ -164,13 +183,22 @@ def write_artefact(cfg: ThermalConfig, fr: FitResult, sidecar: dict, out_dir=OUT
     sidecar.update({"schema": SCHEMA, "file": npz_path.name, "sha256": io_sha256_file(npz_path),
                     "created_utc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")})
     js_path.write_text(json.dumps(_jsonable(sidecar), indent=1))
-    return npz_path, js_path
+    return (
+        npz_path,
+        js_path,
+    )
 
 
 # Merge a stage result into an existing sidecar (the npz and its sha256 are unchanged).
 # section "validation" merges into validation, "top" into the top level, any other name replaces stages.<section>.
 # returns False when the sidecar does not exist.
-def update_sidecar(family: str, film_nm: float, section: str, payload: dict, out_dir=OUT_DIR) -> bool:
+def update_sidecar(
+    family: str,
+    film_nm: float,
+    section: str,
+    payload: dict,
+    out_dir=OUT_DIR,
+) -> bool:
     _, js = artefact_paths(family, film_nm, out_dir)
     if not js.exists():
         return False
@@ -189,7 +217,11 @@ def update_sidecar(family: str, film_nm: float, section: str, payload: dict, out
 # load an artefact as a dict of its arrays plus "sidecar".
 # raises ValueError if the sha256 does not match.
 # this is the same integrity check that the runtime reader makes before it uses an artefact.
-def load_rom(family: str, film_nm: float, out_dir=OUT_DIR) -> dict:
+def load_rom(
+    family: str,
+    film_nm: float,
+    out_dir=OUT_DIR,
+) -> dict:
     npz, js = artefact_paths(family, film_nm, out_dir)
     side = json.loads(js.read_text())
     if io_sha256_file(npz) != side["sha256"]:

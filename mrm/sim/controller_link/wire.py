@@ -41,7 +41,11 @@ class BridgeError(RuntimeError):
 
 # frame layout
 # narrowest little-endian numpy integer type holding [lo, hi].
-def _wire_int(lo: int, hi: int, name: str) -> str:
+def _wire_int(
+    lo: int,
+    hi: int,
+    name: str,
+) -> str:
     if lo >= 0:
         for wire_type in ("<u1", "<u2", "<u4", "<u8"):
             if hi <= np.iinfo(np.dtype(wire_type)).max:
@@ -55,7 +59,10 @@ def _wire_int(lo: int, hi: int, name: str) -> str:
 
 
 # narrowest unsigned little-endian numpy type (u8 to u64) with room for `nbits` flag bits.
-def _flag_word(nbits: int, group: str) -> str:
+def _flag_word(
+    nbits: int,
+    group: str,
+) -> str:
     for wire_type, capacity_bits in (("<u1", 8), ("<u2", 16), ("<u4", 32), ("<u8", 64)):
         if nbits <= capacity_bits:
             return wire_type
@@ -76,7 +83,7 @@ class WireField:
     shape: tuple
 
     @property
-    def nbytes(self) -> int:
+    def nbytes(self: WireField) -> int:
         return np.dtype(self.dtype).itemsize * self.count
 
 
@@ -115,8 +122,14 @@ class FrameLayout:
     # retain spec order, regardless of requested order.
     # reject more than 32 action fields because each needs one write-mask bit.
     @classmethod
-    def from_spec(cls, spec: ControllerSpec, profile: str = "full", *, sensors: Sequence[str] | None = None,
-                  actuators: Sequence[str] | None = None) -> "FrameLayout":
+    def from_spec(
+        cls: type[FrameLayout],
+        spec: ControllerSpec,
+        profile: str = "full",
+        *,
+        sensors: Sequence[str] | None = None,
+        actuators: Sequence[str] | None = None,
+    ) -> "FrameLayout":
         # 1.
         # choose channels and retain their spec order
         obs_order = [field_info.name for field_info in spec.layout.obs]
@@ -160,7 +173,10 @@ class FrameLayout:
         bits: dict[str, list[FlagBit]] = {"flags": [], "dflags": []}
         offset = 0
 
-        def group_of(shape: tuple, name: str) -> str:
+        def group_of(
+            shape: tuple,
+            name: str,
+        ) -> str:
             if shape == (int(spec.n_rings),) and "N" in spec.channels[name].shape:
                 return "flags"
             if shape == (1,):
@@ -210,28 +226,31 @@ class FrameLayout:
     # description
     # sensor channels carried (value fields and bool flag channels), in order.
     @property
-    def sensors(self) -> list[str]:
+    def sensors(self: FrameLayout) -> list[str]:
         out = [f.name for f in self.obs_fields if f.name not in ("flags", "dflags")]
         out += [b.channel for b in self.flag_bits if b.what == "value"]
         return [n for n in self.channels if n in set(out)]
 
     # actuator channels carried, in order.
     @property
-    def actuators(self) -> list[str]:
+    def actuators(self: FrameLayout) -> list[str]:
         return [f.name for f in self.act_fields]
 
     # bytes of an OBS payload — u64 tick + B records.
     @property
-    def obs_payload_bytes(self) -> int:
+    def obs_payload_bytes(self: FrameLayout) -> int:
         return 8 + self.n_batch * self.obs_record_bytes
 
     # bytes of an ACT payload — u64 tick, u32 write_mask, u32 reserved + B records.
     @property
-    def act_payload_bytes(self) -> int:
+    def act_payload_bytes(self: FrameLayout) -> int:
         return 16 + self.n_batch * self.act_record_bytes
 
     # the JSON row of one field in `describe`.
-    def _row(self, f: WireField) -> dict:
+    def _row(
+        self: FrameLayout,
+        f: WireField,
+    ) -> dict:
         description = dict(name=f.name, dtype=f.dtype, count=f.count, offset=f.offset, shape=list(f.shape))
         if f.name in self.channels:          # the channel range - both sides range-check and clamp to it, so it is
             channel = self.channels[f.name]       # part of the contract (a C twin compiled for a 12-bit heater must not
@@ -242,7 +261,7 @@ class FrameLayout:
     # return the serializable layout used in HELLO and the fingerprint.
     # include wire types, element counts, offsets, shapes, ranges, flags, and channel lists.
     # a matching integer width alone does not imply a matching channel range.
-    def describe(self) -> dict:
+    def describe(self: FrameLayout) -> dict:
         return {"protocol": PROTOCOL_VERSION, "profile": self.profile, "B": self.n_batch, "N": self.n_rings,
                 "obs": [self._row(f) for f in self.obs_fields],
                 "act": [self._row(f) for f in self.act_fields],
@@ -251,11 +270,14 @@ class FrameLayout:
                 "sensors": self.sensors, "actuators": self.actuators}
 
     # sha256 (16 hex) of `describe`.
-    def fingerprint(self) -> str:
+    def fingerprint(self: FrameLayout) -> str:
         return hashlib.sha256(json.dumps(self.describe(), sort_keys=True).encode()).hexdigest()[:16]
 
     # a numpy structured dtype of one world record (field names, wire types and byte offsets).
-    def _np_dtype(self, fields: tuple) -> np.dtype:
+    def _np_dtype(
+        self: FrameLayout,
+        fields: tuple,
+    ) -> np.dtype:
         return np.dtype({"names": [f.name for f in fields],
                          "formats": [(f.dtype, (f.count,)) if f.count > 1 or f.name in ("flags",) else f.dtype
                                      for f in fields],
@@ -264,12 +286,12 @@ class FrameLayout:
 
     # structured dtype of one observation world record.
     @property
-    def obs_dtype(self) -> np.dtype:
+    def obs_dtype(self: FrameLayout) -> np.dtype:
         return self._np_dtype(self.obs_fields)
 
     # structured dtype of one action world record.
     @property
-    def act_dtype(self) -> np.dtype:
+    def act_dtype(self: FrameLayout) -> np.dtype:
         return self._np_dtype(self.act_fields)
 
     # codec
@@ -280,7 +302,7 @@ class FrameLayout:
     # `acts` describes action fields, including their ranges.
     # each record also keeps wire dtype, byte offset, byte count, output shape, and channel dtype.
     @cached_property
-    def _plan(self) -> dict:
+    def _plan(self: FrameLayout) -> dict:
         B = self.n_batch
         value_fields = []
         for field_info in self.obs_fields:
@@ -321,7 +343,13 @@ class FrameLayout:
 
     # the BridgeError that names the first field with an element of `a` (B, total count) outside [lo, hi].
     # `names_counts` — (name, element count) of each field, in the column order of `a`.
-    def _range_error(self, names_counts, a: np.ndarray, lo: np.ndarray, hi: np.ndarray) -> BridgeError:
+    def _range_error(
+        self: FrameLayout,
+        names_counts,
+        a: np.ndarray,
+        lo: np.ndarray,
+        hi: np.ndarray,
+    ) -> BridgeError:
         bad_column = np.flatnonzero(((a < lo) | (a > hi)).any(axis=0))[0]
         column_offset = 0
         for name, count in names_counts:
@@ -334,7 +362,12 @@ class FrameLayout:
     # encode the tick and framed sensor values plus new-sample flags.
     # check integer values against channel ranges before narrowing the wire type, which could otherwise wrap.
     # pack boolean values and new flags into words.
-    def encode_obs(self, tick: int, sensors: Mapping[str, np.ndarray], new: Mapping[str, np.ndarray]) -> bytes:
+    def encode_obs(
+        self: FrameLayout,
+        tick: int,
+        sensors: Mapping[str, np.ndarray],
+        new: Mapping[str, np.ndarray],
+    ) -> bytes:
         B = self.n_batch
         plan = self._plan
         buffer = np.empty((B, self.obs_record_bytes), dtype=np.uint8)
@@ -361,7 +394,14 @@ class FrameLayout:
     # decode an observation payload into tick, sensor arrays, and new flags.
     # require the exact payload size.
     # restore each value to its channel dtype and shape with a leading batch axis.
-    def decode_obs(self, payload: bytes) -> tuple[int, dict[str, np.ndarray], dict[str, np.ndarray]]:
+    def decode_obs(
+        self: FrameLayout,
+        payload: bytes,
+    ) -> tuple[
+        int,
+        dict[str, np.ndarray],
+        dict[str, np.ndarray],
+    ]:
         if len(payload) != self.obs_payload_bytes:
             raise BridgeError(f"OBS payload of {len(payload)} bytes, layout needs {self.obs_payload_bytes}")
         B = self.n_batch
@@ -384,12 +424,20 @@ class FrameLayout:
                     sensors[ch] = flag_values.reshape(shape)
                 else:
                     new[ch] = flag_values
-        return int(tick), sensors, new
+        return (
+            int(tick),
+            sensors,
+            new,
+        )
 
     # encode written actions and set their corresponding write-mask bits.
     # require integer codes within channel ranges.
     # leave omitted fields unwritten so the plant retains its previous command.
-    def encode_act(self, tick: int, actions: Mapping[str, np.ndarray]) -> bytes:
+    def encode_act(
+        self: FrameLayout,
+        tick: int,
+        actions: Mapping[str, np.ndarray],
+    ) -> bytes:
         B = self.n_batch
         buffer = np.zeros((B, self.act_record_bytes), dtype=np.uint8)
         mask = 0
@@ -411,7 +459,14 @@ class FrameLayout:
     # decode tick, write mask, and written action arrays from a payload.
     # require the exact size, valid mask bits, and values inside channel ranges.
     # return arrays in their declared channel dtypes.
-    def decode_act(self, payload: bytes) -> tuple[int, int, dict[str, np.ndarray]]:
+    def decode_act(
+        self: FrameLayout,
+        payload: bytes,
+    ) -> tuple[
+        int,
+        int,
+        dict[str, np.ndarray],
+    ]:
         if len(payload) != self.act_payload_bytes:
             raise BridgeError(f"ACT payload of {len(payload)} bytes, layout needs {self.act_payload_bytes}")
         B = self.n_batch
@@ -427,4 +482,8 @@ class FrameLayout:
                 if values.size and (values.min() < lo or values.max() > hi):
                     raise BridgeError(f"{name}: value outside the channel range [{lo}, {hi}] in an ACT frame")
                 out[name] = values.astype(chan_dtype)
-        return int(tick), int(mask), out
+        return (
+            int(tick),
+            int(mask),
+            out,
+        )

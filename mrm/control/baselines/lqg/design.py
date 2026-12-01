@@ -50,23 +50,32 @@ class LqgDesign:
     models: list = field(default_factory=list, repr=False)
 
     @property
-    def nz(self) -> int:
+    def nz(self: LqgDesign) -> int:
         return self.Phi.shape[1]
 
     @property
-    def frac(self) -> np.ndarray:
+    def frac(self: LqgDesign) -> np.ndarray:
         return (self.y0 - self.y_zero) / (self.y_pk - self.y_zero)
 
 
 # solve the discrete Riccati equation and return state-feedback gain K for u=-K*x.
-def _dlqr(A, B, Q, R):
+def _dlqr(
+    A,
+    B,
+    Q,
+    R,
+):
     P = sla.solve_discrete_are(A, B, Q, R)
     return np.linalg.solve(R + B.T @ P @ B, B.T @ P @ A)
 
 
 # delay-augmented model with the disturbance states (d in pm, r in pm/ms) - the delay line has at least `n_delay` entries (a common state size for rings with different delays, e.g. an ADC mux).
-def _augment(lm: linear_models.LinearModel, ramp: bool, n_delay: int | None = None):
-    Pz, Gu, Gd, C, Dd, nd = lm.delayed(n_delay=n_delay)
+def _augment(
+    lm: linear_models.LinearModel,
+    ramp: bool,
+    n_delay: int | None = None,
+):
+    Pz, Gu, Gd, C, Dd, nd = lm.assembly_delayed_model(n_delay=n_delay)
     nc = Pz.shape[0]
     nw = 2 if ramp else 1
     nz = nc + nw
@@ -89,11 +98,24 @@ def _augment(lm: linear_models.LinearModel, ramp: bool, n_delay: int | None = No
     Cd = np.zeros(nz)
     Cd[:nc] = C[1] * _PM
     Cd[nc] = Dd[1] * _PM                        # = 1 (pm per pm)
-    return Phi, Gz, Cy, Cd, nc, nw
+    return (
+        Phi,
+        Gz,
+        Cy,
+        Cd,
+        nc,
+        nw,
+    )
 
 
 # Francis regulator equations for the exosystem W of (d, r) - returns Pi (nc, nw), Gam (nw,).
-def _regulator(Phi, Gz, Cd, nc, nw):
+def _regulator(
+    Phi,
+    Gz,
+    Cd,
+    nc,
+    nw,
+):
     W = Phi[nc:, nc:]
     Pc = Phi[:nc, :nc]
     E = Phi[:nc, nc:]
@@ -110,7 +132,10 @@ def _regulator(Phi, Gz, Cd, nc, nw):
         raise np.linalg.LinAlgError("regulator equations are singular (no heater authority)")
     Pi = solution[:nc * nw].reshape(nw, nc).T
     Gam = solution[nc * nw:]
-    return Pi, Gam
+    return (
+        Pi,
+        Gam,
+    )
 
 
 # build each ring's augmented estimator and output-regulation gains.
@@ -133,13 +158,23 @@ def _regulator(Phi, Gz, Cd, nc, nw):
 # use a common delay length at least n_delay so matrices stack over rings.
 # kalman=False returns zero estimator gains for full-state users, avoiding an unobservable monitor
 # at a drop peak or beyond heater authority.
-def design_lqg(models: list, *, q_pm: float = 1.0, r_codes: float = 40.0, q_d_pm: float = 0.3,
-               q_rate_pm_per_ms: float = 2.0, q_x_pm: float = 0.01, sigma_extra_codes: float = 2.0,
-               samples_per_step: float = 2.5, ramp: bool = True, n_delay: int | None = None,
-               kalman: bool = True) -> LqgDesign:
+def design_lqg(
+    models: list,
+    *,
+    q_pm: float = 1.0,
+    r_codes: float = 40.0,
+    q_d_pm: float = 0.3,
+    q_rate_pm_per_ms: float = 2.0,
+    q_x_pm: float = 0.01,
+    sigma_extra_codes: float = 2.0,
+    samples_per_step: float = 2.5,
+    ramp: bool = True,
+    n_delay: int | None = None,
+    kalman: bool = True,
+) -> LqgDesign:
     matrices = {k: [] for k in ("Phi", "Gz", "Cy", "Cd", "Lk", "Kf", "zu", "zd", "regulated")}
     nc = nw = None
-    delay_states = max([linear_model.n_delay() for linear_model in models] + [0 if n_delay is None else int(n_delay)])
+    delay_states = max([linear_model.helper_delay_history_length() for linear_model in models] + [0 if n_delay is None else int(n_delay)])
     for linear_model in models:
         Phi, Gz, Cy, Cd, nc, nw = _augment(linear_model, ramp, delay_states)
         nz = nc + nw
@@ -194,11 +229,11 @@ def design_lqg(models: list, *, q_pm: float = 1.0, r_codes: float = 40.0, q_d_pm
     regulated = np.array(matrices.pop("regulated"), bool)
     return LqgDesign(nc=nc, nw=nw, **{k: np.ascontiguousarray(np.stack(v)) for k, v in matrices.items()},
                      regulated=regulated,
-                     u0=np.array([linear_model.u0 for linear_model in models]),
-                         y0=np.array([linear_model.y0 for linear_model in models]),
+                     u0=np.array([linear_model.helper_equilibrium_heater_code for linear_model in models]),
+                         y0=np.array([linear_model.helper_equilibrium_monitor_code for linear_model in models]),
                      y_zero=np.asarray(static_state.y_zero_code, float)[ring_indices],
                          y_pk=np.asarray(static_state.y_peak_code, float)[ring_indices],
-                     det0_pm=np.array([linear_model.detuning0_m * _PM for linear_model in models]),
+                     det0_pm=np.array([linear_model.helper_equilibrium_detuning_m * _PM for linear_model in models]),
                      sigma_y=np.asarray(static_state.y_sigma_codes, float)[ring_indices], Ts=models[0].Ts,
                          models=list(models))
 
@@ -208,10 +243,14 @@ def design_lqg(models: list, *, q_pm: float = 1.0, r_codes: float = 40.0, q_d_pm
 # Controller - prior zp, posterior z = zp + L (y - C_y zp), u = -K z, zp+ = Phi z + Gamma u.
 # Plant - its own delayed
 # model (thermal + delay line) driven by u, y = C_y,plant z_p.
-def closed_loop_spectral_radius(design: LqgDesign, ring: int, plant: linear_models.LinearModel,
-                                gain: float = 1.0) -> float:
+def closed_loop_spectral_radius(
+    design: LqgDesign,
+    ring: int,
+    plant: linear_models.LinearModel,
+    gain: float = 1.0,
+) -> float:
     Phi, Gz, Cy, Lk, Kf = (design.Phi[ring], design.Gz[ring], design.Cy[ring], design.Lk[ring], design.Kf[ring])
-    Pp, Gp, _, Cp, _, _ = plant.delayed()
+    Pp, Gp, _, Cp, _, _ = plant.assembly_delayed_model()
     Cpy = Cp[0]
     np_, nz = Pp.shape[0], Phi.shape[0]
     I = np.eye(nz)

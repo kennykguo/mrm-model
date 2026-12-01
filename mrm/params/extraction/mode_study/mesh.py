@@ -21,7 +21,9 @@ class Domain:
     pml_right_um: float = 0.0          # PML thickness inside the window at the x_max side
     pml_strength: float = 2.0          # a in the stretch s(x) = 1 - j a u^2, u = depth into the PML / its thickness
 
-    def as_dict(self) -> dict:
+    def as_dict(
+        self: Domain,
+    ) -> dict:
         return dataclasses.asdict(self)
 
 
@@ -36,7 +38,9 @@ class MeshSpec:
     slab_dist: float = 0.15            # the same for the slab
     scale: float = 1.0
 
-    def as_dict(self) -> dict:
+    def as_dict(
+        self: MeshSpec,
+    ) -> dict:
         record = dataclasses.asdict(self)
         record["h_core_eff_nm"] = self.h_core * self.scale * 1e3
         return record
@@ -47,8 +51,14 @@ class MeshSpec:
 # the default is one guide at x = 0 with the width of `xs`.
 # with two guides
 # and slab_in_gap=False, the slab between the guides is removed (a fully etched gap).
-def build_mesh(xs: XSec, dom: Domain, ms: MeshSpec, *, guides: Sequence[tuple[float, float]] | None = None,
-               slab_in_gap: bool = True):
+def build_mesh(
+    xs: XSec,
+    dom: Domain,
+    ms: MeshSpec,
+    *,
+    guides: Sequence[tuple[float, float]] | None = None,
+    slab_in_gap: bool = True,
+):
     import shapely
     from femwell.mesh import mesh_from_OrderedDict
     from skfem.io.meshio import from_meshio
@@ -84,7 +94,9 @@ def build_mesh(xs: XSec, dom: Domain, ms: MeshSpec, *, guides: Sequence[tuple[fl
 
 # material key of a mesh subdomain — every core and the slab are 'si'.
 # other regions are their own material.
-def region_material(name: str) -> str:
+def region_material(
+    name: str,
+) -> str:
     if name.startswith("core") or name == "slab":
         return "si"
     return name

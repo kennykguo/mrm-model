@@ -17,7 +17,7 @@
 # a failed numerical solve does not establish physical lock.
 # branch_low starts at -infinity, branch_high at +infinity, and laser_ramp increases laser power.
 # mrm.sim.kernel contains direct-call copies for numba inlining and caching.
-# keep _solve_ring_eng and _implicit_step_eng aligned with this module.
+# keep _solver_ring_temperature_for_tick and _solver_coupled_temperatures_for_tick aligned with this module.
 # tests/verification/test_kernel_parity.py checks their agreement.
 # physics_lorentzian_absorption_and_temperature_slope is a study model - engine optics sums all lines, orders, and directions.
 # SelfHeatWork provides Python state and scratch arrays, and kernels also run without numba.

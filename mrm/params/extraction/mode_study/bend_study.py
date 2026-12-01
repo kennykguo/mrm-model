@@ -30,7 +30,12 @@ from mrm.units import T0_K
 # writes `modes_study_bend.json` and its sidecar into `out_dir`.
 # it settles the disagreement of the tool smoke tests — femwell's isotropic map gives a bend shift of +0.0014 at R = 7.5 um, Tidy3D +0.00038.
 # the 400 x 200 nm strip is solved at 3, 5 and 7.5 um with the exact and the isotropic map (and Tidy3D), then the analytic 2-D benchmarks (Bessel, PML against Hankel) and, unless `meep=False` or --quick, cylindrical Meep (rows from $MRM_MEEP_CYL_JSON if set).
-def bend_study(st: Settings, out_dir: Path, *, meep: bool = True) -> dict:
+def bend_study(
+    st: Settings,
+    out_dir: Path,
+    *,
+    meep: bool = True,
+) -> dict:
     common.log("=== bend formulation study")
     xs = common.XSECS["strip400x200"]
     ex = Extractor(xs, st)
@@ -83,8 +88,12 @@ def bend_study(st: Settings, out_dir: Path, *, meep: bool = True) -> dict:
 # each block names its source.
 # the sidecar records input hashes and checks that a full study would add.
 # stored results retain their original resolution limits.
-def assemble_bend_study(quick_study_json: str | Path, meep_cyl_json: str | Path, *,
-                        out_dir: Path | None = None) -> dict:
+def assemble_bend_study(
+    quick_study_json: str | Path,
+    meep_cyl_json: str | Path,
+    *,
+    out_dir: Path | None = None,
+) -> dict:
     qpath, mpath = Path(quick_study_json), Path(meep_cyl_json)
     quick = json.loads(qpath.read_text())
     if quick.get("schema") != SCHEMA_STUDY:

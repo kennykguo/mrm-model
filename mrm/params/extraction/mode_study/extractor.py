@@ -23,8 +23,15 @@ from mrm.units import T0_K
 # for N.
 # for TM, each gamma is multiplied by n_f^2 / n_side^2.
 # each atan is half the phase shift of total internal reflection at that face.
-def slab_neff(n_sub: float, n_f: float, n_cov: float, t_um: float, lam_um: float, pol: str = "TE",
-              order: int = 0) -> float | None:
+def slab_neff(
+    n_sub: float,
+    n_f: float,
+    n_cov: float,
+    t_um: float,
+    lam_um: float,
+    pol: str = "TE",
+    order: int = 0,
+) -> float | None:
     from scipy.optimize import brentq
     k0 = 2 * math.pi / lam_um
     lo = max(n_sub, n_cov) + 1e-9
@@ -57,7 +64,11 @@ def slab_neff(n_sub: float, n_f: float, n_cov: float, t_um: float, lam_um: float
 # it removes the oldest entry when full.
 class Extractor:
 
-    def __init__(self, xs: common.XSec, st: Settings):
+    def __init__(
+        self: Extractor,
+        xs: common.XSec,
+        st: Settings,
+    ) -> None:
         self.xs = xs
         self.settings = st
         self.t_ref_k = common.T_REF_C + T0_K
@@ -70,8 +81,17 @@ class Extractor:
     # the FEM window (um) for a straight or bent guide.
     # Without a PML the window is +-2 um or more (0.5 um wider on the outer side of a bend).
     # with a PML, the outer side reaches 1.2 um beyond the radiation caustic, plus `extra_um` and the PML thickness `pml_um`.
-    def window(self, xs: common.XSec | None = None, *, bent: bool, pml: bool = False, R: float | None = None,
-               pml_um: float = 1.0, pml_strength: float = 2.0, extra_um: float = 0.0) -> common.Domain:
+    def window(
+        self: Extractor,
+        xs: common.XSec | None = None,
+        *,
+        bent: bool,
+        pml: bool = False,
+        R: float | None = None,
+        pml_um: float = 1.0,
+        pml_strength: float = 2.0,
+        extra_um: float = 0.0,
+    ) -> common.Domain:
         xs = xs or self.xs
         width_um = xs.width_nm * 1e-3
         ymin = -1.5 if xs.below_box == "sio2" else -1.0
@@ -85,7 +105,11 @@ class Extractor:
                              pml_strength=pml_strength)
 
     # outer-side distance (um, from the guide centre) at which the bent mode becomes phase matched to the lateral radiation channel (the TE slab mode for a rib, the cladding for a strip).
-    def caustic_um(self, xs: common.XSec, R: float | None) -> float:
+    def caustic_um(
+        self: Extractor,
+        xs: common.XSec,
+        R: float | None,
+    ) -> float:
         indices = common.indices(xs, self.lam0_um, self.t_ref_k)
         n_slab = slab_neff(indices["box"], indices["si"], indices["clad"], xs.slab_nm * 1e-3, self.lam0_um,
             "TE") if xs.is_rib else None
@@ -94,7 +118,12 @@ class Extractor:
         return R * (n_guess / n_channel - 1.0) if R else 2.0
 
     # the cached FemProblem (mesh and assembled operators) of a geometry, window and mesh scale.
-    def problem(self, xs: common.XSec, dom: common.Domain, scale: float):
+    def problem(
+        self: Extractor,
+        xs: common.XSec,
+        dom: common.Domain,
+        scale: float,
+    ):
         key = (xs.name, xs.width_nm, xs.film_nm, xs.slab_nm, xs.sidewall_deg, xs.box_um, xs.below_box,
                tuple(sorted(dom.as_dict().items())), scale)
         if key not in self._problems:
@@ -120,11 +149,27 @@ class Extractor:
     # with a PML, TE0 is picked near the n_eff of the same solve without PML.
     # TE1 is searched below TE0.
     # the first TE0 solve sets the shift-invert guess for the later ones.
-    def mode(self, *, lam: float | None = None, t_k: float | None = None, R: float | None = None,
-             form: str = "exact", xs: common.XSec | None = None, scale: float | None = None, dn: dict | None = None,
-             family: str = "TE0", pml: bool = False, pml_um: float = 1.0, pml_strength: float = 2.0,
-             extra_um: float = 0.0, si_level: str = "frey", num_modes: int | None = None,
-             n_guess: float | None = None, near: float | None = None, near_tol: float = 0.005) -> common.ModeSol:
+    def mode(
+        self: Extractor,
+        *,
+        lam: float | None = None,
+        t_k: float | None = None,
+        R: float | None = None,
+        form: str = "exact",
+        xs: common.XSec | None = None,
+        scale: float | None = None,
+        dn: dict | None = None,
+        family: str = "TE0",
+        pml: bool = False,
+        pml_um: float = 1.0,
+        pml_strength: float = 2.0,
+        extra_um: float = 0.0,
+        si_level: str = "frey",
+        num_modes: int | None = None,
+        n_guess: float | None = None,
+        near: float | None = None,
+        near_tol: float = 0.005,
+    ) -> common.ModeSol:
         xs = xs or self.xs
         lam = self.lam0_um if lam is None else lam
         t_k = self.t_ref_k if t_k is None else t_k
@@ -160,7 +205,10 @@ class Extractor:
         return selected
 
     # re(n_eff) of `mode` with the same keywords.
-    def neff(self, **kw) -> float:
+    def neff(
+        self: Extractor,
+        **kw,
+    ) -> float:
         return float(np.real(self.mode(**kw).n_eff))
 
     # (n_eff, n_g, error estimate of n_g), with material dispersion.
@@ -169,8 +217,17 @@ class Extractor:
     # h/2 and one Richardson step are added.
     # the error estimate is then the Richardson correction (else nan).
     def ng(
-        self, *, lam: float | None = None, h: float | None = None, rich: bool = False, **kw
-    ) -> tuple[float, float, float]:
+        self: Extractor,
+        *,
+        lam: float | None = None,
+        h: float | None = None,
+        rich: bool = False,
+        **kw,
+    ) -> tuple[
+        float,
+        float,
+        float,
+    ]:
         lam = self.lam0_um if lam is None else lam
         h = self.settings.dlam_um if h is None else h
         f = lambda l: self.neff(lam=l, **kw)
@@ -185,14 +242,22 @@ class Extractor:
         )
 
     # dn_eff/dT (1/K) by a central difference of step settings.dt_k about t_k (K).
-    def dndt(self, *, t_k: float | None = None, **kw) -> float:
+    def dndt(
+        self: Extractor,
+        *,
+        t_k: float | None = None,
+        **kw,
+    ) -> float:
         t_k = self.t_ref_k if t_k is None else t_k
         h = self.settings.dt_k
         return (self.neff(t_k=t_k + h, **kw) - self.neff(t_k=t_k - h, **kw)) / (2 * h)
 
     # index weights dn_eff/dn_i of each material, by central differences of step settings.dn_idx in its index.
     # the materials are si, box, clad, and air where the substrate below the BOX is removed.
-    def index_weights_fd(self, **kw) -> dict:
+    def index_weights_fd(
+        self: Extractor,
+        **kw,
+    ) -> dict:
         index_step = self.settings.dn_idx
         materials = ["si", "box", "clad"] + (["air"] if self.xs.below_box == "air" else [])
         weights = {}

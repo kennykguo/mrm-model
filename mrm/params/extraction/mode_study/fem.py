@@ -15,11 +15,20 @@ from mrm.params.extraction.mode_study.mesh import Domain, region_material
 # x~ = int s dx.
 # Inside the PML the bend factor must use x~ — rho = 1 + x~/R (the analytic continuation of the radius).
 # with a real rho the PML is not passive, and spurious gain modes appear.
-def _pml_stretch(x: np.ndarray, dom: Domain | None) -> tuple[np.ndarray, np.ndarray]:
+def _pml_stretch(
+    x: np.ndarray,
+    dom: Domain | None,
+) -> tuple[
+    np.ndarray,
+    np.ndarray,
+]:
     s = np.ones_like(x, dtype=complex)
     xt = np.asarray(x, dtype=complex).copy()
     if dom is None:
-        return s, xt
+        return (
+            s,
+            xt,
+        )
     if dom.pml_right_um > 0:
         d = dom.pml_right_um
         x0 = dom.x_max - d
@@ -32,7 +41,10 @@ def _pml_stretch(x: np.ndarray, dom: Domain | None) -> tuple[np.ndarray, np.ndar
         u = np.clip((x0 - x) / d, 0.0, None)
         s = s - 1j * dom.pml_strength * u ** 2
         xt = xt + 1j * dom.pml_strength * d * u ** 3 / 3.0
-    return s, xt
+    return (
+        s,
+        xt,
+    )
 
 
 # diagonal material tensors of the transformed problem at quadrature points.
@@ -40,7 +52,11 @@ def _pml_stretch(x: np.ndarray, dom: Domain | None) -> tuple[np.ndarray, np.ndar
 # isotropic — eps' = eps rho^2 diag(1/s, s, s),    mu' = diag(1/s, s, s)   (femwell's conformal approximation)
 # with rho = 1 + x~/R (x~ the PML-stretched coordinate) and the PML stretch s(x).
 # returns (eps_x, eps_y, eps_s, 1/mu_x, 1/mu_y, 1/mu_s).
-def make_coeff(radius_um: float | None, formulation: str, dom: Domain | None) -> Callable:
+def make_coeff(
+    radius_um: float | None,
+    formulation: str,
+    dom: Domain | None,
+) -> Callable:
     straight = radius_um is None or not np.isfinite(radius_um) or radius_um == 0
     if formulation not in ("exact", "isotropic"):
         raise ValueError("formulation must be 'exact' or 'isotropic'")
@@ -54,13 +70,22 @@ def make_coeff(radius_um: float | None, formulation: str, dom: Domain | None) ->
         else:
             ex, ey, es = epsq * rho ** 2 / s, epsq * rho ** 2 * s, epsq * rho ** 2 * s
             mx, my, msz = 1.0 / s, s, s
-        return ex, ey, es, 1.0 / mx, 1.0 / my, 1.0 / msz
+        return (
+            ex,
+            ey,
+            es,
+            1.0 / mx,
+            1.0 / my,
+            1.0 / msz,
+        )
     return coeff
 
 
 # replace skfem's point locator by matplotlib's trapezoid-map triangle finder.
 # skfem's locator allocates n_points x n_candidate_elements arrays, which runs out of memory for large probe sets.
-def install_fast_finder(mesh) -> None:
+def install_fast_finder(
+    mesh,
+) -> None:
     import matplotlib.tri as mtri
     tri = mtri.Triangulation(mesh.p[0], mesh.p[1], mesh.t.T)
     tf = tri.get_trifinder()
@@ -80,7 +105,11 @@ def install_fast_finder(mesh) -> None:
 # order 1 uses first-order elements instead.
 class FemProblem:
 
-    def __init__(self, mesh, order: int = 2):
+    def __init__(
+        self: FemProblem,
+        mesh,
+        order: int = 2,
+    ) -> None:
         from skfem import (
             Basis,
             ElementTriN1,
@@ -101,7 +130,10 @@ class FemProblem:
         self.ntri = int(mesh.nelements)
 
     # complex permittivity eps = n^2 per element (P0) from the index of each material.
-    def eps_vector(self, n_by_material: Mapping[str, complex]) -> np.ndarray:
+    def eps_vector(
+        self: FemProblem,
+        n_by_material: Mapping[str, complex],
+    ) -> np.ndarray:
         eps = self.basis0.zeros(dtype=complex)
         for r in self.regions:
             eps[self._dofs0[r]] = complex(n_by_material[region_material(r)]) ** 2
@@ -117,9 +149,18 @@ class FemProblem:
     # metallic — set the boundary DOFs to zero (a perfect-conductor wall).
     # the weak form is femwell's generalized eigenproblem A x = beta^2 B x, written with the diagonal tensors of `make_coeff`.
     # ARPACK shift-invert finds the eigenvalues beta^2 nearest the shift k0^2 n^2.
-    def solve(self, n_by_material: Mapping[str, complex], lam_um: float, *, radius_um: float | None = None,
-              formulation: str = "exact", dom: Domain | None = None, num_modes: int = 4,
-              n_guess: float | None = None, metallic: bool = False) -> list[ModeSol]:
+    def solve(
+        self: FemProblem,
+        n_by_material: Mapping[str, complex],
+        lam_um: float,
+        *,
+        radius_um: float | None = None,
+        formulation: str = "exact",
+        dom: Domain | None = None,
+        num_modes: int = 4,
+        n_guess: float | None = None,
+        metallic: bool = False,
+    ) -> list[ModeSol]:
         from skfem import BilinearForm, condense, solve
         from skfem.helpers import curl, grad
         from skfem.utils import solver_eigen_scipy
@@ -185,9 +226,16 @@ class FemProblem:
 # with `near`, prefer candidates with little field in the absorbing PML, then the closest index.
 # otherwise sort by index and take the family member.
 # `max_neff` makes this last choice the highest remaining index instead.
-def pick_mode(modes: Sequence[ModeSol], family: str = "TE0", core_regions: Iterable[str] = ("core",),
-              min_core_power: float = 0.2, near: float | None = None, near_tol: float = 0.005,
-              max_gain_im: float = 1e-8, max_neff: float | None = None) -> ModeSol:
+def pick_mode(
+    modes: Sequence[ModeSol],
+    family: str = "TE0",
+    core_regions: Iterable[str] = ("core",),
+    min_core_power: float = 0.2,
+    near: float | None = None,
+    near_tol: float = 0.005,
+    max_gain_im: float = 1e-8,
+    max_neff: float | None = None,
+) -> ModeSol:
     candidates = []
     for m in modes:
         te = m.te_fraction()

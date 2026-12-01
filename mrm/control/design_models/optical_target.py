@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import math
+from functools import partial
+from mrm.params.realization.properties import PlantParams
 
 import numpy as np
 
@@ -20,14 +22,26 @@ from mrm.control.design_models.knowledge import (
 
 
 # DC thermal gains of world b, (observers, sources) in K/W.
-def _thermal_dc_gain(pp, b):
+def _thermal_dc_gain(
+    pp,
+    b,
+):
     from mrm.plant.thermal import physics_thermal_dc_gain
     thermal_system = pp.thermal.system
     return physics_thermal_dc_gain(thermal_system)[b if thermal_system.helper_world_count > 1 else 0]          # (O, S) K/W
 
 
 # Heater powers (N,) and the observer temperatures (O,) that put every ring observer at t_ring (DC).
-def _solve_heaters(pp, b, cond: Conditions, t_ring, p_abs, pj, pd, t_heater_guess=None):
+def _solve_heaters(
+    pp,
+    b,
+    cond: Conditions,
+    t_ring,
+    p_abs,
+    pj,
+    pd,
+    t_heater_guess=None,
+):
     thermal_system = pp.thermal.system
     thermal_dc_gain_k_per_w = _thermal_dc_gain(pp, b)
     source_count = thermal_system.helper_source_count
@@ -55,13 +69,22 @@ def _solve_heaters(pp, b, cond: Conditions, t_ring, p_abs, pj, pd, t_heater_gues
     )
     source_power_w[thermal_system.heater_src] = heater_power_w
     observer_temp_k = cond.t_base_k + extra_observer_k + thermal_dc_gain_k_per_w @ source_power_w
-    return heater_power_w, observer_temp_k
+    return (
+        heater_power_w,
+        observer_temp_k,
+    )
 
 
 # Heater-resistor temperatures (N,) of the static point with the rings at t_ring (N,) K.
 # they matter to the optics only through d ln alpha / dT_heater (the `heater_t_loss` hypothesis for the extinction-ratio droop - the round-trip loss depends on the heater temperature) - when that coefficient is 0 in world b the ring temperature is returned (no solve).
 # Otherwise a few fixed-point passes of the static heater solve (as `static_point`).
-def _heater_t_for(pp, b: int, t_ring, cond: Conditions, n_iter: int = 3) -> np.ndarray:
+def _heater_t_for(
+    pp,
+    b: int,
+    t_ring,
+    cond: Conditions,
+    n_iter: int = 3,
+) -> np.ndarray:
     from mrm.plant import phase
 
     t_ring = np.ascontiguousarray(t_ring, dtype=float)
@@ -89,8 +112,15 @@ def _heater_t_for(pp, b: int, t_ring, cond: Conditions, n_iter: int = 3) -> np.n
 # loop_gain = Z_opt(0)*dP_abs/dT_R (1).
 # with heater power held, the local thermal equilibrium is stable when loop_gain < 1.
 # the optics of every ring is evaluated with the other rings at the same detuning of their own lines, at the heater temperatures of that static point when the loss depends on them (`_heater_t_for`).
-def oma_curve(pp, b: int = 0, detunings_m=None, *, cond: Conditions | None = None, cfg=None,
-              op: OperatingPoint | None = None):
+def oma_curve(
+    pp,
+    b: int = 0,
+    detunings_m=None,
+    *,
+    cond: Conditions | None = None,
+    cfg=None,
+    op: OperatingPoint | None = None,
+):
     cond = conditions_from_config(pp, b, cfg=cfg, op=op) if cond is None else cond
     N = int(pp.n_rings)
     if detunings_m is None:
@@ -119,15 +149,55 @@ def oma_curve(pp, b: int = 0, detunings_m=None, *, cond: Conditions | None = Non
         lg[i] = z_opt * (ru.abs_sum - rd.abs_sum) / (2 * _FD_TEMP_STEP_K)
         pdrop[i] = res.drop_sum
         pabs[i] = res.abs_sum
-    return d, oma, lg, pdrop, pabs
+    return (
+        d,
+        oma,
+        lg,
+        pdrop,
+        pabs,
+    )
+
+
+# evaluate each ring's optical modulation amplitude where its thermal feedback meets the stability margin.
+def _physics_stable_oma(
+    pp: PlantParams,  # pp = device (mixed units) - realized bank optical and thermal parameters - type PlantParams
+    world: int,  # world = b (1) - selected parameter realization - type int scalar
+    cond: Conditions,  # cond = conditions (mixed units) - fixed laser inputs and electrical operating conditions - type Conditions
+    thermal_gain: np.ndarray,  # thermal_gain = Z (K/W) - thermal DC gain from each waveguide source to its ring - type ndarray of length ring count
+    rings: np.ndarray,  # rings = ring index (1) - row indices in physical ring order - type ndarray of length ring count
+    lines: np.ndarray,  # lines = line index (1) - laser line assigned to each ring - type ndarray of length ring count
+    margin: float,  # margin = margin (1) - required distance below unit open-loop thermal gain - type float scalar
+    detuning: np.ndarray,  # detuning = delta (m) - requested ring resonance minus assigned laser wavelength - type ndarray of length ring count
+) -> np.ndarray:  # return = amplitude (W) - absolute NRZ output power difference or negative infinity for an excluded candidate - type ndarray of length ring count
+    ring_temp = _ring_temperature_for(pp, world, detuning, cond)
+    heater_temp = _heater_t_for(pp, world, ring_temp, cond)
+    nominal = bank_optics(pp, world, ring_temp, heater_temp, cond)[0]
+    # hold heaters fixed while perturbing every ring upward by the temperature probe step.
+    upper = bank_optics(pp, world, ring_temp + _FD_TEMP_STEP_K, heater_temp, cond)[0]
+    # the matching lower probe brackets the operating temperature symmetrically.
+    lower = bank_optics(pp, world, ring_temp - _FD_TEMP_STEP_K, heater_temp, cond)[0]
+    # multiply the absorbed-power slope in W/K by the DC thermal gain in K/W for dimensionless feedback.
+    gain = thermal_gain * (upper.abs_sum - lower.abs_sum) / (2 * _FD_TEMP_STEP_K)
+    # optical modulation amplitude is the magnitude of the assigned line's output-power swing.
+    amplitude = np.abs(nominal.pout1[rings, lines] - nominal.pout0[rings, lines])
+    # negative infinity excludes candidates at or above the allowed feedback gain during maximization.
+    return np.where(gain < 1.0 - margin, amplitude, -np.inf)
 
 
 # OMA-optimal open-loop-stable detuning of every ring (also the target of the oracle).
 # returns (delta_opt (N,) m, oma_opt (N,) W, oma_unrestricted (N,) W, delta_unrestricted (N,) m).
 # Stable means Z_opt(0) dP_abs/dT_R < 1 - stable_margin.
 # the grid optimum is refined by golden-section search on the stable interval around it.
-def oma_optimal_detuning(pp, b: int = 0, *, cond: Conditions | None = None, cfg=None, op: OperatingPoint | None = None,
-                         stable_margin: float = 0.0, refine: bool = True):
+def oma_optimal_detuning(
+    pp,
+    b: int = 0,
+    *,
+    cond: Conditions | None = None,
+    cfg=None,
+    op: OperatingPoint | None = None,
+    stable_margin: float = 0.0,
+    refine: bool = True,
+):
     cond = conditions_from_config(pp, b, cfg=cfg, op=op) if cond is None else cond
     d, oma, lg, _, _ = oma_curve(pp, b, cond=cond)
     N = oma.shape[1]
@@ -144,23 +214,14 @@ def oma_optimal_detuning(pp, b: int = 0, *, cond: Conditions | None = None, cfg=
         line = np.asarray(pp.layout.ring_to_line, np.int64).reshape(-1)
         idx = np.arange(N)
 
-        # OMA (N,) W at detuning x, or -inf where the point is not open-loop stable.
-        def f(x):
-            t = _ring_temperature_for(pp, b, x, cond)
-            th = _heater_t_for(pp, b, t, cond)
-            res = bank_optics(pp, b, t, th, cond)[0]
-            ru = bank_optics(pp, b, t + _FD_TEMP_STEP_K, th, cond)[0]
-            rd = bank_optics(pp, b, t - _FD_TEMP_STEP_K, th, cond)[0]
-            g = z_opt * (ru.abs_sum - rd.abs_sum) / (2 * _FD_TEMP_STEP_K)
-            v = np.abs(res.pout1[idx, line] - res.pout0[idx, line])
-            return np.where(g < 1.0 - stable_margin, v, -np.inf)
+        stable_oma = partial(_physics_stable_oma, pp, b, cond, z_opt, idx, line, stable_margin)
         # golden-section search for the largest OMA on [best - step, best + step]
         lo = best - step
         hi = best + step
         gr = (math.sqrt(5.0) - 1.0) / 2.0
         c = hi - gr * (hi - lo)
         e = lo + gr * (hi - lo)
-        fc, fe = f(c), f(e)
+        fc, fe = stable_oma(c), stable_oma(e)
         for _ in range(30):
             left = fc >= fe
             hi = np.where(left, e, hi)
@@ -168,12 +229,17 @@ def oma_optimal_detuning(pp, b: int = 0, *, cond: Conditions | None = None, cfg=
             c_new = hi - gr * (hi - lo)
             e_new = lo + gr * (hi - lo)
             c, e = c_new, e_new
-            fc, fe = f(c), f(e)
+            fc, fe = stable_oma(c), stable_oma(e)
         x = 0.5 * (lo + hi)
-        fx = f(x)
+        fx = stable_oma(x)
         better = fx > best_oma
         best = np.where(better, x, best)
         best_oma = np.where(better, fx, best_oma)
     ou, du = oma[i_u, np.arange(N)], d[i_u]
     use = best_oma >= ou                        # the refined stable optimum may beat the unrefined unrestricted grid
-    return best, best_oma, np.where(use, best_oma, ou), np.where(use, best, du)
+    return (
+        best,
+        best_oma,
+        np.where(use, best_oma, ou),
+        np.where(use, best, du),
+    )

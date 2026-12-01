@@ -145,7 +145,10 @@ _HEATER, _BIAS = int(ActId.TX_HEATER), int(ActId.TX_BIAS)
 
 # compiled init - the parameter arrays from the spec arrays and the user parameters, and the state.
 @nb.njit(cache=True)
-def bias_init(spec_i64, spec_f64):
+def bias_init(
+    spec_i64,
+    spec_f64,
+):
     n = spec_i64[api.SPEC_I_N_RINGS]
     p = np.zeros(_IP_INIT_CODES + n, dtype=np.int64)
     p[_IP_N_RINGS] = n
@@ -173,7 +176,12 @@ def bias_init(spec_i64, spec_f64):
     for i in range(n):
         s_i[1 + _IS_PER_RING * i + _IS_STATE] = B_HOLD
         s_i[1 + _IS_PER_RING * i + _IS_PHASE] = i % 4 if p[_IP_STAGGER] == 1 else 0
-    return p, pf, s_i, s_f
+    return (
+        p,
+        pf,
+        s_i,
+        s_f,
+    )
 
 
 # write slope, curvature, DC, ratio, and normalized curvature for a completed cycle.
@@ -185,7 +193,11 @@ def bias_init(spec_i64, spec_f64):
 # for an ideal Lorentzian, ratio=-(A_delta/HWHM)*2*x/(1+x^2).
 # A_delta includes dynamic relief.
 @nb.njit(cache=True)
-def _cycle_update(sf, fb, a):
+def _cycle_update(
+    sf,
+    fb,
+    a,
+) -> None:
     s1 = (sf[fb + _FS_YQ0] - sf[fb + _FS_YQ1] - sf[fb + _FS_YQ2] + sf[fb + _FS_YQ3]) / (2.0 * a)
     y0 = 0.5 * (sf[fb + _FS_YQ1] + sf[fb + _FS_YQ3])
     s2 = (sf[fb + _FS_P2] - 2.0 * sf[fb + _FS_P3] + 2.0 * sf[fb + _FS_YQ0] - 2.0 * sf[fb + _FS_YQ1]
@@ -209,7 +221,14 @@ def _cycle_update(sf, fb, a):
 # the offset written at release tick r acts after bias DAC latency, so integration windows can straddle that change.
 # blank_samples is a timing design choice.
 @nb.njit(cache=True)
-def bias_fast(p, pf, s, sf, fobs, fact):
+def bias_fast(
+    p,
+    pf,
+    s,
+    sf,
+    fobs,
+    fact,
+) -> None:
     n_r = fobs[api.FO_N]
     phase_samples = p[_IP_PHASE_SAMPLES]
     blank = p[_IP_BLANK]
@@ -271,7 +290,14 @@ def bias_fast(p, pf, s, sf, fobs, fact):
 # integer_base and float_base select state blocks.
 # history_base selects recent block means.
 @nb.njit(cache=True)
-def bias_step(p, pf, s, sf, obs, act):
+def bias_step(
+    p,
+    pf,
+    s,
+    sf,
+    obs,
+    act,
+) -> None:
     n_r = p[_IP_N_RINGS]
     m_max = p[_IP_M]
     J = p[_IP_J]
@@ -433,7 +459,13 @@ def bias_step(p, pf, s, sf, obs, act):
 
 # Python reference of the fast-kernel demodulator - the per-cycle (S1, S2, y0, r) of one ring's sample sequence.
 # same operations in the same order as `bias_fast`, so a test can ask for bit-identical accumulators.
-def demod_reference(codes, samples_per_phase: int, blank: int, a: float, start_phase: int = 0):
+def demod_reference(
+    codes,
+    samples_per_phase: int,
+    blank: int,
+    a: float,
+    start_phase: int = 0,
+):
     sample_sum, sample_count, phase_sample, completed_phases, phase = 0.0, 0, 0, 0, start_phase
     phase_means = [0.0, 0.0, 0.0, 0.0]
     p2 = p3 = 0.0
@@ -501,7 +533,11 @@ class BiasDither(CompiledController):
     name = "bias_dither"
     Params = _BiasDitherParams
 
-    def __init__(self, params=None, **overrides):
+    def __init__(
+        self: BiasDither,
+        params=None,
+        **overrides,
+    ) -> None:
         self.params = make_params(_BiasDitherParams, params, overrides, self.name)
         p = self.params
         if p.mode not in ("ratio", "inflection"):
@@ -513,10 +549,16 @@ class BiasDither(CompiledController):
         super().__init__(self.name, bias_init, bias_step, latency_ticks=int(p.latency_ticks), fast_fn=bias_fast)
 
     @classmethod
-    def from_params(cls, params):
+    def from_params(
+        cls: type[BiasDither],
+        params,
+    ) -> "BiasDither":
         return cls(params)
 
-    def reset(self, spec: ControllerSpec) -> None:
+    def reset(
+        self: BiasDither,
+        spec: ControllerSpec,
+    ) -> None:
         p = self.params
         if spec.bindings.get("tx.bias") != "controller":
             raise ValueError(f"{self.name}: needs controller_interface.bind.tx.bias: controller (the scenario owns "
@@ -542,7 +584,11 @@ class BiasDither(CompiledController):
         super().reset(spec)
 
     # (B, N) values of per-ring state slot k (a _FS_* slot, or an _IS_* slot with ints=True).
-    def ring_values(self, k: int, ints: bool = False) -> np.ndarray:
+    def ring_values(
+        self: BiasDither,
+        k: int,
+        ints: bool = False,
+    ) -> np.ndarray:
         p_i, _, s_i, s_f = self.state
         n = self.spec.n_rings
         if ints:
@@ -550,7 +596,7 @@ class BiasDither(CompiledController):
         R = _FS_HIST + int(p_i[0, _IP_J])
         return np.stack([s_f[:, i * R + k] for i in range(n)], axis=1)
 
-    def telemetry(self) -> dict[str, np.ndarray]:
+    def telemetry(self: BiasDither) -> dict[str, np.ndarray]:
         st = self.ring_values(_IS_STATE, True)
         u = self.ring_values(_FS_UC)
         lock = st == B_LOCK

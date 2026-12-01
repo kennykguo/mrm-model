@@ -91,7 +91,7 @@ class RunResult:
 
     # simulated seconds per wall-clock second (inf when wall_s is 0).
     @property
-    def sim_s_per_wall_s(self) -> float:
+    def sim_s_per_wall_s(self: RunResult) -> float:
         simulated_s = self.manifest_inputs.get("duration_s", 0.0)
         return simulated_s / self.wall_s if self.wall_s > 0 else math.inf
 
@@ -130,16 +130,35 @@ class ScoreSplitWarning(UserWarning):
 # lock times are then relative to that split.
 # `oracle`, `histogram` and `oracle_period_ticks` configure metric evaluation.
 # `sh_tol_k` sets the self-heating root tolerance in K.
-def run(cfg_or_params, controller=None, scenario=None, duration_s: float = 1e-3, batch: int = 1, seeds=None,
-        record=None, metrics=None, **options) -> RunResult:
+def run(
+    cfg_or_params,
+    controller=None,
+    scenario=None,
+    duration_s: float = 1e-3,
+    batch: int = 1,
+    seeds=None,
+    record=None,
+    metrics=None,
+    **options,
+) -> RunResult:
     if options.get("substep_policy") not in (None, "fixed"):
         raise ValueError("experiments advance the optical and thermal states on every plant tick (substep_policy=fixed)")
     return _run_with_timing("fixed", cfg_or_params, controller, scenario, duration_s, batch, seeds, record, metrics, **options)
 
 
 # The golden soak reproduces its recorded multi-tick schedule. New experiments always pass "fixed".
-def _run_with_timing(step_policy, cfg_or_params, controller=None, scenario=None, duration_s: float = 1e-3, batch: int = 1, seeds=None,
-        record=None, metrics=None, **options) -> RunResult:
+def _run_with_timing(
+    step_policy,
+    cfg_or_params,
+    controller=None,
+    scenario=None,
+    duration_s: float = 1e-3,
+    batch: int = 1,
+    seeds=None,
+    record=None,
+    metrics=None,
+    **options,
+) -> RunResult:
 
     if "optics_far_hold" in options:
         raise ValueError("optics_far_hold is retired - use the general ring calculation")
@@ -276,10 +295,22 @@ def _run_with_timing(step_policy, cfg_or_params, controller=None, scenario=None,
 # convert the split from seconds to integer ticks after reset.
 # the Python path moves an edge split one tick later so it can resume correctly.
 # warn when an automatic-policy split creates an extra substep boundary away from an edge.
-def _score_segments(plant: Plant, n_ticks: int, dt: float, score_from_s, *, python_path: bool
-                    ) -> tuple[list[int], int | None]:
+def _score_segments(
+    plant: Plant,
+    n_ticks: int,
+    dt: float,
+    score_from_s,
+    *,
+    python_path: bool,
+) -> tuple[
+    list[int],
+    int | None,
+]:
     if score_from_s is None or float(score_from_s) == 0.0:
-        return [n_ticks], None
+        return (
+            [n_ticks],
+            None,
+        )
     n_before = validation_duration_ticks(float(score_from_s), dt, "score_from_s")
     if python_path:
         period, phase0 = int(plant.P.period), int(plant.P.phase)
@@ -304,14 +335,21 @@ def _score_segments(plant: Plant, n_ticks: int, dt: float, score_from_s, *, pyth
                           "ends a substep there, so the plant trajectory differs from the unscored run's (another "
                           "valid step sequence of the policy). Put the split on a controller edge to keep it "
                           "(docs/ENGINE.md, section 2 'Inputs')", ScoreSplitWarning, stacklevel=3)
-    return [n_before, n_ticks - n_before], n_before
+    return (
+        [n_before, n_ticks - n_before],
+        n_before,
+    )
 
 
 # choose the next block end at or after the requested chunk, capped by k_end.
 # without jitter, round forward to a controller edge.
 # an automatic substep already ends there, so chunk size leaves its sequence unchanged.
 # with jitter, world edges differ and the requested block boundary can shorten a substep.
-def _block_end(plant: Plant, k_end: int, chunk: int) -> int:
+def _block_end(
+    plant: Plant,
+    k_end: int,
+    chunk: int,
+) -> int:
     end = plant.tick + chunk
     if end >= k_end:
         return k_end
@@ -324,7 +362,12 @@ def _block_end(plant: Plant, k_end: int, chunk: int) -> int:
 
 # open loop — advance the plant n_ticks in kernel blocks (the sensors still release at the controller edges).
 # n_threads is not used here — run() has already set plant.n_threads.
-def _run_open(plant: Plant, n_ticks: int, n_threads=None, chunk: int = DEFAULT_CHUNK_TICKS) -> None:
+def _run_open(
+    plant: Plant,
+    n_ticks: int,
+    n_threads=None,
+    chunk: int = DEFAULT_CHUNK_TICKS,
+) -> None:
     end_tick = plant.tick + n_ticks
     while plant.tick < end_tick:
         plant.physics_run_ticks(_block_end(plant, end_tick, chunk) - plant.tick, mode=kernel.MODE_OPEN)
@@ -335,7 +378,10 @@ def _run_open(plant: Plant, n_ticks: int, n_threads=None, chunk: int = DEFAULT_C
 # inspect those records after the block finishes.
 # use the same ActionRangeError as the Python validator.
 # outputs after the offending step are not a successful run.
-def _raise_if_clipped(plant: Plant, spec) -> None:
+def _raise_if_clipped(
+    plant: Plant,
+    spec,
+) -> None:
     from mrm.control.api import ActionRangeError
     world_int = plant.S.world_int
     first_tick = world_int[:, kernel.WI_SAT_FIRST_TICK]
@@ -362,7 +408,14 @@ def _raise_if_clipped(plant: Plant, spec) -> None:
 # round-robin edges apply per-ring commands only to the active ring.
 # handle controller-reset faults and rebind compiled state when needed.
 # `bind=False` continues an already bound controller after a scoring split.
-def _run_python(plant: Plant, ctrl, spec, n_ticks: int, fast, bind: bool = True) -> None:
+def _run_python(
+    plant: Plant,
+    ctrl,
+    spec,
+    n_ticks: int,
+    fast,
+    bind: bool = True,
+) -> None:
     end_tick = plant.tick + n_ticks
     resume = False
     truth_fed = bool(getattr(ctrl, "truth_fed", False))

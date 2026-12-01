@@ -29,17 +29,25 @@ _BASELINES_PACKAGE = "mrm.control.baselines"     # imported once, on the first r
 class RegistryError(KeyError):
     """Unknown, duplicate or forbidden registry entry."""
 
-    def __str__(self) -> str:
+    def __str__(self: RegistryError) -> str:
         return str(self.args[0]) if self.args else ""
 
 
-def _check_not_truth_fed(name: str, target: Any) -> None:
+def _validation_not_truth_fed(
+    name: str,
+    target: Any,
+) -> None:
     if getattr(target, "truth_fed", False):
         raise RegistryError(f"{name!r} is Truth-fed (truth_fed = True); the oracle is not a registrable "
                             f"controller (07 P1-1)")
 
 
-def register(name: str, target: Any = None, *, overwrite: bool = False) -> Callable | Any:
+def register(
+    name: str,
+    target: Any = None,
+    *,
+    overwrite: bool = False,
+) -> Callable | Any:
     """Register ``target`` (a class, a factory or a "module:Class" string) under ``name``.
 
     Use as ``register("pi", PIController)`` or as a decorator ``@register("pi")``. Raises RegistryError for a bad
@@ -50,7 +58,7 @@ def register(name: str, target: Any = None, *, overwrite: bool = False) -> Calla
 
     def _do(t):
         if not isinstance(t, str):
-            _check_not_truth_fed(name, t)
+            _validation_not_truth_fed(name, t)
         prev = _REGISTRY.get(name)
         if prev is not None and prev is not t and prev != t and not overwrite:
             raise RegistryError(f"controller {name!r} is already registered as {prev!r}")
@@ -118,12 +126,15 @@ def resolve(name_or_path: str) -> Any:
             raise RegistryError(f"unknown controller {name_or_path!r}; registered: {available()}; or give "
                                 f"'package.module:Class'")
     obj = _import_path(target) if isinstance(target, str) else target
-    _check_not_truth_fed(name_or_path, obj)
+    _validation_not_truth_fed(name_or_path, obj)
     _RESOLVED[name_or_path] = obj
     return obj
 
 
-def create(name_or_path: str, params: Mapping[str, Any] | None = None) -> Any:
+def create(
+    name_or_path: str,
+    params: Mapping[str, Any] | None = None,
+) -> Any:
     """Instantiate a controller from ``controller: {name, params}``.
 
     Order: ``cls.from_params(params)`` if defined; a :class:`mrm.control.api.BaseController` subclass gets
@@ -138,7 +149,7 @@ def create(name_or_path: str, params: Mapping[str, Any] | None = None) -> Any:
         ctrl = obj(params)
     else:
         ctrl = obj(**params)
-    _check_not_truth_fed(name_or_path, ctrl)      # a factory may return a Truth-fed instance
+    _validation_not_truth_fed(name_or_path, ctrl)      # a factory may return a Truth-fed instance
     return ctrl
 
 

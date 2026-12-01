@@ -58,7 +58,19 @@ class Acquisition:
 # this guard avoids capture by an adjacent order or a foreign line.
 # RELOCK (heat) - after the resonance is seen (a rise of jump_frac x peak above the running minimum), the first step whose code falls while heating means the stable side - hand over at f* of the peak.
 def _acq_step(
-    state, u, y, ok, mem: dict, frac, y_zero, y_pk_nom, sigma_y, gyu, a: "Acquisition", code_min, code_max
+    state,
+    u,
+    y,
+    ok,
+    mem: dict,
+    frac,
+    y_zero,
+    y_pk_nom,
+    sigma_y,
+    gyu,
+    a: "Acquisition",
+    code_min,
+    code_max,
 ):
     acquisition_state = state.copy()
     command_codes = u.copy()
@@ -126,11 +138,18 @@ def _acq_step(
     command_codes = np.where(relocking & ~handoff, u + a.relock_step, command_codes)
     fail2 = (state == ST_RELOCK) & (command_codes >= code_max)
     acquisition_state = np.where(fail2 & ~handoff, ST_FAIL, acquisition_state)
-    return acquisition_state, np.clip(command_codes, code_min, code_max), handoff
+    return (
+        acquisition_state,
+        np.clip(command_codes, code_min, code_max),
+        handoff,
+    )
 
 
 # (y (B, N) float codes, ok (B, N) bool, n (B, N) samples) from a monitor observation.
-def _measure(obs: Observation, mode: str):
+def _measure(
+    obs: Observation,
+    mode: str,
+):
     sample_count = np.asarray(obs.sensors["tx.monitor.count"]).astype(np.int64)
     samples = np.asarray(obs.sensors["tx.monitor.samples"]).astype(float)
     max_samples = samples.shape[-1]
@@ -149,4 +168,8 @@ def _measure(obs: Observation, mode: str):
         ok &= ~np.asarray(obs.sensors["adc_overrange"]).astype(bool)
     except KeyError:
         pass
-    return y, ok, sample_count
+    return (
+        y,
+        ok,
+        sample_count,
+    )

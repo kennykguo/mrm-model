@@ -104,10 +104,22 @@ def packing_survey_contrast(
 # when the given state differs, solve its heat balance again at that detuning.
 # its temperatures and powers change while target detuning and relOMA maps stay the traffic-on reference.
 # warm starts pass the reset scenario's data state.
-def solve_locked_steady_state(cfg_or_params, *, ambient_c=None, bias_v=None, batch: int = 1, seeds=None,
-                              p_in_w=None, n_scan: int = 301, iterations: int = 4, cfg=None, uncertainty=None,
-                              variation=None, order: str = "heater_up",
-                              data_state: Mapping[str, Any] | None = None) -> LockedSteadyStateResult:
+def solve_locked_steady_state(
+    cfg_or_params,
+    *,
+    ambient_c=None,
+    bias_v=None,
+    batch: int = 1,
+    seeds=None,
+    p_in_w=None,
+    n_scan: int = 301,
+    iterations: int = 4,
+    cfg=None,
+    uncertainty=None,
+    variation=None,
+    order: str = "heater_up",
+    data_state: Mapping[str, Any] | None = None,
+) -> LockedSteadyStateResult:
     from mrm.plant import electrical, optics, phase, thermal
     from mrm.units import C0
     _, plant_params, _ = assembly_run_inputs(cfg_or_params, batch=batch, seeds=seeds, uncertainty=uncertainty,
@@ -168,7 +180,10 @@ def solve_locked_steady_state(cfg_or_params, *, ambient_c=None, bias_v=None, bat
     backscatter_rb = np.asarray(plant_params.optics.backscatter_rb)
 
     # backscatter coefficients of ring n in world b, or None when they are all zero.
-    def rb_of(b, n):
+    def rb_of(
+        b,
+        n,
+    ):
         rb = backscatter_rb[b if backscatter_rb.shape[0] > 1 else 0, n]
         return rb if np.any(rb != 0) else None
 
@@ -206,7 +221,7 @@ def solve_locked_steady_state(cfg_or_params, *, ambient_c=None, bias_v=None, bat
                     phi_mean = 0.5 * (optics_outputs["phi0"][n, l] + optics_outputs["phi1"][n, l])
                     m_up[n] = math.ceil(phi_mean / (2 * math.pi))
                     # exact order-m_up resonance of the cold ring (mean of the two level shifts)
-                    lam_cold_m[n] = line_wavelengths_m[b, l] + kernel.resonance_detuning(rp[n],
+                    lam_cold_m[n] = line_wavelengths_m[b, l] + kernel.physics_resonance_detuning(rp[n],
                         line_wavelengths_m[b, l],
                                                                                0.5 * (shift[n, 0] + shift[n, 1]),
                                                                                float(m_up[n]))
@@ -225,7 +240,7 @@ def solve_locked_steady_state(cfg_or_params, *, ambient_c=None, bias_v=None, bat
                         m_up[negative] += 1
                         for n in np.nonzero(negative)[0]:
                             l = int(ring_to_line[n])
-                            lam_cold_m[n] = line_wavelengths_m[b, l] + kernel.resonance_detuning(
+                            lam_cold_m[n] = line_wavelengths_m[b, l] + kernel.physics_resonance_detuning(
                                 rp[n], line_wavelengths_m[b, l], 0.5 * (shift_cold[n, 0] + shift_cold[n, 1]),
                                     float(m_up[n]))
                         t_ring_k = np.full(N, t_amb_k)
@@ -247,7 +262,7 @@ def solve_locked_steady_state(cfg_or_params, *, ambient_c=None, bias_v=None, bat
                                               optics_outputs["a0"], optics_outputs["a1"], optics_outputs["e0"],
                                                   optics_outputs["e1"], optics_outputs["k2t"], optics_outputs["k2d"],
                                               optics_outputs["trt"], shift, c_junction, r_series, junction_flags)
-                        # d phi / d lambda_res at the shifted coordinate x = lambda_line - shift (mrm.sim.kernel dphi_dlamres) - 2 pi c t_rt / x^2, rad/m
+                        # d phi / d lambda_res at the shifted coordinate x = lambda_line - shift (mrm.sim.kernel physics_shifted_phase_sensitivity) - 2 pi c t_rt / x^2, rad/m
                         dphi_dlam = 2.0 * math.pi * C0 * optics_outputs["trt"] / (line_wavelengths_m[b][None,
                             :] - shift[:, 0:1]) ** 2
                         p_bus_w = p_chip_w[b].copy()         # (L,) power of each line on the bus at this ring, W
@@ -297,17 +312,17 @@ def solve_locked_steady_state(cfg_or_params, *, ambient_c=None, bias_v=None, bat
                             best1 = ring_fn(np.array([phi_best + 0.5 * dphi]), optics_outputs["k2t"][n, l],
                                 optics_outputs["k2d"][n, l],
                                             optics_outputs["a1"][n, l], optics_outputs["trt"][n, l], rb=rb_of(b, n))
-                            # the optimum's exact detuning (order-m resonance minus line, mrm.sim.kernel cold_coordinate) - x_m - x(phase / 2 pi)
-                            x_m = kernel.cold_coordinate(rp[n], line_wavelengths_m[b, l] - 0.5 * (shift[n,
+                            # the optimum's exact detuning (order-m resonance minus line, mrm.sim.kernel solver_cold_phase_coordinate) - x_m - x(phase / 2 pi)
+                            x_m = kernel.solver_cold_phase_coordinate(rp[n], line_wavelengths_m[b, l] - 0.5 * (shift[n,
                                 0] + shift[n, 1]),
                                                          float(m))
-                            det_m[n] = x_m - kernel.cold_coordinate(rp[n], x_m, phi_best / (2 * math.pi))
+                            det_m[n] = x_m - kernel.solver_cold_phase_coordinate(rp[n], x_m, phi_best / (2 * math.pi))
                             p_abs_w[n] = p_bus_w[l] * 0.5 * (optics_outputs["e0"][n, l] * float(best0.p_loss[0])
                                                              + optics_outputs["e1"][n, l] * float(best1.p_loss[0]))
                             # step 2 - find the temperature that puts mean resonance at det_m.
                             # d_now is the current mean detuning of the phase model's order-m resonance.
                             # invert the thermal tuning law locally using the slope at the current temperature.
-                            d_now = kernel.resonance_detuning(rp[n], line_wavelengths_m[b, l], 0.5 * (shift[n,
+                            d_now = kernel.physics_resonance_detuning(rp[n], line_wavelengths_m[b, l], 0.5 * (shift[n,
                                 0] + shift[n, 1]),
                                                               float(m))
                             t_target_k[n] = t_ring_k[n] + (det_m[n] - d_now) / dlam_dt

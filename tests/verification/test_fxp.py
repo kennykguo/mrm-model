@@ -68,28 +68,28 @@ OVERFLOWS = list(Overflow)
 # ------------------------------------------------------------------------------------------------------------ Q formats
 
 def test_qformat_parse_and_ranges():
-    q = QFormat.parse("Q7.8")
-    assert (q.bits, q.raw_min, q.raw_max, q.lsb) == (16, -32768, 32767, 1 / 256)
-    u = QFormat.parse("UQ8.8")
-    assert (u.bits, u.raw_min, u.raw_max) == (16, 0, 65535)
+    q = QFormat.assembly_from_notation("Q7.8")
+    assert (q.helper_word_width, q.helper_raw_minimum, q.helper_raw_maximum, q.helper_code_weight) == (16, -32768, 32767, 1 / 256)
+    u = QFormat.assembly_from_notation("UQ8.8")
+    assert (u.helper_word_width, u.helper_raw_minimum, u.helper_raw_maximum) == (16, 0, 65535)
     assert str(q) == "Q7.8" and str(u) == "UQ8.8"
-    assert QFormat.parse("q0.15").bits == 16
+    assert QFormat.assembly_from_notation("q0.15").helper_word_width == 16
     for bad in ("Q7", "Q.8", "X7.8", "Q7.8.1"):
         with pytest.raises(ValueError):
-            QFormat.parse(bad)
+            QFormat.assembly_from_notation(bad)
     with pytest.raises(ValueError):
         QFormat(40, 30)          # 71 bits > 62
 
 
 def test_c12_reference_values():
     """docs/research/05_tools.md check C12: Kp = 0.37512 in Q7.8 -> 0.375 (raw 96); 40000 saturates to 32767."""
-    q = QFormat.parse("Q7.8")
-    assert q.quantize(0.37512) == 96 and q.to_float(96) == 0.375
-    assert q.fit(40000, "saturate") == 32767
-    assert q.fit(40000, "wrap") == 40000 - 65536
+    q = QFormat.assembly_from_notation("Q7.8")
+    assert q.packing_quantized_codes(0.37512) == 96 and q.packing_real_values(96) == 0.375
+    assert q.helper_fit_codes(40000, "saturate") == 32767
+    assert q.helper_fit_codes(40000, "wrap") == 40000 - 65536
     with pytest.raises(OverflowError):
-        q.fit(40000, "checked")
-    assert list(q.quantize([0.37512, -1000.0, 1000.0])) == [96, -32768, 32767]
+        q.helper_fit_codes(40000, "checked")
+    assert list(q.packing_quantized_codes([0.37512, -1000.0, 1000.0])) == [96, -32768, 32767]
 
 
 # -------------------------------------------------------------------- rounding and overflow against the exact reference
@@ -98,10 +98,10 @@ def test_c12_reference_values():
 def test_round_shift_exact(mode):
     for x in range(-70, 71):
         for s in range(0, 6):
-            assert fxp.fx_round_shift(x, s, int(mode)) == ref_round(Fraction(x, 1 << s), mode), (x, s, mode)
+            assert fxp.helper_fixed_round_shift(x, s, int(mode)) == ref_round(Fraction(x, 1 << s), mode), (x, s, mode)
     for x in (2**61 - 1, -(2**61), 12345678901234567):
         for s in (1, 17, 40, 62):
-            assert fxp.fx_round_shift(x, s, int(mode)) == ref_round(Fraction(x, 1 << s), mode)
+            assert fxp.helper_fixed_round_shift(x, s, int(mode)) == ref_round(Fraction(x, 1 << s), mode)
 
 
 @pytest.mark.parametrize("ovf", OVERFLOWS)
@@ -113,9 +113,9 @@ def test_overflow_exact(ovf):
                 want = ref_fit(x, bits, signed, ovf)
                 if want == "overflow":
                     with pytest.raises(OverflowError):
-                        fxp.fx_overflow(x, bits, signed, int(ovf))
+                        fxp.helper_fixed_overflow(x, bits, signed, int(ovf))
                 else:
-                    assert fxp.fx_overflow(x, bits, signed, int(ovf)) == want, (x, bits, signed)
+                    assert fxp.helper_fixed_overflow(x, bits, signed, int(ovf)) == want, (x, bits, signed)
 
 
 def test_from_float_matches_reference():
@@ -124,23 +124,23 @@ def test_from_float_matches_reference():
     for fmt in (QFormat(7, 8), QFormat(0, 15), QFormat(8, 8, signed=False), QFormat(20, 30)):
         for mode in ROUNDINGS:
             for ovf in (Overflow.WRAP, Overflow.SATURATE):
-                got = fxp.quantize(np.array(vals), fmt, mode.name, ovf.name)
+                got = fxp.packing_quantized_codes(np.array(vals), fmt, mode.name, ovf.name)
                 for v, g in zip(vals, got):
                     raw = ref_round(Fraction(v) * (1 << fmt.frac_bits), mode)
-                    assert g == ref_fit(raw, fmt.bits, fmt.signed, ovf), (v, fmt, mode, ovf)
+                    assert g == ref_fit(raw, fmt.helper_word_width, fmt.signed, ovf), (v, fmt, mode, ovf)
     wide = QFormat(55, 6)                                  # 62 bits: wider than a float64 significand
     big = list(r.normal(0, 2.0**54, 200)) + [2.0**55, -2.0**55, 2.0**55 - 64.0, 3.0 * 2**60]
     for mode in ROUNDINGS:
         for ovf in (Overflow.WRAP, Overflow.SATURATE):
-            got = fxp.quantize(np.array(big), wide, mode.name, ovf.name)
+            got = fxp.packing_quantized_codes(np.array(big), wide, mode.name, ovf.name)
             for v, g in zip(big, got):
-                assert g == ref_fit(ref_round(Fraction(v) * 64, mode), wide.bits, True, ovf), (v, mode, ovf)
-    assert fxp.quantize(2.0**61, QFormat(61, 0)) == 2**61 - 1          # float(hi) would round up to 2**61
-    assert fxp.quantize(2.0**61, QFormat(61, 0), overflow="wrap") == -2**61
-    assert fxp.quantize(float("nan"), QFormat(7, 8)) == 0
+                assert g == ref_fit(ref_round(Fraction(v) * 64, mode), wide.helper_word_width, True, ovf), (v, mode, ovf)
+    assert fxp.packing_quantized_codes(2.0**61, QFormat(61, 0)) == 2**61 - 1          # float(hi) would round up to 2**61
+    assert fxp.packing_quantized_codes(2.0**61, QFormat(61, 0), overflow="wrap") == -2**61
+    assert fxp.packing_quantized_codes(float("nan"), QFormat(7, 8)) == 0
     with pytest.raises(OverflowError):
-        fxp.quantize(float("nan"), QFormat(7, 8), overflow="checked")
-    assert fxp.quantize(float("inf"), QFormat(7, 8), overflow="wrap") == 32767
+        fxp.packing_quantized_codes(float("nan"), QFormat(7, 8), overflow="checked")
+    assert fxp.packing_quantized_codes(float("inf"), QFormat(7, 8), overflow="wrap") == 32767
 
 
 def test_mul_and_cast_match_reference():
@@ -149,20 +149,20 @@ def test_mul_and_cast_match_reference():
              (QFormat(8, 8, False), QFormat(0, 16, False), QFormat(4, 4)),
              (QFormat(3, 4), QFormat(3, 4), QFormat(0, 12))]
     for fa, fb, fo in cases:
-        a = r.integers(fa.raw_min, fa.raw_max + 1, 200)
-        b = r.integers(fb.raw_min, fb.raw_max + 1, 200)
+        a = r.integers(fa.helper_raw_minimum, fa.helper_raw_maximum + 1, 200)
+        b = r.integers(fb.helper_raw_minimum, fb.helper_raw_maximum + 1, 200)
         for mode in ROUNDINGS:
             for ovf in (Overflow.WRAP, Overflow.SATURATE):
-                got = fxp.mul(a, fa, b, fb, fo, mode.name, ovf.name)
+                got = fxp.helper_multiply_codes(a, fa, b, fb, fo, mode.name, ovf.name)
                 for x, y, g in zip(a, b, got):
                     p = Fraction(int(x) * int(y), 1 << (fa.frac_bits + fb.frac_bits)) * (1 << fo.frac_bits)
-                    assert g == ref_fit(ref_round(p, mode), fo.bits, fo.signed, ovf)
-                cin = fxp.cast(a, fa, fo, mode.name, ovf.name)
+                    assert g == ref_fit(ref_round(p, mode), fo.helper_word_width, fo.signed, ovf)
+                cin = fxp.packing_cast_codes(a, fa, fo, mode.name, ovf.name)
                 for x, g in zip(a, cin):
                     want = ref_round(Fraction(int(x) * (1 << fo.frac_bits), 1 << fa.frac_bits), mode)
-                    assert g == ref_fit(want, fo.bits, fo.signed, ovf)
+                    assert g == ref_fit(want, fo.helper_word_width, fo.signed, ovf)
     with pytest.raises(OverflowError):
-        fxp.mul(32767, QFormat(7, 8), 32767, QFormat(7, 8), QFormat(7, 8), overflow="checked")
+        fxp.helper_multiply_codes(32767, QFormat(7, 8), 32767, QFormat(7, 8), QFormat(7, 8), overflow="checked")
 
 
 def test_cast_left_shift_overflow():
@@ -170,42 +170,42 @@ def test_cast_left_shift_overflow():
     for x in (-40000, -33, -32, -31, 0, 31, 32, 40000, 2**40):
         want = Fraction(x) * (1 << 10)
         for ovf in (Overflow.WRAP, Overflow.SATURATE):
-            assert fxp.fx_cast(x, 0, fout.bits, 10, True, 0, int(ovf)) == ref_fit(int(want), fout.bits, True, ovf)
-        if ref_fit(int(want), fout.bits, True, Overflow.CHECKED) == "overflow":
+            assert fxp.helper_fixed_cast(x, 0, fout.helper_word_width, 10, True, 0, int(ovf)) == ref_fit(int(want), fout.helper_word_width, True, ovf)
+        if ref_fit(int(want), fout.helper_word_width, True, Overflow.CHECKED) == "overflow":
             with pytest.raises(OverflowError):
-                fxp.fx_cast(x, 0, fout.bits, 10, True, 0, int(Overflow.CHECKED))
-    assert fin.bits == 16
+                fxp.helper_fixed_cast(x, 0, fout.helper_word_width, 10, True, 0, int(Overflow.CHECKED))
+    assert fin.helper_word_width == 16
 
 
 def test_mul_refuses_products_beyond_int64():
     with pytest.raises(ValueError):
-        fxp.fx_mul(2**40, 0, 2**30, 0, 62, 0, True, 0, 0)
+        fxp.helper_fixed_multiply(2**40, 0, 2**30, 0, 62, 0, True, 0, 0)
     with pytest.raises(ValueError):
-        fxp.mul(1, QFormat(40, 0), 1, QFormat(30, 0), QFormat(40, 0))
+        fxp.helper_multiply_codes(1, QFormat(40, 0), 1, QFormat(30, 0), QFormat(40, 0))
 
 
 def test_add_sub_neg():
     q = QFormat(7, 8)
-    assert fxp.add(32767, 1, q, "wrap") == -32768
-    assert fxp.add(32767, 1, q, "saturate") == 32767
-    assert fxp.sub(-32768, 1, q, "saturate") == -32768
-    assert list(fxp.add(np.array([1, 2]), np.array([3, 4]), q)) == [4, 6]
-    assert fxp.fx_neg(-32768, 16, True, int(Overflow.WRAP)) == -32768
-    assert fxp.fx_neg(-32768, 16, True, int(Overflow.SATURATE)) == 32767
+    assert fxp.helper_add_codes(32767, 1, q, "wrap") == -32768
+    assert fxp.helper_add_codes(32767, 1, q, "saturate") == 32767
+    assert fxp.helper_subtract_codes(-32768, 1, q, "saturate") == -32768
+    assert list(fxp.helper_add_codes(np.array([1, 2]), np.array([3, 4]), q)) == [4, 6]
+    assert fxp.helper_fixed_negate(-32768, 16, True, int(Overflow.WRAP)) == -32768
+    assert fxp.helper_fixed_negate(-32768, 16, True, int(Overflow.SATURATE)) == 32767
     with pytest.raises(OverflowError):
-        fxp.fx_neg(-32768, 16, True, int(Overflow.CHECKED))
+        fxp.helper_fixed_negate(-32768, 16, True, int(Overflow.CHECKED))
 
 
 def test_fit_add_sub_accept_non_contiguous_arrays():
     """A transposed (column-major) input gives the same result as its row-major copy."""
-    q = QFormat.parse("Q3.4")                          # raw range [-128, 127]
+    q = QFormat.assembly_from_notation("Q3.4")                          # raw range [-128, 127]
     x = np.arange(6).reshape(2, 3).T * 100             # column-major view
     xc = np.ascontiguousarray(x)
     assert not x.flags.c_contiguous
-    assert q.fit(xc).tolist() == [[0, 127], [100, 127], [127, 127]]
-    np.testing.assert_array_equal(q.fit(x), q.fit(xc))
-    np.testing.assert_array_equal(fxp.add(x, x, q), fxp.add(xc, xc, q))
-    np.testing.assert_array_equal(fxp.sub(-x, x, q), fxp.sub(-xc, xc, q))
+    assert q.helper_fit_codes(xc).tolist() == [[0, 127], [100, 127], [127, 127]]
+    np.testing.assert_array_equal(q.helper_fit_codes(x), q.helper_fit_codes(xc))
+    np.testing.assert_array_equal(fxp.helper_add_codes(x, x, q), fxp.helper_add_codes(xc, xc, q))
+    np.testing.assert_array_equal(fxp.helper_subtract_codes(-x, x, q), fxp.helper_subtract_codes(-xc, xc, q))
 
 
 # ----------------------------------------------- a PI written with the toolkit reproduces the cocotb-verified golden PI
@@ -228,10 +228,10 @@ def golden_pi(state, sp, me):
 def fxp_pi(sp, me, acc):
     """The same PI written with declared formats: e in 13 bits, acc Q31.0 saturating, output UQ12.0 saturating.
     The integer mode arguments: rounding 0 = FLOOR, overflow 1 = SATURATE."""
-    e = fxp.fx_sub(sp, me, 14, True, 1)
-    acc = fxp.fx_add(acc, fxp.fx_mul(5, 0, e, 0, 32, 0, True, 0, 1), 32, True, 1)
-    v = fxp.fx_add(fxp.fx_mul(96, 0, e, 0, 40, 0, True, 0, 1), acc, 40, True, 1)
-    out = fxp.fx_cast(v, 8, 12, 0, False, 0, 1)            # >> 8 (floor), then clamp to 0..4095
+    e = fxp.helper_fixed_subtract(sp, me, 14, True, 1)
+    acc = fxp.helper_fixed_add(acc, fxp.helper_fixed_multiply(5, 0, e, 0, 32, 0, True, 0, 1), 32, True, 1)
+    v = fxp.helper_fixed_add(fxp.helper_fixed_multiply(96, 0, e, 0, 40, 0, True, 0, 1), acc, 40, True, 1)
+    out = fxp.helper_fixed_cast(v, 8, 12, 0, False, 0, 1)            # >> 8 (floor), then clamp to 0..4095
     return out, acc
 
 
@@ -249,11 +249,11 @@ def test_fxp_pi_matches_golden_model():
 def test_matvec_dense_layer():
     r = np.random.default_rng(2)
     fw, fx, fb, fo = QFormat(1, 14), QFormat(3, 12), QFormat(7, 8), QFormat(7, 8)
-    w = r.integers(fw.raw_min, fw.raw_max + 1, (5, 7)).astype(np.int64)
-    x = r.integers(fx.raw_min, fx.raw_max + 1, 7).astype(np.int64)
+    w = r.integers(fw.helper_raw_minimum, fw.helper_raw_maximum + 1, (5, 7)).astype(np.int64)
+    x = r.integers(fx.helper_raw_minimum, fx.helper_raw_maximum + 1, 7).astype(np.int64)
     bias = r.integers(-2000, 2000, 5).astype(np.int64)
     out = np.zeros(5, dtype=np.int64)
-    fxp.fx_matvec(w, x, bias, 14, 12, 8, 48, fo.bits, 8, True, int(Rounding.HALF_EVEN), int(Overflow.SATURATE),
+    fxp.helper_fixed_matvec(w, x, bias, 14, 12, 8, 48, fo.helper_word_width, 8, True, int(Rounding.HALF_EVEN), int(Overflow.SATURATE),
                   1, out)
     for o in range(5):
         acc = bias[o] * (1 << (26 - 8)) + sum(int(w[o, i]) * int(x[i]) for i in range(7))
@@ -323,10 +323,10 @@ from mrm.control import fxp, lfsr
 r = np.random.default_rng(5)
 a = r.integers(-30000, 30000, 50); b = r.integers(-30000, 30000, 50)
 out = {
-  "mul": [int(fxp.fx_mul(int(x), 8, int(y), 12, 20, 10, True, m, 1)) for x, y in zip(a, b) for m in range(5)],
-  "rs": [int(fxp.fx_round_shift(int(x), s, m)) for x in a for s in (0, 3, 9) for m in range(5)],
-  "q": [int(fxp.fx_from_float(float(v), 16, 8, True, m, 0)) for v in r.normal(0, 200, 40) for m in range(5)],
-  "wrap": [int(fxp.fx_cast(int(x), 0, 12, 4, True, 2, 0)) for x in a],
+  "mul": [int(fxp.helper_fixed_multiply(int(x), 8, int(y), 12, 20, 10, True, m, 1)) for x, y in zip(a, b) for m in range(5)],
+  "rs": [int(fxp.helper_fixed_round_shift(int(x), s, m)) for x in a for s in (0, 3, 9) for m in range(5)],
+  "q": [int(fxp.packing_fixed_from_float(float(v), 16, 8, True, m, 0)) for v in r.normal(0, 200, 40) for m in range(5)],
+  "wrap": [int(fxp.helper_fixed_cast(int(x), 0, 12, 4, True, 2, 0)) for x in a],
   "lfsr": int(lfsr.lfsr_bits(np.int64(0x1234), np.int64(lfsr.MAXIMAL_MASKS[31]), 40)[1]),
 }
 print(json.dumps(out))

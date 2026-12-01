@@ -77,7 +77,7 @@ def test_design_is_robustly_stable_on_the_nominal_model(models):
         assert rho < 0.9999, (g, rho)
     # regulator equations: zero steady error to a step and a ramp of d in the nominal model
     lm = models[0]
-    Pp, Gp, Gdp, Cp, Ddp, _ = lm.delayed()
+    Pp, Gp, Gdp, Cp, Ddp, _ = lm.assembly_delayed_model()
     s_pm = lm.Dc[1, 1] * 1e12
     zt = np.zeros(Pp.shape[0])
     zp = np.zeros(d.nz)
@@ -121,7 +121,7 @@ def test_design_is_stable_on_sampled_worlds(cfg, models):
     rhos, infeasible = [], []
     for b in range(pp.batch):
         lm_b = control_models.linearize_bank(cfg, control_models.OperatingPoint(), 1e-5, latency_ticks=1, pp=pp, b=b)[0]
-        if lm_b.op.heater_power_w[0] <= 5e-4 or lm_b.u0 >= 0.999 * 65535:
+        if lm_b.op.heater_power_w[0] <= 5e-4 or lm_b.helper_equilibrium_heater_code >= 0.999 * 65535:
             infeasible.append(b)
             continue
         rhos.append(kalman_lqg.closed_loop_spectral_radius(d, 0, lm_b))

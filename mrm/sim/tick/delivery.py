@@ -75,7 +75,7 @@ from mrm.sim.tick.layout import (
     WI_SAT_TOTAL,
 )
 from mrm.sim.tick.views import (
-    _world_row,
+    _helper_world_row,
 )
 
 
@@ -85,8 +85,13 @@ from mrm.sim.tick.views import (
 # `_release_a` supplies the array-based implementation.
 # `_active_ring` selects the ring written to the observation header at this edge.
 @njit(cache=True)
-def release_row(P, S, b, k):
-    _release_a(k, P.n_rings, _world_row(P.mo_lat, b), S.mo_fv[b], S.mo_fr[b], S.mo_fm[b], S.mo_samples[b],
+def release_row(
+    P,
+    S,
+    b,
+    k,
+) -> None:
+    _release_a(k, P.n_rings, _helper_world_row(P.mo_lat, b), S.mo_fv[b], S.mo_fr[b], S.mo_fm[b], S.mo_samples[b],
                S.mo_ticks[b], S.ring_float[b], S.ring_int[b], S.ring_bool[b], S.world_int[b], S.ts_fv[b], S.ts_fr[b],
                S.ts_fm[b], S.ts_latest[b], S.ts_new[b], P.rb_on, S.rb_fv[b], S.rb_fr[b], S.rb_fm[b], S.dp_fv[b],
                S.dp_fr[b], S.dp_fm[b], S.selfheat_float[b], P.selfheat_int[b], P.mo_pr[b], P.mo_pw[b], P.mo_pga,
@@ -142,7 +147,7 @@ def _release_a(
     obs,
     obs_map,
     active,
-):
+) -> None:
     lost = io_release_monitor_row(
         k,
         mo_lat,
@@ -259,9 +264,15 @@ def _release_a(
 # add offsets to latched registers before the DAC FIFOs.
 # keep samples queued for the controller edge's sensor release.
 @njit(cache=True)
-def _fast_tick(fast_fn, P, S, b, k):
-    _fast_tick_a(fast_fn, k, P.n_rings, _world_row(P.mo_lat, b), S.fobs[b], S.ring_int[b], S.mo_fv[b], S.mo_fr[b],
-                 S.mo_fm[b], _world_row(S.ctrl_p_i64, b), _world_row(S.ctrl_p_f64, b), S.ctrl_s_i64[b], S.ctrl_s_f64[b],
+def _fast_tick(
+    fast_fn,
+    P,
+    S,
+    b,
+    k,
+) -> None:
+    _fast_tick_a(fast_fn, k, P.n_rings, _helper_world_row(P.mo_lat, b), S.fobs[b], S.ring_int[b], S.mo_fv[b], S.mo_fr[b],
+                 S.mo_fm[b], _helper_world_row(S.ctrl_p_i64, b), _helper_world_row(S.ctrl_p_f64, b), S.ctrl_s_i64[b], S.ctrl_s_f64[b],
                  S.fact[b], S.world_int[b])
 
 
@@ -269,8 +280,23 @@ def _fast_tick(fast_fn, P, S, b, k):
 # fv, fr and fm hold FIFO values, release ticks and [head, count].
 # fo is the fast observation.
 @njit(cache=True, _nrt=False)
-def _fast_tick_a(fast_fn, k, n_r, lat, fo, ring_int, fv, fr, fm, ctrl_p_i64, ctrl_p_f64, ctrl_s_i64, ctrl_s_f64, fact,
-                 world_int):
+def _fast_tick_a(
+    fast_fn,
+    k,
+    n_r,
+    lat,
+    fo,
+    ring_int,
+    fv,
+    fr,
+    fm,
+    ctrl_p_i64,
+    ctrl_p_f64,
+    ctrl_s_i64,
+    ctrl_s_f64,
+    fact,
+    world_int,
+) -> None:
     cap = fv.shape[1]
     while True:
         any_new = False
@@ -307,7 +333,12 @@ def _fast_tick_a(fast_fn, k, n_r, lat, fo, ring_int, fv, fr, fm, ctrl_p_i64, ctr
 # copy latched heater and bias registers (codes) into held command act after a controller reset.
 # mrm.control.api requires the held command to match these registers before the next step.
 @njit(cache=True, _nrt=False)
-def _sync_act_a(act, act_map, he_reg, bi_reg):
+def _sync_act_a(
+    act,
+    act_map,
+    he_reg,
+    bi_reg,
+) -> None:
     for i in range(act_map.shape[0]):
         o = act_map[i, AM_OFFSET]
         for j in range(act_map[i, AM_SIZE]):
@@ -321,7 +352,12 @@ def _sync_act_a(act, act_map, he_reg, bi_reg):
 # write its tick, act_i64 index and value to world_int[WI_SAT_FIRST_*].
 # the runner uses them to raise ActionRangeError when the experiment sets `on_out_of_range: error`.
 @njit(cache=True, _nrt=False)
-def _first_out_of_range_a(act, act_map, world_int, k):
+def _first_out_of_range_a(
+    act,
+    act_map,
+    world_int,
+    k,
+) -> None:
     for i in range(act_map.shape[0]):
         o = act_map[i, AM_OFFSET]
         lo = act_map[i, AM_MIN]
@@ -340,7 +376,17 @@ def _first_out_of_range_a(act, act_map, world_int, k):
 # also record the first out-of-range element in world_int[WI_SAT_FIRST_*].
 # a full pipeline increments WI_PIPE_OVER.
 @njit(cache=True, _nrt=False)
-def _push_act_a(act, act_map, sat, pipe_vals, pipe_ticks, pipe_meta, world_int, k, latency):
+def _push_act_a(
+    act,
+    act_map,
+    sat,
+    pipe_vals,
+    pipe_ticks,
+    pipe_meta,
+    world_int,
+    k,
+    latency,
+) -> None:
     if world_int[WI_SAT_FIRST_TICK] < 0:
         _first_out_of_range_a(act, act_map, world_int, k)
     world_int[WI_SAT_TOTAL] += validation_clip_actuator_codes(act, act_map, sat)
@@ -353,7 +399,11 @@ def _push_act_a(act, act_map, sat, pipe_vals, pipe_ticks, pipe_meta, world_int, 
 # simultaneous scheduling updates all rings.
 # controller_interface.schedule selects the mode.
 @njit(cache=True, _nrt=False)
-def _active_ring(world_int, schedule, n_r):
+def _active_ring(
+    world_int,
+    schedule,
+    n_r,
+):
     if schedule != 0 and n_r > 0:
         return world_int[WI_EDGE_IDX] % n_r
     return np.int64(-1)
@@ -363,7 +413,10 @@ def _active_ring(world_int, schedule, n_r):
 # save is S.act_popped[b].
 # its pipeline-pop use comes after the edge, so this storage is free.
 @njit(cache=True, _nrt=False)
-def _round_robin_save_a(act, save):
+def _round_robin_save_a(
+    act,
+    save,
+) -> None:
     for i in range(act.shape[0]):
         save[i] = act[i]
 
@@ -373,7 +426,12 @@ def _round_robin_save_a(act, save):
 # restore every other ring's saved command.
 # apply line and global channels in full, as mrm.control.api.CompositeController does.
 @njit(cache=True, _nrt=False)
-def _round_robin_apply_a(act, save, act_map, active):
+def _round_robin_apply_a(
+    act,
+    save,
+    act_map,
+    active,
+) -> None:
     for i in range(act_map.shape[0]):
         if act_map[i, AM_PER_RING] == 0:
             continue
@@ -387,7 +445,13 @@ def _round_robin_apply_a(act, save, act_map, active):
 # increment edge index j first.
 # mrm.core.timing.helper_schedule_edge_delay supplies the keyed jitter.
 @njit(cache=True, _nrt=False)
-def _advance_edge_a(world_int, phase_tick, period, jitter, key_sched):
+def _advance_edge_a(
+    world_int,
+    phase_tick,
+    period,
+    jitter,
+    key_sched,
+) -> None:
     j = world_int[WI_EDGE_IDX] + 1
     world_int[WI_EDGE_IDX] = j
     e = phase_tick + j * period

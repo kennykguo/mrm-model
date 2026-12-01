@@ -81,9 +81,18 @@ __all__ = [
 class CalBench(Protocol):
     spec: Any
 
-    def physics_advance_with_commands(self, inputs: Mapping[str, Any] | None = None, n_ticks: int = 1) -> None: ...
+    def physics_advance_with_commands(
+        self: CalBench,
+        inputs: Mapping[str, Any] | None = None,
+        n_ticks: int = 1,
+    ) -> None: ...
 
-    def io_sample_sensors(self) -> tuple[dict, dict]: ...
+    def io_sample_sensors(
+        self: CalBench,
+    ) -> tuple[
+        dict,
+        dict,
+    ]: ...
 
 
 # configure a simulated factory heater sweep.
@@ -115,7 +124,10 @@ class FactoryProcedure:
     seed: int = 0
 
     # Enabled-line masks (L,) of the sweeps of one group - all lines, then one per bit of the line index.
-    def line_sets(self, n_lines: int) -> list[np.ndarray]:
+    def line_sets(
+        self: FactoryProcedure,
+        n_lines: int,
+    ) -> list[np.ndarray]:
         sets = [np.ones(n_lines, bool)]
         if self.line_coding and n_lines > 1:
             nb = int(math.ceil(math.log2(n_lines)))
@@ -124,7 +136,11 @@ class FactoryProcedure:
         return sets
 
     # timing of the procedure in controller periods - groups, sweep length, schedule of line sets.
-    def plan(self, spec, design: NominalDesign | None = None) -> dict:
+    def plan(
+        self: FactoryProcedure,
+        spec,
+        design: NominalDesign | None = None,
+    ) -> dict:
         design_values = nominal_design(spec) if design is None else design
         n_rings, n_lines = spec.n_rings, spec.n_lines
         dw = self.dw if self.dw is not None else ((design_values.fwhm_w / 3.5) if design_values.fwhm_w else 0.004)
@@ -156,7 +172,11 @@ class FactoryProcedure:
                 "cool": cool, "total_periods": t, "period_ticks": controller_ticks}
 
     # the station scenario - ambient, and the laser line enables of `plan` (mrm.scenarios).
-    def scenario(self, spec, design: NominalDesign | None = None):
+    def scenario(
+        self: FactoryProcedure,
+        spec,
+        design: NominalDesign | None = None,
+    ):
         from mrm.scenarios import generators  # scenario builders only - no plant import
         pl = self.plan(spec, design)
         dt = spec.tick_s * pl["period_ticks"]
@@ -210,17 +230,35 @@ class FactoryCalTable:
     notes: list = field(default_factory=list)
 
     # (w (K,), line (K,)) of the recorded resonances of ring n, sorted by drive.
-    def events(self, b: int, n: int) -> tuple[np.ndarray, np.ndarray]:
+    def events(
+        self: FactoryCalTable,
+        b: int,
+        n: int,
+    ) -> tuple[
+        np.ndarray,
+        np.ndarray,
+    ]:
         sel = np.isfinite(self.w[b, n])
         w, ln = self.w[b, n][sel], self.line[b, n][sel]
         o = np.argsort(w)
-        return w[o], ln[o]
+        return (
+            w[o],
+            ln[o],
+        )
 
     # Drive of the lowest-order resonance of `line` for ring n at or above `w_min` (NaN if none).
     # the drive is shifted for the die temperature - dw = -(t_die - t_cal) s0 / (dlambda/dw), with s0 and the tuning from the nominal design (dlambda_dt_nominal, heater_nominal, optics_nominal).
     # Without them there is no shift.
-    def predict_w(self, b: int, n: int, line: int, *, t_die_c: float | None = None,
-                  design: NominalDesign | None = None, w_min: float = 0.0) -> float:
+    def predict_w(
+        self: FactoryCalTable,
+        b: int,
+        n: int,
+        line: int,
+        *,
+        t_die_c: float | None = None,
+        design: NominalDesign | None = None,
+        w_min: float = 0.0,
+    ) -> float:
         w, line_labels = self.events(b, n)
         shift = 0.0
         if (t_die_c is not None and design is not None and np.isfinite(self.t_cal_c[b]) and design.s0_m_per_k
@@ -232,7 +270,10 @@ class FactoryCalTable:
 
 
 # decode the first temperature sensor to a per-world Celsius array, or scalar NaN without a sensor.
-def _die_temp_c(sensors, spec) -> float:
+def _die_temp_c(
+    sensors,
+    spec,
+) -> float:
     if not spec.temp_sensors:
         return float("nan")
     ts = spec.temp_sensors[0]
@@ -244,7 +285,12 @@ def _die_temp_c(sensors, spec) -> float:
 # max_shift (the ms thermal tail of the previous sweep warms the ring, so a later sweep finds every resonance at a slightly lower drive).
 # the shift matches the most events - ties go to the smaller |d|.
 # max_shift must stay below half the smallest resonance spacing, or a shift by one resonance aliases the labels.
-def _match_shifted(w_ref: np.ndarray, w_sub: np.ndarray, tol: float, max_shift: float) -> np.ndarray:
+def _match_shifted(
+    w_ref: np.ndarray,
+    w_sub: np.ndarray,
+    tol: float,
+    max_shift: float,
+) -> np.ndarray:
     if w_sub.size == 0 or w_ref.size == 0:
         return np.zeros(w_ref.size, bool)
     best = (-1, np.inf, 0.0)
@@ -275,7 +321,10 @@ def _match_shifted(w_ref: np.ndarray, w_sub: np.ndarray, tol: float, max_shift: 
 # otherwise retain coding labels and leave the ring not ok.
 # report disagreements in notes.
 # additional table noise uses procedure.seed.
-def factory_cal(plant, procedure: FactoryProcedure | None = None) -> FactoryCalTable:
+def factory_cal(
+    plant,
+    procedure: FactoryProcedure | None = None,
+) -> FactoryCalTable:
     from mrm.control.api import Observation
     from mrm.control.baselines.ramp_acquire import (
         ST_HOLD,

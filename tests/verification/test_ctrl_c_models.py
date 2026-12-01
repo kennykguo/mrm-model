@@ -54,10 +54,10 @@ def test_api_shapes_and_knowledge(cfg, lm):
     pp_nom = models.nominal_plant_params(cfg)
     lm2 = models.linearize_bank(cfg, models.OperatingPoint(), latency_ticks=0, pp=pp_nom, b=0)[0]
     np.testing.assert_allclose(lm2.A, lm.A, rtol=1e-12, atol=1e-15)
-    np.testing.assert_allclose(lm2.dc_gain(), lm.dc_gain(), rtol=1e-12)
+    np.testing.assert_allclose(lm2.solver_static_gain(), lm.solver_static_gain(), rtol=1e-12)
     # the operating point: stable side, open-loop stable, monitor inside the ADC range
-    assert lm.detuning0_m > 0 and lm.op.loop_gain_opt[0] < 1.0
-    assert 0 < lm.y0 < 65535 and 0 < lm.u0 < 65535
+    assert lm.helper_equilibrium_detuning_m > 0 and lm.op.loop_gain_opt[0] < 1.0
+    assert 0 < lm.helper_equilibrium_monitor_code < 65535 and 0 < lm.helper_equilibrium_heater_code < 65535
 
 
 def test_selfheating_divides_the_heater_gain(cfg, lm):
@@ -69,13 +69,13 @@ def test_selfheating_divides_the_heater_gain(cfg, lm):
     pp = models.nominal_plant_params(cfg)
 
     def gain(spx):
-        return models._model_for_ring(spx, pp, 0, 0, lm.Ts, lm.tau_u_ticks, lm.tau_m_ticks, lm.dt_s).dc_gain()[1, 0]
+        return models._model_for_ring(spx, pp, 0, 0, lm.Ts, lm.tau_u_ticks, lm.tau_m_ticks, lm.dt_s).solver_static_gain()[1, 0]
     z = np.zeros_like(sp.dpabs_dtr)
     no_tcr = replace(sp, dp_dth_heater=z, dpabs_dth=z)
     ratio = gain(replace(no_tcr, dpabs_dtr=z)) / gain(no_tcr)
     factor = 1.0 - sp.z_opt_k_per_w[0] * sp.dpabs_dtr[0]
     assert ratio == pytest.approx(factor, rel=1e-9)
-    assert lm.selfheat_factor == pytest.approx(factor)
+    assert lm.helper_selfheat_factor == pytest.approx(factor)
     assert 3.0 < factor < 10.0                                      # g26 nominal at the OMA point: about 6
     # full model: delta/code = s Z_RH k_u / [(1 - Z_RW a_R)(1 - k_T Z_HH) - k_T Z_HW a_R Z_RH]   (a_H = 0 here)
     A_th, B_th, C_th, _ = models._ring_thermal_block(pp, 0, 0)
@@ -87,7 +87,7 @@ def test_selfheating_divides_the_heater_gain(cfg, lm):
     assert zrw == pytest.approx(sp.z_opt_k_per_w[0], rel=1e-12) and zrh == pytest.approx(sp.z_heater_k_per_w[0],
                                                                                          rel=1e-12)
     # signs: heating moves the resonance red, away from the laser, and the drop code falls
-    assert lm.dc_gain()[0, 0] < 0 and lm.dc_gain()[1, 0] > 0
+    assert lm.solver_static_gain()[0, 0] < 0 and lm.solver_static_gain()[1, 0] > 0
 
 
 def test_step_response_matches_the_reference_plant(cfg):
@@ -102,7 +102,7 @@ def test_step_response_matches_the_reference_plant(cfg):
     # the command latches at the first tick and acts from the next one (heater DAC latency 1 tick); det[i] is the
     # state at the end of tick i, i.e. i ticks after the code reached the heater
     t = np.arange(400) * 1e-6
-    mod = lm.step_response(t, 0, with_delay=False)[:, 1] * 60 * 1e12
+    mod = lm.solver_step_response(t, 0, with_delay=False)[:, 1] * 60 * 1e12
     err = np.abs(resp[3:] - mod[3:])
     print(f"\nstep: plant {resp[-1]:.3f} pm, model {mod[-1]:.3f} pm, max |err| after 3 us {err.max():.3f} pm")
     assert err.max() < 0.2
@@ -144,7 +144,7 @@ def test_frequency_response_matches_the_reference_plant(cfg):
         X = np.stack([np.sin(w * t), np.cos(w * t), np.ones_like(t)], 1)
         c, *_ = np.linalg.lstsq(X, det[500:, n], rcond=None)
         hp = complex(c[0], c[1]) * 1e12
-        hm = lm.frequency_response([f], with_delay=False)[0, 1, 0] * amp * zoh * 1e12
+        hm = lm.solver_frequency_response([f], with_delay=False)[0, 1, 0] * amp * zoh * 1e12
         tt = np.concatenate(samples[n][0])
         vv = np.concatenate(samples[n][1])
         keep = tt > k0 + 500
@@ -152,7 +152,7 @@ def test_frequency_response_matches_the_reference_plant(cfg):
         X = np.stack([np.sin(w * tc), np.cos(w * tc), np.ones_like(tc)], 1)
         c2, *_ = np.linalg.lstsq(X, vv[keep], rcond=None)
         yp = complex(c2[0], c2[1])
-        ym = lm.frequency_response([f], with_delay=False)[0, 0, 0] * amp * zoh * np.sinc(f * W * 1e-6)
+        ym = lm.solver_frequency_response([f], with_delay=False)[0, 0, 0] * amp * zoh * np.sinc(f * W * 1e-6)
         print(f"\n{f / 1e3:.0f} kHz: detuning plant {abs(hp):.3f} pm {math.degrees(np.angle(hp)):.1f} deg, model "
               f"{abs(hm):.3f} pm {math.degrees(np.angle(hm)):.1f} deg; monitor plant {abs(yp):.1f} codes "
               f"{math.degrees(np.angle(yp)):.1f} deg, model {abs(ym):.1f} {math.degrees(np.angle(ym)):.1f} deg")
@@ -168,20 +168,20 @@ def test_delay_bookkeeping(cfg):
     assert lm.tau_u_ticks == lat + spec.heater_dac.latency_ticks
     # g26: controller period 10, ADC period 4, window 2, ADC latency 2: edges alternate 3 and 2 samples, whose mean
     # age (window centre s - (W - 1)/2) is 6.5 ticks at both kinds of edge; the newest sample is 2.5 / 4.5 old
-    assert models.measurement_age_ticks(10, 4, 2, 2) == pytest.approx(6.5)
-    assert models.measurement_age_ticks(10, 4, 2, 2, mode="latest") == pytest.approx(3.5)
+    assert models.helper_measurement_age_ticks(10, 4, 2, 2) == pytest.approx(6.5)
+    assert models.helper_measurement_age_ticks(10, 4, 2, 2, mode="latest") == pytest.approx(3.5)
     assert lm.tau_m_ticks == pytest.approx(6.5)
     lmn = models.linearize_bank(cfg, models.OperatingPoint(), latency_ticks=lat, measurement="none")[0]
     assert lmn.tau_m_ticks == 0.0
     # exact fractional delay: the delayed discrete model at the sample instants = the continuous step with delay
-    Pz, Gu, Gd, C, Dd, nd = lm.delayed()
+    Pz, Gu, Gd, C, Dd, nd = lm.assembly_delayed_model()
     z = np.zeros(Pz.shape[0])
     ys = []
     for k in range(30):
         ys.append(C[1] @ z)
         z = Pz @ z + Gu * 1.0
     t = np.arange(30) * lm.Ts
-    ref = lm.step_response(t, 0, with_delay=True)[:, 1]
+    ref = lm.solver_step_response(t, 0, with_delay=True)[:, 1]
     np.testing.assert_allclose(ys, ref, rtol=1e-9, atol=1e-9 * np.max(np.abs(ref)))
     assert nd == int(math.floor(lm.delay_exact_ticks * lm.dt_s / lm.Ts)) + 1
 
@@ -202,13 +202,13 @@ def test_adc_mux_gives_each_ring_its_own_measurement_delay():
     spec = ControllerSpec.from_config(cfg4, n_batch=1, nominal=cfg4)
     W = spec.adc.integration_window_ticks
     for n, lm in enumerate(lms):
-        want = models.measurement_age_ticks(spec.period_ticks, spec.adc.period_ticks, spec.adc.latency_ticks, W,
+        want = models.helper_measurement_age_ticks(spec.period_ticks, spec.adc.period_ticks, spec.adc.latency_ticks, W,
                                             adc_phase_ticks=int(phase[n]))
         assert lm.tau_m_ticks == pytest.approx(want)
     assert len({round(lm.tau_m_ticks, 9) for lm in lms}) > 1
     d = KalmanLQG().build_design(spec)                       # rings with different delays stack (padded lines)
     assert d.Phi.shape[0] == spec.n_rings
-    assert max(lm.n_delay() for lm in lms) == d.nc - lms[0].Ac.shape[0]
+    assert max(lm.helper_delay_history_length() for lm in lms) == d.nc - lms[0].Ac.shape[0]
     # padding a delay line is harmless: the same commands and the same closed loop
     from mrm.control.baselines.kalman_lqg import closed_loop_spectral_radius, design_lqg
     d1 = design_lqg(lms[:2])
@@ -217,11 +217,11 @@ def test_adc_mux_gives_each_ring_its_own_measurement_delay():
     for g in (0.5, 1.0, 3.0):
         assert closed_loop_spectral_radius(d3, 0, lms[0], g) == pytest.approx(
             closed_loop_spectral_radius(d1, 0, lms[0], g), rel=1e-6)
-    Pz, Gu, *_ = lms[0].delayed(n_delay=4)
+    Pz, Gu, *_ = lms[0].assembly_delayed_model(n_delay=4)
     z = np.zeros(Pz.shape[0])
-    z1 = np.zeros(lms[0].delayed()[0].shape[0])
-    P1, G1, _, C1, *_ = lms[0].delayed()
-    C4 = lms[0].delayed(n_delay=4)[3]
+    z1 = np.zeros(lms[0].assembly_delayed_model()[0].shape[0])
+    P1, G1, _, C1, *_ = lms[0].assembly_delayed_model()
+    C4 = lms[0].assembly_delayed_model(n_delay=4)[3]
     for k in range(25):                                       # identical step responses
         assert C4[1] @ z == pytest.approx(C1[1] @ z1, rel=1e-12, abs=1e-24)
         z, z1 = Pz @ z + Gu, P1 @ z1 + G1

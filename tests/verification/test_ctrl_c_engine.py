@@ -46,7 +46,7 @@ def test_cold_start_through_the_engine(make):
                                                                           0.0)})
         target = float(models.oma_optimal_detuning(pp, 0, cond=cond)[0][0])
     else:
-        target = float(models.linearize(cfg).detuning0_m)
+        target = float(models.linearize(cfg).helper_equilibrium_detuning_m)
     print(f"\n[engine {ctrl.name}] state {st:.0f}, detuning {det * 1e12:.2f} pm vs target {target * 1e12:.2f} pm, "
           f"wall {r.wall_s:.1f} s, metrics excursions {np.asarray(r.metrics.get('excursion_count'))[0, 0]}")
     assert st == kalman_lqg.ST_LOCK

@@ -28,7 +28,7 @@ import numpy as np
 from numba import njit
 
 from mrm.waveform.driver import DriverJunction, JunctionRun
-from mrm.waveform.tcmt_time import RingTCMT, port_powers, tcmt_run_tables_nb
+from mrm.waveform.tcmt_time import RingTCMT, port_powers, solver_voltage_driven_ring_fields
 
 __all__ = ["WaveformResult", "EyeMetrics", "simulate", "eye_metrics", "eo_response", "eo_bandwidth",
            "bandwidth_3db"]
@@ -85,15 +85,24 @@ class WaveformResult:
     meta: dict = field(default_factory=dict)
 
     # time-average power of a port over the period (W).
-    def mean(self, port: str) -> float:
+    def mean(
+        self: WaveformResult,
+        port: str,
+    ) -> float:
         return float(np.mean(self.powers[port]))
 
     # time-domain mean / two-level static mean — the correction factor that the data-modulation LUT tabulates.
-    def mean_correction(self, port: str) -> float:
+    def mean_correction(
+        self: WaveformResult,
+        port: str,
+    ) -> float:
         return self.mean(port) / self.static[port]["mean"]
 
     # eye metrics of a port (`eye_metrics`), with rel_oma = OMA/P_in.
-    def eye(self, port: str = "thru") -> EyeMetrics:
+    def eye(
+        self: WaveformResult,
+        port: str = "thru",
+    ) -> EyeMetrics:
         metrics = eye_metrics(self.powers[port], self.bits, self.samples_per_bit, self.t_bit_s)
         metrics.rel_oma = metrics.oma / self.p_in_w
         return metrics
@@ -105,9 +114,20 @@ class WaveformResult:
 # p_in_w is the power at the ring's input port (W. the TCMT is linear in it).
 # samples_per_bit S sets the optical step T/S and the half-step electrical grid.
 # a precomputed `junction` run (same pattern and grid) may be passed.
-def simulate(ring: RingTCMT, drv: DriverJunction, bits, bitrate_hz: float, *, v_bias: float, swing_vpp: float,
-             level_mode: int = 0, samples_per_bit: int = 64, p_in_w: float = 1e-3,
-             n_warm_bits: int | None = None, junction: JunctionRun | None = None) -> WaveformResult:
+def simulate(
+    ring: RingTCMT,
+    drv: DriverJunction,
+    bits,
+    bitrate_hz: float,
+    *,
+    v_bias: float,
+    swing_vpp: float,
+    level_mode: int = 0,
+    samples_per_bit: int = 64,
+    p_in_w: float = 1e-3,
+    n_warm_bits: int | None = None,
+    junction: JunctionRun | None = None,
+) -> WaveformResult:
     bits = np.ascontiguousarray(np.asarray(bits, dtype=np.uint8))
     t_bit = 1.0 / float(bitrate_hz)
     v_lo, v_hi, flags = drv.levels(v_bias, swing_vpp, level_mode)
@@ -129,7 +149,7 @@ def simulate(ring: RingTCMT, drv: DriverJunction, bits, bitrate_hz: float, *, v_
     work_delta = np.empty(junction_run.v_j.size)
     work_kappa_i = np.empty(junction_run.v_j.size)
     s_in = complex(math.sqrt(p_in_w))
-    tcmt_run_tables_nb(step_s, s_in, ring.kappa_e, ring.kappa_d, ring.g, np.ascontiguousarray(junction_run.v_j),
+    solver_voltage_driven_ring_fields(step_s, s_in, ring.kappa_e, ring.kappa_d, ring.g, np.ascontiguousarray(junction_run.v_j),
         ring.v_grid,
                        ring.delta_tab, ring.kappa_i_tab, a1, a2, work_delta, work_kappa_i)
     record_start = junction_run.n_warm_bits * samples
@@ -153,7 +173,12 @@ def simulate(ring: RingTCMT, drv: DriverJunction, bits, bitrate_hz: float, *, v_
 
 # eye metrics
 # noise-free eye of the cyclic waveform p (n_bits S samples, sample k S + j in bit k) (module comments).
-def eye_metrics(p, bits, samples_per_bit: int, t_bit_s: float = 1.0) -> EyeMetrics:
+def eye_metrics(
+    p,
+    bits,
+    samples_per_bit: int,
+    t_bit_s: float = 1.0,
+) -> EyeMetrics:
     p = np.asarray(p, dtype=float)
     bits = np.asarray(bits).astype(bool)
     samples = int(samples_per_bit)
@@ -175,12 +200,13 @@ def eye_metrics(p, bits, samples_per_bit: int, t_bit_s: float = 1.0) -> EyeMetri
     else:
         height = zeros.min(axis=0) - ones.max(axis=0)
     # best phase (sample index + fractional offset) of the eye height and of the OMA
-    j_height, d_height, height_best = _best_phase(np.ascontiguousarray(height, dtype=float))
-    j_oma, d_oma, _ = _best_phase(np.ascontiguousarray(np.abs(mean1 - mean0), dtype=float))
+    j_height, d_height, height_best = _helper_best_phase(np.ascontiguousarray(height, dtype=float))
+    j_oma, d_oma, _ = _helper_best_phase(np.ascontiguousarray(np.abs(mean1 - mean0), dtype=float))
     phase_oma = j_oma + d_oma
-    p1 = float(_at_phase(mean1, j_oma, d_oma))
-    p0 = float(_at_phase(mean0, j_oma, d_oma))
-    mid_level = 0.5 * (float(_at_phase(mean1, j_height, d_height)) + float(_at_phase(mean0, j_height, d_height)))
+    p1 = float(_helper_at_phase(mean1, j_oma, d_oma))
+    p0 = float(_helper_at_phase(mean0, j_oma, d_oma))
+    mid_level = 0.5 * (float(_helper_at_phase(mean1, j_height, d_height))
+                       + float(_helper_at_phase(mean0, j_height, d_height)))
     if polarity > 0:
         margin = np.minimum(ones.min(axis=0) - mid_level, mid_level - zeros.max(axis=0))
     else:
@@ -208,7 +234,13 @@ def eye_metrics(p, bits, samples_per_bit: int, t_bit_s: float = 1.0) -> EyeMetri
 # j_best is the discrete maximum, d in (-1/2, 1/2) (samples) the offset of the vertex of the parabola through values[j_best - 1 .. j_best + 1], and peak the parabola's value there.
 # d = 0 and peak = values[j_best] when the maximum is at the end of the window, when the parabola does not open downward, or when the vertex leaves the half-sample interval.
 @njit(cache=True)
-def _best_phase(values):
+def _helper_best_phase(
+    values: np.ndarray,
+) -> tuple[
+    int,
+    float,
+    float,
+]:
     n_phase = values.shape[0]
     j_best = 0
     for j in range(1, n_phase):
@@ -226,13 +258,21 @@ def _best_phase(values):
             if -0.5 < vertex_offset < 0.5:
                 d = vertex_offset
                 peak = v0 - 0.125 * (v_minus - v_plus) * (v_minus - v_plus) / curvature
-    return j_best, d, peak
+    return (
+        j_best,
+        d,
+        peak,
+    )
 
 
 # y at the fractional phase j_best + d, by the quadratic through y[j_best - 1 .. j_best + 1] (|d| < 1/2).
-# so the difference of two such interpolants at the vertex of `_best_phase` equals the vertex value.
+# so the difference of two such interpolants at the vertex of `_helper_best_phase` equals the vertex value.
 @njit(cache=True)
-def _at_phase(y, j_best, d):
+def _helper_at_phase(
+    y: np.ndarray,
+    j_best: int,
+    d: float,
+) -> float:
     if d == 0.0:
         return y[j_best]
     y_minus = y[j_best - 1]
@@ -244,8 +284,17 @@ def _at_phase(y, j_best, d):
 # small-signal EO
 # small-signal EO response at the reverse bias v_bias (V) and the frequencies f_hz (Hz) (module comments).
 # in W per V of driver source voltage, or per V of junction voltage when drv is None.
-def eo_response(ring: RingTCMT, drv: DriverJunction | None, v_bias: float, f_hz, *, port: str = "through",
-                p_in_w: float = 1e-3, include_driver: bool = False, loss_modulation: bool = True):
+def eo_response(
+    ring: RingTCMT,
+    drv: DriverJunction | None,
+    v_bias: float,
+    f_hz,
+    *,
+    port: str = "through",
+    p_in_w: float = 1e-3,
+    include_driver: bool = False,
+    loss_modulation: bool = True,
+):
     response = ring.optical_response(v_bias, f_hz, port=port, p_in_w=p_in_w, loss_modulation=loss_modulation)
     if drv is not None:
         response = response * drv.h_electrical(v_bias, f_hz, include_driver=include_driver)
@@ -257,26 +306,49 @@ def eo_response(ring: RingTCMT, drv: DriverJunction | None, v_bias: float, f_hz,
 # the peaking is the largest
 # 20 log10 |h/h[0]| before it.
 # returns (nan, nan) when h[0] = 0, and inf for f_3dB if the response never drops below 1/2.
-def bandwidth_3db(f_hz, h) -> tuple[float, float]:
+def bandwidth_3db(
+    f_hz,
+    h,
+) -> tuple[
+    float,
+    float,
+]:
     frequencies = np.asarray(f_hz, dtype=float)
     power = np.abs(np.asarray(h)) ** 2
     if power[0] == 0:
-        return float("nan"), float("nan")
+        return (
+            float("nan"),
+            float("nan"),
+        )
     relative_power = power / power[0]
     below = np.nonzero(relative_power < 0.5)[0]
     if below.size == 0:
-        return float("inf"), float(10 * np.log10(relative_power.max()))
+        return (
+            float("inf"),
+            float(10 * np.log10(relative_power.max())),
+        )
     i = int(below[0])
     crossing_hz = frequencies[i - 1] + (0.5 - relative_power[i - 1]) * (frequencies[i] - frequencies[i - 1]) / (relative_power[i] - relative_power[i - 1])
-    return float(crossing_hz), float(10 * np.log10(max(relative_power[:i].max(), 1.0)))
+    return (
+        float(crossing_hz),
+        float(10 * np.log10(max(relative_power[:i].max(), 1.0))),
+    )
 
 
 # 3 dB bandwidth and peaking of the small-signal EO response at v_bias (V) (module comments), refined by brentq.
 # returns {"f3db_hz", "peaking_db", "f_hz", "h_rel" (complex h/h(f->0)), "x_bias", "fwhm_hz", "rc_pole_hz"}.
 # f3db_hz and peaking_db are nan (and h_rel nan) when the DC response vanishes (x = 0 without loss modulation).
-def eo_bandwidth(ring: RingTCMT, drv: DriverJunction | None, v_bias: float, *, port: str = "through",
-                 include_driver: bool = False, loss_modulation: bool = True, f_max_hz: float | None = None,
-                 n: int = 4001) -> dict:
+def eo_bandwidth(
+    ring: RingTCMT,
+    drv: DriverJunction | None,
+    v_bias: float,
+    *,
+    port: str = "through",
+    include_driver: bool = False,
+    loss_modulation: bool = True,
+    f_max_hz: float | None = None,
+    n: int = 4001,
+) -> dict:
     from scipy.optimize import brentq
 
     linewidth_hz = float(ring.fwhm_hz(v_bias))

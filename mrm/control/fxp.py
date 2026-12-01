@@ -12,301 +12,44 @@
 # formats use at most 62 bits.
 # exact multiplication also requires suitably narrow operands.
 # QFormat wraps scalar kernels for Python arrays.
-# fx_overflow selects wrap, saturate, or checked error.
-# fx_round_shift selects the rounding rule.
-# fx_cast moves the binary point.
-# fx_mul forms an exact
+# helper_fixed_overflow selects wrap, saturate, or checked error.
+# helper_fixed_round_shift selects the rounding rule.
+# helper_fixed_cast moves the binary point.
+# helper_fixed_multiply forms an exact
 # product, rounds once, then applies overflow.
 # it rejects |a*b|>=2^62 in every overflow mode.
-# fx_matvec fits the accumulator after each addition.
-# FxpPi holds a monitor setpoint with fx_pi_update.
+# helper_fixed_matvec fits the accumulator after each addition.
+# FxpPi holds a monitor setpoint with helper_fixed_pi_update.
 # it needs a ring already near lock.
 # its C twin is in mrm.sim.bridge and its Verilog twin is tests/hdl/fxp_pi_update.v.
 # keep all three bit-exact.
 # textbook chapter 17 motivates checking integrator fractional precision.
 from __future__ import annotations
 
-import enum
-import math
 import re
 from dataclasses import dataclass
 
 import numba as nb
 import numpy as np
+from numpy.typing import ArrayLike, NDArray
+from collections.abc import Mapping
+
+from mrm.control.fixed_point_arithmetic import (
+    MAX_BITS, Overflow, Rounding, _SATURATE, _helper_cast_arr, _helper_mul_arr,
+    _helper_overflow_arr, _helper_quantize_arr, helper_fixed_add, helper_fixed_cast, packing_fixed_from_float,
+    helper_fixed_matvec, helper_fixed_multiply, helper_fixed_negate, helper_fixed_overflow, helper_fixed_raw_max, helper_fixed_raw_min, helper_fixed_round_shift,
+    helper_fixed_subtract, packing_fixed_to_float,
+)
 
 __all__ = [
     "Rounding", "Overflow", "QFormat", "MAX_BITS",
-    "fx_raw_min", "fx_raw_max", "fx_overflow", "fx_round_shift", "fx_from_float", "fx_to_float", "fx_add", "fx_sub",
-    "fx_neg", "fx_mul", "fx_cast", "fx_matvec",
-    "quantize", "to_float", "add", "sub", "mul", "cast",
+    "helper_fixed_raw_min", "helper_fixed_raw_max", "helper_fixed_overflow", "helper_fixed_round_shift", "packing_fixed_from_float", "packing_fixed_to_float", "helper_fixed_add", "helper_fixed_subtract",
+    "helper_fixed_negate", "helper_fixed_multiply", "helper_fixed_cast", "helper_fixed_matvec",
+    "packing_quantized_codes", "packing_real_values", "helper_add_codes", "helper_subtract_codes",
+    "helper_multiply_codes", "packing_cast_codes",
     # the reference fixed-point PI controller
-    "fx_pi_update", "fxp_pi_init", "fxp_pi_step", "FxpPi", "pi_float_bound_codes",
+    "helper_fixed_pi_update", "assembly_fixed_pi_state", "helper_fixed_pi_step", "FxpPi", "validation_fixed_pi_error_bound",
 ]
-
-MAX_BITS = 62   # widest format - keeps every sum and every exact product of the allowed operands inside an int64
-
-
-# Rounding mode of a right shift (drop of fraction bits).
-class Rounding(enum.IntEnum):
-    FLOOR = 0        # toward -inf - an arithmetic right shift (Verilog >>> on a signed value)
-    HALF_UP = 1      # round half toward +inf - (x + half) >>> s
-    HALF_EVEN = 2    # convergent rounding (round half to even)
-    TOWARD_ZERO = 3  # truncate toward zero
-    HALF_AWAY = 4    # round half away from zero
-
-
-# What happens when a result does not fit its format.
-class Overflow(enum.IntEnum):
-    WRAP = 0         # two's complement wrap (what RTL does without a saturator)
-    SATURATE = 1     # clip to the format range
-    CHECKED = 2      # raise OverflowError (use in tests to prove no overflow occurs)
-
-
-# the mode values as plain integers, for the numba kernels (equal to the Rounding and Overflow members)
-_FLOOR, _HALF_UP, _HALF_EVEN, _TOWARD_ZERO, _HALF_AWAY = 0, 1, 2, 3, 4
-_WRAP, _SATURATE, _CHECKED = 0, 1, 2
-_I64_ONE = np.int64(1)
-
-
-# scalar kernels
-
-# smallest raw value of a `bits`-wide format.
-@nb.njit(cache=True)
-def fx_raw_min(bits, signed):
-    if signed:
-        return -(_I64_ONE << (bits - 1))
-    return np.int64(0)
-
-
-# largest raw value of a `bits`-wide format.
-@nb.njit(cache=True)
-def fx_raw_max(bits, signed):
-    if signed:
-        return (_I64_ONE << (bits - 1)) - 1
-    return (_I64_ONE << bits) - 1
-
-
-# fit raw x into `bits` (signed or not) by WRAP, SATURATE or CHECKED (raises OverflowError).
-@nb.njit(cache=True)
-def fx_overflow(x, bits, signed, ovf):
-    lo = fx_raw_min(bits, signed)
-    hi = fx_raw_max(bits, signed)
-    if x >= lo and x <= hi:
-        return np.int64(x)
-    if ovf == _SATURATE:
-        return lo if x < lo else hi
-    if ovf == _CHECKED:
-        raise OverflowError("fixed-point overflow (Overflow.CHECKED)")
-    m = _I64_ONE << bits
-    y = np.int64(x) & (m - 1)
-    if signed and y >= (m >> 1):
-        y -= m
-    return y
-
-
-# round x*2^-s to an integer for 0<=s<=62.
-# FLOOR is an arithmetic shift toward negative infinity.
-# HALF_UP sends ties toward positive infinity.
-# HALF_EVEN sends ties to even.
-# TOWARD_ZERO truncates.
-# HALF_AWAY sends ties away from zero.
-@nb.njit(cache=True)
-def fx_round_shift(x, s, rnd):
-    if s < 0 or s > MAX_BITS:
-        raise ValueError("fx_round_shift: shift must be in 0..62")
-    x = np.int64(x)
-    if s == 0:
-        return x
-    if rnd == _FLOOR:
-        return x >> s
-    half = _I64_ONE << (s - 1)
-    if rnd == _HALF_UP:
-        return (x + half) >> s
-    if rnd == _HALF_AWAY:
-        if x >= 0:
-            return (x + half) >> s
-        return -((half - x) >> s)
-    q = x >> s
-    r = x - (q << s)          # 0 <= r < 2**s
-    if rnd == _HALF_EVEN:
-        if r > half or (r == half and (q & 1) == 1):
-            q += 1
-        return q
-    if rnd == _TOWARD_ZERO:
-        if x < 0 and r != 0:
-            q += 1
-        return q
-    raise ValueError("fx_round_shift: unknown rounding mode")
-
-
-# x * 2**s fitted into `bits` (0 < s <= 62) - overflow detected before the shift.
-@nb.njit(cache=True)
-def _shift_left_checked(x, s, bits, signed, ovf):
-    lo = fx_raw_min(bits, signed)
-    hi = fx_raw_max(bits, signed)
-    hi_q = hi >> s
-    lo_q = -((-lo) >> s)      # ceil(lo / 2**s)
-    if x > hi_q or x < lo_q:
-        if ovf == _SATURATE:
-            return lo if x < lo_q else hi
-        if ovf == _CHECKED:
-            raise OverflowError("fixed-point overflow (Overflow.CHECKED)")
-        m = _I64_ONE << bits
-        y = (np.int64(x) & (m - 1)) << s          # exact modulo 2**64, then wrap to bits
-        return fx_overflow(y & (m - 1), bits, signed, _WRAP)
-    return np.int64(x) << s
-
-
-# Re-quantize raw x (frac_in fraction bits) into the format (bits_out, frac_out, signed_out).
-@nb.njit(cache=True)
-def fx_cast(x, frac_in, bits_out, frac_out, signed_out, rnd, ovf):
-    s = frac_in - frac_out
-    if s >= 0:
-        return fx_overflow(fx_round_shift(x, s, rnd), bits_out, signed_out, ovf)
-    return _shift_left_checked(x, -s, bits_out, signed_out, ovf)
-
-
-# quantize a float64 value to raw int64 with one scaling, rounding, and overflow decision.
-# scale by 2^frac.
-# separate the integer floor and fraction before rounding.
-# compare rounded values in int64 when |r|<2^63, because float(hi) can round above 53 bits.
-# NaN returns zero for wrap/saturate and raises for checked.
-# infinity saturates unless checked raises.
-# when 2^frac*|v|>=2^115, wrap returns zero because all bits below 2^62 are zero.
-# the arithmetic preserves the input float64 value, subject to the declared quantization.
-@nb.njit(cache=True)
-def fx_from_float(v, bits, frac, signed, rnd, ovf):
-    if math.isnan(v):
-        if ovf == _CHECKED:
-            raise OverflowError("fixed-point conversion of NaN (Overflow.CHECKED)")
-        return np.int64(0)
-    lo = fx_raw_min(bits, signed)
-    hi = fx_raw_max(bits, signed)
-    if math.isinf(v) or abs(v) >= 2.0 ** (115 - frac):
-        if ovf == _CHECKED:
-            raise OverflowError("fixed-point overflow (Overflow.CHECKED)")
-        if ovf == _SATURATE or math.isinf(v):
-            return lo if v < 0.0 else hi
-        return np.int64(0)
-    scaled = v * (2.0 ** frac)
-    floor_value = np.floor(scaled)
-    fraction = scaled - floor_value                  # exact - 0 <= d < 1
-    if rnd == _FLOOR:
-        rounded_value = floor_value
-    elif rnd == _HALF_UP:
-        rounded_value = floor_value + 1.0 if fraction >= 0.5 else floor_value
-    elif rnd == _HALF_EVEN:
-        odd = (floor_value - 2.0 * np.floor(0.5 * floor_value)) != 0.0
-        rounded_value = floor_value + 1.0 if (fraction > 0.5 or (fraction == 0.5 and odd)) else floor_value
-    elif rnd == _TOWARD_ZERO:
-        rounded_value = floor_value + 1.0 if (scaled < 0.0 and fraction > 0.0) else floor_value
-    elif rnd == _HALF_AWAY:
-        if scaled >= 0.0:
-            rounded_value = floor_value + 1.0 if fraction >= 0.5 else floor_value
-        else:
-            rounded_value = floor_value + 1.0 if fraction > 0.5 else floor_value
-    else:
-        raise ValueError("fx_from_float: unknown rounding mode")
-    if abs(rounded_value) < 9.2e18:             # below 2**63 - exact conversion, then the integer overflow rule
-        return fx_overflow(np.int64(rounded_value), bits, signed, ovf)
-    if ovf == _CHECKED:
-        raise OverflowError("fixed-point overflow (Overflow.CHECKED)")
-    if ovf == _SATURATE:
-        return lo if rounded_value < 0.0 else hi
-    modulus = 2.0 ** bits                 # |r| >= 2**63 > m - r - m*floor(r/m) is exact (Sterbenz)
-    wrapped_value = rounded_value - modulus * np.floor(rounded_value / modulus)
-    if signed and wrapped_value >= 0.5 * modulus:
-        wrapped_value -= modulus
-    return np.int64(wrapped_value)
-
-
-# Real value of raw (exact while |raw| < 2**53).
-@nb.njit(cache=True)
-def fx_to_float(raw, frac):
-    return float(raw) * (2.0 ** (-frac))
-
-
-# a + b in one format (same fraction bits), fitted by `ovf`.
-@nb.njit(cache=True)
-def fx_add(a, b, bits, signed, ovf):
-    return fx_overflow(np.int64(a) + np.int64(b), bits, signed, ovf)
-
-
-# a - b in one format (same fraction bits), fitted by `ovf`.
-@nb.njit(cache=True)
-def fx_sub(a, b, bits, signed, ovf):
-    return fx_overflow(np.int64(a) - np.int64(b), bits, signed, ovf)
-
-
-# -a fitted by `ovf` (-min overflows a signed format).
-@nb.njit(cache=True)
-def fx_neg(a, bits, signed, ovf):
-    return fx_overflow(-np.int64(a), bits, signed, ovf)
-
-
-# a * b - exact int64 product at frac_a + frac_b fraction bits, one rounding to frac_out, one overflow step.
-# raises ValueError (in every mode) if |a * b| would reach 2**62, which this int64-backed toolkit cannot hold.
-@nb.njit(cache=True)
-def fx_mul(a, frac_a, b, frac_b, bits_out, frac_out, signed_out, rnd, ovf):
-    a = np.int64(a)
-    b = np.int64(b)
-    if a != 0 and abs(b) > ((_I64_ONE << MAX_BITS) - 1) // abs(a):
-        raise ValueError("fx_mul: exact product exceeds 2**62; use narrower operand formats")
-    return fx_cast(a * b, frac_a + frac_b, bits_out, frac_out, signed_out, rnd, ovf)
-
-
-# write a fixed-point dense layer into raw int64 out, shape (O,).
-# w has shape (O, I) at frac_w fractional bits.
-# x has shape (I,) at frac_x.
-# bias has shape (O,) at frac_b.
-# accumulate at frac_w+frac_x fractional bits with acc_bits width.
-# align bias with fx_cast.
-# fit each product and each added accumulator value using ovf, matching the RTL MAC sequence.
-# cast the final accumulator to the output format once.
-# when relu is nonzero, clamp negative outputs to zero after that cast.
-@nb.njit(cache=True)
-def fx_matvec(w, x, bias, frac_w, frac_x, frac_b, acc_bits, bits_out, frac_out, signed_out, rnd, ovf, relu, out):
-    frac_acc = frac_w + frac_x
-    for o in range(w.shape[0]):
-        acc = fx_cast(bias[o], frac_b, acc_bits, frac_acc, True, rnd, ovf)
-        for i in range(w.shape[1]):
-            p = fx_mul(w[o, i], frac_w, x[i], frac_x, acc_bits, frac_acc, True, rnd, ovf)
-            acc = fx_add(acc, p, acc_bits, True, ovf)
-        y = fx_cast(acc, frac_acc, bits_out, frac_out, signed_out, rnd, ovf)
-        if relu != 0 and y < 0:
-            y = np.int64(0)
-        out[o] = y
-
-
-# array kernels (used by the Python wrappers)
-
-# out[i] = fx_from_float(v[i], ...) for every i (1-D arrays).
-@nb.njit(cache=True)
-def _quantize_arr(v, bits, frac, signed, rnd, ovf, out):
-    for i in range(v.size):
-        out[i] = fx_from_float(v[i], bits, frac, signed, rnd, ovf)
-
-
-# out[i] = fx_overflow(x[i], ...) for every i (1-D arrays).
-@nb.njit(cache=True)
-def _overflow_arr(x, bits, signed, ovf, out):
-    for i in range(x.size):
-        out[i] = fx_overflow(x[i], bits, signed, ovf)
-
-
-# out[i] = fx_cast(x[i], ...) for every i (1-D arrays).
-@nb.njit(cache=True)
-def _cast_arr(x, frac_in, bits_out, frac_out, signed_out, rnd, ovf, out):
-    for i in range(x.size):
-        out[i] = fx_cast(x[i], frac_in, bits_out, frac_out, signed_out, rnd, ovf)
-
-
-# out[i] = fx_mul(a[i], ..., b[i], ...) for every i (1-D arrays).
-@nb.njit(cache=True)
-def _mul_arr(a, frac_a, b, frac_b, bits_out, frac_out, signed_out, rnd, ovf, out):
-    for i in range(a.size):
-        out[i] = fx_mul(a[i], frac_a, b[i], frac_b, bits_out, frac_out, signed_out, rnd, ovf)
-
 
 # Python wrappers
 
@@ -314,11 +57,17 @@ _QFORMAT_RE = re.compile(r"^\s*(U?)Q(\d+)\.(\d+)\s*$", re.IGNORECASE)     # 'Q7.
 
 
 # the integer value of a Rounding or Overflow mode given by name ('half_even') or by value.
-def _mode(value, enum_cls) -> int:
+def _helper_mode(
+    value: str | int,  # value = selector (1) - symbolic name or integral enumeration value - type str | int
+    enum_cls: type[Rounding] | type[Overflow],  # enum_cls = enumeration (1) - mode family used by the target integer kernel - type type[Rounding] | type[Overflow]
+) -> int:  # return = mode (1) - integer selector understood by the compiled arithmetic kernel - type int
+    # text settings name enumeration members, while numeric settings encode their values directly.
     if isinstance(value, str):
+        # mode names are case insensitive in configuration files.
         try:
             return int(enum_cls[value.upper()])
         except KeyError:
+            # report the available names when a configuration uses an unknown spelling.
             raise ValueError(f"unknown {enum_cls.__name__} {value!r}; use one of {[m.name.lower() for m in enum_cls]}")
     return int(enum_cls(value))
 
@@ -330,122 +79,211 @@ class QFormat:
     frac_bits: int
     signed: bool = True
 
-    def __post_init__(self):
+    # reject fixed-point formats outside the supported register widths.
+    def __post_init__(
+        self: QFormat,  # self = register format (bits) - word width, signedness and fractional precision - type QFormat
+    ) -> None:  # return = None - reject invalid word or fractional widths during format construction - type None
+        # the binary point partitions a word into nonnegative integer and fractional bit counts.
         if self.int_bits < 0 or self.frac_bits < 0:
             raise ValueError(f"{self}: int_bits and frac_bits must be >= 0")
-        if not 1 <= self.bits <= MAX_BITS:
-            raise ValueError(f"{self}: total width {self.bits} outside 1..{MAX_BITS} bits")
+        # the arithmetic kernels reserve two of the 64 machine bits for intermediate operations.
+        if not 1 <= self.helper_word_width <= MAX_BITS:
+            raise ValueError(f"{self}: total width {self.helper_word_width} outside 1..{MAX_BITS} bits")
 
     # Parse 'Q7.8' (signed, 16 bits) or 'UQ8.8' (unsigned, 16 bits).
     @classmethod
-    def parse(cls, text: str) -> "QFormat":
+    def assembly_from_notation(
+        cls: type[QFormat],  # cls = constructor (1) - class used to construct the requested QFormat - type type[QFormat]
+        text: str,  # text = notation (1) - TI register notation such as Q7.8 or UQ8.8 - type str
+    ) -> QFormat:  # return = format (bits) - validated signed or unsigned register format - type QFormat
         match = _QFORMAT_RE.match(text)
+        # the parser needs both integer and fractional widths to define the register.
         if not match:
             raise ValueError(f"cannot parse Q format {text!r}; expected 'Qm.n' or 'UQm.n'")
         return cls(int(match.group(2)), int(match.group(3)), signed=not match.group(1))
 
-    def __str__(self) -> str:
+    # format the word in TI notation for configuration and replay metadata.
+    def __str__(
+        self: QFormat,  # self = register format (bits) - word width, signedness and fractional precision - type QFormat
+    ) -> str:  # return = notation (1) - canonical Qm.n or UQm.n spelling - type str
+        # only unsigned words use the U prefix.
         return f"{'' if self.signed else 'U'}Q{self.int_bits}.{self.frac_bits}"
 
     # Total width in bits.
     @property
-    def bits(self) -> int:
+    def helper_word_width(
+        self: QFormat,  # self = register format (bits) - word width, signedness and fractional precision - type QFormat
+    ) -> int:  # return = width (bits) - total register width including any sign bit - type int
+        # signed notation counts the sign bit separately from its integer magnitude bits.
         return self.int_bits + self.frac_bits + (1 if self.signed else 0)
 
     # smallest raw value.
     @property
-    def raw_min(self) -> int:
-        return -(1 << (self.bits - 1)) if self.signed else 0
+    def helper_raw_minimum(
+        self: QFormat,  # self = register format (bits) - word width, signedness and fractional precision - type QFormat
+    ) -> int:  # return = minimum (raw codes) - lowest integer representable by this register - type int
+        # the sign bit carries weight minus two to the number of remaining bits.
+        return -(1 << (self.helper_word_width - 1)) if self.signed else 0
 
     # largest raw value.
     @property
-    def raw_max(self) -> int:
-        return (1 << (self.bits - 1)) - 1 if self.signed else (1 << self.bits) - 1
+    def helper_raw_maximum(
+        self: QFormat,  # self = register format (bits) - word width, signedness and fractional precision - type QFormat
+    ) -> int:  # return = maximum (raw codes) - highest integer representable by this register - type int
+        # reserving the high bit for sign leaves one fewer positive magnitude bit.
+        return (1 << (self.helper_word_width - 1)) - 1 if self.signed else (1 << self.helper_word_width) - 1
 
     # value of one LSB, 2**-frac_bits.
     @property
-    def lsb(self) -> float:
+    def helper_code_weight(
+        self: QFormat,  # self = register format (bits) - word width, signedness and fractional precision - type QFormat
+    ) -> float:  # return = step (1) - real increment represented by one raw code - type float
+        # moving the binary point frac_bits places divides one raw code by 2**frac_bits.
         return 2.0 ** -self.frac_bits
 
-    # smallest real value, raw_min * lsb.
+    # smallest real value represented by the register.
     @property
-    def min_value(self) -> float:
-        return self.raw_min * self.lsb
+    def helper_real_minimum(
+        self: QFormat,  # self = register format (bits) - word width, signedness and fractional precision - type QFormat
+    ) -> float:  # return = minimum (1) - lowest representable real value - type float
+        # scale the negative or zero endpoint by the real weight of a raw code.
+        return self.helper_raw_minimum * self.helper_code_weight
 
-    # largest real value, raw_max * lsb.
+    # largest real value represented by the register.
     @property
-    def max_value(self) -> float:
-        return self.raw_max * self.lsb
+    def helper_real_maximum(
+        self: QFormat,  # self = register format (bits) - word width, signedness and fractional precision - type QFormat
+    ) -> float:  # return = maximum (1) - highest representable real value - type float
+        # scale the positive endpoint by the real weight of a raw code.
+        return self.helper_raw_maximum * self.helper_code_weight
 
     # Real value(s) -> raw int64 (scalar in, int out - array in, int64 array out).
-    def quantize(self, v, rounding="half_even", overflow="saturate"):
-        return quantize(v, self, rounding, overflow)
+    def packing_quantized_codes(
+        self: QFormat,  # self = register format (bits) - word width, signedness and fractional precision - type QFormat
+        v: ArrayLike,  # v = sample (1) - real scalar or samples in the desired shape - type ArrayLike
+        rounding: str | int = 'half_even',  # rounding = rounding mode (1) - symbolic or numeric mode for discarded fractional bits - type str | int
+        overflow: str | int = 'saturate',  # overflow = overflow policy (1) - symbolic or numeric choice of wrap, saturate or checked overflow - type str | int
+    ) -> int | NDArray[np.int64]:  # return = result (raw codes) - quantized scalar or integer array with the input shape - type int | int64 ndarray
+        # the shared conversion kernel applies this format’s binary point and overflow limits.
+        return packing_quantized_codes(v, self, rounding, overflow)
 
     # Raw value(s) -> real value(s).
-    def to_float(self, raw):
-        return to_float(raw, self)
+    def packing_real_values(
+        self: QFormat,  # self = register format (bits) - word width, signedness and fractional precision - type QFormat
+        raw: ArrayLike,  # raw = code (raw codes) - scalar or shaped integer input at the format binary point - type ArrayLike
+    ) -> float | NDArray[np.float64]:  # return = value (1) - decoded scalar or real samples with the input shape - type float | float64 ndarray
+        # decode the raw code with this register’s fractional-bit weight.
+        return packing_real_values(raw, self)
 
-    # fit raw integer(s) of any size into this format by wrap, saturate or checked.
-    def fit(self, raw, overflow="saturate"):
+    # fit int64 raw codes to this register with wrap, saturate or checked overflow.
+    def helper_fit_codes(
+        self: QFormat,  # self = register format (bits) - word width, signedness and fractional precision - type QFormat
+        raw: ArrayLike,  # raw = code (raw codes) - scalar or shaped integer input at the format binary point - type ArrayLike
+        overflow: str | int = 'saturate',  # overflow = overflow policy (1) - symbolic or numeric choice of wrap, saturate or checked overflow - type str | int
+    ) -> int | NDArray[np.int64]:  # return = result (raw codes) - register-sized raw integer, with shape inherited from the input or broadcast operands - type int | int64 ndarray
         arr = np.atleast_1d(np.asarray(raw, dtype=np.int64))
         out = np.empty(arr.shape, dtype=np.int64)       # row-major, so out.ravel() is a view the kernel writes into
-        _overflow_arr(arr.ravel(), self.bits, self.signed, _mode(overflow, Overflow), out.ravel())
-        return _scalar_or_array(out.reshape(arr.shape), raw)
+        _helper_overflow_arr(arr.ravel(), self.helper_word_width, self.signed, _helper_mode(overflow, Overflow), out.ravel())
+        return _helper_scalar_or_array(out.reshape(arr.shape), raw)
 
 
 # a Python int when the input `like` was a scalar, else the array.
-def _scalar_or_array(arr: np.ndarray, like):
+def _helper_scalar_or_array(
+    arr: NDArray[np.int64],  # arr = result (raw codes) - integer kernel output, shape inherited from the input - type int64 ndarray
+    like: ArrayLike,  # like = prototype (1) - input whose dimensionality determines the output representation - type ArrayLike
+) -> int | NDArray[np.int64]:  # return = result (raw codes) - raw Python integer for a scalar input or the integer array with its input shape - type int | int64 ndarray
+    # the flat kernel always writes an array, even for a scalar supplied by the caller.
     return int(arr.reshape(-1)[0]) if np.ndim(like) == 0 else arr
 
 
 # Real value(s) -> raw int64 in `fmt`.
-def quantize(v, fmt: QFormat, rounding="half_even", overflow="saturate"):
+def packing_quantized_codes(
+    v: ArrayLike,  # v = sample (1) - real scalar or samples in the desired shape - type ArrayLike
+    fmt: QFormat,  # fmt = format (bits) - register width, binary point and signedness - type QFormat
+    rounding: str | int = 'half_even',  # rounding = rounding mode (1) - symbolic or numeric mode for discarded fractional bits - type str | int
+    overflow: str | int = 'saturate',  # overflow = overflow policy (1) - symbolic or numeric choice of wrap, saturate or checked overflow - type str | int
+) -> int | NDArray[np.int64]:  # return = result (raw codes) - quantized scalar or integer array with the input shape - type int | int64 ndarray
     arr = np.atleast_1d(np.asarray(v, dtype=np.float64))
     out = np.empty(arr.shape, dtype=np.int64)
-    _quantize_arr(arr.ravel(), fmt.bits, fmt.frac_bits, fmt.signed, _mode(rounding, Rounding),
-                  _mode(overflow, Overflow), out.ravel())
-    return _scalar_or_array(out, v)
+    _helper_quantize_arr(arr.ravel(), fmt.helper_word_width, fmt.frac_bits, fmt.signed, _helper_mode(rounding, Rounding),
+                  _helper_mode(overflow, Overflow), out.ravel())
+    return _helper_scalar_or_array(out, v)
 
 
 # Raw value(s) in `fmt` -> real value(s).
-def to_float(raw, fmt: QFormat):
-    r = np.asarray(raw, dtype=np.int64).astype(np.float64) * fmt.lsb
+def packing_real_values(
+    raw: ArrayLike,  # raw = code (raw codes) - scalar or shaped integer input at the format binary point - type ArrayLike
+    fmt: QFormat,  # fmt = format (bits) - register width, binary point and signedness - type QFormat
+) -> float | NDArray[np.float64]:  # return = value (1) - decoded scalar or real samples with the input shape - type float | float64 ndarray
+    # each integer code represents one least-significant-bit increment.
+    r = np.asarray(raw, dtype=np.int64).astype(np.float64) * fmt.helper_code_weight
+    # preserve the input’s scalar or array representation after decoding.
     return float(r) if np.ndim(raw) == 0 else r
 
 
 # Raw a + b in one format.
-def add(a, b, fmt: QFormat, overflow="saturate"):
+def helper_add_codes(
+    a: ArrayLike,  # a = left (raw codes) - first integer operand, broadcast with the second operand - type ArrayLike
+    b: ArrayLike,  # b = right (raw codes) - second integer operand, broadcast with the first operand - type ArrayLike
+    fmt: QFormat,  # fmt = format (bits) - register width, binary point and signedness - type QFormat
+    overflow: str | int = 'saturate',  # overflow = overflow policy (1) - symbolic or numeric choice of wrap, saturate or checked overflow - type str | int
+) -> int | NDArray[np.int64]:  # return = result (raw codes) - sum fitted to the shared register, with shape inherited from the input or broadcast operands - type int | int64 ndarray
+    # both raw operands use the same fractional scale, so adding their codes preserves the binary point.
     s = np.asarray(a, dtype=np.int64) + np.asarray(b, dtype=np.int64)
-    return fmt.fit(s if np.ndim(s) else int(s), overflow)
+    # fit the sum to the register rails and retain a Python integer for scalar arithmetic.
+    return fmt.helper_fit_codes(s if np.ndim(s) else int(s), overflow)
 
 
 # Raw a - b in one format.
-def sub(a, b, fmt: QFormat, overflow="saturate"):
+def helper_subtract_codes(
+    a: ArrayLike,  # a = left (raw codes) - first integer operand, broadcast with the second operand - type ArrayLike
+    b: ArrayLike,  # b = right (raw codes) - second integer operand, broadcast with the first operand - type ArrayLike
+    fmt: QFormat,  # fmt = format (bits) - register width, binary point and signedness - type QFormat
+    overflow: str | int = 'saturate',  # overflow = overflow policy (1) - symbolic or numeric choice of wrap, saturate or checked overflow - type str | int
+) -> int | NDArray[np.int64]:  # return = result (raw codes) - difference fitted to the shared register, with shape inherited from the input or broadcast operands - type int | int64 ndarray
+    # the common binary point lets subtraction proceed directly in raw codes.
     s = np.asarray(a, dtype=np.int64) - np.asarray(b, dtype=np.int64)
-    return fmt.fit(s if np.ndim(s) else int(s), overflow)
+    # fit the difference to the register rails and retain a Python integer for scalar arithmetic.
+    return fmt.helper_fit_codes(s if np.ndim(s) else int(s), overflow)
 
 
 # Raw a (in fa) times raw b (in fb), rounded and fitted into `out`.
-def mul(a, fa: QFormat, b, fb: QFormat, out: QFormat, rounding="half_even", overflow="saturate"):
-    if fa.bits + fb.bits > MAX_BITS:
-        raise ValueError(f"{fa} x {fb}: operand widths {fa.bits} + {fb.bits} exceed {MAX_BITS}; the exact product "
+def helper_multiply_codes(
+    a: ArrayLike,  # a = left (raw codes) - first integer operand, broadcast with the second operand - type ArrayLike
+    fa: QFormat,  # fa = left format (bits) - register format of the first factor - type QFormat
+    b: ArrayLike,  # b = right (raw codes) - second integer operand, broadcast with the first operand - type ArrayLike
+    fb: QFormat,  # fb = right format (bits) - register format of the second factor - type QFormat
+    out: QFormat,  # out = product format (bits) - destination register width, fractional scale and signedness - type QFormat
+    rounding: str | int = 'half_even',  # rounding = rounding mode (1) - symbolic or numeric mode for discarded fractional bits - type str | int
+    overflow: str | int = 'saturate',  # overflow = overflow policy (1) - symbolic or numeric choice of wrap, saturate or checked overflow - type str | int
+) -> int | NDArray[np.int64]:  # return = result (raw codes) - product fitted to the destination register, with shape inherited from the input or broadcast operands - type int | int64 ndarray
+    # the full-precision product needs at most the sum of the two declared word widths.
+    if fa.helper_word_width + fb.helper_word_width > MAX_BITS:
+        raise ValueError(f"{fa} x {fb}: operand widths {fa.helper_word_width} + {fb.helper_word_width} exceed {MAX_BITS}; the exact product "
                          "would not fit an int64")
     aa, bb = np.broadcast_arrays(np.atleast_1d(np.asarray(a, dtype=np.int64)),
                                  np.atleast_1d(np.asarray(b, dtype=np.int64)))
     aa, bb = np.ascontiguousarray(aa), np.ascontiguousarray(bb)
     res = np.empty(aa.shape, dtype=np.int64)
-    _mul_arr(aa.ravel(), fa.frac_bits, bb.ravel(), fb.frac_bits, out.bits, out.frac_bits, out.signed,
-             _mode(rounding, Rounding), _mode(overflow, Overflow), res.ravel())
+    _helper_mul_arr(aa.ravel(), fa.frac_bits, bb.ravel(), fb.frac_bits, out.helper_word_width, out.frac_bits, out.signed,
+             _helper_mode(rounding, Rounding), _helper_mode(overflow, Overflow), res.ravel())
+    # a product of two scalars has no array axes to preserve.
     return int(res.reshape(-1)[0]) if (np.ndim(a) == 0 and np.ndim(b) == 0) else res
 
 
 # Re-quantize raw x from `fin` to `fout`.
-def cast(x, fin: QFormat, fout: QFormat, rounding="half_even", overflow="saturate"):
+def packing_cast_codes(
+    x: ArrayLike,  # x = operand (raw codes) - integer scalar or shaped input represented in fin - type ArrayLike
+    fin: QFormat,  # fin = input format (bits) - source register scale and width - type QFormat
+    fout: QFormat,  # fout = output format (bits) - destination register scale, width and signedness - type QFormat
+    rounding: str | int = 'half_even',  # rounding = rounding mode (1) - symbolic or numeric mode for discarded fractional bits - type str | int
+    overflow: str | int = 'saturate',  # overflow = overflow policy (1) - symbolic or numeric choice of wrap, saturate or checked overflow - type str | int
+) -> int | NDArray[np.int64]:  # return = result (raw codes) - input fitted to the destination register, with shape inherited from the input or broadcast operands - type int | int64 ndarray
     arr = np.atleast_1d(np.asarray(x, dtype=np.int64))
     res = np.empty(arr.shape, dtype=np.int64)
-    _cast_arr(np.ascontiguousarray(arr).ravel(), fin.frac_bits, fout.bits, fout.frac_bits, fout.signed,
-              _mode(rounding, Rounding), _mode(overflow, Overflow), res.ravel())
-    return _scalar_or_array(res, x)
+    _helper_cast_arr(np.ascontiguousarray(arr).ravel(), fin.frac_bits, fout.helper_word_width, fout.frac_bits, fout.signed,
+              _helper_mode(rounding, Rounding), _helper_mode(overflow, Overflow), res.ravel())
+    return _helper_scalar_or_array(res, x)
 
 
 # the reference fixed-point PI controller
@@ -458,40 +296,49 @@ from mrm.core.channels import ActId, ObsId                 # noqa: E402
 _ERROR_BITS = 17      # e = y - y_set for a 16-bit ADC - [-65535, 65535] needs 17 signed bits
 
 
-# return (heater_code, next_integrator_raw) for one fixed-point positional PI update.
-# e=y-y_set uses ADC codes, signed Q16.0 for a 16-bit ADC.
-# kp and ki use frac fractional bits.
-# gains convert ADC-code error to heater codes.
-# ki is per update.
-# integ uses the same fractional bits in an acc_bits-wide signed register.
-# u0 is the handoff heater code.
-# lo/hi bound the output.
-# 1.
-# saturate integ+ki*e to the accumulator width.
-# 2.
-# clamp the integrator to [(lo-u0)*2^frac, (hi-u0)*2^frac] for anti-windup.
-# 3.
-# form u0*2^frac+kp*e+integrator exactly, then round away frac fractional bits using rnd.
-# 4.
-# clamp the result to the heater code range.
-# FxpPi checks 17+gain_bits<=62 and acc_bits+1<=62 so products and sums fit int64.
-# the C and Verilog twins apply these same four quantization steps.
+# update the fixed-point integrator and heater code for one valid monitor sample.
+# gains and integrator share frac fractional bits, so raw gain times error adds directly to the integrator register.
+# the controller constructor limits register widths so the intermediate products and sums fit signed int64.
 @nb.njit(cache=True)
-def fx_pi_update(e, integ, kp, ki, u0, frac, acc_bits, lo, hi, rnd):
-    next_integrator_raw = fx_overflow(np.int64(integ) + np.int64(e) * np.int64(ki), acc_bits, True, _SATURATE)
+def helper_fixed_pi_update(
+    e: int,  # e = error (ADC codes) - measured monitor code minus its setpoint - type int scalar
+    integ: int,  # integ = integrator (scaled heater codes) - previous raw integrator with frac fractional bits - type int scalar
+    kp: int,  # kp = proportional gain (scaled heater codes per ADC code) - proportional gain multiplied by 2**frac - type int scalar
+    ki: int,  # ki = integral gain (scaled heater codes per ADC code) - per-update integral gain multiplied by 2**frac - type int scalar
+    u0: int,  # u0 = handoff (heater codes) - bias command captured when the controller started - type int scalar
+    frac: int,  # frac = fractional width (bits) - binary scale shared by the gains and integrator - type int scalar
+    acc_bits: int,  # acc_bits = register width (bits) - signed integrator storage including sign and fractional bits - type int scalar
+    lo: int,  # lo = lower rail (heater codes) - minimum command accepted by the actuator - type int scalar
+    hi: int,  # hi = upper rail (heater codes) - maximum command accepted by the actuator - type int scalar
+    rnd: int,  # rnd = rounding mode (1) - Rounding selector for conversion to whole DAC codes - type int scalar
+) -> tuple[
+    int,  # return[0] = command (heater codes) - clipped whole-code actuator output - type int scalar
+    int,  # return[1] = integrator (scaled heater codes) - anti-windup state retained for the next sample - type int scalar
+]:
+    # add the new integral contribution at register precision and saturate at the signed accumulator rails.
+    next_integrator_raw = helper_fixed_overflow(np.int64(integ) + np.int64(e) * np.int64(ki), acc_bits, True, _SATURATE)
+    # express actuator headroom relative to the handoff code at the integrator binary point.
     i_lo = (np.int64(lo) - np.int64(u0)) << frac
     i_hi = (np.int64(hi) - np.int64(u0)) << frac
+    # prevent negative windup beyond the reduction in drive available from handoff.
     if next_integrator_raw < i_lo:
         next_integrator_raw = i_lo
+    # positive integration stops at the available upward heater headroom.
     elif next_integrator_raw > i_hi:
         next_integrator_raw = i_hi
+    # align the handoff code with both feedback contributions before rounding their sum once.
     output_raw = (np.int64(u0) << frac) + np.int64(e) * np.int64(kp) + next_integrator_raw
-    heater_code = fx_round_shift(output_raw, frac, rnd)
+    heater_code = helper_fixed_round_shift(output_raw, frac, rnd)
+    # the proportional term can still demand a command below the DAC range.
     if heater_code < lo:
         heater_code = np.int64(lo)
+    # the upper rail likewise limits the rounded command.
     elif heater_code > hi:
         heater_code = np.int64(hi)
-    return heater_code, next_integrator_raw
+    return (
+        heater_code,
+        next_integrator_raw,
+    )
 
 
 # p_i64 of the compiled controller (indices).
@@ -530,35 +377,59 @@ _APPLIED_ID, _HEATER_ID = int(ObsId.TX_HEATER_APPLIED), int(ActId.TX_HEATER)
 # compiled-ABI init of `FxpPi`.
 # User integers - [kp, ki, frac, acc_bits, rnd, n_set, setpoints...].
 @nb.njit(cache=True)
-def fxp_pi_init(spec_i64, spec_f64):
+def assembly_fixed_pi_state(
+    spec_i64: NDArray[np.int64],  # spec_i64 = integer specification (mixed units) - channel offsets, code limits and PI settings - type int64 ndarray of packed header length
+    spec_f64: NDArray[np.float64],  # spec_f64 = float specification (mixed units) - ABI float input unused by this integer controller - type float64 ndarray of packed specification length
+) -> tuple[
+    NDArray[np.int64],  # return[0] = parameters (mixed units) - immutable channel offsets, fixed-point settings and per-ring targets - type int64 ndarray of header length plus ring count
+    NDArray[np.float64],  # return[1] = float parameters (1) - unused floating parameter block - type float64 ndarray of length zero
+    NDArray[np.int64],  # return[2] = state (mixed units) - startup flag and five controller registers per ring - type int64 ndarray of length one plus five times ring count
+    NDArray[np.float64],  # return[3] = float state (1) - unused floating state block - type float64 ndarray of length zero
+]:
     n_rings = spec_i64[api.SPEC_I_N_RINGS]
+    # reserve one target slot per ring after the fixed parameter header.
     params = np.zeros(_P_SETPOINTS + n_rings, dtype=np.int64)
     params[_P_N_RINGS] = n_rings
+    # record packet offsets once so each sample update can use direct integer indexing.
     params[_P_LATEST_OFF] = api.helper_sensor_channel_offset(spec_i64, _LATEST_ID)
     params[_P_NEW_OFF] = api.helper_new_sample_flags_offset(spec_i64, _LATEST_ID)
     params[_P_VALID_OFF] = api.helper_sensor_channel_offset(spec_i64, _VALID_ID)
     params[_P_APPLIED_OFF] = api.helper_sensor_channel_offset(spec_i64, _APPLIED_ID)
     params[_P_HEATER_OFF] = api.helper_actuator_channel_offset(spec_i64, _HEATER_ID)
+    # feedback needs a new monitor code and a writable heater command for every ring.
     if params[_P_LATEST_OFF] < 0 or params[_P_NEW_OFF] < 0 or params[_P_HEATER_OFF] < 0:
         raise ValueError("FxpPi needs tx.monitor.latest (with its new-sample flags) and tx.heater")
+    # copy the quantized gains and register settings into the parameter block consumed by each world.
     params[_P_KP] = api.helper_integer_controller_parameter(spec_i64, _U_KP)
     params[_P_KI] = api.helper_integer_controller_parameter(spec_i64, _U_KI)
     params[_P_FRAC] = api.helper_integer_controller_parameter(spec_i64, _U_FRAC)
     params[_P_ACC_BITS] = api.helper_integer_controller_parameter(spec_i64, _U_ACC_BITS)
     params[_P_ROUNDING] = api.helper_integer_controller_parameter(spec_i64, _U_ROUNDING)
     n_set = api.helper_integer_controller_parameter(spec_i64, _U_N_SETPOINTS)
+    # targets may be captured, shared across rings, or supplied independently for every ring.
     if n_set != 0 and n_set != 1 and n_set != n_rings:
         raise ValueError("FxpPi: setpoint_codes must be None, one value or one per ring")
     params[_P_N_SETPOINTS] = n_set
+    # expand explicit target settings to one slot per physical ring.
     for i in range(n_rings):
+        # a single supplied ADC code is a shared target.
         if n_set == 1:
+            # copy the shared value into this ring’s parameter slot.
             params[_P_SETPOINTS + i] = api.helper_integer_controller_parameter(spec_i64, _U_SETPOINTS)
         elif n_set == n_rings:
+            # independent target values follow ring order in the user parameter block.
             params[_P_SETPOINTS + i] = api.helper_integer_controller_parameter(spec_i64, _U_SETPOINTS + i)
+    # the actuator limits determine both the output rails and the permissible integrator headroom.
     params[_P_CODE_MIN] = spec_i64[api.SPEC_I_HEATER_MIN]
     params[_P_CODE_MAX] = spec_i64[api.SPEC_I_HEATER_MAX]
+    # a fresh world begins with five cleared per-ring registers and a cleared startup flag.
     state = np.zeros(_S_BLOCKS + _S_N_BLOCKS * n_rings, dtype=np.int64)
-    return params, np.zeros(0), state, np.zeros(0)
+    return (
+        params,
+        np.zeros(0),
+        state,
+        np.zeros(0),
+    )
 
 
 # update each ring once when its latest monitor sample is new and valid.
@@ -569,31 +440,51 @@ def fxp_pi_init(spec_i64, spec_f64):
 # missing or invalid samples hold output.
 # write every held heater output on every step, matching C/RTL without relying on action prefill.
 @nb.njit(cache=True)
-def fxp_pi_step(p, pf, s, sf, obs, act):
+def helper_fixed_pi_step(
+    p: NDArray[np.int64],  # p = parameters (mixed units) - packed offsets, register formats, limits and optional targets - type int64 ndarray of header length plus ring count
+    pf: NDArray[np.float64],  # pf = float parameters (1) - unused float parameter block - type float64 ndarray of length zero
+    s: NDArray[np.int64],  # s = state (mixed units) - startup flag, per-ring setpoints, initial codes, integrators and outputs - type int64 ndarray of length one plus five times ring count
+    sf: NDArray[np.float64],  # sf = float state (1) - unused float state block - type float64 ndarray of length zero
+    obs: NDArray[np.int64],  # obs = observations (mixed units) - latest monitor codes, freshness and optional heater readback and validity - type int64 ndarray of observation packet length
+    act: NDArray[np.int64],  # act = commands (actuator codes) - prefilled packet receiving the held or updated heater commands - type int64 ndarray of action packet length
+) -> None:  # return = None - advance per-ring registers and write every held heater code into act - type None
     n_rings = p[_P_N_RINGS]
+    # capture the handoff exactly once so subsequent corrections remain relative to the original command.
     if s[_S_STARTED] == 0:
+        # each ring starts with its own applied heater code and an empty integrator.
         for i in range(n_rings):
+            # prefer the latched heater readback and use the held output when firmware lacks that channel.
             u0 = obs[p[_P_APPLIED_OFF] + i] if p[_P_APPLIED_OFF] >= 0 else act[p[_P_HEATER_OFF] + i]
             s[_S_BLOCKS + _S_U0 * n_rings + i] = u0
             s[_S_BLOCKS + _S_OUTPUT * n_rings + i] = u0
             s[_S_BLOCKS + _S_INTEGRATOR * n_rings + i] = 0
+            # a configured target permits an immediate PI correction on the first usable sample.
             if p[_P_N_SETPOINTS] > 0:
+                # mark this target as already captured before accepting monitor measurements.
                 s[_S_BLOCKS + _S_CAPTURED * n_rings + i] = 1
                 s[_S_BLOCKS + _S_Y_SET * n_rings + i] = p[_P_SETPOINTS + i]
         s[_S_STARTED] = 1
+    # freshness and validity can differ across rings on the same controller edge.
     for i in range(n_rings):
+        # use a freshness flag on every ring and honor the validity channel when it exists.
         update = obs[p[_P_NEW_OFF] + i] != 0 and (p[_P_VALID_OFF] < 0 or obs[p[_P_VALID_OFF] + i] != 0)
+        # an unusable sample leaves the target, integrator and output registers untouched.
         if update:
+            # read the latest ADC code once for target capture or feedback.
             y = obs[p[_P_LATEST_OFF] + i]
+            # without a supplied setpoint the first usable measurement defines the target.
             if s[_S_BLOCKS + _S_CAPTURED * n_rings + i] == 0:          # capture mode - the first sample is the set-point
+                # record the target and hold the handoff code for this initial sample.
                 s[_S_BLOCKS + _S_Y_SET * n_rings + i] = y
                 s[_S_BLOCKS + _S_CAPTURED * n_rings + i] = 1
             else:
+                # the controller sign convention uses measured monitor code minus its target.
                 error = y - s[_S_BLOCKS + _S_Y_SET * n_rings + i]
-                heater_code, next_integrator_raw = fx_pi_update(error, s[_S_BLOCKS + _S_INTEGRATOR * n_rings + i],
-                    p[_P_KP], p[_P_KI],
-                                    s[_S_BLOCKS + _S_U0 * n_rings + i], p[_P_FRAC], p[_P_ACC_BITS], p[_P_CODE_MIN],
-                                    p[_P_CODE_MAX], p[_P_ROUNDING])
+                heater_code, next_integrator_raw = helper_fixed_pi_update(
+                    error, s[_S_BLOCKS + _S_INTEGRATOR * n_rings + i], p[_P_KP], p[_P_KI],
+                    s[_S_BLOCKS + _S_U0 * n_rings + i], p[_P_FRAC], p[_P_ACC_BITS],
+                    p[_P_CODE_MIN], p[_P_CODE_MAX], p[_P_ROUNDING],
+                )
                 s[_S_BLOCKS + _S_INTEGRATOR * n_rings + i] = next_integrator_raw
                 s[_S_BLOCKS + _S_OUTPUT * n_rings + i] = heater_code
         # the output register is driven every step (as in C / RTL)
@@ -614,7 +505,12 @@ def fxp_pi_step(p, pf, s, sf, obs, act):
 # neglect about 1e-11 code of float64 rounding.
 # this bound is derived here.
 # test_vectors_equivalence demonstrates the integrator precision failure discussed in textbook chapter 17.
-def pi_float_bound_codes(abs_e_sum: float, abs_e: float, frac_bits: int) -> float:
+def validation_fixed_pi_error_bound(
+    abs_e_sum: float,  # abs_e_sum = cumulative error magnitude (ADC codes) - sum of absolute errors through the current accepted update - type float scalar
+    abs_e: float,  # abs_e = present error magnitude (ADC codes) - absolute error in the current proportional term - type float scalar
+    frac_bits: int,  # frac_bits = gain precision (bits) - number of fractional bits shared by the two nearest-rounded gains - type int scalar
+) -> float:  # return = error bound (heater codes) - maximum output deviation under the stated common-clamp and rounding assumptions - type float scalar
+    # each gain contributes at most half a gain LSB times its error, plus one code for the two output roundings.
     return 1.0 + 2.0 ** (-(int(frac_bits) + 1)) * (float(abs_e_sum) + float(abs_e))
 
 
@@ -637,43 +533,69 @@ def pi_float_bound_codes(abs_e_sum: float, abs_e: float, frac_bits: int) -> floa
 # setpoint_codes accepts None to capture the first valid sample, one code, or one per ring.
 # latency_ticks sets the digital pipeline depth.
 class FxpPi(api.CompiledController):
-    def __init__(self, kp: float = 0.0193, ki: float = 0.0148, *, gain_format: str = "Q3.20",
-                 acc_format: str = "Q19.20", rounding: str = "half_up", setpoint_codes=None, latency_ticks: int = 0,
-                 name: str = "fxp_pi"):
-        gain_fmt, acc_fmt = QFormat.parse(gain_format), QFormat.parse(acc_format)
+    # configure the fixed-point PI gain registers, integrator and target-capture mode.
+    def __init__(
+        self: FxpPi,  # self = controller (1) - fixed-point PI settings and compiled controller state - type FxpPi
+        kp: float = 0.0193,  # kp = proportional gain (heater codes per ADC code) - requested proportional correction per code of monitor error - type float
+        ki: float = 0.0148,  # ki = integral gain (heater codes per ADC code per update) - requested integrator increment per accepted error sample - type float
+        *,
+        gain_format: str = 'Q3.20',  # gain_format = gain register (bits) - TI notation for both signed fixed-point gains - type str
+        acc_format: str = 'Q19.20',  # acc_format = integrator register (bits) - TI notation for the signed integral state - type str
+        rounding: str | int = 'half_up',  # rounding = rounding mode (1) - symbolic or numeric mode for discarded fractional bits - type str | int
+        setpoint_codes: ArrayLike | None = None,  # setpoint_codes = targets (ADC codes) - one common target, one per ring, or None to capture the first valid samples - type ArrayLike | None
+        latency_ticks: int = 0,  # latency_ticks = latency (plant ticks) - digital pipeline delay between observation and command - type int
+        name: str = 'fxp_pi',  # name = controller name (1) - identifier recorded for this compiled controller instance - type str
+    ) -> None:  # return = None - quantize the gains and configure the integer PI controller - type None
+        gain_fmt, acc_fmt = QFormat.assembly_from_notation(gain_format), QFormat.assembly_from_notation(acc_format)
+        # a signed monitor error requires registers that can store corrections in either direction.
         if not (gain_fmt.signed and acc_fmt.signed):
             raise ValueError("FxpPi: gain and accumulator formats must be signed (Qm.n)")
+        # the integral gain product must add to the stored integrator without an intermediate binary-point shift.
         if gain_fmt.frac_bits != acc_fmt.frac_bits:
             raise ValueError(f"FxpPi: gain {gain_fmt} and accumulator {acc_fmt} must have the same fraction bits")
-        if _ERROR_BITS + gain_fmt.bits > MAX_BITS or acc_fmt.bits + 1 > MAX_BITS or gain_fmt.frac_bits > 40:
+        # reserve headroom for the error product, integrator sum and scaled heater code within int64.
+        if _ERROR_BITS + gain_fmt.helper_word_width > MAX_BITS or acc_fmt.helper_word_width + 1 > MAX_BITS or gain_fmt.frac_bits > 40:
             raise ValueError(f"FxpPi: {gain_fmt} x 17-bit error or {acc_fmt} would not stay exact in int64")
         self.gain_format, self.acc_format = gain_fmt, acc_fmt
         self.frac_bits = gain_fmt.frac_bits
+        # accept a named output rounding policy or its integer encoding from a replay configuration.
         self.rounding = Rounding[rounding.upper()] if isinstance(rounding, str) else Rounding(rounding)
         self.kp, self.ki = float(kp), float(ki)
         # CHECKED - a gain outside its format is a design error, not something to saturate silently
-        self.kp_raw = int(quantize(self.kp, gain_fmt, "half_even", "checked"))
-        self.ki_raw = int(quantize(self.ki, gain_fmt, "half_even", "checked"))
+        self.kp_raw = int(packing_quantized_codes(self.kp, gain_fmt, "half_even", "checked"))
+        self.ki_raw = int(packing_quantized_codes(self.ki, gain_fmt, "half_even", "checked"))
+        # zero explicit targets selects first-valid-sample capture in the compiled state machine.
         if setpoint_codes is None:
             setpoints: list[int] = []
         else:
+            # flatten the supplied target codes in ring order for the packed integer parameter block.
             setpoints = [int(x) for x in np.atleast_1d(np.asarray(setpoint_codes)).ravel()]
+        # retain the capture or explicit-target choice in controller metadata.
         self.setpoint_codes = None if setpoint_codes is None else tuple(setpoints)
-        user = [self.kp_raw, self.ki_raw, self.frac_bits, acc_fmt.bits, int(self.rounding), len(setpoints), *setpoints]
-        super().__init__(name, fxp_pi_init, fxp_pi_step, params_i64=user, latency_ticks=latency_ticks)
+        user = [self.kp_raw, self.ki_raw, self.frac_bits, acc_fmt.helper_word_width, int(self.rounding), len(setpoints), *setpoints]
+        super().__init__(name, assembly_fixed_pi_state, helper_fixed_pi_step, params_i64=user, latency_ticks=latency_ticks)
 
     # Registry entry point (`mrm.control.registry.create('mrm.control.fxp:FxpPi', params)`).
     @classmethod
-    def from_params(cls, params) -> "FxpPi":
+    def from_params(
+        cls: type[FxpPi],  # cls = constructor (1) - class used to construct the requested FxpPi - type type[FxpPi]
+        params: Mapping[str, object] | None,  # params = options (mixed units) - keyword settings for construction or None for the default design - type Mapping[str, object] | None
+    ) -> FxpPi:  # return = controller (1) - configured fixed-point PI instance - type FxpPi
+        # unpack registry keyword settings and let the constructor apply its fixed-point width checks.
         return cls(**dict(params or {}))
 
-    # CompiledController.reset, after checking the exactness premise of `fx_pi_update` on this spec -
+    # CompiledController.reset, after checking the exactness premise of `helper_fixed_pi_update` on this spec -
     # the monitor codes span < 2^16, so e = y - y_set fits the 17 signed bits the constructor sized the int64
     # products for (an 18-bit ADC would need a narrower gain format).
-    def reset(self, spec) -> None:
+    def reset(
+        self: FxpPi,  # self = controller (1) - fixed-point PI settings and compiled controller state - type FxpPi
+        spec: api.ControllerSpec,  # spec = hardware (mixed units) - declared channel ranges, timing and packet layout - type api.ControllerSpec
+    ) -> None:  # return = None - validate the hardware error width and initialize controller state for this run - type None
         monitor_channel = spec.channels.get("tx.monitor.latest")
+        # the feedback loop cannot observe its error or command a correction without these bindings.
         if monitor_channel is None or "tx.heater" not in spec.channels:
             raise ValueError("FxpPi needs tx.monitor.latest exposed and tx.heater bound to the controller")
+        # the greatest possible signed error is the difference between the two monitor code limits.
         if int(monitor_channel.max) - int(monitor_channel.min) >= 1 << (_ERROR_BITS - 1):
             raise ValueError(f"FxpPi: monitor range [{monitor_channel.min}, {monitor_channel.max}] needs errors wider than {_ERROR_BITS} "
                              f"bits")
@@ -681,18 +603,26 @@ class FxpPi(api.CompiledController):
 
     # the quantized kp (real value).
     @property
-    def kp_q(self) -> float:
+    def helper_quantized_proportional_gain(
+        self: FxpPi,  # self = controller (1) - fixed-point PI settings and compiled controller state - type FxpPi
+    ) -> float:  # return = implemented proportional gain (heater codes per ADC code) - effective proportional gain after quantization - type float
+        # each raw proportional-gain count represents 2**(-frac_bits) heater codes per ADC code.
         return self.kp_raw * 2.0 ** -self.frac_bits
 
     # the quantized ki (real value).
     @property
-    def ki_q(self) -> float:
+    def helper_quantized_integral_gain(
+        self: FxpPi,  # self = controller (1) - fixed-point PI settings and compiled controller state - type FxpPi
+    ) -> float:  # return = implemented integral gain (heater codes per ADC code per update) - effective integral gain after quantization - type float
+        # convert the raw integral gain to its per-update correction at the shared binary point.
         return self.ki_raw * 2.0 ** -self.frac_bits
 
     # Formats and raw parameters (for the vectors' metadata and the C / Verilog twins).
-    def describe(self) -> dict:
+    def packing_register_settings(
+        self: FxpPi,  # self = controller (1) - fixed-point PI settings and compiled controller state - type FxpPi
+    ) -> dict:  # return = settings (mixed units) - controller settings and exact register encodings used by replay tools - type dict
         return {"controller": "fxp_pi", "kp": self.kp, "ki": self.ki, "kp_raw": self.kp_raw, "ki_raw": self.ki_raw,
                 "frac_bits": self.frac_bits, "gain_format": str(self.gain_format),
-                "acc_format": str(self.acc_format), "acc_bits": self.acc_format.bits,
+                "acc_format": str(self.acc_format), "acc_bits": self.acc_format.helper_word_width,
                 "rounding": self.rounding.name.lower(), "setpoint_codes": self.setpoint_codes,
                 "latency_ticks": self.latency_ticks}

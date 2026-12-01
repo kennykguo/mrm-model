@@ -75,7 +75,7 @@ def build(tmp_path_factory, spec):
 
 def c_args(c: FxpPi, setpoint=None):
     """Command-line arguments of the C program for the same gains, formats and rounding as ``c``."""
-    a = [str(c.kp_raw), str(c.ki_raw), str(c.frac_bits), str(c.acc_format.bits), str(int(c.rounding))]
+    a = [str(c.kp_raw), str(c.ki_raw), str(c.frac_bits), str(c.acc_format.helper_word_width), str(int(c.rounding))]
     return a + ([str(setpoint)] if setpoint is not None else [])
 
 
@@ -157,7 +157,7 @@ def test_synthetic_stress_stream_c_equals_python(build, spec, rnd):
     obs, ticks = _synthetic_obs(spec, 1500, rng)
     c = FxpPi(kp=3.7, ki=1.9, gain_format="Q3.20", acc_format="Q5.20", rounding=rnd.name.lower())
     c.reset(spec)
-    p, pf, s, sf = fxp.fxp_pi_init(c.spec_i64, c.spec_f64)
+    p, pf, s, sf = fxp.assembly_fixed_pi_state(c.spec_i64, c.spec_f64)
     act = c.initial_act(spec)[0].copy()
     f_act = spec.layout.helper_actuator_field("tx.heater")
     exp = np.zeros((obs.shape[0], 1, 8), dtype=np.int64)
@@ -165,7 +165,7 @@ def test_synthetic_stress_stream_c_equals_python(build, spec, rnd):
     integrators = slice(fxp._S_BLOCKS + fxp._S_INTEGRATOR * 8, fxp._S_BLOCKS + (fxp._S_INTEGRATOR + 1) * 8)
     integ_seen = []
     for k in range(obs.shape[0]):
-        fxp.fxp_pi_step(p, pf, s, sf, np.ascontiguousarray(obs[k, 0]), act)
+        fxp.helper_fixed_pi_step(p, pf, s, sf, np.ascontiguousarray(obs[k, 0]), act)
         exp[k, 0] = act[f_act.offset:f_act.offset + 8]
         integ_seen.append(s[integrators].copy())
     integ_seen = np.array(integ_seen)
@@ -188,11 +188,11 @@ def test_c_setpoint_argument(build, spec):
     obs, ticks = _synthetic_obs(spec, 300, rng)
     c = FxpPi(setpoint_codes=31000)
     c.reset(spec)
-    p, pf, s, sf = fxp.fxp_pi_init(c.spec_i64, c.spec_f64)
+    p, pf, s, sf = fxp.assembly_fixed_pi_state(c.spec_i64, c.spec_f64)
     act = c.initial_act(spec)[0].copy()
     exp = np.zeros((300, 1, 8), dtype=np.int64)
     for k in range(300):
-        fxp.fxp_pi_step(p, pf, s, sf, np.ascontiguousarray(obs[k, 0]), act)
+        fxp.helper_fixed_pi_step(p, pf, s, sf, np.ascontiguousarray(obs[k, 0]), act)
         exp[k, 0] = act[:8]
     got, _ = _drive([str(build["minimal"]), *c_args(c, 31000)], spec, obs, ticks, profile="minimal")
     assert np.array_equal(got, exp)

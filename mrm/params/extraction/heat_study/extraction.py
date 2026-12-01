@@ -31,7 +31,14 @@ TAUS_NOTE = ("taus_vf_s are the vector-fitting poles before the variable-project
 # the score is the largest ratio of an error or a residue bound to its limit.
 # the nearest-neighbour time error is not in it.
 # returns (fit, validation, attempts) - the FitResult and the verify() report of the kept rung, and one record per rung tried.
-def fit_ladder(models: list, ladder: list, opts: RunOptions, pitch_um: float, ref: dict, roms) -> tuple:
+def fit_ladder(
+    models: list,
+    ladder: list,
+    opts: RunOptions,
+    pitch_um: float,
+    ref: dict,
+    roms,
+) -> tuple:
     attempts, best = [], None
     for (n_poles_try, min_ratio_try) in ladder:
         fr_i = fit_models(models, n_poles=n_poles_try, polish=opts.polish, cross_r=opts.cross_r,
@@ -56,13 +63,23 @@ def fit_ladder(models: list, ladder: list, opts: RunOptions, pitch_um: float, re
             break
         if best is None or score < best[2]:
             best = (fr_i, val_i, score)
-    return best[0], best[1], attempts
+    return (
+        best[0],
+        best[1],
+        attempts,
+    )
 
 
 # Full extraction of one artefact - mode weight, mesh convergence, production ROM fit, full-FEM verification.
 # cfg_over overrides ThermalConfig fields.
 # Writes the .npz and its sidecar into out_dir and returns their paths, the summary numbers and the validation record.
-def extract(family: str, film_nm: float, opts: RunOptions, out_dir=OUT_DIR, cfg_over: dict | None = None) -> dict:
+def extract(
+    family: str,
+    film_nm: float,
+    opts: RunOptions,
+    out_dir=OUT_DIR,
+    cfg_over: dict | None = None,
+) -> dict:
     t_start = time.time()
     cfg = default_config(family, film_nm, **(cfg_over or {}))
     if opts.quick:
@@ -179,7 +196,12 @@ def extract(family: str, film_nm: float, opts: RunOptions, out_dir=OUT_DIR, cfg_
 
 
 # Stage "extract" - `extract` for every family and film.
-def stage_extract(fams, films, opts, out):
+def stage_extract(
+    fams,
+    films,
+    opts,
+    out,
+):
     res = {}
     for fam in fams:
         for film in films:

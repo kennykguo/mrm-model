@@ -68,7 +68,13 @@ class Conditions:
 # bias comes from op.bias_v, scenario.bias_v, or the reference bias.
 # nrz_levels_row maps bias and datapath.swing_pp_v to the two data levels.
 # data statistics come from op.
-def conditions_from_config(pp, b: int = 0, *, cfg=None, op: OperatingPoint | None = None) -> Conditions:
+def conditions_from_config(
+    pp,
+    b: int = 0,
+    *,
+    cfg=None,
+    op: OperatingPoint | None = None,
+) -> Conditions:
     cfg = _model_config(cfg)
     from mrm.plant import electrical
     from mrm.units import C0
@@ -116,7 +122,13 @@ def _phase_params(pp):
 
 # delta = lambda_res - lambda_line (N,) m for ring temperatures t_ring_k (N,) - lambda_res is the mean of the two
 # NRZ levels' resonances (mrm.plant.phase eq. 1), lambda_line the ring's assigned line (`layout.ring_to_line`).
-def resonance_detuning_m(pp, b: int, t_ring_k, cond: Conditions, line_of_ring=None) -> np.ndarray:
+def resonance_detuning_m(
+    pp,
+    b: int,
+    t_ring_k,
+    cond: Conditions,
+    line_of_ring=None,
+) -> np.ndarray:
     from mrm.plant import phase
     P = _phase_params(pp)
     rp = P.ring[b]
@@ -133,7 +145,13 @@ def resonance_detuning_m(pp, b: int, t_ring_k, cond: Conditions, line_of_ring=No
 
 
 # Ring temperatures (N,) that put every ring at the detuning target (N,) m (Newton on the smooth R1 law).
-def _ring_temperature_for(pp, b, target_m, cond: Conditions, t0=None) -> np.ndarray:
+def _ring_temperature_for(
+    pp,
+    b,
+    target_m,
+    cond: Conditions,
+    t0=None,
+) -> np.ndarray:
     N = int(pp.n_rings)
     target_detuning = np.broadcast_to(np.asarray(target_m, float), (N,))
     t = np.full(N, 400.0) if t0 is None else np.array(t0, float)
@@ -151,7 +169,14 @@ def _ring_temperature_for(pp, b, target_m, cond: Conditions, t0=None) -> np.ndar
 
 # exact bus optics of world b at ring/heater temperatures (N,) - returns (BusResult, rs (N,) ohm, cj_eff (N,) F).
 # Uses mrm.plant.phase.physics_evaluate_ring_optical_inputs and mrm.plant.optics.physics_propagate_bus_spectrum (NRZ-averaged with cond.rho, bus segment loss from mrm.plant.phase.physics_bus_segment_power_transmission), the same laws as the plant tick.
-def bank_optics(pp, b: int, t_ring_k, t_heater_k, cond: Conditions, lam_m=None):
+def bank_optics(
+    pp,
+    b: int,
+    t_ring_k,
+    t_heater_k,
+    cond: Conditions,
+    lam_m=None,
+):
     from mrm.plant import electrical, optics, phase
     P = _phase_params(pp)
     rp = P.ring[b]
@@ -182,28 +207,51 @@ def bank_optics(pp, b: int, t_ring_k, t_heater_k, cond: Conditions, lam_m=None):
                                               np.ascontiguousarray(cond.v_hi, dtype=float), P.grid, P.capacitance[r],
                                               np.ascontiguousarray(rp[:, phase.RING_PARAMETER_COLUMN_JUNCTION_FILL_FRACTION]),
                                               np.ascontiguousarray(rp[:, phase.RING_PARAMETER_COLUMN_ROUND_TRIP_LENGTH]), swing_capacitance_f)
-    return bus_result, 0.5 * (rs[:, 0] + rs[:, 1]), swing_capacitance_f
+    return (
+        bus_result,
+        0.5 * (rs[:, 0] + rs[:, 1]),
+        swing_capacitance_f,
+    )
+
+
+# expand the selected driver parameter to one contiguous entry per ring for the heat kernel.
+def _packing_driver_ring_row(
+    values: np.ndarray,  # values = field (field units) - shared scalar, ring row or batch of driver values - type array-like broadcast to ring count
+    world: int,  # world = b (1) - selected parameter realization - type int scalar
+    batch: int,  # batch = worlds (1) - number of parameter realizations - type int scalar
+    n_rings: int,  # n_rings = rings (1) - number of entries expected by the switching heat kernel - type int scalar
+) -> np.ndarray:  # return = row (field units) - driver setting supplied to each ring - type float64 ndarray of length n_rings
+    field = np.asarray(values, float)
+    # multidimensional fields and full multiworld vectors carry a leading world axis.
+    if field.ndim > 1 or (field.ndim == 1 and field.shape[0] == batch and batch > 1):
+        field = field[world]
+    # flatten the selected ring row and replicate a shared value across the bank.
+    return np.ascontiguousarray(np.broadcast_to(field.reshape(-1), (n_rings,)), dtype=float)
 
 
 # Data-activity heat of world b (N,) - (junction power W, driver power W), from the NRZ swing and the transition density (`electrical.physics_switching_heat_row`).
-def _data_heat(pp, b, cond: Conditions, rs, c_eff):
+def _data_heat(
+    pp,
+    b,
+    cond: Conditions,
+    rs,
+    c_eff,
+):
     from mrm.plant import electrical
     N = int(pp.n_rings)
     datapath = pp.datapath
     junction_power_w, driver_power_w = np.zeros(N), np.zeros(N)
     data_enable = np.ones(N) if cond.data_enable is None else np.asarray(cond.data_enable, float)
 
-    # World b's row of a per-ring parameter, broadcast to (N,).
-    def row(x):
-        a = np.asarray(x, float)
-        a = a[b] if a.ndim > 1 or (a.ndim == 1 and a.shape[0] == int(pp.batch) and int(pp.batch) > 1) else a
-        return np.ascontiguousarray(np.broadcast_to(a.reshape(-1) if a.ndim else a, (N,)), dtype=float)
     electrical.physics_switching_heat_row(np.ascontiguousarray(c_eff), np.ascontiguousarray(cond.v_hi - cond.v_lo),
                                       float(np.asarray(datapath.bitrate_hz, float).reshape(int(pp.batch), -1)[b, 0]),
                                       np.ascontiguousarray(cond.transition_density, dtype=float), data_enable,
                                       np.ascontiguousarray(rs, dtype=float),
-                                          row(datapath.driver_output_resistance_ohm[b]),
-                                      row(datapath.driver_static_power_w[b]),
-                                          row(datapath.driver_energy_per_transition_j[b]), 0,
+                                          _packing_driver_ring_row(datapath.driver_output_resistance_ohm[b], b, int(pp.batch), N),
+                                      _packing_driver_ring_row(datapath.driver_static_power_w[b], b, int(pp.batch), N),
+                                          _packing_driver_ring_row(datapath.driver_energy_per_transition_j[b], b, int(pp.batch), N), 0,
                                       junction_power_w, driver_power_w)
-    return junction_power_w, driver_power_w
+    return (
+        junction_power_w,
+        driver_power_w,
+    )

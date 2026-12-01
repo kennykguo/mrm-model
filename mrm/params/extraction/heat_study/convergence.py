@@ -17,7 +17,12 @@ CONV_CROSS = (50.0, 300.0)      # cross distances (um) whose DC gain the converg
 # Scalar outputs tracked by the mesh-convergence study and the Jacobians (DC gains in K/mW, times in s).
 # t63 and t10 - the times at which a step response reaches 63 % and 10 % of its DC value.
 # xt - crosstalk to the ring at the cross distance nearest pitch_um.
-def key_metrics(ring_model: ModelSet, site_model: ModelSet | None, pitch_um: float, per_decade: float = 2.0) -> dict:
+def key_metrics(
+    ring_model: ModelSet,
+    site_model: ModelSet | None,
+    pitch_um: float,
+    per_decade: float = 2.0,
+) -> dict:
     dc_ring = ring_model.fem.dc(ring_model.B, ring_model.C)
     ring_model.fem.release()
     rom = ring_model.fem.krylov_modal(ring_model.B, ring_model.C, per_decade=per_decade)
@@ -55,7 +60,10 @@ def key_metrics(ring_model: ModelSet, site_model: ModelSet | None, pitch_um: flo
 # gci_rel is the relative error estimate times a safety factor of 1.25.
 # zero or non-finite final changes return without gci_rel.
 # convergence_study supplies that field for its tracked metrics.
-def richardson(values, ratio: float) -> dict:
+def richardson(
+    values,
+    ratio: float,
+) -> dict:
     samples = np.asarray(values, float)
     coarse, medium, fine = samples[-3:]
     coarse_change, fine_change = medium - coarse, fine - medium
@@ -82,8 +90,14 @@ def richardson(values, ratio: float) -> dict:
 
 # Key metrics at every mesh level `scales` (the production models `prod` are reused at prod_scale).
 # returns the levels, a Richardson estimate per metric (the error of the production level against the extrapolated value) and, with three or more levels, the conservative bound of `conservative_mesh_bound`.
-def convergence_study(cfg: ThermalConfig, mw: ModeWeight, mw_coarse: ModeWeight, scales, prod: tuple | None = None,
-                      prod_scale: float | None = None) -> dict:
+def convergence_study(
+    cfg: ThermalConfig,
+    mw: ModeWeight,
+    mw_coarse: ModeWeight,
+    scales,
+    prod: tuple | None = None,
+    prod_scale: float | None = None,
+) -> dict:
     levels = []
     for i, s in enumerate(scales):
         t0 = time.time()
@@ -133,7 +147,10 @@ MESH_NOISE_REL = 1e-4      # level-to-level changes below this are gmsh re-meshi
 # never report less than the Richardson estimate.
 # Richardson clamps the observed order to at least one, which can understate error when convergence is slower.
 # noise is a relative change threshold.
-def conservative_mesh_bound(conv: dict, noise: float = MESH_NOISE_REL) -> dict:
+def conservative_mesh_bound(
+    conv: dict,
+    noise: float = MESH_NOISE_REL,
+) -> dict:
     levels = conv["levels"]
     scales = [lv["scale"] for lv in levels]
     i_prod = int(np.argmin(np.abs(np.array(scales) - conv["production_scale"])))

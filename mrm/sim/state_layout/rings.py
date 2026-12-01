@@ -79,7 +79,7 @@ RF = Block("ring_float", "Per-ring floats S.ring_float", "Float values of each r
       "thermal: timeline._world_loop", "S.th_t_obs P.th_heater_obs", init="mrm.plant.bank.initial_state.assembly_reset_device_state: the base temperature",
       sym=r"T_H"),
     F("p_new", "Absorbed optical power of the ring solved in this step (every line, order and direction).", "W",
-      "tick", "thermal: heat_step._implicit_step_eng, absorption.eng_pabs",
+      "tick", "thermal: heat_step._solver_coupled_temperatures_for_tick, absorption.physics_trial_absorption_for_tick",
       "S.th_x S.th_u0 S.th_u1 world_float.t_base1 ring_float.p_prev ring_float.t_branch ring_float.pmax ring_float.d2p "
       "selfheat.p_in selfheat.p1 selfheat.tref selfheat.s0 selfheat.beta "
       "selfheat.phi0r selfheat.phi1r selfheat.a0 selfheat.a1 selfheat.e0 selfheat.e1 selfheat.k2t selfheat.k2d "
@@ -87,7 +87,7 @@ RF = Block("ring_float", "Per-ring floats S.ring_float", "Float values of each r
       "P.th_ring_obs P.bus_order P.sh_max_iter P.sh_tol P.sh_n_outer P.au_n_outer",
       note="Not converged: the power that puts the ring at the returned temperature (counted in world_int.n_fail)."),
     F("t_new", "Ring temperature solved in this step (root of the implicit self-heating equation).", "K", "tick",
-      "thermal: heat_step._implicit_step_eng, self_heating._solve_ring_eng",
+      "thermal: heat_step._solver_coupled_temperatures_for_tick, self_heating._solver_ring_temperature_for_tick",
       "S.th_x S.th_u0 S.th_u1 world_float.t_base1 ring_float.p_prev ring_float.t_branch ring_float.pmax ring_float.d2p "
       "selfheat.p_in selfheat.p1 selfheat.tref selfheat.s0 selfheat.beta "
       "selfheat.phi0r selfheat.phi1r selfheat.a0 selfheat.a1 selfheat.e0 selfheat.e1 selfheat.k2t selfheat.k2d "
@@ -113,7 +113,7 @@ RF = Block("ring_float", "Per-ring floats S.ring_float", "Float values of each r
     F("v_hi", "Junction reverse voltage of NRZ level 1 (the higher reverse voltage).", "V", "tick",
       "nrz: electrical.physics_binary_voltage_levels_row", "ring_float.bi_vavg ring_float.swing_v P.drv_level", sym=r"V_1"),
     F("cj", "Charge-equivalent junction capacitance over the NRZ swing.", "F", "tick",
-      "optics_in: charge.swing_capacitance_row", "ring_float.v_lo ring_float.v_hi P.jt_grid P.jt_c P.jt_cum P.ph_ring",
+      "optics_in: charge.physics_swing_capacitance_row", "ring_float.v_lo ring_float.v_hi P.jt_grid P.jt_c P.jt_cum P.ph_ring",
       sym=r"C_j"),
     F("rs", "Junction series resistance (mean of the two NRZ levels).", "ohm", "tick", "optics_in: drive.physics_prepare_ring_drive",
       "S.junction", sym=r"R_s"),
@@ -169,18 +169,18 @@ RF = Block("ring_float", "Per-ring floats S.ring_float", "Float values of each r
       "ring_int.pga P.mo_pr P.mo_pw P.mo_pga P.mo_shot P.dp_bs_tau P.dp_bs_stia P.dp_rin", sym=r"\sigma_0"),
     # truth and the oracle
     F("oracle", "Oracle relOMA: the best relOMA over a detuning scan, among open-loop-stable points.", "1", "truth",
-      "oracle: oracle._oracle_a",
+      "oracle: oracle._physics_scan_ring_modulation",
       "ring_float.t_ring ring_float.rho ring_int.decl line_float.lam selfheat.phi0r selfheat.phi1r selfheat.a0 "
       "selfheat.a1 selfheat.e0 selfheat.e1 selfheat.psi selfheat.k2t selfheat.k2d selfheat.trt selfheat.dpl "
       "selfheat.s0 selfheat.beta selfheat.tref selfheat.rl_pin P.fwhm_hz P.z_opt_self "
       "P.oracle_on P.oracle_period",
       note="Evaluated every P.oracle_period ticks; held between."),
-    F("oracle_unr", "Oracle relOMA without the stability restriction.", "1", "truth", "oracle: oracle._oracle_a",
+    F("oracle_unr", "Oracle relOMA without the stability restriction.", "1", "truth", "oracle: oracle._physics_scan_ring_modulation",
       "ring_float.t_ring ring_float.rho ring_int.decl line_float.lam selfheat.phi0r selfheat.phi1r selfheat.a0 "
       "selfheat.a1 selfheat.psi selfheat.k2t selfheat.k2d selfheat.trt selfheat.dpl "
       "P.fwhm_hz P.oracle_on P.oracle_period"),
     F("det", "Detuning of the declared line: resonance (order nearest the line, mean of the two NRZ levels) minus "
-      "the line wavelength. Positive is red of the line.", "m", "truth", "truth: truth._truth_a",
+      "the line wavelength. Positive is red of the line.", "m", "truth", "truth: truth._physics_evaluate_world_truth",
       "ring_float.t_ring selfheat.tref selfheat.s0 selfheat.beta selfheat.phi0r selfheat.phi1r selfheat.dpl "
       "ring_int.decl line_float.lam S.junction P.ph_ring",
       sym=r"\lambda_r - \lambda_L"),
@@ -190,7 +190,7 @@ RF = Block("ring_float", "Per-ring floats S.ring_float", "Float values of each r
     F("bits", "Bits sent in this step, for the metrics (set to 0 after them).", "count", "tick",
       "sensors: sensors.io_sample_world_sensors", "ring_int.dp_nb"),
     F("p_abs", "Absorbed optical power of the ring at the end of the step (Truth p_abs_w).", "W", "truth",
-      "truth: truth._truth_a", "selfheat.r_abs_sum", init="Plant.solver_settled_thermal_state keeps the settled value",
+      "truth: truth._physics_evaluate_world_truth", "selfheat.r_abs_sum", init="Plant.solver_settled_thermal_state keeps the settled value",
       sym=r"P_{\mathrm{abs}}"),
     F("swing_v", "Junction swing V_hi - V_lo applied in this tick (first the driver swing times the scenario "
       "scale, then the clamped levels).", "V", "tick", "data: inputs.io_apply_world_inputs",
@@ -253,7 +253,7 @@ RI = Block("ring_int", "Per-ring integers S.ring_int", "Integer values of each r
     F("he_eff", "Heater register plus the fast-kernel offset, clipped to [code_min, code_max].", "code", "tick",
       "heater: heaters.physics_apply_heater_drive", "ring_int.he_reg S.fact P.fast_on P.he_lo P.he_hi"),
     F("n_iter", "Ring evaluations of the self-heating solve in this step.", "count", "counter",
-      "thermal: heat_step._implicit_step_eng", "ring_float.t_new"),
+      "thermal: heat_step._solver_coupled_temperatures_for_tick", "ring_float.t_new"),
     F("dp_bitpos", "Position of the lane in its PRBS sequence.", "index", "state", "data: datapath.physics_transmit_pattern_for_world",
       "P.dp_period P.dp_bpt_i P.dp_bpt_f ring_bool.dp_on", init="mrm.plant.bank.initial_state.assembly_reset_device_state: a uniform draw of P.dp_key_pat"),
     F("dp_ones", "Ones sent since the last controller edge (channel tx.ones_count).", "count", "ctrl_io",
@@ -295,14 +295,14 @@ RI = Block("ring_int", "Per-ring integers S.ring_int", "Integer values of each r
     F("pga", "monitor.pga_select register (index into the PGA gains).", "index", "ctrl_io", "latch: io.io_latch_actuator_registers",
       "S.act_popped P.act_map", init="mrm.plant.bank.initial_state.assembly_reset_device_state: the channel's init value"),
     F("order", "Longitudinal order of the resonance nearest the declared line.", "index", "truth",
-      "truth: truth._truth_a", "ring_float.t_ring selfheat.tref selfheat.s0 selfheat.beta selfheat.phi0r "
+      "truth: truth._physics_evaluate_world_truth", "ring_float.t_ring selfheat.tref selfheat.s0 selfheat.beta selfheat.phi0r "
       "selfheat.phi1r selfheat.dpl ring_int.decl", sym=r"m"),
     F("line_on", "Line the ring sits on within the wrong-line window (-1 none).", "index", "truth",
-      "truth: truth._truth_a",
+      "truth: truth._physics_evaluate_world_truth",
       "ring_float.t_ring selfheat.tref selfheat.s0 selfheat.beta selfheat.phi0r selfheat.phi1r selfheat.dpl "
       "selfheat.fwhm P.wrong_window"),
     F("decl", "Declared line of the ring: tx.assignment when valid, else channel_plan.ring_to_line.", "index",
-      "tick", "sense_in: views._declared_line_a", "ring_int.assign P.ring_to_line P.n_lines",
+      "tick", "sense_in: views._helper_select_declared_laser_line", "ring_int.assign P.ring_to_line P.n_lines",
       init="mrm.plant.bank.initial_state.assembly_reset_device_state: P.ring_to_line"),
     F("fast_seen", "Release tick of the last monitor sample the fast kernel received.", "tick", "state",
       "edge: delivery._fast_tick_a", "S.mo_fr P.fast_on", init="mrm.plant.bank.initial_state.assembly_reset_device_state: -1"),
@@ -357,7 +357,7 @@ RB = Block("ring_bool", "Per-ring booleans S.ring_bool", "Boolean values of each
     F("rb_new", "True when a heater readback was released at the edge.", "flag", "ctrl_io",
       "edge: sensing.io_release_heater_readback_row", "S.rb_fr S.rb_fm"),
     F("wrong", "True when the ring sits on a line that is not its declared line.", "flag", "truth",
-      "truth: truth._truth_a", "ring_int.line_on ring_int.decl P.assign_mode P.n_lines"),
+      "truth: truth._physics_evaluate_world_truth", "ring_int.line_on ring_int.decl P.assign_mode P.n_lines"),
     F("popped", "True when a heater command latched at this tick (input of the slew metric).", "flag", "tick",
       "latch: inputs.io_apply_world_inputs", "ring_bool.val_h"),
     F("err_new", "True when an error count was queued at this tick.", "flag", "tick",

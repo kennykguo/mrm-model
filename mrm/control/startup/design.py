@@ -37,7 +37,10 @@ _DRIVE_EXPONENT_OF_LAW = {"voltage": 2, "current": 2, "power": 1}
 
 # 1. knowledge gate and nominal design
 # True if `token` is in `spec.knowledge`.
-def has_knowledge(spec, token: str) -> bool:
+def has_knowledge(
+    spec,
+    token: str,
+) -> bool:
     return token in set(getattr(spec, "knowledge", ()) or ())
 
 
@@ -80,28 +83,28 @@ class NominalDesign:
     # derived (None when an input is missing)
     # FSR in wavelength (m) - FSR_hz lambda0^2 / c.
     @property
-    def fsr_m(self) -> float | None:
+    def fsr_m(self: NominalDesign) -> float | None:
         if self.fsr_hz is None or self.lambda0_m is None:
             return None
         return self.fsr_hz * self.lambda0_m ** 2 / C0
 
     # Linewidth (m) - lambda0 / Q_L.
     @property
-    def fwhm_m(self) -> float | None:
+    def fwhm_m(self: NominalDesign) -> float | None:
         if self.q_loaded is None or self.lambda0_m is None:
             return None
         return self.lambda0_m / self.q_loaded
 
     # Heater tuning dlambda/dP_heater = FSR / P_FSR (m/W).
     @property
-    def tuning_m_per_w(self) -> float | None:
+    def tuning_m_per_w(self: NominalDesign) -> float | None:
         if self.p_fsr_w is None or self.fsr_m is None:
             return None
         return self.fsr_m / self.p_fsr_w
 
     # Ideal (cold-resistance) heater power at w = 1 - V_fs^2/R0, I_fs^2 R0 or P_fs.
     @property
-    def p_drive_fs_w(self) -> float | None:
+    def p_drive_fs_w(self: NominalDesign) -> float | None:
         if self.heater_law is None:
             return None
         if self.heater_law == "voltage" and self.v_fs_v is not None and self.r_cold_ohm:
@@ -114,13 +117,13 @@ class NominalDesign:
 
     # resonance shift per unit of the drive coordinate w near w = 0 (m), ideal law - tuning x P_drive_fs.
     @property
-    def tuning_m_per_w_drive(self) -> float | None:
+    def tuning_m_per_w_drive(self: NominalDesign) -> float | None:
         power_tuning, full_scale_power = self.tuning_m_per_w, self.p_drive_fs_w
         return None if power_tuning is None or full_scale_power is None else power_tuning * full_scale_power
 
     # Linewidth in drive-coordinate units (first order, no droop).
     @property
-    def fwhm_w(self) -> float | None:
+    def fwhm_w(self: NominalDesign) -> float | None:
         linewidth_m, drive_tuning_m = self.fwhm_m, self.tuning_m_per_w_drive
         return None if linewidth_m is None or drive_tuning_m is None else linewidth_m / drive_tuning_m
 
@@ -130,7 +133,11 @@ class NominalDesign:
 # plain mappings use Python dictionaries or nested value records.
 # mrm.params.units.helper_to_si converts them once using each key's unit suffix.
 # see docs/ARCHITECTURE.md for units, naming, and provenance.
-def _config_value(cfg, key, numeric=True):
+def _config_value(
+    cfg,
+    key,
+    numeric=True,
+):
     if cfg is None:
         return None
     try:
@@ -155,7 +162,10 @@ def _config_value(cfg, key, numeric=True):
 
 
 # the declared `range` of the leaf `key` in SI (low, high), or None - a Config leaf (`cfg.leaves[key].range`) or a plain mapping entry `{key: {value, range}}`.
-def _range_si(cfg, key):
+def _range_si(
+    cfg,
+    key,
+):
     if cfg is None:
         return None
     declared_range = None
@@ -192,7 +202,10 @@ FIELD_TOKENS: dict[str, tuple[str, ...]] = {
 
 
 # True if a token of `spec.knowledge` releases the field group `group` (`FIELD_TOKENS`).
-def _knows_group(spec, group: str) -> bool:
+def _knows_group(
+    spec,
+    group: str,
+) -> bool:
     know = set(getattr(spec, "knowledge", ()) or ())
     return any(t in know for t in FIELD_TOKENS[group])
 
@@ -253,5 +266,8 @@ def nominal_design(spec) -> NominalDesign:
 
 # 2. nominal heater model
 # return q for w=(code/code_max)^q — two for voltage/current, one for power.
-def drive_exponent(law: str | None, default: int = 2) -> int:
+def drive_exponent(
+    law: str | None,
+    default: int = 2,
+) -> int:
     return _DRIVE_EXPONENT_OF_LAW.get(law, default) if law is not None else default

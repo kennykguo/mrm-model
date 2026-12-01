@@ -156,13 +156,13 @@ def build():
     tick k0, with the section times (counter counts) added to ``acc``. The implicit self-heating step and the Truth
     update are itemized separately from the tick loop."""
     ns = dict(kernel.__dict__)
-    implicit_step = instrument("_implicit_step_eng", ns)
-    truth = instrument("_truth_a", ns)
-    endpoint = instrument("io_record_world_endpoint", ns, callees=(("_truth_a", truth),))
+    implicit_step = instrument("_solver_coupled_temperatures_for_tick", ns)
+    truth = instrument("_physics_evaluate_world_truth", ns)
+    endpoint = instrument("io_record_world_endpoint", ns, callees=(("_physics_evaluate_world_truth", truth),))
     phases = [(name, instrument(name, ns)) for name in (
         "io_apply_world_inputs", "physics_prepare_ring_drive", "physics_apply_heater_drive", "io_sample_world_sensors",
     )]
-    loop = instrument("_world_loop", ns, callees=(*phases, ("_implicit_step_eng", implicit_step),
+    loop = instrument("_world_loop", ns, callees=(*phases, ("_solver_coupled_temperatures_for_tick", implicit_step),
                                                  ("io_record_world_endpoint", endpoint)))
     world_block = instrument("_world_block", ns, callees=(("_world_loop", loop),))
 

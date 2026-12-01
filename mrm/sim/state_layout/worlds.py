@@ -15,7 +15,7 @@ WI = Block("world_int", "Per-world integers S.world_int", "Integer values of eac
     F("k_reset", "Tick of the last reset (start of the laser turn-on ramp).", "tick", "state",
       "reset: initial_state.assembly_reset_device_state", "", note="Only mrm.plant.bank.initial_state.assembly_reset_device_state writes it."),
     F("n_fail", "Self-heating solves that did not converge (run total).", "count", "counter",
-      "thermal: heat_step._implicit_step_eng", "ring_float.t_new"),
+      "thermal: heat_step._solver_coupled_temperatures_for_tick", "ring_float.t_new"),
     F("pipe_over", "Commands lost because the controller pipeline was full (run total).", "count", "counter",
       "edge: delivery._push_act_a", "S.pipe_meta"),
     F("mon_lost", "Monitor samples dropped at release because more than M arrived (run total).", "count", "counter",

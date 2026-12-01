@@ -62,7 +62,12 @@ __all__ = [
 
 # run
 # an Experiment from a path, a Config or an Experiment, with the extra overrides, alts and options.
-def _as_experiment(x, overrides=None, alts=None, options=None) -> Experiment:
+def _as_experiment(
+    x,
+    overrides=None,
+    alts=None,
+    options=None,
+) -> Experiment:
     if isinstance(x, Experiment):
         e = load(x, overrides, alts) if (overrides or alts) else x
     elif isinstance(x, Config):
@@ -90,9 +95,20 @@ def _as_experiment(x, overrides=None, alts=None, options=None) -> Experiment:
 # `log` receives progress lines and defaults to stderr.
 # `rerun_of` records the reproduced run id.
 # return an ExperimentResult.
-def run(experiment=None, *, config=None, overrides=None, alts=None, options: Mapping | None = None, kind: str | None = None,
-        runs_dir: str | Path | None = None, write: bool = True, argv: Sequence[str] | None = None,
-        log: Callable[[str], None] | None = None, rerun_of: str | None = None) -> ExperimentResult:
+def run(
+    experiment=None,
+    *,
+    config=None,
+    overrides=None,
+    alts=None,
+    options: Mapping | None = None,
+    kind: str | None = None,
+    runs_dir: str | Path | None = None,
+    write: bool = True,
+    argv: Sequence[str] | None = None,
+    log: Callable[[str], None] | None = None,
+    rerun_of: str | None = None,
+) -> ExperimentResult:
     # The package-level entry point historically accepted config=, and the simulator accepted experiment=.
     # Both forms identify the same input. Reject ambiguous calls before copying or running a case.
     if config is not None:
@@ -164,8 +180,15 @@ def _artefacts_of_cases(exp: Experiment) -> list[dict]:
 # write copied inputs, experiment.resolved.yaml, manifest.json, metrics.json, trace.h5 and report.txt.
 # write convergence.json when available.
 # `state0` holds code and environment details captured at run start, so edits during a long run cannot change its recorded provenance.
-def _write_run(exp: Experiment, res: ExperimentResult, started, argv, rerun_of, runs_dir,
-               state0: Mapping | None = None) -> Path:
+def _write_run(
+    exp: Experiment,
+    res: ExperimentResult,
+    started,
+    argv,
+    rerun_of,
+    runs_dir,
+    state0: Mapping | None = None,
+) -> Path:
     from mrm.sim import manifest
     d = manifest.io_create_run_directory(runs_dir, exp.hash[:8], now=started)
     run_id = d.name
@@ -262,9 +285,18 @@ def _write_run(exp: Experiment, res: ExperimentResult, started, argv, rerun_of, 
 # Warn if code or numerical-library versions differ.
 # Differences can change rounding.
 # a reused certificate from different code is refused.
-def rerun(run_dir: str | Path, *, runs_dir: str | Path | None = None, write: bool = True, compare: bool = True,
-          log: Callable[[str], None] | None = None, allow_changed_config: bool = False) -> tuple[ExperimentResult,
-                                                                                                dict | None]:
+def rerun(
+    run_dir: str | Path,
+    *,
+    runs_dir: str | Path | None = None,
+    write: bool = True,
+    compare: bool = True,
+    log: Callable[[str], None] | None = None,
+    allow_changed_config: bool = False,
+) -> tuple[
+    ExperimentResult,
+    dict | None,
+]:
     from mrm.sim import manifest
     log = log or (lambda s: print(s, file=sys.stderr, flush=True))
     d = Path(run_dir)
@@ -324,7 +356,10 @@ def rerun(run_dir: str | Path, *, runs_dir: str | Path | None = None, write: boo
             changed = [*cmp["differing"], *cmp["only_in_a"], *cmp["only_in_b"]]
             log(f"rerun: {len(changed)} recorded quantities changed or were missing. First differences: {changed[:5]}")
         manifest.io_write_run_json(Path(res.run_dir) / "rerun_comparison.json", {"original": str(d), **cmp})
-    return res, cmp
+    return (
+        res,
+        cmp,
+    )
 
 
 # dry run
@@ -333,8 +368,14 @@ def rerun(run_dir: str | Path, *, runs_dir: str | Path | None = None, write: boo
 # Arguments follow `run`, including Python extension options such as {"n_threads": 4}.
 # Include self-reference pre-runs, required convergence cases and cold compilation when no kernel cache is present.
 # this supplies `mrm run --dry-run`.
-def estimate(experiment, *, overrides=None, alts=None, kind: str | None = None,
-             options: Mapping | None = None) -> dict:
+def estimate(
+    experiment,
+    *,
+    overrides=None,
+    alts=None,
+    kind: str | None = None,
+    options: Mapping | None = None,
+) -> dict:
     from mrm.control.api import CompiledController
     ov = list(_plain_override_list(overrides)) if overrides else []
     if kind is not None:

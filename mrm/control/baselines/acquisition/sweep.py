@@ -83,7 +83,14 @@ class RampParams:
 
 # Block mean of the monitor samples released since the last step, (B, N) float, with the valid mask (at least one sample and monitor_valid) and the clip flag.
 # Rings without a valid sample keep `prev` (or the latest).
-def monitor_mean(obs: Observation, prev: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def monitor_mean(
+    obs: Observation,
+    prev: np.ndarray | None = None,
+) -> tuple[
+    np.ndarray,
+    np.ndarray,
+    np.ndarray,
+]:
     samples = np.asarray(obs.sensors["tx.monitor.samples"], dtype=np.float64)
     sample_count = np.asarray(obs.sensors["tx.monitor.count"], dtype=np.int64)
     max_samples = samples.shape[-1]
@@ -97,16 +104,34 @@ def monitor_mean(obs: Observation, prev: np.ndarray | None = None) -> tuple[np.n
     y = np.where(valid, y, fallback)
     clip = np.asarray(obs.sensors["adc_overrange"], dtype=bool) if "adc_overrange" in obs.sensors\
         else np.zeros_like(valid)
-    return y, valid, clip
+    return (
+        y,
+        valid,
+        clip,
+    )
 
 
 # Refuse `controller_interface.schedule = round_robin` for a controller built on `RampFSM`.
 # the FSM moves every ring's heater at every controller edge and reads the next monitor sample as the response at that drive.
 # Under round_robin the engine applies only ring j % N at edge j, so the other rings' commands are never applied, and the sweeps and the lock integrator run on drives that the ring does not have.
-def require_simultaneous(spec: ControllerSpec, who: str) -> None:
+def require_simultaneous(
+    spec: ControllerSpec,
+    who: str,
+) -> None:
     if spec.schedule != "simultaneous":
         raise ValueError(f"{who}: controller_interface.schedule = {spec.schedule!r} is not supported (the ramp FSM "
                          f"assumes a command for every ring at every edge: simultaneous)")
+
+
+# initialize independent heater-drive state for each world from a scalar or per-ring setting.
+def _assembly_world_ring_drives(
+    drive: object,  # drive = w (normalized drive) - common drive or one value per ring - type array-like broadcast to ring count
+    worlds: int,  # worlds = B (1) - number of independent controller realizations - type int scalar
+    rings: int,  # rings = N (1) - number of heater drives per realization - type int scalar
+) -> np.ndarray:  # return = drives (normalized drive) - writable values indexed first by world then ring - type float64 ndarray, shape (worlds, rings)
+    ring_values = np.broadcast_to(np.asarray(drive, dtype=np.float64), (rings,))
+    # copy the broadcast view so changing one world's drive leaves the other worlds independent.
+    return np.broadcast_to(ring_values, (worlds, rings)).copy()
 
 
 # share per-ring acquisition and lock state over (B, N) arrays.
@@ -120,7 +145,12 @@ def require_simultaneous(spec: ControllerSpec, who: str) -> None:
 # see step for transitions and history-dependent recovery.
 class RampFSM:
 
-    def __init__(self, spec: ControllerSpec, prm: RampParams, design: NominalDesign | None = None):
+    def __init__(
+        self: RampFSM,
+        spec: ControllerSpec,
+        prm: RampParams,
+        design: NominalDesign | None = None,
+    ) -> None:
         self.spec = spec
         self.prm = prm
         nominal = nominal_design(spec) if design is None else design
@@ -145,95 +175,104 @@ class RampFSM:
         self.g_loop = 2.0 * math.pi * prm.lock_bw_hz * spec.period_s
         if self.g_loop >= 1.0:
             raise ValueError(f"lock_bw_hz = {prm.lock_bw_hz} is too high for the {spec.rate_hz:.4g} Hz controller")
-        new_state_array = lambda v=0.0, dt=np.float64: np.full((B, N), v, dtype=dt)
-        self.state = new_state_array(ST_IDLE, np.int64)
-        self.active = new_state_array(True, bool)
+        self.state = np.full((B, N), ST_IDLE, np.int64)
+        self.active = np.full((B, N), True, bool)
         if prm.rings is not None:
             self.active[:] = False
             self.active[:, list(prm.rings)] = True
-        per_ring = lambda v: np.broadcast_to(np.asarray(v, dtype=np.float64), (N,))[None, :].repeat(B, axis=0)
-        self.w = per_ring(prm.w_start).copy()
+        # each world starts from the same ring settings and then updates its own writable copy.
+        self.w = _assembly_world_ring_drives(prm.w_start, B, N)
         self.w_meas = self.w.copy()           # drive that the current measurement reflects (one period of lag)
         self.code = code_of_w(self.w, self.code_max, self.q, self.code_min)
         self.u = self.code.astype(np.float64)  # lock integrator (codes)
-        self.w_lo = per_ring(prm.w_lo).copy()
-        self.w_hi = per_ring(prm.w_hi).copy()
+        self.w_lo = _assembly_world_ring_drives(prm.w_lo, B, N)
+        self.w_hi = _assembly_world_ring_drives(prm.w_hi, B, N)
         self.w_up0 = self.w.copy()
         self.park_w = self.w.copy()
         self.dw_down_max = 6.0 * nominal.fwhm_w if nominal.fwhm_w else 0.1   # longest red branch scanned down (strong self-heating - G P_peak up to ~5 FWHM)
-        self.y_prev = new_state_array(np.nan)
-        self.y_floor = new_state_array(np.inf)
-        self.floor_at_max = new_state_array(np.inf)
-        self.y_max = new_state_array(-np.inf)
-        self.w_max = new_state_array(np.nan)
-        self.y_pk = new_state_array(np.nan)
-        self.w_pk = new_state_array(np.nan)
-        self.y_bg = new_state_array(np.nan)
-        self.w_event = new_state_array(np.nan)
-        self.y_land = new_state_array(np.nan)
-        self.setpoint = new_state_array(np.nan)
-        self.slope_code = new_state_array(np.nan)           # dy/dcode at the set-point, red side (< 0)
-        self.ki = new_state_array(0.0)
-        self.jumps = new_state_array(0, np.int64)
-        self.w_jump = new_state_array(np.nan)
-        self.jumped = new_state_array(False, bool)
-        self.bistable = new_state_array(False,
+        self.y_prev = np.full((B, N), np.nan)
+        self.y_floor = np.full((B, N), np.inf)
+        self.floor_at_max = np.full((B, N), np.inf)
+        self.y_max = np.full((B, N), -np.inf)
+        self.w_max = np.full((B, N), np.nan)
+        self.y_pk = np.full((B, N), np.nan)
+        self.w_pk = np.full((B, N), np.nan)
+        self.y_bg = np.full((B, N), np.nan)
+        self.w_event = np.full((B, N), np.nan)
+        self.y_land = np.full((B, N), np.nan)
+        self.setpoint = np.full((B, N), np.nan)
+        self.slope_code = np.full((B, N), np.nan)           # dy/dcode at the set-point, red side (< 0)
+        self.ki = np.full((B, N), 0.0)
+        self.jumps = np.full((B, N), 0, np.int64)
+        self.w_jump = np.full((B, N), np.nan)
+        self.jumped = np.full((B, N), False, bool)
+        self.bistable = np.full((B, N), False,
             bool)        # the resonance was found by a jump (self-heating bistability)
-        self.partial = new_state_array(False, bool)         # the peak lies below w = 0 - y_pk is a lower bound
-        self.w_jump_ev = new_state_array(np.nan)
-        self.lost = new_state_array(0, np.int64)
-        self.retries = new_state_array(0, np.int64)
-        self.steps = new_state_array(0, np.int64)
-        self.rail = new_state_array(0, np.int64)            # steps of the current UP/REAPPROACH ramp spent at full scale (w = 1)
-        self.fail_steps = new_state_array(0, np.int64)      # steps spent in FAIL (a standalone controller re-arms after a while)
-        self.w_lock_in = new_state_array(np.nan)            # drive at the lock entry (the window follows the tracked drift)
-        self.w_good = new_state_array(np.nan)               # drive of the last locked step with the monitor in range
+        self.partial = np.full((B, N), False, bool)         # the peak lies below w = 0 - y_pk is a lower bound
+        self.w_jump_ev = np.full((B, N), np.nan)
+        self.lost = np.full((B, N), 0, np.int64)
+        self.retries = np.full((B, N), 0, np.int64)
+        self.steps = np.full((B, N), 0, np.int64)
+        self.rail = np.full((B, N), 0, np.int64)            # steps of the current UP/REAPPROACH ramp spent at full scale (w = 1)
+        self.fail_steps = np.full((B, N), 0, np.int64)      # steps spent in FAIL (a standalone controller re-arms after a while)
+        self.w_lock_in = np.full((B, N), np.nan)            # drive at the lock entry (the window follows the tracked drift)
+        self.w_good = np.full((B, N), np.nan)               # drive of the last locked step with the monitor in range
         self.w_hi_full = self.w_hi.copy()     # window top of the search (a lock-loss search narrows w_hi)
-        self.relock = new_state_array(False, bool)          # the running search follows a loss of lock (height-checked)
-        self.rise_ref = new_state_array(np.nan)             # peak height above background of the lock that was lost
+        self.relock = np.full((B, N), False, bool)          # the running search follows a loss of lock (height-checked)
+        self.rise_ref = np.full((B, N), np.nan)             # peak height above background of the lock that was lost
         controller_period_s = spec.period_s
         self.retry_reset_steps = max(int(round(prm.retry_reset_s / controller_period_s)), 1)
         self.rearm_steps = (None if prm.fail_rearm_s is None
                             else max(int(round(prm.fail_rearm_s / controller_period_s)), 1))
-        self.clipped = new_state_array(False, bool)
-        self.locked = new_state_array(False, bool)
-        self.saturated = new_state_array(False, bool)
+        self.clipped = np.full((B, N), False, bool)
+        self.locked = np.full((B, N), False, bool)
+        self.saturated = np.full((B, N), False, bool)
         # MAP mode (supervisors, factory calibration) - record every resonance passed by the up-sweep
         E = 2 * spec.n_lines + 4
-        self.map_mode = new_state_array(False, bool)
-        self.map_done = new_state_array(False, bool)
-        self.skip = new_state_array(0, np.int64)               # COUNT search - resonances to pass before the one to take
-        self.map_target = new_state_array(spec.n_lines + 1, np.int64)
+        self.map_mode = np.full((B, N), False, bool)
+        self.map_done = np.full((B, N), False, bool)
+        self.skip = np.full((B, N), 0, np.int64)               # COUNT search - resonances to pass before the one to take
+        self.map_target = np.full((B, N), spec.n_lines + 1, np.int64)
         self.ev_w = np.full((B, N, E), np.nan)
         self.ev_y = np.full((B, N, E), np.nan)
         self.ev_floor = np.full((B, N, E), np.nan)
         self.ev_wfloor = np.full((B, N, E), np.nan)   # drive of the floor before each resonance (between lines)
-        self.ev_n = new_state_array(0, np.int64)
-        self.w_floor = new_state_array(np.nan)
-        self.w_floor_at_max = new_state_array(np.nan)
-        self.y_start = new_state_array(np.nan)
+        self.ev_n = np.full((B, N), 0, np.int64)
+        self.w_floor = np.full((B, N), np.nan)
+        self.w_floor_at_max = np.full((B, N), np.nan)
+        self.y_start = np.full((B, N), np.nan)
         self.buf_w = np.full((B, N, _DOWN_BUF_LEN), np.nan)
         self.buf_y = np.full((B, N, _DOWN_BUF_LEN), np.nan)
-        self.buf_n = new_state_array(0, np.int64)
+        self.buf_n = np.full((B, N), 0, np.int64)
         # resonances an UP search passed outside its window (drive of each maximum), since the search started - a supervisor aligns them with a stored map to measure the comb drift and re-centre the window
         self.sk_w = np.full((B, N, E), np.nan)
-        self.sk_n = new_state_array(0, np.int64)
+        self.sk_n = np.full((B, N), 0, np.int64)
 
     # Up-sweep (and park) step per controller period in drive units, (B, N).
     # Assigning a scalar or an array sets every element - `fsm.dw_up[b] = x` sets one world.
     @property
-    def dw_up(self) -> np.ndarray:
+    def dw_up(self: RampFSM) -> np.ndarray:
         return self._dw_up
 
     @dw_up.setter
-    def dw_up(self, v) -> None:
+    def dw_up(
+        self: RampFSM,
+        v,
+    ) -> None:
         self._dw_up = np.broadcast_to(np.asarray(v, dtype=np.float64), (self.B, self.N)).copy()
 
     # supervisor interface
     # Begin a search (UP) on the rings in `mask`.
     # the search starts at drive `w_from` (default - their current drive) inside [w_lo, w_hi] (default - the params' window) and passes `skip` resonances before taking one.
     # this COUNT search is robust to a drift of the whole resonance comb, as long as the start state is the one the count refers to.
-    def start(self, mask, w_from=None, w_lo=None, w_hi=None, skip=0):
+    def start(
+        self: RampFSM,
+        mask,
+        w_from=None,
+        w_lo=None,
+        w_hi=None,
+        skip=0,
+    ) -> None:
         m = np.asarray(mask, dtype=bool) & self.active
         self.skip = np.where(m, skip, self.skip)
         if w_from is not None:
@@ -255,7 +294,13 @@ class RampFSM:
     # Begin a MAP sweep on the rings in `mask`.
     # the sweep ramps up from `w_from` and records every resonance passed (drive `ev_w`, landing level `ev_y`, floor before it `ev_floor`).
     # it stops when `n_events` are recorded (default L + 1 - one full FSR) or the drive passes `w_hi`, and then holds with `map_done`.
-    def start_map(self, mask, w_from=0.0, w_hi=None, n_events=None):
+    def start_map(
+        self: RampFSM,
+        mask,
+        w_from=0.0,
+        w_hi=None,
+        n_events=None,
+    ) -> None:
         m = np.asarray(mask, dtype=bool) & self.active
         self.map_mode = np.where(m, True, self.map_mode)
         self.map_done = np.where(m, False, self.map_done)
@@ -273,7 +318,11 @@ class RampFSM:
             self._mapping_call = False
 
     # hold the rings in `mask` at drive `w` (state HOLD).
-    def park(self, mask, w):
+    def park(
+        self: RampFSM,
+        mask,
+        w,
+    ) -> None:
         m = np.asarray(mask, dtype=bool)
         self.w = np.where(m, w, self.w)
         self.state = np.where(m, ST_HOLD, self.state)
@@ -282,7 +331,11 @@ class RampFSM:
 
     # Move the rings in `mask` to drive `w` approaching from below - drop to 0 if above, then ramp up by dw_up per step (state PARK, then HOLD).
     # Under self-heating bistability the state reached depends on the approach direction - from below it is the state an up-sweep recorded at `w`.
-    def park_from_below(self, mask, w):
+    def park_from_below(
+        self: RampFSM,
+        mask,
+        w,
+    ) -> None:
         m = np.asarray(mask, dtype=bool) & self.active
         self.park_w = np.where(m, w, self.park_w)
         self.w = np.where(m & (self.w > w), 0.0, self.w)
@@ -291,12 +344,18 @@ class RampFSM:
         self.map_mode = np.where(m, False, self.map_mode)
         self._apply_code(m)
 
-    def _apply_code(self, m):
+    def _apply_code(
+        self: RampFSM,
+        m,
+    ) -> None:
         codes = code_of_w(self.w, self.code_max, self.q, self.code_min)
         self.code = np.where(m, codes, self.code)
         self.u = np.where(m, self.code.astype(np.float64), self.u)
 
-    def _enter_up(self, m):
+    def _enter_up(
+        self: RampFSM,
+        m,
+    ) -> None:
         self.state = np.where(m, ST_UP, self.state)
         self.partial = np.where(m, False, self.partial)
         self.w_up0 = np.where(m, self.w, self.w_up0)
@@ -311,7 +370,10 @@ class RampFSM:
         self.sk_n = np.where(m, 0, self.sk_n)
 
     # Restart the search of the rings in `mask` (normally rings in FAIL, see `fail_steps`) with a fresh retry count, from the start drive of their last search and in their last window.
-    def rearm(self, mask) -> None:
+    def rearm(
+        self: RampFSM,
+        mask,
+    ) -> None:
         m = np.asarray(mask, dtype=bool) & self.active
         if not np.any(m):
             return
@@ -323,7 +385,10 @@ class RampFSM:
         self._enter_up(m)
         self._apply_code(m)
 
-    def _enter_down(self, m):
+    def _enter_down(
+        self: RampFSM,
+        m,
+    ) -> None:
         self.state = np.where(m, ST_DOWN, self.state)
         self.bistable = np.where(m, self.jumped, self.bistable)
         self.w_jump_ev = np.where(m, np.where(self.jumped, self.w_jump, self.w_max), self.w_jump_ev)
@@ -336,7 +401,10 @@ class RampFSM:
         self.buf_n = np.where(m, 0, self.buf_n)
         self.steps = np.where(m, 0, self.steps)
 
-    def _enter_reapproach(self, m):
+    def _enter_reapproach(
+        self: RampFSM,
+        m,
+    ) -> None:
         self._set_peak(m)
         self.state = np.where(m, ST_REAPPROACH, self.state)
         self.rail = np.where(m, 0, self.rail)
@@ -344,7 +412,10 @@ class RampFSM:
     # save the DOWN-scan maximum, background, target, and negative lock-point slope.
     # setpoint=background+alpha*(peak-background).
     # alpha is a configurable fraction, not a physical constant.
-    def _set_peak(self, m):
+    def _set_peak(
+        self: RampFSM,
+        m,
+    ) -> None:
         self.y_pk = np.where(m, self.y_max, self.y_pk)
         self.w_pk = np.where(m, self.w_max, self.w_pk)
         self.y_bg = np.where(m, np.minimum(self.y_bg, self.y_floor), self.y_bg)
@@ -356,7 +427,10 @@ class RampFSM:
         self.steps = np.where(m, 0, self.steps)
 
     # dy/dcode at the set-point from the DOWN scan points on the red side (before the maximum).
-    def _measure_slope(self, m):
+    def _measure_slope(
+        self: RampFSM,
+        m,
+    ) -> None:
         for b, n in zip(*np.nonzero(m)):
             point_count = int(min(self.buf_n[b, n], _DOWN_BUF_LEN))
             w = self.buf_w[b, n, :point_count]
@@ -393,7 +467,10 @@ class RampFSM:
             self.slope_code[b, n] = s_code
             self.ki[b, n] = self.g_loop / abs(s_code)
 
-    def _enter_lock(self, m):
+    def _enter_lock(
+        self: RampFSM,
+        m,
+    ) -> None:
         self.state = np.where(m, ST_LOCK, self.state)
         self.u = np.where(m, self.code.astype(np.float64), self.u)
         self.lost = np.where(m, 0, self.lost)
@@ -403,13 +480,19 @@ class RampFSM:
         self.w_good = np.where(m, self.w_lock_in, self.w_good)
         self.relock = np.where(m, False, self.relock)
 
-    def _enter_fail(self, m):
+    def _enter_fail(
+        self: RampFSM,
+        m,
+    ) -> None:
         self.state = np.where(m, ST_FAIL, self.state)
         self.locked = np.where(m, False, self.locked)
         self.fail_steps = np.where(m, 0, self.fail_steps)
 
     # Search again from a little below the current drive (a lost peak), FAIL after max_retries.
-    def _retry(self, m):
+    def _retry(
+        self: RampFSM,
+        m,
+    ) -> None:
         retry = m & (self.retries < self.prm.max_retries)
         fail = m & ~retry
         self.retries = np.where(retry, self.retries + 1, self.retries)
@@ -422,7 +505,10 @@ class RampFSM:
     # retrying from w_up0 repeats a large drop to half a spacing below the new window.
     # after an online PAT-1 rotation, that drop repeats the transient that caused the first miss.
     # five of eight rings failed with that retry rule in test_ctrl_b_wdm_slow.py.
-    def _fail_or_retry(self, m):
+    def _fail_or_retry(
+        self: RampFSM,
+        m,
+    ) -> None:
         retry = m & (self.retries < self.prm.max_retries)
         fail = m & ~retry
         self.retries = np.where(retry, self.retries + 1, self.retries)
@@ -433,7 +519,7 @@ class RampFSM:
 
     # Re-arm the rings that have been in FAIL for `fail_rearm_s` (standalone controllers call it before `step` - a supervisor decides itself which rings to re-arm).
     # no-op when `fail_rearm_s` is None.
-    def auto_rearm(self) -> None:
+    def auto_rearm(self: RampFSM) -> None:
         if self.rearm_steps is not None:
             self.rearm((self.state == ST_FAIL) & (self.fail_steps >= self.rearm_steps))
 
@@ -466,7 +552,12 @@ class RampFSM:
     # state updates and output conversion retain their order.
     # PARK ramps from below even without a new monitor sample.
     # its history sets the final thermal branch.
-    def step(self, y: np.ndarray, valid: np.ndarray, clipped: np.ndarray | None = None) -> np.ndarray:
+    def step(
+        self: RampFSM,
+        y: np.ndarray,
+        valid: np.ndarray,
+        clipped: np.ndarray | None = None,
+    ) -> np.ndarray:
         prm = self.prm
         self.fail_steps = np.where(self.active & (self.state == ST_FAIL), self.fail_steps + 1, self.fail_steps)
         valid_updates = self.active & np.asarray(valid, dtype=bool)
@@ -695,7 +786,10 @@ class RampFSM:
 
     # estimates for telemetry
     # resonance-minus-line detuning estimate (pm) of locked rings on the red side, from the Lorentzian - (y - y_bg)/(y_pk - y_bg) = 1/(1 + x^2), x = 2 delta / FWHM - needs the nominal linewidth (else NaN).
-    def detuning_est_pm(self, y: np.ndarray) -> np.ndarray:
+    def detuning_est_pm(
+        self: RampFSM,
+        y: np.ndarray,
+    ) -> np.ndarray:
         linewidth_m = self.design.fwhm_m
         if linewidth_m is None:
             return np.full((self.B, self.N), np.nan)

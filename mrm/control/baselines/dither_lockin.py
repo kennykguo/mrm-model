@@ -124,7 +124,10 @@ class _DRing:
         self.phase = self.kph = self.nacc = self.nph = self.cycles = self.lock_cnt = self.n_fall = self.hist_n = 0
 
 
-def _dither_offset(phase: int, a: float) -> float:
+def _dither_offset(
+    phase: int,
+    a: float,
+) -> float:
     if phase == 0:
         return a
     if phase == 2:
@@ -262,12 +265,19 @@ class DitherLockin(BaseController):
     name = "dither_lockin"
     Params = _DParams
 
-    def __init__(self, params=None, **overrides):
+    def __init__(
+        self: DitherLockin,
+        params=None,
+        **overrides,
+    ) -> None:
         super().__init__(params, **overrides)
         _check(self.params, self.name)
         self.latency_ticks = int(self.params.latency_ticks)
 
-    def _cfg(self, spec):
+    def _cfg(
+        self: DitherLockin,
+        spec,
+    ):
         p = self.params
         self.nominal = NominalModel.from_spec(spec)
         self.code_lo, self.code_hi = float(spec.heater_dac.code_min), float(spec.heater_dac.code_max)
@@ -276,7 +286,10 @@ class DitherLockin(BaseController):
                 float(p.guard_codes), float(p.recapture_step_codes), float(p.eps_tol), float(p.recapture_drop),
                 self.code_lo, self.code_hi, float(p.recapture_span_codes))
 
-    def reset(self, spec: ControllerSpec) -> None:
+    def reset(
+        self: DitherLockin,
+        spec: ControllerSpec,
+    ) -> None:
         super().reset(spec)
         sh = (spec.n_batch, spec.n_rings)
         self.cfg = self._cfg(spec)
@@ -286,7 +299,10 @@ class DitherLockin(BaseController):
         self.first = True
         self.y = np.zeros(sh)
 
-    def step(self, obs: Observation) -> dict[str, np.ndarray]:
+    def step(
+        self: DitherLockin,
+        obs: Observation,
+    ) -> dict[str, np.ndarray]:
         spec = self._require_controller_spec()
         y, ok = block_inputs(obs, self.y)
         self.y = y
@@ -303,10 +319,13 @@ class DitherLockin(BaseController):
         self.first = False
         return {"tx.heater": out}
 
-    def ring_values(self, attr: str) -> np.ndarray:
+    def ring_values(
+        self: DitherLockin,
+        attr: str,
+    ) -> np.ndarray:
         return np.array([[float(getattr(r, attr)) for r in row] for row in self.rings])
 
-    def telemetry(self) -> dict[str, np.ndarray]:
+    def telemetry(self: DitherLockin) -> dict[str, np.ndarray]:
         return _d_telemetry(self.params, self.code_lo, self.code_hi, self.ring_values("st"), self.ring_values("uc"),
                             self.ring_values("s1"), self.ring_values("s2"), self.ring_values("eps"),
                             self.ring_values("y0"), self.ring_values("lock_cnt"), self.ring_values("n_fall"))
@@ -336,7 +355,10 @@ _VALID, _APPLIED, _HEATER = int(ObsId.MONITOR_VALID), int(ObsId.TX_HEATER_APPLIE
 
 
 @nb.njit(cache=True)
-def dither_init(spec_i64, spec_f64):
+def dither_init(
+    spec_i64,
+    spec_f64,
+):
     n = spec_i64[api.SPEC_I_N_RINGS]
     p = np.zeros(_D_NI + n, dtype=np.int64)
     p[0] = n
@@ -366,7 +388,14 @@ def dither_init(spec_i64, spec_f64):
 
 
 @nb.njit(cache=True)
-def dither_step(p, pf, s, sf, obs, act):
+def dither_step(
+    p,
+    pf,
+    s,
+    sf,
+    obs,
+    act,
+) -> None:
     """Compiled step: the per-ring algorithm of :func:`_d_ring_step`, operation for operation."""
     n_r = p[0]
     m_max = p[1]
@@ -540,16 +569,26 @@ class DitherLockinCompiled(CompiledController):
     """Compiled :class:`DitherLockin` (07 P0-9 flat ABI). init_codes: scalar or (N,) shared by every world."""
     name = "dither_lockin_c"
 
-    def __init__(self, params=None, **overrides):
+    def __init__(
+        self: DitherLockinCompiled,
+        params=None,
+        **overrides,
+    ) -> None:
         self.params = DitherLockin._make_params(params, overrides)
         _check(self.params, self.name)
         super().__init__(self.name, dither_init, dither_step, latency_ticks=int(self.params.latency_ticks))
 
     @classmethod
-    def from_params(cls, params):
+    def from_params(
+        cls: type[DitherLockinCompiled],
+        params,
+    ) -> "DitherLockinCompiled":
         return cls(params)
 
-    def reset(self, spec: ControllerSpec) -> None:
+    def reset(
+        self: DitherLockinCompiled,
+        spec: ControllerSpec,
+    ) -> None:
         p = self.params
         cfg = DitherLockin._cfg(self, spec)
         init = _ring_list(p.init_codes, spec.n_rings, "init_codes", 0.0, self.name)
@@ -559,7 +598,11 @@ class DitherLockinCompiled(CompiledController):
                                     cfg[15]], dtype=float)
         super().reset(spec)
 
-    def ring_values(self, k: int, ints: bool = False) -> np.ndarray:
+    def ring_values(
+        self: DitherLockinCompiled,
+        k: int,
+        ints: bool = False,
+    ) -> np.ndarray:
         p_i, _, s_i, s_f = self.state
         n = self.spec.n_rings
         if ints:
@@ -567,7 +610,7 @@ class DitherLockinCompiled(CompiledController):
         R = _D_SF + int(p_i[0, 11])
         return np.stack([s_f[:, i * R + k] for i in range(n)], axis=1)
 
-    def telemetry(self) -> dict[str, np.ndarray]:
+    def telemetry(self: DitherLockinCompiled) -> dict[str, np.ndarray]:
         return _d_telemetry(self.params, self.code_lo, self.code_hi, self.ring_values(0, True), self.ring_values(0),
                             self.ring_values(8), self.ring_values(9), self.ring_values(10), self.ring_values(7),
                             self.ring_values(6, True), self.ring_values(7, True))

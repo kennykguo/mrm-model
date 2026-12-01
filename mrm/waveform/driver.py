@@ -51,7 +51,10 @@ MAX_HALF_STEPS = 25_000_000
 # pRBS-`order` bits (uint8) — a_m = a_{m-t} XOR a_{m-k} from the all-ones seed (ITU-T O.150 taps).
 # n_bits defaults to one period 2^k - 1 (allowed for k <= 23).
 # PRBS31 needs an explicit n_bits (a segment).
-def prbs(order: int, n_bits: int | None = None) -> np.ndarray:
+def prbs(
+    order: int,
+    n_bits: int | None = None,
+) -> np.ndarray:
     if order not in PRBS_TAPS:
         raise ValueError(f"unknown PRBS order {order}; known {sorted(PRBS_TAPS)}")
     period = (1 << order) - 1
@@ -65,11 +68,19 @@ def prbs(order: int, n_bits: int | None = None) -> np.ndarray:
 
 
 # (mark density, cyclic transition density) of a bit pattern.
-def pattern_stats(bits) -> tuple[float, float]:
+def pattern_stats(
+    bits,
+) -> tuple[
+    float,
+    float,
+]:
     pattern = np.asarray(bits, dtype=np.int64)
     if pattern.size == 0:
         raise ValueError("empty pattern")
-    return float(pattern.mean()), float(np.mean(pattern != np.roll(pattern, 1)))
+    return (
+        float(pattern.mean()),
+        float(np.mean(pattern != np.roll(pattern, 1))),
+    )
 
 
 # select a finite Markov pattern close to requested mark and transition densities.
@@ -77,8 +88,13 @@ def pattern_stats(bits) -> tuple[float, float]:
 # measure transitions cyclically.
 # finite-pattern statistics can differ from the request.
 # require positive transition density and both bit levels.
-def markov_bits(n_bits: int, mark_density: float, transition_density: float, seed: int = 0,
-                n_tries: int = 64) -> np.ndarray:
+def markov_bits(
+    n_bits: int,
+    mark_density: float,
+    transition_density: float,
+    seed: int = 0,
+    n_tries: int = 64,
+) -> np.ndarray:
     p1 = float(mark_density)
     td = float(transition_density)
     if not 0.0 < p1 < 1.0:
@@ -111,7 +127,11 @@ def sigma_to_rise(sigma_s: float) -> float:
 
 # n PRBS bits of the polynomial x^k + x^t + 1 from the all-ones seed.
 @njit(cache=True)
-def _prbs_nb(k, t, n):
+def _prbs_nb(
+    k: int,
+    t: int,
+    n: int,
+) -> np.ndarray:
     a = np.empty(n + k, np.uint8)
     for i in range(k):
         a[i] = 1
@@ -122,7 +142,12 @@ def _prbs_nb(k, t, n):
 
 # two-state Markov chain driven by the uniforms u — start 1 with probability p1, then flip 1 -> 0 with p10 and 0 -> 1 with p01.
 @njit(cache=True)
-def _markov_chain_nb(u, p1, p10, p01):
+def _markov_chain_nb(
+    u: np.ndarray,
+    p1: float,
+    p10: float,
+    p01: float,
+) -> np.ndarray:
     n = u.shape[0]
     b = np.empty(n, np.uint8)
     b[0] = 1 if u[0] < p1 else 0
@@ -137,7 +162,9 @@ def _markov_chain_nb(u, p1, p10, p01):
 # driver source
 # phi(z), the standard normal CDF.
 @njit(cache=True)
-def _std_normal_cdf(z):
+def _std_normal_cdf(
+    z: float,
+) -> float:
     return 0.5 * math.erfc(-z / math.sqrt(2.0))
 
 
@@ -147,7 +174,14 @@ def _std_normal_cdf(z):
 # sigma (s) is the Gaussian edge.
 # sigma = 0 gives the ideal NRZ (right-continuous).
 @njit(cache=True)
-def nrz_source_nb(t, bits, t_bit, sigma, v0, v1):
+def nrz_source_nb(
+    t: float,
+    bits: np.ndarray,
+    t_bit: float,
+    sigma: float,
+    v0: float,
+    v1: float,
+) -> float:
     n = bits.shape[0]
     j = int(math.floor(t / t_bit))
     if sigma <= 0.0:
@@ -180,8 +214,23 @@ def nrz_source_nb(t, bits, t_bit, sigma, v0, v1):
 # n_sub RK4 substeps per half step.
 # Writes out_vj and out_vsrc (V).
 @njit(cache=True)
-def junction_rc_run_nb(t0, h_half, bits, t_bit, sigma, v0, v1, r_drv, c_pad, grid, c_tab, rs_tab, n_sub,
-                       out_vj, out_vsrc):
+def junction_rc_run_nb(
+    t0: float,
+    h_half: float,
+    bits: np.ndarray,
+    t_bit: float,
+    sigma: float,
+    v0: float,
+    v1: float,
+    r_drv: float,
+    c_pad: float,
+    grid: np.ndarray,
+    c_tab: np.ndarray,
+    rs_tab: np.ndarray,
+    n_sub: int,
+    out_vj: np.ndarray,
+    out_vsrc: np.ndarray,
+) -> None:
     two_node = c_pad > 0.0 and r_drv > 0.0
     v_src0 = nrz_source_nb(t0, bits, t_bit, sigma, v0, v1)
     v_pad = v_src0
@@ -204,13 +253,13 @@ def junction_rc_run_nb(t0, h_half, bits, t_bit, sigma, v0, v1, r_drv, c_pad, gri
                 src_mid = nrz_source_nb(t + 0.5 * h_sub, bits, t_bit, sigma, v0, v1)
                 src_end = nrz_source_nb(t + h_sub, bits, t_bit, sigma, v0, v1)
             # classical RK4 on (v_pad, v_j) - k<n>p and k<n>j are the stage slopes (V/s) of v_pad and v_j
-            k1p, k1j = _network_rhs(src_start, v_pad, v_j, r_drv, c_pad, grid, c_tab, rs_tab, two_node)
-            k2p, k2j = _network_rhs(src_mid, v_pad + 0.5 * h_sub * k1p, v_j + 0.5 * h_sub * k1j, r_drv, c_pad, grid,
-                                    c_tab, rs_tab, two_node)
-            k3p, k3j = _network_rhs(src_mid, v_pad + 0.5 * h_sub * k2p, v_j + 0.5 * h_sub * k2j, r_drv, c_pad, grid,
-                                    c_tab, rs_tab, two_node)
-            k4p, k4j = _network_rhs(src_end, v_pad + h_sub * k3p, v_j + h_sub * k3j, r_drv, c_pad, grid, c_tab,
-                                    rs_tab, two_node)
+            k1p, k1j = _physics_network_rhs(src_start, v_pad, v_j, r_drv, c_pad, grid, c_tab, rs_tab, two_node)
+            k2p, k2j = _physics_network_rhs(src_mid, v_pad + 0.5 * h_sub * k1p, v_j + 0.5 * h_sub * k1j, r_drv, c_pad,
+                                            grid, c_tab, rs_tab, two_node)
+            k3p, k3j = _physics_network_rhs(src_mid, v_pad + 0.5 * h_sub * k2p, v_j + 0.5 * h_sub * k2j, r_drv, c_pad,
+                                            grid, c_tab, rs_tab, two_node)
+            k4p, k4j = _physics_network_rhs(src_end, v_pad + h_sub * k3p, v_j + h_sub * k3j, r_drv, c_pad, grid,
+                                            c_tab, rs_tab, two_node)
             v_pad += h_sub * (k1p + 2.0 * k2p + 2.0 * k3p + k4p) / 6.0
             v_j += h_sub * (k1j + 2.0 * k2j + 2.0 * k3j + k4j) / 6.0
             if not two_node:
@@ -222,19 +271,42 @@ def junction_rc_run_nb(t0, h_half, bits, t_bit, sigma, v0, v1, r_drv, c_pad, gri
 # (dV_pad/dt, dV_j/dt) (V/s) of the junction network (module comments).
 # dV_pad/dt = 0 for one node.
 @njit(cache=True)
-def _network_rhs(v_src, v_pad, v_j, r_drv, c_pad, grid, c_tab, rs_tab, two_node):
-    junction_capacitance_f, series_resistance_ohm = _interp_held_pair(v_j, grid, c_tab, rs_tab)
+def _physics_network_rhs(
+    v_src: float,
+    v_pad: float,
+    v_j: float,
+    r_drv: float,
+    c_pad: float,
+    grid: np.ndarray,
+    c_tab: np.ndarray,
+    rs_tab: np.ndarray,
+    two_node: bool,
+) -> tuple[
+    float,
+    float,
+]:
+    junction_capacitance_f, series_resistance_ohm = _helper_interp_held_pair(v_j, grid, c_tab, rs_tab)
     if two_node:
         d_pad_voltage_dt_v_per_s = ((v_src - v_pad) / r_drv - (v_pad - v_j) / series_resistance_ohm) / c_pad
         d_junction_voltage_dt_v_per_s = (v_pad - v_j) / (series_resistance_ohm * junction_capacitance_f)
-        return d_pad_voltage_dt_v_per_s, d_junction_voltage_dt_v_per_s
+        return (
+            d_pad_voltage_dt_v_per_s,
+            d_junction_voltage_dt_v_per_s,
+        )
     d_junction_voltage_dt_v_per_s = (v_src - v_j) / ((r_drv + series_resistance_ohm) * junction_capacitance_f)
-    return 0.0, d_junction_voltage_dt_v_per_s
+    return (
+        0.0,
+        d_junction_voltage_dt_v_per_s,
+    )
 
 
 # linear interpolation of col on the increasing grid at a scalar x, end values held (by bisection — np.interp on a scalar is several times slower inside numba).
 @njit(cache=True)
-def _interp_held(x, grid, col):
+def _helper_interp_held(
+    x: float,
+    grid: np.ndarray,
+    col: np.ndarray,
+) -> float:
     g = grid.shape[0]
     if x <= grid[0]:
         return col[0]
@@ -252,14 +324,28 @@ def _interp_held(x, grid, col):
     return col[lo] + w * (col[hi] - col[lo])
 
 
-# `_interp_held` of two columns that share one bisection.
+# `_helper_interp_held` of two columns that share one bisection.
 @njit(cache=True)
-def _interp_held_pair(x, grid, col_a, col_b):
+def _helper_interp_held_pair(
+    x: float,
+    grid: np.ndarray,
+    col_a: np.ndarray,
+    col_b: np.ndarray,
+) -> tuple[
+    float,
+    float,
+]:
     g = grid.shape[0]
     if x <= grid[0]:
-        return col_a[0], col_b[0]
+        return (
+            col_a[0],
+            col_b[0],
+        )
     if x >= grid[g - 1]:
-        return col_a[g - 1], col_b[g - 1]
+        return (
+            col_a[g - 1],
+            col_b[g - 1],
+        )
     lo = 0
     hi = g - 1
     while hi - lo > 1:
@@ -269,7 +355,10 @@ def _interp_held_pair(x, grid, col_a, col_b):
         else:
             hi = mid
     w = (x - grid[lo]) / (grid[hi] - grid[lo])
-    return col_a[lo] + w * (col_a[hi] - col_a[lo]), col_b[lo] + w * (col_b[hi] - col_b[lo])
+    return (
+        col_a[lo] + w * (col_a[hi] - col_a[lo]),
+        col_b[lo] + w * (col_b[hi] - col_b[lo]),
+    )
 
 
 # Python API
@@ -315,7 +404,9 @@ class DriverJunction:
     rise_time_s: float = 0.0
     meta: dict = field(default_factory=dict)
 
-    def __post_init__(self):
+    def __post_init__(
+        self: DriverJunction,
+    ) -> None:
         self.v_grid = np.ascontiguousarray(np.asarray(self.v_grid, dtype=float))
         if self.v_grid.ndim != 1 or self.v_grid.size < 2 or np.any(np.diff(self.v_grid) <= 0):
             raise ValueError("v_grid must be strictly increasing")
@@ -342,8 +433,17 @@ class DriverJunction:
     # R_drv = pp.datapath.driver_output_resistance_ohm unless `r_drv_ohm` is given.
     # r_s_scale multiplies R_s (for an R_s C fit such as CAL-10, the EO-bandwidth calibration. 1 = the preset).
     @classmethod
-    def from_plant_params(cls, pp, b: int = 0, ring: int = 0, *, rise_time_s: float, c_pad_f: float = 0.0,
-                          r_drv_ohm: float | None = None, r_s_scale: float = 1.0) -> "DriverJunction":
+    def from_plant_params(
+        cls: type[DriverJunction],
+        pp,
+        b: int = 0,
+        ring: int = 0,
+        *,
+        rise_time_s: float,
+        c_pad_f: float = 0.0,
+        r_drv_ohm: float | None = None,
+        r_s_scale: float = 1.0,
+    ) -> "DriverJunction":
         from mrm.plant import phase
 
         phase_params = phase.PhaseParams.packing_ring_phase_parameters(pp)
@@ -374,21 +474,34 @@ class DriverJunction:
 
     # static quantities
     # differential junction capacitance (F) at the reverse voltage v (V).
-    def c_j(self, v):
+    def c_j(
+        self: DriverJunction,
+        v,
+    ):
         return np.interp(v, self.v_grid, self.c_j_tab)
 
     # series resistance (ohm) at the reverse voltage v (V).
-    def r_s(self, v):
+    def r_s(
+        self: DriverJunction,
+        v,
+    ):
         return np.interp(v, self.v_grid, self.r_s_tab)
 
     # gaussian-edge standard deviation (s).
     @property
-    def sigma_s(self) -> float:
+    def sigma_s(
+        self: DriverJunction,
+    ) -> float:
         return rise_to_sigma(self.rise_time_s)
 
     # small-signal V_j/V_src (complex) at the frequencies f_hz (Hz) and bias v_bias (V) (module comments).
     # with include_driver, it also has the Gaussian driver edge exp(-(2 pi f sigma)^2/2).
-    def h_electrical(self, v_bias, f_hz, include_driver: bool = True):
+    def h_electrical(
+        self: DriverJunction,
+        v_bias: float,
+        f_hz,
+        include_driver: bool = True,
+    ) -> np.ndarray:
         s = 2j * math.pi * np.atleast_1d(np.asarray(f_hz, dtype=float))
         c_j = float(self.c_j(v_bias))
         r_s = float(self.r_s(v_bias))
@@ -403,7 +516,10 @@ class DriverJunction:
         return response
 
     # 3 dB frequency (Hz) of |V_j/V_src| at bias v_bias (V), without the driver edge.
-    def rc_pole_hz(self, v_bias) -> float:
+    def rc_pole_hz(
+        self: DriverJunction,
+        v_bias: float,
+    ) -> float:
         from scipy.optimize import brentq
         half_power_gap = lambda x: abs(self.h_electrical(v_bias, x, include_driver=False)[0]) ** 2 - 0.5  # noqa: E731
         hi = 1e9
@@ -413,7 +529,9 @@ class DriverJunction:
 
     # fastest time constant of the network over the grid (s).
     # it sets the RK4 substep.
-    def tau_min_s(self) -> float:
+    def tau_min_s(
+        self: DriverJunction,
+    ) -> float:
         rs_min = max(float(np.min(self.r_s_tab)), 1e-3)
         cj_min = float(np.min(self.c_j_tab))
         if self.c_pad_f > 0 and self.r_drv_ohm > 0:
@@ -425,14 +543,27 @@ class DriverJunction:
     # v_bias (V) and swing_vpp (V).
     # level_mode 0 centered on the bias, 1 one-sided.
     # the levels are clamped to the -0.5 .. 4.0 V junction grid, and the electrical flags say when.
-    def levels(self, v_bias, swing_vpp, level_mode: int = 0) -> tuple[float, float, int]:
+    def levels(
+        self: DriverJunction,
+        v_bias: float,
+        swing_vpp: float,
+        level_mode: int = 0,
+    ) -> tuple[
+        float,
+        float,
+        int,
+    ]:
         from mrm.plant import electrical
         v_lo = np.zeros(1)
         v_hi = np.zeros(1)
         flags = np.zeros(1, np.int8)
         electrical.physics_binary_voltage_levels_row(np.array([float(v_bias)]), np.array([float(swing_vpp)]), int(level_mode),
                                   electrical.JUNCTION_GRID_V_MIN, electrical.JUNCTION_GRID_V_MAX, v_lo, v_hi, flags)
-        return float(v_lo[0]), float(v_hi[0]), int(flags[0])
+        return (
+            float(v_lo[0]),
+            float(v_hi[0]),
+            int(flags[0]),
+        )
 
     # dynamics
     # junction voltage for the cyclic pattern `bits` over [-n_warm_bits t_bit, n_bits t_bit].
@@ -440,8 +571,17 @@ class DriverJunction:
     # the run starts in the DC state at -n_warm_bits t_bit (default — the whole pattern if it has at most 256 bits, else 64 bits. the network settles in a few ps).
     # v_lo, v_hi — the NRZ levels (V).
     # n_sub — RK4 substeps per half step (default from `tau_min_s` and the edge).
-    def run(self, bits, t_bit_s: float, samples_per_bit: int, v_lo: float, v_hi: float, *,
-            n_warm_bits: int | None = None, n_sub: int | None = None) -> JunctionRun:
+    def run(
+        self: DriverJunction,
+        bits,
+        t_bit_s: float,
+        samples_per_bit: int,
+        v_lo: float,
+        v_hi: float,
+        *,
+        n_warm_bits: int | None = None,
+        n_sub: int | None = None,
+    ) -> JunctionRun:
         bits = np.ascontiguousarray(np.asarray(bits, dtype=np.uint8))
         n_bits = bits.size
         if n_bits < 1 or samples_per_bit < 2:
@@ -474,8 +614,14 @@ class DriverJunction:
     # the resonance shift is proportional to the removed charge (compact-model notes, section 5.3), so this is the edge that the optics sees.
     # quantity "voltage" — of V_j(t).
     # returns {"rise", "fall", "mean"} in s, for the rise-time key of the normalized LUT (lut.py).
-    def step_rise_time_s(self, v_lo: float, v_hi: float, t_bit_s: float = 400e-12, samples_per_bit: int = 4000,
-                         quantity: str = "charge") -> dict:
+    def step_rise_time_s(
+        self: DriverJunction,
+        v_lo: float,
+        v_hi: float,
+        t_bit_s: float = 400e-12,
+        samples_per_bit: int = 4000,
+        quantity: str = "charge",
+    ) -> dict:
         bits = np.array([0, 1, 1, 1, 0, 0, 0, 0], np.uint8)
         run = self.run(bits, t_bit_s, samples_per_bit, v_lo, v_hi, n_warm_bits=1)
         times, voltage = run.t_s, run.v_j
@@ -492,7 +638,12 @@ class DriverJunction:
         edge = (response - y0) / (y1 - y0)                      # normalized to 0 .. 1
 
         # time at which the normalized edge seg_e first crosses `level` (linear interpolation).
-        def crossing(seg_t, seg_e, level, rising):
+        def crossing(
+            seg_t,
+            seg_e,
+            level,
+            rising,
+        ):
             idx = np.nonzero(seg_e >= level)[0] if rising else np.nonzero(seg_e <= level)[0]
             i = int(idx[0])
             return np.interp(level, [seg_e[i - 1], seg_e[i]] if rising else [seg_e[i], seg_e[i - 1]],

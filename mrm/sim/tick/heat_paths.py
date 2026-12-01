@@ -45,7 +45,14 @@ from mrm.sim.tick.layout import (
 # unit is True when every src_scale is exactly 1.0, so the multiplication can be skipped. [hs_lo[n], hs_hi[n]) selects the own-heater lags in heater observer n.
 # hs_lo[n] = -1 means the own-heater lags are absent or are not contiguous.
 @njit(cache=True)
-def _lag_lists(lag_src, lag_kind, obs_ptr, heater_obs, heater_src, src_scale):
+def _lag_lists(
+    lag_src,
+    lag_kind,
+    obs_ptr,
+    heater_obs,
+    heater_src,
+    src_scale,
+):
     m_tot = lag_kind.shape[0]
     n_exo = 0
     n_cross = 0
@@ -93,7 +100,14 @@ def _lag_lists(lag_src, lag_kind, obs_ptr, heater_obs, heater_src, src_scale):
         if ok:
             hs_lo[n] = lo
             hs_hi[n] = hi
-    return idx_exo, idx_cross, idx_ax, unit, hs_lo, hs_hi
+    return (
+        idx_exo,
+        idx_cross,
+        idx_ax,
+        unit,
+        hs_lo,
+        hs_hi,
+    )
 
 
 # write lag, observer and heater-split gains (K/W) for one substep length.
@@ -102,7 +116,19 @@ def _lag_lists(lag_src, lag_kind, obs_ptr, heater_obs, heater_src, src_scale):
 # gsplit[n] sums w over heater_src[n]'s lags in heater observer n.
 # preserve the lag order and expressions from selfheat.solver_coupled_temperatures_for_world and thermal.physics_separate_known_heat_and_source_gain_for_observer.
 @njit(cache=True, _nrt=False)
-def _thermal_gains(c0, c1, lag_src, lag_kind, obs_ptr, heater_obs, heater_src, src_scale, w, gobs, gsplit):
+def _thermal_gains(
+    c0,
+    c1,
+    lag_src,
+    lag_kind,
+    obs_ptr,
+    heater_obs,
+    heater_src,
+    src_scale,
+    w,
+    gobs,
+    gsplit,
+) -> None:
     for m in range(lag_kind.shape[0]):
         w[m] = src_scale[lag_src[m]] * (c0[m] + c1[m])
     for o in range(obs_ptr.shape[0] - 1):
@@ -127,7 +153,23 @@ def _thermal_gains(c0, c1, lag_src, lag_kind, obs_ptr, heater_obs, heater_src, s
 # obs_end excludes trailing dead lags that would each add +0.0.
 # keep the reference sum order.
 @njit(cache=True, _nrt=False)
-def _heater_split(x, a, c0, c1, lag_src, obs_ptr, obs_end, obs, self_src, lo_s, hi_s, unit, u0, u1, src_scale):
+def _heater_split(
+    x,
+    a,
+    c0,
+    c1,
+    lag_src,
+    obs_ptr,
+    obs_end,
+    obs,
+    self_src,
+    lo_s,
+    hi_s,
+    unit,
+    u0,
+    u1,
+    src_scale,
+):
     pre = 0.0
     lo = obs_ptr[obs]
     hi = obs_end[obs]
@@ -157,7 +199,14 @@ def _heater_split(x, a, c0, c1, lag_src, obs_ptr, obs_end, obs, self_src, lo_s, 
 # source = -1 marks the ring's own heater.
 # the lockstep loop can read the pair together.
 @njit(cache=True, _nrt=False)
-def _heater_split_table(obs_ptr, obs_end, lag_src, heater_obs, heater_src, hs_tab):
+def _heater_split_table(
+    obs_ptr,
+    obs_end,
+    lag_src,
+    heater_obs,
+    heater_src,
+    hs_tab,
+):
     nr = heater_obs.shape[0]
     ln = obs_end[heater_obs[0]] - obs_ptr[heater_obs[0]] if nr > 0 else 0
     for n in range(nr):
@@ -181,7 +230,13 @@ def _heater_split_table(obs_ptr, obs_end, lag_src, heater_obs, heater_src, hs_ta
 # the lag pass can skip these lags.
 # the observer sum can omit their +0.0 contributions.
 @njit(cache=True)
-def _find_dead_sources(x, lag_src, lag_kind, n_src, dead):
+def _find_dead_sources(
+    x,
+    lag_src,
+    lag_kind,
+    n_src,
+    dead,
+):
     for s in range(n_src):
         dead[s] = False
     n_lags = np.zeros(n_src, np.int64)
@@ -204,7 +259,14 @@ def _find_dead_sources(x, lag_src, lag_kind, n_src, dead):
 # write each observer's lag-range end into out_obs_end after removing trailing dead lags.
 # dead lags inside the range still add +0.0.
 @njit(cache=True, _nrt=False)
-def _live_lags(dead, lag_src, obs_ptr, idx_exo, out_ms, out_obs_end):
+def _live_lags(
+    dead,
+    lag_src,
+    obs_ptr,
+    idx_exo,
+    out_ms,
+    out_obs_end,
+):
     n = 0
     for i in range(idx_exo.shape[0]):
         m = idx_exo[i]
@@ -223,7 +285,13 @@ def _live_lags(dead, lag_src, obs_ptr, idx_exo, out_ms, out_obs_end):
 # build cross-ring (lag, source ring) pairs and optical (lag, observer, source ring) triples.
 # build these tables once per block so a lag pass reads each set of indices together.
 @njit(cache=True)
-def _lag_pair_tables(idx_cross, opt_lags, lag_src, lag_obs, src_ring):
+def _lag_pair_tables(
+    idx_cross,
+    opt_lags,
+    lag_src,
+    lag_obs,
+    src_ring,
+):
     ms_cross = np.empty(_PAIR_STRIDE * idx_cross.shape[0], np.int64)
     for i in range(idx_cross.shape[0]):
         m = idx_cross[i]
@@ -235,13 +303,22 @@ def _lag_pair_tables(idx_cross, opt_lags, lag_src, lag_obs, src_ring):
         opt_tab[_TRIPLE_STRIDE * i + _TRIPLE_LAG] = m
         opt_tab[_TRIPLE_STRIDE * i + _TRIPLE_OBS] = lag_obs[m]
         opt_tab[_TRIPLE_STRIDE * i + _TRIPLE_RING] = src_ring[lag_src[m]]
-    return ms_cross, opt_tab
+    return (
+        ms_cross,
+        opt_tab,
+    )
 
 
 # pack one substep length's a, c0, c1 and w at coef[4 m + _COEF_*] for lag m.
 # adjacent coefficients let lag passes load two values together.
 @njit(cache=True, _nrt=False)
-def _pack_lag_coefs(a, c0, c1, w, coef):
+def _pack_lag_coefs(
+    a,
+    c0,
+    c1,
+    w,
+    coef,
+) -> None:
     for m in range(a.shape[0]):
         q = _COEF_STRIDE * m
         coef[q + _COEF_A] = a[m]
@@ -253,7 +330,11 @@ def _pack_lag_coefs(a, c0, c1, w, coef):
 # pack source power (W) at the start and end of the step.
 # uu[2 s] = u0[s] and uu[2 s + 1] = u1[s] for source s.
 @njit(cache=True, _nrt=False)
-def _pack_source_inputs(u0, u1, uu):
+def _pack_source_inputs(
+    u0,
+    u1,
+    uu,
+) -> None:
     for s in range(u0.shape[0]):
         uu[_UU_STRIDE * s + _UU_START] = u0[s]
         uu[_UU_STRIDE * s + _UU_END] = u1[s]
@@ -262,7 +343,11 @@ def _pack_source_inputs(u0, u1, uu):
 # mark dead sources live when u0 or u1 is nonzero and return whether any woke.
 # the caller must rebuild the lag tables when this returns True.
 @njit(cache=True, _nrt=False)
-def _wake_dead_sources(dead, u0, u1):
+def _wake_dead_sources(
+    dead,
+    u0,
+    u1,
+):
     woke = False
     for s in range(dead.shape[0]):
         if dead[s] and (u0[s] != 0.0 or u1[s] != 0.0):
@@ -302,7 +387,7 @@ def _heater_split_all(
     uu,
     sums,
     out_pre,
-):
+) -> None:
     nr = heater_obs.shape[0]
     if ln < 0 or not unit:
         for n in range(nr):

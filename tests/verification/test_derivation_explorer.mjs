@@ -13,7 +13,7 @@ const graph=buildGraph(data,sources);
 
 test('the engine and the dark-current measurement link to the renamed diode equation',()=>{
   const diode='fn:mrm.plant.sensors.conversion.physics_photodiode_dark_current';
-  for(const [target,kind] of [['fn:mrm.sim.tick.truth._truth_a','call'],['ring_float.i_dark','written by']]){
+  for(const [target,kind] of [['fn:mrm.sim.tick.truth._physics_evaluate_world_truth','call'],['ring_float.i_dark','written by']]){
     assert.ok(sources.edges.some(([from,to,relation])=>from===diode&&to===target&&relation===kind),target);
   }
 });

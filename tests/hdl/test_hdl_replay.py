@@ -12,7 +12,7 @@ and ``vvp`` are on the PATH (skipped otherwise):
   hold, update on a new valid sample) around the synthesizable tests/hdl/fxp_pi_update.v, and compares every heater
   action with the recorded one: 0 mismatches;
 - tests/hdl/tb_fxp_pi_update_random.v checks fxp_pi_update on random operands (the accumulator saturation, the
-  integrator clamp and the output clamp included) against mrm.control.fxp.fx_pi_update, for RND = floor and
+  integrator clamp and the output clamp included) against mrm.control.fxp.helper_fixed_pi_update, for RND = floor and
   half_up;
 - negative controls: one edited expected word gives exactly one mismatch;
 - with ``yosys`` on the PATH: fxp_pi_update.v synthesizes to combinational logic (no latch, no flip-flop).
@@ -61,7 +61,7 @@ def _replay(tmp: Path, vec: vectors.VectorStream) -> tuple[int, int, str]:
     si = vec.spec_i64
     defines = {"OBS_HEX": f'"{paths["obs_hex"]}"', "ACT_HEX": f'"{paths["act_hex"]}"', "KP": p["kp_raw"],
                "KI": p["ki_raw"], "FRAC": p["frac_bits"], "ACC": p["acc_bits"],
-               "KW": QFormat.parse(p["gain_format"]).bits,
+               "KW": QFormat.assembly_from_notation(p["gain_format"]).helper_word_width,
                "RND": int(Rounding[p["rounding"].upper()]), "LO": int(si[api.SPEC_I_HEATER_MIN]),
                "HI": int(si[api.SPEC_I_HEATER_MAX])}
     out = _sim(tmp, "tb_fxp_pi_replay", [HERE / "tb_fxp_pi_replay.v", HERE / "fxp_pi_update.v"], defines,
@@ -92,7 +92,7 @@ def test_replay_bench_detects_one_wrong_word(tmp_path):
 
 @pytest.mark.parametrize("rnd", [Rounding.FLOOR, Rounding.HALF_UP])
 def test_pi_update_random_operands_on_icarus(tmp_path, rnd):
-    """fxp_pi_update.v equals fxp.fx_pi_update on 3000 random operand sets, with the accumulator saturation and both
+    """fxp_pi_update.v equals fxp.helper_fixed_pi_update on 3000 random operand sets, with the accumulator saturation and both
     output clamps reached."""
     rng = random.Random(1234 + int(rnd))
     frac, acc, kw = 20, 30, 24                       # a 30-bit accumulator so its saturation is reached often
@@ -105,7 +105,7 @@ def test_pi_update_random_operands_on_icarus(tmp_path, rnd):
         integ = rng.randint(-(1 << (acc - 1)), (1 << (acc - 1)) - 1)
         kp = rng.randint(-(1 << (kw - 1)), (1 << (kw - 1)) - 1)
         ki = rng.randint(-(1 << (kw - 1)), (1 << (kw - 1)) - 1)
-        u, a = fxp.fx_pi_update(e, integ, kp, ki, u0, frac, acc, lo, hi, int(rnd))
+        u, a = fxp.helper_fixed_pi_update(e, integ, kp, ki, u0, frac, acc, lo, hi, int(rnd))
         stim += [e, integ, kp, ki, u0, lo, hi]
         exp += [int(u), int(a)]
     sp = vectors.write_hex(tmp_path / "stim.hex", np.array(stim, dtype=np.int64), ["stimulus"])

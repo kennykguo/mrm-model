@@ -4,6 +4,8 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from typing import Any
+from functools import partial
+from mrm.params.realization.properties import PlantParams
 
 import numpy as np
 
@@ -29,6 +31,60 @@ from mrm.control.design_models.optical_target import (
 )
 
 
+# expand one world's heater setting to the contiguous per-ring row used by the DAC model.
+def _packing_heater_parameter_row(
+    values: np.ndarray,  # values = setting (field units) - scalar or world-by-ring heater field - type array-like broadcast to each ring
+    world: int,  # world = b (1) - zero-based parameter realization - type int scalar
+    n_rings: int,  # n_rings = ring count (rings) - number of heaters in the bank - type int scalar
+) -> np.ndarray:  # return = row (field units) - contiguous heater setting for the selected world - type float64 ndarray of length n_rings
+    field = np.asarray(values, float)
+    # a scalar supplies one common value for every world and ring.
+    if field.ndim == 0:
+        field = field.reshape(1, 1)
+    rows = field.reshape(field.shape[0], -1)
+    # a single stored world supplies the nominal parameter for every realization.
+    row = rows[world if rows.shape[0] > 1 else 0]
+    # the heater law represents unspecified nonfinite parameters by positive infinity.
+    row = np.where(np.isfinite(row), row, np.inf)
+    return np.ascontiguousarray(np.broadcast_to(row, (n_rings,)), dtype=float)
+
+
+# estimate absorbed- and dropped-power slopes by perturbing one bank temperature field at a time.
+def _physics_optical_temperature_slopes(
+    pp: PlantParams,  # pp = device (mixed units) - realized optical and thermal model of the bank - type PlantParams
+    b: int,  # b = world (1) - realization index for the optical probes - type int scalar
+    cond: Conditions,  # cond = conditions (mixed units) - fixed optical input and electrical operating settings - type Conditions
+    ring_temp_k: np.ndarray,  # ring_temp_k = ring temperature (K) - operating temperature of each ring - type ndarray of length ring count
+    heater_temp_k: np.ndarray,  # heater_temp_k = heater temperature (K) - operating temperature of each heater - type ndarray of length ring count
+    *,
+    vary_ring: bool,  # vary_ring = perturb rings (1) - vary ring temperatures if true or heater temperatures otherwise - type bool
+) -> tuple[
+    np.ndarray,  # return[0] = absorption slope (W/K) - change in each ring's absorbed power for a common temperature increment - type ndarray of length ring count
+    np.ndarray,  # return[1] = drop slope (W/K) - change in each ring's dropped power for the same increment - type ndarray of length ring count
+]:
+    step_k = _FD_TEMP_STEP_K
+    upper_ring, lower_ring = ring_temp_k.copy(), ring_temp_k.copy()
+    upper_heater, lower_heater = heater_temp_k.copy(), heater_temp_k.copy()
+    # ring-temperature probes hold every heater at its operating temperature.
+    if vary_ring:
+        # displace all rings by the same positive or negative increment.
+        upper_ring += step_k
+        # the second probe samples the opposite side of the operating point.
+        lower_ring -= step_k
+    else:
+        # heater-temperature probes hold every ring at its operating temperature.
+        upper_heater += step_k
+        # bracket the operating point symmetrically to cancel first-order truncation error.
+        lower_heater -= step_k
+    upper = bank_optics(pp, b, upper_ring, upper_heater, cond)[0]
+    lower = bank_optics(pp, b, lower_ring, lower_heater, cond)[0]
+    # the two optical probes differ by twice the applied temperature increment.
+    return (
+        (upper.abs_sum - lower.abs_sum) / (2 * step_k),
+        (upper.drop_sum - lower.drop_sum) / (2 * step_k),
+    )
+
+
 # heater law
 # Ideal-DAC driver law of one world (mrm.plant.electrical) - code -> drive u -> power at a heater temperature.
 @dataclass(frozen=True)
@@ -46,27 +102,26 @@ class _HeaterLaw:
     code_max: int
 
     @classmethod
-    def from_pp(cls, pp, b: int = 0) -> "_HeaterLaw":
+    def from_pp(
+        cls: type[_HeaterLaw],
+        pp,
+        b: int = 0,
+    ) -> "_HeaterLaw":
         h = pp.heater
         N = int(pp.n_rings)
 
-        # World b's row of a heater parameter, broadcast to (N,) (non-finite values become inf).
-        def rown(x):
-            a = np.asarray(x, float)
-            if a.ndim == 0:
-                a = a.reshape(1, 1)
-            a = a.reshape(a.shape[0], -1)
-            a = a[b if a.shape[0] > 1 else 0]
-            a = np.where(np.isfinite(a), a, np.inf)
-            return np.ascontiguousarray(np.broadcast_to(a, (N,)), dtype=float)
+        ring_values = partial(_packing_heater_parameter_row, world=b, n_rings=N)
         return cls(law=int(np.asarray(h.driver_mode).reshape(-1)[b if np.size(h.driver_mode) > 1 else 0]),
-                   bits=int(h.dac_bits), r0=rown(h.r_cold_ohm), alpha=rown(h.tcr_per_k),
-                   t0=rown(h.r_ref_temp_k), v_fs=rown(h.full_scale_v), i_fs=rown(h.full_scale_a),
-                   p_fs=rown(h.full_scale_w), v_comp=rown(h.compliance_v), code_min=int(h.code_min),
+                   bits=int(h.dac_bits), r0=ring_values(h.r_cold_ohm), alpha=ring_values(h.tcr_per_k),
+                   t0=ring_values(h.r_ref_temp_k), v_fs=ring_values(h.full_scale_v), i_fs=ring_values(h.full_scale_a),
+                   p_fs=ring_values(h.full_scale_w), v_comp=ring_values(h.compliance_v), code_min=int(h.code_min),
                    code_max=int(h.code_max))
 
     # Ideal-DAC drive u (N,) for float codes (linear interpolation between integer codes).
-    def drive(self, code) -> np.ndarray:
+    def drive(
+        self: _HeaterLaw,
+        code,
+    ) -> np.ndarray:
         from mrm.plant import electrical
         codes = np.asarray(code, float)
         lower_codes = np.clip(np.floor(codes), 0, (1 << self.bits) - 1).astype(np.int64)
@@ -82,11 +137,22 @@ class _HeaterLaw:
         return (lower_drive + fraction.reshape(-1) * (upper_drive - lower_drive)).reshape(codes.shape)
 
     # Heater power (N,) W at float codes (N,) and heater-resistor temperatures (N,) K (g_self = 0).
-    def power(self, code, t_heater_k) -> np.ndarray:
+    def power(
+        self: _HeaterLaw,
+        code,
+        t_heater_k,
+    ) -> np.ndarray:
         return self.power_current(code, t_heater_k)[0]
 
     # (power W, current A) (N,) at float codes and heater-resistor temperatures (g_self = 0).
-    def power_current(self, code, t_heater_k) -> tuple[np.ndarray, np.ndarray]:
+    def power_current(
+        self: _HeaterLaw,
+        code,
+        t_heater_k,
+    ) -> tuple[
+        np.ndarray,
+        np.ndarray,
+    ]:
         from mrm.plant import electrical
         u = np.ascontiguousarray(np.broadcast_to(self.drive(code), self.r0.shape), dtype=float)
         n = u.shape[0]
@@ -95,10 +161,17 @@ class _HeaterLaw:
         electrical.solver_heater_power_row(u, self.law, np.ascontiguousarray(np.broadcast_to(t_heater_k, (n,)), dtype=float),
                                     np.zeros(n), self.r0, self.alpha, self.t0, self.v_fs, self.i_fs, self.p_fs,
                                     self.v_comp, out[0], out[1], out[2], out[3], fl)
-        return out[0], out[2]
+        return (
+            out[0],
+            out[2],
+        )
 
     # Float codes (N,) giving heater power p_w (N,) at heater temperatures (N,) (bisection - clipped to the code range, where the result is the range end).
-    def code_for_power(self, p_w, t_heater_k) -> np.ndarray:
+    def code_for_power(
+        self: _HeaterLaw,
+        p_w,
+        t_heater_k,
+    ) -> np.ndarray:
         target_power_w = np.asarray(p_w, float)
         lo = np.full(target_power_w.shape, float(self.code_min))
         hi = np.full(target_power_w.shape, float(self.code_max))
@@ -172,7 +245,7 @@ class StaticPoint:
 
     # 1 - Z_opt(0) dP_abs/dT_R - the factor that divides the heater-to-detuning DC gain (self-heating).
     @property
-    def selfheat_factor(self) -> np.ndarray:
+    def selfheat_factor(self: StaticPoint) -> np.ndarray:
         return 1.0 - self.loop_gain_opt
 
 
@@ -288,25 +361,11 @@ def static_point(
     heater_thermal_gain_k_per_w = thermal_dc_gain_k_per_w[thermal_system.ring_obs, thermal_system.heater_src]
     slope_fields: dict[str, Any] = {}
     if with_slopes:
-        # Centred slopes (dP_abs/dT, dP_drop/dT) in W/K, at the ring ("r") or heater ("h") temperature.
-        def fd_t(which):
-            h = _FD_TEMP_STEP_K
-            upper_ring_temp_k, lower_ring_temp_k = ring_temp_k.copy(), ring_temp_k.copy()
-            upper_heater_temp_k, lower_heater_temp_k = heater_temp_k.copy(), heater_temp_k.copy()
-            if which == "r":
-                upper_ring_temp_k += h
-                lower_ring_temp_k -= h
-            else:
-                upper_heater_temp_k += h
-                lower_heater_temp_k -= h
-            upper_probe_response = bank_optics(pp, b, upper_ring_temp_k, upper_heater_temp_k, cond)[0]
-            lower_probe_response = bank_optics(pp, b, lower_ring_temp_k, lower_heater_temp_k, cond)[0]
-            return (upper_probe_response.abs_sum - lower_probe_response.abs_sum) / (2 * h), (
-                upper_probe_response.drop_sum - lower_probe_response.drop_sum
-            ) / (2 * h)
-
-        d_absorbed_power_d_ring_temp, d_drop_power_d_ring_temp = fd_t("r")
-        d_absorbed_power_d_heater_temp, d_drop_power_d_heater_temp = fd_t("h")
+        temperature_slopes = partial(
+            _physics_optical_temperature_slopes, pp, b, cond, ring_temp_k, heater_temp_k
+        )
+        d_absorbed_power_d_ring_temp, d_drop_power_d_ring_temp = temperature_slopes(vary_ring=True)
+        d_absorbed_power_d_heater_temp, d_drop_power_d_heater_temp = temperature_slopes(vary_ring=False)
         # rigid detuning d - every line moves by -d (ring-own effect - other rings see the same shift of their lines)
         h = _FD_DETUNING_STEP_M
         upper_probe_response = bank_optics(pp, b, ring_temp_k, heater_temp_k, cond, lam_m=cond.lam_m - h)[0]

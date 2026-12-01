@@ -67,7 +67,10 @@ def pack_controller_spec_arrays(
     params_i64: Sequence[int] = (),
     params_f64: Sequence[float] = (),
     latency_ticks: int = 0,
-) -> tuple[np.ndarray, np.ndarray]:
+) -> tuple[
+    np.ndarray,
+    np.ndarray,
+]:
     layout = spec.layout
     sensor_offsets, new_sample_offsets, actuator_offsets = (
         layout.packing_sensor_offsets(),
@@ -122,12 +125,23 @@ def pack_controller_spec_arrays(
     float_spec[SPEC_F_PERIOD_S] = spec.period_s
     float_spec[SPEC_F_ADC_RATE_HZ] = spec.adc.rate_hz
     float_spec[SPEC_F_HEADER:] = float_parameters
-    return integer_spec, float_spec
+    return (
+        integer_spec,
+        float_spec,
+    )
 
 
 # run step_fn for each world's parameter, state, observation, and command arrays.
 @nb.njit
-def run_compiled_step_for_each_world(step_fn, p_i64, p_f64, s_i64, s_f64, obs_i64, act_i64):
+def run_compiled_step_for_each_world(
+    step_fn,
+    p_i64,
+    p_f64,
+    s_i64,
+    s_f64,
+    obs_i64,
+    act_i64,
+) -> None:
     for world_index in range(obs_i64.shape[0]):
         step_fn(
             p_i64[world_index],
@@ -140,7 +154,11 @@ def run_compiled_step_for_each_world(step_fn, p_i64, p_f64, s_i64, s_f64, obs_i6
 
 
 # Require a one-dimensional array with the exact requested data type - do not silently cast.
-def _require_flat_array(values, dtype, array_name: str) -> np.ndarray:
+def _validation_flat_array(
+    values,
+    dtype,
+    array_name: str,
+) -> np.ndarray:
     array = np.asarray(values)
     if array.ndim != 1 or array.dtype != dtype:
         raise TypeError(
@@ -166,7 +184,7 @@ def _require_flat_array(values, dtype, array_name: str) -> np.ndarray:
 class CompiledController:
 
     def __init__(
-        self,
+        self: CompiledController,
         name: str,
         init_fn: Callable,
         step_fn: Callable,
@@ -175,7 +193,7 @@ class CompiledController:
         params_f64: Sequence[float] = (),
         latency_ticks: int = 0,
         fast_fn: Callable | None = None,
-    ):
+    ) -> None:
         self.name = name
         self.init_fn = init_fn
         self.step_fn = step_fn
@@ -191,11 +209,14 @@ class CompiledController:
 
     # the optional fast kernel (numba function with the flat ABI), or None.
     @property
-    def fast_kernel(self):
+    def fast_kernel(self: CompiledController):
         return self.fast_fn
 
     # (B, act_size) int64 filled with each controller-bound actuator's init value.
-    def initial_act(self, spec: ControllerSpec) -> np.ndarray:
+    def initial_act(
+        self: CompiledController,
+        spec: ControllerSpec,
+    ) -> np.ndarray:
         initial_commands = np.zeros((spec.n_batch, spec.layout.act_size), dtype=np.int64)
         for actuator_field in spec.layout.act:
             initial_commands[:, actuator_field.offset : actuator_field.offset + actuator_field.size] = (
@@ -204,7 +225,10 @@ class CompiledController:
         return initial_commands
 
     # pack the interface, initialize controller arrays, and give every world its own copy.
-    def reset(self, spec: ControllerSpec) -> None:
+    def reset(
+        self: CompiledController,
+        spec: ControllerSpec,
+    ) -> None:
         self.spec = spec
         self.spec_i64, self.spec_f64 = pack_controller_spec_arrays(
             spec, self.params_i64, self.params_f64, self.latency_ticks
@@ -213,10 +237,10 @@ class CompiledController:
         if not isinstance(initial_arrays, tuple) or len(initial_arrays) != 4:
             raise TypeError(f"{self.name}: init must return (p_i64, p_f64, s_i64, s_f64)")
         integer_parameters, float_parameters, integer_state, float_state = (
-            _require_flat_array(initial_arrays[0], np.int64, "p_i64"),
-            _require_flat_array(initial_arrays[1], np.float64, "p_f64"),
-            _require_flat_array(initial_arrays[2], np.int64, "s_i64"),
-            _require_flat_array(initial_arrays[3], np.float64, "s_f64"),
+            _validation_flat_array(initial_arrays[0], np.int64, "p_i64"),
+            _validation_flat_array(initial_arrays[1], np.float64, "p_f64"),
+            _validation_flat_array(initial_arrays[2], np.int64, "s_i64"),
+            _validation_flat_array(initial_arrays[3], np.float64, "s_f64"),
         )
         world_count = spec.n_batch
         self.state = (
@@ -229,7 +253,10 @@ class CompiledController:
         self._act_synced = False
 
     # pack measurements, update each world's compiled controller, and return actuator arrays.
-    def step(self, obs: Observation) -> dict[str, np.ndarray]:
+    def step(
+        self: CompiledController,
+        obs: Observation,
+    ) -> dict[str, np.ndarray]:
         spec = self.spec
         if spec is None or self.state is None:
             raise RuntimeError(f"{self.name}: call reset(spec) first")

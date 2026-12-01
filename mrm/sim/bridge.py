@@ -115,7 +115,10 @@ __all__ = [
 
 # command line
 # the config of a preset name or YAML path with `key=value` overrides (UserWarnings silenced).
-def _load_cfg(preset: str, overrides: Sequence[str]):
+def _io_load_cfg(
+    preset: str,
+    overrides: Sequence[str],
+):
     from mrm import params
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", category=UserWarning)
@@ -124,7 +127,10 @@ def _load_cfg(preset: str, overrides: Sequence[str]):
 
 # the scenario of a registry name and its JSON keyword arguments.
 # None keeps the config's scenario.
-def _scenario(name: str | None, params_json: str | None):
+def _scenario(
+    name: str | None,
+    params_json: str | None,
+):
     if name is None:
         return None
     from mrm.scenarios import registry as scenario_registry
@@ -157,7 +163,7 @@ def add_arguments(ap: argparse.ArgumentParser) -> None:
 
 # execute a parsed `mrm bridge ...` command.
 def run_command(args: argparse.Namespace) -> int:
-    cfg = _load_cfg(args.preset, args.override)
+    cfg = _io_load_cfg(args.preset, args.override)
     scenario_object = _scenario(args.scenario, args.scenario_params)
     spec = spec_for(cfg, scenario_object, args.batch)
     if args.bridge_cmd == "serve":

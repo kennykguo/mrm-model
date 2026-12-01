@@ -55,7 +55,7 @@ class Hello:
     layout: dict
 
     # the HELLO payload.
-    def pack(self) -> bytes:
+    def pack(self: Hello) -> bytes:
         layout_json = json.dumps(self.layout, sort_keys=True).encode()
         return _HELLO_FIXED.pack(self.layout_fingerprint.encode(), self.spec_fingerprint.encode(),
                            self.profile.encode()[:16], self.n_batch, self.n_rings, self.n_lines, self.n_temp,
@@ -65,7 +65,10 @@ class Hello:
 
     # a Hello from a HELLO payload.
     @classmethod
-    def unpack(cls, payload: bytes) -> "Hello":
+    def unpack(
+        cls: type[Hello],
+        payload: bytes,
+    ) -> "Hello":
         if len(payload) < _HELLO_FIXED.size:
             raise BridgeError("HELLO frame too short")
         fields = _HELLO_FIXED.unpack_from(payload, 0)
@@ -80,7 +83,11 @@ class Hello:
 
 
 # the HELLO that the plant sends for `spec` and `layout`.
-def _hello_for(spec: ControllerSpec, layout: FrameLayout, latency_ticks: int) -> Hello:
+def _hello_for(
+    spec: ControllerSpec,
+    layout: FrameLayout,
+    latency_ticks: int,
+) -> Hello:
     return Hello(layout.fingerprint(), spec.fingerprint(), layout.profile, spec.n_batch, spec.n_rings, spec.n_lines,
                  len(spec.temp_sensors), spec.samples_per_step, spec.period_ticks, layout.obs_record_bytes,
                  layout.act_record_bytes, layout.obs_payload_bytes, layout.act_payload_bytes, int(latency_ticks),
@@ -99,9 +106,17 @@ def _hello_for(spec: ControllerSpec, layout: FrameLayout, latency_ticks: int) ->
 class BridgeController:
     truth_fed = False
 
-    def __init__(self, transport: Transport, *, latency_ticks: int = 0, profile: str = "full",
-                 sensors: Sequence[str] | None = None, actuators: Sequence[str] | None = None,
-                 name: str = "bridge", keep_times: bool = False):
+    def __init__(
+        self: BridgeController,
+        transport: Transport,
+        *,
+        latency_ticks: int = 0,
+        profile: str = "full",
+        sensors: Sequence[str] | None = None,
+        actuators: Sequence[str] | None = None,
+        name: str = "bridge",
+        keep_times: bool = False,
+    ) -> None:
         self.transport = transport
         self.latency_ticks = int(latency_ticks)
         self.profile = profile
@@ -116,7 +131,10 @@ class BridgeController:
         self._closed = False
 
     # build the frame layout for `spec`, send HELLO and check the external side's READY.
-    def reset(self, spec: ControllerSpec) -> None:
+    def reset(
+        self: BridgeController,
+        spec: ControllerSpec,
+    ) -> None:
         if self._closed:
             raise BridgeError("bridge already closed")
         layout = FrameLayout.from_spec(spec, self.profile, sensors=self._sensors, actuators=self._actuators)
@@ -137,7 +155,10 @@ class BridgeController:
         self.stats["resets"] += 1
 
     # send the OBS frame of this edge and return the actions of the external controller's ACT frame.
-    def step(self, obs: Observation) -> dict[str, np.ndarray]:
+    def step(
+        self: BridgeController,
+        obs: Observation,
+    ) -> dict[str, np.ndarray]:
         layout = self.layout
         if layout is None:
             raise RuntimeError("BridgeController: call reset(spec) first")
@@ -164,11 +185,11 @@ class BridgeController:
 
     # mean wall time of one round trip (OBS write to ACT read), us.
     @property
-    def round_trip_us(self) -> float:
+    def round_trip_us(self: BridgeController) -> float:
         return 1e6 * self.stats["rt_s"] / max(1, self.stats["steps"])
 
     # send BYE and close the transport (waits for a spawned process).
-    def close(self) -> None:
+    def close(self: BridgeController) -> None:
         if self._closed:
             return
         self._closed = True
@@ -178,10 +199,13 @@ class BridgeController:
             pass
         self.transport.close()
 
-    def __enter__(self):
+    def __enter__(self: BridgeController):
         return self
 
-    def __exit__(self, *exc):
+    def __exit__(
+        self: BridgeController,
+        *exc,
+    ) -> None:
         self.close()
 
 
@@ -216,7 +240,13 @@ def _warm_start_registers() -> frozenset:
 # report errors to the plant before raising them locally.
 # return counts, control step time, and external saturation counts.
 # the plant-side validator sees the already validated commands, so its saturation count remains zero.
-def serve(controller: Any, spec: ControllerSpec, transport: Transport, *, max_steps: int | None = None) -> dict:
+def serve(
+    controller: Any,
+    spec: ControllerSpec,
+    transport: Transport,
+    *,
+    max_steps: int | None = None,
+) -> dict:
     from mrm.control.api import CompiledController
     from mrm.sim.vectors import clip_held_command, hidden_warm_start_registers
     stats = {"steps": 0, "resets": 0, "step_s": 0.0, "saturation_counts": {}}

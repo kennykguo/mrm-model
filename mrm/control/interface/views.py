@@ -53,13 +53,13 @@ class _ControllerChannelSlice(Mapping):
     )
 
     def __init__(
-        self,
+        self: _ControllerChannelSlice,
         source_channels: Mapping,
         spec: ControllerSpec,
         world_index: int,
         ring_index: int | None,
         contains_sample_flags: bool,
-    ):
+    ) -> None:
         (
             self._source_channels,
             self._controller_spec,
@@ -68,7 +68,10 @@ class _ControllerChannelSlice(Mapping):
             self._contains_sample_flags,
         ) = source_channels, spec, world_index, ring_index, contains_sample_flags
 
-    def __getitem__(self, name: str):
+    def __getitem__(
+        self: _ControllerChannelSlice,
+        name: str,
+    ):
         channel_values = self._source_channels[name]  # raises UndeclaredChannelError for undeclared names
         channel_spec = self._controller_spec.channels[name]
         channel_axes = [
@@ -93,10 +96,10 @@ class _ControllerChannelSlice(Mapping):
             selected_values = selected_values[:valid_sample_count]
         return selected_values
 
-    def __iter__(self):
+    def __iter__(self: _ControllerChannelSlice):
         return iter(self._source_channels)
 
-    def __len__(self):
+    def __len__(self: _ControllerChannelSlice) -> int:
         return len(self._source_channels)
 
 
@@ -116,7 +119,7 @@ class RingObservation:
     new: Mapping
 
     @property
-    def t_s(self) -> float:
+    def t_s(self: RingObservation) -> float:
         return self.tick * self.dt_s
 
 
@@ -135,12 +138,12 @@ class DieObservation:
     active: np.ndarray | None
 
     @property
-    def t_s(self) -> float:
+    def t_s(self: DieObservation) -> float:
         return self.tick * self.dt_s
 
 
 # return True for boolean or integer data types - reject floating-point values, including 1.0.
-def _has_integer_dtype(value) -> bool:
+def _validation_has_integer_dtype(value) -> bool:
     value_array = np.asarray(value)
     return value_array.dtype.kind in "biu"
 
@@ -148,14 +151,19 @@ def _has_integer_dtype(value) -> bool:
 # keep previous actuator commands when a controller writes only part of its output.
 class _HeldCommandMixin:
 
-    def _reset_held_commands(self):
+    def _reset_held_commands(self: _HeldCommandMixin) -> None:
         self._held_commands: dict[str, np.ndarray] = {}
 
     # get the stored commands for an actuator channel.
     # at first use, copy its exposed .applied readback if available.
     # Otherwise use its configured initial command.
     # Reject channels that are not actuators assigned to this controller.
-    def _get_held_command(self, spec: ControllerSpec, obs: Observation, channel_name: str) -> np.ndarray:
+    def _get_held_command(
+        self: _HeldCommandMixin,
+        spec: ControllerSpec,
+        obs: Observation,
+        channel_name: str,
+    ) -> np.ndarray:
         if channel_name not in self._held_commands:
             if channel_name not in spec.channels or spec.channels[channel_name].kind != "actuator":
                 raise UndeclaredChannelError(
@@ -183,8 +191,12 @@ class PerRing(BaseController, _HeldCommandMixin):
     name = "per_ring"
 
     def __init__(
-        self, factory: Callable[[RingContext], Any], *, name: str | None = None, latency_ticks: int = 0
-    ):
+        self: PerRing,
+        factory: Callable[[RingContext], Any],
+        *,
+        name: str | None = None,
+        latency_ticks: int = 0,
+    ) -> None:
         super().__init__()
         self.factory = factory
         if name is not None:
@@ -192,7 +204,10 @@ class PerRing(BaseController, _HeldCommandMixin):
         self.latency_ticks = int(latency_ticks)
         self._controller_instances: list[list[Any]] = []
 
-    def reset(self, spec: ControllerSpec) -> None:
+    def reset(
+        self: PerRing,
+        spec: ControllerSpec,
+    ) -> None:
         super().reset(spec)
         self._reset_held_commands()
         self._controller_instances = [
@@ -200,7 +215,10 @@ class PerRing(BaseController, _HeldCommandMixin):
             for world_index in range(spec.n_batch)
         ]
 
-    def step(self, obs: Observation) -> dict[str, np.ndarray]:
+    def step(
+        self: PerRing,
+        obs: Observation,
+    ) -> dict[str, np.ndarray]:
         spec = self._require_controller_spec()
         written_channels: set[str] = set()
         for world_index in range(spec.n_batch):
@@ -224,7 +242,7 @@ class PerRing(BaseController, _HeldCommandMixin):
                         raise ChannelError(
                             f"PerRing can only write (B, N) channels; {channel_name} is {spec.channels[channel_name].shape}"
                         )
-                    if np.ndim(command_value) != 0 or not _has_integer_dtype(command_value):
+                    if np.ndim(command_value) != 0 or not _validation_has_integer_dtype(command_value):
                         raise TypeError(
                             f"PerRing ring ({world_index}, {ring_index}) wrote {channel_name} = {command_value!r}; expected one integer code"
                         )
@@ -233,7 +251,7 @@ class PerRing(BaseController, _HeldCommandMixin):
         return {channel_name: self._held_commands[channel_name].copy() for channel_name in written_channels}
 
     # every instance's telemetry as (B, N) arrays (NaN where an instance does not report a key).
-    def telemetry(self) -> dict[str, np.ndarray]:
+    def telemetry(self: PerRing) -> dict[str, np.ndarray]:
         spec = self._require_controller_spec()
         telemetry_arrays: dict[str, np.ndarray] = {}
         for world_index in range(spec.n_batch):
@@ -256,8 +274,12 @@ class PerDie(BaseController, _HeldCommandMixin):
     name = "per_die"
 
     def __init__(
-        self, factory: Callable[[DieContext], Any], *, name: str | None = None, latency_ticks: int = 0
-    ):
+        self: PerDie,
+        factory: Callable[[DieContext], Any],
+        *,
+        name: str | None = None,
+        latency_ticks: int = 0,
+    ) -> None:
         super().__init__()
         self.factory = factory
         if name is not None:
@@ -265,14 +287,20 @@ class PerDie(BaseController, _HeldCommandMixin):
         self.latency_ticks = int(latency_ticks)
         self._controller_instances: list[Any] = []
 
-    def reset(self, spec: ControllerSpec) -> None:
+    def reset(
+        self: PerDie,
+        spec: ControllerSpec,
+    ) -> None:
         super().reset(spec)
         self._reset_held_commands()
         self._controller_instances = [
             self.factory(DieContext(spec, world_index)) for world_index in range(spec.n_batch)
         ]
 
-    def step(self, obs: Observation) -> dict[str, np.ndarray]:
+    def step(
+        self: PerDie,
+        obs: Observation,
+    ) -> dict[str, np.ndarray]:
         spec = self._require_controller_spec()
         written_channels: set[str] = set()
         for world_index in range(spec.n_batch):
@@ -292,7 +320,7 @@ class PerDie(BaseController, _HeldCommandMixin):
                     raise ChannelError(
                         f"PerDie element {world_index} wrote {channel_name} with shape {command_array.shape}; expected {held_commands.shape[1:]}"
                     )
-                if not _has_integer_dtype(command_array):
+                if not _validation_has_integer_dtype(command_array):
                     raise TypeError(
                         f"PerDie element {world_index} wrote {channel_name} with dtype {command_array.dtype}; expected integer codes"
                     )
@@ -301,7 +329,7 @@ class PerDie(BaseController, _HeldCommandMixin):
         return {channel_name: self._held_commands[channel_name].copy() for channel_name in written_channels}
 
     # every instance's telemetry as (B, N) arrays (NaN where an instance does not report a key).
-    def telemetry(self) -> dict[str, np.ndarray]:
+    def telemetry(self: PerDie) -> dict[str, np.ndarray]:
         spec = self._require_controller_spec()
         telemetry_arrays: dict[str, np.ndarray] = {}
         for world_index in range(spec.n_batch):

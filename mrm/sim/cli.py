@@ -122,7 +122,10 @@ def _log(args):
 
 
 # print the report (or the summary as JSON with --json) and the run directory.
-def _report(res, args) -> None:
+def _report(
+    res,
+    args,
+) -> None:
     if args.json:
         from mrm.sim.manifest import packing_json_value
         print(json.dumps(packing_json_value({"status": res.status, "passed": res.passed, "run_dir": res.run_dir,
@@ -137,7 +140,7 @@ def _report(res, args) -> None:
 # validate alternatives first.
 # then estimate without running, or execute and report the result.
 # convert usage and experiment errors to the CLI exit codes.
-def _make_kind_runner(kind: str | None):
+def _assembly_make_kind_runner(kind: str | None):
     def _run(args) -> int:
         from mrm.sim import experiment
         try:
@@ -263,7 +266,7 @@ def _run_rerun(args) -> int:
 
 
 # one runner per command, made once (mrm.cli.assembly_register_command refuses a second, different run function for a name)
-_RUNNERS = {name: _make_kind_runner(kind) for name, (kind, _) in _KIND_COMMANDS.items()}
+_RUNNERS = {name: _assembly_make_kind_runner(kind) for name, (kind, _) in _KIND_COMMANDS.items()}
 
 
 # register run, sweep, mc, compare, robust, acceptance and rerun with `mrm.cli.assembly_register_command`.

@@ -26,7 +26,11 @@ class _PiRing:
                  "guard", "u_guard", "rise_max", "step_prev", "hist", "hist_n", "lock_cnt", "map_n", "n_fall", "fresh",
                  "fine_seen", "buf_u", "buf_y")
 
-    def __init__(self, J: int, H: int):
+    def __init__(
+        self: _PiRing,
+        J: int,
+        H: int,
+    ) -> None:
         self.st = ST_HOLD
         self.u = self.y = self.e_prev = self.v = self.peak = self.u_ref = 0.0
         self.y_max = self.u_max = self.y_lo = self.u_start = self.guard = self.u_guard = self.rise_max = 0.0
@@ -59,7 +63,13 @@ class _PiRing:
 # in nominal g26, bistability ratio r is about six and the fold is only w/(3*r), about 9 pm, blue of the peak.
 # approaching the peak too far can end this stable branch.
 # see selfheat.physics_lorentzian_bistability_ratio and docs/research/01_lightmatter_public.md for the GF/G26 lock-side convention.
-def _pi_error(r: _PiRing, f: float, law: int, smin: float, smax: float) -> float:
+def _pi_error(
+    r: _PiRing,
+    f: float,
+    law: int,
+    smin: float,
+    smax: float,
+) -> float:
     abs_monitor_per_heater_code = abs(r.slope)
     if not (abs_monitor_per_heater_code > 0.0) or math.isinf(abs_monitor_per_heater_code):
         abs_monitor_per_heater_code = 1.0
@@ -70,9 +80,22 @@ def _pi_error(r: _PiRing, f: float, law: int, smin: float, smax: float) -> float
 # a least-squares fit over the points around the last sample at or below f*peak before the maximum.
 # when the record starts above the set-point (a hand-off closer to the peak than f), the slope fitted at the start is scaled to the set-point with the Lorentzian law |dy/dx| = 2 sqrt(M/y - 1) y^2 / M (relief ignored - a documented approximation).
 # Falls back to the chord from the first point to the maximum.
-def _fit_slope(buf_u, buf_y, j_end: int, f: float, peak: float, K: int) -> tuple[float, float]:
+def _fit_slope(
+    buf_u,
+    buf_y,
+    j_end: int,
+    f: float,
+    peak: float,
+    K: int,
+) -> tuple[
+    float,
+    float,
+]:
     if j_end < 2:
-        return math.nan, buf_u[0]
+        return (
+            math.nan,
+            buf_u[0],
+        )
     peak_index = 0
     for j in range(1, j_end):
         if buf_y[j] > buf_y[peak_index]:
@@ -117,12 +140,24 @@ def _fit_slope(buf_u, buf_y, j_end: int, f: float, peak: float, K: int) -> tuple
             g0 = 2.0 * math.sqrt(peak / y0 - 1.0) * y0 * y0
             gf = 2.0 * math.sqrt(1.0 / f - 1.0) * target * target
             d_monitor_d_heater_code = d_monitor_d_heater_code * gf / g0
-    return d_monitor_d_heater_code, buf_u[crossing_index]
+    return (
+        d_monitor_d_heater_code,
+        buf_u[crossing_index],
+    )
 
 
 # (dy/du, u at the last point) from the last 2 K + 1 points of a DECLIP record [0, n).
 # Clipped points (y >= y_clip) are left out - the slope is NaN with fewer than 2 points.
-def _fit_tail(buf_u, buf_y, n: int, K: int, y_clip: float) -> tuple[float, float]:
+def _fit_tail(
+    buf_u,
+    buf_y,
+    n: int,
+    K: int,
+    y_clip: float,
+) -> tuple[
+    float,
+    float,
+]:
     lo = n - 2 * K - 1 if n - 2 * K - 1 > 0 else 0
     valid_count = 0
     code_sum = 0.0
@@ -133,7 +168,10 @@ def _fit_tail(buf_u, buf_y, n: int, K: int, y_clip: float) -> tuple[float, float
             monitor_sum += buf_y[j]
             valid_count += 1
     if valid_count < 2:
-        return math.nan, buf_u[n - 1] if n > 0 else 0.0
+        return (
+            math.nan,
+            buf_u[n - 1] if n > 0 else 0.0,
+        )
     mean_code = code_sum / valid_count
     mean_monitor = monitor_sum / valid_count
     cross_sum = 0.0
@@ -144,7 +182,10 @@ def _fit_tail(buf_u, buf_y, n: int, K: int, y_clip: float) -> tuple[float, float
             cross_sum += du * (buf_y[j] - mean_monitor)
             code_square_sum += du * du
     d_monitor_d_heater_code = cross_sum / code_square_sum if code_square_sum > 0.0 else math.nan
-    return d_monitor_d_heater_code, buf_u[n - 1]
+    return (
+        d_monitor_d_heater_code,
+        buf_u[n - 1],
+    )
 
 
 # advance one ring's controller state and return the rounded heater code.
@@ -192,7 +233,14 @@ def _fit_tail(buf_u, buf_y, n: int, K: int, y_clip: float) -> tuple[float, float
 # CAPTURE then maps.
 # a map starting above target uses _fit_slope's Lorentzian scaling approximation.
 def _pi_ring_step(
-    r: _PiRing, y_blk: float, ok: bool, first: bool, u0: float, start: int, cfg: tuple, clip: bool = False
+    r: _PiRing,
+    y_blk: float,
+    ok: bool,
+    first: bool,
+    u0: float,
+    start: int,
+    cfg: tuple,
+    clip: bool = False,
 ) -> float:
     # _reserved - a spare slot that keeps this tuple in the order of the compiled p_f64 layout (_FP_RESERVED = 10)
     (

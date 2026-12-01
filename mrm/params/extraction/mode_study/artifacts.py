@@ -37,7 +37,9 @@ def tool_versions() -> dict:
 # non-finite Python floats become None.
 # containers are copied recursively.
 # numpy floating scalars are cast to float.
-def _jsonable(o):
+def _jsonable(
+    o,
+):
     if isinstance(o, dict):
         return {str(k): _jsonable(v) for k, v in o.items()}
     if isinstance(o, (list, tuple)):
@@ -58,7 +60,16 @@ def _jsonable(o):
 # write `<name>.json` and its sidecar `<name>.sidecar.json`.
 # returns both paths.
 # the sidecar holds the schema, the sha256 of the data file, the inputs, the tool versions, the mesh or resolution, the validation numbers and created_utc (docs/ARCHITECTURE.md, '5. Artefact formats').
-def write_artefact(name: str, data: Mapping, sidecar: Mapping, *, out_dir: Path | None = None) -> tuple[Path, Path]:
+def write_artefact(
+    name: str,
+    data: Mapping,
+    sidecar: Mapping,
+    *,
+    out_dir: Path | None = None,
+) -> tuple[
+    Path,
+    Path,
+]:
     directory = Path(out_dir) if out_dir is not None else DATA_DIR
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / f"{name}.json"
@@ -70,7 +81,10 @@ def write_artefact(name: str, data: Mapping, sidecar: Mapping, *, out_dir: Path 
     sidecar_data.setdefault("tool_versions", tool_versions())
     sidecar_path = directory / f"{name}.sidecar.json"
     sidecar_path.write_text(json.dumps(_jsonable(sidecar_data), indent=1) + "\n")
-    return path, sidecar_path
+    return (
+        path,
+        sidecar_path,
+    )
 
 
 # Saved in the sidecars as inputs.geometry.provenance_note (its text is part of the data).
@@ -83,7 +97,9 @@ GEOMETRY_PROVENANCE_NOTE = ("one provenance word for the whole cross-section (th
 # the whole cross-section is labelled assumed because some dimensions are not public.
 # retain each field's provenance and list assumptions without ranges.
 # the runtime loader uses this record to label values from the artifact.
-def geometry_input(xs: XSec) -> dict:
+def geometry_input(
+    xs: XSec,
+) -> dict:
     d = xs.as_dict()
     d["provenance_by_field"] = d.pop("provenance")
     d["provenance"] = "assumed"
@@ -95,7 +111,9 @@ def geometry_input(xs: XSec) -> dict:
 # the assumed geometry values that have NO range in `ranges_nm`.
 # Neither a Jacobian nor `realize` propagates their uncertainty.
 # they are the sidewall angle, every other field whose provenance starts with 'assumed', and the cladding stack.
-def unranged_assumptions(xs: XSec) -> dict:
+def unranged_assumptions(
+    xs: XSec,
+) -> dict:
     prov = dict(xs.provenance)
     out = {}
     if "sidewall_deg" not in xs.ranges_nm:
@@ -119,20 +137,36 @@ def materials_input() -> dict:
 
 # read `<name>.json` and its sidecar.
 # with `verify`, raise ValueError if the sha256 does not match.
-def load_artefact(name: str, *, verify: bool = True, out_dir: Path | None = None) -> tuple[dict, dict]:
+def load_artefact(
+    name: str,
+    *,
+    verify: bool = True,
+    out_dir: Path | None = None,
+) -> tuple[
+    dict,
+    dict,
+]:
     directory = Path(out_dir) if out_dir is not None else DATA_DIR
     path = directory / f"{name}.json"
     sidecar = json.loads((directory / f"{name}.sidecar.json").read_text())
     if verify and sidecar.get("sha256") != io_sha256_file(path):
         raise ValueError(f"{path.name}: sha256 does not match its sidecar")
-    return json.loads(path.read_text()), sidecar
+    return (
+        json.loads(path.read_text()),
+        sidecar,
+    )
 
 
 # ring radius, um, that gives the FSR (Hz) — the round-trip length is L = c / (n_g FSR), and r = L / (2 pi).
-def r_for_fsr_um(n_g: float, fsr_hz: float = FSR_DESIGN_HZ) -> float:
+def r_for_fsr_um(
+    n_g: float,
+    fsr_hz: float = FSR_DESIGN_HZ,
+) -> float:
     return C0 / (n_g * fsr_hz) / (2 * math.pi) * 1e6
 
 
 # print a progress line with the wall-clock time.
-def log(msg: str) -> None:
+def log(
+    msg: str,
+) -> None:
     print(f"[{time.strftime('%H:%M:%S')}] {msg}", flush=True)

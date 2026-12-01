@@ -44,8 +44,16 @@ def warm_start_mode(mode: str) -> str:
 # a supply-limited bank cannot hold all requested locks.
 # `return_no_code` also returns the boolean mask for rings without a code.
 # the run manifest records this mask, supply limits, and order hops.
-def warm_start_codes(plant: Plant, cfg, *, mode: str = "locked_steady_state", return_no_code: bool = False
-                     ) -> np.ndarray | tuple[np.ndarray, np.ndarray]:
+def warm_start_codes(
+    plant: Plant,
+    cfg,
+    *,
+    mode: str = "locked_steady_state",
+    return_no_code: bool = False,
+) -> np.ndarray | tuple[
+    np.ndarray,
+    np.ndarray,
+]:
     codes, no_code, _, _ = _warm_start_codes(plant, cfg, mode, stacklevel=3)
     return (codes, no_code) if return_no_code else codes
 
@@ -67,8 +75,17 @@ def reset_data_state(plant: Plant) -> dict:
 # codes, missing-code masks, and hop masks have shape `(B, N)`.
 # supply-limit masks have shape `(B,)`.
 # substitute code_min for a missing code.
-def _warm_start_codes(plant: Plant, cfg, mode: str, stacklevel: int = 2
-                      ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+def _warm_start_codes(
+    plant: Plant,
+    cfg,
+    mode: str,
+    stacklevel: int = 2,
+) -> tuple[
+    np.ndarray,
+    np.ndarray,
+    np.ndarray,
+    np.ndarray,
+]:
     mode = warm_start_mode(mode)
     if mode not in WARM_START_MODES:
         raise ValueError(f"heater_code mode must be one of {WARM_START_MODES}, got {mode!r}")
@@ -98,4 +115,9 @@ def _warm_start_codes(plant: Plant, cfg, mode: str, stacklevel: int = 2
                       f"lock code (worlds {sorted(set(np.nonzero(no_code)[0].tolist()))}); they start at code_min",
                       stacklevel=stacklevel)
         codes = np.where(no_code, float(plant.heater_params.code_lo), codes)
-    return np.rint(codes).astype(np.int64), no_code, supply_limited, hopped
+    return (
+        np.rint(codes).astype(np.int64),
+        no_code,
+        supply_limited,
+        hopped,
+    )

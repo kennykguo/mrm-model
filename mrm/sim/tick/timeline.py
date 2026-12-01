@@ -31,7 +31,7 @@ from mrm.sim.tick.heat_paths import (
     _wake_dead_sources,
 )
 from mrm.sim.tick.heat_step import (
-    _implicit_step_eng,
+    _solver_coupled_temperatures_for_tick,
 )
 from mrm.sim.tick.heaters import (
     physics_apply_heater_drive,
@@ -578,7 +578,7 @@ def _world_loop(
                 P.th_obs_ptr, th_obs_end, P.th_lag_src, P.th_heater_obs, P.th_heater_src, th_hs_tab
             )
         _pack_source_inputs(u0, u1, th_uu)
-        nf = _implicit_step_eng(
+        nf = _solver_coupled_temperatures_for_tick(
             x_th,
             tcoef,
             th_uu,

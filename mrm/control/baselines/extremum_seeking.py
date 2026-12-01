@@ -48,7 +48,10 @@ class _CommonParams:
 # Per-ring state, with the fall-off detection and recapture shared by both ES forms.
 class _EsRing:
 
-    def __init__(self, J):
+    def __init__(
+        self: _EsRing,
+        J,
+    ) -> None:
         self.st = E_RUN
         self.u = 0.0
         self.y_dc = 0.0
@@ -59,24 +62,39 @@ class _EsRing:
         self.n_fall = 0
 
     # add a block mean to the fall-off history (newest first, J entries).
-    def push(self, y):
+    def push(
+        self: _EsRing,
+        y,
+    ) -> None:
         self.hist.insert(0, y)
         del self.hist[self.J:]
 
     # True when y fell by more than fall_frac x DC below the recent maximum and is below fall_level x DC.
-    def fell(self, y, p) -> bool:
+    def fell(
+        self: _EsRing,
+        y,
+        p,
+    ) -> bool:
         if not self.hist or self.y_dc <= 0.0:
             return False
         return (max(self.hist) - y) > p.fall_frac * self.y_dc and y < p.fall_level * self.y_dc
 
-    def start_recapture(self, p):
+    def start_recapture(
+        self: _EsRing,
+        p,
+    ) -> None:
         self.st = E_RECAPTURE
         self.n_fall += 1
         self.u_guard = self.u + p.guard_codes
         self.y_seen = 0.0
 
     # one RECAPTURE step - True when the ring is red of the peak again.
-    def recapture(self, y, p, hi) -> bool:
+    def recapture(
+        self: _EsRing,
+        y,
+        p,
+        hi,
+    ) -> bool:
         if self.u >= self.u_guard and y > self.y_seen:
             self.y_seen = y
         if self.y_seen > p.recapture_level * self.y_dc and y < (1.0 - p.recapture_drop) * self.y_seen:
@@ -95,11 +113,18 @@ class _EsRing:
 # missing or invalid samples hold state.
 # all outputs are rounded and clipped to heater code limits.
 class _EsBase(BaseController):
-    def __init__(self, params=None, **overrides):
+    def __init__(
+        self: _EsBase,
+        params=None,
+        **overrides,
+    ) -> None:
         super().__init__(params, **overrides)
         self.latency_ticks = int(self.params.latency_ticks)
 
-    def reset(self, spec: ControllerSpec) -> None:
+    def reset(
+        self: _EsBase,
+        spec: ControllerSpec,
+    ) -> None:
         super().reset(spec)
         shape = (spec.n_batch, spec.n_rings)
         self.code_lo, self.code_hi = float(spec.heater_dac.code_min), float(spec.heater_dac.code_max)
@@ -108,7 +133,10 @@ class _EsBase(BaseController):
         self.first = True
         self.y = np.zeros(shape)
 
-    def step(self, obs: Observation) -> dict[str, np.ndarray]:
+    def step(
+        self: _EsBase,
+        obs: Observation,
+    ) -> dict[str, np.ndarray]:
         spec = self._require_controller_spec()
         y, ok = block_inputs(obs, self.y)
         self.y = y
@@ -137,10 +165,13 @@ class _EsBase(BaseController):
                 out[b, n] = int(np.rint(min(max(self._command(ring_state), self.code_lo), self.code_hi)))
         return {"tx.heater": out}
 
-    def ring_values(self, attr):
+    def ring_values(
+        self: _EsBase,
+        attr,
+    ) -> np.ndarray:
         return np.array([[float(getattr(r, attr)) for r in row] for row in self.rings])
 
-    def telemetry(self) -> dict[str, np.ndarray]:
+    def telemetry(self: _EsBase) -> dict[str, np.ndarray]:
         st = self.ring_values("st")
         u = self.ring_values("u")
         run = st == E_RUN
@@ -152,7 +183,10 @@ class _EsBase(BaseController):
 # perturb and observe
 
 class _PoRing(_EsRing):
-    def __init__(self, J):
+    def __init__(
+        self: _PoRing,
+        J,
+    ) -> None:
         super().__init__(J)
         self.k = 0             # step within the round
         self.acc = [0.0, 0.0, 0.0]
@@ -189,22 +223,37 @@ class ExtremumSeekingPO(_EsBase):
         curv_floor_frac: float = 2e-4    # |y+ + y- - 2 y0| floor, fraction of the DC level
         conv_codes: float = 4.0          # |move| below this -> telemetry 'locked'
 
-    def __init__(self, params=None, **overrides):
+    def __init__(
+        self: ExtremumSeekingPO,
+        params=None,
+        **overrides,
+    ) -> None:
         super().__init__(params, **overrides)
         if self.params.mode not in ("argmax", "newton"):
             raise ValueError(f"{self.name}: mode must be argmax | newton")
 
-    def _new_ring(self):
+    def _new_ring(self: ExtremumSeekingPO):
         return _PoRing(int(self.params.jump_steps))
 
-    def _start(self, r, u0, n):
+    def _start(
+        self: ExtremumSeekingPO,
+        r,
+        u0,
+        n,
+    ) -> None:
         r.u = u0
 
-    def _restart(self, r):
+    def _restart(
+        self: ExtremumSeekingPO,
+        r,
+    ) -> None:
         r.k = 0
         r.acc = [0.0, 0.0, 0.0]
 
-    def _command(self, r):
+    def _command(
+        self: ExtremumSeekingPO,
+        r,
+    ):
         if r.st != E_RUN:
             return r.u
         p = self.params
@@ -217,7 +266,11 @@ class ExtremumSeekingPO(_EsBase):
     # otherwise move toward the larger probe.
     # curv_floor_frac, gain, and max_step_codes are design hyperparameters.
     # reset probe sums each round.
-    def _update(self, r, y):
+    def _update(
+        self: ExtremumSeekingPO,
+        r,
+        y,
+    ) -> None:
         params = self.params
         dwell = params.settle_steps + params.avg_steps
         phase, dwell_step = divmod(r.k, dwell)
@@ -247,7 +300,10 @@ class ExtremumSeekingPO(_EsBase):
 # sinusoidal extremum seeking
 
 class _SineRing(_EsRing):
-    def __init__(self, J):
+    def __init__(
+        self: _SineRing,
+        J,
+    ) -> None:
         super().__init__(J)
         self.k = 0
         self.y_lp = 0.0
@@ -283,7 +339,10 @@ class ExtremumSeekingSine(_EsBase):
         stagger: bool = True              # ring n starts at phase n * 2 pi / N
         conv_tol: float = 2e-4            # |filtered xi| below this -> telemetry 'locked'
 
-    def reset(self, spec: ControllerSpec) -> None:
+    def reset(
+        self: ExtremumSeekingSine,
+        spec: ControllerSpec,
+    ) -> None:
         super().reset(spec)
         params = self.params
         controller_period_s = spec.period_s
@@ -292,18 +351,29 @@ class ExtremumSeekingSine(_EsBase):
             raise ValueError(f"{self.name}: dither_hz {params.dither_hz} needs at least 4 controller steps per period")
         self.a_lp = 1.0 - math.exp(-2.0 * math.pi * params.hpf_hz * controller_period_s)
 
-    def _new_ring(self):
+    def _new_ring(self: ExtremumSeekingSine):
         return _SineRing(int(self.params.jump_steps))
 
-    def _start(self, r, u0, n):
+    def _start(
+        self: ExtremumSeekingSine,
+        r,
+        u0,
+        n,
+    ) -> None:
         r.u = u0
         if self.params.stagger:
             r.k = int(round(n * (2.0 * math.pi / self.w) / max(self.spec.n_rings, 1)))
 
-    def _restart(self, r):
+    def _restart(
+        self: ExtremumSeekingSine,
+        r,
+    ) -> None:
         r.y_lp = 0.0
 
-    def _command(self, r):
+    def _command(
+        self: ExtremumSeekingSine,
+        r,
+    ):
         if r.st != E_RUN:
             return r.u
         return r.u + self.params.amplitude_codes * math.sin(self.w * r.k)
@@ -313,7 +383,11 @@ class ExtremumSeekingSine(_EsBase):
     # xi_lp supports lock telemetry.
     # the centre update uses the current normalized xi, not xi_lp.
     # clip the centre to hardware limits.
-    def _update(self, r, y):
+    def _update(
+        self: ExtremumSeekingSine,
+        r,
+        y,
+    ) -> None:
         params = self.params
         if r.y_lp <= 0.0:
             r.y_lp = y

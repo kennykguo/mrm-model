@@ -18,8 +18,16 @@ from mrm.units import C0
 # offset = dl/2 puts those interfaces at cell centres.
 # Outside, the cells grow
 # geometrically (x growth per cell, up to dl_coarse).
-def _grid_boundaries(lo: float, hi: float, fine_lo: float, fine_hi: float, dl: float, dl_coarse: float,
-                     offset: float = 0.0, growth: float = 1.2) -> np.ndarray:
+def _grid_boundaries(
+    lo: float,
+    hi: float,
+    fine_lo: float,
+    fine_hi: float,
+    dl: float,
+    dl_coarse: float,
+    offset: float = 0.0,
+    growth: float = 1.2,
+) -> np.ndarray:
     k0 = math.floor((fine_lo - offset) / dl)
     k1 = math.ceil((fine_hi - offset) / dl)
     core = offset + dl * np.arange(k0, k1 + 1)
@@ -42,11 +50,23 @@ def _grid_boundaries(lo: float, hi: float, fine_lo: float, fine_hi: float, dl: f
 # for a bend (radius_um), +R and -R are both solved and averaged — the difference between them is a 1/R grid artefact.
 # both values are returned.
 # Lengths in um.
-def tidy3d_mode(xs: XSec, lam_um: float, t_k: float, *, radius_um: float | None = None, dl_fine_um: float = 0.005,
-                dl_coarse_um: float = 0.08, half_width_um: float = 2.0, half_height_um: float = 1.5,
-                outer_extra_um: float = 0.0, num_pml: tuple[int, int] = (0, 0), num_modes: int = 2,
-                family: str = "TE0", n_by_material: Mapping[str, float] | None = None,
-                target_neff: float | None = None) -> dict:
+def tidy3d_mode(
+    xs: XSec,
+    lam_um: float,
+    t_k: float,
+    *,
+    radius_um: float | None = None,
+    dl_fine_um: float = 0.005,
+    dl_coarse_um: float = 0.08,
+    half_width_um: float = 2.0,
+    half_height_um: float = 1.5,
+    outer_extra_um: float = 0.0,
+    num_pml: tuple[int, int] = (0, 0),
+    num_modes: int = 2,
+    family: str = "TE0",
+    n_by_material: Mapping[str, float] | None = None,
+    target_neff: float | None = None,
+) -> dict:
     import tidy3d as td
     from tidy3d.plugins.mode import ModeSolver
     td.config.logging.level = "ERROR"

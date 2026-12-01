@@ -48,29 +48,44 @@ class Foster:
     res: np.ndarray
     meta: dict = field(default_factory=dict)
 
-    def __post_init__(self):
+    def __post_init__(
+        self: Foster,
+    ) -> None:
         self.taus = np.asarray(self.taus, float)
         self.res = np.asarray(self.res, float)
         if self.res.shape[-1] != self.taus.size:
             raise ValueError("last axis of res must match taus")
 
     @property
-    def dc(self) -> np.ndarray:
+    def dc(
+        self: Foster,
+    ) -> np.ndarray:
         return self.res.sum(axis=-1)
 
-    def freq(self, f_hz) -> np.ndarray:
+    def freq(
+        self: Foster,
+        f_hz,
+    ) -> np.ndarray:
         """Complex frequency response at f (Hz); returns shape res.shape[:-1] + (F,)."""
         s = 2j * np.pi * np.atleast_1d(np.asarray(f_hz, float))
         phi = 1.0 / (1.0 + s[None, :] * self.taus[:, None])          # (K, F)
         return self.res @ phi
 
-    def step(self, t_s) -> np.ndarray:
+    def step(
+        self: Foster,
+        t_s,
+    ) -> np.ndarray:
         """Unit-step response sum_k r_k (1 - exp(-t/tau_k)); shape res.shape[:-1] + (T,)."""
         t = np.atleast_1d(np.asarray(t_s, float))
         phi = -np.expm1(-t[None, :] / self.taus[:, None])             # (K, T)
         return self.res @ phi
 
-    def t_frac(self, frac: float = 1 - np.exp(-1.0), t_lo: float = 1e-11, t_hi: float = 1e2) -> np.ndarray:
+    def t_frac(
+        self: Foster,
+        frac: float = 1 - np.exp(-1.0),
+        t_lo: float = 1e-11,
+        t_hi: float = 1e2,
+    ) -> np.ndarray:
         """Time at which the step response first reaches ``frac`` of its DC value (default the 63 % point), per pair.
 
         Bisection on a log time axis after a dense scan; NaN where the response never reaches it."""
@@ -93,14 +108,22 @@ class Foster:
 
 
 # ------------------------------------------------------------------------------------------------- Krylov ROM
-def log_shifts(f_lo_hz: float, f_hi_hz: float, per_decade: float, include_zero: bool = True) -> np.ndarray:
+def log_shifts(
+    f_lo_hz: float,
+    f_hi_hz: float,
+    per_decade: float,
+    include_zero: bool = True,
+) -> np.ndarray:
     """Real Krylov shifts sigma = 2*pi*f (rad/s), log-spaced from f_lo to f_hi, plus sigma = 0 (the DC moments)."""
     n = max(2, int(round(np.log10(f_hi_hz / f_lo_hz) * per_decade)) + 1)
     sig = 2 * np.pi * np.logspace(np.log10(f_lo_hz), np.log10(f_hi_hz), n)
     return np.concatenate([[0.0], sig]) if include_zero else sig
 
 
-def splu_factory(A, permc_spec: str = "MMD_AT_PLUS_A"):
+def splu_factory(
+    A,
+    permc_spec: str = "MMD_AT_PLUS_A",
+):
     """Default factorization: SuperLU with a symmetric fill-reducing ordering (the FEM pencils are symmetric);
     returns a solve(X) callable for X of shape (n,) or (n, m)."""
     lu = spla.splu(sp.csc_matrix(A), permc_spec=permc_spec)
@@ -138,8 +161,16 @@ class _Basis:
         return kept
 
 
-def rational_krylov_basis(K, M, B, shifts, n_moments: int = 2, factor=splu_factory, tol: float = 1e-9,
-                          log=None) -> np.ndarray:
+def rational_krylov_basis(
+    K,
+    M,
+    B,
+    shifts,
+    n_moments: int = 2,
+    factor=splu_factory,
+    tol: float = 1e-9,
+    log=None,
+) -> np.ndarray:
     """Orthonormal basis of the block rational Krylov space  span{(sM+K)^-1 B, [(sM+K)^-1 M]^m (sM+K)^-1 B}.
 
     ``factor(A)`` must return a solve callable for (n, m) right-hand sides (SuperLU by default; an AMG-preconditioned
@@ -162,7 +193,13 @@ def rational_krylov_basis(K, M, B, shifts, n_moments: int = 2, factor=splu_facto
     return np.ascontiguousarray(basis.V[:, :basis.k])
 
 
-def galerkin_modal(K, M, B, C, V) -> Foster:
+def galerkin_modal(
+    K,
+    M,
+    B,
+    C,
+    V,
+) -> Foster:
     """Galerkin projection of (K, M, B, C) on V, diagonalized: returns the modal Foster model with res (O, S, r).
 
     The reduced pencil is symmetrized before ``scipy.linalg.eigh`` (it is symmetric up to round-off)."""
@@ -186,13 +223,25 @@ def galerkin_modal(K, M, B, C, V) -> Foster:
 
 
 # ------------------------------------------------------------------------------------------------- fitting
-def log_pole_grid(tau_min: float, tau_max: float, n: int) -> np.ndarray:
+def log_pole_grid(
+    tau_min: float,
+    tau_max: float,
+    n: int,
+) -> np.ndarray:
     """n log-spaced time constants from tau_max down to tau_min (slowest first)."""
     return np.logspace(np.log10(tau_max), np.log10(tau_min), n)
 
 
-def vector_fit_real(f_hz, H, weights, taus0, n_iter: int = 30, tau_bounds=(1e-10, 1e3), tol: float = 1e-4,
-                    log=None):
+def vector_fit_real(
+    f_hz,
+    H,
+    weights,
+    taus0,
+    n_iter: int = 30,
+    tau_bounds=(1e-10, 1e3),
+    tol: float = 1e-4,
+    log=None,
+):
     """Common-pole vector fitting with real poles.
 
     f_hz (F,), H (P, F) complex responses, weights (P, F) positive (or (F,)), taus0 (K,) initial poles.
@@ -249,7 +298,17 @@ def _design(taus, f_hz, t_s):
     return Pf, Pt
 
 
-def fit_residues(taus, f_hz, Hf, wf, t_s, Yt, wt, dc, nonneg=None):
+def fit_residues(
+    taus,
+    f_hz,
+    Hf,
+    wf,
+    t_s,
+    Yt,
+    wt,
+    dc,
+    nonneg=None,
+):
     """Residues on fixed shared poles, per response, with sum_k r_k = dc exactly.
 
     Hf (P, F) complex with weights wf (P, F); Yt (P, T) step responses with weights wt (P, T); dc (P,).
@@ -291,8 +350,21 @@ def fit_residues(taus, f_hz, Hf, wf, t_s, Yt, wt, dc, nonneg=None):
     return res, rms
 
 
-def varpro_polish(taus0, f_hz, Hf, wf, t_s, Yt, wt, dc, tau_bounds=(1e-10, 1e3), max_nfev: int = 60,
-                  min_ratio: float = 1.5, nonneg=None, log=None):
+def varpro_polish(
+    taus0,
+    f_hz,
+    Hf,
+    wf,
+    t_s,
+    Yt,
+    wt,
+    dc,
+    tau_bounds=(1e-10, 1e3),
+    max_nfev: int = 60,
+    min_ratio: float = 1.5,
+    nonneg=None,
+    log=None,
+):
     """Variable-projection refinement of the shared poles on the combined weighted residual (residues eliminated).
 
     The poles are parameterized as log tau_1 plus log-gaps g_k >= ln(min_ratio): adjacent time constants can never
@@ -329,7 +401,10 @@ def varpro_polish(taus0, f_hz, Hf, wf, t_s, Yt, wt, dc, tau_bounds=(1e-10, 1e3),
     return np.sort(taus)[::-1], info
 
 
-def separate_poles(taus, min_ratio: float = 1.15) -> np.ndarray:
+def separate_poles(
+    taus,
+    min_ratio: float = 1.15,
+) -> np.ndarray:
     """Merge-free spacing guard: adjacent time constants are pushed apart to at least ``min_ratio`` (geometric),
     keeping the geometric centre of each close pair. Avoids near-coincident poles with large opposite residues."""
     t = np.sort(np.asarray(taus, float))[::-1].copy()
@@ -346,7 +421,14 @@ def separate_poles(taus, min_ratio: float = 1.15) -> np.ndarray:
     return t
 
 
-def time_errors(model: Foster, t_s, Yref, dc_ref, t_lo: float = 1e-8, t_hi: float = 1e-2):
+def time_errors(
+    model: Foster,
+    t_s,
+    Yref,
+    dc_ref,
+    t_lo: float = 1e-8,
+    t_hi: float = 1e-2,
+):
     """max_t |y_model - y_ref| / |dc_ref| over t_lo <= t <= t_hi, per pair (leading shape of model.res)."""
     t = np.asarray(t_s, float)
     m = (t >= t_lo * (1 - 1e-9)) & (t <= t_hi * (1 + 1e-9))
@@ -355,7 +437,13 @@ def time_errors(model: Foster, t_s, Yref, dc_ref, t_lo: float = 1e-8, t_hi: floa
     return e
 
 
-def freq_errors(model: Foster, f_hz, Href, band_floor: float | None = None, dc_ref=None):
+def freq_errors(
+    model: Foster,
+    f_hz,
+    Href,
+    band_floor: float | None = None,
+    dc_ref=None,
+):
     """Magnitude (dB) and phase (deg) error of the model against Href at f, per pair.
 
     If ``band_floor`` is given, only frequencies where |Href| >= band_floor*|dc_ref| count (cross terms: their
@@ -376,10 +464,25 @@ def freq_errors(model: Foster, f_hz, Href, band_floor: float | None = None, dc_r
     return db.max(axis=-1), deg.max(axis=-1), fmax
 
 
-def fit_common_foster(f_hz, Hf, t_s, Yt, dc, n_poles: int, tau_min: float, tau_max: float,
-                      floor_vf: float = 1e-2, floor_fit: float = 1e-3, time_weight: float = 1.0,
-                      polish_idx=None, polish: bool = True, vf_iter: int = 30, nonneg=None, min_ratio: float = 1.5,
-                      log=None):
+def fit_common_foster(
+    f_hz,
+    Hf,
+    t_s,
+    Yt,
+    dc,
+    n_poles: int,
+    tau_min: float,
+    tau_max: float,
+    floor_vf: float = 1e-2,
+    floor_fit: float = 1e-3,
+    time_weight: float = 1.0,
+    polish_idx=None,
+    polish: bool = True,
+    vf_iter: int = 30,
+    nonneg=None,
+    min_ratio: float = 1.5,
+    log=None,
+):
     """Common real-pole Foster fit of P responses (the ARCHITECTURE 5.3 form), returns (taus, res (P, K), info).
 
     Hf (P, F) complex frequency data, Yt (P, T) step data, dc (P,) exact DC gains (imposed). Each response is

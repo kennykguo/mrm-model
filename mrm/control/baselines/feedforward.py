@@ -61,7 +61,10 @@ class FeedForwardPI(PiLock):
         predict: str = "interpolate"       # hold | interpolate (first-order hold between deliveries, one period more lag, no steps) | extrapolate (filtered slope over the latency)
         slope_tau_s: float = 2e-3          # filter of the sensor slope (s)
 
-    def reset(self, spec: ControllerSpec) -> None:
+    def reset(
+        self: FeedForwardPI,
+        spec: ControllerSpec,
+    ) -> None:
         super().reset(spec)
         params = self.params
         if not spec.temp_sensors:
@@ -102,7 +105,10 @@ class FeedForwardPI(PiLock):
     # otherwise divide nominal pm/K by nominal pm/code.
     # ff_scale is a gain-trim hyperparameter.
     # floor codes at one.
-    def _k_ff(self, code: np.ndarray) -> np.ndarray:
+    def _k_ff(
+        self: FeedForwardPI,
+        code: np.ndarray,
+    ) -> np.ndarray:
         params = self.params
         gain_code = np.maximum(code, 1.0)
         if params.ff_codes_per_k is not None:
@@ -121,7 +127,11 @@ class FeedForwardPI(PiLock):
     # feeding the correction into its own 1/code gain caused earlier large negative runaway.
     # recorded A1 failures reached -7e3 codes at 55 ms and -8e7 at 58 ms on ring zero, then zero heater/FAULT.
     # taking feedforward into state on LOCK exit also prevents stale corrections from disrupting recovery.
-    def _ff_codes(self, u: np.ndarray, dT: np.ndarray) -> np.ndarray:
+    def _ff_codes(
+        self: FeedForwardPI,
+        u: np.ndarray,
+        dT: np.ndarray,
+    ) -> np.ndarray:
         if self.ff_quadratic:
             gain_code = np.maximum(u, 1.0)
             ff = np.sqrt(np.maximum(u * u - 2.0 * gain_code * self._k_ff(gain_code) * dT, 0.0)) - u
@@ -130,14 +140,27 @@ class FeedForwardPI(PiLock):
         return np.clip(ff, self.code_lo - u, self.code_hi - u)
 
     # the integrator range in which u + ff (`_ff_codes`) stays inside [code_lo, code_hi].
-    def _u_range(self, u: np.ndarray, dT: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    def _u_range(
+        self: FeedForwardPI,
+        u: np.ndarray,
+        dT: np.ndarray,
+    ) -> tuple[
+        np.ndarray,
+        np.ndarray,
+    ]:
         lo, hi = self.code_lo, self.code_hi
         if self.ff_quadratic:
             c = np.maximum(u, 1.0)
             b = 2.0 * c * self._k_ff(c) * dT
-            return np.sqrt(np.maximum(lo * lo + b, 0.0)), np.sqrt(np.maximum(hi * hi + b, 0.0))
+            return (
+                np.sqrt(np.maximum(lo * lo + b, 0.0)),
+                np.sqrt(np.maximum(hi * hi + b, 0.0)),
+            )
         k = self._k_ff(u) * dT
-        return lo + k, hi + k
+        return (
+            lo + k,
+            hi + k,
+        )
 
     # update the PI state, predict temperature, then add feedforward to applied heater code.
     # convert temperature code to Celsius.
@@ -156,7 +179,10 @@ class FeedForwardPI(PiLock):
     # stop type-two velocity from pushing farther into a rail.
     # finally compute ff from u and temperature change.
     # PI keeps correcting residual monitor error through u, preserving its gain schedule under quadratic tuning.
-    def step(self, obs: Observation) -> dict[str, np.ndarray]:
+    def step(
+        self: FeedForwardPI,
+        obs: Observation,
+    ) -> dict[str, np.ndarray]:
         spec = self._require_controller_spec()
         params = self.params
         # sensor reading (held between deliveries - the new flag marks a delivery)
@@ -224,7 +250,7 @@ class FeedForwardPI(PiLock):
             # the PI integrator u keeps closing the loop on the monitor (it integrates the residual) - its gain schedule u_ref / u stays exact - with the quadratic law the tuning goes as c^2 = u^2 - const dT
         return {"tx.heater": out.astype(np.int64)}
 
-    def telemetry(self) -> dict[str, np.ndarray]:
+    def telemetry(self: FeedForwardPI) -> dict[str, np.ndarray]:
         telemetry = super().telemetry()
         shape = telemetry["state"].shape
         dT = np.broadcast_to(np.where(np.isfinite(self.t_ref), self.t_meas - self.t_ref, np.nan), shape)

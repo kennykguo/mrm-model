@@ -61,7 +61,9 @@ IMEC_UCUT = (float(np.sqrt(27.0 * 45.0 / np.pi)), 17.5)
 
 
 # ThermalConfig of the imec ring (the assumed geometry listed above), with any field overridden by `over`.
-def imec_config(**over) -> ThermalConfig:
+def imec_config(
+    **over,
+) -> ThermalConfig:
     base = dict(family="metal_above", film_nm=220.0, lam_m=1.55e-6, width_nm=450.0, slab_nm=70.0, slab_in_um=1.5,
                 slab_out_um=1.5, box_um=2.0, sub_um=240.0, die_side_mm=0.24, bottom_bc="dirichlet",
                 clad_um=1.2 + 0.22, beol_lo_um=1.5, beol_hi_um=0.5, pass_um=1.0, fill_lo=0.15, fill_hi=0.0,
@@ -73,7 +75,9 @@ def imec_config(**over) -> ThermalConfig:
 
 # the material table from Table I of Coenen 2022 (CO22-JLT), in the form of `material_table`.
 # a variant only - the nominal replication uses mrm.materials.
-def imec_material_table(cfg: ThermalConfig) -> dict:
+def imec_material_table(
+    cfg: ThermalConfig,
+) -> dict:
     rc = lambda rho, cp: rho * cp  # noqa: E731
     si = (150.0, 150.0, rc(2320, 700))
     ox = (1.0, 1.0, rc(2200, 635))
@@ -88,7 +92,11 @@ def imec_material_table(cfg: ThermalConfig) -> dict:
 
 
 # n_eff of the rib TE0 (bent at R) from femwell with mrm.materials indices at (lambda, T).
-def _neff_femwell(cfg: ThermalConfig, lam_m: float, t_k: float) -> float:
+def _neff_femwell(
+    cfg: ThermalConfig,
+    lam_m: float,
+    t_k: float,
+) -> float:
     c2 = dataclasses.replace(cfg, lam_m=lam_m, t_k=t_k, mode_weight="femwell")
     return float(_mode_weight_impl(c2).info["n_eff"])
 
@@ -96,7 +104,9 @@ def _neff_femwell(cfg: ThermalConfig, lam_m: float, t_k: float) -> float:
 # dlambda/dT of the ring from femwell n_eff by central differences (+/-10 K and +/-5 nm).
 # dlambda/dT = (lambda / n_g) (dn_eff/dT + n_eff alpha_L), with n_g = n_eff - lambda dn_eff/dlambda and alpha_L the linear thermal expansion of Si (1/K).
 # results in pm/K.
-def _dlambda_dt_arrays(cfg: ThermalConfig) -> dict:
+def _dlambda_dt_arrays(
+    cfg: ThermalConfig,
+) -> dict:
     lam, T = cfg.lam_m, cfg.t_k
     n0 = _neff_femwell(cfg, lam, T)
     dT = 10.0
@@ -113,7 +123,9 @@ def _dlambda_dt_arrays(cfg: ThermalConfig) -> dict:
 
 
 # Our own dlambda/dT of a ring cross-section (see `_dlambda_dt_arrays`), run in a subprocess so that the femwell memory goes back to the OS.
-def mode_dlambda_dt(cfg: ThermalConfig) -> dict:
+def mode_dlambda_dt(
+    cfg: ThermalConfig,
+) -> dict:
     import concurrent.futures as cf
     import multiprocessing as mp
     with cf.ProcessPoolExecutor(max_workers=1, mp_context=mp.get_context("spawn")) as ex:
@@ -125,8 +137,14 @@ def mode_dlambda_dt(cfg: ThermalConfig) -> dict:
 # undercut - (radius, depth), um, of an air cavity under the ring, or None.
 # Observers - the rib volume average (imec's waveguide node), the heater, and with `mw` the mode-weighted ring observer (then that one is the waveguide).
 # returns the gains (C/mW), the 63 % times (us), the heater-to-waveguide coupling and, with two_pole, a two-pole Foster fit.
-def imec_run(cfg: ThermalConfig, scale: float, material_set: str = "mrm", undercut=None, mw: ModeWeight | None = None,
-             two_pole: bool = True) -> dict:
+def imec_run(
+    cfg: ThermalConfig,
+    scale: float,
+    material_set: str = "mrm",
+    undercut=None,
+    mw: ModeWeight | None = None,
+    two_pole: bool = True,
+) -> dict:
     rects = ring_geometry(cfg)
     if undercut is not None:
         r_uc, depth = undercut
@@ -171,7 +189,12 @@ def imec_run(cfg: ThermalConfig, scale: float, material_set: str = "mrm", underc
 # VAL-8e - the two-pole fit (a cross-check only).
 # Full runs add the sweeps of the unprinted geometry and a bounded geometry search.
 # Writes thermal_val8_imec.json and its sidecar into `out` and returns the comparison.
-def stage_val8(fams, films, opts, out):
+def stage_val8(
+    fams,
+    films,
+    opts,
+    out,
+):
     scales = (2.0, 1.414, 1.0) if not opts.quick else (3.0,)
     cfg0 = imec_config(mode_weight="uniform_core" if opts.quick else "femwell")
     mw = mode_weight(cfg0) if not opts.quick else None
@@ -269,7 +292,9 @@ def stage_val8(fams, films, opts, out):
 # copy the schema, file hash, inputs, solver versions, mesh and validation from the stored data file.
 # read current material provenance separately.
 # no solver is required.
-def write_val8_sidecar(path) -> pathlib.Path:
+def write_val8_sidecar(
+    path,
+) -> pathlib.Path:
     path = pathlib.Path(path)
     d = json.loads(path.read_text())
     comp = d.get("comparison", {})

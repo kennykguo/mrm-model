@@ -80,11 +80,11 @@ def released_keys(knowledge: Iterable[str]) -> frozenset:
     return frozenset(out)
 
 
-def _model_excluded(key: str) -> bool:
+def _validation_model_excluded(key: str) -> bool:
     return key.startswith(MODEL_EXCLUDED_PREFIXES) and key not in MODEL_SCENARIO_KEYS
 
 
-def _who_releases(key: str) -> list[str]:
+def _helper_who_releases(key: str) -> list[str]:
     return sorted(t for t, keys in token_keys().items() if key in keys)
 
 
@@ -109,7 +109,11 @@ class NominalView:
 
     __slots__ = ("_design", "_knowledge", "_keys", "_model", "_model_cfg", "_fp")
 
-    def __init__(self, design: Any, knowledge: Iterable[str] = ()):
+    def __init__(
+        self: NominalView,
+        design: Any,
+        knowledge: Iterable[str] = (),
+    ) -> None:
         if isinstance(design, NominalView):
             design = design._design
         self._design = design
@@ -121,19 +125,25 @@ class NominalView:
 
     # -- access
     @property
-    def knowledge(self) -> tuple:
+    def knowledge(self: NominalView) -> tuple:
         return self._knowledge
 
-    def released(self, key: str) -> bool:
+    def released(
+        self: NominalView,
+        key: str,
+    ) -> bool:
         """True if a granted token releases ``key``."""
         if key in self._keys:
             return True
-        return self._model and not _model_excluded(key)
+        return self._model and not _validation_model_excluded(key)
 
-    def _check(self, key: str) -> None:
+    def _check(
+        self: NominalView,
+        key: str,
+    ) -> None:
         if not self.released(key):
-            who = _who_releases(key)
-            if _model_excluded(key):
+            who = _helper_who_releases(key)
+            if _validation_model_excluded(key):
                 why = ("the experiment section (seeds, world choices) and the scenario are never part of the nominal "
                        "design a controller may read")
             elif who:
@@ -143,7 +153,11 @@ class NominalView:
             raise KnowledgeError(f"spec.nominal: {key!r} is not released by controller_interface.knowledge "
                                  f"{list(self._knowledge)}: {why} (07 D13, P1-1)")
 
-    def get(self, key: str, default: Any = None) -> Any:
+    def get(
+        self: NominalView,
+        key: str,
+        default: Any = None,
+    ) -> Any:
         """The design's value of a released key (config units, as the design's own ``get``)."""
         self._check(key)
         get = helper_design_getter(self._design)
@@ -151,7 +165,11 @@ class NominalView:
             return default
         return get(key, default)
 
-    def si(self, key: str, default: Any = None):
+    def si(
+        self: NominalView,
+        key: str,
+        default: Any = None,
+    ):
         """The design's value of a released key in SI."""
         self._check(key)
         si = helper_design_getter(self._design, si=True)
@@ -166,14 +184,14 @@ class NominalView:
         return helper_to_si(key, v)
 
     @property
-    def leaves(self) -> dict:
+    def leaves(self: NominalView) -> dict:
         """The design's leaves of the released keys (a Config's ``Leaf`` objects, with their ranges)."""
         lv = getattr(self._design, "leaves", None)
         if not isinstance(lv, Mapping):
             return {}
         return {k: v for k, v in lv.items() if self.released(k)}
 
-    def model_config(self):
+    def model_config(self: NominalView):
         """The nominal model for ``mrm.params.realize`` (``model_nominal`` only): the design without the experiment
         section and without the scenario section beyond its operating point (cached)."""
         if not self._model:
@@ -186,13 +204,13 @@ class NominalView:
             if callable(without):
                 self._model_cfg = without(MODEL_EXCLUDED_PREFIXES, keep=MODEL_SCENARIO_KEYS)
             elif isinstance(d, Mapping):
-                self._model_cfg = {k: v for k, v in d.items() if not _model_excluded(str(k))}
+                self._model_cfg = {k: v for k, v in d.items() if not _validation_model_excluded(str(k))}
             else:
                 raise TypeError(f"spec.nominal: cannot build the nominal model from {type(d).__name__}")
         return self._model_cfg
 
     # -- identity
-    def fingerprint(self) -> str:
+    def fingerprint(self: NominalView) -> str:
         """sha256 (16 hex) of the tokens and of what they release (the model config's hash under model_nominal):
         independent of the experiment section, so of the seeds and world choices (07 D13)."""
         if self._fp is None:
@@ -215,24 +233,30 @@ class NominalView:
             self._fp = hashlib.sha256(blob.encode()).hexdigest()[:16]
         return self._fp
 
-    def to_dict(self) -> dict:
+    def to_dict(self: NominalView) -> dict:
         return {"knowledge": list(self._knowledge), "fingerprint": self.fingerprint()}
 
-    def __eq__(self, other) -> bool:
+    def __eq__(
+        self: NominalView,
+        other,
+    ) -> bool:
         """Equal views: the same tokens over equal designs (a Config compares by identity)."""
         if not isinstance(other, NominalView):
             return NotImplemented
         return self._knowledge == other._knowledge and (self._design is other._design
                                                         or self._design == other._design)
 
-    def __hash__(self) -> int:
+    def __hash__(self: NominalView) -> int:
         return hash((self._knowledge, self.fingerprint()))
 
-    def __repr__(self) -> str:
+    def __repr__(self: NominalView) -> str:
         return f"NominalView(knowledge={list(self._knowledge)}, design={type(self._design).__name__})"
 
 
-def knowledge_view(design: Any, knowledge: Iterable[str]) -> NominalView | None:
+def knowledge_view(
+    design: Any,
+    knowledge: Iterable[str],
+) -> NominalView | None:
     """``design`` filtered by ``knowledge`` (None stays None; a view is re-filtered by the new tokens)."""
     if design is None:
         return None

@@ -39,7 +39,7 @@ from mrm.sim.tick.layout import (
     WI_ORACLE_NEXT,
 )
 from mrm.sim.tick.views import (
-    _world_row,
+    _helper_world_row,
 )
 
 
@@ -59,10 +59,16 @@ from mrm.sim.tick.views import (
 # h can at most double from the previous step.
 # after reset, start with one tick while the rate estimate develops.
 @njit(cache=True)
-def _auto_substep(P, S, b, k, k_end):
+def _auto_substep(
+    P,
+    S,
+    b,
+    k,
+    k_end,
+):
     bb = b if P.sc_comp_f.shape[0] > 1 else 0
     return _auto_substep_a(k, k_end, P.n_rings, P.fast_on, P.au_max_pow, P.reset_protocol, P.ramp_ticks, P.oracle_on,
-                           P.bi_noise_per, _world_row(P.bi_noise, b), P.au_max_det, P.au_pabs_tol,
+                           P.bi_noise_per, _helper_world_row(P.bi_noise, b), P.au_max_det, P.au_pabs_tol,
                            S.world_int[b], S.world_float[b], S.ring_int[b], S.ring_int8[b], S.ring_float[b],
                            S.ring_bool[b], S.pipe_meta[b], S.pipe_ticks[b], S.he_fifo[b], S.bi_fifo[b], P.sc_sig_i,
                            P.sc_sig_f, P.sc_def, P.sc_comp, P.sc_comp_i, P.sc_comp_f[bb], P.sc_tab[bb], P.sc_keys[b],
@@ -71,14 +77,51 @@ def _auto_substep(P, S, b, k, k_end):
 
 
 # apply `_auto_substep` rules to one world's arrays in the same order.
-# the held-signal check evaluates the scenario with generators.assembly_world_disturbances, as `_scenario_eval` does.
+# the held-signal check evaluates the scenario with generators.assembly_world_disturbances, as `_assembly_world_scenario_values` does.
 # the array interface avoids copying KParams and KState descriptors each tick.
 @njit(cache=True, _nrt=False)
-def _auto_substep_a(k, k_end, n_rings, fast_on, au_max_pow, reset_protocol, ramp_ticks, oracle_on,
-                    bi_noise_per, bi_noise, au_max_det, au_pabs_tol, world_int, world_float, ring_int, ring_int8,
-                    ring_float, ring_bool, pipe_meta, pipe_ticks, he_fifo, bi_fifo, sc_sig_i, sc_sig_f, sc_def, sc_comp,
-                    sc_comp_i, sc_comp_f, sc_tab, sc_keys, sc_cache, sc_vp, sc_v0, sc_v1, sc_va, rec_i, rec_idx,
-                    rec_cnt, mp_i, m_ai):
+def _auto_substep_a(
+    k,
+    k_end,
+    n_rings,
+    fast_on,
+    au_max_pow,
+    reset_protocol,
+    ramp_ticks,
+    oracle_on,
+    bi_noise_per,
+    bi_noise,
+    au_max_det,
+    au_pabs_tol,
+    world_int,
+    world_float,
+    ring_int,
+    ring_int8,
+    ring_float,
+    ring_bool,
+    pipe_meta,
+    pipe_ticks,
+    he_fifo,
+    bi_fifo,
+    sc_sig_i,
+    sc_sig_f,
+    sc_def,
+    sc_comp,
+    sc_comp_i,
+    sc_comp_f,
+    sc_tab,
+    sc_keys,
+    sc_cache,
+    sc_vp,
+    sc_v0,
+    sc_v1,
+    sc_va,
+    rec_i,
+    rec_idx,
+    rec_cnt,
+    mp_i,
+    m_ai,
+):
     if fast_on != 0:
         return 1
     hmax = np.int64(1) << au_max_pow

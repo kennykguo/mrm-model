@@ -63,7 +63,7 @@ def test_steady_state_matches_closed_forms_and_plant_tcmt():
     for _ in range(20):
         delta = rng.uniform(-3, 3) * KAP / 2
         g = complex(rng.normal(), rng.normal()) * 0.2 * KAP
-        a1, a2 = tcmt_time.tcmt_steady_nb(delta, ki, ke, kd, g, 1.0 + 0j)
+        a1, a2 = tcmt_time.solver_steady_ring_fields(delta, ki, ke, kd, g, 1.0 + 0j)
         d = 0.5 * KAP + 1j * delta
         den = d * d + abs(g) ** 2
         assert abs((1 - 1j * math.sqrt(ke) * a1) - (1 - ke * d / den)) < 1e-12
@@ -93,7 +93,7 @@ def test_integrator_exact_for_constant_rates():
     k = 7
     out1 = np.empty(k + 1, complex)
     out2 = np.empty(k + 1, complex)
-    tcmt_time.tcmt_run_nb(h, 1.0 + 0j, ke, kd, g, np.full(2 * k + 1, delta), np.full(2 * k + 1, ki), a0[0], a0[1],
+    tcmt_time.solver_time_dependent_ring_fields(h, 1.0 + 0j, ke, kd, g, np.full(2 * k + 1, delta), np.full(2 * k + 1, ki), a0[0], a0[1],
                           out1, out2)
     ass = -np.linalg.solve(m, bvec)
     for j in range(k + 1):
@@ -129,7 +129,7 @@ def test_integrator_against_dop853_time_varying():
     def ki_fn(t):
         return ki * (1.0 - 0.05 * math.tanh((t - 20e-12) / 2e-12))
 
-    a1s, a2s = tcmt_time.tcmt_steady_nb(delta_fn(0.0), ki_fn(0.0), ke, kd, g, 1.0 + 0j)
+    a1s, a2s = tcmt_time.solver_steady_ring_fields(delta_fn(0.0), ki_fn(0.0), ke, kd, g, 1.0 + 0j)
     sol = solve_ivp(_tcmt_rhs(delta_fn, ki_fn, ke, kd, g, t_end, None), (0, t_end),
                     [a1s.real, a1s.imag, a2s.real, a2s.imag], method="DOP853", rtol=1e-11, atol=1e-18,
                     dense_output=True)
@@ -139,7 +139,7 @@ def test_integrator_against_dop853_time_varying():
         th = np.arange(2 * k + 1) * h / 2
         out1 = np.empty(k + 1, complex)
         out2 = np.empty(k + 1, complex)
-        tcmt_time.tcmt_run_nb(h, 1.0 + 0j, ke, kd, g, np.array([delta_fn(t) for t in th]),
+        tcmt_time.solver_time_dependent_ring_fields(h, 1.0 + 0j, ke, kd, g, np.array([delta_fn(t) for t in th]),
                               np.array([ki_fn(t) for t in th]), a1s, a2s, out1, out2)
         y = sol.sol(np.arange(k + 1) * h)
         err = max(np.max(np.abs(out1 - (y[0] + 1j * y[1]))), np.max(np.abs(out2 - (y[2] + 1j * y[3]))))
@@ -382,7 +382,7 @@ def test_simulate_end_to_end_against_dop853():
         return [((vs - vp) / 50.0 - (vp - vj) / r) / 4e-15, (vp - vj) / (r * c), d1.real, d1.imag, d2.real, d2.imag]
     t0 = -nwarm * tb
     vs0 = driver.nrz_source_nb(t0, bits, tb, sig, lo, hi)
-    a1, a2 = tcmt_time.tcmt_steady_nb(float(np.interp(vs0, v, delta_tab)), float(np.interp(vs0, v, ki_tab)), ke, kd, g,
+    a1, a2 = tcmt_time.solver_steady_ring_fields(float(np.interp(vs0, v, delta_tab)), float(np.interp(vs0, v, ki_tab)), ke, kd, g,
                                       1.0 + 0j)
     sol = solve_ivp(rhs, (t0, w.t_s[-1]), [vs0, vs0, a1.real, a1.imag, a2.real, a2.imag], method="DOP853",
                     rtol=1e-10, atol=1e-12, t_eval=w.t_s, max_step=0.2e-12)

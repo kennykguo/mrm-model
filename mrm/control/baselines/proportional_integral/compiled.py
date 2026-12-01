@@ -106,7 +106,10 @@ _OVER = int(ObsId.ADC_OVERRANGE)
 
 # compiled init - the parameter arrays from the spec arrays and PiLockCompiled's user parameters, and the state.
 @nb.njit(cache=True)
-def pi_init(spec_i64, spec_f64):
+def pi_init(
+    spec_i64,
+    spec_f64,
+):
     n = spec_i64[api.SPEC_I_N_RINGS]
     p = np.zeros(_IP_INIT_CODES + n + 2, dtype=np.int64)
     p[_IP_N_RINGS] = n
@@ -140,12 +143,27 @@ def pi_init(spec_i64, spec_f64):
         s_f[i * R + _FS_PEAK] = pf[_FP_TABLES + i]            # peak (factory table or 0)
         s_f[i * R + _FS_SLOPE] = pf[_FP_TABLES + n + i]       # slope (factory table or nan)
         s_i[1 + _IS_PER_RING * i + _IS_FRESH] = 1
-    return p, pf, s_i, s_f
+    return (
+        p,
+        pf,
+        s_i,
+        s_f,
+    )
 
 
 # compiled twin of _pi_error.
 @nb.njit(cache=True)
-def _pi_error_c(y, u, u_ref, peak, slope, f, law, smin, smax):
+def _pi_error_c(
+    y,
+    u,
+    u_ref,
+    peak,
+    slope,
+    f,
+    law,
+    smin,
+    smax,
+):
     s = abs(slope)
     if not (s > 0.0) or math.isinf(s):
         s = 1.0
@@ -154,9 +172,20 @@ def _pi_error_c(y, u, u_ref, peak, slope, f, law, smin, smax):
 
 # compiled twin of _fit_slope (same operations, same order) - bu, by - offsets of the record in sf.
 @nb.njit(cache=True)
-def _fit_slope_c(sf, bu, by, j_end, f, peak, K):
+def _fit_slope_c(
+    sf,
+    bu,
+    by,
+    j_end,
+    f,
+    peak,
+    K,
+):
     if j_end < 2:
-        return math.nan, sf[bu]
+        return (
+            math.nan,
+            sf[bu],
+        )
     peak_index = 0
     for j in range(1, j_end):
         if sf[by + j] > sf[by + peak_index]:
@@ -201,12 +230,22 @@ def _fit_slope_c(sf, bu, by, j_end, f, peak, K):
             g0 = 2.0 * math.sqrt(peak / y0 - 1.0) * y0 * y0
             gf = 2.0 * math.sqrt(1.0 / f - 1.0) * target * target
             d_monitor_d_heater_code = d_monitor_d_heater_code * gf / g0
-    return d_monitor_d_heater_code, sf[bu + crossing_index]
+    return (
+        d_monitor_d_heater_code,
+        sf[bu + crossing_index],
+    )
 
 
 # compiled twin of _fit_tail (same operations, same order).
 @nb.njit(cache=True)
-def _fit_tail_c(sf, bu, by, n, K, y_clip):
+def _fit_tail_c(
+    sf,
+    bu,
+    by,
+    n,
+    K,
+    y_clip,
+):
     lo = n - 2 * K - 1 if n - 2 * K - 1 > 0 else 0
     valid_count = 0
     code_sum = 0.0
@@ -217,7 +256,10 @@ def _fit_tail_c(sf, bu, by, n, K, y_clip):
             monitor_sum += sf[by + j]
             valid_count += 1
     if valid_count < 2:
-        return math.nan, sf[bu + n - 1] if n > 0 else 0.0
+        return (
+            math.nan,
+            sf[bu + n - 1] if n > 0 else 0.0,
+        )
     mean_code = code_sum / valid_count
     mean_monitor = monitor_sum / valid_count
     cross_sum = 0.0
@@ -228,7 +270,10 @@ def _fit_tail_c(sf, bu, by, n, K, y_clip):
             cross_sum += du * (sf[by + j] - mean_monitor)
             code_square_sum += du * du
     d_monitor_d_heater_code = cross_sum / code_square_sum if code_square_sum > 0.0 else math.nan
-    return d_monitor_d_heater_code, sf[bu + n - 1]
+    return (
+        d_monitor_d_heater_code,
+        sf[bu + n - 1],
+    )
 
 
 # run the compiled twin of _pi_ring_step with the same operations and ordering.
@@ -238,7 +283,14 @@ def _fit_tail_c(sf, bu, by, n, K, y_clip):
 # constants below define the ABI.
 # shared _fit_slope_c/_fit_tail_c mirror the Python fits without creating array views.
 @nb.njit(cache=True)
-def pi_step(p, pf, s, sf, obs, act):
+def pi_step(
+    p,
+    pf,
+    s,
+    sf,
+    obs,
+    act,
+) -> None:
     n_r = p[_IP_N_RINGS]
     m_max = p[_IP_M]
     start = p[_IP_START]

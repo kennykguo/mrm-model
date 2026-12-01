@@ -710,7 +710,7 @@ def build(preset: str = "g26") -> dict:
     for name in metrics.TRUTH_FIELDS:
         node("truth." + name, 5, g_tr, label=name, type="truth", symbol=state_spec.TRUTH_SYMBOLS.get(name, ""),
              meaning=truth_comments.get(name, ""),
-             unit=_unit_from_name(name), storage=f"S.truth[:, {metrics.TR[name]}]", updated_by=["truth._truth_a"])
+             unit=_unit_from_name(name), storage=f"S.truth[:, {metrics.TR[name]}]", updated_by=["truth._physics_evaluate_world_truth"])
         deps_of["truth." + name] = state_spec.TRUTH_SOURCES.get(name, "").split()
     slot_comments = _comments(ROOT / "mrm" / "sim" / "scoring" / "fields.py", r"^(A[FI]_[A-Z0-9_]+) = [^#]*#\s*(.*)$")
     g_m = group("out:metrics", 5, "Summary metrics", "Per-ring results of mrm.sim.metrics.packing_run_scores from the "

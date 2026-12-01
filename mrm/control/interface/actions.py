@@ -26,7 +26,11 @@ from mrm.core.channels import INT64_MAX, BindingError, ChannelError
 # validate() returns copies in each channel's required data type.
 class ActionValidator:
 
-    def __init__(self, spec: ControllerSpec, on_out_of_range: str | None = None):
+    def __init__(
+        self: ActionValidator,
+        spec: ControllerSpec,
+        on_out_of_range: str | None = None,
+    ) -> None:
         self.spec = spec
         self.mode = spec.on_out_of_range if on_out_of_range is None else on_out_of_range
         if self.mode not in ON_OUT_OF_RANGE:
@@ -37,16 +41,19 @@ class ActionValidator:
         }
 
     # set the clip counts to zero.
-    def reset(self) -> None:
+    def reset(self: ActionValidator) -> None:
         for clip_counts in self.counts.values():
             clip_counts[...] = 0
 
     # Per channel, per element - number of steps in which the command was clipped.
-    def saturation_counts(self) -> dict[str, np.ndarray]:
+    def saturation_counts(self: ActionValidator) -> dict[str, np.ndarray]:
         return {channel_name: clip_counts.copy() for channel_name, clip_counts in self.counts.items()}
 
     # check command ownership, shapes, integer types, and limits - return converted copies.
-    def validate(self, actions: Mapping[str, Any]) -> dict[str, np.ndarray]:
+    def validate(
+        self: ActionValidator,
+        actions: Mapping[str, Any],
+    ) -> dict[str, np.ndarray]:
         if not isinstance(actions, Mapping):
             raise TypeError(
                 f"controller step() must return a dict of channel -> array (use {{}} to hold every "
@@ -106,7 +113,10 @@ class ActionValidator:
 # a negative active_ring updates all rings.
 # Merge before validation so only commands actually applied are range-checked and counted.
 def merge_round_robin(
-    spec: ControllerSpec, actions: Mapping[str, Any], held: np.ndarray, active_ring: int
+    spec: ControllerSpec,
+    actions: Mapping[str, Any],
+    held: np.ndarray,
+    active_ring: int,
 ) -> Mapping[str, Any]:
     if active_ring < 0 or not isinstance(actions, Mapping):
         return actions
@@ -146,7 +156,10 @@ TELEMETRY_KEYS: dict[str, str] = {
 # check diagnostic arrays and return float64 copies.
 # each value must have shape (B, N) and a numeric or boolean type.
 # Standard names are listed in TELEMETRY_KEYS - other names are also allowed.
-def validate_telemetry(tel: Mapping[str, Any], spec: ControllerSpec) -> dict[str, np.ndarray]:
+def validate_telemetry(
+    tel: Mapping[str, Any],
+    spec: ControllerSpec,
+) -> dict[str, np.ndarray]:
     validated_telemetry = {}
     expected_shape = (spec.n_batch, spec.n_rings)
     for metric_name, metric_values in tel.items():

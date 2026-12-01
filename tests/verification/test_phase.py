@@ -224,10 +224,10 @@ def test_rigid_comb_against_the_solver_table():
         t_lock = optimize.brentq(lambda t_k: nl_hot(lam_line, t_k) - m * lam_line, t_ref, t_ref + 400.0)
         fsr_m = lam_r ** 2 * pnom.optics.fsr_hz[0, n] / C0
         for k in (-2, -1, 1, 2):
-            x_k = kernel.cold_coordinate(rp, lam_r - k * fsr_m, float(m + k))
+            x_k = kernel.solver_cold_phase_coordinate(rp, lam_r - k * fsr_m, float(m + k))
             solver = optimize.brentq(lambda x: nl_hot(x, t_lock) - (m + k) * x, x_k, x_k + 2.0 * delta, xtol=1e-18)
             kappas.append((solver - (x_k + delta)) / (delta * (x_k - lam_r) * 1e9))   # per nm of order distance
-        x_m = kernel.cold_coordinate(rp, lam_r, float(m))
+        x_m = kernel.solver_cold_phase_coordinate(rp, lam_r, float(m))
         assert x_m + delta == pytest.approx(lam_line, abs=1e-16)                    # the locked order: exact
     kappas = np.asarray(kappas)
     print(f"\nrigid-comb error rate kappa: {kappas.min():.3e} .. {kappas.max():.3e} per nm (x shift x distance)")

@@ -108,7 +108,10 @@ class BitStatLock(BaseController):
     name = "bitstat_lock"
     Params = BitStatParams
 
-    def reset(self, spec: ControllerSpec) -> None:
+    def reset(
+        self: BitStatLock,
+        spec: ControllerSpec,
+    ) -> None:
         super().reset(spec)
         require_simultaneous(spec, self.name)
         if "datapath.bitstat_threshold" not in spec.actuators:
@@ -164,7 +167,14 @@ class BitStatLock(BaseController):
         self.alpha_floor = max(p.alpha_min, 0.55) if p.mode == "ratio" else p.alpha_min
 
     # ---- threshold trackers
-    def _update_tracker(self, sel, which, above, target, amp):
+    def _update_tracker(
+        self: BitStatLock,
+        sel,
+        which,
+        above,
+        target,
+        amp,
+    ) -> None:
         t = self.t_hi if which == 0 else self.t_lo
         s = self.s_hi if which == 0 else self.s_lo
         run = self.run_hi if which == 0 else self.run_lo
@@ -181,7 +191,10 @@ class BitStatLock(BaseController):
         s[...] = np.where(sel, s_new, s)
         run[...] = np.where(sel, new_run, run)
 
-    def step(self, obs: Observation) -> dict[str, np.ndarray]:
+    def step(
+        self: BitStatLock,
+        obs: Observation,
+    ) -> dict[str, np.ndarray]:
         p = self.params
         f = self.fsm
         y, valid, clip = monitor_mean(obs, None if np.all(np.isnan(self.y)) else self.y)
@@ -294,10 +307,10 @@ class BitStatLock(BaseController):
         self.hist = np.concatenate([self.hist[1:], self.sent[None]], axis=0)
         return {"tx.heater": code, "datapath.bitstat_threshold": self._thr_codes()}
 
-    def _thr_codes(self) -> np.ndarray:
+    def _thr_codes(self: BitStatLock) -> np.ndarray:
         return np.clip(np.rint(np.nan_to_num(self.thr)), 0, self.thr_max).astype(np.int64)
 
-    def telemetry(self) -> dict[str, np.ndarray]:
+    def telemetry(self: BitStatLock) -> dict[str, np.ndarray]:
         f = self.fsm
         return {"state": f.state.astype(float), "locked": f.locked.astype(float),
                 "detuning_est_pm": f.detuning_est_pm(self.y), "integrator": f.u.copy(),
