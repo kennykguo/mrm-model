@@ -778,7 +778,7 @@ while they do not exist).
    therefore `fidelity.heater_anchor: fsr_integral` (schema and g26): Z depends only on FSR, P_FSR and s(T), the
    exact inversion of the anchor measurement, taken at the P_FSR measurement line
    (`ring.heater.p_fsr_ref_wavelength_nm`), so Z is the same on every line. `lock_slope` (the review's form) stays
-   selectable. The two agree when beta = 0 (docs/handoff/integrator.md).
+   selectable. The two agree when beta = 0 (archive/docs/handoff/integrator.md).
 2. `ring.optics.fsr_thz` was added next to the review's `fsr_nm`, because the review states its FSR windows in THz.
 3. Geometry sigmas are `die_sigma_nm` / `ring_sigma_nm` per dimension (the review's `width_nm_sigma` breaks the grammar).
 4. Provenance ranks of `private` and `override` are not in the review; see section 2.

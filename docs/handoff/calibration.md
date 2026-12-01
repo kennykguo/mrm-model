@@ -499,7 +499,7 @@ sensitive to the instrument floor"; both variants are reported and every no-floo
 
 ## 11. Integration (calibration stage, 2026-10-16)
 
-The integrator's record. The integrator record of the whole stage is docs/handoff/integrator.md section 9. Nothing was
+The integrator's record. The integrator record of the whole stage is archive/docs/handoff/integrator.md section 9. Nothing was
 committed. Order kept: every calibration change below was made, and both presets were final, BEFORE the held-out
 targets were evaluated on g26_calibrated; nothing in the calibration was changed after that.
 

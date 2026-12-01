@@ -2,7 +2,7 @@
 
 This is the list of open issues from the final review on **2026-10-16 and 2026-10-17**. It records
 what was known at that review; it is not a fresh validation run. The review record is
-[handoff/final_review.md](handoff/final_review.md).
+[handoff/final_review.md](../archive/docs/handoff/final_review.md).
 
 Start with section 1 before using old results. Sections 2–4 describe accuracy problems; section 5
 covers controllers; section 6 covers the engine and tools. Issue numbers and review IDs are kept so
@@ -122,7 +122,7 @@ A few terms used below:
 22. **The interim thermal model accepts a heater self-heating ratio rather than an absolute
     `R_th,H`.** Its droop `y` therefore changes with thermal response `Z` across worlds:
     0.0075 /mW under `window_a` and `H86`, versus the fitted 0.00904 /mW. See section 3 of
-    `docs/handoff/integrator.md`, the third thermal request (an optional absolute heater
+    `archive/docs/handoff/integrator.md`, the third thermal request (an optional absolute heater
     self-heating resistance).
 
 23. **The thermal FEM artefact misses the imec targets.** VAL-8a/b time constants are 77% and
@@ -200,7 +200,7 @@ These are the last recorded results, not current validation evidence. Where two 
 
 40. **The assumed heater supply limit is reached in about one-third of G26 LHS worlds.** The
     limits are 0.2 W and 0.15 A, both assumed. No controller can hold the whole bank in those
-    conditions. The limits need a source or a range; see `docs/handoff/integrator.md` section 8.3.
+    conditions. The limits need a source or a range; see `archive/docs/handoff/integrator.md` section 8.3.
 
 41. **The calibrated preset is more fragile to self-heating under A1 in one tested case.** With
     high `eta` and `z_ratio = 2`, `g26_calibrated` has one unlocked ring and one on a foreign line,
@@ -208,7 +208,7 @@ These are the last recorded results, not current validation evidence. Where two 
 
 42. **Cold rings can capture a foreign line at power-up.** Each cold G26 ring sits about 2 FWHM
     blue of line `n+3` and can self-heat onto it. Acquisition controllers need a wavelength
-    supervisor; see `docs/handoff/integrator.md` section 4.
+    supervisor; see `archive/docs/handoff/integrator.md` section 4.
 
 43. **Named scenarios do not inherit the config's signal defaults.** They use 1.0 V bias rather
     than 1.05 V. Results differ by about 4 heater codes and up to 100 pm during the transient.
@@ -217,7 +217,7 @@ These are the last recorded results, not current validation evidence. Where two 
 44. **A controller with `model_nominal` can see an alternative selected by `alts=`.** The
     nominal view still comes from the run's own config. Unifying the knowledge-token vocabulary
     and adding a `controller_knowledge` preset remain open (left over from the 2026-10-16 controllers review). See
-    `docs/handoff/controllers_c.md` and `docs/handoff/integrator.md` section 6.4.
+    `archive/docs/handoff/controllers_c.md` and `archive/docs/handoff/integrator.md` section 6.4.
 
 45. **Several lock-logic limits remain.** A fast red step is mistaken for a branch fall
     (strict xfail). A WDM DOWN scan can use another line's peak as the set-point. KalmanLQG/MPC
@@ -228,7 +228,7 @@ These are the last recorded results, not current validation evidence. Where two 
 46. **The controller harnesses and engine use different phase slopes.** The harnesses use the
     unshifted slope `2 pi c t_rt / lambda^2`; the engine uses the shifted slope. The difference
     is 1–1.2% of the in-tick thermo-optic phase after a 5–8 nm shift. See
-    `docs/handoff/integrator.md` section 6.4.
+    `archive/docs/handoff/integrator.md` section 6.4.
 
 ## 6. Engine, experiments and tooling
 

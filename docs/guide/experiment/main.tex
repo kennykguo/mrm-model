@@ -1,9 +1,10 @@
 \documentclass[11pt,letterpaper]{article}
 \usepackage[margin=0.84in]{geometry}
 \usepackage[T1]{fontenc}
-\usepackage{lmodern,booktabs,tabularx,xcolor,hyperref,fancyvrb}
+\usepackage[obeyspaces,spaces]{url}
+\usepackage{lmodern,booktabs,tabularx,xcolor,hyperref,fancyvrb,upquote}
 \definecolor{ink}{HTML}{164F52}
-\hypersetup{colorlinks=true,urlcolor=ink,linkcolor=ink}
+\hypersetup{colorlinks=true,urlcolor=ink,filecolor=ink,linkcolor=ink}
 \setlength{\parindent}{0pt}\setlength{\parskip}{6pt}
 \newcommand{\parttitle}[2]{\noindent{\small\bfseries\color{ink}#1}\par{\LARGE\bfseries #2}\par\medskip}
 \newcommand{\sub}[1]{\par\smallskip{\large\bfseries #1}\par}
@@ -120,7 +121,7 @@ For another controller, change \key{controller.name} in your YAML. The \file{exa
 \sub{Change the waveform}
 The example specifies a pulse in YAML. For a new signal shape, consult \file{mrm/scenarios/library.py}{\key{mrm/scenarios/library.py}} for scenario builders. A builder returns a \key{Scenario} with named signal components. The \file{mrm/scenarios/generators.py}{generator module} defines signals, units, ring or line indexing, and pulse and ramp primitives. Set \key{scenario.name} to a registered name or an importable \key{module:function}. Keep the Python builder with your setup under version control.
 \sub{Find the evidence for a result}
-\begin{tabularx}{\linewidth}{@{}p{.31\linewidth}X@{}}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{.31\linewidth}>{\raggedright\arraybackslash}X@{}}
 \toprule File in your run & What it tells you\\\midrule
 \key{inputs/} & Copies of your experiment and its local parent files.\\
 \key{experiment.resolved.yaml} & Merged base configuration, input provenance and run options. Sweep assignments and world draws also appear in the case manifest.\\
@@ -130,7 +131,7 @@ The example specifies a pulse in YAML. For a new signal shape, consult \file{mrm
 \bottomrule
 \end{tabularx}
 
-Use \key{.venv/bin/mrm rerun} followed by your run directory to reproduce the saved arrays. The nominal example reproduced all 101 HDF5 datasets bit for bit. The evidence guide explains which comparisons check agreement with hardware.
+Use \texttt{.venv/bin/mrm rerun} followed by your run directory to reproduce the saved arrays. The nominal example reproduced 98 HDF5 datasets and three file attributes bit for bit. The evidence guide explains which comparisons check agreement with hardware.
 
 The portable replay includes the signals your experiment recorded. Set \key{experiment.record} if a run would otherwise only save metrics. The curated 3-D viewer includes additional geometry, spectra and maps computed for its four example runs.
 \end{document}

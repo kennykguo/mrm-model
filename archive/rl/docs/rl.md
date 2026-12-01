@@ -16,7 +16,7 @@ fixed in these files, tests added; section 9.
 | `tests/verification/test_gym_env_fxp.py` | 22 tests: fixed point against a big-integer reference, accumulator proof, error bound, packing and its check, NUMBA_DISABLE_JIT, compiled policy == env (hardtanh, linear output beyond +-1, scenario controller reset), compiled policy releases every array |
 | `tests/verification/test_gym_env_perf.py` | throughput (marks `slow`, `perf`; the 1e5 target is `xfail(strict=False)`) |
 | `tests/verification/test_gym_env_tutorial.py` | executes the notebook in a subprocess (no nbconvert in the venv: a minimal executor is in the file; `python tests/verification/test_gym_env_tutorial.py --write` refreshes the stored outputs) |
-| `docs/handoff/rl.md` | this file |
+| `archive/docs/handoff/rl.md` | this file |
 
 ## 2. Public API
 
@@ -356,7 +356,7 @@ Python 0.29-0.30); the same ticks open loop 5.8 ms (2.27 us per world-tick, at m
   test_every_golden_file_is_in_the_changelog` (the new golden files of the hardware task have no CHANGELOG line yet).
 - No engine, runner or other owner's file was changed by the review; the kernel cache was not touched.
 
-## 10. Integration (2026-10-10, integrator; docs/handoff/integrator.md section 8)
+## 10. Integration (2026-10-10, integrator; archive/docs/handoff/integrator.md section 8)
 
 Resolved: request 7.4 (ARCHITECTURE section 2 names control/fxp_mlp.py; ENGINE.md section 13 describes the env and
 section 10 no longer lists it as not built; CHANGELOG entry; the fxp.py docstring no longer calls fx_matvec the MLP

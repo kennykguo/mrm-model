@@ -128,7 +128,7 @@ Record specs: `[(channel, decimation_ticks, reducer)]` with reducer mean | min |
    is 2 shift / lambda = 1.2 % too small after the 7.6 nm a g26 ring is heated by, so every Truth detuning was 1.2 %
    too large (-3069 vs -3040 pm; 3.6 pm at +300 pm, against a 5 pm lock budget) and the in-tick thermo-optic phase
    of the self-heating solve, the oracle's scan and the quasi-static survey carried the same factor. This was the
-   "~1 % conversion difference" docs/handoff/controllers_a.md reported (harness vs engine now agree to 6e-5
+   "~1 % conversion difference" archive/docs/handoff/controllers_a.md reported (harness vs engine now agree to 6e-5
    median). HWHM = lambda_line^2 fwhm_hz/(2c) with the realized fwhm_hz (not re-solved for the instantaneous loss). relOMA = |P_thru,1 - P_thru,0|/P_in at the ring's OWN through port (07 D9: "1 mW into the
    MRM"); the OMA for the BER is the bus-output OMA of the declared line (as ReferencePlant).
 7. **Wrong line**: a ring sits on line l when its nearest resonance is within `wrong_line_window_fwhm` (1 FWHM) of
@@ -206,7 +206,7 @@ Record specs: `[(channel, decimation_ticks, reducer)]` with reducer mean | min |
     g26 lock temperature moves ~0.5 mK while the heater power falls; the survey test asserts both (bound 50 mK).
     The survey uses the plant's optics model (TCMT when fidelity.optics_model is tcmt, backscatter when on) and the
     exact detuning of item 6.
-21. **Lock reference** (review; docs/handoff/controllers_b.md request): `MetricsSpec.lock_reference` 'line'
+21. **Lock reference** (review; archive/docs/handoff/controllers_b.md request): `MetricsSpec.lock_reference` 'line'
     (default, 07's literal detuning; unchanged numbers), 'oracle' (the oracle's best stable relOMA point,
     refreshed every oracle period) or 'target' (`lock_target_pm`, scalar or (B, N)). A side-of-fringe or OMA lock
     sits 0.3-0.5 FWHM from its line by design, so with 'line' every such controller reads "never locked". No schema

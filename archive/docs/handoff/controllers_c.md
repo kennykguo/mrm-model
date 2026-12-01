@@ -206,7 +206,7 @@ wind-up. Noise and quantization inside the declared ranges do not matter: the g2
    while the victim ring stays near 135 degC. The PD dark current then reaches 5 000-62 000 codes: 25-35 pm of
    set-point error in the windows and a runaway that takes down four rings near the cusp (3.1). Physical, or an
    artefact of the placeholder site path (plant_thermal handoff 6.8)? The FEM ROM should settle it.
-   **Resolved 2026-10-10** (docs/handoff/integrator.md section 7): it came from the layout (site 5 um from PD0), not
+   **Resolved 2026-10-10** (archive/docs/handoff/integrator.md section 7): it came from the layout (site 5 um from PD0), not
    physics. The g26 default site is now (0, -30 um), 55 um from PD0 (ring distances unchanged), so the A1/A2 windows
    of test_ctrl_c_kalman_lqg / mpc / oracle see little PD heating; the old layout is the stress scenario
    `a1_slide10_aggressor_pd_adjacent` (`test_a1_toward_the_cusp_dark_current_runaway`).

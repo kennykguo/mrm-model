@@ -4,10 +4,10 @@ Importing this package runs every baseline module's ``@register`` decorator, so 
 finds them without an explicit import (the registry imports this package once on its first miss). Registered names:
 
 - controllers A (feedback locks): ``pi_lock``, ``pi_lock_c``, ``dither_lockin``, ``dither_lockin_c``,
-  ``bias_dither``, ``es_po``, ``es_sine``, ``feedforward_pi``, ``midranging`` (docs/handoff/controllers_a.md);
+  ``bias_dither``, ``es_po``, ``es_sine``, ``feedforward_pi``, ``midranging`` (archive/docs/handoff/controllers_a.md);
 - controllers B (acquisition, WDM, bit statistics): ``ramp_acquire``, ``acquire_then_lock``, ``bitstat_lock``,
-  ``wdm_supervisor`` (docs/handoff/controllers_b.md);
-- controllers C (model based): ``kalman_lqg``, ``kalman_lqg_c``, ``mpc``, ``mpc_c`` (docs/handoff/controllers_c.md);
+  ``wdm_supervisor`` (archive/docs/handoff/controllers_b.md);
+- controllers C (model based): ``kalman_lqg``, ``kalman_lqg_c``, ``mpc``, ``mpc_c`` (archive/docs/handoff/controllers_c.md);
 - ``fxp_pi``: mrm.control.fxp.FxpPi, the fixed-point reference PI of the golden vectors and the bridge
   (docs/handoff/hardware.md; registered by its "module:Class" path, so mrm.control.fxp is imported on first use).
 

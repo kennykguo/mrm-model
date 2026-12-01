@@ -71,7 +71,7 @@ def _print_measurement(m: dict) -> None:
 
 @pytest.mark.xfail(strict=False, reason="target 1e5 env steps/s at B = 256: the plant alone (~2-3 us per "
                                         "world-tick on 8 threads, 10 ticks per step) caps it near 4-5e4; "
-                                        "docs/handoff/rl.md")
+                                        "archive/docs/handoff/rl.md")
 def test_env_steps_per_second_at_b256():
     m = measure(256)
     _print_measurement(m)

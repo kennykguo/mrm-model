@@ -44,7 +44,7 @@ together. A warm start (`start='warm'`) uses steady-state codes and flags rings 
 
 On an eight-core M2 at B = 256, throughput is 2.5–2.6e4 environment steps/s, below the 1e5 target
 of the design. The plant itself caps throughput near 4e4 at 2.3–2.5 µs per world-tick; Python
-per-call setup adds about 35% of the cost (`docs/handoff/rl.md` section 4).
+per-call setup adds about 35% of the cost (`archive/docs/handoff/rl.md` section 4).
 
 Resetting 256 worlds takes 3–5 s because `solve_locked_steady_state` loops over worlds in Python.
 `examples/tutorial.ipynb` demonstrates the API and quantize-and-deploy path. No RL library is

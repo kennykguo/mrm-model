@@ -272,7 +272,7 @@ def _range_si(cfg, key):
 #: field group -> the knowledge tokens that release it: this module's tokens, and the finer tokens of the
 #: controllers-A helpers (mrm.control.baselines.pi_lock.KNOWLEDGE_KEYS: heater_law, heater_r_nominal,
 #: heater_efficiency, linewidth, dlambda_dt_nominal), so either vocabulary works until one is chosen
-#: (docs/handoff/controllers_b.md section 2).
+#: (archive/docs/handoff/controllers_b.md section 2).
 FIELD_TOKENS: dict[str, tuple[str, ...]] = {
     "heater_law": ("heater_nominal", "heater_law"),
     "r_cold": ("heater_nominal", "heater_law", "heater_r_nominal"),

@@ -96,7 +96,7 @@ line_confident 0 holds a lock on a line the supervisor could not verify.
   controllers-A locks) is dragged red and lost after ~35-40 ms of A2. Both positions are `assumed`; please choose
   non-colliding defaults (or clamp the dark-current model at a physical PD temperature). My aggressor tests use
   `ring.thermal.pd_offset_um=[0,-25]`; `test_a2_default_layout_pd_dark_current` (xfail, non-strict) documents it.
-  **Resolved 2026-10-10** (docs/handoff/integrator.md section 7): the g26 default site moved to (0, -30 um), 55 um
+  **Resolved 2026-10-10** (archive/docs/handoff/integrator.md section 7): the g26 default site moved to (0, -30 um), 55 um
   from PD0 with every ring distance unchanged; the aggressor tests now run the default layout without the PD
   override (which also put each PD 5 um from its own driver site), and the old layout is the stress scenario
   `a2_808_aggressor_pd_adjacent`, run by `test_a2_pd_adjacent_stress_dark_current` (renamed, still xfail).

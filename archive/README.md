@@ -11,6 +11,9 @@ For a current experiment, start with the [repository map](../docs/README.md). Th
 | [Physics readability inventory](docs/PHYSICS_READABILITY.md) | A dated review of particular functions and line numbers. | [Function documentation rules](../linting/structure/README.md) |
 | [Optics style audit](docs/OPTICS_STYLE_AUDIT.md) and [type inventory](docs/OPTICS_TYPES.md) | The audit was resolved. Current shapes, units and types live beside the functions. | [Ring optics](../mrm/plant/optics.py) |
 | [Optics consolidation](docs/OPTICS_CONSOLIDATION.md) | Records the retirement of earlier implementations and their comparisons. | [Optical evidence](../docs/guide/evidence/main.pdf) and [optics tests](../tests/verification/test_optics.py) |
+| [Integration log](docs/handoff/integrator.md), [report handoff](docs/handoff/report.md) and [final review](docs/handoff/final_review.md) | Preserve the design decisions, test outcomes and unresolved questions from October. | [Run guide](../docs/guide/experiment/main.pdf), [validation report](../docs/VALIDATION.md) and [known issues](../docs/KNOWN_ISSUES.md) |
+| [Feedback controllers](docs/handoff/controllers_a.md), [acquisition and supervision](docs/handoff/controllers_b.md), [model-based controllers](docs/handoff/controllers_c.md) and [control interface review](docs/handoff/core_control_api.md) | The original implementation reviews include controller internals, old test counts and comparisons for particular commits. | [Controller interface](../examples/controllers/template_python_controller.py), [engine scorecard](../docs/handoff/controller_scorecard.md) and [test guide](../tests/README.md) |
+| [Learning handoff pointer](docs/handoff/rl.md) | Points to the implementation history of the retired learning environment. | [Learning archive](rl/README.md) |
 
 ### Retired implementations
 

@@ -1059,11 +1059,11 @@ class MonitorHw:
         (printed example, PAT-2), adc_rate_hz 250 kHz (inferred: a dual-slope conversion is the 2 us integration plus
         up to 2 us of de-integration, mrm.core.channels.ChannelHardware), adc_latency_s 2 us (assumed: one
         de-integration), adc_bits 16 (inferred from the RX polarization-monitor codes, 01 D17; disputed, see
-        docs/handoff/core_control_api.md), dark current off, E_a 0.37 eV (inferred, 02 section 10), T0 25 C (printed,
+        archive/docs/handoff/core_control_api.md), dark current off, E_a 0.37 eV (inferred, 02 section 10), T0 25 C (printed,
         GF dark-current spec temperature), every converter error 0 and no PGA (neutral).
 
         afe_type: 'integrate_dump' (default, 07 P0-7; window integration_window_s, whole ticks, <= the ADC period) or
-        'rc' (afe_tau_s). adc_rate_hz is the rate PER RING (docs/handoff/core_control_api.md item 7); the ADC period
+        'rc' (afe_tau_s). adc_rate_hz is the rate PER RING (archive/docs/handoff/core_control_api.md item 7); the ADC period
         must be whole ticks. adc_mux (07 P0-7): with channels_per_adc = C, ring n is served by converter n // C.
         'round_robin' staggers ring n by floor((n mod C) P / C) ticks: one integrating converter (07 P0-7: the PAT-2
         dual-slope ADC, whose integrator is the converter) serves its C rings in turn, so their integrate-and-dump

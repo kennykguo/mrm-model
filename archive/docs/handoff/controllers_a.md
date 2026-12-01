@@ -65,7 +65,7 @@ sf, obs, act)`, `dither_init`, `dither_step`, `bias_init`, `bias_step`, `bias_fa
    aggressor coupling is intended; a baseline/dark subtraction in the monitor (PAT-2 baseline subtraction,
    `ring.monitor.baseline_ua`) or a controller-side dark estimate would be the fix. A 0 degC base attempt did not
    lock in the harness (heater codes 50-65 k while placing; not diagnosed), so only the 25 degC full run is kept.
-   **Resolved 2026-10-10** (docs/handoff/integrator.md section 7): the coupling was not intended. The g26 default
+   **Resolved 2026-10-10** (archive/docs/handoff/integrator.md section 7): the coupling was not intended. The g26 default
    site moved to (0, -30 um), 55 um from PD0 (every ring distance unchanged); the 5 um layout is now the stress
    scenario `a1_slide10_aggressor_pd_adjacent`, and `test_a1_full_on_the_25c_base_monitor_dark_current` runs it
    (`a1_rate_scenario(..., site=lib.AGGRESSOR_PD_ADJACENT_SITE)`). The a1_rate / a2_rate tests run the default site.
@@ -271,7 +271,7 @@ engine paths (identical), 0.005 simulated s per wall s on this machine with a wa
 - Section 5 items still hold (laser power steps move the fraction-of-peak lock; peak locks fall off the fold;
   bias authority tiny in g26; heater dither cannot follow A1).
 
-## 8. Re-run after the aggressor-site change (2026-10-10, integrator; docs/handoff/integrator.md section 7)
+## 8. Re-run after the aggressor-site change (2026-10-10, integrator; archive/docs/handoff/integrator.md section 7)
 
 The g26 default aggressor site moved from (0, 30) to (0, -30) um: the same distance to every ring, 55 um instead of
 5 um from ring 0's monitor PD. The A1/A2-rate numbers of sections 4 and 7.3 were measured at the old site, where the

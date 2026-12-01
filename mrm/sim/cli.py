@@ -227,9 +227,9 @@ def _run_rerun(args) -> int:
     if cmp is None:
         return 0
     if cmp["identical"]:
-        print(f"bit-for-bit identical ({cmp['n_compared']} arrays of trace.h5)")
+        print(f"bit-for-bit identical ({cmp['n_compared']} datasets and attributes in trace.h5)")
         return 0
-    print(f"NOT identical: {len(cmp['differing'])} of {cmp['n_compared']} arrays differ; first: "
+    print(f"NOT identical: {len(cmp['differing'])} of {cmp['n_compared']} datasets or attributes differ; first: "
           f"{cmp['differing'][:10]}; only in the original: {cmp['only_in_a'][:5]}; only in the rerun: "
           f"{cmp['only_in_b'][:5]}")
     return 1

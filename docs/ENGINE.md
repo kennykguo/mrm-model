@@ -236,7 +236,7 @@ The filtering has applied at the view itself since 2026-10-16. Previously, `spec
 the whole `Config`, including experiments, and only helper functions enforced the gate.
 One issue remains: the view uses the run's own config, so a corner selected by `alts=` reaches
 `model_nominal`. A separate `controller_knowledge` preset is not built; see
-`docs/handoff/controllers_c.md` section 4.
+`archive/docs/handoff/controllers_c.md` section 4.
 
 ### Exposed sensor channels
 
@@ -847,7 +847,7 @@ distance stayed the same. Both positions are assumed.
 At 5 µm, calibrated A1/A2 power heats the PD observer to 500–600+ °C. Arrhenius dark current
 then reaches microamps and shifts every monitor-based lock. This position remains available only
 as the stress scenarios `a1_slide10_aggressor_pd_adjacent` and
-`a2_808_aggressor_pd_adjacent` (section 2). See `docs/handoff/integrator.md` section 7.
+`a2_808_aggressor_pd_adjacent` (section 2). See `archive/docs/handoff/integrator.md` section 7.
 
 ### Wrong-line capture, bias and data heat
 

@@ -422,7 +422,7 @@ def _write_scorecard(results: dict) -> str:
               "distances, but that override also put every PD 5 um from its own ring's driver site (driver_offset_um "
               "(0, -30) um, ~4.5 mW of data heat), so the old PD-far PDs ran 8-10 K warmer. The controllers that "
               "hold their lock agree with the old PD-far numbers within 0.09 pm; the ones that lose a ring diverge "
-              "after the loss. docs/handoff/integrator.md section 7 compares the two.",
+              "after the loss. archive/docs/handoff/integrator.md section 7 compares the two.",
               "", "## Per-controller notes", ""]
     for name, r in results.items():
         w = [f"steady {r.get('steady_wall_s', float('nan')):.0f} s"]

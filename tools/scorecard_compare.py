@@ -11,7 +11,7 @@ and integers (locked, line, excursion counts) are reported as the number of entr
 ``--rename OLD=NEW`` renames a scenario key of the REFERENCE scorecard before the comparison (keys without a partner
 are not compared). Example: the scorecards before 2026-10-10 hold ``a1`` (aggressor 5 um from ring 0's monitor PD)
 and ``a1_pd_far``. The later ones hold ``a1`` (default site, 55 um) and ``a1_pd_adjacent`` (the stress site). So
-``--rename a1=a1_pd_adjacent a1_pd_far=a1`` compares like with like (docs/handoff/integrator.md, "Aggressor site
+``--rename a1=a1_pd_adjacent a1_pd_far=a1`` compares like with like (archive/docs/handoff/integrator.md, "Aggressor site
 moved; the old site is a stress scenario").
 """
 from __future__ import annotations

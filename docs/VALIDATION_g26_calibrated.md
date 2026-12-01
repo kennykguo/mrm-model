@@ -148,7 +148,7 @@ Published numbers that do not close through `derive()`. Each row is an open conf
 | <a id="closure-rom-dc-scale"></a>closure-rom-dc-scale | rom_dc_scale | reported per dlambda/dT hypothesis | not computed: the preset uses the interim thermal model (no FEM ROM) | none yet |
 | <a id="closure-crosstalk-dynamics"></a>closure-crosstalk-dynamics | Ring-to-ring crosstalk and far floor | imec, natural convection and an EIC on top (04 X1, X2): 3 % nearest, 1.3-2.6 % floor, first-order 4.1-9.0 ms poles at a 100 um pitch . in-ring FEM ROM, TEC-held package (R_pkg 2 K/W): 1.0 % at 50 um with t63 0.12 ms (0.36 ms at 100 um; not first order, 90 % at 2.7 ms), 0.17-0.34 % at 150-350 um, 0.09 % at 1 mm . the G26 package is unpublished (physics_thermal review 2026-10-16) | interim, stack hypothesis side_by_side: ring 1 -> ring 0 at 50 um: 2.99 % with a 1.521 ms pole (heat-source-to-victim distance law); far-site floor 1.5 % of Z_heater->ring; corner g26_tec_package: the FEM-like numbers | `tests/closure/test_thermal_crosstalk.py::test_g26_default_crosstalk_matches_the_fem_rom` |
 
-12 of 13 rows have no xfail(strict=True) closure test yet (requested in docs/handoff/integrator.md section 9.4).
+12 of 13 rows have no xfail(strict=True) closure test yet (requested in archive/docs/handoff/integrator.md section 9.4).
 
 ## 3. Identifiability of the calibration parameters
 

@@ -6,7 +6,7 @@ module owns what is left between them and a controller:
 
 - the ActuatorBank: the controller's own digital pipeline (``Controller.latency_ticks``): a command computed at edge
   k latches in the DAC register at k + latency_ticks (07 P0-6 step 4), one entry per controller edge; the clip of
-  every actuator to its channel range [min, max] BEFORE any cast (docs/handoff/core_control_api.md item 1);
+  every actuator to its channel range [min, max] BEFORE any cast (archive/docs/handoff/core_control_api.md item 1);
   the registers of the actuators that are not DACs (tx.assignment, datapath.bitstat_threshold, monitor.pga_select,
   laser.tune);
 - the SensorBank: which bank feeds which sensor channel, with the 07 P0-7 new-sample flag of every channel
@@ -183,7 +183,7 @@ def pack_obs_row(obs, obs_map, tick, active_ring, mon_samples, mon_ticks, mon_co
 @njit(cache=True)
 def clip_act_row(act, act_map, sat):
     """Clip every actuator value of one world's act_i64 to its channel [min, max] in place (never a cast first:
-    -5 must not wrap to 65531, docs/handoff/core_control_api.md item 1) and count the clipped elements in sat
+    -5 must not wrap to 65531, archive/docs/handoff/core_control_api.md item 1) and count the clipped elements in sat
     (act_size,) (07 P1-19 saturation counts). Returns the number clipped."""
     total = 0
     for i in range(act_map.shape[0]):

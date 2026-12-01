@@ -36,7 +36,7 @@ arbitrate; the first fold below the ramp end is taken as the ring's own line). T
 nominal model's drop power at its target over its peak, so the lock is the same relative point of the measured
 resonance whatever the monitor gain and laser power are (07 4.8: gain 0.5-2x, chip loss 2-10 dB).
 
-Limits (documented failure modes, tests/verification/test_ctrl_c_kalman_lqg.py and docs/handoff/controllers_c.md):
+Limits (documented failure modes, tests/verification/test_ctrl_c_kalman_lqg.py and archive/docs/handoff/controllers_c.md):
 the lock is a monitor SET-POINT lock on the nominal code y0 (f* = 0.77 of the nominal drop peak in g26), so anything
 that scales the drop code moves the lock point (laser power, monitor gain, PD dark current) and a drop of more than
 -10 log10(f*) = 1.1 dB puts y0 above the reachable peak: the loop then cools the ring through the peak and it folds.

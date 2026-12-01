@@ -342,7 +342,7 @@ loops turn any perturbation into another trajectory: it must stay an opt-in.
 ## 7. Layout change of 2026-10-10: the baselines above are of the old layout
 
 The g26 default aggressor site moved from (0, 30) to (0, -30) um, and the old site stays in g26 as the stress site
-`aggressor_pd_adjacent` (docs/handoff/integrator.md section 7, CHANGELOG). For this file:
+`aggressor_pd_adjacent` (archive/docs/handoff/integrator.md section 7, CHANGELOG). For this file:
 
 - **`runs/perf_baseline` (and `ref2`, `perf_r1`, `perf_final_r1`) recorded `a1_pi` with the old site plus the PD
   moved to the far side** (`ring.thermal.pd_offset_um=[0,-25]`, the former `PD_FAR` of tools/perf_scenarios.py).

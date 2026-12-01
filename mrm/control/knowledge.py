@@ -34,7 +34,7 @@ __all__ = ["KnowledgeError", "MODEL_NOMINAL", "FINE_TOKENS", "MODEL_EXCLUDED_PRE
 MODEL_NOMINAL = "model_nominal"
 
 #: the fine vocabulary of the controllers-A helpers (07 P1-1 names line_grid, ring_to_line, heater_r_nominal and
-#: dlambda_dt_nominal; the others are proposed in docs/handoff/controllers_a.md). Re-exported as
+#: dlambda_dt_nominal; the others are proposed in archive/docs/handoff/controllers_a.md). Re-exported as
 #: ``mrm.control.baselines.pi_lock.KNOWLEDGE_KEYS``.
 FINE_TOKENS: dict[str, tuple[str, ...]] = {
     "heater_law": ("ring.heater.driver_mode", "ring.heater.full_scale_v", "ring.heater.full_scale_a",

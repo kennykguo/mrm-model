@@ -2,16 +2,22 @@
 
 Start with one question. If ring 0 loses its drive swing for two milliseconds, how much of the transmitted modulation comes back? The worked experiment answers it with one device. Two more runs ask how the answer changes when you choose different splitting values or draw eight devices from the preset's uncertainty model. [Follow the experiment (PDF)](guide/experiment/main.pdf) · [Editable guide](guide/experiment/main.tex) · [Experiment files](../experiments/worked/)
 
+### What happens between the YAML file and the replay?
+
+1. **Before the run**, the device preset supplies physical inputs. Some values point to measurements or tables from earlier solver studies. The parameter loader resolves those references and draws the device properties for each world.
+2. **During the run**, the scenario supplies the disturbance, such as the loss of drive on ring 0. Each world contains a whole bank. Its rings share light and heat, so the engine advances those rings together. Different worlds can run on different threads. Selecting multiple threads alone still gives one device when the experiment requests one world.
+3. **After the run**, the viewer reads a saved signal for the chosen case, world and ring. In the pulse example, ring 0 has recovered by 10.5 ms. Its 5–12 ms score still includes the two milliseconds with no modulation. The trace and the score answer different parts of the same question.
+
 ### Where do I make a change?
 
 | I want to change or inspect… | What happens there | Where to go |
 | --- | --- | --- |
 | The device | A child preset inherits G26. Each physical input has a value, unit and source. The parameter loader resolves the inputs. Realization turns the selections and seeds into arrays for the simulated devices. | [Worked device](../experiments/worked/device.yaml) · [Shipped presets](../mrm/params/presets/) · [Parameter realization](../mrm/params/realize.py) |
 | The disturbance | A scenario describes signals over time. The worked pulse changes one ring's drive swing. Builders can also specify changes in temperature, laser power and traffic. | [Worked scenario settings](../experiments/worked/pulse.yaml) · [Scenario library](../mrm/scenarios/library.py) |
-| Which worlds run | An experiment joins a device, a scenario and an optional controller. The planner turns a sweep grid into cases or a Monte Carlo sample count into batches. | [Sweep](../experiments/worked/pulse_sweep.yaml) · [Monte Carlo](../experiments/worked/pulse_mc.yaml) · [Planner](../mrm/sim/experiment.py) |
+| Which worlds run | An experiment joins a device, a scenario and an optional controller. The planner turns a sweep grid into cases or a Monte Carlo sample count into batches. | [Sweep](../experiments/worked/pulse_sweep.yaml) · [Monte Carlo](../experiments/worked/pulse_mc.yaml) · [Case planner](../mrm/sim/experiments/case_plan.py) |
 | How the bank advances | The runner initializes one plant per batch. The compiled kernel advances the physical state, observes the sensors and applies actions at the scheduled times. The core modules define channel shapes, timing and random streams. | [Runner](../mrm/sim/runner.py) · [Kernel](../mrm/sim/kernel.py) · [Core](../mrm/core/) |
 | Which controller sees the readings | A controller gets observations and returns commands through the interface you already know. Select it in the experiment. Open loop leaves the plant without feedback. | [Controller template](../examples/controllers/template_python_controller.py) · [Available controllers](../mrm/control/registry.py) |
-| Where a time series or score comes from | The recorder reduces each chosen signal over windows. The metrics accumulator scores the run from its scoring start. The writer stores both alongside the input record. | [Recorder and metrics](../mrm/sim/metrics.py) · [Run file formats](../mrm/sim/manifest.py) |
+| Where a time series or score comes from | The recorder reduces each chosen signal over windows. The metrics accumulator scores the run from its scoring start. The writer stores both alongside the input record. | [Recorder and metrics](../mrm/sim/metrics.py) · [Scoring rules](../mrm/sim/experiments/scoring.py) · [File formats](../mrm/sim/manifest.py) |
 | What the replay shows | A portable HTML replay reads one saved case and world. The curated demonstration separately computes spectra, geometry and thermal maps. | [Export a saved run](../webviz/site/saved-run.html) · [Curated viewer and its data](../webviz/README.md) |
 
 ### Why should I trust a number?
@@ -28,3 +34,4 @@ Start with one question. If ring 0 loses its drive swing for two milliseconds, h
 - **To run something**, start with [worked setups](../experiments/worked/), [other example experiments](../experiments/examples/) or [acceptance experiments](../experiments/acceptance/). The [command dispatcher](../mrm/cli.py) routes each command to its implementation. The [examples folder](../examples/) contains controller templates and a notebook.
 - **To inspect or reproduce a result**, start with the directory printed by the run. Read `report.txt` for the outcome, `manifest.json` for the case and world, and `trace.h5` for the signal. The [tool index](../tools/README.md) covers timing, memory and building explanatory figures.
 - **To change package code**, use the [three-stage lint instructions](../linting/README.md). The [archive index](../archive/README.md) identifies retired work. The [architecture reference](ARCHITECTURE.md) and [physics guide](guide/mrm_guide.pdf) are available when you need lower-level detail.
+- **To follow a result back to a study**, use the [technical references by question](handoff/README.md). They identify which study supplied an input, what was tested and where the original conditions are recorded.

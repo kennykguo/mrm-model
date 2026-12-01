@@ -1,7 +1,7 @@
 # Handoff: report (`mrm/validation/report.py`, `sensitivity.py`, `cli.py`)
 
 The builder and reviewer of this task could not write this file (the tool refuses report files from subagents).
-The integrator kept the record in docs/handoff/integrator.md section 9.4; it is copied here unchanged so the
+The integrator kept the record in archive/docs/handoff/integrator.md section 9.4; it is copied here unchanged so the
 report owner has a handoff in the usual place. Source of truth: integrator.md section 9.4.
 
 

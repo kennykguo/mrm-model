@@ -532,7 +532,7 @@ Fast suite (`-m "not slow"`): 1683 passed, 74 skipped, 3 xfailed, 4 failed in 27
 are the pre-existing ones outside these files (VAL-8a/b/c thermal replication; tests/golden changelog check of
 another agent's golden files).
 
-## 12. Integration (2026-10-10, integrator; docs/handoff/integrator.md section 8)
+## 12. Integration (2026-10-10, integrator; archive/docs/handoff/integrator.md section 8)
 
 ### 12.1 Requests of section 10
 

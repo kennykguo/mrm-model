@@ -222,7 +222,7 @@ class ChannelHardware:
     bias_update_rate_hz: float | None = None
     bias_latency_s: float = 0.0            # assumed (ring.bias_dac.latency_s)
     # adc_bits/rate/window are not jointly checked: a dual-slope ADC clocked at 5 ns with a 400-clock window
-    # (PAT-2) resolves ~400 counts per conversion, not 2**16 (see docs/handoff/core_control_api.md).
+    # (PAT-2) resolves ~400 counts per conversion, not 2**16 (see archive/docs/handoff/core_control_api.md).
     adc_bits: int = 16                     # inferred: from RX polarization-monitor codes; MRM monitor width unpublished (01 D17)
     # inferred: a dual-slope conversion is the 2 us integration (PAT-2 T_int example) plus up to 2 us of
     # de-integration (D <= N = 400 clocks), so one converter delivers at most 250 kHz
@@ -321,7 +321,7 @@ _NON_NUMERIC_FIELDS = _INT_FIELDS | _BOOL_FIELDS | {"afe_type", "pga_gains"}
 
 
 # field -> config key (the keys of mrm/params/schema.py; the laser.tune.* keys are proposed here, see
-# docs/handoff/core_control_api.md).
+# archive/docs/handoff/core_control_api.md).
 HARDWARE_KEYS: dict[str, str] = {
     "heater_dac_bits": "ring.heater.dac_bits",
     "heater_code_min": "ring.heater.code_min",

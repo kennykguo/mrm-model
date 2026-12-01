@@ -108,7 +108,7 @@ __all__ = [
 
 #: knowledge token -> config keys a controller may read from ``spec.nominal`` when the token is listed in
 #: ``controller_interface.knowledge``. 07 P1-1 names line_grid, ring_to_line, heater_r_nominal and
-#: dlambda_dt_nominal; the others are proposed here (docs/handoff/controllers_a.md). The table lives in
+#: dlambda_dt_nominal; the others are proposed here (archive/docs/handoff/controllers_a.md). The table lives in
 #: mrm.control.knowledge (FINE_TOKENS), which builds the filtered ``spec.nominal`` view from it (07 D13).
 KNOWLEDGE_KEYS: dict[str, tuple[str, ...]] = FINE_TOKENS
 

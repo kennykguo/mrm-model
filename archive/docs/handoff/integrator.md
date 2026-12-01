@@ -279,8 +279,8 @@ same date. No solver was re-run.
 - Regenerated: `docs/PARAMETERS.md`, the PARAMETERS_FORMAT.md key appendix, `mrm/validation/latest_predictions.json`,
   `docs/handoff/controller_scorecard.md` / `.json`.
 - Docs: `docs/ENGINE.md` (sections 2, 5, 10), `docs/CHANGELOG.md`, `docs/handoff/perf.md` (section 7),
-  `docs/handoff/controllers_a.md` (section 8: the A1/A2-rate re-run, old vs new site), resolution notes and re-run
-  rows in `docs/handoff/{controllers_a,controllers_b,controllers_c,extract_thermal,scenarios}.md`,
+  `archive/docs/handoff/controllers_a.md` (section 8: the A1/A2-rate re-run, old vs new site), resolution notes and re-run
+  rows in `archive/docs/handoff/{controllers_a,controllers_b,controllers_c}.md and docs/handoff/{extract_thermal,scenarios}.md`,
   `docs/PARAMETERS_FORMAT.md` (the site `note` field), `examples/controllers/README.md`.
 
 ### 7.2 Geometry: what changes and what does not (interim thermal model, g26 nominal)
@@ -468,7 +468,7 @@ RL stage integration". Nothing was committed.
 - New golden file `tests/golden/g26__soak_compressed.npz`; tests/golden/README.md.
 - Docs: docs/ENGINE.md (sections 1, 2, 3, 5, 6, 10; new 11 experiments, 12 bridge / vectors / golden traces, 13 RL
   env), docs/ARCHITECTURE.md section 2 (the files that exist), docs/CHANGELOG.md, this section, and integration
-  notes in docs/handoff/{experiments (section 12), hardware (section 9), rl (section 10)}.md.
+  notes in docs/handoff/{experiments (section 12), hardware (section 9)}.md and the archived learning handoff (section 10).
 
 ### 8.2 Decisions
 
@@ -598,7 +598,7 @@ docs/handoff/calibration.md section 11. Nothing was committed.
 
 ### 9.2 Decisions
 
-1. **docs/handoff/report.md was not written**: the report builder's tool refused it, and so did the integrator's (a
+1. **archive/docs/handoff/report.md was not written**: the report builder's tool refused it, and so did the integrator's (a
    tool rule for agents). The report task's handoff (API, deviations, open issues, requests and the reviewer's
    corrections) is summarized in section 9.4 instead, and the generated report points there.
 2. **The calibrated G25 bench is a preset** (`g25_test_vehicle_calibrated`), generated with g26_calibrated, rather
@@ -625,7 +625,7 @@ scenarios: CAL-9 / CAL-12c; replicas: VAL-1
 device, CAL-5 read-off grid; calibration: the ratio tag; controllers: the self-heating fragility of g26_calibrated);
 section 9.4 below (report requests); section 8.3 (unchanged).
 
-### 9.4 Report task record (in place of docs/handoff/report.md)
+### 9.4 Report task record (in place of archive/docs/handoff/report.md)
 
 - Files: `mrm/validation/report.py` (generator), `mrm/validation/sensitivity.py` (Sobol / Saltelli + Jansen with
   bootstrap intervals, the binned given-data S1, the u-map of the 07 4.8 set, design injection, tornado, Jacobian SVD

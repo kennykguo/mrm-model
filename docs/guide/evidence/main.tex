@@ -1,9 +1,10 @@
 \documentclass[11pt,letterpaper]{article}
 \usepackage[margin=0.84in]{geometry}
 \usepackage[T1]{fontenc}
-\usepackage{lmodern,booktabs,tabularx,xcolor,hyperref,fancyvrb}
+\usepackage[obeyspaces,spaces]{url}
+\usepackage{lmodern,booktabs,tabularx,xcolor,hyperref,fancyvrb,upquote}
 \definecolor{ink}{HTML}{164F52}
-\hypersetup{colorlinks=true,urlcolor=ink,linkcolor=ink}
+\hypersetup{colorlinks=true,urlcolor=ink,filecolor=ink,linkcolor=ink}
 \setlength{\parindent}{0pt}\setlength{\parskip}{6pt}
 \newcommand{\parttitle}[2]{\noindent{\small\bfseries\color{ink}#1}\par{\LARGE\bfseries #2}\par\medskip}
 \newcommand{\sub}[1]{\par\smallskip{\large\bfseries #1}\par}
@@ -19,7 +20,7 @@ Start with a number that affects your experiment. In the drive-pulse example, th
 Read the value, provenance, generation, source key and note together. This value is inferred from \textbf{G25}. The talk reported 3500 and its linewidth plot suggests 3900--4200. The model uses the midpoint of 3500--4200. Calling the experiment G26 identifies a bank configuration. It does not make every number a G26 measurement. Source key \key{LM-T} resolves in \file{mrm/params/sources.yaml}{the source register}.
 
 \sub{How to read the inputs to a run}
-\begin{tabularx}{\linewidth}{@{}p{.22\linewidth}X@{}}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{.22\linewidth}>{\raggedright\arraybackslash}X@{}}
 \toprule Quantity & Evidence and consequence\\\midrule
 Channel plan & The G26 publication supplies the 400 GHz grid. Ring-to-line assignment in the preset is an assumption. Confirm the assigned line before reading its detuning.\\
 Resonance and coupling & Measured linewidth constrains total loss. Individual through coupling, drop coupling and internal loss still require hypotheses. Several combinations can produce a similar linewidth.\\

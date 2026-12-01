@@ -54,7 +54,7 @@ decisions that deviate from them. Newest first. Each entry names the reason and 
 
 ## 2026-10-17: final check of the review (stale reports, the WDM label rule, the A2 headroom test, known issues)
 
-The final check after the eight review fixers (docs/handoff/final_review.md). No calibration refit, solver
+The final check after the eight review fixers (archive/docs/handoff/final_review.md). No calibration refit, solver
 extraction or validation-report regeneration (Kenny's scope); every g26 default is unchanged. Records:
 runs/final_check/ (fast_pre.log, slow_pre.log, parity_nojit.log, the scorecard re-runs, the B5 run).
 
@@ -323,7 +323,7 @@ runs/ff_runaway_fix/.
   4/8 (was 0/8, 4 still drifting), acquire_then_lock 4/8 (3), bitstat_lock 8/8 (7) and wdm_supervisor 8/8 (7: it now
   assigns ring 2 to line 0). docs/ENGINE.md section 5 has the new feedforward_pi sentence; its other numbers still
   describe the 17:48 scorecard and are left to the params change.
-- docs/handoff/controllers_a.md section 3 states the new law.
+- archive/docs/handoff/controllers_a.md section 3 states the new law.
 
 ## 2026-10-16: controllers review fixes (expose, the D13 knowledge view, round robin, range errors on the compiled path, fast-kernel restart, FxpMlp proof, scorecard stationarity, docstrings)
 
@@ -395,7 +395,7 @@ es_po 0.4 s runs, the no-JIT run).
   open loop; tested), and the docstring now says how that loses every ring; the oracle's g26-nominal optimum is
   +103 to +105 pm and equals the unrestricted optimum (the stability restriction costs no OMA there; tested), and
   `Plant.truth()` does carry the lag states and conditions; the reward's log lock term is -10.6 at 200 s and -13.8
-  at 1000 s (tested). docs/handoff/controllers_c.md section 4 items 2-3 updated.
+  at 1000 s (tested). archive/docs/handoff/controllers_c.md section 4 items 2-3 updated.
 - **Signals**: tools/perf_scenarios.py (runs/controllers_fix/post against runs/engine_fix/post): every signal of
   steady_pi, a1_pi, laser_step, heater_sweep, idle_traffic and mc8_pi bit for bit (default runs: simultaneous
   schedule, clip mode, no reset). Golden traces unchanged. tests/golden/vectors/fxp_pi__g26__aggressor_square.npz
@@ -763,8 +763,8 @@ runs/physics_optics_fix/ (pre / post regression scenarios, compare.log, scorecar
 Two tasks, built and reviewed separately, integrated here: calibration (07 P0-5, P1-14, 4.3; details in
 docs/handoff/calibration.md, integrator record in its section 11) and the validation report (07 P1-23, 4.9, with the
 4.3 identifiability screen and the 4.8 propagation; the report task's handoff could not be written to
-docs/handoff/report.md, its record is in docs/handoff/integrator.md section 9.4). Integrator record:
-docs/handoff/integrator.md section 9. No engine or njit code changed: tools/perf_scenarios.py against
+archive/docs/handoff/report.md, its record is in archive/docs/handoff/integrator.md section 9.4). Integrator record:
+archive/docs/handoff/integrator.md section 9. No engine or njit code changed: tools/perf_scenarios.py against
 runs/perf_r2/final3: 0 of 476 signals differ; the nine quick acceptance runs on g26 are bit for bit those of
 2026-10-10.
 
@@ -811,7 +811,7 @@ are 7-49 % larger; under A1 the self-heating corners (eta high, z_ratio 2) lose 
 
 Three tasks, built and reviewed separately, integrated here: experiments (07 P0-10, P1-17, P2-12, 4.8; details in
 docs/handoff/experiments.md), hardware (07 P1-21, 4.9; docs/handoff/hardware.md) and rl (07 P1-22, P1-19;
-docs/handoff/rl.md). Integrator record: docs/handoff/integrator.md section 8. No kernel or leaf njit code changed:
+archive/docs/handoff/rl.md). Integrator record: archive/docs/handoff/integrator.md section 8. No kernel or leaf njit code changed:
 every regression and adversarial scenario of tools/perf_scenarios*.py is bit-identical to runs/perf_r2/final3 and
 final3_adv (0 of 476 + 1132 signals differ), and so is the default warm start.
 
@@ -924,7 +924,7 @@ fixed-tick budget (<= 10 us per tick) is met**; B = 64 3.6 -> 2.1 us per world-t
 ## 2026-10-10: g26 aggressor site moved; the old site is a stress scenario
 
 Project owner's decision (Kenny), implemented by the integrator. Details, the old-vs-new comparison and the open
-items: docs/handoff/integrator.md section 7.
+items: archive/docs/handoff/integrator.md section 7.
 
 - **g26 `layout.sites.aggressor` moved from (0, 30) um to (0, -30) um** (provenance still `assumed`; the note says
   why). Ring i sits at (50 i, 0) um, so every ring-to-site distance is unchanged: the A1/A2 power calibrations (in
@@ -1003,7 +1003,7 @@ Details, measurements and error bounds: docs/handoff/perf.md (owner: engine).
 
 ## 2026-10-09: engine and controllers stage integration
 
-Integrator changes (details in docs/handoff/integrator.md section 6 and docs/ENGINE.md):
+Integrator changes (details in archive/docs/handoff/integrator.md section 6 and docs/ENGINE.md):
 
 - **Settled warm start (07 P0-1 item 6).** `Plant.settle()`, `Plant.reset(..., settle=True)` and
   `mrm.sim.runner.run(..., settle=True)` start from the thermal steady state of the warm-start codes and the inputs
@@ -1033,7 +1033,7 @@ Integrator changes (details in docs/handoff/integrator.md section 6 and docs/ENG
 
 ## 2026-10-09: foundation-stage integration
 
-Integrator decisions (details in docs/handoff/integrator.md):
+Integrator decisions (details in archive/docs/handoff/integrator.md):
 
 - **R2 heater form: `fidelity.heater_anchor` default is now `fsr_integral`** (schema default and g26), not 07 P0-3's
   `lock_slope`. Z_heater->ring = dT_FSR/P_FSR with the integral of s(T) over the P_FSR sweep equal to one FSR is

@@ -334,7 +334,7 @@ touched, so tools/perf_scenarios.py was not rerun; the golden traces passing aga
 check here. Numba caches cleared after the fxp.py edit: `tools/clear_numba_cache.py fxp` and the cached functions
 of tests/verification/test_vectors_equivalence.py (no njit source changed; the edit was a new Python method).
 
-## 9. Integration (2026-10-10, integrator; docs/handoff/integrator.md section 8)
+## 9. Integration (2026-10-10, integrator; archive/docs/handoff/integrator.md section 8)
 
 Requests of section 7, resolved:
 

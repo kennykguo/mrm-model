@@ -1415,7 +1415,7 @@ def _section_closure(cfg, derived, data: Mapping) -> list[str]:
     out.append("")
     if missing:
         out += [f"{len(missing)} of {len(CLOSURE_ROWS)} rows have no xfail(strict=True) closure test yet "
-                "(requested in docs/handoff/integrator.md section 9.4).", ""]
+                "(requested in archive/docs/handoff/integrator.md section 9.4).", ""]
     return out
 
 

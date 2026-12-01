@@ -55,7 +55,7 @@ keep historical changelog and handoff references as history, with an archive poi
 
 ## research and historical material
 
-- docs/handoff/rl.md - the feature handoff, interface details, measurements, and old verification results.
+- archive/docs/handoff/rl.md - the feature handoff, interface details, measurements, and old verification results.
 - docs/research/05_tools_smoke/t11_closed_loop_numba_gym.py - separate simplified ring model and Gymnasium smoke test.
 - docs/research/05_tools_smoke/out/t11_closed_loop_numba_gym.json - its stored measurement output.
 - docs/research/05_tools_smoke/t14_sb3_ppo.py - PPO trains for 4096 steps on the t11 toy environment, without saving a trained policy.

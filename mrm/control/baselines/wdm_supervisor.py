@@ -6,7 +6,7 @@ so that every ring moves one channel and the map rotates, the wrap-around ring t
 the monitor maximum), [HAT24] (rings assigned sequentially; a ring placed on an occupied line shows a much smaller
 rise), [CHOI] (lock-to-deterministic / cyclic / any; sequential tuning fails by "stealing"), 07 P1-12 (supply limit
 ``array.heater_total_power_max_w`` / ``heater_supply_current_max_a``, enforced by the plant with a droop of every
-heater), docs/handoff/integrator.md section 4 (the cold-ring hazard).
+heater), archive/docs/handoff/integrator.md section 4 (the cold-ring hazard).
 
 The hazard (g26 nominal, measured on the reference plant): every ring's cold resonance sits 0.73 nm (about 2 FWHM)
 blue of the line three channels up, so at laser turn-on rings self-heat onto a FOREIGN line (in the nominal world
@@ -47,7 +47,7 @@ ACQUIRE   rings in bus order, one at a time. Cold start: a FRESH map of the ring
           and the resonance passed just below it must sit where the map put them (:meth:`_verify_lock`), else the
           lock is not vouched for. Telemetry ``line_confident`` is the only flag that vouches for a ring's line
           (07 P1-20); in sampled worlds about half the rings end on a foreign line, never vouched for
-          (docs/handoff/controllers_b.md section 6).
+          (archive/docs/handoff/controllers_b.md section 6).
 TRACK     every ring on its red-side loop. PAT-1 online: when a locked ring's heater stays above
           ``excess_code_frac`` of full scale, or the estimated supply above the budget, for ``excess_steps`` steps,
           the cyclic policy rotates the map by one channel towards lower power (every ring to the next bluer line,

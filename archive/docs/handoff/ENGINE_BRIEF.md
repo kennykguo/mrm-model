@@ -11,7 +11,7 @@ For the agent that writes `mrm/sim/kernel.py`, `mrm/sim/kernel_ref.py`, `mrm/pla
 Contract: docs/ARCHITECTURE.md (v2) and the normative sections of docs/research/07_design_critique.md ("07"):
 P0-6 (timing), P0-7 (channels), P0-8 (online metrics), P0-9 (compiled kernel, budget), P0-10 (multi-tick, quasi-static,
 compression), P1-17 (experiments), P1-18 (NumPy reference), P1-22 (gym). Contract changes made so far are in
-docs/CHANGELOG.md; integrator decisions and open requests in docs/handoff/integrator.md.
+docs/CHANGELOG.md; integrator decisions and open requests in archive/docs/handoff/integrator.md.
 
 **Start here:** `tests/verification/test_plant_wiring.py::ReferencePlant` is a working Python plant tick for B
 worlds, built only from `PlantParams` and the leaf modules' public adapters, in the event order below. It passes
