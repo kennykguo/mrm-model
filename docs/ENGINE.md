@@ -412,7 +412,7 @@ Then advance interval `[k, k+1)` in this order:
 
 The tick loop is `kernel._world_loop`, called by `_world_block`. The loop is split from its setup so that the loop compiles without the numba runtime
 (see `docs/handoff/perf.md`, "Round 2").
-`kernel._implicit_step_eng` mirrors `mrm.plant.selfheat.implicit_step_b` line for line.
+`kernel._implicit_step_eng` mirrors `mrm.plant.selfheat.solver_coupled_temperatures_for_world` line for line.
 For G26, bus loss is 0.073 dB/mm across each 50 µm segment: a factor 0.99916 per segment,
 or 0.59% less light at ring 7 than at ring 0 (`mrm.plant.phase`, equation 6).
 
@@ -692,7 +692,7 @@ contiguous chunks on a thread pool because Numba `prange` cannot accept the 180-
 Do not close over config values: numba freezes them at compile time, so a changed value is silently ignored. Do
 not pass dispatcher arguments: they stop numba from keeping the kernel in its disk cache. The self-heating adapter
 is called directly through `eng_pabs` / `eng_commit`, which is why `_implicit_step_eng` mirrors
-`selfheat.implicit_step_b`. Copy solver changes into both implementations.
+`selfheat.solver_coupled_temperatures_for_world`. Copy solver changes into both implementations.
 `tests/verification/test_kernel_parity.py` catches any bit-level difference, and
 `test_kernel_is_disk_cacheable` guards caching.
 
@@ -754,7 +754,7 @@ At the start of each block, the kernel builds tables of lag indices by kind; per
 layout; coefficient tables; and `(lag, source)` pairs.
 Lags whose source input and state are both exactly zero are skipped until an input appears.
 
-The calculation is bit-identical to `selfheat.implicit_step_b` and `thermal.observer_split_b`.
+The calculation is bit-identical to `selfheat.solver_coupled_temperatures_for_world` and `thermal.observer_split_b`.
 Rebuild tables that depend on `KParams` for every block. Do not cache them across calls:
 `Plant.settle` swaps coefficient tables.
 

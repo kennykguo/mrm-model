@@ -70,7 +70,7 @@ def test_steady_state_matches_closed_forms_and_plant_tcmt():
         assert abs(-1j * math.sqrt(kd) * a1 - (-math.sqrt(ke * kd) * d / den)) < 1e-12
         assert abs(-1j * math.sqrt(ke) * a2 - (1j * ke * np.conj(g) / den)) < 1e-12
         # plant TCMT, single order, same rates via the inverse logarithmic mapping
-        k2t, k2d, a_rt = optics.tcmt_to_exact(ki, ke, kd, t_rt)
+        k2t, k2d, a_rt = optics.physics_coupled_mode_to_exact_ring_parameters(ki, ke, kd, t_rt)
         phi = 2 * math.pi * 77 + delta * t_rt
         rb = np.array([g * t_rt])
         r = archived_tcmt.ring_tcmt(phi, k2t, k2d, a_rt, t_rt, rb=np.repeat(rb, 1), m_orders=1)
@@ -501,7 +501,7 @@ def test_ring_from_plant_params_matches_plant_optics(g26):
                               phase_params.capacitance[0], phase_params.r_series[0], rows["p0"], rows["p1"],
                               rows["a0"], rows["a1"], rows["e0"], rows["e1"], rows["kt"], rows["kd"], rows["trt"],
                               np.zeros((n_r, 2)), np.zeros((n_r, 2)), np.zeros((n_r, 2)), np.zeros(n_r, np.int8))
-        ex = optics.ring_exact(rows["p0"][0, 0], rows["kt"][0, 0], rows["kd"][0, 0], rows["a0"][0, 0],
+        ex = optics.physics_evaluate_exact_ring_response(rows["p0"][0, 0], rows["kt"][0, 0], rows["kd"][0, 0], rows["a0"][0, 0],
                                rows["trt"][0, 0])
         st = ring.steady(v)
         assert abs(st["thru"][0] - ex.p_thru) < 2e-3
@@ -762,7 +762,7 @@ def test_lut_query_from_plant_optics_inputs():
     the TCMT rate mapping of mrm.plant.optics."""
     ki, ke, kd = 3e11, 2.0e11, 0.03e11
     t_rt = 0.5555e-12
-    k2t, k2d, a0 = optics.tcmt_to_exact(ki, ke, kd, t_rt)
+    k2t, k2d, a0 = optics.physics_coupled_mode_to_exact_ring_parameters(ki, ke, kd, t_rt)
     a1 = math.exp(-0.5 * (ki * 0.98) * t_rt)
     phi0 = 2 * math.pi * 80 + 0.2e11 * t_rt
     phi1 = 2 * math.pi * 80 + 1.5e11 * t_rt

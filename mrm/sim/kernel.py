@@ -311,7 +311,7 @@ def _decl(assign, ring_to_line, n_lines, n):
 @njit(cache=True, inline="always")
 def _sh_blocks(args_f, args_i):
     """Views of the per-ring block (N_SHR, N) and the per-(ring, line) block (N_SHN, N, L) of the self-heating rows
-    (two reshapes; mrm.plant.optics.selfheat_views builds 29 views, ~0.4 us per call)."""
+    (two reshapes; mrm.plant.optics.packing_view_self_heating_optical_state builds 29 views, ~0.4 us per call)."""
     n = args_i[_op.SH_N]
     nl = args_i[_op.SH_L]
     o = args_i[_op.SH_O_RING]
@@ -324,7 +324,7 @@ def _sh_blocks(args_f, args_i):
 @njit(cache=True, inline="always")
 def _sh_out_blocks(args_f, args_i):
     """The output views (out_rl (N_RL, N, L), out_r (N_R, N), out_l (N_L, L)) of the self-heating rows, inlined (the
-    reshapes of mrm.plant.optics._sh_outputs; a function compiled without the runtime must not call a function that
+    reshapes of mrm.plant.optics.packing_view_self_heating_optical_outputs; a function compiled without the runtime must not call a function that
     returns arrays)."""
     n = args_i[_op.SH_N]
     nl = args_i[_op.SH_L]
@@ -387,7 +387,7 @@ def resonance_detuning(rp_row, lam_l, shift, m):
 
 # ---------------------------------------------------------------------------------------------- engine adapters
 # Self-heating adapter (pabs_fn / commit_fn of mrm.plant.selfheat) on the packed rows of
-# mrm.plant.optics.pack_selfheat_args, extended by the engine with EXT_I int64 entries at the end of args_i (offsets
+# mrm.plant.optics.packing_build_self_heating_optical_state, extended by the engine with EXT_I int64 entries at the end of args_i (offsets
 # into args_f of the blocks below) and the matching float space at the end of args_f (:func:`extend_selfheat_rows`):
 #   E_THRU  (L,)          through power of the last evaluation of a TCMT / backscatter ring (general path)
 #   E_LAM   (L,)          line wavelengths the K^2 rows were computed for (NaN: none yet)
@@ -396,10 +396,10 @@ def resonance_detuning(rp_row, lam_l, shift, m):
 # sh_fast_pabs per evaluation and sh_fast_outputs at the commit; docs/handoff/perf.md P1 and P4): the transcendental
 # functions that do not depend on the trial temperature are evaluated once per substep, and an evaluation rotates the
 # cached cos/sin of the reference phase by the small temperature-dependent angle. The reference engine runs the same
-# functions through mrm.plant.optics.selfheat_pabs / selfheat_commit (which re-derive stale cache entries
+# functions through mrm.plant.optics.physics_absorbed_power_at_trial_temperature / selfheat_commit (which re-derive stale cache entries
 # themselves), so the parity stays bit for bit. TCMT and backscatter rings keep the general path (ring_lines_nb per
 # evaluation). An evaluation returns P_abs and dP_abs/dT summed in the order of
-# mrm.plant.optics.dpabs_dlambda_res_nb; the commit reuses the last evaluation when the solver commits the
+# mrm.plant.optics.physics_evaluate_ring_absorbed_power_and_resonance_wavelength_derivative; the commit reuses the last evaluation when the solver commits the
 # temperature it evaluated last (the usual case) instead of solving the ring again. The engine's outputs hold the
 # slope (RL_DABS_DPHI / R_DABS_DLAM) also for the general path (the optics adapter writes zeros there unless
 # commit_slope).
@@ -461,16 +461,16 @@ def eng_precompute(args_f, args_i):
 
 @njit(cache=True, _nrt=False)
 def _eng_pabs_general(t, k, args_f, args_i):
-    """eng_pabs of a TCMT or backscatter ring: mrm.plant.optics.ring_lines_nb with the slope per evaluation."""
-    p_in, pcur, rg, nb_, rb, cw, fw = _op._sh_core(args_f, args_i)
-    orl, orr, ol = _op._sh_outputs(args_f, args_i)
+    """eng_pabs of a TCMT or backscatter ring: mrm.plant.optics.physics_evaluate_ring_optical_outputs with the slope per evaluation."""
+    p_in, pcur, rg, nb_, rb, cw, fw = _op.packing_view_self_heating_optical_inputs(args_f, args_i)
+    orl, orr, ol = _op.packing_view_self_heating_optical_outputs(args_f, args_i)
     n = args_i[_op.SH_N]
     o_thru = _eo(args_i, E_THRU)
     nl = p_in.shape[0]
-    dlam_dt = _op._sh_prepare(t, k, args_i[_op.SH_HDR + n + k], p_in, pcur, rg, nb_)
+    dlam_dt = _op._physics_set_trial_temperature_phase(t, k, args_i[_op.SH_HDR + n + k], p_in, pcur, rg, nb_)
     two = args_i[_op.SH_TWO] != 0
     pth = args_f[o_thru:o_thru + nl]
-    _op.ring_lines_nb(k, pcur, rg[_op.SHR_P1, k], nb_[_op.SHN_PHI0], nb_[_op.SHN_PHI1], nb_[_op.SHN_A0],
+    _op.physics_evaluate_ring_optical_outputs(k, pcur, rg[_op.SHR_P1, k], nb_[_op.SHN_PHI0], nb_[_op.SHN_PHI1], nb_[_op.SHN_A0],
                       nb_[_op.SHN_A1], nb_[_op.SHN_E0], nb_[_op.SHN_E1], nb_[_op.SHN_PSI], nb_[_op.SHN_K2T],
                       nb_[_op.SHN_K2D], nb_[_op.SHN_TRT], rb, nb_[_op.SHN_DPL], two, args_i[_op.SH_TCMT] != 0,
                       args_i[_op.SH_MORD], True, orl, orr, pth, cw, fw)
@@ -500,7 +500,7 @@ def _eng_pabs_general(t, k, args_f, args_i):
 @njit(cache=True, _nrt=False, inline="always")
 def eng_pabs(t, k, args_f, args_i):
     """pabs_fn: absorbed power of ring k at temperature t (W) and dP_abs/dT (W/K), bit-identical to
-    mrm.plant.optics.selfheat_pabs; keeps what the commit needs to write every output of ring k without solving it
+    mrm.plant.optics.physics_absorbed_power_at_trial_temperature; keeps what the commit needs to write every output of ring k without solving it
     again. Needs :func:`eng_precompute` for the substep."""
     if args_f[args_i[_op.SH_O_FF] + k] != 0.0:
         return _op.sh_fast_pabs(t, k, args_f, args_i)
@@ -509,10 +509,10 @@ def eng_pabs(t, k, args_f, args_i):
 
 @njit(cache=True, _nrt=False)
 def eng_commit(t, k, args_f, args_i, full):
-    """commit_fn: as mrm.plant.optics.selfheat_commit, reusing the last evaluation when it was ring k at t. full =
+    """commit_fn: as mrm.plant.optics.physics_commit_optics_at_solved_temperature, reusing the last evaluation when it was ring k at t. full =
     False (every step of a block but its last): only the outputs a plant tick reads (optics.sh_fast_outputs; the
     general path writes everything anyway); the last step of a block commits in full (docs/handoff/perf.md R2-3)."""
-    if _op.sh_last_is(k, t, args_f, args_i):
+    if _op.cache_matches_last_optical_evaluation(k, t, args_f, args_i):
         if args_f[args_i[_op.SH_O_FF] + k] != 0.0:
             _op.sh_fast_outputs(k, args_f, args_i, full)
         else:
@@ -520,10 +520,10 @@ def eng_commit(t, k, args_f, args_i, full):
             o_pcur = args_i[_op.SH_O_PCUR]
             for l in range(args_i[_op.SH_L]):
                 args_f[o_pcur + l] = args_f[o_thru + l]
-        _op.sh_pass_on(k, args_f, args_i, full)
+        _op.physics_pass_through_power_to_next_ring(k, args_f, args_i, full)
     else:
-        _op.selfheat_commit(t, k, args_f, args_i)
-    _op.sh_last_clear(args_f, args_i)
+        _op.physics_commit_optics_at_solved_temperature(t, k, args_f, args_i)
+    _op.cache_clear_last_optical_evaluation(args_f, args_i)
 
 
 @njit(cache=True, _nrt=False)
@@ -572,7 +572,7 @@ def cumulative_capacitance(grid, c_tab):
 # ---------------------------------------------------------------------------------------------- implicit step (copy)
 @njit(cache=True, _nrt=False)
 def _solve_ring_eng(k, args_f, args_i, t_other, g, t_start, p_max, d2p_max, max_iter, tol_k):
-    """mrm.plant.selfheat.solve_ring_temperature with the engine adapter eng_pabs (verbatim otherwise)."""
+    """mrm.plant.selfheat.solver_ring_temperature with the engine adapter eng_pabs (verbatim otherwise)."""
     if g == 0.0 or g != g:
         p, d = eng_pabs(t_other, k, args_f, args_i)
         return t_other, p, d, 0, STATUS_CONVERGED
@@ -646,7 +646,7 @@ def _solve_ring_eng(k, args_f, args_i, t_other, g, t_start, p_max, d2p_max, max_
 
 
 
-# Thermal pass tables (docs/handoff/perf.md P8). The lag pass of mrm.plant.selfheat.implicit_step_b and the heater split
+# Thermal pass tables (docs/handoff/perf.md P8). The lag pass of mrm.plant.selfheat.solver_coupled_temperatures_for_world and the heater split
 # of mrm.plant.thermal.observer_split_b branch on the lag kind / source at every lag; the engine runs the same
 # arithmetic from tables built once per block (lag indices by kind, the self-heater range of each heater observer) and
 # once per block and substep power of two (the per-lag gain w = src_scale (c0 + c1), the implicit gain of each
@@ -905,7 +905,7 @@ def _heater_split_all(x, a, c0, c1, lag_src, obs_ptr, obs_end, heater_obs, heate
 def _implicit_step_eng(x, coef, uu, ms_exo, ms_cross, idx_ax, opt_tab, lag_obs, obs_ptr, obs_end, ring_obs,
                        bus_order, src_scale, unit, t_base, p_prev, t_prev, args_f, args_i, p_max, d2p_max, max_iter,
                        tol_k, n_outer, g_work, t_obs, p_new, t_ring, n_iter, gobs, full, p_cross):
-    """mrm.plant.selfheat.implicit_step_b (owner: plant_thermal; 07 P0-1) calling the engine adapter eng_pabs /
+    """mrm.plant.selfheat.solver_coupled_temperatures_for_world (owner: plant_thermal; 07 P0-1) calling the engine adapter eng_pabs /
     eng_commit directly, the same arithmetic otherwise. Why a copy: passing the adapter as a first-class value makes
     numba embed the dispatcher addresses in the code ("dynamic globals"), and then the kernel cannot be cached on disk
     (every process would recompile the plant for minutes). The lag passes run from the tables of _th_struct /
@@ -1396,7 +1396,7 @@ def _oracle(P, S, b):
     through port for its declared line over a scan of the mean-resonance detuning (+-1.5 FWHM), among points whose
     static self-heating loop gain G dP_abs/dlambda_res < 1 (G = s(T) Z_opt,self; only the declared line's absorption
     slope, the others are >= 2.29 nm away), and without that restriction. The two NRZ levels keep their phase
-    difference. The plant's ring model per scan point (mrm.plant.optics.ring_rows_nb: exact or TCMT). With
+    difference. The plant's ring model per scan point (mrm.plant.optics.physics_evaluate_ring_response_per_input_watt: exact or TCMT). With
     P.lock_ref_mode = 1 the detuning of the best stable point (of the best point when none is stable), refined by a
     parabola through it and its neighbours, becomes the lock reference S.m_ref (mrm.sim.metrics 'oracle'), converted
     exactly with :func:`cold_coordinate`."""
@@ -1410,7 +1410,7 @@ def _oracle(P, S, b):
 def _oracle_a(n_r, rf, ri, args_f, args_i, phi, rk2t, rk2d, ra, rtrt, rpsi, res0, res1, cw, fw, lf, rp, jx, fwhm_b,
               z_opt_b, use_tcmt, m_orders, lock_ref_mode, m_ref):
     """:func:`_oracle` on one world's arrays (the tick loop calls it; runtime-free, docs/handoff/perf.md R2-11)."""
-    v = _op.selfheat_views(args_f, args_i)
+    v = _op.packing_view_self_heating_optical_state(args_f, args_i)
     phi0r, phi1r, a0, a1, e0, e1 = v[4], v[5], v[8], v[9], v[10], v[11]
     psi, k2t, k2d, trt, dpl, rb = v[12], v[13], v[14], v[15], v[16], v[20]
     out_rl = v[22]
@@ -1437,7 +1437,7 @@ def _oracle_a(n_r, rf, ri, args_f, args_i, phi, rk2t, rk2d, ra, rtrt, rpsi, res0
                 ra[i] = a0[n, dl] if lvl == 0 else a1[n, dl]
                 rtrt[i] = trt[n, dl]
                 rpsi[i] = psi[n, dl]
-            _op.ring_rows_nb(phi, rpsi, rk2t, rk2d, ra, rtrt, rb[n], use_tcmt != 0, m_orders, True, cw, fw,
+            _op.physics_evaluate_ring_response_per_input_watt(phi, rpsi, rk2t, rk2d, ra, rtrt, rb[n], use_tcmt != 0, m_orders, True, cw, fw,
                              res0 if lvl == 0 else res1)
         best = 0.0
         best_u = 0.0
@@ -1664,11 +1664,11 @@ def _auto_h_a(k, k_end, n_rings, fast_on, au_max_pow, reset_protocol, ramp_ticks
 
 @njit(cache=True, _nrt=False)
 def _bus_walk(args_f, args_i, bus_order, use_tcmt, m_orders):
-    """The explicit bus pass of a plant without self-heating (mrm.plant.optics.bus_propagate_nb on the packed rows).
+    """The explicit bus pass of a plant without self-heating (mrm.plant.optics.physics_propagate_bus_optical_power_into_output_buffers on the packed rows).
     A function with the runtime: it builds the views it needs and returns nothing, so the runtime-free tick loop can
     call it (a runtime-free function must not hold views made by a function with the runtime; perf.md R2-11)."""
-    vv = _op.selfheat_views(args_f, args_i)
-    _op.bus_propagate_nb(vv[0], bus_order, vv[1], vv[2][0], vv[3], vv[4], vv[5], vv[8], vv[9], vv[10], vv[11],
+    vv = _op.packing_view_self_heating_optical_state(args_f, args_i)
+    _op.physics_propagate_bus_optical_power_into_output_buffers(vv[0], bus_order, vv[1], vv[2][0], vv[3], vv[4], vv[5], vv[8], vv[9], vv[10], vv[11],
                          vv[12], vv[13], vv[14], vv[15], vv[20], vv[16], args_i[_op.SH_TWO] != 0, use_tcmt != 0,
                          m_orders, False, vv[22], vv[23], vv[24], vv[21], vv[25], vv[26])
 
@@ -1684,7 +1684,7 @@ def _bus_walk(args_f, args_i, bus_order, use_tcmt, m_orders):
 # per tick here. Rules for a runtime-free function (tests/verification/test_kernel_parity.py
 # test_kernel_releases_every_array): it must not allocate (numba refuses to compile that); it must not call a
 # function that returns arrays (it would never release that reference; use inline="always" view helpers such as
-# _sh_blocks, _sh_out_blocks, optics._sh_core / _sh_outputs / selfheat_views); and a function with the runtime that
+# _sh_blocks, _sh_out_blocks, optics.packing_view_self_heating_optical_inputs / _sh_outputs / selfheat_views); and a function with the runtime that
 # it calls must not make views of its arguments (numba 0.68 then leaks one reference per block, measured): such a
 # callee is made runtime-free too, or takes the views from its caller.
 @njit(cache=True)
@@ -1728,7 +1728,7 @@ def _world_block(step_fn, fast_fn, b, k0, n_ticks, mode, resume, P, S):
     k2d = nb_[_op.SHN_K2D]
     trt = nb_[_op.SHN_TRT]
     dpl = nb_[_op.SHN_DPL]
-    out_rl, out_r, out_l = _op._sh_outputs(args_f, args_i)
+    out_rl, out_r, out_l = _op.packing_view_self_heating_optical_outputs(args_f, args_i)
     o_fwhm = _eo(args_i, E_FWHM)
     fwhm_b = P.fwhm_hz[b]
     v0 = S.sc_v0[b]
@@ -2086,7 +2086,7 @@ def _world_loop(step_fn, fast_fn, b, k0, n_ticks, mode, resume, P, S, n_r, n_l, 
         # --- optics inputs: the substep caches of the self-heating adapter
         eng_precompute(args_f, args_i)
         # --- optics inputs: the bounds of the self-heating solve
-        _op.sh_bounds(args_f, args_i, P.dt_max_k, rf[RF_PMAX], rf[RF_D2P], rf[RF_DPDT])
+        _op.physics_bound_absorbed_power_temperature_response(args_f, args_i, P.dt_max_k, rf[RF_PMAX], rf[RF_D2P], rf[RF_DPDT])
         # --- data-activity heat (07 P1-8)
         for n in range(n_r):
             rf[RF_SWING_V, n] = rf[RF_V_HI, n] - rf[RF_V_LO, n]

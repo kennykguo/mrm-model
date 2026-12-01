@@ -52,7 +52,7 @@ def test_all_optics_functions_declare_types(module):
 
 @pytest.fixture
 def workspace_buffers():
-    complex_workspace, real_workspace, _ = optics.make_workspace(2)
+    complex_workspace, real_workspace, _ = optics.assembly_ring_field_workspace(2)
     delays = np.full(2, 1e-12, dtype=np.float64)
     response = np.zeros((optics.RING_RESPONSE_ROW_COUNT, 2), dtype=np.float64)
     return (
@@ -69,7 +69,7 @@ def test_workspace_validation_rejects_wrong_precision(workspace_buffers, positio
     dtype = np.complex64 if position == 0 else np.float32
     buffers[position] = buffers[position].astype(dtype)
     with pytest.raises(TypeError, match='storage'):
-        optics._validate_ring_workspace_buffers(2, *buffers)
+        optics._validation_ring_workspace_buffers(2, *buffers)
 
 
 @pytest.mark.parametrize('position', range(4))
@@ -77,7 +77,7 @@ def test_workspace_validation_rejects_wrong_rank(workspace_buffers, position):
     buffers = list(workspace_buffers)
     buffers[position] = buffers[position][None] if position == 2 else buffers[position].ravel()
     with pytest.raises(ValueError, match='dimensional'):
-        optics._validate_ring_workspace_buffers(2, *buffers)
+        optics._validation_ring_workspace_buffers(2, *buffers)
 
 
 @pytest.mark.parametrize('position', range(4))
@@ -85,7 +85,7 @@ def test_workspace_validation_rejects_short_line_capacity(workspace_buffers, pos
     buffers = list(workspace_buffers)
     buffers[position] = buffers[position][:1] if position == 2 else buffers[position][:, :1]
     with pytest.raises(ValueError, match='capacity'):
-        optics._validate_ring_workspace_buffers(2, *buffers)
+        optics._validation_ring_workspace_buffers(2, *buffers)
 
 
 @pytest.mark.parametrize('position', [0, 1, 3])
@@ -93,15 +93,15 @@ def test_workspace_validation_rejects_missing_rows(workspace_buffers, position):
     buffers = list(workspace_buffers)
     buffers[position] = buffers[position][:-1]
     with pytest.raises(ValueError, match='rows'):
-        optics._validate_ring_workspace_buffers(2, *buffers)
+        optics._validation_ring_workspace_buffers(2, *buffers)
 
 
 # valid strided views and reusable larger allocations keep working.
 def test_workspace_validation_accepts_strided_capacity():
-    complex_workspace, real_workspace, _ = optics.make_workspace(6)
+    complex_workspace, real_workspace, _ = optics.assembly_ring_field_workspace(6)
     delays = np.full(6, 1e-12, dtype=np.float64)
     response = np.zeros((optics.RING_RESPONSE_ROW_COUNT, 6), dtype=np.float64)
-    optics._validate_ring_workspace_buffers(
+    optics._validation_ring_workspace_buffers(
         2,
         complex_workspace[:, ::2],
         real_workspace[:, ::2],
@@ -110,7 +110,7 @@ def test_workspace_validation_accepts_strided_capacity():
     )
 
 
-@pytest.mark.parametrize('kernel', [optics._exact_stages, optics._exact_stages_slope])
+@pytest.mark.parametrize('kernel', [optics.solver_ring_fields_at_all_laser_wavelengths, optics.solver_ring_fields_and_loss_phase_derivative_at_all_laser_wavelengths])
 def test_staged_solver_checks_capacity_before_writing(workspace_buffers, kernel):
     complex_workspace, real_workspace, delays, response = workspace_buffers
     complex_workspace.fill(7 + 3j)
@@ -127,7 +127,7 @@ def test_ring_row_input_checks_capacity_before_writing(workspace_buffers):
     complex_workspace.fill(7 + 3j)
     real_workspace.fill(17)
     with pytest.raises(ValueError, match='capacity'):
-        optics.ring_rows_nb(
+        optics.physics_evaluate_ring_response_per_input_watt(
             np.zeros(2),
             np.zeros(2),
             np.full(2, 0.1),

@@ -525,8 +525,8 @@ version of the same tick.
 14 & \cd{mrm/sim/kernel.py} \cd{_truth_a} (relOMA lines) & 1451--1457 & relOMA $=|P_{thru,1}-P_{thru,0}|/P_{in}$ at the ring's own through port. The score uses it.\\
 \grp{D. Heat: self-heating, heat paths, heater}
 15 & \cd{mrm/plant/selfheat.py} docstring & 1--85 & The per-ring self-heating solve of section~\ref{sec:newton}, how it stays on its branch, the start protocols.\\
-16 & \cd{mrm/plant/selfheat.py} \cd{solve_ring_temperature} & 130--226 & The Newton solve. It starts from the previous root and never jumps over a root.\\
-17 & \cd{mrm/plant/selfheat.py} \cd{lorentzian_folds}, \cd{bistability_ratio} & 530--559 & Where the folds are, and the ratio that says whether a ring is bistable.\\
+16 & \cd{mrm/plant/selfheat.py} \cd{solver_ring_temperature} & 130--226 & The Newton solve. It starts from the previous root and never jumps over a root.\\
+17 & \cd{mrm/plant/selfheat.py} \cd{solver_lorentzian_fold_detunings}, \cd{physics_lorentzian_bistability_ratio} & 530--559 & Where the folds are, and the ratio that says whether a ring is bistable.\\
 18 & \cd{mrm/plant/thermal.py} docstring; \cd{foh_scalar} & 1--78; 164--186 & Heat paths as sums of RC lags, and the exact update of one lag over one tick.\\
 19 & \cd{mrm/plant/thermal.py} \cd{InterimRom} (docstring) & 761--817 & The heater-to-ring and light-to-ring paths, and the crosstalk rules. Its default numbers are not the g26 numbers.\\
 20 & \cd{mrm/plant/thermal.py} \cd{crosstalk_tau_s}, \cd{site_fraction} & 860--900 & How crosstalk gets weaker and slower with distance.\\
@@ -800,7 +800,7 @@ code does not use one. A start from the previous root keeps the ring on its own 
 \hard{The plant that you control is the ring with the light on. At the g26 lock its heater gain is the dark gain
 divided by 3 to 7, and its response is faster. A controller tuned on the dark ring has the wrong gain.}
 
-\trail{\cd{selfheat.py} docstring 1--85, \cd{solve_ring_temperature} 130--226, \cd{implicit_step_b} 236--353;
+\trail{\cd{selfheat.py} docstring 1--85, \cd{solver_ring_temperature} 130--226, \cd{solver_coupled_temperatures_for_world} 236--353;
 \cd{kernel.py} \cd{_solve_ring_eng} 627--708 and \cd{_implicit_step_eng} 993--1130 (copies: edit both, or the parity test fails).}
 {$\eta=0.848$, $z=1.76$, $Z_0=5.704$\,K/mW, $G_{sh}=1.76\times5.704\,\mathrm{K/mW}\times73.89\,\mathrm{pm/K}=741.8$\,pm/mW,
 $P_{abs,peak}\approx2.09$\,mW per ring. At the oracle target $G_{sh}\,\partial P_{abs}/\partial\lambda_{res}=-4.7$ to
@@ -824,7 +824,7 @@ one state. Three crossings give bistability. The direction of approach picks the
 small push from the peak crosses the fold. The ring then jumps about 1.5\,nm blue. The peak-seeking controllers stop
 at the peak, next to the fold, at about 13\,dB OMA penalty.}
 
-\trail{\cd{selfheat.py} \cd{lorentzian_folds} 530--545, \cd{bistability_ratio} 554--559; start protocols
+\trail{\cd{selfheat.py} \cd{solver_lorentzian_fold_detunings} 530--545, \cd{physics_lorentzian_bistability_ratio} 554--559; start protocols
 \texttt{branch\_low}, \texttt{branch\_high}, \texttt{laser\_ramp} in \cd{docs/ENGINE.md} section 3.}
 {$r_{bist}=741.8\times2.097/(0.770\times340.5)=5.93$ for ring 0, 5.93--5.98 over the bank at $+4$\,dBm
 (\texttt{mrm params explain g26 bistability\_ratio}).}

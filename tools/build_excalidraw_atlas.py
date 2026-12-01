@@ -402,7 +402,7 @@ def build():
     d.text(160,1400,"arrows toward a crossing - stable     arrows away - unstable     schematic curves")
 
     d = Drawing("14-folds-and-history", "why can the ring suddenly jump?",
-                "follow steady temperatures as the heater input changes slowly", "selfheat.py - branch history; lorentzian_folds")
+                "follow steady temperatures as the heater input changes slowly", "selfheat.py - branch history; solver_lorentzian_fold_detunings")
     x0,y0,pw,ph=250,1200,1300,800
     d.axes(x0,y0,pw,ph,"heater input","equilibrium temperature")
     # parameterize the branch by temperature so the folds remain geometrically consistent.
@@ -434,7 +434,7 @@ def build():
     d.text(170,1380,"a stable branch ends at a fold - the ring moves to the remaining attracting state")
 
     d = Drawing("15-thermal-memory", "what does a thermal step preserve?",
-                "temperature approaches a new balance gradually - earlier warmth is retained", "thermal.py - lag_coeffs; selfheat.py - implicit_step_b")
+                "temperature approaches a new balance gradually - earlier warmth is retained", "thermal.py - lag_coeffs; selfheat.py - solver_coupled_temperatures_for_world")
     d.axes(160,880,960,440,"time","temperature rise")
     curve(d,160,880,960,400,lambda t:.18+.65*(1-math.exp(-4*t)))
     d.line(160,880-400*.83,1120,880-400*.83,True)
@@ -451,7 +451,7 @@ def build():
     d.text(160,1360,"a step does not reset the ring to thermal equilibrium")
 
     d = Drawing("16-trial-temperature", "what happens inside the temperature solve?",
-                "candidate temperatures refer to one endpoint - solver iterations do not advance physical time", "solve_ring_temperature; absorbed_power_at_trial_temperature; commit_optics_at_solved_temperature")
+                "candidate temperatures refer to one endpoint - solver iterations do not advance physical time", "solver_ring_temperature; absorbed_power_at_trial_temperature; commit_optics_at_solved_temperature")
     d.box(130,330,630,160,"choose a trial\nendpoint temperature")
     d.arrow(810,410,1330,410)
     d.box(1380,330,780,160,"calculate absorption\nat that trial temperature")

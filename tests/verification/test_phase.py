@@ -158,11 +158,11 @@ def test_drop_over_absorbed_is_kappa_ratio_through_the_optics(pp, phase_params):
     out = _optics_inputs(phase_params, b, lam, t_ref, t_ref, v_ref, v_ref)
     sl = slice(k, k + 1)
     # rates per line: K^2 is evaluated at each line, so kappa_d / kappa_i move with the line wavelength
-    rates = np.array([optics.tcmt_rates(out["k2t"][k, i], out["k2d"][k, i], out["a0"][k, i], out["trt"][k, i])
+    rates = np.array([optics.physics_energy_decay_rates_from_ring(out["k2t"][k, i], out["k2d"][k, i], out["a0"][k, i], out["trt"][k, i])
                       for i in range(lam.shape[0])])
     ratio = out["e0"][k] * rates[:, 0] / rates[:, 2]
     for method, tol in (("tcmt", 1e-9), ("exact", 0.02)):
-        r = optics.bus_propagate(np.full(lam.shape, 1e-3), out["phi0"][sl], out["k2t"][sl], out["k2d"][sl],
+        r = optics.physics_propagate_bus_spectrum(np.full(lam.shape, 1e-3), out["phi0"][sl], out["k2t"][sl], out["k2d"][sl],
                                  out["a0"][sl], out["trt"][sl], out["e0"][sl], method=method, m_orders=1)
         np.testing.assert_allclose(r.drop[0] * ratio, r.absorbed[0], rtol=tol)
 

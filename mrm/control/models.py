@@ -283,7 +283,7 @@ def _ring_temperature_for(pp, b, target_m, cond: Conditions, t0=None) -> np.ndar
 def bank_optics(pp, b: int, t_ring_k, t_heater_k, cond: Conditions, lam_m=None):
     """Exact bus optics of world b at ring/heater temperatures (N,): returns (BusResult, rs (N,) ohm, cj_eff (N,) F).
 
-    Uses mrm.plant.phase.physics_evaluate_ring_optical_inputs and mrm.plant.optics.bus_propagate (NRZ-averaged with cond.rho, bus segment
+    Uses mrm.plant.phase.physics_evaluate_ring_optical_inputs and mrm.plant.optics.physics_propagate_bus_spectrum (NRZ-averaged with cond.rho, bus segment
     loss from mrm.plant.phase.physics_bus_segment_power_transmission), the same laws as the plant tick."""
     from mrm.plant import electrical as el
     from mrm.plant import optics as op
@@ -304,7 +304,7 @@ def bank_optics(pp, b: int, t_ring_k, t_heater_k, cond: Conditions, lam_m=None):
     rb = np.asarray(pp.optics.backscatter_rb)[b]
     bus_t2 = ph.physics_bus_segment_power_transmission(pp)[b]          # bus segment loss between rings (phase equation 6)
     method = "tcmt" if int(pp.flags.optics_model) else "exact"
-    res = op.bus_propagate(np.ascontiguousarray(cond.p_chip_w, dtype=float), o["phi0"], o["k2t"], o["k2d"], o["a0"],
+    res = op.physics_propagate_bus_spectrum(np.ascontiguousarray(cond.p_chip_w, dtype=float), o["phi0"], o["k2t"], o["k2d"], o["a0"],
                            o["trt"], o["e0"], bus_order=np.asarray(pp.layout.bus_order, np.int64), bus_t2=bus_t2,
                            rb=rb if np.any(rb != 0) else None,
                            nrz={"p1": np.ascontiguousarray(cond.rho, dtype=float), "phi1": o["phi1"], "a1": o["a1"],

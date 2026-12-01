@@ -286,7 +286,7 @@ def next_order_distances(p: PlantParams, b: int = 0) -> tuple[np.ndarray, np.nda
             raise RuntimeError(f"next_order_distances: the order solve of ring {n} did not converge")
         order_wavelength_m = cold_wavelength_m + shift
         cold = _cold_ring_optics(phase_params, b, n, order_wavelength_m)
-        ki, ke, kd = optics.exact_to_tcmt(cold["k2t"], cold["k2d"], cold["a0"], cold["trt"])
+        ki, ke, kd = optics.physics_exact_ring_to_coupled_mode_parameters(cold["k2t"], cold["k2d"], cold["a0"], cold["trt"])
         fwhm = (np.asarray(ki) + np.asarray(ke) + np.asarray(kd)) / (2.0 * math.pi)
         order_frequency_hz = C0 / order_wavelength_m
         distance_hz = np.min(np.abs(order_frequency_hz[:, None] - other_tx_hz[None, :]), axis=1)

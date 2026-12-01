@@ -2,7 +2,7 @@
 
 Read this first
 ---------------
-The reference is written independently (bank classes, NumPy Truth, NumPy oracle with mrm.plant.optics.ring_exact,
+The reference is written independently (bank classes, NumPy Truth, NumPy oracle with mrm.plant.optics.physics_evaluate_exact_ring_response,
 metrics from the full trace). It must agree with the kernel bit for bit on every obs vector a controller receives
 and on the Truth fields in COMPARED (ber to 1e-12 relative), and to rounding level on the accumulated metrics and
 the oracle values (1e-12 to 1e-9 relative; see _assert_parity). The comparison runs open loop, with a Python
@@ -483,8 +483,8 @@ def test_full_optics_outputs_after_every_block(ovr):
         ref.run(m)
         plant.advance(None, m)
         for b in range(plant.B):
-            vk = optics.selfheat_views(plant.S.selfheat_float[b], plant.P.selfheat_int[b])
-            vr = optics.selfheat_views(ref.packed_f[b], ref.packed_i[b])
+            vk = optics.packing_view_self_heating_optical_state(plant.S.selfheat_float[b], plant.P.selfheat_int[b])
+            vr = optics.packing_view_self_heating_optical_state(ref.packed_f[b], ref.packed_i[b])
             for i, name, skip in (
                 (
                     optics.SELF_HEATING_VIEW_INDEX_RING_LINE_OUTPUTS,

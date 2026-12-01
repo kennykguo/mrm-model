@@ -101,7 +101,7 @@ class LoopPlant(ReferencePlant):
         self.fast_monitor = fast_monitor
         self.bias_owner = bias_owner
         self.scenario_seed = scenario_seed
-        self.views = [optics.selfheat_views(self.packed_f[b], self.packed_i[b]) for b in range(B)]
+        self.views = [optics.packing_view_self_heating_optical_state(self.packed_f[b], self.packed_i[b]) for b in range(B)]
         self.lat_heater = np.zeros((B, N), np.int64)
         self.lat_bias = np.zeros((B, N), np.int64)
         self.off_heater = np.zeros((B, N), np.int64)
@@ -225,7 +225,7 @@ class LoopPlant(ReferencePlant):
                 rp[:, phase.RP_LEN],
                 cj_eff[b],
             )
-            optics.selfheat_bounds(
+            optics.physics_bound_absorbed_power_temperature_response(
                 self.packed_f[b], self.packed_i[b], 50.0, self.p_max[b], self.d2p_max[b], self.dpdt_max[b]
             )
         # ---- thermal source powers (W) at the start (u0) and the end (u1) of the interval
@@ -287,7 +287,7 @@ class LoopPlant(ReferencePlant):
         if self.force_hot:
             self.t_branch[:] = np.inf
             self.force_hot = False
-        n_fail = selfheat.implicit_step(
+        n_fail = selfheat.solver_coupled_temperatures(
             self.x,
             a,
             c0,
@@ -306,8 +306,8 @@ class LoopPlant(ReferencePlant):
             t_base_end,
             self.p_prev,
             self.t_branch,
-            optics.selfheat_pabs,
-            optics.selfheat_commit,
+            optics.physics_absorbed_power_at_trial_temperature,
+            optics.physics_commit_optics_at_solved_temperature,
             self.packed_f,
             self.packed_i,
             self.p_max,
@@ -943,7 +943,7 @@ def snapshot(plant: LoopPlant) -> LoopPlant:
     """Deep copy of a plant (state included), to start several tests from one locked state. The optics views alias
     the packed self-heating rows, so they are rebuilt on the copy (deepcopy would turn them into separate arrays)."""
     cp = copy.deepcopy(plant)
-    cp.views = [optics.selfheat_views(cp.packed_f[b], cp.packed_i[b]) for b in range(cp.B)]
+    cp.views = [optics.packing_view_self_heating_optical_state(cp.packed_f[b], cp.packed_i[b]) for b in range(cp.B)]
     return cp
 
 

@@ -630,7 +630,7 @@ def build(preset: str = "g26") -> dict:
     # ------------------------------------------------------------------------------------------- layer 4 (and 5): state
     sec_title = {s.key: s.title for s in state_spec.SECTIONS}
     sec_what = {s.key: s.what for s in state_spec.SECTIONS}
-    optics_comments = _constant_comments(ROOT / "mrm" / "plant" / "optics.py")
+    optics_comments = _constant_comments(ROOT / "mrm" / "plant" / "optical" / "layout.py")
     deps_of: dict = {}
 
     def state_node(nid, storage, entry_kind, meaning, unit, shape, by, deps, note="", init="", symbol=""):

@@ -520,7 +520,7 @@ substep policy that changes nothing (checked below).
 
 **Spectra.** The model's phase model (`mrm.plant.phase.physics_evaluate_ring_optical_inputs`: thermo-optic shift at the ring temperature,
 junction shift at each bias level, loss at the ring and heater temperatures, couplings at each wavelength) and its
-exact add-drop ring (`mrm.plant.optics.ring_exact`), evaluated at the ring's state at the key frame. No new
+exact add-drop ring (`mrm.plant.optics.physics_evaluate_exact_ring_response`), evaluated at the ring's state at the key frame. No new
 physics and no other constants.
 
 **Thermal maps.** The model has no temperature field: it is lumped. The engine's thermal system has one observer

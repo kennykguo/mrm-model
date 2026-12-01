@@ -410,7 +410,7 @@ mrm.plant.selfheat drives the cross-ring optical lags with the previous substep'
 
 That lag is harmless while this gain is small (realize() asserts g < 0.05).
 
-g_i = sum over LAG_OPT_CROSS_RING lags m into ring i of (1 - a_m) r_m * max|dP_abs,j/dT_j| (j = source ring), where dpabs_dt_max_w_per_k (B|1, N) W/K bounds |dP_abs/dT| of each ring (for one Lorentzian line - (3 sqrt(3)/8) P_abs,peak * (dlambda/dT)/HWHM, see selfheat.lorentzian_bounds).
+g_i = sum over LAG_OPT_CROSS_RING lags m into ring i of (1 - a_m) r_m * max|dP_abs,j/dT_j| (j = source ring), where dpabs_dt_max_w_per_k (B|1, N) W/K bounds |dP_abs/dT| of each ring (for one Lorentzian line - (3 sqrt(3)/8) P_abs,peak * (dlambda/dT)/HWHM, see selfheat.physics_lorentzian_absorption_bounds).
 
 ## calculate_conductivity_residue_scale
 

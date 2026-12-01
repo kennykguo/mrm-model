@@ -46,7 +46,7 @@ from mrm.units import C0
 
 __all__ = ["Plant", "Truth", "prepare_scenario", "DEFAULT_SH_DT_MAX_K"]
 
-#: |T - T_ref| (K) that the self-heating bounds cover (mrm.plant.optics.sh_bounds: S = |s0| (1 + |beta| dt_max_k)),
+#: |T - T_ref| (K) that the self-heating bounds cover (mrm.plant.optics.physics_bound_absorbed_power_temperature_response: S = |s0| (1 + |beta| dt_max_k)),
 #: T_ref the ring temperature at the start of the step. One fixed value for every step and substep length (KParams
 #: dt_max_k; ReferencePlant uses the same 50 K): nothing scales it. A tick moves a ring by mK in operation and by up to
 #: ~18 K on a full-scale heater step from cold; an auto substep is capped at sim.max_detuning_step_pm of resonance
@@ -231,14 +231,14 @@ class Plant:
         # phase / junction
         phs = ph.PhaseParams.packing_ring_phase_parameters(pp)
         self.phase = phs
-        # self-heating rows (mrm.plant.optics.pack_selfheat_args), one per world; the bus segment transmissions are
+        # self-heating rows (mrm.plant.optics.packing_build_self_heating_optical_state), one per world; the bus segment transmissions are
         # constants of the world (mrm.plant.phase equation 6), every other row entry is rewritten by the kernel
         method = "tcmt" if int(pp.flags.optics_model) else "exact"
         lam0 = C0 / np.asarray(pp.laser.line_freq_hz, float)
         bus_t2 = ph.physics_bus_segment_power_transmission(pp)
         rows = []
         for b in range(B):
-            rows.append(op.pack_selfheat_args(
+            rows.append(op.packing_build_self_heating_optical_state(
                 np.zeros(L), np.zeros((N, L)), np.full((N, L), 1e-3), np.full((N, L), 1e-4), np.full((N, L), 0.99),
                 np.full((N, L), 1e-13), np.full((N, L), 0.5), lam0[b], np.full(N, 300.0), np.full(N, 7e-11), 0.0,
                 bus_order=np.asarray(pp.layout.bus_order), bus_t2=bus_t2[b], bus_t2_out=1.0,
@@ -891,7 +891,7 @@ class Plant:
         out_r = np.zeros((self.B, op.N_R, self.N))
         out_l = np.zeros((self.B, op.N_L, self.L))
         for b in range(self.B):
-            v = op.selfheat_views(S.sh_args_f[b], P.sh_args_i[b])
+            v = op.packing_view_self_heating_optical_state(S.sh_args_f[b], P.sh_args_i[b])
             out_rl[b], out_r[b], out_l[b] = v[22], v[23], v[24]
         return Truth(tick=int(self.tick), t_s=self.tick * self.dt, fields=fields, p_chip_w=S.lt[:, 0].copy(),
                      p_out_w=S.lt[:, 1].copy(), lam_m=S.lt[:, 2].copy(), out_rl=out_rl, out_r=out_r, out_l=out_l,

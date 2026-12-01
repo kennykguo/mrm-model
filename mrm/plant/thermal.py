@@ -29,7 +29,7 @@
 # in section 7, assemble is the entry point. read it first, then the stage functions above it.
 #
 # simulate takes a known power history. in a coupled tick, the reference engine
-# uses selfheat.implicit_step and the compiled engine uses kernel._implicit_step_eng
+# uses selfheat.solver_coupled_temperatures and the compiled engine uses kernel._implicit_step_eng
 # to solve absorbed power and ring temperature together.
 #
 # B is worlds, M is lag states, S is sources, and O is observers.
@@ -90,7 +90,7 @@ SOURCE_KINDS = ("heater", "waveguide_absorption", "junction", "driver", "aggress
 OBSERVER_KINDS = ("ring_mode_weighted", "heater_resistor", "monitor_pd", "temp_sensor")
 SRC_HEATER, SRC_WG, SRC_JUNCTION, SRC_DRIVER, SRC_AGGRESSOR = 0, 1, 2, 3, 4
 OBS_RING, OBS_HEATER, OBS_PD, OBS_TEMP = 0, 1, 2, 3
-# lag kinds - which input drives the lag in mrm.plant.selfheat.implicit_step (thermal_step ignores the kind).
+# lag kinds - which input drives the lag in mrm.plant.selfheat.solver_coupled_temperatures (thermal_step ignores the kind).
 LAG_EXOGENOUS = 0        # heater, junction, driver, aggressor - u0/u1 given by the caller
 LAG_OPT_SELF = 1         # waveguide absorption of ring k -> ring k mode temperature - solved implicitly
 LAG_OPT_CROSS_RING = 2   # waveguide absorption of ring j -> ring k != j mode temperature - lags one substep
@@ -1625,7 +1625,7 @@ def physics_site_coupling_fraction(
 # src_kind, src_ring (S,) and obs_kind, obs_ring (O,) int64 (ring -1 for free sites).
 # per-ring index maps ring_obs, heater_obs, pd_obs, heater_src, wg_src, junction_src, driver_src (N,) (-1 when absent).
 # temp_obs (T,), aggressor_src (A,).
-# opt_lags (M_opt,) the lags of kind LAG_OPT_SELF or LAG_OPT_OTHER (the second pass of selfheat.implicit_step).
+# opt_lags (M_opt,) the lags of kind LAG_OPT_SELF or LAG_OPT_OTHER (the second pass of selfheat.solver_coupled_temperatures).
 # names - src_names, obs_names.
 # transport_delay_s (B,) s - ThermalScales.transport_delay_s, for the heater actuator FIFO (not applied here).
 # x
@@ -1772,7 +1772,7 @@ class ThermalSystem:
         # map a named readout or a unique kind-and-ring match to its temperature-output column.
         return helper_find_thermal_element_index(self.obs_names, self.obs_kind, self.obs_ring, OBSERVER_KINDS, kind, ring, name)
 
-    # (lag_src, lag_obs, lag_kind, opt_lags, obs_ptr, src_ring, ring_obs) - the index arrays of selfheat.implicit_step, in its argument order.
+    # (lag_src, lag_obs, lag_kind, opt_lags, obs_ptr, src_ring, ring_obs) - the index arrays of selfheat.solver_coupled_temperatures, in its argument order.
     # axes - N = physical rings, S = heat sources, O = temperature observers, M = thermal lags, M_opt = optical heating lags.
     def helper_kernel_array_views(
         self: ThermalSystem,  # self = self (mixed units) - thermal lag gains, time constants and their source and observer indices - type ThermalSystem record

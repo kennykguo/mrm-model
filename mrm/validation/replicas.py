@@ -319,7 +319,7 @@ class StaticRing:
                                 np.ascontiguousarray(phase_params.capacitance[table_row]),
                                 np.ascontiguousarray(phase_params.r_series[table_row]))
         rb = np.asarray(pp.optics.backscatter_rb[self.b, self.n])
-        self.rb = rb if (rb.size and np.any(rb != 0)) else None      # backscatter of optics.ring_exact (None - off)
+        self.rb = rb if (rb.size and np.any(rb != 0)) else None      # backscatter of optics.physics_evaluate_exact_ring_response (None - off)
         # DC thermal gains of this ring's own sources - see the StaticRing source-observer keys
         sysm = pp.thermal.system
         G = cache["dc"][self.b]                                    # (O, S) K/W
@@ -436,14 +436,14 @@ class StaticRing:
         phase.physics_evaluate_ring_optical_inputs(rp, lam, t_ring_k, t_heater_k, v0, v1, self.grid, dn_tab, al_tab, c_tab, rs_tab,
                               out["phi0"], out["phi1"], out["a0"], out["a1"], out["e0"], out["e1"], out["k2t"],
                               out["k2d"], out["trt"], out["shift"], out["cj"], out["rs"], out["flags"])
-        exact0 = optics.ring_exact(out["phi0"], out["k2t"], out["k2d"], out["a0"], out["trt"], rb=self.rb)
+        exact0 = optics.physics_evaluate_exact_ring_response(out["phi0"], out["k2t"], out["k2d"], out["a0"], out["trt"], rb=self.rb)
         res = {"thru0": np.abs(exact0.thru) ** 2, "drop0": np.abs(exact0.drop) ** 2, "loss0": exact0.p_loss}
         res["abs0"] = out["e0"] * res["loss0"]
         if cw:
             for k in ("thru", "drop", "loss", "abs"):
                 res[k + "1"] = res[k + "0"]
         else:
-            exact1 = optics.ring_exact(out["phi1"], out["k2t"], out["k2d"], out["a1"], out["trt"], rb=self.rb)
+            exact1 = optics.physics_evaluate_exact_ring_response(out["phi1"], out["k2t"], out["k2d"], out["a1"], out["trt"], rb=self.rb)
             res.update(thru1=np.abs(exact1.thru) ** 2, drop1=np.abs(exact1.drop) ** 2, loss1=exact1.p_loss)
             res["abs1"] = out["e1"] * res["loss1"]
         res.update(shift=out["shift"], cj=out["cj"], rs=out["rs"], k2t=out["k2t"], k2d=out["k2d"], a0=out["a0"],
@@ -2457,9 +2457,9 @@ def bistability_sweep(plant, target=None, *, ring: int = 0, **kw) -> ReplicaResu
     hyst_mw = float((r.power_from_u([ju], tb)[0] - r.power_from_u([jd], tb)[0]) * 1e3) if bistable else 0.0
     val = {"jump_up_u": ju, "jump_down_u": jd, "hysteresis_u": hyst_u, "hysteresis_codes": hyst_codes,
            "hysteresis_mw": hyst_mw, "bistable": bistable}
-    from mrm.plant.selfheat import bistability_ratio
+    from mrm.plant.selfheat import physics_lorentzian_bistability_ratio
     o = r.optics(lam, [t_r], None, v)
-    ratio = float(bistability_ratio(r.s_at(t_r) * r.z["or"], p_in * float(o["abs0"][0, 0]),
+    ratio = float(physics_lorentzian_bistability_ratio(r.s_at(t_r) * r.z["or"], p_in * float(o["abs0"][0, 0]),
                                     r.lam_res / r.q_loaded))
     out = ReplicaResult("bistability_sweep", val, "1", target_id=getattr(target, "id", None),
                         detail={"drive_u": us.tolist()[::20], "t_up_c": (trace["up"][::20] - T0_K).tolist(),
@@ -2472,7 +2472,7 @@ def bistability_sweep(plant, target=None, *, ring: int = 0, **kw) -> ReplicaResu
 
 # Replica - electro-optic bandwidth (small-signal TCMT x junction RC)
 # Small-signal EO response of the through port at reverse bias `bias_v` (V) - linearized TCMT x junction RC.
-# the ring is described by temporal coupled-mode theory (TCMT) with the rates from optics.exact_to_tcmt at the line, linearized in the resonance frequency.
+# the ring is described by temporal coupled-mode theory (TCMT) with the rates from optics.physics_exact_ring_to_coupled_mode_parameters at the line, linearized in the resonance frequency.
 # the result is multiplied by the junction RC low-pass 1 / (1 + j 2 pi f (R_s + R_source) C_j), with C_j and R_s from the junction table at the bias.
 # Symbols (rad/s) - k = ki + ke + kd the total decay rate, ke the bus (through) coupling rate, D = omega_laser - omega_res the detuning (D > 0 - laser blue of the resonance), W = 2 pi f the modulation frequency.
 # TCMT in the frame of the laser, with input amplitude 1 -
@@ -2485,7 +2485,7 @@ def _eo_response(r: StaticRing, bias_v: float, f_hz: np.ndarray, *, detuning: st
     lam = r.lam_line
     t_r = r.t_res(lam, bias_v)
     o = r.optics(lam, [t_r], None, bias_v)
-    ki, ke, kd = optics.exact_to_tcmt(o["k2t"][0, 0], o["k2d"][0, 0], o["a0"][0, 0], o["trt"][0, 0])
+    ki, ke, kd = optics.physics_exact_ring_to_coupled_mode_parameters(o["k2t"][0, 0], o["k2d"][0, 0], o["a0"][0, 0], o["trt"][0, 0])
     kap = float(ki + ke + kd)
     ke = float(ke)
 
@@ -2837,7 +2837,7 @@ def adjacent_order_penalty(plant, target=None, **kw) -> ReplicaResult:
                     lam_o = xi + delta
                     f_o = C0 / lam_o
                     oo = r.optics([lam_o], [r.t_ref], None, 0.0)
-                    ki, ke, kd = optics.exact_to_tcmt(oo["k2t"][0, 0], oo["k2d"][0, 0], oo["a0"][0, 0], oo["trt"][0, 0])
+                    ki, ke, kd = optics.physics_exact_ring_to_coupled_mode_parameters(oo["k2t"][0, 0], oo["k2d"][0, 0], oo["a0"][0, 0], oo["trt"][0, 0])
                     fwhm = float(ki + ke + kd) / (2 * np.pi)
                     if not (ftx.min() - 2 * fwhm <= f_o <= ftx.max() + 2 * fwhm):
                         continue

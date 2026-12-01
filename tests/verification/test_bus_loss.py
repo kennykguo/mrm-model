@@ -79,7 +79,7 @@ def test_engine_applies_the_bus_segment_loss(g26, seg, self_heating):
         warnings.simplefilter("ignore")
         r = runner.run(cfg, None, "static", duration_s=20e-6, uncertainty="nominal", variation="off")
     pl = r.plant
-    v = optics.selfheat_views(pl.S.selfheat_float[0], pl.P.selfheat_int[0])
+    v = optics.packing_view_self_heating_optical_state(pl.S.selfheat_float[0], pl.P.selfheat_int[0])
     np.testing.assert_array_equal(
         v[optics.SELF_HEATING_VIEW_INDEX_BUS_SEGMENT_POWER_TRANSMISSION],
         phase.physics_bus_segment_power_transmission(pl.pp)[0],

@@ -618,7 +618,7 @@ def quasi_static(cfg_or_params, *, ambient_c=None, bias_v=None, batch: int = 1, 
         def ring_fn(*a, rb=None):
             return op.ring_tcmt(*a, rb=rb, m_orders=m_ord)
     else:
-        ring_fn = op.ring_exact
+        ring_fn = op.physics_evaluate_exact_ring_response
     rb_all = np.asarray(pp.optics.backscatter_rb)
 
     def rb_of(b, n):
@@ -886,7 +886,7 @@ def _hold_in_data_state(ds, b, N, L, vb, swing_b, level_b, rp, grid, dn, al, cc,
     lock target: each ring's mean resonance at det[n] (mean phase ph_lock[n] at its line; the mean phase of a
     detuning does not depend on the junction levels, mrm.plant.phase equation 2), junction levels with the scaled
     swing, absorbed power and through transmission averaged with the state's ones density
-    (mrm.plant.optics.nrz_average, as the kernel), and the state's data-activity heat (07 P1-8). The same single-pass
+    (mrm.plant.optics.physics_average_binary_data_levels, as the kernel), and the state's data-activity heat (07 P1-8). The same single-pass
     bus and static thermal map as quasi_static, ``iterations`` times from the given temperatures. Returns (p_abs,
     p_h, t_ring, t_heat) (N,)."""
     from mrm.plant import electrical as el

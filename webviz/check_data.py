@@ -5,7 +5,7 @@
 
   steady  : fresh mrm.run of steady_pi_lock.yaml (40 ms): metrics vs scenario_steady.json's summary; the final Truth vs
             the last key frame (spectra levels, resonance, thermal observers); spectra recomputed with a closed-form
-            add-drop ring written here (not optics.ring_exact) and a 1 fm scan for notch position and depth; the thermal
+            add-drop ring written here (not optics.physics_evaluate_exact_ring_response) and a 1 fm scan for notch position and depth; the thermal
             map at the last key frame against the documented site law evaluated here (sum of c(d) Z0 P).
   a1_key  : a1_pi_lock.yaml cut at the key frame nearest 66 ms (near the hot cusp): Truth vs that key frame.
   cold_key: the cold start cut at the key frame nearest 6 ms (during the mapping sweeps): Truth vs that key frame.
@@ -103,7 +103,7 @@ def metrics_compare(m, scn):
 
 
 def ring_closed_form(phi, k2t, k2d, a):
-    """Through and drop power of an add-drop ring (Bogaerts 2012 eqs. 2-3), written here, not optics.ring_exact.
+    """Through and drop power of an add-drop ring (Bogaerts 2012 eqs. 2-3), written here, not optics.physics_evaluate_exact_ring_response.
 
     phi: round-trip phase (rad); k2t, k2d: power couplings of the through and drop couplers; a: round-trip
     amplitude transmission."""

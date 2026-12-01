@@ -26,7 +26,7 @@ Everything written here is model output, never a sketch:
                        of `mrm run <file>`). So the summary metrics are those of the experiment files. The per-frame
                        traces come from the engine's RecordSpec records.
   spectra_<id>.json    The model's phase model (mrm.plant.phase.physics_evaluate_ring_optical_inputs) and exact ring
-                       (mrm.plant.optics.ring_exact), evaluated at the state of each ring at a key frame (Truth: ring
+                       (mrm.plant.optics.physics_evaluate_exact_ring_response), evaluated at the state of each ring at a key frame (Truth: ring
                        and heater-resistor temperature, the two NRZ junction levels, ones density).
   thermal_<id>.json    The model's thermal system with one extra point observer per grid node. It is built by
                        mrm.plant.thermal.assemble with the InterimRom and ThermalScales that mrm.params.realize built
@@ -744,7 +744,7 @@ class Spectra:
     The phase model (mrm.plant.phase.physics_evaluate_ring_optical_inputs) gives, for each ring and wavelength: the round-trip phase
     phi0 / phi1 (rad) and amplitude a0 / a1 of NRZ level 0 / 1, the fraction e0 / e1 of the ring loss that is
     absorbed (heat), the power couplings k2t (through) and k2d (drop) and the round-trip time trt (s). The exact ring
-    (mrm.plant.optics.ring_exact) turns them into the through, drop and loss of each level."""
+    (mrm.plant.optics.physics_evaluate_exact_ring_response) turns them into the through, drop and loss of each level."""
 
     def __init__(self, pp):
         self.pp = pp
@@ -782,8 +782,8 @@ class Spectra:
 
     def ring_response(self, o, k, sl):
         """The exact-ring response of ring k at NRZ level 0 and level 1, on the wavelength slice sl of the rows o."""
-        r0 = optics.ring_exact(o["phi0"][k, sl], o["k2t"][k, sl], o["k2d"][k, sl], o["a0"][k, sl], o["trt"][k, sl])
-        r1 = optics.ring_exact(o["phi1"][k, sl], o["k2t"][k, sl], o["k2d"][k, sl], o["a1"][k, sl], o["trt"][k, sl])
+        r0 = optics.physics_evaluate_exact_ring_response(o["phi0"][k, sl], o["k2t"][k, sl], o["k2d"][k, sl], o["a0"][k, sl], o["trt"][k, sl])
+        r1 = optics.physics_evaluate_exact_ring_response(o["phi1"][k, sl], o["k2t"][k, sl], o["k2d"][k, sl], o["a1"][k, sl], o["trt"][k, sl])
         return r0, r1
 
     def frame(self, truth, centers_m):
@@ -830,7 +830,7 @@ class Spectra:
                         for mm in (m0 - 1, m0, m0 + 1)), key=lambda dm: abs(dm[0]))
             lam_r = lam_line + d
             o2 = self.phase_rows(truth, np.array([lam_r]))
-            rr = optics.ring_exact(np.array([2 * math.pi * m]), o2["k2t"][k, :1], o2["k2d"][k, :1],
+            rr = optics.physics_evaluate_exact_ring_response(np.array([2 * math.pi * m]), o2["k2t"][k, :1], o2["k2d"][k, :1],
                                    o2[f"a{lvl}"][k, :1], o2["trt"][k, :1])
             res.append(lam_r)
             notch.append(float(rr.p_thru[0]))
@@ -989,7 +989,7 @@ def spectra_json(R, spec: Spectra, checks):
             "drop_db the drop port (to the monitor PD) averaged over the data, ones_density x level 1 + (1 - "
             "ones_density) x level 0, which is what the monitor and the lock see. The NRZ-averaged through port "
             "is the same average of thru0 and thru1 in linear units. Computed with the model's phase model "
-            "(mrm.plant.phase) and exact ring (mrm.plant.optics.ring_exact) at the ring's state at t_s (ring "
+            "(mrm.plant.phase) and exact ring (mrm.plant.optics.physics_evaluate_exact_ring_response) at the ring's state at t_s (ring "
             "and heater-resistor temperature, bias levels): rigid-comb phase model, no backscatter (g26)."
         ),
     }
@@ -1520,8 +1520,8 @@ def static_s_curve(pp, sysm, truth, u_now, ring=0, t_below_k=75.0, t_above_k=20.
                 fl,
             )
             k = ring
-            r0 = optics.ring_exact(o["phi0"][k], o["k2t"][k], o["k2d"][k], o["a0"][k], o["trt"][k])
-            r1 = optics.ring_exact(o["phi1"][k], o["k2t"][k], o["k2d"][k], o["a1"][k], o["trt"][k])
+            r0 = optics.physics_evaluate_exact_ring_response(o["phi0"][k], o["k2t"][k], o["k2d"][k], o["a0"][k], o["trt"][k])
+            r1 = optics.physics_evaluate_exact_ring_response(o["phi1"][k], o["k2t"][k], o["k2d"][k], o["a1"][k], o["trt"][k])
             p_abs = float(np.sum(p_in * (rho * o["e1"][k] * r1.p_loss + (1 - rho) * o["e0"][k] * r0.p_loss)))
             drop = float(np.sum(p_in * (rho * np.abs(r1.drop) ** 2 + (1 - rho) * np.abs(r0.drop) ** 2)))
             p_h = (T[i] - t_base - G[ro, ws] * p_abs - rest_r) / G[ro, hs]

@@ -185,14 +185,14 @@ class CtrlBPlant(ReferencePlant):
         o = self._optics_inputs(b, self.lam[b], self.v_lo[b], self.v_hi[b])
         dpl = TWO_PI * C0 * o["trt"][n, line] / self.lam[b][line] ** 2
         p_in = float(self.last["out_rl"][b, optics.RING_LINE_OUTPUT_ROW_INPUT_POWER, n, line])
-        r1 = optics.ring_exact(
+        r1 = optics.physics_evaluate_exact_ring_response(
             o["phi1"][n, line] + dpl * dx_m,
             o["k2t"][n, line],
             o["k2d"][n, line],
             o["a1"][n, line],
             o["trt"][n, line],
         )
-        r0 = optics.ring_exact(
+        r0 = optics.physics_evaluate_exact_ring_response(
             o["phi0"][n, line] + dpl * dx_m,
             o["k2t"][n, line],
             o["k2d"][n, line],

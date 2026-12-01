@@ -92,7 +92,7 @@ class ReferencePlant:
         self.t_new = np.zeros((B, N))
         self.n_iter = np.zeros((B, N), np.int64)
         self.u_heater = np.zeros((B, N))
-        # optics: one packed self-heating row per world (mrm.plant.optics.pack_selfheat_args), with the bus segment
+        # optics: one packed self-heating row per world (mrm.plant.optics.packing_build_self_heating_optical_state), with the bus segment
         # loss between rings (mrm.plant.phase.physics_bus_segment_power_transmission)
         self.method = "tcmt" if pp.flags.optics_model else "exact"
         lam0 = C0 / np.asarray(pp.laser.line_freq_hz, float)
@@ -100,7 +100,7 @@ class ReferencePlant:
         rows = []
         for b in range(B):
             out = self._optics_inputs(b, lam0[b], np.zeros(N), np.zeros(N))
-            rows.append(optics.pack_selfheat_args(
+            rows.append(optics.packing_build_self_heating_optical_state(
                 np.full(L, 1e-3), out["phi0"], out["k2t"], out["k2d"], out["a0"], out["trt"], out["e0"], lam0[b],
                 self.t_ring[b], np.ones(N) * 7e-11, 0.0, bus_order=pp.layout.bus_order, bus_t2=self.bus_t2[b],
                 rb=np.asarray(pp.optics.backscatter_rb[b]), nrz={"p1": np.full(N, 0.5), "phi1": out["phi1"],
@@ -175,7 +175,7 @@ class ReferencePlant:
         for b in range(B):
             out = self._optics_inputs(b, lam[b], v_lo[b], v_hi[b])
             r_s[b] = 0.5 * (out["rs"][:, 0] + out["rs"][:, 1])
-            views = optics.selfheat_views(self.packed_f[b], self.packed_i[b])
+            views = optics.packing_view_self_heating_optical_state(self.packed_f[b], self.packed_i[b])
             (
                 p_in,
                 t2,
@@ -204,7 +204,7 @@ class ReferencePlant:
             phi0r[:], phi1r[:] = out["phi0"], out["phi1"]
             a0[:], a1[:], e0[:], e1[:] = out["a0"], out["a1"], out["e0"], out["e1"]
             k2t[:], k2d[:], trt[:] = out["k2t"], out["k2d"], out["trt"]
-            dpl[:] = 2.0 * math.pi * C0 * out["trt"] / (lam[b][None, :] ** 2)  # optics.dphi_dlambda_res
+            dpl[:] = 2.0 * math.pi * C0 * out["trt"] / (lam[b][None, :] ** 2)  # optics.physics_phase_sensitivity_to_resonance_shift
             rp = self.phase.ring[b]
             for n in range(N):
                 tref[n] = self.t_ring[b, n]
@@ -221,7 +221,7 @@ class ReferencePlant:
                 rp[:, phase.RP_LEN],
                 cj_eff[b],
             )
-            optics.selfheat_bounds(
+            optics.physics_bound_absorbed_power_temperature_response(
                 self.packed_f[b], self.packed_i[b], 50.0, self.p_max[b], self.d2p_max[b], self.dpdt_max[b]
             )
         # 6. thermal inputs: heater (held), junction and driver heat (held), aggressor (FOH), absorbed (implicit)
@@ -279,7 +279,7 @@ class ReferencePlant:
         u0[:, sysm.heater_src] = self.u_heater
         u1[:, sysm.heater_src] = self.u_heater
         # 8. implicit thermal + self-heating step; the optics walk runs inside (commit_fn)
-        n_fail = selfheat.implicit_step(
+        n_fail = selfheat.solver_coupled_temperatures(
             self.x,
             a,
             c0,
@@ -298,8 +298,8 @@ class ReferencePlant:
             t_base_end,
             self.p_prev,
             self.t_branch,
-            optics.selfheat_pabs,
-            optics.selfheat_commit,
+            optics.physics_absorbed_power_at_trial_temperature,
+            optics.physics_commit_optics_at_solved_temperature,
             self.packed_f,
             self.packed_i,
             self.p_max,
@@ -320,7 +320,7 @@ class ReferencePlant:
         # 9. sensors of interval [k, k+1)
         out_r = np.stack(
             [
-                optics.selfheat_views(self.packed_f[b], self.packed_i[b])[
+                optics.packing_view_self_heating_optical_state(self.packed_f[b], self.packed_i[b])[
                     optics.SELF_HEATING_VIEW_INDEX_RING_OUTPUTS
                 ]
                 for b in range(B)
@@ -328,7 +328,7 @@ class ReferencePlant:
         )  # (B, RING_OUTPUT_ROW_COUNT, N)
         out_rl = np.stack(
             [
-                optics.selfheat_views(self.packed_f[b], self.packed_i[b])[
+                optics.packing_view_self_heating_optical_state(self.packed_f[b], self.packed_i[b])[
                     optics.SELF_HEATING_VIEW_INDEX_RING_LINE_OUTPUTS
                 ]
                 for b in range(B)
@@ -336,7 +336,7 @@ class ReferencePlant:
         )  # (B, RING_LINE_OUTPUT_ROW_COUNT, N, L)
         out_l = np.stack(
             [
-                optics.selfheat_views(self.packed_f[b], self.packed_i[b])[
+                optics.packing_view_self_heating_optical_state(self.packed_f[b], self.packed_i[b])[
                     optics.SELF_HEATING_VIEW_INDEX_LASER_LINE_OUTPUTS
                 ]
                 for b in range(B)

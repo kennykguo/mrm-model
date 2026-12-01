@@ -152,11 +152,12 @@ def test_python_hook_can_bind_to_a_categorized_method():
     assert layout.helper_ring_count == layout.n_rings == 2
 
 
-def test_old_name_and_category_name_share_compiled_implementation():
+def test_optical_entry_points_expose_the_same_canonical_functions_as_their_modules():
     from mrm.plant import optics
+    from mrm.plant.optical import coupling, fields
 
-    assert optics.tcmt_rates is optics.physics_energy_decay_rates_from_ring
-    assert optics._exact_line is optics.solver_exact_ring_fields_and_energy
+    assert optics.physics_energy_decay_rates_from_ring is coupling.physics_energy_decay_rates_from_ring
+    assert optics.solver_exact_ring_fields_and_energy is fields.solver_exact_ring_fields_and_energy
 
 
 @pytest.mark.parametrize("arg", ["missing.py", "folder", "input.txt"])

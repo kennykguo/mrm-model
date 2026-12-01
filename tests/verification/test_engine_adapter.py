@@ -36,7 +36,7 @@ def _run_reference_engine(ovr=(), B=2, n=60):
 
 def _copy_outputs(af, ai):
     """Copies of the committed outputs of one packed world: (per ring and line, per ring, per line)."""
-    orl, orr, ol = optics._sh_outputs(af, ai)
+    orl, orr, ol = optics.packing_view_self_heating_optical_outputs(af, ai)
     return orl.copy(), orr.copy(), ol.copy()
 
 
@@ -63,8 +63,8 @@ def test_engine_adapter_is_bit_identical(ovr):
         N = plant.N
         bn = [np.zeros(N) for _ in range(3)]
         bo = [np.zeros(N) for _ in range(3)]
-        optics.sh_bounds(a_new, ai, 3.0, *bn)
-        optics.selfheat_bounds(a_old, ai, 3.0, *bo)
+        optics.physics_bound_absorbed_power_temperature_response(a_new, ai, 3.0, *bn)
+        optics.physics_bound_absorbed_power_temperature_response(a_old, ai, 3.0, *bo)
         for x, y in zip(bn, bo):
             np.testing.assert_array_equal(x, y)
         # one walk along the bus: several trial temperatures per ring, commit at the last (reused) and, for every
@@ -74,11 +74,11 @@ def test_engine_adapter_is_bit_identical(ovr):
             ts = [t_ring[k] - 0.3, t_ring[k], t_ring[k] + 1e-3, t_ring[k] + 0.7]
             for t in ts:
                 pn = kernel.eng_pabs(float(t), int(k), a_new, ai)
-                po = optics.selfheat_pabs(float(t), int(k), a_old, ai_slope)
+                po = optics.physics_absorbed_power_at_trial_temperature(float(t), int(k), a_old, ai_slope)
                 assert pn[0] == po[0] and pn[1] == po[1], (b, k, t, pn, po)
             tc = float(ts[-1]) if q % 2 == 0 else float(t_ring[k] + 0.2)
             kernel.eng_commit(tc, int(k), a_new, ai, True)
-            optics.selfheat_commit(tc, int(k), a_old, ai_slope if q % 2 == 0 else ai)
+            optics.physics_commit_optics_at_solved_temperature(tc, int(k), a_old, ai_slope if q % 2 == 0 else ai)
             on, oo = _copy_outputs(a_new, ai), _copy_outputs(a_old, ai)
             for x, y in zip(on, oo):
                 np.testing.assert_array_equal(x, y, err_msg=f"world {b} ring {k} commit {q}")
@@ -127,12 +127,12 @@ def test_ring_optics_row_split():
 def _closed_form_pabs(t, k, af, ai):
     """P_abs and dP_abs/dT of ring k at t from the closed forms (_airy_line via dpabs_dlambda_res_nb), on a copy."""
     af = af.copy()
-    p_in, pcur, rg, nb, rb, cw, fw = optics._sh_core(af, ai)  # rg: ring rows, nb: (ring, line) rows
+    p_in, pcur, rg, nb, rb, cw, fw = optics.packing_view_self_heating_optical_inputs(af, ai)  # rg: ring rows, nb: (ring, line) rows
     n = ai[optics.SELF_HEATING_HEADER_INDEX_RING_COUNT]
-    dlam_dt = optics._sh_prepare(
+    dlam_dt = optics._physics_set_trial_temperature_phase(
         t, k, ai[optics.SELF_HEATING_HEADER_FIXED_FIELD_COUNT + n + k], p_in, pcur, rg, nb
     )  # SELF_HEATING_HEADER_FIXED_FIELD_COUNT + n + k: bus position
-    p, sl = optics.dpabs_dlambda_res_nb(
+    p, sl = optics.physics_evaluate_ring_absorbed_power_and_resonance_wavelength_derivative(
         k,
         pcur,
         rg[optics.SELF_HEATING_RING_ROW_PROBABILITY_OF_ONE, k],
@@ -160,11 +160,11 @@ def _closed_form_pabs(t, k, af, ai):
 def _closed_form_outputs(t, k, af, ai):
     """The per-(ring, line) and per-ring outputs of ring k at t from the closed forms (evaluate_ring_optical_outputs), on a copy."""
     af = af.copy()
-    p_in, pcur, rg, nb, rb, cw, fw = optics._sh_core(af, ai)
-    orl, orr, ol = optics._sh_outputs(af, ai)
+    p_in, pcur, rg, nb, rb, cw, fw = optics.packing_view_self_heating_optical_inputs(af, ai)
+    orl, orr, ol = optics.packing_view_self_heating_optical_outputs(af, ai)
     n = ai[optics.SELF_HEATING_HEADER_INDEX_RING_COUNT]
-    optics._sh_prepare(t, k, ai[optics.SELF_HEATING_HEADER_FIXED_FIELD_COUNT + n + k], p_in, pcur, rg, nb)
-    optics.evaluate_ring_optical_outputs(
+    optics._physics_set_trial_temperature_phase(t, k, ai[optics.SELF_HEATING_HEADER_FIXED_FIELD_COUNT + n + k], p_in, pcur, rg, nb)
+    optics.physics_evaluate_ring_optical_outputs(
         k,
         pcur,
         rg[optics.SELF_HEATING_RING_ROW_PROBABILITY_OF_ONE, k],
@@ -215,7 +215,7 @@ def test_airy_path_equals_the_closed_forms_to_rounding():
                 orl_o, orr_o = _closed_form_outputs(t, int(k), af, ai)
                 a2 = af.copy()
                 optics.cache_write_optical_outputs(int(k), a2, ai)
-                orl_n, orr_n = optics._sh_outputs(a2, ai)[0][:, k], optics._sh_outputs(a2, ai)[1][:, k]
+                orl_n, orr_n = optics.packing_view_self_heating_optical_outputs(a2, ai)[0][:, k], optics.packing_view_self_heating_optical_outputs(a2, ai)[1][:, k]
                 for f in (optics.RING_LINE_OUTPUT_ROW_INPUT_POWER, optics.RING_LINE_OUTPUT_ROW_THROUGH_POWER, optics.RING_LINE_OUTPUT_ROW_CLOCKWISE_DROP_POWER, optics.RING_LINE_OUTPUT_ROW_INTRINSIC_LOSS_POWER, optics.RING_LINE_OUTPUT_ROW_ABSORBED_POWER, optics.RING_LINE_OUTPUT_ROW_CLOCKWISE_STORED_ENERGY,
                           optics.RING_LINE_OUTPUT_ROW_LEVEL_ONE_THROUGH_POWER, optics.RING_LINE_OUTPUT_ROW_LEVEL_ZERO_THROUGH_POWER, optics.RING_LINE_OUTPUT_ROW_LEVEL_ONE_CLOCKWISE_DROP_POWER, optics.RING_LINE_OUTPUT_ROW_LEVEL_ZERO_CLOCKWISE_DROP_POWER):
                     scale = np.abs(orl_o[optics.RING_LINE_OUTPUT_ROW_INPUT_POWER]).max()
@@ -252,7 +252,7 @@ def test_incremental_phase_cache_stays_at_rounding_level():
         0  # every entry is then updated each substep
     )
     af = np.ascontiguousarray(ref.packed_f[0]).copy()
-    v = optics.selfheat_views(af, ai)
+    v = optics.packing_view_self_heating_optical_state(af, ai)
     phi0, phi1, psi = (
         v[optics.SELF_HEATING_VIEW_INDEX_LEVEL_ZERO_REFERENCE_ROUND_TRIP_PHASE],
         v[optics.SELF_HEATING_VIEW_INDEX_LEVEL_ONE_REFERENCE_ROUND_TRIP_PHASE],
@@ -303,7 +303,7 @@ def test_incremental_phase_cache_constant_step_drift(step):
     ai = np.ascontiguousarray(ref.packed_i[0]).copy()
     ai[optics.SELF_HEATING_HEADER_INDEX_FAR_LINE_HOLD_ENABLED_FLAG] = 0
     af = np.ascontiguousarray(ref.packed_f[0]).copy()
-    v = optics.selfheat_views(af, ai)
+    v = optics.packing_view_self_heating_optical_state(af, ai)
     phi0, phi1, psi = v[optics.SELF_HEATING_VIEW_INDEX_LEVEL_ZERO_REFERENCE_ROUND_TRIP_PHASE], v[optics.SELF_HEATING_VIEW_INDEX_LEVEL_ONE_REFERENCE_ROUND_TRIP_PHASE], v[optics.SELF_HEATING_VIEW_INDEX_COUPLER_PHASE]
     N, L = plant.N, plant.L
     o_fc = int(ai[optics.SELF_HEATING_HEADER_INDEX_AIRY_CACHE_OFFSET])
@@ -337,17 +337,17 @@ def test_airy_flag_follows_the_backscatter_row():
     o_ff = int(ai[optics.SELF_HEATING_HEADER_INDEX_NO_BACKSCATTER_FLAGS_OFFSET])
     k = int(np.asarray(plant.P.bus_order)[0])  # first in bus order: its input is the bus input
     t = float(ref.t_ring[0, k] + 0.01)
-    p_airy = optics.selfheat_pabs(t, k, af, ai)
+    p_airy = optics.physics_absorbed_power_at_trial_temperature(t, k, af, ai)
     assert af[o_ff + k] == 1.0
-    v = optics.selfheat_views(af, ai)
+    v = optics.packing_view_self_heating_optical_state(af, ai)
     v[optics.SELF_HEATING_VIEW_INDEX_ROUND_TRIP_BACKSCATTER_COEFFICIENTS][k, :] = 0.05 + 0.02j
-    p_bs = optics.selfheat_pabs(t, k, af, ai)
+    p_bs = optics.physics_absorbed_power_at_trial_temperature(t, k, af, ai)
     assert af[o_ff + k] == 0.0
     p_gen = _closed_form_pabs(t, k, af, ai)  # the general path's closed forms with this rb
     assert p_bs[0] == p_gen[0] and p_bs[1] == p_gen[1]
     assert p_bs[0] != p_airy[0]
     v[optics.SELF_HEATING_VIEW_INDEX_ROUND_TRIP_BACKSCATTER_COEFFICIENTS][k, :] = 0.0
-    assert optics.selfheat_pabs(t, k, af, ai) == p_airy
+    assert optics.physics_absorbed_power_at_trial_temperature(t, k, af, ai) == p_airy
     assert af[o_ff + k] == 1.0
 
 
@@ -376,7 +376,7 @@ def test_far_line_hold_error_is_within_its_bound(phase_step):
         dphi = rng.normal(0.0, phase_step, (N, 1))            # rigid in the lines of a ring, like a shift
         da = rng.normal(0.0, 1e-6, (N, 1))
         for af in (af_h, af_x):
-            v = optics.selfheat_views(af, ai_h)
+            v = optics.packing_view_self_heating_optical_state(af, ai_h)
             v[optics.SELF_HEATING_VIEW_INDEX_LEVEL_ZERO_REFERENCE_ROUND_TRIP_PHASE][...] += dphi
             v[optics.SELF_HEATING_VIEW_INDEX_LEVEL_ONE_REFERENCE_ROUND_TRIP_PHASE][...] += dphi
             v[optics.SELF_HEATING_VIEW_INDEX_LEVEL_ZERO_ROUND_TRIP_FIELD_TRANSMISSION][...] += da
@@ -393,14 +393,14 @@ def test_far_line_hold_error_is_within_its_bound(phase_step):
             worst_p = max(worst_p, abs(p_held[0] - p_exact[0]))
             optics.cache_write_optical_outputs(int(k), af_h, ai_h)
             optics.cache_write_optical_outputs(int(k), af_x, ai_x)
-            orl_h = optics._sh_outputs(af_h, ai_h)[0][:, k]
-            orl_x = optics._sh_outputs(af_x, ai_x)[0][:, k]
+            orl_h = optics.packing_view_self_heating_optical_outputs(af_h, ai_h)[0][:, k]
+            orl_x = optics.packing_view_self_heating_optical_outputs(af_x, ai_x)[0][:, k]
             pin = orl_x[optics.RING_LINE_OUTPUT_ROW_INPUT_POWER]
             for f in (optics.RING_LINE_OUTPUT_ROW_THROUGH_POWER, optics.RING_LINE_OUTPUT_ROW_CLOCKWISE_DROP_POWER, optics.RING_LINE_OUTPUT_ROW_INTRINSIC_LOSS_POWER, optics.RING_LINE_OUTPUT_ROW_ABSORBED_POWER, optics.RING_LINE_OUTPUT_ROW_LEVEL_ONE_THROUGH_POWER, optics.RING_LINE_OUTPUT_ROW_LEVEL_ZERO_THROUGH_POWER,
                       optics.RING_LINE_OUTPUT_ROW_LEVEL_ONE_CLOCKWISE_DROP_POWER, optics.RING_LINE_OUTPUT_ROW_LEVEL_ZERO_CLOCKWISE_DROP_POWER):
                 worst_o = max(worst_o, float(np.max(np.abs(orl_h[f] - orl_x[f]) / pin)))
-            optics.sh_pass_on(int(k), af_h, ai_h)
-            optics.sh_pass_on(int(k), af_x, ai_x)
+            optics.physics_pass_through_power_to_next_ring(int(k), af_h, ai_h)
+            optics.physics_pass_through_power_to_next_ring(int(k), af_x, ai_x)
             np.copyto(af_h[ai_h[optics.SELF_HEATING_HEADER_INDEX_CURRENT_RING_INPUT_POWER_OFFSET]:ai_h[optics.SELF_HEATING_HEADER_INDEX_CURRENT_RING_INPUT_POWER_OFFSET] + L],
                       af_x[ai_x[optics.SELF_HEATING_HEADER_INDEX_CURRENT_RING_INPUT_POWER_OFFSET]:ai_x[optics.SELF_HEATING_HEADER_INDEX_CURRENT_RING_INPUT_POWER_OFFSET] + L])
     frac = held / (2000 * N * L)
@@ -424,7 +424,7 @@ def test_degenerate_row_raises_on_both_paths():
         ai[optics.SELF_HEATING_HEADER_INDEX_FAR_LINE_HOLD_ENABLED_FLAG] = hold
         af = np.ascontiguousarray(ref.packed_f[0]).copy()
         k = int(np.asarray(plant.P.bus_order)[0])
-        v = optics.selfheat_views(af, ai)
+        v = optics.packing_view_self_heating_optical_state(af, ai)
         for row in (
             optics.SELF_HEATING_VIEW_INDEX_THROUGH_COUPLER_POWER_COUPLING,
             optics.SELF_HEATING_VIEW_INDEX_DROP_COUPLER_POWER_COUPLING,
@@ -445,9 +445,9 @@ def test_degenerate_row_raises_on_both_paths():
             v[optics.SELF_HEATING_VIEW_INDEX_REFERENCE_TEMPERATURE][k]
         )  # the reference temperature: no in-solve rotation
         with pytest.raises(ZeroDivisionError):
-            optics.selfheat_pabs(t, k, af, ai)
+            optics.physics_absorbed_power_at_trial_temperature(t, k, af, ai)
         with pytest.raises(ZeroDivisionError):
-            optics.selfheat_pabs_general(t, k, af.copy(), ai)
+            optics.physics_absorbed_power_at_trial_temperature(t, k, af.copy(), ai)
 
 
 
@@ -467,20 +467,20 @@ def test_general_adapter_functions_match_archived_airy_calculation():
         bn = [np.zeros(N) for _ in range(3)]
         bo = [np.zeros(N) for _ in range(3)]
         archived_optics.selfheat_bounds(a_air, ai, 3.0, *bn)
-        optics.selfheat_bounds_general(a_gen, ai, 3.0, *bo)
+        optics.physics_bound_absorbed_power_temperature_response_from_ring_parameters(a_gen, ai, 3.0, *bo)
         for x, y in zip(bn, bo):
             np.testing.assert_array_equal(x, y)
         t_ring = ref.t_ring[b]
         for q, k in enumerate(order):
             for t in (t_ring[k] - 0.2, t_ring[k], t_ring[k] + 1e-4, t_ring[k] + 0.5):
                 pa = archived_optics.selfheat_pabs(float(t), int(k), a_air, ai)
-                pg = optics.selfheat_pabs_general(float(t), int(k), a_gen, ai)
+                pg = optics.physics_absorbed_power_at_trial_temperature(float(t), int(k), a_gen, ai)
                 np.testing.assert_allclose(pa[0], pg[0], rtol=1e-11, atol=0)
                 # the slope sums terms of both signs: relative to |P_abs| per K
                 np.testing.assert_allclose(pa[1], pg[1], rtol=1e-11, atol=1e-11 * abs(pg[0]))
             tc = float(t_ring[k] + 1e-4)
             archived_optics.selfheat_commit(tc, int(k), a_air, ai)
-            optics.selfheat_commit_general(tc, int(k), a_gen, ai)
+            optics.physics_commit_optics_at_solved_temperature(tc, int(k), a_gen, ai)
             for x, y in zip(_copy_outputs(a_air, ai), _copy_outputs(a_gen, ai)):
                 scale = np.max(np.abs(y), axis=tuple(range(1, y.ndim)), keepdims=True)
                 np.testing.assert_array_less(np.abs(x - y), np.broadcast_to(1e-11 * scale + 1e-300, x.shape))
@@ -495,7 +495,7 @@ def test_retired_optics_path_cannot_be_selected(entry_point):
             Plant(None, optics_far_hold=True)
     elif entry_point == "packed":
         with pytest.raises(TypeError, match="far_hold"):
-            optics.pack_selfheat_args([1e-3], [[0.1]], 0.1, 0.01, 0.95, 1e-12, 0.8, 1310e-9,
+            optics.packing_build_self_heating_optical_state([1e-3], [[0.1]], 0.1, 0.01, 0.95, 1e-12, 0.8, 1310e-9,
                                      300.0, 75e-12, far_hold=True)
     elif entry_point == "runner":
         from mrm.sim import runner
@@ -505,8 +505,8 @@ def test_retired_optics_path_cannot_be_selected(entry_point):
         with pytest.raises(TypeError, match="airy"):
             ReferenceEngine(None, airy=True)
     else:
-        af, ai = optics.pack_selfheat_args([1e-3], [[0.1]], 0.1, 0.01, 0.95, 1e-12, 0.8,
+        af, ai = optics.packing_build_self_heating_optical_state([1e-3], [[0.1]], 0.1, 0.01, 0.95, 1e-12, 0.8,
                                          1310e-9, 300.0, 75e-12)
         ai[optics.SELF_HEATING_HEADER_INDEX_FAR_LINE_HOLD_ENABLED_FLAG] = 1
         with pytest.raises(ValueError, match="far-line hold is retired"):
-            optics.selfheat_pabs(300.0, 0, af, ai)
+            optics.physics_absorbed_power_at_trial_temperature(300.0, 0, af, ai)

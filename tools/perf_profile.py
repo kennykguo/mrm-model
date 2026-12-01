@@ -82,7 +82,7 @@ def p_pattern(P, S, b, k0, n):
 
 @njit(cache=True)
 def p_optics_row(P, S, b, n):
-    v = optics.unpack_self_heating_optical_state(S.selfheat_float[b], P.selfheat_int[b])
+    v = optics.packing_view_self_heating_optical_state(S.selfheat_float[b], P.selfheat_int[b])
     rf = S.ring_float[b]
     r8 = S.ring_int8[b]
     lf = S.line_float[b]
@@ -120,7 +120,7 @@ def p_optics_row(P, S, b, n):
 def p_bounds(P, S, b, n):
     rf = S.ring_float[b]
     for i in range(n):
-        optics.sh_bounds(S.selfheat_float[b], P.selfheat_int[b], P.dt_max_k, rf[kernel.RF_PMAX], rf[kernel.RF_D2P],
+        optics.physics_bound_absorbed_power_temperature_response(S.selfheat_float[b], P.selfheat_int[b], P.dt_max_k, rf[kernel.RF_PMAX], rf[kernel.RF_D2P],
                          rf[kernel.RF_DPDT])
 
 

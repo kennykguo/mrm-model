@@ -84,8 +84,8 @@ def _scenario_plus(cfg, *components):
 
 
 def _selfheat_views(pl, b=0):
-    """The tuple of optics.selfheat_views for world b (see its docstring for the order of the rows)."""
-    return optics.selfheat_views(pl.S.selfheat_float[b], pl.P.selfheat_int[b])
+    """The tuple of optics.packing_view_self_heating_optical_state for world b (see its docstring for the order of the rows)."""
+    return optics.packing_view_self_heating_optical_state(pl.S.selfheat_float[b], pl.P.selfheat_int[b])
 
 
 def _line_inputs(pl, n=0, b=0):
@@ -129,8 +129,8 @@ def _pabs_curve(li, d):
     exact detuning -> phase map of the plant's phase model, :func:`_phase_at`)."""
     dphi = li["phi1"] - li["phi0"]
     base, dpd = _phase_at(li, d)
-    r0 = optics.ring_exact(base - 0.5 * dphi, li["k2t"], li["k2d"], li["a0"], li["trt"])
-    r1 = optics.ring_exact(base + 0.5 * dphi, li["k2t"], li["k2d"], li["a1"], li["trt"])
+    r0 = optics.physics_evaluate_exact_ring_response(base - 0.5 * dphi, li["k2t"], li["k2d"], li["a0"], li["trt"])
+    r1 = optics.physics_evaluate_exact_ring_response(base + 0.5 * dphi, li["k2t"], li["k2d"], li["a1"], li["trt"])
     q1 = li["rho"]
     p = li["pin"] * ((1 - q1) * li["e0"] * r0.p_loss + q1 * li["e1"] * r1.p_loss)
     dp = li["pin"] * ((1 - q1) * li["e0"] * r0.dloss_dphi + q1 * li["e1"] * r1.dloss_dphi) * dpd
@@ -774,7 +774,7 @@ def _nonlinear_magnitudes(beta_m_per_w, tau_fc_s, n2_m2_per_w, a_eff_m2=0.094e-1
     pl.advance(None, 3)
     li = _line_inputs(pl)
     p_ring = 10 ** (p_dbm / 10) * 1e-3
-    r = optics.ring_exact(2 * math.pi * 1000.0, li["k2t"], li["k2d"], li["a0"], li["trt"])
+    r = optics.physics_evaluate_exact_ring_response(2 * math.pi * 1000.0, li["k2t"], li["k2d"], li["a0"], li["trt"])
     q_l = float(pl.pp.optics.q_loaded[0, 0])
     p_circ = float(r.u_cw) * p_ring / li["trt"] * (q_target / q_l)
     inten = p_circ / a_eff_m2

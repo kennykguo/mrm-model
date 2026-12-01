@@ -4,7 +4,7 @@ Owner: engine. :class:`ReferenceEngine` advances the same B worlds as mrm.sim.ke
 (archive/docs/handoff/ENGINE_BRIEF.md section 3; mrm/core/timing.py), but written independently: a per-tick Python loop over
 the leaf modules' Python bank classes (HeaterBank, BiasBank, MonitorBank, TempSensorBank, ReadbackBank,
 DatapathBank, LaserBank), the batched thermal / self-heating kernels, the io.ActuatorBank controller pipeline, a
-NumPy Truth, a NumPy oracle (mrm.plant.optics.ring_exact) and NumPy metrics computed from the full trace
+NumPy Truth, a NumPy oracle (mrm.plant.optics.physics_evaluate_exact_ring_response) and NumPy metrics computed from the full trace
 (mrm.sim.metrics.metrics_from_trace). It exists so a student can step through one tick in pdb, and so the compiled
 kernel has something to be compared with (tests/verification/test_kernel_parity.py, also under NUMBA_DISABLE_JIT=1).
 
@@ -80,9 +80,9 @@ class ReferenceEngine:
     def __init__(self, plant, *, oracle: bool = True, airy: bool = True):
         self.plant = plant
         self.airy = bool(airy)
-        self._pabs_fn = op.selfheat_pabs if airy else op.selfheat_pabs_general
-        self._commit_fn = op.selfheat_commit if airy else op.selfheat_commit_general
-        self._bounds_fn = op.selfheat_bounds if airy else op.selfheat_bounds_general
+        self._pabs_fn = op.physics_absorbed_power_at_trial_temperature if airy else op.physics_absorbed_power_at_trial_temperature
+        self._commit_fn = op.physics_commit_optics_at_solved_temperature if airy else op.physics_commit_optics_at_solved_temperature
+        self._bounds_fn = op.physics_bound_absorbed_power_temperature_response if airy else op.physics_bound_absorbed_power_temperature_response_from_ring_parameters
         pp, P = plant.pp, plant.P
         self.pp, self.P = pp, P
         B, N, L = plant.B, plant.N, plant.L
@@ -160,7 +160,7 @@ class ReferenceEngine:
 
     # -------------------------------------------------------------------------------------------- helpers
     def _views(self, b):
-        return op.selfheat_views(self.args_f[b], self.args_i[b])
+        return op.packing_view_self_heating_optical_state(self.args_f[b], self.args_i[b])
 
     def _edge_tick(self, j):
         return self.P.phase + j * self.P.period
@@ -340,7 +340,7 @@ class ReferenceEngine:
         u0[:, sysm.heater_src] = self.u_heater
         u1[:, sysm.heater_src] = self.u_heater
         if P.self_heating:
-            nf = shm.implicit_step(self.x, a, c0, c1, sysm.lag_src, sysm.lag_obs, sysm.lag_kind, sysm.opt_lags,
+            nf = shm.solver_coupled_temperatures(self.x, a, c0, c1, sysm.lag_src, sysm.lag_obs, sysm.lag_kind, sysm.opt_lags,
                                    sysm.obs_ptr, sysm.src_ring, sysm.ring_obs, np.asarray(P.bus_order), u0, u1,
                                    self.src_scale, t_base_end, self.p_prev, self.t_branch, self._pabs_fn,
                                    self._commit_fn, self.args_f, self.args_i, self.p_max, self.d2p_max,
@@ -352,7 +352,7 @@ class ReferenceEngine:
         else:
             for b in range(B):
                 v = self._views(b)
-                op.bus_propagate_nb(v[0], np.asarray(P.bus_order), v[1], v[2][0], v[3], v[4], v[5], v[8], v[9],
+                op.physics_propagate_bus_optical_power_into_output_buffers(v[0], np.asarray(P.bus_order), v[1], v[2][0], v[3], v[4], v[5], v[8], v[9],
                                     v[10], v[11], v[12], v[13], v[14], v[15], v[20], v[16],
                                     self.args_i[b, op.SH_TWO] != 0, bool(P.use_tcmt), int(P.m_orders), False, v[22],
                                     v[23], v[24], v[21], v[25], v[26])
@@ -461,7 +461,7 @@ class ReferenceEngine:
                 "p_out_w": out_l[:, op.L_POUT].copy(), "p_chip_w": p_chip.copy()}
 
     def _oracle(self, lam, decl, rho):
-        """NumPy oracle with mrm.plant.optics.ring_exact (same scan and stability rule as mrm.sim.kernel._oracle)."""
+        """NumPy oracle with mrm.plant.optics.physics_evaluate_exact_ring_response (same scan and stability rule as mrm.sim.kernel._oracle)."""
         B, N, P = self.B, self.N, self.P
         npts = int(self.plant.S.or_phi.shape[1])
         x = -1.5 + 3.0 * np.arange(npts) / (npts - 1)
@@ -472,7 +472,7 @@ class ReferenceEngine:
             def ring(*a, **kw):
                 return op.ring_tcmt(*a, m_orders=m_ord, **kw)
         else:
-            ring = op.ring_exact
+            ring = op.physics_evaluate_exact_ring_response
         for b in range(B):
             v = self._views(b)
             phi0r, phi1r, a0, a1, e0, e1, psi, k2t, k2d, trt, dpl = (v[4], v[5], v[8], v[9], v[10], v[11], v[12],
