@@ -14,29 +14,17 @@ preset + uncertainty choices → realized device parameters → plant + scenario
 
 Offline solvers supply saved results to the parameter-loading stage. They do not run inside the simulator.
 
+### How much resonance splitting does G26 have?
+
+Imperfections in a ring can split one resonance into two nearby resonances. The available G26 measurements do not give that separation. The default assumes zero splitting, which reproduces the historical G26 calculation. The preset also records a 7 GHz estimate from a different chip as the physical parameter alternative `aim_ring`. Both values use the same optical equations.
+
+Across eight held-out measurements (VAL-2a through VAL-5), just VAL-3b met its tolerance at either setting. For example, the measured spread in G26’s relative optical modulation amplitude in VAL-4c was 0.9 dB. The predictions were 3.233 dB and 3.234 dB at 0 and 7 GHz. Those measurements do not distinguish the two assumptions. [G26 preset](../mrm/params/presets/g26.yaml) · [Measurement comparisons](../mrm/validation/replicas.py)
+
 ## Where to start reading
 
-Documents, in this order:
+For a first experiment, follow the drive pulse from the device preset to one ring in the replay. The repository map shows where to change the setup or find the equation behind a result. [Worked experiment](guide/experiment/main.pdf) · [Repository map](README.md)
 
-1. [guide/mrm_guide.pdf](guide/mrm_guide.pdf): the reading guide, from the add-drop ring of textbook chapters 0-5 to
-   the whole model.
-2. [EXPLAINED.md](EXPLAINED.md): the physical picture, and "Try it" (the first runs).
-3. [KNOWN_ISSUES.md](KNOWN_ISSUES.md): what the model does not do yet.
-4. [ENGINE.md](ENGINE.md), sections 1-6: how to run the engine and what happens in one tick.
-5. This document, section 2: where each part of the code lives.
-6. [CODE_STYLE.md](CODE_STYLE.md): how the code is written.
-
-Code, in this order (the same order as the package docstrings and the guide):
-
-1. `examples/controllers/template_python_controller.py` and `mrm/control/api.py`: what a controller gets (codes
-   in) and returns (codes out).
-2. `mrm/plant/optics.py`, `ring_rows_nb`: the add-drop ring field calculation, including backscatter.
-3. `mrm/plant/phase.py`, `ring_optics_row`: where the ring's phase, coupling and loss come from.
-4. `mrm/plant/selfheat.py`, `solve_ring_temperature`, and `mrm/plant/thermal.py`: self-heating and the heat paths.
-5. `mrm/plant/sensing.py`, `monitor_tick_row`: from drop power to a monitor ADC code.
-6. `mrm/sim/kernel_ref.py`, `ReferenceEngine.step`: one tick in plain NumPy. `mrm/sim/kernel.py` is the fast copy
-   of the same tick; skip it until you need it.
-7. `mrm/sim/runner.py`, `run`: one closed-loop run of B worlds.
+For an accuracy question, start with the evidence for the particular number. The detailed records preserve the measurement conditions, solver settings and failed comparisons. [Model evidence](guide/evidence/main.pdf) · [Technical references](handoff/README.md)
 
 ### One tick through the modules
 
@@ -112,7 +100,7 @@ mrm/
                            docs/research/02_materials.json with its verification-log corrections; CHANGELOG).
   params/
     units.py               suffix grammar and conversion table
-    schema.py              every key: type, enum, unit, required/forbidden under each fidelity choice
+    schema.py              accepted parameters, units, defaults and rules for each hardware configuration
     sources.yaml           source keys (mirror of the textbook's tags + literature + GF + patents)
     config.py              load(preset|path, overrides, alts) -> Config; extends:, alternatives, provenance checks
     relations.py           the five relation groups (R1..R5) that tie the preset numbers together; closure /
@@ -219,9 +207,9 @@ and electrical transients.
 | Physics | Time scale | Treatment |
 |---|---|---|
 | Photon lifetime | ~3 ps | Adiabatic: exact steady-state ring per substep in control mode; TCMT ODE in `waveform/` |
-| NRZ bits (50 Gb/s) | 20 ps | Mark-density average per substep; `data_modulation=lut` correction |
+| NRZ bits (50 Gb/s) | 20 ps | Solve both optical data levels each tick and weight their powers by the fraction of ones |
 | Junction RC | ~4 ps | Waveform mode only |
-| Waveguide-core self-heating | 0.05–1 µs | ROM poles and an implicit solve |
+| Waveguide-core self-heating | 0.05–1 µs | Measured-anchor thermal poles and an implicit solve |
 | AFE / integrating ADC | 1–10 µs | Sensing state |
 | Heater/ring thermal | 1–100 µs | ROM poles, exact ZOH/FOH |
 | Crosstalk, substrate, package | 0.1–10 ms | Slow ROM poles |
@@ -313,20 +301,13 @@ superposition error.
 There are three families: `inring_noundercut` (default), `silicide_undercut` and `metal_above`,
 with 160 and 200 nm films. All six artefacts exist in `mrm/data/extracted/`.
 
-A preset chooses its thermal model with `fidelity.thermal_model`:
-
-- **`interim`** is the default, including for `g26`. `thermal.py` builds a three-pole interim model
-  from preset values.
-- **`rom`** loads the artefact named by `ring.thermal.rom_file`.
-
-An artefact can replace the interim values only through the calibration split: only the targets in
-`calibration.yaml` may be fitted, and the held-out targets stay frozen. G26 therefore stays on `interim` until the FEM ROM passes that process.
-The eight-ring superposition check currently fails at 13.9% against a 10% limit, and VAL-8a/b/c fail.
-ROM mode also loses the per-ring heater-efficiency spread and per-world family, film and stack
-hypotheses, because it uses one artefact per run.
-
-In ROM mode, the die-level time scales apply to a mixed-sign source–observer pair as
-a whole when its poles straddle the layer split. See `ThermalScales` in `mrm.plant.thermal`.
+Experiments use the three-pole thermal response anchored to heater and crosstalk measurements.
+The recorded preset identifies this calculation as `fidelity.thermal_model: interim`.
+Each sampled world carries its own heater gains, time constants and stack assumptions.
+The six FEM artefacts are available for offline validation. In the recorded eight-ring test the
+FEM superposition error was 13.9%, above the 10% acceptance limit. VAL-8a/b/c also failed.
+The calibration split fits only the targets in `calibration.yaml` and evaluates the held-out
+measurements separately.
 
 ### 5.4 How does bias change the junction?
 

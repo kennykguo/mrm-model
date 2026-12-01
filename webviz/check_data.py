@@ -16,7 +16,7 @@
   all     : every check above (the default of `npm run check`).
 The device data (devices_<id>.json: heater driver, monitor PD, running metrics, heat-source split, self-heating loop
 gain) is checked in `steady` and `cold_key` against the fresh run's final kernel state and against laws written here.
-Every difference it prints should be at the rounding of the exported numbers (README, "How the data was checked").
+Every difference it prints should be at the rounding of the exported numbers (curated-reference.md, "How the data was checked").
 Each check has a tolerance; the script ends with PASS or FAIL (exit code 1) and lists the failed checks.
 
 Read this first. main(which) runs one part. Each part loads the exported JSON files, runs the engine afresh where

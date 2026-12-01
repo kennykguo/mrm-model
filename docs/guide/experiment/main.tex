@@ -119,7 +119,12 @@ To try open loop under the same disturbance and start from cold:
 For another controller, change \key{controller.name} in your YAML. The \file{examples/controllers/template_python_controller.py}{Python controller template} defines the inputs and outputs.
 
 \sub{Change the waveform}
-The example specifies a pulse in YAML. For a new signal shape, consult \file{mrm/scenarios/library.py}{\key{mrm/scenarios/library.py}} for scenario builders. A builder returns a \key{Scenario} with named signal components. The \file{mrm/scenarios/generators.py}{generator module} defines signals, units, ring or line indexing, and pulse and ramp primitives. Set \key{scenario.name} to a registered name or an importable \key{module:function}. Keep the Python builder with your setup under version control.
+Open \file{experiments/worked/recovery_ramp.py}{\key{experiments/worked/recovery_ramp.py}}. It uses the ring and pulse times from the same YAML. In the two lists passed to \key{pwl}, each time in seconds pairs with a drive-swing fraction. Two entries at 6 ms step from one to zero. From 8 to 10 ms the fraction rises linearly to one.
+\begin{cmd}
+PYTHONPATH=experiments/worked .venv/bin/mrm run experiments/worked/pulse.yaml \
+  --set 'scenario.name=recovery_ramp:gradual_recovery'
+\end{cmd}
+In the saved window ending at 9 ms, ring 0's relative modulation is 0.115400. With the original instantaneous recovery it was 0.242478. Edit \key{recovery_s} to try another recovery time. Keep the builder with your setup and use the same \key{PYTHONPATH} when rerunning. The run copies the input YAML files. An external builder is imported from your checkout.
 \sub{Find the evidence for a result}
 \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{.31\linewidth}>{\raggedright\arraybackslash}X@{}}
 \toprule File in your run & What it tells you\\\midrule

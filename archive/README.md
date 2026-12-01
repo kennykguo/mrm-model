@@ -7,6 +7,7 @@ For a current experiment, start with the [repository map](../docs/README.md). Th
 | Archived document | Why it was moved | Current reference |
 | --- | --- | --- |
 | [Engine brief](docs/handoff/ENGINE_BRIEF.md) | The integrated engine guide replaced the original brief. | [Engine guide](../docs/ENGINE.md) |
+| [October textbook guide (PDF)](docs/guide/mrm_guide.pdf) and [LaTeX source](docs/guide/mrm_guide.tex) | Its worked equations remain available here. Line numbers, API names and run instructions describe the October checkout. | [Current experiment guide](../docs/guide/experiment/main.pdf) and [evidence guide](../docs/guide/evidence/main.pdf) |
 | [Name changes](docs/RENAMES.md) | A lookup for names in old runs and commits. | [Current package map](../docs/README.md) |
 | [Physics readability inventory](docs/PHYSICS_READABILITY.md) | A dated review of particular functions and line numbers. | [Function documentation rules](../linting/structure/README.md) |
 | [Optics style audit](docs/OPTICS_STYLE_AUDIT.md) and [type inventory](docs/OPTICS_TYPES.md) | The audit was resolved. Current shapes, units and types live beside the functions. | [Ring optics](../mrm/plant/optics.py) |

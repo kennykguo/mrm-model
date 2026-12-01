@@ -246,8 +246,7 @@ These are the last recorded results, not current validation evidence. Where two 
     compression factors, only 0.03 pm below the 0.5 pm cap. An engine change can flip
     `test_experiment_runs.py` (experiments_docs-4 part).
 
-50. **Several planned features are not built.** These are `fidelity.data_modulation: lut` in the
-    kernel; the reference-tap and `datapath.bitstat_ones` channels; `DacFacts.law`;
+50. **Several planned features are not built.** The waveform lookup table is an offline analysis tool. Remaining features include the reference-tap and `datapath.bitstat_ones` channels; `DacFacts.law`;
     `run_lock_request`; Verilator/cocotb HDL co-simulation; an in-kernel bridge; per-world reset
     in the Gym environment; and the RL throughput target (1e5 steps/s). A reference-tap config is
     explicitly refused. See ENGINE.md section 10.
@@ -255,3 +254,5 @@ These are the last recorded results, not current validation evidence. Where two 
 51. **Two sensing details are not modelled.** At the first edge after reset, bit-statistics
     window levels are reset placeholders. A shared integrating ADC's de-integration time is
     also omitted. See ENGINE.md section 10.
+
+52. **Changing numerical backends can change the last bits of a saved run.** On the Apple Silicon checkout, the warm-start comparison in `tests/verification/test_experiment_runs.py::test_experiment_without_jit_is_bit_identical` produced identical recorded actuator and monitor codes. The largest difference in the recorded ring temperatures was 6.82 × 10⁻¹³ K. One discrepancy starts in the quarter-ring propagation factor. At an angle of 0.6640081096025057 radians, the compiled combined sine/cosine routine and Python's scalar sine differed by one representable floating-point step. A 90-digit evaluation of the sine series rounded to the Python result. The bit-for-bit test stays open. Use the numerical environment in the manifest when reproducing a trace.

@@ -1,5 +1,5 @@
 % The mrm model after Chapter 5: a reading guide for Kenny.
-% Build: cd ~/mrm-model/docs/guide && tectonic mrm_guide.tex
+% Build: cd ~/mrm-model/archive/docs/guide && tectonic mrm_guide.tex
 \documentclass[11pt,letterpaper]{article}
 \usepackage[margin=0.6in,top=0.6in,bottom=0.7in]{geometry}
 \usepackage[compact]{titlesec}
@@ -61,6 +61,12 @@
 of the model (\texttt{\textasciitilde/mrm-model}). The engine results are bit-identical to commit \texttt{3db791e}.
 Old names: \cd{archive/docs/RENAMES.md}.}
 \end{center}
+
+\section*{Reading this archived edition}
+The equations and explanations below describe the October study. Its line numbers, function names,
+commands and results refer to that model revision. For the current experiment, use
+\cd{docs/guide/experiment/main.pdf}. To trace a parameter to a measurement or solver, use
+\cd{docs/guide/evidence/main.pdf}.
 
 \section*{How to use this guide}
 
@@ -1073,7 +1079,7 @@ scale, driver mode, monitor gain (0.5--2), dark current, latency scale.}
 \subsection*{First things to do}
 Run these one at a time. They come from \cd{docs/EXPLAINED.md} lines 60--78 at commit \texttt{3db791e}, where they
 were tested. The current \cd{EXPLAINED.md} has only two of them: the first run (section ``Try it'') and the first
-\cd{my_lock} run (section ``Use your own controller''). Copy the commands from \cd{docs/guide/mrm_guide.tex}: a line
+\cd{my_lock} run (section ``Use your own controller''). Copy the commands from \cd{archive/docs/guide/mrm_guide.tex}: a line
 break in this PDF adds a $\hookrightarrow$ sign.
 \begin{lstlisting}
 cd ~/mrm-model

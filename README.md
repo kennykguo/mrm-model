@@ -24,12 +24,13 @@ Select **Relative optical modulation** and **Ring 0**. The window ending at 7 ms
 
 ## How do I make it my experiment?
 
-Copy [the worked folder](experiments/worked/). The four files answer different questions.
+Copy the worked folder. Its YAML files define the device and experiments. One short Python file shows how to supply your own waveform. [Worked files](experiments/worked/)
 
 | Question | File to edit | What changes |
 | --- | --- | --- |
 | Which device am I simulating? | [device.yaml](experiments/worked/device.yaml) | Physical inputs inherited from G26. Each override records where its value came from. |
 | What happens, and when do I measure it? | [pulse.yaml](experiments/worked/pulse.yaml) | Target rings, pulse timing and residual swing, starting state, duration, scoring start and signals to save. |
+| How do I write my own disturbance? | [recovery_ramp.py](experiments/worked/recovery_ramp.py) | Replace an instant recovery with a linear ramp. The two lists give the times and the drive swing at each time. The experiment guide gives the command and a saved value to check. |
 | What if one parameter has a different value? | [pulse_sweep.yaml](experiments/worked/pulse_sweep.yaml) | A deliberate comparison at 0 and 7 GHz resonance splitting under the same disturbance. |
 | How widely do these results vary across devices? | [pulse_mc.yaml](experiments/worked/pulse_mc.yaml) | Eight sampled worlds. The distributions describe our uncertainty about the device. |
 
