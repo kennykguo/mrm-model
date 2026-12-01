@@ -31,7 +31,7 @@ the runner executes both required stages even when one fails. the exit code is 0
 | score the three calibration examples | `.venv/bin/python -m linting.semantics.model_review --calibrate` |
 | test the linting system locally | `.venv/bin/python -m pytest -q linting/tests` |
 
-only the live review and calibration commands need an authenticated Codex CLI. the tests exercise the model runner with local fixtures.
+The live advisory review uses an authenticated CLI. The tests use local fixtures.
 
 ## How do I review the whole package?
 
@@ -42,6 +42,15 @@ Run the advisory reviewer from the repository root. Each JSON report identifies 
 ```
 
 Pass a package subdirectory, such as `mrm/calibration`, to review just those modules. Add `--status` to the same command to count completed reviews that match today’s code, outstanding functions and failed attempts. Add `--jobs 4` to review four modules at once. By default the reviewer makes up to two attempts per function and records any persistent errors.
+
+To use Claude Code for the advisory stage, select the transport and the full model name. These commands use Claude for both the isolated reading and the follow-up check. They save reports separately from existing Codex reviews. If `claude` is outside your PATH, set `CLAUDE_REVIEW_CLI` to its executable path.
+
+```sh
+.venv/bin/python -m linting.semantics.claude_review --calibrate --model claude-opus-5-5
+.venv/bin/python -m linting.semantics.package_review --reviewer claude --model claude-opus-5-5
+```
+
+On December 1, 2026, this Claude model correctly distinguished all three calibration examples. Broader accuracy still depends on the functions and the reviewer. A finding is a prompt to inspect the code.
 
 To find outstanding required work, capture `linting/required.py` to a log and search for a module path or rule. The structural rules now include the full package. The module-size and function-alias rules also apply to the plant. Use the current checker output to see which modules still need work.
 

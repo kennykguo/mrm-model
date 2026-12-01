@@ -70,3 +70,16 @@ def test_method_aliases_must_forward_the_same_receiver_and_inputs():
         return cls.packing_tree(other)
 """
     assert [f.line for f in check_source(source) if f.rule == "function-alias"] == [4]
+
+
+def test_exception_string_retains_its_python_protocol_name():
+    source = """class MissingChannel(KeyError):
+    def __str__(self):
+        return "observation channel was not declared"
+def __str__():
+    return "ordinary function"
+def __getattr__(name):
+    raise AttributeError(name)
+"""
+    assert [f.line for f in check_source(source) if f.rule == "name"] == [4]
+    assert any(f.line == 2 and f.rule == "purpose" for f in check_source(source))

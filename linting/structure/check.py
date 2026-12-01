@@ -25,7 +25,7 @@ FUNCTION_NAME = re.compile(r"_?([a-z]+)_([a-z][a-z0-9]*(?:_[a-z0-9]+)*)")
 VERB_CATEGORIES = {verb: category for category, spec in CATEGORIES.items() for verb in spec["exclusive_verbs"]}
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 # Python and dataclasses look up these methods by their protocol name.
-PROTOCOL_METHODS = frozenset({"__init__", "__post_init__", "__getattr__", "__dir__", "__getitem__", "__len__", "__repr__"})
+PROTOCOL_METHODS = frozenset({"__init__", "__post_init__", "__getattr__", "__dir__", "__getitem__", "__len__", "__repr__", "__str__"})
 SHAPE = re.compile(r"(?:shape|capacity at least|broadcast to)\s*\(([^)]*)\)")
 AXIS = re.compile(r"\b[A-Z](?:_[a-z]+)?\b")
 NUMERICAL_CALLS = {
@@ -200,14 +200,14 @@ class Checker:
                 return
         self.contract(node, name)
 
-    def function(self, node):
+    def function(self, node, protocol=False):
         header = self.header(node)
         if node.name.lstrip("_").startswith("physics_"):
             self.physics_math(node, header)
         if not any(meaningful(comment) for comment in header):
             self.report(node.lineno, "purpose", "explain what this function does above its first decorator or definition")
         match = FUNCTION_NAME.fullmatch(node.name)
-        if node.name in PROTOCOL_METHODS:
+        if protocol:
             pass
         elif match is None or match[1] not in CATEGORIES:
             self.report(node.lineno, "name", "start with a registered category followed by a descriptive snake_case name")
@@ -440,7 +440,13 @@ def check_source(source, path=None):
     limit = RULES["modules"]["max_lines"]
     if line_count > limit:
         checker.report(limit + 1, "module-size", f"{line_count} lines exceed {limit}; split this module by responsibility")
+    # Python looks up __getattr__ and __dir__ on modules. Other protocol names here belong to classes.
+    protocol_functions = {node for node in tree.body if isinstance(node, FUNCTIONS)
+                          and node.name in {"__getattr__", "__dir__"}}
     for scope in [tree, *(n for n in ast.walk(tree) if isinstance(n, ast.ClassDef))]:
+        if isinstance(scope, ast.ClassDef):
+            protocol_functions.update(node for node in scope.body if isinstance(node, FUNCTIONS)
+                                      and node.name in PROTOCOL_METHODS)
         defined = {n.name: n for n in scope.body if isinstance(n, ast.FunctionDef)}
         for node in defined.values():
             target = forwarded_function(node, defined, method=isinstance(scope, ast.ClassDef))
@@ -481,7 +487,7 @@ def check_source(source, path=None):
                     functions.add(target.id)
     for node in ast.walk(tree):
         if isinstance(node, FUNCTIONS):
-            checker.function(node)
+            checker.function(node, protocol=node in protocol_functions)
         elif isinstance(node, ast.Lambda):
             checker.report(node.lineno, "nested", "give this calculation a named module or class function")
     return sorted(checker.findings, key=lambda finding: finding.line)
