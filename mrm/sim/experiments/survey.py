@@ -70,7 +70,7 @@ def assembly_operating_point_survey(
         "heater_code_min": float(np.nanmin(arrays["heater_code"])) if fin.any() else float("nan"),
         "heater_code_max": float(np.nanmax(arrays["heater_code"])) if fin.any() else float("nan"),
         "notes": list(survey.notes), "wall_s": wall,
-        "warnings": sorted({f"{w.category.__name__}: {w.message}" for w in wl}),
+        "warnings": sorted({f"UserWarning: {message}" for message in cfg.warnings} | {f"{w.category.__name__}: {w.message}" for w in wl}),
     }
     # Survey arrays retain bias before world. Acceptance measurements put world first, as they do for time traces.
     metrics = {"world": {"code_range_coverage": arrays["code_range_coverage"],

@@ -75,7 +75,10 @@ def assembly_case_result(
         result = runner.run(cfg, assembly_case_controller(entry), scenario, duration_s=case.duration_s,
                             score_from_s=score_from_s, record=records or None, metrics=scoring, **shared)
     # Preserve the first occurrence of each warning to keep repeated device messages readable.
-    messages = list(dict.fromkeys(f"{notice.category.__name__}: {notice.message}" for notice in notices))
+    device_notices = [f"UserWarning: {message}" for message in cfg.warnings]
+    runtime_notices = [f"{notice.category.__name__}: {notice.message}" for notice in notices]
+    # The device may already have been loaded before either trajectory issued a warning.
+    messages = list(dict.fromkeys(device_notices + runtime_notices))
     metrics = dict(result.metrics)
     warm = result.manifest_inputs.get("warm_start") or {}
     # Warm-start feasibility, power limitation and order changes describe different aspects of the initial state.

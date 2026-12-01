@@ -2,25 +2,25 @@
 # the control plant averages static optical powers at two data levels.
 # waveform mode resolves the driver, junction RC, and photon lifetime instead.
 # read driver.py for bit patterns and junction voltage, tcmt_time.py for optical field dynamics, and eye.py for end-to-end simulation and eye measurements.
-# `RingTCMT.from_plant_params` and `DriverJunction.from_plant_params` build the same device as the control plant.
-# `simulate` connects them.
+# `RingTCMT.assembly_from_plant_params` and `DriverJunction.assembly_from_plant_params` build the same device as the control plant.
+# `solver_ring_waveform` connects them.
 # lut.py tabulates corrections to static averages in normalized coordinates.
 # its exports load on first use, so running the LUT module does not import it twice.
 # see docs/handoff/waveform.md for usage and model limits.
-from mrm.waveform.driver import DriverJunction, JunctionRun, markov_bits, pattern_stats, prbs
-from mrm.waveform.eye import EyeMetrics, WaveformResult, bandwidth_3db, eo_bandwidth, eo_response, eye_metrics, simulate
-from mrm.waveform.tcmt_time import RingTCMT, h_opt_closed_form, optical_response_rates, port_powers
+from mrm.waveform.driver import DriverJunction, JunctionRun, helper_markov_bits, helper_pattern_densities, helper_prbs_bits
+from mrm.waveform.eye import EyeMetrics, WaveformResult, physics_bandwidth_3db, physics_eo_bandwidth, physics_eo_response, physics_eye_metrics, solver_ring_waveform
+from mrm.waveform.tcmt_time import RingTCMT, physics_closed_form_optical_response, physics_optical_response_from_rates, physics_port_powers
 
 __all__ = [
-    "RingTCMT", "h_opt_closed_form", "optical_response_rates", "port_powers",
-    "DriverJunction", "JunctionRun", "prbs", "markov_bits", "pattern_stats",
-    "WaveformResult", "EyeMetrics", "simulate", "eye_metrics", "eo_response", "eo_bandwidth", "bandwidth_3db",
-    "WaveformLUT", "LutDomainError", "build_lut", "load_lut", "lut_eval_nb", "lut_eval_strict_nb", "lut_query_nb",
-    "normalized_node", "normalized_correction",
+    "RingTCMT", "physics_closed_form_optical_response", "physics_optical_response_from_rates", "physics_port_powers",
+    "DriverJunction", "JunctionRun", "helper_prbs_bits", "helper_markov_bits", "helper_pattern_densities",
+    "WaveformResult", "EyeMetrics", "solver_ring_waveform", "physics_eye_metrics", "physics_eo_response", "physics_eo_bandwidth", "physics_bandwidth_3db",
+    "WaveformLUT", "LutDomainError", "assembly_waveform_lut", "io_load_lut", "helper_interpolate_lut_corrections", "helper_interpolate_lut_corrections_strict", "physics_lut_query_keys",
+    "physics_normalized_node", "physics_normalized_mean_correction",
 ]
 
-_LUT_NAMES = ("LutDomainError", "WaveformLUT", "build_lut", "load_lut", "lut_eval_nb", "lut_eval_strict_nb",
-              "lut_query_nb", "normalized_correction", "normalized_node")
+_LUT_NAMES = ("LutDomainError", "WaveformLUT", "assembly_waveform_lut", "io_load_lut", "helper_interpolate_lut_corrections", "helper_interpolate_lut_corrections_strict",
+              "physics_lut_query_keys", "physics_normalized_mean_correction", "physics_normalized_node")
 
 
 # resolve the waveform lookup-table API without importing its command-line module at package initialization.

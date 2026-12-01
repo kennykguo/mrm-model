@@ -38,8 +38,8 @@ from mrm.units import C0
 from mrm.waveform import driver
 from mrm.waveform import lut
 from mrm.waveform import tcmt_time
-from mrm.waveform.driver import DriverJunction, markov_bits, pattern_stats, prbs
-from mrm.waveform.eye import eo_bandwidth, eye_metrics, simulate
+from mrm.waveform.driver import DriverJunction, helper_markov_bits, helper_pattern_densities, helper_prbs_bits
+from mrm.waveform.eye import physics_eo_bandwidth, physics_eye_metrics, solver_ring_waveform
 from mrm.waveform.tcmt_time import RingTCMT
 
 NOJIT = bool(numba_config.DISABLE_JIT)
@@ -74,7 +74,7 @@ def test_steady_state_matches_closed_forms_and_plant_tcmt():
         phi = 2 * math.pi * 77 + delta * t_rt
         rb = np.array([g * t_rt])
         r = archived_tcmt.ring_tcmt(phi, k2t, k2d, a_rt, t_rt, rb=np.repeat(rb, 1), m_orders=1)
-        pw = tcmt_time.port_powers(np.array([a1]), np.array([a2]), 1.0, ki, ke, kd)
+        pw = tcmt_time.physics_port_powers(np.array([a1]), np.array([a2]), 1.0, ki, ke, kd)
         assert abs(r.physics_through_port_power - pw["thru"][0]) < 1e-12
         assert abs(r.physics_drop_port_power - pw["drop"][0]) < 1e-12
         assert abs(r.physics_reflected_power - pw["refl"][0]) < 1e-12
@@ -151,11 +151,11 @@ def test_integrator_against_dop853_time_varying():
 def test_energy_balance_over_a_period():
     """Over one period of a cyclic pattern the stored energy returns, so P_in = sum of outputs + loss (notes, section
     2.4)."""
-    ring = RingTCMT.from_rates(*_rates(), 0.3 * KAP, v_bias=1.0, ddelta_dv=0.4 * KAP, dkappa_i_dv=-0.02 * KAP,
+    ring = RingTCMT.assembly_from_rates(*_rates(), 0.3 * KAP, v_bias=1.0, ddelta_dv=0.4 * KAP, dkappa_i_dv=-0.02 * KAP,
                                g=0.1j * KAP)
     dj = DriverJunction(np.linspace(-0.5, 4, 46), 10e-15, 100.0, 50.0, rise_time_s=6e-12)
-    w = simulate(ring, dj, prbs(7), 50e9, v_bias=1.0, swing_vpp=1.2, samples_per_bit=32 if NOJIT else 64)
-    out = sum(w.mean(k) for k in ("thru", "drop", "refl", "add", "loss"))
+    w = solver_ring_waveform(ring, dj, helper_prbs_bits(7), 50e9, v_bias=1.0, swing_vpp=1.2, samples_per_bit=32 if NOJIT else 64)
+    out = sum(w.physics_mean_power(k) for k in ("thru", "drop", "refl", "add", "loss"))
     assert abs(out / w.p_in_w - 1.0) < 2e-5
 
 
@@ -170,12 +170,12 @@ def test_small_signal_matches_sacher_poon_closed_form():
         fr = rng.dirichlet([1, 1, 0.3])
         ki, ke, kd = fr * KAP
         delta = rng.uniform(-3, 3) * KAP / 2
-        h = tcmt_time.optical_response_rates(ki, ke, kd, delta, f, ddelta=-1.0)
-        hc = tcmt_time.h_opt_closed_form(2j * np.pi * f, ki, ke, kd, delta)
+        h = tcmt_time.physics_optical_response_from_rates(ki, ke, kd, delta, f, ddelta=-1.0)
+        hc = tcmt_time.physics_closed_form_optical_response(2j * np.pi * f, ki, ke, kd, delta)
         assert np.max(np.abs(h - hc)) < 1e-10 * np.max(np.abs(hc))
     # the transfer function vanishes at the zero s = -(ki + kd) (analytic continuation of the closed form)
     ki, ke, kd = _rates()
-    assert abs(tcmt_time.h_opt_closed_form(-(ki + kd) + 0j, ki, ke, kd, 0.3 * KAP)) < 1e-30
+    assert abs(tcmt_time.physics_closed_form_optical_response(-(ki + kd) + 0j, ki, ke, kd, 0.3 * KAP)) < 1e-30
 
 
 @pytest.mark.parametrize("x, coupling, q, f3, pk, pk_dec", [
@@ -190,8 +190,8 @@ def test_bandwidth_table_of_03(x, coupling, q, f3, pk, pk_dec):
     ke = {"critical": 0.5, "over": 0.75, "under": 0.25}[coupling] * kap
     ki = kap - ke
     # input u = delta w_r in units of 1e11 rad/s (dDelta = -u, d(kappa_i/2) = q u)
-    ring = RingTCMT.from_rates(ki, ke, 1e-9, x * kap / 2, ddelta_dv=-1e11, dkappa_i_dv=2 * q * 1e11)
-    r = eo_bandwidth(ring, None, 0.0, f_max_hz=600e9, n=6001)
+    ring = RingTCMT.assembly_from_rates(ki, ke, 1e-9, x * kap / 2, ddelta_dv=-1e11, dkappa_i_dv=2 * q * 1e11)
+    r = physics_eo_bandwidth(ring, None, 0.0, f_max_hz=600e9, n=6001)
     nd = 0 if f3 >= 100 else 1          # the table prints three significant figures
     assert round(r["f3db_hz"] / 1e9, nd) == pytest.approx(f3, abs=10 ** -nd * 0.51)
     assert abs(r["peaking_db"] - pk) <= 0.5 * 10.0 ** -pk_dec + 1e-9    # to the printed decimals
@@ -201,27 +201,27 @@ def test_bandwidth_table_of_03(x, coupling, q, f3, pk, pk_dec):
 def test_cal10_inversion_of_03(x, f_rc):
     """The notes, section 5.6 (verified there): a 30.9 GHz total EO bandwidth at Q_L 3500, critical coupling, implies a
     single-pole RC of 34.8 GHz at x = 1/sqrt(3) and 25.1 GHz at x = 0.813. The H_E x H_opt composition of
-    eo_bandwidth (DriverJunction with R_drv = 0, constant C_j) inverts to the same poles."""
+    physics_eo_bandwidth (DriverJunction with R_drv = 0, constant C_j) inverts to the same poles."""
     from scipy.optimize import brentq
-    ring = RingTCMT.from_rates(0.5 * KAP, 0.5 * KAP, 1e-9, x * KAP / 2, ddelta_dv=-1e11)
+    ring = RingTCMT.assembly_from_rates(0.5 * KAP, 0.5 * KAP, 1e-9, x * KAP / 2, ddelta_dv=-1e11)
     g = np.linspace(-0.5, 4.0, 10)
 
     def f3(f_pole):
         r_s = 1.0 / (2 * math.pi * f_pole * 10e-15)
-        return eo_bandwidth(ring, DriverJunction(g, 10e-15, r_s, 0.0), 0.0, f_max_hz=600e9, n=6001)["f3db_hz"]
+        return physics_eo_bandwidth(ring, DriverJunction(g, 10e-15, r_s, 0.0), 0.0, f_max_hz=600e9, n=6001)["f3db_hz"]
     pole = brentq(lambda fp: f3(fp) - 30.9e9, 15e9, 200e9, xtol=1e3)
     assert round(pole / 1e9, 1) == pytest.approx(f_rc, abs=0.051)
 
 
 def test_loss_modulation_on_resonance_and_vanishing_dc_gain():
     """The notes, section 5.6: on resonance pure index modulation gives no first-order intensity modulation
-    (eo_bandwidth then reports nan), and loss modulation alone gives a single real pole at kappa/2: f_3dB = FWHM/2
+    (physics_eo_bandwidth then reports nan), and loss modulation alone gives a single real pole at kappa/2: f_3dB = FWHM/2
     exactly (away from critical coupling, where the through port is first-order insensitive to kappa_i as well)."""
     ki, ke, kd = _rates(0.5, 0.45, 0.05)
-    ring = RingTCMT.from_rates(ki, ke, kd, 0.0, ddelta_dv=0.3 * KAP, dkappa_i_dv=-0.02 * KAP)
-    r = eo_bandwidth(ring, None, 0.0, loss_modulation=False)
+    ring = RingTCMT.assembly_from_rates(ki, ke, kd, 0.0, ddelta_dv=0.3 * KAP, dkappa_i_dv=-0.02 * KAP)
+    r = physics_eo_bandwidth(ring, None, 0.0, loss_modulation=False)
     assert math.isnan(r["f3db_hz"]) and math.isnan(r["peaking_db"])
-    r = eo_bandwidth(ring, None, 0.0, loss_modulation=True)
+    r = physics_eo_bandwidth(ring, None, 0.0, loss_modulation=True)
     assert r["f3db_hz"] == pytest.approx(0.5 * KAP / (2 * math.pi), rel=1e-6)
     assert r["peaking_db"] == pytest.approx(0.0, abs=1e-9)
 
@@ -230,7 +230,7 @@ def test_time_domain_lockin_matches_linearization():
     """Small sinusoidal junction voltage through the time-domain integrator = the linearized response (with
     backscatter and loss modulation), so the waveform dynamics and the small-signal model agree."""
     ki, ke, kd = _rates(0.5, 0.45, 0.05)
-    ring = RingTCMT.from_rates(ki, ke, kd, 0.5 * KAP / 2, v_bias=1.0, ddelta_dv=0.3 * KAP, dkappa_i_dv=-0.02 * KAP,
+    ring = RingTCMT.assembly_from_rates(ki, ke, kd, 0.5 * KAP / 2, v_bias=1.0, ddelta_dv=0.3 * KAP, dkappa_i_dv=-0.02 * KAP,
                                g=(0.05 + 0.08j) * KAP)
     amp = 1e-4
     for f in (10e9, 40e9, 90e9):
@@ -239,11 +239,11 @@ def test_time_domain_lockin_matches_linearization():
         h = 1.0 / (f * spc)
         k = spc * (n_cyc + 4)
         th = np.arange(2 * k + 1) * h / 2
-        tr = ring.run(1.0 + amp * np.cos(2 * math.pi * f * th), h)
+        tr = ring.solver_field_trace(1.0 + amp * np.cos(2 * math.pi * f * th), h)
         p = tr.powers["thru"][4 * spc:4 * spc + n_cyc * spc]
         t = tr.t_s[4 * spc:4 * spc + n_cyc * spc]
         lock = 2 * np.mean(p * np.exp(-2j * math.pi * f * t))
-        lin = ring.optical_response(1.0, [f])[0] * amp
+        lin = ring.physics_optical_response(1.0, [f])[0] * amp
         assert abs(lock - lin) < 3e-3 * abs(lin)
 
 
@@ -251,33 +251,33 @@ def test_time_domain_lockin_matches_linearization():
 
 def test_prbs_is_the_datapath_prbs():
     for k in (7, 9, 15):
-        assert np.array_equal(prbs(k), datapath.assembly_prbs_cycle(k, datapath.PRBS_TAPS[k]))
-        m, t = pattern_stats(prbs(k))
+        assert np.array_equal(helper_prbs_bits(k), datapath.assembly_prbs_cycle(k, datapath.PRBS_TAPS[k]))
+        m, t = helper_pattern_densities(helper_prbs_bits(k))
         assert m == pytest.approx(2 ** (k - 1) / (2 ** k - 1))
         assert t == pytest.approx(2 ** (k - 1) / (2 ** k - 1))
-    assert prbs(31, 4096).size == 4096
+    assert helper_prbs_bits(31, 4096).size == 4096
     with pytest.raises(ValueError):
-        prbs(31)
+        helper_prbs_bits(31)
 
 
 def test_markov_bits_statistics():
     for p1, td in ((0.5, 0.5), (0.25, 0.3), (0.7, 0.2)):
-        m, t = pattern_stats(markov_bits(4096, p1, td))
+        m, t = helper_pattern_densities(helper_markov_bits(4096, p1, td))
         assert abs(m - p1) < 0.01 and abs(t - td) < 0.01
     with pytest.raises(ValueError):
-        markov_bits(100, 0.2, 0.5)
+        helper_markov_bits(100, 0.2, 0.5)
 
 
 def test_gaussian_edge_rise_time():
     tr_s = 7e-12
-    sig = driver.rise_to_sigma(tr_s)
+    sig = driver.physics_gaussian_sigma_from_rise(tr_s)
     bits = np.array([0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0], np.uint8)
     t = np.linspace(10e-12, 30e-12, 20001)
-    v = np.array([driver.nrz_source_nb(x, bits, 20e-12, sig, 0.0, 1.0) for x in t])
+    v = np.array([driver.physics_nrz_source_voltage(x, bits, 20e-12, sig, 0.0, 1.0) for x in t])
     t10 = np.interp(0.1, v, t)
     t90 = np.interp(0.9, v, t)
     assert t90 - t10 == pytest.approx(tr_s, rel=1e-5)
-    assert driver.nrz_source_nb(100e-12, bits, 20e-12, sig, 0.2, 1.7) == pytest.approx(1.7, abs=1e-12)
+    assert driver.physics_nrz_source_voltage(100e-12, bits, 20e-12, sig, 0.2, 1.7) == pytest.approx(1.7, abs=1e-12)
 
 
 def test_junction_rc_linear_step_is_exponential():
@@ -285,7 +285,7 @@ def test_junction_rc_linear_step_is_exponential():
     g = np.linspace(-0.5, 4.0, 10)
     dj = DriverJunction(g, 12e-15, 80.0, 40.0)
     bits = np.array([0, 1, 1, 1, 1, 1, 1, 1], np.uint8)
-    run = dj.run(bits, 20e-12, 64, 0.5, 1.8, n_warm_bits=1)
+    run = dj.solver_junction_waveform(bits, 20e-12, 64, 0.5, 1.8, n_warm_bits=1)
     tau = 120.0 * 12e-15
     t = run.t_s
     # the warm-up bit is bits[-1] = 1: the run starts at 1.8 V at t = -20 ps and falls toward 0.5 V from t = 0
@@ -305,26 +305,26 @@ def test_junction_rc_nonlinear_two_node_against_dop853():
     cj = tab.capacitance_f_per_m[0] * 33e-6
     rs = tab.r_series_ohm_m[0] / 33e-6 * (1 + 0.1 * tab.v_reverse_v)       # a V-dependent R_s
     dj = DriverJunction(tab.v_reverse_v, cj, rs, 50.0, c_pad_f=5e-15, rise_time_s=6e-12)
-    bits = prbs(7)[:24]
+    bits = helper_prbs_bits(7)[:24]
     tb = 20e-12
-    run = dj.run(bits, tb, 64, 0.35, 1.65, n_warm_bits=4)
-    sig = dj.sigma_s
+    run = dj.solver_junction_waveform(bits, tb, 64, 0.35, 1.65, n_warm_bits=4)
+    sig = dj.physics_edge_sigma
 
     def rhs(t, y):
-        vs = driver.nrz_source_nb(t, bits, tb, sig, 0.35, 1.65)
+        vs = driver.physics_nrz_source_voltage(t, bits, tb, sig, 0.35, 1.65)
         vp, vj = y
         c = np.interp(vj, tab.v_reverse_v, cj)
         r = np.interp(vj, tab.v_reverse_v, rs)
         return [((vs - vp) / 50.0 - (vp - vj) / r) / 5e-15, (vp - vj) / (r * c)]
     t0 = run.t_s[0]
-    v0 = driver.nrz_source_nb(t0, bits, tb, sig, 0.35, 1.65)
+    v0 = driver.physics_nrz_source_voltage(t0, bits, tb, sig, 0.35, 1.65)
     sol = solve_ivp(rhs, (t0, run.t_s[-1]), [v0, v0], method="DOP853", rtol=1e-10, atol=1e-13,
                     t_eval=run.t_s[::16], max_step=0.5e-12)
     assert np.max(np.abs(sol.y[1] - run.v_j[::16])) < 2e-6
 
 
 def test_small_signal_electrical_matches_time_domain():
-    """h_electrical of the two-node network (R_drv, C_pad, R_s, C_j) = a lock-in on an independent DOP853 solution
+    """physics_electrical_response of the two-node network (R_drv, C_pad, R_s, C_j) = a lock-in on an independent DOP853 solution
     of the same network driven by a small sinusoid."""
     g = np.linspace(-0.5, 4.0, 10)
     dj = DriverJunction(g, 10e-15, 120.0, 50.0, c_pad_f=8e-15)
@@ -340,15 +340,15 @@ def test_small_signal_electrical_matches_time_domain():
     sol = solve_ivp(rhs, (0, t[-1]), [1.0, 1.0], method="DOP853", rtol=1e-11, atol=1e-15, t_eval=t)
     m = t >= 8 * tb
     lock = 2 * np.mean((sol.y[1][m] - 1.0) * np.exp(-2j * math.pi * f * t[m])) / 1e-3
-    assert abs(lock - dj.h_electrical(1.0, [f], include_driver=False)[0]) < 1e-4
+    assert abs(lock - dj.physics_electrical_response(1.0, [f], include_driver=False)[0]) < 1e-4
     # the driver's Gaussian edge multiplies by exp(-(2 pi f sigma)^2/2)
     dj2 = DriverJunction(g, 10e-15, 120.0, 50.0, c_pad_f=8e-15, rise_time_s=8e-12)
-    ratio = dj2.h_electrical(1.0, [f])[0] / dj.h_electrical(1.0, [f])[0]
-    assert ratio == pytest.approx(math.exp(-0.5 * (2 * math.pi * f * dj2.sigma_s) ** 2), rel=1e-12)
+    ratio = dj2.physics_electrical_response(1.0, [f])[0] / dj.physics_electrical_response(1.0, [f])[0]
+    assert ratio == pytest.approx(math.exp(-0.5 * (2 * math.pi * f * dj2.physics_edge_sigma) ** 2), rel=1e-12)
 
 
 def test_simulate_end_to_end_against_dop853():
-    """The whole chain of simulate (Gaussian-edged source -> two-node network with C_j(V), R_s(V) -> instantaneous
+    """The whole chain of solver_ring_waveform (Gaussian-edged source -> two-node network with C_j(V), R_s(V) -> instantaneous
     Delta(V_j), kappa_i(V_j) -> CW/CCW TCMT with backscatter) against ONE joint ODE (electrical and optical states
     together) solved by scipy DOP853 from the same DC start: checks the half-step alignment of V_j and the optics,
     which the per-block tests cannot see (a half-step shift would cost ~1e-2 of P_in here)."""
@@ -364,15 +364,15 @@ def test_simulate_end_to_end_against_dop853():
     g = (0.04 + 0.07j) * KAP
     ring = RingTCMT(ke, kd, g, v, delta_tab, ki_tab, np.ones_like(v))
     dj = DriverJunction(v, cj, rs, 50.0, c_pad_f=4e-15, rise_time_s=7e-12)
-    bits = prbs(7)[:20]
+    bits = helper_prbs_bits(7)[:20]
     tb, nwarm = 20e-12, 3
-    w = simulate(ring, dj, bits, 1 / tb, v_bias=1.0, swing_vpp=1.3, samples_per_bit=32, n_warm_bits=nwarm,
+    w = solver_ring_waveform(ring, dj, bits, 1 / tb, v_bias=1.0, swing_vpp=1.3, samples_per_bit=32, n_warm_bits=nwarm,
                  p_in_w=1.0)
     lo, hi, _ = w.levels
-    sig = dj.sigma_s
+    sig = dj.physics_edge_sigma
 
     def rhs(t, y):
-        vs = driver.nrz_source_nb(t, bits, tb, sig, lo, hi)
+        vs = driver.physics_nrz_source_voltage(t, bits, tb, sig, lo, hi)
         vp, vj = y[0], y[1]
         c, r = np.interp(vj, v, cj), np.interp(vj, v, rs)
         a1, a2 = y[2] + 1j * y[3], y[4] + 1j * y[5]
@@ -381,7 +381,7 @@ def test_simulate_end_to_end_against_dop853():
         d2 = lam * a2 - 1j * np.conj(g) * a1
         return [((vs - vp) / 50.0 - (vp - vj) / r) / 4e-15, (vp - vj) / (r * c), d1.real, d1.imag, d2.real, d2.imag]
     t0 = -nwarm * tb
-    vs0 = driver.nrz_source_nb(t0, bits, tb, sig, lo, hi)
+    vs0 = driver.physics_nrz_source_voltage(t0, bits, tb, sig, lo, hi)
     a1, a2 = tcmt_time.solver_steady_ring_fields(float(np.interp(vs0, v, delta_tab)), float(np.interp(vs0, v, ki_tab)), ke, kd, g,
                                       1.0 + 0j)
     sol = solve_ivp(rhs, (t0, w.t_s[-1]), [vs0, vs0, a1.real, a1.imag, a2.real, a2.imag], method="DOP853",
@@ -397,22 +397,22 @@ def test_simulate_end_to_end_against_dop853():
 def test_simulate_input_guards():
     """A precomputed junction run must belong to the same pattern, bit rate and levels; oversized grids are refused
     before allocation (MAX_HALF_STEPS); a cyclic pattern without transitions cannot have 0 < p1 < 1."""
-    ring = RingTCMT.from_rates(*_rates(), 0.3 * KAP, v_bias=1.0, ddelta_dv=0.4 * KAP)
+    ring = RingTCMT.assembly_from_rates(*_rates(), 0.3 * KAP, v_bias=1.0, ddelta_dv=0.4 * KAP)
     dj = DriverJunction(np.linspace(-0.5, 4, 46), 10e-15, 100.0, 50.0)
-    bits = prbs(7)[:16]
-    lo, hi, _ = dj.levels(1.0, 1.2)
-    jr = dj.run(bits, 20e-12, 8, lo, hi)
+    bits = helper_prbs_bits(7)[:16]
+    lo, hi, _ = dj.physics_nrz_levels(1.0, 1.2)
+    jr = dj.solver_junction_waveform(bits, 20e-12, 8, lo, hi)
     assert jr.levels == (lo, hi)
-    simulate(ring, dj, bits, 50e9, v_bias=1.0, swing_vpp=1.2, junction=jr)
+    solver_ring_waveform(ring, dj, bits, 50e9, v_bias=1.0, swing_vpp=1.2, junction=jr)
     for kw in ({"bits": bits[::-1].copy()}, {"bitrate_hz": 40e9}, {"swing_vpp": 1.0}):
         args = {"bits": bits, "bitrate_hz": 50e9, "swing_vpp": 1.2} | kw
         with pytest.raises(ValueError):
-            simulate(ring, dj, args["bits"], args["bitrate_hz"], v_bias=1.0, swing_vpp=args["swing_vpp"],
+            solver_ring_waveform(ring, dj, args["bits"], args["bitrate_hz"], v_bias=1.0, swing_vpp=args["swing_vpp"],
                      junction=jr)
     with pytest.raises(ValueError, match="MAX_HALF_STEPS"):
-        dj.run(prbs(15), 20e-12, 1024, lo, hi)
+        dj.solver_junction_waveform(helper_prbs_bits(15), 20e-12, 1024, lo, hi)
     with pytest.raises(ValueError):
-        markov_bits(256, 0.5, 0.0)
+        helper_markov_bits(256, 0.5, 0.0)
 
 
 def test_transition_energy_matches_p1_8_formula():
@@ -425,7 +425,7 @@ def test_transition_energy_matches_p1_8_formula():
     dj = DriverJunction(tab.v_reverse_v, cj, 100.0, 50.0)
     bits = np.array([0] * 8 + [1] * 8, np.uint8)
     lo, hi = 0.35, 1.65
-    run = dj.run(bits, 50e-12, 400, lo, hi, n_warm_bits=8)
+    run = dj.solver_junction_waveform(bits, 50e-12, 400, lo, hi, n_warm_bits=8)
     i = (run.v_src - run.v_j) / 150.0
     m = run.t_s >= 0
     tg = run.t_s[m]
@@ -444,9 +444,9 @@ def test_transition_energy_matches_p1_8_formula():
 
 def test_eye_metrics_on_ideal_and_delayed_nrz():
     s = 32
-    bits = prbs(7)
+    bits = helper_prbs_bits(7)
     p = np.repeat(np.where(bits == 1, 3.0, 1.0), s)
-    em = eye_metrics(p, bits, s, 20e-12)
+    em = physics_eye_metrics(p, bits, s, 20e-12)
     assert (em.p1, em.p0, em.oma, em.eye_height) == (3.0, 1.0, 2.0, 2.0)
     assert em.er_db == pytest.approx(10 * math.log10(3.0))
     assert em.eye_width_ui == pytest.approx(1.0, abs=1.0 / s)          # an ideal edge falls between samples
@@ -455,7 +455,7 @@ def test_eye_metrics_on_ideal_and_delayed_nrz():
     kern = np.exp(-np.arange(12) / 3.0)
     ps = np.convolve(np.tile(p, 3), kern / kern.sum())[p.size:2 * p.size]
     ps = np.roll(ps, int(0.7 * s))
-    em2 = eye_metrics(ps, bits, s, 20e-12)
+    em2 = physics_eye_metrics(ps, bits, s, 20e-12)
     # the level difference peaks just before the next (kinked) edge: the parabola refinement may overshoot by
     # <= |h(-1) - h(+1)|/8 of a sample step there (here 1e-3); for smooth optical responses it converges as 1/S^2
     assert em2.oma == pytest.approx(2.0, abs=5e-3)
@@ -465,7 +465,7 @@ def test_eye_metrics_on_ideal_and_delayed_nrz():
     assert 0.9 < em2.eye_width_ui <= 1.0 and 1.9 < em2.eye_height <= 2.0 + 1e-9
     # inverted polarity (a drop port, or the through port on the other side of the resonance): same eye, levels
     # swapped, polarity -1
-    em3 = eye_metrics(4.0 - ps, bits, s, 20e-12)
+    em3 = physics_eye_metrics(4.0 - ps, bits, s, 20e-12)
     assert em3.polarity == -1 and em2.polarity == 1
     assert em3.oma == pytest.approx(em2.oma, abs=1e-12) and em3.eye_height == pytest.approx(em2.eye_height, abs=1e-12)
     assert em3.eye_width_ui == pytest.approx(em2.eye_width_ui, abs=1e-12)
@@ -488,8 +488,8 @@ def g26():
 def test_ring_from_plant_params_matches_plant_optics(g26):
     """The tables come from mrm.plant.phase; the static TCMT ring equals the plant's exact ring to ~1/F^2."""
     pp = g26
-    ring = RingTCMT.from_plant_params(pp, 0, 0, v_bias=1.0, x_bias=0.5)
-    assert ring.x(1.0) == pytest.approx(0.5, abs=1e-9)
+    ring = RingTCMT.assembly_from_plant_params(pp, 0, 0, v_bias=1.0, x_bias=0.5)
+    assert ring.physics_normalized_detuning(1.0) == pytest.approx(0.5, abs=1e-9)
     phase_params = phase.PhaseParams.packing_ring_phase_parameters(pp)
     n_r = pp.n_rings
     lam = np.array([ring.meta["lambda_line_m"]])
@@ -503,10 +503,24 @@ def test_ring_from_plant_params_matches_plant_optics(g26):
                               np.zeros((n_r, 2)), np.zeros((n_r, 2)), np.zeros((n_r, 2)), np.zeros(n_r, np.int8))
         ex = optics.physics_evaluate_exact_ring_response(rows["p0"][0, 0], rows["kt"][0, 0], rows["kd"][0, 0], rows["a0"][0, 0],
                                rows["trt"][0, 0])
-        st = ring.steady(v)
+        st = ring.physics_steady_port_powers(v)
         assert abs(st["thru"][0] - ex.physics_through_port_power) < 2e-3
         assert abs(st["drop"][0] / ex.physics_drop_port_power - 1) < 5e-3
         assert abs(st["loss"][0] / ex.p_loss - 1) < 5e-3
+
+
+def test_lock_temperature_reaches_the_linear_limit(g26):
+    """An almost constant thermal slope must yield the same lock as a constant slope."""
+    from dataclasses import replace
+
+    temperatures = []
+    for curvature in (0.0, 1e-20, -1e-20):
+        beta = np.full_like(g26.thermal.dlambda_dt_beta_per_k, curvature)
+        device = replace(g26, thermal=replace(g26.thermal, dlambda_dt_beta_per_k=beta))
+        ring = RingTCMT.assembly_from_plant_params(device, 0, 0, v_bias=1.0, x_bias=0.5)
+        assert ring.physics_normalized_detuning(1.0) == pytest.approx(0.5, abs=1e-9)
+        temperatures.append(ring.meta["t_ring_k"])
+    np.testing.assert_allclose(temperatures, temperatures[0], atol=1e-9, rtol=0)
 
 
 def test_ring_from_plant_params_lock_order(g26):
@@ -517,34 +531,34 @@ def test_ring_from_plant_params_lock_order(g26):
     pp = g26
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        r0 = RingTCMT.from_plant_params(pp, 0, 0, v_bias=1.0, x_bias=0.5)
+        r0 = RingTCMT.assembly_from_plant_params(pp, 0, 0, v_bias=1.0, x_bias=0.5)
         m0 = r0.meta["order"]
-        r1 = RingTCMT.from_plant_params(pp, 0, 0, v_bias=1.0, x_bias=0.5, order=m0)
-        r2 = RingTCMT.from_plant_params(pp, 0, 0, v_bias=1.0, x_bias=0.5, order=m0 + 1)
+        r1 = RingTCMT.assembly_from_plant_params(pp, 0, 0, v_bias=1.0, x_bias=0.5, order=m0)
+        r2 = RingTCMT.assembly_from_plant_params(pp, 0, 0, v_bias=1.0, x_bias=0.5, order=m0 + 1)
     assert r1.meta["t_ring_k"] == pytest.approx(r0.meta["t_ring_k"], abs=1e-9)
-    assert r2.meta["order"] == m0 + 1 and r2.x(1.0) == pytest.approx(0.5, abs=1e-9)
+    assert r2.meta["order"] == m0 + 1 and r2.physics_normalized_detuning(1.0) == pytest.approx(0.5, abs=1e-9)
     phase_params = phase.PhaseParams.packing_ring_phase_parameters(pp)
     rp = phase_params.ring[0][0]
     fsr = rp[phase.RP_LAM_RES] ** 2 / (rp[phase.RP_N_G] * rp[phase.RP_LEN])
     s_mean = fsr / (r2.meta["t_ring_k"] - r0.meta["t_ring_k"])          # mean thermal slope over one FSR
     assert 0.5 * rp[phase.RP_S0] < s_mean < 2.0 * rp[phase.RP_S0]
     with pytest.warns(UserWarning, match="lock order"):
-        RingTCMT.from_plant_params(pp, 0, 0, v_bias=1.0, x_bias=0.5, lambda_line_m=r0.meta["lambda_line_m"] + fsr)
+        RingTCMT.assembly_from_plant_params(pp, 0, 0, v_bias=1.0, x_bias=0.5, lambda_line_m=r0.meta["lambda_line_m"] + fsr)
     with pytest.raises(ValueError):
-        RingTCMT.from_plant_params(pp, 0, 0, v_bias=1.0, x_bias=0.5, t_ring_k=350.0)
+        RingTCMT.assembly_from_plant_params(pp, 0, 0, v_bias=1.0, x_bias=0.5, t_ring_k=350.0)
 
 
 def test_g26_prbs_waveform_converges_and_is_near_the_static_average(g26):
     """End-to-end g26 run (PRBS7, 50 Gb/s, 1.3 Vpp centered at 1 V, 8 ps driver edges): converged in the sample
     count; the mean drop power within 3 % of the two-level static average."""
     pp = g26
-    ring = RingTCMT.from_plant_params(pp, 0, 0, v_bias=1.0, x_bias=1 / math.sqrt(3))
-    dj = DriverJunction.from_plant_params(pp, 0, 0, rise_time_s=8e-12)
+    ring = RingTCMT.assembly_from_plant_params(pp, 0, 0, v_bias=1.0, x_bias=1 / math.sqrt(3))
+    dj = DriverJunction.assembly_from_plant_params(pp, 0, 0, rise_time_s=8e-12)
     res = {}
     for s in ((16, 32) if NOJIT else (32, 128)):
-        w = simulate(ring, dj, prbs(7), float(pp.datapath.bitrate_hz[0, 0]), v_bias=1.0, swing_vpp=1.3,
+        w = solver_ring_waveform(ring, dj, helper_prbs_bits(7), float(pp.datapath.bitrate_hz[0, 0]), v_bias=1.0, swing_vpp=1.3,
                      samples_per_bit=s)
-        res[s] = (w.mean_correction("drop"), w.eye("thru").oma, w.eye("thru").eye_height)
+        res[s] = (w.physics_mean_correction("drop"), w.physics_port_eye("thru").oma, w.physics_port_eye("thru").eye_height)
     a, b = res.values()
     assert abs(a[0] - b[0]) < 1e-4
     assert abs(a[1] / b[1] - 1) < 2e-3
@@ -561,11 +575,11 @@ def test_normalized_model_is_the_physical_tcmt():
     tau = 1.0 / KAP / tb
     x0, x1 = -0.2, 1.1
     tr_ui = 0.2
-    ring = RingTCMT.from_rates(ki, ke, kd, x0 * KAP / 2, v_bias=0.0, ddelta_dv=(x1 - x0) * KAP / 2)
-    bits = prbs(7)
+    ring = RingTCMT.assembly_from_rates(ki, ke, kd, x0 * KAP / 2, v_bias=0.0, ddelta_dv=(x1 - x0) * KAP / 2)
+    bits = helper_prbs_bits(7)
     s = 32
     nw = 32
-    # the exact single-pole edge at the half-step instants (the same recursion as lut._normalized_node_nb)
+    # the exact single-pole edge at the half-step instants (the same recursion as lut._physics_normalized_node_outputs)
     q = math.exp(-0.5 * (1.0 / s) * math.log(9.0) / tr_ui)
     seq = np.concatenate([bits[-nw:], bits, bits[:1]]).astype(float)
     e = float(bits[-nw])
@@ -575,23 +589,23 @@ def test_normalized_model_is_the_physical_tcmt():
             em = bk + (e - bk) * q
             e = bk + (em - bk) * q
             vh += [em, e]
-    tr = ring.run(np.array(vh), tb / s)
+    tr = ring.solver_field_trace(np.array(vh), tb / s)
     a1 = tr.a1[nw * s:(nw + bits.size) * s]
     u = np.abs(a1) ** 2 * KAP ** 2 / (4 * ke)
-    d = lut.normalized_node(x0, x1, bits, tau, tr_ui, re_grid=(ke / KAP,), samples_per_bit=s, n_warm=nw)
+    d = lut.physics_normalized_node(x0, x1, bits, tau, tr_ui, re_grid=(ke / KAP,), samples_per_bit=s, n_warm=nw)
     assert np.mean(u) == pytest.approx(d["u_td"], rel=1e-9)
-    em = eye_metrics(tr.powers["thru"][nw * s:(nw + bits.size) * s], bits, s)
+    em = physics_eye_metrics(tr.powers["thru"][nw * s:(nw + bits.size) * s], bits, s)
     assert em.oma == pytest.approx(d["oma_thru_td"][0], rel=1e-7)
-    emd = eye_metrics(u, bits, s)
+    emd = physics_eye_metrics(u, bits, s)
     assert emd.oma == pytest.approx(d["oma_drop_td"], rel=1e-7)
 
 
 def test_normalized_mirror_symmetry():
     """x(t) -> -x(t) with relabelled levels leaves the corrections unchanged (stored half-plane of the LUT)."""
-    bits = markov_bits(256, 0.3, 0.35)
-    a = lut.normalized_node(0.4, 1.3, bits, 0.12, 0.25, re_grid=(0.45,))
+    bits = helper_markov_bits(256, 0.3, 0.35)
+    a = lut.physics_normalized_node(0.4, 1.3, bits, 0.12, 0.25, re_grid=(0.45,))
     # mirrored trajectory: bit 0 -> -0.4, bit 1 -> -1.3; relabelled so that level 1 has the larger x
-    b = lut.normalized_node(-1.3, -0.4, (1 - bits).astype(np.uint8), 0.12, 0.25, re_grid=(0.45,))
+    b = lut.physics_normalized_node(-1.3, -0.4, (1 - bits).astype(np.uint8), 0.12, 0.25, re_grid=(0.45,))
     for k in ("u_td", "u_st", "oma_drop_td", "oma_drop_st"):
         assert a[k] == pytest.approx(b[k], rel=1e-10)
     assert a["oma_thru_td"][0] == pytest.approx(b["oma_thru_td"][0], rel=1e-10)
@@ -611,7 +625,7 @@ def test_p2_6_mean_drop_correction_prbs_tau3ps_ui20ps():
     xc = [0.0, 0.5, 1.0, 1.5, 2.5] if NOJIT else lut.DEFAULT_AXES["xc"]
     w = [0.1, 0.25, 0.3, 1.0] if NOJIT else [0.05, 0.1, 0.2, 0.25, 0.3, 0.5, 1.0]
     tr = [0.0, 0.35, 0.7] if NOJIT else lut.DEFAULT_AXES["tr"]
-    r = lut.prbs_mean_correction_check(0.15, order=7 if NOJIT else 9, xc=xc, w=w, tr=tr)
+    r = lut.validation_prbs_mean_correction(0.15, order=7 if NOJIT else 9, xc=xc, w=w, tr=tr)
     c = np.abs(np.array(r["c_mean"]) - 1.0)
     small = [i for i, x in enumerate(w) if x <= 0.25]
     assert c[:, small, :].max() < 0.03
@@ -625,7 +639,7 @@ def test_p2_6_mean_drop_correction_prbs_tau3ps_ui20ps():
 def nrz_lut():
     """The committed NRZ LUT artefact (skips when it is not built)."""
     try:
-        return lut.load_lut("nrz")
+        return lut.io_load_lut("nrz")
     except FileNotFoundError:
         pytest.skip("waveform_lut_nrz.npz not built (python -m mrm.waveform.lut)")
 
@@ -633,7 +647,7 @@ def nrz_lut():
 def test_lut_artefact_integrity_and_domain(nrz_lut):
     assert nrz_lut.config["schema"] == lut.SCHEMA and len(nrz_lut.config_hash) == 64
     assert nrz_lut.tab6.shape[0] == lut.N_F6 and np.all(np.isfinite(nrz_lut.tab6)) and np.all(np.isfinite(nrz_lut.tab7))
-    dom = nrz_lut.domain
+    dom = nrz_lut.helper_validity_domain
     assert dom["abs_xc"][1] >= 6.0 and dom["w"][1] >= 1.0 and dom["tau_ui"][0] <= 0.07 and dom["tau_ui"][1] >= 0.25
     # tau_p = 2.7 ps at 50 and 56 Gb/s (the g26 ring) is inside
     assert dom["tau_ui"][0] < 2.7e-12 * 50e9 < 2.7e-12 * 56e9 < dom["tau_ui"][1]
@@ -645,13 +659,13 @@ def test_lut_artefact_integrity_and_domain(nrz_lut):
                      ((0.5, 1.0, 0.5, 0.5, 0.1, 0.1, 0.9), "kappa_e"), ((np.nan, 1.0, 0.5, 0.5, 0.1, 0.1, 0.5),
                                                                        "non-finite")):
         with pytest.raises(lut.LutDomainError, match=key):
-            nrz_lut.eval(*bad)
+            nrz_lut.helper_lookup_corrections(*bad)
     out = np.zeros(lut.N_OUT)
-    st = lut.lut_eval_nb(*nrz_lut.kernel_args(), 7.0, 10.0, 0.5, 0.5, 0.1, 0.1, 0.5, out)
+    st = lut.helper_interpolate_lut_corrections(*nrz_lut.packing_kernel_arguments(), 7.0, 10.0, 0.5, 0.5, 0.1, 0.1, 0.5, out)
     assert st == (lut.ST_XC | lut.ST_W) and np.all(np.isfinite(out))
     with pytest.raises(ValueError):
-        lut.lut_eval_strict_nb(*nrz_lut.kernel_args(), 7.0, 10.0, 0.5, 0.5, 0.1, 0.1, 0.5, out)
-    assert lut.lut_eval_strict_nb(*nrz_lut.kernel_args(), 0.2, 0.8, 0.5, 0.5, 0.1, 0.1, 0.5, out) == 0
+        lut.helper_interpolate_lut_corrections_strict(*nrz_lut.packing_kernel_arguments(), 7.0, 10.0, 0.5, 0.5, 0.1, 0.1, 0.5, out)
+    assert lut.helper_interpolate_lut_corrections_strict(*nrz_lut.packing_kernel_arguments(), 0.2, 0.8, 0.5, 0.5, 0.1, 0.1, 0.5, out) == 0
 
 
 def test_lut_nodes_are_the_normalized_runs(nrz_lut):
@@ -659,58 +673,58 @@ def test_lut_nodes_are_the_normalized_runs(nrz_lut):
     a = nrz_lut.axes
     cfgd = nrz_lut.config
     ip, it = 1, 3                                   # p1 = 0.5, td = 0.45
-    bits = markov_bits(cfgd["n_bits"], a["p1"][ip], a["td"][it], seed=cfgd["seed"] + 1000 * ip + 100 * it)
+    bits = helper_markov_bits(cfgd["n_bits"], a["p1"][ip], a["td"][it], seed=cfgd["seed"] + 1000 * ip + 100 * it)
     for xc, w, tr, tau, re_ in ((1.0, 0.3, 0.2, 0.15, 0.5), (0.25, 1.0, 0.0, 0.07, 0.3), (3.0, 0.1, 0.7, 0.25, 0.7)):
-        d = lut.normalized_node(xc - w, xc + w, bits, tau, tr, re_grid=(re_,), n_warm=cfgd["n_warm"],
-                                samples_per_bit=lut.samples_per_bit_for(tau, cfgd["base_samples"]))
-        r = nrz_lut.eval(xc - w, xc + w, a["p1"][ip], a["td"][it], tr, tau, re_)
+        d = lut.physics_normalized_node(xc - w, xc + w, bits, tau, tr, re_grid=(re_,), n_warm=cfgd["n_warm"],
+                                samples_per_bit=lut.helper_samples_per_bit(tau, cfgd["base_samples"]))
+        r = nrz_lut.helper_lookup_corrections(xc - w, xc + w, a["p1"][ip], a["td"][it], tr, tau, re_)
         assert r["c_mean"] == pytest.approx(d["c_mean"], rel=1e-6)          # float32 storage
         assert r["c_oma_thru"] == pytest.approx(d["oma_thru_td"][0] / d["oma_thru_st"][0], rel=1e-6)
         assert r["c_oma_drop"] == pytest.approx(d["oma_drop_td"] / d["oma_drop_st"], rel=1e-6)
 
 
 def test_lut_query_mapping_mirror_and_relabel(nrz_lut):
-    """The engine queries with physical levels in any order and on either side of the resonance: lut_eval_nb maps
+    """The engine queries with physical levels in any order and on either side of the resonance: helper_interpolate_lut_corrections maps
     (x0, x1, p1) to the stored half-plane (x_c >= 0, p = density of the larger-x level). At a node all four
     equivalent queries return the stored run, and a direct run of the MIRRORED dynamics gives the same numbers."""
     a = nrz_lut.axes
     cfgd = nrz_lut.config
     ip, it = 0, 2                                   # p1 = 0.3 (relabelling matters), td = 0.45
     p1, td = a["p1"][ip], a["td"][it]
-    bits = markov_bits(cfgd["n_bits"], p1, td, seed=cfgd["seed"] + 1000 * ip + 100 * it)
+    bits = helper_markov_bits(cfgd["n_bits"], p1, td, seed=cfgd["seed"] + 1000 * ip + 100 * it)
     xc, w, tr, tau, re_ = 1.0, 0.3, 0.2, 0.15, 0.4
-    kw = dict(re_grid=(re_,), n_warm=cfgd["n_warm"], samples_per_bit=lut.samples_per_bit_for(tau, cfgd["base_samples"]))
-    d = lut.normalized_node(xc - w, xc + w, bits, tau, tr, **kw)
-    dm = lut.normalized_node(-(xc - w), -(xc + w), bits, tau, tr, **kw)          # mirrored: blue/red swapped
+    kw = dict(re_grid=(re_,), n_warm=cfgd["n_warm"], samples_per_bit=lut.helper_samples_per_bit(tau, cfgd["base_samples"]))
+    d = lut.physics_normalized_node(xc - w, xc + w, bits, tau, tr, **kw)
+    dm = lut.physics_normalized_node(-(xc - w), -(xc + w), bits, tau, tr, **kw)          # mirrored: blue/red swapped
     assert dm["c_mean"] == pytest.approx(d["c_mean"], rel=1e-10)
     ref = {"c_mean": d["c_mean"], "c_oma_thru": d["oma_thru_td"][0] / d["oma_thru_st"][0],
            "c_oma_drop": d["oma_drop_td"] / d["oma_drop_st"]}
     x0, x1 = xc - w, xc + w
     for q in ((x0, x1, p1), (x1, x0, 1 - p1), (-x0, -x1, p1), (-x1, -x0, 1 - p1)):
-        r = nrz_lut.eval(*q, td, tr, tau, re_)
+        r = nrz_lut.helper_lookup_corrections(*q, td, tr, tau, re_)
         assert r["status"] == 0
         for k, v in ref.items():
             assert r[k] == pytest.approx(v, rel=2e-6), (q, k)
     # an off-node query and its three equivalents agree with each other to rounding
     q0 = (-0.37, -1.21, 0.42, 0.33, 0.27, 0.13, 0.47)
-    r0 = nrz_lut.eval(*q0)
+    r0 = nrz_lut.helper_lookup_corrections(*q0)
     for q in ((-1.21, -0.37, 0.58), (0.37, 1.21, 0.42), (1.21, 0.37, 0.58)):
-        r = nrz_lut.eval(*q, *q0[3:])
+        r = nrz_lut.helper_lookup_corrections(*q, *q0[3:])
         for k in ("c_mean", "c_oma_thru", "d_oma_thru", "c_oma_drop", "d_oma_drop", "d_mean_u"):
             assert r[k] == pytest.approx(r0[k], rel=1e-12, abs=1e-15)
 
 
 def test_lut_build_resolution_is_converged():
-    """The build's samples per bit (samples_per_bit_for(tau, 32)) against 4x more at the hardest corners (smallest
+    """The build's samples per bit (helper_samples_per_bit(tau, 32)) against 4x more at the hardest corners (smallest
     tau_p/UI, largest swing, x_c at and near resonance, fast and slow edges): the mean correction is converged to
     2e-5 and the OMAs to 8e-3 (measured 3.7e-3 to 5.2e-3, depending on the pattern, at x_c = 0, w = 1, t_r = 0.05,
     tau = 0.07), well inside the table's interpolation error (sidecar validation)."""
-    bits = markov_bits(128 if NOJIT else 512, 0.5, 0.45, seed=3)
+    bits = helper_markov_bits(128 if NOJIT else 512, 0.5, 0.45, seed=3)
     corners = ((0.0, 1.0, 0.05, 0.07), (0.75, 1.0, 0.0, 0.07), (1.0, 0.5, 0.2, 0.07), (2.0, 1.0, 0.1, 0.085))
     for xc, w, tr, tau in corners[:2] if NOJIT else corners:
-        s = lut.samples_per_bit_for(tau, 32)
-        a = lut.normalized_node(xc - w, xc + w, bits, tau, tr, re_grid=(0.5,), samples_per_bit=s)
-        b = lut.normalized_node(xc - w, xc + w, bits, tau, tr, re_grid=(0.5,), samples_per_bit=4 * s)
+        s = lut.helper_samples_per_bit(tau, 32)
+        a = lut.physics_normalized_node(xc - w, xc + w, bits, tau, tr, re_grid=(0.5,), samples_per_bit=s)
+        b = lut.physics_normalized_node(xc - w, xc + w, bits, tau, tr, re_grid=(0.5,), samples_per_bit=4 * s)
         assert abs(a["c_mean"] / b["c_mean"] - 1) < 2e-5
         assert abs(a["oma_drop_td"] / b["oma_drop_td"] - 1) < 8e-3
         assert abs(a["oma_thru_td"][0] / b["oma_thru_td"][0] - 1) < 8e-3
@@ -722,43 +736,43 @@ def test_lut_interpolation_accuracy(nrz_lut):
     practical domain (x_c 0.3-3, w <= 0.6, p1 = td = 0.5, t_r <= 0.5 UI, tau_p/UI 0.1-0.2, r_e 0.4-0.6) the mean
     correction is good to ~0.5 % and the through-OMA ratio to ~2 %; over the whole domain the mean stays within
     ~1.5 % while the OMA error grows near x_c -> 0 and at the edges of (p1, td, tau) (sidecar validation)."""
-    r = lut.interpolation_check(nrz_lut, n_random=40, seed=11, practical=True)
+    r = lut.validation_lut_interpolation_accuracy(nrz_lut, n_random=40, seed=11, practical=True)
     assert r["c_mean_abs_err_max"] < 5e-3
     assert r["c_oma_thru_abs_err_max"] < 2.5e-2
-    r = lut.interpolation_check(nrz_lut, n_random=20, seed=12)
+    r = lut.validation_lut_interpolation_accuracy(nrz_lut, n_random=20, seed=12)
     assert r["c_mean_abs_err_max"] < 1.5e-2
     assert r["oma_thru_diff_err_rel_scale_p95"] < 5e-2
 
 
 def test_lut_matches_full_driver_junction_runs_on_g26(nrz_lut, g26):
-    """Engine path: LUT keys from the plant's optics inputs (lut_query_nb), times the static two-level average,
+    """Engine path: LUT keys from the plant's optics inputs (physics_lut_query_keys), times the static two-level average,
     against the full chain (Gaussian driver edge, nonlinear C_j(V), sqrt shift law, loss modulation) on g26 with
     PRBS9 at 50 Gb/s. The residual measures the canonical single-pole edge and the omitted loss modulation."""
     pp = g26
     tb = 1.0 / float(pp.datapath.bitrate_hz[0, 0])
-    bits = prbs(7 if NOJIT else 9)
+    bits = helper_prbs_bits(7 if NOJIT else 9)
     worst_mean, worst_oma = 0.0, 0.0
     cases = ((1 / math.sqrt(3), 1.3, 8e-12), (1.2, 0.9, 4e-12), (-0.4, 1.3, 12e-12))
     for xb, vpp, tr_drv in cases[:1] if NOJIT else cases:
-        ring = RingTCMT.from_plant_params(pp, 0, 0, v_bias=1.0, x_bias=xb)
-        dj = DriverJunction.from_plant_params(pp, 0, 0, rise_time_s=tr_drv)
-        w = simulate(ring, dj, bits, 1.0 / tb, v_bias=1.0, swing_vpp=vpp, samples_per_bit=32 if NOJIT else 64)
+        ring = RingTCMT.assembly_from_plant_params(pp, 0, 0, v_bias=1.0, x_bias=xb)
+        dj = DriverJunction.assembly_from_plant_params(pp, 0, 0, rise_time_s=tr_drv)
+        w = solver_ring_waveform(ring, dj, bits, 1.0 / tb, v_bias=1.0, swing_vpp=vpp, samples_per_bit=32 if NOJIT else 64)
         lo, hi, _ = w.levels
-        t_r = dj.step_rise_time_s(lo, hi)["mean"]
+        t_r = dj.physics_step_rise_times(lo, hi)["mean"]
         x0, x1 = w.x_levels
-        kap = 0.5 * (ring.kappa(lo) + ring.kappa(hi))
-        r = nrz_lut.eval(x0, x1, float(bits.mean()), pattern_stats(bits)[1], t_r / tb, 1.0 / kap / tb,
+        kap = 0.5 * (ring.physics_total_decay_rate(lo) + ring.physics_total_decay_rate(hi))
+        r = nrz_lut.helper_lookup_corrections(x0, x1, float(bits.mean()), helper_pattern_densities(bits)[1], t_r / tb, 1.0 / kap / tb,
                          ring.kappa_e / kap)
         pred_mean = r["c_mean"] * w.static["drop"]["mean"]
-        worst_mean = max(worst_mean, abs(w.mean("drop") / pred_mean - 1))
+        worst_mean = max(worst_mean, abs(w.physics_mean_power("drop") / pred_mean - 1))
         oma_st = abs(w.static["thru"]["p1"] - w.static["thru"]["p0"])
-        worst_oma = max(worst_oma, abs(w.eye("thru").oma / (r["c_oma_thru"] * oma_st) - 1))
+        worst_oma = max(worst_oma, abs(w.physics_port_eye("thru").oma / (r["c_oma_thru"] * oma_st) - 1))
     assert worst_mean < 5e-3
     assert worst_oma < 4e-2          # 2.3 % at the slow red-side case: the canonical edge shape
 
 
 def test_lut_query_from_plant_optics_inputs():
-    """lut_query_nb maps the optics inputs (phi, K^2, a, t_rt) to (x0, x1, t_r/UI, tau_p/UI, r_e) consistently with
+    """physics_lut_query_keys maps the optics inputs (phi, K^2, a, t_rt) to (x0, x1, t_r/UI, tau_p/UI, r_e) consistently with
     the TCMT rate mapping of mrm.plant.optics."""
     ki, ke, kd = 3e11, 2.0e11, 0.03e11
     t_rt = 0.5555e-12
@@ -767,7 +781,7 @@ def test_lut_query_from_plant_optics_inputs():
     phi0 = 2 * math.pi * 80 + 0.2e11 * t_rt
     phi1 = 2 * math.pi * 80 + 1.5e11 * t_rt
     out = np.zeros(5)
-    lut.lut_query_nb(phi0, phi1, k2t, k2d, a0, a1, t_rt, 50e9, 6e-12, out)
+    lut.physics_lut_query_keys(phi0, phi1, k2t, k2d, a0, a1, t_rt, 50e9, 6e-12, out)
     kap = 0.5 * (ki + 0.98 * ki) + ke + kd
     assert out[0] == pytest.approx(2 * 0.2e11 / kap, rel=1e-9)
     assert out[1] == pytest.approx(2 * 1.5e11 / kap, rel=1e-9)
@@ -777,19 +791,19 @@ def test_lut_query_from_plant_optics_inputs():
 _NOJIT_SCRIPT = r"""
 import json, math, numpy as np
 from mrm.waveform import lut
-from mrm.waveform.driver import DriverJunction, prbs
-from mrm.waveform.eye import simulate
+from mrm.waveform.driver import DriverJunction, helper_prbs_bits
+from mrm.waveform.eye import solver_ring_waveform
 from mrm.waveform.tcmt_time import RingTCMT
 kap = 2 * math.pi * 299792458.0 / 1310e-9 / 3500
-ring = RingTCMT.from_rates(0.5 * kap, 0.45 * kap, 0.05 * kap, 0.3 * kap, v_bias=1.0, ddelta_dv=0.4 * kap,
+ring = RingTCMT.assembly_from_rates(0.5 * kap, 0.45 * kap, 0.05 * kap, 0.3 * kap, v_bias=1.0, ddelta_dv=0.4 * kap,
                            dkappa_i_dv=-0.02 * kap, g=0.05j * kap)
 dj = DriverJunction(np.linspace(-0.5, 4, 46), 10e-15, 100.0, 50.0, c_pad_f=3e-15, rise_time_s=6e-12)
-w = simulate(ring, dj, prbs(7)[:40], 50e9, v_bias=1.0, swing_vpp=1.2, samples_per_bit=16, n_warm_bits=8)
-d = lut.normalized_node(0.2, 0.9, prbs(7), 0.15, 0.2, re_grid=(0.4, 0.6), samples_per_bit=16)
+w = solver_ring_waveform(ring, dj, helper_prbs_bits(7)[:40], 50e9, v_bias=1.0, swing_vpp=1.2, samples_per_bit=16, n_warm_bits=8)
+d = lut.physics_normalized_node(0.2, 0.9, helper_prbs_bits(7), 0.15, 0.2, re_grid=(0.4, 0.6), samples_per_bit=16)
 ax = {"xc": [0, 1, 2], "w": [0, 0.5], "p1": [0.3, 0.7], "td": [0, 0.6], "tr": [0, 0.5], "tau": [0.1, 0.2],
       "re": [0.4, 0.6]}
-table = lut.build_lut(ax, n_bits=64, n_warm=8, base_samples=16)
-r = table.eval(0.3, 1.1, 0.5, 0.4, 0.3, 0.15, 0.5)
+table = lut.assembly_waveform_lut(ax, n_bits=64, n_warm=8, base_samples=16)
+r = table.helper_lookup_corrections(0.3, 1.1, 0.5, 0.4, 0.3, 0.15, 0.5)
 print(json.dumps({"thru": w.powers["thru"].tolist(), "vj": w.v_j.tolist(), "node": [d["u_td"], d["oma_drop_td"]]
                   + d["oma_thru_td"].tolist(), "lut": [r[k] for k in sorted(r)]}))
 """

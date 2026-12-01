@@ -256,6 +256,17 @@ def test_runtime_corner_and_default_override_replay_from_saved_inputs(tmp_path, 
     assert comparison["identical"] and repeated.experiment_hash == run.experiment_hash
 
 
+def test_run_saves_a_warning_about_a_device_override(tmp_path):
+    """A reader should see when a physical override also fixes other members of its uncertainty group."""
+    pulse = Path(__file__).resolve().parents[2] / "experiments/worked/pulse.yaml"
+    override = {"ring.optics.dln_alpha_dt_heater_per_k": 0}
+    with pytest.warns(UserWarning, match="uncertainty.er_mechanism"):
+        run = experiment.io_run_experiment(pulse, overrides=override, runs_dir=tmp_path, **QUIET)
+    saved = json.loads((run.run_dir / "manifest.json").read_text())
+    messages = saved["cases"]["main"]["warnings"]
+    assert any("uncertainty.er_mechanism" in message for message in messages)
+
+
 def test_named_corner_presets_reach_the_compare_hash(tmp_path, monkeypatch):
     """compare / robust run the NAMED_CORNERS by default: an edit of a shipped corner preset changes the hash."""
     p = _write(tmp_path, "cmp.yaml", """\

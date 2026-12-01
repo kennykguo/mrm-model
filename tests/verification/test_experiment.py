@@ -114,6 +114,18 @@ OLD_KIND_YAML = """\
     """
 
 
+def test_reloading_an_experiment_accepts_a_one_pass_device_choice(tmp_path):
+    """An alternative from the CLI, Python, or a reloaded file selects the same physical assumption."""
+    source = _write(tmp_path, "choices.yaml", BASE_YAML)
+    loaded = experiment.io_load_experiment(source)
+    option = "uncertainty.q_loaded=low_q"
+    direct = experiment.io_load_experiment(source, alts=[option])
+    reloaded = experiment.io_load_experiment(loaded, alts=iter([option]))
+    assert reloaded.source["alts"] == direct.source["alts"] == {"uncertainty.q_loaded": "low_q"}
+    assert reloaded.helper_experiment_fingerprint == direct.helper_experiment_fingerprint
+    assert experiment.io_load_experiment(loaded, alts=iter(())) is loaded
+
+
 def test_old_kind_name_loads_as_locked_steady_state(tmp_path):
     """The kind quasi_static was renamed locked_steady_state: an old file loads as the new kind, its
     criteria select the new case labels, and a --set with the old name works too. The hash under the old name is

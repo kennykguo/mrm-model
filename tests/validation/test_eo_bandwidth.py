@@ -29,7 +29,7 @@ import pytest
 from scipy.optimize import brentq
 
 from mrm.validation.targets_io import validation_score_prediction, io_load_targets
-from mrm.waveform import DriverJunction, RingTCMT, eo_bandwidth
+from mrm.waveform import DriverJunction, RingTCMT, physics_eo_bandwidth
 
 # laser detuning x = 2 Delta / kappa (Delta: laser-to-resonance detuning, kappa: loaded energy decay rate)
 X_PRIMARY = 1.0 / math.sqrt(3.0)        # the maximum static slope of the Lorentzian (usual small-signal bias point)
@@ -55,11 +55,11 @@ def targets():
 
 
 def _f3db(pp, v_bias, x_bias=None, t_ring_k=None, r_s_scale=1.0):
-    """EO response of ring 0 at reverse bias ``v_bias`` (V): (eo_bandwidth result, RingTCMT, DriverJunction). The
+    """EO response of ring 0 at reverse bias ``v_bias`` (V): (physics_eo_bandwidth result, RingTCMT, DriverJunction). The
     laser sits at detuning ``x_bias`` or, with ``t_ring_k``, at the wavelength of that ring temperature (K)."""
-    ring = RingTCMT.from_plant_params(pp, 0, 0, v_bias=v_bias, x_bias=x_bias, t_ring_k=t_ring_k)
-    dj = DriverJunction.from_plant_params(pp, 0, 0, rise_time_s=0.0, r_s_scale=r_s_scale)
-    r = eo_bandwidth(ring, dj, v_bias)
+    ring = RingTCMT.assembly_from_plant_params(pp, 0, 0, v_bias=v_bias, x_bias=x_bias, t_ring_k=t_ring_k)
+    dj = DriverJunction.assembly_from_plant_params(pp, 0, 0, rise_time_s=0.0, r_s_scale=r_s_scale)
+    r = physics_eo_bandwidth(ring, dj, v_bias)
     return r, ring, dj
 
 
@@ -76,7 +76,7 @@ def fits(pp, targets):
         b2c, _, _ = _f3db(pp, 2.0, x_bias=x, r_s_scale=scale)
         b2f, _, _ = _f3db(pp, 2.0, t_ring_k=ring1.meta["t_ring_k"], r_s_scale=scale)
         out[x] = {"preset_f3db_ghz": pre["f3db_hz"] / 1e9, "r_s_scale": scale,
-                  "r_s_ohm": float(dj.r_s(1.0)), "rc_pole_1v_ghz": b1["rc_pole_hz"] / 1e9,
+                  "r_s_ohm": float(dj.physics_series_resistance(1.0)), "rc_pole_1v_ghz": b1["rc_pole_hz"] / 1e9,
                   "f3db_1v_ghz": b1["f3db_hz"] / 1e9,
                   "recentred": {"f3db_2v_ghz": b2c["f3db_hz"] / 1e9, "peaking_db": b2c["peaking_db"],
                                 "ratio": b2c["f3db_hz"] / b1["f3db_hz"], "x_2v": b2c["x_bias"]},

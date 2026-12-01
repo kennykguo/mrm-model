@@ -4,7 +4,7 @@ In the worked pulse experiment, the model predicts how much the light changes wh
 
 ## Which measurements matched?
 
-These eight targets were reserved before calibration. On December 1, 2026, the measurement protocols ran on the preset for each measured generation. One result fell within its target's tolerance. The tolerances below are the allowed simulation errors. Each target also records the uncertainty of the measured value. [Target register](../mrm/validation/targets/README.md) · [Measurement implementations](../mrm/validation/measurements/)
+These eight targets were reserved before calibration. On December 1, 2026, the measurement protocols ran from a clean checkout of `b2195ee`, on the preset for each measured generation. One result fell within its target's tolerance. The tolerances below are the allowed simulation errors. Each target also records the uncertainty of the measured value. [Target register](../mrm/validation/targets/README.md) · [Measurement implementations](../mrm/validation/measurements/)
 
 | Target and measurement | Device | Measured | Predicted | Allowed error | Result |
 | --- | --- | ---: | ---: | ---: | --- |
@@ -17,7 +17,15 @@ These eight targets were reserved before calibration. On December 1, 2026, the m
 | VAL-4c, spread in stabilized modulation | G26 | 0.9 dB | 3.233 dB | 0.3 dB | Too wide |
 | VAL-5, wider side of the open-loop temperature response | G26 | Cold side | Hot side | Correct side and offsets within 2 K | Miss |
 
-For VAL-5 the heater code in the publication is unknown. The replica selects a fixed code that places the peak at the observed temperature. What it can test is the response on either side. At −16 dB, the measured offsets below and above the peak are 7.6 and 4.9 K. The modeled offsets are 2.94 and 10.66 K. For VAL-4a and VAL-4b the model never reached the specified modulation level between 1 and 4 V. Both count as misses.
+### What do the misses mean for my experiment?
+
+**Depth of a G25 notch.** At 1.4 V, the measured minimum transmits 1.58% of the light transmitted off resonance. The model gives 0.020%. These fractions follow directly from the 18.0 and 36.96 dB depths. The measurement record leaves the ring topology uncertain. Removing the drop port in the replica still predicts a 33.07 dB notch. The optical power used in the measurement is also unknown. A simulated minimum this deep gives an optimistic estimate of how much light the ring can reject. [Spectrum measurement](../mrm/validation/measurements/spectrum.py)
+
+**G25 bandwidth.** At 2 V the replica uses a 50 Ω source, a 100 Ω junction series resistance and 8.36 fF of junction capacitance. Those values put the electrical pole at 127 GHz, using 1/(2πRC). The combined optical and electrical response reaches −3 dB at 45.57 GHz. Removing the source resistance raises that prediction to 47.66 GHz, farther from the measured 35.4 GHz. The model captures the relative change with bias within the stated tolerance. Its absolute bandwidth remains too high for this bench. [Bandwidth measurement](../mrm/validation/measurements/electro_optic.py)
+
+**G26 modulation over temperature.** The replica searches for the largest modulation that a stable, attainable heater setting can produce at each bias and ambient temperature. It finds such settings at both 0 and 105 °C. Even its best level over the bias sweep is about −5.99 dB, below the measured −3 dB contour. Switching to a half-peak monitor setpoint still gives a 3.162 dB spread for VAL-4c, versus the measured 0.9 dB. These results limit predictions of modulation margin from either a bias sweep or a controller replay. [Modulation map](../mrm/validation/measurements/modulation.py)
+
+**G26 with the heater held fixed.** The published heater code is unknown. For VAL-5 the replica fits one continuous heater drive so that modulation peaks at 69.6 °C. At −16 dB the measured curve extends 7.6 K below that peak and 4.9 K above it. The model gives 2.94 K below and 10.66 K above. Reversing the sweep at the same drive gives the same sampled offsets. Doubling the simulated temperature range around resonance also preserves them. The prediction puts more operating margin on the hot side. The published plot was read the other way, and the target register records that this reading still needs an independent check. [Fixed-heater calculation](../mrm/validation/measurements/fixed_code.py) · [VAL-5 measurement record](../mrm/validation/targets/validation.yaml)
 
 To repeat the table from the repository root, run the following commands. The JSON records which preset was used, the measurement conditions, the prediction and the score for each ID.
 

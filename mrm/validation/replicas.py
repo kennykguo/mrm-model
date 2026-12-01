@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import dataclasses
 import datetime
+import warnings
 import json
 import sys
 import platform
@@ -117,16 +118,20 @@ def assembly_target_prediction(
     fn = REPLICAS[target.replica]
     # The generation recorded for a target selects the bench device unless the caller supplies one.
     plant = helper_preset_for(target) if plant is None else plant
-    # The registry key is the measurement named in the frozen target file.
-    try:
-        res = fn(plant, target, **kw)
-    except ReplicaBlocked as e:
-        # A missing input leaves the prediction unknown and must remain visible in the report.
-        res = _assembly_blocked_result(target.replica, target, str(target.unit), str(e))
-    except Exception as e:                                              # noqa: BLE001
-        # Preserve a failed calculation so other targets can finish and the failure can be investigated.
-        res = ReplicaResult(target.replica, None, str(target.unit), status="error", target_id=target.id,
-                            notes=[f"{e.__class__.__name__}: {e}"])
+    # Keep a solver’s convergence or fallback warnings with the measurement, including when the protocol stops early.
+    with warnings.catch_warnings(record=True) as notices:
+        warnings.simplefilter("always")
+        # The registry key is the measurement named in the frozen target file.
+        try:
+            res = fn(plant, target, **kw)
+        except ReplicaBlocked as e:
+            # A missing input leaves the prediction unknown and must remain visible in the report.
+            res = _assembly_blocked_result(target.replica, target, str(target.unit), str(e))
+        except Exception as e:                                              # noqa: BLE001
+            # Preserve a failed calculation so other targets can finish and the failure can be investigated.
+            res = ReplicaResult(target.replica, None, str(target.unit), status="error", target_id=target.id,
+                                notes=[f"{e.__class__.__name__}: {e}"])
+    res.notes.extend(dict.fromkeys(f"{w.category.__name__}: {w.message}" for w in notices))
     res.target_id = target.id
     # Some protocols already record a more specific device identity.
     if res.conditions is not None and "preset" not in res.conditions and isinstance(plant, str):

@@ -312,7 +312,7 @@ def test_eo_bandwidth_ballpark(preset, pps, targets):
 
 
 def test_eo_waveform_mode_matches_the_linearized_replica(pps):
-    """Independent cross-check: mrm.waveform.eo_bandwidth (another owner's TCMT linearization) with the loss
+    """Independent cross-check: mrm.waveform.physics_eo_bandwidth (another owner's TCMT linearization) with the loss
     modulation off agrees with the replica's own index-only linearized TCMT x RC at the same source resistance; the
     loss modulation and the driver's 50 ohm both lower the bandwidth."""
     pp = pps["g25_test_vehicle"]
@@ -393,6 +393,21 @@ def test_third_party_replicas_block_or_read_their_artefacts(targets):
             assert r.value is None and r.notes
         else:
             assert _finite(r.value)
+
+
+def test_measurement_keeps_solver_warnings_with_its_result(targets, monkeypatch):
+    """A calculation that reaches its step limit must disclose that fact in the saved prediction."""
+    import warnings
+
+    target = targets["VAL-2a"]
+
+    def unconverged(plant, target):
+        warnings.warn("The solver reached its iteration limit", RuntimeWarning)
+        return replicas.ReplicaResult(target.replica, 0.5, str(target.unit))
+
+    monkeypatch.setitem(replicas.REPLICAS, target.replica, unconverged)
+    result = replicas.assembly_target_prediction(target)
+    assert result.notes == ["RuntimeWarning: The solver reached its iteration limit"]
 
 
 def test_feasibility_is_blocked_until_controllers_and_engine_exist(targets):
@@ -647,7 +662,7 @@ def test_feasibility_protocol_plumbing(pps, targets, monkeypatch):
     controller limits reach the run function as numbers, and the run starts at the scenario's base temperature."""
     from mrm.control import registry
     names = targets["BND-3a"].replica_args["controllers"]
-    monkeypatch.setattr(registry, "available", lambda: sorted(set(names)))
+    monkeypatch.setattr(registry, "helper_available_controllers", lambda: sorted(set(names)))
     calls = []
 
     def fake_run(req):
@@ -726,6 +741,39 @@ def test_dynamic_lock_request_is_per_ring(pps):
     assert np.all(bc["p_lines_at_ring_w"][-1] < bc["p_lines_at_ring_w"][0])
     assert len(set(np.round(req.initial_code[0]).tolist())) > 1        # the lanes differ (crosstalk, lines)
     assert tr["setpoint_a"].shape == (1, N)
+
+
+def test_missing_lock_is_preserved_in_a_modulation_map():
+    """An unreachable heater setting has no measured modulation and cannot enter a mean in dB."""
+    from mrm.validation.measurements.modulation import _physics_decibels
+
+    db = _physics_decibels([0.1, np.nan, 0.0])
+    assert np.isnan(db[1]) and np.isneginf(db[2])
+    assert np.nanmean(db[:2]) == pytest.approx(-10.0)
+
+
+def test_fixed_heater_grid_edge_has_no_optical_reading():
+    """A missing heat-balance root supplies neither an optical sample nor a ring temperature."""
+    from mrm.validation.measurements.fixed_code import _physics_fixed_drive_curve
+
+    def balance(base_k):
+        return np.array([0.2, 0.4, 0.6]), np.array([0.1, 0.2, 0.3])
+
+    signal, temperature, edges = _physics_fixed_drive_curve(
+        balance, np.array([300.0]), np.array([320.0, 321.0, 322.0]), 0.8, "up")
+    assert edges.tolist() == [True]
+    assert np.isnan(signal[0]) and np.isnan(temperature[0])
+
+
+def test_fixed_heater_offsets_have_temperature_units_and_keep_the_same_drive(pps):
+    """Both directions of a temperature sweep use one heater setting, including a hot-to-cold primary."""
+    result = replicas.physics_reloma_map(pps["g26"], mode="fixed_code", direction="down", sample_step_k=1.1)
+    assert result.unit == "k"
+    assert result.detail["ambient_sweep=up"]["u0"] == result.detail["primary"]["u0"]
+    assert result.conditions["direction"] == "down"
+    assert result.conditions["sample_step_k"] == 1.1
+    assert np.diff(result.detail["primary"]["samples_c"]) == pytest.approx(1.1)
+    assert result.detail["primary"]["unresolved_temperatures_c"] == []
 
 
 def test_val5_reports_the_hysteresis_of_the_loop_open_line(pps, targets):
@@ -810,7 +858,7 @@ def test_nonfinite_predictions_are_marked(targets, monkeypatch):
 
 
 def test_other_lines_match_the_control_models_static_point(pps):
-    """Independent cross-check of the wrong-line terms and the bus filtering: mrm.control.models.static_point (the
+    """Independent cross-check of the wrong-line terms and the bus filtering: mrm.control.models.solver_static_point (the
     controllers' bank optics with every line, written separately) gives the same line power at each ring and the
     same absorbed power at the same ring temperatures as physics_bus_line_powers + StaticRing(lines='all'), and about the
     same oracle heater codes as the bank solve; the own-line-only heat misses ~9 % of it in g26 (the other order
@@ -822,8 +870,8 @@ def test_other_lines_match_the_control_models_static_point(pps):
     pp = pps["g26"]
     if not all(hasattr(models, f) for f in ("assembly_conditions_from_config", "solver_static_point")):
         pytest.skip("control models API not available")
-    cond = models.conditions_from_config(pp, 0)
-    sp = models.static_point(pp, 0, np.full(pp.n_rings, 107e-12), cond=cond)
+    cond = models.assembly_conditions_from_config(pp, 0)
+    sp = models.solver_static_point(pp, 0, np.full(pp.n_rings, 107e-12), cond=cond)
     pl = replicas.physics_bus_line_powers(pp, 0, sp.t_ring_k, v_lo=cond.v_lo, v_hi=cond.v_hi)
     assert pl[0] == pytest.approx(replicas.StaticRing(pp).p_lines_w)                   # ring 0 is first on the bus
     gain = np.zeros(pp.n_rings)
