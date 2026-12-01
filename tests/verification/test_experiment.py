@@ -18,6 +18,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from mrm.sim.experiments import case_plan, configuration, scoring
 from mrm.sim import experiment
 from mrm.sim.metrics import RecordSpec
 
@@ -124,9 +125,9 @@ def test_old_kind_name_loads_as_locked_steady_state(tmp_path):
                                  .replace('"quasi_static/corner/*"', '"locked_steady_state/corner/*"')))
     assert old.kind == new.kind == "locked_steady_state"
     assert len(old.legacy_hashes()) == 1 and old.legacy_hashes() != [old.hash]
-    crit = experiment._criteria(old.option("acceptance"))
+    crit = scoring._criteria(old.option("acceptance"))
     assert crit[0].cases == ["locked_steady_state"] and crit[1].cases == "locked_steady_state/corner/*"
-    assert experiment._case_selected(crit[1], "locked_steady_state/corner/g26_h86")
+    assert scoring._case_selected(crit[1], "locked_steady_state/corner/g26_h86")
     assert experiment.load(_write(tmp_path, "run.yaml", BASE_YAML),
                            overrides=["experiment.kind=quasi_static"]).kind == "locked_steady_state"
     assert experiment.load(_write(tmp_path, "run2.yaml", BASE_YAML)).legacy_hashes() == []
@@ -153,7 +154,7 @@ def test_extension_overrides_and_nested_options(tmp_path):
     assert exp.options["start"] == "cold_settled"
     assert exp.options["self_reference"] == {"duration_s": 0.01}
     assert exp.duration_s == 0.004
-    assert experiment._main_controller(exp)["params"]["fraction"] == 0.6
+    assert case_plan._main_controller(exp)["params"]["fraction"] == 0.6
     assert exp.hash != experiment.load(p).hash
 
 
@@ -230,7 +231,7 @@ def test_input_copies_carry_the_whole_extends_chain(tmp_path):
     _write(sub, "grand.yaml", BASE_YAML)
     _write(sub, "parent.yaml", "extends: grand.yaml\nmeta: {name: p, kind: experiment}\n")
     child = _write(tmp_path, "child.yaml", "extends: lib/parent.yaml\nmeta: {name: c, kind: experiment}\n")
-    cps = experiment._input_copies(child)
+    cps = configuration._input_copies(child)
     assert [c["name"] for c in cps] == ["child.yaml", "_extends_1_parent.yaml", "_extends_2_grand.yaml"]
     assert "extends: _extends_1_parent.yaml" in cps[0]["text"]
     assert "extends: _extends_2_grand.yaml" in cps[1]["text"]
@@ -247,7 +248,7 @@ def test_input_copies_carry_the_whole_extends_chain(tmp_path):
     from mrm.params.config import PRESET_DIR
     bypath = _write(tmp_path, "bypath.yaml",
                     f"extends: {PRESET_DIR / 'g26.yaml'}\nmeta: {{name: b, kind: experiment}}\n")
-    (c0,) = experiment._input_copies(bypath)
+    (c0,) = configuration._input_copies(bypath)
     assert "extends: g26\n" in c0["text"]
 
 
@@ -297,7 +298,7 @@ def test_world_summary():
 def test_criteria_ops_reduce_and_cases():
     m1 = _fake_metrics(max_abs_lock_error_pm=np.array([[1.0, 2.0, 7.0], [1.0, 1.0, 1.0]]))
     m2 = _fake_metrics(max_abs_lock_error_pm=np.array([[1.0, 2.0, 3.0], [1.0, 1.0, np.nan]]))
-    crit = experiment._criteria([
+    crit = scoring._criteria([
         {"id": "a", "metric": "max_abs_lock_error_pm", "op": "<=", "value": 5.0},
         {"id": "b", "metric": "max_abs_lock_error_pm", "op": "<=", "value": 5.0, "rings": [0, 1]},
         {"id": "c", "metric": "max_abs_lock_error_pm", "op": "<=", "value": 5.0, "cases": ["x/"]},
@@ -317,7 +318,7 @@ def test_criteria_ops_reduce_and_cases():
 
 def test_criteria_reduce_none_honours_rings_and_unknown_metrics_fail_cleanly():
     m = _fake_metrics(max_abs_lock_error_pm=np.array([[1.0, 2.0, 9.0], [1.0, 1.0, 9.0]]))
-    crit = experiment._criteria([
+    crit = scoring._criteria([
         {"id": "none_rings", "metric": "max_abs_lock_error_pm", "reduce": "none", "rings": [0, 1], "op": "<=",
          "value": 5.0},
         {"id": "none_all", "metric": "max_abs_lock_error_pm", "reduce": "none", "op": "<=", "value": 5.0},
@@ -328,7 +329,7 @@ def test_criteria_reduce_none_honours_rings_and_unknown_metrics_fail_cleanly():
     # a metrics dict that is not an engine summary (a steady-state survey): an unknown name is a failed criterion,
     # not a crash
     qs = {"code_range_coverage": np.array([1.0]), "world": {"bnd4_max_db": np.array([0.0])}}
-    crit = experiment._criteria([{"id": "x", "metric": "no_such_metric", "op": "==", "value": 0}])
+    crit = scoring._criteria([{"id": "x", "metric": "no_such_metric", "op": "==", "value": 0}])
     (e,) = experiment.evaluate_criteria(crit, {"locked_steady_state": qs})
     assert not e["pass"] and "unknown metric" in e["per_case"]["locked_steady_state"]["error"]
 
@@ -348,15 +349,15 @@ def test_monitor_decimation_tiles_the_scored_window():
     """The monitor min / max windows of a self-referenced run start at the scoring start and end at the end of the
     run whenever a common divisor allows it (only complete windows are recorded: a remainder is never judged)."""
     for n, sf in ((135_700, 5_000), (8_300, 4_000), (455_000, 5_000), (60_000, 5_000), (2_000_000, 0)):
-        d = experiment._monitor_decimation(n, sf)
+        d = case_plan._monitor_decimation(n, sf)
         assert n % d == 0 and (sf == 0 or sf % d == 0) and n // d <= 10_000, (n, sf, d)
     # A1 run (135 700 ticks): 5000-tick windows would leave the last 0.7 ms unjudged
-    assert experiment._monitor_decimation(135_700, 5_000) == 100
-    assert experiment._monitor_decimation(1_000_000, 0) == 1_000_000
+    assert case_plan._monitor_decimation(135_700, 5_000) == 100
+    assert case_plan._monitor_decimation(1_000_000, 0) == 1_000_000
     # no common divisor is large enough: aligned at the scoring start, <= 10 000 windows
-    d = experiment._monitor_decimation(100_003, 5_000)
+    d = case_plan._monitor_decimation(100_003, 5_000)
     assert 5_000 % d == 0 and 100_003 // d <= 10_000
-    assert experiment._monitor_decimation(1_000_003, 7) == 101               # scoring start shorter than one window
+    assert case_plan._monitor_decimation(1_000_003, 7) == 101               # scoring start shorter than one window
 
 
 @pytest.mark.parametrize("sr, match", [({"duration_s": -0.01}, "positive"), ({"window_s": "x"}, "positive"),
@@ -411,7 +412,7 @@ def test_estimate_record_memory_uses_each_case_ring_count(tmp_path):
 
 def test_a_bad_sweep_point_fails_before_any_case_runs(tmp_path, monkeypatch):
     calls = []
-    monkeypatch.setattr(experiment, "_execute", lambda *a, **k: calls.append(a) or None)
+    monkeypatch.setattr(case_plan, "_execute", lambda *a, **k: calls.append(a) or None)
     p = _write(tmp_path, "e.yaml", BASE_YAML)
     for grid in ("{ring.optics.q_loaded: [3600, -1]}", "{corner: [g26_h86, g26]}",
                  "{controller: [pi_lock_c, {name: pi_lock_c, params: {no_such_param: 1}}]}"):
@@ -424,7 +425,7 @@ def test_a_bad_sweep_point_fails_before_any_case_runs(tmp_path, monkeypatch):
 def test_band_either_sign():
     lo, hi = np.array([[-1.0, -2.0]]), np.array([[2.9, 0.5]])
     m = {"err_min": lo, "err_max": hi}
-    crit = experiment._criteria([{"id": "band", "metric": "err", "op": "band", "value": [-2.2, 3.3]},
+    crit = scoring._criteria([{"id": "band", "metric": "err", "op": "band", "value": [-2.2, 3.3]},
                                  {"id": "mirror", "metric": "err", "op": "band_either_sign", "value": [-1.0, 3.3]}])
     ev = {e["id"]: e for e in experiment.evaluate_criteria(crit, {"main": m})}
     assert ev["band"]["pass"]
@@ -466,13 +467,13 @@ def test_corners_from_presets_and_maps(tmp_path):
     p = _write(tmp_path, "e.yaml", BASE_YAML)
     exp = experiment.load(p, overrides=[
         "experiment.corners=[g26_h86, {name: hot, alts: {uncertainty.q_loaded: low_q}}]"])
-    c = experiment._corners(exp, ())
+    c = configuration._corners(exp, ())
     assert c[0] == ("g26_h86", {"uncertainty.thermo_optic": "H86"})
     assert c[1] == ("hot", {"uncertainty.q_loaded": "low_q"})
-    assert ([n for n, _ in experiment._corners(experiment.load(p), experiment.NAMED_CORNERS)]
+    assert ([n for n, _ in configuration._corners(experiment.load(p), experiment.NAMED_CORNERS)]
             == list(experiment.NAMED_CORNERS))
     with pytest.raises(experiment.ExperimentError, match="not a corner preset"):
-        experiment._corners(experiment.load(p, overrides=["experiment.corners=[g26]"]), ())
+        configuration._corners(experiment.load(p, overrides=["experiment.corners=[g26]"]), ())
 
 
 def test_named_corners_exist():
@@ -486,16 +487,16 @@ def test_plan_compare_and_sweep(tmp_path):
     exp = experiment.load(p, overrides=["experiment.kind=compare", "experiment.controllers=[pi_lock_c, kalman_lqg_c]",
                                         "experiment.n_mc=4", "experiment.corners=[g26_h86]",
                                         "experiment.uncertainty=lhs"])
-    labels = [c.label for c in experiment._plan(exp)]
+    labels = [c.label for c in case_plan._plan(exp)]
     assert labels == ["pi_lock_c/nominal", "pi_lock_c/corner/g26_h86", "pi_lock_c/worlds",
                       "kalman_lqg_c/nominal", "kalman_lqg_c/corner/g26_h86", "kalman_lqg_c/worlds"]
-    worlds = [c for c in experiment._plan(exp) if c.label.endswith("worlds")][0]
+    worlds = [c for c in case_plan._plan(exp) if c.label.endswith("worlds")][0]
     assert worlds.batch == 4 and worlds.uncertainty == "lhs"
     sw = experiment.load(p, overrides=["experiment.kind=sweep",
                                        "experiment.grid={ring.optics.q_loaded: [3600, 4000], "
                                        "'alt:uncertainty.thermo_optic': [H_solver, H86], "
                                        "controller: [pi_lock_c, mpc_c]}"])
-    cases = experiment._plan(sw)
+    cases = case_plan._plan(sw)
     assert len(cases) == 8
     assert cases[0].overrides == ("ring.optics.q_loaded=3600",)
     assert cases[0].alts == {"uncertainty.thermo_optic": "H_solver"}
@@ -506,13 +507,13 @@ def test_mc_chunks_and_lhs_limit(tmp_path):
     p = _write(tmp_path, "e.yaml", BASE_YAML)
     exp = experiment.load(p, overrides=["experiment.kind=mc", "experiment.n_mc=5", "experiment.uncertainty=sample",
                                         "experiment.max_worlds_per_plant=2", "experiment.seeds.noise=7"])
-    cases = experiment._plan(exp)
+    cases = case_plan._plan(exp)
     assert [c.batch for c in cases] == [2, 2, 1]
     assert [c.seeds["noise"] for c in cases] == [7, 9, 11]
     lhs = experiment.load(p, overrides=["experiment.kind=mc", "experiment.n_mc=5", "experiment.uncertainty=lhs",
                                         "experiment.max_worlds_per_plant=2"])
     with pytest.raises(experiment.ExperimentError, match="Latin hypercube"):
-        experiment._plan(lhs)
+        case_plan._plan(lhs)
 
 
 def test_compressed_scenario_only_in_run_and_acceptance(tmp_path):
@@ -538,9 +539,15 @@ def test_estimate_uses_the_measured_engine_speed(tmp_path):
 
 
 def test_every_shipped_experiment_file_loads_and_estimates():
+    from mrm import params
     files = sorted((ROOT / "experiments").glob("*/*.yaml"))
     assert len(files) >= 15
     for f in files:
+        # A local device preset can sit beside the experiments that inherit its physical inputs.
+        cfg = params.load(f)
+        if cfg.kind == "preset":
+            continue
+        assert cfg.kind == "experiment", f
         exp = experiment.load(f)
         assert exp.kind in experiment.KINDS
         if f.parent.name == "acceptance":

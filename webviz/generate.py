@@ -59,6 +59,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SITE_DATA = ROOT / "webviz" / "site" / "data"
 
 from mrm import params  # noqa: E402
+from mrm.sim.experiments import case_plan
 from mrm.plant import electrical  # noqa: E402
 from mrm.plant import optics  # noqa: E402
 from mrm.plant import phase  # noqa: E402
@@ -404,7 +405,7 @@ def load_case(sd):
     """(experiment, its main case, the scenario to run): the scenario is None (use the file's), except for the
     laser step, which adds a +10 % power step on every line to the file's scenario."""
     exp = experiment.load(str(ROOT / sd["file"]), overrides=list(sd["overrides"]) or None)
-    case = experiment._plan(exp)[0]
+    case = case_plan._plan(exp)[0]
     sc = None
     if sd["id"] == "laser_step":
         base = scenario_registry.from_config(exp.cfg)
@@ -450,7 +451,7 @@ def run_scenario(sd, log):
     case = dataclasses.replace(case, record=records_for(sd["dec"]) + derived.stats_records(), record_default=False,
                                scenario=sc)
     t0 = time.perf_counter()
-    plain = experiment._execute(exp, case)
+    plain = case_plan._execute(exp, case)
     w0 = time.perf_counter() - t0
     tkey = next(iter(plain.trace))
     t_s = np.asarray(plain.trace[tkey]["t_s"])
@@ -458,7 +459,7 @@ def run_scenario(sd, log):
     ticks = np.rint(t_s[kidx] / dt).astype(np.int64)
     t0 = time.perf_counter()
     with tapped(ticks, sd["dec"]) as tap:
-        cr = experiment._execute(exp, case)
+        cr = case_plan._execute(exp, case)
     w1 = time.perf_counter() - t0
     plant = tap.plants[-1]
     ok, bad = same_metrics(plain.metrics, cr.metrics)

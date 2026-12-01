@@ -20,6 +20,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from mrm.sim.experiments import case_plan, configuration, scoring
 from mrm.sim import experiment
 from mrm.sim import manifest
 
@@ -64,21 +65,28 @@ def cert_run(tmp_path_factory):
 # --------------------------------------------------------------------------------------------- order changes (FSR hops)
 
 def test_order_changes_count_a_hop_that_max_detuning_misses():
-    """An open-loop heater step from the cold state hops every ring by one order (g26 nominal, code 52000, 3 ms).
-    The detuning is always measured from the order nearest the declared line, so |d| <= FSR/2 by construction:
-    every ring stays below a 5000 pm bound on max detuning (an A4-hop criterion of that form would pass), and
-    fsr_hop_events (re-locks only) stays 0. The lock-independent order count sees the hop, and A4-hop judges it."""
+    """A heater step changes every ring's order. Can a detuning limit detect the change on ring 0?
+
+    The engine selects an integer order from the round-trip phase at the declared laser line.
+    Detuning then measures the wavelength offset to that order. Its reference changes at a hop.
+    Compare the actual order history with the per-ring score and with the shipped A4 criterion.
+    """
     from mrm.sim import runner
     r = runner.run("g26", None, "static", 3e-3, uncertainty="nominal", variation="off", reset_protocol="branch_low",
-                   heater_code=np.full((1, 8), 52000), substep_policy="fixed", record=[("order", 1, "last")])
+                   heater_code=np.full((1, 8), 52000), substep_policy="fixed",
+                   record=[("order", 1, "last"), ("detuning_m", 1, "last")])
     m = r.metrics
-    order = np.asarray(list(r.trace.values())[0]["value"])
+    order = np.asarray(r.trace["order@1:last"]["value"])
     assert np.array_equal(m["order_changes"], (np.diff(order, axis=0) != 0).sum(axis=0))
     assert np.all(m["order_changes"] == 1) and np.all(m["fsr_hop_events"] == 0)
-    assert np.all(m["max_abs_detuning_pm"] < 5000.0)          # a max-detuning criterion would pass this run
+    # Ring 0 crosses an order boundary while staying within the example's 5 nm band.
+    # Local order spacing varies across the bank. Ring 6 exceeds the same band in this preset.
+    ring_zero_pm = r.trace["detuning_m@1:last"]["value"][:, 0, 0] * 1e12
+    assert np.max(np.abs(ring_zero_pm)) == pytest.approx(m["max_abs_detuning_pm"][0, 0])
+    assert m["max_abs_detuning_pm"][0, 0] < 5000.0
     assert np.array_equal(m["world"]["order_changes"], m["order_changes"].sum(axis=1))
     exp = experiment.load(ROOT / "experiments" / "acceptance" / "a4_soak.yaml")
-    crit = [c for c in experiment._criteria(exp.option("acceptance")) if c.id == "A4-hop"]
+    crit = [c for c in scoring._criteria(exp.option("acceptance")) if c.id == "A4-hop"]
     assert len(crit) == 1 and crit[0].metric == "order_changes"
     ev = experiment.evaluate_criteria(crit, {"main": m})
     assert not ev[0]["pass"]
@@ -239,14 +247,14 @@ def test_named_corner_presets_reach_the_compare_hash(tmp_path, monkeypatch):
         """)
     exp = experiment.load(p)
     h0 = exp.hash
-    real = experiment._corner_file_data
+    real = configuration._corner_file_data
 
     def edited(path):
         data = real(path)
         if Path(path).stem == "g26_hot_selfheat":
             data = dict(data, alts=dict(data.get("alts") or {}, **{"uncertainty.thermo_optic": "H86"}))
         return data
-    monkeypatch.setattr(experiment, "_corner_file_data", edited)
+    monkeypatch.setattr(configuration, "_corner_file_data", edited)
     assert exp.hash != h0
     # an experiment without corners keeps the hash formula of the recorded runs (config + options)
     q = _write(tmp_path, "run.yaml", """\
@@ -266,7 +274,7 @@ def test_named_corner_presets_reach_the_compare_hash(tmp_path, monkeypatch):
 
 def test_warm_start_option_doc_names_the_runner_mode_it_uses():
     doc = experiment._EXTENSION_BY_NAME["start"].doc
-    kw = experiment._start_kwargs("warm")
+    kw = case_plan._start_kwargs("warm")
     assert f"heater_code='{kw['heater_code']}'" in doc and kw["reset_protocol"] in doc
 
 
