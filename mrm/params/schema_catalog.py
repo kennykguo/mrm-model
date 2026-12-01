@@ -224,10 +224,8 @@ PRESET_FIELDS: list[Key] = [
       required=True, bounds=(1e-8, 1e-4)),
     assembly_setting("sim.substep_policy", "enum", "update heat, optical fields and measurements on every plant tick",
       enum=("fixed",), default="fixed"),
-    assembly_setting("sim.min_samples_per_dither_period", "int", "auto substeps: least number of samples per dither period while "
-      "a dither is active (a rule of the auto-substep design; realize() keeps it in TimingParams, but the current "
-      "kernel does not read it)", default=8),
-    assembly_setting("sim.max_detuning_step_pm", "float", "auto substeps: the largest resonance move in one substep", default=0.2),
+    assembly_setting("sim.min_samples_per_dither_period", "int", "historical dither sampling target saved with the timing inputs; it has no effect on a fixed-tick experiment", default=8),
+    assembly_setting("sim.max_detuning_step_pm", "float", "detuning limit for the historical variable-step integrator; normal experiments advance every tick", default=0.2),
     assembly_setting("sim.reset_protocol", "enum", "start-up history of Plant.assembly_reset_trajectory(): laser_ramp (the lasers turn on over "
       "sim.reset_ramp_s with every heater at code_min), branch_low (lasers on at once, cold branch) or branch_high "
       "(lasers on at once, hot self-locked branch)", enum=("laser_ramp", "branch_low", "branch_high"),
@@ -626,7 +624,7 @@ PRESET_FIELDS: list[Key] = [
     assembly_setting("experiment.seeds.uncertainty", "int", "world seed base"),
     assembly_setting("experiment.seeds.noise", "int", "noise seed base"),
     assembly_setting("experiment.seeds.scenario", "int", "scenario seed base"),
-    assembly_setting("experiment.uncertainty", "enum", "how realize() draws worlds", enum=("nominal", "sample", "lhs"),
+    assembly_setting("experiment.uncertainty", "enum", "how to choose each device’s uncertain design values", enum=("nominal", "sample", "lhs"),
       default="sample"),
     assembly_setting("experiment.variation", "enum", "per-device variation on or off", enum=("off", "sample"), default="sample"),
     assembly_setting("experiment.grid", "map", "sweep grid {path: [values]}"),

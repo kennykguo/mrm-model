@@ -65,7 +65,7 @@ def assembly_run_inputs(
     # Only device and uncertainty seeds affect these arrays. Noise and scenario seeds enter during the run.
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", category=UserWarning)
-        plant_params = params.realize(
+        plant_params = params.assembly_device_worlds(
             config, int(batch), seeds={"device": seed_bases["device"], "uncertainty": seed_bases["uncertainty"]},
             uncertainty=uncertainty_mode, variation=variation_mode,
         )

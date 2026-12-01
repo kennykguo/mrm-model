@@ -315,7 +315,7 @@ def test_oracle_docstring_optimum():
     assert m, "the docstring must quote the g26-nominal optimum range"
     lo, hi = float(m.group(1)), float(m.group(2))
     c = _cfg("controller_interface.knowledge=[line_grid,ring_to_line,model_nominal]")
-    pp = params.realize(c, 1, uncertainty="nominal", variation="off")
+    pp = params.assembly_device_worlds(c, 1, uncertainty="nominal", variation="off")
     t = oracle.oracle_target(pp, None, cfg=c)
     d = np.asarray(t.detuning_m) * 1e12
     assert lo - 0.5 <= d.min() and d.max() <= hi + 0.5, d

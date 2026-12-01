@@ -260,7 +260,7 @@ def plant_run():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         cfg = params.io_load_device("g26", overrides=["sim.reset_ramp_s=1e-3"])
-        pp = params.realize(cfg, 2, seeds=11)
+        pp = params.assembly_device_worlds(cfg, 2, seeds=11)
     sc = scenario_registry.from_config(cfg)
     spec = ControllerSpec.from_config(cfg, n_batch=2, nominal=cfg, scenario_drives=sc.drives,
                                       scenario_offsets=sc.offsets)

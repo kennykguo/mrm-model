@@ -536,3 +536,14 @@ def test_fabricated_device_fields_trace_to_their_specific_inputs_and_random_draw
     assert {"ring.optics.backscatter_splitting_ghz", "derived.optics.fsr_hz"} <= backscatter_inputs
     assert "ring.geometry.jacobian" not in backscatter_inputs
     assert nodes["pp.junction.fill_fraction"]["sources"] == ["ring.junction.fill_fraction"]
+
+
+def test_device_delays_share_one_world_draw_and_hardware_labels_keep_their_own_source(model):
+    """Every latency on a die uses its timing draw. Choosing a driver reads only the driver property."""
+    nodes = {node["id"]: node for node in model["nodes"]}
+    for name in ("timing.latency_scale", "timing.heater_latency_ticks", "timing.bias_latency_ticks",
+                 "timing.monitor_latency_ticks", "timing.readback_latency_ticks",
+                 "timing.error_count_latency_ticks", "temp_sensors.latency_ticks"):
+        assert "unc.timing.latency_scale" in nodes[f"pp.{name}"]["sources"]
+    assert nodes["pp.heater.driver_mode"]["sources"] == ["ring.heater.driver_mode"]
+    assert nodes["pp.datapath.level_convention"]["sources"] == ["driver.level_convention"]

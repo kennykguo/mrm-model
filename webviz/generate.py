@@ -1259,7 +1259,7 @@ def capture_thermal_inputs(cfg, uncertainty="nominal", variation="off", seeds=No
                                  physics_self_heating_dc_gain_k_per_w=thermal.physics_self_heating_dc_gain_k_per_w)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        pp = params.realize(cfg, 1, seeds={"device": sd["device"], "uncertainty": sd["uncertainty"]},
+        pp = params.assembly_device_worlds(cfg, 1, seeds={"device": sd["device"], "uncertainty": sd["uncertainty"]},
                             uncertainty=uncertainty, variation=variation, thermal_hook=hook)
     if not isinstance(cap.get("rom"), thermal.InterimRom):
         raise RuntimeError("the thermal map assumes the interim thermal model (g26 default)")

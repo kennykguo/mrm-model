@@ -305,7 +305,7 @@ class MonitorHw:
                    afe_tau_s=tau, adc_ref_site=int(site), channels_per_adc=cpa)
 
 
-    # build from `mrm.params.realize` output (`PlantParams` - fields of docs/PARAMETERS_FORMAT.md section 10).
+    # build from `mrm.params.realize` output (`PlantParams` - fields of mrm/params/realization/properties.py).
     # Uses pp.monitor, pp.timing (dt, ADC period, window, monitor latency ticks after the latency scale), pp.flags.shot_noise and pp.seeds['device'] (INL bow draw from ring.monitor.adc_inl_lsb - DNL thresholds via hw.device_seeds).
     # an absent ring.monitor.dark_activation_ev takes 0.37 eV (inferred, materials notes docs/research/02_materials.md section 10 - realize defaults it the same way).
     # baseline_a, mux_order, stuck_flagged and flicker_f_min_hz default to the MonitorParams fields (ring.monitor.baseline_ua, adc_mux.order, stuck_flagged, flicker_band_min_hz) - a keyword argument overrides them.

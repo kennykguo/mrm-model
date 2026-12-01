@@ -513,7 +513,7 @@ class MRMEnv(VectorEnv):
         B = self.num_envs
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", category=UserWarning)
-            plant_params = params.realize(self.cfg, B, seeds={"device": seeds["device"],
+            plant_params = params.assembly_device_worlds(self.cfg, B, seeds={"device": seeds["device"],
                                                               "uncertainty": seeds["uncertainty"]},
                                           uncertainty=self.uncertainty, variation=self.variation)
         spec = ControllerSpec.from_config(self.cfg, n_batch=B, nominal=self.cfg, scenario_drives=scenario.drives,

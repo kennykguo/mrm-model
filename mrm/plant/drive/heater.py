@@ -162,7 +162,7 @@ class HeaterDriverParams:
             B=int(B), N=int(N))
 
 
-    # build from `mrm.params.realize` output (PlantParams - docs/PARAMETERS_FORMAT.md section 10).
+    # build from `mrm.params.realize` output (PlantParams - mrm/params/realization/properties.py).
     # r_cold_ohm has shape (B,N), tcr_per_k uses 1/K, and tcr_ref_k is heater.r_ref_temp_k (K).
     # missing full-scale limits map from NaN to infinity - check the selected law's own full scale.
     # other limits are compliance_v, code_min, code_max, slew_codes_per_s, settle_tau_s, and supply limits.

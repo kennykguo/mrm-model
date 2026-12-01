@@ -31,7 +31,7 @@ def pp():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")          # missing-artefact fallbacks warn until the extraction lands
         cfg = params.io_load_device("g26")
-        return params.realize(cfg, 2, seeds=3)
+        return params.assembly_device_worlds(cfg, 2, seeds=3)
 
 
 @pytest.fixture(scope="module")
@@ -203,7 +203,7 @@ def test_rigid_comb_against_the_solver_table():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         cfg = params.io_load_device("g26")
-        pnom = params.realize(cfg, 1, seeds=0, uncertainty="nominal", variation="off")
+        pnom = params.assembly_device_worlds(cfg, 1, seeds=0, uncertainty="nominal", variation="off")
     phs = phase.PhaseParams.packing_ring_phase_parameters(pnom)
     f = np.asarray(pnom.laser.line_freq_hz)[0]
     kappas = []

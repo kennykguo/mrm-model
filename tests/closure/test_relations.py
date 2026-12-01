@@ -1,8 +1,8 @@
 """Test the relations R1-R5 that tie the ring parameters together (mrm/params/relations.py).
 
 Read this first. Each relation links a few parameters (for example R3: FSR = c / (n_g L)). A preset may give any
-members of a relation; realize() derives the free ones, and the relation must then close exactly. These tests use
-the small preset tests/data/mini.yaml and check: closure after realize(), the errors for an over- or underdetermined
+members of a relation; assembly_device_worlds() derives the free ones, and the relation must then close exactly. These tests use
+the small preset tests/data/mini.yaml and check: closure after assembly_device_worlds(), the errors for an over- or underdetermined
 relation (and tolerance_rel), every pattern of given and free members, and the exact identities the plant relies on.
 
   R1 thermo-optic slope s(T) = s0 (1 + beta (T - T0))   R2 heater efficiency and the heater-to-ring gain Z
@@ -17,7 +17,7 @@ import numpy as np
 import pytest
 
 from mrm.params.config import ConfigError, io_load_device, io_read_yaml
-from mrm.params.realize import realize
+from mrm.params.realize import assembly_device_worlds
 from mrm.params.relations import (OverdeterminedError, UnderdeterminedError, integral_s, validation_relation_residuals,
                                   solve_t_for_shift)
 
@@ -38,7 +38,7 @@ def leaf(v, prov="assumed"):
 def run(d, B=8, **kw):
     """Load mapping ``d`` and realize ``B`` worlds (seed 0, no thermal ROM hook)."""
     kw.setdefault("thermal_hook", None)
-    return realize(io_load_device(d), B, 0, **kw)
+    return assembly_device_worlds(io_load_device(d), B, 0, **kw)
 
 
 def test_every_relation_closes():

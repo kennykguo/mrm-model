@@ -7,7 +7,7 @@ from typing import Any
 import numpy as np
 
 
-# realize() could not build a consistent PlantParams (timing rules, lag bound, missing artefacts).
+# Device assembly could not satisfy a physical, numerical or timing constraint.
 class RealizeError(ValueError):
     pass
 

@@ -136,7 +136,7 @@ class BiasDacParams:
                    noise_rms_codes=noise, slew_v_per_s=slew, settle_tau_s=settle, B=int(B), N=int(N))
 
 
-    # build from PlantParams.bias_dac and timing (docs/PARAMETERS_FORMAT.md section 10).
+    # build from PlantParams.bias_dac and timing (mrm/params/realization/properties.py).
     # field map - bits, v_min_v, v_max_v, update rate = 1/(update_period_ticks dt) (realize gives 1 tick when ring.bias_dac.update_rate_hz is absent - one update and one noise redraw per tick), latency_s = timing.bias_latency_ticks dt, slew_v_per_s, settle_tau_s, noise_rms_codes.
     # the bias DAC has no INL/DNL keys (ideal transfer).
     # Keyword arguments override any `build` argument.

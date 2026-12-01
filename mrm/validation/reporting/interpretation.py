@@ -185,7 +185,7 @@ def _section_uncertainty(data: Mapping, chart_dir: Path, charts: bool) -> list[s
             f"Protocol: controller `{meta['controller']}` under {meta['scenario']}, warm start, self reference, "
             "metrics only (the compare_locks protocol for one controller), variation off (epistemic worlds "
             "only). "
-            f"Every world is one row of a u-design injected into `realize(..., uncertainty='lhs')` and checked "
+            f"Every world is one row of a u-design injected into `assembly_device_worlds(..., uncertainty='lhs')` and checked "
             "against realize's draws (`mrm.validation.sensitivity`). The tornado moves one entry at a time to its "
             "interval ends or to each reachable hypothesis choice (stress choices with zero weight are corners, not "
             "part of the sampled set), all other entries at nominal; the base world is the nominal world (a "

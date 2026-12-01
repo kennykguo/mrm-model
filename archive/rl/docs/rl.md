@@ -130,7 +130,7 @@ runner.run("g26", env.compiled_policy(mlp), None, duration_s=..., batch=64, heat
    relOMA, oracle relOMA, heater code, line_on, ring temperature), the lock reference and error, the step rms lock
    error, the per-ring reward; at the truncation step the episode metrics (`EPISODE_METRICS`); at a reset only
    `warm_start_no_code`.
-7. **Domain randomization per reset.** Every reset (explicit or automatic) calls `params.realize` with new seeds
+7. **Domain randomization per reset.** Every reset (explicit or automatic) calls `params.assembly_device_worlds` with new seeds
    (uncertainty 'sample' | 'lhs' | 'nominal', variation 'sample' | 'off') and builds a new Plant (the kernel types do
    not change, so the cached kernel is reused). Seeds: base = (b0 + r) B for reset r, b0 drawn at a seeded reset
    from the env's np_random; world b uses base + b (07 P1-13); worlds never repeat between resets (2^31 / B / 2

@@ -87,9 +87,9 @@ def test_bare_number_in_experiment_is_override(tmp_path):
     assert cfg.leaves["ring.optics.q_loaded"].provenance == "override"
     assert cfg.helper_device_value("experiment.duration_s") == 0.01
     # like an overrides= value it holds in every world: the q_loaded interval is pinned (it was drawn before)
-    from mrm.params.realize import realize
+    from mrm.params.realize import assembly_device_worlds
     assert cfg.uncertainty["q_loaded"].pinned == "override"
-    assert np.all(realize(cfg, 8, 0, variation="off", thermal_hook=None).optics.q_loaded == 4000)
+    assert np.all(assembly_device_worlds(cfg, 8, 0, variation="off", thermal_hook=None).optics.q_loaded == 4000)
 
 
 def test_leaf_needs_provenance_generation_source():
@@ -433,14 +433,14 @@ def test_inline_hypothesis_records_its_actual_source(tmp_path):
 
 def test_custom_experiment_can_draw_or_pin_a_bare_hypothesis_value():
     """A hand-written experiment can use a literal. Pinning it must match the same value in a sampled world."""
-    from mrm.params import realize
+    from mrm.params import assembly_device_worlds
 
     device = _mini_dict()
     device["meta"]["kind"] = "experiment"
     device["uncertainty"]["group_index"] = {
         "kind": "hypothesis", "choices": {"base": {}, "estimated": {"ring.optics.n_g": 4.08}},
         "nominal": "base", "provenance": "inferred", "source": "TEST", "generation": "none"}
-    sampled = realize(io_load_device(device), 20, 10, variation="off", thermal_hook=None)
+    sampled = assembly_device_worlds(io_load_device(device), 20, 10, variation="off", thermal_hook=None)
     selected = sampled.world["group_index"] == sampled.world_choices["group_index"].index("estimated")
     assert selected.any()
     pinned = io_load_device(device, alts={"uncertainty.group_index": "estimated"})
@@ -610,13 +610,13 @@ def test_alternative_values_and_ranges_are_checked():
 def test_hash_covers_alternatives_and_is_stable():
     """Two configs that realize differently must not share Config.helper_device_fingerprint(); drawing an alternative must not change
     it."""
-    from mrm.params.realize import realize
+    from mrm.params.realize import assembly_device_worlds
     a = io_load_device(MINI)
     d = _mini_dict()
     d["ring"]["thermal"]["dlambda_dt_pm_per_k"]["alternatives"]["H86"]["value"] = 80.0
     assert io_load_device(d).helper_device_fingerprint() != a.helper_device_fingerprint()
     h0 = a.helper_device_fingerprint()
-    realize(a, 8, 0, thermal_hook=None)
+    assembly_device_worlds(a, 8, 0, thermal_hook=None)
     assert a.helper_device_fingerprint() == h0 == io_load_device(MINI).helper_device_fingerprint()
 
 
@@ -632,7 +632,7 @@ def test_fingerprint_records_a_partially_restricted_world_distribution():
 
 
 def test_hash_stable_after_drawing_an_artefact_alternative(tmp_path):
-    from mrm.params.realize import realize
+    from mrm.params.realize import assembly_device_worlds
     _artefact(tmp_path)
     d = _mini_dict()
     d["ring"]["optics"]["n_g"]["alternatives"] = {"t200": {"from": "extracted/modes_test.json:n_g",
@@ -641,23 +641,23 @@ def test_hash_stable_after_drawing_an_artefact_alternative(tmp_path):
                                 "nominal": "default", "provenance": "assumed", "generation": "none", "source": "TEST"}
     cfg = io_load_device(d, data_root=tmp_path)
     h0 = cfg.helper_device_fingerprint()
-    p = realize(cfg, 16, 0, variation="off", thermal_hook=None)
+    p = assembly_device_worlds(cfg, 16, 0, variation="off", thermal_hook=None)
     assert set(np.unique(p.optics.n_g)) == {4.0, 4.05}
     assert cfg.helper_device_fingerprint() == h0
 
 
 def test_override_of_a_per_world_switch_holds_in_every_world():
     """--set ring.heater.driver_mode=current used to be overwritten by the hypothesis draw in every world."""
-    from mrm.params.realize import realize
+    from mrm.params.realize import assembly_device_worlds
     cfg = io_load_device(MINI, overrides=["ring.heater.driver_mode=current"])
     assert cfg.uncertainty["heater_driver"].pinned == "current"
     for mode in ("nominal", "sample"):
-        p = realize(cfg, 16, 0, uncertainty=mode, thermal_hook=None)
+        p = assembly_device_worlds(cfg, 16, 0, uncertainty=mode, thermal_hook=None)
         assert np.all(p.heater.driver_mode == 1), mode
     # a value no choice gives: the hypothesis is pinned to its nominal and the switch keeps the override
     with pytest.warns(UserWarning, match="not a choice"):
         cfg = io_load_device(MINI, overrides={"ring.heater.driver_mode": "power", "ring.heater.full_scale_w": 0.05})
-    p = realize(cfg, 8, 0, thermal_hook=None)
+    p = assembly_device_worlds(cfg, 8, 0, thermal_hook=None)
     assert np.all(p.heater.driver_mode == 2) and np.all(p.heater.full_scale_w == 0.05)
 
 
@@ -684,7 +684,7 @@ def test_derived_tag_only_on_relation_members():
 @pytest.mark.parametrize("reverse", [False, True])
 def test_worlds_respect_every_selected_thermal_property(reverse):
     """Selecting a slope and its temperature dependence must constrain the same simulated device."""
-    from mrm.params import realize
+    from mrm.params import assembly_device_worlds
 
     device = _mini_dict()
     slope = "ring.thermal.dlambda_dt_pm_per_k"
@@ -693,7 +693,7 @@ def test_worlds_respect_every_selected_thermal_property(reverse):
     hypothesis["choices"]["bench_flat"] = {slope: "bench", curvature: "const"}
     pins = [(slope, "bench"), (curvature, "const")]
     cfg = io_load_device(device, alts=dict(reversed(pins) if reverse else pins))
-    worlds = realize(cfg, 24, 13, variation="off", thermal_hook=None)
+    worlds = assembly_device_worlds(cfg, 24, 13, variation="off", thermal_hook=None)
     names = worlds.world_choices["thermo_optic"]
     assert {names[i] for i in worlds.world["thermo_optic"]} == {"bench_flat"}
     np.testing.assert_allclose(worlds.values[slope], 62.5e-12, rtol=1e-14, atol=0)

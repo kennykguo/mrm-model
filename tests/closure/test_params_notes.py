@@ -7,7 +7,7 @@ that changed each note is named in parentheses.
 
 - beta (CHANGELOG params-5) is fitted over the operating range: it is the secant of the solver curve s(T) from
   25 degC to the nominal lock temperature, not the tangent at 25 degC.
-- The heater, Z, bend-radiation and geometry notes and the lock_slope gap of docs/PARAMETERS_FORMAT.md (CHANGELOG
+- The heater, Z, bend-radiation and geometry notes and the lock_slope gap in docs/handoff/calibration.md (CHANGELOG
   params-12) were once computed with the fallbacks used before the artefacts existed (s0 66 pm/K, beta 1.4e-3 /K)
   and with the strip Jacobian.
 - The rib200 Q anchor (CHANGELOG params-3) keeps the measured G25 intrinsic Q in the 200 nm film world.
@@ -25,7 +25,7 @@ import pytest
 from scipy.integrate import quad
 from scipy.optimize import brentq
 
-from mrm.params import derive, io_load_device, realize
+from mrm.params import derive, io_load_device, assembly_device_worlds
 
 ROOT = Path(__file__).resolve().parents[2]
 EXTRACTED = ROOT / "mrm" / "data" / "extracted"
@@ -98,7 +98,7 @@ def test_heater_notes_quote_the_realized_z_and_hold_the_g25_droop():
         return float(derive(_load("g25_test_vehicle", **kw)).diagnostics["z_heater_ring_k_per_mw"][0])
     cfg = _load()
     z0 = z()
-    bench = realize(_load("g25_test_vehicle"), 1, seeds=0, uncertainty="nominal", variation="off").thermal
+    bench = assembly_device_worlds(_load("g25_test_vehicle"), 1, seeds=0, uncertainty="nominal", variation="off").thermal
     z_ls = float((bench.heater_efficiency_m_per_w / bench.s_lock_m_per_k)[0, 0]) * 1e-3
     ratio = float(cfg.helper_device_value("ring.thermal.heater_self_ratio"))
     tcr = float(cfg.helper_device_value("ring.heater.tcr_per_k"))
@@ -117,9 +117,8 @@ def test_heater_notes_quote_the_realized_z_and_hold_the_g25_droop():
     alts = cfg.leaves["ring.thermal.heater_self_ratio"].alternatives
     for name, t in (("tin", 0.5e-3), ("textbook", 1.0e-3)):
         assert float(alts[name]["value"]) == pytest.approx(0.00904 / (t * z0), abs=6e-4), name
-    fmt = (ROOT / "docs" / "PARAMETERS_FORMAT.md").read_text()
-    pct, a, b = _numbers_in(r"this Z is (\d+(?:\.\d+)?) % lower \((\d+(?:\.\d+)?) against\s+(\d+(?:\.\d+)?) K/mW\)",
-                            fmt)
+    heater_note = (ROOT / "docs" / "handoff" / "calibration.md").read_text()
+    b, a, pct = _numbers_in(r"sweep gives (\d+\.\d+) K/mW\. Taking the slope only where the ring locks gives (\d+\.\d+) K/mW, (\d+\.\d+)% lower", heater_note)
     assert (a, b) == pytest.approx((z_ls, z0), abs=6e-4) and pct == pytest.approx(100 * (1 - z_ls / z0), abs=0.06)
 
 
@@ -127,7 +126,7 @@ def test_bend_radiation_and_geometry_notes_quote_the_loaded_artefacts():
     """Loss and geometry notes (CHANGELOG params-12, items e and f). The bend-radiation note keeps Q_i (not
     'alpha_i ~112'). The variation.geometry note quotes the spreads of the loaded rib160 Jacobian (not the strip's)."""
     cfg = _load()
-    pp = realize(cfg, 1, 0, uncertainty="nominal", variation="off", thermal_hook=None)
+    pp = assembly_device_worlds(cfg, 1, 0, uncertainty="nominal", variation="off", thermal_hook=None)
     note = cfg.leaves["ring.optics.loss_budget.alpha_bend_radiation_db_per_cm"].note
     assert "112" not in note
     rad, ai = _numbers_in(r"(\d+(?:\.\d+)?) dB/cm for rib160, 0.1 % of alpha_i (\d+(?:\.\d+)?) dB/cm", note)

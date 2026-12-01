@@ -141,7 +141,7 @@ become integer ticks). `array.pitch_um` is replaced by `layout.sites`, and
 An **artefact** is a saved offline solver result. All artefacts live in `mrm/data/extracted/`.
 Each has a JSON sidecar recording its schema, the data file's SHA-256 hash, geometry/material/film
 inputs, tool versions, mesh or resolution, validation numbers and `created_utc`.
-`realize()` verifies the hash before using it.
+When a preset references a saved table, the device loader hashes the file before reading its value. Changing the table without updating its sidecar makes the load fail. [Solver table reader](../mrm/params/configuration/artifacts.py)
 
 ### 5.1 Modes: `modes_<xsec>.json` (schema `modes/1`)
 

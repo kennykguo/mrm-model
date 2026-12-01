@@ -33,6 +33,8 @@ For a current experiment, start with the [repository map](../docs/README.md). Th
 
 The [numbered engine reference](docs/engine_reference.md) preserves the older execution options, timing studies and controller comparisons cited by past experiments. The [current engine guide](../docs/ENGINE.md) follows the device, world, time window and score in a saved run.
 
+The [earlier parameter specification](docs/parameter_format_reference.md) retains the detailed YAML grammar, field-by-field runtime tables and original design comparisons. The [device setup guide](../docs/PARAMETERS_FORMAT.md) now follows one physical input into a world, and the [current field list](../docs/parameter-keys.md) is generated from the schema.
+
 ### Retired implementations
 
 - [Preset fallback test adapter](testing/preset_fallback.md) previously replaced the production loader during tests. The [current check](../tests/closure/test_presets.py) verifies the value, source and warning produced by the loader itself.

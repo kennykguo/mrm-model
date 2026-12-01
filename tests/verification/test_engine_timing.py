@@ -332,7 +332,7 @@ def test_advance_keeps_every_command():
     cfg = _g26_config()
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        pp = params.realize(cfg, 1, seeds=1, uncertainty="nominal", variation="off")
+        pp = params.assembly_device_worlds(cfg, 1, seeds=1, uncertainty="nominal", variation="off")
     sc = scenario_registry.from_config(cfg)
     spec = ControllerSpec.from_config(cfg, n_batch=1, nominal=cfg, scenario_drives=sc.drives,
                                       scenario_offsets=sc.offsets)
@@ -360,7 +360,7 @@ def test_reset_repeats_an_episode_with_a_bound_compiled_controller():
     cfg = _g26_config("sim.reset_ramp_s=1e-4")
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        pp = params.realize(cfg, 2, seeds=3)
+        pp = params.assembly_device_worlds(cfg, 2, seeds=3)
     sc = scenario_registry.from_config(cfg)
     spec = ControllerSpec.from_config(cfg, n_batch=2, nominal=cfg, scenario_drives=sc.drives,
                                       scenario_offsets=sc.offsets)

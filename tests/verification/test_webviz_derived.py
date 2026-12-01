@@ -59,14 +59,14 @@ def test_a1_paragraph_ring_0_nearest(derived):
 def test_curated_spectrum_uses_the_replayed_device(splitting_ghz, monkeypatch):
     """A real device can generate a spectrum, and its saved splitting reaches both optical data levels."""
     import numpy as np
-    from mrm.params import io_load_device, realize
+    from mrm.params import io_load_device, assembly_device_worlds
     from mrm.plant import optics
 
     monkeypatch.syspath_prepend(str(ROOT / "webviz"))
     from generate import Spectra
 
     cfg = io_load_device("g26", overrides={"ring.optics.backscatter_splitting_ghz": splitting_ghz})
-    pp = realize(cfg, uncertainty="nominal", variation="off", thermal_hook=None)
+    pp = assembly_device_worlds(cfg, uncertainty="nominal", variation="off", thermal_hook=None)
     spectra = Spectra(pp)
     phase = 2 * np.pi * pp.optics.order[0, 0] + np.linspace(-0.08, 0.08, 7)
     rows = {name: np.full((1, phase.size), value) for name, value in

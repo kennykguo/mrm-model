@@ -69,7 +69,7 @@ def load_cfg(preset: str = "g26", overrides=(), alts=None, knowledge: bool = Tru
 def realize(cfg, B=1, uncertainty="nominal", variation="off", seeds=7):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return params.realize(cfg, B, seeds=seeds, uncertainty=uncertainty, variation=variation)
+        return params.assembly_device_worlds(cfg, B, seeds=seeds, uncertainty=uncertainty, variation=variation)
 
 
 def quiet_scenario(**const_signals) -> Scenario:

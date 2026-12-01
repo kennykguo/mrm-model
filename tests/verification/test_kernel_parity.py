@@ -88,7 +88,7 @@ def _setup(B=2, n_ticks=400, lat=0, ovr=(), plant_kw=None, scenario=None, **metr
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         cfg = params.io_load_device("g26", overrides=["sim.reset_ramp_s=2e-4", *ovr])
-        pp = params.realize(cfg, B, seeds=7)
+        pp = params.assembly_device_worlds(cfg, B, seeds=7)
     sc = scenario_registry.from_config(cfg)
     if scenario is not None:
         sc = sc + scenario

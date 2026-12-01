@@ -82,8 +82,8 @@ def test_every_fitted_residual_is_a_calibration_target(record):
 def test_preset_loads_closes_and_realizes(cfg):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        pp = params.realize(cfg, 1)
-        pps = params.realize(cfg, 8, uncertainty="sample", variation="sample", seeds=3)
+        pp = params.assembly_device_worlds(cfg, 1)
+        pps = params.assembly_device_worlds(cfg, 8, uncertainty="sample", variation="sample", seeds=3)
     assert pp.batch == 1 and pps.batch == 8          # relation closure: tests/closure/test_presets.py (every preset)
 
 

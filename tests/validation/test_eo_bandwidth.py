@@ -43,7 +43,7 @@ def pp():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")      # artefact fallbacks warn until the extraction lands
         cfg = params.io_load_device("g25_test_vehicle")
-        return params.realize(cfg, 1, seeds=0, uncertainty="nominal", variation="off")
+        return params.assembly_device_worlds(cfg, 1, seeds=0, uncertainty="nominal", variation="off")
 
 
 @pytest.fixture(scope="module")

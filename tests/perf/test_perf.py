@@ -39,7 +39,7 @@ def _plant(n_worlds, policy, *overrides, oracle=True):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         cfg = params.io_load_device("g26", overrides=["sim.reset_ramp_s=1e-4", *overrides])
-        pp = params.realize(cfg, n_worlds, seeds=7)
+        pp = params.assembly_device_worlds(cfg, n_worlds, seeds=7)
     scenario = scenario_registry.from_config(cfg)
     spec = ControllerSpec.from_config(cfg, n_batch=n_worlds, nominal=cfg, scenario_drives=scenario.drives,
                                       scenario_offsets=scenario.offsets)

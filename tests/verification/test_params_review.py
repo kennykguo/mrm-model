@@ -26,7 +26,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from mrm.params import derive, io_load_device, realize
+from mrm.params import derive, io_load_device, assembly_device_worlds
 from mrm.params import relations
 from mrm.params.config import ConfigError, io_read_yaml
 from mrm.params.derive import effective_provenance
@@ -55,8 +55,8 @@ def g26_dies():
     cfg = _load_quiet("g26")
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        p = realize(cfg, B, 3, uncertainty="nominal", variation="sample", thermal_hook=None)
-        nom = realize(cfg, 1, 3, uncertainty="nominal", variation="off", thermal_hook=None)
+        p = assembly_device_worlds(cfg, B, 3, uncertainty="nominal", variation="sample", thermal_hook=None)
+        nom = assembly_device_worlds(cfg, 1, 3, uncertainty="nominal", variation="off", thermal_hook=None)
     return cfg, p, nom
 
 
@@ -148,8 +148,8 @@ def test_mini_coupling_jacobian_moves_a_free_coupler():
     d = copy.deepcopy(io_read_yaml(MINI.read_text()))
     d["ring"]["geometry"]["jacobian"]["value"]["of"]["ln_kappa2_through_per_nm"] = [0.01, 0.0]
     cfg = io_load_device(d)
-    p = realize(cfg, 64, 0, uncertainty="nominal", thermal_hook=None)
-    nom = realize(cfg, 1, 0, uncertainty="nominal", variation="off", thermal_hook=None)
+    p = assembly_device_worlds(cfg, 64, 0, uncertainty="nominal", thermal_hook=None)
+    nom = assembly_device_worlds(cfg, 1, 0, uncertainty="nominal", variation="off", thermal_hook=None)
     w = np.broadcast_to(p.diagnostics["geometry_draws_nm"]["width"], p.optics.kappa2_through.shape)
     got = _at_line_ln_k2(p.optics, "through") - _at_line_ln_k2(nom.optics, "through")
     np.testing.assert_allclose(got, 0.01 * w, rtol=0, atol=1e-9)
@@ -206,7 +206,7 @@ def test_exp_output_without_evaluations_uses_the_secant_over_the_leaf():
     d = copy.deepcopy(io_read_yaml(MINI.read_text()))
     d["ring"]["geometry"]["jacobian"]["value"]["of"]["alpha_rad_db_per_cm_per_nm"] = [-1.0, 0.0]
     cfg = io_load_device(d)
-    p = realize(cfg, 64, 0, uncertainty="nominal", thermal_hook=None)
+    p = assembly_device_worlds(cfg, 64, 0, uncertainty="nominal", thermal_hook=None)
     w = np.broadcast_to(p.diagnostics["geometry_draws_nm"]["width"], (64, cfg.helper_ring_count))
     a0 = float(cfg.helper_device_value(relations.P_A_RAD))
     got = np.asarray(p.values[relations.P_A_RAD]) / (100.0 * math.log(10.0) / 10.0)
@@ -269,7 +269,7 @@ def test_depletion_exponent_range_ends_build_the_analytic_junction_table():
     lo, hi = cfg.leaves["ring.junction.depletion_exponent"].range
     for m in (lo, hi, 0.5):
         c = _load_quiet("g26", overrides={"ring.junction.depletion_exponent": m})
-        assembly_junction_table_from_plant(realize(c, 1, 0, uncertainty="nominal", variation="off", thermal_hook=None))
+        assembly_junction_table_from_plant(assembly_device_worlds(c, 1, 0, uncertainty="nominal", variation="off", thermal_hook=None))
     for m in (0.33, 0.67):
         with pytest.raises(ConfigError, match="depletion_exponent"):
             _load_quiet("g26", overrides={"ring.junction.depletion_exponent": m})
@@ -376,9 +376,9 @@ def test_film_200_world_is_the_rib200_artefact():
     needs the slab), not the strip stand-in; it keeps the measured G25 Q_i with the rib200 anchor term, so eta is
     ~0.83 (the strip's fictitious 11.09 dB/cm non-heating loss gave 0.77)."""
     art = json.loads((EXTRACTED / "modes_rib200.json").read_text())
-    base = realize(_load_quiet("g25_test_vehicle"), 1, 0, uncertainty="nominal", variation="off", thermal_hook=None)
+    base = assembly_device_worlds(_load_quiet("g25_test_vehicle"), 1, 0, uncertainty="nominal", variation="off", thermal_hook=None)
     cfg = _load_quiet("g25_test_vehicle", alts={"uncertainty.film_thickness": "200"})
-    pp = realize(cfg, 1, 0, uncertainty="nominal", variation="off", thermal_hook=None)
+    pp = assembly_device_worlds(cfg, 1, 0, uncertainty="nominal", variation="off", thermal_hook=None)
     assert float(pp.optics.n_g[0, 0]) == pytest.approx(art["n_g"], rel=1e-12)
     s25 = art["dlambda_dt_pm_per_k"]["value"][art["dlambda_dt_pm_per_k"]["t_c"].index(25.0)]
     assert float(pp.thermal.dlambda_dt_s0_m_per_k[0, 0]) == pytest.approx(s25 * 1e-12, rel=1e-12)
@@ -415,7 +415,7 @@ def test_coupling_regime_label_is_the_realized_cold_regime(name):
                         "uncertainty.q_loaded": "nominal"}
                 if c is not None:
                     alts["uncertainty.coupling_regime"] = c
-                pp = realize(_load_quiet(name, alts=alts), 1, 0, uncertainty="nominal", variation="off",
+                pp = assembly_device_worlds(_load_quiet(name, alts=alts), 1, 0, uncertainty="nominal", variation="off",
                              thermal_hook=None)
                 label = pp.world_choices["coupling_regime"][int(pp.world["coupling_regime"][0])]
                 assert np.all(_cold_regime(pp) == label), (name, alts, label, _cold_regime(pp))
@@ -432,10 +432,10 @@ def test_pinning_a_label_entry_pins_its_leader():
     over = _load_quiet("g26_calibrated",
                        alts={"uncertainty.coupling_regime": "over", "uncertainty.q_loaded": "nominal"})
     assert over.uncertainty["er_mechanism"].restrict == ["ring_t_loss", "heater_t_loss"]
-    pp = realize(over, 6, 0, uncertainty="sample", variation="off", thermal_hook=None)   # the label holds at Q_L 3850
+    pp = assembly_device_worlds(over, 6, 0, uncertainty="sample", variation="off", thermal_hook=None)   # the label holds at Q_L 3850
     assert {pp.world_choices["er_mechanism"][i] for i in pp.world["er_mechanism"]} <= {"ring_t_loss", "heater_t_loss"}
     assert np.all(_cold_regime(pp) == "over")
-    nom = realize(over, 1, 0, uncertainty="nominal", variation="off", thermal_hook=None)
+    nom = assembly_device_worlds(over, 1, 0, uncertainty="nominal", variation="off", thermal_hook=None)
     assert nom.world_choices["er_mechanism"][int(nom.world["er_mechanism"][0])] == "ring_t_loss"
     under = _load_quiet("g26_calibrated", alts={"uncertainty.coupling_regime": "under"})
     assert under.uncertainty["er_mechanism"].pinned == "dispersion"
@@ -459,7 +459,7 @@ def test_label_entry_validation():
         "choices": {"rising": {}, "flat": {}}, "nominal": "rising", "provenance": "assumed", "generation": "none",
         "source": "D07"}
     cfg = io_load_device(copy.deepcopy(base))
-    p = realize(cfg, 32, 0, uncertainty="sample", variation="off", thermal_hook=None)
+    p = assembly_device_worlds(cfg, 32, 0, uncertainty="sample", variation="off", thermal_hook=None)
     lead = [p.world_choices["thermo_optic"][i] for i in p.world["thermo_optic"]]
     lab = [p.world_choices["thermo_label"][i] for i in p.world["thermo_label"]]
     assert lab == [base["uncertainty"]["thermo_label"]["map"][x] for x in lead] and len(set(lead)) > 1

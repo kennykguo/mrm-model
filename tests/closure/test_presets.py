@@ -5,7 +5,7 @@ has computed the derived ones. These tests block CI. For every preset in ``mrm/p
 
 1. it loads and passes the schema validation of :func:`mrm.params.io_load_device` (strict provenance, units, fidelity rules,
    uncertainty and variation entry formats);
-2. every relation R1-R5 closes after :func:`mrm.params.realize` (residual <= 1e-12), for the nominal world and for
+2. every relation R1-R5 closes after :func:`mrm.params.assembly_device_worlds` (residual <= 1e-12), for the nominal world and for
    a sampled batch of worlds and devices, and every hypothesis choice of every uncertainty entry realizes;
 3. every corner preset (``meta.kind: corner``) is a thin ``extends:`` file that only selects alternatives (never a
    copy of a preset with other numbers), and every selection it makes changes the realized plant;
@@ -78,10 +78,10 @@ def load(name, **kw):
 
 def realize(cfg, batch=1, **kw):
     """mrm.params.realize with the warnings silenced."""
-    from mrm.params.realize import realize as _realize
+    from mrm.params.realize import assembly_device_worlds
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return _realize(cfg, batch, **kw)
+        return assembly_device_worlds(cfg, batch, **kw)
 
 
 # -------------------------------------------------------------------------------------------------------------- helpers

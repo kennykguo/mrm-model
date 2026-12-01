@@ -122,7 +122,7 @@ class RelationContext:
     # the radius anchor uses m, and every sampled device retains the same integer order.
     # anchor arrays have shape (B,N).
     # kappa2_through and kappa2_drop are power fractions (1).
-    # alpha_i_per_m uses 1/m, and dln_kappa2_through and dln_kappa2_drop use 1/m.
+    # alpha_i_per_m is intrinsic power loss in inverse metres. The two dln_kappa2 changes are dimensionless.
     radius_hold: np.ndarray | None = None
     order_hold: np.ndarray | None = None
     coupling_anchor: dict | None = None

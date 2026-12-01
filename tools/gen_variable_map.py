@@ -14,7 +14,7 @@ The map has five layers, top to bottom:
 1. inputs: the leaves and settings of the g26 preset (value, unit, provenance, source; mrm.params.io_load_device), with the
    uncertainty and variation draws that change them marked on them, and the uncertainty entries that have no target
    leaf;
-2. derived constants: the derivations of mrm.params.realize (relation R1-R5, formula, inputs; mrm.params.derive);
+2. derived constants: the derivations of mrm.params.assembly_device_worlds (relation R1-R5, formula, inputs; mrm.params.derive);
 3. frozen per-run parameters: the PlantParams fields (their config sources read from mrm/params/realize.py with the
    ast module) and the KParams fields of the kernel (mrm/sim/state_spec.py KPARAM_GROUPS);
 4. per-tick state: the rows and arrays of KState and the self-heating rows (state_spec), grouped by the part of the
@@ -186,7 +186,7 @@ def _md_math(s) -> str:
 # ------------------------------------------------------------------------------------------------------ realize sources
 
 #: names in realize.py that are not followed to a config source: helpers, shapes, modules, seeds and diagnostics
-_SKIP_NAMES = {"vals", "si_values", "cfg", "inputs", "BN", "B1", "BL", "B", "N", "L", "np", "math",
+_SKIP_NAMES = {"vals", "si_values", "cfg", "inputs", "samples", "switches", "world", "BN", "B1", "BL", "B", "N", "L", "np", "math",
                "relations", "schema", "self", "element_seeds", "seeds", "diag", "ctx", "residuals", "thermal_module",
                "fields", "_packing_readonly_array", "float", "int", "bool", "str", "tuple", "dict", "list", "range", "len", "max",
                "min", "abs", "round", "helper_to_si", "rng", "C0", "math"}
@@ -256,7 +256,7 @@ def realize_sources(known: set, unc_names: set) -> dict:
     before the use, helper calls into their bodies (with constant arguments substituted), a function parameter to
     the arguments of its call sites, and ``<group>.<field>`` of a group object (``timing.adc_period_ticks``) to that
     field's sources."""
-    realize_mod = importlib.import_module("mrm.params.realize")    # (mrm.params.realize is also a function name)
+    realize_mod = importlib.import_module("mrm.params.realize")
     relations_mod = importlib.import_module("mrm.params.relations")
     params_dir = ROOT / "mrm" / "params"
     sources = [params_dir / "realize.py", *sorted((params_dir / "realization").glob("*.py"))]
@@ -267,6 +267,14 @@ def realize_sources(known: set, unc_names: set) -> dict:
                 if node.name in mod_funcs:
                     raise ValueError(f"ambiguous realization helper {node.name} in {path}")
                 mod_funcs[node.name] = node
+    # Follow the timing field through the context produced for the manufactured device. Traversing the
+    # whole constructor would attach unrelated geometry and calibration inputs to every hardware delay.
+    context_fields = {}
+    producer = mod_funcs["solver_manufactured_devices"]
+    for node in ast.walk(producer):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "RelationContext":
+            for kw in node.keywords:
+                context_fields[kw.arg] = (kw.value, node.lineno, _Scope(producer))
     group_of = {}
     for f in dataclasses.fields(realize_mod.PlantParams):
         t = f.type if isinstance(f.type, str) else getattr(f.type, "__name__", "")
@@ -297,6 +305,10 @@ def realize_sources(known: set, unc_names: set) -> dict:
                 elif n.value in unc_names:
                     found.add("unc." + n.value)
             elif isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name):
+                if n.value.id == "ctx" and n.attr == "latency_scale":
+                    field, definition_line, definition_scope = context_fields[n.attr]
+                    found |= collect(field, definition_line, definition_scope, depth + 1, False, seen)
+                    continue
                 if n.value.id == "relations" and isinstance(getattr(relations_mod, n.attr, None), str):
                     if getattr(relations_mod, n.attr) in known:
                         found.add(getattr(relations_mod, n.attr))
@@ -605,12 +617,12 @@ def build(preset: str = "g26") -> dict:
         pid = f"pp.{fld}" if grp == "top" else f"pp.{grp}.{fld}"
         key = fld if grp == "top" else f"{grp}.{fld}"
         g = group("pp:" + grp, 3, f"PlantParams.{grp}" if grp != "top" else "PlantParams (sizes)",
-                  "realize() output: SI arrays (B, N) / (B, 1) / (B, L) per world.")
+                  "Realized inputs: SI arrays (B, N) / (B, 1) / (B, L) per world.")
         obj = pp if grp == "top" else getattr(getattr(pp, grp), fld, None) if grp != "top" else None
         if grp == "top":
             obj = getattr(pp, fld)
         sources = sorted(srcs.get(key, ()))
-        rnd = [f"per-device random draw '{s[5:]}' of realize (seed 'device')" for s in sources
+        rnd = [f"per-device random draw '{s[5:]}' (device seed)" for s in sources
                if s.startswith("draw:")]
         sources = [s for s in sources if not s.startswith("draw:")]
         present = [s for s in sources if cfg_ref(s)]

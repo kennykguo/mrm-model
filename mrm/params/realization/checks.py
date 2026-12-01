@@ -71,8 +71,31 @@ def _validation_finite_device_inputs(
             bad.append(f"heater.{full_scale_field} (needed by driver_mode code {code} in {int(rows.sum())} worlds)")
     # Report all affected physical inputs together before starting the plant.
     if bad:
-        raise RealizeError(f"non-finite values after realize(): {', '.join(bad)}; check the inputs of these "
+        raise RealizeError(f"non-finite values after device assembly: {', '.join(bad)}; check the inputs of these "
                            f"quantities (an uncertainty draw, a hypothesis choice or a missing key)")
+
+
+# Report the first manufactured input that lies outside the device model's numerical domain.
+def _validation_sampled_field(
+    path: str,  # path = field (1) - physical quantity as named in the preset - type str scalar
+    values: np.ndarray,  # values = draws (field units) - sampled values with shape (worlds, elements) where elements counts die, ring or line entries - type np.ndarray
+) -> (
+    None  # return = None - raise a diagnostic naming the field and world for an impossible value - type None
+):
+    limits = schema.SCHEMA[path].bounds
+    valid = np.isfinite(values)
+    # The schema limits are in native field units, before conversion to SI or use in the relations.
+    if limits is not None:
+        # Both endpoints are admissible for a closed interval.
+        valid &= (values >= limits[0]) & (values <= limits[1])
+    # Give the experiment author the exact world and element to reproduce.
+    if not np.all(valid):
+        world, element = np.argwhere(~valid)[0]
+        value = values[world, element]
+        # A missing finite draw and a finite physically inadmissible draw have different remedies.
+        reason = f"outside the physical bounds {list(limits)}" if np.isfinite(value) else "non-finite"
+        # Stop before an impossible field reaches the unit conversion and relation solve.
+        raise RealizeError(f"{path}: world {world}, element {element} has {value!s} ({reason})")
 
 
 # convert sampled config values to SI and identify known relation members.
@@ -89,6 +112,7 @@ def _assembly_si_inputs(
     si_values: dict[str, Any] = {}
     # Every sampled array is still in the units named in its preset key.
     for p, a in leaf_arrays.items():
+        _validation_sampled_field(p, a)
         si_values[p] = helper_to_si(p, a)
     # Shared scalar settings do not have a separate array in each world.
     for path, leaf in cfg.leaves.items():

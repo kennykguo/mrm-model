@@ -21,7 +21,7 @@ import numpy as np
 from mrm.params import schema
 from mrm.params.config import Config, ConfigError, io_load_device
 from mrm.params.derive import DIAGNOSTIC_UNITS, Derived, derive, effective_provenance
-from mrm.params.realize import realize
+from mrm.params.realize import assembly_device_worlds
 from mrm.params.units import helper_from_si, helper_split_unit_suffix
 
 __all__ = ["show", "table", "explain", "diff", "validate", "register_cli", "format_value", "keys_markdown"]
@@ -395,7 +395,7 @@ def validate(cfg: Config, *, batch: int = 4, thermal_hook="auto") -> list[str]:
     messages = list(cfg.warnings)
     nominal_view = derive(cfg, thermal_hook=thermal_hook)
     messages += nominal_view.warnings
-    params = realize(cfg, batch, 0, thermal_hook=thermal_hook)
+    params = assembly_device_worlds(cfg, batch, 0, thermal_hook=thermal_hook)
     if params.diagnostics.get("clipped"):
         messages.append(f"variation clipped to the leaf range: {params.diagnostics['clipped']}")
     used = params.diagnostics.get("defaults_used", [])
@@ -406,7 +406,7 @@ def validate(cfg: Config, *, batch: int = 4, thermal_hook="auto") -> list[str]:
 
 # key list
 
-# the schema key list as a Markdown table (the appendix of docs/PARAMETERS_FORMAT.md).
+# the schema key list as a Markdown table (the table in docs/parameter-keys.md).
 def keys_markdown() -> str:
     def cond(c):
         return " and ".join(f"{p}={'|'.join(map(str, v))}" for p, v in c)
@@ -528,7 +528,7 @@ def _setup_params(p: argparse.ArgumentParser) -> None:
         help="override for the second config only")
     command_parser.add_argument("--alt-b", dest="alt_b", action="append", default=[],
         help="alternative for the second config only")
-    commands.add_parser("keys", help="print the schema key list (appendix of docs/PARAMETERS_FORMAT.md)")
+    commands.add_parser("keys", help="print the schema key list (docs/parameter-keys.md)")
     command_parser = commands.add_parser("validate", help="load, derive and realize; exit 1 on any error")
     _add_common_args(command_parser, preset=False)
     command_parser.add_argument("presets", nargs="+", help="preset names or YAML paths")

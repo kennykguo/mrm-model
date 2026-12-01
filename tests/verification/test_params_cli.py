@@ -1,7 +1,7 @@
 """Checks the ``mrm params ...`` commands (validate, show, explain, diff, table, keys) and the subcommand registry.
 
 It also checks that the generated docs are current: docs/PARAMETERS.md is ``mrm params table g26`` and the key
-appendix of docs/PARAMETERS_FORMAT.md is ``mrm params keys``.
+schema table in docs/parameter-keys.md is ``mrm params keys``.
 """
 from pathlib import Path
 
@@ -61,12 +61,12 @@ def test_parameters_md_is_current():
 
 
 def test_format_doc_key_list_is_current():
-    """The appendix of docs/PARAMETERS_FORMAT.md is `mrm params keys`; regenerate it after a schema change."""
+    """The schema table in docs/parameter-keys.md is `mrm params keys`; regenerate it after a schema change."""
     from mrm.params.table import keys_markdown
-    text = (ROOT / "docs" / "PARAMETERS_FORMAT.md").read_text()
+    text = (ROOT / "docs" / "parameter-keys.md").read_text()
     a = text.index("<!-- keys:begin -->") + len("<!-- keys:begin -->")
     b = text.index("<!-- keys:end -->")
-    assert text[a:b].strip() == keys_markdown().strip(), "regenerate the appendix with `mrm params keys`"
+    assert text[a:b].strip() == keys_markdown().strip(), "regenerate the key list with `mrm params keys`"
 
 
 def test_keys_command(capsys):

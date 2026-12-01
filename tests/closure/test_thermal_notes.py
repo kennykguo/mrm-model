@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from mrm.params import io_load_device, realize
+from mrm.params import io_load_device, assembly_device_worlds
 from mrm.plant import thermal
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -50,7 +50,7 @@ def g26():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         cfg = io_load_device("g26")
-        return cfg, realize(cfg, 1, 0, uncertainty="nominal", variation="off")
+        return cfg, assembly_device_worlds(cfg, 1, 0, uncertainty="nominal", variation="off")
 
 
 @pytest.fixture(scope="module")

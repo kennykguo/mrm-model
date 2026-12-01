@@ -14,7 +14,7 @@ from pathlib import Path
 
 import numpy as np
 
-from mrm.params import io_load_device, realize
+from mrm.params import io_load_device, assembly_device_worlds
 from mrm.params import schema
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -26,7 +26,7 @@ def _nominal():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         cfg = io_load_device("g26")
-        return cfg, realize(cfg, 1, seeds=0, uncertainty="nominal", variation="off")
+        return cfg, assembly_device_worlds(cfg, 1, seeds=0, uncertainty="nominal", variation="off")
 
 
 def test_background_fraction_doc_names_the_total_bus_power():

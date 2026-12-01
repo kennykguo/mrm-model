@@ -418,7 +418,7 @@ def g26_setup():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")       # missing-artefact fallbacks warn until the extraction lands
         cfg = params.io_load_device("g26")
-        pp = params.realize(cfg, 2, seeds=7)
+        pp = params.assembly_device_worlds(cfg, 2, seeds=7)
     spec = ControllerSpec.from_config(cfg, n_batch=2, nominal=cfg)
     plant = ReferencePlant(pp, cfg, pop_period=spec.period_ticks)
     return cfg, pp, spec, plant
@@ -460,7 +460,7 @@ def test_heater_moves_the_ring_by_the_r2_resistance(g26_setup):
     cfg, pp0, spec, _ = g26_setup
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        pp = params.realize(cfg, 1, uncertainty="nominal", variation="off")
+        pp = params.assembly_device_worlds(cfg, 1, uncertainty="nominal", variation="off")
     # lasers and drivers off: with +4 dBm per line a ring heated by ~10 K reaches the line three channels blue of its
     # own (7.6 nm offset, 2.29 nm grid) and self-heats on it, and the data-activity heat (CV^2 f in the
     # junction, ~0.14 mW at 9.9 K/mW, plus ~4.5 mW of driver heat per ring) adds ~2 K; both are real but not this check
@@ -588,8 +588,8 @@ def test_integrator_keys_reach_the_leaf_adapters(tmp_path):
                                             "ring.monitor.adc_mux.order=bank", "ring.heater.readback.present=true",
                                             "ring.heater.readback.noise_rms_codes=0.5",
                                             "ring.heater.readback.average=true"])
-        pp = params.realize(cfg, 2, seeds=1)
-        base = params.realize(params.io_load_device("g26"), 2, seeds=1)
+        pp = params.assembly_device_worlds(cfg, 2, seeds=1)
+        base = params.assembly_device_worlds(params.io_load_device("g26"), 2, seeds=1)
     dp = DatapathHw.assembly_datapath_from_preset(pp)
     np.testing.assert_allclose(dp.link_t, 10 ** (-0.5), rtol=1e-12)
     np.testing.assert_allclose(dp.oma_sens_w, 1e-3 * 10 ** (-1.1), rtol=1e-12)
@@ -612,7 +612,7 @@ def test_integrator_keys_reach_the_leaf_adapters(tmp_path):
     (tmp_path / "mini_no_ea.yaml").write_text(text)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        pp_t = params.realize(params.io_load_device(str(tmp_path / "mini_no_ea.yaml")), 1, uncertainty="nominal",
+        pp_t = params.assembly_device_worlds(params.io_load_device(str(tmp_path / "mini_no_ea.yaml")), 1, uncertainty="nominal",
                               variation="off", thermal_hook=None)
     np.testing.assert_allclose(pp_t.monitor.dark_activation_j, ge_pd_dark_ea_ev() * 1.602176634e-19, rtol=1e-12)
     # temperature sensors carry their converter width and code-zero temperature
@@ -631,7 +631,7 @@ def test_every_preset_builds_every_leaf(preset):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         cfg = params.io_load_device(preset)
-        pp = params.realize(cfg, 3, seeds=4)
+        pp = params.assembly_device_worlds(cfg, 3, seeds=4)
     assert pp.thermal.system is not None
     phase_params = phase.PhaseParams.packing_ring_phase_parameters(pp)
     assert np.all(np.isfinite(phase_params.ring))

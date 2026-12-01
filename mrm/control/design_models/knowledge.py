@@ -37,17 +37,17 @@ def check_knowledge(knowledge: Iterable[str], required: Sequence[str] = (KNOWLED
 _PLANT_PARAMS_CACHE: dict[str, Any] = {}      # config fingerprint -> nominal PlantParams (cleared above 16 entries)
 
 
-# `realize(cfg, 1, uncertainty="nominal", variation="off")` (cached by the config fingerprint).
+# `assembly_device_worlds(cfg, 1, uncertainty="nominal", variation="off")` (cached by the config fingerprint).
 # the nominal design only - every `uncertainty` entry at its nominal choice, no per-device variation.
 def nominal_plant_params(cfg):
     from mrm.params.realize import (
-        realize,  # local import - the nominal design, never a sampled world
+        assembly_device_worlds,  # local import - the nominal design, never a sampled world
     )
     cfg = _model_config(cfg)
     key = helper_design_fingerprint(cfg)
     if key is not None and key in _PLANT_PARAMS_CACHE:
         return _PLANT_PARAMS_CACHE[key]
-    pp = realize(cfg, 1, seeds=0, uncertainty="nominal", variation="off")
+    pp = assembly_device_worlds(cfg, 1, seeds=0, uncertainty="nominal", variation="off")
     if pp.thermal.system is None:
         raise ValueError("linearize needs the assembled thermal system (realize thermal_hook='auto')")
     if key is not None:

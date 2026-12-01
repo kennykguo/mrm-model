@@ -64,8 +64,8 @@ def realize(cfg, batch=1, *, nominal=False, seeds=7):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         if nominal:
-            return params.realize(cfg, batch, seeds=seeds, uncertainty="nominal", variation="off")
-        return params.realize(cfg, batch, seeds=seeds)
+            return params.assembly_device_worlds(cfg, batch, seeds=seeds, uncertainty="nominal", variation="off")
+        return params.assembly_device_worlds(cfg, batch, seeds=seeds)
 
 
 def make_spec(cfg, batch, scenario=None):

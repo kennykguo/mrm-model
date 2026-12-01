@@ -403,7 +403,7 @@ def check_injection(space: UncertaintySpace, U: np.ndarray, *, rtol: float = 1e-
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         with assembly_use_world_design(U):
-            plant = params.realize(space.cfg, U.shape[0], seeds=0, uncertainty="lhs", variation="off")
+            plant = params.assembly_device_worlds(space.cfg, U.shape[0], seeds=0, uncertainty="lhs", variation="off")
     expected = space.expected_world(U)
     mismatches = []
     for n, values in expected.items():

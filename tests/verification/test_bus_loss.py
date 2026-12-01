@@ -40,7 +40,7 @@ def _cfg(*ov):
 def _nominal_pp(cfg):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return params.realize(cfg, 1, seeds=0, uncertainty="nominal", variation="off")
+        return params.assembly_device_worlds(cfg, 1, seeds=0, uncertainty="nominal", variation="off")
 
 
 @pytest.fixture(scope="module")

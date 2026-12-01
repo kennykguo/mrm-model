@@ -29,7 +29,7 @@ def g26():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         cfg = params.io_load_device("g26")
-        pp = params.realize(cfg, 1, seeds=0, uncertainty="nominal", variation="off")
+        pp = params.assembly_device_worlds(cfg, 1, seeds=0, uncertainty="nominal", variation="off")
     return cfg, pp
 
 

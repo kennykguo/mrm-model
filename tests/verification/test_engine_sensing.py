@@ -48,7 +48,7 @@ def _plant(cfg, B=2):
     """(Plant of B worlds with fixed seeds, ControllerSpec) for cfg and its own scenario."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        pp = params.realize(cfg, B, seeds=7)
+        pp = params.assembly_device_worlds(cfg, B, seeds=7)
     sc = scenario_registry.from_config(cfg)
     spec = ControllerSpec.from_config(cfg, n_batch=B, nominal=cfg, scenario_drives=sc.drives,
                                       scenario_offsets=sc.offsets)
@@ -188,7 +188,7 @@ def test_python_bank_follows_the_adc_reference_site():
     with pytest.raises(ValueError, match="monitor_pd"):
         sensing.MonitorHw.assembly_monitor_hardware(1, 8, 1e-6, adc_ref_site="monitor_pd", channels_per_adc=2, adc_rate_hz=125e3, **kw)
     with pytest.raises(RealizeError, match="adc_ref_site"):
-        params.realize(_load_config(overrides=["ring.monitor.adc_ref_site=monitor_pd",
+        params.assembly_device_worlds(_load_config(overrides=["ring.monitor.adc_ref_site=monitor_pd",
                                                "ring.monitor.adc_mux.channels_per_adc=2",
                                                "ring.monitor.integration_window_s=1e-6"]), 1, seeds=0)
 
@@ -202,7 +202,7 @@ def test_reference_tap_config_is_refused():
                                   "ring.monitor.reference_tap.coupling_frac": 0.01})
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        pp = params.realize(cfg, 1, seeds=0)
+        pp = params.assembly_device_worlds(cfg, 1, seeds=0)
     assert pp.monitor.ref_tap_present
     with pytest.raises(NotImplementedError, match="reference_tap"):
         sensing.MonitorHw.assembly_monitor_from_plant(pp)
@@ -219,7 +219,7 @@ def test_per_world_monitor_baseline_stays_per_world(B):
     rings."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        pp = params.realize(_load_config(), B, seeds=0)
+        pp = params.assembly_device_worlds(_load_config(), B, seeds=0)
     assert pp.n_rings == 8
     bl = 1e-6 * np.arange(B, dtype=float).reshape(B, 1)
     pp = dataclasses.replace(pp, monitor=dataclasses.replace(pp.monitor, baseline_a=bl))
@@ -249,7 +249,7 @@ def test_shared_converter_windows_cannot_overlap():
     _monitor_hw(integration_window_s=2e-6, channels_per_adc=4, mux_order="bank")  # one front end per ring: allowed
     _monitor_hw(integration_window_s=2e-6, channels_per_adc=2)                   # 2 x 2 ticks = 4: allowed
     with pytest.raises(RealizeError, match="adc_mux"):
-        params.realize(_load_config(overrides=["ring.monitor.adc_mux.channels_per_adc=4"]), 1, seeds=0)
+        params.assembly_device_worlds(_load_config(overrides=["ring.monitor.adc_mux.channels_per_adc=4"]), 1, seeds=0)
 
 
 def test_rings_on_one_converter_share_its_dnl_and_inl():
@@ -279,7 +279,7 @@ def test_rings_on_one_converter_share_its_dnl_and_inl():
     # the adapter keys them the same way
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        pp = params.realize(_load_config(overrides=["ring.monitor.adc_mux.channels_per_adc=4",
+        pp = params.assembly_device_worlds(_load_config(overrides=["ring.monitor.adc_mux.channels_per_adc=4",
                                                     "ring.monitor.integration_window_s=1e-6"]), 2, seeds=3)
     hw = sensing.MonitorHw.assembly_monitor_from_plant(pp)
     np.testing.assert_array_equal(hw.pr[:, :, sensing.PR_ADC_UNIT], np.broadcast_to(np.arange(8) // 4, (2, 8)))

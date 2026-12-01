@@ -12,7 +12,7 @@ Five layers, top to bottom. An arrow goes from a value to the values computed fr
 |---|---|---|---|---|
 | 1 | Inputs | 20 | 174 | 0 |
 | 2 | Derived constants | 8 | 36 | 97 |
-| 3 | Frozen per-run parameters | 27 | 374 | 476 |
+| 3 | Frozen per-run parameters | 27 | 374 | 464 |
 | 4 | Per-tick state | 22 | 256 | 1073 |
 | 5 | Outputs | 6 | 104 | 254 |
 
@@ -301,10 +301,10 @@ Config sources are read from the device draw in mrm/params/realize.py and the gr
 | `thermal.dlambda_dt_s0_m_per_k` | $s_0$ | (B,N) s0 at T0 | `ring.thermal.dlambda_dt_pm_per_k` |
 | `thermal.dlambda_dt_t0_k` | $T_0$ | (B,1) T0 | `ring.thermal.dlambda_dt_ref_ring_temp_c` |
 | `thermal.heater_efficiency_m_per_w` | $\eta_{\mathrm{tune}}$ | (B,N) FSR/P_FSR (R2) | `ring.heater.efficiency_nm_per_mw` |
-| `thermal.inputs` |  | ThermalInputs (always present) | `derived.optics.kappa2_drop`, `derived.optics.kappa2_through`, `derived.thermal.beta_eff_per_k`, `layout.ring_pitch_um`, `layout.sites`, `ring.optics.kappa_d_over_kappa`, `ring.optics.q_drop`, `ring.optics.q_loaded`, `ring.optics.q_through`, `ring.thermal.dlambda_dt_pm_per_k`, `ring.thermal.dlambda_dt_ref_ring_temp_c`, `ring.thermal.family`, `ring.thermal.scaling_hypothesis`, `ring.thermal.stack`, `ring.thermal.z_heater_ring_k_per_mw`, `ring.thermal.z_ratio_opt_heater`, `sim.dt_plant_s`, `temp_sensors`, absent in the preset: `experiment.uncertainty` |
+| `thermal.inputs` |  | ThermalInputs (always present) | `derived.thermal.beta_eff_per_k`, `layout.ring_pitch_um`, `layout.sites`, `ring.thermal.dlambda_dt_pm_per_k`, `ring.thermal.dlambda_dt_ref_ring_temp_c`, `ring.thermal.family`, `ring.thermal.scaling_hypothesis`, `ring.thermal.stack`, `ring.thermal.z_heater_ring_k_per_mw`, `ring.thermal.z_ratio_opt_heater`, `sim.dt_plant_s`, `temp_sensors` |
 | `thermal.s_lock_m_per_k` | $s(T_{\mathrm{lock}})$ | (B,N) s(T_lock) | `derived.thermal.s_lock_m_per_k` |
 | `thermal.self_heating_gain_m_per_w` | $s(T_{\mathrm{lock}})\,R_{\mathrm{th,opt}}$ | (B,N) s(T_lock) * Z_opt->ring  (per absorbed W) | `derived.thermal.s_lock_m_per_k`, `ring.thermal.z_heater_ring_k_per_mw`, `ring.thermal.z_ratio_opt_heater` |
-| `thermal.system` |  | result of mrm.plant.thermal.assembly_thermal_system, or None | `derived.optics.kappa2_drop`, `derived.optics.kappa2_through`, `derived.thermal.beta_eff_per_k`, `layout.ring_pitch_um`, `layout.sites`, `ring.geometry.radius_um`, `ring.optics.kappa_d_over_kappa`, `ring.optics.q_drop`, `ring.optics.q_loaded`, `ring.optics.q_through`, `ring.thermal.dlambda_dt_pm_per_k`, `ring.thermal.dlambda_dt_ref_ring_temp_c`, `ring.thermal.family`, `ring.thermal.heater_node_tau_s`, `ring.thermal.reference_rise_frac`, `ring.thermal.scaling_hypothesis`, `ring.thermal.selfheat_tau_s`, `ring.thermal.share_fast_frac`, `ring.thermal.site_floor_frac`, `ring.thermal.site_ref_um`, `ring.thermal.stack`, `ring.thermal.tail_share_frac`, `ring.thermal.tail_tau_s`, `ring.thermal.tau_fast_s`, `ring.thermal.tau_slow_s`, `ring.thermal.xt_dist_ref_um`, `ring.thermal.xt_floor_frac`, `ring.thermal.xt_nearest_frac`, `ring.thermal.xt_next_frac`, `ring.thermal.xt_tau_min_s`, `ring.thermal.xt_tau_ref_s`, `ring.thermal.z_heater_ring_k_per_mw`, `ring.thermal.z_ratio_opt_heater`, `sim.dt_plant_s`, `temp_sensors`, `unc.thermal.crosstalk_scale`, `unc.thermal.package_tail_share_frac`, `unc.thermal.package_tail_tau_s`, `unc.thermal.time_scale_fast`, `unc.thermal.time_scale_slow`, `unc.thermal.transport_delay_s`, absent in the preset: `experiment.uncertainty`, `ring.thermal.crosstalk_dynamics`, `ring.thermal.xt_tau_law` |
+| `thermal.system` |  | result of mrm.plant.thermal.assembly_thermal_system, or None | `derived.thermal.beta_eff_per_k`, `layout.ring_pitch_um`, `layout.sites`, `ring.geometry.radius_um`, `ring.thermal.dlambda_dt_pm_per_k`, `ring.thermal.dlambda_dt_ref_ring_temp_c`, `ring.thermal.family`, `ring.thermal.heater_node_tau_s`, `ring.thermal.reference_rise_frac`, `ring.thermal.scaling_hypothesis`, `ring.thermal.selfheat_tau_s`, `ring.thermal.share_fast_frac`, `ring.thermal.site_floor_frac`, `ring.thermal.site_ref_um`, `ring.thermal.stack`, `ring.thermal.tail_share_frac`, `ring.thermal.tail_tau_s`, `ring.thermal.tau_fast_s`, `ring.thermal.tau_slow_s`, `ring.thermal.xt_dist_ref_um`, `ring.thermal.xt_floor_frac`, `ring.thermal.xt_nearest_frac`, `ring.thermal.xt_next_frac`, `ring.thermal.xt_tau_min_s`, `ring.thermal.xt_tau_ref_s`, `ring.thermal.z_heater_ring_k_per_mw`, `ring.thermal.z_ratio_opt_heater`, `sim.dt_plant_s`, `temp_sensors`, `unc.thermal.crosstalk_scale`, `unc.thermal.package_tail_share_frac`, `unc.thermal.package_tail_tau_s`, `unc.thermal.time_scale_fast`, `unc.thermal.time_scale_slow`, `unc.thermal.transport_delay_s`, absent in the preset: `ring.thermal.crosstalk_dynamics`, `ring.thermal.xt_tau_law` |
 | `thermal.t_ring_lock_k` | $T_{\mathrm{lock}}$ | (B,N) diagnostic - lock temperature at ambient T_ref | `ring.thermal.t_ring_lock_c` |
 | `thermal.z_heater_ring_k_per_w` | $R_{\mathrm{th}}$ | (B,N) Z_heater->ring(0) (R2) | `ring.thermal.z_heater_ring_k_per_mw` |
 | `thermal.z_opt_ring_k_per_w` | $R_{\mathrm{th,opt}}$ | (B,N) z_ratio * Z_heater->ring | `ring.thermal.z_heater_ring_k_per_mw`, `ring.thermal.z_ratio_opt_heater` |
@@ -387,7 +387,7 @@ Config sources are read from the device draw in mrm/params/realize.py and the gr
 | `temp_sensors.code_zero_k` |  | (S,) absolute temperature that code 0 reads (nan when absent) | `temp_sensors` |
 | `temp_sensors.flicker_corner_hz` |  | (B,S) | `temp_sensors` |
 | `temp_sensors.gain_error_frac` |  | (B,S) drawn per device from gain_error_sigma_frac | `temp_sensors` |
-| `temp_sensors.latency_ticks` |  | (B,S) int64 (scaled by the latency uncertainty) | `sim.dt_plant_s`, `temp_sensors`, `unc.timing.latency_scale`, absent in the preset: `experiment.uncertainty` |
+| `temp_sensors.latency_ticks` |  | (B,S) int64 (scaled by the latency uncertainty) | `sim.dt_plant_s`, `temp_sensors`, `unc.timing.latency_scale` |
 | `temp_sensors.names` |  |  | `temp_sensors` |
 | `temp_sensors.noise_rms_k` |  | (B,S) | `temp_sensors` |
 | `temp_sensors.offset_k` |  | (B,S) drawn per device from offset_sigma_k | `temp_sensors` |
@@ -431,17 +431,17 @@ Config sources are read from the device draw in mrm/params/realize.py and the gr
 | `layout.site_names` |  | (S_sites,) | `layout.sites` |
 | `layout.site_xy_m` |  | (S_sites, 2) | `layout.ring_pitch_um`, `layout.sites` |
 | `timing.adc_period_ticks` |  |  | `ring.monitor.adc_rate_hz`, `sim.dt_plant_s` |
-| `timing.bias_latency_ticks` |  | (B,1) int64 | `derived.timing.tx.bias.latency_ticks`, `unc.timing.latency_scale`, absent in the preset: `experiment.uncertainty` |
+| `timing.bias_latency_ticks` |  | (B,1) int64 | `derived.timing.tx.bias.latency_ticks`, `unc.timing.latency_scale` |
 | `timing.controller_period_ticks` |  | 0 when controller_interface.update_rate_hz is absent | `controller_interface.update_rate_hz`, `sim.dt_plant_s` |
 | `timing.dt_s` | $\Delta t$ |  | `sim.dt_plant_s` |
-| `timing.error_count_latency_ticks` |  | (B,1) int64 (0 when absent) | `derived.timing.rx.error_count.latency_ticks`, `unc.timing.latency_scale`, absent in the preset: `experiment.uncertainty` |
-| `timing.heater_latency_ticks` |  | (B,1) int64 | `derived.timing.tx.heater.latency_ticks`, `unc.timing.latency_scale`, absent in the preset: `experiment.uncertainty` |
+| `timing.error_count_latency_ticks` |  | (B,1) int64 (0 when absent) | `derived.timing.rx.error_count.latency_ticks`, `unc.timing.latency_scale` |
+| `timing.heater_latency_ticks` |  | (B,1) int64 | `derived.timing.tx.heater.latency_ticks`, `unc.timing.latency_scale` |
 | `timing.integration_window_ticks` |  | 0 for an rc front end | `ring.monitor.afe_type`, `ring.monitor.integration_window_s`, `sim.dt_plant_s` |
-| `timing.latency_scale` |  | (B,1) the world's latency scale (1 when no entry) | `unc.timing.latency_scale`, absent in the preset: `experiment.uncertainty` |
+| `timing.latency_scale` |  | (B,1) the world's latency scale (1 when no entry) | `unc.timing.latency_scale` |
 | `timing.max_detuning_step_m` |  | sim.max_detuning_step_pm (schema default 0.2 pm) | absent in the preset: `sim.max_detuning_step_pm` |
 | `timing.min_samples_per_dither_period` |  | sim.min_samples_per_dither_period (schema default 8) | absent in the preset: `sim.min_samples_per_dither_period` |
-| `timing.monitor_latency_ticks` |  | (B,1) int64 | `derived.timing.tx.monitor.latency_ticks`, `unc.timing.latency_scale`, absent in the preset: `experiment.uncertainty` |
-| `timing.readback_latency_ticks` |  | (B,1) int64 (0 when absent) | `derived.timing.heater.readback.latency_ticks`, `unc.timing.latency_scale`, absent in the preset: `experiment.uncertainty` |
+| `timing.monitor_latency_ticks` |  | (B,1) int64 | `derived.timing.tx.monitor.latency_ticks`, `unc.timing.latency_scale` |
+| `timing.readback_latency_ticks` |  | (B,1) int64 (0 when absent) | `derived.timing.heater.readback.latency_ticks`, `unc.timing.latency_scale` |
 | `timing.readback_period_ticks` |  | 0 when absent | `ring.heater.readback.rate_hz`, `sim.dt_plant_s` |
 | `timing.reset_protocol` |  | 0 laser_ramp, 1 branch_low, 2 branch_high (sim.reset_protocol) | `sim.reset_protocol` |
 | `timing.reset_ramp_ticks` |  | laser turn-on ramp of laser_ramp (sim.reset_ramp_s - 0 when absent) | `sim.dt_plant_s`, `sim.reset_ramp_s` |

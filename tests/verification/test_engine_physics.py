@@ -68,7 +68,7 @@ def _plant(cfg, scenario=None, *, record=(), n_rec=0, seeds=1, protocol="branch_
     specs and their length in ticks. protocol / heater_code: the reset choices. Extra keywords go to Plant."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        pp = params.realize(cfg, B, seeds=seeds, uncertainty=uncertainty, variation=variation)
+        pp = params.assembly_device_worlds(cfg, B, seeds=seeds, uncertainty=uncertainty, variation=variation)
     sc = scenario_registry.from_config(cfg) if scenario is None else scenario
     spec = ControllerSpec.from_config(cfg, n_batch=B, nominal=cfg, scenario_drives=sc.drives,
                                       scenario_offsets=sc.offsets)

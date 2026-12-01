@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from mrm.params import relations
-from mrm.params.realize import PlantParams, realize
+from mrm.params.realize import PlantParams, assembly_device_worlds
 from mrm.units import C0
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -85,7 +85,7 @@ def effective_provenance(path: str, cfg: "Config", derivations: dict, _seen: set
 # `thermal_hook` is passed to `realize`.
 # return display-unit values, their input paths and provenance, and warnings when the selected anchors exceed diagnostic limits.
 def derive(cfg: "Config", *, thermal_hook="auto") -> Derived:
-    params = realize(cfg, 1, 0, uncertainty="nominal", variation="off", thermal_hook=thermal_hook)
+    params = assembly_device_worlds(cfg, 1, 0, uncertainty="nominal", variation="off", thermal_hook=thermal_hook)
     # the optics and thermal parameter blocks of the B = 1 PlantParams (index [0] is the one world)
     optics_params, thermal_params, values = params.optics, params.thermal, params.values
     line_wavelength_m = optics_params.lambda_line_m[0]

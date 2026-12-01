@@ -155,7 +155,7 @@ def resolve_plant(plant, *, batch: int = 1, uncertainty: str = "nominal", variat
     cfg = load_config(plant, alts=alts, overrides=overrides)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        pp = params.realize(cfg, int(batch), seeds=seeds, uncertainty=uncertainty, variation=variation)
+        pp = params.assembly_device_worlds(cfg, int(batch), seeds=seeds, uncertainty=uncertainty, variation=variation)
     return cfg, pp
 
 

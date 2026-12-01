@@ -78,8 +78,8 @@ def realize(cfg, batch: int = 1, *, nominal: bool = True, seeds: int = 0):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         if nominal:
-            return params.realize(cfg, batch, seeds=seeds, uncertainty="nominal", variation="off")
-        return params.realize(cfg, batch, seeds=seeds)
+            return params.assembly_device_worlds(cfg, batch, seeds=seeds, uncertainty="nominal", variation="off")
+        return params.assembly_device_worlds(cfg, batch, seeds=seeds)
 
 
 def make_spec(cfg, batch: int, scenario=None) -> ControllerSpec:

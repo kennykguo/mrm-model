@@ -84,7 +84,7 @@ def _validation_resolved_device(
         # A free parameter needs a documented equation that can determine it.
         if leaf.provenance == "derived" and not key.relation and not key.derived_only:
             errs.append(f"{path}: tagged 'derived' but no relation computes it (relation members are listed in "
-                        f"docs/PARAMETERS_FORMAT.md section 8); give a value or leave the key out")
+                        f"docs/PARAMETERS_FORMAT.md); give a value or leave the key out")
         _validation_evidence_label(leaf.provenance, path, errs)
         # Private evidence must come from a source explicitly associated with the private device data.
         if leaf.provenance.startswith("private") and cfg.kind != "private" and not any(

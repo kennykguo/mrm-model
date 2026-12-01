@@ -1,7 +1,7 @@
 # load documented design parameters and realize SI arrays for the plant.
 # a preset states independent numbers with units in key suffixes and provenance describing their sources.
-# load returns Config in those config units.
-# realize draws uncertain worlds and device variation, converts to SI, solves derived relations, and returns PlantParams arrays such as (B, N), (B, 1), or (B, L).
+# io_load_device returns Config in the units declared by the preset.
+# assembly_device_worlds resolves the chosen devices and converts their independent and derived quantities to SI.
 # derive gives a nominal single-world view with diagnostics.
 # see docs/PARAMETERS_FORMAT.md.
 # units.py parses suffix units.
@@ -15,18 +15,18 @@
 # example —
 # from mrm import params
 # cfg = params.io_load_device("g26")
-# pp = params.realize(cfg, batch=64, seeds=0)
+# pp = params.assembly_device_worlds(cfg, batch=64, seeds=0)
 # nominal = params.derive(cfg)
 # the parameter views expose the rendering functions defined in table.py.
 from mrm.params.config import (ArtefactError, Config, ConfigError, Leaf, UncertaintyEntry, VariationEntry, io_load_device,
                                helper_evidence_rank, helper_weakest_evidence)
 from mrm.params.derive import Derived, derive, effective_provenance
-from mrm.params.realize import PlantParams, RealizeError, realize
+from mrm.params.realize import PlantParams, RealizeError, assembly_device_worlds
 from mrm.params.relations import OverdeterminedError, UnderdeterminedError, validation_relation_residuals
 from mrm.params.table import diff, explain, show, table, validate
 from mrm.params.units import helper_from_si, helper_split_unit_suffix, helper_to_si
 
-__all__ = ["io_load_device", "Config", "Leaf", "UncertaintyEntry", "VariationEntry", "ConfigError", "ArtefactError", "realize",
+__all__ = ["io_load_device", "Config", "Leaf", "UncertaintyEntry", "VariationEntry", "ConfigError", "ArtefactError", "assembly_device_worlds",
            "PlantParams", "RealizeError", "derive", "Derived", "effective_provenance", "OverdeterminedError",
            "UnderdeterminedError", "validation_relation_residuals", "helper_to_si", "helper_from_si", "helper_split_unit_suffix", "helper_evidence_rank", "helper_weakest_evidence",
            "explain", "table", "show", "diff", "validate"]

@@ -231,9 +231,9 @@ def test_injection_reaches_realize(g26_space):
     from mrm import params
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        nom = params.realize(sp.cfg, 1, seeds=0, uncertainty="nominal", variation="off")
+        nom = params.assembly_device_worlds(sp.cfg, 1, seeds=0, uncertainty="nominal", variation="off")
         with sensitivity.assembly_use_world_design(U[:1]):
-            inj = params.realize(sp.cfg, 1, seeds=0, uncertainty="lhs", variation="off")
+            inj = params.assembly_device_worlds(sp.cfg, 1, seeds=0, uncertainty="lhs", variation="off")
     for n in sp.names:
         # realize clips u to [1e-12, 1 - 1e-12]: a nominal at an interval end (transport delay 0 s) becomes 2e-18 s
         np.testing.assert_allclose(np.asarray(inj.world[n], float), np.asarray(nom.world[n], float), rtol=1e-12,
@@ -242,7 +242,7 @@ def test_injection_reaches_realize(g26_space):
     with pytest.raises(RuntimeError, match="rows"):
         with sensitivity.assembly_use_world_design(U[:2]), warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            params.realize(sp.cfg, 3, seeds=0, uncertainty="lhs", variation="off")
+            params.assembly_device_worlds(sp.cfg, 3, seeds=0, uncertainty="lhs", variation="off")
 
 
 def test_another_experiment_keeps_its_own_latin_hypercube():
