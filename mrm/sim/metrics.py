@@ -101,8 +101,8 @@ from mrm.sim.scoring.records import (
     REDUCERS,
     RecordSet,
     RecordSpec,
-    envelope,
-    record_tick_row,
+    assembly_record_envelope,
+    packing_record_step,
 )
 from mrm.sim.scoring.settings import (
     LOCK_REFERENCES,
@@ -188,11 +188,11 @@ __all__ = [
     '_REC_DECIMATION',
     '_REC_FIELD',
     '_REC_SAMPLES',
-    'envelope',
+    'assembly_record_envelope',
     'metrics_from_trace',
     'metrics_reset_row',
     'metrics_tick_row',
-    'record_tick_row',
+    'packing_record_step',
     'summarize',
 ]
 

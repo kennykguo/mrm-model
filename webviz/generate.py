@@ -496,7 +496,7 @@ def scenario_json(R):
            "key_frames": R["kidx"].tolist(), "rings": {}, "units": {}, "reducers": {}}
     rings = {}
     for f, red, name, scale, unit in TRACE:
-        v = np.asarray(tr[RecordSpec(f, sd["dec"], red).key]["value"])[:, 0, :]          # (S, N)
+        v = np.asarray(tr[RecordSpec(f, sd["dec"], red).packing_record_key]["value"])[:, 0, :]          # (S, N)
         if name in ("reloma_db", "oracle_reloma_db"):
             arr = js(to_db(v), 4, 3)
         elif name == "ber":
@@ -553,7 +553,7 @@ def scenario_json(R):
     if en is not None:
         fac = fac * np.clip(np.broadcast_to(en, (S, L)), 0, 1)
     drives["laser_power_factor"] = js(fac, 5)
-    drives["t_base_k"] = js(np.asarray(tr[RecordSpec("t_base_k", dec, "mean").key]["value"])[:, 0, 0], 6, 3)
+    drives["t_base_k"] = js(np.asarray(tr[RecordSpec("t_base_k", dec, "mean").packing_record_key]["value"])[:, 0, 0], 6, 3)
     drives["note"] = ("aggressor_w: power into each aggressor site (window mean); laser_power_factor: chip power of "
                       "each line relative to nominal (scenario power step x line enable); the cold start's 3 ms "
                       "laser turn-on ramp is a plant reset protocol, visible in p_in_mw, not in this factor; "
@@ -1090,7 +1090,7 @@ def devices_json(R, spec: Spectra, checks):
     dec, dt = sd["dec"], R["dt"]
     N, L, S = plant.N, plant.L, len(t_s)
     tr = R["cr"].trace
-    rec = lambda f, red="mean": np.asarray(tr[RecordSpec(f, dec, red).key]["value"])[:, 0, :]   # noqa: E731
+    rec = lambda f, red="mean": np.asarray(tr[RecordSpec(f, dec, red).packing_record_key]["value"])[:, 0, :]   # noqa: E731
     get, per = _device_frame_reducer(plant, S, dec)
     hp, mh, lhw = plant.heater_params, plant.monitor_hw, plant.laser_hw
     # ---- heater: DAC path and driver law (kernel rows), supply limit
@@ -1674,8 +1674,8 @@ def bistability(log, quick, checks):
         )
         we = time.perf_counter() - t0
         tr = res.trace
-        t_ms = np.asarray(tr[rec[0].key]["t_s"]) * 1e3
-        get = lambda r: np.asarray(tr[r.key]["value"])[:, 0, ring]  # noqa: E731
+        t_ms = np.asarray(tr[rec[0].packing_record_key]["t_s"]) * 1e3
+        get = lambda r: np.asarray(tr[r.packing_record_key]["value"])[:, 0, ring]  # noqa: E731
         drop_e, code_e, det_e, mon_e, tring_e = (get(r) for r in rec)
         up = (t_ms > tk[1] * 1e3) & (t_ms <= tk[2] * 1e3 + 1e-9)
         dn = (t_ms > tk[3] * 1e3) & (t_ms <= tk[4] * 1e3 + 1e-9)

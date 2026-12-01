@@ -625,7 +625,7 @@ class Plant:
     ) -> (
         dict  # return = traces (field units) - recorded time and value arrays keyed by trace name - type dict
     ):
-        return self.records_state.traces(self.dt, self.k_reset)
+        return self.records_state.packing_completed_windows(self.dt, self.k_reset)
 
     # copy run counters and queue capacities for analysis.
     # include unconverged self-heating solves, dropped sensor samples, queue overflows, clipped commands, substep counts, and fast-kernel calls.

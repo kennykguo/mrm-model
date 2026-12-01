@@ -38,14 +38,9 @@ from mrm.sim.experiments.configuration import (
 from mrm.sim.experiments.protocols import (
     _KIND_RUNNERS,
 )
-from mrm.sim.experiments.scoring import (
-    Criterion,
-    default_records,
-    evaluate_criteria,
-    parse_records,
-    rank_stability,
-    world_summary,
-)
+from mrm.sim.experiments.recording import assembly_standard_records, assembly_experiment_records
+from mrm.sim.experiments.population import validation_rank_stability, packing_world_scores
+from mrm.sim.experiments.scoring import Criterion, validation_experiment_criteria
 from mrm.sim.experiments.settings import (
     _EXTENSION_BY_NAME,
     EXTENSION_KEYS,
@@ -66,8 +61,8 @@ __all__ = [
     "KINDS", "KIND_ALIASES", "helper_current_case_label", "STARTS", "NAMED_CORNERS", "Q1_CAVEAT", "PERF_REFERENCE",
     "EXTENSION_KEYS", "OptionKey", "RANK_METRICS",
     "ExperimentError", "Experiment", "Criterion", "Case", "CaseResult", "ExperimentResult", "load", "from_config",
-    "run", "estimate", "rerun", "world_summary", "rank_stability", "evaluate_criteria", "parse_records",
-    "default_records", "plant_fingerprint", "load_certificate", "RANKABLE", "config_hash_without_options",
+    "run", "estimate", "rerun", "packing_world_scores", "validation_rank_stability", "validation_experiment_criteria", "assembly_experiment_records",
+    "assembly_standard_records", "plant_fingerprint", "load_certificate", "RANKABLE", "config_hash_without_options",
 ]
 
 
@@ -384,7 +379,7 @@ def estimate(experiment, *, overrides=None, alts=None, kind: str | None = None,
             perf["locked_steady_state_s_per_point_world"] * B * (2 if c.self_reference else 1)
             if c.start == "warm" else 0.0)
         wall = (n_ticks + pre_ticks) * us_per_tick * 1e-6 + t_py + t_setup
-        rec = c.record if c.record is not None else (default_records(n_ticks, _period_ticks(cfg_c))
+        rec = c.record if c.record is not None else (assembly_standard_records(n_ticks, _period_ticks(cfg_c))
                                                      if c.record_default else [])
         N = cfg_c.helper_ring_count
         rec_bytes = sum((n_ticks // r.decimation) * B * N * 8 for r in rec)

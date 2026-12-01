@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from numba import njit
 
-from mrm.sim.metrics import metrics_tick_row, record_tick_row
+from mrm.sim.metrics import metrics_tick_row, packing_record_step
 from mrm.sim.tick.layout import (
     RB_POPPED,
     RB_WRONG,
@@ -114,4 +114,4 @@ def io_record_world_endpoint(
     for n in range(n_r):
         ring_float[RF_BITS, n] = 0.0
     if P.rec_i.shape[0] > 0:
-        record_tick_row(h, truth, P.rec_i, S.rec_acc[b], S.rec_cnt[b], S.rec_idx[b], S.trace[b])
+        packing_record_step(h, truth, P.rec_i, S.rec_acc[b], S.rec_cnt[b], S.rec_idx[b], S.trace[b])

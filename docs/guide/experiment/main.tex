@@ -109,7 +109,7 @@ Set \key{RUN} to the Monte Carlo output directory.
 \end{cmd}
 Across these draws, ring 0's scored mean ranged from 0.006746 to 0.186849. World 7 gave 0.006746. In \key{metrics.json}, \key{cases.worlds.mean_reloma[7][0]} selects that result. World indices restart at zero inside each case. Find the case's overall starting index in the manifest.
 
-The population table in \key{report.txt} summarizes each bank first. For \key{mean_reloma_db}, it averages ring scores in dB, then takes percentiles across worlds. Its p50 was $-12.6401$ dB. The engine uses the empirical quantile without interpolation. Eight draws tell you little about rare failures. Repeating this example with one and two threads produced identical values for all 98 saved HDF5 datasets.
+The population table in \key{report.txt} summarizes each bank first. For \key{mean_reloma_db}, it averages ring scores in dB, then takes percentiles across worlds. Its p50 was $-12.6401$ dB. Percentiles select observed values without interpolation. Five of the eight banks ended with every ring locked. Their mean time to final lock was 3.7954 ms from scoring start. The overall mean was infinite. Eight draws tell you little about rare failures. One and two threads reproduced all 98 HDF5 datasets exactly.
 
 \newpage
 \parttitle{DESIGN YOUR NEXT RUN \hfill 4 / 4}{Which part should I change?}

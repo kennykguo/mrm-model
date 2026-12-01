@@ -12,6 +12,7 @@ Start with the question you want the result to answer. A golden file captures a 
 | Do sampled device parameters satisfy their physical relations? | [Parameter relations](../mrm/params/relations.py) | [Closure tests](closure/test_relations.py) |
 | Does nearby heating disturb the lock? | [A1 experiment](../experiments/examples/a1_pi_lock.yaml) | Run overview in the [replay viewer](../webviz/README.md). For changes relative to the original device, see the [golden cases](golden/README.md). |
 | Does the model reproduce a published measurement? | [Target definitions](../mrm/validation/targets/) and [measurement protocols](../mrm/validation/replicas.py) | Search for the target ID, such as `VAL-4c`, in the [validation report](../docs/VALIDATION.md). |
+| Did all simulated devices meet the requirement? | [Rule evaluation](../mrm/sim/experiments/scoring.py) and [per-world scores](../mrm/sim/experiments/population.py) | [Acceptance, missing data and sampled lock times](verification/test_experiment.py). Search results for `test_population_distinguishes` to see the case where only one device locks. |
 | Does my offline replay show the recorded world and ring? | [Replay exporter](../webviz/export_run.py) | [HDF5 slice and mixed-run checks](verification/test_saved_replay.py) |
 | Does the curated viewer agree with a fresh run? | [Curated data generator](../webviz/generate.py) | [Independent checks](../webviz/check_data.py) and `webviz/site/data/checks.json` |
 

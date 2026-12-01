@@ -124,9 +124,9 @@ def test_old_kind_name_loads_as_locked_steady_state(tmp_path):
                                  .replace('"quasi_static/corner/*"', '"locked_steady_state/corner/*"')))
     assert old.kind == new.kind == "locked_steady_state"
     assert len(old.legacy_hashes()) == 1 and old.legacy_hashes() != [old.hash]
-    crit = scoring._criteria(old.option("acceptance"))
+    crit = scoring.assembly_criteria(old.option("acceptance"))
     assert crit[0].cases == ["locked_steady_state"] and crit[1].cases == "locked_steady_state/corner/*"
-    assert scoring._case_selected(crit[1], "locked_steady_state/corner/g26_h86")
+    assert scoring.validation_case_selected(crit[1], "locked_steady_state/corner/g26_h86")
     assert experiment.load(_write(tmp_path, "run.yaml", BASE_YAML),
                            overrides=["experiment.kind=quasi_static"]).kind == "locked_steady_state"
     assert experiment.load(_write(tmp_path, "run2.yaml", BASE_YAML)).legacy_hashes() == []
@@ -260,11 +260,11 @@ def test_input_copies_are_taken_when_the_experiment_is_loaded(tmp_path):
 
 
 def test_parse_records():
-    r = experiment.parse_records(["detuning_m@10:envelope", {"channel": "reloma", "decimation": 20},
+    r = experiment.assembly_experiment_records(["detuning_m@10:envelope", {"channel": "reloma", "decimation": 20},
                                   "heater_code@auto:last"], n_ticks=1_000_000, period_ticks=10)
-    keys = [x.key for x in r]
+    keys = [x.packing_record_key for x in r]
     assert keys == ["detuning_m@10:min", "detuning_m@10:max", "reloma@20:mean", "heater_code@100:last"]
-    d = experiment.default_records(1_218_000_000, 10)
+    d = experiment.assembly_standard_records(1_218_000_000, 10)
     assert all(x.decimation == 121_800 for x in d) and 1_218_000_000 // d[0].decimation <= 10_000
 
 
@@ -286,7 +286,7 @@ def _fake_metrics(B=2, N=3, **over):
 def test_world_summary():
     ttl = np.array([[1e-3, 2e-3, 3e-3], [1e-3, np.nan, 1e-3]])
     pen = np.array([[0.1, 0.5, np.nan], [0.2, 0.2, 0.2]])
-    ws = experiment.world_summary(_fake_metrics(time_to_lock_s=ttl, oma_penalty_db=pen,
+    ws = experiment.packing_world_scores(_fake_metrics(time_to_lock_s=ttl, oma_penalty_db=pen,
                                                 wrong_line_final=np.array([[0, 1, 1], [0, 0, 0]], bool)))
     assert ws["time_to_lock_s"].tolist() == [3e-3, math.inf]       # a ring that ends unlocked: inf
     assert np.allclose(ws["oma_penalty_db_worst"], [0.5, 0.2])     # NaN rings ignored
@@ -297,7 +297,7 @@ def test_world_summary():
 def test_criteria_ops_reduce_and_cases():
     m1 = _fake_metrics(max_abs_lock_error_pm=np.array([[1.0, 2.0, 7.0], [1.0, 1.0, 1.0]]))
     m2 = _fake_metrics(max_abs_lock_error_pm=np.array([[1.0, 2.0, 3.0], [1.0, 1.0, np.nan]]))
-    crit = scoring._criteria([
+    crit = scoring.assembly_criteria([
         {"id": "a", "metric": "max_abs_lock_error_pm", "op": "<=", "value": 5.0},
         {"id": "b", "metric": "max_abs_lock_error_pm", "op": "<=", "value": 5.0, "rings": [0, 1]},
         {"id": "c", "metric": "max_abs_lock_error_pm", "op": "<=", "value": 5.0, "cases": ["x/"]},
@@ -307,7 +307,7 @@ def test_criteria_ops_reduce_and_cases():
         {"id": "g", "metric": "wrong_line_rings", "op": "==", "value": 0},
         {"id": "h", "metric": "nonexistent", "op": "==", "value": 0},
     ])
-    ev = {e["id"]: e for e in experiment.evaluate_criteria(crit, {"main": m1, "x/w": m2})}
+    ev = {e["id"]: e for e in experiment.validation_experiment_criteria(crit, {"main": m1, "x/w": m2})}
     assert not ev["a"]["pass"] and ev["a"]["worst"] != ev["a"]["worst"]   # NaN in m2 never holds: worst is NaN
     assert ev["b"]["pass"]                                       # rings 0 and 1 only
     assert not ev["c"]["pass"] and set(ev["c"]["per_case"]) == {"x/w"}   # case prefix selection; NaN fails
@@ -317,29 +317,29 @@ def test_criteria_ops_reduce_and_cases():
 
 def test_criteria_reduce_none_honours_rings_and_unknown_metrics_fail_cleanly():
     m = _fake_metrics(max_abs_lock_error_pm=np.array([[1.0, 2.0, 9.0], [1.0, 1.0, 9.0]]))
-    crit = scoring._criteria([
+    crit = scoring.assembly_criteria([
         {"id": "none_rings", "metric": "max_abs_lock_error_pm", "reduce": "none", "rings": [0, 1], "op": "<=",
          "value": 5.0},
         {"id": "none_all", "metric": "max_abs_lock_error_pm", "reduce": "none", "op": "<=", "value": 5.0},
     ])
-    ev = {e["id"]: e for e in experiment.evaluate_criteria(crit, {"main": m})}
+    ev = {e["id"]: e for e in experiment.validation_experiment_criteria(crit, {"main": m})}
     assert ev["none_rings"]["pass"] and ev["none_rings"]["per_case"]["main"]["values"] == [[1.0, 2.0], [1.0, 1.0]]
     assert not ev["none_all"]["pass"]
     # a metrics dict that is not an engine summary (a steady-state survey): an unknown name is a failed criterion,
     # not a crash
     qs = {"code_range_coverage": np.array([1.0]), "world": {"bnd4_max_db": np.array([0.0])}}
-    crit = scoring._criteria([{"id": "x", "metric": "no_such_metric", "op": "==", "value": 0}])
-    (e,) = experiment.evaluate_criteria(crit, {"locked_steady_state": qs})
+    crit = scoring.assembly_criteria([{"id": "x", "metric": "no_such_metric", "op": "==", "value": 0}])
+    (e,) = experiment.validation_experiment_criteria(crit, {"locked_steady_state": qs})
     assert not e["pass"] and "unknown metric" in e["per_case"]["locked_steady_state"]["error"]
 
 
 def test_criteria_nan_never_holds_for_not_equal():
     """NaN fails a '!=' criterion too (a time to lock of a ring that ends unlocked), as it fails every other op."""
     m = {"time_to_lock_s": np.array([[np.nan, 1e-3]])}
-    (ne,) = experiment.evaluate_criteria([experiment.Criterion(id="ne", metric="time_to_lock_s", op="!=", value=0.0)],
+    (ne,) = experiment.validation_experiment_criteria([experiment.Criterion(id="ne", metric="time_to_lock_s", op="!=", value=0.0)],
                                          {"main": m})
     assert not ne["pass"]
-    (ok,) = experiment.evaluate_criteria([experiment.Criterion(id="ok", metric="time_to_lock_s", op="!=", value=0.0)],
+    (ok,) = experiment.validation_experiment_criteria([experiment.Criterion(id="ok", metric="time_to_lock_s", op="!=", value=0.0)],
                                          {"main": {"time_to_lock_s": np.array([[2e-3, 1e-3]])}})
     assert ok["pass"]
 
@@ -424,28 +424,28 @@ def test_a_bad_sweep_point_fails_before_any_case_runs(tmp_path, monkeypatch):
 def test_band_either_sign():
     lo, hi = np.array([[-1.0, -2.0]]), np.array([[2.9, 0.5]])
     m = {"err_min": lo, "err_max": hi}
-    crit = scoring._criteria([{"id": "band", "metric": "err", "op": "band", "value": [-2.2, 3.3]},
+    crit = scoring.assembly_criteria([{"id": "band", "metric": "err", "op": "band", "value": [-2.2, 3.3]},
                                  {"id": "mirror", "metric": "err", "op": "band_either_sign", "value": [-1.0, 3.3]}])
-    ev = {e["id"]: e for e in experiment.evaluate_criteria(crit, {"main": m})}
+    ev = {e["id"]: e for e in experiment.validation_experiment_criteria(crit, {"main": m})}
     assert ev["band"]["pass"]
     # [-2, 2.9] is outside [-1, 3.3] but inside the mirrored band [-3.3, 1.0]? no: 2.9 > 1.0 -> fail
     assert not ev["mirror"]["pass"]
     m2 = {"err_min": np.array([[-3.0]]), "err_max": np.array([[0.8]])}
-    ev2 = {e["id"]: e for e in experiment.evaluate_criteria(crit, {"main": m2})}
+    ev2 = {e["id"]: e for e in experiment.validation_experiment_criteria(crit, {"main": m2})}
     assert ev2["mirror"]["pass"] and not ev2["band"]["pass"]
 
 
 def test_rank_stability_kendall_tau():
     vals = {"a": np.array([1.0, 1.0, 3.0]), "b": np.array([2.0, 2.0, 1.0]), "c": np.array([3.0, 3.0, 2.0])}
     nom = {"a": 1.0, "b": 2.0, "c": 3.0}
-    rs = experiment.rank_stability(vals, nom)
+    rs = experiment.validation_rank_stability(vals, nom)
     assert rs["nominal_order"] == ["a", "b", "c"]
     assert rs["n_worlds"] == 3 and math.isclose(rs["frac_same_order"], 2 / 3)
     assert math.isclose(rs["tau_min"], -1 / 3) and math.isclose(rs["tau_mean"], (1 + 1 - 1 / 3) / 3)
     # NaN and inf count as worst; one controller -> undefined
-    rs2 = experiment.rank_stability({"a": np.array([np.nan]), "b": np.array([1.0])}, {"a": 0.0, "b": 1.0})
+    rs2 = experiment.validation_rank_stability({"a": np.array([np.nan]), "b": np.array([1.0])}, {"a": 0.0, "b": 1.0})
     assert rs2["tau_mean"] == -1.0
-    assert experiment.rank_stability({"a": np.array([1.0])}, {"a": 1.0})["n_worlds"] == 0
+    assert experiment.validation_rank_stability({"a": np.array([1.0])}, {"a": 1.0})["n_worlds"] == 0
 
 
 def test_plant_fingerprint_covers_plant_controller_and_start_only(tmp_path):
@@ -579,3 +579,63 @@ def test_extension_keys_known_to_the_schema_are_read_from_the_config(tmp_path, m
     exp = experiment.load(_write(tmp_path, "e.yaml", text))
     assert exp.cfg.helper_device_value("experiment.start") == "warm"                # validated by mrm.params now
     assert exp.options["start"] == "warm" and exp.options["self_reference"] == {"duration_s": 0.01}
+
+
+def test_acceptance_requires_observations_in_every_selected_ring():
+    """An empty measurement or a missing ring flag cannot establish that a device passed."""
+    for reduction in ("none", "any", "all"):
+        criterion = experiment.Criterion("lock", "lock", "==", 1, reduce=reduction)
+        for readings in (np.empty((1, 0)), np.array([[1.0, np.nan]])):
+            outcome, = experiment.validation_experiment_criteria([criterion], {"device": {"lock": readings}})
+            assert not outcome["pass"]
+    for rings in ((), (-1,), (0, 0), (1.5,), (True,)):
+        with pytest.raises(experiment.ExperimentError, match="rings"):
+            experiment.Criterion("lock", "lock", "==", 1, rings=rings)
+    criterion = experiment.Criterion("lock", "lock", "==", 1, rings=(4,))
+    outcome, = experiment.validation_experiment_criteria([criterion], {"device": {"lock": np.ones((1, 2))}})
+    assert not outcome["pass"] and "shape" in outcome["per_case"]["device"]["error"]
+
+
+def test_acceptance_preserves_large_counter_values_and_failed_lock_times():
+    """A single count and an infinite lock time must survive comparison and the displayed worst reading."""
+    limit = 2**63
+    criterion = experiment.Criterion("events", "edges", "<=", limit)
+    outcome, = experiment.validation_experiment_criteria([criterion], {"device": {"edges": np.array([limit + 1], np.uint64)}})
+    assert not outcome["pass"] and outcome["worst"] == limit + 1
+    criterion = experiment.Criterion("delay", "lock_s", "<=", 1.0)
+    outcome, = experiment.validation_experiment_criteria([criterion], {"device": {"lock_s": np.array([np.inf])}})
+    assert not outcome["pass"] and outcome["worst"] == math.inf
+    scores = experiment.packing_world_scores(_fake_metrics(time_to_lock_s=np.array([[0.1, np.inf, 0.2], [0.2, 0.1, 0.3]])))
+    assert scores["time_to_lock_s"].tolist() == [math.inf, 0.3]
+
+
+def test_population_distinguishes_the_full_sample_from_finite_lock_times():
+    """One locked device and one that never locks have an infinite overall mean and a measurable conditional mean."""
+    from mrm.sim.experiments.population import packing_world_quantiles
+    result = packing_world_quantiles(np.array([0.004, np.inf, np.nan]))
+    assert (result["n"], result["nan"], result["n_finite"]) == (3, 1, 1)
+    assert result["mean"] == math.inf and result["finite_mean"] == 0.004
+    assert result["p50"] == 0.004 and result["p95"] == math.inf
+
+
+def test_identical_five_controller_order_and_infinite_costs():
+    """Report an unchanged ordering even when floating-point Kendall tau is a fraction below one."""
+    nominal = {"first": -math.inf, "second": 0.0, "third": 1.0, "fourth": 1.2e300, "fifth": math.inf}
+    results = {name: np.array([value, value]) for name, value in nominal.items()}
+    report = experiment.validation_rank_stability(results, nominal)
+    assert report["frac_same_order"] == report["frac_defined"] == 1.0
+    assert report["median_order"] == report["nominal_order"] == list(nominal)
+
+
+def test_record_window_rejects_fractional_or_misspelled_inputs():
+    """Silently shortening the averaging window or ignoring a mistyped reducer changes the plotted data."""
+    from mrm.sim.metrics import RecordSpec, RecordSet
+    for dec in (1.5, True, 0, np.inf):
+        with pytest.raises(ValueError, match="ticks"):
+            RecordSpec("detuning_m", dec)
+        with pytest.raises(ValueError, match="ticks"):
+            RecordSet.assembly_record_buffers([("detuning_m", dec, "max")], 1, 1, 10)
+        with pytest.raises(experiment.ExperimentError, match="ticks"):
+            experiment.assembly_experiment_records([{"channel": "detuning_m", "decimation": dec}], n_ticks=10, period_ticks=1)
+    with pytest.raises(experiment.ExperimentError, match="unknown fields"):
+        experiment.assembly_experiment_records([{"channel": "detuning_m", "reducr": "max"}], n_ticks=10, period_ticks=1)

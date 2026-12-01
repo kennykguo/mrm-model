@@ -147,10 +147,10 @@ class _SampleSeries:
     def __init__(self, R):
         tr = R["cr"].trace
         self.dt = R["dt"]
-        key = RecordSpec("t_ring_k", SAMPLE, "mean").key
+        key = RecordSpec("t_ring_k", SAMPLE, "mean").packing_record_key
         self.t_end = np.asarray(tr[key]["t_s"], float)                      # window ends (s)
         self.T = self.t_end.size
-        self.rec = {(f, red): np.asarray(tr[RecordSpec(f, SAMPLE, red).key]["value"], float)[:, 0, :]
+        self.rec = {(f, red): np.asarray(tr[RecordSpec(f, SAMPLE, red).packing_record_key]["value"], float)[:, 0, :]
                     for f, red in STATS_RECORDS}
         plant = R["plant"]
         u_t = np.asarray(plant.u_ticks)
@@ -558,8 +558,8 @@ def xt_json(R, frames_s, checks):
     t = np.asarray(frames_s, float)
     sel = (t - fs) >= sf - 1e-12
     tr = R["cr"].trace
-    t_ring = np.asarray(tr[RecordSpec("t_ring_k", sd["dec"], "mean").key]["value"], float)[:, 0, :]
-    t_base = np.asarray(tr[RecordSpec("t_base_k", sd["dec"], "mean").key]["value"], float)[:, 0, :]
+    t_ring = np.asarray(tr[RecordSpec("t_ring_k", sd["dec"], "mean").packing_record_key]["value"], float)[:, 0, :]
+    t_base = np.asarray(tr[RecordSpec("t_base_k", sd["dec"], "mean").packing_record_key]["value"], float)[:, 0, :]
     d = ring.sum(axis=2) + t_base - t_ring
     checks[sd["id"]].setdefault("crosstalk", {})["frame_split_sum_plus_base_minus_t_ring_k"] = {
         "max_abs": jnum(np.max(np.abs(d)), 3), "median_abs": jnum(np.median(np.abs(d)), 3),

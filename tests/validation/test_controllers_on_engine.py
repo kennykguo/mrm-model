@@ -65,7 +65,7 @@ runner = pytest.importorskip("mrm.sim.runner")
 from mrm import params                                    # noqa: E402
 from mrm.control import registry                          # noqa: E402
 from mrm.scenarios import library                         # noqa: E402
-from mrm.sim.metrics import RecordSpec, envelope          # noqa: E402
+from mrm.sim.metrics import RecordSpec, assembly_record_envelope          # noqa: E402
 
 pytestmark = pytest.mark.slow
 ROOT = Path(__file__).resolve().parents[2]
@@ -122,7 +122,7 @@ def _load_g26(extra=()):
 
 #: what each run records, every DEC ticks: detuning (mean and min/max envelope), relOMA and the oracle's, the lines,
 #: the heater code, and each ring's maximum monitor-PD temperature over every 100 DEC ticks (1 ms)
-RECORD = [RecordSpec("detuning_m", DEC, "mean"), *envelope("detuning_m", DEC), RecordSpec("reloma", DEC, "mean"),
+RECORD = [RecordSpec("detuning_m", DEC, "mean"), *assembly_record_envelope("detuning_m", DEC), RecordSpec("reloma", DEC, "mean"),
           RecordSpec("oracle_reloma", DEC, "mean"), RecordSpec("line_on", DEC, "last"),
           RecordSpec("declared_line", DEC, "last"), RecordSpec("heater_code", DEC, "last"),
           RecordSpec("t_pd_k", 100 * DEC, "max")]

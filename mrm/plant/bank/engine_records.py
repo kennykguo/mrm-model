@@ -142,7 +142,7 @@ def assembly_engine_records(
         histogram=hist,
     )
     plant.metrics_state = metrics_st
-    rec = RecordSet.build(plant._record_specs, B, N, max(plant._record_ticks, 0))
+    rec = RecordSet.assembly_record_buffers(plant._record_specs, B, N, max(plant._record_ticks, 0))
     plant.records_state = rec
     # self-heating numerics
     n_outer_auto = 1

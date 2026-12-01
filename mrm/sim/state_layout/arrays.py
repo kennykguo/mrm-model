@@ -231,13 +231,13 @@ KSTATE = (
     A("truth_line", "Truth of each line: [chip input power, bus output power, wavelength].", "W, W, m", "(B, 3, L)",
       "truth", "truth: truth._truth_a", "line_float.pchip selfheat.l_pout line_float.lam"),
     A("rec_acc", "Record accumulators of the open decimation window.", "", "(B, R, N)", "truth",
-      "metrics: metrics.record_tick_row", "S.truth P.rec_i"),
+      "metrics: metrics.packing_record_step", "S.truth P.rec_i"),
     A("rec_cnt", "Ticks in the open decimation window of each record.", "count", "(B, R)", "truth",
-      "metrics: metrics.record_tick_row", "P.rec_i"),
-    A("rec_idx", "Samples written by each record.", "count", "(B, R)", "truth", "metrics: metrics.record_tick_row",
+      "metrics: metrics.packing_record_step", "P.rec_i"),
+    A("rec_idx", "Samples written by each record.", "count", "(B, R)", "truth", "metrics: metrics.packing_record_step",
       "P.rec_i"),
     A("trace", "Decimated record traces: record r owns the slots rec_i[r, 3] to rec_i[r, 3] + rec_i[r, 4] - 1, one "
       "slot per completed window, one value per ring.", "", "(B, S_total, N)", "truth",
-      "metrics: metrics.record_tick_row", "S.rec_acc S.rec_cnt P.rec_i"),
+      "metrics: metrics.packing_record_step", "S.rec_acc S.rec_cnt P.rec_i"),
 )
 KSTATE_NAMES = tuple(a.name for a in KSTATE)

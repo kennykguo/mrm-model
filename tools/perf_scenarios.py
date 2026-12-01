@@ -45,7 +45,7 @@ from mrm.control import registry  # noqa: E402
 from mrm.scenarios import generators  # noqa: E402
 from mrm.scenarios import library  # noqa: E402
 from mrm.sim import runner  # noqa: E402
-from mrm.sim.metrics import RecordSpec, envelope  # noqa: E402
+from mrm.sim.metrics import RecordSpec, assembly_record_envelope  # noqa: E402
 
 #: the per-ring fields every scenario records (Truth, sensor and command values)
 FIELDS = ("t_ring_k", "t_heater_k", "t_pd_k", "p_heater_w", "p_abs_w", "lam_res_m", "detuning_m", "p_drop_w",
@@ -67,7 +67,7 @@ def record_specs(dec, reducer="last", fields=FIELDS, env=("detuning_m", "t_ring_
     specs = [RecordSpec(f, dec, reducer) for f in fields]
     if dec > 1:
         for f in env:
-            specs += envelope(f, dec)
+            specs += assembly_record_envelope(f, dec)
     return specs
 
 

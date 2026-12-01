@@ -159,7 +159,7 @@ def test_scored_metrics_equal_the_scored_ticks_of_a_full_trace_and_keep_the_orac
         part = runner.run("g26", "pi_lock_c", "static", record=rec, metrics=tgt, score_from_s=4e-3, **kw)
         fo = runner.run("g26", "pi_lock_c", "static", metrics={"lock_reference": "oracle"}, **kw)
         so = runner.run("g26", "pi_lock_c", "static", metrics={"lock_reference": "oracle"}, score_from_s=4e-3, **kw)
-    d = full.trace[rec[0].key]["value"][4000:]                   # (ticks, B, N) m: the scored ticks
+    d = full.trace[rec[0].packing_record_key]["value"][4000:]                   # (ticks, B, N) m: the scored ticks
     m = part.metrics
     assert np.array_equal(m["max_abs_detuning_pm"], np.abs(d).max(axis=0) * 1e12)
     assert np.array_equal(m["max_abs_lock_error_pm"], np.abs(d - 100.0 * 1e-12).max(axis=0) * 1e12)

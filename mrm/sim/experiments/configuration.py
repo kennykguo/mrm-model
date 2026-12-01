@@ -16,10 +16,8 @@ from typing import Any, Mapping, Sequence
 import numpy as np
 
 from mrm.params.config import Config
-from mrm.sim.experiments.scoring import (
-    _criteria,
-    parse_records,
-)
+from mrm.sim.experiments.recording import assembly_experiment_records
+from mrm.sim.experiments.scoring import assembly_criteria
 from mrm.sim.experiments.settings import (
     _EXTENSION_BY_NAME,
     EXTENSION_KEYS,
@@ -510,9 +508,9 @@ def _validate_options(opts: Mapping) -> dict:
             raise ExperimentError(f"experiment.self_reference: window_s {vals['window_s']} s exceeds the pre-run "
                                   f"duration_s {vals['duration_s']} s")
     if out.get("record") is not None:
-        parse_records(out["record"], n_ticks=1000, period_ticks=10)   # syntax check only
+        assembly_experiment_records(out["record"], n_ticks=1000, period_ticks=10)   # syntax check only
     if out.get("acceptance") is not None:
-        _criteria(out["acceptance"])
+        assembly_criteria(out["acceptance"])
     if out.get("rank_metrics") is not None:
         bad = [str(k) for k in out["rank_metrics"] if k not in RANKABLE]
         if bad or not out["rank_metrics"]:

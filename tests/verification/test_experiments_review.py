@@ -86,9 +86,9 @@ def test_order_changes_count_a_hop_that_max_detuning_misses():
     assert m["max_abs_detuning_pm"][0, 0] < 5000.0
     assert np.array_equal(m["world"]["order_changes"], m["order_changes"].sum(axis=1))
     exp = experiment.load(ROOT / "experiments" / "acceptance" / "a4_soak.yaml")
-    crit = [c for c in scoring._criteria(exp.option("acceptance")) if c.id == "A4-hop"]
+    crit = [c for c in scoring.assembly_criteria(exp.option("acceptance")) if c.id == "A4-hop"]
     assert len(crit) == 1 and crit[0].metric == "order_changes"
-    ev = experiment.evaluate_criteria(crit, {"main": m})
+    ev = experiment.validation_experiment_criteria(crit, {"main": m})
     assert not ev[0]["pass"]
 
 

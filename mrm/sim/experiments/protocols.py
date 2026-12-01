@@ -24,13 +24,8 @@ from mrm.sim.experiments.configuration import (
     Experiment,
     _corners,
 )
-from mrm.sim.experiments.scoring import (
-    _criteria,
-    _quantiles,
-    evaluate_criteria,
-    rank_stability,
-    world_summary,
-)
+from mrm.sim.experiments.population import packing_world_quantiles, validation_rank_stability, packing_world_scores
+from mrm.sim.experiments.scoring import assembly_criteria, validation_experiment_criteria
 from mrm.sim.experiments.settings import (
     Q1_CAVEAT,
     RANK_METRICS,
@@ -66,7 +61,7 @@ _METRIC_LABELS = {
     "excursion_max_s": "Longest lock excursion (s)",
     "time_unlocked_s": "Time unlocked, summed across rings (ring-seconds)",
     "wrong_line_rings": "Rings on a foreign line at the end",
-    "time_to_lock_s": "Time until every ring reached lock (s)",
+    "time_to_lock_s": "Time from scoring start until all rings held their final lock (s)",
     "unlocked_rings": "Rings unlocked at the end",
     "max_abs_lock_error_pm": "Largest absolute lock error (pm)",
     "mean_reloma_db": "Mean relative optical modulation amplitude (dB)",
@@ -102,10 +97,10 @@ def _refuse_compression(exp: Experiment, kind: str) -> None:
 # evaluate experiment.acceptance on the case results (every kind) - appends the table to the report.
 def _criteria_step(exp: Experiment, results: Sequence[CaseResult], lines: list[str], summary: dict,
                    title: str = "") -> tuple[bool | None, str]:
-    crit = _criteria(exp.option("acceptance")) if exp.option("acceptance") else []
+    crit = assembly_criteria(exp.option("acceptance")) if exp.option("acceptance") else []
     if not crit:
         return None, "ok"
-    ev = evaluate_criteria(crit, {r.label: r.metrics for r in results if r.group != "convergence"})
+    ev = validation_experiment_criteria(crit, {r.label: r.metrics for r in results if r.group != "convergence"})
     summary["criteria"] = ev
     passed = all(e["pass"] for e in ev)
     lines.append("")
@@ -125,7 +120,7 @@ def _kind_run(exp: Experiment, log) -> tuple[dict, list[CaseResult], list[str], 
         return summary, results, lines, None, "refused", extra
     r = _execute(exp, main, log)
     results.append(r)
-    ws = world_summary(r.metrics)
+    ws = packing_world_scores(r.metrics)
     summary = {"status": "ok", "world_summary": {k: v.tolist() for k, v in ws.items()},
                "start": main.start, "batch": main.batch, "duration_s": main.duration_s}
     lines.append(f"start {main.start}; B = {main.batch}; {main.duration_s:g} s simulated; wall {r.wall_s:.1f} s")
@@ -195,9 +190,9 @@ def _kind_sweep(exp, log):
     for c in cases:
         r = _execute(exp, c, log)
         results.append(r)
-        rows[f"{c.label} {json.dumps(c.meta['assignment'], default=str)}"] = world_summary(r.metrics)
+        rows[f"{c.label} {json.dumps(c.meta['assignment'], default=str)}"] = packing_world_scores(r.metrics)
         pts.append({"label": c.label, "assignment": c.meta["assignment"],
-                    "world_summary": {k: v.tolist() for k, v in world_summary(r.metrics).items()}})
+                    "world_summary": {k: v.tolist() for k, v in packing_world_scores(r.metrics).items()}})
     lines = _report_header(exp, any(c.controller is not None for c in cases)) + helper_format_world_table(rows)
     summary = {"points": pts}
     passed, status = _criteria_step(exp, results, lines, summary, "every point")
@@ -212,17 +207,18 @@ def _kind_mc(exp, log):
     results = [_execute(exp, c, log) for c in cases]
     ws = {}
     for r in results:
-        for k, v in world_summary(r.metrics).items():
+        for k, v in packing_world_scores(r.metrics).items():
             ws.setdefault(k, []).append(v)
     ws = {k: np.concatenate(v) for k, v in ws.items()}
-    q = {k: _quantiles(v) for k, v in ws.items()}
+    q = {k: packing_world_quantiles(v) for k, v in ws.items()}
     lines = _report_header(exp, any(c.controller is not None for c in cases))
     lines.append(f"{len(ws['excursion_count'])} worlds ({cases[0].uncertainty}, variation {cases[0].variation})")
-    lines.append("| metric | p5 | p25 | p50 | p75 | p95 | max | nan |")
+    lines.append("Each column summarizes the simulated devices. The median is p50. Missing values have their own count.")
+    lines.append("| metric | p5 | p25 | p50 | p75 | p95 | maximum | missing |")
     lines.append("|---|---|---|---|---|---|---|---|")
     for k in [k for k in _REPORT_METRICS if k in q]:
         d = q.get(k, {})
-        lines.append(f"| {k} | " + " | ".join(_fmt(d.get(x)) for x in ("p5", "p25", "p50", "p75", "p95", "max"))
+        lines.append(f"| {_METRIC_LABELS[k]} | " + " | ".join(_fmt(d.get(x)) for x in ("p5", "p25", "p50", "p75", "p95", "max"))
                      + f" | {d.get('nan', 0)} |")
     summary = {"quantiles": q, "world_summary": {k: v.tolist() for k, v in ws.items()}}
     passed, status = _criteria_step(exp, results, lines, summary, "every world")
@@ -250,7 +246,7 @@ def _compare_like(exp, log, kind):
         r = _execute(exp, c, log)
         results.append(r)
         g = by_group.setdefault(c.group, {"nominal": None, "corners": {}, "worlds": None, "main": None})
-        ws = world_summary(r.metrics)
+        ws = packing_world_scores(r.metrics)
         s = c.meta.get("set")
         if s == "nominal":
             g["nominal"] = ws
@@ -282,7 +278,7 @@ def _compare_like(exp, log, kind):
             d["worst_corner"] = worst
             d["worst_corner_overall"] = _worst_corner_overall(g["corners"])
         if g["worlds"] is not None:
-            d["quantiles"] = {k: _quantiles(v) for k, v in g["worlds"].items()}
+            d["quantiles"] = {k: packing_world_quantiles(v) for k, v in g["worlds"].items()}
         summary["controllers"][lab] = d
     # ranking stability
     if kind == "compare" and len(by_group) >= 2:
@@ -298,7 +294,7 @@ def _compare_like(exp, log, kind):
                 vals[lab] = np.concatenate(parts) if parts else np.zeros(0)
                 nom[lab] = float(g["nominal"][k][0]) if g["nominal"] is not None else np.nan
             if all(v.size for v in vals.values()):
-                summary["rank_stability"][k] = rank_stability(vals, nom)
+                summary["rank_stability"][k] = validation_rank_stability(vals, nom)
     # report
     for lab, d in summary["controllers"].items():
         lines.append("")

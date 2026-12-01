@@ -20,10 +20,7 @@ from mrm.sim.experiments.configuration import (
     _corners_from_names,
     _override_str,
 )
-from mrm.sim.experiments.scoring import (
-    default_records,
-    parse_records,
-)
+from mrm.sim.experiments.recording import assembly_standard_records, assembly_experiment_records
 from mrm.sim.experiments.settings import (
     KINDS,
     NAMED_CORNERS,
@@ -257,7 +254,7 @@ def _execute(exp: Experiment, case: Case, log: Callable = None) -> CaseResult:
     n_ticks = int(round(case.duration_s / float(cfg.helper_device_value("sim.dt_plant_s"))))
     record = case.record
     if case.record_default:
-        record = default_records(n_ticks, _period_ticks(cfg))
+        record = assembly_standard_records(n_ticks, _period_ticks(cfg))
     ref = None
     metrics_kw: dict = {}
     caught: list[str] = []
@@ -277,15 +274,15 @@ def _execute(exp: Experiment, case: Case, log: Callable = None) -> CaseResult:
                                  batch=case.batch, seeds=seeds, record=rec, uncertainty=case.uncertainty,
                                  variation=case.variation, **start_kw, **runner_kw)
             pre_trace = pre_run.trace
-            t_end = np.asarray(pre_trace[rec[0].key]["t_s"])            # window end times in s
+            t_end = np.asarray(pre_trace[rec[0].packing_record_key]["t_s"])            # window end times in s
             # include only complete windows inside the final window_s of the pre-run
             in_window = ((t_end - ref_dec * dt_s) >= (t_end[-1] - win) - 0.5 * dt_s if t_end.size
                          else np.zeros(0, bool))
             if not np.any(in_window):
                 raise ExperimentError(f"experiment.self_reference: no complete {ref_dec}-tick window inside the last "
                                       f"window_s = {win} s of the {dur} s pre-run")
-            d_ref = np.median(np.asarray(pre_trace[rec[0].key]["value"])[in_window], axis=0) * 1e12    # (B, N) pm
-            i_ref = np.median(np.asarray(pre_trace[rec[1].key]["value"])[in_window], axis=0)           # (B, N) A
+            d_ref = np.median(np.asarray(pre_trace[rec[0].packing_record_key]["value"])[in_window], axis=0) * 1e12    # (B, N) pm
+            i_ref = np.median(np.asarray(pre_trace[rec[1].packing_record_key]["value"])[in_window], axis=0)           # (B, N) A
             ref = {"d_ref_pm": d_ref, "i_monitor_ref_a": i_ref, "duration_s": dur, "window_s": win,
                    "wall_s": pre_run.wall_s, "n_windows": int(np.sum(in_window))}
             metrics_kw = {"lock_reference": "target", "lock_target_pm": d_ref}
@@ -294,8 +291,8 @@ def _execute(exp: Experiment, case: Case, log: Callable = None) -> CaseResult:
             sf_ticks = int(round(float(exp.option("score_from_s") or 0.0) / dt_s))
             mon_dec = _monitor_decimation(n_ticks, sf_ticks)
             mon = [RecordSpec("i_monitor_a", mon_dec, "min"), RecordSpec("i_monitor_a", mon_dec, "max")]
-            have = {r.key for r in (record or [])}
-            record = list(record or []) + [r for r in mon if r.key not in have]
+            have = {r.packing_record_key for r in (record or [])}
+            record = list(record or []) + [r for r in mon if r.packing_record_key not in have]
         score_from_s = exp.option("score_from_s")
         res = runner.run(cfg, _make_controller(entry), sc, duration_s=case.duration_s, batch=case.batch,
                          seeds=seeds, record=record or None, metrics=metrics_kw or None,
@@ -314,10 +311,10 @@ def _execute(exp: Experiment, case: Case, log: Callable = None) -> CaseResult:
     if ws_info.get("order_hopped") is not None:
         metrics["warm_start_order_hopped"] = np.asarray(ws_info["order_hopped"], bool)
     if ref is not None and res.trace:
-        t_w = np.asarray(res.trace[mon[0].key]["t_s"])
+        t_w = np.asarray(res.trace[mon[0].packing_record_key]["t_s"])
         keep = (t_w - mon_dec * dt_s) >= float(exp.option("score_from_s") or 0.0) - 0.5 * dt_s   # windows after it
-        lo = np.asarray(res.trace[mon[0].key]["value"])[keep]
-        hi = np.asarray(res.trace[mon[1].key]["value"])[keep]
+        lo = np.asarray(res.trace[mon[0].packing_record_key]["value"])[keep]
+        hi = np.asarray(res.trace[mon[1].packing_record_key]["value"])[keep]
         iref = ref["i_monitor_ref_a"]
         with np.errstate(divide="ignore", invalid="ignore"):
             metrics["monitor_error_pct_min"] = ((lo.min(axis=0) - iref) / iref * 100.0 if lo.size
@@ -388,13 +385,13 @@ def _plan(exp: Experiment) -> list[Case]:
         rec = exp.option("record")
         n_ticks = int(round(_duration(exp, sc) / float(cfg.helper_device_value("sim.dt_plant_s"))))
         return [Case("main", controller=ctrl, batch=exp.batch, uncertainty=u, variation=v,
-                     duration_s=_duration(exp, sc), record=None if rec is None else parse_records(
+                     duration_s=_duration(exp, sc), record=None if rec is None else assembly_experiment_records(
                          rec, n_ticks=n_ticks, period_ticks=_period_ticks(cfg)),
                      record_default=rec is None, start=_start_of(exp, ctrl, sc), self_reference=sref)]
     dur = _duration(exp, sc)
     n_ticks = int(round(dur / float(cfg.helper_device_value("sim.dt_plant_s"))))
     rec_opt = exp.option("record")
-    rec = parse_records(rec_opt, n_ticks=n_ticks, period_ticks=_period_ticks(cfg)) if rec_opt else None
+    rec = assembly_experiment_records(rec_opt, n_ticks=n_ticks, period_ticks=_period_ticks(cfg)) if rec_opt else None
     if kind == "sweep":
         cases = []
         for i, (assign, ov, alts, centry) in enumerate(_grid_points(exp)):

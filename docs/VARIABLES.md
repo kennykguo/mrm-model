@@ -1099,10 +1099,10 @@ One plant step [k, k + h) runs these parts in this order (mrm.sim.tick.timeline.
 | `S.m_ai` |  | truth | Integer metric accumulators per ring (AI_* of mrm.sim.metrics). |  | (B, N, NAI) | metrics.metrics_tick_row | `P.mp_f` `P.mp_i` `S.m_ref` `ring_bool.popped` `ring_bool.wrong` `ring_float.det` `ring_int.he_reg` `ring_int.order` |
 | `S.m_hist` |  | truth | Detuning histogram per ring (ticks per bin). | count | (B, N, n_bins) | metrics.metrics_tick_row | `P.mp_f` `P.mp_i` `ring_float.det` |
 | `S.m_runhist` |  | truth | Histogram of excursion run lengths per ring (log2 bins). | count | (B, N, 48) | metrics.metrics_tick_row | `P.mp_f` `S.m_ref` `ring_float.det` |
-| `S.rec_acc` |  | truth | Record accumulators of the open decimation window. |  | (B, R, N) | metrics.record_tick_row | `P.rec_i` |
-| `S.rec_cnt` |  | truth | Ticks in the open decimation window of each record. | count | (B, R) | metrics.record_tick_row | `P.rec_i` |
-| `S.rec_idx` |  | truth | Samples written by each record. | count | (B, R) | metrics.record_tick_row | `P.rec_i` |
-| `S.trace` |  | truth | Decimated record traces: record r owns the slots rec_i[r, 3] to rec_i[r, 3] + rec_i[r, 4] - 1, one slot per completed window, one value per ring. |  | (B, S_total, N) | metrics.record_tick_row | `P.rec_i` `S.rec_acc` `S.rec_cnt` |
+| `S.rec_acc` |  | truth | Record accumulators of the open decimation window. |  | (B, R, N) | metrics.packing_record_step | `P.rec_i` |
+| `S.rec_cnt` |  | truth | Ticks in the open decimation window of each record. | count | (B, R) | metrics.packing_record_step | `P.rec_i` |
+| `S.rec_idx` |  | truth | Samples written by each record. | count | (B, R) | metrics.packing_record_step | `P.rec_i` |
+| `S.trace` |  | truth | Decimated record traces: record r owns the slots rec_i[r, 3] to rec_i[r, 3] + rec_i[r, 4] - 1, one slot per completed window, one value per ring. |  | (B, S_total, N) | metrics.packing_record_step | `P.rec_i` `S.rec_acc` `S.rec_cnt` |
 
 ### Step bookkeeping
 

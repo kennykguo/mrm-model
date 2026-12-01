@@ -106,7 +106,7 @@ EXTENSION_KEYS: tuple[OptionKey, ...] = (
     OptionKey("record", "list", None,
               "Truth records for trace.h5: strings 'field@decimation:reducer' (decimation in ticks or 'auto'; "
               "reducer mean | min | max | last | envelope) or {channel, decimation, reducer} maps; [] records "
-              "nothing. Default: kind run -> default_records(); every other kind -> nothing (metrics only)"),
+              "nothing. Default: kind run -> the standard trace channels; every other kind -> nothing (metrics only)"),
     OptionKey("corners", "list", None,
               "named corners: corner preset names, corner files given by path (copied into inputs/) or {name, "
               "alts: {path: alternative}} maps; their alts are part of the experiment hash. Default: compare and "

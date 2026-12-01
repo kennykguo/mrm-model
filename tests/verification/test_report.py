@@ -314,7 +314,7 @@ def test_injected_worlds_run_on_the_engine():
         f.write_text(report._sensitivity_experiment_yaml("g26", 1).replace("kind: mc", "kind: run").replace(
             "uncertainty: lhs", "uncertainty: nominal").replace("  n_mc: 1\n", "  batch: 1\n"))
         res = experiment.run(str(f), write=False, log=lambda s: None, options={"n_threads": 2, "record": []})
-    nom = experiment.world_summary(res.cases["main"].metrics)
+    nom = experiment.packing_world_scores(res.cases["main"].metrics)
     for k in ("oma_penalty_db_worst", "mean_reloma_db", "excursion_count", "wrong_line_rings"):
         assert world_metrics[k][0] == pytest.approx(float(nom[k][0]), rel=1e-6, abs=1e-9), k
     # and the second row is a different world (H86)

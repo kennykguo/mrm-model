@@ -19,8 +19,8 @@ import numpy as np
 import pytest
 from numba import njit
 
-from mrm.sim.metrics import (AI_ABOVE0, MetricsSpec, MetricsState, RecordSet, RecordSpec, TR, envelope,
-                             metrics_from_trace, metrics_tick_row, record_tick_row, summarize)
+from mrm.sim.metrics import (AI_ABOVE0, MetricsSpec, MetricsState, RecordSet, RecordSpec, TR, assembly_record_envelope,
+                             metrics_from_trace, metrics_tick_row, packing_record_step, summarize)
 
 
 def _metrics_state(B, N, spec=None, dt=1e-6, hist=True):
@@ -67,7 +67,7 @@ def _drive_scalar_trace(det, f, mpf, mpi, zi, zb, z, af, ai, hist, runhist, tv, 
         d[0] = det[k]
         metrics_tick_row(k, 1, mpf, mpi, d, z, zi, zb, z, z, z, z, z, zi, zb, z, z, af, ai, hist, runhist)
         tv[f, 0] = det[k]
-        record_tick_row(1, tv, rec_i, acc, cnt, idx, trace)
+        packing_record_step(1, tv, rec_i, acc, cnt, idx, trace)
 
 
 def _assert_metrics_equal(acc, ref, keys):
@@ -175,14 +175,14 @@ def test_spike_survives_decimation():
     zi = np.zeros(1, np.int64)
     zb = np.zeros(1, bool)
     st.reset(0, np.zeros((1, 1), np.int64))
-    rs = RecordSet.build([RecordSpec("detuning_m", 1000, "mean")] + envelope("detuning_m", 1000), 1, 1, T)
+    rs = RecordSet.assembly_record_buffers([RecordSpec("detuning_m", 1000, "mean")] + assembly_record_envelope("detuning_m", 1000), 1, 1, T)
     tv = np.zeros((len(TR), 1))
     _drive_scalar_trace(det, np.int64(TR["detuning_m"]), st.mpf, st.mpi, zi, zb, z, st.af[0], st.ai[0], st.hist[0],
                         st.runhist[0], tv, rs.rec_i, rs.acc[0], rs.cnt[0], rs.idx[0], rs.trace[0])
     m = summarize(st)
     assert int(m["excursion_count"][0, 0]) == 1
     assert m["excursion_max_s"][0, 0] == pytest.approx(5e-6, abs=1e-12)
-    tr = rs.traces(1e-6)
+    tr = rs.packing_completed_windows(1e-6)
     mean = tr["detuning_m@1000:mean"]["value"][:, 0, 0]
     mx = tr["detuning_m@1000:max"]["value"][:, 0, 0]
     assert mean.size == 1000
@@ -194,16 +194,16 @@ def test_spike_survives_decimation():
 def test_record_reducers_and_multitick_steps():
     """mean / min / max / last over windows, and a multi-tick step of h ticks counts h times (exact multi-tick
     stepping)."""
-    rs = RecordSet.build([("t_ring_k", 4, "mean"), ("t_ring_k", 4, "min"), ("t_ring_k", 4, "max"),
+    rs = RecordSet.assembly_record_buffers([("t_ring_k", 4, "mean"), ("t_ring_k", 4, "min"), ("t_ring_k", 4, "max"),
                           ("t_ring_k", 4, "last")], 1, 2, 16)
     tv = np.zeros((len(TR), 2))
     vals = np.arange(16, dtype=float)
     k = 0
     for h in (1, 1, 2, 4, 1, 1, 2, 4):            # 16 ticks in steps that never straddle a window
         tv[TR["t_ring_k"]] = vals[k]
-        record_tick_row(np.int64(h), tv, rs.rec_i, rs.acc[0], rs.cnt[0], rs.idx[0], rs.trace[0])
+        packing_record_step(np.int64(h), tv, rs.rec_i, rs.acc[0], rs.cnt[0], rs.idx[0], rs.trace[0])
         k += h
-    tr = rs.traces(1e-6)
+    tr = rs.packing_completed_windows(1e-6)
     mean = tr["t_ring_k@4:mean"]["value"][:, 0, 0]
     np.testing.assert_allclose(mean, [(0 + 1 + 2 * 2) / 4, 4.0, (8 + 9 + 2 * 10) / 4, 12.0])
     np.testing.assert_array_equal(tr["t_ring_k@4:min"]["value"][:, 0, 0], [0, 4, 8, 12])
@@ -213,7 +213,7 @@ def test_record_reducers_and_multitick_steps():
     with pytest.raises(ValueError):
         RecordSpec("not_a_field")
     with pytest.raises(ValueError):
-        RecordSet.build([("t_ring_k", 4, "mean"), ("t_ring_k", 4, "mean")], 1, 1, 8)
+        RecordSet.assembly_record_buffers([("t_ring_k", 4, "mean"), ("t_ring_k", 4, "mean")], 1, 1, 8)
 
 
 def test_ber_windows_and_time_above():
@@ -308,3 +308,25 @@ def test_accumulators_equal_trace_metrics_plant(plant_run):
     assert np.all(acc["peak_slew_codes_per_s"] == pytest.approx(2000 / (1000 * plant.dt)))
     assert np.all(acc["heater_energy_j"] > 0)
     assert np.all(np.isfinite(acc["oma_penalty_db"]))
+
+
+def test_missing_reading_invalidates_window_extrema_in_either_order():
+    """The first and last sample of a window have the same effect on whether its extrema are known."""
+    n_ticks = 4
+    specs = [RecordSpec("t_ring_k", n_ticks, kind) for kind in ("mean", "min", "max", "last")]
+    tv = np.zeros((len(TR), 1))
+    for samples in ((np.nan, 2, 3, 4), (1, 2, np.nan, 4)):
+        state = RecordSet.assembly_record_buffers(specs, 1, 1, n_ticks)
+        for sample in samples:
+            tv[TR["t_ring_k"]] = sample
+            packing_record_step(1, tv, state.rec_i, state.acc[0], state.cnt[0], state.idx[0], state.trace[0])
+        outputs = state.packing_completed_windows(1e-6)
+        assert all(np.isnan(outputs[f"t_ring_k@4:{kind}"]["value"].item()) for kind in ("mean", "min", "max"))
+        assert outputs["t_ring_k@4:last"]["value"].item() == 4
+
+
+def test_record_memory_budget_counts_incomplete_windows_before_allocation():
+    """Even with no complete trace sample, every requested channel needs per-ring accumulator storage."""
+    specs = [RecordSpec("t_ring_k", 100, kind) for kind in ("min", "max", "mean")]
+    with pytest.raises(MemoryError, match="record buffers"):
+        RecordSet.assembly_record_buffers(specs, 1, 100_000_000, 0)
