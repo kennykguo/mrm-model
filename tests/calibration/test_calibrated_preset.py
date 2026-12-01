@@ -19,7 +19,7 @@ What is checked:
 5. the thermo-optic world H86 of g26_calibrated selects its own heater leaves and reproduces CAL-3a/3b/4;
 6. g26_calibrated runs the A1 acceptance experiment closed loop without errors;
 7. (integrator) the record's context equals its leaf decisions, and the calibrated G25 bench preset
-   g25_test_vehicle_calibrated equals the record, g26_calibrated and bench_config (also in the H86 world);
+   g25_test_vehicle_calibrated equals the record, g26_calibrated and assembly_fitted_bench (also in the H86 world);
 8. CAL-5 fits ring-level tuning efficiency under both assumed measurement powers.
 """
 from __future__ import annotations
@@ -33,21 +33,21 @@ import pytest
 from mrm import params
 from mrm.calibration import groups
 from mrm.calibration import pipeline, preset
-from mrm.calibration.core import calibration_targets
+from mrm.calibration.core import io_calibration_targets
 from mrm.validation import replicas
 from mrm.validation.targets_io import evaluate
 
 pytestmark = pytest.mark.calibration
 
 HERE = Path(__file__).resolve().parent
-TARGETS = calibration_targets()        # target id -> calibration target (calibration.yaml)
+TARGETS = io_calibration_targets()        # target id -> calibration target (calibration.yaml)
 
 
 @pytest.fixture(scope="module")
 def record():
     if not pipeline.RESULTS_PATH.exists():
         pytest.skip("no fit record: run python -m mrm.calibration")
-    return pipeline.load_results()
+    return pipeline.io_load_fit_record()
 
 
 @pytest.fixture(scope="module")
@@ -140,18 +140,18 @@ def test_loss_worlds_hold_the_solver_dispersion(record):
     disp_solver = params.io_load_device(groups.BENCH).helper_device_value(groups.LEAF_COUPLER_DISPERSION)
     # the problems' own context (the heater leaves fitted before coupling_er) plus the dispersion fitted for the
     # nominal world (as the pipeline's context carries it after the group)
-    leak = pipeline.coupling_context(record)
+    leak = pipeline.assembly_coupling_context(record)
     leak.device[groups.LEAF_COUPLER_DISPERSION] = record["context"]["device"][groups.LEAF_COUPLER_DISPERSION]
-    probs = {p.hypothesis: p for p in groups.coupling_er_problems(leak, TARGETS)}
+    probs = {p.hypothesis: p for p in groups.assembly_coupling_er_problems(leak, TARGETS)}
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         for h in ("over/ring_t_loss/floor", "over/heater_t_loss/floor"):
             assert g["fits"][h]["fixed"][groups.LEAF_COUPLER_DISPERSION] == pytest.approx(disp_solver, rel=1e-12)
-            assert probs[h].chi2(g["fits"][h]["theta"]) == pytest.approx(g["fits"][h]["chi2"], rel=1e-9)
+            assert probs[h].validation_chi_squared(g["fits"][h]["theta"]) == pytest.approx(g["fits"][h]["chi2"], rel=1e-9)
         for w, h in (("er_mechanism=ring_t_loss", "over/ring_t_loss/floor"),
                      ("er_mechanism=heater_t_loss", "over/heater_t_loss/floor")):
             rec = g["extra"]["composed_worlds"][w]
-            assert probs[h].chi2({**rec["held"], **rec["theta"]}) == pytest.approx(rec["chi2"], rel=1e-6)
+            assert probs[h].validation_chi_squared({**rec["held"], **rec["theta"]}) == pytest.approx(rec["chi2"], rel=1e-6)
 
 
 def test_preset_equals_the_fit_record(cfg, record):
@@ -164,9 +164,9 @@ def test_preset_equals_the_fit_record(cfg, record):
 
 
 def test_record_context_equals_its_decisions(record):
-    """The context (read by bench_config and by every --groups rerun) is what a full serial run leaves: the written
+    """The context (read by assembly_fitted_bench and by every --groups rerun) is what a full serial run leaves: the written
     leaf decisions. (A merged review record once kept three values from before the review: this test catches that.)"""
-    ctx = pipeline.context_from_decisions(record)
+    ctx = pipeline.assembly_context_from_decisions(record)
     for scope in ("device", "system"):
         assert record["context"][scope] == ctx[scope], scope
 
@@ -177,7 +177,7 @@ def test_bench_preset_equals_the_record_and_g26_calibrated(cfg, record):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         bench = params.io_load_device(preset.BENCH_PRESET_NAME)
-        bc = preset.bench_config(record)
+        bc = preset.assembly_fitted_bench(record)
         g25 = params.io_load_device(groups.BENCH)
         h86 = params.io_load_device(preset.BENCH_PRESET_NAME, alts={"uncertainty.thermo_optic": "H86"})
         h86_cal = params.io_load_device(preset.PRESET_NAME, alts={"uncertainty.thermo_optic": "H86"})
@@ -196,7 +196,7 @@ def test_bench_preset_equals_the_record_and_g26_calibrated(cfg, record):
 
 
 def test_junction_calibration_fits_one_law_at_both_measurement_powers():
-    problems = groups.junction_problems(groups.Context(), TARGETS)
+    problems = groups.assembly_junction_problems(groups.Context(), TARGETS)
     assert [p.fixed["p_in_dbm"] for p in problems] == [4.0, None]
     assert all([x.path for x in p.params] == [groups.LEAF_JUNCTION_EFF] for p in problems)
 
@@ -208,7 +208,7 @@ def test_bench_preset_and_bench_config_agree(record, tid):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         a = replicas.run_target(t, preset.BENCH_PRESET_NAME)
-        b = replicas.run_target(t, preset.bench_config(record))
+        b = replicas.run_target(t, preset.assembly_fitted_bench(record))
     assert a.status == b.status == "ok", (a.notes, b.notes)
     va, vb = np.asarray(a.value, float).ravel(), np.asarray(b.value, float).ravel()
     tol = 1e-3 if tid == "CAL-2" else 1e-4           # CAL-2: notch depths near critical coupling (log of a near-zero)
@@ -238,9 +238,9 @@ def test_cal4_is_reproduced_by_the_swept_device(record):
     th = g["fits"][g["nominal"]]["theta"]
     ratio = th["heater_self_ratio"] * (th["p_fsr_swept_device_mw"] / th["p_fsr_mw"]
                                        if g["nominal"].endswith("same_rth_heater") else 1.0)
-    ctx = groups.Context(device=preset.bench_overrides(record),
+    ctx = groups.Context(device=dict(record["context"]["device"]),
                          ranges={k: list(v) for k, v in record["context"].get("ranges", {}).items()})
-    cfg = ctx.config(groups.BENCH, {groups.LEAF_P_FSR: th["p_fsr_swept_device_mw"],
+    cfg = ctx.assembly_device(groups.BENCH, {groups.LEAF_P_FSR: th["p_fsr_swept_device_mw"],
                                     groups.LEAF_HEATER_SELF_RATIO: ratio,
                                     groups.LEAF_R_COLD: th["r_cold_ohm"] * th.get("r_cold_swept_device_rel", 1.0)})
     with warnings.catch_warnings():
@@ -273,14 +273,14 @@ def test_thermo_optic_worlds_reproduce_the_heater_targets(cfg, record):
                 assert world.helper_device_value(path) == pytest.approx(th[name], rel=1e-5), (choice, path)
                 assert cfg.leaves[path].alternatives[alt]["value"] == pytest.approx(th[name], rel=1e-5)
             alts = {f"uncertainty.{entry}": choice}
-            dev = {**preset.bench_overrides(record), groups.LEAF_P_FSR: th["p_fsr_mw"],
+            dev = {**dict(record["context"]["device"]), groups.LEAF_P_FSR: th["p_fsr_mw"],
                    groups.LEAF_R_COLD: th["r_cold_ohm"], groups.LEAF_HEATER_SELF_RATIO: th["heater_self_ratio"]}
             ctx = groups.Context(device=dev,
                                  ranges={k: list(v) for k, v in record["context"].get("ranges", {}).items()})
-            r3 = replicas.heater_power_per_fsr(ctx.config(groups.BENCH, alts=alts), TARGETS["CAL-3a"])
+            r3 = replicas.heater_power_per_fsr(ctx.assembly_device(groups.BENCH, alts=alts), TARGETS["CAL-3a"])
             ratio = th["heater_self_ratio"] * (th["p_fsr_swept_device_mw"] / th["p_fsr_mw"]
                                                if wbest.endswith("same_rth_heater") else 1.0)
-            r4 = replicas.resonance_vs_heater_v(ctx.config(groups.BENCH,
+            r4 = replicas.resonance_vs_heater_v(ctx.assembly_device(groups.BENCH,
                                                            {groups.LEAF_P_FSR: th["p_fsr_swept_device_mw"],
                                                             groups.LEAF_HEATER_SELF_RATIO: ratio,
                                                             groups.LEAF_R_COLD: th["r_cold_ohm"]
@@ -300,8 +300,8 @@ def test_cal2_is_reproduced_with_the_fitted_instrument_floor(record):
     fr = g["fits"][key]
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        er = replicas.notch_er_vs_heater_v(preset.bench_config(record), TARGETS["CAL-2"], topology=None).value
-    seen = groups.notch_floor(er, fr["theta"]["notch_floor_db"])
+        er = replicas.notch_er_vs_heater_v(preset.assembly_fitted_bench(record), TARGETS["CAL-2"], topology=None).value
+    seen = groups.physics_instrument_notch_depth(er, fr["theta"]["notch_floor_db"])
     ev = evaluate(TARGETS["CAL-2"], seen)
     assert ev.passed, (er, seen, ev.detail)
 
@@ -316,3 +316,82 @@ def test_a1_closed_loop_runs_on_the_calibrated_preset(tmp_path):
     m = res.metrics if hasattr(res, "metrics") else {}
     assert m is not None
     print(res.report)
+
+
+def test_calibration_report_uses_the_device_in_the_selected_fit():
+    """Two different fit records must produce different optical measurements before either preset is installed."""
+    import copy
+    from mrm.calibration import report
+    base = pipeline.io_load_fit_record()
+    fingerprints = {}
+    for input_nm in (6.0, 9.0, 6.0):
+        record = copy.deepcopy(base)
+        decision = record["groups"]["offset"]["decisions"][0]
+        decision["value"] = input_nm
+        record["context"]["device"][decision["path"]] = input_nm
+        row = report.validation_before_after(record, ids=["CAL-7"], log=lambda _: None)["CAL-7"]
+        assert row["after"]["value"] == pytest.approx(input_nm, abs=1e-4)
+        fingerprint = row["plant_after_fingerprint"]
+        assert fingerprints.setdefault(input_nm, fingerprint) == fingerprint
+    assert len(set(fingerprints.values())) == 2
+
+
+@pytest.mark.parametrize("writer", [preset.io_write_bank_preset, preset.io_write_bench_preset])
+def test_rejected_fitted_device_preserves_the_previous_preset(tmp_path, writer):
+    """A negative fitted heater resistance must leave the existing usable device and its file mode intact."""
+    record = pipeline.io_load_fit_record()
+    destination = tmp_path / "fitted.yaml"
+    writer(record, destination)
+    previous = destination.read_bytes()
+    destination.chmod(0o640)
+    writer(record, destination)
+    assert destination.stat().st_mode & 0o777 == 0o640
+    decision = next(d for d in record["groups"]["heater"]["decisions"] if d["path"] == groups.LEAF_R_COLD)
+    decision["value"] = -1.0
+    with pytest.raises(params.ConfigError):
+        writer(record, destination)
+    assert destination.read_bytes() == previous
+    assert list(tmp_path.iterdir()) == [destination]
+
+
+def test_partial_fit_carries_the_same_measurements_from_memory_and_disk(tmp_path, monkeypatch):
+    """A later partial fit must carry all original group measurements and only consume earlier groups' decisions."""
+    from mrm.calibration.core import HypothesisResult
+    from mrm.calibration.fitting.records import CalibrationRun, GroupResult, packing_calibration_record
+    prior = pipeline.io_load_fit_record()
+    original = CalibrationRun("earlier", "abc", {}, prior["context"], previous_groups=prior["groups"])
+    source = packing_calibration_record(original)
+    earlier = pipeline.assembly_context_from_decisions(source, ("heater", "coupling_er"))
+    def fit_offset(name, context, targets, **kwargs):
+        assert name == "offset"
+        assert context.device == earlier["device"] and context.system == earlier["system"]
+        return GroupResult(name, ["CAL-7"], "empty", {}, HypothesisResult(name, "empty", [], ""), {}, [], {}, 0)
+    monkeypatch.setattr(pipeline, "solver_fit_group", fit_offset)
+    saved = []
+    for i, previous in enumerate([source, original]):
+        path = tmp_path / f"fit-{i}.json"
+        result = pipeline.solver_fit_groups(["offset"], prior=previous, out=path, log=lambda _: None)
+        record = pipeline.io_load_fit_record(path)
+        assert record["groups"]["heater"] == prior["groups"]["heater"]
+        assert record["groups"]["laser"] == prior["groups"]["laser"]
+        assert record["groups"]["offset"]["decisions"] == []
+        assert "ring.optics.resonance_offset_nm" not in record["context"]["device"]
+        assert record["context"] == result.context
+        saved.append(record)
+    assert saved[0]["groups"] == saved[1]["groups"]
+    assert saved[0]["context"] == saved[1]["context"]
+
+
+def test_custom_bench_inherits_only_device_fit_values(tmp_path):
+    """A different filename must not turn the G25 bench into a bank when the fit applies earlier measurements."""
+    path = tmp_path / "my-bench.yaml"
+    path.write_text("extends: g25_test_vehicle\nmeta: {name: my-bench, kind: preset}\n")
+    field = "laser.power_per_line_dbm"
+    original = params.io_load_device(groups.BENCH).helper_device_value(field)
+    bank_power = params.io_load_device(groups.BANK).helper_device_value(field) + 0.25
+    context = groups.Context(system={field: bank_power}, ranges={groups.LEAF_R_COLD: [25.0, 80.0]})
+    for bench in (groups.BENCH, path, str(path)):
+        resolved = context.assembly_device(bench)
+        assert resolved.helper_device_value(field) == original
+        assert tuple(resolved.leaves[groups.LEAF_R_COLD].range) == (25.0, 80.0)
+    assert context.assembly_device(groups.BANK).helper_device_value(field) == pytest.approx(bank_power)

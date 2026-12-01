@@ -41,7 +41,7 @@ Run the advisory reviewer from the repository root. Each JSON report identifies 
 .venv/bin/python -m linting.semantics.package_review --output runs/checks/semantics
 ```
 
-Add `--status` to the same command to count completed reviews that match today’s code, outstanding functions and failed attempts. Add `--jobs 4` to review four modules at once. By default the reviewer makes up to two attempts per function and records any persistent errors.
+Pass a package subdirectory, such as `mrm/calibration`, to review just those modules. Add `--status` to the same command to count completed reviews that match today’s code, outstanding functions and failed attempts. Add `--jobs 4` to review four modules at once. By default the reviewer makes up to two attempts per function and records any persistent errors.
 
 To find outstanding required work, capture `linting/required.py` to a log and search for a module path or rule. The structural rules now include the full package. The module-size and function-alias rules also apply to the plant. Use the current checker output to see which modules still need work.
 

@@ -1,16 +1,9 @@
-# fit declared calibration targets and write presets with evidence for each update.
-# read pipeline.py for group order and decision rules, groups.py for the physical quantities being fitted, and core.py for least squares and profile likelihoods.
-# preset.py writes bank and bench children.
-# report.py compares their predictions with the original presets.
-# latest_fit.json stores the last fit record.
-# only targets/calibration.yaml may be fitted.
-# predictions use validation replicas.
-# a calibrated label requires a narrow, closed, connected profile interval from a declared prior and a fit that meets target tolerances.
-# other fitted values retain their weaker provenance.
-# run with `mrm calibrate`.
-# see docs/handoff/calibration.md for methods and findings.
-from mrm.calibration.core import (FitResult, Param, Problem, Profile, calibration_targets, compare_hypotheses, fit,
-                                  half_prior, profile, restrict, target_residuals)
+"""Fit measured device parameters and retain the evidence for each proposed preset change."""
+from .core import FitResult, Profile, solver_fit_parameters, validation_compare_hypotheses
+from .fit_problem import Param, Problem, assembly_conditional_problem
+from .likelihood import io_calibration_targets, validation_target_residuals
+from .profiles import helper_prior_width_fraction, solver_parameter_profile
 
-__all__ = ["Param", "Problem", "FitResult", "Profile", "calibration_targets", "target_residuals", "fit", "profile",
-           "half_prior", "compare_hypotheses", "restrict"]
+__all__ = ["Param", "Problem", "FitResult", "Profile", "io_calibration_targets", "validation_target_residuals",
+           "solver_fit_parameters", "solver_parameter_profile", "helper_prior_width_fraction",
+           "validation_compare_hypotheses", "assembly_conditional_problem"]

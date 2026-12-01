@@ -12,7 +12,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -45,20 +44,20 @@ def io_calibration_results(
     output_path = Path(args.out)
     # either output-only mode consumes an existing fit. A new fit writes the same record format.
     if not (args.write_preset_only or args.before_after_only):
-        pipeline.run(args.groups, quick=args.quick, out=output_path)
-    record = pipeline.load_results(output_path)
+        pipeline.solver_fit_groups(args.groups, quick=args.quick, out=output_path)
+    record = pipeline.io_load_fit_record(output_path)
     # materialize the bank and bench presets together when requested.
     if not args.before_after_only and not args.no_preset:
-        written = preset.write_preset(record)
+        written = preset.io_write_bank_preset(record)
         print(f"wrote {written}")
-        written = preset.write_bench_preset(record)
+        written = preset.io_write_bench_preset(record)
         print(f"wrote {written}")
     # compare the original and fitted device against the calibration targets when the table is requested.
     if not args.write_preset_only and not args.no_before_after:
         print("before/after (replica primary protocols, calibration targets only):")
         table = report.validation_before_after(record)
         record["before_after"] = table
-        output_path.write_text(json.dumps(record, indent=1, allow_nan=False, default=str))
+        pipeline.io_write_fit_record(record, output_path)
         print(report.helper_format_comparison(table))
     return 0
 

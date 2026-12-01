@@ -109,7 +109,7 @@ the loop holds lock; the published data fit both coupling sides about equally we
 > coupling -> `ring.optics.kappa_d_over_kappa`; doping ->
 > `ring.junction.eff_at_0v_pm_per_v`, `ring.junction.capacitance_at_0v_ff`, `ring.junction.v_bi_v` and the
 > free-carrier loss `ring.optics.loss_budget.alpha_fca_db_per_cm` (`uncertainty.self_heating.eta`); 2025 notch floor ->
-> the instrument-floor nuisance of the CAL-2 fit (`notch_floor`, mrm/calibration/groups.py), not a preset key.
+> the instrument-floor nuisance of the CAL-2 fit (`notch_floor_db` in mrm/calibration/protocols/coupling.py), not a preset key.
 
 ## 5. Controller input and output facts
 
@@ -148,7 +148,7 @@ of your slide 10), and which controller types the hardware allows.
 > `ring.heater.latency_s` (fold the compute time in here: one owner per delay, no compute key),
 > `ring.bias_dac.latency_s`, then pin `uncertainty.timing.latency_scale`; dither -> the reference controller
 > (mrm/control/baselines/: dither_lockin, bias_dither, pi_lock), not a key; set-point -> the CAL-8 hypothesis
-> (`CAL8_SETPOINTS` in mrm/calibration/groups.py) and `metrics.lock_reference` / `metrics.lock_target_pm`;
+> (`CAL8_SETPOINTS` in mrm/calibration/protocols/monitor.py) and `metrics.lock_reference` / `metrics.lock_target_pm`;
 > sensors -> the `temp_sensors` table; readback -> `ring.heater.readback.present`, `ring.heater.readback.rate_hz`,
 > `ring.heater.readback.adc_bits`; bias -> `controller_interface.bind.tx.bias`.
 
@@ -173,7 +173,7 @@ self-heating, one of the largest causes of lost and wrong-channel locks in my mo
 > `driver.level_convention` (pin `uncertainty.driver.levels`), `driver.output_resistance_ohm`; efficiency ->
 > `ring.junction.eff_at_0v_pm_per_v`, `ring.junction.depletion_exponent`; bias axis -> `ring.bias_dac.v_min_v`,
 > `ring.bias_dac.v_max_v`, `driver.level_convention`; 2025 bias-ladder power (generation G25) -> the CAL-5 power
-> hypothesis (`CAL5_POWERS` in mrm/calibration/groups.py) and so `ring.junction.eff_at_0v_pm_per_v`.
+> hypothesis (`CAL5_POWERS` in mrm/calibration/protocols/junction.py) and so `ring.junction.eff_at_0v_pm_per_v`.
 
 ## 7. How "~15 GHz/°C" and "808 °C/s within the MRM" were measured
 

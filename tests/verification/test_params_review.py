@@ -328,13 +328,13 @@ def test_r_cold_range_holds_the_calibrated_droop_worlds():
 
 def test_calibration_r0_prior_is_the_declared_leaf_range():
     """params-13, calibration side: the CAL-3/CAL-4 fit judges R0's half-prior rule on the leaf's declared range
-    [37, 58] (fit bounds [35, 58]). heater_problems first widens the scratch range of the R0 leaf to [25, 80] for the
+    [37, 58] (fit bounds [35, 58]). assembly_heater_problems first widens the scratch range of the R0 leaf to [25, 80] for the
     swept device; the declared range must be read from the preset as written, not from that scratch child (the first
     version of this fix read the scratch child, so the refit's prior was [25, 80])."""
     from mrm.calibration import core as calibration_core
     from mrm.calibration import groups
     ctx = groups.Context()
-    probs = groups.heater_problems(ctx, calibration_core.calibration_targets())
+    probs = groups.assembly_heater_problems(ctx, calibration_core.io_calibration_targets())
     assert ctx.ranges[groups.LEAF_R_COLD] == [25.0, 80.0]                  # the swept device's scratch range
     declared = tuple(float(x) for x in _load_quiet(groups.BENCH).leaves[groups.LEAF_R_COLD].range)
     assert declared == (37.0, 58.0)
@@ -352,9 +352,9 @@ def test_calibrated_geometry_sigma_keeps_the_coupling_jacobian(tmp_path):
     child keeps g26's gap dimensions, width_closes_gaps and coupling Jacobian, and only the width / film ring sigmas
     are scaled."""
     from mrm.calibration import preset
-    raw = preset._raw_g26()
+    raw = preset._io_original_bank()
     var: dict = {}
-    preset._variation_update(var, raw, {"path": "variation.geometry.ring_sigma_scale", "value": 0.5,
+    preset._assembly_fitted_variation(var, raw, {"path": "variation.geometry.ring_sigma_scale", "value": 0.5,
                                         "provenance": "calibrated", "targets": ["CAL-9a"], "note": "test"})
     import yaml
     f = tmp_path / "g26_child.yaml"

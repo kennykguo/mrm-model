@@ -9,7 +9,8 @@ from typing import Any
 
 from mrm.calibration import core
 from mrm.calibration import groups as fit_groups
-from mrm.calibration.core import FitResult, Profile, jsonable
+from mrm.calibration.files import io_publish_fit_file
+from mrm.calibration.core import FitResult, Profile, packing_fit_value
 
 # the fit record of the last run (JSON, schema mrm.calibration.fit/1)
 RESULTS_PATH = Path(__file__).resolve().parents[1] / "latest_fit.json"
@@ -71,51 +72,72 @@ class CalibrationRun:
     notes: list[str] = dataclasses.field(default_factory=list)
     previous_groups: dict[str, dict] = dataclasses.field(default_factory=dict)   # records of groups not rerun
 
-    def decisions(self) -> list[LeafDecision]:
-        return [d for g in self.groups.values() for d in g.decisions]
 
 
-# write the fit record of `res` (JSON, schema `mrm.calibration.fit/1`), groups in `GROUP_ORDER`.
-def write_results(res: CalibrationRun, path: str | Path = RESULTS_PATH) -> Path:
-    path = Path(path)
-    record = {"schema": "mrm.calibration.fit/1", "created_utc": res.created_utc, "git_commit": res.git_commit,
-         "reject_lr": REJECT_LR, "context": res.context, "notes": res.notes, "before_after": res.before_after,
-         "groups": {}}
-    for g in GROUP_ORDER:
-        if g in res.previous_groups and g not in res.groups:
-            record["groups"][g] = res.previous_groups[g]
-    for g, group_result in res.groups.items():
-        record["groups"][g] = {
-            "targets": group_result.targets, "nominal": group_result.nominal, "runtime_s": group_result.runtime_s,
-            "comparison": jsonable(group_result.comparison),
-            "fits": {h: {k: v for k, v in jsonable(f).items() if k != "profiles"} for h,
-                f in group_result.fits.items()},
-            "profiles": {h: {n: jsonable(p) for n, p in ps.items()} for h, ps in group_result.profiles.items()},
-            "decisions": [jsonable(x) for x in group_result.decisions],
-            "extra": jsonable(group_result.extra)}
-    record["groups"] = {g: record["groups"][g] for g in GROUP_ORDER if g in record["groups"]}
-    path.write_text(json.dumps(record, indent=1, allow_nan=False, default=str))
-    return path
+# Preserve a group's fitted hypotheses, parameter intervals and decisions in the public record format.
+def packing_group_record(
+    group: GroupResult,  # group = fit (mixed units) - completed estimates and decisions for one group of measurements - type GroupResult
+) -> dict:  # return = record (mixed units) - serializable group with a separate confidence-profile table - type dict
+    # FitResult also carries an in-memory profile cache. Save each profile once under the hypothesis that produced it.
+    fits = {
+        name: {key: value for key, value in packing_fit_value(fit).items() if key != "profiles"}
+        for name, fit in group.fits.items()
+    }
+    return {
+        "targets": group.targets, "nominal": group.nominal, "runtime_s": group.runtime_s,
+        "comparison": packing_fit_value(group.comparison), "fits": fits,
+        "profiles": packing_fit_value(group.profiles), "decisions": packing_fit_value(group.decisions),
+        "extra": packing_fit_value(group.extra),
+    }
 
 
-# the fit record as a dict.
-def load_results(path: str | Path = RESULTS_PATH) -> dict:
+# Assemble the same complete record whether a later fit receives this object in memory or reads it from disk.
+def packing_calibration_record(
+    run: CalibrationRun,  # run = fit (mixed units) - new measurements, carried groups and device inputs used by the fit - type CalibrationRun
+) -> dict:  # return = record (mixed units) - saved calibration schema with groups in their dependency order - type dict
+    groups = dict(run.previous_groups)
+    groups.update({name: packing_group_record(group) for name, group in run.groups.items()})
+    return {
+        "schema": "mrm.calibration.fit/1", "created_utc": run.created_utc, "git_commit": run.git_commit,
+        "reject_lr": REJECT_LR, "context": run.context, "notes": run.notes, "before_after": run.before_after,
+        "groups": {name: groups[name] for name in GROUP_ORDER if name in groups},
+    }
+
+
+# Publish the whole record after checking that all numerical values have a valid JSON representation.
+def io_write_fit_record(
+    record: Mapping[str, Any],  # record = fit (mixed units) - complete calibration result, including carried groups and comparisons - type mapping
+    path: str | Path = RESULTS_PATH,  # path = destination (1) - JSON file for the completed fit or latest checkpoint - type str | Path
+) -> Path:  # return = file (1) - fit record that can be inspected or reused by a later run - type Path
+    text = json.dumps(record, indent=1, allow_nan=False, default=str)
+    return io_publish_fit_file(path, text)
+
+
+# Read a saved calibration so its parameters and their evidence travel together.
+def io_load_fit_record(
+    path: str | Path = RESULTS_PATH,  # path = source (1) - calibration JSON to inspect or carry into a later fit - type str | Path
+) -> dict:  # return = record (mixed units) - saved group fits, decisions, comparison table and context - type dict
     return json.loads(Path(path).read_text())
 
 
-# the device and system leaves that a full serial run leaves in its context, rebuilt from a record's leaf decisions.
-# `run_group` writes every decision with `write_value`.
-# coupling_er also hands the fitted dispersion to the later groups.
-# a record's `context` must equal this, because `bench_config` and every `--groups` rerun read it.
-# (If a record's context disagrees with its decisions, the before/after table and every rerun use stale leaves.)
-def context_from_decisions(record: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
-    out: dict[str, dict[str, Any]] = {"device": {}, "system": {}}
+# Rebuild the physical values that named fit groups hand to later replica measurements.
+def assembly_context_from_decisions(
+    record: Mapping[str, Any],  # record = fit (mixed units) - group decisions and any conditional alternatives - type mapping
+    names: tuple[str, ...] = GROUP_ORDER,  # names = groups (1) - groups whose decisions have already been applied, in fit order - type tuple[str, ...]
+) -> dict[str, dict[str, Any]]:  # return = context (mixed units) - fitted values shared by both devices or used only by the G26 bank - type dict[str, dict[str, Any]]
+    context: dict[str, dict[str, Any]] = {"device": {}, "system": {}}
     groups = record.get("groups") or {}
-    for g in GROUP_ORDER:
-        for d in (groups.get(g) or {}).get("decisions") or []:
-            p = d.get("path")
-            if d.get("write_value", True) and p and not str(p).startswith("variation.") and p != "uncertainty":
-                out["device" if d.get("scope") == "device" else "system"][p] = d["value"]
-            if g == "coupling_er" and p == fit_groups.LEAF_COUPLER_DISPERSION:
-                out["device"][p] = d["value"]
-    return out
+    # A later group's own decisions must never enter the predictions against which that group is fitted.
+    for name in names:
+        # Every written physical value feeds the corresponding part of the next simulated measurement.
+        for decision in (groups.get(name) or {}).get("decisions", []):
+            path = decision.get("path")
+            # World distributions and hypothesis labels are preset metadata rather than scalar overrides.
+            if not path or path.startswith("variation.") or path == "uncertainty":
+                continue
+            # The nominal coupling world uses its fitted dispersion even when the general decision only writes alternatives.
+            use_dispersion = name == "coupling_er" and path == fit_groups.LEAF_COUPLER_DISPERSION
+            # Transfer a nominal fitted value only when its decision controls the next measurement.
+            if decision.get("write_value", True) or use_dispersion:
+                context[decision["scope"]][path] = decision["value"]
+    return context

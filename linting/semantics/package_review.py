@@ -47,6 +47,34 @@ def status(paths, output, model):
     return counts
 
 
+def review_paths(requested, targets):
+    """Expand package directories once so scoped retries and status use the same definitions."""
+    selected = []
+    for path in requested:
+        path = path.resolve()
+        if path.is_dir():
+            matches = [source for source in targets if source.resolve().is_relative_to(path)]
+            if not matches:
+                raise ValueError(f"no package modules under {path}")
+            selected.extend(matches)
+        else:
+            selected.append(path)
+    return list(dict.fromkeys(selected))
+
+
+def retry_response(model, payload):
+    """Remind the reviewer how to cite its own inputs after a response failed validation."""
+    function = payload["function"].splitlines()
+    first = int(function[0].split(maxsplit=1)[0])
+    last = int(function[-1].split(maxsplit=1)[0])
+    instructions = [f"Use printed function lines {first} through {last} for line and evidence_lines.",
+                    "Use each reviewed line once. A clear step needs local evidence and empty relationship and comment."]
+    if payload["pass"] == "verification":
+        requested = [step["line"] for step in payload["candidates"]]
+        instructions.append(f"Return one judgment for each of these candidate lines, exactly: {requested}.")
+    return model_review.ask_codex(model, dict(payload, response_format_reminder=instructions))
+
+
 def run(paths, output, model, jobs=1, attempts=1):
     reviewer = reviewer_signature(model)
 
@@ -68,8 +96,9 @@ def run(paths, output, model, jobs=1, attempts=1):
                       "model": model, "fingerprint": fingerprint}
             for attempt in range(attempts):
                 try:
+                    retry = {"ask": retry_response} if attempt else {}
                     report["steps"] = model_review.review_function(
-                        model, excerpt.function_lines(lines, node), [], target=(path, name))
+                        model, excerpt.function_lines(lines, node), [], target=(path, name), **retry)
                     break
                 except (ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as error:
                     print(f"  review failed - {error}", flush=True)
@@ -104,13 +133,14 @@ def main():
     if args.jobs < 1 or args.attempts < 1:
         parser.error("--jobs and --attempts must be positive")
     try:
+        paths = review_paths(args.paths, TARGETS)
         if args.status:
-            counts = status(args.paths, args.output, args.model)
+            counts = status(paths, args.output, args.model)
             print(f"{counts['complete']}/{counts.total()} current function reviews complete")
             for state in ("missing", "stale", "failed", "unreadable"):
                 print(f"{state}: {counts[state]}")
             return
-        failures = run(args.paths, args.output, args.model, args.jobs, args.attempts)
+        failures = run(paths, args.output, args.model, args.jobs, args.attempts)
     except (OSError, ValueError) as error:
         parser.exit(2, f"review interrupted - {error}\n")
     if failures:

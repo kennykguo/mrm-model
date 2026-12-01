@@ -1,21 +1,22 @@
 # compare calibration-target predictions before and after applying fitted values.
-# `before_after` runs each target's primary replica protocol twice.
+# Each target uses the same measurement protocol on the original and fitted devices.
 # G25 targets use the original and calibrated bench.
 # other targets use the original and calibrated G26 bank.
-# `format_table` displays residuals.
+# The comparison table reports each residual in the target's units.
 # only calibration targets are read.
 # the fit adds an instrument floor for the notch data and uses a uniform aggressor for the DAC data.
 # this report uses the target file's primary protocol, so its after column tests the calibrated plant under that protocol.
 from __future__ import annotations
 
 import time
+from tempfile import TemporaryDirectory
 import warnings
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 from mrm.calibration import preset
-from mrm.calibration.core import calibration_targets, jsonable
+from mrm.calibration.core import io_calibration_targets, packing_fit_value
 from mrm.params.config import Config
 from mrm.validation import replicas
 from mrm.validation.targets_io import Target, evaluate
@@ -28,37 +29,37 @@ def validation_before_after(
     results: Mapping[str, Any],  # results = fit (1) - fitted device parameters and widened uncertainty ranges - type mapping
     *,
     ids: Sequence[str] | None = None,  # ids = selection (1) - target identifiers to include, all when empty - type sequence of strings or None
-    preset_path: str | Path = preset.PRESET_PATH,  # preset_path = bank (1) - calibrated G26 preset on disk - type path
-    bench_preset_path: str | Path | None = preset.BENCH_PRESET_PATH,  # bench_preset_path = bench (1) - optional calibrated G25 preset on disk - type path or None
+    preset_path: str | Path | None = None,  # preset_path = bank (1) - explicit G26 preset, or None to build the bank from this fit record - type str | Path | None
+    bench_preset_path: str | Path | None = None,  # bench_preset_path = bench (1) - explicit G25 preset, or None to build the bench from this fit record - type str | Path | None
     log: Callable[[str], object] = print,  # log = emit (1) - receive a progress line for each completed comparison - type callable
 ) -> dict[str, dict]:  # return = comparisons (1) - predictions, residuals and device identity keyed by target - type dict
-    # a saved G25 preset pins the fitted device used for the bench measurements.
-    if bench_preset_path is not None and Path(bench_preset_path).exists():
-        bench, bench_name = preset.bank_config(bench_preset_path), Path(bench_preset_path).stem
-    else:
-        # a fit record can reconstruct the calibrated bench before a preset file has been written.
-        bench, bench_name = preset.bench_config(results), "g25_test_vehicle + calibrated device leaves"
-    bank = preset.bank_config(preset_path)
     table = {}
-    # each replica records its own notes and the comparison log reports its verdict.
-    with warnings.catch_warnings():
+    # The input record can describe a new fit while the installed presets still belong to an older calibration.
+    with TemporaryDirectory(prefix="mrm_fit_report_") as work, warnings.catch_warnings():
+        directory = Path(work)
+        # Only an explicit path requests a previously written preset. The default rebuilds each device from these decisions.
+        bank_path = Path(preset_path) if preset_path is not None else preset.io_write_bank_preset(results, directory / f"{preset.PRESET_NAME}.yaml")
+        # The G25 bench receives only fitted device leaves. The G26 bank also receives its own system settings.
+        bench_path = Path(bench_preset_path) if bench_preset_path is not None else preset.io_write_bench_preset(results, directory / f"{preset.BENCH_PRESET_NAME}.yaml")
+        bank, bench = replicas.load_config(bank_path), replicas.load_config(bench_path)
         warnings.simplefilter("ignore")
         # run the original and calibrated model under the same target protocol.
-        for target_id, target in calibration_targets().items():
+        for target_id, target in io_calibration_targets().items():
             # an empty selection requests the complete calibration table.
             if ids and target_id not in ids:
                 continue
             # G25 targets describe the bench chip. Other targets describe the G26 bank.
-            plant, name = (bench, bench_name) if target.generation == "G25" else (bank, Path(preset_path).stem)
+            plant, name = (bench, bench_path.stem) if target.generation == "G25" else (bank, bank_path.stem)
             before = _validation_replica_record(target, None)
             after = _validation_replica_record(target, plant)
-            table[target_id] = {"before": before, "after": after, "plant_after": name, "fit": bool(target.fit)}
+            table[target_id] = {"before": before, "after": after, "plant_after": name,
+                                "plant_after_fingerprint": plant.helper_device_fingerprint(), "fit": bool(target.fit)}
             log(f"  {target_id}: before {before.get('level')} (|r| {_helper_format_residual(before.get('max_abs_residual'))}) -> "
                 f"after {after.get('level')} (|r| {_helper_format_residual(after.get('max_abs_residual'))})")
     return table
 
 
-# a plain-text table of the before/after verdicts and residuals (`table` — the result of `before_after`).
+# a plain-text table of the before/after verdicts and residuals from the saved target comparisons.
 def helper_format_comparison(
     table: Mapping[str, dict],  # table = comparisons (1) - original and fitted result keyed by target identifier - type mapping
 ) -> str:  # return = text (1) - one row per target with its verdicts and largest absolute residuals - type str
@@ -81,10 +82,14 @@ def helper_format_fit_summary(
         out.append(f"### {g} ({', '.join(group['targets'])}), nominal `{group['nominal']}`\n")
         out.append("| Hypothesis | Chi-squared | Degrees of freedom | Fitted parameters | Likelihood ratio | Birge-scaled likelihood ratio | AIC difference |")
         out.append("|---|---|---|---|---|---|---|")
-        # each row reports one hypothesis against the same measurements.
-        for r in group["comparison"]["rows"]:
+        comparisons = group["comparison"]["rows"]
+        # Older records measured AIC differences from the best raw fit. The smallest AIC is the reference for this table.
+        minimum_aic = min((row["aic"] for row in comparisons), default=0.0)
+        # Each row reports one hypothesis against the same measurements.
+        for r in comparisons:
+            # Subtract the smallest AIC so the preferred complexity-adjusted fit scores zero.
             out.append(f"| {r['hypothesis']} | {r['chi2']:.4g} | {r['dof']} | {r['n_params']} | "
-                       f"{r['likelihood_ratio']:.3g} | {r['likelihood_ratio_birge']:.3g} | {r['delta_aic']:.3g} |")
+                       f"{r['likelihood_ratio']:.3g} | {r['likelihood_ratio_birge']:.3g} | {r['aic'] - minimum_aic:.3g} |")
         out.append("")
         out.append("| Parameter | Selected value | Previous value | Source | 95% profile range | Range / prior width | Decision rule |")
         out.append("|---|---|---|---|---|---|---|")
@@ -121,7 +126,7 @@ def _validation_replica_record(
     started = time.time()
     result = replicas.run_target(t, plant)
     # retain the elapsed seconds and a short diagnostic even when the replica cannot produce a value.
-    record: dict[str, Any] = {"status": result.status, "value": jsonable(result.value), "notes": list(result.notes)[:3],
+    record: dict[str, Any] = {"status": result.status, "value": packing_fit_value(result.value), "notes": list(result.notes)[:3],
                            "runtime_s": time.time() - started}
     # only a completed prediction can be scored against the measured value.
     if result.status == "ok":

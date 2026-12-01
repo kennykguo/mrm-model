@@ -1,18 +1,17 @@
 # turn calibration decisions into bank and bench child presets.
-# `preset_document` builds g26_calibrated from a saved fit record.
-# `write_preset` writes it and verifies that it loads.
+# `assembly_bank_preset` builds g26_calibrated from a saved fit record.
+# `io_write_bank_preset` writes it and verifies that it loads.
 # changed leaves retain target IDs, residuals, profile intervals, and the reason for their provenance.
 # a fitted value can keep its previous provenance when calibration rules fail.
 # alternative hypotheses retain their fitted values and selection rules.
 # coupling regime follows the extinction mechanism because those choices are tied by the fits.
 # they must not be drawn as independent uncertainties.
-# `bench_preset_document` applies only device decisions to the G25 bench.
+# `assembly_bench_preset` applies only device decisions to the G25 bench.
 # system leaves belong to G26.
 # the bench uses its own child preset because combining two inheritance chains with the same parent can overwrite leaves.
 from __future__ import annotations
 
 import copy
-import datetime
 import math
 from collections.abc import Mapping
 from pathlib import Path
@@ -21,23 +20,21 @@ from typing import Any
 import yaml
 
 from mrm.calibration import groups as fit_groups
-from mrm.calibration.core import calibration_targets, jsonable
+from mrm.calibration.files import io_publish_fit_file
+from mrm.params import config
+from mrm.params.configuration.definitions import PACKAGE_DIR
+from mrm.calibration.core import io_calibration_targets, packing_fit_value
 
-__all__ = ["PRESET_NAME", "PRESET_PATH", "write_preset", "preset_document", "bench_overrides", "bank_config",
-           "bench_config", "BENCH_PRESET_NAME", "BENCH_PRESET_PATH", "bench_preset_document", "write_bench_preset"]
+__all__ = ["PRESET_NAME", "PRESET_PATH", "io_write_bank_preset", "assembly_bank_preset",
+           "assembly_fitted_bench", "BENCH_PRESET_NAME", "BENCH_PRESET_PATH", "assembly_bench_preset", "io_write_bench_preset"]
 
 PRESET_NAME = "g26_calibrated"
 
 
-def _preset_dir() -> Path:
-    from mrm.params import config
-    return Path(config.PRESET_DIR)
-
-
-PRESET_PATH = _preset_dir() / f"{PRESET_NAME}.yaml"
+PRESET_PATH = config.PRESET_DIR / f"{PRESET_NAME}.yaml"
 # the calibrated G25 bench (the report's G25 companion of g26_calibrated)
 BENCH_PRESET_NAME = "g25_test_vehicle_calibrated"
-BENCH_PRESET_PATH = _preset_dir() / f"{BENCH_PRESET_NAME}.yaml"
+BENCH_PRESET_PATH = config.PRESET_DIR / f"{BENCH_PRESET_NAME}.yaml"
 
 # pseudo-paths of the pipeline that map onto variation entries (a scale on the entry's sigmas)
 _VARIATION_PSEUDO_PATHS = {"variation.geometry.ring_sigma_scale", "variation.laser.line_offset_ghz.sigma_scale"}
@@ -45,56 +42,104 @@ _VARIATION_PSEUDO_PATHS = {"variation.geometry.ring_sigma_scale", "variation.las
 
 # g26_calibrated.yaml
 # write the calibrated preset (YAML with a header comment) and check that it loads.
-def write_preset(results: Mapping[str, Any], path: str | Path = PRESET_PATH) -> Path:
-    doc, header = preset_document(results)
-    text = "\n".join("# " + h for h in header) + "\n" + yaml.safe_dump(doc, sort_keys=False, width=118,
-                                                                     allow_unicode=False)
-    path = Path(path)
-    path.write_text(text)
-    from mrm import params
-    params.io_load_device(str(path))
-    return path
+def io_write_bank_preset(
+    results: Mapping[str, Any],  # results = fit (mixed units) - selected fit record with group decisions and device evidence - type Mapping[str, Any]
+    path: str | Path = PRESET_PATH,  # path = file (1) - destination for the G26 bank child preset - type str | Path
+) -> (
+    Path  # return = file (1) - validated G26 bank child written from this fit - type Path
+):
+    # The public G26 child passes the same loader checks as a hand-written device.
+    return _io_publish_fitted_device(path, *assembly_bank_preset(results))
+
+
+# Check inherited fields in the destination directory before replacing a user's current device.
+def _io_publish_fitted_device(
+    path: str | Path,  # path = device (1) - intended YAML file, next to any locally defined parent presets - type str | Path
+    document: dict,  # document = child (mixed units) - fitted device fields and the preset to inherit - type dict
+    header: list[str],  # header = notes (1) - fit identity and rules printed before the YAML fields - type list[str]
+) -> Path:  # return = file (1) - completed calibrated preset readable by the normal device loader - type Path
+    destination = Path(path).resolve()
+    # A local child of a named preset would inherit itself if it took its parent's filename.
+    if destination.name == f"{document['extends']}.yaml":
+        raise ValueError(f"{destination}: a fitted device must have a different filename from its parent")
+    # Write the fit provenance as YAML comments followed by the materialized fields.
+    text = "\n".join("# " + line for line in header) + "\n" + yaml.safe_dump(
+        document, sort_keys=False, width=118, allow_unicode=False)
+
+    return io_publish_fit_file(path, text, _validation_check_inheritance)
+
+
+# Load from the temporary sibling so references resolve exactly as they will at the destination.
+def _validation_check_inheritance(
+    candidate: Path,  # candidate = staged_file (1) - complete calibrated device under a temporary sibling name - type Path
+    destination: Path,  # destination = file (1) - resolved target that would replace an existing user file - type Path
+) -> None:  # return = None - require a loadable child that preserves the inputs it extends - type None
+    device = config.io_load_device(candidate)
+    # The loader records package files relative to the repository and external files by absolute path.
+    root = PACKAGE_DIR.parent.parent
+    # Replacing an inherited file would make the installed child depend on itself.
+    if any((root / parent).resolve() == destination for parent in device.files[:-1]):
+        # Preserve the source measurement preset and report the conflicting destination.
+        raise ValueError(f"{destination}: writing this device would replace one of its parents")
+
 
 
 # the calibrated preset as a mapping, plus the header comment lines.
-# `results` — the fit record (the dict of `mrm.calibration.pipeline.load_results`).
-def preset_document(results: Mapping[str, Any]) -> tuple[dict, list[str]]:
-    g26_raw = _raw_g26()
-    target_meta = _target_meta()
+# `results` — the fit record (the dict of `mrm.calibration.pipeline.io_load_fit_record`).
+def assembly_bank_preset(
+    results: Mapping[str, Any],  # results = fit (mixed units) - selected fit record with group decisions and device evidence - type Mapping[str, Any]
+) -> tuple[
+    dict,  # return[0] = device (mixed units) - child preset containing fitted physical values and their evidence - type dict
+    list[str],  # return[1] = header (1) - notes identifying the fit record and decision rules - type list[str]
+]:
+    g26_raw = _io_original_bank()
+    target_meta = _io_target_sources()
     doc: dict = {"extends": "g26"}
     groups = results["groups"]
-    created = results.get("created_utc", datetime.datetime.now(datetime.timezone.utc).isoformat())
+    created = results.get("created_utc") or "unknown date"
+    # Keep the source generation beside the fitted child name so G25 evidence remains identifiable.
     doc["meta"] = {
         "name": PRESET_NAME, "kind": "preset",
-        "description": ("g26 with the leaves fitted to the calibration targets CAL-1..CAL-14 (and only to them) "
-                        "through the replicas; provenance calibrated only where the half-prior rule holds"),
+        "description": "G26 with the physical parameters selected by this calibration record.",
         "generation_mix": g26_raw.get("meta", {}).get("generation_mix", "") + (
-            " Calibrated (mrm.calibration, " + str(created) + "): G25 Q_L, coupling and extinction mechanism, heater "
-            "P_FSR / R / droop, junction efficiency, R C (G25 bench targets); G26 monitor gain; Guide line-error "
-            "population (see each leaf's targets)."),
+            f" Fit record dated {created}. Groups in this record include {', '.join(groups)}. "
+            "Each changed parameter identifies its measurement and source generation."),
     }
+    # Physical distributions and named alternatives enter different sections of a device preset.
     variation: dict = {}
     uncertainty: dict = {}
     selections: dict = {}           # uncertainty entry -> choice -> {leaf path: alternative name}
-    for gname, group in groups.items():
+    # Each measurement group contributes only the fields for which it produced a decision.
+    for group in groups.values():
+        # A group can change several parameters sharing the same fitted measurements.
         for decision in group["decisions"]:
             path = decision["path"]
+            # A population scale changes a distribution's spread instead of a single physical value.
             if path in _VARIATION_PSEUDO_PATHS:
+                # An unsupported fit can report spread estimates without changing the original distribution.
                 if not decision.get("write_value", True):
+                    # Retain the parent's spread when the decision only documents a model miss.
                     continue
-                _variation_update(variation, g26_raw, decision)
+                _assembly_fitted_variation(variation, g26_raw, decision)
+                # The fitted scale has already been applied to its distribution.
                 continue
-            g26_leaf = _raw_leaf(g26_raw, path)
+            g26_leaf = _helper_preset_value(g26_raw, path)
+            # A parameter representing only the measurement process has no physical device field.
             if g26_leaf is None:
+                # Leave a measurement nuisance or missing leaf in the fit record.
                 continue
+            # Use the target's first source for a measured field and a model source when the decision has no target.
             generation, source = target_meta.get(decision["targets"][0], ("none",
                 "VAL-TARGETS")) if decision["targets"] else ("none", "D07")
             leaf: dict = {}
+            # Some decisions carry only alternative values or a wider range.
             if decision.get("write_value", True) and decision["value"] is not None:
-                leaf["value"] = _round_sig(float(decision["value"]))
+                leaf["value"] = _helper_round_estimate(float(decision["value"]))
+                # A measurement-constrained estimate takes its evidence from the fitting target.
                 if decision["provenance"] == "calibrated":
                     leaf.update(provenance="calibrated", generation=generation, source=source)
                 else:
+                    # A weakly constrained fit keeps the parent's declared evidence category and source.
                     leaf.update(provenance=g26_leaf.get("provenance", decision["provenance"]),
                                 generation=g26_leaf.get("generation", generation), source=g26_leaf.get("source",
                                     source))
@@ -102,15 +147,19 @@ def preset_document(results: Mapping[str, Any]) -> tuple[dict, list[str]]:
                 leaf["value"] = g26_leaf.get("value")          # unchanged (needed for a leaf mapping)
             leaf["note"] = decision["note"]
             leaf["targets"] = list(decision["targets"])
-            leaf["residual"] = _residual_block(decision["residual"])
-            leaf["identifiable"] = _identifiable_block(decision["identifiable"], decision["hypothesis"])
+            leaf["residual"] = _packing_leaf_residuals(decision["residual"])
+            leaf["identifiable"] = _packing_leaf_range(decision["identifiable"], decision["hypothesis"])
+            # The child restates a physical range only when the measurement fit required one.
             if decision.get("range"):
                 leaf["range"] = [float(x) for x in decision["range"]]
+            # Conditional physical values belong under the leaf whose nominal value they replace.
             if decision.get("alternatives"):
                 alts = {}
+                # Each named alternative carries its own fitted number and rationale.
                 for an, a in decision["alternatives"].items():
-                    alternative = {"value": _round_sig(float(a["value"])), "provenance": a.get("provenance", "assumed"),
+                    alternative = {"value": _helper_round_estimate(float(a["value"])), "provenance": a.get("provenance", "assumed"),
                            "note": a.get("note", "")}
+                    # A calibrated alternative needs the generation and citation of its measurements.
                     if alternative["provenance"] == "calibrated":
                         alternative.update(generation=generation, source=source)
                     alts[an] = alternative
@@ -123,10 +172,12 @@ def preset_document(results: Mapping[str, Any]) -> tuple[dict, list[str]]:
             if path == fit_groups.LEAF_COUPLER_DISPERSION and "cal_dispersion" in (decision.get("alternatives") or {}):
                 # the nominal world must be the config as written - the calibrated dispersion becomes the leaf value and the solver value an alternative that the loss-mechanism worlds select
                 cal = decision["alternatives"]["cal_dispersion"]
-                leaf["value"] = _round_sig(float(cal["value"]))
+                leaf["value"] = _helper_round_estimate(float(cal["value"]))
+                # A sufficiently constrained dispersion estimate can cite the target as its calibration.
                 if cal.get("provenance") == "calibrated":
                     leaf.update(provenance="calibrated", generation=generation, source=source)
                 else:
+                    # Without a narrow accepted interval the fitted dispersion is an assumption for this world.
                     leaf.update(provenance="assumed", generation=generation, source=source)
                 leaf["alternatives"] = {"solver": {
                     "value": g26_leaf.get("value"), "provenance": g26_leaf.get("provenance"),
@@ -139,14 +190,16 @@ def preset_document(results: Mapping[str, Any]) -> tuple[dict, list[str]]:
                                                "choices": {"dispersion": {}},
                                                **{k: unc_entry[k] for k in ("provenance", "generation", "source")
                                                   if k in unc_entry}}
-            _set_path(doc, path, leaf)
+            _packing_preset_value(doc, path, leaf)
     if "er_mechanism" in uncertainty:
         # each loss mechanism selects its own coefficient, the solver dispersion and its own branch alpha_other
-        coupling_alts = set((_get_path(doc, fit_groups.LEAF_ALPHA_OTHER) or {}).get("alternatives", {}))
+        coupling_alts = set((_helper_preset_value(doc, fit_groups.LEAF_ALPHA_OTHER) or {}).get("alternatives", {}))
         er_choices = uncertainty["er_mechanism"]["choices"]
+        # A loss mechanism needs the loss coefficient and physical coupling branch fitted together.
         for mech, leaf_path in (("ring_t_loss", fit_groups.LEAF_DLN_ALPHA_DT_RING),
                                 ("heater_t_loss", fit_groups.LEAF_DLN_ALPHA_DT_HEATER)):
             er_choices[mech] = {leaf_path: mech, fit_groups.LEAF_COUPLER_DISPERSION: "solver"}
+            # Some records supply a separate loss budget at the mirrored coupling solution.
             if f"cal_{mech}_branch" in coupling_alts:
                 er_choices[mech][fit_groups.LEAF_ALPHA_OTHER] = f"cal_{mech}_branch"
         uncertainty["er_mechanism"]["note"] = (
@@ -158,27 +211,41 @@ def preset_document(results: Mapping[str, Any]) -> tuple[dict, list[str]]:
             "uncertainty.coupling_regime is its label (follows: er_mechanism). Likelihood ratios: "
             "docs/handoff/calibration.md")
     worlds = ((groups.get("coupling_er") or {}).get("extra") or {}).get("composed_worlds") or {}
+    # A parent that labels cold coupling regime needs that label to follow the selected extinction fit.
     if "er_mechanism" in uncertainty and (g26_raw.get("uncertainty") or {}).get("coupling_regime") is not None:
-        uncertainty["coupling_regime"] = _coupling_regime_label(g26_raw, groups["coupling_er"], worlds,
+        uncertainty["coupling_regime"] = _assembly_coupling_label(g26_raw, groups["coupling_er"], worlds,
                                                                 uncertainty["er_mechanism"])
+    # Rebuild each changed uncertainty entry once, collecting all linked physical parameters.
     for entry, choices in selections.items():
         unc_entry = copy.deepcopy(uncertainty.get(entry) or (g26_raw.get("uncertainty") or {}).get(entry))
+        # A fitted selection can only refer to a declared distribution or hypothesis.
         if unc_entry is None:
+            # Guessing a missing entry would invent a new axis of device variation.
             raise ValueError(f"uncertainty.{entry} is not in g26: cannot select calibrated alternatives in it")
+        # The selected calibrated leaves augment a particular physical choice of this uncertainty.
         for choice, sel in choices.items():
+            # Check the original name so an incorrectly labelled fit cannot silently create a world.
             if choice not in unc_entry["choices"]:
+                # Report the exact undefined choice to identify the conflicting fit record.
                 raise ValueError(f"uncertainty.{entry} has no choice {choice!r}")
             unc_entry["choices"][choice] = {**(unc_entry["choices"][choice] or {}), **sel}
         selected_paths = ", ".join(sorted({p for v in choices.values() for p in v}))
+        # Append the affected paths so the reader can identify which fitted numbers the choice changes.
         unc_entry["note"] = (str(unc_entry.get("note", "")) + f" [g26_calibrated: the calibration adds its own leaves "
                              f"to {', '.join(sorted(choices))} ({selected_paths}), refitted in that world]")
         uncertainty[entry] = unc_entry
+    # Omit an empty uncertainty section so the parent declarations continue to apply.
     if uncertainty:
         doc["uncertainty"] = uncertainty
+    # Add distributions only when the decisions changed a physical population spread.
     if variation:
         doc["variation"] = variation
-    header = _preset_header(results)
-    return doc, header
+    # Keep the fitting rules with the device when the YAML is written or shared.
+    header = _helper_fit_header(results)
+    return (
+        doc,
+        header,
+    )
 
 
 # label each extinction-mechanism world with its fitted cold coupling branch.
@@ -188,13 +255,24 @@ def preset_document(results: Mapping[str, Any]) -> tuple[dict, list[str]]:
 # pinning a regime selects compatible mechanisms.
 # the label describes the nominal Q_L state.
 # later Q_L variation can cross critical coupling.
-def _coupling_regime_label(raw: dict, g: Mapping[str, Any], worlds: Mapping[str, Any], er: dict) -> dict:
+def _assembly_coupling_label(
+    raw: dict,  # raw = original (mixed units) - G26 preset fields and uncertainty declarations before calibration - type dict
+    g: Mapping[str, Any],  # g = fit_group (mixed units) - optical coupling estimates, selected hypothesis and measurement diagnostics - type Mapping[str, Any]
+    worlds: Mapping[str, Any],  # worlds = alternatives (mixed units) - conditional fits for the different extinction mechanisms and coupling branches - type Mapping[str, Any]
+    er: dict,  # er = mechanisms (1) - named extinction-mechanism choices and nominal selection - type dict
+) -> (
+    dict  # return = labels (1) - cold coupling regime belonging to each fitted extinction mechanism - type dict
+):
     branch_of = {}
     nominal = g.get("nominal")
+    # Recover the measured cold branch of each compatible extinction mechanism.
     for mech in er["choices"]:
+        # The nominal branch comes from its free fit. Other branches come from fits conditional on shared settings.
         rec = (g["fits"].get(nominal) if mech == er.get("nominal") else worlds.get(f"er_mechanism={mech}")) or {}
         b = (rec.get("derived") or {}).get("branch_at_0v")
+        # The uncertainty label must name a supported cold coupling branch.
         if b not in ("under", "over"):
+            # An unknown branch cannot identify a physically consistent combination of world choices.
             raise ValueError(f"coupling_er: the record gives no cold 0 V branch for er_mechanism={mech} "
                              f"(derived.branch_at_0v {b!r}); cannot label its coupling regime")
         branch_of[mech] = b
@@ -202,28 +280,31 @@ def _coupling_regime_label(raw: dict, g: Mapping[str, Any], worlds: Mapping[str,
     g26_regime = copy.deepcopy((raw.get("uncertainty") or {}).get("coupling_regime")) or {}
     out = {"kind": "hypothesis", "follows": "er_mechanism", "map": dict(branch_of), "choices": {c: {} for c in labels},
            "nominal": branch_of[er["nominal"]]}
+    # Retain the original citation for the coupling-regime label in the child device.
     out.update({k: g26_regime[k] for k in ("provenance", "generation", "source") if k in g26_regime})
     over = worlds.get("coupling_regime=over") or {}
     over_derived = over.get("derived") or {}
+    # A reported mirror solution can be compared with the accepted world only when such a fit exists.
     over_within_tol = all(t.get("within_tolerance") for t in (over.get("targets") or {}).values()) if over else None
     x0 = {m: (worlds.get(f"er_mechanism={m}") or {}).get("derived", {}).get("x0_cold_0v") for m in branch_of}
     x0[er["nominal"]] = ((g["fits"].get(nominal) or {}).get("derived") or {}).get("x0_cold_0v")
+    # Show the inferred branch and measured tolerance of each available fit beside its selection rule.
     out["note"] = (
         "Coupling regime: under | over coupled at the 27.9 dB G25 notch. In the calibrated presets the regime is the "
         "second axis of the joint hypothesis uncertainty.er_mechanism (a label entry: follows er_mechanism, never "
         "drawn): the CAL-1/CAL-2 fit lands each extinction mechanism on one branch of the cold 0 V state (the G25 "
         "bench ring, x0 = kappa_e / (kappa_i + kappa_d) of the record), "
-        + ", ".join(f"{m} {b}" + (f" (x0 {_round_sig(float(x0[m]), 4)})" if x0.get(m) is not None else "")
+        + ", ".join(f"{m} {b}" + (f" (x0 {_helper_round_estimate(float(x0[m]), 4)})" if x0.get(m) is not None else "")
                     for m, b in branch_of.items())
-        + ", and the crossed worlds miss the CAL-2 tolerance (docs/handoff/calibration.md 4.2). Pinning the label "
+        + ", and the crossed worlds miss the CAL-2 tolerance (archive/docs/handoff/calibration.md section 4.2). Pinning the label "
         "selects the mechanisms that give it (g26_overcoupled: the loss mechanisms; g26_low_eta, g26_hot_selfheat: "
         "dispersion). The label holds at the nominal Q_L; a q_loaded draw can move a world across critical coupling "
         "(see uncertainty.q_loaded)."
         + (f" g26's independent 'over' choice (alpha_other alternative 'over', the dispersion fit on the over branch) "
-           f"is not a world here: chi2 {_round_sig(float(over['chi2']), 3)} against "
-           f"{_round_sig(float(over['nominal_chi2']), 3)} for the nominal world, "
+           f"is not a world here: chi2 {_helper_round_estimate(float(over['chi2']), 3)} against "
+           f"{_helper_round_estimate(float(over['nominal_chi2']), 3)} for the nominal world, "
            + ("within" if over_within_tol else "outside") + " the CAL-2 tolerance, and it lands "
-           + (f"{over_derived['branch_at_0v']}-coupled at 0 V (x0 {_round_sig(float(over_derived['x0_cold_0v']), 4)})"
+           + (f"{over_derived['branch_at_0v']}-coupled at 0 V (x0 {_helper_round_estimate(float(over_derived['x0_cold_0v']), 4)})"
               if over_derived.get("branch_at_0v") else "on an unknown branch")
            + "; the leaf alternative keeps its value" if over else ""))
     return out
@@ -231,58 +312,69 @@ def _coupling_regime_label(raw: dict, g: Mapping[str, Any], worlds: Mapping[str,
 
 # write the variation entry of a pseudo-path decision `d` (a scale on the entry's sigmas) into `variation`.
 # `raw` — the g26 preset mapping.
-def _variation_update(variation: dict, raw: dict, d: Mapping[str, Any]) -> None:
+def _assembly_fitted_variation(
+    variation: dict,  # variation = variations (mixed units) - destination for distributions changed by this population fit - type dict
+    raw: dict,  # raw = original (mixed units) - G26 preset fields and uncertainty declarations before calibration - type dict
+    d: Mapping[str, Any],  # d = record (mixed units) - stored parameter estimates, settings or profile diagnostics - type Mapping[str, Any]
+) -> (
+    None  # return = None - update the child distribution that contains the fitted population scale - type None
+):
     scale = float(d["value"])
     raw_variation = raw.get("variation", {})
+    # A geometry spread changes ring-to-ring width and thickness while retaining shared die variation.
     if d["path"] == "variation.geometry.ring_sigma_scale":
         geometry = raw_variation.get("geometry", {})
         # a child's variation entry replaces each top key of the parent's (a shallow update) - restate the whole width / thickness mappings, or their die sigmas would be lost
         variation["geometry"] = {
-            "width": {**geometry["width"], "ring_sigma_nm": _round_sig(float(geometry["width"]["ring_sigma_nm"]) * scale)},
+            "width": {**geometry["width"], "ring_sigma_nm": _helper_round_estimate(float(geometry["width"]["ring_sigma_nm"]) * scale)},
             "thickness": {**geometry["thickness"],
-                          "ring_sigma_nm": _round_sig(float(geometry["thickness"]["ring_sigma_nm"]) * scale)},
+                          "ring_sigma_nm": _helper_round_estimate(float(geometry["thickness"]["ring_sigma_nm"]) * scale)},
             "provenance": d["provenance"] if d["provenance"] == "calibrated" else geometry.get("provenance", "assumed"),
-            "note": f"per-ring sigmas x{_round_sig(scale, 4)} ({', '.join(d['targets'])}): {d['note']}"}
+            "note": f"per-ring sigmas x{_helper_round_estimate(scale, 4)} ({', '.join(d['targets'])}): {d['note']}"}
     else:
+        # The laser fit scales the scatter of the line-frequency population.
         line_entry = raw_variation.get("laser.line_offset_ghz", {})
+        # Scale both the die-wide and line-specific standard deviations, preserving the evidence for the original distribution.
         variation["laser.line_offset_ghz"] = {
-            "die_sigma": _round_sig(float(line_entry["die_sigma"]) * scale),
-            "line_sigma": _round_sig(float(line_entry["line_sigma"]) * scale),
+            "die_sigma": _helper_round_estimate(float(line_entry["die_sigma"]) * scale),
+            "line_sigma": _helper_round_estimate(float(line_entry["line_sigma"]) * scale),
             "provenance": "calibrated" if d["provenance"] == "calibrated" else line_entry.get("provenance", "inferred"),
             "generation": line_entry.get("generation", "Guide"), "source": line_entry.get("source", "YOLE"),
-            "note": f"die and line sigma x{_round_sig(scale, 4)} ({', '.join(d['targets'])}): {d['note']}"}
+            "note": f"die and line sigma x{_helper_round_estimate(scale, 4)} ({', '.join(d['targets'])}): {d['note']}"}
 
 
 # the header comment lines of g26_calibrated.yaml.
-def _preset_header(results: Mapping[str, Any]) -> list[str]:
-    lines = [
-        "g26_calibrated: g26 fitted to the calibration targets CAL-1 ... CAL-14 and only to them.",
-        "GENERATED by mrm.calibration (mrm calibrate --write-preset); edit the code or rerun, not this file.",
-        f"Run {results.get('created_utc')} at commit {results.get('git_commit')}; fit record "
-        "mrm/calibration/latest_fit.json; method and findings docs/handoff/calibration.md.",
-        "Rules: least squares + profile likelihood; a leaf is 'calibrated' only when the hull of its 95 % profile",
-        "intervals over the non-rejected hypotheses is at most half its declared prior range, closed and one",
-        "interval, and the fit meets every target's tolerance; otherwise it keeps its provenance and the narrowed",
-        "interval is in its note. Every calibrated value is conditional on the hypotheses named in its",
-        "identifiable.hypothesis and note (CAL-2: an instrument notch floor). Not fitted: CAL-6 (the H86",
-        "hypothesis), CAL-11 / 12a / 12c / 12d / 13a / 13b (populations, scenario bounds and scenario calibrations,",
-        "residuals reported), CAL-14 (not reached inside the swing prior, see the swing note) and CAL-9 (no",
-        "hypothesis reaches it within tolerance, see the full-scale note): their leaves keep their values.",
+def _helper_fit_header(
+    results: Mapping[str, Any],  # results = fit (mixed units) - selected fit record with group decisions and device evidence - type Mapping[str, Any]
+) -> (
+    list[str]  # return = header (1) - lines explaining the source and evidence rules of the generated device - type list[str]
+):
+    # Identify the actual measurement groups and any carried estimates in this particular record.
+    return [
+        f"Built from the fit record dated {results.get('created_utc', 'unknown')} "
+        f"at revision {results.get('git_commit') or 'unknown'}.",
+        "Groups present in this record: " + ", ".join(results["groups"]) + ".",
+        *results.get("notes", []),
+        "A calibrated field must fit the measurements within tolerance. Its 95% profile across supported "
+        "hypotheses must be one closed interval spanning at most half its declared prior.",
+        "Read each changed field for the fitted value, measurement targets and conditions.",
+        "To rebuild both devices from a saved record, use mrm calibrate --write-preset-only --out PATH.",
+        "The experimental evidence and limits are in docs/handoff/calibration.md.",
     ]
-    return lines
+
 
 
 # g25_test_vehicle_calibrated.yaml
-# write the calibrated G25 bench preset (`bench_preset_document`) and check that it loads.
-def write_bench_preset(results: Mapping[str, Any], path: str | Path | None = None) -> Path:
-    doc, header = bench_preset_document(results)
-    text = "\n".join("# " + h for h in header) + "\n" + yaml.safe_dump(doc, sort_keys=False, width=118,
-                                                                     allow_unicode=False)
-    path = Path(path) if path is not None else BENCH_PRESET_PATH
-    path.write_text(text)
-    from mrm import params
-    params.io_load_device(str(path))
-    return path
+# write the calibrated G25 bench preset (`assembly_bench_preset`) and check that it loads.
+def io_write_bench_preset(
+    results: Mapping[str, Any],  # results = fit (mixed units) - selected fit record with group decisions and device evidence - type Mapping[str, Any]
+    path: str | Path | None = None,  # path = file (1) - G25 bench destination, or None to use its package preset - type str | Path | None
+) -> (
+    Path  # return = file (1) - validated G25 bench child with only shared device updates - type Path
+):
+    # An explicit output file lets a calibration check use an isolated G25 device.
+    destination = BENCH_PRESET_PATH if path is None else path
+    return _io_publish_fitted_device(destination, *assembly_bench_preset(results))
 
 
 # return the calibrated G25 bench mapping and header comment lines.
@@ -290,10 +382,15 @@ def write_bench_preset(results: Mapping[str, Any], path: str | Path | None = Non
 # keep bench generation settings and omit G26 system leaves.
 # alternatives remain available, so named corners and thermo-optic worlds select calibrated values.
 # raise if the bench already restates a copied leaf or uncertainty entry.
-def bench_preset_document(results: Mapping[str, Any]) -> tuple[dict, list[str]]:
-    from mrm.params import config
-    doc, _ = preset_document(results)
-    bench_raw = config.io_read_yaml((_preset_dir() / f"{fit_groups.BENCH}.yaml").read_text())
+def assembly_bench_preset(
+    results: Mapping[str, Any],  # results = fit (mixed units) - selected fit record with group decisions and device evidence - type Mapping[str, Any]
+) -> tuple[
+    dict,  # return[0] = device (mixed units) - child preset containing fitted physical values and their evidence - type dict
+    list[str],  # return[1] = header (1) - notes identifying the fit record and decision rules - type list[str]
+]:
+    doc, _ = assembly_bank_preset(results)
+    # Read the bench's own G25 inputs before transferring the chip-level decisions.
+    bench_raw = config.io_read_yaml((config.PRESET_DIR / f"{fit_groups.BENCH}.yaml").read_text())
     device_paths = [d["path"] for g in results["groups"].values() for d in g["decisions"]
                     if d.get("scope") == "device"]
     out: dict = {"extends": fit_groups.BENCH, "meta": {
@@ -304,116 +401,149 @@ def bench_preset_document(results: Mapping[str, Any]) -> tuple[dict, list[str]]:
             " Calibrated device leaves (mrm.calibration, " + str(results.get("created_utc")) + "): Q_L, coupling "
             "and extinction mechanism, heater P_FSR / R / droop, offset, junction efficiency, R_s, as in "
             "g26_calibrated.")}}
+    # Only parameters classified as shared device physics belong in both chip generations.
     for path in device_paths:
-        leaf = _get_path(doc, path)
+        leaf = _helper_preset_value(doc, path)
+        # A decision can describe a measurement nuisance with no corresponding device field.
         if leaf is None:
+            # The nuisance remains available in the fit record.
             continue
-        if _raw_leaf(bench_raw, path) is not None:
+        # A G25-specific field has its own evidence that the G26 child cannot silently replace.
+        if _helper_preset_value(bench_raw, path) is not None:
+            # Identify the restated field so the conflicting device evidence can be resolved.
             raise ValueError(f"{fit_groups.BENCH} restates {path}: the calibrated bench cannot take g26_calibrated's "
                              f"leaf")
-        _set_path(out, path, copy.deepcopy(leaf))
+        _packing_preset_value(out, path, copy.deepcopy(leaf))
     uncertainty = copy.deepcopy(doc.get("uncertainty") or {})
+    # Check whether both children would define the same complete uncertainty entry.
     conflicts = sorted(set(uncertainty) & set(bench_raw.get("uncertainty") or {}))
+    # An overlapping entry could discard part of the bench's original distribution.
     if conflicts:
+        # Report all conflicting entries before a bench preset is written.
         raise ValueError(f"{fit_groups.BENCH} restates uncertainty entries {conflicts} that g26_calibrated restates too")
+    # Write uncertainty selections only where calibration added shared device alternatives.
     if uncertainty:
         out["uncertainty"] = uncertainty
-    header = [
-        f"{BENCH_PRESET_NAME}: the G25 bench ({fit_groups.BENCH}) with the calibrated device leaves of {PRESET_NAME}.",
-        "GENERATED by mrm.calibration (mrm calibrate --write-preset-only); edit the code or rerun, not this file.",
-        f"Run {results.get('created_utc')} at commit {results.get('git_commit')}; fit record "
-        "mrm/calibration/latest_fit.json; leaves, notes and rules as in g26_calibrated.yaml.",
-    ]
-    return out, header
+    header = [f"G25 bench with shared physical estimates from {PRESET_NAME}.", *_helper_fit_header(results)]
+    return (
+        out,
+        header,
+    )
 
 
 # Configs for the replicas
-# the device leaves of a calibration run as overrides of `g25_test_vehicle` (the G25 bench with the calibrated device physics. see the module comments).
-def bench_overrides(results: Mapping[str, Any]) -> dict[str, Any]:
-    return dict(results.get("context", {}).get("device", {}))
-
-
 # `g25_test_vehicle` with the calibrated device leaves (and the plausible ranges that the calibration widened).
-def bench_config(results: Mapping[str, Any]):
-    context = fit_groups.Context(device=bench_overrides(results),
+def assembly_fitted_bench(
+    results: Mapping[str, Any],  # results = fit (mixed units) - selected fit record with group decisions and device evidence - type Mapping[str, Any]
+) -> (
+    config.Config  # return = bench (mixed units) - G25 device using the unrounded shared parameters from this fit - type config.Config
+):
+    context = fit_groups.Context(device=dict(results.get("context", {}).get("device", {})),
                              ranges={k: list(v) for k, v in results.get("context", {}).get("ranges", {}).items()})
-    config = context.config(fit_groups.BENCH)
+    config = context.assembly_device(fit_groups.BENCH)
     config._calibration_context = context          # keeps the scratch directory of the widened child alive
     return config
 
 
-# the Config of the preset file `path` (default g26_calibrated.yaml. the report also loads g25_test_vehicle_calibrated.yaml with it).
-def bank_config(path: str | Path = PRESET_PATH):
-    from mrm.validation import replicas
-    return replicas.load_config(Path(path))
-
-
 # Mapping helpers
 # `x` rounded to `sig` significant digits (also inside lists and dicts). 0 and non-finite values as they are.
-def _round_sig(x: Any, sig: int = 6) -> Any:
+def _helper_round_estimate(
+    x: Any,  # x = estimate (field units) - finite numerical value to display or nested container to round - type Any
+    sig: int = 6,  # sig = precision (digits) - number of significant digits to keep in the written estimate - type int scalar
+) -> (
+    Any  # return = rounded (field units) - same structure with finite estimates at the requested precision - type Any
+):
+    # Rounding is defined for finite nonzero estimates. Zero and missing values retain their meaning.
     if isinstance(x, float) and math.isfinite(x) and x != 0.0:
+        # Significant-digit formatting gives the same relative precision for small and large physical values.
         return float(f"{x:.{sig}g}")
+    # Preserve the order of parameter limits and sampled points when reducing display precision.
     if isinstance(x, list):
-        return [_round_sig(v, sig) for v in x]
+        # Round individual estimates at each level of the list.
+        return [_helper_round_estimate(v, sig) for v in x]
+    # Each named estimate in a record uses the same precision rule.
     if isinstance(x, dict):
-        return {k: _round_sig(v, sig) for k, v in x.items()}
+        # Preserve the parameter names while rounding their values.
+        return {k: _helper_round_estimate(v, sig) for k, v in x.items()}
     return x
 
 
 # the g26 preset file as a mapping (as written, no inheritance resolved).
-def _raw_g26() -> dict:
-    from mrm.params import config
-    return config.io_read_yaml((_preset_dir() / "g26.yaml").read_text())
-
-
-# the mapping at dotted `path` of a preset mapping, or None (also when the node is not a mapping).
-def _raw_leaf(raw: dict, path: str) -> dict | None:
-    node: Any = raw
-    for k in path.split("."):
-        if not isinstance(node, dict) or k not in node:
-            return None
-        node = node[k]
-    return node if isinstance(node, dict) else None
+def _io_original_bank(
+) -> (
+    dict  # return = bank (mixed units) - original G26 preset with unmodified source and uncertainty records - type dict
+):
+    # The unreduced parent is needed to retain source, range and alternative metadata.
+    return config.io_read_yaml((config.PRESET_DIR / "g26.yaml").read_text())
 
 
 # the node at dotted `path` of a nested mapping, or None.
-def _get_path(tree: dict, path: str) -> Any:
+def _helper_preset_value(
+    tree: dict,  # tree = preset (mixed units) - nested YAML fields describing a device - type dict
+    path: str,  # path = key (1) - dotted path in the nested device definition - type str scalar
+) -> (
+    Any  # return = value (field units) - field at the requested path or None when the tree has no such field - type Any
+):
     node: Any = tree
+    # Each dotted component identifies one level in the original YAML device.
     for k in path.split("."):
+        # A missing field or scalar parent ends this lookup.
         if not isinstance(node, dict) or k not in node:
+            # There is no device leaf at the requested path.
             return None
         node = node[k]
     return node
 
 
 # set the node at dotted `path` of a nested mapping (making the parents).
-def _set_path(tree: dict, path: str, value: Any) -> None:
+def _packing_preset_value(
+    tree: dict,  # tree = preset (mixed units) - nested YAML fields describing a device - type dict
+    path: str,  # path = key (1) - dotted path in the nested device definition - type str scalar
+    value: Any,  # value = field (mixed units) - value or parameter record to place under the dotted device path - type Any
+) -> (
+    None  # return = None - insert the supplied field in the child device definition - type None
+):
     keys = path.split(".")
     node = tree
+    # Create only intermediate dictionaries required to place this parameter record.
     for k in keys[:-1]:
         node = node.setdefault(k, {})
     node[keys[-1]] = value
 
 
 # (generation, first source key) of every calibration target.
-def _target_meta() -> dict[str, tuple[str, str]]:
-    return {t.id: (t.generation, t.source[0] if t.source else "VAL-TARGETS") for t in calibration_targets().values()}
+def _io_target_sources(
+) -> (
+    dict[str, tuple[str, str]]  # return = sources (1) - generation and source key for each calibration measurement - type dict[str, tuple[str, str]]
+):
+    # Use the target's primary citation when supplied, otherwise cite the measurement register.
+    return {t.id: (t.generation, t.source[0] if t.source else "VAL-TARGETS") for t in io_calibration_targets().values()}
 
 
 # the `residual` block of a leaf — per target, max |residual| (target unit), z_max and the tolerance verdict.
-def _residual_block(res: Mapping[str, Any]) -> dict:
+def _packing_leaf_residuals(
+    res: Mapping[str, Any],  # res = residuals (target units) - measurement departures and tolerance verdicts keyed by target - type Mapping[str, Any]
+) -> (
+    dict  # return = evidence (target units) - per-target largest departure, standardized error and tolerance verdict - type dict
+):
     block = {}
+    # Keep departures in the target's units beside their standardized errors and tolerance verdicts.
     for target_id, residual in res.items():
-        block[target_id] = {"max_abs": _round_sig(residual.get("max_abs_residual")),
-            "z_max": _round_sig(residual.get("z_max"), 3),
+        block[target_id] = {"max_abs": _helper_round_estimate(residual.get("max_abs_residual")),
+            "z_max": _helper_round_estimate(residual.get("z_max"), 3),
                     "tolerance": residual.get("tolerance_level")}
     return block
 
 
 # the `identifiable` block of a leaf — the profile interval, the prior, the half-prior verdict and the rule.
-def _identifiable_block(ident: Mapping[str, Any], hypothesis: str) -> dict:
+def _packing_leaf_range(
+    ident: Mapping[str, Any],  # ident = range_evidence (parameter units) - confidence bounds, prior and outcome of the identifiability rule - type Mapping[str, Any]
+    hypothesis: str,  # hypothesis = hypothesis (1) - physical or measurement assumptions under which the estimate was obtained - type str scalar
+) -> (
+    dict  # return = evidence (parameter units) - profile interval, prior and hypothesis behind this decision - type dict
+):
     keys = ("profile_95", "prior", "width_frac", "open", "components", "unique", "calibrated")
-    out = {k: _round_sig(jsonable(ident.get(k)), 5) for k in keys if k in ident}
+    out = {k: _helper_round_estimate(packing_fit_value(ident.get(k)), 5) for k in keys if k in ident}
     out["hypothesis"] = hypothesis
     out["rule"] = ident.get("rule")
     return out
