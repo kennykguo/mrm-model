@@ -35,7 +35,7 @@ Open **Experiment, scoring and source data** to see the input file, overrides an
 
 ## How was the data checked?
 
-The shipped data were generated from clean revision `70168db`. For the four demonstrations the generator compared a plain run with a run that also captured intermediate states. The traces and metrics matched. The independent checker reruns selected experiments, solves the optical junction equations separately, and checks the JSON values against the underlying device states. All 107 checks passed on the December 1, 2026 export. These checks establish agreement with the simulator. For comparisons with measured hardware, see the [evidence guide](../docs/guide/evidence/main.pdf).
+The shipped data were generated from clean revision `faab372`. For the four demonstrations the generator compared a plain run with a run that also captured intermediate states. The traces and metrics matched. The independent checker reruns selected experiments, solves the optical junction equations separately, and checks the JSON values against the underlying device states. All 107 checks passed on the December 1, 2026 export. These checks establish agreement with the simulator. For comparisons with measured hardware, see the [evidence guide](../docs/guide/evidence/main.pdf).
 
 From the repository root, run the first command to check the published data. The second command creates a fresh export in a separate directory.
 
