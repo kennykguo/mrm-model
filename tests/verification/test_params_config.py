@@ -679,3 +679,46 @@ def test_derived_tag_only_on_relation_members():
     d["ring"]["monitor"]["gain_scale"] = {"value": None, "provenance": "derived"}
     with pytest.raises(ConfigError, match="no relation computes it"):
         io_load_device(d)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_worlds_respect_every_selected_thermal_property(reverse):
+    """Selecting a slope and its temperature dependence must constrain the same simulated device."""
+    from mrm.params import realize
+
+    device = _mini_dict()
+    slope = "ring.thermal.dlambda_dt_pm_per_k"
+    curvature = "ring.thermal.dlambda_dt_beta_per_k"
+    hypothesis = device["uncertainty"]["thermo_optic"]
+    hypothesis["choices"]["bench_flat"] = {slope: "bench", curvature: "const"}
+    pins = [(slope, "bench"), (curvature, "const")]
+    cfg = io_load_device(device, alts=dict(reversed(pins) if reverse else pins))
+    worlds = realize(cfg, 24, 13, variation="off", thermal_hook=None)
+    names = worlds.world_choices["thermo_optic"]
+    assert {names[i] for i in worlds.world["thermo_optic"]} == {"bench_flat"}
+    np.testing.assert_allclose(worlds.values[slope], 62.5e-12, rtol=1e-14, atol=0)
+    np.testing.assert_array_equal(worlds.values[curvature], 0.0)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_incompatible_world_choices_report_the_conflict(reverse):
+    slope = "ring.thermal.dlambda_dt_pm_per_k"
+    pins = [(slope, "bench"), ("uncertainty.thermo_optic", "H86")]
+    with pytest.raises(ConfigError, match="uncertainty.thermo_optic"):
+        io_load_device(MINI, alts=dict(reversed(pins) if reverse else pins))
+
+
+@pytest.mark.parametrize("from_file", [False, True])
+@pytest.mark.parametrize(("entry", "expected"), [
+    ({"meta": ["wrong"]}, "meta must be a mapping"),
+    ({"meta": {"kind": "experimnt"}}, "meta.kind"),
+    ({"meta": {"sources": ["TEST"]}}, "meta.sources"),
+    ({"variation": ["ring"]}, "variation must be a mapping"),
+    ({"uncertainty": ["ring"]}, "uncertainty must be a mapping"),
+])
+def test_malformed_custom_setup_has_the_same_diagnostic_in_yaml_and_python(tmp_path, entry, expected, from_file):
+    device = dict(_mini_dict(), **entry)
+    if from_file:
+        device = _write_yaml(tmp_path, "broken.yaml", device)
+    with pytest.raises(ConfigError, match=expected):
+        io_load_device(device)

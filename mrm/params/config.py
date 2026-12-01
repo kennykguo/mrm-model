@@ -1,5 +1,5 @@
 # load and check the physical parameters and settings used by a simulation.
-# `load` accepts a preset name, a YAML path, or a mapping.
+# `io_load_device` accepts a preset name, a YAML path, or a mapping.
 # it returns a `Config`.
 # a physical parameter is stored as a `Leaf` with its value and provenance — the record of where that value came from.
 # the load order is inheritance, artefact resolution, alternative selection, overrides, then validation.
@@ -48,6 +48,7 @@ from mrm.params.configuration.definitions import (
 )
 from mrm.params.configuration.inheritance import (
     _packing_device_document,
+    _validation_document_kind,
     _io_read_preset_chain,
     _io_read_device_document,
     _io_find_preset,
@@ -130,7 +131,7 @@ def io_load_device(
     # A parsed mapping can describe a complete device without a preset file.
     if isinstance(preset, Mapping):
         data = copy.deepcopy(dict(preset))
-        kind = (data.get("meta") or {}).get("kind", "preset")
+        kind = _validation_document_kind(data, "<mapping>")
         # Relative inheritance needs a file location from which to resolve its parent.
         if data.get("extends"):
             raise ConfigError("a mapping preset cannot use extends:; write it to a file")
@@ -217,8 +218,10 @@ def io_load_device(
         if leaf.provenance == "override" and leaf.value is not None:
             _assembly_hold_overridden_leaf(cfg, path)
 
-    # select alternatives from files, then from the argument
-    for p, name in list(flat.alts.items()) + list(_helper_parse_alternatives(alts).items()):
+    # A command-line selection replaces a file selection for the same input. Different inputs constrain one world.
+    selections = flat.alts | _helper_parse_alternatives(alts)
+    # Apply each final selection once so a replaced choice cannot constrain the world.
+    for p, name in selections.items():
         # Selecting a choice also reconciles any correlated hypothesis that controls the same property.
         _assembly_pin_alternative(cfg, p, name, errors)
     # overrides

@@ -9,6 +9,38 @@ from mrm.params.configuration.leaves import _helper_select_leaf_alternative
 from mrm.params.configuration.records import Config, UncertaintyEntry
 
 
+# Narrow a correlated hypothesis to worlds compatible with every selection made so far.
+def _assembly_restrict_world_choices(
+    entry: UncertaintyEntry,  # entry = hypothesis (1) - choices for one shared assumption about the device - type UncertaintyEntry
+    matches: list[str],  # matches = candidates (1) - choices that satisfy the new selection in declaration order - type list[str]
+    selection: str,  # selection = request (1) - device property and choice that require this restriction - type str scalar
+    errs: list[str],  # errs = problems (1) - destination for conflicting experiment selections - type list[str]
+) -> (
+    None  # return = None - keep only compatible worlds or record why this device cannot be realized - type None
+):
+    # A previous selection may already fix the whole hypothesis.
+    if entry.pinned is not None:
+        # A world with a fixed choice must also satisfy the new request.
+        if entry.pinned not in matches:
+            errs.append(f"{selection} requires uncertainty.{entry.name} in {matches}, "
+                        f"but another selection pins it to {entry.pinned!r}")
+        # Agreement leaves the existing exact choice intact.
+        return
+    # Each additional constraint applies to the same world, so permitted choices intersect.
+    remaining = matches if entry.restrict is None else [name for name in matches if name in entry.restrict]
+    # An empty intersection describes a device outside every declared hypothesis.
+    if not remaining:
+        errs.append(f"{selection} requires uncertainty.{entry.name} in {matches}, "
+                    f"but earlier selections require one of {entry.restrict}")
+    # A single surviving choice fixes the other properties controlled by this hypothesis.
+    elif len(remaining) == 1:
+        entry.pinned = remaining[0]
+        entry.restrict = None
+    else:
+        # Several compatible worlds remain available to a subsequent random draw.
+        entry.restrict = remaining
+
+
 # select a leaf alternative or pin an uncertainty choice.
 # keep any hypothesis that controls the leaf consistent with this selection.
 # pin an absolute numeric uncertainty so that a draw cannot replace the value.
@@ -37,7 +69,7 @@ def _assembly_pin_alternative(
                 errs.append(f"alts: uncertainty.{entry_name} has no choice {name!r}; known: {sorted(choices)}")
                 # No device fields belong to an unknown choice.
                 return
-            entry.pinned = name
+            _assembly_restrict_world_choices(entry, [name], f"{path}={name}", errs)
             # Apply every member of the chosen hypothesis to the same resolved device.
             for p, a in choices[name].items():
                 # A string identifies an alternative already declared on the physical input.
@@ -119,12 +151,9 @@ def _assembly_pin_alternative(
         if not matching_choices:
             errs.append(f"alts: {path}={name} is not reachable from uncertainty.{entry.name} (choices "
                         f"{touching}); select the hypothesis with uncertainty.{entry.name}=<choice> instead")
-        # One matching world assumption fixes the whole hypothesis.
-        elif len(matching_choices) == 1:
-            entry.pinned = matching_choices[0]
         else:
-            # Several compatible assumptions still represent distinct worlds and remain available to sample.
-            entry.restrict = matching_choices
+            # Earlier selections constrain the same world even when this leaf has several matching choices.
+            _assembly_restrict_world_choices(entry, matching_choices, f"{path}={name}", errs)
     cfg.alts_applied[path] = name
 
 

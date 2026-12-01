@@ -163,6 +163,37 @@ def _packing_uncertainty_entries(
             errs.append(f"{where}: uncertainty.{name} must be an entry mapping with 'kind', got {v!r}")
 
 
+# Validate the document kind before it can determine which physical inputs need evidence.
+def _validation_document_kind(
+    data: dict,  # data = document (1) - top-level device fields from YAML or a Python mapping - type dict
+    filename: str,  # filename = source (1) - location of the document used in diagnostics - type str scalar
+) -> (
+    str  # return = kind (1) - registered classification that determines the evidence rules for this document - type str scalar
+):
+    meta = data.get("meta")
+    # Missing metadata denotes an ordinary device preset.
+    if meta is None:
+        return "preset"
+    # Named metadata fields cannot be recovered from an anonymous value or sequence.
+    if not isinstance(meta, dict):
+        raise ConfigError(f"{filename}: meta must be a mapping")
+    # Sources are looked up by citation key when checking physical leaf values.
+    if meta.get("sources") is not None and not isinstance(meta["sources"], dict):
+        raise ConfigError(f"{filename}: meta.sources must map citation keys to sources")
+    kind = meta.get("kind", "preset")
+    # An unrecognized kind could silently bypass evidence checks for a physical device.
+    if kind not in schema.SCHEMA["meta.kind"].enum:
+        raise ConfigError(f"{filename}: meta.kind {kind!r} is not one of {schema.SCHEMA['meta.kind'].enum}")
+    # A corner may select hypotheses of its parent device but has no independent physical inputs.
+    if kind == "corner":
+        # Removing the three permitted sections exposes any changes to the physical device.
+        extra = set(data) - {"extends", "meta", "alts"}
+        # New physical fields would change the underlying device at the same time as the corner.
+        if extra:
+            raise ConfigError(f"{filename}: a corner preset may contain only extends, meta and alts; found {sorted(extra)}")
+    return kind
+
+
 # flatten one file's tree into path -> node (leaf mapping or bare value).
 def _packing_device_document(
     data: dict,  # data = document (mixed units) - parsed top-level YAML mapping before inheritance - type dict
@@ -196,6 +227,11 @@ def _packing_device_document(
                 # Keep the relation options intact for validation against that relation.
                 flat.relations.update(copy.deepcopy(v))
             # A relation option is metadata for the solver, rather than a physical leaf.
+            continue
+        # Uncertainty and variation entries are addressed by name in later overrides and world draws.
+        if top in ("uncertainty", "variation") and v is not None and not isinstance(v, dict):
+            errs.append(f"{fname}: {top} must be a mapping")
+            # A malformed collection cannot supply any of its constituent distributions.
             continue
         # Uncertainty entries need their own names and source history.
         if top == "uncertainty":
@@ -427,18 +463,7 @@ def _io_read_preset_chain(
     if path in stack:
         raise ConfigError(f"extends cycle: {' -> '.join(str(p.name) for p in stack + (path,))}")
     data = _io_read_device_document(path)
-    kind = (data.get("meta") or {}).get("kind", "preset")
-    # Only registered file kinds define how strictly physical provenance is required.
-    if kind not in schema.SCHEMA["meta.kind"].enum:
-        errs.append(f"{path.name}: meta.kind {kind!r} is not one of {schema.SCHEMA['meta.kind'].enum}")
-    # A corner selects named alternatives of the same device.
-    if kind == "corner":
-        # A corner may supply only parent references, metadata and selected alternatives.
-        extra = set(data) - {"extends", "meta", "alts"}
-        # Extra sections would let a corner silently change the underlying physical device.
-        if extra:
-            errs.append(f"{path.name}: a corner preset may contain only extends, meta and alts; "
-                        f"found {sorted(extra)}")
+    kind = _validation_document_kind(data, path.name)
     # Prefer a portable repository-relative source path in saved provenance.
     try:
         source_path = str(path.relative_to(PACKAGE_DIR.parent.parent))

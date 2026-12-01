@@ -6,7 +6,7 @@ from typing import Any
 from mrm.params import schema
 from mrm.params.configuration.choices import _assembly_hypothesis_choices
 from mrm.params.configuration.definitions import _VARIATION_FIELDS
-from mrm.params.configuration.pins import _assembly_hold_overridden_leaf
+from mrm.params.configuration.pins import _assembly_hold_overridden_leaf, _assembly_restrict_world_choices
 from mrm.params.configuration.records import Config, Leaf, VariationEntry
 
 
@@ -131,12 +131,9 @@ def _assembly_apply_override(
                 if not touching:
                     continue
                 matching_choices = [c for c, a in touching.items() if a == v]
-                # One compatible hypothesis choice completely determines this switch.
-                if len(matching_choices) == 1:
-                    entry.pinned = matching_choices[0]
-                # Several compatible choices leave the other properties of the world uncertain.
-                elif matching_choices:
-                    entry.restrict = matching_choices
+                # The same world must satisfy any physical alternatives already selected.
+                if matching_choices:
+                    _assembly_restrict_world_choices(entry, matching_choices, f"{path}={v!r}", errs)
                 else:
                     # If no choice matches, keep the user’s switch and use nominal settings for the other members.
                     cfg.warnings.append(f"override {path}={v!r} is not a choice of hypothesis "

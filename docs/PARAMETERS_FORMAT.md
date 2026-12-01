@@ -237,6 +237,8 @@ are part of the resolved config and of `Config.helper_device_fingerprint()`. A p
 - `uncertainty.<entry>` pins a hypothesis to one choice in every world (and applies its leaf alternatives), or
   pins an interval/dist entry to `low`, `high`, `nominal` or a named corner.
 
+If two selected properties belong to one hypothesis, each simulated world must satisfy both. For example, a thermal slope and its temperature dependence may each occur in several device descriptions. Picking both keeps only descriptions that contain that pair. The loader reports a conflict if the pair never occurs. A command-line choice replaces an inherited choice for the same property.
+
 **Overrides** (`overrides=` as a dict `{path: value}` or a list of `"path=value"` strings, values parsed as YAML;
 `--set path=value` on the CLI):
 - a physical leaf gets the value and provenance `override` (the old provenance is kept for `explain`); every
