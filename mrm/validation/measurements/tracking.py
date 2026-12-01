@@ -9,7 +9,7 @@ import numpy as np
 from mrm.units import T0_K
 
 from mrm.validation.measurements.inputs import (
-    ReplicaBlocked, ReplicaResult, _plant_meta, _replica_args, _target_unit, resolve_plant,
+    ReplicaBlocked, ReplicaResult, _plant_meta, _helper_replica_args, _helper_target_unit, resolve_plant,
 )
 from mrm.validation.measurements.operating_point import _bank_codes
 from mrm.validation.measurements.spectrum import _dbm_to_w
@@ -65,7 +65,7 @@ def default_run_fn() -> Callable[[LockRunRequest], Mapping[str, np.ndarray]]:
 
 
 # the set-point modes to evaluate - args['setpoint'] (one name or a list) - "hypothesis" or None gives all three.
-def _setpoint_modes(a: Mapping) -> list[str]:
+def _helper_setpoint_modes(a: Mapping) -> list[str]:
     sp = a.get("setpoint", "hypothesis")
     if sp in (None, "hypothesis"):
         return ["half_max", "peak", "oracle"]
@@ -73,7 +73,10 @@ def _setpoint_modes(a: Mapping) -> list[str]:
 
 
 # the scenario's DC bias `scenario.bias_v` (V) of the Config, else `default`.
-def _scenario_bias(cfg, default: float = 1.05) -> float:
+def _scenario_bias(
+    cfg,
+    default: float = 1.05,
+) -> float:
     try:
         v = cfg.helper_device_value("scenario.bias_v") if cfg is not None else None
     except Exception:                                                   # noqa: BLE001
@@ -94,11 +97,18 @@ def _scenario_bias(cfg, default: float = 1.05) -> float:
 # Under a set-point lock the current follows the aggressor only through the loss temperature coefficients and the PD temperature.
 # the value is therefore also evaluated at a 105 degC base (`t_hot_c` - in the detail).
 # `method='dynamic'` runs the lock of the whole bank through `run_fn` (LockRunRequest, every ring at its own set-point) and reports the median monitor current of ring `ring` over the second half of the run.
-def monitor_current_at_lock(plant, target=None, *, ring: int = 0, method: str = "quasi_static", run_fn=None,
-                            **kw) -> ReplicaResult:
-    a = _replica_args(target, kw)
+def monitor_current_at_lock(
+    plant,
+    target=None,
+    *,
+    ring: int = 0,
+    method: str = "quasi_static",
+    run_fn=None,
+    **kw,
+) -> ReplicaResult:
+    a = _helper_replica_args(target, kw)
     cfg, pp = resolve_plant(plant)
-    modes = _setpoint_modes(a)
+    modes = _helper_setpoint_modes(a)
     r = StaticRing(pp, n=ring)
     bias = float(a.get("bias_v", _scenario_bias(cfg)))
     p_spec = a.get("p_in_dbm", "preset")
@@ -110,15 +120,25 @@ def monitor_current_at_lock(plant, target=None, *, ring: int = 0, method: str = 
 
     # (monitor current in A, LockPoint) of the ring locked in mode m at base temperature tb (K).
     # lines_ `all` - the ring inside the locked bank (every line on) - `own` - the ring alone on its line.
-    def current(m, tb, lines_):
+    def current(
+        m,
+        tb,
+        lines_,
+    ):
         if lines_ == "all" and r.other_lines.size:
             # the ring inside the locked bank - lines filtered by the rings upstream, PD heated by every source
             bc = _bank_codes(pp, 0, t_base=tb, bias=bias, mode=m, p_in_w=None if p_spec == "preset" else p_in,
                              lines="all")
             lp = bc["locks"][ring]
-            return float(r.monitor_current_a(lp.p_drop_w, lp.p_bus_w, bc["t_pd_k"][0, ring])[0]), lp
+            return (
+                float(r.monitor_current_a(lp.p_drop_w, lp.p_bus_w, bc["t_pd_k"][0, ring])[0]),
+                lp,
+            )
         lp = r.lock(mode=m, t_base=tb, p_in_w=p_in, bias_v=bias, modulate=True, lines="own")
-        return float(r.monitor_current_a(lp.p_drop_w, lp.p_bus_w, lp.t_pd_k)[0]), lp
+        return (
+            float(r.monitor_current_a(lp.p_drop_w, lp.p_bus_w, lp.t_pd_k)[0]),
+            lp,
+        )
     for m in modes:
         i_a, lp = current(m, t_base, lines)
         i_hot, _ = current(m, t_hot, lines)
@@ -135,13 +155,13 @@ def monitor_current_at_lock(plant, target=None, *, ring: int = 0, method: str = 
         dyn = _dynamic_lock(cfg, pp, primary, bias=bias, p_in=None if p_spec == "preset" else p_in, t_base=t_base,
                             run_fn=run_fn, duration_s=float(a.get("duration_s", 2e-3)))
         val = float(np.median(dyn["monitor_a"][dyn["t_s"] >= 0.5 * dyn["t_s"][-1]][:, 0, ring]) * 1e6)
-        out = ReplicaResult("monitor_current_at_lock", val, _target_unit(target, "ua"),
+        out = ReplicaResult("monitor_current_at_lock", val, _helper_target_unit(target, "ua"),
                             target_id=getattr(target, "id", None),
                             variants={"quasi_static": res[primary]},
                             detail={"dynamic": {"setpoint_ua": float(dyn["setpoint_a"][0, ring]) * 1e6},
                                     "quasi_static": det})
     else:
-        out = ReplicaResult("monitor_current_at_lock", res[primary], _target_unit(target, "ua"),
+        out = ReplicaResult("monitor_current_at_lock", res[primary], _helper_target_unit(target, "ua"),
                             target_id=getattr(target, "id", None),
                             variants={f"setpoint={m}": res[m] for m in modes if m != primary}, detail=det)
         if r.other_lines.size:
@@ -160,12 +180,21 @@ def monitor_current_at_lock(plant, target=None, *, ring: int = 0, method: str = 
 # preserve a runner-supplied setpoint_a trace as controller_setpoint_a.
 # p_in is each line's power at the bus input in W, before upstream rings filter it.
 # None uses preset line powers.
-# t_base is stage temperature in K.
-# bias is DC reverse bias in V.
 # duration_s is in s.
-def _dynamic_lock(cfg, pp, mode: str, *, bias: float, t_base: float, p_in: float | None = None, run_fn=None,
-                  scenario=None, duration_s: float = 2e-3, controller: str = "drop_setpoint_pi",
-                  options: Mapping[str, Any] | None = None) -> dict:
+def _dynamic_lock(
+    cfg,
+    pp,
+    mode: str,
+    *,
+    bias: float,  # bias = bias (V) - DC reverse bias - type float scalar
+    t_base: float,  # t_base = t_base (K) - stage temperature - type float scalar
+    p_in: float | None = None,
+    run_fn=None,
+    scenario=None,
+    duration_s: float = 2e-3,
+    controller: str = "drop_setpoint_pi",
+    options: Mapping[str, Any] | None = None,
+) -> dict:
     fn = run_fn or default_run_fn()
     B, N = int(pp.batch), int(pp.n_rings)
     sp = np.zeros((B, N))

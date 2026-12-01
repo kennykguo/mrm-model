@@ -9,4 +9,4 @@ Find its ID in the [target register](../../mrm/validation/targets/README.md). Ea
 | [Bounds](../../mrm/validation/targets/bounds.yaml) | The check asks whether a quantity stays on the allowed side of a limit. |
 | [Excluded measurements](../../mrm/validation/targets/excluded.yaml) | The record explains why the evidence could not support the comparison. |
 
-For a concrete example, search for `VAL-4c` in the [validation report](../VALIDATION.md). Then open its [measurement implementation](../../mrm/validation/measurements/) or run `.venv/bin/python tools/test_results.py VAL-4c` to find recorded checks by ID. The [original split and subsequent corrections](../../archive/docs/handoff/validation_targets.md) preserve why measurements were assigned to each group.
+For a concrete example, read the `VAL-4c` row in the [hardware comparison](../VALIDATION.md). Then open its [measurement implementation](../../mrm/validation/measurements/) or run `.venv/bin/python tools/test_results.py VAL-4c` to find recorded checks by ID. The [original split and subsequent corrections](../../archive/docs/handoff/validation_targets.md) preserve why measurements were assigned to each group.

@@ -13,16 +13,16 @@ from mrm.validation.reporting.definitions import (
     SCENARIO_REPLICAS,
 )
 from mrm.validation.reporting.formatting import (
-    _flat_keys,
-    _flatten,
+    _helper_flat_keys,
+    _helper_flatten,
     _fmt_num,
-    _fmt_value,
+    _helper_fmt_value,
 )
 from mrm.validation.reporting.provenance import (
-    _corner_alts,
+    _io_corner_alts,
     _load_cfg,
     _log_to_stderr,
-    _named_corners,
+    _helper_named_corners,
     _part_meta,
     io_validation_input_hashes,
 )
@@ -30,17 +30,20 @@ from mrm.validation.reporting.provenance import (
 
 # computed part - predictions (section 1)
 # build the stored nominal prediction for target `t` from its ReplicaResult `res`.
-def _prediction_record(t, res) -> dict:
-    from mrm.validation.replicas import _nonfinite
+def _prediction_record(
+    t,
+    res,
+) -> dict:
+    from mrm.validation.replicas import _validation_nonfinite
     fallbacks = (res.conditions or {}).get("artefact_fallbacks") if isinstance(res.conditions, Mapping) else None
     return {"id": t.id, "replica_status": res.status, "predicted": res.value,
-            "predicted_nonfinite": bool(res.status == "ok" and _nonfinite(res.value)),
+            "predicted_nonfinite": bool(res.status == "ok" and _validation_nonfinite(res.value)),
             "variants": res.variants or {}, "notes": [str(n) for n in (res.notes or [])],
             "artefact_fallbacks": fallbacks}
 
 
 # return the preset key for a target - "G25" for a G25 bench measurement, otherwise "G26".
-def _plant_key(t) -> str:
+def _helper_plant_key(t) -> str:
     from mrm.validation.replicas import preset_for
     return "G25" if preset_for(t) == G25_DEFAULT else "G26"
 
@@ -49,16 +52,20 @@ def _plant_key(t) -> str:
 # `presets` maps G26 and G25 to preset names.
 # apply each corner's alternatives to those same presets.
 # replica failures are stored as blocked or error results with a reason.
-def compute_predictions(presets: Mapping[str, str], *, corners: Sequence[str] | None = None,
-                        log: Callable[[str], None] = _log_to_stderr) -> dict:
+def compute_predictions(
+    presets: Mapping[str, str],
+    *,
+    corners: Sequence[str] | None = None,
+    log: Callable[[str], None] = _log_to_stderr,
+) -> dict:
     from mrm.validation import replicas
     t0 = time.perf_counter()
-    corners = _named_corners() if corners is None else tuple(corners)
+    corners = _helper_named_corners() if corners is None else tuple(corners)
     targets = [t for role in targets_io.TARGET_ROLES for t in targets_io.load_targets(role)]
     records = []
     for t in targets:
         t1 = time.perf_counter()
-        res = replicas.run_target(t, presets[_plant_key(t)])
+        res = replicas.run_target(t, presets[_helper_plant_key(t)])
         rec = _prediction_record(t, res)
         rec["runtime_s"] = round(time.perf_counter() - t1, 2)
         records.append(rec)
@@ -66,7 +73,7 @@ def compute_predictions(presets: Mapping[str, str], *, corners: Sequence[str] | 
     corner_preds: dict[str, dict] = {}            # {corner: {target id: {status, predicted, note}}}
     alts_of: dict[str, dict] = {}
     for corner in corners:
-        alts = _corner_alts(corner)
+        alts = _io_corner_alts(corner)
         alts_of[corner] = alts
         t1 = time.perf_counter()
         cfgs: dict[str, Any] = {}                 # {"G26" | "G25": Config with the corner's alts, or the error}
@@ -77,7 +84,7 @@ def compute_predictions(presets: Mapping[str, str], *, corners: Sequence[str] | 
                 cfgs[k] = e
         preds = {}
         for t in targets:
-            cfg = cfgs[_plant_key(t)]
+            cfg = cfgs[_helper_plant_key(t)]
             if isinstance(cfg, Exception):
                 preds[t.id] = {"status": "error", "predicted": None, "note": f"{cfg.__class__.__name__}: {cfg}"}
                 continue
@@ -97,13 +104,16 @@ def compute_predictions(presets: Mapping[str, str], *, corners: Sequence[str] | 
 # Otherwise use a quarter of an interval tolerance, half an absolute tolerance, or half a relative tolerance times the largest absolute target value.
 # for curves, use y values.
 # return NaN where no scale is available so the identifiability calculation can drop that row.
-def _residual_scales(t, pred: Any) -> np.ndarray:
-    n = _flatten(pred).size
+def _residual_scales(
+    t,
+    pred: Any,
+) -> np.ndarray:
+    n = _helper_flatten(pred).size
     sigma = t.sigma
     if isinstance(sigma, Mapping) and isinstance(pred, Mapping):
         out = []
         for k in sorted(pred):
-            n_elem = _flatten(pred[k]).size
+            n_elem = _helper_flatten(pred[k]).size
             s = sigma.get(k)
             out += [float(s) if isinstance(s, (int, float)) else np.nan] * n_elem
         scale = np.asarray(out, float)
@@ -116,7 +126,7 @@ def _residual_scales(t, pred: Any) -> np.ndarray:
     if np.any(~np.isfinite(scale) | (scale <= 0)):
         tol = t.tolerance
         k = tol.get("kind")
-        v = _flatten(t.value["y"] if t.kind == "curve" else t.value)
+        v = _helper_flatten(t.value["y"] if t.kind == "curve" else t.value)
         if k == "interval":
             fallback = (float(tol["hi"]) - float(tol["lo"])) / 4.0
         elif k == "abs":
@@ -145,8 +155,13 @@ def _jacobian_targets() -> list:
 # `sensitivity.identifiability` applies the SVD and half-prior rule.
 # Move a leaf on another plant only when its value matches G26.
 # the `kept` record names plants that retain their own value.
-def compute_identifiability(presets: Mapping[str, str], *, params: Sequence[tuple[str, str]] = CAL_PARAMETERS,
-                            rel_step: float = 0.05, log: Callable[[str], None] = _log_to_stderr) -> dict:
+def compute_identifiability(
+    presets: Mapping[str, str],
+    *,
+    params: Sequence[tuple[str, str]] = CAL_PARAMETERS,
+    rel_step: float = 0.05,
+    log: Callable[[str], None] = _log_to_stderr,
+) -> dict:
     from mrm.validation import replicas
     t0 = time.perf_counter()
     targets = _jacobian_targets()
@@ -157,7 +172,7 @@ def compute_identifiability(presets: Mapping[str, str], *, params: Sequence[tupl
     def predict(cfgs) -> list:
         out = []
         for t in targets:
-            cfg = cfgs[_plant_key(t)]
+            cfg = cfgs[_helper_plant_key(t)]
             res = replicas.run_target(t, cfg) if not isinstance(cfg, Exception) else None
             out.append(res.value if res is not None and res.status == "ok" else None)
         return out
@@ -166,10 +181,13 @@ def compute_identifiability(presets: Mapping[str, str], *, params: Sequence[tupl
 
     # recompute targets on the perturbed plants.
     # keep y0 for targets on other plants.
-    def predict_on(cfgs, perturbed) -> list:
+    def predict_on(
+        cfgs,
+        perturbed,
+    ) -> list:
         out = []
         for t, y in zip(targets, y0):
-            k = _plant_key(t)
+            k = _helper_plant_key(t)
             if k not in perturbed:
                 out.append(y)
                 continue
@@ -180,10 +198,10 @@ def compute_identifiability(presets: Mapping[str, str], *, params: Sequence[tupl
     # align each flattened base prediction with its normalization scales and row labels.
     base_rows, scales, labels = [], [], []
     for t, p in zip(targets, y0):
-        f = _flatten(p)
+        f = _helper_flatten(p)
         base_rows.append(f)
         scales.append(_residual_scales(t, p))
-        labels += [f"{t.id}[{k}]" if len(f) > 1 else t.id for k in _flat_keys(p)][:f.size]
+        labels += [f"{t.id}[{k}]" if len(f) > 1 else t.id for k in _helper_flat_keys(p)][:f.size]
     y0_flat = np.concatenate(base_rows)
     scale = np.concatenate(scales)
     jac_cols, param_info = [], []
@@ -218,7 +236,7 @@ def compute_identifiability(presets: Mapping[str, str], *, params: Sequence[tupl
                 if other_value is not None and other_value.size == 1 and float(other_value[0]) == float(g26_value[0]):
                     moved.append(k)
                 else:
-                    kept[k] = (f"{name} has {_fmt_value(None if other_leaf is None else other_leaf.value)} "
+                    kept[k] = (f"{name} has {_helper_fmt_value(None if other_leaf is None else other_leaf.value)} "
                                f"(G26 {_fmt_num(float(g26_value[0]))}): not moved")
             info["moved_on"] = moved
             if kept:
@@ -237,9 +255,9 @@ def compute_identifiability(presets: Mapping[str, str], *, params: Sequence[tupl
         info["value"] = float(np.asarray(g26.leaves[path].value, float).ravel()[0])
         info["step"] = [sides[-1][0]["G26"], sides[1][0]["G26"]]
         # mark size-changing predictions as NaN because their elements no longer align with the base rows.
-        y_plus = np.concatenate([_flatten(p) if _flatten(p).size == r.size else np.full(r.size, np.nan)
+        y_plus = np.concatenate([_helper_flatten(p) if _helper_flatten(p).size == r.size else np.full(r.size, np.nan)
                                  for p, r in zip(sides[1][1], base_rows)])
-        y_minus = np.concatenate([_flatten(p) if _flatten(p).size == r.size else np.full(r.size, np.nan)
+        y_minus = np.concatenate([_helper_flatten(p) if _helper_flatten(p).size == r.size else np.full(r.size, np.nan)
                                   for p, r in zip(sides[-1][1], base_rows)])
         jac_cols.append((y_plus - y_minus) / dx * (0.5 * (hi - lo)) / scale)
         param_info.append(info)

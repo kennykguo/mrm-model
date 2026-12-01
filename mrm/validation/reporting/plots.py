@@ -19,8 +19,8 @@ from mrm.validation.reporting.definitions import (
 # load matplotlib.pyplot with the Agg backend and report style.
 # keep SVG text as text.
 # Fix svg.hashsalt so element ids stay stable.
-# `_save_svg` removes date metadata.
-def _pyplot():
+# `_io_save_svg` removes date metadata.
+def _helper_pyplot():
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -33,7 +33,10 @@ def _pyplot():
 
 # save and close an SVG chart.
 # Omit date and creator metadata so repeated renders are byte-identical.
-def _save_svg(fig, path: Path) -> None:
+def _io_save_svg(
+    fig,
+    path: Path,
+) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(path, format="svg", metadata={"Date": None, "Creator": None}, bbox_inches="tight")
     import matplotlib.pyplot as plt
@@ -42,8 +45,11 @@ def _save_svg(fig, path: Path) -> None:
 
 # plot scored target z values on a log axis for section 1.
 # `rows` holds (target id, z, result).
-def _chart_z(rows: list[tuple[str, float, str]], path: Path) -> None:
-    plt = _pyplot()
+def _chart_z(
+    rows: list[tuple[str, float, str]],
+    path: Path,
+) -> None:
+    plt = _helper_pyplot()
     rows = [r for r in rows if r[1] is not None and np.isfinite(r[1])]
     fig, ax = plt.subplots(figsize=(6.0, 0.22 * len(rows) + 0.9))
     y = np.arange(len(rows))
@@ -57,12 +63,16 @@ def _chart_z(rows: list[tuple[str, float, str]], path: Path) -> None:
     ax.set_xscale("log")
     ax.axvline(1.0, color=C_GREY, lw=0.8)
     ax.set_xlabel("z = max |residual| / sigma (log); bar label = result against the frozen tolerance")
-    _save_svg(fig, path)
+    _io_save_svg(fig, path)
 
 
 # plot normalized Jacobian singular values against the half-prior threshold for section 3.
-def _chart_svd(s: Sequence[float], threshold: float, path: Path) -> None:
-    plt = _pyplot()
+def _chart_svd(
+    s: Sequence[float],
+    threshold: float,
+    path: Path,
+) -> None:
+    plt = _helper_pyplot()
     s = np.asarray(s, float)
     fig, ax = plt.subplots(figsize=(6.0, 2.6))
     k = np.arange(1, s.size + 1)
@@ -73,14 +83,20 @@ def _chart_svd(s: Sequence[float], threshold: float, path: Path) -> None:
     ax.set_xticks(k)
     ax.set_xlabel("SVD direction")
     ax.set_ylabel("singular value (sigmas per prior half-width)")
-    _save_svg(fig, path)
+    _io_save_svg(fig, path)
 
 
 # plot the first `n` tornado rows for one metric.
 # use blue below `base` and orange above.
 # draw infinite ends 15 % of the finite span beyond the finite values.
-def _chart_tornado(rows: list[dict], base: float, title: str, path: Path, n: int = 12) -> None:
-    plt = _pyplot()
+def _chart_tornado(
+    rows: list[dict],
+    base: float,
+    title: str,
+    path: Path,
+    n: int = 12,
+) -> None:
+    plt = _helper_pyplot()
     rows = rows[:n]
     fig, ax = plt.subplots(figsize=(6.0, 0.3 * len(rows) + 0.9))
     y = np.arange(len(rows))
@@ -106,14 +122,18 @@ def _chart_tornado(rows: list[dict], base: float, title: str, path: Path, n: int
     ax.invert_yaxis()
     ax.set_xlabel(title)
     ax.margins(x=0.45)
-    _save_svg(fig, path)
+    _io_save_svg(fig, path)
 
 
 # plot total ST and first-order S1 indices with one panel per metric.
 # show the ST confidence interval.
 # use binned S1 when available.
-def _chart_sobol(sobol: Mapping[str, Mapping], names: Sequence[str], path: Path) -> None:
-    plt = _pyplot()
+def _chart_sobol(
+    sobol: Mapping[str, Mapping],
+    names: Sequence[str],
+    path: Path,
+) -> None:
+    plt = _helper_pyplot()
     metrics = [m for m in sobol if "st" in sobol[m]]
     if not metrics:
         return
@@ -142,4 +162,4 @@ def _chart_sobol(sobol: Mapping[str, Mapping], names: Sequence[str], path: Path)
     axes[0].invert_yaxis()
     axes[0].legend(fontsize=6.5, loc="lower right", frameon=False)
     fig.tight_layout()
-    _save_svg(fig, path)
+    _io_save_svg(fig, path)

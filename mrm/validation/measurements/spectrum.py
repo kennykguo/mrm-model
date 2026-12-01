@@ -8,7 +8,7 @@ from scipy import optimize
 from mrm.units import T0_K
 
 from mrm.validation.measurements.inputs import (
-    ReplicaResult, _plant_meta, _replica_args, _target_unit, resolve_plant,
+    ReplicaResult, _plant_meta, _helper_replica_args, _helper_target_unit, resolve_plant,
 )
 from mrm.validation.measurements.static_ring import StaticRing, _fsr_m
 
@@ -21,26 +21,54 @@ from mrm.validation.measurements.static_ring import StaticRing, _fsr_m
 # return (root temperature in K, fractional grid index, hit_edge).
 # hit_edge is true when the walk reaches a grid edge without a root.
 # a fixed-drive root is stable where required drive u(T) increases with T.
-def _relax(t_grid: np.ndarray, g: np.ndarray, i0: float) -> tuple[float, float, bool]:
+def _relax(
+    t_grid: np.ndarray,
+    g: np.ndarray,
+    i0: float,
+) -> tuple[
+    float,
+    float,
+    bool,
+]:
     n = g.size
     i = int(min(max(round(i0), 0), n - 1))
     if g[i] == 0.0:
-        return float(t_grid[i]), float(i), False
+        return (
+            float(t_grid[i]),
+            float(i),
+            False,
+        )
     if g[i] > 0:
         j = i
         while j + 1 < n and g[j + 1] > 0:
             j += 1
         if j + 1 >= n:
-            return float(t_grid[-1]), float(n - 1), True
+            return (
+                float(t_grid[-1]),
+                float(n - 1),
+                True,
+            )
         f = g[j] / (g[j] - g[j + 1])
-        return float(t_grid[j] + f * (t_grid[j + 1] - t_grid[j])), j + f, False
+        return (
+            float(t_grid[j] + f * (t_grid[j + 1] - t_grid[j])),
+            j + f,
+            False,
+        )
     j = i
     while j - 1 >= 0 and g[j - 1] < 0:
         j -= 1
     if j - 1 < 0:
-        return float(t_grid[0]), 0.0, True
+        return (
+            float(t_grid[0]),
+            0.0,
+            True,
+        )
     f = g[j] / (g[j] - g[j - 1])
-    return float(t_grid[j] - f * (t_grid[j] - t_grid[j - 1])), j - f, False
+    return (
+        float(t_grid[j] - f * (t_grid[j] - t_grid[j - 1])),
+        j - f,
+        False,
+    )
 
 
 # Protocol primitives (spectra, sweeps)
@@ -50,15 +78,25 @@ def _dbm_to_w(p_dbm) -> float:
 
 
 # (T_ring in K, T_heater in K, P_h in W) at drive u without light or data heat (TCR solved - P_in -> 0).
-# t_base - base (stage) temperature (K).
-def _ring_temps_from_drive(ring: StaticRing, u: float, t_base: float) -> tuple[float, float, float]:
+def _ring_temps_from_drive(
+    ring: StaticRing,
+    u: float,
+    t_base: float,  # t_base = t_base (K) - base (stage) temperature - type float scalar
+) -> tuple[
+    float,
+    float,
+    float,
+]:
     p_h = float(ring.power_from_u([u], t_base)[0])
-    return t_base + ring.z["hr"] * p_h, t_base + ring.z["hh"] * p_h, p_h
+    return (
+        t_base + ring.z["hr"] * p_h,
+        t_base + ring.z["hh"] * p_h,
+        p_h,
+    )
 
 
 # measure one low-power through notch with no optical self-heating.
 # t_ring and t_heater are ring and heater-resistor temperatures in K.
-# v is reverse bias in V.
 # sample n wavelengths across lam_guess +- half_window in m.
 # the default half_window is FSR/2, which includes the anti-resonance.
 # refine the notch minimum with bounded scalar minimization.
@@ -68,15 +106,23 @@ def _ring_temps_from_drive(ring: StaticRing, u: float, t_base: float) -> tuple[f
 # fwhm_3db_m is width at T = t_max / 2, or 3 dB below the maximum.
 # both widths are in m.
 # q = lam_min / fwhm_m.
-def _notch(ring: StaticRing, *, t_ring: float, t_heater: float, v: float, lam_guess: float,
-           half_window: float | None = None, n: int = 4001) -> dict:
+def _notch(
+    ring: StaticRing,
+    *,
+    t_ring: float,
+    t_heater: float,
+    v: float,  # v = v (V) - reverse bias - type float scalar
+    lam_guess: float,
+    half_window: float | None = None,
+    n: int = 4001,
+) -> dict:
     half = 0.5 * _fsr_m(ring) if half_window is None else float(half_window)
     lam = np.linspace(lam_guess - half, lam_guess + half, int(n))
     thru = ring.optics(lam, [t_ring], [t_heater], v)["thru0"][0]
     i = int(np.argmin(thru))
 
     # through transmission (fraction, level 0) at laser wavelength x (m).
-    def thru_at(x):
+    def thru_at(x) -> float:
         return float(ring.optics([x], [t_ring], [t_heater], v)["thru0"][0, 0])
     lo, hi = lam[max(i - 2, 0)], lam[min(i + 2, lam.size - 1)]
     res = optimize.minimize_scalar(thru_at, bounds=(lo, hi), method="bounded",
@@ -113,9 +159,22 @@ def _notch(ring: StaticRing, *, t_ring: float, t_heater: float, v: float, lam_gu
 # state can supply a precomputed StaticRing.state_grid result.
 # return wavelength lam in sweep order, temperature t_ring in K, through and drop fractions per input power, fractional grid index idx and boolean hit_edge.
 # each output has shape (L,).
-def _laser_sweep(ring: StaticRing, lam_grid, t_grid, *, u0: float, t_base: float, p_in_w: float, v_lo: float = 0.0,
-                 v_hi: float | None = None, rho: float = 0.5, direction: str = "up", start: str = "cold",
-                 state: dict | None = None, i_start: float | None = None) -> dict:
+def _laser_sweep(
+    ring: StaticRing,
+    lam_grid,
+    t_grid,
+    *,
+    u0: float,
+    t_base: float,
+    p_in_w: float,
+    v_lo: float = 0.0,
+    v_hi: float | None = None,
+    rho: float = 0.5,
+    direction: str = "up",
+    start: str = "cold",
+    state: dict | None = None,
+    i_start: float | None = None,
+) -> dict:
     lam_grid = np.asarray(lam_grid, dtype=float)
     tg = np.asarray(t_grid, dtype=float)
     grid_state = state if state is not None else ring.state_grid(lam_grid, tg, t_base=t_base, p_in_w=p_in_w,
@@ -142,8 +201,17 @@ def _laser_sweep(ring: StaticRing, lam_grid, t_grid, *, u0: float, t_base: float
 # a coarse sweep (steps of coarse_pm, pm) covers the whole dragged notch.
 # a fine sweep (steps of fine_pm, pm) around the minimum then continues from the coarse state.
 # returns lam_min (m), t_min (through per unit power), t_ring_at_min (K), the coarse sweep, the edge flag and lam_cold (the cold notch position, m).
-def _dip_at_power(ring: StaticRing, *, u0: float, t_base: float, p_in_w: float, v: float, direction: str = "up",
-                  coarse_pm: float = 4.0, fine_pm: float = 0.1) -> dict:
+def _dip_at_power(
+    ring: StaticRing,
+    *,
+    u0: float,
+    t_base: float,
+    p_in_w: float,
+    v: float,
+    direction: str = "up",
+    coarse_pm: float = 4.0,
+    fine_pm: float = 0.1,
+) -> dict:
     t_cold, t_heater_cold, _ = _ring_temps_from_drive(ring, u0, t_base)
     lam0 = ring.lam_res + float(ring.thermal_shift_m(t_cold)) + float(ring.junction_shift_m(v)[0])
     fwhm_m = ring.lam_res / ring.q_loaded
@@ -174,8 +242,15 @@ def _dip_at_power(ring: StaticRing, *, u0: float, t_base: float, p_in_w: float, 
 
 
 # Measured resonance position - the through minimum of a laser sweep at P_in (W) - P_in -> 0 gives the cold notch (`_notch`), a positive P_in the swept thermal triangle (`_dip_at_power`).
-def _resonance_position(ring: StaticRing, *, u0: float, t_base: float, v: float, p_in_w: float,
-                        direction: str = "up") -> dict:
+def _resonance_position(
+    ring: StaticRing,
+    *,
+    u0: float,
+    t_base: float,
+    v: float,
+    p_in_w: float,
+    direction: str = "up",
+) -> dict:
     if p_in_w <= 0.0:
         t_r, t_h, p_h = _ring_temps_from_drive(ring, u0, t_base)
         guess = ring.lam_res + float(ring.thermal_shift_m(t_r)) + float(ring.junction_shift_m(v)[0])
@@ -186,7 +261,10 @@ def _resonance_position(ring: StaticRing, *, u0: float, t_base: float, v: float,
 
 
 # Base (stage) temperature (K) - args['t_c'] (degC) when it is a number, else the reference temperature of the cold resonance (optics.t_ref_k - the replicas assume the bench measured at the reference temperature).
-def _t_base_k(args: Mapping, ring: StaticRing) -> float:
+def _t_base_k(
+    args: Mapping,
+    ring: StaticRing,
+) -> float:
     t = args.get("t_c")
     if isinstance(t, (int, float)) and not isinstance(t, bool):
         return float(t) + T0_K
@@ -194,7 +272,10 @@ def _t_base_k(args: Mapping, ring: StaticRing) -> float:
 
 
 # the topologies a replica evaluates - args['topology'] (one name or a list), else `ring_default`.
-def _topologies(args: Mapping, ring_default: str) -> list[str]:
+def _helper_topologies(
+    args: Mapping,
+    ring_default: str,
+) -> list[str]:
     t = args.get("topology")
     if t is None:
         return [ring_default]
@@ -202,7 +283,10 @@ def _topologies(args: Mapping, ring_default: str) -> list[str]:
 
 
 # the realized topology of ring n - `add_drop` when it has a drop coupler, else `all_pass`.
-def _plant_topology(pp, n: int = 0) -> str:
+def _helper_plant_topology(
+    pp,
+    n: int = 0,
+) -> str:
     return "add_drop" if float(np.asarray(pp.optics.kappa2_drop)[0, n]) > 0 else "all_pass"
 
 
@@ -213,11 +297,17 @@ def _plant_topology(pp, n: int = 0) -> str:
 # the primary topology is the plant's own - the other topology is a variant.
 # Variant `3db_below_max` -
 # the width where T = T_max / 2.
-def loaded_q_from_3db_width(plant, target=None, *, ring: int = 0, **kw) -> ReplicaResult:
-    a = _replica_args(target, kw)
+def loaded_q_from_3db_width(
+    plant,
+    target=None,
+    *,
+    ring: int = 0,
+    **kw,
+) -> ReplicaResult:
+    a = _helper_replica_args(target, kw)
     cfg, pp = resolve_plant(plant)
-    own = _plant_topology(pp, ring)
-    topos = list(dict.fromkeys([own] + _topologies(a, own) + ["all_pass", "add_drop"]))
+    own = _helper_plant_topology(pp, ring)
+    topos = list(dict.fromkeys([own] + _helper_topologies(a, own) + ["all_pass", "add_drop"]))
     v_h = float(a.get("heater_v") or 0.0)
     bias = float(a.get("bias_v") or 0.0)
     p_in = _dbm_to_w(a.get("p_in_dbm"))
@@ -240,7 +330,7 @@ def loaded_q_from_3db_width(plant, target=None, *, ring: int = 0, **kw) -> Repli
             fw = float(below.max() - below.min()) if below.size else math.nan
             res[tp] = {"q": d["lam_min"] / fw, "q_3db": math.nan, "fwhm_pm": fw * 1e12,
                        "lam_min_nm": d["lam_min"] * 1e9}
-    out = ReplicaResult("loaded_q_from_3db_width", float(res[own]["q"]), _target_unit(target, "1"),
+    out = ReplicaResult("loaded_q_from_3db_width", float(res[own]["q"]), _helper_target_unit(target, "1"),
                         target_id=getattr(target, "id", None))
     out.variants = {f"topology={tp}": float(v["q"]) for tp, v in res.items() if tp != own}
     out.variants["width=3db_below_max"] = float(res[own]["q_3db"])

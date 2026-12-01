@@ -502,10 +502,10 @@ def test_tolerances_are_not_tighter_than_two_sigma(sets):
     for role in targets_io.TARGET_ROLES:
         for t in sets[role]:
             k = t.tolerance.get("kind")
-            sig = [float(x) for x in targets_io._numbers(t.sigma)] if t.sigma is not None else []
+            sig = [float(x) for x in targets_io._helper_numbers(t.sigma)] if t.sigma is not None else []
             if not sig or k not in ("abs", "rel") or t.kind == "parametric":
                 continue
-            vals = [abs(float(v)) for v in targets_io._numbers(t.value)]
+            vals = [abs(float(v)) for v in targets_io._helper_numbers(t.value)]
             allowed = t.tolerance["value"] * (min(vals) if k == "rel" else 1.0)
             assert allowed >= 2 * max(sig) - 1e-12, (t.id, allowed, max(sig))
 

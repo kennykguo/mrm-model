@@ -16,7 +16,6 @@
 # `header` prints a new hash block and is used only for an intentional re-freeze.
 from __future__ import annotations
 
-import ast
 import hashlib
 import re
 import sys
@@ -30,6 +29,7 @@ from mrm.validation.target_measurements.scoring import (
     evaluate,
     rectified_sine,
 )
+from mrm.validation.target_measurements.isolation import CALIBRATION_DIR, validation_calibration_isolation
 from mrm.validation.target_measurements.types import (
     PURPOSE_FIELD,
     Evaluation,
@@ -97,7 +97,7 @@ __all__ = [
     'file_sha256',
     'frozen_header_block',
     'header_errors',
-    'held_out_reference_violations',
+    'validation_calibration_isolation',
     'load_all',
     'load_calibration_targets',
     'load_excluded',
@@ -120,7 +120,6 @@ PACKAGE_DIR = Path(__file__).resolve().parents[1]          # .../mrm
 REPO_DIR = PACKAGE_DIR.parent                              # repository root
 TARGETS_DIR = Path(__file__).resolve().parent / "targets"
 DOC_VALIDATION = REPO_DIR / "docs" / "VALIDATION.md"
-CALIBRATION_DIR = PACKAGE_DIR / "calibration"
 SOURCES_YAML = PACKAGE_DIR / "params" / "sources.yaml"
 
 # closed sets
@@ -198,14 +197,20 @@ _REQUIRED_TOLERANCE_KEYS = {
 
 # reading
 # path of the YAML file of one role ("calibration", "validation", "bounds", "excluded").
-def targets_path(role: str, root: Path | None = None) -> Path:
+def targets_path(
+    role: str,
+    root: Path | None = None,
+) -> Path:
     if role not in ROLES:
         raise ValueError(f"unknown role {role!r}; expected one of {ROLES}")
     return (Path(root) if root is not None else TARGETS_DIR) / f"{role}.yaml"
 
 
 # parse one target file with `yaml.safe_load` and return the document mapping.
-def read_raw(role: str, root: Path | None = None) -> dict[str, Any]:
+def read_raw(
+    role: str,
+    root: Path | None = None,
+) -> dict[str, Any]:
     with targets_path(role, root).open("r", encoding="utf-8") as fh:
         doc = yaml.safe_load(fh)
     if not isinstance(doc, dict):
@@ -214,7 +219,7 @@ def read_raw(role: str, root: Path | None = None) -> dict[str, Any]:
 
 
 # a YAML string-or-list field as a tuple of strings (None -> ()).
-def _as_tuple(x: Any) -> tuple[str, ...]:
+def _helper_as_tuple(x: Any) -> tuple[str, ...]:
     if x is None:
         return ()
     if isinstance(x, str):
@@ -223,25 +228,31 @@ def _as_tuple(x: Any) -> tuple[str, ...]:
 
 
 # flatten the numeric leaves of a value or sigma (scalars, lists, mappings).
-def _numbers(x: Any) -> list[float]:
+def _helper_numbers(x: Any) -> list[float]:
     if _is_number(x):
         return [float(x)]
     if isinstance(x, Mapping):
         out: list[float] = []
         for v in x.values():
-            out.extend(_numbers(v))
+            out.extend(_helper_numbers(v))
         return out
     if isinstance(x, (list, tuple)):
         out = []
         for v in x:
-            out.extend(_numbers(v))
+            out.extend(_helper_numbers(v))
         return out
     return []
 
 
 # errors in the shape of `value` (and `sigma`) for the entry kind.
 # only a deferred entry may omit value.
-def _check_value_shape(tid: str, kind: str, value: Any, sigma: Any, status: str) -> list[str]:
+def _validation_value_shape(
+    tid: str,
+    kind: str,
+    value: Any,
+    sigma: Any,
+    status: str,
+) -> list[str]:
     errors: list[str] = []
     if value is None:
         if status != "deferred":
@@ -290,7 +301,11 @@ def _check_value_shape(tid: str, kind: str, value: Any, sigma: Any, status: str)
 
 
 # errors in one tolerance mapping — kind, required and unknown keys, numeric values, ordering and sign rules.
-def _check_tolerance(tid: str, tol: Any, status: str) -> list[str]:
+def _validation_tolerance(
+    tid: str,
+    tol: Any,
+    status: str,
+) -> list[str]:
     errors: list[str] = []
     if not isinstance(tol, Mapping) or tol.get("kind") not in TOLERANCE_KINDS:
         return [f"{tid}: tolerance must be a mapping with kind in {TOLERANCE_KINDS}"]
@@ -326,7 +341,11 @@ def _check_tolerance(tid: str, tol: Any, status: str) -> list[str]:
 
 
 # a quantity name that ends in a unit token must end in its own unit (the unit-suffix grammar).
-def _quantity_unit_errors(tid: str, quantity: str, unit: str) -> list[str]:
+def _validation_quantity_unit_errors(
+    tid: str,
+    quantity: str,
+    unit: str,
+) -> list[str]:
     if unit in ("1", "mixed", "none") or quantity.endswith("_" + unit):
         return []
     last = quantity.rsplit("_", 1)[-1]
@@ -337,7 +356,10 @@ def _quantity_unit_errors(tid: str, quantity: str, unit: str) -> list[str]:
 
 # check one parsed target file against the schema.
 # returns a list of messages (empty when valid).
-def schema_errors(role: str, doc: Mapping[str, Any]) -> list[str]:
+def schema_errors(
+    role: str,
+    doc: Mapping[str, Any],
+) -> list[str]:
     errors: list[str] = []
     if doc.get("schema") != SCHEMA_ID:
         errors.append(f"{role}: schema must be {SCHEMA_ID!r}")
@@ -372,7 +394,7 @@ def schema_errors(role: str, doc: Mapping[str, Any]) -> list[str]:
             errors.append(f"{target_id}: provenance {entry.get('provenance')!r} not in {PROVENANCE_WORDS}")
         if entry.get("generation") not in GENERATIONS:
             errors.append(f"{target_id}: generation {entry.get('generation')!r} not in {GENERATIONS}")
-        if not _as_tuple(entry.get("source")):
+        if not _helper_as_tuple(entry.get("source")):
             errors.append(f"{target_id}: source must name at least one source key")
         unit = entry.get("unit")
         try:
@@ -400,9 +422,9 @@ def schema_errors(role: str, doc: Mapping[str, Any]) -> list[str]:
         if kind not in KINDS:
             errors.append(f"{target_id}: kind {kind!r} not in {KINDS}")
         else:
-            errors.extend(_check_value_shape(target_id, kind, entry.get("value"), entry.get("sigma"), str(status)))
+            errors.extend(_validation_value_shape(target_id, kind, entry.get("value"), entry.get("sigma"), str(status)))
         if isinstance(unit, str):
-            errors.extend(_quantity_unit_errors(target_id, str(entry.get("quantity", "")), unit))
+            errors.extend(_validation_quantity_unit_errors(target_id, str(entry.get("quantity", "")), unit))
         if unit == "none":
             errors.append(f"{target_id}: unit 'none' is allowed only in excluded.yaml")
         if unit == "mixed":
@@ -415,7 +437,7 @@ def schema_errors(role: str, doc: Mapping[str, Any]) -> list[str]:
                     if last not in _UNIT_FACTORS and last not in _SPECIAL_UNITS:
                         errors.append(f"{target_id}: with unit 'mixed' every key must end in a unit token ({key!r})")
         sigma = entry.get("sigma")
-        if sigma is not None and (not _numbers(sigma) or any(s < 0 for s in _numbers(sigma))):
+        if sigma is not None and (not _helper_numbers(sigma) or any(s < 0 for s in _helper_numbers(sigma))):
             errors.append(f"{target_id}: sigma must be null or non-negative numbers")
         conditions = entry.get("conditions")
         if not isinstance(conditions, Mapping):
@@ -444,7 +466,7 @@ def schema_errors(role: str, doc: Mapping[str, Any]) -> list[str]:
             errors.append(f"{target_id}: replica {entry.get('replica')!r} not in REPLICA_NAMES")
         if not isinstance(entry.get("replica_args", {}), Mapping):
             errors.append(f"{target_id}: replica_args must be a mapping")
-        errors.extend(_check_tolerance(target_id, entry.get("tolerance"), str(status)))
+        errors.extend(_validation_tolerance(target_id, entry.get("tolerance"), str(status)))
         if role == "bounds" and kind not in ("inequality", "band"):
             errors.append(f"{target_id}: a bound must be of kind inequality or band")
         if status == "deferred" and not entry.get("blocked_by"):
@@ -457,15 +479,18 @@ def schema_errors(role: str, doc: Mapping[str, Any]) -> list[str]:
 
 
 # a `Target` from one YAML entry of a target file.
-def _target_from_entry(role: str, e: Mapping[str, Any]) -> Target:
+def _assembly_target_from_entry(
+    role: str,
+    e: Mapping[str, Any],
+) -> Target:
     return Target(
         id=str(e["id"]), role=role, quantity=str(e["quantity"]), description=str(e["description"]),
         kind=str(e["kind"]), value=e["value"], unit=str(e["unit"]), sigma=e.get("sigma"),
         conditions=dict(e.get("conditions") or {}), generation=str(e["generation"]),
-        source=_as_tuple(e["source"]), locator=str(e["locator"]), provenance=str(e["provenance"]),
+        source=_helper_as_tuple(e["source"]), locator=str(e["locator"]), provenance=str(e["provenance"]),
         replica=str(e["replica"]), replica_args=dict(e.get("replica_args") or {}),
-        tolerance=dict(e["tolerance"]), status=str(e["status"]), data_points=_as_tuple(e["data_points"]),
-        uses=_as_tuple(e.get("uses")), rechecked=e.get("rechecked"), raw=dict(e),
+        tolerance=dict(e["tolerance"]), status=str(e["status"]), data_points=_helper_as_tuple(e["data_points"]),
+        uses=_helper_as_tuple(e.get("uses")), rechecked=e.get("rechecked"), raw=dict(e),
     )
 
 
@@ -473,7 +498,12 @@ def _target_from_entry(role: str, e: Mapping[str, Any]) -> Target:
 # with `check` the file is validated with `schema_errors` and a `TargetSchemaError` lists every problem.
 # Code under `mrm/calibration` must call this only with `role="calibration"` (or use `load_calibration_targets`).
 # the isolation test enforces that statically.
-def load_targets(role: str, *, root: Path | None = None, check: bool = True) -> tuple[Target, ...]:
+def load_targets(
+    role: str,
+    *,
+    root: Path | None = None,
+    check: bool = True,
+) -> tuple[Target, ...]:
     if role not in TARGET_ROLES:
         raise ValueError(f"load_targets: role must be one of {TARGET_ROLES}, got {role!r}")
     doc = read_raw(role, root)
@@ -481,18 +511,26 @@ def load_targets(role: str, *, root: Path | None = None, check: bool = True) -> 
         errs = schema_errors(role, doc)
         if errs:
             raise TargetSchemaError(f"{role}.yaml:\n  " + "\n  ".join(errs))
-    return tuple(_target_from_entry(role, e) for e in doc["targets"])
+    return tuple(_assembly_target_from_entry(role, e) for e in doc["targets"])
 
 
 # the calibration targets — the only target file that mrm/calibration may read.
 # `active_only` drops entries whose status is not "active" (for example CAL-12d, unverified).
-def load_calibration_targets(root: Path | None = None, *, active_only: bool = False) -> tuple[Target, ...]:
+def load_calibration_targets(
+    root: Path | None = None,
+    *,
+    active_only: bool = False,
+) -> tuple[Target, ...]:
     targets = load_targets("calibration", root=root)
     return tuple(t for t in targets if t.status == "active") if active_only else targets
 
 
 # load excluded.yaml (published numbers that are neither fitted nor scored, with reasons).
-def load_excluded(root: Path | None = None, *, check: bool = True) -> tuple[ExcludedItem, ...]:
+def load_excluded(
+    root: Path | None = None,
+    *,
+    check: bool = True,
+) -> tuple[ExcludedItem, ...]:
     doc = read_raw("excluded", root)
     if check:
         errs = schema_errors("excluded", doc)
@@ -500,15 +538,19 @@ def load_excluded(root: Path | None = None, *, check: bool = True) -> tuple[Excl
             raise TargetSchemaError("excluded.yaml:\n  " + "\n  ".join(errs))
     return tuple(
         ExcludedItem(id=str(e["id"]), quantity=str(e["quantity"]), value=e["value"], unit=str(e["unit"]),
-                     generation=str(e["generation"]), source=_as_tuple(e["source"]), locator=str(e["locator"]),
+                     generation=str(e["generation"]), source=_helper_as_tuple(e["source"]), locator=str(e["locator"]),
                      provenance=str(e["provenance"]), category=str(e["category"]), origin=str(e["origin"]),
-                     reason=str(e["reason"]), data_points=_as_tuple(e["data_points"]), raw=dict(e))
+                     reason=str(e["reason"]), data_points=_helper_as_tuple(e["data_points"]), raw=dict(e))
         for e in doc["excluded"])
 
 
 # load all four files (for the report and the tests. never for mrm/calibration).
 # with `check` the cross-file split rules of `split_errors` are enforced as well.
-def load_all(root: Path | None = None, *, check: bool = True) -> dict[str, tuple]:
+def load_all(
+    root: Path | None = None,
+    *,
+    check: bool = True,
+) -> dict[str, tuple]:
     out: dict[str, tuple] = {r: load_targets(r, root=root, check=check) for r in TARGET_ROLES}
     out["excluded"] = load_excluded(root, check=check)
     if check:
@@ -542,7 +584,7 @@ def split_errors(sets: Mapping[str, Sequence[Any]]) -> list[str]:
             cal_points.setdefault(d, t.id)
     for role in HELD_OUT_ROLES:
         for t in sets.get(role, ()):
-            blocked = _as_tuple(t.raw.get("blocked_by"))
+            blocked = _helper_as_tuple(t.raw.get("blocked_by"))
             for d in t.data_points:
                 if d in cal_points:
                     if t.status == "deferred":
@@ -584,12 +626,18 @@ _HEADER_ROW = re.compile(r"^\|\s*(\S+?)\s*\|\s*`?([0-9a-f]{64})`?\s*\|\s*(\d{4}-
 # Any other byte change, a comment included, is a re-freeze.
 # the CRLF normalization only keeps a checkout with `core.autocrlf` (Windows) from reporting a false change.
 # for an LF file the hash equals the raw-byte hash.
-def file_sha256(role: str, root: Path | None = None) -> str:
+def file_sha256(
+    role: str,
+    root: Path | None = None,
+) -> str:
     return hashlib.sha256(targets_path(role, root).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 
 
 # the machine-readable header block of docs/VALIDATION.md for the held-out files, frozen on `date`.
-def frozen_header_block(date: str, root: Path | None = None) -> str:
+def frozen_header_block(
+    date: str,
+    root: Path | None = None,
+) -> str:
     lines = [
         f"{FROZEN_BEGIN} (owned by the target split; the report generator must copy this block verbatim) -->",
         "| file | sha256 | frozen on |",
@@ -617,7 +665,10 @@ def read_frozen_header(path: Path | None = None) -> dict[str, tuple[str, str]]:
 
 
 # compare the sha256 of the frozen files with the header of docs/VALIDATION.md.
-def header_errors(doc_path: Path | None = None, root: Path | None = None) -> list[str]:
+def header_errors(
+    doc_path: Path | None = None,
+    root: Path | None = None,
+) -> list[str]:
     try:
         header = read_frozen_header(doc_path)
     except (OSError, TargetSchemaError) as exc:
@@ -633,105 +684,6 @@ def header_errors(doc_path: Path | None = None, root: Path | None = None) -> lis
             errs.append(f"{name}: sha256 {actual} differs from the frozen {header[name][0]} "
                         f"({header[name][1]}); a change to a held-out file is a re-freeze (README.md)")
     return errs
-
-
-# isolation scan
-# Text in any file under mrm/calibration that points at a held-out file or the report.
-_FORBIDDEN_TEXT = re.compile(r"(?:validation|bounds)\.ya?ml|VALIDATION\.md|targets[/\\](?:validation|bounds)"
-                             r"|mrm[./\\]validation[./\\]report")
-# Functions that take a role - calibration code may call them only with the literal role "calibration".
-_ROLE_FUNCS = frozenset({"load_targets", "read_raw", "targets_path", "file_sha256", "schema_errors"})
-# Names that reach a file other than calibration.yaml (every role, the held-out or excluded files, the frozen header of docs/VALIDATION.md) - calibration code must not use them at all.
-_FORBIDDEN_NAMES = frozenset({"load_all", "HELD_OUT_ROLES", "FROZEN_ROLES", "TARGETS_DIR", "DOC_VALIDATION",
-                              "read_frozen_header", "header_errors", "frozen_header_block", "load_excluded"})
-_REPORT_MODULE = re.compile(r"^(?:mrm\.)?validation\.report(?:ing)?(?:\.|$)")
-
-
-# true for `mrm.validation.targets_io`, for the package `mrm.validation` (it re-exports load_targets), and for relative spellings of both (`..validation.targets_io`, `..validation`).
-def _is_targets_io_module(mod: str | None, level: int) -> bool:
-    if not mod:
-        return False
-    if mod in ("mrm.validation.targets_io", "mrm.validation"):
-        return True
-    return level > 0 and (mod.endswith("targets_io") or mod.split(".")[-1] == "validation")
-
-
-# find accidental references from calibration code to held-out targets.
-# scan text for held-out filenames and the validation report.
-# in Python, also check imports, aliases, dynamic name strings, and role-taking calls.
-# those calls must state the literal calibration role.
-# return path and line messages.
-# the guard rejects indirect references and broad imports that could bypass the intended loader.
-# deliberately obfuscated code can evade this static scan.
-def held_out_reference_violations(directory: Path | None = None) -> list[str]:
-    base = Path(directory) if directory is not None else CALIBRATION_DIR
-    out: list[str] = []
-    if not base.exists():
-        return out
-    for path in sorted(p for p in base.rglob("*") if p.is_file()):
-        if "__pycache__" in path.parts or path.suffix in (".pyc", ".pyo"):
-            continue
-        try:
-            text = path.read_text(encoding="utf-8")
-        except (UnicodeDecodeError, OSError):
-            continue
-        rel = path.relative_to(base.parent) if base.parent in path.parents else path
-        for n, line in enumerate(text.splitlines(), 1):
-            if _FORBIDDEN_TEXT.search(line):
-                out.append(f"{rel}:{n}: references a held-out file: {line.strip()[:80]}")
-        if path.suffix != ".py":
-            continue
-        try:
-            tree = ast.parse(text, filename=str(path))
-        except SyntaxError as exc:
-            out.append(f"{rel}:{exc.lineno}: cannot parse ({exc.msg}); isolation not verifiable")
-            continue
-        # Import aliases of the role functions (from mrm.validation.targets_io import load_targets as lt - also from the package mrm.validation, which re-exports load_targets).
-        role_alias: dict[str, str] = {f: f for f in _ROLE_FUNCS}
-        for node in ast.walk(tree):
-            if isinstance(node, ast.ImportFrom) and _is_targets_io_module(node.module, node.level):
-                for a in node.names:
-                    if a.name in _ROLE_FUNCS and a.asname:
-                        role_alias[a.asname] = a.name
-        call_funcs = {id(n.func) for n in ast.walk(tree) if isinstance(n, ast.Call)}
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Call):
-                fname = (role_alias.get(node.func.id) if isinstance(node.func, ast.Name)
-                         else node.func.attr if isinstance(node.func, ast.Attribute) else None)
-                if fname in _ROLE_FUNCS:
-                    role_node = node.args[0] if node.args else next(
-                        (k.value for k in node.keywords if k.arg == "role"), None)
-                    if role_node is None:
-                        out.append(f"{rel}:{node.lineno}: {fname}() without an explicit role")
-                    elif not (isinstance(role_node, ast.Constant) and role_node.value == "calibration"):
-                        out.append(f"{rel}:{node.lineno}: {fname}() with a role other than the literal "
-                                   f"'calibration'")
-            elif isinstance(node, ast.Name):
-                if node.id in _FORBIDDEN_NAMES:
-                    out.append(f"{rel}:{node.lineno}: uses {node.id}")
-                elif node.id in role_alias and id(node) not in call_funcs and isinstance(node.ctx, ast.Load):
-                    out.append(f"{rel}:{node.lineno}: refers to {role_alias[node.id]} outside a direct call")
-            elif isinstance(node, ast.Attribute):
-                if node.attr in _FORBIDDEN_NAMES:
-                    out.append(f"{rel}:{node.lineno}: uses .{node.attr}")
-                elif node.attr in _ROLE_FUNCS and id(node) not in call_funcs and isinstance(node.ctx, ast.Load):
-                    out.append(f"{rel}:{node.lineno}: refers to .{node.attr} outside a direct call")
-            elif isinstance(node, ast.Constant) and isinstance(node.value, str):
-                if node.value in _FORBIDDEN_NAMES or node.value in _ROLE_FUNCS or _REPORT_MODULE.match(node.value):
-                    out.append(f"{rel}:{node.lineno}: string literal {node.value!r} names a held-out route")
-            elif isinstance(node, ast.ImportFrom):
-                mod = node.module or ""
-                if _REPORT_MODULE.match(mod) or any(a.name in _FORBIDDEN_NAMES for a in node.names):
-                    out.append(f"{rel}:{node.lineno}: imports a held-out route from {mod}")
-                if mod in ("mrm.validation", "validation") and any(a.name in {"report", "reporting"} for a in node.names):
-                    out.append(f"{rel}:{node.lineno}: imports mrm.validation.report")
-                if _is_targets_io_module(node.module, node.level) and any(a.name == "*" for a in node.names):
-                    out.append(f"{rel}:{node.lineno}: star import from {node.module}")
-            elif isinstance(node, ast.Import):
-                for a in node.names:
-                    if _REPORT_MODULE.match(a.name):
-                        out.append(f"{rel}:{node.lineno}: imports {a.name}")
-    return out
 
 
 # CLI
@@ -755,7 +707,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not errs:
         errs.extend(split_errors(load_all(check=False)))
     errs.extend(header_errors())
-    errs.extend(held_out_reference_violations())
+    errs.extend(validation_calibration_isolation())
     for e in errs:
         print("ERROR", e)
     if not errs:

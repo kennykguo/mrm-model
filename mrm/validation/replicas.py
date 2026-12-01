@@ -93,7 +93,11 @@ def preset_for(target) -> str:
 # convert ReplicaBlocked to a blocked result.
 # convert other exceptions raised by the replica to error results with their messages.
 # attach the target ID and preset to the result.
-def run_target(target, plant=None, **kw) -> ReplicaResult:
+def run_target(
+    target,
+    plant=None,
+    **kw,
+) -> ReplicaResult:
     fn = REPLICAS[target.replica]
     plant = preset_for(target) if plant is None else plant
     try:
@@ -110,9 +114,9 @@ def run_target(target, plant=None, **kw) -> ReplicaResult:
 
 
 # True when a prediction has a NaN or inf leaf (the JSON file writes NaN as null, inf as "inf").
-def _nonfinite(x: Any) -> bool:
+def _validation_nonfinite(x: Any) -> bool:
     if isinstance(x, Mapping):
-        return any(_nonfinite(v) for v in x.values())
+        return any(_validation_nonfinite(v) for v in x.values())
     try:
         return not bool(np.all(np.isfinite(np.asarray(x, dtype=float))))
     except (TypeError, ValueError):
@@ -120,7 +124,10 @@ def _nonfinite(x: Any) -> bool:
 
 
 # targets_io.evaluate of an `ok` result as a dict (None when there is no value - {"error": ...} when it fails).
-def _evaluation(target, res: ReplicaResult) -> dict | None:
+def _evaluation(
+    target,
+    res: ReplicaResult,
+) -> dict | None:
     if res.status != "ok" or res.value is None:
         return None
     try:
@@ -136,8 +143,13 @@ def _evaluation(target, res: ReplicaResult) -> dict | None:
 # the report does the scoring.
 # JSON stores NaN as null.
 # predicted_nonfinite marks an ok result with NaN or infinity so it remains identifiable as a failed prediction.
-def predict_all(roles: Sequence[str] = ("calibration", "validation", "bounds"), *, ids: Sequence[str] | None = None,
-                plant_by_id: Mapping[str, Any] | None = None, verbose: bool = False) -> list[dict]:
+def predict_all(
+    roles: Sequence[str] = ("calibration", "validation", "bounds"),
+    *,
+    ids: Sequence[str] | None = None,
+    plant_by_id: Mapping[str, Any] | None = None,
+    verbose: bool = False,
+) -> list[dict]:
     recs = []
     for role in roles:
         for t in targets_io.load_targets(role):
@@ -151,7 +163,7 @@ def predict_all(roles: Sequence[str] = ("calibration", "validation", "bounds"), 
                                                                                           preset_for(t)),
                    "quantity": t.quantity, "unit": t.unit, "value": t.value, "sigma": t.sigma,
                    "tolerance": dict(t.tolerance), "replica_status": res.status, "predicted": res.value,
-                   "predicted_nonfinite": res.status == "ok" and _nonfinite(res.value),
+                   "predicted_nonfinite": res.status == "ok" and _validation_nonfinite(res.value),
                    "variants": res.variants, "conditions": res.conditions, "notes": res.notes,
                    "detail": res.detail, "evaluation": _evaluation(t, res),
                    "runtime_s": round(time.time() - t0, 2)}
@@ -163,7 +175,11 @@ def predict_all(roles: Sequence[str] = ("calibration", "validation", "bounds"), 
 
 
 # write `latest_predictions.json` (schema `mrm.validation.predictions/1`) for the report generator.
-def write_predictions(path: str | Path | None = None, records: list[dict] | None = None, **kw) -> Path:
+def write_predictions(
+    path: str | Path | None = None,
+    records: list[dict] | None = None,
+    **kw,
+) -> Path:
     import platform
     path = Path(path) if path is not None else PREDICTIONS_PATH
     recs = predict_all(**kw) if records is None else records

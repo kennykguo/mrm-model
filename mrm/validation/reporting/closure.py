@@ -13,7 +13,7 @@ from mrm.validation.reporting.definitions import (
 )
 from mrm.validation.reporting.formatting import (
     _fmt_num,
-    _fmt_value,
+    _helper_fmt_value,
     _md_cell,
 )
 
@@ -27,7 +27,10 @@ def _closure_tests() -> dict[str, list[str]]:
 
     # read (reason, strict) from an xfail decorator call.
     # return None for other expressions.
-    def xfail_reason(dec) -> tuple[str, bool] | None:
+    def xfail_reason(dec) -> tuple[
+        str,
+        bool,
+    ] | None:
         if not isinstance(dec, ast.Call):
             return None
         fn = dec.func
@@ -69,7 +72,11 @@ def _closure_tests() -> dict[str, list[str]]:
 # for the interim model, report heater 1 to ring 0 DC gain as a share of heater 0 to ring 0 gain.
 # report the residue-weighted mean time constant in ms and the far-site floor.
 # `stack_hypothesis` is the nominal choice for the thermal.stack uncertainty entry.
-def _crosstalk_model(cfg, derived, stack_hypothesis) -> str:
+def _crosstalk_model(
+    cfg,
+    derived,
+    stack_hypothesis,
+) -> str:
     system = getattr(getattr(derived.params, "thermal", None), "system", None)
     if system is None or system.n_rings < 2:
         return "no ring-to-ring path in this preset"
@@ -94,7 +101,11 @@ def _crosstalk_model(cfg, derived, stack_hypothesis) -> str:
 # build the preset's model cell for each conflict in `CLOSURE_ROWS`.
 # `derived` is `derive(cfg)`.
 # `preds` maps target ids to successful nominal predictions or None.
-def _closure_model_column(cfg, derived, preds: Mapping[str, Any]) -> dict[str, str]:
+def _closure_model_column(
+    cfg,
+    derived,
+    preds: Mapping[str, Any],
+) -> dict[str, str]:
     diag = derived.diagnostics
     leaves = cfg.leaves
 
@@ -102,7 +113,10 @@ def _closure_model_column(cfg, derived, preds: Mapping[str, Any]) -> dict[str, s
         x = leaves.get(path)
         return None if x is None else x.value
 
-    def diag_value(k, i=0):
+    def diag_value(
+        k,
+        i=0,
+    ) -> float | None:
         v = diag.get(k)
         return None if v is None else float(np.asarray(v, float).ravel()[i])
 
@@ -111,9 +125,9 @@ def _closure_model_column(cfg, derived, preds: Mapping[str, Any]) -> dict[str, s
         e = cfg.uncertainty.get(name)
         return None if e is None else (e.pinned if e.pinned is not None else e.fields.get("nominal"))
 
-    def pred_text(tid):
+    def pred_text(tid) -> str:
         v = preds.get(tid)
-        return _fmt_value(v) if v is not None else "-"
+        return _helper_fmt_value(v) if v is not None else "-"
     fwhm_pm, disturbance_pm_per_k = diag_value("fwhm_pm"), diag_value("disturbance_pm_per_k")
     return {
         "dlambda-dt": f"{_fmt_num(leaf('ring.thermal.dlambda_dt_pm_per_k'))} pm/K at "
@@ -137,14 +151,18 @@ def _closure_model_column(cfg, derived, preds: Mapping[str, Any]) -> dict[str, s
         "g25-topology": f"add-drop, kappa_d/kappa {_fmt_num(leaf('ring.optics.kappa_d_over_kappa'))}; the replicas "
                         "also report the all-pass reading as a variant",
         "eo-bandwidth": f"CAL-10 replica {pred_text('CAL-10')} GHz at 1 V, VAL-3a {pred_text('VAL-3a')} GHz at 2 V",
-        "rom-dc-scale": (f"{_fmt_value(diag['rom_dc_scale'])}" if "rom_dc_scale" in diag else
+        "rom-dc-scale": (f"{_helper_fmt_value(diag['rom_dc_scale'])}" if "rom_dc_scale" in diag else
                          "not computed: the preset uses the interim thermal model (no FEM ROM)"),
         "crosstalk-dynamics": _crosstalk_model(cfg, derived, entry_nominal("thermal.stack")),
     }
 
 
 # build section 2 Markdown - one row per conflict with evidence, model choice and closure tests.
-def _section_closure(cfg, derived, data: Mapping) -> list[str]:
+def _section_closure(
+    cfg,
+    derived,
+    data: Mapping,
+) -> list[str]:
     preds = {r["id"]: (r.get("predicted") if r.get("replica_status") == "ok" else None)
              for r in (data.get("predictions") or {}).get("records", [])}
     model = _closure_model_column(cfg, derived, preds)

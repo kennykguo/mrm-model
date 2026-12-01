@@ -288,9 +288,7 @@ lock on a wrong channel at power-up is a failure my model shows.
    mrm/calibration/groups.py, `extends: g26` in mrm/calibration/preset.py), and no replica exists for a step response
    or a code sweep, so fitting them on top of a private preset is new code. The slide-9 data (question 8) are held
    out: never fit them.
-6. Do not run `python -m mrm.validation.report --preset <name>` as it is: it writes docs/VALIDATION.md unless `--out`
-   is given, and it always writes its data and charts to docs/validation/<name>/, which git does not ignore. The
-   calibration refit and the report regeneration of the [October review, items 1 and 2](../archive/docs/model_review_2026_10.md) are due when the answers arrive.
+6. Run `.venv/bin/mrm report --preset <name> --recompute predictions` to check the new device. The report, data and charts are saved under `runs/validation/`. Specify `--g25-preset` when the bench measurements should use a particular companion. The [current comparisons](VALIDATION.md) and [October review](../archive/docs/model_review_2026_10.md) identify which evidence needs revisiting when an answer arrives.
 
 ### Ranking changes against the design review
 
@@ -298,7 +296,7 @@ The eleven questions follow the question list of the design review (docs/researc
 5, "Questions for Lightmatter"), in a new order. Question n here was review question 1, 2, 8, 6, 3, 4, 5, 7, 9, 10,
 11 for n = 1 to 11.
 
-- Question 3 (layout, package, crosstalk) moved up from 8 to 3: in the last sensitivity study (docs/VALIDATION.md section 4,
+- Question 3 (layout, package, crosstalk) moved up from 8 to 3: in the last sensitivity study ([October G26 report, section 4](../archive/validation/g26/report.md#uncertainty),
   pi_lock_c under A1; computed before the 2026-10-17 fixes and marked stale, so recheck it after regeneration) the
   package/stack hypothesis has the largest total Sobol index for five of the six closed-loop metrics and the crosstalk
   scale is in the top 8, and CAL-9a/b/c fail under every hypothesis with the assumed aggressor site as first suspect

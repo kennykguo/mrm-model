@@ -8,7 +8,7 @@ from mrm.plant import optics
 from mrm.units import C0
 
 from mrm.validation.measurements.inputs import (
-    ReplicaResult, _plant_meta, _replica_args, _target_unit, resolve_plant,
+    ReplicaResult, _plant_meta, _helper_replica_args, _helper_target_unit, resolve_plant,
 )
 from mrm.validation.measurements.static_ring import StaticRing
 
@@ -23,8 +23,14 @@ from mrm.validation.measurements.static_ring import StaticRing
 # a modulation d omega = Re{d e^{j W t}} gives A+- = j (d/2) A0 / (+-j W + j D + k/2), and the e^{j W t} part of the output power is P_W = 2 [conj(t0) (-j sqrt(ke)) A+ + conj(conj(t0) (-j sqrt(ke)) A-)].
 # `detuning` - `max_slope` (the D > 0 of maximum |dT/dD|), `hwhm` (D = k/2) or `half_depth` (T = (T(0) + 1)/2).
 # returns |H(f)/H(0)| and the 3 dB bandwidth (EO S21 - 20 log10 |H/H0| = -3 dB), in Hz.
-def _eo_response(r: StaticRing, bias_v: float, f_hz: np.ndarray, *, detuning: str = "max_slope",
-                 r_source_ohm: float = 0.0) -> dict:
+def _eo_response(
+    r: StaticRing,
+    bias_v: float,
+    f_hz: np.ndarray,
+    *,
+    detuning: str = "max_slope",
+    r_source_ohm: float = 0.0,
+) -> dict:
     lam = r.lam_line
     t_r = r.t_res(lam, bias_v)
     o = r.optics(lam, [t_r], None, bias_v)
@@ -76,8 +82,15 @@ _EO_DETUNING_X = {"max_slope": 1.0 / math.sqrt(3.0), "hwhm": 1.0, "half_depth": 
 # rule - a key of `_EO_DETUNING_X`.
 # r_drv_ohm None - the plant's datapath.driver_output_resistance_ohm.
 # returns the 3 dB bandwidth (Hz) and the other read-outs.
-def _eo_waveform(pp, b: int, n: int, bias_v: float, rule: str, r_drv_ohm: float | None,
-                 loss_modulation: bool = True) -> dict:
+def _eo_waveform(
+    pp,
+    b: int,
+    n: int,
+    bias_v: float,
+    rule: str,
+    r_drv_ohm: float | None,
+    loss_modulation: bool = True,
+) -> dict:
     from mrm.waveform import DriverJunction, RingTCMT, eo_bandwidth
     ring = RingTCMT.from_plant_params(pp, b, n, v_bias=float(bias_v), x_bias=_EO_DETUNING_X[rule])
     dj = DriverJunction.from_plant_params(pp, b, n, rise_time_s=0.0, r_drv_ohm=r_drv_ohm)
@@ -100,8 +113,14 @@ def _eo_waveform(pp, b: int, n: int, bias_v: float, rule: str, r_drv_ohm: float 
 # further variants use zero driver resistance, no loss modulation, or the index-only _eo_response with zero source resistance.
 # return bandwidth in GHz.
 # output='ratio' with two biases returns BW(bias[1]) / BW(bias[0]) for VAL-3b.
-def eo_bandwidth_at_bias(plant, target=None, *, ring: int = 0, **kw) -> ReplicaResult:
-    a = _replica_args(target, kw)
+def eo_bandwidth_at_bias(
+    plant,
+    target=None,
+    *,
+    ring: int = 0,
+    **kw,
+) -> ReplicaResult:
+    a = _helper_replica_args(target, kw)
     cfg, pp = resolve_plant(plant)
     r = StaticRing(pp, n=ring)
     bias = a.get("bias_v", 1.0)
@@ -115,7 +134,13 @@ def eo_bandwidth_at_bias(plant, target=None, *, ring: int = 0, **kw) -> ReplicaR
 
     # EO response row (bw_hz, peaking_db, ...) at bias v (V) with detuning rule `rule_`.
     # how `waveform` - mrm.waveform.eo_bandwidth with driver resistance r_drv_ (ohm) and loss modulation `loss` - otherwise the replica's own index-only TCMT (`_eo_response`).
-    def one(v, rule_, how, r_drv_, loss=True):
+    def one(
+        v,
+        rule_,
+        how,
+        r_drv_,
+        loss=True,
+    ):
         if how == "waveform":
             return _eo_waveform(pp, r.b, r.n, v, rule_, r_drv_, loss_modulation=loss)
         rr = _eo_response(r, v, f, detuning=rule_, r_source_ohm=0.0 if r_drv_ is None else float(r_drv_))
@@ -124,13 +149,24 @@ def eo_bandwidth_at_bias(plant, target=None, *, ring: int = 0, **kw) -> ReplicaR
                 "r_s_ohm": rr["r_s_ohm"], "c_j_f": rr["c_j_f"]}
 
     # (value, detail) - the bandwidth (GHz) at the one bias, or the ratio BW(bias[1]) / BW(bias[0]).
-    def predict(rule_, how, r_drv_, loss=True):
+    def predict(
+        rule_,
+        how,
+        r_drv_,
+        loss=True,
+    ):
         rows = [one(v, rule_, how, r_drv_, loss) for v in biases]
         if ratio:
-            return rows[1]["bw_hz"] / rows[0]["bw_hz"], {"bw_ghz": [x["bw_hz"] / 1e9 for x in rows], "rows": rows}
-        return rows[0]["bw_hz"] / 1e9, rows[0]
+            return (
+                rows[1]["bw_hz"] / rows[0]["bw_hz"],
+                {"bw_ghz": [x["bw_hz"] / 1e9 for x in rows], "rows": rows},
+            )
+        return (
+            rows[0]["bw_hz"] / 1e9,
+            rows[0],
+        )
     val, info = predict(rules[0], method, r_drv)
-    out = ReplicaResult("eo_bandwidth_at_bias", float(val), _target_unit(target, "1" if ratio else "ghz"),
+    out = ReplicaResult("eo_bandwidth_at_bias", float(val), _helper_target_unit(target, "1" if ratio else "ghz"),
                         target_id=getattr(target, "id", None), detail={rules[0]: info})
     for rl in rules[1:]:
         v, i = predict(rl, method, r_drv)
@@ -168,12 +204,16 @@ def eo_bandwidth_at_bias(plant, target=None, *, ring: int = 0, **kw) -> ReplicaR
 # Replicas - populations (responsivity, laser lines)
 # CAL-11 (PD responsivity) - [min, max] of the sampled monitor-PD responsivity (A/W).
 # Taken over `batch` worlds x rings, with the uncertainty and the device variation sampled (seeds 0).
-def pd_responsivity(plant, target=None, **kw) -> ReplicaResult:
-    a = _replica_args(target, kw)
+def pd_responsivity(
+    plant,
+    target=None,
+    **kw,
+) -> ReplicaResult:
+    a = _helper_replica_args(target, kw)
     B = int(a.get("batch", 256))
     cfg, pp = resolve_plant(plant, batch=B, uncertainty="sample", variation="sample")
     x = np.asarray(pp.monitor.responsivity_a_per_w, dtype=float).ravel()
-    out = ReplicaResult("pd_responsivity", [float(x.min()), float(x.max())], _target_unit(target, "a_per_w"),
+    out = ReplicaResult("pd_responsivity", [float(x.min()), float(x.max())], _helper_target_unit(target, "a_per_w"),
                         target_id=getattr(target, "id", None),
                         detail={"n": int(x.size), "quantiles": np.quantile(x, [0.01, 0.25, 0.5, 0.75, 0.99]).tolist()})
     out.conditions = {**_plant_meta(cfg, pp), "uncertainty": "sample", "variation": "sample", "statistic": "range"}
@@ -184,8 +224,12 @@ def pd_responsivity(plant, target=None, **kw) -> ReplicaResult:
 # static error - line frequency minus grid (GHz), over `batch` worlds with the per-die and per-line variation.
 # Drift - the `laser_drift` scenario of mrm.scenarios (`drift_mode` linear, the default worst case, or random_walk over `batch` worlds), rendered every 60 s over 24 h.
 # `output` - `max_abs_static_error_ghz` | `static_error_quartiles_ghz` ({median, q25, q75}) | `max_abs_drift_24h_nm` | `max_abs_power_drift_24h_pct`.
-def laser_line_statistics(plant, target=None, **kw) -> ReplicaResult:
-    a = _replica_args(target, kw)
+def laser_line_statistics(
+    plant,
+    target=None,
+    **kw,
+) -> ReplicaResult:
+    a = _helper_replica_args(target, kw)
     output = a.get("output", "max_abs_static_error_ghz")
     B = int(a.get("batch", 256))
     if output in ("max_abs_static_error_ghz", "static_error_quartiles_ghz"):
@@ -199,7 +243,7 @@ def laser_line_statistics(plant, target=None, **kw) -> ReplicaResult:
         else:
             q = np.quantile(e, [0.25, 0.5, 0.75])
             val = {"median": float(q[1]), "q25": float(q[0]), "q75": float(q[2])}
-        out = ReplicaResult("laser_line_statistics", val, _target_unit(target, "ghz"),
+        out = ReplicaResult("laser_line_statistics", val, _helper_target_unit(target, "ghz"),
                             target_id=getattr(target, "id", None),
                             detail={"n": int(e.size), "sigma_ghz": float(np.std(e)),
                                     "fraction_outside_15ghz": float(np.mean(np.abs(e) > 15.0))})
@@ -227,7 +271,7 @@ def laser_line_statistics(plant, target=None, **kw) -> ReplicaResult:
         unit = "pct"
     else:
         raise ValueError(f"unknown output {output!r}")
-    out = ReplicaResult("laser_line_statistics", val, _target_unit(target, unit), target_id=getattr(target, "id", None))
+    out = ReplicaResult("laser_line_statistics", val, _helper_target_unit(target, unit), target_id=getattr(target, "id", None))
     out.conditions = {**_plant_meta(cfg, pp), "scenario": f"laser_drift({mode})", "window_s": 86400.0,
                       "render_step_s": 60.0, "worlds": nb}
     return out

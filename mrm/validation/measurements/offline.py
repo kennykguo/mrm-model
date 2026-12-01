@@ -5,12 +5,12 @@ import json
 from collections.abc import Mapping
 from mrm.validation import targets_io
 
-from mrm.validation.measurements.inputs import ReplicaResult, _blocked, _replica_args, _target_unit
+from mrm.validation.measurements.inputs import ReplicaResult, _blocked, _helper_replica_args, _helper_target_unit
 
 
 # Replicas - third-party pipeline replications (read the extraction artefacts)
 # the extraction artefact `mrm/data/extracted/<name>` as a dict, or None while it is not extracted.
-def _load_artefact(name: str) -> dict | None:
+def _io_load_artefact(name: str) -> dict | None:
     p = targets_io.PACKAGE_DIR / "data" / "extracted" / name
     if not p.exists():
         return None
@@ -25,10 +25,14 @@ def _load_artefact(name: str) -> dict | None:
 # the Si energy fraction for VAL-7b.
 # the Robinson index sensitivity dn_eff/dn_Si is a variant because the extraction interprets the paper's Gamma that way.
 # return a blocked result if the extraction is absent.
-def mode_solve_published_geometry(plant=None, target=None, **kw) -> ReplicaResult:
-    a = _replica_args(target, kw)
-    unit = _target_unit(target, "1")
-    d = _load_artefact("modes_decea2019.json")
+def mode_solve_published_geometry(
+    plant=None,
+    target=None,
+    **kw,
+) -> ReplicaResult:
+    a = _helper_replica_args(target, kw)
+    unit = _helper_target_unit(target, "1")
+    d = _io_load_artefact("modes_decea2019.json")
     if d is None or "replication" not in d:
         return _blocked("mode_solve_published_geometry", target, unit,
                         "modes_decea2019.json (mrm.params.extraction.modes --xsec decea2019) is not extracted yet",
@@ -53,9 +57,13 @@ def mode_solve_published_geometry(plant=None, target=None, **kw) -> ReplicaResul
 # thermal_val7_decea.json supplies tau_us for absorption in the waveguide core.
 # return a blocked result while that extraction is absent.
 # the thermal_fem pipeline currently defines only the imec VAL-8 stack.
-def self_heating_time_constant(plant=None, target=None, **kw) -> ReplicaResult:
-    unit = _target_unit(target, "us")
-    d = _load_artefact("thermal_val7_decea.json")
+def self_heating_time_constant(
+    plant=None,
+    target=None,
+    **kw,
+) -> ReplicaResult:
+    unit = _helper_target_unit(target, "us")
+    d = _io_load_artefact("thermal_val7_decea.json")
     if d is None:
         return _blocked("self_heating_time_constant", target, unit,
                         "no de Cea thermal stack in mrm/params/extraction/thermal_fem.py and no thermal_val7_decea.json",
@@ -74,11 +82,15 @@ _VAL8_TARGET_IDS = {("heater_resistor", None): "VAL-8a", ("ring_mode_weighted", 
 # Without a target, output, observer and undercut
 # select the entry through _VAL8_TARGET_IDS.
 # return a blocked result when an entry is absent.
-def thermal_step_published_stack(plant=None, target=None, **kw) -> ReplicaResult:
-    a = _replica_args(target, kw)
+def thermal_step_published_stack(
+    plant=None,
+    target=None,
+    **kw,
+) -> ReplicaResult:
+    a = _helper_replica_args(target, kw)
     tid = getattr(target, "id", None)
-    unit = _target_unit(target, "us")
-    d = _load_artefact("thermal_val8_imec.json")
+    unit = _helper_target_unit(target, "us")
+    d = _io_load_artefact("thermal_val8_imec.json")
     if d is None:
         return _blocked("thermal_step_published_stack", target, unit,
                         "thermal_val8_imec.json (python -m mrm.params.extraction.thermal_fem --stage val8) is not "

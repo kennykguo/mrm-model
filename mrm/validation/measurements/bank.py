@@ -4,7 +4,7 @@ from __future__ import annotations
 import math
 import numpy as np
 
-from mrm.validation.measurements.buffers import _plant_cache
+from mrm.validation.measurements.buffers import _cache_plant
 from mrm.validation.measurements.static_ring import StaticRing
 
 
@@ -15,9 +15,12 @@ from mrm.validation.measurements.static_ring import StaticRing
 # the PD matrices are zero if the system has no PD observer.
 # Element [i, j] maps source ring j to observer ring i.
 # off-diagonal elements are crosstalk.
-def bank_gains(pp, b: int = 0) -> dict:
+def bank_gains(
+    pp,
+    b: int = 0,
+) -> dict:
     sysm = pp.thermal.system
-    G = _plant_cache(pp)["dc"][b]
+    G = _cache_plant(pp)["dc"][b]
     N = int(pp.n_rings)
     obs = {"r": sysm.ring_obs, "h": sysm.heater_obs, "p": sysm.pd_obs}
     src = {"h": sysm.heater_src, "o": sysm.wg_src, "j": sysm.junction_src, "d": sysm.driver_src}
@@ -38,7 +41,10 @@ def bank_gains(pp, b: int = 0) -> dict:
 # bus_loss in 1/m (laser.bus_loss_per_m), spacing in m (layout.ring_spacing_on_bus_m).
 # the plant's bus walk uses the same factor (phase.physics_bus_segment_power_transmission).
 # returns 1 when the spacing is not given.
-def _bus_segment_t2(pp, b: int = 0) -> float:
+def _bus_segment_t2(
+    pp,
+    b: int = 0,
+) -> float:
     spacing_m = getattr(pp.layout, "ring_spacing_on_bus_m", None)
     if spacing_m is None:
         return 1.0
@@ -54,9 +60,17 @@ def _bus_segment_t2(pp, b: int = 0) -> float:
 # it starts from the chip-input powers (`p_chip_w` (L,) or the preset's).
 # each upstream ring multiplies the lines by its level-averaged through transmission at its temperature `t_ring_k` (N,) in K, and each bus segment by its loss.
 # Junction levels - (v_lo, v_hi) per ring (N,) in V, or the NRZ levels at `bias_v` - v_hi None everywhere is CW.
-# rho - probability of a one.
-def bus_line_powers(pp, b: int, t_ring_k, *, bias_v: float | None = None, v_lo=None, v_hi=None, rho: float = 0.5,
-                    p_chip_w=None) -> np.ndarray:
+def bus_line_powers(
+    pp,
+    b: int,
+    t_ring_k,
+    *,
+    bias_v: float | None = None,
+    v_lo=None,
+    v_hi=None,
+    rho: float = 0.5,  # rho = rho (1) - probability of a one - type float scalar
+    p_chip_w=None,
+) -> np.ndarray:
     N = int(pp.n_rings)
     t = np.asarray(t_ring_k, dtype=float).reshape(-1)
     rings = [StaticRing(pp, b=b, n=n) for n in range(N)]

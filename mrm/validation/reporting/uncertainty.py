@@ -29,7 +29,11 @@ from mrm.validation.reporting.provenance import (
 # this is the compare_locks protocol for one controller.
 # `first_world` is the first row in the full design.
 # offset every seed base by that row so design row i always uses noise seed 300 + i, for any chunk size.
-def _sensitivity_experiment_yaml(preset: str, B: int, first_world: int = 0) -> str:
+def _sensitivity_experiment_yaml(
+    preset: str,
+    B: int,
+    first_world: int = 0,
+) -> str:
     s = int(first_world)
     return "\n".join([
         f"extends: {preset}",
@@ -58,8 +62,14 @@ def _sensitivity_experiment_yaml(preset: str, B: int, first_world: int = 0) -> s
 # check each injected design against realize's draws before running it.
 # each chunk is a separate experiment.
 # offset its seed bases by its first row index so every design row keeps the same seeds for any chunk size.
-def evaluate_worlds(preset: str, U: np.ndarray, *, chunk: int = 256, n_threads: int = 4,
-                    log: Callable[[str], None] = _log_to_stderr) -> dict[str, np.ndarray]:
+def evaluate_worlds(
+    preset: str,
+    U: np.ndarray,
+    *,
+    chunk: int = 256,
+    n_threads: int = 4,
+    log: Callable[[str], None] = _log_to_stderr,
+) -> dict[str, np.ndarray]:
     from mrm.sim import experiment
     space = sensitivity.UncertaintySpace(_load_cfg(preset))
     out: dict[str, list] = {}
@@ -83,7 +93,10 @@ def evaluate_worlds(preset: str, U: np.ndarray, *, chunk: int = 256, n_threads: 
 
 
 # apply the metric transform from `SENS_METRICS` - None or "log10(1+x)".
-def _apply_transform(x: np.ndarray, tr: str | None) -> np.ndarray:
+def _helper_apply_transform(
+    x: np.ndarray,
+    tr: str | None,
+) -> np.ndarray:
     if tr == "log10(1+x)":
         return np.log10(1.0 + np.asarray(x, float))
     return np.asarray(x, float)
@@ -100,9 +113,18 @@ def _apply_transform(x: np.ndarray, tr: str | None) -> np.ndarray:
 # append `n_rep` nominal replicates to the tornado design to measure metric noise variance.
 # Row indices set noise seeds in `evaluate_worlds`, so a Saltelli row and its AB_i partner have different noise.
 # retain the raw world values so the indices can be computed again.
-def compute_sensitivity(preset: str, *, n_base: int = 128, top: int = SENS_TOP, seed: int = 20261010,
-                        chunk: int = 256, n_threads: int = 4, n_boot: int = 500, n_rep: int = 8,
-                        log: Callable[[str], None] = _log_to_stderr) -> dict:
+def compute_sensitivity(
+    preset: str,
+    *,
+    n_base: int = 128,
+    top: int = SENS_TOP,
+    seed: int = 20261010,
+    chunk: int = 256,
+    n_threads: int = 4,
+    n_boot: int = 500,
+    n_rep: int = 8,
+    log: Callable[[str], None] = _log_to_stderr,
+) -> dict:
     t0 = time.perf_counter()
     space = sensitivity.UncertaintySpace(_load_cfg(preset))
     u0 = space.nominal_u()
@@ -145,7 +167,7 @@ def compute_sensitivity(preset: str, *, n_base: int = 128, top: int = SENS_TOP, 
     edges = [space.axes[n].cdf if space.axes[n].kind == "hypothesis" else None for n in top_entries]
     replicate_rows = [0] + list(range(n_tornado, n_tornado + int(n_rep)))     # nominal world and its replicates
     for m, unit, tr in SENS_METRICS:
-        y = _apply_transform(sobol_worlds[m], tr)
+        y = _helper_apply_transform(sobol_worlds[m], tr)
         fA, fB, fAB = sensitivity.split_stack(y, n_base, d)
         good = np.isfinite(fA) & np.isfinite(fB) & np.all(np.isfinite(fAB), axis=0)
         entry = {"transform": tr, "n_rows_dropped_nonfinite": int((~good).sum())}
@@ -160,7 +182,7 @@ def compute_sensitivity(preset: str, *, n_base: int = 128, top: int = SENS_TOP, 
             entry["s1_binned"] = [float(x) for x in binned["s1"]]
             entry["s1_binned_ci"] = [[float(a), float(b)] for a, b in binned["s1_ci"]]
             entry["s1_binned_n_bins"] = list(binned["n_bins"])
-            replicate_y = _apply_transform(tornado_worlds[m][replicate_rows], tr)
+            replicate_y = _helper_apply_transform(tornado_worlds[m][replicate_rows], tr)
             noise_var = (float(np.var(replicate_y, ddof=1)) if n_rep > 0 and np.all(np.isfinite(replicate_y))
                          else float("nan"))
             entry["noise_variance"] = noise_var

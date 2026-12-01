@@ -17,25 +17,25 @@ from mrm.validation.reporting.definitions import (
     TARGET_FLAGS,
 )
 from mrm.validation.reporting.formatting import (
-    _flatten,
+    _helper_flatten,
     _fmt_num,
-    _fmt_value,
+    _helper_fmt_value,
     _md_cell,
 )
 from mrm.validation.reporting.plots import (
     _chart_z,
 )
 from mrm.validation.reporting.predictions import (
-    _plant_key,
+    _helper_plant_key,
 )
 from mrm.validation.reporting.provenance import (
-    _docs_relpath,
+    helper_chart_link,
 )
 
 
 # section 1 - targets
 # format the tolerance column in the target units.
-def _tolerance_text(tol: Mapping) -> str:
+def _helper_tolerance_text(tol: Mapping) -> str:
     k = tol.get("kind")
     if k in ("abs", "rel"):
         return f"{k} {_fmt_num(tol.get('value'))}"
@@ -55,16 +55,16 @@ def _tolerance_text(tol: Mapping) -> str:
 
 
 # format the measured target value with sigma and units for the measured column.
-def _measured_text(t) -> str:
+def _helper_measured_text(t) -> str:
     v = t.value
     if isinstance(v, Mapping) and "y" in v and "x" in v:
-        s = f"{_fmt_value(v['y'])} at {v.get('x_name')} {_fmt_value(v['x'])}"
+        s = f"{_helper_fmt_value(v['y'])} at {v.get('x_name')} {_helper_fmt_value(v['x'])}"
     elif isinstance(v, Mapping) and v.get("form") == "rectified_sine":
-        s = f"rectified sine {_fmt_value(v.get('params'))}"
+        s = f"rectified sine {_helper_fmt_value(v.get('params'))}"
     else:
-        s = _fmt_value(v)
+        s = _helper_fmt_value(v)
     if t.sigma is not None:
-        s += f" +- {_fmt_value(t.sigma)}"
+        s += f" +- {_helper_fmt_value(t.sigma)}"
     return s + (f" {t.unit}" if t.unit not in ("1", "mixed") else "")
 
 
@@ -72,7 +72,14 @@ def _measured_text(t) -> str:
 # include the nominal prediction and successful corner predictions that match the first prediction's size.
 # report scalar bounds, a trajectory marker, or the largest element deviation from nominal.
 # Without a successful nominal prediction, report the widest element range across corners.
-def _corner_band(t, rec: Mapping, corners: Mapping[str, Mapping]) -> tuple[str, str]:
+def _corner_band(
+    t,
+    rec: Mapping,
+    corners: Mapping[str, Mapping],
+) -> tuple[
+    str,
+    str,
+]:
     vals = []
     if rec.get("replica_status") == "ok":
         vals.append(rec.get("predicted"))
@@ -90,8 +97,11 @@ def _corner_band(t, rec: Mapping, corners: Mapping[str, Mapping]) -> tuple[str, 
             except Exception:                                           # noqa: BLE001
                 pass
     if not vals:
-        return "-", "-"
-    flats = [_flatten(v) for v in vals]
+        return (
+            "-",
+            "-",
+        )
+    flats = [_helper_flatten(v) for v in vals]
     size = flats[0].size
     flats = [f for f in flats if f.size == size]
     flat_vals = np.vstack(flats)                       # one row per world, the nominal first when it ran ok
@@ -108,11 +118,14 @@ def _corner_band(t, rec: Mapping, corners: Mapping[str, Mapping]) -> tuple[str, 
         dev = (np.nanmax(np.abs(flat_vals - flat_vals[0]), axis=0) if np.all(np.isfinite(flat_vals[0]))
                else np.full(size, np.nan))
         txt = f"nominal +- up to {_fmt_num(np.nanmax(dev)) if np.any(np.isfinite(dev)) else 'nan'}"
-    return txt, (f"{passes}/{n}" if t.scored and n else "-")
+    return (
+        txt,
+        f"{passes}/{n}" if t.scored and n else "-",
+    )
 
 
 # build section 1 Markdown - role counts, the z chart and one row per target.
-def _section_targets(data: Mapping, presets: Mapping[str, str], chart_dir: Path, charts: bool) -> list[str]:
+def _section_targets(data: Mapping, presets: Mapping[str, str], chart_dir: Path, charts: bool, report_dir: Path) -> list[str]:
     pred_part = data.get("predictions")
     out = ["## 1. Targets: measured, predicted, scored", "", '<a id="targets"></a>', ""]
     if not pred_part:
@@ -134,7 +147,7 @@ def _section_targets(data: Mapping, presets: Mapping[str, str], chart_dir: Path,
     for corner, preds in corners.items():
         for tid, pred in preds.items():
             if pred.get("status") == "error" and tid in target_of:
-                plant = _plant_key(target_of[tid])
+                plant = _helper_plant_key(target_of[tid])
                 unapplied.setdefault(f"{corner} on the {plant} plant "
                                      f"(`{presets[plant]}`): {pred.get('note', '')[:160]}", set()).add(tid)
     if unapplied:
@@ -192,13 +205,13 @@ def _section_targets(data: Mapping, presets: Mapping[str, str], chart_dir: Path,
             if rec.get("predicted_nonfinite"):
                 flags.append("prediction not finite")
             if rec.get("artefact_fallbacks"):
-                flags.append(f"artefact fallback: {_fmt_value(rec['artefact_fallbacks'])}")
+                flags.append(f"artefact fallback: {_helper_fmt_value(rec['artefact_fallbacks'])}")
             pred_txt = ("nan" if rec.get("predicted_nonfinite") and rec.get("predicted") is None
-                        else _fmt_value(rec.get("predicted")))
+                        else _helper_fmt_value(rec.get("predicted")))
             rows.setdefault(role, []).append(
-                f"| {t.id} | {t.status} | {_md_cell(t.quantity)} | {_md_cell(_measured_text(t))} | "
+                f"| {t.id} | {t.status} | {_md_cell(t.quantity)} | {_md_cell(_helper_measured_text(t))} | "
                 f"{_md_cell(pred_txt)} | {_md_cell(band)} | "
-                f"{_fmt_num(z, 3)} | {_md_cell(_tolerance_text(t.tolerance))} | {_md_cell(res)} | {corners_pass} | "
+                f"{_fmt_num(z, 3)} | {_md_cell(_helper_tolerance_text(t.tolerance))} | {_md_cell(res)} | {corners_pass} | "
                 f"{_md_cell('; '.join(flags))} |")
             if t.scored and status == "ok" and z is not None:
                 zrows.append((t.id, z, "pass" if lvl == "pass" else ("marginal" if lvl == "soft_fail" else "fail")))
@@ -212,7 +225,7 @@ def _section_targets(data: Mapping, presets: Mapping[str, str], chart_dir: Path,
     if charts and zrows:
         _chart_z(zrows, chart_dir / "targets_z.svg")
     if zrows:
-        out += [f"![z-scores of the scored targets]({_docs_relpath(chart_dir / 'targets_z.svg')})", ""]
+        out += [f"![z-scores of the scored targets]({helper_chart_link(chart_dir / 'targets_z.svg', report_dir)})", ""]
     head = ["| id | status | quantity | measured +- sigma | predicted (nominal) | band (corners) | z | tolerance | "
             "result | corners pass | flags |", "|---|---|---|---|---|---|---|---|---|---|---|"]
     for role in targets_io.TARGET_ROLES:

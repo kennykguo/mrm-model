@@ -8,8 +8,8 @@ from mrm.units import T0_K
 
 from mrm.validation.measurements.aggressor import _aggressor_rises, _calibrated_aggressor
 from mrm.validation.measurements.inputs import (
-    ReplicaBlocked, ReplicaResult, _FULL_SCALE_KEY, _hypothesis_choices, _plant_meta, _replica_args,
-    _target_unit, resolve_plant,
+    ReplicaBlocked, ReplicaResult, _FULL_SCALE_KEY, _helper_hypothesis_choices, _plant_meta, _helper_replica_args,
+    _helper_target_unit, resolve_plant,
 )
 from mrm.validation.measurements.operating_point import _bank_codes, _code_stats, _median_stats
 from mrm.validation.measurements.spectrum import _dbm_to_w, _relax, _t_base_k
@@ -32,8 +32,15 @@ from mrm.validation.measurements.tracking import _dynamic_lock, _scenario_bias
 # `excursion` (VAL-6, with `t_c` = [T_lo, T_hi] in degC and no aggressor) - the mean over lanes of code(T_lo) - code(T_hi) for an ambient sweep.
 # Variants - every driver law (`driver_mode: hypothesis`), the full-scale range ends of the primary law (`dac_full_scale: hypothesis`), `aggressor_model=uniform` (every ring sees the victim's rise) and the nominal die.
 # `method='dynamic'` (ambient protocol only) runs the locks through `run_fn`.
-def stabilizer_code_vs_T(plant, target=None, *, method: str = "quasi_static", run_fn=None, **kw) -> ReplicaResult:
-    a = _replica_args(target, kw)
+def stabilizer_code_vs_T(
+    plant,
+    target=None,
+    *,
+    method: str = "quasi_static",
+    run_fn=None,
+    **kw,
+) -> ReplicaResult:
+    a = _helper_replica_args(target, kw)
     output = a.get("output")
     agg = a.get("aggressor")
     ambient = agg is None and a.get("t_c") is not None
@@ -48,7 +55,7 @@ def stabilizer_code_vs_T(plant, target=None, *, method: str = "quasi_static", ru
     bias = float(a.get("bias_v", _scenario_bias(cfg0)))
     laws = [None]
     if cfg0 is not None and a.get("driver_mode", "hypothesis") == "hypothesis":
-        laws += list(_hypothesis_choices(cfg0, "heater.driver_mode"))
+        laws += list(_helper_hypothesis_choices(cfg0, "heater.driver_mode"))
     fs_vals = [None]
     own_law = {v: k for k, v in electrical.DRIVER_LAWS.items()}[StaticRing(pp0).law]
     if cfg0 is not None and a.get("dac_full_scale") == "hypothesis":
@@ -57,7 +64,12 @@ def stabilizer_code_vs_T(plant, target=None, *, method: str = "quasi_static", ru
             fs_vals += [float(leaf.range[0]), float(leaf.range[1])]
 
     # (value, detail) for one hypothesis - driver law `law` and DAC full scale `fs` (None - the plant's), `uniform` - the victim's aggressor rise on every ring, `variation` - die variation (`sample` or `off`).
-    def one(law, fs, uniform=False, variation="sample"):
+    def one(
+        law,
+        fs,
+        uniform=False,
+        variation="sample",
+    ):
         alts = {"uncertainty.heater.driver_mode": law} if law else {}
         ov = {_FULL_SCALE_KEY[law or own_law]: fs} if fs is not None else {}
         if cfg0 is None:
@@ -97,7 +109,10 @@ def stabilizer_code_vs_T(plant, target=None, *, method: str = "quasi_static", ru
                         lane_rise_k=np.max(ris["ring"][:, 0, :], axis=0).tolist(), infeasible_samples=n_inf,
                         calibration_residual_rms_k=np.asarray(cw.residual_rms_k).tolist(),
                         peak_power_mw=(np.asarray(cw.physics_peak_power_w) * 1e3).tolist(), t_base_c=t_base - T0_K)
-        return _median_stats(stats, output), {"per_die": stats, **info}
+        return (
+            _median_stats(stats, output),
+            {"per_die": stats, **info},
+        )
 
     if method == "dynamic":
         if not ambient:
@@ -105,7 +120,7 @@ def stabilizer_code_vs_T(plant, target=None, *, method: str = "quasi_static", ru
                                  "quasi-static method or run it through mrm.sim")
         return _stabilizer_dynamic(cfg0, pp0, a, run_fn=run_fn, target=target, bias=bias, mode=mode)
     val, info = one(None, None)
-    out = ReplicaResult("stabilizer_code_vs_T", val, _target_unit(target, "codes"),
+    out = ReplicaResult("stabilizer_code_vs_T", val, _helper_target_unit(target, "codes"),
                         target_id=getattr(target, "id", None),
                         detail={"primary": info})
     if not a.get("with_variants", True):
@@ -142,7 +157,16 @@ def stabilizer_code_vs_T(plant, target=None, *, method: str = "quasi_static", ru
 # step at half of duration_s, in s.
 # use median codes before and after the step.
 # return the mean change across lanes of world 0 in codes.
-def _stabilizer_dynamic(cfg, pp, a, *, run_fn, target, bias: float, mode: str) -> ReplicaResult:
+def _stabilizer_dynamic(
+    cfg,
+    pp,
+    a,
+    *,
+    run_fn,
+    target,
+    bias: float,
+    mode: str,
+) -> ReplicaResult:
     from mrm.scenarios.generators import Scenario, assembly_constant, assembly_step
     tl, thi = [float(x) for x in a["t_c"]]
     dur = float(a.get("duration_s", 2e-3))
@@ -156,7 +180,7 @@ def _stabilizer_dynamic(cfg, pp, a, *, run_fn, target, bias: float, mode: str) -
     exc = (lo - hi)[0]
     qs_lo = _bank_codes(pp, 0, t_base=tl + T0_K, bias=bias, mode=mode, t_order_base=tl + T0_K)["codes"][0]
     qs_hi = _bank_codes(pp, 0, t_base=thi + T0_K, bias=bias, mode=mode, t_order_base=tl + T0_K)["codes"][0]
-    out = ReplicaResult("stabilizer_code_vs_T", float(np.mean(exc)), _target_unit(target, "codes"),
+    out = ReplicaResult("stabilizer_code_vs_T", float(np.mean(exc)), _helper_target_unit(target, "codes"),
                         target_id=getattr(target, "id", None),
                         variants={"quasi_static": float(np.mean(qs_lo - qs_hi))},
                         detail={"dynamic_per_lane": exc.tolist(), "quasi_static_per_lane": (qs_lo - qs_hi).tolist()})
@@ -174,8 +198,14 @@ def _stabilizer_dynamic(cfg, pp, a, *, run_fn, target, bias: float, mode: str) -
 # the quasi-static branch is followed in both directions and the jumps (folds) are located.
 # value - {"jump_up_u", "jump_down_u", "hysteresis_u", "hysteresis_codes", "hysteresis_mw", "bistable"}, with u the normalized drive of the plant's driver law (codes through the realized DAC).
 # the detail carries both traces.
-def bistability_sweep(plant, target=None, *, ring: int = 0, **kw) -> ReplicaResult:
-    a = _replica_args(target, kw)
+def bistability_sweep(
+    plant,
+    target=None,
+    *,
+    ring: int = 0,
+    **kw,
+) -> ReplicaResult:
+    a = _helper_replica_args(target, kw)
     cfg, pp = resolve_plant(plant)
     r = StaticRing(pp, n=ring)
     p_spec = a.get("p_in_dbm", "preset")
@@ -202,7 +232,13 @@ def bistability_sweep(plant, target=None, *, ring: int = 0, **kw) -> ReplicaResu
     # a jump is a step in T between consecutive drive steps larger than a quarter linewidth
     # (drive at the largest step of ring temperature tt along drive sequence seq, that step in K).
     # the drive is nan when the step is not larger than a quarter linewidth (no jump).
-    def jump(tt, seq):
+    def jump(
+        tt,
+        seq,
+    ) -> tuple[
+        float,
+        float,
+    ]:
         dt = np.abs(np.diff(tt))
         k = int(np.argmax(dt))
         return (float(0.5 * (seq[k] + seq[k + 1])), float(dt[k])) if dt[k] > 0.25 * w else (math.nan, float(dt[k]))

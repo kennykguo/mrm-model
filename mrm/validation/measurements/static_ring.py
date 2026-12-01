@@ -10,7 +10,7 @@ from mrm.plant import optics
 from mrm.plant import phase
 from mrm.units import C0
 
-from mrm.validation.measurements.buffers import _plant_cache, _refine_argmax, _writeable_full
+from mrm.validation.measurements.buffers import _cache_plant, _helper_refine_argmax, _helper_writeable_full
 
 
 # the static ring
@@ -76,11 +76,19 @@ class LockPoint:
 # see heat_balance for the temperature-based solve.
 class StaticRing:
 
-    def __init__(self, pp, *, b: int = 0, n: int = 0, topology: str = "add_drop", driver_law: str | None = None,
-                 _cache: dict | None = None):
+    def __init__(
+        self: StaticRing,
+        pp,
+        *,
+        b: int = 0,
+        n: int = 0,
+        topology: str = "add_drop",
+        driver_law: str | None = None,
+        _cache: dict | None = None,
+    ) -> None:
         if topology not in ("add_drop", "all_pass"):
             raise ValueError(f"topology must be add_drop or all_pass, got {topology!r}")
-        cache = _cache if _cache is not None else _plant_cache(pp)
+        cache = _cache if _cache is not None else _cache_plant(pp)
         self.pp, self.b, self.n, self.topology = pp, int(b), int(n), topology
         # phase-model row of this ring (phase.RP_* columns) and the junction table of this world
         phase_params = cache["phase"]
@@ -102,7 +110,10 @@ class StaticRing:
         G = cache["dc"][self.b]                                    # (O, S) K/W
         n = self.n
 
-        def gain(obs, src):
+        def gain(
+            obs,
+            src,
+        ) -> float:
             return float(G[obs, src]) if (obs >= 0 and src >= 0) else 0.0
         ring_obs, heater_obs = int(sysm.ring_obs[n]), int(sysm.heater_obs[n])
         pd_obs = int(sysm.pd_obs[n]) if sysm.pd_obs.size else -1
@@ -126,7 +137,7 @@ class StaticRing:
         b_idx = self.b if heater_hw.r_cold_ohm.shape[0] > 1 else 0
         n_idx = self.n if heater_hw.r_cold_ohm.shape[1] > 1 else 0
 
-        def heater_value(a):
+        def heater_value(a) -> float:
             a = np.asarray(a, dtype=float)
             return float(a[b_idx if a.shape[0] > 1 else 0, n_idx if a.shape[1] > 1 else 0])
         self.r_cold_ohm = heater_value(heater_hw.r_cold_ohm)
@@ -195,16 +206,23 @@ class StaticRing:
     # k2t and k2d are power couplings, a0 is level-0 round-trip amplitude and trt is round-trip time in s.
     # each is (M, L).
     # flags has shape (M,).
-    def optics(self, lam, t_ring, t_heater=None, v_lo=0.0, v_hi=None) -> dict:
+    def optics(
+        self: StaticRing,
+        lam,
+        t_ring,
+        t_heater=None,
+        v_lo=0.0,
+        v_hi=None,
+    ) -> dict:
         lam = np.ascontiguousarray(np.atleast_1d(np.asarray(lam, dtype=float)))
         t_ring_k = np.ascontiguousarray(np.atleast_1d(np.asarray(t_ring, dtype=float)))
         M, L = t_ring_k.size, lam.size
         # use writable contiguous arrays because the compiled row functions require them
-        t_heater_k = t_ring_k if t_heater is None else _writeable_full(t_heater, (M,))
-        v0 = _writeable_full(v_lo, (M,))
+        t_heater_k = t_ring_k if t_heater is None else _helper_writeable_full(t_heater, (M,))
+        v0 = _helper_writeable_full(v_lo, (M,))
         cw = v_hi is None
-        v1 = v0 if cw else _writeable_full(v_hi, (M,))
-        rp = _writeable_full(self.rp, (M, phase.RING_PARAMETER_COLUMN_COUNT))
+        v1 = v0 if cw else _helper_writeable_full(v_hi, (M,))
+        rp = _helper_writeable_full(self.rp, (M, phase.RING_PARAMETER_COLUMN_COUNT))
         # phase.physics_evaluate_ring_optical_inputs returns phase, amplitude and heat fraction eta for each level.
         # it also returns couplings, round-trip time, junction shift, capacitance, series resistance and flags.
         out = {k: np.zeros((M, L)) for k in ("phi0", "phi1", "a0", "a1", "e0", "e1", "k2t", "k2d", "trt")}
@@ -228,10 +246,13 @@ class StaticRing:
         return res
 
     # resonance shift (m) of the junction alone at reverse bias v (V), relative to the reference bias.
-    def junction_shift_m(self, v) -> np.ndarray:
+    def junction_shift_m(
+        self: StaticRing,
+        v,
+    ) -> np.ndarray:
         v = np.ascontiguousarray(np.atleast_1d(np.asarray(v, dtype=float)))
         M = v.size
-        rp = _writeable_full(self.rp, (M, phase.RING_PARAMETER_COLUMN_COUNT))
+        rp = _helper_writeable_full(self.rp, (M, phase.RING_PARAMETER_COLUMN_COUNT))
         shift_m, fca_loss, c_j, r_s = (np.zeros(M) for _ in range(4))
         flags = np.zeros(M, np.int8)
         dn_tab, al_tab, c_tab, rs_tab = self.junction_tables
@@ -244,24 +265,36 @@ class StaticRing:
     # s(T) = s0 (1 + beta (T - T0)).
     # its integral is shift = s0 [(T - T_ref) + beta/2 ((T - T0)^2 - (T_ref - T0)^2)].
     # s0 is in m/K, beta in 1/K, and T_ref and T0 in K.
-    def thermal_shift_m(self, t_k) -> np.ndarray:
+    def thermal_shift_m(
+        self: StaticRing,
+        t_k,
+    ) -> np.ndarray:
         t = np.asarray(t_k, dtype=float)
         return self.s0 * ((t - self.t_ref) + 0.5 * self.beta * ((t - self.t0) ** 2 - (self.t_ref - self.t0) ** 2))
 
     # dlambda/dT (m/K) at ring temperature t_k (K) - s0 (1 + beta (T - T0)).
-    def s_at(self, t_k) -> np.ndarray:
+    def s_at(
+        self: StaticRing,
+        t_k,
+    ) -> np.ndarray:
         return self.s0 * (1.0 + self.beta * (np.asarray(t_k, dtype=float) - self.t0))
 
     # invert thermal_shift_m.
     # return the ring temperature in K for a shift of shift_m in m.
-    def t_for_shift(self, shift_m) -> np.ndarray:
+    def t_for_shift(
+        self: StaticRing,
+        shift_m,
+    ) -> np.ndarray:
         from mrm.scenarios.calibrate import solver_ring_rise_from_shift
         d = np.asarray(shift_m, dtype=float)
         return self.t_ref + solver_ring_rise_from_shift(d, s0_m_per_k=self.s0, beta_per_k=self.beta, t_ref_k=self.t0,
                                                 t_base_k=self.t_ref)
 
     # round-trip phase (rad) of the cold phase curve (T_ref, reference bias) at wavelengths x (L,) in m.
-    def _phase_at(self, x) -> np.ndarray:
+    def _phase_at(
+        self: StaticRing,
+        x,
+    ) -> np.ndarray:
         x = np.ascontiguousarray(np.atleast_1d(np.asarray(x, dtype=float)))
         rp = np.ascontiguousarray(self.rp[None, :])
         level_outs = [np.zeros((1, x.size)) for _ in range(9)]       # phi0 first (see optics())
@@ -274,7 +307,10 @@ class StaticRing:
     # Cold position of order m + k minus the cold resonance lambda_res (m), with m the design order.
     # k > 0 are bluer orders.
     # the positions come from the phase model's cold phase curve - the whole comb then translates rigidly with temperature and bias.
-    def order_offset_m(self, k: int = 0) -> float:
+    def order_offset_m(
+        self: StaticRing,
+        k: int = 0,
+    ) -> float:
         k = int(k)
         if k == 0:
             return 0.0
@@ -284,19 +320,30 @@ class StaticRing:
             fsr = _fsr_m(self)
             guess = self.lam_res - k * fsr
 
-            def phase_error(x):
+            def phase_error(x) -> float:
                 return float(self._phase_at(x)[0]) - 2 * math.pi * (m + k)
             cache[k] = optimize.brentq(phase_error, guess - 0.4 * fsr, guess + 0.4 * fsr, xtol=1e-16) - self.lam_res
         return cache[k]
 
     # Ring temperature (K) at which order m + k (m - the order of the cold resonance) sits exactly at `lam` (m) with the junction at v (V).
-    def t_res(self, lam, v=0.0, k: int = 0) -> float:
+    def t_res(
+        self: StaticRing,
+        lam,
+        v=0.0,
+        k: int = 0,
+    ) -> float:
         return float(self.t_for_shift(lam - self.lam_res - self.order_offset_m(k)
                                       - float(self.junction_shift_m(v)[0])))
 
     # the order k that a heater-only acquisition locks (a ramp from code 0, as in PAT-3).
     # it is the order whose resonance reaches `lam` at the lowest ring temperature not below `t_floor` (K - the ring with the heater off - default T_ref).
-    def first_order(self, lam, v=0.0, t_floor: float | None = None, k_range=range(-3, 4)) -> int:
+    def first_order(
+        self: StaticRing,
+        lam,
+        v=0.0,
+        t_floor: float | None = None,
+        k_range=range(-3, 4),
+    ) -> int:
         t_floor_k = self.t_ref if t_floor is None else float(t_floor)
         best_t, best_k = math.inf, 0
         for k in k_range:
@@ -309,19 +356,29 @@ class StaticRing:
         return best_k
 
     # the loaded linewidth (FWHM) in ring-temperature units, lambda/Q_L / s(T) (K).
-    def linewidth_k(self, t_k=None) -> float:
+    def linewidth_k(
+        self: StaticRing,
+        t_k=None,
+    ) -> float:
         t = self.t_ref if t_k is None else t_k
         return float(self.lam_res / self.q_loaded / self.s_at(t))
 
     # heater
     # Heater resistance (ohm) at heater-resistor temperature t_h (K) - R0 (1 + alpha (T_H - T_R0)).
-    def _r_heater(self, t_h):
+    def _r_heater(
+        self: StaticRing,
+        t_h,
+    ):
         return self.r_cold_ohm * (1.0 + self.tcr_per_k * (np.asarray(t_h, dtype=float) - self.tcr_ref_k))
 
     # Normalized drive u that delivers heater power p_w (W) at heater-resistor temperature t_h (K).
     # this is the inverse driver law, continued as an odd function for p < 0 so that roots stay bracketed.
     # bench_voltage - u is the voltage in V.
-    def u_from_power(self, p_w, t_h) -> np.ndarray:
+    def u_from_power(
+        self: StaticRing,
+        p_w,
+        t_h,
+    ) -> np.ndarray:
         p = np.asarray(p_w, dtype=float)
         r = self._r_heater(t_h)
         sign_p = np.sign(p)
@@ -339,7 +396,12 @@ class StaticRing:
     # t_pre_k - the heater-resistor temperature without this heater's own power (K).
     # g_self - the heater's own thermal gain (K/W - default Z_hh).
     # the driver's output compliance is applied as in the plant (electrical.solver_heater_power_row).
-    def power_from_u(self, u, t_pre_k, g_self=None) -> np.ndarray:
+    def power_from_u(
+        self: StaticRing,
+        u,
+        t_pre_k,
+        g_self=None,
+    ) -> np.ndarray:
         u = np.atleast_1d(np.asarray(u, dtype=float))
         if self.law == -1:
             law, v_full_scale = electrical.LAW_VOLTAGE, 1.0
@@ -354,12 +416,16 @@ class StaticRing:
         return res["p_w"]
 
     # True where heater power p_w (W) at heater-resistor temperature t_h (K) needs no more than the driver's compliance voltage - V = sqrt(P R(T_H)) <= V_comp (the inverse law u_from_power ignores compliance).
-    def compliance_ok(self, p_w, t_h) -> np.ndarray:
+    def compliance_ok(
+        self: StaticRing,
+        p_w,
+        t_h,
+    ) -> np.ndarray:
         p = np.maximum(np.asarray(p_w, dtype=float), 0.0)
         return np.sqrt(p * self._r_heater(t_h)) <= self.v_comp * (1.0 + 1e-12)
 
     # (codes, u, monotone envelope of u) of every DAC code through the realized DAC transfer (cached).
-    def _dac_transfer(self):
+    def _dac_transfer(self: StaticRing):
         if self._dac_table is None:
             if self.law == -1:
                 raise ValueError("bench_voltage has no DAC codes")
@@ -371,28 +437,56 @@ class StaticRing:
         return self._dac_table
 
     # Normalized drive of DAC codes through the realized DAC transfer (bit errors and INL bow included).
-    def code_to_u(self, code) -> np.ndarray:
+    def code_to_u(
+        self: StaticRing,
+        code,
+    ) -> np.ndarray:
         codes, u, _ = self._dac_transfer()
         return np.interp(np.asarray(code, dtype=float), codes, u)
 
     # Inverse DAC transfer (fractional code, linear between codes - monotone envelope where DNL bends it).
-    def u_to_code(self, u) -> np.ndarray:
+    def u_to_code(
+        self: StaticRing,
+        u,
+    ) -> np.ndarray:
         codes, _, u_monotone = self._dac_transfer()
         return np.interp(np.asarray(u, dtype=float), u_monotone, codes)
 
     # junction and data
     # (v_lo, v_hi) in V - the NRZ levels at DC bias bias_v (electrical.physics_binary_voltage_levels_row - level 1 = v_hi).
-    def nrz_levels(self, bias_v: float, swing_scale: float = 1.0) -> tuple[float, float]:
+    def nrz_levels(
+        self: StaticRing,
+        bias_v: float,
+        swing_scale: float = 1.0,
+    ) -> tuple[
+        float,
+        float,
+    ]:
         lo, hi, flags = np.zeros(1), np.zeros(1), np.zeros(1, np.int8)
         electrical.physics_binary_voltage_levels_row(np.array([float(bias_v)]), np.array([self.swing_pp_v * swing_scale]),
                                   self.level_mode, electrical.JUNCTION_GRID_V_MIN, electrical.JUNCTION_GRID_V_MAX,
                                   lo, hi, flags)
-        return float(lo[0]), float(hi[0])
+        return (
+            float(lo[0]),
+            float(hi[0]),
+        )
 
     # (P_j, P_d) in W - the junction CV^2 heat and the driver heat of random NRZ data at the levels v_lo, v_hi.
-    def data_heat(self, v_lo: float, v_hi: float, *, enable: bool = True) -> tuple[float, float]:
+    def data_heat(
+        self: StaticRing,
+        v_lo: float,
+        v_hi: float,
+        *,
+        enable: bool = True,
+    ) -> tuple[
+        float,
+        float,
+    ]:
         if not enable:
-            return 0.0, 0.0
+            return (
+                0.0,
+                0.0,
+            )
         grid = self.grid
         c_tab = self.junction_tables[2]                  # capacitance column
         c_eff_f = np.zeros(1)
@@ -408,13 +502,21 @@ class StaticRing:
                                           np.array([self.transition_density]), np.array([1.0]),
                                           np.array([r_s]), np.array([r_drv if math.isfinite(r_drv) else 0.0]),
                                           np.array([p_static]), np.array([e_transition]), 0, p_j, p_d)
-        return float(p_j[0]), float(p_d[0])
+        return (
+            float(p_j[0]),
+            float(p_d[0]),
+        )
 
     # monitor
     # Monitor photocurrent (signal + dark) in A for drop power p_drop_w (W) at the PD (sensing.MonitorHw).
     # p_bus_w - the line power at the ring (W), the monitor's background input.
     # t_pd_k - PD temperature (K) for the dark current (None - the dark-current reference temperature T0, so the dark current is I0).
-    def monitor_current_a(self, p_drop_w, p_bus_w=0.0, t_pd_k=None) -> np.ndarray:
+    def monitor_current_a(
+        self: StaticRing,
+        p_drop_w,
+        p_bus_w=0.0,
+        t_pd_k=None,
+    ) -> np.ndarray:
         hw = self._monitor_hw
         p = np.atleast_1d(np.asarray(p_drop_w, dtype=float))
         out = np.empty(p.shape)
@@ -435,24 +537,37 @@ class StaticRing:
     # Evaluated on the ring-temperature grid t_grid (M,) in K, as the level average for NRZ.
     # `p_lines_w` (L,) - the line powers at this ring (W - default - the chip-input powers, that is no upstream filtering - `_bank_codes` passes the bus-filtered ones).
     # every order of the ring counts (the exact ring is periodic), so a neighbouring order near another line (BND-1, the adjacent-order bound) shows up here.
-    def other_lines_terms(self, t_grid, t_heater=None, v_lo: float = 0.0, v_hi: float | None = None,
-                          rho: float = 0.5, p_lines_w=None) -> tuple[np.ndarray, np.ndarray]:
+    def other_lines_terms(
+        self: StaticRing,
+        t_grid,
+        t_heater=None,
+        v_lo: float = 0.0,
+        v_hi: float | None = None,
+        rho: float = 0.5,
+        p_lines_w=None,
+    ) -> tuple[
+        np.ndarray,
+        np.ndarray,
+    ]:
         tg = np.atleast_1d(np.asarray(t_grid, dtype=float))
         if self.other_lines.size == 0:
-            return np.zeros(tg.size), np.zeros(tg.size)
+            return (
+                np.zeros(tg.size),
+                np.zeros(tg.size),
+            )
         other = self.other_lines
         o = self.optics(self.lam_lines[other], tg, t_heater, v_lo, v_hi)
         rho_ = 0.0 if v_hi is None else float(rho)
         p = (self.p_lines_w if p_lines_w is None else np.asarray(p_lines_w, dtype=float))[other]
         p_abs_w = (rho_ * o["abs1"] + (1.0 - rho_) * o["abs0"]) @ p
         p_drop_w = (rho_ * o["drop1"] + (1.0 - rho_) * o["drop0"]) @ p
-        return p_abs_w, p_drop_w
+        return (
+            p_abs_w,
+            p_drop_w,
+        )
 
     # solve optics and heat balance on ring temperatures t_grid (M,) in K and wavelengths lam (L,) in m.
-    # t_base is stage temperature in K.
-    # p_in_w is probe-line power at the ring in W.
     # v_lo and v_hi are junction reverse biases in V.
-    # rho is the probability of NRZ level 1.
     # p_j and p_d are data heat in W.
     # agg_r and agg_h are aggressor rises at the ring and heater resistor in K.
     # optical fractions and thermal outputs have shape (M, L).
@@ -464,9 +579,24 @@ class StaticRing:
     # drop_other_w has shape (M,).
     # heater temperature changes optical loss only when dln_alpha_dt_heater is nonzero.
     # in that case, update the optics at the estimated heater temperature for heater_loss_passes passes, with at least one pass.
-    def state_grid(self, lam, t_grid, *, t_base: float, p_in_w: float, v_lo: float = 0.0, v_hi: float | None = None,
-                   rho: float = 0.5, p_j: float = 0.0, p_d: float = 0.0, agg_r: float = 0.0, agg_h: float = 0.0,
-                   heater_loss_passes: int = 2, lines: str = "own", p_lines_w=None) -> dict:
+    def state_grid(
+        self: StaticRing,
+        lam,
+        t_grid,
+        *,
+        t_base: float,  # t_base = t_base (K) - stage temperature - type float scalar
+        p_in_w: float,  # p_in_w = p_in_w (W) - probe-line power at the ring - type float scalar
+        v_lo: float = 0.0,
+        v_hi: float | None = None,
+        rho: float = 0.5,  # rho = rho (1) - the probability of NRZ level 1 - type float scalar
+        p_j: float = 0.0,
+        p_d: float = 0.0,
+        agg_r: float = 0.0,
+        agg_h: float = 0.0,
+        heater_loss_passes: int = 2,
+        lines: str = "own",
+        p_lines_w=None,
+    ) -> dict:
         if lines not in ("own", "all"):
             raise ValueError(f"lines must be 'own' or 'all', got {lines!r}")
         tg = np.asarray(t_grid, dtype=float)
@@ -516,9 +646,23 @@ class StaticRing:
     # for voltage drive u = sqrt(P_h R) / V_FS.
     # for current drive u = sqrt(P_h / R) / I_FS.
     # for power drive u = P_h / P_FS.
-    def heat_balance(self, o: dict, t_grid, *, t_base: float, p_in_w: float, v_lo: float = 0.0,
-                     v_hi: float | None = None, rho: float = 0.5, p_j: float = 0.0, p_d: float = 0.0,
-                     agg_r: float = 0.0, agg_h: float = 0.0, p_abs_extra=0.0, p_drop_extra=0.0) -> dict:
+    def heat_balance(
+        self: StaticRing,
+        o: dict,
+        t_grid,
+        *,
+        t_base: float,
+        p_in_w: float,
+        v_lo: float = 0.0,
+        v_hi: float | None = None,
+        rho: float = 0.5,
+        p_j: float = 0.0,
+        p_d: float = 0.0,
+        agg_r: float = 0.0,
+        agg_h: float = 0.0,
+        p_abs_extra=0.0,
+        p_drop_extra=0.0,
+    ) -> dict:
         tg = np.asarray(t_grid, dtype=float)
         z = self.z
         rho_ = 0.0 if v_hi is None else float(rho)
@@ -554,16 +698,30 @@ class StaticRing:
     # the fraction-of-peak locks then use total monitor drop power.
     # p_lines_w gives line powers (L,) in W at the ring.
     # None uses their chip-input powers.
-    # t_base is stage temperature in K.
-    # p_in_w is own-line power at the ring in W.
     # agg_r and agg_h are aggressor rises in K.
-    # lam is laser wavelength in m, or None for the ring's line.
     # n_grid samples span_linewidths linewidths on each side of resonance in ring-temperature units.
-    def lock(self, *, mode: str = "half_max", lam: float | None = None, t_base: float, p_in_w: float,
-             bias_v: float = 0.0, modulate: bool = False, rho: float = 0.5, data_heat: bool | None = None,
-             fraction: float | None = None, side: str = "hot", stable_only: bool = True, n_grid: int = 2001,
-             span_linewidths: float = 6.0, agg_r: float = 0.0, agg_h: float = 0.0,
-             order: int | str = 0, lines: str = "own", p_lines_w=None) -> LockPoint:
+    def lock(
+        self: StaticRing,
+        *,
+        mode: str = "half_max",
+        lam: float | None = None,  # lam = lam (m) - laser wavelength, or None for the ring's line - type float scalar or None
+        t_base: float,  # t_base = t_base (K) - stage temperature - type float scalar
+        p_in_w: float,  # p_in_w = p_in_w (W) - own-line power at the ring - type float scalar
+        bias_v: float = 0.0,
+        modulate: bool = False,
+        rho: float = 0.5,
+        data_heat: bool | None = None,
+        fraction: float | None = None,
+        side: str = "hot",
+        stable_only: bool = True,
+        n_grid: int = 2001,
+        span_linewidths: float = 6.0,
+        agg_r: float = 0.0,
+        agg_h: float = 0.0,
+        order: int | str = 0,
+        lines: str = "own",
+        p_lines_w=None,
+    ) -> LockPoint:
         lam = self.lam_line if lam is None else float(lam)
         if modulate:
             v_lo, v_hi = self.nrz_levels(bias_v)
@@ -589,7 +747,7 @@ class StaticRing:
         i_peak = int(np.argmax(drop))
         # i - the fractional grid index of the lock point
         if mode == "peak":
-            i = _refine_argmax(tg, drop, i_peak)
+            i = _helper_refine_argmax(tg, drop, i_peak)
         elif mode == "resonance":
             i = float(np.interp(t_res_k, tg, np.arange(tg.size)))
         elif mode in ("half_max", "fraction"):
@@ -613,12 +771,12 @@ class StaticRing:
                 reloma[~stable] = -np.inf
             if not np.any(np.isfinite(reloma)):
                 raise ValueError("no stable operating point on the grid")
-            i = _refine_argmax(tg, reloma, int(np.argmax(reloma)))
+            i = _helper_refine_argmax(tg, reloma, int(np.argmax(reloma)))
         else:
             raise ValueError(f"unknown lock mode {mode!r}")
         idx = np.arange(tg.size, dtype=float)
 
-        def at_lock(a):
+        def at_lock(a) -> float:
             return float(np.interp(i, idx, np.asarray(a, dtype=float)))
         t_lock = at_lock(tg)
         p_lines = self.p_lines_w if p_lines_w is None else np.asarray(p_lines_w, dtype=float)

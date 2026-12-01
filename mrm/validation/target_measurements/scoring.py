@@ -18,13 +18,19 @@ from mrm.validation.target_measurements.types import (
 # inputs — `t_s` time (s), `t_max_c` peak temperature (degC), `delta_t_k` swing dT (K), `period_s` P (s), `t0_s` time of a cusp (s).
 # Peak |dT/dt| = pi * dT / P and mean |dT/dt| = 2 * dT / P.
 # Source — docs/research/01_lightmatter_public.md, item D7 (the 808 degC/s definition), and its 'Verification log', row 5 (a fit to the LM26-S slide-10 trace, 0.34 degC rms).
-def rectified_sine(t_s: Any, t_max_c: float, delta_t_k: float, period_s: float, t0_s: float = 0.0) -> np.ndarray:
+def rectified_sine(
+    t_s: Any,
+    t_max_c: float,
+    delta_t_k: float,
+    period_s: float,
+    t0_s: float = 0.0,
+) -> np.ndarray:
     t = np.asarray(t_s, dtype=float)
     return t_max_c - delta_t_k * np.abs(np.sin(np.pi * (t - t0_s) / period_s))
 
 
 # the target value as an array (a curve's y list), or None for a kind that has no single array.
-def _target_array(target: Target) -> np.ndarray | None:
+def _helper_target_array(target: Target) -> np.ndarray | None:
     v = target.value
     if target.kind == "curve":
         return np.asarray(v["y"], dtype=float)
@@ -37,7 +43,10 @@ def _target_array(target: Target) -> np.ndarray | None:
 
 # |residual| / sigma for a single numeric sigma.
 # None when sigma is absent, non-positive or not a scalar.
-def _z_score(residual: float | None, sigma: Any) -> float | None:
+def _z_score(
+    residual: float | None,
+    sigma: Any,
+) -> float | None:
     if residual is None or not _is_number(sigma) or float(sigma) <= 0:
         return None
     return abs(residual) / float(sigma)
@@ -45,7 +54,11 @@ def _z_score(residual: float | None, sigma: Any) -> float | None:
 
 # largest |r_i| / sigma_i over the elements, with sigma a scalar, a list matching `resid`, or a mapping matching `keys` (kind `set`).
 # None when sigma cannot be aligned with the residuals or is not positive.
-def _max_z_score(resid: np.ndarray, sigma: Any, keys: Sequence[str] | None = None) -> float | None:
+def _max_z_score(
+    resid: np.ndarray,
+    sigma: Any,
+    keys: Sequence[str] | None = None,
+) -> float | None:
     if sigma is None:
         return None
     if _is_number(sigma):
@@ -62,9 +75,9 @@ def _max_z_score(resid: np.ndarray, sigma: Any, keys: Sequence[str] | None = Non
 
 
 # true if every numeric leaf of a prediction (scalar, sequence, ndarray, mapping) is finite.
-def _all_finite(x: Any) -> bool:
+def _validation_all_finite(x: Any) -> bool:
     if isinstance(x, Mapping):
-        return all(_all_finite(v) for v in x.values())
+        return all(_validation_all_finite(v) for v in x.values())
     try:
         arr = np.asarray(x, dtype=float)
     except (TypeError, ValueError):
@@ -93,17 +106,25 @@ def _all_finite(x: Any) -> bool:
 # `max_abs_residual` is the size of the miss in the target's unit — the largest |pred - value| (abs, rel), the distance outside the allowed range (interval, band, inequality. 0 when inside), the rms (rms_abs) or the largest offset error (contour_asymmetry).
 # `z` is the largest |residual_i| / sigma_i where sigma aligns with the value (scalar, list or mapping), else None.
 # a non-finite prediction (NaN or inf) is a "fail", never a pass.
-def evaluate(target: Target, prediction: Any) -> Evaluation:
+def evaluate(
+    target: Target,
+    prediction: Any,
+) -> Evaluation:
     tolerance = target.tolerance
     kind = tolerance.get("kind")
     scored = target.scored
     if kind in ("none", "pending"):
         return Evaluation(target.id, False, None, "not_scored", None, None, f"tolerance {kind}")
-    if not _all_finite(prediction):
+    if not _validation_all_finite(prediction):
         return Evaluation(target.id, scored, False, "fail", None, None, "non-finite prediction (replica failed?)")
 
-    def _result(passed: bool, resid: float | None, detail: str, level: str | None = None,
-                z: float | None = None) -> Evaluation:
+    def _result(
+        passed: bool,
+        resid: float | None,
+        detail: str,
+        level: str | None = None,
+        z: float | None = None,
+    ) -> Evaluation:
         result_level = level if level is not None else ("pass" if passed else "fail")
         return Evaluation(target.id, scored, passed, result_level, resid,
                           z if z is not None else _z_score(resid, target.sigma), detail)
@@ -117,7 +138,7 @@ def evaluate(target: Target, prediction: Any) -> Evaluation:
             expected = np.array([float(target.value[k]) for k in keys])
             predicted = np.array([float(prediction[k]) for k in keys])
         else:
-            expected = _target_array(target)
+            expected = _helper_target_array(target)
             if expected is None:
                 raise ValueError(f"{target.id}: kind {target.kind} cannot be scored with {kind}")
             predicted = np.asarray(prediction, dtype=float)
@@ -162,7 +183,10 @@ def evaluate(target: Target, prediction: Any) -> Evaluation:
         lo = float(tolerance["lo"]) - float(tolerance["slack"])
         hi = float(tolerance["hi"]) + float(tolerance["slack"])
 
-        def _excess(p0: float, p1: float) -> float:
+        def _excess(
+            p0: float,
+            p1: float,
+        ) -> float:
             return float(max(lo - p0, p1 - hi, 0.0))
 
         excess, mirrored = _excess(predicted[0], predicted[1]), False
@@ -184,7 +208,7 @@ def evaluate(target: Target, prediction: Any) -> Evaluation:
                                  float(p["period_s"]), float(p.get("t0_s", 0.0)))
             predicted = np.asarray(prediction["y"], dtype=float)
         else:
-            reference = _target_array(target)
+            reference = _helper_target_array(target)
             predicted = np.asarray(prediction, dtype=float)
         if reference is None or predicted.shape != reference.shape:
             raise ValueError(f"{target.id}: prediction shape does not match the target")

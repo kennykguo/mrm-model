@@ -47,7 +47,7 @@ For either result, `webviz/export_run.py RUN --list` lists case names, world ind
 | --- | --- |
 | How does the rest of the code fit around the plant? | [Repository map](docs/README.md) |
 | Was this number measured, fitted, calculated or assumed? Which solver results enter a live run? | [Model evidence (PDF)](docs/guide/evidence/main.pdf) · [Editable LaTeX](docs/guide/evidence/main.tex) · [Parameter sources](mrm/params/sources.yaml) |
-| How well does the model match hardware, and where does it miss? | [Validation report by target ID](docs/VALIDATION.md) · [Known limitations](docs/KNOWN_ISSUES.md) |
+| How well does the model match hardware, and where does it miss? | [Measured and predicted values by target ID](docs/VALIDATION.md) · [Known limitations](docs/KNOWN_ISSUES.md) |
 | Which check covers this result, why does it exist, and when did it last run? | [Test guide](tests/README.md) · [Tool index](tools/README.md) |
 | How do I change the package and check its readability? | [Source conventions](docs/CODE_STYLE.md) · [Three lint stages](linting/README.md) |
 | Where can I find more runs or a retired study? | [Example experiments](experiments/examples/) · [Acceptance experiments](experiments/acceptance/) · [Archive](archive/README.md) |

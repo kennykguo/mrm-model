@@ -10,9 +10,9 @@ from mrm.plant import phase
 from mrm.units import T0_K
 
 from mrm.validation.measurements.aggressor import _aggressor_ratio
-from mrm.validation.measurements.buffers import _refine_argmax
+from mrm.validation.measurements.buffers import _helper_refine_argmax
 from mrm.validation.measurements.inputs import (
-    ReplicaResult, _hypothesis_choices, _plant_meta, _replica_args, _target_unit, resolve_plant,
+    ReplicaResult, _helper_hypothesis_choices, _plant_meta, _helper_replica_args, _helper_target_unit, resolve_plant,
 )
 from mrm.validation.measurements.spectrum import _dbm_to_w, _relax
 from mrm.validation.measurements.static_ring import StaticRing
@@ -20,7 +20,12 @@ from mrm.validation.measurements.static_ring import StaticRing
 
 # Replicas - apparent thermal sensitivity at a fixed heater code (CAL-6)
 # the realized value `pp.values[key]` of world b as a float (`default` when the key is absent).
-def _plant_value(pp, key: str, b: int = 0, default: float = 1.0) -> float:
+def _helper_plant_value(
+    pp,
+    key: str,
+    b: int = 0,
+    default: float = 1.0,
+) -> float:
     v = (getattr(pp, "values", {}) or {}).get(key)
     if v is None:
         return default
@@ -32,9 +37,16 @@ def _plant_value(pp, key: str, b: int = 0, default: float = 1.0) -> float:
 # steps - (t_base, agg_r, agg_h) per step, all K - the base temperature and the aggressor rises at the ring and at the heater resistor.
 # Self-heating is included at p_in_w (W), by quasi-static branch continuation from the cold side.
 # with P_in -> 0 the temperature is explicit.
-# v - junction reverse bias (V).
-def _fixed_drive_track(ring: StaticRing, u0: float, steps: Sequence[tuple[float, float, float]], *, p_in_w: float,
-                       lam: float, v: float = 0.0, n_grid: int = 3001) -> np.ndarray:
+def _fixed_drive_track(
+    ring: StaticRing,
+    u0: float,
+    steps: Sequence[tuple[float, float, float]],
+    *,
+    p_in_w: float,
+    lam: float,
+    v: float = 0.0,  # v = v (V) - junction reverse bias - type float scalar
+    n_grid: int = 3001,
+) -> np.ndarray:
     out = np.zeros(len(steps))
     if p_in_w <= 0.0:
         for i, (t_base_k, agg_r_k, agg_h_k) in enumerate(steps):
@@ -73,8 +85,14 @@ def _fixed_drive_track(ring: StaticRing, u0: float, steps: Sequence[tuple[float,
 # the resonance position is that of the ring's state (read by a low-power probe).
 # apparent = Delta lambda_res / Delta T_reported (pm/K).
 # the primary value is the plant as given (its hypothesis and driver law), on the ambient path, at the stated power - every combination is in `variants`.
-def apparent_shift_fixed_code(plant, target=None, *, ring: int = 0, **kw) -> ReplicaResult:
-    a = _replica_args(target, kw)
+def apparent_shift_fixed_code(
+    plant,
+    target=None,
+    *,
+    ring: int = 0,
+    **kw,
+) -> ReplicaResult:
+    a = _helper_replica_args(target, kw)
     t_grid = [float(x) for x in a.get("t_grid_c", [25.0, 105.0])]
     heating = a.get("heating", ["ambient", "aggressor"])
     heating = [heating] if isinstance(heating, str) else list(heating)
@@ -84,8 +102,8 @@ def apparent_shift_fixed_code(plant, target=None, *, ring: int = 0, **kw) -> Rep
     if cfg0 is None:
         hyps, laws = [None], [None]
     else:
-        hyps = [None] + [h for h in (a.get("hypotheses") or []) if h in _hypothesis_choices(cfg0, "thermo_optic")]
-        laws = [None] + [x for x in (a.get("driver_laws") or _hypothesis_choices(cfg0, "heater.driver_mode"))]
+        hyps = [None] + [h for h in (a.get("hypotheses") or []) if h in _helper_hypothesis_choices(cfg0, "thermo_optic")]
+        laws = [None] + [x for x in (a.get("driver_laws") or _helper_hypothesis_choices(cfg0, "heater.driver_mode"))]
     res, rows = {}, []
     for hyp in dict.fromkeys(hyps):
         for law in dict.fromkeys(laws):
@@ -98,7 +116,7 @@ def apparent_shift_fixed_code(plant, target=None, *, ring: int = 0, **kw) -> Rep
             r = StaticRing(pp, n=ring)
             law_name = {v: k for k, v in electrical.DRIVER_LAWS.items()}[r.law]
             p_in = r.p_line_w if p_spec == "preset" else _dbm_to_w(p_spec)
-            frac = _plant_value(pp, "ring.thermal.reference_rise_frac")
+            frac = _helper_plant_value(pp, "ring.thermal.reference_rise_frac")
             t0, t1 = t_grid[0] + T0_K, t_grid[-1] + T0_K
             # the fixed code - cold resonance on the line at the first temperature (P_in -> 0)
             t_lock = r.t_res(r.lam_line, 0.0)
@@ -136,7 +154,7 @@ def apparent_shift_fixed_code(plant, target=None, *, ring: int = 0, **kw) -> Rep
     key = f"plant/ambient/{own_law}"
     if key not in res:
         key = next(iter(res))
-    out = ReplicaResult("apparent_shift_fixed_code", res[key], _target_unit(target, "pm_per_k"),
+    out = ReplicaResult("apparent_shift_fixed_code", res[key], _helper_target_unit(target, "pm_per_k"),
                         target_id=getattr(target, "id", None), variants={k: v for k, v in res.items() if k != key},
                         detail={"rows": rows})
     out.conditions = {**_plant_meta(cfg0, pp0), "ring": ring, "t_grid_c": t_grid, "primary": key,
@@ -161,8 +179,19 @@ def _to_db(x) -> np.ndarray:
 # in both modes a lock point counts only where the heater can deliver it (0 <= P_h, u <= 1 and the driver compliance) and, with `stable_only`, where it is fixed-drive stable.
 # Otherwise reloma stays NaN and feasible is False (`setpoint_lock` still records t_lock_k).
 # returns reloma (nb, nt), feasible (nb, nt), t_lock_k (K), p_heater_w (W) and u.
-def _lock_map(r: StaticRing, biases, temps_k, *, p_in_w: float, mode: str = "oracle", fraction: float = 0.5,
-              stable_only: bool = True, n_grid: int = 1201, span: float = 6.0, rho: float = 0.5) -> dict:
+def _lock_map(
+    r: StaticRing,
+    biases,
+    temps_k,
+    *,
+    p_in_w: float,
+    mode: str = "oracle",
+    fraction: float = 0.5,
+    stable_only: bool = True,
+    n_grid: int = 1201,
+    span: float = 6.0,
+    rho: float = 0.5,
+) -> dict:
     nb, nt = len(biases), len(temps_k)
     out = {k: np.full((nb, nt), np.nan) for k in ("reloma", "t_lock_k", "p_heater_w", "u")}
     out["feasible"] = np.zeros((nb, nt), bool)
@@ -188,7 +217,7 @@ def _lock_map(r: StaticRing, biases, temps_k, *, p_in_w: float, mode: str = "ora
                 cand = np.where(ok, om, -np.inf)
                 if not np.any(np.isfinite(cand)):
                     continue
-                k = _refine_argmax(tg, cand, int(np.argmax(cand)))
+                k = _helper_refine_argmax(tg, cand, int(np.argmax(cand)))
             elif mode == "setpoint_lock":
                 drop = st["drop_avg"][:, 0]
                 ipk = int(np.argmax(drop))
@@ -213,7 +242,11 @@ def _lock_map(r: StaticRing, biases, temps_k, *, p_in_w: float, mode: str = "ora
 
 
 # first x where y crosses `level` going down (linear interpolation) - nan if it never does.
-def _first_crossing(x, y, level) -> float:
+def _helper_first_crossing(
+    x,
+    y,
+    level,
+) -> float:
     x, y = np.asarray(x, float), np.asarray(y, float)
     for k in range(1, x.size):
         if np.isfinite(y[k - 1]) and np.isfinite(y[k]) and y[k - 1] > level >= y[k]:
@@ -223,16 +256,27 @@ def _first_crossing(x, y, level) -> float:
 
 # Offsets (K) below and above `peak_c` (degC) where the curve y_db(t_c) first falls to each level (dB).
 # the walk goes away from the peak in both directions, with linear interpolation in dB between samples.
-def _contour_offsets(t_c, y_db, peak_c: float, levels) -> tuple[list[float], list[float]]:
+def _contour_offsets(
+    t_c,
+    y_db,
+    peak_c: float,
+    levels,
+) -> tuple[
+    list[float],
+    list[float],
+]:
     t_c, y = np.asarray(t_c, float), np.asarray(y_db, float)
     below, above = [], []
     ip = int(np.argmin(np.abs(t_c - peak_c)))
     for lev in levels:
-        tb = _first_crossing(t_c[:ip + 1][::-1], y[:ip + 1][::-1], lev)
-        ta = _first_crossing(t_c[ip:], y[ip:], lev)
+        tb = _helper_first_crossing(t_c[:ip + 1][::-1], y[:ip + 1][::-1], lev)
+        ta = _helper_first_crossing(t_c[ip:], y[ip:], lev)
         below.append(peak_c - tb if math.isfinite(tb) else math.nan)
         above.append(ta - peak_c if math.isfinite(ta) else math.nan)
-    return below, above
+    return (
+        below,
+        above,
+    )
 
 
 # Loop-open relOMA against ambient at one fixed heater drive (VAL-5 - the loop-open map).
@@ -240,9 +284,19 @@ def _contour_offsets(t_c, y_db, peak_c: float, levels) -> tuple[list[float], lis
 # the ambient sweeps from t_lo_c to t_hi_c (degC) in steps of step_k (K), quasi-statically with branch continuation (`up` - from cold, `down` - from hot).
 # Laser at the line, NRZ at the datapath swing around bias_v (V), own-line power p_in_w (W).
 # returns the drive u0, the curve (temps_c, reloma, t_ring_k, edge), the peak position, the opposite-direction branch and the hysteresis window (degC) where the two branches differ.
-def _fixed_code_open_loop(r: StaticRing, *, bias_v: float, p_in_w: float, align_peak_c: float, t_lo_c: float = 0.0,
-                          t_hi_c: float = 105.0, step_k: float = 0.25, direction: str = "up",
-                          n_grid: int = 2401, span: float = 12.0) -> dict:
+def _fixed_code_open_loop(
+    r: StaticRing,
+    *,
+    bias_v: float,
+    p_in_w: float,
+    align_peak_c: float,
+    t_lo_c: float = 0.0,
+    t_hi_c: float = 105.0,
+    step_k: float = 0.25,
+    direction: str = "up",
+    n_grid: int = 2401,
+    span: float = 12.0,
+) -> dict:
     lam = r.lam_line
     v_lo, v_hi = r.nrz_levels(bias_v)
     p_j, p_d = r.data_heat(v_lo, v_hi)
@@ -264,7 +318,10 @@ def _fixed_code_open_loop(r: StaticRing, *, bias_v: float, p_in_w: float, align_
         return bal[tb]
 
     # relOMA, ring temperature and edge flag against ambient at the fixed drive u0 (one sweep direction).
-    def curve(u0, direction_=direction):
+    def curve(
+        u0,
+        direction_=direction,
+    ):
         y = np.zeros(temps.size)
         tr = np.zeros(temps.size)
         edge = np.zeros(temps.size, bool)
@@ -275,17 +332,21 @@ def _fixed_code_open_loop(r: StaticRing, *, bias_v: float, p_in_w: float, align_
             u, om = balance(temps[j])
             tr[j], i_prev, edge[j] = _relax(tg, u0 - u, i_prev)
             y[j] = 0.0 if edge[j] else float(np.interp(i_prev, idx, om))
-        return y, tr, edge
+        return (
+            y,
+            tr,
+            edge,
+        )
 
     # Ambient (degC) of the relOMA peak of the swept curve at drive u0.
-    def t_peak(u0):
+    def t_peak(u0) -> float:
         y, _, _ = curve(u0)
-        k = _refine_argmax(temps, y, int(np.argmax(y)))
+        k = _helper_refine_argmax(temps, y, int(np.argmax(y)))
         return float(np.interp(k, np.arange(temps.size), temps)) - T0_K
 
     # bracket - the drive that puts the resonance at the line at the two ends of the sweep
     # Drive that puts the resonance on the line at ambient tc (degC), without self-heating.
-    def u_at(tc):
+    def u_at(tc) -> float:
         tb = tc + T0_K
         p_h = (t_r - tb - r.z["jr"] * p_j - r.z["dr"] * p_d) / r.z["hr"]
         return float(r.u_from_power(p_h, tb + r.z["hh"] * p_h + r.z["jh"] * p_j + r.z["dh"] * p_d))
@@ -324,8 +385,14 @@ def _fixed_code_open_loop(r: StaticRing, *, bias_v: float, p_in_w: float, align_
 # an explicit `p_in_dbm` argument wins (None - P_in -> 0, no self-heating - `"preset"` - the preset's line power at the ring).
 # a target that does not print the power uses the preset's.
 # `alternative_mode` gives a variant.
-def relOMA_map(plant, target=None, *, ring: int = 0, **kw) -> ReplicaResult:
-    a = _replica_args(target, kw)
+def relOMA_map(
+    plant,
+    target=None,
+    *,
+    ring: int = 0,
+    **kw,
+) -> ReplicaResult:
+    a = _helper_replica_args(target, kw)
     cfg, pp = resolve_plant(plant)
     r = StaticRing(pp, n=ring)
     mode = a.get("mode", "oracle")
@@ -348,7 +415,10 @@ def relOMA_map(plant, target=None, *, ring: int = 0, **kw) -> ReplicaResult:
     t_axis_c = np.arange(0.0, 105.0 + 1e-9, 5.0)
 
     # (value, detail) of the requested `output` for map mode md at own-line power p_w (W).
-    def evaluate_output(md, p_w):
+    def evaluate_output(
+        md,
+        p_w,
+    ):
         if output == "contour_offsets":
             levels = (target.value["levels_db"] if target is not None and getattr(target, "kind", "") ==
                       "contour_offsets" else a.get("levels_db", [-16.0, -24.0]))
@@ -375,12 +445,15 @@ def relOMA_map(plant, target=None, *, ring: int = 0, **kw) -> ReplicaResult:
             lev = float(a["contour_db"])
             ref_db = float(a.get("reference_level_db", -2.1))
             # the same contour measured from the map's own low-bias level (the printed map's top contour is the CAL-14 level, -2.1 dB) - tests the bias shape when the absolute level is not calibrated yet
-            rel = _first_crossing(biases, y - float(np.mean(y[biases <= 1.15 + 1e-9])), lev - ref_db)
-            return _first_crossing(biases, y, lev), {
-                "t_c": tc, "reloma_db_at_1v": float(y[0]), "reloma_db_min": float(np.nanmin(y)),
-                "reloma_db_at_3p75v": float(np.interp(3.75, biases, y)),
-                "contour_bias_relative_to_low_bias_level_v": rel, "relative_drop_db": lev - ref_db,
-                "infeasible_points": int(np.sum(~mp["feasible"]))}
+            rel = _helper_first_crossing(biases, y - float(np.mean(y[biases <= 1.15 + 1e-9])), lev - ref_db)
+            return (
+                _helper_first_crossing(biases, y, lev),
+                {
+"t_c": tc, "reloma_db_at_1v": float(y[0]), "reloma_db_min": float(np.nanmin(y)),
+"reloma_db_at_3p75v": float(np.interp(3.75, biases, y)),
+"contour_bias_relative_to_low_bias_level_v": rel, "relative_drop_db": lev - ref_db,
+"infeasible_points": int(np.sum(~mp["feasible"]))},
+            )
         if output == "level_db":
             bw = a.get("bias_v", [1.0, 1.15])
             tw = a.get("t_c", [0.0, 105.0])
@@ -390,23 +463,32 @@ def relOMA_map(plant, target=None, *, ring: int = 0, **kw) -> ReplicaResult:
             temps = t_axis_c[(t_axis_c >= tw[0] - 1e-9) & (t_axis_c <= tw[1] + 1e-9)]
             mp = _lock_map(r, biases, temps + T0_K, p_in_w=p_w, mode=md)
             y = _to_db(mp["reloma"])
-            return float(np.nanmean(y)), {"min_db": float(np.nanmin(y)), "max_db": float(np.nanmax(y)),
-                                          "infeasible_points": int(np.sum(~mp["feasible"])),
-                                          "biases_v": biases.tolist(), "temps_c": temps.tolist()}
+            return (
+                float(np.nanmean(y)),
+                {"min_db": float(np.nanmin(y)), "max_db": float(np.nanmax(y)),
+                 "infeasible_points": int(np.sum(~mp["feasible"])),
+                 "biases_v": biases.tolist(), "temps_c": temps.tolist()},
+            )
         if output in ("spread_db", "max_variation_over_t_at_fixed_bias_db"):
             mp = _lock_map(r, bias_axis, t_axis_c + T0_K, p_in_w=p_w, mode=md)
             y = _to_db(mp["reloma"])
             info = {"max_db": float(np.nanmax(y)), "min_db": float(np.nanmin(y)),
                     "infeasible_points": int(np.sum(~mp["feasible"]))}
             if output == "spread_db":
-                return float(np.nanmax(y) - np.nanmin(y)), info
+                return (
+                    float(np.nanmax(y) - np.nanmin(y)),
+                    info,
+                )
             per_bias = np.nanmax(y, axis=1) - np.nanmin(y, axis=1)
             info["worst_bias_v"] = float(bias_axis[int(np.nanargmax(per_bias))])
-            return float(np.nanmax(per_bias)), info
+            return (
+                float(np.nanmax(per_bias)),
+                info,
+            )
         raise ValueError(f"unknown relOMA_map output {output!r}")
 
     val, info = evaluate_output(mode, p_in)
-    out = ReplicaResult("relOMA_map", val, _target_unit(target, "db" if output != "contour_bias_v" else "v"),
+    out = ReplicaResult("relOMA_map", val, _helper_target_unit(target, "db" if output != "contour_bias_v" else "v"),
                         target_id=getattr(target, "id", None), detail={"primary": info})
     if output == "contour_bias_v":
         out.variants["relative_to_low_bias_level"] = info["contour_bias_relative_to_low_bias_level_v"]

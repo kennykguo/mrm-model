@@ -19,7 +19,7 @@ from mrm.validation.reporting.definitions import (
 )
 from mrm.validation.reporting.formatting import (
     _fmt_num,
-    _fmt_value,
+    _helper_fmt_value,
     _md_cell,
 )
 from mrm.validation.reporting.plots import (
@@ -28,12 +28,12 @@ from mrm.validation.reporting.plots import (
     _chart_tornado,
 )
 from mrm.validation.reporting.provenance import (
-    _docs_relpath,
+    helper_chart_link,
 )
 
 
 # build section 3 Markdown - the Jacobian screen, calibration records and calibrated-leaf audit.
-def _section_identifiability(cfg, data: Mapping, preset: str, chart_dir: Path, charts: bool) -> list[str]:
+def _section_identifiability(cfg, data: Mapping, preset: str, chart_dir: Path, charts: bool, report_dir: Path) -> list[str]:
     ident_part = data.get("identifiability")
     out = ["## 3. Identifiability of the calibration parameters", "", '<a id="identifiability"></a>', ""]
     if not ident_part:
@@ -64,7 +64,7 @@ def _section_identifiability(cfg, data: Mapping, preset: str, chart_dir: Path, c
                     f"{len(svd.get('directions', []))}.", ""]
             if charts:
                 _chart_svd(svd["s"], svd["threshold_singular_value"], chart_dir / "identifiability_svd.svg")
-            out += [f"![singular values]({_docs_relpath(chart_dir / 'identifiability_svd.svg')})", ""]
+            out += [f"![singular values]({helper_chart_link(chart_dir / 'identifiability_svd.svg', report_dir)})", ""]
             out += ["| k | singular value | rule | largest loadings |", "|---|---|---|---|"]
             for k, direction in enumerate(svd["directions"], start=1):
                 loadings = ", ".join(f"{n.split('.')[-1]} {v:+.2f}" for n, v in direction["loadings"])
@@ -125,7 +125,7 @@ def _section_identifiability(cfg, data: Mapping, preset: str, chart_dir: Path, c
                 "shown.", ""]
     for record in cal_records:
         if isinstance(record.get("groups"), Mapping):
-            out += _section_calibration_fit(record, chart_dir, charts)
+            out += _section_calibration_fit(record, chart_dir, charts, report_dir)
             continue
         fitted_params = record.get("parameters") or []
         ids = sorted({str(x) for p in fitted_params for x in (p.get("targets") or [])})
@@ -137,12 +137,12 @@ def _section_identifiability(cfg, data: Mapping, preset: str, chart_dir: Path, c
                 "residual |",
                 "|---|---|---|---|---|---|---|---|"]
         for p in fitted_params:
-            out.append(f"| `{p.get('path')}` | {_md_cell(_fmt_value(p.get('prior')))} | "
-                       f"{_md_cell(_fmt_value(p.get('estimate')))} | "
-                       f"{_md_cell(_fmt_value(p.get('profile_ci95')))} | "
-                       f"{_md_cell(_fmt_value(p.get('half_prior_rule')))} | "
-                       f"{_md_cell(_fmt_value(p.get('unique')))} | {_md_cell(_fmt_value(p.get('targets')))} | "
-                       f"{_md_cell(_fmt_value(p.get('residual')))} |")
+            out.append(f"| `{p.get('path')}` | {_md_cell(_helper_fmt_value(p.get('prior')))} | "
+                       f"{_md_cell(_helper_fmt_value(p.get('estimate')))} | "
+                       f"{_md_cell(_helper_fmt_value(p.get('profile_ci95')))} | "
+                       f"{_md_cell(_helper_fmt_value(p.get('half_prior_rule')))} | "
+                       f"{_md_cell(_helper_fmt_value(p.get('unique')))} | {_md_cell(_helper_fmt_value(p.get('targets')))} | "
+                       f"{_md_cell(_helper_fmt_value(p.get('residual')))} |")
         out.append("")
     calibrated_leaves = [(p, leaf) for p, leaf in sorted(cfg.leaves.items()) if leaf.provenance == "calibrated"]
     out += ["### 3.2 Leaves tagged `calibrated` in this preset", ""]
@@ -164,16 +164,16 @@ def _section_identifiability(cfg, data: Mapping, preset: str, chart_dir: Path, c
                     audit.append("fails the linearized half-prior rule above")
             elif p not in jacobian_params:
                 audit.append("not in the Jacobian parameter set")
-            out.append(f"| `{p}` | {_fmt_value(leaf.value)} | {_fmt_value(leaf.targets)} | "
-                       f"{_fmt_value(leaf.residual)} | "
-                       f"{_fmt_value(leaf.identifiable)} | {_md_cell('; '.join(audit) or 'ok')} |")
+            out.append(f"| `{p}` | {_helper_fmt_value(leaf.value)} | {_helper_fmt_value(leaf.targets)} | "
+                       f"{_helper_fmt_value(leaf.residual)} | "
+                       f"{_helper_fmt_value(leaf.identifiable)} | {_md_cell('; '.join(audit) or 'ok')} |")
         out.append("")
     return out
 
 
 # section 4 - uncertainty propagation
 # build section 4 Markdown - the protocol, cost, tornado responses and screened Sobol indices.
-def _section_uncertainty(data: Mapping, chart_dir: Path, charts: bool) -> list[str]:
+def _section_uncertainty(data: Mapping, chart_dir: Path, charts: bool, report_dir: Path) -> list[str]:
     sens_part = data.get("sensitivity")
     out = ["## 4. Uncertainty propagation over the uncertainty set", "", '<a id="uncertainty"></a>', ""]
     if not sens_part:
@@ -229,7 +229,7 @@ def _section_uncertainty(data: Mapping, chart_dir: Path, charts: bool) -> list[s
         if charts and rows:
             _chart_tornado(moving or rows[:1], base.get(key, float("nan")), title, f)
         out += [f"**{key}** (nominal {_fmt_num(base.get(key))} {metric['unit']})", "",
-                f"![tornado {key}]({_docs_relpath(f)})", "",
+                f"![tornado {key}]({helper_chart_link(f, report_dir)})", "",
                 "| entry | low end | high end | swing |", "|---|---|---|---|"]
         for r in moving[:12]:
             out.append(f"| `{r['entry']}` | {_fmt_num(r['lo'])} ({_md_cell(r['lo_label'])}) | {_fmt_num(r['hi'])} "
@@ -250,7 +250,7 @@ def _section_uncertainty(data: Mapping, chart_dir: Path, charts: bool) -> list[s
             "Screened entries: " + ", ".join(f"`{e}`" for e in sens_part["top"]) + ".", ""]
     if charts:
         _chart_sobol(sens_part["sobol"], sens_part["top"], chart_dir / "sobol.svg")
-    out += [f"![Sobol indices]({_docs_relpath(chart_dir / 'sobol.svg')})", ""]
+    out += [f"![Sobol indices]({helper_chart_link(chart_dir / 'sobol.svg', report_dir)})", ""]
     for metric in sens_part["metrics"]:
         key = metric["key"]
         sob = sens_part["sobol"].get(key, {})
@@ -310,6 +310,10 @@ def _section_ranking(data: Mapping) -> list[str]:
     if not rank_part:
         return out + ["Not computed yet: run `python -m mrm.validation.report --recompute ranking`.", ""]
     source = rank_part["meta"].get("source", {})
+    if rank_part["meta"].get("imported"):
+        out += [f"These rankings come from the saved comparison `{source.get('run_id')}`. "
+                f"Its configuration hash is `{source.get('run_config_hash')}`. The controller results describe "
+                "that run’s device, scenarios and sampled worlds.", ""]
     rank_metrics = rank_part.get("rank_metrics") or []
     out += [f"Source: `mrm.sim.experiment` kind compare ({_md_cell(json.dumps(source, sort_keys=True))}); wall "
             f"{_fmt_num(rank_part['meta'].get('wall_s'))} s. For each rank metric (lower is better), Kendall's tau-b "
@@ -348,7 +352,12 @@ def _section_ranking(data: Mapping) -> list[str]:
 # trace a derived quantity to its config leaves.
 # return leaf paths grouped by generation.
 # `seen` prevents a cycle in the derivation graph from causing infinite recursion.
-def _leaf_generations(path: str, cfg, derivations: Mapping, seen: frozenset = frozenset()) -> dict[str, set]:
+def _helper_leaf_generations(
+    path: str,
+    cfg,
+    derivations: Mapping,
+    seen: frozenset = frozenset(),
+) -> dict[str, set]:
     if path in seen:
         return {}
     seen = seen | {path}
@@ -360,14 +369,17 @@ def _leaf_generations(path: str, cfg, derivations: Mapping, seen: frozenset = fr
     if derivation is None:
         return out
     for input_path in derivation.inputs:
-        for generation, leaf_paths in _leaf_generations(input_path, cfg, derivations, seen).items():
+        for generation, leaf_paths in _helper_leaf_generations(input_path, cfg, derivations, seen).items():
             out.setdefault(generation, set()).update(leaf_paths)
     return out
 
 
 # build section 6 Markdown - input generations and weakest provenance for derived quantities.
 # include diagnostics and counts of config leaves by generation and provenance.
-def _section_generation(cfg, derived) -> list[str]:
+def _section_generation(
+    cfg,
+    derived,
+) -> list[str]:
     from mrm.params.derive import helper_value_evidence
     derivations = derived.params.derivations
     out = ["## 6. Generation mix of the derived quantities", "", '<a id="generation"></a>', "",
@@ -381,7 +393,7 @@ def _section_generation(cfg, derived) -> list[str]:
     for name, inputs in items:
         generations: dict[str, set] = {}
         for input_path in inputs:
-            for generation, leaf_paths in _leaf_generations(input_path, cfg, derivations).items():
+            for generation, leaf_paths in _helper_leaf_generations(input_path, cfg, derivations).items():
                 generations.setdefault(generation, set()).update(leaf_paths)
         generation_text = "; ".join(
             f"**{generation}**: " + ", ".join(sorted(p[5:] if p.startswith("ring.") else p for p in leaf_paths))

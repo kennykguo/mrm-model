@@ -5,9 +5,9 @@ import math
 import numpy as np
 from mrm.validation import targets_io
 
-from mrm.validation.measurements.aggressor import _aggressor_site
+from mrm.validation.measurements.aggressor import _helper_aggressor_site
 from mrm.validation.measurements.inputs import (
-    ReplicaBlocked, ReplicaResult, _blocked, _plant_meta, _replica_args, _target_unit, resolve_plant,
+    ReplicaBlocked, ReplicaResult, _blocked, _plant_meta, _helper_replica_args, _helper_target_unit, resolve_plant,
 )
 from mrm.validation.measurements.tracking import _dynamic_lock, _scenario_bias, default_run_fn
 
@@ -22,9 +22,15 @@ from mrm.validation.measurements.tracking import _dynamic_lock, _scenario_bias, 
 # rank controllers by the miss of the target band from targets_io.evaluate, then by band width.
 # the bound passes if any listed causal controller holds the ring.
 # return blocked when no controllers are listed, a listed controller is unregistered, or the default runner is unavailable.
-def aggressor_feasibility(plant, target=None, *, run_fn=None, **kw) -> ReplicaResult:
-    a = _replica_args(target, kw)
-    unit = _target_unit(target, "pct")
+def aggressor_feasibility(
+    plant,
+    target=None,
+    *,
+    run_fn=None,
+    **kw,
+) -> ReplicaResult:
+    a = _helper_replica_args(target, kw)
+    unit = _helper_target_unit(target, "pct")
     from mrm.control import registry
     names = list(a.get("controllers") or [])
     if not names:
@@ -45,12 +51,12 @@ def aggressor_feasibility(plant, target=None, *, run_fn=None, **kw) -> ReplicaRe
     bias = float(a.get("bias_v", _scenario_bias(cfg)))
     victim = int(a.get("victim_ring", 0))
     from mrm.scenarios import library
-    site = _aggressor_site(pp)
+    site = _helper_aggressor_site(pp)
     readings = a.get("interpretation", [None]) if which == "a2" else [None]
     readings = [readings] if isinstance(readings, str) or readings is None else list(readings)
 
     # x as a float (None stays None).
-    def _num(x):
+    def _num(x) -> float | None:
         return None if x is None else float(x)          # the target file writes 1.0e6 as a string
     limits = {"max_update_rate_hz": _num(a.get("max_update_rate_hz")),
               "min_total_latency_s": _num(a.get("min_total_latency_s"))}

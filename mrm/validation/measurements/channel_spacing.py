@@ -8,10 +8,10 @@ from mrm.plant import phase
 from mrm.units import C0
 from mrm.units import T0_K
 
-from mrm.validation.measurements.aggressor import _aggressor_site, _calibrated_aggressor
+from mrm.validation.measurements.aggressor import _helper_aggressor_site, _calibrated_aggressor
 from mrm.validation.measurements.bank import bank_gains
 from mrm.validation.measurements.inputs import (
-    ReplicaResult, _plant_meta, _replica_args, _target_unit, resolve_plant,
+    ReplicaResult, _plant_meta, _helper_replica_args, _helper_target_unit, resolve_plant,
 )
 from mrm.validation.measurements.operating_point import _bank_codes
 from mrm.validation.measurements.static_ring import StaticRing, _fsr_m
@@ -24,10 +24,18 @@ from mrm.validation.measurements.static_ring import StaticRing, _fsr_m
 # resonance referencing y = T_base + shift / s_ref, with the model's R1 law from the ring's starting temperature -
 # temperature referencing y = T_base + thermometer_fraction x rise.
 # returns t_s, y_c (degC), rise_k and t_start_k.
-def _victim_trajectory_c(pp, cw, target_obj, *, victim: int = 0, ring_t0: str = "lock", n_periods: int = 4,
-                         n_samples: int = 512) -> dict:
+def _victim_trajectory_c(
+    pp,
+    cw,
+    target_obj,
+    *,
+    victim: int = 0,
+    ring_t0: str = "lock",
+    n_periods: int = 4,
+    n_samples: int = 512,
+) -> dict:
     from mrm.scenarios.calibrate import assembly_heater_responses, physics_shift_from_ring_rise, physics_foster_power_trace
-    site = _aggressor_site(pp)
+    site = _helper_aggressor_site(pp)
     resp = assembly_heater_responses(pp.thermal.system, victim_ring=victim, site=site)[0]
     P = float(cw.period_s)
     h = P / n_samples
@@ -55,8 +63,12 @@ def _victim_trajectory_c(pp, cw, target_obj, *, victim: int = 0, ring_t0: str = 
 # CAL-13b (`interpretation` present) - the printed-rate equivalent of the simulated trajectory.
 # `delta_t_per_period` = (max - min) / period - `one_sided_sawtooth` = (max - min) / rise time.
 # the other readings and interpretations are variants.
-def aggressor_trajectory(plant, target=None, **kw) -> ReplicaResult:
-    a = _replica_args(target, kw)
+def aggressor_trajectory(
+    plant,
+    target=None,
+    **kw,
+) -> ReplicaResult:
+    a = _helper_replica_args(target, kw)
     cfg, pp = resolve_plant(plant)
     ref = a.get("referencing", "resonance")
     if "interpretation" not in a:
@@ -70,7 +82,7 @@ def aggressor_trajectory(plant, target=None, **kw) -> ReplicaResult:
                                                                   "period_s": 0.1307})
         rms = float(np.sqrt(np.mean((tr["y_c"] - rectified_sine(tr["t_s"], p["t_max_c"], p["delta_t_k"],
                                                                  p["period_s"])) ** 2)))
-        out = ReplicaResult("aggressor_trajectory", val, _target_unit(target, "c"),
+        out = ReplicaResult("aggressor_trajectory", val, _helper_target_unit(target, "c"),
                             target_id=getattr(target, "id", None),
                             detail={"rms_vs_target_c": rms, "victim_rise_k": [float(tr["rise_k"].min()),
                                                                               float(tr["rise_k"].max())],
@@ -107,7 +119,7 @@ def aggressor_trajectory(plant, target=None, **kw) -> ReplicaResult:
     primary = f"{interps[0]}/{'one_sided_sawtooth' if interps[0] == 'one_sided_sawtooth' else 'symmetric_triangle'}"
     if primary not in res:
         primary = next(iter(res))
-    out = ReplicaResult("aggressor_trajectory", res[primary], _target_unit(target, "k_per_s"),
+    out = ReplicaResult("aggressor_trajectory", res[primary], _helper_target_unit(target, "k_per_s"),
                         target_id=getattr(target, "id", None), variants={k: v for k, v in res.items() if k != primary})
     out.conditions = {**_plant_meta(cfg, pp), "aggressor": "A2 808 degC/s", "primary": primary, "referencing": ref}
     out.notes.append("a scenario calibration (the A2 power is fitted to each reading); the one-sided sawtooth cannot "
@@ -123,11 +135,18 @@ def aggressor_trajectory(plant, target=None, **kw) -> ReplicaResult:
 # the lines are at their realized frequencies.
 # Primary - the nominal world, minimum over rings and orders.
 # Variant - the minimum over `batch` sampled worlds (uncertainty and variation sampled).
-def adjacent_order_penalty(plant, target=None, **kw) -> ReplicaResult:
-    a = _replica_args(target, kw)
+def adjacent_order_penalty(
+    plant,
+    target=None,
+    **kw,
+) -> ReplicaResult:
+    a = _helper_replica_args(target, kw)
 
     # (smallest distance in FWHM from another order to another TX line, rows of every order in the span).
-    def min_dist(pp) -> tuple[float, list]:
+    def min_dist(pp) -> tuple[
+        float,
+        list,
+    ]:
         rows = []
         best = math.inf
         tx = np.array([d == "tx" for d in pp.laser.direction]) if len(pp.laser.direction) else \
@@ -175,10 +194,13 @@ def adjacent_order_penalty(plant, target=None, **kw) -> ReplicaResult:
                     rows.append({"b": b, "ring": n, "order_offset": order - m_own, "lam_nm": lam_o * 1e9,
                                  "distance_fwhm": d})
                     best = min(best, d)
-        return best, rows
+        return (
+            best,
+            rows,
+        )
     cfg, pp = resolve_plant(plant)
     val, rows = min_dist(pp)
-    out = ReplicaResult("adjacent_order_penalty", float(val) if math.isfinite(val) else 1e9, _target_unit(target, "1"),
+    out = ReplicaResult("adjacent_order_penalty", float(val) if math.isfinite(val) else 1e9, _helper_target_unit(target, "1"),
                         target_id=getattr(target, "id", None),
                         detail={"rows": sorted(rows, key=lambda r_: r_["distance_fwhm"])[:16],
                                 "orders_in_span": len(rows)})
@@ -207,8 +229,12 @@ def adjacent_order_penalty(plant, target=None, **kw) -> ReplicaResult:
 # Primary - the worst lane of the nominal world.
 # Variant - the worst lane over `n_dies` sampled dies.
 # the cold offset is the preset's at its reference temperature (T0 = 25 degC assumed, the target's condition).
-def order_hop_margin(plant, target=None, **kw) -> ReplicaResult:
-    a = _replica_args(target, kw)
+def order_hop_margin(
+    plant,
+    target=None,
+    **kw,
+) -> ReplicaResult:
+    a = _helper_replica_args(target, kw)
     t_hot = float(a.get("t_hot_c", 105.0)) + T0_K
     bias = float(a.get("bias_v", 3.75))
     lock = a.get("lock", "oracle")
@@ -216,7 +242,10 @@ def order_hop_margin(plant, target=None, **kw) -> ReplicaResult:
     t0 = float(a.get("t0_c", 25.0)) + T0_K
 
     # Own-heater share of the resonance shift at lock (nm) of every lane of every world, locked in `mode`.
-    def margins(pp, mode):
+    def margins(
+        pp,
+        mode,
+    ) -> np.ndarray:
         out_ = []
         for b in range(pp.batch):
             bc = _bank_codes(pp, b, t_base=t_hot, bias=bias, mode=mode, t_order_base=t0)
@@ -229,7 +258,7 @@ def order_hop_margin(plant, target=None, **kw) -> ReplicaResult:
         return np.array(out_)
     cfg, pp = resolve_plant(plant)
     m = margins(pp, lock)
-    out = ReplicaResult("order_hop_margin", float(m.min()), _target_unit(target, "nm"),
+    out = ReplicaResult("order_hop_margin", float(m.min()), _helper_target_unit(target, "nm"),
                         target_id=getattr(target, "id", None), detail={"per_lane_nm": m.tolist()})
     for alt in ("half_max", "peak"):
         if alt != lock:

@@ -42,17 +42,17 @@ class Target:
 
     # what the entry identifies (calibration), tests (validation) or bounds (bounds).
     @property
-    def purpose(self) -> str:
+    def purpose(self: Target) -> str:
         return str(self.raw.get(PURPOSE_FIELD[self.role], ""))
 
     # true if a comparison counts as a pass or a failure (status active and a real tolerance).
     @property
-    def scored(self) -> bool:
+    def scored(self: Target) -> bool:
         return self.status == "active" and self.tolerance.get("kind") not in ("none", "pending")
 
     # for calibration entries — whether the value is fitted (CAL-6 is not).
     @property
-    def fit(self) -> bool:
+    def fit(self: Target) -> bool:
         return bool(self.raw.get("fit", self.role == "calibration"))
 
 

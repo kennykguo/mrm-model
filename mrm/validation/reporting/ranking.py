@@ -13,6 +13,7 @@ from mrm.validation.reporting.definitions import (
 from mrm.validation.reporting.provenance import (
     _log_to_stderr,
     _part_meta,
+    io_validation_input_hashes,
 )
 
 
@@ -20,28 +21,41 @@ from mrm.validation.reporting.provenance import (
 # compute controller rank stability across worlds with the compare experiment.
 # run experiments/examples/compare_locks.yaml on `preset` with `n_mc` Latin-hypercube worlds.
 # if `compare_run` is supplied, read that existing run's summary instead.
-def compute_ranking(preset: str, *, n_mc: int = 256, compare_run: str | Path | None = None, n_threads: int = 4,
-                    log: Callable[[str], None] = _log_to_stderr) -> dict:
+def compute_ranking(
+    preset: str,
+    *,
+    n_mc: int = 256,
+    compare_run: str | Path | None = None,
+    n_threads: int = 4,
+    log: Callable[[str], None] = _log_to_stderr,
+) -> dict:
     t0 = time.perf_counter()
     if compare_run is not None:
         run_dir = Path(compare_run)
         metrics = json.loads((run_dir / "metrics.json").read_text())
         manifest = json.loads((run_dir / "manifest.json").read_text())
-        if metrics.get("kind") != "compare":
+        if metrics.get("kind") != "compare" or manifest.get("kind") != "compare":
             raise ValueError(f"{run_dir} is not a compare run")
-        files = [str(x) for x in (manifest.get("files") or [])]
+        # Each saved case belongs to the run that produced it. Use its inputs even when imported into another study.
+        inputs = manifest.get("source") or {}
+        files = [entry["file"] for entry in inputs.get("chain", ()) if entry.get("file")] or manifest.get("files", [])
         summary = metrics["summary"]
         run_git = manifest.get("git") or {}
         source = {"run_dir": str(run_dir), "run_id": manifest.get("run_id"),
                   "experiment_hash": manifest.get("experiment_hash"),
                   "run_git": {"commit": run_git.get("commit"), "dirty": run_git.get("dirty")},
-                  "run_wall_s": manifest.get("wall_s"), "files": files}
+                  "run_wall_s": manifest.get("wall_s"), "files": files,
+                  "run_config_hash": manifest.get("config_hash")}
+        # Reading an old result today must preserve its simulation date, revision and cost.
+        metadata = {"computed_utc": manifest.get("created_utc"), "git": run_git, "wall_s": manifest.get("wall_s"),
+                    "config_hash": {"source run": manifest.get("config_hash")}, "source": source, "imported": True}
     else:
         import yaml
 
         from mrm.sim import experiment
         doc = yaml.safe_load(COMPARE_FILE.read_text())
-        doc["extends"] = preset
+        # The temporary experiment lives elsewhere. Anchor an explicitly supplied preset file to its original folder.
+        doc["extends"] = str(Path(preset).resolve()) if Path(preset).is_file() else preset
         doc.setdefault("meta", {})["name"] = f"report_compare_{preset}"
         doc["experiment"]["n_mc"] = int(n_mc)
         with tempfile.TemporaryDirectory(prefix="mrm_report_") as td:
@@ -51,10 +65,11 @@ def compute_ranking(preset: str, *, n_mc: int = 256, compare_run: str | Path | N
         summary = res.summary
         source = {"experiment": "experiments/examples/compare_locks.yaml re-based on the preset", "n_mc": int(n_mc),
                   "experiment_hash": res.experiment_hash[:16]}
+        metadata = _part_meta({"G26": preset}, t0, source=source, code_sha256=io_validation_input_hashes("ranking"))
     controllers = {}
     for label, ctrl in summary.get("controllers", {}).items():
         controllers[label] = {"nominal": ctrl.get("nominal"), "worst_corner_overall": ctrl.get("worst_corner_overall"),
                               "worst_corner": {k: v for k, v in (ctrl.get("worst_corner") or {}).items()},
                               "quantiles": {k: v for k, v in (ctrl.get("quantiles") or {}).items()}}
-    return {"meta": _part_meta({"G26": preset}, t0, source=source), "rank_metrics": summary.get("rank_metrics"),
+    return {"meta": metadata, "rank_metrics": summary.get("rank_metrics"),
             "rank_stability": summary.get("rank_stability"), "controllers": controllers}

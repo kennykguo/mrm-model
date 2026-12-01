@@ -83,7 +83,10 @@ class OracleTarget:
 # the code is strictly inside the DAC range with dP/dcode > 0 (not clipped, not in the driver's compliance).
 # the array supply can deliver the whole bank (`StaticPoint.supply_scale` = 1 — total power within array.heater_total_power_max_w AND total current within array.heater_supply_current_max_a).
 # Above either limit the supply droops every heater, and then no ring of the world is reachable.
-def reachable(pp, sp) -> np.ndarray:
+def reachable(
+    pp,
+    sp,
+) -> np.ndarray:
     heater = pp.heater
     ok = ((np.asarray(sp.heater_power_w) > 0) & (np.asarray(sp.heater_code) > float(heater.code_min) + 0.5)
           & (np.asarray(sp.heater_code) < float(heater.code_max) - 0.5))
@@ -97,7 +100,13 @@ def reachable(pp, sp) -> np.ndarray:
 # the oracle's target in every world of the TRUE PlantParams `pp`.
 # conditions — one Conditions per world, or None to take each world's nominal conditions from `cfg` (`models.conditions_from_config`).
 # stable_margin — the target's loop gain must be below 1 - stable_margin.
-def oracle_target(pp, conditions, *, stable_margin: float = 0.0, cfg=None) -> OracleTarget:
+def oracle_target(
+    pp,
+    conditions,
+    *,
+    stable_margin: float = 0.0,
+    cfg=None,
+) -> OracleTarget:
     B, N = int(pp.batch), int(pp.n_rings)
     out = {k: np.zeros((B, N)) for k in ("detuning_m", "oma_w", "oma_unrestricted_w", "detuning_unrestricted_m",
                                          "p_in_w", "loop_gain", "heater_code")}
@@ -126,14 +135,20 @@ def oracle_target(pp, conditions, *, stable_margin: float = 0.0, cfg=None) -> Or
 # P_in is the reference of the printed definition ("1 mW of laser into the MRM", Bunandar, Hot Chips 37, slide 16).
 # the OMA of `oracle_target` is measured at the bus output, after the downstream rings.
 # so this relOMA is a little lower than the through-port relOMA of the replicas and of the engine (about 0.35 dB at g26 nominal. see archive/docs/handoff/replicas.md, "Findings the predictions reveal", item 7).
-def reloma_db(oma_w, p_in_w) -> np.ndarray:
+def reloma_db(
+    oma_w,
+    p_in_w,
+) -> np.ndarray:
     return 10.0 * np.log10(np.maximum(np.asarray(oma_w, float), 1e-300) / np.asarray(p_in_w, float))
 
 
 # oMA penalty against the oracle at the same instant — 10 log10(OMA_oracle / OMA) in dB.
 # the penalty is >= 0 when the controller is worse than the oracle.
 # OMA 0 gives +inf.
-def oma_penalty_db(oma_w, oracle_oma_w) -> np.ndarray:
+def oma_penalty_db(
+    oma_w,
+    oracle_oma_w,
+) -> np.ndarray:
     oma = np.asarray(oma_w, float)
     with np.errstate(divide="ignore"):
         return 10.0 * np.log10(np.asarray(oracle_oma_w, float) / np.where(oma > 0, oma, 0.0))
@@ -155,9 +170,21 @@ class Oracle:
     latency_ticks = 0      # compute latency - the command of an edge latches at once (mrm/control/api.py, "Timing")
     fast_kernel = None     # no per-ADC-sample kernel - the runner calls step() at each controller edge
 
-    def __init__(self, pp=None, cfg=None, *, stable_margin: float = 0.0, q_pm: float = 0.5, r_codes: float = 400.0,
-                 ki_per_step: float = 0.3, retarget: bool = True, retarget_power_frac: float = 2e-3,
-                 retarget_lambda_m: float = 0.2e-12, retarget_v: float = 2e-3, retarget_min_ticks: int = 200):
+    def __init__(
+        self: Oracle,
+        pp=None,
+        cfg=None,
+        *,
+        stable_margin: float = 0.0,
+        q_pm: float = 0.5,
+        r_codes: float = 400.0,
+        ki_per_step: float = 0.3,
+        retarget: bool = True,
+        retarget_power_frac: float = 2e-3,
+        retarget_lambda_m: float = 0.2e-12,
+        retarget_v: float = 2e-3,
+        retarget_min_ticks: int = 200,
+    ) -> None:
         self._pp0, self._cfg0 = pp, cfg
         self.stable_margin = float(stable_margin)
         self.q_pm = float(q_pm)
@@ -171,7 +198,11 @@ class Oracle:
 
     # per-world design
     # solve the target of world b at conditions `cond` and design the LQR on its true linear model.
-    def _design_world(self, b: int, cond) -> None:
+    def _design_world(
+        self: Oracle,
+        b: int,
+        cond,
+    ) -> None:
         pp, spec = self.pp, self.spec
         N = int(pp.n_rings)
         optimal_detuning, oma, _, _ = linear_models.oma_optimal_detuning(pp, b, cond=cond,
@@ -201,7 +232,13 @@ class Oracle:
     # LQR + feed-forward on the true linear model.
     # `truth_pp` / `cfg` default to the constructor's.
     # with `truth` None (a runner that calls reset(spec) only) the design waits for the first step's TruthState.
-    def reset(self, spec, truth_pp=None, truth: TruthState | None = None, cfg=None) -> None:
+    def reset(
+        self: Oracle,
+        spec,
+        truth_pp=None,
+        truth: TruthState | None = None,
+        cfg=None,
+    ) -> None:
         self.spec = spec
         self.cfg = self._cfg0 if cfg is None else cfg
         self.pp = pp = self._pp0 if truth_pp is None else truth_pp
@@ -213,7 +250,10 @@ class Oracle:
         self._design_all(truth)
 
     # design every world and fill the delay lines with the codes now in the registers.
-    def _design_all(self, truth: TruthState) -> None:
+    def _design_all(
+        self: Oracle,
+        truth: TruthState,
+    ) -> None:
         spec, pp = self.spec, self.pp
         B, N = int(pp.batch), int(pp.n_rings)
         if (spec.n_batch, spec.n_rings) != (B, N):
@@ -247,7 +287,7 @@ class Oracle:
 
     # current target (detuning and OMA per world and ring. the other fields are not tracked after reset).
     @property
-    def target(self) -> OracleTarget:
+    def target(self: Oracle) -> OracleTarget:
         nan = np.full_like(self.det_target, np.nan)
         return OracleTarget(detuning_m=self.det_target.copy(), oma_w=self.oma_target.copy(), oma_unrestricted_w=nan,
                             detuning_unrestricted_m=nan, p_in_w=nan, reloma_db=nan, loop_gain=nan,
@@ -255,7 +295,11 @@ class Oracle:
                             reachable=self.reach.copy())
 
     # true when the conditions moved from `old` (the design's) to `new` by more than the retarget limits.
-    def _conditions_moved(self, old, new) -> bool:
+    def _conditions_moved(
+        self: Oracle,
+        old,
+        new,
+    ) -> bool:
         tol_power_frac, tol_lambda_m, tol_v = self.retarget_tol
         p_old_w = np.asarray(old.p_chip_w, float)
         if np.any(np.abs(np.asarray(new.p_chip_w, float) - p_old_w) > tol_power_frac * np.maximum(p_old_w, 1e-30)):
@@ -272,7 +316,10 @@ class Oracle:
     # returns (z_dev, d_pm, err_pm) — z_dev, one (N, n_thermal) array per world of thermal states minus their values at the operating point.
     # d_pm (B, N), the disturbance d as pm of open-loop resonance shift.
     # err_pm (B, N), the true detuning error (pm).
-    def _disturbance_pm(self, truth: TruthState):
+    def _disturbance_pm(
+        self: Oracle,
+        truth: TruthState,
+    ):
         B, N = self._last_codes.shape
         z_dev = []
         d_pm = np.zeros((B, N))
@@ -296,10 +343,18 @@ class Oracle:
                 d_pm[b, n] = disturbance_k * shift_m_per_k * _PM
                 err_pm[b, n] = (detuning_m[n] - self.det_target[b, n]) * _PM
             z_dev.append(z_world)
-        return z_dev, d_pm, err_pm
+        return (
+            z_dev,
+            d_pm,
+            err_pm,
+        )
 
     # heater codes (B, N) for this edge from the exact state in `truth` (`obs` is not used).
-    def step(self, obs, truth: TruthState) -> dict[str, np.ndarray]:
+    def step(
+        self: Oracle,
+        obs,
+        truth: TruthState,
+    ) -> dict[str, np.ndarray]:
         if self.spec is None:
             raise RuntimeError("Oracle: call reset(spec, truth_pp, truth) first")
         if not (hasattr(truth, "x") and hasattr(truth, "conditions")):
@@ -352,5 +407,5 @@ class Oracle:
         return {"tx.heater": codes.astype(np.int64)}
 
     # telemetry — the target detuning (pm) and the integral term (pm) per world and ring.
-    def telemetry(self) -> dict[str, np.ndarray]:
+    def telemetry(self: Oracle) -> dict[str, np.ndarray]:
         return {"detuning_est_pm": self.det_target * _PM, "integrator": self.integral_pm.copy()}

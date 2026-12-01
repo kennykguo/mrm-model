@@ -11,12 +11,14 @@ import sys
 import time
 import warnings
 from pathlib import Path
+from urllib.parse import quote
 from typing import Any, Mapping
 
 import numpy as np
 
 from mrm.validation import targets_io
 from mrm.validation.reporting.definitions import (
+    ARCHIVED_REPORTS,
     CODE_DEPS,
     DATA_ROOT,
     G25_DEFAULT,
@@ -33,7 +35,7 @@ from mrm.validation.reporting.formatting import (
 
 # small helpers
 # return the current UTC time as an ISO 8601 string, to the second.
-def _utc_now() -> str:
+def _helper_utc_now() -> str:
     return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
@@ -48,20 +50,20 @@ def _git_stamp() -> dict:
 
 # return peak resident memory so far in GB.
 # ru_maxrss uses bytes on macOS and kB on Linux.
-def _peak_rss_gb() -> float:
+def _helper_peak_rss_gb() -> float:
     rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     return round(rss / (1024 ** 3 if sys.platform == "darwin" else 1024 ** 2), 3)
 
 
 # copy `x` into JSON-compatible values.
 # keep NaN and infinities as 'nan', 'inf' and '-inf'.
-def _json_safe(x: Any) -> Any:
+def _helper_json_safe(x: Any) -> Any:
     if isinstance(x, Mapping):
-        return {str(k): _json_safe(v) for k, v in x.items()}
+        return {str(k): _helper_json_safe(v) for k, v in x.items()}
     if isinstance(x, (list, tuple)):
-        return [_json_safe(v) for v in x]
+        return [_helper_json_safe(v) for v in x]
     if isinstance(x, np.ndarray):
-        return _json_safe(x.tolist())
+        return _helper_json_safe(x.tolist())
     if isinstance(x, (bool, np.bool_)):
         return bool(x)
     if isinstance(x, (np.integer,)):
@@ -79,18 +81,23 @@ def _json_safe(x: Any) -> Any:
 
 
 # restore 'nan', 'inf' and '-inf' strings as floats, recursively.
-def _json_restore(x: Any) -> Any:
+def _helper_json_restore(x: Any) -> Any:
     if isinstance(x, Mapping):
-        return {k: _json_restore(v) for k, v in x.items()}
+        return {k: _helper_json_restore(v) for k, v in x.items()}
     if isinstance(x, list):
-        return [_json_restore(v) for v in x]
+        return [_helper_json_restore(v) for v in x]
     if isinstance(x, str) and x in ("nan", "inf", "-inf"):
         return float(x)
     return x
 
 
 # load a preset with `mrm.params.io_load_device` and silence its warnings.
-def _load_cfg(name: str, *, alts: Mapping | None = None, overrides: Mapping | None = None):
+def _load_cfg(
+    name: str,
+    *,
+    alts: Mapping | None = None,
+    overrides: Mapping | None = None,
+):
     from mrm import params
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -102,7 +109,10 @@ def _load_cfg(name: str, *, alts: Mapping | None = None, overrides: Mapping | No
 # use `g25` when supplied.
 # Otherwise replace the first g26 in the name with g25_test_vehicle if that preset exists.
 # Fall back to g25_test_vehicle.
-def companion_g25(preset: str, g25: str | None = None) -> str:
+def companion_g25(
+    preset: str,
+    g25: str | None = None,
+) -> str:
     if g25:
         return g25
     if preset == "g26":
@@ -114,14 +124,14 @@ def companion_g25(preset: str, g25: str | None = None) -> str:
 
 
 # return the named corner presets used for the prediction band in section 1.
-def _named_corners() -> tuple[str, ...]:
+def _helper_named_corners() -> tuple[str, ...]:
     from mrm.sim.experiment import NAMED_CORNERS
     return tuple(NAMED_CORNERS)
 
 
 # read the alternatives selected by a corner preset.
 # a corner may select alternatives but may not set leaf values.
-def _corner_alts(name: str) -> dict:
+def _io_corner_alts(name: str) -> dict:
     import yaml
     doc = yaml.safe_load((PRESETS_DIR / f"{name}.yaml").read_text()) or {}
     extra = set(doc) - {"extends", "meta", "alts"}
@@ -143,7 +153,7 @@ def io_validation_input_hashes(
 ):
     from mrm.sim.manifest import io_engine_input_files
 
-    # Rankings import an existing experiment whose source run is recorded separately.
+    # Imported comparisons carry the source run record. A new calculation needs a known list of dependencies.
     if not CODE_DEPS.get(part):
         return {}
     # The simulated measurement changes when either its protocol or the device calculation changes.
@@ -164,16 +174,20 @@ def io_validation_input_hashes(
 # record time, commit, presets, config and target hashes, and `extra` fields.
 # Wall time since `t0` is in s.
 # Peak resident memory is in GB.
-def _part_meta(presets: Mapping[str, str], t0: float, **extra) -> dict:
+def _part_meta(
+    presets: Mapping[str, str],
+    t0: float,
+    **extra,
+) -> dict:
     config_hash = {}
     for k, name in presets.items():
         try:
             config_hash[name] = _load_cfg(name).helper_device_fingerprint()[:16]
         except Exception as e:                                          # noqa: BLE001
             config_hash[name] = f"error: {e.__class__.__name__}"
-    metadata = {"computed_utc": _utc_now(), "git": _git_stamp(), "presets": dict(presets), "config_hash": config_hash,
+    metadata = {"computed_utc": _helper_utc_now(), "git": _git_stamp(), "presets": dict(presets), "config_hash": config_hash,
                 "targets_sha256": _target_files_sha(), "wall_s": round(time.perf_counter() - t0, 1),
-                "peak_rss_gb": _peak_rss_gb()}
+                "peak_rss_gb": _helper_peak_rss_gb()}
     metadata.update(extra)
     return metadata
 
@@ -183,42 +197,72 @@ def _log_to_stderr(s: str) -> None:
     print(s, file=sys.stderr, flush=True)
 
 
-# the data file (report_data.json)
-# return docs/validation/<preset>/, the report cache and chart folder.
-def data_dir(preset: str) -> Path:
-    return DATA_ROOT / preset
+# Choose a run directory for each shipped device or local preset file.
+def helper_default_report_path(
+    preset: str,  # preset = device (1) - shipped preset name or path to a device file - type str
+) -> (
+    Path  # return = report (1) - default Markdown file inside the validation run directory - type Path
+):
+    source = Path(preset)
+    # Distinct private files can share a basename. Match them by absolute path while keeping results under runs/.
+    if source.name != preset or source.suffix or source.is_file():
+        digest = hashlib.sha256(os.fsencode(source.resolve())).hexdigest()[:12]
+        return DATA_ROOT / f"{source.stem}-{digest}" / "report.md"
+    # A shipped preset has a unique name in the repository.
+    return DATA_ROOT / preset / "report.md"
 
 
-# return the path to docs/validation/<preset>/report_data.json.
-def data_path(preset: str) -> Path:
-    return data_dir(preset) / "report_data.json"
+# Keep each report's intermediate results and charts together, including when two reports share a folder.
+def helper_report_assets(
+    report: Path,  # report = destination (1) - Markdown file that will link to the charts - type Path
+) -> (
+    Path  # return = directory (1) - sibling folder for the calculation cache and chart files - type Path
+):
+    return report.parent / (report.stem + ".data")
 
 
-# load cached report data for `preset`.
-# return an empty cache header when the file is absent.
-def load_data(preset: str) -> dict:
-    path = data_path(preset)
-    if not path.exists():
+# Read the last local calculation or, for a shipped study, start with its dated cache.
+def io_load_report_data(
+    preset: str,  # preset = device (1) - requested bank preset named in the report - type str
+    directory: Path,  # directory = assets (1) - location to search for a saved report_data.json - type Path
+) -> (
+    dict  # return = sections (mixed) - cache header and completed calculations with their source records - type dict
+):
+    path = directory / "report_data.json"
+    # Only these named studies ship with calculated results. A custom device must supply its own evidence.
+    if not path.is_file() and preset in {"g26", "g26_calibrated"}:
+        path = ARCHIVED_REPORTS / preset / "report_data.json"
+    # A first run for a new device starts with zero computed sections.
+    if not path.is_file():
         return {"schema": SCHEMA, "preset": preset}
-    data = _json_restore(json.loads(path.read_text()))
-    if data.get("schema") != SCHEMA:
-        raise ValueError(f"{path}: schema {data.get('schema')!r}, expected {SCHEMA}")
+    data = _helper_json_restore(json.loads(path.read_text(encoding="utf-8")))
+    # Mixing another device's cache into a partial recomputation could silently misattribute its measurements.
+    if data.get("schema") != SCHEMA or data.get("preset") != preset:
+        raise ValueError(f"{path}: expected {SCHEMA} for {preset!r}, found {data.get('schema')!r} for {data.get('preset')!r}")
     return data
 
 
-# write report data with NaN and infinities encoded as strings.
-# return the file path.
-def save_data(preset: str, data: Mapping) -> Path:
-    path = data_path(preset)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(_json_safe(dict(data)), separators=(",", ":"), allow_nan=False) + "\n")
+# Save each completed calculation so an interrupted study can reuse it.
+def io_save_report_data(
+    directory: Path,  # directory = assets (1) - destination shared with this report's charts - type Path
+    data: Mapping,  # data = sections (mixed) - measurement results and the inputs used to compute them - type Mapping
+) -> (
+    Path  # return = cache (1) - file containing the saved JSON data - type Path
+):
+    path = directory / "report_data.json"
+    directory.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(_helper_json_safe(dict(data)), separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")
     return path
 
 
-# render - header and staleness
-# return a path relative to docs/ with forward slashes for links from docs/VALIDATION.md.
-def _docs_relpath(path: Path) -> str:
-    return Path(os.path.relpath(Path(path).resolve(), (REPO / "docs").resolve())).as_posix()
+# Resolve a chart from the location where the reader opens the report.
+def helper_chart_link(
+    path: Path,  # path = chart (1) - image file produced by this report - type Path
+    report_dir: Path,  # report_dir = directory (1) - folder containing the Markdown document - type Path
+) -> (
+    str  # return = link (1) - relative URL for the image even when its filename contains a space - type str
+):
+    return quote(Path(os.path.relpath(path.resolve(), report_dir.resolve())).as_posix())
 
 
 # copy the frozen-targets block from report text, including both markers.
@@ -238,7 +282,10 @@ def read_stamp(text: str) -> dict | None:
 
 
 # format one header-table row with a cached part's computation time, commit, cost and presets.
-def _part_table_row(name: str, part: Mapping | None) -> str:
+def _part_table_row(
+    name: str,
+    part: Mapping | None,
+) -> str:
     if not part:
         return f"| {name} | not computed | | | | |"
     meta = part.get("meta", {})
@@ -252,7 +299,10 @@ def _part_table_row(name: str, part: Mapping | None) -> str:
 # list cache mismatches with current presets, target files and protocol source files.
 # compare config hashes and the source hashes in `CODE_DEPS`.
 # return an empty list when all parts match.
-def _staleness(data: Mapping, presets: Mapping[str, str]) -> list[str]:
+def _staleness(
+    data: Mapping,
+    presets: Mapping[str, str],
+) -> list[str]:
     out = []
     target_sha_now = _target_files_sha()
     config_hash_now = {}
@@ -266,10 +316,20 @@ def _staleness(data: Mapping, presets: Mapping[str, str]) -> list[str]:
         if not part:
             continue
         meta = part.get("meta", {})
+        # A copied comparison has its own device, code revision and controller settings, as recorded in the source run.
+        if meta.get("imported"):
+            continue
         for name, h in (meta.get("config_hash") or {}).items():
             if name in config_hash_now and config_hash_now[name] != h:
                 out.append(f"{p}: preset {name} changed since it was computed (config hash {h} -> "
                            f"{config_hash_now[name]})")
+        # A G25 companion can change names while the former bench still exists and has the same hash.
+        expected_roles = ("G26", "G25") if p in ("predictions", "identifiability") else ("G26",)
+        recorded_devices = meta.get("presets") or {}
+        for role in expected_roles:
+            if role in presets and recorded_devices.get(role) != presets[role]:
+                previous = recorded_devices.get(role, "unrecorded")
+                out.append(f"{p}: used {role} device {previous}, requested {presets[role]}")
         for r, h in (meta.get("targets_sha256") or {}).items():
             if target_sha_now.get(r) != h:
                 out.append(f"{p}: targets file {r}.yaml changed since it was computed")

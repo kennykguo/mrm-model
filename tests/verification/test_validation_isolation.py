@@ -4,7 +4,7 @@ The rule (docs/ARCHITECTURE.md, accuracy rule 5): calibration may read only targ
 held-out targets are frozen by SHA-256. The tests check three things:
 
 1. Nothing under mrm/calibration/** may reference validation.yaml, bounds.yaml or docs/VALIDATION.md, or load a
-   target role other than "calibration" (static text and AST scan, ``targets_io.held_out_reference_violations``).
+   target role other than "calibration" (static text and AST scan, ``targets_io.validation_calibration_isolation``).
 2. The scanner is not vacuous: synthetic violations are detected and clean calibration code passes.
 3. The sha256 of validation.yaml and bounds.yaml equals the frozen hashes in the header of docs/VALIDATION.md.
 """
@@ -21,7 +21,7 @@ from mrm.validation import targets_io
 
 def test_calibration_package_cannot_reach_held_out_targets():
     assert targets_io.CALIBRATION_DIR.is_dir(), "mrm/calibration must exist"
-    violations = targets_io.held_out_reference_violations(targets_io.CALIBRATION_DIR)
+    violations = targets_io.validation_calibration_isolation(targets_io.CALIBRATION_DIR)
     assert violations == [], "\n".join(violations)
 
 
@@ -60,7 +60,7 @@ def test_scanner_detects_violations(tmp_path: Path, name: str, code: str):
     pkg.mkdir()
     (pkg / "__init__.py").write_text("")
     (pkg / name).write_text(code)
-    violations = targets_io.held_out_reference_violations(pkg)
+    violations = targets_io.validation_calibration_isolation(pkg)
     assert violations, f"scanner missed a violation in {name}"
     assert all(name in v for v in violations)
 
@@ -79,7 +79,15 @@ def test_scanner_accepts_clean_calibration_code(tmp_path: Path):
             c = load_targets(role="calibration")
             return [t for t in a + b + c if t.id.startswith("CAL-2")]
     '''))
-    assert targets_io.held_out_reference_violations(pkg) == []
+    assert targets_io.validation_calibration_isolation(pkg) == []
+
+
+def test_absent_or_unreadable_fit_source_cannot_pass_isolation(tmp_path):
+    missing = tmp_path / "calibration"
+    assert targets_io.validation_calibration_isolation(missing)
+    missing.mkdir()
+    (missing / "fit.py").write_bytes(b"\xff")
+    assert any("cannot read source" in issue for issue in targets_io.validation_calibration_isolation(missing))
 
 
 def test_header_records_the_frozen_hashes():

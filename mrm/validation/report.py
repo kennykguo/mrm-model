@@ -1,8 +1,8 @@
-# Generate the validation report docs/VALIDATION.md from the replicas, the target files and the preset.
+# Write a validation report from simulated measurements and the targets for the selected device.
 # `generate()` computes cached parts and writes the report.
 # `render()` builds Markdown and SVG charts from that cache plus the current preset and target files.
 # `main()` runs the command line - `mrm report` or `python -m mrm.validation.report [--preset g26]`.
-# `PARTS` names the four expensive computations stored in `docs/validation/<preset>/report_data.json`.
+# `PARTS` names the four expensive computations stored in `the report's .data folder`.
 # `--fast` renders from that cache.
 # `--recompute a,b` computes only the named parts.
 # each part records its source hashes, presets, computation time and memory use.
@@ -24,6 +24,7 @@ import sys
 import warnings
 from pathlib import Path
 from typing import Callable, Mapping, Sequence
+from urllib.parse import unquote
 
 from mrm.validation import targets_io
 from mrm.validation.reporting.calibration import (
@@ -80,7 +81,7 @@ from mrm.validation.reporting.predictions import (
     compute_predictions,
 )
 from mrm.validation.reporting.provenance import (
-    _docs_relpath,
+    helper_chart_link,
     _frozen_block,
     _git_stamp,
     _load_cfg,
@@ -89,12 +90,12 @@ from mrm.validation.reporting.provenance import (
     _staleness,
     _target_files_sha,
     companion_g25,
-    data_dir,
-    data_path,
+    helper_report_assets,
+    helper_default_report_path,
     io_validation_input_hashes,
-    load_data,
+    io_load_report_data,
     read_stamp,
-    save_data,
+    io_save_report_data,
 )
 from mrm.validation.reporting.ranking import (
     compute_ranking,
@@ -135,7 +136,7 @@ __all__ = [
     '_calibrated',
     '_calibration_outputs',
     '_closure_tests',
-    '_docs_relpath',
+    'helper_chart_link',
     '_fit_target_audit',
     '_fmt_num',
     '_frozen_block',
@@ -165,34 +166,37 @@ __all__ = [
     'compute_predictions',
     'compute_ranking',
     'compute_sensitivity',
-    'data_dir',
-    'data_path',
+    'helper_report_assets',
+    'helper_default_report_path',
     'evaluate_worlds',
     'generate',
     'io_validation_input_hashes',
-    'load_data',
+    'io_load_report_data',
     'main',
     'read_stamp',
     'render',
     'run_args',
-    'save_data',
+    'io_save_report_data',
 ]
 
 
 # render - the whole report
-# render docs/VALIDATION.md from cached `data` and current preset and target files.
+# render the validation report from cached `data` and current preset and target files.
 # `stamp` supplies date, commit and dirty fields.
 # by default, use today and the current git state.
 # `doc_text` supplies the frozen-targets block to copy verbatim.
 # it defaults to docs/VALIDATION.md.
 # write SVG charts when `charts` is True.
-# store them in `chart_dir`, or docs/validation/<preset>/.
+# store them in `chart_dir`, or the report's .data folder.
 def render(data: Mapping, *, preset: str, g25_preset: str | None = None, stamp: Mapping | None = None,
-           doc_text: str | None = None, charts: bool = True, chart_dir: Path | None = None) -> str:
+           doc_text: str | None = None, charts: bool = True, chart_dir: Path | None = None,
+           report_dir: Path | None = None) -> str:
     from mrm.params.derive import assembly_nominal_diagnostics
     g25 = companion_g25(preset, g25_preset)
     presets = {"G26": preset, "G25": g25}
-    chart_dir = chart_dir or data_dir(preset)
+    default_report = helper_default_report_path(preset)
+    chart_dir = chart_dir or helper_report_assets(default_report)
+    report_dir = report_dir or default_report.parent
     doc_text = DOC_PATH.read_text(encoding="utf-8") if doc_text is None else doc_text
     block = _frozen_block(doc_text)
     if stamp is None:
@@ -217,7 +221,7 @@ def render(data: Mapping, *, preset: str, g25_preset: str | None = None, stamp: 
            "bytes with CRLF read as LF; any other edit is a re-freeze (`mrm/validation/targets/README.md`). "
            "Frozen-hash check now: " + ("**OK**" if not header_errs else "**FAILED**: " + "; ".join(header_errs))
            + ".", "",
-           "Computed parts (`docs/validation/" + preset + "/report_data.json`; `--fast` re-renders from it):", "",
+           f"Saved calculations and their dates are in [report_data.json]({helper_chart_link(chart_dir / 'report_data.json', report_dir)}).", "",
            "| part | computed (UTC) | commit | wall (s) | peak RSS (GB) | presets (config hash) |",
            "|---|---|---|---|---|---|"]
     out += [_part_table_row(p, data.get(p)) for p in PARTS]
@@ -228,10 +232,10 @@ def render(data: Mapping, *, preset: str, g25_preset: str | None = None, stamp: 
     out += ["Sections: [1 targets](#targets) . [2 closure](#closure) . [3 identifiability](#identifiability) . "
             "[4 uncertainty](#uncertainty) . [5 ranking](#ranking) . [6 generation mix](#generation) . "
             "[7 textbook](#textbook) . [contamination warnings](#contamination)", ""]
-    out += _section_targets(data, presets, chart_dir, charts)
+    out += _section_targets(data, presets, chart_dir, charts, report_dir)
     out += _section_closure(cfg, derived, data)
-    out += _section_identifiability(cfg, data, preset, chart_dir, charts)
-    out += _section_uncertainty(data, chart_dir, charts)
+    out += _section_identifiability(cfg, data, preset, chart_dir, charts, report_dir)
+    out += _section_uncertainty(data, chart_dir, charts, report_dir)
     out += _section_ranking(data)
     out += _section_generation(cfg, derived)
     out += _section_textbook(cfg)
@@ -244,15 +248,24 @@ def render(data: Mapping, *, preset: str, g25_preset: str | None = None, stamp: 
 # return the report path.
 # `recompute` defaults to all `PARTS`.
 # an empty sequence selects fast mode.
-# save the cache to docs/validation/<preset>/report_data.json after each part so later failures retain completed results.
-# write the report to `out`, or docs/VALIDATION.md by default.
+# save the cache to the report's .data folder after each part so later failures retain completed results.
+# write the report to `out`, or runs/validation/<preset>/report.md by default.
 # `n_base` sets Sobol base rows.
 # `compare_worlds` sets Latin-hypercube worlds for the compare.
 # `compare_run` reads an existing compare run instead of starting one.
-def generate(preset: str = "g26", *, g25_preset: str | None = None, recompute: Sequence[str] | None = None,
-             out: str | Path | None = None, n_base: int = 128, compare_worlds: int = 256,
-             compare_run: str | Path | None = None, n_threads: int = 4, stamp: Mapping | None = None,
-             log: Callable[[str], None] = _log_to_stderr) -> Path:
+def generate(
+    preset: str = "g26",
+    *,
+    g25_preset: str | None = None,
+    recompute: Sequence[str] | None = None,
+    out: str | Path | None = None,
+    n_base: int = 128,
+    compare_worlds: int = 256,
+    compare_run: str | Path | None = None,
+    n_threads: int = 4,
+    stamp: Mapping | None = None,
+    log: Callable[[str], None] = _log_to_stderr,
+) -> Path:
     recompute = PARTS if recompute is None else tuple(recompute)
     bad = set(recompute) - set(PARTS)
     if bad:
@@ -261,7 +274,12 @@ def generate(preset: str = "g26", *, g25_preset: str | None = None, recompute: S
     presets = {"G26": preset, "G25": g25}
     for name in presets.values():
         _load_cfg(name)                                    # a missing or invalid preset fails here, before any work
-    data = load_data(preset)
+    out = Path(out) if out is not None else helper_default_report_path(preset)
+    # The target freeze is an input to every report, including the next run.
+    if out.resolve() == DOC_PATH.resolve():
+        raise ValueError(f"{out} holds the frozen target register. Choose a report output under runs/.")
+    directory = helper_report_assets(out)
+    data = io_load_report_data(preset, directory)
     data["schema"], data["preset"] = SCHEMA, preset
     for p in recompute:
         log(f"report: computing {p} on {presets}")
@@ -274,10 +292,11 @@ def generate(preset: str = "g26", *, g25_preset: str | None = None, recompute: S
         elif p == "ranking":
             data[p] = compute_ranking(preset, n_mc=compare_worlds, compare_run=compare_run, n_threads=n_threads,
                                       log=log)
-        save_data(preset, data)                    # after every part, so a later failure keeps the earlier parts
-    out = Path(out) if out is not None else DOC_PATH
-    doc_text = out.read_text(encoding="utf-8") if out.exists() else DOC_PATH.read_text(encoding="utf-8")
-    text = render(data, preset=preset, g25_preset=g25_preset, stamp=stamp, doc_text=doc_text)
+        io_save_report_data(directory, data)                    # after every part, so a later failure keeps the earlier parts
+    # A fast render can begin from an archived cache. Store the inputs beside the report its charts describe.
+    if not recompute:
+        io_save_report_data(directory, data)
+    text = render(data, preset=preset, g25_preset=g25_preset, stamp=stamp, chart_dir=directory, report_dir=out.parent)
     out.write_text(text, encoding="utf-8")
     log(f"report: wrote {out}")
     return out
@@ -286,7 +305,7 @@ def generate(preset: str = "g26", *, g25_preset: str | None = None, recompute: S
 # add report arguments to `p`, or create a new parser.
 # `p` can be the `mrm report` subparser.
 def build_parser(p: argparse.ArgumentParser | None = None) -> argparse.ArgumentParser:
-    p = p or argparse.ArgumentParser(prog="python -m mrm.validation.report", description='Generate the validation report docs/VALIDATION.md from the replicas, the target files and the preset.')
+    p = p or argparse.ArgumentParser(prog="python -m mrm.validation.report", description='Write a validation report from simulated measurements and the targets for the selected device.')
     p.add_argument("--preset", default="g26", help="preset the report is about (g26, g26_calibrated, ...)")
     p.add_argument("--g25-preset", default=None, help="G25 bench preset (default: the companion of --preset)")
     mode_group = p.add_mutually_exclusive_group()
@@ -295,7 +314,7 @@ def build_parser(p: argparse.ArgumentParser | None = None) -> argparse.ArgumentP
                             help=f"comma-separated parts to recompute (others from the cache): {','.join(PARTS)}")
     p.add_argument("--check", action="store_true",
                    help="fast render in memory and compare with the report file (keeps its stamp); exit 1 if stale")
-    p.add_argument("--out", default=None, help="report file (default docs/VALIDATION.md)")
+    p.add_argument("--out", default=None, help="report file (default runs/validation/<preset>/report.md)")
     p.add_argument("--sobol-n", type=int, default=128, help="Sobol base rows (worlds = n (top + 2))")
     p.add_argument("--compare-worlds", type=int, default=256, help="Latin-hypercube worlds of the section-5 compare")
     p.add_argument("--compare-run", default=None, help="reuse an existing compare run directory for section 5")
@@ -307,16 +326,21 @@ def build_parser(p: argparse.ArgumentParser | None = None) -> argparse.ArgumentP
 # return an empty list when it is current.
 # check for text differences from a fast render with the saved stamp, missing charts and stale cached parts.
 def check(preset: str | None = None, out: str | Path | None = None) -> list[str]:
-    out = Path(out) if out is not None else DOC_PATH
+    out = Path(out) if out is not None else helper_default_report_path(preset or "g26")
+    if not out.is_file():
+        return [f"Report file {out} is missing."]
     text = out.read_text(encoding="utf-8")
     stamp_record = read_stamp(text)
     if stamp_record is None:
         return [f"{out} has no report stamp: it was not generated by mrm.validation.report"]
     preset = preset or stamp_record["preset"]
-    data = load_data(preset)
+    directory = helper_report_assets(out)
+    if not (directory / "report_data.json").is_file():
+        return [f"Report data is missing from {directory}."]
+    data = io_load_report_data(preset, directory)
     problems = []
     rendered_text = render(data, preset=preset, g25_preset=stamp_record.get("g25_preset"), stamp=stamp_record,
-                           doc_text=text, charts=False, chart_dir=data_dir(preset))
+                           charts=False, chart_dir=directory, report_dir=out.parent)
     if rendered_text != text:
         stored_lines, rendered_lines = text.splitlines(), rendered_text.splitlines()
         first_difference = next(
@@ -326,7 +350,7 @@ def check(preset: str | None = None, out: str | Path | None = None) -> list[str]
             f"{out} differs from a re-render at line {first_difference + 1}: run python -m mrm.validation.report --fast "
             f"--preset {preset}")
     for m in re.finditer(r"!\[[^\]]*\]\(([^)]+)\)", text):
-        if not (out.parent / m.group(1)).exists():
+        if not (out.parent / unquote(m.group(1))).is_file():
             problems.append(f"missing chart {m.group(1)}")
     problems += _staleness(data, {"G26": preset, "G25": companion_g25(preset, stamp_record.get("g25_preset"))})
     return problems

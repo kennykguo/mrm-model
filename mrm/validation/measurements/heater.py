@@ -7,24 +7,39 @@ from scipy import optimize
 from mrm.units import T0_K
 
 from mrm.validation.measurements.inputs import (
-    ReplicaResult, _plant_meta, _replica_args, _target_unit, resolve_plant,
+    ReplicaResult, _plant_meta, _helper_replica_args, _helper_target_unit, resolve_plant,
 )
 from mrm.validation.measurements.spectrum import (
-    _dbm_to_w, _dip_at_power, _notch, _plant_topology, _resonance_position, _ring_temps_from_drive,
-    _t_base_k, _topologies,
+    _dbm_to_w, _dip_at_power, _notch, _helper_plant_topology, _resonance_position, _ring_temps_from_drive,
+    _t_base_k, _helper_topologies,
 )
 from mrm.validation.measurements.static_ring import StaticRing, _fsr_m
 
 
 # Heater voltages (V) and whether the target is a curve - the curve's x of the target, else args['heater_v'].
-def _heater_v_list(target, a) -> tuple[list[float], bool]:
+def _helper_heater_v_list(
+    target,
+    a,
+) -> tuple[
+    list[float],
+    bool,
+]:
     if target is not None and getattr(target, "kind", None) == "curve" and \
             getattr(target, "value", {}).get("x_name") == "heater_v":
-        return [float(x) for x in target.value["x"]], True
+        return (
+            [float(x) for x in target.value["x"]],
+            True,
+        )
     v = a.get("heater_v")
     if isinstance(v, (list, tuple)):
-        return [float(x) for x in v], True
-    return [float(v if v is not None else 0.0)], False
+        return (
+            [float(x) for x in v],
+            True,
+        )
+    return (
+        [float(v if v is not None else 0.0)],
+        False,
+    )
 
 
 # CAL-2, VAL-2a/b (notch depth against heater voltage) - a low-power laser sweep at each bench heater voltage.
@@ -34,12 +49,18 @@ def _heater_v_list(target, a) -> tuple[list[float], bool]:
 # Topologies - `add_drop` is the realized ring - `all_pass` removes the drop coupler (K^2_drop = 0) and keeps every other parameter.
 # the G25 TX topology is ambiguous, so the targets list both topologies (`topology` in replica_args).
 # the primary prediction uses the plant's own topology - the other listed ones are variants.
-def notch_er_vs_heater_v(plant, target=None, *, ring: int = 0, **kw) -> ReplicaResult:
-    a = _replica_args(target, kw)
+def notch_er_vs_heater_v(
+    plant,
+    target=None,
+    *,
+    ring: int = 0,
+    **kw,
+) -> ReplicaResult:
+    a = _helper_replica_args(target, kw)
     cfg, pp = resolve_plant(plant)
-    own = _plant_topology(pp, ring)
-    topos = list(dict.fromkeys([own] + _topologies(a, own)))
-    vs, is_list = _heater_v_list(target, a)
+    own = _helper_plant_topology(pp, ring)
+    topos = list(dict.fromkeys([own] + _helper_topologies(a, own)))
+    vs, is_list = _helper_heater_v_list(target, a)
     bias = float(a.get("bias_v") or 0.0)
     p_in = _dbm_to_w(a.get("p_in_dbm"))
     res, det = {}, {}
@@ -62,7 +83,7 @@ def notch_er_vs_heater_v(plant, target=None, *, ring: int = 0, **kw) -> ReplicaR
                          "lam_min_nm": nt["lam_min"] * 1e9})
         res[tp] = ers if is_list else ers[0]
         det[tp] = rows
-    out = ReplicaResult("notch_er_vs_heater_v", res[own], _target_unit(target, "db"),
+    out = ReplicaResult("notch_er_vs_heater_v", res[own], _helper_target_unit(target, "db"),
                         target_id=getattr(target, "id", None),
                         variants={f"topology={tp}": res[tp] for tp in topos if tp != own}, detail=det)
     out.conditions = {**_plant_meta(cfg, pp), "ring": ring, "topology": own, "heater_v": vs, "bias_v": bias,
@@ -74,7 +95,16 @@ def notch_er_vs_heater_v(plant, target=None, *, ring: int = 0, **kw) -> ReplicaR
 
 # resonance positions at the heater voltages `vs` (V) relative to the position at `rel_v` (V).
 # returns (shifts (m), detail rows, reference position (m), base temperature (K)).
-def _resonance_shift_curve(pp, a, vs, *, ring: int, p_in: float, bias: float, rel_v: float):
+def _resonance_shift_curve(
+    pp,
+    a,
+    vs,
+    *,
+    ring: int,
+    p_in: float,
+    bias: float,
+    rel_v: float,
+):
     r = StaticRing(pp, n=ring, driver_law="bench_voltage")
     tb = _t_base_k(a, r)
     ref = _resonance_position(r, u0=rel_v, t_base=tb, v=bias, p_in_w=p_in)["lam_min"]
@@ -83,21 +113,32 @@ def _resonance_shift_curve(pp, a, vs, *, ring: int, p_in: float, bias: float, re
         pos = _resonance_position(r, u0=v, t_base=tb, v=bias, p_in_w=p_in)
         shifts.append(pos["lam_min"] - ref)
         rows.append({"heater_v": v, "lam_min_nm": pos["lam_min"] * 1e9, "shift_nm": (pos["lam_min"] - ref) * 1e9})
-    return np.array(shifts), rows, ref, tb
+    return (
+        np.array(shifts),
+        rows,
+        ref,
+        tb,
+    )
 
 
 # CAL-4 (resonance against heater voltage) - the through minimum of a low-power laser sweep at each bench heater voltage, relative to the position at `relative_to_v` (0 V), in nm.
 # Voltage source with the TCR solved - bias 0 V - P_in -> 0 unless `p_in_dbm` - stage at the reference temperature.
-def resonance_vs_heater_v(plant, target=None, *, ring: int = 0, **kw) -> ReplicaResult:
-    a = _replica_args(target, kw)
+def resonance_vs_heater_v(
+    plant,
+    target=None,
+    *,
+    ring: int = 0,
+    **kw,
+) -> ReplicaResult:
+    a = _helper_replica_args(target, kw)
     cfg, pp = resolve_plant(plant)
-    vs, is_list = _heater_v_list(target, a)
+    vs, is_list = _helper_heater_v_list(target, a)
     rel = float(a.get("relative_to_v") or 0.0)
     p_in = _dbm_to_w(a.get("p_in_dbm"))
     bias = float(a.get("bias_v") or 0.0)
     sh, rows, ref, tb = _resonance_shift_curve(pp, a, vs, ring=ring, p_in=p_in, bias=bias, rel_v=rel)
     val = (sh * 1e9).tolist() if is_list else float(sh[0] * 1e9)
-    out = ReplicaResult("resonance_vs_heater_v", val, _target_unit(target, "nm"), target_id=getattr(target, "id", None),
+    out = ReplicaResult("resonance_vs_heater_v", val, _helper_target_unit(target, "nm"), target_id=getattr(target, "id", None),
                         detail={"rows": rows, "position_at_ref_v_nm": ref * 1e9})
     out.conditions = {**_plant_meta(cfg, pp), "ring": ring, "heater_v": vs, "relative_to_v": rel, "bias_v": bias,
                       "p_in_w": p_in, "t_base_c": tb - T0_K, "heater_drive": "bench voltage source, TCR solved",
@@ -107,8 +148,14 @@ def resonance_vs_heater_v(plant, target=None, *, ring: int = 0, **kw) -> Replica
 
 # VAL-1 (tuning range) - the resonance shift at `heater_v` (1.5 V) relative to `relative_to_v` (0 V), in nm.
 # same protocol as resonance_vs_heater_v - low-power sweep, bench voltage source with the TCR, bias 0 V.
-def tuning_range_at_v(plant, target=None, *, ring: int = 0, **kw) -> ReplicaResult:
-    a = _replica_args(target, kw)
+def tuning_range_at_v(
+    plant,
+    target=None,
+    *,
+    ring: int = 0,
+    **kw,
+) -> ReplicaResult:
+    a = _helper_replica_args(target, kw)
     cfg, pp = resolve_plant(plant)
     v = float(a.get("heater_v", 1.5))
     rel = float(a.get("relative_to_v") or 0.0)
@@ -117,7 +164,7 @@ def tuning_range_at_v(plant, target=None, *, ring: int = 0, **kw) -> ReplicaResu
     sh, rows, ref, tb = _resonance_shift_curve(pp, a, [v], ring=ring, p_in=p_in, bias=bias, rel_v=rel)
     r = StaticRing(pp, n=ring, driver_law="bench_voltage")
     p_h = float(r.power_from_u([v], tb)[0])
-    out = ReplicaResult("tuning_range_at_v", float(sh[0] * 1e9), _target_unit(target, "nm"),
+    out = ReplicaResult("tuning_range_at_v", float(sh[0] * 1e9), _helper_target_unit(target, "nm"),
                         target_id=getattr(target, "id", None),
                         detail={"rows": rows, "p_heater_mw": p_h * 1e3, "fsr_nm": _fsr_m(r) * 1e9})
     out.conditions = {**_plant_meta(cfg, pp), "ring": ring, "heater_v": v, "relative_to_v": rel, "bias_v": bias,
@@ -129,8 +176,14 @@ def tuning_range_at_v(plant, target=None, *, ring: int = 0, **kw) -> ReplicaResu
 # positive means the resonance is blue of the line.
 # Low-power sweep (cold cavity) unless `p_in_dbm` - bias `bias_v` (default 0 V) - stage at the reference temperature, because the temperature of the 0 V spectrum is unknown.
 # Variant (at P_in -> 0 only) - the same read-out (same heater and bias) on a red sweep at the preset's line power.
-def cold_resonance_offset(plant, target=None, *, ring: int = 0, **kw) -> ReplicaResult:
-    a = _replica_args(target, kw)
+def cold_resonance_offset(
+    plant,
+    target=None,
+    *,
+    ring: int = 0,
+    **kw,
+) -> ReplicaResult:
+    a = _helper_replica_args(target, kw)
     cfg, pp = resolve_plant(plant)
     r = StaticRing(pp, n=ring, driver_law="bench_voltage")
     tb = _t_base_k(a, r)
@@ -139,7 +192,7 @@ def cold_resonance_offset(plant, target=None, *, ring: int = 0, **kw) -> Replica
     bias = float(a.get("bias_v") or 0.0)
     pos = _resonance_position(r, u0=v_h, t_base=tb, v=bias, p_in_w=p_in)
     off = (r.lam_line - pos["lam_min"]) * 1e9
-    out = ReplicaResult("cold_resonance_offset", float(off), _target_unit(target, "nm"),
+    out = ReplicaResult("cold_resonance_offset", float(off), _helper_target_unit(target, "nm"),
                         target_id=getattr(target, "id", None),
                         detail={"line_nm": r.lam_line * 1e9, "resonance_nm": pos["lam_min"] * 1e9})
     if p_in <= 0:
@@ -155,8 +208,14 @@ def cold_resonance_offset(plant, target=None, *, ring: int = 0, **kw) -> Replica
 # Protocol - the low-power spectrum gives the cold resonance lambda_m and the next order red of it, lambda_{m-1}.
 # a bench voltage sweep (TCR solved) finds the voltage at which the order-m minimum reaches lambda_{m-1}.
 # `statistic` (default median) is taken over the realized worlds and rings - with the default single nominal world it is that device.
-def heater_power_per_fsr(plant, target=None, *, ring: int | None = None, **kw) -> ReplicaResult:
-    a = _replica_args(target, kw)
+def heater_power_per_fsr(
+    plant,
+    target=None,
+    *,
+    ring: int | None = None,
+    **kw,
+) -> ReplicaResult:
+    a = _helper_replica_args(target, kw)
     batch = int(a.get("batch", 1))
     unc = a.get("uncertainty", "nominal")
     var = a.get("variation", "off")
@@ -188,7 +247,7 @@ def heater_power_per_fsr(plant, target=None, *, ring: int | None = None, **kw) -
     agg = {"median": np.median, "mean": np.mean}.get(stat, np.median)
     want_v = a.get("output") == "voltage"
     val = float(agg(v_list)) if want_v else float(agg(p_list) * 1e3)
-    out = ReplicaResult("heater_power_per_fsr", val, _target_unit(target, "v" if want_v else "mw"),
+    out = ReplicaResult("heater_power_per_fsr", val, _helper_target_unit(target, "v" if want_v else "mw"),
                         target_id=getattr(target, "id", None), detail={"rows": rows})
     out.variants = {"voltage_v" if not want_v else "power_mw": float(agg(p_list) * 1e3) if want_v
                     else float(agg(v_list))}
@@ -214,8 +273,14 @@ def heater_power_per_fsr(plant, target=None, *, ring: int | None = None, **kw) -
 # P_in -> 0 removes it.
 # the primary prediction is at the measurement power (the first non-null entry, the G25 printed +4 dBm at the ring), because the protocol measured at power - P_in -> 0 is the variant without the relief.
 # at power the minimum is read on a red (increasing wavelength) sweep.
-def resonance_shift_vs_bias(plant, target=None, *, ring: int = 0, **kw) -> ReplicaResult:
-    a = _replica_args(target, kw)
+def resonance_shift_vs_bias(
+    plant,
+    target=None,
+    *,
+    ring: int = 0,
+    **kw,
+) -> ReplicaResult:
+    a = _helper_replica_args(target, kw)
     cfg, pp = resolve_plant(plant)
     if target is not None and getattr(target, "kind", None) == "curve":
         xs, is_list = [float(x) for x in target.value["x"]], True
@@ -238,7 +303,7 @@ def resonance_shift_vs_bias(plant, target=None, *, ring: int = 0, **kw) -> Repli
                        - ref) * 1e12)
         res[p_dbm] = sh if is_list else sh[0]
         det[str(p_dbm)] = {"position_0v_nm": ref * 1e9, "shift_pm": sh}
-    out = ReplicaResult("resonance_shift_vs_bias", res[primary], _target_unit(target, "pm"),
+    out = ReplicaResult("resonance_shift_vs_bias", res[primary], _helper_target_unit(target, "pm"),
                         target_id=getattr(target, "id", None),
                         variants={f"p_in_dbm={p}": res[p] for p in res if p != primary}, detail=det)
     out.conditions = {**_plant_meta(cfg, pp), "ring": ring, "bias_v": xs, "heater_v": 0.0, "t_base_c": tb - T0_K,

@@ -1,5 +1,5 @@
 > **STALE (2026-10-17).** This report predates the final-review fixes: g26_calibrated and its fit record (mrm/calibration/latest_fit.json) were fitted before the params fixes and were not refitted, and every part was computed on the old presets (config hash 2ff8585edbe141fc; now c19f06120f0f4e58).
-> It will be regenerated after the refit, when the real device parameters arrive: `python -m mrm.validation.report --preset g26_calibrated --out docs/VALIDATION_g26_calibrated.md`. Open items: [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+> It will be regenerated after the refit, when the real device parameters arrive: `python -m mrm.validation.report --preset g26_calibrated --out docs/VALIDATION_g26_calibrated.md`. Open items: [KNOWN_ISSUES.md](../../../docs/KNOWN_ISSUES.md).
 
 # Validation report
 
@@ -44,7 +44,7 @@ Preset `g26_calibrated` (and its G25 bench `g25_test_vehicle_calibrated`) was fi
 
 VAL-4c is not an independent third pass of the VAL-4 group, and VAL-4c and BND-4 rest on the same printed spread (target split handoff, request 4).
 
-![z-scores of the scored targets](validation/g26_calibrated/targets_z.svg)
+![z-scores of the scored targets](targets_z.svg)
 
 ### 1.1 Calibration targets
 
@@ -160,7 +160,7 @@ This is a local, linearized screen at a point that is not a fit (the preset is t
 
 Residuals used: 38 (dropped as non-finite: 0); rank 17 of 18; condition number 6.597e+19; directions passing the rule: 13 of 18.
 
-![singular values](validation/g26_calibrated/identifiability_svd.svg)
+![singular values](identifiability_svd.svg)
 
 | k | singular value | rule | largest loadings |
 |---|---|---|---|
@@ -235,7 +235,7 @@ thermo-optic world x droop transfer from the swept device to the median device (
 | `ring.heater.r_cold_ohm` | device | 41.29 (45.41) | calibrated (inferred) | [38.76, 42.68] | [35, 58] | 0.245 | calibrated: 95 % profile hull within half the prior, closed, one interval | False | [CAL-3a, CAL-3b, CAL-4] |
 | `ring.thermal.heater_self_ratio` | device | 1.796 (1.158) | calibrated (inferred) | [1.593, 2.195] | [1, 4] | 0.201 | calibrated: 95 % profile hull within half the prior, closed, one interval | False | [CAL-3a, CAL-3b, CAL-4] |
 
-![profile likelihoods, group heater, hypothesis same_rth_heater](validation/g26_calibrated/profiles_heater.svg)
+![profile likelihoods, group heater, hypothesis same_rth_heater](profiles_heater.svg)
 
 **Group `coupling_er`** (nominal hypothesis `under/dispersion/floor`, best `over/ring_t_loss/floor`). Targets: CAL-1, CAL-2. Audit: ok (calibration ids only).
 
@@ -264,7 +264,7 @@ branch x extinction mechanism x instrument floor (07 P1-5)
 | `ring.optics.dln_alpha_dt_ring_per_k` | device | 0 (0) | assumed (assumed) | - | - | - | the leaf value is not fitted; see its alternatives | - | [CAL-1, CAL-2] |
 | `ring.optics.dln_alpha_dt_heater_per_k` | device | 0 (0) | assumed (assumed) | - | - | - | the leaf value is not fitted; see its alternatives | - | [CAL-1, CAL-2] |
 
-![profile likelihoods, group coupling_er, hypothesis under/dispersion/floor](validation/g26_calibrated/profiles_coupling_er.svg)
+![profile likelihoods, group coupling_er, hypothesis under/dispersion/floor](profiles_coupling_er.svg)
 
 **Group `offset`** (nominal hypothesis `cold_cavity`, best `cold_cavity`). Targets: CAL-7. Audit: ok (calibration ids only).
 
@@ -276,7 +276,7 @@ branch x extinction mechanism x instrument floor (07 P1-5)
 |---|---|---|---|---|---|---|---|---|---|
 | `ring.optics.resonance_offset_nm` | device | 7.6 (7.6) | calibrated (inferred) | [7.404, 7.796] | [5, 10] | 0.0784 | calibrated: 95 % profile hull within half the prior, closed, one interval | True | [CAL-7] |
 
-![profile likelihoods, group offset, hypothesis cold_cavity](validation/g26_calibrated/profiles_offset.svg)
+![profile likelihoods, group offset, hypothesis cold_cavity](profiles_offset.svg)
 
 **Group `junction`** (nominal hypothesis `analytic/p_in_4dbm`, best `analytic/p_in_4dbm`). Targets: CAL-5. Audit: ok (calibration ids only).
 
@@ -291,7 +291,7 @@ measurement power of the G25 bias ladder
 |---|---|---|---|---|---|---|---|---|---|
 | `ring.junction.eff_at_0v_pm_per_v` | device | 93.64 (72.5) | inferred (inferred) | [65.69, 95] | [50, 95] | 0.651 | kept: width 0.65 of the prior > 0.5; interval reaches the prior bound (open); 2 disjoint intervals across hypotheses | False | [CAL-5] |
 
-![profile likelihoods, group junction, hypothesis analytic/p_in_4dbm](validation/g26_calibrated/profiles_junction.svg)
+![profile likelihoods, group junction, hypothesis analytic/p_in_4dbm](profiles_junction.svg)
 
 **Group `eo`** (nominal hypothesis `rs_free`, best `both_free`). Targets: CAL-10. Audit: ok (calibration ids only).
 
@@ -307,7 +307,7 @@ which of R_s and C_j carries the R C
 |---|---|---|---|---|---|---|---|---|---|
 | `ring.junction.series_resistance_ohm` | device | 390 (100) | assumed (assumed) | [142.8, 390] | [15, 390] | 0.308 | kept: interval reaches the prior bound (open) | False | [CAL-10] |
 
-![profile likelihoods, group eo, hypothesis rs_free](validation/g26_calibrated/profiles_eo.svg)
+![profile likelihoods, group eo, hypothesis rs_free](profiles_eo.svg)
 
 **Group `monitor`** (nominal hypothesis `setpoint=half_max`, best `setpoint=oracle`). Targets: CAL-8. Audit: ok (calibration ids only).
 
@@ -323,7 +323,7 @@ lock set-point of the G26 loop
 |---|---|---|---|---|---|---|---|---|---|
 | `ring.monitor.gain_scale` | system | 0.8243 (1) | assumed (assumed) | [0.5, 0.8764] | [0.5, 2] | 0.405 | kept: interval reaches the prior bound (open); 2 disjoint intervals across hypotheses | False | [CAL-8] |
 
-![profile likelihoods, group monitor, hypothesis setpoint=half_max](validation/g26_calibrated/profiles_monitor.svg)
+![profile likelihoods, group monitor, hypothesis setpoint=half_max](profiles_monitor.svg)
 
 **Group `modulation_depth`** (nominal hypothesis `mode=oracle`, best `mode=oracle`). Targets: CAL-14. Audit: ok (calibration ids only).
 
@@ -338,7 +338,7 @@ lock mode of the relOMA map
 |---|---|---|---|---|---|---|---|---|---|
 | `driver.swing_pp_v` | system | 1.3 (1.3) | printed (printed) | [2.257, 2.6] | [0.9, 2.6] | 0.202 | kept: interval reaches the prior bound (open) | False | [CAL-14] |
 
-![profile likelihoods, group modulation_depth, hypothesis mode=oracle](validation/g26_calibrated/profiles_modulation_depth.svg)
+![profile likelihoods, group modulation_depth, hypothesis mode=oracle](profiles_modulation_depth.svg)
 
 **Group `dac`** (nominal hypothesis `voltage/H_solver/temperature`, best `voltage/H_solver/temperature`). Targets: CAL-9a, CAL-9b, CAL-9c. Audit: ok (calibration ids only).
 
@@ -356,7 +356,7 @@ thermo-optic hypothesis x aggressor referencing (07 D2, D6)
 | `ring.heater.full_scale_v` | system | 1.6 (1.6) | assumed (assumed) | [1.4, 1.536] | [1.4, 1.8] | 0.339 | kept: interval reaches the prior bound (open) | False | [CAL-9a, CAL-9b, CAL-9c] |
 | `variation.geometry.ring_sigma_scale` | system | 1 (1) | assumed (assumed) | [0.2, 0.4248] | [0, 1.5] | 0.15 | kept: no declared prior range (fit bounds only), so the half-prior rule cannot apply | False | [CAL-9a, CAL-9b, CAL-9c] |
 
-![profile likelihoods, group dac, hypothesis voltage/H_solver/temperature](validation/g26_calibrated/profiles_dac.svg)
+![profile likelihoods, group dac, hypothesis voltage/H_solver/temperature](profiles_dac.svg)
 
 **Group `laser`** (nominal hypothesis `gaussian_die_plus_line`, best `gaussian_die_plus_line`). Targets: CAL-12b. Audit: ok (calibration ids only).
 
@@ -369,7 +369,7 @@ thermo-optic hypothesis x aggressor referencing (07 D2, D6)
 | `laser.line_offset_ghz` | system | -2.167 (0) | calibrated (assumed) | [-3.301, -1.034] | [-20, 20] | 0.0567 | calibrated: 95 % profile hull within half the prior, closed, one interval | True | [CAL-12b] |
 | `variation.laser.line_offset_ghz.sigma_scale` | system | 0.7217 (1) | inferred (inferred) | [0.4359, 1.007] | [0.25, 2] | 0.403 | kept: no declared prior range (fit bounds only), so the half-prior rule cannot apply | False | [CAL-12b] |
 
-![profile likelihoods, group laser, hypothesis gaussian_die_plus_line](validation/g26_calibrated/profiles_laser.svg)
+![profile likelihoods, group laser, hypothesis gaussian_die_plus_line](profiles_laser.svg)
 
 Calibration notes: groups heater, coupling_er run 2026-10-16T02:43:48Z; groups offset ... laser run 2026-10-16T02:49:31Z in parallel on the identical heater and coupling_er leaves (checked); review of the calibration stage (uncommitted changes on top of the commit); review: the heater fits' derived 'thermo_optic' label was corrected after the run (a late-binding closure printed H86 for every hypothesis; the derived numbers used the right world); integrator (calibration stage, 2026-10-16): context.device rebuilt from the leaf decisions (pipeline.context_from_decisions); the merged record had kept the pre-review values of resonance_offset_nm 7.6000046 (fitted 7.6000052), eff_at_0v_pm_per_v 93.864 (fitted 93.643) and series_resistance_ohm (equal to 1e-11); the before/after table was rerun on the repaired context; no fit and no preset value changed
 
@@ -403,7 +403,7 @@ Nominal world: oma_penalty_db_worst 0.3408, excursion_count 4, excursion_max_s 0
 
 **oma_penalty_db_worst** (nominal 0.3408 dB)
 
-![tornado oma_penalty_db_worst](validation/g26_calibrated/tornado_oma_penalty_db_worst.svg)
+![tornado oma_penalty_db_worst](tornado_oma_penalty_db_worst.svg)
 
 | entry | low end | high end | swing |
 |---|---|---|---|
@@ -423,7 +423,7 @@ Nominal world: oma_penalty_db_worst 0.3408, excursion_count 4, excursion_max_s 0
 
 **excursion_count** (nominal 4 )
 
-![tornado excursion_count](validation/g26_calibrated/tornado_excursion_count.svg)
+![tornado excursion_count](tornado_excursion_count.svg)
 
 | entry | low end | high end | swing |
 |---|---|---|---|
@@ -444,7 +444,7 @@ No change of excursion_count when moved alone (the others at nominal): `aggresso
 
 **excursion_max_s** (nominal 0.01373 s)
 
-![tornado excursion_max_s](validation/g26_calibrated/tornado_excursion_max_s.svg)
+![tornado excursion_max_s](tornado_excursion_max_s.svg)
 
 | entry | low end | high end | swing |
 |---|---|---|---|
@@ -464,7 +464,7 @@ No change of excursion_count when moved alone (the others at nominal): `aggresso
 
 **wrong_line_rings** (nominal 0 rings)
 
-![tornado wrong_line_rings](validation/g26_calibrated/tornado_wrong_line_rings.svg)
+![tornado wrong_line_rings](tornado_wrong_line_rings.svg)
 
 | entry | low end | high end | swing |
 |---|---|---|---|
@@ -481,7 +481,7 @@ No change of wrong_line_rings when moved alone (the others at nominal): `aggress
 
 **unlocked_rings** (nominal 0 rings)
 
-![tornado unlocked_rings](validation/g26_calibrated/tornado_unlocked_rings.svg)
+![tornado unlocked_rings](tornado_unlocked_rings.svg)
 
 | entry | low end | high end | swing |
 |---|---|---|---|
@@ -497,7 +497,7 @@ No change of unlocked_rings when moved alone (the others at nominal): `aggressor
 
 **mean_reloma_db** (nominal -5.395 dB)
 
-![tornado mean_reloma_db](validation/g26_calibrated/tornado_mean_reloma_db.svg)
+![tornado mean_reloma_db](tornado_mean_reloma_db.svg)
 
 | entry | low end | high end | swing |
 |---|---|---|---|
@@ -519,7 +519,7 @@ No change of unlocked_rings when moved alone (the others at nominal): `aggressor
 
 Screened entries: `chip_input_loss`, `fsr`, `thermal.stack`, `self_heating.eta`, `self_heating.z_ratio`, `thermal.crosstalk_scale`, `thermo_optic`, `er_mechanism`.
 
-![Sobol indices](validation/g26_calibrated/sobol.svg)
+![Sobol indices](sobol.svg)
 
 **oma_penalty_db_worst**: variance 205.5, noise variance 3.131e-09 (1.5e-09 % of it), rows dropped as non-finite 0, sum of S1 0.788 (binned: 0.41), sum of ST 2.23 (sum of the ST lower 95 % bounds 1.35)
 

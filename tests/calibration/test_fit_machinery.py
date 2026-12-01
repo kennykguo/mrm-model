@@ -34,7 +34,7 @@ def _linear_problem(slope: float = 2.0, offset: float = 1.0, lo: float = 0.0, hi
 def test_only_the_calibration_role_is_read():
     """The calibration package reads no held-out (validation or bounds) file, and every target it loads has the
     calibration role (the same scan as tests/verification)."""
-    assert targets_io.held_out_reference_violations(targets_io.CALIBRATION_DIR) == []
+    assert targets_io.validation_calibration_isolation(targets_io.CALIBRATION_DIR) == []
     assert all(t.role == "calibration" for t in TARGETS.values())
 
 

@@ -744,7 +744,7 @@ def test_val8e_reads_the_extraction_share_key(targets, monkeypatch):
     art = {"comparison": {"VAL-8e": {"predicted": {"tau_us": [3.0, 14.0], "share": [0.4, 0.6]}}}}
     from mrm.validation.measurements import offline
 
-    monkeypatch.setattr(offline, "_load_artefact", lambda name: art if name == "thermal_val8_imec.json" else None)
+    monkeypatch.setattr(offline, "_io_load_artefact", lambda name: art if name == "thermal_val8_imec.json" else None)
     r = replicas.thermal_step_published_stack(None, targets["VAL-8e"])
     assert r.ok and r.value == {"tau1_us": 3.0, "tau2_us": 14.0, "share1_frac": 0.4, "share2_frac": 0.6}
     targets_io.evaluate(targets["VAL-8e"], r.value)

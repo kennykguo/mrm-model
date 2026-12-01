@@ -60,8 +60,8 @@ class SobolResult:
     notes: list[str] = field(default_factory=list)
 
     # jSON-ready form (a non-finite index becomes None).
-    def to_dict(self) -> dict:
-        def finite_list(x):
+    def to_dict(self: SobolResult) -> dict:
+        def finite_list(x) -> list[float | None]:
             return [None if not np.isfinite(v) else float(v) for v in np.asarray(x, float).ravel()]
         return {"names": list(self.names), "s1": finite_list(self.s1), "st": finite_list(self.st),
                 "s1_ci": [finite_list(r) for r in np.asarray(self.s1_ci)],
@@ -73,19 +73,34 @@ class SobolResult:
 # base matrices A and B, (n, d) each, from one scrambled Sobol sequence of dimension 2 d.
 # a is the first d columns and B the last d.
 # `n` should be a power of 2 (scipy warns otherwise. the warning is silenced here).
-def sobol_design(d: int, n: int, *, seed: int = 0, scramble: bool = True) -> tuple[np.ndarray, np.ndarray]:
+def sobol_design(
+    d: int,
+    n: int,
+    *,
+    seed: int = 0,
+    scramble: bool = True,
+) -> tuple[
+    np.ndarray,
+    np.ndarray,
+]:
     from scipy.stats import qmc
     if d < 1 or n < 2:
         raise ValueError("sobol_design needs d >= 1 and n >= 2")
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", category=UserWarning)          # 'balance properties' when n is not 2^m
         x = qmc.Sobol(d=2 * d, scramble=scramble, seed=seed).random(n)
-    return x[:, :d], x[:, d:]
+    return (
+        x[:, :d],
+        x[:, d:],
+    )
 
 
 # rows [A. B. AB_1. .... AB_d], shape (n (d + 2), d).
 # AB_i is A with column i taken from B.
-def saltelli_stack(A: np.ndarray, B: np.ndarray) -> np.ndarray:
+def saltelli_stack(
+    A: np.ndarray,
+    B: np.ndarray,
+) -> np.ndarray:
     A = np.asarray(A, float)
     B = np.asarray(B, float)
     if A.shape != B.shape or A.ndim != 2:
@@ -100,11 +115,23 @@ def saltelli_stack(A: np.ndarray, B: np.ndarray) -> np.ndarray:
 
 
 # split the model values on the `saltelli_stack` rows into f_A (n,), f_B (n,) and f_AB (d, n).
-def split_stack(y: np.ndarray, n: int, d: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def split_stack(
+    y: np.ndarray,
+    n: int,
+    d: int,
+) -> tuple[
+    np.ndarray,
+    np.ndarray,
+    np.ndarray,
+]:
     y = np.asarray(y, float).ravel()
     if y.size != n * (d + 2):
         raise ValueError(f"expected {n * (d + 2)} values, got {y.size}")
-    return y[:n], y[n:2 * n], y[2 * n:].reshape(d, n)
+    return (
+        y[:n],
+        y[n:2 * n],
+        y[2 * n:].reshape(d, n),
+    )
 
 
 # saltelli (2010) first-order and Jansen (1999) total indices, with percentile bootstrap intervals.
@@ -112,8 +139,16 @@ def split_stack(y: np.ndarray, n: int, d: int) -> tuple[np.ndarray, np.ndarray, 
 # `fAB` — (d, n) model values on the AB_i rows.
 # the values must be finite (transform a metric that can be infinite before the call).
 # a zero output variance gives NaN indices and a note.
-def sobol_indices(fA: np.ndarray, fB: np.ndarray, fAB: np.ndarray, *, names: Sequence[str] | None = None,
-                  n_boot: int = 500, conf: float = 0.95, seed: int = 0) -> SobolResult:
+def sobol_indices(
+    fA: np.ndarray,
+    fB: np.ndarray,
+    fAB: np.ndarray,
+    *,
+    names: Sequence[str] | None = None,
+    n_boot: int = 500,
+    conf: float = 0.95,
+    seed: int = 0,
+) -> SobolResult:
     fA = np.asarray(fA, float).ravel()
     fB = np.asarray(fB, float).ravel()
     fAB = np.asarray(fAB, float)
@@ -136,7 +171,7 @@ def sobol_indices(fA: np.ndarray, fB: np.ndarray, fAB: np.ndarray, *, names: Seq
             rows = rng.integers(0, n, n)
             boot_s1[k], boot_st[k], _ = _saltelli_jansen(fA[rows], fB[rows], fAB[:, rows])
     lo_pct, hi_pct = (1.0 - conf) / 2.0 * 100.0, (1.0 + conf) / 2.0 * 100.0
-    with _warnings_ignored():
+    with _helper_warnings_ignored():
         s1_ci = np.stack([np.nanpercentile(boot_s1, lo_pct, axis=0), np.nanpercentile(boot_s1, hi_pct, axis=0)],
                          axis=1) if n_boot else np.full((d, 2), np.nan)
         st_ci = np.stack([np.nanpercentile(boot_st, lo_pct, axis=0), np.nanpercentile(boot_st, hi_pct, axis=0)],
@@ -154,8 +189,16 @@ def sobol_indices(fA: np.ndarray, fB: np.ndarray, fAB: np.ndarray, *, names: Seq
 # continuous effects within bins are lost, so smooth-input indices can be biased low.
 # bootstrap intervals describe sampling uncertainty, not this bias.
 # return indices (d,), intervals (d, 2), row count, and bin counts.
-def given_data_first_order(X: np.ndarray, y: np.ndarray, *, edges: Sequence[Sequence[float] | None] | None = None,
-                           n_bins: int = 8, n_boot: int = 500, conf: float = 0.95, seed: int = 0) -> dict:
+def given_data_first_order(
+    X: np.ndarray,
+    y: np.ndarray,
+    *,
+    edges: Sequence[Sequence[float] | None] | None = None,
+    n_bins: int = 8,
+    n_boot: int = 500,
+    conf: float = 0.95,
+    seed: int = 0,
+) -> dict:
     X = np.asarray(X, float)
     y = np.asarray(y, float).ravel()
     N, d = X.shape
@@ -196,20 +239,27 @@ def given_data_first_order(X: np.ndarray, y: np.ndarray, *, edges: Sequence[Sequ
     boot = (np.array([estimate_s1(rng.integers(0, N, N)) for _ in range(int(n_boot))]) if n_boot
             else np.full((0, d), np.nan))
     lo_pct, hi_pct = (1.0 - conf) / 2.0 * 100.0, (1.0 + conf) / 2.0 * 100.0
-    with _warnings_ignored():
+    with _helper_warnings_ignored():
         ci = np.stack([np.nanpercentile(boot, lo_pct, axis=0), np.nanpercentile(boot, hi_pct, axis=0)], axis=1) \
             if n_boot else np.full((d, 2), np.nan)
     return {"s1": s1, "s1_ci": ci, "n": int(N), "n_bins": n_bins_of_col}
 
 
 # ishigami test function of u in [0, 1]^3, with x = -pi + 2 pi u — sin x1 + a sin^2 x2 + b x3^4 sin x1.
-def ishigami(u: np.ndarray, a: float = 7.0, b: float = 0.1) -> np.ndarray:
+def ishigami(
+    u: np.ndarray,
+    a: float = 7.0,
+    b: float = 0.1,
+) -> np.ndarray:
     x = -math.pi + 2.0 * math.pi * np.asarray(u, float)
     return np.sin(x[:, 0]) + a * np.sin(x[:, 1]) ** 2 + b * x[:, 2] ** 4 * np.sin(x[:, 0])
 
 
 # analytic first-order and total Sobol indices of `ishigami` (uniform inputs on [-pi, pi]).
-def ishigami_indices(a: float = 7.0, b: float = 0.1) -> dict:
+def ishigami_indices(
+    a: float = 7.0,
+    b: float = 0.1,
+) -> dict:
     p4, p8 = math.pi ** 4, math.pi ** 8
     v1 = 0.5 * (1.0 + b * p4 / 5.0) ** 2
     v2 = a * a / 8.0
@@ -221,19 +271,35 @@ def ishigami_indices(a: float = 7.0, b: float = 0.1) -> dict:
 
 # (S1 (d,), ST (d,), V) by the formulas of the module comments.
 # a zero variance gives NaN indices.
-def _saltelli_jansen(fA, fB, fAB) -> tuple[np.ndarray, np.ndarray, float]:
+def _saltelli_jansen(
+    fA,
+    fB,
+    fAB,
+) -> tuple[
+    np.ndarray,
+    np.ndarray,
+    float,
+]:
     variance = float(np.var(np.concatenate([fA, fB])))
     if not variance > 0.0:
         d = fAB.shape[0]
-        return np.full(d, np.nan), np.full(d, np.nan), variance
+        return (
+            np.full(d, np.nan),
+            np.full(d, np.nan),
+            variance,
+        )
     s1 = np.mean(fB[None, :] * (fAB - fA[None, :]), axis=1) / variance
     st = 0.5 * np.mean((fA[None, :] - fAB) ** 2, axis=1) / variance
-    return s1, st, variance
+    return (
+        s1,
+        st,
+        variance,
+    )
 
 
 # silence numpy floating-point warnings and RuntimeWarnings (an all-NaN bootstrap column, for example).
 @contextlib.contextmanager
-def _warnings_ignored() -> Iterator[None]:
+def _helper_warnings_ignored() -> Iterator[None]:
     with np.errstate(all="ignore"), warnings.catch_warnings():
         warnings.simplefilter("ignore", category=RuntimeWarning)
         yield
@@ -259,11 +325,14 @@ class EntryAxis:
 
     # the hypothesis choices that the sampled set can reach (positive weight).
     @property
-    def support(self) -> tuple:
+    def support(self: EntryAxis) -> tuple:
         return tuple(c for c, w in zip(self.choices, self.weights) if w > 0)
 
     # the draw realize makes from u — a choice name, or a value in config units.
-    def value_of_u(self, u: float) -> Any:
+    def value_of_u(
+        self: EntryAxis,
+        u: float,
+    ) -> Any:
         u = float(np.clip(u, LHS_CLIP, 1.0 - LHS_CLIP))
         if self.kind == "hypothesis":
             idx = min(int(np.searchsorted(np.asarray(self.cdf), u, side="right")), len(self.choices) - 1)
@@ -271,7 +340,10 @@ class EntryAxis:
         return float(helper_uncertainty_quantile(self.fields, self.kind, np.array([u]))[0])
 
     # a u that realize maps to `value` — the middle of the choice's bin, or the inverse CDF of a number.
-    def u_of_value(self, value: Any) -> float:
+    def u_of_value(
+        self: EntryAxis,
+        value: Any,
+    ) -> float:
         if self.kind == "hypothesis":
             choice = str(value)
             if choice not in self.choices:
@@ -287,7 +359,7 @@ class EntryAxis:
     # (label, u) of the one-at-a-time points — u = 0 and 1 (the ends) for an interval.
     # u = 0.025 and 0.975 for a dist entry, truncated or not.
     # every reachable choice other than the nominal for a hypothesis.
-    def tornado_points(self) -> list[tuple[str, float]]:
+    def tornado_points(self: EntryAxis) -> list[tuple[str, float]]:
         if self.kind == "hypothesis":
             return [(c, self.u_of_value(c)) for c in self.support if c != self.nominal]
         if self.kind == "interval":
@@ -301,7 +373,10 @@ class EntryAxis:
 # the property `d` is the number of columns (D in the comments).
 class UncertaintySpace:
 
-    def __init__(self, cfg):
+    def __init__(
+        self: UncertaintySpace,
+        cfg,
+    ) -> None:
         from mrm.params.config import _assembly_hypothesis_choices
         self.cfg = cfg
         self.names: list[str] = sorted(cfg.uncertainty)
@@ -333,7 +408,10 @@ class UncertaintySpace:
     # else None for an entry without a target.
     # else 1 (mode scale), 0 (mode offset), or, for mode absolute, the target leaf's value when all its elements are equal.
     # else None.
-    def _numeric_nominal(self, entry) -> float | None:
+    def _numeric_nominal(
+        self: UncertaintySpace,
+        entry,
+    ) -> float | None:
         nominal = entry.fields.get("nominal")
         if isinstance(nominal, (int, float)):
             return float(nominal)
@@ -351,18 +429,18 @@ class UncertaintySpace:
 
     # number of entries (columns of a u matrix).
     @property
-    def d(self) -> int:
+    def d(self: UncertaintySpace) -> int:
         return len(self.names)
 
     # the entries that realize draws (not pinned).
     @property
-    def free(self) -> list[str]:
+    def free(self: UncertaintySpace) -> list[str]:
         return [n for n in self.names if self.axes[n].pinned is None]
 
     # (D,) u of the nominal world.
     # a pinned entry gets 0.5 (realize ignores it).
     # raises for a drawn entry without a nominal that a u can express.
-    def nominal_u(self) -> np.ndarray:
+    def nominal_u(self: UncertaintySpace) -> np.ndarray:
         uniforms = np.full(self.d, 0.5)
         for i, n in enumerate(self.names):
             axis = self.axes[n]
@@ -374,7 +452,11 @@ class UncertaintySpace:
         return uniforms
 
     # (B, D) u matrix — `base` (D,) in every row, then the given columns ({name — (B,)}) replaced.
-    def design(self, base: np.ndarray, columns: Mapping[str, np.ndarray]) -> np.ndarray:
+    def design(
+        self: UncertaintySpace,
+        base: np.ndarray,
+        columns: Mapping[str, np.ndarray],
+    ) -> np.ndarray:
         sizes = {np.asarray(v).size for v in columns.values()} or {1}
         if len(sizes) != 1:
             raise ValueError("every column must have the same length")
@@ -385,12 +467,19 @@ class UncertaintySpace:
         return U
 
     # {name — [draw per row]} that realize should produce from `U` (choice names or values).
-    def expected_world(self, U: np.ndarray) -> dict[str, list]:
+    def expected_world(
+        self: UncertaintySpace,
+        U: np.ndarray,
+    ) -> dict[str, list]:
         return {n: [self.axes[n].value_of_u(u) for u in U[:, i]] for i, n in enumerate(self.names)
                 if self.axes[n].pinned is None}
 
     # readable value of entry `name` at u — a choice name, or a number with 4 significant digits.
-    def describe(self, name: str, u: float) -> str:
+    def describe(
+        self: UncertaintySpace,
+        name: str,
+        u: float,
+    ) -> str:
         v = self.axes[name].value_of_u(u)
         return v if isinstance(v, str) else f"{v:.4g}"
 
@@ -398,7 +487,12 @@ class UncertaintySpace:
 # realize `space.cfg` with `U` injected and compare each world's draws with the intended values.
 # returns {"ok" — bool, "mismatches" — [str] (the first 20), "n_mismatches" — int, "worlds" — B}.
 # it reads `PlantParams.world`, which holds a hypothesis as a choice index and an interval as a value.
-def check_injection(space: UncertaintySpace, U: np.ndarray, *, rtol: float = 1e-9) -> dict:
+def check_injection(
+    space: UncertaintySpace,
+    U: np.ndarray,
+    *,
+    rtol: float = 1e-9,
+) -> dict:
     from mrm import params
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -429,8 +523,11 @@ def check_injection(space: UncertaintySpace, U: np.ndarray, *, rtol: float = 1e-
 # a non-finite value is kept (its label, for example `inf`) and makes the swing infinite.
 # an entry
 # whose values are all NaN (the metric is undefined at each of its points) keeps lo = hi = swing = NaN.
-def tornado_table(base: Mapping[str, float], points: Sequence[tuple[str, str, Mapping[str, float]]],
-                  metrics: Sequence[str]) -> dict[str, list[dict]]:
+def tornado_table(
+    base: Mapping[str, float],
+    points: Sequence[tuple[str, str, Mapping[str, float]]],
+    metrics: Sequence[str],
+) -> dict[str, list[dict]]:
     out: dict[str, list[dict]] = {}
     for metric in metrics:
         rows: dict[str, dict] = {}
@@ -468,7 +565,10 @@ def tornado_table(base: Mapping[str, float], points: Sequence[tuple[str, str, Ma
 # Per metric, the normalized swing is swing / (largest finite swing of that metric).
 # an infinite swing counts as 1.
 # the score of an entry is its largest normalized swing over the metrics (ties by name).
-def screen_top(tornado: Mapping[str, Sequence[Mapping]], k: int = 8) -> list[str]:
+def screen_top(
+    tornado: Mapping[str, Sequence[Mapping]],
+    k: int = 8,
+) -> list[str]:
     score: dict[str, float] = {}
     for m, rows in tornado.items():
         finite_swings = [r["swing"] for r in rows if np.isfinite(r["swing"]) and r["swing"] > 0]
@@ -494,7 +594,13 @@ def screen_top(tornado: Mapping[str, Sequence[Mapping]], k: int = 8) -> list[str
 # `interval_frac_of_prior` = 95 % interval width / prior width (equal to half_width_95, because the prior half-width is 1).
 # `half_prior_rule` (the interval is at most half the prior range).
 # and `column_norm` (the sensitivity of each parameter alone).
-def identifiability(J: np.ndarray, names: Sequence[str], *, rcond: float = 1e-10, top: int = 4) -> dict:
+def identifiability(
+    J: np.ndarray,
+    names: Sequence[str],
+    *,
+    rcond: float = 1e-10,
+    top: int = 4,
+) -> dict:
     J = np.asarray(J, float)
     names = list(names)
     if J.ndim != 2 or J.shape[1] != len(names):

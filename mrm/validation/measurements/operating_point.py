@@ -10,8 +10,6 @@ from mrm.validation.measurements.static_ring import StaticRing
 
 # Replicas - heater codes under the aggressor (CAL-9a/b/c, VAL-6)
 # compute heater codes (T, N) that hold all rings in world b at their lock points.
-# t_base is stage temperature in K.
-# bias is reverse bias in V.
 # mode selects StaticRing.lock's rule.
 # agg_r and agg_h give aggressor rises at ring and heater-resistor observers in K, with shape (T, N).
 # each row is a time sample.
@@ -32,9 +30,21 @@ from mrm.validation.measurements.static_ring import StaticRing
 # locks contains the single-ring lock points.
 # t_pd_k (T, N) gives the bank's monitor-PD temperatures in K.
 # it excludes the aggressor's direct heat at the PD.
-def _bank_codes(pp, b: int, *, t_base: float, bias: float, mode: str, agg_r=None, agg_h=None,
-                modulate: bool = True, t_order_base: float | None = None, p_in_w: float | None = None,
-                lines: str = "all", bus_filter: bool = True) -> dict:
+def _bank_codes(
+    pp,
+    b: int,
+    *,
+    t_base: float,  # t_base = t_base (K) - stage temperature - type float scalar
+    bias: float,  # bias = bias (V) - reverse bias - type float scalar
+    mode: str,
+    agg_r=None,
+    agg_h=None,
+    modulate: bool = True,
+    t_order_base: float | None = None,
+    p_in_w: float | None = None,
+    lines: str = "all",
+    bus_filter: bool = True,
+) -> dict:
     N = int(pp.n_rings)
     rings = [StaticRing(pp, b=b, n=n) for n in range(N)]
     agg_r_first = np.zeros(N) if agg_r is None else np.atleast_2d(agg_r)[0]
@@ -100,7 +110,10 @@ def _code_stats(codes: np.ndarray) -> dict:
 
 
 # the median over dies of one `_code_stats` output (a number, a [lo, hi] pair or the lane-offset dict).
-def _median_stats(stats: list[dict], output: str):
+def _median_stats(
+    stats: list[dict],
+    output: str,
+):
     if output == "lane_offsets":
         return {k: float(np.median([s["lane_offsets"][k] for s in stats])) for k in ("at_code_maxima",
                                                                                    "at_code_minima")}

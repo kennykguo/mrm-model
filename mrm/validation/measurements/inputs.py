@@ -55,11 +55,11 @@ class ReplicaResult:
     notes: list = dataclasses.field(default_factory=list)
 
     @property
-    def ok(self) -> bool:
+    def ok(self: ReplicaResult) -> bool:
         return self.status == "ok"
 
     # JSON-ready dict (numpy arrays and scalars converted).
-    def to_json(self) -> dict:
+    def to_json(self: ReplicaResult) -> dict:
         return _jsonable(dataclasses.asdict(self))
 
 
@@ -86,7 +86,13 @@ def _jsonable(x: Any) -> Any:
 
 
 # a `blocked` result of replica `name` with the reason as its note.
-def _blocked(name: str, target, unit: str, reason: str, **conditions) -> ReplicaResult:
+def _blocked(
+    name: str,
+    target,
+    unit: str,
+    reason: str,
+    **conditions,
+) -> ReplicaResult:
     return ReplicaResult(name, None, unit, status="blocked", target_id=getattr(target, "id", None),
                          conditions=dict(conditions), notes=[reason])
 
@@ -94,25 +100,31 @@ def _blocked(name: str, target, unit: str, reason: str, **conditions) -> Replica
 # merge target.replica_args with the caller's keyword arguments.
 # caller values win.
 # keep an explicit None, such as p_in_dbm=None for zero optical power.
-def _replica_args(target, kw: Mapping[str, Any]) -> dict:
+def _helper_replica_args(
+    target,
+    kw: Mapping[str, Any],
+) -> dict:
     a = dict(getattr(target, "replica_args", None) or {})
     a.update(kw)
     return a
 
 
 # the target's unit, or `default` without a target.
-def _target_unit(target, default: str) -> str:
+def _helper_target_unit(
+    target,
+    default: str,
+) -> str:
     return str(getattr(target, "unit", None) or default)
 
 
 # Plant resolution
 # True for a realized PlantParams (duck-typed).
-def _is_plant_params(x) -> bool:
+def _validation_is_plant_params(x) -> bool:
     return hasattr(x, "optics") and hasattr(x, "thermal") and hasattr(x, "batch")
 
 
 # the file a Config was loaded from (the last one of its extends chain), for re-loading it with alts.
-def _config_file(cfg) -> str | Path:
+def _io_config_file(cfg) -> str | Path:
     f = Path(cfg.files[-1])
     if not f.is_absolute():
         f = targets_io.REPO_DIR / f
@@ -122,9 +134,14 @@ def _config_file(cfg) -> str | Path:
 # load a Config from a preset, path or Config, with extra alternatives and overrides.
 # reload an existing Config with its original alternatives and overrides retained.
 # suppress artefact-fallback warnings here because cfg.warnings already records them.
-def load_config(plant, *, alts: Mapping[str, str] | None = None, overrides: Mapping[str, Any] | None = None):
+def load_config(
+    plant,
+    *,
+    alts: Mapping[str, str] | None = None,
+    overrides: Mapping[str, Any] | None = None,
+):
     from mrm import params
-    if _is_plant_params(plant):
+    if _validation_is_plant_params(plant):
         raise TypeError("a PlantParams cannot be re-loaded; pass a preset name or a Config")
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -138,29 +155,46 @@ def load_config(plant, *, alts: Mapping[str, str] | None = None, overrides: Mapp
         a.update(alts or {})
         o = dict(plant.overrides_applied)
         o.update(overrides or {})
-        return params.io_load_device(_config_file(plant), overrides=o, alts=a)
+        return params.io_load_device(_io_config_file(plant), overrides=o, alts=a)
 
 
 # return (cfg, pp) from a preset, path or Config.
 # a realized PlantParams returns (None, plant).
 # defaults give one world, nominal uncertainty, no device variation and seed 0.
 # alts pins hypotheses, for example {"uncertainty.heater.driver_mode": "current"}.
-def resolve_plant(plant, *, batch: int = 1, uncertainty: str = "nominal", variation: str = "off", seeds=0,
-                  alts: Mapping[str, str] | None = None, overrides: Mapping[str, Any] | None = None):
+def resolve_plant(
+    plant,
+    *,
+    batch: int = 1,
+    uncertainty: str = "nominal",
+    variation: str = "off",
+    seeds=0,
+    alts: Mapping[str, str] | None = None,
+    overrides: Mapping[str, Any] | None = None,
+):
     from mrm import params
-    if _is_plant_params(plant):
+    if _validation_is_plant_params(plant):
         if alts or overrides:
             raise TypeError("hypothesis alternatives need a preset name or a Config, not a PlantParams")
-        return None, plant
+        return (
+            None,
+            plant,
+        )
     cfg = load_config(plant, alts=alts, overrides=overrides)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         pp = params.assembly_device_worlds(cfg, int(batch), seeds=seeds, uncertainty=uncertainty, variation=variation)
-    return cfg, pp
+    return (
+        cfg,
+        pp,
+    )
 
 
 # Choice names of an `uncertainty` hypothesis entry (empty when absent).
-def _hypothesis_choices(cfg, entry: str) -> tuple[str, ...]:
+def _helper_hypothesis_choices(
+    cfg,
+    entry: str,
+) -> tuple[str, ...]:
     if cfg is None:
         return ()
     e = cfg.uncertainty.get(entry)
@@ -172,7 +206,10 @@ def _hypothesis_choices(cfg, entry: str) -> tuple[str, ...]:
 
 
 # the plant part of `ReplicaResult.conditions` - preset, alternatives, overrides, batch, config hash and the number of artefact fallbacks.
-def _plant_meta(cfg, pp) -> dict:
+def _plant_meta(
+    cfg,
+    pp,
+) -> dict:
     return {"preset": getattr(cfg, "name", None) if cfg is not None else None,
             "alts": dict(getattr(cfg, "alts_applied", {}) or {}),
             "overrides": {k: _jsonable(v) for k, v in (getattr(cfg, "overrides_applied", {}) or {}).items()},

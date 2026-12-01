@@ -1,16 +1,7 @@
-"""Checks the validation report generator mrm.validation.report (``mrm report``), which writes docs/VALIDATION.md.
+"""Check which measurements, source revisions, chart files and devices a validation report describes.
 
-Read this first
----------------
-The report has fixed sections: the target table, the closure and conflict table, identifiability, uncertainty
-propagation (tornado and Sobol), controller rank stability, the generation mix and the textbook disagreements. The
-tests render it from cached or fabricated data and check the frozen-target block, the scoring against the frozen
-tolerance, staleness detection, the contamination audit (a held-out target used in a fit) and the closure links.
-
-The first test is the CI check (like test_parameters_md_is_current): the committed docs/VALIDATION.md must equal a
-fast re-render of the cached report data (docs/validation/<preset>/report_data.json) with the file's own stamp, its
-charts must exist and the cached parts must match the current presets and target files. Regenerate with
-``python -m mrm.validation.report`` (every part) or ``--recompute <part>`` / ``--fast``.
+The archived reports record older plant revisions. A local report must retain the frozen targets, point to
+its own calculations, identify stale results and score each simulated measurement against its tolerance.
 """
 from __future__ import annotations
 
@@ -27,20 +18,45 @@ from mrm.validation import targets_io
 STAMP = {"date": "2026-01-01", "commit": "0000000", "dirty": False}   # a fixed report stamp for reproducible renders
 
 
-REPORT_FILES = [report.DOC_PATH] + sorted(report.DOC_PATH.parent.glob("VALIDATION_*.md"))
+ARCHIVE = Path(__file__).resolve().parents[2] / "archive" / "validation"
 
 
-@pytest.mark.xfail(strict=False, reason="both reports are marked STALE: they predate the final-review fixes and are "
-                   "regenerated when the real device parameters arrive (docs/KNOWN_ISSUES.md)")
-@pytest.mark.parametrize("path", REPORT_FILES, ids=[p.name for p in REPORT_FILES])
-def test_validation_md_is_current(path):
-    """docs/VALIDATION.md (g26) and every other committed report docs/VALIDATION_<preset>.md are generated: fail
-    when one is stale (fast mode: no replica, engine or Sobol run)."""
-    text = path.read_text()
-    if report.read_stamp(text) is None:
-        pytest.fail(f"{path.name} was not generated: run python -m mrm.validation.report")
-    probs = report.check(out=path)
-    assert probs == [], "\n".join(probs)
+@pytest.mark.parametrize("preset", ["g26", "g26_calibrated"])
+def test_archived_validation_evidence_stays_readable(preset):
+    from urllib.parse import unquote
+    import re
+
+    directory = ARCHIVE / preset
+    text = (directory / "report.md").read_text()
+    assert report.read_stamp(text)["preset"] == preset
+    assert report._frozen_block(report.DOC_PATH.read_text()) in text
+    for target in re.findall(r"!?\[[^\]]*\]\(([^)]+)\)", text):
+        if not target.startswith("#"):
+            assert (directory / unquote(target)).exists(), target
+    data = report.io_load_report_data(preset, directory)
+    assert report._staleness(data, {"G26": preset, "G25": report.companion_g25(preset)})
+
+
+def test_fast_report_keeps_target_register_and_writes_portable_links(tmp_path, monkeypatch):
+    import re
+    from urllib.parse import unquote
+    from mrm.validation.reporting import provenance
+
+    monkeypatch.setattr(provenance, "DATA_ROOT", tmp_path)
+    frozen = report.DOC_PATH.read_bytes()
+    result = report.generate(recompute=())
+    assert result == tmp_path / "g26" / "report.md"
+    copy = report.generate(out=tmp_path / "my studies" / "device A.md", recompute=())
+    for path in (result, copy):
+        text = path.read_text()
+        links = re.findall(r"!?\[[^\]]*\]\(([^)]+)\)", text)
+        assert any(link.endswith("/report_data.json") for link in links)
+        assert any(link.endswith(".svg") for link in links)
+        assert all((path.parent / unquote(link)).is_file() for link in links if not link.startswith("#"))
+        issues = report.check(out=path)
+        assert issues and all("re-render" not in issue and "missing chart" not in issue for issue in issues), issues
+    assert report.DOC_PATH.read_bytes() == frozen
+    assert report.helper_default_report_path("/tmp/a/device.yaml") != report.helper_default_report_path("/tmp/b/device.yaml")
 
 
 def test_frozen_block_is_copied_verbatim(tmp_path):
@@ -58,21 +74,21 @@ def test_frozen_block_is_copied_verbatim(tmp_path):
 
 def test_render_is_deterministic_with_charts(tmp_path):
     """Same data and stamp -> the same Markdown and byte-identical SVG charts (so --fast changes nothing)."""
-    data = report.load_data("g26")
+    data = report.io_load_report_data("g26", ARCHIVE / "g26")
     a, b = tmp_path / "a", tmp_path / "b"
-    ta = report.render(data, preset="g26", stamp=STAMP, charts=True, chart_dir=a)
-    tb = report.render(data, preset="g26", stamp=STAMP, charts=True, chart_dir=b)
+    ta = report.render(data, preset="g26", stamp=STAMP, charts=True, chart_dir=a, report_dir=tmp_path)
+    tb = report.render(data, preset="g26", stamp=STAMP, charts=True, chart_dir=b, report_dir=tmp_path)
     fa = sorted(p.name for p in a.glob("*.svg"))
     assert fa == sorted(p.name for p in b.glob("*.svg"))
     for n in fa:
         assert (a / n).read_bytes() == (b / n).read_bytes(), n
         assert (a / n).stat().st_size < 200_000, f"{n} is not a small chart"
     # the texts differ only by the chart directory they reference
-    assert ta.replace(report._docs_relpath(a), "CHARTS") == tb.replace(report._docs_relpath(b), "CHARTS")
+    assert ta.replace("](a/", "](charts/") == tb.replace("](b/", "](charts/")
 
 
 def test_every_fixed_section_is_present(tmp_path):
-    text = report.render(report.load_data("g26"), preset="g26", stamp=STAMP, charts=False, chart_dir=tmp_path)
+    text = report.render(report.io_load_report_data("g26", ARCHIVE / "g26"), preset="g26", stamp=STAMP, charts=False, chart_dir=tmp_path)
     for h in ("## 1. Targets", "## 2. Closure and conflict table", "## 3. Identifiability", "## 4. Uncertainty",
               "## 5. Controller rank stability", "## 6. Generation mix", "## 7. Disagreements with the textbook",
               "## Contamination warnings"):
@@ -86,7 +102,7 @@ def test_every_fixed_section_is_present(tmp_path):
 
 
 def test_target_rows_cover_every_target(tmp_path):
-    data = report.load_data("g26")
+    data = report.io_load_report_data("g26", ARCHIVE / "g26")
     if not data.get("predictions"):
         pytest.skip("predictions not computed")
     text = report.render(data, preset="g26", stamp=STAMP, charts=False, chart_dir=tmp_path)
@@ -140,6 +156,28 @@ def test_staleness_is_detected():
     assert any("validation.yaml changed" in s for s in report._staleness(data, {"G26": "g26"}))
 
 
+def test_stale_companion_is_visible_even_if_the_old_bench_still_exists():
+    saved = {"identifiability": {"meta": {"presets": {"G26": "g26", "G25": "g25_test_vehicle"}}}}
+    requested = {"G26": "g26", "G25": "g25_test_vehicle_calibrated"}
+    assert any("used G25 device g25_test_vehicle, requested g25_test_vehicle_calibrated" in issue
+               for issue in report._staleness(saved, requested))
+
+
+def test_imported_ranking_keeps_its_original_device_and_date(tmp_path):
+    import json
+
+    manifest = {"kind": "compare", "run_id": "bank-A", "config_hash": "device-A-hash", "created_utc": "2026-10-10",
+                "git": {"commit": "other"}, "wall_s": 12, "source": {"chain": [{"file": "original-bank.yaml"}]}}
+    (tmp_path / "manifest.json").write_text(json.dumps(manifest))
+    (tmp_path / "metrics.json").write_text(json.dumps({"kind": "compare", "summary": {"controllers": {}}}))
+    part = report.compute_ranking("g26", compare_run=tmp_path)
+    assert part["meta"]["computed_utc"] == manifest["created_utc"]
+    assert part["meta"]["config_hash"] == {"source run": "device-A-hash"}
+    assert part["meta"]["source"]["files"] == ["original-bank.yaml"]
+    text = "\n".join(report._section_ranking({"ranking": part}))
+    assert "bank-A" in text and "device-A-hash" in text
+
+
 def test_companion_preset():
     assert report.companion_g25("g26") == "g25_test_vehicle"
     assert report.companion_g25("g26_h86") == "g25_test_vehicle"            # no g25_test_vehicle_h86 preset
@@ -186,7 +224,7 @@ def test_calibrated_leaf_audit_flags_contamination(tmp_path):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         cfg = params.io_load_device(str(f))
-    lines = report._section_identifiability(cfg, {}, "g26_bad_cal", tmp_path, False)
+    lines = report._section_identifiability(cfg, {}, "g26_bad_cal", tmp_path, False, tmp_path)
     # the section 3.2 audit row (section 3.1 can hold a fit record's row of the same leaf)
     lines = lines[lines.index("### 3.2 Leaves tagged `calibrated` in this preset"):]
     row = next(ln for ln in lines if ln.startswith("| `ring.optics.q_loaded`"))
@@ -237,7 +275,7 @@ def test_jacobian_targets_are_calibration_only():
 def test_cached_sensitivity_is_consistent():
     """The cached section-4 data: the base world is the nominal world, the Sobol entries are the screened top 8,
     and the indices are in [-0.2, 1.2] (estimator noise allowed, not hidden)."""
-    sens_data = report.load_data("g26").get("sensitivity")
+    sens_data = report.io_load_report_data("g26", ARCHIVE / "g26").get("sensitivity")
     if not sens_data:
         pytest.skip("sensitivity not computed")
     assert len(sens_data["top"]) == report.SENS_TOP
@@ -278,14 +316,14 @@ def test_undefined_tornado_metric_is_not_listed_as_no_change(tmp_path):
     """A tornado entry with a NaN swing (the metric is NaN at every point) is listed as not defined: not in the
     table and not under 'No change'."""
     import copy
-    sens_data = report.load_data("g26").get("sensitivity")
+    sens_data = report.io_load_report_data("g26", ARCHIVE / "g26").get("sensitivity")
     if not sens_data:
         pytest.skip("sensitivity not computed")
     sens_data = copy.deepcopy(sens_data)
     key = sens_data["metrics"][0]["key"]
     row = sens_data["tornado"][key][0]
     row.update(lo=float("nan"), hi=float("nan"), swing=float("nan"))
-    lines = report._section_uncertainty({"sensitivity": sens_data}, tmp_path, False)
+    lines = report._section_uncertainty({"sensitivity": sens_data}, tmp_path, False, tmp_path)
     entry = f"`{row['entry']}`"
     undefined = [ln for ln in lines if ln.startswith(f"{key} is not defined")]
     assert len(undefined) == 1 and entry in undefined[0]
@@ -386,13 +424,13 @@ def test_calibration_fit_section_renders_and_audits(tmp_path):
     id anywhere in a group."""
     c = _fake_fit(["CAL-1", "CAL-2"], ["CAL-1"])
     c["_file"] = "mrm/calibration/latest_fit.json"
-    lines = report._section_calibration_fit(c, tmp_path, True)
+    lines = report._section_calibration_fit(c, tmp_path, True, tmp_path)
     text = "\n".join(lines)
     assert "Audit: ok" in text and "| `ring.optics.q_loaded` | device |" in text
     assert (tmp_path / "profiles_optics.svg").exists()
     bad = _fake_fit(["CAL-1"], ["CAL-1", "VAL-2a"])
     bad["_file"] = "x.json"
-    assert "CONTAMINATION" in "\n".join(report._section_calibration_fit(bad, tmp_path, False))
+    assert "CONTAMINATION" in "\n".join(report._section_calibration_fit(bad, tmp_path, False, tmp_path))
 
 
 def test_jacobian_moves_only_plants_that_share_the_leaf(monkeypatch):

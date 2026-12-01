@@ -19,15 +19,15 @@ from mrm.validation.reporting.definitions import (
 )
 from mrm.validation.reporting.formatting import (
     _fmt_num,
-    _fmt_value,
+    _helper_fmt_value,
     _md_cell,
 )
 from mrm.validation.reporting.plots import (
-    _pyplot,
-    _save_svg,
+    _helper_pyplot,
+    _io_save_svg,
 )
 from mrm.validation.reporting.provenance import (
-    _docs_relpath,
+    helper_chart_link,
 )
 
 
@@ -90,8 +90,11 @@ def _fit_target_audit(ids: Sequence[str]) -> list[str]:
 
 # plot profile likelihoods for one calibration group.
 # show chi2 - chi2_min against each parameter, with the 95 % threshold dashed and prior ends grey.
-def _chart_profiles(profiles: Mapping[str, Mapping], path: Path) -> None:
-    plt = _pyplot()
+def _chart_profiles(
+    profiles: Mapping[str, Mapping],
+    path: Path,
+) -> None:
+    plt = _helper_pyplot()
     names = [n for n, p in profiles.items() if p.get("grid") and p.get("chi2")]
     if not names:
         return
@@ -118,12 +121,12 @@ def _chart_profiles(profiles: Mapping[str, Mapping], path: Path) -> None:
         ax.tick_params(labelsize=6)
     axes[0][0].set_ylabel("chi2 - min", fontsize=7)
     fig.tight_layout()
-    _save_svg(fig, path)
+    _io_save_svg(fig, path)
 
 
 # build section 3.1 from a `mrm.calibration.fit/1` record.
 # for each group, show the target audit, hypothesis comparison, leaf decisions and profile chart.
-def _section_calibration_fit(record: Mapping, chart_dir: Path, charts: bool) -> list[str]:
+def _section_calibration_fit(record: Mapping, chart_dir: Path, charts: bool, report_dir: Path) -> list[str]:
     groups = record.get("groups") or {}
     sha, _, suffix = str(record.get("git_commit") or "").partition("-")          # "<sha>[-dirty]"
     out = [f"From `{record['_file']}` (schema `{record.get('schema')}`, created {record.get('created_utc')}, commit "
@@ -160,13 +163,13 @@ def _section_calibration_fit(record: Mapping, chart_dir: Path, charts: bool) -> 
             for decision in decisions:
                 ident = decision.get("identifiable") or {}
                 out.append(f"| `{decision.get('path')}` | {decision.get('scope')} | "
-                           f"{_md_cell(_fmt_value(decision.get('value')))} "
-                           f"({_md_cell(_fmt_value(decision.get('previous_value')))}) | {decision.get('provenance')} "
+                           f"{_md_cell(_helper_fmt_value(decision.get('value')))} "
+                           f"({_md_cell(_helper_fmt_value(decision.get('previous_value')))}) | {decision.get('provenance')} "
                            f"({decision.get('previous_provenance')}) | "
-                           f"{_md_cell(_fmt_value(ident.get('profile_95')))} | "
-                           f"{_md_cell(_fmt_value(ident.get('prior')))} | {_fmt_num(ident.get('width_frac'), 3)} | "
-                           f"{_md_cell(ident.get('rule'))} | {_md_cell(_fmt_value(ident.get('unique')))} | "
-                           f"{_md_cell(_fmt_value(decision.get('targets')))} |")
+                           f"{_md_cell(_helper_fmt_value(ident.get('profile_95')))} | "
+                           f"{_md_cell(_helper_fmt_value(ident.get('prior')))} | {_fmt_num(ident.get('width_frac'), 3)} | "
+                           f"{_md_cell(ident.get('rule'))} | {_md_cell(_helper_fmt_value(ident.get('unique')))} | "
+                           f"{_md_cell(_helper_fmt_value(decision.get('targets')))} |")
             out.append("")
         # show profiles for the written nominal hypothesis to match the leaf decisions above.
         # use the best hypothesis when the nominal has no profiles.
@@ -176,7 +179,7 @@ def _section_calibration_fit(record: Mapping, chart_dir: Path, charts: bool) -> 
             f = chart_dir / f"profiles_{re.sub(r'[^a-z0-9_]+', '_', str(group).lower())}.svg"
             if charts:
                 _chart_profiles(profiles, f)
-            out += [f"![profile likelihoods, group {group}, hypothesis {hyp}]({_docs_relpath(f)})", ""]
+            out += [f"![profile likelihoods, group {group}, hypothesis {hyp}]({helper_chart_link(f, report_dir)})", ""]
     if record.get("notes"):
         out += ["Calibration notes: " + _md_cell("; ".join(map(str, record["notes"]))), ""]
     return out

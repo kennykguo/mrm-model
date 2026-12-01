@@ -40,7 +40,7 @@ class TargetSchemaError(ValueError):
 
 
 # sI scale of one unit token (`"um2"` -> 1e-12), or None for an unknown token.
-def _token_scale(tok: str) -> float | None:
+def _helper_token_scale(tok: str) -> float | None:
     match = _TOKEN_RE.match(tok)
     if not match or match.group(1) not in _UNIT_FACTORS:
         return None
@@ -55,11 +55,17 @@ def _token_scale(tok: str) -> float | None:
 # `"db"` -> (("db",), ()).
 # `"1"` (dimensionless), `"mixed"` and `"none"` parse to themselves.
 # raises ValueError otherwise.
-def parse_unit(unit: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
+def parse_unit(unit: str) -> tuple[
+    tuple[str, ...],
+    tuple[str, ...],
+]:
     if not isinstance(unit, str) or not unit:
         raise ValueError(f"unit must be a non-empty string, got {unit!r}")
     if unit in _SPECIAL_UNITS or unit in _NON_UNITS or unit == _DIMENSIONLESS:
-        return (unit,), ()
+        return (
+            (unit,),
+            (),
+        )
     raw = unit.split("_")
     numerator: list[str] = []
     denominator: list[str] = []
@@ -81,13 +87,16 @@ def parse_unit(unit: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
             token = raw[i]
         if token in _SPECIAL_UNITS:
             raise ValueError(f"unit {unit!r}: {token!r} is only allowed alone (use 'k' for a temperature rate)")
-        if _token_scale(token) is None:
+        if _helper_token_scale(token) is None:
             raise ValueError(f"unit {unit!r}: unknown token {token!r}")
         target.append(prefix + token)
         i += 1
     if not numerator:
         raise ValueError(f"unit {unit!r}: no numerator factor")
-    return tuple(numerator), tuple(denominator)
+    return (
+        tuple(numerator),
+        tuple(denominator),
+    )
 
 
 # sI scale of a linear unit — value_SI = factor * value (`"1"` -> 1).
@@ -103,8 +112,8 @@ def unit_factor(unit: str) -> float:
 
     def _scale(tok: str) -> float:
         if tok.startswith("rt_"):
-            return math.sqrt(_token_scale(tok[3:]))
-        return _token_scale(tok)
+            return math.sqrt(_helper_token_scale(tok[3:]))
+        return _helper_token_scale(tok)
 
     factor = 1.0
     for t in numerator:
@@ -121,7 +130,10 @@ def unit_factor(unit: str) -> float:
 # `dbm` becomes watts, P_W = 1e-3 * 10**(P_dBm / 10).
 # Targets are compared in their printed unit (`evaluate`).
 # this is a convenience for replicas.
-def to_si(value: Any, unit: str) -> Any:
+def to_si(
+    value: Any,
+    unit: str,
+) -> Any:
     arr = np.asarray(value, dtype=float)
     if unit == "db":
         out = arr * _LN10_OVER_10
