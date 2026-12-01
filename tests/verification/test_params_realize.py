@@ -24,7 +24,7 @@ import numpy as np
 import pytest
 
 from mrm.params.realize import SELFHEAT_LAG_GAIN_MAX
-from mrm.params.config import io_load_device, io_read_yaml
+from mrm.params.config import ConfigError, io_load_device, io_read_yaml
 from mrm.params.realize import PlantParams, RealizeError, realize
 
 MINI = Path(__file__).resolve().parents[1] / "data" / "mini.yaml"   # the small 4-ring test config
@@ -67,7 +67,7 @@ def test_shapes_and_readonly(cfg):
         assert a.dtype in (np.float64, np.int64, np.complex128), name
         assert not a.flags.writeable, name
         assert a.shape[1] in (1, N, L, len(p.temp_sensors.names)), name
-    assert p.flags.as_array().dtype == np.int32
+    assert p.flags.packing_flag_codes().dtype == np.int32
     assert p.layout.ring_xy_m.shape == (N, 2)
 
 
@@ -81,7 +81,7 @@ def test_element_b_equals_single_run(cfg):
     big = realize(cfg, 12, 100, thermal_hook=None)
     for b in (0, 5, 11):
         one = realize(cfg, 1, 100 + b, thermal_hook=None)
-        sel = big.select(b)
+        sel = big.helper_select_world(b)
         a1, a2 = _arrays(sel), _arrays(one)
         assert a1.keys() == a2.keys()
         for k in a1:
@@ -104,7 +104,7 @@ def test_evidence_for_a_different_world_cannot_change_the_ring_radius(variation)
     assert set(batch.world["fsr"]) == {0, 1}
     for world in range(4):
         single = realize(cfg, 1, 10 + world, **options)
-        selected = batch.select(world)
+        selected = batch.helper_select_world(world)
         np.testing.assert_array_equal(selected.optics.radius_m, single.optics.radius_m)
         np.testing.assert_array_equal(selected.optics.fsr_hz, single.optics.fsr_hz)
         assert selected.derivations == single.derivations
@@ -201,6 +201,40 @@ def test_variation_truncated_to_range():
     assert r.min() >= 0.94 and r.max() <= 0.96 and r.std() > 0.004
 
 
+def test_correlated_uniform_ring_errors_keep_their_bounds_and_distance_law():
+    """Uniform responsivity errors must stay within their specified support even on neighboring rings."""
+    d = _mini_dict()
+    path = "ring.monitor.responsivity_a_per_w"
+    sigma, decay_um = 0.02, 50.0
+    d["variation"] = {path: {"level": "ring", "dist": "uniform", "ring_sigma": sigma,
+                             "corr_length_um": decay_um, "truncate": False,
+                             "provenance": "assumed", "generation": "none", "source": "TEST"}}
+    cfg = io_load_device(d)
+    p = realize(cfg, 4000, 7, uncertainty="nominal", thermal_hook=None)
+    z = (p.monitor.responsivity_a_per_w - cfg.helper_device_value(path)) / sigma
+    # A centered uniform with standard deviation one lies between -sqrt(3) and sqrt(3).
+    assert np.abs(z).max() <= np.sqrt(3) + 1e-12
+    np.testing.assert_allclose(np.mean(z ** 4, axis=0), 9 / 5, atol=0.13)
+    expected_corr = np.exp(-p.layout.ring_distance_m * 1e6 / decay_um)
+    np.testing.assert_allclose(np.corrcoef(z, rowvar=False), expected_corr, atol=0.05)
+    single = realize(cfg, 1, 40, uncertainty="nominal", thermal_hook=None)
+    np.testing.assert_array_equal(single.monitor.responsivity_a_per_w[0], p.monitor.responsivity_a_per_w[33])
+
+
+@pytest.mark.parametrize(("settings", "message"), [
+    ({"level": "die", "die_sigma": 0.01, "corr_length_um": 50}, "spatial correlation needs level ring"),
+    ({"level": "ring", "rel_sigma": 0.01, "ring_sigma": 0.02}, "choose rel_sigma"),
+    ({"level": "ring", "rel_sigma": 0.01, "dist": "lognormal"}, "lognormal local spread uses"),
+])
+def test_undefined_fabrication_spread_is_explained_before_running(settings, message):
+    """A device description must use each requested tolerance and an implemented distribution."""
+    d = _mini_dict()
+    d["variation"]["ring.monitor.responsivity_a_per_w"] = dict(
+        settings, provenance="assumed", generation="none", source="TEST")
+    with pytest.raises(ConfigError, match=message):
+        io_load_device(d)
+
+
 @pytest.mark.parametrize("seeds", [[1.5], [True], np.array([2**63], dtype=np.uint64)])
 def test_explicit_world_seeds_do_not_silently_change_identity(cfg, seeds):
     with pytest.raises(RealizeError, match="seeds"):
@@ -216,6 +250,28 @@ def test_truncated_tail_reaches_the_device_world():
     p = realize(io_load_device(d), 50, 0, variation="off", thermal_hook=None)
     assert np.all((p.world["dark"] >= 2.0) & (p.world["dark"] <= 2.1))
     assert np.unique(p.world["dark"]).size == 50
+
+
+def test_width_and_gap_with_canceling_linear_loss_slopes_use_the_solver_log_slopes():
+    """A wider guide closes its gap. Equal linear sensitivities can conceal unequal log sensitivities."""
+    d = _mini_dict()
+    d["variation"] = {"geometry": {"width": {"ring_sigma_nm": 0.1}, "width_closes_gaps": True,
+                                   "provenance": "assumed", "generation": "none", "source": "TEST"}}
+    # Both tables have a linear secant of 1 dB/cm/nm across ±1 nm, but different log ratios.
+    d["ring"]["geometry"]["jacobian"]["value"] = {
+        "d": ["width_nm", "gap_drop_nm"], "of": {"alpha_rad_db_per_cm_per_nm": [1, 1]},
+        "evaluations": {
+            "width_nm": {"step_nm": 1, "plus": {"alpha_rad": 4}, "minus": {"alpha_rad": 2}},
+            "gap_drop_nm": {"step_nm": 1, "plus": {"alpha_rad": 3}, "minus": {"alpha_rad": 1}},
+        },
+    }
+    cfg = io_load_device(d)
+    path = "ring.optics.loss_budget.alpha_bend_radiation_db_per_cm"
+    p = realize(cfg, 10, 2, uncertainty="nominal", thermal_hook=None)
+    width_nm = p.diagnostics["geometry_draws_nm"]["width"]
+    # At fixed center spacing the edge gap moves by minus the sampled width.
+    expected = cfg.helper_value_in_si(path) * np.exp(0.5 * (np.log(2) - np.log(3)) * width_nm)
+    np.testing.assert_allclose(p.values[path], expected, rtol=2e-14)
 
 
 def test_geometry_jacobian_correlation():
@@ -286,9 +342,6 @@ def test_thermal_inputs_without_hook(cfg):
 
 
 def test_thermal_hook_auto(cfg):
-    thermal = pytest.importorskip("mrm.plant.thermal")
-    if not hasattr(thermal, "assemble"):
-        pytest.skip("mrm.plant.thermal.assembly_thermal_system not available")
     p = realize(cfg, 4, 0)
     assert p.thermal.system is not None and p.diagnostics["thermal_hook"] == "mrm.plant.thermal"
     assert p.diagnostics["selfheat_lag_gain"] < SELFHEAT_LAG_GAIN_MAX
@@ -334,6 +387,8 @@ def test_g26_device_splitting_is_independent_in_each_world():
     other_device = realize(io_load_device("g26", alts={path: "aim_ring"}), 1, 0, uncertainty="nominal",
                            variation="off", thermal_hook=None)
     batch = realize(cfg, 2, 0, grid={path: [0, 7]}, variation="off", thermal_hook=None)
+    assert batch.helper_select_world(0).flags.backscatter == 0
+    assert batch.helper_select_world(1).flags.backscatter == 1
     assert np.all(nominal.optics.backscatter_splitting_hz == 0)
     assert np.all(other_device.optics.backscatter_splitting_hz == 7e9)
     assert np.all(batch.optics.backscatter_rb[0] == 0)
@@ -390,8 +445,7 @@ def test_lognormal_dist_truncation_is_exact():
 
 
 def test_lag_bound_without_hook_and_without_far_keys():
-    """The interim-model fallback of the self-heating lag bound (the lagged cross-ring gain per substep) works without
-    the optional far-field keys (it raised KeyError before)."""
+    """Setup-only and full thermal assembly give the same optical lag gain when far-field data come from the table."""
     d = _mini_dict()
     for k in ("xt_far_um", "xt_tau_far_s"):
         del d["ring"]["thermal"][k]
@@ -399,7 +453,7 @@ def test_lag_bound_without_hook_and_without_far_keys():
     g_none = realize(cfg, 2, 0, thermal_hook=None).diagnostics["selfheat_lag_gain"]
     g_hook = realize(cfg, 2, 0).diagnostics["selfheat_lag_gain"]
     assert 0 < g_none < SELFHEAT_LAG_GAIN_MAX and 0 < g_hook < SELFHEAT_LAG_GAIN_MAX
-    assert g_none == pytest.approx(g_hook, rel=1.0)                # same order: one law, two bookkeepings
+    assert g_none == g_hook
 
 
 def test_g26_crosstalk_tau_uses_each_rings_radius():
@@ -426,13 +480,10 @@ def test_non_finite_values_are_refused(cfg):
 
 
 def test_select_cuts_nested_thermal_objects(cfg):
-    """select(b) is the B = 1 view everywhere, including the assembled ThermalSystem and ThermalInputs."""
-    thermal = pytest.importorskip("mrm.plant.thermal")
-    if not hasattr(thermal, "assemble"):
-        pytest.skip("mrm.plant.thermal.assembly_thermal_system not available")
+    """Selecting world b is the B = 1 view everywhere, including the assembled ThermalSystem and ThermalInputs."""
     big = realize(cfg, 5, 20)
     one = realize(cfg, 1, 22)
-    sel = big.select(2)
+    sel = big.helper_select_world(2)
     for name in ("taus_s", "res_k_per_w"):
         np.testing.assert_array_equal(getattr(sel.thermal.system, name), getattr(one.thermal.system, name))
     assert sel.thermal.system.helper_world_count == 1
@@ -443,7 +494,19 @@ def test_select_cuts_nested_thermal_objects(cfg):
         assert tin.scaling_hypothesis == one.thermal_inputs.scaling_hypothesis
     assert sel.diagnostics["geometry_draws_nm"]["width"].shape == (1, cfg.helper_ring_count)
     with pytest.raises(IndexError):
-        big.select(5)
+        big.helper_select_world(5)
+
+
+def test_one_world_names_only_its_own_thermal_hypothesis():
+    """The batch can contain two thermal assumptions. A selected bank reports the one used for its time constants."""
+    batch = realize(io_load_device("g26"), 8, 0, uncertainty="sample", variation="sample")
+    hypotheses = batch.thermal_inputs.scaling_hypothesis
+    assert len(set(hypotheses)) == 2
+    for index, hypothesis in enumerate(hypotheses):
+        selected = batch.helper_select_world(index)
+        assert selected.thermal.system.meta["scaling_hypothesis"] == [hypothesis]
+        np.testing.assert_array_equal(selected.thermal.system.taus_s[0], batch.thermal.system.taus_s[index])
+    assert set(batch.thermal.system.meta["scaling_hypothesis"]) == set(hypotheses)
 
 
 def test_thermal_hypotheses_are_switches_not_scales():
@@ -492,3 +555,26 @@ def test_nominal_electronics_keep_known_offsets_without_drawing_mismatch():
             else:
                 assert np.any(realized[0] != realized[1])
         np.testing.assert_array_equal(hw.pw[:, sensing.PW_DNL], 0.0 if mode == "off" else 0.5)
+
+
+def test_worlds_set_the_strength_and_speed_of_heat_reaching_the_monitor():
+    """The preset's site cap and reference distances control the physical path from heater 0 to its monitor."""
+    cfg = io_load_device("g26", overrides={"ring.thermal.site_max_frac": 1.0})
+    grid = {"ring.thermal.site_max_frac": [.02, .09], "ring.thermal.site_ref_um": [60.0, 30.0],
+            "ring.thermal.xt_dist_ref_um": [60.0, 120.0]}
+    batch = realize(cfg, 2, 0, grid=grid, uncertainty="nominal", variation="off")
+    heat = batch.thermal.system
+    path = (heat.lag_src == heat.heater_src[0]) & (heat.lag_obs == heat.pd_obs[0])
+    assert path.sum() == 1
+    # At 25 um the inverse-distance estimate is .03 * reference_distance / 25, capped at the device limit.
+    gain = heat.res_k_per_w[:, path].sum(axis=1) / batch.thermal.z_heater_ring_k_per_w[:, 0]
+    np.testing.assert_allclose(gain, [.02, .036], rtol=1e-12)
+    # Heat diffuses from the ring edge to the PD. The preset's 100 us floor limits the faster device.
+    gap_um = 25.0 - batch.optics.radius_m[:, 0] * 1e6
+    tau_s = np.maximum(100e-6, 4.1e-3 * (gap_um / np.array([60.0, 120.0])) ** 2)
+    np.testing.assert_allclose(heat.taus_s[:, path].ravel(), tau_s, rtol=1e-12)
+    for index in range(2):
+        single = realize(cfg, 1, index, grid={key: [values[index]] for key, values in grid.items()},
+                         uncertainty="nominal", variation="off")
+        np.testing.assert_array_equal(heat.res_k_per_w[index], single.thermal.system.res_k_per_w[0])
+        np.testing.assert_array_equal(heat.taus_s[index], single.thermal.system.taus_s[0])

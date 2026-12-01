@@ -33,22 +33,22 @@ from mrm.params.realization.checks import (
 from mrm.params.realization.geometry import (
     _JACOBIAN_INPUT_DIMS,
     JACOBIAN_TARGETS,
-    _apply_geometry,
-    _apply_variation,
-    _backscatter_rb,
+    _assembly_geometry_variation,
 )
+from mrm.params.realization.fabrication import _assembly_leaf_variation
+from mrm.params.realization.backscatter import _assembly_backscatter_coefficients
+from mrm.params.realization.world_inputs import WorldInputs
+from mrm.params.realization.device_timing import _helper_period_ticks, _assembly_device_timing
+from mrm.params.realization.thermometers import _assembly_thermometers
 from mrm.params.realization.hardware import (
-    _heater,
-    _junction,
-    _monitor,
-    _period_ticks,
-    _temp_sensors,
-    _timing,
+    _assembly_heater,
+    _assembly_junction,
+    _assembly_monitor,
 )
 from mrm.params.realization.heat import (
     SELFHEAT_LAG_GAIN_MAX,
-    _assemble_thermal,
-    _selfheat_lag_gain,
+    _assembly_device_heat_paths,
+    _validation_cross_ring_lag_gain,
 )
 from mrm.params.realization.layout import (
     WORLD_VARIABLES,
@@ -73,7 +73,7 @@ from mrm.params.realization.properties import (
     ThermalInputs,
     ThermalParams,
     TimingParams,
-    _freeze,
+    _packing_readonly_array,
 )
 from mrm.params.realization.world_design import assembly_latin_hypercube_columns
 from mrm.params.realization.world_draws import (
@@ -140,7 +140,7 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
 
     # 0. expand config-unit values to world, ring, or line arrays
     leaf_arrays: dict[str, np.ndarray] = {}
-    # per-element values of table leaves (a hypothesis may set them per world) - only the geometry Jacobians are read (by _apply_geometry)
+    # per-element values of table leaves (a hypothesis may set them per world) - only the geometry Jacobians are read (by _assembly_geometry_variation)
     tables: dict[str, list] = {}
     for path, leaf in cfg.leaves.items():
         key = schema.SCHEMA.get(path)
@@ -280,9 +280,9 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
         if cfg.geometry:
             # the nominal-geometry device of every world (after the uncertainty and the grid, before any device draw) - its relation solve gives the mask radius, the order and the per-pass couplings the anchors mean
             nominal_arrays = {p: a.copy() for p, a in leaf_arrays.items()}
-        geometry_dln_kappa2 = _apply_geometry(cfg, leaf_arrays, tables, element_seeds["device"], layout, B, N,
+        geometry_dln_kappa2 = _assembly_geometry_variation(cfg, leaf_arrays, tables, element_seeds["device"], layout, B, N,
             diagnostics)
-        _apply_variation(cfg, leaf_arrays, element_seeds["device"], layout, B, N, L, diagnostics)
+        _assembly_leaf_variation(cfg, leaf_arrays, element_seeds["device"], layout, B, N, L, diagnostics)
 
     # 4. convert sampled values to SI
     grid_frequencies_hz, directions = assembly_line_frequencies_hz(cfg)
@@ -339,77 +339,59 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
     if individual_solutions:
         diagnostics["relation_notes_by_world"] = [one.notes for one in individual_solutions]
 
-    # 6a. build optics and thermal parameter groups
-    # return the SI value or a shaped default and record why the default was used.
-    # raise an error when the value is absent and no default is provided.
-    def optional(p, shape_like=None, default=None, what="0"):
-        if p in si_values:
-            return np.asarray(si_values[p], dtype=float)
-        if default is None:
-            raise RealizeError(f"{p} is required")
-        diagnostics["defaults_used"].append(f"{p}: absent -> {what}")
-        return np.full(shape_like, default, dtype=float)
+    # Each field carries either one value per world, or one value for each ring or laser in that world.
+    BN, B1, BL = (B, N), (B, 1), (B, L)
+    inputs = WorldInputs(si_values, diagnostics["defaults_used"])
 
-    BN, B1, BL = (B, N), (B, 1), (B, L)                   # per-ring, per-die and per-line shapes
-
-    # `x` as a new (B, N) float array.
-    def per_ring(x):
-        return np.broadcast_to(np.asarray(x, float), BN).copy()
-
-    # `x` as a new (B, 1) float array.
-    def per_die(x):
-        x = np.asarray(x, float)
-        return np.broadcast_to(x.reshape(x.shape[0], 1) if x.ndim == 2 and x.shape[1] == 1 else x, B1).copy()
-
-    s0 = per_ring(si_values[relations.P_S0])
-    beta = per_die(si_values["derived.thermal.beta_eff_per_k"])
-    t0 = per_die(si_values[relations.P_T0])
-    q_l = per_ring(si_values[relations.P_QL])
-    lam_res = per_ring(si_values["derived.optics.lambda_res_cold_m"])
+    s0 = inputs.packing_field(relations.P_S0, BN)
+    beta = inputs.packing_field("derived.thermal.beta_eff_per_k", B1)
+    t0 = inputs.packing_field(relations.P_T0, B1)
+    q_l = inputs.packing_field(relations.P_QL, BN)
+    lam_res = inputs.packing_field("derived.optics.lambda_res_cold_m", BN)
     optics = OpticsParams(
-        lambda_line_m=per_ring(line_wavelengths_m), lambda_res_cold_m=lam_res,
-        resonance_offset_m=per_ring(si_values[relations.P_OFFSET]),
-        t_ref_k=per_die(si_values[relations.P_OFFSET_T]),
-        bias_ref_v=per_die(optional("ring.optics.resonance_offset_ref_bias_v", B1, 0.0, "0 V")),
-        radius_m=per_ring(si_values[relations.P_RADIUS]), length_m=per_ring(si_values["derived.optics.length_m"]),
-        n_eff=per_ring(si_values["derived.optics.n_eff_phase"]), n_eff_configured=per_ring(si_values[relations.P_NEFF]),
-        n_g=per_ring(si_values[relations.P_NG]),
-        dn_g_dlambda_per_m=per_ring(optional("ring.optics.dn_g_dlambda_per_nm", BN, 0.0)),
-        order=np.broadcast_to(si_values[relations.P_ORDER], BN).astype(np.int64).copy(),
-        fsr_hz=per_ring(si_values["derived.optics.fsr_hz"]),
-        round_trip_time_s=per_ring(si_values["derived.optics.round_trip_time_s"]), q_loaded=q_l,
-        q_intrinsic=per_ring(si_values[relations.P_QI]), q_through=per_ring(si_values[relations.P_QT]),
-        q_drop=per_ring(si_values[relations.P_QD]),
-        kappa2_through=per_ring(si_values["derived.optics.kappa2_through"]),
-        kappa2_drop=per_ring(si_values["derived.optics.kappa2_drop"]),
-        round_trip_amplitude=per_ring(si_values["derived.optics.round_trip_amplitude"]),
-        alpha_i_per_m=per_ring(si_values["derived.optics.alpha_i_per_m"]),
-        alpha_heat_per_m=per_ring(si_values["derived.optics.alpha_heat_per_m"]),
-        heat_fraction=per_ring(si_values[relations.P_ETA]) if relations.P_ETA in si_values else per_ring(
-            si_values["derived.optics.alpha_heat_per_m"] / si_values["derived.optics.alpha_i_per_m"]),
-        dln_kappa2_through_dlambda_per_m=per_ring(optional("ring.optics.dln_kappa2_through_dlambda_per_nm", BN,
-                                                           0.0)),
-        dln_kappa2_drop_dlambda_per_m=per_ring(optional("ring.optics.dln_kappa2_drop_dlambda_per_nm", BN, 0.0)),
-        dln_alpha_dt_ring_per_k=per_ring(optional("ring.optics.dln_alpha_dt_ring_per_k", BN, 0.0)),
-        dln_alpha_dt_heater_per_k=per_ring(optional("ring.optics.dln_alpha_dt_heater_per_k", BN, 0.0)),
-        dn_eff_dt_per_k=per_ring(si_values[relations.P_DNDT]),
-        d2n_eff_dt2_per_k2=per_ring(si_values["derived.optics.d2n_eff_dt2_per_k2"]),
-        alpha_l_per_k=per_die(si_values[relations.P_ALPHA_L]),
-        alpha_l_slope_per_k2=per_die(optional(relations.P_ALPHA_L_SLOPE, B1, 0.0)),
-        backscatter_splitting_hz=per_ring(optional("ring.optics.backscatter_splitting_ghz", BN, 0.0, "zero splitting when unspecified")),
+        lambda_line_m=line_wavelengths_m.copy(), lambda_res_cold_m=lam_res,
+        resonance_offset_m=inputs.packing_field(relations.P_OFFSET, BN),
+        t_ref_k=inputs.packing_field(relations.P_OFFSET_T, B1),
+        bias_ref_v=inputs.packing_field("ring.optics.resonance_offset_ref_bias_v", B1, 0.0, "0 V"),
+        radius_m=inputs.packing_field(relations.P_RADIUS, BN), length_m=inputs.packing_field("derived.optics.length_m", BN),
+        n_eff=inputs.packing_field("derived.optics.n_eff_phase", BN), n_eff_configured=inputs.packing_field(relations.P_NEFF, BN),
+        n_g=inputs.packing_field(relations.P_NG, BN),
+        dn_g_dlambda_per_m=inputs.packing_field("ring.optics.dn_g_dlambda_per_nm", BN, 0.0),
+        order=np.broadcast_to(si_values[relations.P_ORDER], BN).astype(np.int64),
+        fsr_hz=inputs.packing_field("derived.optics.fsr_hz", BN),
+        round_trip_time_s=inputs.packing_field("derived.optics.round_trip_time_s", BN), q_loaded=q_l,
+        q_intrinsic=inputs.packing_field(relations.P_QI, BN), q_through=inputs.packing_field(relations.P_QT, BN),
+        q_drop=inputs.packing_field(relations.P_QD, BN),
+        kappa2_through=inputs.packing_field("derived.optics.kappa2_through", BN),
+        kappa2_drop=inputs.packing_field("derived.optics.kappa2_drop", BN),
+        round_trip_amplitude=inputs.packing_field("derived.optics.round_trip_amplitude", BN),
+        alpha_i_per_m=inputs.packing_field("derived.optics.alpha_i_per_m", BN),
+        alpha_heat_per_m=inputs.packing_field("derived.optics.alpha_heat_per_m", BN),
+        heat_fraction=inputs.packing_field(relations.P_ETA, BN) if relations.P_ETA in si_values else (
+            inputs.packing_field("derived.optics.alpha_heat_per_m", BN) / inputs.packing_field("derived.optics.alpha_i_per_m", BN)),
+        dln_kappa2_through_dlambda_per_m=inputs.packing_field("ring.optics.dln_kappa2_through_dlambda_per_nm", BN,
+                                                           0.0),
+        dln_kappa2_drop_dlambda_per_m=inputs.packing_field("ring.optics.dln_kappa2_drop_dlambda_per_nm", BN, 0.0),
+        dln_alpha_dt_ring_per_k=inputs.packing_field("ring.optics.dln_alpha_dt_ring_per_k", BN, 0.0),
+        dln_alpha_dt_heater_per_k=inputs.packing_field("ring.optics.dln_alpha_dt_heater_per_k", BN, 0.0),
+        dn_eff_dt_per_k=inputs.packing_field(relations.P_DNDT, BN),
+        d2n_eff_dt2_per_k2=inputs.packing_field("derived.optics.d2n_eff_dt2_per_k2", BN),
+        alpha_l_per_k=inputs.packing_field(relations.P_ALPHA_L, B1),
+        alpha_l_slope_per_k2=inputs.packing_field(relations.P_ALPHA_L_SLOPE, B1, 0.0),
+        backscatter_splitting_hz=inputs.packing_field("ring.optics.backscatter_splitting_ghz", BN, 0.0, "zero splitting when unspecified"),
         fwhm_hz=C0 / (lam_res * q_l),
-        alpha_fca_per_m=per_ring(si_values[relations.P_A_FCA]) if relations.P_A_FCA in si_values else np.full(BN,
+        alpha_fca_per_m=inputs.packing_field(relations.P_A_FCA, BN) if relations.P_A_FCA in si_values else np.full(BN,
             np.nan),
-        backscatter_rb=_backscatter_rb(cfg, si_values, element_seeds["device"], variation_mode, B, N),
+        backscatter_rb=_assembly_backscatter_coefficients(cfg, si_values, element_seeds["device"], variation_mode, B, N),
     )
-    s_lock = per_ring(si_values["derived.thermal.s_lock_m_per_k"])     # m/K - dlambda/dT at the lock temperature
-    z_h = per_ring(si_values[relations.P_Z])                           # K/W - Z_heater->ring(0)
-    z_ratio = per_die(si_values["ring.thermal.z_ratio_opt_heater"])
+    s_lock = inputs.packing_field("derived.thermal.s_lock_m_per_k", BN)     # m/K - dlambda/dT at the lock temperature
+    z_h = inputs.packing_field(relations.P_Z, BN)                           # K/W - Z_heater->ring(0)
+    z_ratio = inputs.packing_field("ring.thermal.z_ratio_opt_heater", B1)
     z_opt = z_h * z_ratio                                         # K/W - Z_opt->ring(0)
     thermal_core = dict(
         dlambda_dt_s0_m_per_k=s0, dlambda_dt_beta_per_k=beta, dlambda_dt_t0_k=t0,
-        t_ring_lock_k=per_ring(si_values[relations.P_TLOCK]), s_lock_m_per_k=s_lock,
-        heater_efficiency_m_per_w=per_ring(si_values[relations.P_EFF]), z_heater_ring_k_per_w=z_h,
+        t_ring_lock_k=inputs.packing_field(relations.P_TLOCK, BN), s_lock_m_per_k=s_lock,
+        heater_efficiency_m_per_w=inputs.packing_field(relations.P_EFF, BN), z_heater_ring_k_per_w=z_h,
         z_ratio_opt_heater=z_ratio, z_opt_ring_k_per_w=z_opt, self_heating_gain_m_per_w=s_lock * z_opt)
 
     # 6b. thermal inputs and the assembly hook (owned by mrm.plant.thermal)
@@ -418,7 +400,7 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
         if p.startswith("ring.thermal.") and (p.endswith("_s") or p.endswith("_frac") or p.endswith("_um")):
             if p in si_values and schema.SCHEMA[p].level != "ring":
                 nm = p.rsplit(".", 1)[1]
-                interim[nm[:-3] + "_m" if nm.endswith("_um") else nm] = per_die(si_values[p])   # SI names (um -> m)
+                interim[nm[:-3] + "_m" if nm.endswith("_um") else nm] = inputs.packing_field(p, B1)   # SI names (um -> m)
     # untargeted interval/dist draws under uncertainty.thermal.* are ThermalScales factors - hypotheses there (for example thermal.family and thermal.stack) act through their per-world switches and leaves, not as scales
     scales = {n[len("thermal."):]: np.asarray(v) for n, v in world.items() if n.startswith("thermal.")
               and cfg.uncertainty[n].fields.get("target") is None and cfg.uncertainty[n].fields.get("kind") != "hypothesis"}
@@ -428,73 +410,66 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
     sites = dict(cfg.helper_device_value("layout.sites") or {})
     sensor_records = list(cfg.helper_device_value("temp_sensors") or [])
     thermal_inputs = ThermalInputs(
-        model="interim", rom_path=None, interim=interim, z_heater_ring_k_per_w=_freeze(z_h),
-        z_opt_ring_k_per_w=_freeze(z_opt), dlambda_dt_s0_m_per_k=_freeze(s0),
-        dlambda_dt_beta_per_k=_freeze(beta), dlambda_dt_t0_k=_freeze(t0),
-        family=_freeze(switches["ring.thermal.family"]), family_names=family_key.enum,
-        stack=_freeze(switches["ring.thermal.stack"]), stack_names=stack_key.enum, scales=scales,
+        model="interim", rom_path=None, interim=interim, z_heater_ring_k_per_w=_packing_readonly_array(z_h),
+        z_opt_ring_k_per_w=_packing_readonly_array(z_opt), dlambda_dt_s0_m_per_k=_packing_readonly_array(s0),
+        dlambda_dt_beta_per_k=_packing_readonly_array(beta), dlambda_dt_t0_k=_packing_readonly_array(t0),
+        family=_packing_readonly_array(switches["ring.thermal.family"]), family_names=family_key.enum,
+        stack=_packing_readonly_array(switches["ring.thermal.stack"]), stack_names=stack_key.enum, scales=scales,
         dt_s=float(cfg.helper_value_in_si("sim.dt_plant_s")),
         scaling_hypothesis=tuple(scaling_key.enum[int(c)] for c in switches[scaling_key.path][:, 0]),
         sites_um=sites, temp_sensors=sensor_records, ring_pitch_um=cfg.helper_device_value("layout.ring_pitch_um"))
-    system = None
-    thermal_module = None
-    if thermal_hook == "auto":
-        try:
-            from mrm.plant import thermal as thermal_module  # optional at import
-        except ImportError:
-            thermal_module = None
-        if thermal_module is not None and not hasattr(thermal_module, "assembly_thermal_system"):
-            thermal_module = None
-    elif thermal_hook is not None:
-        thermal_module = thermal_hook            # a module-like object exposing the same API (tests)
-    if thermal_module is not None:
-        system = _assemble_thermal(thermal_module, cfg, thermal_inputs, si_values, N)
-    diagnostics["thermal_hook"] = getattr(thermal_module, "__name__", None) if thermal_module is not None else None
+    if thermal_hook == "auto" or thermal_hook is None:
+        from mrm.plant import thermal as thermal_module
+    else:
+        thermal_module = thermal_hook
+    # A setup-only request checks precisely the cross-ring optical paths used by a full run.
+    heat_for_check = _assembly_device_heat_paths(
+        thermal_module, cfg, thermal_inputs, si_values, N, optical_paths_only=thermal_hook is None)
+    system = None if thermal_hook is None else heat_for_check
+    diagnostics["thermal_hook"] = getattr(thermal_module, "__name__", None) if system is not None else None
     thermal = ThermalParams(**thermal_core, system=system, inputs=thermal_inputs)
 
     # 6c. remaining groups
-    junction = _junction(si_values, optional, per_ring, per_die, BN, B1)
-    heater = _heater(cfg, si_values, switches, optional, per_ring, per_die, BN, B1, element_seeds["device"], variation_mode)
-    timing = _timing(cfg, si_values, latency_scale, diagnostics)
+    junction = _assembly_junction(inputs, BN, B1)
+    heater = _assembly_heater(cfg, inputs, switches, BN, B1, element_seeds["device"], variation_mode)
+    timing = _assembly_device_timing(cfg, si_values, latency_scale)
     bias = BiasDacParams(
-        bits=int(cfg.helper_device_value("ring.bias_dac.bits")), v_min_v=per_die(si_values["ring.bias_dac.v_min_v"]),
-        v_max_v=per_die(si_values["ring.bias_dac.v_max_v"]),
-        update_period_ticks=_period_ticks(cfg, "ring.bias_dac.update_rate_hz", default=1),
-        slew_v_per_s=per_die(optional("ring.bias_dac.slew_v_per_s", B1, np.inf, "inf (unlimited)")),
-        settle_tau_s=per_die(optional("ring.bias_dac.settle_tau_s", B1, 0.0, "0 (no filter)")),
-        noise_rms_codes=per_die(optional("ring.bias_dac.noise_rms_codes", B1, 0.0)))
+        bits=int(cfg.helper_device_value("ring.bias_dac.bits")), v_min_v=inputs.packing_field("ring.bias_dac.v_min_v", B1),
+        v_max_v=inputs.packing_field("ring.bias_dac.v_max_v", B1),
+        update_period_ticks=_helper_period_ticks(cfg, "ring.bias_dac.update_rate_hz", default=1),
+        slew_v_per_s=inputs.packing_field("ring.bias_dac.slew_v_per_s", B1, np.inf, "inf (unlimited)"),
+        settle_tau_s=inputs.packing_field("ring.bias_dac.settle_tau_s", B1, 0.0, "0 (no filter)"),
+        noise_rms_codes=inputs.packing_field("ring.bias_dac.noise_rms_codes", B1, 0.0))
     if np.any(bias.v_max_v <= bias.v_min_v):
         raise RealizeError("ring.bias_dac: v_max_v must exceed v_min_v")
-    monitor = _monitor(cfg, si_values, timing, optional, per_ring, per_die, BN, B1, variation_mode)
-    temp_sensors = _temp_sensors(cfg, layout, element_seeds["device"], latency_scale, B, timing.dt_s, variation_mode)
+    monitor = _assembly_monitor(cfg, inputs, timing, BN, B1, variation_mode)
+    temp_sensors = _assembly_thermometers(cfg, layout, element_seeds["device"], latency_scale, B, timing.dt_s, variation_mode)
     datapath_default = "nan (mrm.plant.datapath default)"
     datapath = DatapathParams(
-        bitrate_hz=per_die(optional("datapath.bitrate_gbps", B1, np.nan, "nan (absent)")),
+        bitrate_hz=inputs.packing_field("datapath.bitrate_gbps", B1, np.nan, "nan (absent)"),
         bitstat_window_bits=int(cfg.helper_device_value("datapath.bitstat_window_bits") or 0),
-        error_count_period_ticks=_period_ticks(cfg, "datapath.error_count_period_s", default=0, rate=False),
-        transition_density=per_die(optional("datapath.transition_density", B1, np.nan, "nan (absent)")),
-        driver_output_resistance_ohm=per_die(optional("driver.output_resistance_ohm", B1, np.nan, "nan (absent)")),
-        driver_static_power_w=per_die(optional("driver.static_power_mw", B1, 0.0)),
-        driver_energy_per_transition_j=per_die(optional("driver.energy_per_transition_fj", B1, 0.0)),
-        swing_pp_v=per_ring(optional("driver.swing_pp_v", BN, np.nan, "nan (absent)")),
+        error_count_period_ticks=_helper_period_ticks(cfg, "datapath.error_count_period_s", default=0, rate=False),
+        transition_density=inputs.packing_field("datapath.transition_density", B1, np.nan, "nan (absent)"),
+        driver_output_resistance_ohm=inputs.packing_field("driver.output_resistance_ohm", B1, np.nan, "nan (absent)"),
+        driver_static_power_w=inputs.packing_field("driver.static_power_mw", B1, 0.0),
+        driver_energy_per_transition_j=inputs.packing_field("driver.energy_per_transition_fj", B1, 0.0),
+        swing_pp_v=inputs.packing_field("driver.swing_pp_v", BN, np.nan, "nan (absent)"),
         level_convention=switches["driver.level_convention"].copy(),
-        rx_sensitivity_oma_w=per_ring(optional("datapath.rx_sensitivity_oma_dbm", BN, np.nan, datapath_default)),
-        ber_ref=per_die(optional("datapath.ber_ref", B1, np.nan, datapath_default)),
-        link_transmission=per_die(np.exp(-optional("datapath.link_loss_db", B1, np.nan, datapath_default))),
-        ber_floor=per_die(optional("datapath.ber_floor", B1, np.nan, datapath_default)),
-        bitstat_bw_hz=per_die(optional("datapath.bitstat_bw_ghz", B1, np.nan, datapath_default)),
-        bitstat_noise_a_per_rt_hz=per_die(optional("datapath.bitstat_noise_pa_per_rt_hz", B1, np.nan,
-                                                   "nan (the monitor TIA density)")))
-    line_power_w = np.broadcast_to(np.asarray(si_values["laser.power_per_line_dbm"], float),
-        BL).copy()   # W (SI of dBm)
-    actual_frequencies_hz = grid_frequencies_hz[None,
-        :] + np.broadcast_to(np.asarray(optional("laser.line_offset_ghz", BL, 0.0), float), BL)
+        rx_sensitivity_oma_w=inputs.packing_field("datapath.rx_sensitivity_oma_dbm", BN, np.nan, datapath_default),
+        ber_ref=inputs.packing_field("datapath.ber_ref", B1, np.nan, datapath_default),
+        link_transmission=np.exp(-inputs.packing_field("datapath.link_loss_db", B1, np.nan, datapath_default)),
+        ber_floor=inputs.packing_field("datapath.ber_floor", B1, np.nan, datapath_default),
+        bitstat_bw_hz=inputs.packing_field("datapath.bitstat_bw_ghz", B1, np.nan, datapath_default),
+        bitstat_noise_a_per_rt_hz=inputs.packing_field("datapath.bitstat_noise_pa_per_rt_hz", B1, np.nan,
+                                                   "nan (the monitor TIA density)"))
+    line_power_w = inputs.packing_field("laser.power_per_line_dbm", BL)
+    actual_frequencies_hz = grid_frequencies_hz[None, :] + inputs.packing_field("laser.line_offset_ghz", BL, 0.0)
     laser = LaserParams(
         line_freq_hz=actual_frequencies_hz, line_freq_grid_hz=grid_frequencies_hz, power_w=line_power_w,
-        input_transmission=per_die(np.exp(-np.asarray(si_values["optical_path.chip_input_loss_db"], float))),
-        bus_loss_per_m=per_die(optional("optical_path.bus_loss_db_per_mm", B1, 0.0)),
-        rin_per_hz=per_die(optional("laser.rin_db_per_hz", B1, 0.0)),
-        linewidth_hz=per_die(optional("laser.linewidth_mhz", B1, 0.0)),
+        input_transmission=np.exp(-inputs.packing_field("optical_path.chip_input_loss_db", B1)),
+        bus_loss_per_m=inputs.packing_field("optical_path.bus_loss_db_per_mm", B1, 0.0),
+        rin_per_hz=inputs.packing_field("laser.rin_db_per_hz", B1, 0.0),
+        linewidth_hz=inputs.packing_field("laser.linewidth_mhz", B1, 0.0),
         direction=directions, **_assembly_line_metadata(cfg, L))
     flags = FidelityFlags(
         self_heating=1,
@@ -510,22 +485,22 @@ def realize(cfg: "Config", batch: int = 1, seeds: int | np.ndarray | dict = 0, g
     _validation_finite_device_inputs(optics, thermal, heater, laser, junction)
 
     # 7b. check the numerical cross-ring lag and physical relation closure
-    lag = _selfheat_lag_gain(cfg, optics, thermal, laser, layout, timing.dt_s, system, thermal_module)
+    lag = _validation_cross_ring_lag_gain(optics, thermal, laser, timing.dt_s, heat_for_check, thermal_module)
     diagnostics["selfheat_lag_gain"] = lag
-    if lag is not None and not lag < SELFHEAT_LAG_GAIN_MAX:
+    if not lag < SELFHEAT_LAG_GAIN_MAX:
         raise RealizeError(f"self-heating: the lagged cross-ring optical heating has a per-substep gain of {lag:.3g} "
                            f">= {SELFHEAT_LAG_GAIN_MAX} at dt = {timing.dt_s:g} s; reduce sim.dt_plant_s")
     bad = {k: v for k, v in residuals.items() if not v <= 1e-12}      # nan (a non-finite input) fails too
     if bad:
         raise RealizeError(f"relations do not close to 1e-12 after realize(): {bad}")
 
-    frozen_world = {k: _freeze(np.asarray(v)) for k, v in world.items()}
-    frozen_values = {k: _freeze(np.asarray(v)) if isinstance(v, np.ndarray) else v for k, v in si_values.items()}
-    frozen_values.update({f"switch.{k}": _freeze(v) for k, v in switches.items()})
+    frozen_world = {k: _packing_readonly_array(np.asarray(v)) for k, v in world.items()}
+    frozen_values = {k: _packing_readonly_array(np.asarray(v)) if isinstance(v, np.ndarray) else v for k, v in si_values.items()}
+    frozen_values.update({f"switch.{k}": _packing_readonly_array(v) for k, v in switches.items()})
     return PlantParams(
         batch=B, n_rings=N, n_lines=L, optics=optics, thermal=thermal, junction=junction, heater=heater,
         bias_dac=bias, monitor=monitor, temp_sensors=temp_sensors, datapath=datapath, laser=laser, layout=layout,
         timing=timing, flags=flags, world=frozen_world, world_choices=world_choices,
-        seeds={k: _freeze(v) for k, v in element_seeds.items()}, config_hash=cfg.helper_device_fingerprint(), values=frozen_values,
+        seeds={k: _packing_readonly_array(v) for k, v in element_seeds.items()}, config_hash=cfg.helper_device_fingerprint(), values=frozen_values,
         derivations=dict(ctx.derivations), diagnostics=diagnostics, thermal_inputs=thermal_inputs,
         derivations_by_world=tuple(one.derivations for one in individual_solutions))

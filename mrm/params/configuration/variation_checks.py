@@ -68,6 +68,15 @@ def _validation_device_variation(
         # Exponential spatial correlation requires a positive finite decay length.
         if corr is not None and not (_validation_finite_number(corr) and corr > 0):
             errs.append(f"{where}.corr_length_um: must be a number > 0")
+        # Spatial separation is defined between physical rings on the die.
+        if corr is not None and level != "ring":
+            errs.append(f"{where}.corr_length_um: spatial correlation needs level ring")
+        # A fractional tolerance already defines the local spread and would hide a second ring or line sigma.
+        if entry.fields.get("rel_sigma") and any(entry.fields.get(f) for f in ("ring_sigma", "line_sigma")):
+            errs.append(f"{where}: choose rel_sigma or a local ring_sigma/line_sigma for this property")
+        # A linear fractional perturbation has a different distribution from exponentiating a normal draw.
+        if entry.fields.get("rel_sigma") and dist == "lognormal":
+            errs.append(f"{where}: a lognormal local spread uses ring_sigma or line_sigma in log units")
         sigma_fields = [f for f in ("die_sigma", "ring_sigma", "line_sigma", "rel_sigma") if f in entry.fields]
         # A variation entry must specify the magnitude of at least one random component.
         if not sigma_fields:

@@ -523,3 +523,16 @@ def test_symbol_tables_name_real_values(model):
         if n.get("symbol"):
             t = n.get("symbol_text", "")
             assert t and not set(t) & set("\\{}"), f"{n['id']}: plain label {t!r} of {n['symbol']!r}"
+
+
+def test_fabricated_device_fields_trace_to_their_specific_inputs_and_random_draws(model):
+    """A reader following one ring's splitting or hardware error should find the property and its draw."""
+    nodes = {node["id"]: node for node in model["nodes"]}
+    for key, draw in [("optics.backscatter_rb", "ring.optics.backscatter"),
+                      ("heater.dac_bit_err_z", "ring.heater.dac_bit_errors"),
+                      ("temp_sensors.offset_k", "temp_sensors.offset")]:
+        assert any(f"'{draw}'" in detail for detail in nodes[f"pp.{key}"]["draws"])
+    backscatter_inputs = set(nodes["pp.optics.backscatter_rb"]["sources"])
+    assert {"ring.optics.backscatter_splitting_ghz", "derived.optics.fsr_hz"} <= backscatter_inputs
+    assert "ring.geometry.jacobian" not in backscatter_inputs
+    assert nodes["pp.junction.fill_fraction"]["sources"] == ["ring.junction.fill_fraction"]

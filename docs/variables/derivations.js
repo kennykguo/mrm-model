@@ -17,24 +17,24 @@ export const DEFINITIONS = [
   {id:'equation.fsr_si',name:'free spectral range in hertz',symbol:raw`\Delta f_{\mathrm{FSR}}`,unit:'Hz',family:'equation',
     formula_tex:raw`\Delta f_{\mathrm{FSR}}=(10^{12}\,\mathrm{Hz/THz})\,\Delta f_{\mathrm{FSR,THz}}`,
     equivalent:raw`\Delta f_{\mathrm{FSR}}=\frac{c}{n_g L}`,meaning:'convert the preset FSR to SI. the preset supplies the FSR and group index, then derives the radius; the geometry identity is the same constraint read in another direction.',
-    aliases:['FSR','fsr_hz','free spectral range'],inputs:[cfg('ring.optics.fsr_thz')],source_ids:['fn:mrm.params.relations._solve_r3_geometry'],records:['cfg.derived.optics.fsr_hz','pp.optics.fsr_hz']},
+    aliases:['FSR','fsr_hz','free spectral range'],inputs:[cfg('ring.optics.fsr_thz')],source_ids:['fn:mrm.params.device_relations.geometry._solve_r3_geometry'],records:['cfg.derived.optics.fsr_hz','pp.optics.fsr_hz']},
   {id:'equation.splitting_si',name:'configured mode splitting in hertz',symbol:raw`\Delta f_{\mathrm{split}}`,unit:'Hz',family:'equation',
     formula_tex:raw`\Delta f_{\mathrm{split}}=(10^9\,\mathrm{Hz/GHz})\,\Delta f_{\mathrm{split,GHz}}`,
     meaning:'convert the device’s resonance separation from GHz to Hz. A zero separation gives an unsplit resonance.',
-    aliases:['splitting','mode splitting','backscatter_splitting_hz'],inputs:[cfg('ring.optics.backscatter_splitting_ghz')],source_ids:['fn:mrm.params.realize._backscatter_rb']},
+    aliases:['splitting','mode splitting','backscatter_splitting_hz'],inputs:[cfg('ring.optics.backscatter_splitting_ghz')],source_ids:['fn:mrm.params.realization.backscatter._assembly_backscatter_coefficients']},
   {id:'equation.beta_nominal',name:'nominal complex coupling in cycles per second',symbol:raw`\beta_n`,unit:'Hz',family:'equation',
     formula_tex:raw`\beta_n=\Delta f_{\mathrm{split}}/2`,
     meaning:'each nominal resonance order uses half the device splitting. When sampling device variation, the complex coefficient has that root-mean-square magnitude.',
-    aliases:['beta','beta_hz','half_splitting_hz','beta_n'],inputs:['equation.splitting_si'],source_ids:['fn:mrm.params.realize._backscatter_rb'],scope:'n identifies the resonance order. The nominal calculation uses the preset value before device variation.'},
+    aliases:['beta','beta_hz','half_splitting_hz','beta_n'],inputs:['equation.splitting_si'],source_ids:['fn:mrm.params.realization.backscatter._assembly_backscatter_coefficients'],scope:'n identifies the resonance order. The nominal calculation uses the preset value before device variation.'},
   {id:'equation.round_trip_backscatter',name:'complex coupling per round trip',symbol:raw`r_{b,n}`,unit:'1',family:'equation',
     formula_tex:raw`r_{b,n}=\frac{2\pi\beta_n}{\Delta f_{\mathrm{FSR}}}`,
     meaning:'convert the complex coupling rate in Hz to a dimensionless coupling per ring trip',
-    aliases:['r_b','rb','rb_n','round trip backscatter','backscatter_rb'],inputs:['constant.pi','equation.beta_nominal','equation.fsr_si'],source_ids:['fn:mrm.plant.optical.coupling.physics_backscatter_hz_to_round_trip_coupling','fn:mrm.params.realize._backscatter_rb'],records:['pp.optics.backscatter_rb']},
+    aliases:['r_b','rb','rb_n','round trip backscatter','backscatter_rb'],inputs:['constant.pi','equation.beta_nominal','equation.fsr_si'],source_ids:['fn:mrm.plant.optical.coupling.physics_backscatter_hz_to_round_trip_coupling','fn:mrm.params.realization.backscatter._assembly_backscatter_coefficients'],records:['pp.optics.backscatter_rb']},
   {id:'equation.round_trip_delay',name:'round-trip group delay',symbol:raw`t_{\mathrm{rt}}`,unit:'s',family:'equation',
     formula_tex:raw`t_{\mathrm{rt}}=\frac{n_g L}{c}`,
     equivalent:raw`t_{\mathrm{rt}}=\tau_{\mathrm{rt}}=T_{\mathrm{rt}}=\frac{1}{\Delta f_{\mathrm{FSR}}}`,
     meaning:'divide the ring length by group velocity c/n_g. this also equals the inverse FSR. the preset supplies FSR and group index, then derives the radius and length; the code and reference use several names for the resulting delay.',
-    aliases:['t_rt','t_rt_s','T_rt','tau_rt','round_trip_time_s','round trip time'],inputs:['cfg.ring.optics.n_g','cfg.derived.optics.length_m','constant.c'],source_ids:['fn:mrm.params.relations._solve_r3_geometry'],records:['cfg.derived.optics.round_trip_time_s','pp.optics.round_trip_time_s']},
+    aliases:['t_rt','t_rt_s','T_rt','tau_rt','round_trip_time_s','round trip time'],inputs:['cfg.ring.optics.n_g','cfg.derived.optics.length_m','constant.c'],source_ids:['fn:mrm.params.device_relations.geometry._solve_r3_geometry'],records:['cfg.derived.optics.round_trip_time_s','pp.optics.round_trip_time_s']},
   {id:BACKSCATTER_TARGET,name:'TCMT complex backscatter rate',symbol:'g',unit:'rad/s',family:'equation',
     formula_tex:raw`g_n=\frac{r_{b,n}}{t_{\mathrm{rt}}}`,
     equivalent:raw`g_n=2\pi\beta_n`,
@@ -65,14 +65,10 @@ export function buildGraph(data, sourceIndex) {
   for(const [from,to,kind] of sourceIndex.edges)edges.push({from,to,kind});
   for(const definition of [...DEFINITIONS,...MODEL_CONTEXTS])nodes.set(definition.id,{...definition,physics:true,boundary:definition.family==='model assumption'?'stated compact-model assumption':definition.family==='numerical method'?'chosen numerical method':'physical definition'});
 
-  // Resolve source functions by exact terminal name when the module has a private implementation name.
+  // Source IDs refer to definitions in the generated index. The source-location tests check every authored ID.
   for(const definition of [...DEFINITIONS,...MODEL_CONTEXTS]) {
     const n=nodes.get(definition.id);
-    n.source_ids=(definition.source_ids||[]).map(id=>{
-      if(nodes.has(id))return id;
-      const name=id.split('.').pop().replace(/^_/,'');
-      return [...nodes.keys()].find(k=>k.startsWith('fn:mrm.params.relations.') && k.split('.').pop().replace(/^_/,'').toLowerCase()===name.toLowerCase()) || id;
-    }).filter(id=>nodes.has(id));
+    n.source_ids=(definition.source_ids||[]).filter(id=>nodes.has(id));
     for(const from of definition.inputs)if(nodes.has(from))edges.push({from,to:definition.id,kind:'equation input'});
     for(const record of definition.records||[])if(nodes.has(record))edges.push({from:definition.id,to:record,kind:'defined by'});
     for(const consumer of definition.applies_to||[])if(nodes.has(consumer))edges.push({from:definition.id,to:consumer,kind:definition.family==='numerical method'?'numerical method':'model assumption'});

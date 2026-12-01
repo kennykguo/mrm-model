@@ -424,14 +424,14 @@ class InterimRom:
     xt_floor_frac: Any = 0.015
     xt_next_frac: Any = None
     xt_tau_ref_s: Any = 4.1e-3
-    xt_dist_ref_um: float = 60.0
+    xt_dist_ref_um: ArrayLike = 60.0
     xt_tau_min_s: Any = 1.0e-4
     xt_tau_far_s: Any = None
-    xt_far_um: float = 100.0
+    xt_far_um: ArrayLike = 100.0
     xt_tau_law: str = "capped"
     crosstalk_dynamics: str = "imec"
-    site_ref_um: float = 60.0
-    site_max_frac: float = 1.0
+    site_ref_um: ArrayLike = 60.0
+    site_max_frac: ArrayLike = 1.0
     site_floor_frac: Any = None
     ring_radius_um: Any = 7.5
     pd_offset_um: tuple[float, float] = (0.0, 25.0)
@@ -479,10 +479,10 @@ class InterimRom:
 def physics_crosstalk_time_constant_s(
     d_um: ArrayLike,  # d_um = d (um) - source-to-victim distance or site centre distance - type array-like, broadcast input shape
     tau_ref_s: ArrayLike = 4.1e-3,  # tau_ref_s = tau_ref (s) - reference or minimum crosstalk time constant - type array-like, broadcast input shape
-    dist_ref_um: float = 60.0,  # dist_ref_um = d_ref (um) - reference distance for the diffusion law - type float scalar
+    dist_ref_um: ArrayLike = 60.0,  # dist_ref_um = d_ref (um) - reference distance for the diffusion law in each device - type array-like, broadcast input shape
     tau_min_s: ArrayLike = 1.0e-4,  # tau_min_s = tau_min (s) - reference or minimum crosstalk time constant - type array-like, broadcast input shape
     tau_far_s: ArrayLike | None = None,  # tau_far_s = tau_far (s) - optional far-field time constant, or the extracted distance table - type array-like or None, broadcast with gap and near-field times
-    far_um: float = 100.0,  # far_um = d_far (um) - near-field cutoff for the literal distance law - type float scalar
+    far_um: ArrayLike = 100.0,  # far_um = d_far (um) - near-field cutoff for the literal distance law in each device - type array-like, broadcast input shape
     law: str = "capped",  # law = law (1) - capped or literal distance law - type str
 ) -> (
     RealValue  # return = tau_cross (s) - crosstalk time constant at each distance - type real scalar or float64 ndarray, shape broadcast input shape
@@ -490,7 +490,7 @@ def physics_crosstalk_time_constant_s(
     # d is the source-to-observer separation in micrometres.
     d = np.asarray(d_um, dtype=np.float64)
     # the near-field diffusion law makes twice the reference gap take four times as long, before the limits apply.
-    near = np.maximum(np.asarray(tau_min_s, float), np.asarray(tau_ref_s, float) * (d / float(dist_ref_um)) ** 2)
+    near = np.maximum(np.asarray(tau_min_s, float), np.asarray(tau_ref_s, float) * (d / np.asarray(dist_ref_um, dtype=np.float64)) ** 2)
     # use the measured distance table when a far-field time is unspecified.
     if tau_far_s is None:
         # interpolate the measured rise time between the two nearest tabulated separations.
@@ -500,7 +500,7 @@ def physics_crosstalk_time_constant_s(
         far = np.broadcast_to(np.asarray(tau_far_s, float), np.broadcast(d, np.asarray(tau_far_s, float)).shape)
     # the literal law switches at d_far. the capped law limits the near-field time to the far-field value.
     if law == "literal":
-        return np.where(d <= float(far_um), near, far)
+        return np.where(d <= np.asarray(far_um, dtype=np.float64), near, far)
     # the capped and literal models are the supported distance laws.
     if law != "capped":
         raise ValueError(f"crosstalk tau law must be 'capped' or 'literal', got {law!r}")
@@ -523,8 +523,8 @@ def physics_site_coupling_fraction(
     d_um: ArrayLike,  # d_um = d (um) - source-to-victim distance or site centre distance - type array-like, broadcast input shape
     nearest_frac: ArrayLike = 0.03,  # nearest_frac = c_nearest (1) - coupling fraction at the reference distance - type array-like, broadcast input shape
     floor_frac: ArrayLike = 0.015,  # floor_frac = c_floor (1) - minimum site coupling fraction - type array-like, broadcast input shape
-    ref_um: float = 60.0,  # ref_um = d_ref (um) - reference distance for site coupling - type float scalar
-    max_frac: float = 1.0,  # max_frac = c_max (1) - maximum site coupling fraction - type float scalar
+    ref_um: ArrayLike = 60.0,  # ref_um = d_ref (um) - reference distance for site coupling in each device - type array-like, broadcast input shape
+    max_frac: ArrayLike = 1.0,  # max_frac = c_max (1) - maximum site coupling fraction in each device - type array-like, broadcast input shape
 ) -> (
     RealValue  # return = c_site (1) - site coupling relative to heater-to-ring DC gain - type real scalar or float64 ndarray, shape broadcast input shape
 ):
@@ -533,6 +533,6 @@ def physics_site_coupling_fraction(
     d = np.maximum(np.asarray(d_um, dtype=np.float64), 1e-6)
     # double the centre distance to halve the raw coupling. the floor and cap limit that trend.
     # c is the estimated cross-site gain fraction before applying the fitted limits.
-    c = np.asarray(nearest_frac, float) * float(ref_um) / d
+    c = np.asarray(nearest_frac, float) * np.asarray(ref_um, dtype=np.float64) / d
     # clip the inverse-distance estimate to the allowed coupling fractions.
-    return np.clip(c, np.asarray(floor_frac, float), float(max_frac))
+    return np.clip(c, np.asarray(floor_frac, float), np.asarray(max_frac, dtype=np.float64))

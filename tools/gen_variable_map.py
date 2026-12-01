@@ -186,15 +186,15 @@ def _md_math(s) -> str:
 # ------------------------------------------------------------------------------------------------------ realize sources
 
 #: names in realize.py that are not followed to a config source: helpers, shapes, modules, seeds and diagnostics
-_SKIP_NAMES = {"vals", "cfg", "optional", "per_ring", "per_die", "BN", "B1", "BL", "B", "N", "L", "np", "math",
+_SKIP_NAMES = {"vals", "si_values", "cfg", "inputs", "BN", "B1", "BL", "B", "N", "L", "np", "math",
                "relations", "schema", "self", "element_seeds", "seeds", "diag", "ctx", "residuals", "thermal_module",
-               "fields", "_freeze", "float", "int", "bool", "str", "tuple", "dict", "list", "range", "len", "max",
+               "fields", "_packing_readonly_array", "float", "int", "bool", "str", "tuple", "dict", "list", "range", "len", "max",
                "min", "abs", "round", "helper_to_si", "rng", "C0", "math"}
 #: names of PlantParams group objects inside realize.py: ``timing.adc_period_ticks`` refers to that group's field
 _GROUP_VARS = {"timing": "timing", "layout": "layout", "optics": "optics", "thermal": "thermal", "heater": "heater",
                "junction": "junction", "monitor": "monitor", "laser": "laser", "datapath": "datapath",
                "temps": "temp_sensors", "bias": "bias_dac", "flags": "flags"}
-_DRAW_FUNCS = {"_uniform", "_normal"}
+_DRAW_FUNCS = {"_helper_world_uniforms", "_helper_world_normals"}
 
 
 class _Scope:

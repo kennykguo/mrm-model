@@ -74,6 +74,10 @@ def validation_check_and_broadcast_interim_parameters(
         ("xt_tau_min",        "xt_tau_min_s",           None),
         ("xt_tau_far",        "xt_tau_far_s",           0.0),
         ("ring_radius",       "ring_radius_um",         None),
+        ("xt_dist_ref",       "xt_dist_ref_um",         None),
+        ("xt_far",            "xt_far_um",              None),
+        ("site_ref",          "site_ref_um",            None),
+        ("site_max",          "site_max_frac",          None),
     )
     parameters = {}
     # convert each physical parameter into a world-by-ring array.
@@ -118,6 +122,12 @@ def validation_check_and_broadcast_interim_parameters(
     # the site coupling floor represents a nonnegative share of heat.
     if np.any(parameters["site_floor"] < 0):
         raise ValueError("site_floor_frac must be >= 0")
+    # A zero reference distance would divide by zero in the measured diffusion law.
+    if np.any(~np.isfinite(parameters["xt_dist_ref"]) | (parameters["xt_dist_ref"] <= 0)):
+        raise ValueError("xt_dist_ref_um must be finite and positive")
+    # The assumed inverse-distance gain must have an ordered floor and cap in each device.
+    if np.any((parameters["site_max"] < parameters["site_floor"]) | (parameters["site_max"] > 1)):
+        raise ValueError("site_max_frac must be between site_floor_frac and 1")
     fast_share = parameters["share_fast"]
     tail_share = parameters["tail_share"]
     # the fast and tail shares must leave a nonnegative middle share.
@@ -170,10 +180,10 @@ class _InterimHeatPaths:
         return physics_crosstalk_time_constant_s(
             gap_um,
             self.parameter_arrays["xt_tau_ref"][:, 0],
-            self.spec.xt_dist_ref_um,
+            self.parameter_arrays["xt_dist_ref"][:, 0],
             self.parameter_arrays["xt_tau_min"][:, 0],
             None if self.spec.xt_tau_far_s is None else self.parameter_arrays["xt_tau_far"][:, 0],
-            self.spec.xt_far_um,
+            self.parameter_arrays["xt_far"][:, 0],
             self.spec.xt_tau_law,
         )
 
@@ -353,8 +363,8 @@ class _InterimHeatPaths:
             site_distance_um,
             self.parameter_arrays["xt_nearest"][:, 0],
             self.parameter_arrays["site_floor"][:, 0],
-            self.spec.site_ref_um,
-            self.spec.site_max_frac,
+            self.parameter_arrays["site_ref"][:, 0],
+            self.parameter_arrays["site_max"][:, 0],
         )
         self.lag_builder.assembly_append_heat_path_lag(
             observer_index,

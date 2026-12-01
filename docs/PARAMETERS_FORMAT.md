@@ -410,13 +410,19 @@ variation:
   ring.monitor.responsivity_a_per_w: {level: ring, rel_sigma: 0.03, provenance: printed, generation: G25, source: LM-T}
 ```
 
-Value of element i of device b:
-- offset: `v = base + die_sigma*z_die[b] + ring_sigma*(C^(1/2) z)[b, i]`;
-- scale with sigmas: `v = base * exp(die_sigma*z_die + ring_sigma*z_i)` (lognormal);
-- `rel_sigma`: `v = base * (1 + rel_sigma*z_i) * exp(die_sigma*z_die)`.
-Truncation: with a single independent normal offset component the draw is truncated exactly (inverse CDF);
-otherwise (two components, a correlation length, scale mode, uniform) the value is clipped to the range and the
-clipped fraction is reported in `PlantParams.diagnostics["clipped"]`.
+A die error is shared by all elements in one world. A local error belongs to one ring or laser line. The sampler converts the requested standard deviations to physical values as follows.
+
+| Setting | Manufactured value |
+| --- | --- |
+| Additive tolerance | `base + die_sigma * die_draw + local_sigma * local_draw` |
+| Log-scale tolerance | `base * exp(die_sigma * die_draw + local_sigma * local_draw)` |
+| Fractional local tolerance | `base * (1 + rel_sigma * local_draw) * exp(die_sigma * die_draw)` |
+
+Here `local_sigma` is the ring or line standard deviation. Each draw has zero mean and variance one before range limits. For a lognormal property, enter the spread in log units. A fractional local tolerance already sets the local spread.
+
+For example, two rings 30 µm apart with `corr_length_um: 50` have local errors correlated by about 0.55, since `exp(-30/50) ≈ 0.55`. Normal errors use the distance correlation matrix directly. For uniform errors the sampler correlates Gaussian ranks, then converts them to bounded uniform draws. The correlation refers to the local errors before the die term, any multiplicative transformation, and clipping. [Gaussian rank conversion, Lemma 3.1](https://www.columbia.edu/~my2550/papers/copulagraph.final.pdf#page=6)
+
+For an independent additive normal, a finite preset range can be applied by sampling the truncated distribution directly. This applies to a single local component or to a die-level property with only a die spread. Other bounded inputs are clipped after drawing. Look in `PlantParams.diagnostics["clipped"]` for the fraction of entries at which clipping changed the value.
 
 ### 7.1 Correlated geometry through Jacobians
 
@@ -517,17 +523,13 @@ Order of work:
 5. conversion to SI;
 6. relations R3, R1, R2, R4, R5 on the arrays; with a sampled geometry first on the nominal-geometry device of every
    world (its radius, order and anchor couplings, section 7.1), then on the devices;
-7. The thermal assembly uses each world's heater calibration, optical absorption, site positions and measured response times. The assembled system is stored in `PlantParams.thermal.system`.
+7. The thermal assembly uses each world's heater calibration, optical absorption, site positions and measured response times. The assembled system is stored in `PlantParams.thermal.system`. For a heater and its monitor 25 µm apart, the assumed site coupling is the nearest-neighbor fraction times the reference distance divided by 25 µm, limited by the floor and cap. Each world uses its own values. [Two-device check](../tests/verification/test_params_realize.py)
 8. timing: periods and latencies to ticks; assertions (ADC period >= 1 tick, integrate-and-dump window >= 1 tick and
    <= one ADC period, controller period >= the heater DAC's minimum update period, bias DAC period >= 1 tick);
 9. no silent nan: every optics, thermal, laser and junction array the plant always uses must be finite, and every
    world's heater driver law must have its full scale (`RealizeError` names the fields); every relation residual
    must be <= 1e-12 (nan fails);
-10. the self-heating lag bound: the per-substep gain of the lagged cross-ring optical heating,
-   g = sum_j (1 - exp(-dt/tau_ij)) x_ij G_sh max|dP_abs/dlambda|, must be below 0.05 (computed by
-   `mrm.plant.thermal.physics_cross_optical_lag_gain` when the system exists, otherwise from the interim numbers with the
-   plant's own crosstalk-pole law `mrm.plant.thermal.physics_crosstalk_time_constant_s`: nearest neighbour `xt_nearest_frac`, second
-   rank `xt_next_frac` (else the floor), every other ring `xt_floor_frac`).
+10. To check the lag from cross-ring optical heating, the model multiplies each one-tick thermal response (K/W) by an estimated slope of absorbed optical power (W/K). It adds the cross-ring contributions and requires the largest dimensionless gain to be below 0.05. When only input parameters are requested, it assembles just those optical heating paths and evaluates the same check. The optical slope assumes an isolated Lorentzian driven by the strongest input line. Overlapping or split resonances can have a different slope. [Calculation](../mrm/params/realization/heat.py)
 
 **Seeds and streams.** `seeds` is an int s (element b uses s + b, `mrm.core.rng.assembly_world_seeds`), a (B,) array, or
 `{"device": ..., "uncertainty": ...}` with either form. Worlds use `Stream.UNCERTAINTY`, devices `Stream.VARIATION`,
@@ -545,11 +547,11 @@ These device draws reproduce with JIT compilation disabled. The compiled and unc
 `optics.backscatter_rb`), SI. Shapes: die (B, 1), ring (B, N),
 line (B, L), sensor (B, S); "global" fields are Python ints or floats. A field marked "absent -> x" uses the neutral
 value x when the optional key is missing; the list of such fields is in `diagnostics["defaults_used"]`.
-`PlantParams.select(b)` returns the B = 1 view of element b. It cuts every batched array, including those inside
+`PlantParams.helper_select_world(b)` returns the B = 1 view of element b. It cuts every batched array, including those inside
 `thermal.system` (the ThermalSystem's (B, M) residues and poles and its float (B,) arrays), `thermal.inputs` /
 `thermal_inputs` (gains, interim values, scales, scaling-hypothesis names), `world`, `seeds`, `values` and the
 diagnostics `rom_dc_scale`, `geometry_draws_nm` and `geometry_dlambda_res_nm`; element b of a B-run equals a B = 1
-run with seed `seeds[b]`.
+run with seed `seeds[b]`. The selected thermal system reports only that world’s scaling hypothesis. Clipping rates and the maximum lag-gain diagnostic summarize the original batch.
 
 Top level: `batch, n_rings, n_lines`; groups below; `flags`; `world` {entry: (B,)}; `world_choices`; `seeds`
 {device, uncertainty: (B,)}; `config_hash`; `values` {config path or `derived.*`: SI array} (every leaf and
@@ -726,7 +728,7 @@ the `sim.*` settings the kernel needs: `reset_protocol` (0 laser_ramp, 1 branch_
 ### flags (`FidelityFlags`)
 
 Ints `self_heating, thermo_optic_order, thermal_model, junction_model, backscatter, shot_noise,
-pattern_noise, data_modulation, heater_anchor`; `as_array()` gives the int32 array in
+pattern_noise, data_modulation, heater_anchor`; `packing_flag_codes()` gives the int32 array in
 `FidelityFlags.ORDER`.
 
 ## 11. `derive(cfg)` (nominal view and diagnostics)

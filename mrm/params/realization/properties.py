@@ -12,22 +12,31 @@ class RealizeError(ValueError):
     pass
 
 
-# make an ndarray contiguous and read-only (other values pass through).
-def _freeze(x):
-    if isinstance(x, np.ndarray):
-        x = np.ascontiguousarray(x)
-        x.setflags(write=False)
-    return x
+# Store each array contiguously and make its realized parameters read-only.
+def _packing_readonly_array(
+    value: np.ndarray,  # value = field (SI units) - realized array with shape set by its component - type np.ndarray
+) -> (
+    np.ndarray  # return = field (SI units) - contiguous, read-only array with the same shape and dtype as the input - type np.ndarray
+):
+    contiguous = np.ascontiguousarray(value)
+    contiguous.setflags(write=False)
+    return contiguous
 
 
-# make each array field contiguous and read-only after construction.
 class _Frozen:
 
-    def __post_init__(self):
-        for field_info in fields(self):
-            value = getattr(self, field_info.name)
+    # Freeze array storage as well as the dataclass binding to protect physical parameters during a run.
+    def __post_init__(
+        self: _Frozen,  # self = component (SI units) - initialized physical fields of one device component - type _Frozen
+    ) -> (
+        None  # return = effect (1) - array fields on this component become read-only - type None
+    ):
+        # Scalars and descriptive metadata can stay in their original representation.
+        for member in fields(self):
+            value = getattr(self, member.name)
+            # Frozen dataclasses protect field assignment but an ndarray can otherwise change in place.
             if isinstance(value, np.ndarray):
-                object.__setattr__(self, field_info.name, _freeze(value))
+                object.__setattr__(self, member.name, _packing_readonly_array(value))
 
 
 # cold-cavity optics at the stated reference temperature and bias.
@@ -340,8 +349,12 @@ class FidelityFlags(_Frozen):
     ORDER = ("self_heating", "thermo_optic_order", "thermal_model", "junction_model", "backscatter",
              "shot_noise", "pattern_noise", "data_modulation", "heater_anchor")
 
-    # int32 array in the order of `FidelityFlags.ORDER`.
-    def as_array(self) -> np.ndarray:
+    # Put the fixed model settings in the order recorded by machine-readable consumers.
+    def packing_flag_codes(
+        self: FidelityFlags,  # self = flags (1) - model options and hardware features in this device - type FidelityFlags
+    ) -> (
+        np.ndarray  # return = codes (1) - signed int32 flags, shape equal to the length of ORDER - type np.ndarray
+    ):
         return np.array([getattr(self, n) for n in self.ORDER], dtype=np.int32)
 
 
@@ -380,71 +393,17 @@ class PlantParams:
     thermal_inputs: ThermalInputs | None = field(default=None, repr=False)
     derivations_by_world: tuple[dict, ...] = field(default=(), repr=False)
 
-    # return one batch element with its leading batch dimension kept at one.
-    # slice group arrays, nested thermal objects, world draws, seeds, values, and per-world diagnostics.
-    # retain shared layout and index arrays.
-    # support negative indices in the same range as Python indexing.
-    def select(self, b: int) -> "PlantParams":
-        import dataclasses
-        B = self.batch
-        if not -B <= b < B:
-            raise IndexError(f"batch element {b} out of range for B = {B}")
-        b = b % B
+    # Select the whole bank at one world index while keeping its arrays usable by a single-world run.
+    def helper_select_world(
+        self: PlantParams,  # self = devices (SI units) - complete realized banks and their parameter evidence - type PlantParams
+        index: int,  # index = world (1) - batch-local index, with negative indices counted from the end - type int scalar
+    ) -> (
+        PlantParams  # return = device (SI units) - one bank with its own parameters, seeds and equation record - type PlantParams
+    ):
+        from mrm.params.realization.selection import WorldSelection
 
-        def cut(x, min_ndim=2):
-            # group arrays have a batch axis plus a value axis.
-            # draws, seeds, and scales can be (B,).
-            if isinstance(x, np.ndarray) and x.ndim >= min_ndim and x.shape[0] == B:
-                return _freeze(x[b:b + 1].copy())
-            return x
-
-        def cut_group(g, nested=False):
-            if g is None or isinstance(g, type) or not dataclasses.is_dataclass(g):
-                return g
-            selected_fields = {}
-            for field_info in fields(g):
-                value = getattr(g, field_info.name)
-                if dataclasses.is_dataclass(value) and not isinstance(value, type):
-                    selected_fields[field_info.name] = cut_group(value, nested=True)
-                elif nested and isinstance(value, np.ndarray) and value.ndim == 1 and value.dtype.kind == "f":
-                    # nested float vectors can be per world.
-                    # retain the shared integer index vectors.
-                    selected_fields[field_info.name] = cut(value, 1)
-                else:
-                    selected_fields[field_info.name] = cut(value)
-            if isinstance(g, ThermalInputs):
-                selected_fields["scales"] = {k: cut(np.asarray(x), 1) for k, x in g.scales.items()}
-                selected_fields["interim"] = {k: cut(np.asarray(x)) for k, x in g.interim.items()}
-                if len(g.scaling_hypothesis) == B:
-                    selected_fields["scaling_hypothesis"] = (g.scaling_hypothesis[b],)
-            return dataclasses.replace(g, **selected_fields)
-
-        selected_fields = {}
-        for field_info in fields(self):
-            value = getattr(self, field_info.name)
-            if field_info.name == "layout":
-                selected_fields[field_info.name] = value          # not batched
-            elif dataclasses.is_dataclass(value) and not isinstance(value, type):
-                selected_fields[field_info.name] = cut_group(value)
-            elif field_info.name in ("world", "seeds"):
-                selected_fields[field_info.name] = {k: cut(x, 1) for k, x in value.items()}
-            elif field_info.name == "values":
-                selected_fields[field_info.name] = {k: cut(x) for k, x in value.items()}
-            elif field_info.name == "diagnostics":
-                diagnostics = dict(value)
-                if "relation_notes_by_world" in diagnostics:
-                    diagnostics["relation_notes"] = diagnostics.pop("relation_notes_by_world")[b]
-                if "rom_dc_scale" in diagnostics:
-                    diagnostics["rom_dc_scale"] = cut(np.asarray(diagnostics["rom_dc_scale"]), 1)
-                if "geometry_draws_nm" in diagnostics:
-                    diagnostics["geometry_draws_nm"] = {k: cut(x) for k, x in diagnostics["geometry_draws_nm"].items()}
-                if "geometry_dlambda_res_nm" in diagnostics:
-                    diagnostics["geometry_dlambda_res_nm"] = cut(np.asarray(diagnostics["geometry_dlambda_res_nm"]))
-                selected_fields[field_info.name] = diagnostics
-            else:
-                selected_fields[field_info.name] = value
-        if self.derivations_by_world:
-            selected_fields["derivations"] = self.derivations_by_world[b]
-            selected_fields["derivations_by_world"] = ()
-        selected_fields["batch"] = 1
-        return PlantParams(**selected_fields)
+        # Reject an index outside the batch before converting a valid negative index to its forward position.
+        if not -self.batch <= index < self.batch:
+            raise IndexError(f"batch element {index} out of range for B = {self.batch}")
+        # Modulo maps an in-range negative index onto the corresponding device from the end of the batch.
+        return WorldSelection(index % self.batch, self.batch).assembly_device(self)
