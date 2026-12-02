@@ -14,7 +14,7 @@ Each file stores one array per run and metric, under `<run>/<metric>`. The origi
 | `g26__a1_slide10_aggressor.npz` | the fast aggressor (A1 slide-10), one period from the cool minimum | open_loop, pi_lock_c, fxp_pi |
 | `g26__soak_compressed.npz` | the compressed soak: one 20.3 min cycle 33 -> 108 -> 33 degC at time compression 100 (12.18 s), auto substeps, scored from 5 ms; the c = 100 case of the A4 convergence experiment, which validated compression 100 (a compressed result needs agreement at compression 1, 10 and 100) | pi_lock_c. The convergence experiment covered this controller. Pytest marks the case `slow`. |
 
-These historical recordings assume zero mode splitting. The G26 preset also records a 7 GHz estimate for a sensitivity comparison. The golden cases explicitly request the original physical value so their differences isolate changes to the solver or controller.
+These historical recordings assume zero mode splitting. The G26 preset also records a 7 GHz estimate for a sensitivity comparison. The golden cases explicitly request the original splitting. Other changes can still affect the comparison. For example, the nominal device now has zero random hardware errors, and the worst-window bit error rate needs a complete observation window. [Results of repeating these recordings](../../docs/KNOWN_ISSUES.md#why-did-the-peaks-change-in-three-historical-runs)
 
 Every run: g26 nominal world, seeds 0, B = 1, heaters at the steady-state lock codes with the thermal state
 settled; fixed 1 us ticks except the soak (auto). The static and A1 cases build their scenario by registry name (no

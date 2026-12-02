@@ -4,7 +4,7 @@ In the worked pulse experiment, the model predicts how much the light changes wh
 
 ## Which measurements matched?
 
-These eight targets were reserved before calibration. On December 1, 2026, the measurement protocols ran from a clean checkout of `b2195ee`, on the preset for each measured generation. One result fell within its target's tolerance. The tolerances below are the allowed simulation errors. Each target also records the uncertainty of the measured value. [Target register](../mrm/validation/targets/README.md) · [Measurement implementations](../mrm/validation/measurements/)
+These eight targets were reserved before calibration. On December 1, 2026, the measurement protocols ran from a clean checkout of `1b01489`, using the preset for each measured generation. One result fell within its target's tolerance. The tolerances below are the allowed simulation errors. Each target also records the uncertainty of the measured value. [Target register](../mrm/validation/targets/README.md) · [Measurement implementations](../mrm/validation/measurements/)
 
 | Target and measurement | Device | Measured | Predicted | Allowed error | Result |
 | --- | --- | ---: | ---: | ---: | --- |
