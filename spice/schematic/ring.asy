@@ -1,0 +1,25 @@
+Version 4
+SymbolType BLOCK
+RECTANGLE Normal -128 -80 128 80
+WINDOW 0 0 -88 Bottom 2
+PIN -128 -48 LEFT 8
+PINATTR PinName heat
+PINATTR SpiceOrder 1
+PIN -128 -16 LEFT 8
+PINATTR PinName pin
+PINATTR SpiceOrder 2
+PIN -128 16 LEFT 8
+PINATTR PinName tbase
+PINATTR SpiceOrder 3
+PIN 128 -48 RIGHT 8
+PINATTR PinName t_ring
+PINATTR SpiceOrder 4
+PIN 128 -16 RIGHT 8
+PINATTR PinName mon
+PINATTR SpiceOrder 5
+PIN 128 16 RIGHT 8
+PINATTR PinName p_thru
+PINATTR SpiceOrder 6
+PIN 128 48 RIGHT 8
+PINATTR PinName q
+PINATTR SpiceOrder 7

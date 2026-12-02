@@ -1,0 +1,25 @@
+* input loss step - 0.5 dB less light
+* open loop. the chip input loses 0.5 dB at 200 us.
+* less absorbed light cools every ring, so each resonance moves blue toward its line.
+.include g26_bank.lib
+.include g26_inputs.inc
+* delete the .save lines to keep every node, including the inside of each ring cell
+.save V(t_ring0) V(t_ring1) V(t_ring2) V(t_ring3) V(t_ring4) V(t_ring5) V(t_ring6) V(t_ring7) V(t_heater0) V(t_heater1)
+.save V(t_heater2) V(t_heater3) V(t_heater4) V(t_heater5) V(t_heater6) V(t_heater7) V(t_pd0) V(t_pd1) V(t_pd2) V(t_pd3)
+.save V(t_pd4) V(t_pd5) V(t_pd6) V(t_pd7) V(p_heater0) V(p_heater1) V(p_heater2) V(p_heater3) V(p_heater4) V(p_heater5)
+.save V(p_heater6) V(p_heater7) V(p_abs0) V(p_abs1) V(p_abs2) V(p_abs3) V(p_abs4) V(p_abs5) V(p_abs6) V(p_abs7)
+.save V(p_drop0) V(p_drop1) V(p_drop2) V(p_drop3) V(p_drop4) V(p_drop5) V(p_drop6) V(p_drop7) V(i_mon0) V(i_mon1)
+.save V(i_mon2) V(i_mon3) V(i_mon4) V(i_mon5) V(i_mon6) V(i_mon7) V(mon0) V(mon1) V(mon2) V(mon3)
+.save V(mon4) V(mon5) V(mon6) V(mon7) V(reloma0) V(reloma1) V(reloma2) V(reloma3) V(reloma4) V(reloma5)
+.save V(reloma6) V(reloma7) V(det_pm0) V(det_pm1) V(det_pm2) V(det_pm3) V(det_pm4) V(det_pm5) V(det_pm6) V(det_pm7)
+.save V(code0) V(code1) V(code2) V(code3) V(code4) V(code5) V(code6) V(code7) V(heat0) V(heat1)
+.save V(heat2) V(heat3) V(heat4) V(heat5) V(heat6) V(heat7) V(p_junction0) V(p_junction1) V(p_junction2) V(p_junction3)
+.save V(p_junction4) V(p_junction5) V(p_junction6) V(p_junction7) V(p_driver0) V(p_driver1) V(p_driver2) V(p_driver3) V(p_driver4) V(p_driver5)
+.save V(p_driver6) V(p_driver7) V(vbias0) V(vbias1) V(vbias2) V(vbias3) V(vbias4) V(vbias5) V(vbias6) V(vbias7)
+.save V(pin0) V(pin1) V(pin2) V(pin3) V(pin4) V(pin5) V(pin6) V(pin7) V(pout0) V(pout1)
+.save V(pout2) V(pout3) V(pout4) V(pout5) V(pout6) V(pout7) V(lam0) V(lam1) V(lam2) V(lam3)
+.save V(lam4) V(lam5) V(lam6) V(lam7) V(t_die0) V(p_aggr) V(p_aggr_pd_adjacent) V(t_base) V(hscale) V(swing)
+.save V(rho) V(traffic)
+Vloss d_pin_db 0 PULSE(0 -0.5 0.0002 1n 1n 1 2)
+.tran 0 0.02 0 5u
+.end

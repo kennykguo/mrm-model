@@ -1,0 +1,23 @@
+Version 4
+SymbolType BLOCK
+RECTANGLE Normal -96 -64 96 64
+TEXT 0 0 Center 2 tap
+WINDOW 0 0 -88 Bottom 2
+PIN -96 0 LEFT 8
+PINATTR PinName in
+PINATTR SpiceOrder 1
+PIN 96 0 RIGHT 8
+PINATTR PinName out
+PINATTR SpiceOrder 2
+PIN -48 64 BOTTOM 8
+PINATTR PinName drop
+PINATTR SpiceOrder 3
+PIN 48 64 BOTTOM 8
+PINATTR PinName absorb
+PINATTR SpiceOrder 4
+PIN -48 -64 TOP 8
+PINATTR PinName shift0
+PINATTR SpiceOrder 5
+PIN 48 -64 TOP 8
+PINATTR PinName shift1
+PINATTR SpiceOrder 6

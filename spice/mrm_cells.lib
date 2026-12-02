@@ -1,0 +1,281 @@
+* mrm_cells.lib - building blocks of the microring transmit bank
+* written by spice/generate.py - change the generator, not this file
+*
+* signal nodes carry one physical quantity as a voltage, in SI units -
+*   temperature K, optical or heat power W, wavelength m, heater code codes, fractions 1
+* electrical nodes (heater terminals, junction levels, photodiode output) carry real volts and amps
+* probes with another unit say so in their name (det_pm)
+*
+* LTspice rejects a time step in which a behavioral source moves by about a volt.
+* sources whose output is a code or a detuning in pm switch that rule off with `tripdv=1e9 tripdt=1p`.
+
+* ---------------------------------------------------------------------------
+* thermal_lag - one heat path from one source to one temperature readout
+*   tau*dx/dt = r*P - x, with x the temperature rise across the cell (K)
+*   p   heat source power (W, signal)
+*   hi lo  the cell sits in a series chain - a readout is the base plus the sum of its cells
+* ---------------------------------------------------------------------------
+.subckt thermal_lag p hi lo params: r=1 tau=1
+G1 lo hi p 0 1
+R1 hi lo {r}
+C1 hi lo {tau/r}
+.ends thermal_lag
+
+* ---------------------------------------------------------------------------
+* heater - resistor whose resistance rises with its own temperature
+*   R = r0*(1 + tcr*(T - tref))
+*   hp hn  electrical terminals (V, A)
+*   t      heater-resistor temperature (K, signal in)
+*   p      dissipated power (W, signal out) - feeds the thermal network
+* ---------------------------------------------------------------------------
+.subckt heater hp hn t p params: r0=45 tcr=1.4m tref=298.15
+.func rhot(t) {r0*(1+tcr*(t-tref))}
+B1 hp hn I=V(hp,hn)/rhot(V(t))
+B2 p 0 V=V(hp,hn)*V(hp,hn)/rhot(V(t))
+.ends heater
+
+* ---------------------------------------------------------------------------
+* heater_dac - voltage DAC that drives one heater
+*   code   DAC code 0..full (signal in)
+*   scale  shared supply factor 0..1 (signal in) - see the bank's heater supply
+*   req    requested output before the supply limit (V)
+*   out    output voltage (V)
+*   bow is the INL bow at mid-scale in LSB - bit-weight errors are not modeled
+* ---------------------------------------------------------------------------
+.subckt heater_dac code scale req out params: vfs=1.6 vmax=1.8 full=65535 bow=0
+B1 u 0 V=limit(V(code),0,full)/full
+B2 req 0 V=min(vfs*(V(u)+bow*4*V(u)*(1-V(u))/full),vmax)
+B3 out 0 V=V(scale)*V(req)
+.ends heater_dac
+
+* ---------------------------------------------------------------------------
+* nrz_driver - junction voltages of the two data levels, and data-activity heat
+*   vbias   reverse bias (V)       swing  data swing (V peak to peak)
+*   traffic 1 = driver on, 0 = off
+*   vlo vhi reverse voltage at data level 0 and 1 (V), held inside vmin..vmax
+*   pj      heat in the junction series resistance (W, signal out)
+*   pd      heat in the driver (W, signal out)
+*   pj = kq*(q(vhi)-q(vlo))*(vhi-vlo), q(v) = (1+v/vbi)^mq  - half the moved charge times the swing, per transition
+* ---------------------------------------------------------------------------
+.subckt nrz_driver vbias swing traffic vlo vhi pj pd
++ params: centered=1 kq=1 vbi=0.9 mq=0.5 pdrv=0 vmin=-0.5 vmax=4
+Blo vlo 0 V=limit(V(vbias)-(1-0.5*centered)*V(swing),vmin,vmax)
+Bhi vhi 0 V=limit(V(vbias)+0.5*centered*V(swing),vmin,vmax)
+Bpj pj 0 V=V(traffic)*kq*(pow(1+V(vhi)/vbi,mq)-pow(1+V(vlo)/vbi,mq))*(V(vhi)-V(vlo))
+Bpd pd 0 V=V(traffic)*pdrv
+.ends nrz_driver
+
+* ---------------------------------------------------------------------------
+* monitor_pd - drop-port photodiode
+*   I = resp*P_drop + idark*exp(-eak*(1/T - 1/tdark))
+*   pdrop  optical power at the photodiode (W, signal in)
+*   t      photodiode temperature (K, signal in)
+*   iout   photocurrent flows out of this pin (A)
+* ---------------------------------------------------------------------------
+.subckt monitor_pd pdrop t iout params: resp=1 idark=0 tdark=298.15 eak=4300
+B1 0 iout I=resp*V(pdrop)+idark*exp(-eak*(1/max(V(t),1)-1/tdark))
+.ends monitor_pd
+
+* ---------------------------------------------------------------------------
+* monitor_adc - ideal monitor converter, continuous in time and in value
+*   iin   input current (A) - a virtual ground
+*   tref  temperature of the ADC voltage reference (K, signal in)
+*   code  output code 0..full (signal out)
+*   i     the input current as a signal (A, signal out)
+*   the integrate-and-dump window, sampling, latency, noise and INL/DNL are not modeled
+* ---------------------------------------------------------------------------
+.subckt monitor_adc iin tref code i
++ params: lsb=610p gerr=0 offs=0 ibase=0 tc=0 tadc=298.15 full=65535 pga=1
+V1 iin 0 0
+B2 i 0 V=I(V1)
+B1 code 0 V=limit((I(V1)-ibase)*pga/lsb*(1+gerr)/(1+tc*(V(tref)-tadc))+offs,0,full) tripdv=1e9 tripdt=1p
+.ends monitor_adc
+
+* ---------------------------------------------------------------------------
+* pi_lock - continuous-time form of the drop-monitor PI lock
+*   holds the monitor reading at `target` codes on the red (stable) side of the resonance
+*   a reading above the target means the ring sits too close to the laser, so the heater code rises
+*   mon    monitor code (signal in)
+*   dcode  change of the heater DAC code from its start value code0 (signal out)
+*   code = code0 + kp*e + ki*integral(e), held inside 0..full, with e = (mon - target)/target
+*   kp (codes), ki (codes/s)
+* ---------------------------------------------------------------------------
+.subckt pi_lock mon dcode params: target=30000 code0=30000 kp=0 ki=1e6 full=65535
+Be e 0 V=(V(mon)-target)/target
+Gi 0 x e 0 {ki}
+Ci x 0 1
+Ri x 0 1e12
+Bc dcode 0 V=limit(code0+kp*V(e)+V(x),0,full)-code0 tripdv=1e9 tripdt=1p
+.ends pi_lock
+
+* ---------------------------------------------------------------------------
+* mrm_ring - optics of one add-drop microring on the shared bus, 8 laser lines, two NRZ data levels
+*   in*  out*  bus power of each line before and after the ring (W, signal)
+*   lam*       vacuum wavelength of each line (m, signal in)
+*   lamown     wavelength of the line this ring modulates (m, signal in) - used by the two probes only
+*   tr th      ring and heater temperatures (K, signal in)
+*   vlo vhi    junction reverse voltage at data level 0 and 1 (V)
+*   rho        fraction of ones in the data (signal in)
+*   pdrop      total drop-port power to the monitor (W, signal out)
+*   pabs       total absorbed optical power that becomes heat (W, signal out)
+*   reloma     |T1 - T0| of the own line at the through port (1, probe)
+*   det_pm     resonance minus own-line wavelength, mean of the two levels (pm, probe) - positive = ring red of the laser
+*
+*   heat and junction bias move the resonance
+*     dep(V)     = (V+vbi)^mj - vbi^mj - depref        depletion law, zero at the reference bias
+*     shift(T,V) = s0*((T-tref) + beta/2*((T-t0)^2 - (tref-t0)^2)) + kj*dep(V)
+*   the laser then sits at x = lambda - shift on the cold phase curve
+*     n(x)  = neff + (neff-ng)*(x-lamres)/lamres - dng*(x-lamres)^2/(2*lamres)
+*     phi   = 2*pi*n(x)*len/x                         round-trip phase, 2*pi*m on resonance
+*     det_pm = (phi - 2*pi*m)/(dphi/dlambda_res), dphi/dlambda_res = 2*pi*(ng + dng*(x-lamres))*len/x^2
+*   intrinsic power loss (1/m), with less free-carrier loss at higher reverse bias
+*     aloss = (alpha - ka*dep(V))*exp(ctr*(T-tref) + cth*(Th-tref))
+*     a     = exp(-aloss*len/2)                       round-trip field amplitude
+*     eta   = 1 - anh/aloss                           share of the lost power that becomes heat
+*   with t1 = sqrt(1-kt), t2 = sqrt(1-kd) and D = 1 - 2*t1*t2*a*cos(phi) + (t1*t2*a)^2
+*     through = (t1^2 - 2*t1*t2*a*cos(phi) + (t2*a)^2)/D
+*     drop    = kt*kd*a/D                             the drop coupler sits half way round the ring
+*     lost    = 1 - through - drop
+* ---------------------------------------------------------------------------
+.subckt mrm_ring
++ in0 in1 in2 in3 in4 in5 in6 in7
++ out0 out1 out2 out3 out4 out5 out6 out7
++ lam0 lam1 lam2 lam3 lam4 lam5 lam6 lam7
++ lamown tr th vlo vhi rho pdrop pabs reloma det_pm
++ params: lamres=1.31u neff=2.45 ng=3.94 dng=-1e6 len=42u
++ tref=298.15 s0=65p beta=0 t0=298.15
++ k2t=0.1 k2d=1.5m dk2t=0 dk2d=0
++ alpha=2500 anh=400 ctr=0 cth=0
++ kj=0 ka=0 vbi=0.9 mj=0.5 depref=0 tin=1
+.func dep(v) {pow(max(v+vbi,1u),mj)-pow(vbi,mj)-depref}
+.func shift(t,v) {s0*((t-tref)+0.5*beta*((t-t0)*(t-t0)-(tref-t0)*(tref-t0)))+kj*dep(v)}
+.func aloss(t,h,v) {max((alpha-ka*dep(v))*exp(ctr*(t-tref)+cth*(h-tref)),0)}
+.func nx(d) {neff+(neff-ng)*d/lamres-0.5*dng*d*d/lamres}
+.func phase(x) {2*pi*nx(x-lamres)*len/max(x,1n)}
+.func slope(x) {2*pi*(ng+dng*(x-lamres))*len/(max(x,1n)*max(x,1n))}
+.func xmean(lam,t,vl,vh) {lam-0.5*(shift(t,vl)+shift(t,vh))}
+.func wrap(p) {p-2*pi*floor(p/(2*pi)+0.5)}
+.func kthru(lam) {min(k2t*exp(dk2t*(lam-lamres)),1-1e-15)}
+.func kdrop(lam) {min(k2d*exp(dk2d*(lam-lamres)),1-1e-15)}
+.func den(c,a,kt,kd) {1-2*sqrt((1-kt)*(1-kd))*a*c+(1-kt)*(1-kd)*a*a}
+.func thru(c,a,kt,kd) {((1-kt)-2*sqrt((1-kt)*(1-kd))*a*c+(1-kd)*a*a)/den(c,a,kt,kd)}
+.func drop(c,a,kt,kd) {kt*kd*a/den(c,a,kt,kd)}
+* round-trip field amplitude and heat share at each data level
+Ba0 a0 0 V=exp(-0.5*aloss(V(tr),V(th),V(vlo))*len)
+Ba1 a1 0 V=exp(-0.5*aloss(V(tr),V(th),V(vhi))*len)
+Be0 e0 0 V=limit(1-anh/max(aloss(V(tr),V(th),V(vlo)),1u),0,1)
+Be1 e1 0 V=limit(1-anh/max(aloss(V(tr),V(th),V(vhi)),1u),0,1)
+* each line block - power at the ring, couplings, cos(phase), through and drop fractions per level, then the three outputs
+* laser line 0
+Bp0   p0   0 V=tin*V(in0)
+Bkt0  kt0  0 V=kthru(V(lam0))
+Bkd0  kd0  0 V=kdrop(V(lam0))
+Bc00  c00  0 V=cos(phase(V(lam0)-shift(V(tr),V(vlo))))
+Bc10  c10  0 V=cos(phase(V(lam0)-shift(V(tr),V(vhi))))
+Bt00  t00  0 V=thru(V(c00),V(a0),V(kt0),V(kd0))
+Bt10  t10  0 V=thru(V(c10),V(a1),V(kt0),V(kd0))
+Bd00  d00  0 V=drop(V(c00),V(a0),V(kt0),V(kd0))
+Bd10  d10  0 V=drop(V(c10),V(a1),V(kt0),V(kd0))
+Bout0 out0 0 V=V(p0)*((1-V(rho))*V(t00)+V(rho)*V(t10))
+Bdrp0 0 pdrop I=V(p0)*((1-V(rho))*V(d00)+V(rho)*V(d10))
+Babs0 0 pabs  I=V(p0)*((1-V(rho))*V(e0)*(1-V(t00)-V(d00))+V(rho)*V(e1)*(1-V(t10)-V(d10)))
+* laser line 1
+Bp1   p1   0 V=tin*V(in1)
+Bkt1  kt1  0 V=kthru(V(lam1))
+Bkd1  kd1  0 V=kdrop(V(lam1))
+Bc01  c01  0 V=cos(phase(V(lam1)-shift(V(tr),V(vlo))))
+Bc11  c11  0 V=cos(phase(V(lam1)-shift(V(tr),V(vhi))))
+Bt01  t01  0 V=thru(V(c01),V(a0),V(kt1),V(kd1))
+Bt11  t11  0 V=thru(V(c11),V(a1),V(kt1),V(kd1))
+Bd01  d01  0 V=drop(V(c01),V(a0),V(kt1),V(kd1))
+Bd11  d11  0 V=drop(V(c11),V(a1),V(kt1),V(kd1))
+Bout1 out1 0 V=V(p1)*((1-V(rho))*V(t01)+V(rho)*V(t11))
+Bdrp1 0 pdrop I=V(p1)*((1-V(rho))*V(d01)+V(rho)*V(d11))
+Babs1 0 pabs  I=V(p1)*((1-V(rho))*V(e0)*(1-V(t01)-V(d01))+V(rho)*V(e1)*(1-V(t11)-V(d11)))
+* laser line 2
+Bp2   p2   0 V=tin*V(in2)
+Bkt2  kt2  0 V=kthru(V(lam2))
+Bkd2  kd2  0 V=kdrop(V(lam2))
+Bc02  c02  0 V=cos(phase(V(lam2)-shift(V(tr),V(vlo))))
+Bc12  c12  0 V=cos(phase(V(lam2)-shift(V(tr),V(vhi))))
+Bt02  t02  0 V=thru(V(c02),V(a0),V(kt2),V(kd2))
+Bt12  t12  0 V=thru(V(c12),V(a1),V(kt2),V(kd2))
+Bd02  d02  0 V=drop(V(c02),V(a0),V(kt2),V(kd2))
+Bd12  d12  0 V=drop(V(c12),V(a1),V(kt2),V(kd2))
+Bout2 out2 0 V=V(p2)*((1-V(rho))*V(t02)+V(rho)*V(t12))
+Bdrp2 0 pdrop I=V(p2)*((1-V(rho))*V(d02)+V(rho)*V(d12))
+Babs2 0 pabs  I=V(p2)*((1-V(rho))*V(e0)*(1-V(t02)-V(d02))+V(rho)*V(e1)*(1-V(t12)-V(d12)))
+* laser line 3
+Bp3   p3   0 V=tin*V(in3)
+Bkt3  kt3  0 V=kthru(V(lam3))
+Bkd3  kd3  0 V=kdrop(V(lam3))
+Bc03  c03  0 V=cos(phase(V(lam3)-shift(V(tr),V(vlo))))
+Bc13  c13  0 V=cos(phase(V(lam3)-shift(V(tr),V(vhi))))
+Bt03  t03  0 V=thru(V(c03),V(a0),V(kt3),V(kd3))
+Bt13  t13  0 V=thru(V(c13),V(a1),V(kt3),V(kd3))
+Bd03  d03  0 V=drop(V(c03),V(a0),V(kt3),V(kd3))
+Bd13  d13  0 V=drop(V(c13),V(a1),V(kt3),V(kd3))
+Bout3 out3 0 V=V(p3)*((1-V(rho))*V(t03)+V(rho)*V(t13))
+Bdrp3 0 pdrop I=V(p3)*((1-V(rho))*V(d03)+V(rho)*V(d13))
+Babs3 0 pabs  I=V(p3)*((1-V(rho))*V(e0)*(1-V(t03)-V(d03))+V(rho)*V(e1)*(1-V(t13)-V(d13)))
+* laser line 4
+Bp4   p4   0 V=tin*V(in4)
+Bkt4  kt4  0 V=kthru(V(lam4))
+Bkd4  kd4  0 V=kdrop(V(lam4))
+Bc04  c04  0 V=cos(phase(V(lam4)-shift(V(tr),V(vlo))))
+Bc14  c14  0 V=cos(phase(V(lam4)-shift(V(tr),V(vhi))))
+Bt04  t04  0 V=thru(V(c04),V(a0),V(kt4),V(kd4))
+Bt14  t14  0 V=thru(V(c14),V(a1),V(kt4),V(kd4))
+Bd04  d04  0 V=drop(V(c04),V(a0),V(kt4),V(kd4))
+Bd14  d14  0 V=drop(V(c14),V(a1),V(kt4),V(kd4))
+Bout4 out4 0 V=V(p4)*((1-V(rho))*V(t04)+V(rho)*V(t14))
+Bdrp4 0 pdrop I=V(p4)*((1-V(rho))*V(d04)+V(rho)*V(d14))
+Babs4 0 pabs  I=V(p4)*((1-V(rho))*V(e0)*(1-V(t04)-V(d04))+V(rho)*V(e1)*(1-V(t14)-V(d14)))
+* laser line 5
+Bp5   p5   0 V=tin*V(in5)
+Bkt5  kt5  0 V=kthru(V(lam5))
+Bkd5  kd5  0 V=kdrop(V(lam5))
+Bc05  c05  0 V=cos(phase(V(lam5)-shift(V(tr),V(vlo))))
+Bc15  c15  0 V=cos(phase(V(lam5)-shift(V(tr),V(vhi))))
+Bt05  t05  0 V=thru(V(c05),V(a0),V(kt5),V(kd5))
+Bt15  t15  0 V=thru(V(c15),V(a1),V(kt5),V(kd5))
+Bd05  d05  0 V=drop(V(c05),V(a0),V(kt5),V(kd5))
+Bd15  d15  0 V=drop(V(c15),V(a1),V(kt5),V(kd5))
+Bout5 out5 0 V=V(p5)*((1-V(rho))*V(t05)+V(rho)*V(t15))
+Bdrp5 0 pdrop I=V(p5)*((1-V(rho))*V(d05)+V(rho)*V(d15))
+Babs5 0 pabs  I=V(p5)*((1-V(rho))*V(e0)*(1-V(t05)-V(d05))+V(rho)*V(e1)*(1-V(t15)-V(d15)))
+* laser line 6
+Bp6   p6   0 V=tin*V(in6)
+Bkt6  kt6  0 V=kthru(V(lam6))
+Bkd6  kd6  0 V=kdrop(V(lam6))
+Bc06  c06  0 V=cos(phase(V(lam6)-shift(V(tr),V(vlo))))
+Bc16  c16  0 V=cos(phase(V(lam6)-shift(V(tr),V(vhi))))
+Bt06  t06  0 V=thru(V(c06),V(a0),V(kt6),V(kd6))
+Bt16  t16  0 V=thru(V(c16),V(a1),V(kt6),V(kd6))
+Bd06  d06  0 V=drop(V(c06),V(a0),V(kt6),V(kd6))
+Bd16  d16  0 V=drop(V(c16),V(a1),V(kt6),V(kd6))
+Bout6 out6 0 V=V(p6)*((1-V(rho))*V(t06)+V(rho)*V(t16))
+Bdrp6 0 pdrop I=V(p6)*((1-V(rho))*V(d06)+V(rho)*V(d16))
+Babs6 0 pabs  I=V(p6)*((1-V(rho))*V(e0)*(1-V(t06)-V(d06))+V(rho)*V(e1)*(1-V(t16)-V(d16)))
+* laser line 7
+Bp7   p7   0 V=tin*V(in7)
+Bkt7  kt7  0 V=kthru(V(lam7))
+Bkd7  kd7  0 V=kdrop(V(lam7))
+Bc07  c07  0 V=cos(phase(V(lam7)-shift(V(tr),V(vlo))))
+Bc17  c17  0 V=cos(phase(V(lam7)-shift(V(tr),V(vhi))))
+Bt07  t07  0 V=thru(V(c07),V(a0),V(kt7),V(kd7))
+Bt17  t17  0 V=thru(V(c17),V(a1),V(kt7),V(kd7))
+Bd07  d07  0 V=drop(V(c07),V(a0),V(kt7),V(kd7))
+Bd17  d17  0 V=drop(V(c17),V(a1),V(kt7),V(kd7))
+Bout7 out7 0 V=V(p7)*((1-V(rho))*V(t07)+V(rho)*V(t17))
+Bdrp7 0 pdrop I=V(p7)*((1-V(rho))*V(d07)+V(rho)*V(d17))
+Babs7 0 pabs  I=V(p7)*((1-V(rho))*V(e0)*(1-V(t07)-V(d07))+V(rho)*V(e1)*(1-V(t17)-V(d17)))
+* the drop and absorbed powers of all lines add as currents into 1 ohm
+Rdrop pdrop 0 1
+Rabs  pabs  0 1
+* probes of the own line
+Brel reloma 0 V=abs(thru(cos(phase(V(lamown)-shift(V(tr),V(vhi)))),V(a1),kthru(V(lamown)),kdrop(V(lamown)))
++ -thru(cos(phase(V(lamown)-shift(V(tr),V(vlo)))),V(a0),kthru(V(lamown)),kdrop(V(lamown))))
+Bdet det_pm 0 V=1e12*wrap(phase(xmean(V(lamown),V(tr),V(vlo),V(vhi))))/slope(xmean(V(lamown),V(tr),V(vlo),V(vhi)))
++ tripdv=1e9 tripdt=1p
+.ends mrm_ring
