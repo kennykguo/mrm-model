@@ -3,12 +3,13 @@ from pathlib import Path
 import json
 
 import cadquery as cq
-from mrm.params.extraction.thermal_fem import bank_geometry3d, default_config
+from mrm.params.extraction.heat_study.device import assembly_default_config
+from mrm.params.extraction.heat_study.mesh3d import assembly_bank_geometry_3d
 
 OUT = Path(__file__).resolve().parent
-config = default_config("inring_noundercut", 160.0, bottom_bc="dirichlet", sub_um=200.0)
+config = assembly_default_config("inring_noundercut", 160.0, bottom_bc="dirichlet", sub_um=200.0)
 centres = [(config.pitch_um * index, 0.0) for index in range(8)]
-regions, _ = bank_geometry3d(config, centres, margin_um=400.0, leads=True, bus=True)
+regions, _ = assembly_bank_geometry_3d(config, centres, margin_um=400.0, leads=True, bus=True)
 
 # These are display colors. Material coefficients remain in the thermal model.
 colors = {
@@ -80,8 +81,8 @@ assert abs(bounds.zlen - .212) < 1e-6
 
 record = {
     "model": "Existing eight-ring FEM bank geometry",
-    "source_function": "mrm.params.extraction.thermal_fem.bank_geometry3d",
-    "configuration": config.to_dict(),
+    "source_function": "mrm.params.extraction.heat_study.mesh3d.assembly_bank_geometry_3d",
+    "configuration": config.packing_config_record(),
     "cad_units": "mm",
     "bounding_dimensions_mm": [bounds.xlen, bounds.ylen, bounds.zlen],
     "components": len(bodies),

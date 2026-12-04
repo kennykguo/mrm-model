@@ -1,6 +1,6 @@
 {
   "model": "Existing eight-ring FEM bank geometry",
-  "source_function": "mrm.extraction.thermal_fem.bank_geometry3d",
+  "source_function": "mrm.params.extraction.heat_study.mesh3d.assembly_bank_geometry_3d",
   "configuration": {
     "family": "inring_noundercut",
     "film_nm": 160.0,
