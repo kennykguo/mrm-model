@@ -18,7 +18,7 @@ Open the run directory printed at the end. In report.txt, check “Rings unlocke
 
 ## Reruns on main revision `0f3be51`
 
-The nominal 1 dB experiment finished with all eight rings on their assigned wavelengths. Its 110 saved datasets, including heater commands and optical signals, matched the earlier port exactly. The [trace comparison](trace-checks-0f3be51.json) lists completed reruns on this revision. Each entry gives the earlier run ID, the new run ID and any channels that changed.
+The nominal 1 dB experiment finished with all eight rings on their assigned wavelengths. Across the eight controller runs in the comparisons below, all 110 saved datasets per run, including heater commands and optical signals, matched the earlier port exactly. The [trace comparison](trace-checks-0f3be51.json) lists completed reruns on this revision. Each entry gives the earlier run ID, the new run ID and any channels that changed.
 
 The original matrix and the initial port results below have their own run IDs. To compare a matrix run on this revision with the fork, use `python -m tools.tlc_compare_archive --runs-dir runs/tlc-0f3be51/matrix --out docs/tlc/matrix-comparison-0f3be51.csv`.
 
