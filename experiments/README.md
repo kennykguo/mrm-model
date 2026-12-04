@@ -10,7 +10,19 @@ Start with [the drive pulse](worked/pulse.yaml). Ring 0 loses its electrical swi
 | Controller | `controller.name` and `controller.params` | `pi_lock_c` adjusts the heaters from monitor readings. Change the controller name to compare feedback algorithms on the same pulse. |
 | Score | `metrics`, `experiment.score_from_s`, `experiment.record` | Scoring starts at 5 ms. The saved modulation trace shows when contrast disappears. The mean includes the outage even though contrast returns before the run ends. |
 
-Run `.venv/bin/python -m mrm.cli run experiments/worked/pulse.yaml` from the repository root. In the printed directory, open `report.txt` for the scores. To see the timeline, run `.venv/bin/python webviz/export_run.py RUN_DIRECTORY` and open the HTML it produces.
+Run `.venv/bin/python -m mrm.cli run experiments/worked/pulse.yaml --runs-dir runs/experiments/drive-pulse` from the repository root. In the printed directory, open `report.txt` for the scores. To see the timeline, run `.venv/bin/python webviz/export_run.py RUN_DIRECTORY` and open the HTML it produces.
+
+## How to timestamp each run
+
+Keep one reusable setup in YAML. Each execution gets its own timestamped results folder:
+
+```text
+runs/experiments/<experiment-name>/<YYYYMMDDTHHMMSSZ>_<input-hash>/
+```
+
+Pass the experiment folder with `--runs-dir`, as in the drive-pulse command above. The simulator supplies the **run start time in UTC** and the first eight characters of the input hash. For example, `20261204T005102Z_a2d1cdb3` started on December 3 at 7:51:02 p.m. in Toronto (December 4 at 00:51:02 UTC). If two runs have the same timestamp and hash, the simulator appends `_2`, then `_3`.
+
+In an index or report, show one row per execution with its **start date, time and timezone**, plus a link to the original run ID. Read the timestamp from `manifest.json` → `created_utc`. The thermal-fade index displays Toronto time and groups runs by scenario. Its links keep the original UTC run IDs.
 
 ## Which disturbances can I use?
 
