@@ -1,0 +1,36 @@
+setup_version: v1
+export_version: v2
+device: g26
+
+meta:
+  name: steady_pi_lock
+  kind: experiment
+  description: pi_lock_c, static 25 degC, nominal world, 40 ms
+
+controller:
+  name: pi_lock_c
+  params: {}
+
+scenario:
+  name: static
+  params: {}
+
+metrics:
+  lock_threshold_pm: 5.0
+  hysteresis_pm: 1.0
+
+experiment:
+  kind: run
+  duration_s: 0.04
+  seeds:
+    device: 0
+    uncertainty: 0
+    noise: 0
+    scenario: 0
+  uncertainty: nominal
+  variation: 'off'
+  start: warm
+  score_from_s: 0.005
+  self_reference:
+    duration_s: 0.02
+    window_s: 0.005

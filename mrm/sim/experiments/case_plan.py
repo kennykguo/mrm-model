@@ -130,7 +130,7 @@ def _assembly_case_schedule(
     ticks = validation_duration_ticks(duration_s, tick_s, "experiment.duration_s")
     # Choose the recorder after resolving the clock and duration of this particular setup.
     requests = exp.helper_extension_option("record")
-    population_metrics_only = case.meta.get("set") == "worlds"
+    population_metrics_only = case.meta.get("set") == "worlds" or bool(exp.source.get("formats") and case.group == "mc")
     records = None
     # A comparison's sampled population saves scores. Other conditions retain requested channels.
     if requests is not None and not population_metrics_only:
@@ -152,7 +152,7 @@ def _assembly_sample_batches(
     count = exp.helper_monte_carlo_count or exp.helper_batch_size
     cap = int(exp.helper_extension_option("max_worlds_per_plant"))
     # A population of identical nominal parameter values cannot sample the requested uncertainty.
-    if uncertainty == "nominal":
+    if uncertainty == "nominal" and not exp.source.get("formats"):
         # Require the author to choose independent draws or a stratified Latin hypercube design.
         raise ExperimentError("experiment.kind mc needs experiment.uncertainty sample or lhs")
     # Latin hypercube strata depend on the full sample count.
@@ -241,19 +241,47 @@ def assembly_experiment_cases(
     list[Case]  # return = cases (mixed units) - chronologically independent conditions in the order used by the report and cost estimate - type list[Case]
 ):
     kind = exp.helper_experiment_kind
+    controller = assembly_device_controller_entry(exp.cfg)
+    uncertainty = str(exp.helper_device_value("experiment.uncertainty"))
+    variation = str(exp.helper_device_value("experiment.variation"))
+    # A replay describes one nominal bank. The population count describes sampled banks only.
+    if exp.source.get("formats"):
+        # The export promises the same channels to every viewer.
+        if exp.helper_extension_option("record") is not None:
+            # The legacy per-experiment list could hide a quantity required for replay.
+            raise ExperimentError("v2 records the full nominal bank automatically; remove experiment.record")
+        # Old study protocols still have readers, but cannot promise a nominal time trace.
+        if kind not in ("run", "mc"):
+            # Reject a forced CLI kind before planning any runs.
+            raise ExperimentError("versioned experiments support run and mc")
+        # A single trajectory has no sampled partners.
+        if kind == "run":
+            # A population must explicitly choose the Monte Carlo protocol.
+            if exp.helper_batch_size != 1 or exp.helper_monte_carlo_count:
+                # Silently dropping extra banks would misstate the scoring denominator.
+                raise ExperimentError("use mc and n_mc for several banks")
+            uncertainty, variation = helper_world_settings(exp, default_unc="nominal", default_var="off")
+            # The visual baseline always represents the preset device.
+            if (uncertainty, variation) != ("nominal", "off"):
+                # A random draw cannot be labeled the nominal bank.
+                raise ExperimentError("use mc to sample device properties")
+        # Monte Carlo requires an explicit population in addition to its nominal bank.
+        elif not exp.helper_monte_carlo_count or exp.helper_monte_carlo_count < 1:
+            # Zero sampled banks cannot give a population result.
+            raise ExperimentError("set n_mc to the number of sampled banks in addition to the nominal bank")
     # A steady-state survey solves a bias and ambient grid directly.
     if kind == "locked_steady_state":
         # It has no time-domain cases for the trajectory runner to plan.
         return []
-    controller = assembly_device_controller_entry(exp.cfg)
-    uncertainty = str(exp.helper_device_value("experiment.uncertainty"))
-    variation = str(exp.helper_device_value("experiment.variation"))
     # A single run keeps all requested devices under the same disturbance and case label.
     if kind == "run":
         cases = [Case("main", controller=controller, batch=exp.helper_batch_size, uncertainty=uncertainty, variation=variation)]
     # An ordinary Monte Carlo run divides independent draws into reproducible world batches.
     elif kind == "mc":
         cases = _assembly_sample_batches(exp, controller, uncertainty, variation)
+        # Sample zero is a draw. Simulate the separate baseline with the preset values and the same disturbance.
+        if exp.source.get("formats"):
+            cases.insert(0, Case("nominal", controller=controller, group="nominal"))
     # Each explicit set of parameter choices receives a separately identifiable grid point.
     elif kind == "sweep":
         cases = [Case(f"point_{i:03d}", controller=entry or controller, overrides=tuple(overrides), alts=alts,

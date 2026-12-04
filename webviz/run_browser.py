@@ -136,8 +136,10 @@ def catalog():
                                 if isinstance(i.get("start"), str)
                             }
                         ),
+                        export_version=manifest.get("export_version", "v1"),
+                        setup_version=manifest.get("setup_version"),
                         cases=len(cases),
-                        outcome=outcome(path, cases),
+                        outcome=outcome(path, {k: v for k, v in cases.items() if k != "nominal"} or cases),
                         version=version(
                             identity.get("commit"), identity.get("dirty", True)
                         ),
@@ -234,6 +236,28 @@ def programmed_inputs(config, fingerprint, world):
 
 
 def extract(query):
+    if "asset" in query:
+        folder = safe_folder(query["id"])
+        manifest = load_json(folder / "manifest.json")
+        version = manifest.get("export_version", "v1")
+        if query["asset"] == "format":
+            return {"export_version": version, "setup_version": manifest.get("setup_version"),
+                    "status": manifest.get("status")}
+        if query["asset"] in ("manifest.json", "metrics.json"):
+            return load_json(folder / query["asset"])
+        if version != "v2":
+            raise ValueError(f"Unsupported replay export {version}")
+        allowed = {"meta.json", *(f"{group}_nominal.json" for group in ("scenario", "spectra", "thermal", "devices", "stats"))}
+        filename = query["asset"]
+        if filename not in allowed:
+            raise ValueError("Unknown replay file")
+        meta = load_json(folder / "replay" / "meta.json")
+        if any(meta.get(key) != manifest.get(key) for key in ("run_id", "experiment_hash", "export_version")):
+            raise ValueError("Replay identity differs from the run manifest")
+        asset = (folder / "replay" / filename).resolve()
+        if not asset.is_relative_to(folder):
+            raise ValueError("Replay file outside run directory")
+        return meta if filename == "meta.json" else load_json(asset)
     import h5py
     import numpy as np
     import yaml

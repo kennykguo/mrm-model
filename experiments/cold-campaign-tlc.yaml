@@ -1,0 +1,41 @@
+setup_version: v1
+export_version: v2
+device: g26
+
+meta:
+  name: tlc_cold_campaign
+  kind: experiment
+  description: cold-start campaign, sampled worlds; TLC
+controller_interface:
+  knowledge: [line_grid, ring_to_line, model_nominal]
+
+controller:
+  name: tlc
+  params:
+    core: faithful
+    start_mode: cold
+
+scenario:
+  name: cold_start
+  params:
+    ambient_c_range: [0.0, 105.0]
+    laser_turn_on_s: 0.0
+
+metrics:
+  lock_reference: line
+  lock_threshold_pm: 300.0
+  hysteresis_pm: 20.0
+
+experiment:
+  kind: mc
+  duration_s: 0.8
+  seeds:
+    device: 1000
+    uncertainty: 2000
+    noise: 3000
+    scenario: 4000
+  uncertainty: nominal
+  variation: 'off'
+  start: cold
+  score_from_s: 0.0
+  n_mc: 8

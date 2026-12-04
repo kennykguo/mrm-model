@@ -1,0 +1,74 @@
+setup_version: v1
+export_version: v2
+device: g26
+
+meta:
+  name: nearby_heater_mc
+  kind: experiment
+  description: Nearby heater cycle across eight sampled banks
+
+controller:
+  name: pi_lock_c
+
+scenario:
+  name: a1_slide10_aggressor
+  params:
+    site: aggressor
+    victim_ring: 0
+    referencing: resonance
+    waveform: rectified_sine
+    t_max_c: 113.6
+    delta_t_k: 88.5
+    period_s: 0.1307
+    t_base_c: 25.0
+    phase_s: 0.06535
+    thermometer_fraction: 1.0
+    set_base: true
+
+metrics:
+  lock_threshold_pm: 5.0
+  hysteresis_pm: 1.0
+
+experiment:
+  kind: mc
+  duration_s: 0.1357
+  seeds:
+    device: 0
+    uncertainty: 0
+    noise: 0
+    scenario: 0
+  start: warm
+  score_from_s: 0.005
+  self_reference:
+    duration_s: 0.02
+    window_s: 0.005
+  acceptance:
+    - id: A1-lock
+      metric: max_abs_lock_error_pm
+      op: <=
+      value: 5.0
+      source: 04 section 4 (5 pm lock budget)
+    - id: A1-line
+      metric: wrong_line_rings
+      op: ==
+      value: 0
+      source: wrong-line rule
+    - id: A1-hop
+      metric: fsr_hop_events
+      reduce: sum
+      op: ==
+      value: 0
+      source: BND-2
+    - id: A1-ber
+      metric: ber_mean
+      op: <=
+      value: 1.0e-09
+      source: LM26-P (BER < 1e-9)
+    - id: A1-monitor
+      metric: monitor_error_pct
+      op: band_either_sign
+      value: [-2.2, 3.3]
+      source: BND-3a
+  uncertainty: sample
+  variation: sample
+  n_mc: 8

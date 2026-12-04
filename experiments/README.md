@@ -1,58 +1,40 @@
-# Set up a bank experiment
+# Write an experiment
 
-Start with [the drive pulse](worked/pulse.yaml). Ring 0 loses its electrical swing from 6 to 8 ms. The other seven rings keep their drive. To try a different setup, copy the [worked folder](worked/) and edit the following five choices.
+Copy one YAML file and edit it. Start with [one nearby heater and a PI controller](nearby-heater-pi.yaml) or [the same disturbance across eight sampled banks](nearby-heater-monte-carlo.yaml). Each file names a [device preset](../mrm/params/presets/) and spells out its own timeline.
 
-| Choice | Where to edit | What it means in the drive pulse |
-|---|---|---|
-| Bank | `extends` and [device.yaml](worked/device.yaml) | Start with eight G26 rings. The device file sets the assumed resonance splitting. [Other presets](../mrm/params/presets/) |
-| Starting condition | `experiment.start` | `warm` starts from a computed lock point, useful for testing recovery. Use `cold` to include power-up and acquisition. Use `cold_settled` to start with minimum heater codes, lasers on and temperatures already settled. |
-| Timeline | `scenario.name`, `scenario.params`, `experiment.duration_s` | Run for 12 ms. Select `squelch`, ring 0, the on and off times, and the fraction of drive left during the pulse. |
-| Controller | `controller.name` and `controller.params` | `pi_lock_c` adjusts the heaters from monitor readings. Change the controller name to compare feedback algorithms on the same pulse. |
-| Score | `metrics`, `experiment.score_from_s`, `experiment.record` | Scoring starts at 5 ms. The saved modulation trace shows when contrast disappears. The mean includes the outage even though contrast returns before the run ends. |
-
-Run `.venv/bin/python -m mrm.cli run experiments/worked/pulse.yaml --runs-dir runs/experiments/drive-pulse` from the repository root. In the printed directory, open `report.txt` for the scores. To see the timeline, run `.venv/bin/python webviz/export_run.py RUN_DIRECTORY` and open the HTML it produces.
-
-## How to timestamp each run
-
-Use a name that tells you what happened, followed by the start date and time in UTC. For example, `drop-optical-input-power-by-1db__2026-12-04_00-51-02_UTC` is the run that started at 7:51:02 p.m. Toronto time on December 3.
-
-The simulator initially writes a UTC timestamp and input hash, such as `20261204T005102Z_a2d1cdb3`. When organizing completed results, use the descriptive folder name above and keep the original ID in `manifest.json`. If two runs of the same experiment start in the same second, use the input hash and any run-number suffix to distinguish them. Indexes show the Toronto start time from `created_utc` and link to the report.
-
-## Which disturbances can I use?
-
-| What you want to change | Names you can put in `scenario.name` |
-|---|---|
-| Heat near the bank or the die temperature | `xpu_power_step`, `aggressor_direct`, `soak` |
-| Light entering the bank | `fibre_loss_step`, `laser_drift`, `laser_failover` |
-| Electrical bias, data swing or traffic | `bias_step`, `bias_ripple`, `squelch`, `traffic_start_stop` |
-
-To see every registered name and the arguments for one disturbance, run this from the repository root. Replace `squelch` with the name you want.
+| What you choose | YAML field | Example |
+| --- | --- | --- |
+| Physical bank | `device` | `g26` selects the eight-ring transmitter. |
+| Starting state and controller | `experiment.start`, `controller` | `warm` settles the bank at its computed operating point. `cold` starts the heaters at minimum code. |
+| What changes during the run | `scenario` | Choose a heater site, power or temperature target, waveform, and timing. [Heating plus optical loss](nearby-heater-and-optical-loss.yaml) shows two simultaneous disturbances. |
+| What varies between banks | `experiment.kind`, `n_mc`, `variation`, `uncertainty`, `seeds` | `run` gives one nominal bank. `mc` with `n_mc: 8` gives one nominal bank and eight draws. Each draw simulates all eight coupled rings. |
+| What counts as success | `metrics`, `score_from_s`, `acceptance` | Set the lock band and scoring interval; add rules for peak error, modeled BER, or another score. A completed run can miss a target. |
 
 ```sh
-.venv/bin/python -c 'from mrm.scenarios.registry import helper_scenario_names, packing_builder_help; print(*helper_scenario_names(), sep="\n"); print(packing_builder_help("squelch"))'
+.venv/bin/mrm run experiments/nearby-heater-pi.yaml
+.venv/bin/mrm run experiments/nearby-heater-monte-carlo.yaml
+npm --prefix webviz run dev
 ```
 
-For a custom timeline, [recovery_ramp.py](worked/recovery_ramp.py) shows how to build a drive waveform from times and levels. For two disturbances in one run, see the [combined heat and optical loss experiment](tlc/hotspot_and_fade.yaml).
+## What gets saved?
 
-## Which controller should I open?
+The **setup version** (`v1`) tells the model how to read the YAML. The **export version** (`v2`) tells the viewer what files, fields and axes to expect. The manifest also records the Git commit, local-change fingerprint, input hashes and seeds. Two runs can use the same format and different model code.
 
-- **Run an existing controller.** The [baselines](../mrm/control/baselines/) include feedback and acquisition controllers. The [TLC guide](../docs/tlc/README.md) compares the earlier tuned controller with the version that recovers from optical power drops.
-- **Write your own.** Copy a [controller template](../examples/controllers/README.md). Select it with `controller.name: your_module:YourClass` using an importable module.
-- **List selectable names.** The [registry](../mrm/control/registry.py) resolves names to implementations. Print the live list with the command below.
+| File in the run directory | What it contains |
+| --- | --- |
+| `inputs/`, `experiment.resolved.yaml`, `manifest.json` | The author's setup, resolved physical values, code revision, per-bank inputs and run identity. The manifest appears after the recording passes its shape checks. |
+| `metrics.json`, `report.txt` | Per-ring scores for every simulated bank, configured criteria and results. Population totals exclude the nominal bank. |
+| `trace.h5` | Full-precision recorded windows with time, world and ring axes. Only the nominal bank needs time traces. |
+| `replay/` | The nominal bank's setup and geometry, all 18 programmed inputs, controller and ring traces, spectra, full spatial heat maps, crosstalk, timing, hardware limits and statistics. The same groups appear for `run` and `mc`. |
 
-```sh
-.venv/bin/python -c 'from mrm.control.registry import helper_available_controllers; print(*helper_available_controllers(), sep="\n")'
-```
+Play the nominal bank from beginning to end. Each heat map covers the full die area shown by the viewer. Its timestamp gives the actual snapshot time. The map comes from the model’s heat-transfer law; the rings and monitors also carry their simulated observer temperatures. The recorder saves up to 64 evenly spaced snapshots, plus frames around programmed starts and ends. Faster events still appear in each active input’s per-frame minimum and maximum, evaluated on every plant tick.
 
-## What can Monte Carlo vary?
+For [a drive interruption](drive-pulse.yaml), watch relative modulation fall to zero. For [a cold start](cold-start-monte-carlo.yaml), compare the initial heater codes with the first command and the number of rings locked at the end. [Viewer guide](../webviz/README.md)
 
-One world is one complete eight-ring bank. The [worked Monte Carlo experiment](worked/pulse_mc.yaml) repeats the same pulse on eight sampled banks. That gives eight bank responses, each with eight coupled rings.
+## Earlier studies
 
-| What changes | Example in G26 | What you control |
-|---|---|---|
-| Fabrication across dies and rings | Width and silicon thickness have a common die offset and a local ring offset. Bus and drop coupler gaps have local errors. Heater resistance and tuning power also vary. | `variation: sample` and the device seed |
-| Laser and monitor differences | Laser lines have shared and line-specific frequency offsets. Each ring’s photodiode responsivity, ADC offset and ADC gain can vary. | The same fabrication setting and device seed |
-| Uncertain model inputs | Heat transferred to a neighbor can be stronger or weaker across worlds. | `uncertainty: sample` and the uncertainty seed |
-| Measurement noise and random disturbances | A different noise seed changes the noise sequence. The scenario seed affects scenarios that draw random inputs. The programmed pulse times stay fixed. | Noise and scenario seeds |
+The grouped subfolders (acceptance, examples, tlc and worked) keep the original experiment definitions and the inputs used by historical comparisons. These include parameter grids, controller comparisons, long thermal soaks and direct steady-state solves. A direct solve has temperature and bias axes instead of a time trace. Existing saved results keep their original format and revision.
 
-The [G26 preset](../mrm/params/presets/g26.yaml) gives the distributions and their sources under `variation` and `uncertainty`. These draws show sensitivity to the assumed spread. To compare two exact values, use the [parameter sweep](worked/pulse_sweep.yaml). To compare two controllers fairly, reuse the same preset, start, timeline, seeds and scoring window.
+## Replay a saved thermal-fade run
+
+From the repository root, run `python -m tools.replay_fade PATH_TO_SAVED_RUN` with the project environment active. Use the descriptive link under `runs/experiments/fade-controller/<experiment>/` as the input. The command repeats the recorded disturbance, controller settings, seeds, thermal corner and controller knowledge. It writes a timestamped folder under `runs/experiments/thermal-fade-v2/<experiment>/`. Open the run in the viewer. Read `comparison.json` to see which scores changed from the original, including all eight sampled banks in the cold campaign.

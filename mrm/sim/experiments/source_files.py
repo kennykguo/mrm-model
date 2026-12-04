@@ -22,6 +22,7 @@ _WORKSPACE_LOCK = Lock()
 @dataclass
 class ExperimentInputs:
     # The first copy is the entry file. Later copies are its custom parents in declaration order.
+    formats: dict = field(default_factory=dict)
     copies: list[dict] = field(default_factory=list)
     chain: list[dict] = field(default_factory=list)
     # The device loader reads simple YAML. Every prepared filename points back to its author's file.
@@ -157,6 +158,34 @@ def _io_capture_input(
     if name is not None:
         inputs.copies.append(copy)
     inputs.chain.append({"file": str(path), "sha256": digest})
+    source_document = document
+    # Versioned experiments keep the whole timeline here and inherit only a device preset.
+    if {"setup_version", "export_version", "device"}.intersection(document):
+        # Only the entry file defines a contract, and both versions must have supported readers.
+        if parents or (document.get("setup_version"), document.get("export_version")) != ("v1", "v2"):
+            # Mixing versioned documents would leave two competing recording contracts.
+            raise ExperimentError(f"{path}: expected a standalone setup_version: v1 and export_version: v2")
+        preset = document.get("device")
+        # The physical preset is the only parent the author needs to open.
+        if "extends" in document or not isinstance(preset, str) or not preset:
+            # A second parent could silently replace the timeline.
+            raise ExperimentError(f"{path}: name one device preset under device")
+        # Require the two sections that describe changes within a run and between runs.
+        if not isinstance(document.get("scenario"), dict) or not isinstance(document.get("experiment"), dict):
+            # The device preset alone cannot describe an experiment.
+            raise ExperimentError(f"{path}: declare the scenario and experiment in this file")
+        kind = document["experiment"].get("kind")
+        # These two modes both produce one full nominal trajectory.
+        if kind not in ("run", "mc"):
+            # A direct grid solve has no physical timeline to record.
+            raise ExperimentError(f"{path}: experiment.kind must be run or mc")
+        # Keep the authored versions and device name for the export manifest.
+        inputs.formats = {k: document[k] for k in ("setup_version", "export_version", "device")}
+        document = {k: v for k, v in document.items() if k not in inputs.formats}
+        document["extends"] = preset
+    # A device preset can itself extend another device preset. Experiment policies stay in the entry file.
+    elif parents and inputs.formats and document.get("meta", {}).get("kind") == "experiment":
+        raise ExperimentError(f"{path}: device must refer to a device preset")
     device, own_options = _packing_device_options(document, path)
     inherited = {}
     extends = document.get("extends")
@@ -190,9 +219,13 @@ def _io_capture_input(
         device["extends"] = device_parents if isinstance(extends, list) else device_parents[0]
     # A file that already uses portable names keeps its original text, comments and whitespace.
     if name is not None and copy_parents != references:
-        portable = dict(document)
+        portable = dict(source_document)
         # A scalar parent must remain a scalar after it receives its copied filename.
         portable["extends"] = copy_parents if isinstance(extends, list) else copy_parents[0]
+        # Keep a portable preset path under the key used by the author.
+        if "device" in source_document:
+            portable["device"] = portable.pop("extends")
+        # Save the relocated reference so a rerun finds its own copy of the preset.
         copy["text"] = ("# copied by mrm.sim.experiment: extends: names the copies in this folder (or preset names)\n"
                         + yaml.safe_dump(portable, sort_keys=False, default_flow_style=None, width=120))
     # A direct copy is sufficient when the loader can consume every byte of the original document.

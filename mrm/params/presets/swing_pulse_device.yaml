@@ -1,0 +1,11 @@
+# Start here to change a property of the device used in all three runs.
+extends: g26
+meta: {kind: preset, name: swing_pulse_device}
+ring:
+  optics:
+    backscatter_splitting_ghz:
+      value: 0.0
+      provenance: assumed
+      generation: none
+      source: MODEL
+      note: "The G26 splitting has not been measured. The sweep tests sensitivity to this assumption."

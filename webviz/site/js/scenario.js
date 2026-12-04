@@ -2,6 +2,8 @@
 // of the run, every disturbance input over time with the events and (when zoomed in) the controller steps, a
 // timing diagram of one controller step, the events and every scenario input signal with its value.
 
+import { assetPath } from "./data.js";
+import { renderExperimentResults } from "./experiment-results.js";
 import { relayoutPlot, token } from './theme.js';
 import { TimeStack, esc, cat, colOf, fmt, sgn, K0 } from './ui.js';
 import { fmtNum } from './traces.js';
@@ -63,6 +65,14 @@ export class ScenarioView {
     this.timingNote = root.querySelector('[data-role=timingNote]');
     this.events = root.querySelector('[data-role=events]');
     this.signals = root.querySelector('[data-role=signals]');
+    this.allSignals = root.querySelector('#all-signals');
+    this.allSignals.onchange = () => this.renderSignals();
+    this.inputChoice = root.querySelector('[data-role=input-choice]');
+    this.inputStat = root.querySelector('[data-role=input-stat]');
+    this.inputChoice.onchange = this.inputStat.onchange = () => {
+      this.renderPlot();
+      if (this.frame != null) this.stack.setTime(this.S.tMs[this.frame]);
+    };
     this.onSeek = onSeek;
     this.events.addEventListener('click', (e) => {
       const button = e.target.closest('button[data-t]');
@@ -73,21 +83,26 @@ export class ScenarioView {
 
   render(S, ring = 0) {
     this.S = S;
+    renderExperimentResults(S, ring);
     this.ring = ring;
     const sm = S.scn.summary;
     const ins = Object.fromEntries((S.scn.inputs ? S.scn.inputs.signals : []).map((s) => [s.name, s]));
+    const selected = this.inputChoice.value;
+    this.inputChoice.replaceChildren(new Option('Overview', ''), ...Object.values(ins).map(s =>
+      new Option(SIG[s.name]?.[0] || s.name, s.name)));
+    this.inputChoice.value = ins[selected] ? selected : '';
     this.ins = ins;
     this.para.textContent = S.scn.plain_description || S.m.description;
     const lr = S.scn.lock_reference;
     this.root.querySelector('[data-role=run-title]').textContent = S.m.title;
     const results = [
-      ['Locked at the end', sm.unlocked_rings == null ? '–' : `${S.nR - sm.unlocked_rings} of ${S.nR} rings`],
+      [S.scn.population?.sampled_banks ? 'Nominal bank locked at the end' : 'Locked at the end', sm.unlocked_rings == null ? '–' : `${S.nR - sm.unlocked_rings} of ${S.nR} rings`],
       ['On a foreign line at the end', sm.wrong_line_rings == null ? '–' : String(sm.wrong_line_rings)],
       ['Largest scored lock error', fmt(sm.max_abs_lock_error_pm, 'pm')],
     ];
     this.root.querySelector('[data-role=outcome]').innerHTML = results.map(([label, value]) =>
       `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('');
-    const reference = lr.kind === 'line' ? 'the assigned laser line' : "each ring’s reference operating point";
+    const reference = lr.kind === 'oracle' ? 'the simulated optical optimum' : lr.kind === 'line' ? 'the assigned laser line' : "each ring’s reference operating point";
     const facts = [
       ['Experiment file', S.scn.experiment_file],
       ['Overrides applied', S.scn.overrides?.join(' · ') || 'None'],
@@ -99,6 +114,9 @@ export class ScenarioView {
       ['Lock reference', `±${fmt(sm.lock_threshold_pm)} pm around ${reference}. Relock threshold ±${fmt(sm.lock_threshold_pm - sm.hysteresis_pm)} pm.`],
       ['Driven inputs', Object.values(ins).filter((signal) => signal.active).map((signal) => (SIG[signal.name] || [signal.name])[0]).join(', ') || 'None'],
     ];
+    if (S.scn.initial) facts.push(['Heater codes at reset', S.scn.initial.heater_codes.join(', ')]);
+    const update = S.scn.first_update;
+    if (update) facts.push(['First controller update', `${fmt(update.t_s * 1e6, 'µs')} · commands ${update.command_codes.join(', ')} read back at ${fmt(update.read_at_s * 1e6, 'µs')}`]);
     const splitting = S.meta.rings.backscatter_splitting_ghz?.[ring];
     if (splitting != null) {
       const detail = splitting === 0 ? 'The run assumes one resonance. G26 has no measured splitting in the preset.'
@@ -106,9 +124,15 @@ export class ScenarioView {
       facts.push([`Ring ${ring} mode splitting`, `${fmt(splitting, 'GHz')}. ${detail}`]);
     }
     this.facts.innerHTML = facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('');
-    this.root.querySelector('[data-role=source]').href = `data/${S.m.files.scenario}`;
+    this.root.querySelector('[data-role=source]').href = assetPath(S.meta, S.m.files.scenario);
     this.root.querySelector('[data-role=ring-heading]').textContent = `Ring ${ring} during the run`;
-    this.response.render(S, [{
+    const output = [
+      ['Bus output OMA', 'Optical one–zero power separation at the recorded bus output (µW).', 'oma_uw', 'µW'],
+      S.scn.rings.reloma_ratio ? ['Relative optical modulation', 'Through-port contrast divided by ring input power. Zero means the optical levels coincide.', 'reloma_ratio', ''] : ['Relative optical modulation', 'Through-port contrast divided by ring input power, expressed in dB.', 'reloma_db', 'dB'],
+      ['Predicted bit error rate', 'Receiver-model prediction for each frame.', 'ber', ''],
+    ].map(([title, description, field, unit]) => ({title, description,
+      traces: [{name: 'Ring ' + ring, y: colOf(S.scn.rings[field], ring), unit, color: cat(ring)}]}));
+    this.response.render(S, [...output, {
       title: 'Lock error (pm)',
       description: `Distance in wavelength from ${reference}. Positive values are toward longer wavelengths. Dashed lines mark the ±${fmt(S.thr)} pm lock band.`,
       traces: [{ name: `Ring ${ring}`, y: colOf(S.err, ring), color: cat(ring), unit: 'pm' }],
@@ -157,6 +181,19 @@ export class ScenarioView {
       const off = ins['tx.bias_offset_v'];
       const ov = off ? series(off, nF) : null;
       panels.push({ title: 'bias set point (V)', question: "Does the requested junction bias change?", description: "Each ring’s requested junction bias plus its scenario offset. Colors identify rings; the selected ring is thicker. This sets the data operating point, separately from heater power and individual bit voltage levels.", traces: Array.from({ length: S.nR }, (_, r) => ({ y: series(bv, nF).map((row, f) => row[r] + (ov ? ov[f][r] : 0)), name: `R${r} bias set point + offset`, group: `R${r}`, unit: 'V', color: cat(r), width: r === this.ring ? 2.6 : 1.1, legend: true, fmt: '.4f' })) });
+    }
+    const signal = ins[this.inputChoice.value];
+    const stat = this.inputStat.value;
+    const hasRange = Boolean(signal?.min && signal?.max);
+    this.root.querySelector('[data-role=input-stat-label]').hidden = !hasRange;
+    if (signal) {
+      const rows = hasRange ? signal[stat] : series(signal, nF);
+      const targets = signal.columns || rows[0].map((_, i) =>
+        signal.level === 'ring' ? 'Ring ' + i : signal.level === 'line' ? 'Laser line ' + i : 'Whole bank');
+      const [title, description] = SIG[signal.name] || [signal.name, ''];
+      panels.splice(0, panels.length, { title, description, traces: targets.map((name, i) => ({
+        name, y: colOf(rows, i), unit: signal.unit, color: cat(i), legend: targets.length > 1,
+      })) });
     }
     this.stack.render(S, panels, { legend: true, ring: null });
     this.baseShapes = this.stack.layout.shapes.map((x) => ({ ...x }));
@@ -246,21 +283,30 @@ export class ScenarioView {
   renderSignals() {
     const sigs = this.S.scn.inputs ? this.S.scn.inputs.signals : [];
     let h = '<thead><tr><th scope="col">Input</th><th scope="col">What it is</th><th scope="col">Applies</th><th scope="col">In this run</th><th scope="col">Value</th></tr></thead><tbody>';
-    for (const s of sigs) {
+    for (const s of sigs.filter(s => this.allSignals.checked || s.active)) {
       const [name, what] = SIG[s.name] || [s.name, ''];
       const varies = !s.constant;
       h += `<tr title="${esc(s.name)}: ${esc(s.doc)}"><th scope="row">${esc(name)}</th><td>${esc(what)}</td><td>${esc(LEVEL[s.level] || s.level)}</td>` +
         `<td>${s.active ? (varies ? '<b>driven, changes</b>' : '<b>driven, constant</b>') : 'not driven'}</td><td>${esc(valueText(s))}</td></tr>`;
     }
+    if (!sigs.some(s => s.active) && !this.allSignals.checked) h += '<tr><td colspan="5">All inputs hold steady.</td></tr>';
     this.signals.innerHTML = `${h}</tbody>`;
   }
 
   setFrame(frame) {
+    this.frame = frame;
     const { scn, err, tMs } = this.S;
     const ring = this.ring;
     const temperature = scn.rings.t_ring_k[frame][ring];
     const error = err[frame][ring];
     const time = tMs[frame];
+    this.root.querySelector('[data-role=live-inputs]').textContent = scn.inputs.signals.filter(s => s.active).map(s => {
+      const values = s.constant || s.mean[frame];
+      const target = s.level === 'ring' ? ring : s.level === 'line' ? this.S.meta.lasers.ring_to_line[ring] : 0;
+      const signalName = SIG[s.name]?.[0] || s.name;
+      if (s.columns) return signalName + ' · ' + s.columns.map((name, i) => name + ' ' + fmt(values[i], s.unit)).join(', ');
+      return signalName + ' ' + fmt(values[target] ?? values[0], s.unit);
+    }).join(' · ') || 'All inputs hold steady';
     this.root.querySelector('[data-role=sampled-monitor]').textContent = fmt(scn.rings.monitor_code?.[frame]?.[ring], 'codes', 0);
     this.root.querySelector('[data-role=applied-heater]').textContent = fmt(scn.rings.heater_code?.[frame]?.[ring], 'codes', 0);
     this.root.querySelector('[data-role=frame-note]').textContent =

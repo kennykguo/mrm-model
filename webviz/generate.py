@@ -8,7 +8,7 @@ Options:
   --only steady,a1_aggressor,laser_step,cold_start,bistability   regenerate a subset. meta.json and checks.json keep
                                                                   the entries of the files that are not regenerated.
   --quick                                                         short runs for a smoke test, written to
-                                                                  runs/webviz_quick/ instead of the site.
+                                                                  runs/viewer-preview-data/ instead of the site.
   --out DIR                                                       another output directory.
 
 Read this first. main() runs the four scenarios of scenario_defs() one after the other. For each scenario,
@@ -75,7 +75,10 @@ from mrm.sim import lock_conditions, run_inputs, runner  # noqa: E402
 from mrm.sim.metrics import RecordSpec  # noqa: E402
 from mrm.units import C0  # noqa: E402
 
-import derived  # noqa: E402  (webviz/derived.py: statistics, limits, crosstalk, scenario inputs)
+if __package__:
+    from . import derived
+else:
+    import derived
 
 # ------------------------------------------------------------------------------------------------------------- settings
 #: the tap reads the engine every SAMPLE ticks: 10 ticks of 1 us = 10 us, one controller period of g26
@@ -261,7 +264,8 @@ def git_state():
 class _Tap:
     """What the tapped plants collect (one entry per Plant the runner builds: the self-reference pre-run first)."""
 
-    def __init__(self, snap_ticks, dec=None):
+    def __init__(self, snap_ticks, dec=None, sample=SAMPLE):
+        self.sample = sample
         self.snap_ticks = set(int(t) for t in snap_ticks)
         self.dec = None if dec is None else int(dec)        # frame length: metric snapshots at every frame end
         self.plants: list = []
@@ -284,8 +288,12 @@ class _TapPlant(Plant):
         out = super().assembly_reset_trajectory(*a, **kw)
         if int(self.P.policy) != kernel.POLICY_FIXED:
             raise RuntimeError("the taps need the fixed substep policy (block ends would change an auto run)")
-        if int(self.P.jitter) != 0 or int(self.P.period) % SAMPLE or int(self.P.phase) % SAMPLE:
+        sample = self.tap.sample
+        if (int(self.P.jitter) and sample != 1) or int(self.P.period) % sample or int(self.P.phase) % sample:
             raise RuntimeError("the taps need controller edges on multiples of SAMPLE ticks")
+        self.first_control = None
+        self.first_edge = int(self.S.world_int[0, kernel.WI["edge_next"]])
+        self.reset_edge_count = int(self.S.world_int[0, kernel.WI["edge_idx"]])
         self.u_ticks = [int(self.tick)]
         self.u_rows = [self.S.th_u1[0].copy()]
         self.x_reset = self.S.th_x[0].copy()
@@ -308,6 +316,9 @@ class _TapPlant(Plant):
         row = {n: S.ring_int[0, kernel.RI[n]].copy() for n in DEVICE_RING_INT_ROWS}
         row.update({n: S.ring_float[0, kernel.RF[n]].copy() for n in DEVICE_RING_FLOAT_ROWS})
         row.update({"lf_" + n: S.line_float[0, kernel.LF[n]].copy() for n in DEVICE_LINE_FLOAT_ROWS})
+        if self.metrics_state.spec.lock_reference == "oracle":
+            row["reference_pm"] = S.m_ref[0].copy() * 1e12
+        row["monitor_code"] = S.ring_int[0, kernel.RI["mo_latest"]].copy()
         row["mo_over"] = S.ring_bool[0, kernel.RB["mo_over"]].copy()
         row["he_scale"] = float(S.world_float[0, kernel.WF["he_scale"]])
         o, n = _heater_field(self)
@@ -331,7 +342,12 @@ class _TapPlant(Plant):
     def _capture(self):
         """Record what the taps read at the present tick (called after every block that physics_run_scenario() hands to Plant.physics_run_ticks)."""
         k = int(self.tick)
-        if k != self.u_ticks[-1]:
+        if self.first_control is None and self.S.world_int[0, kernel.WI["edge_idx"]] > self.reset_edge_count:
+            offset, size = _heater_field(self)
+            self.first_control = {"t_s": self.first_edge * self.dt, "read_at_s": k * self.dt,
+                                  "command_codes": jint(self.S.act[0, offset:offset + size])}
+        # A trace request can end a kernel block between two recorder samples.
+        if k % self.tap.sample == 0 and k != self.u_ticks[-1]:
             self.u_ticks.append(k)
             self.u_rows.append(self.S.th_u1[0].copy())
             self.dev.append(self._device_row())
@@ -348,18 +364,16 @@ class _TapPlant(Plant):
         if not getattr(self, "_armed", False):
             return super().physics_run_ticks(n_ticks, mode=mode, step_fn=step_fn, fast_fn=fast_fn, resume=resume,
                                n_threads=n_threads)
-        if mode == kernel.MODE_PYTHON:
-            d = super().physics_run_ticks(n_ticks, mode=mode, step_fn=step_fn, fast_fn=fast_fn, resume=resume, n_threads=n_threads)
-            self._capture()
-            return d
         end = self.tick + int(n_ticks)
         done = 0
         while self.tick < end:
-            nxt = min(end, (self.tick // SAMPLE + 1) * SAMPLE)
+            nxt = min(end, (self.tick // self.tap.sample + 1) * self.tap.sample)
             done += super().physics_run_ticks(nxt - self.tick, mode=mode, step_fn=step_fn, fast_fn=fast_fn, resume=resume,
                                 n_threads=n_threads)
             resume = False
             self._capture()
+            if mode == kernel.MODE_PYTHON and self.S.world_int[0, kernel.WI_PENDING_EDGE] == self.tick:
+                break
         return done
 
 
@@ -490,7 +504,7 @@ def scenario_json(R):
     out = {"id": sd["id"], "title": sd["title"], "description": sd["description"], "preset": "g26",
            "experiment_file": sd["file"], "overrides": sd["overrides"],
            "controller": (R["case"].controller or {}).get("name"),
-           "t_s": js(t_s, 6), "frame_s": sd["dec"] * dt, "frame_reducer_note":
+           "t_s": np.asarray(t_s).tolist(), "frame_s": sd["dec"] * dt, "frame_reducer_note":
                "each frame is the window (t_s - frame_s, t_s]: means over it unless the unit list says 'last' "
                "(value at t_s) or 'min'/'max' (envelope over the window)",
            "key_frames": R["kidx"].tolist(), "rings": {}, "units": {}, "reducers": {}}
@@ -520,16 +534,29 @@ def scenario_json(R):
     # lock reference (self-referenced runs) and the lock error
     m = cr.metrics
     ref = cr.reference
-    d_ref = np.asarray(ref["d_ref_pm"])[0] if ref is not None else np.zeros(plant.N)
-    out["lock_reference"] = {"kind": "self_reference" if ref is not None else "line",
+    fixed = plant.metrics_state.spec.packing_reference_detuning(1, plant.N)[0] * 1e12
+    d_ref = np.asarray(ref["d_ref_pm"])[0] if ref is not None else fixed
+    out["lock_reference"] = {"kind": "self_reference" if ref is not None else plant.metrics_state.spec.lock_reference,
                              "d_ref_pm": js(d_ref, 5),
                              "note": ("each ring's own steady operating point (median detuning over the last 5 ms "
                                       "of a 20 ms static pre-run, experiment.self_reference)" if ref is not None else
                                       "the declared line (lock error = detuning)")}
+    if plant.metrics_state.spec.lock_reference == "oracle" and plant.tap.sample == 1:
+        ref_ticks = np.array([row["reference_pm"] for row in plant.dev[1:]])
+        det_ticks = tr[RecordSpec("detuning_m", 1, "mean").packing_record_key]["value"][:, 0] * 1e12
+        err = (det_ticks - ref_ticks).reshape(S, sd["dec"], plant.N)
+        rings.update(lock_error_pm=js(err.mean(axis=1), 7), lock_error_min_pm=js(err.min(axis=1), 7),
+                     lock_error_max_pm=js(err.max(axis=1), 7))
+        out["lock_reference"].update(d_ref_pm=[None] * plant.N, note="The simulated optical optimum at each tick.")
+    elif ref is not None:
+        out["lock_reference"]["note"] = (f"Median operating point over the final {ref['window_s'] * 1e3:g} ms "
+                                         f"of a {ref['duration_s'] * 1e3:g} ms reference run.")
+    elif plant.metrics_state.spec.lock_reference == "target":
+        out["lock_reference"]["note"] = "The detuning specified by the experiment."
     # scenario drives (window means of the compiled scenario's signals, every 10 ticks)
     arr = plant.scen_arrays
     n_end = int(round(t_s[-1] / dt))
-    ticks = np.arange(0, n_end + 1, SAMPLE, dtype=np.int64)
+    ticks = np.arange(0, n_end + 1, plant.tap.sample, dtype=np.int64)
     sig = [s for s in ("thermal.aggressor_w", "thermal.t_base_k", "laser.power_delta_db", "laser.line_enable")
            if s in arr.layout]
     fr = arr.assembly_disturbance_frame(ticks=ticks, signals=sig)
@@ -537,7 +564,7 @@ def scenario_json(R):
     dec = sd["dec"]
 
     def wmean(v):                                     # (T, W) sampled every SAMPLE ticks -> (S, W) window means
-        per = dec // SAMPLE
+        per = dec // plant.tap.sample
         v = v[1:1 + S * per]                          # samples at ticks SAMPLE .. end (window (t - frame, t])
         return v.reshape(S, per, -1).mean(axis=1)
     if "thermal.aggressor_w" in fr.signals:
@@ -579,7 +606,7 @@ def scenario_json(R):
         ev.append({"t_s": 0.0, "label": "lasers start their 3 ms turn-on ramp; heaters at code 0"})
     sf = cr.manifest_inputs.get("score_from_s")
     if sf:
-        ev.append({"t_s": jnum(sf), "label": "metrics start (the lock's start-up peak map ends before this)"})
+        ev.append({"t_s": jnum(sf), "label": "scoring starts"})
     ttl = np.asarray(cr.metrics.get("time_to_lock_s", np.full((1, plant.N), np.nan)), float)[0]
     if sd["id"] == "cold_start":
         for k in range(plant.N):
@@ -842,7 +869,7 @@ def spectra_json(R, spec: Spectra, checks):
     depths, and the engine's bus powers. Also writes the spectra checks into checks[id]["spectra"]."""
     sd, plant, t_s, kidx, ticks = R["sd"], R["plant"], R["t_s"], R["kidx"], R["ticks"]
     N = plant.N
-    center_kind = "resonance" if sd["id"] == "cold_start" else "declared_line"
+    center_kind = "resonance" if R["case"].start == "cold" else "declared_line"
     # one entry per key frame: spectra (T0, T1, DR), window centres, resonances, lines, junction levels, temperatures
     T0, T1, DR, CEN, LRES, LINES, VLO, VHI, RHO, TR, TH = [], [], [], [], [], [], [], [], [], [], []
     RESL, NOTCH = [], []
@@ -912,7 +939,7 @@ def spectra_json(R, spec: Spectra, checks):
     out = {
         "id": sd["id"],
         "frames": R["kidx"].tolist(),
-        "t_s": js(t_s[kidx], 6),
+        "t_s": np.asarray(t_s[kidx]).tolist(),
         "grid": {
             "mode": "per_ring_window",
             "center_kind": center_kind,
@@ -1004,9 +1031,9 @@ def _device_frame_reducer(plant, S, dec):
     "min", "max", "last" (the last sample of the frame) or "step" (the largest change between consecutive rows);
     per is the number of samples per frame. S: number of frames, dec: ticks per frame."""
     u_t = np.asarray(plant.u_ticks)
-    if u_t[0] != 0 or not np.all(np.diff(u_t) == SAMPLE):
+    if u_t[0] != 0 or not np.all(np.diff(u_t) == plant.tap.sample):
         raise RuntimeError("device rows are not every SAMPLE ticks from 0")
-    per = dec // SAMPLE
+    per = dec // plant.tap.sample
     if len(plant.dev) < 1 + S * per:
         raise RuntimeError("device rows do not cover every frame")
 
@@ -1196,7 +1223,7 @@ def devices_json(R, spec: Spectra, checks):
         "running_final_minus_summary": _running_check(run, scored, R["cr"].metrics),
     }
     out = {
-        "id": sd["id"], "t_s": js(t_s, 6), "frame_s": dec * dt, "sample_s": SAMPLE * dt, "samples_per_frame": per,
+        "id": sd["id"], "t_s": np.asarray(t_s).tolist(), "frame_s": dec * dt, "sample_s": plant.tap.sample * dt, "samples_per_frame": per,
         "note": ("device rows: the engine's kernel state of world 0 read every SAMPLE ticks (each controller step, "
                  "at the step's edge, before that edge's command) by a read-only tap, reduced over each frame window "
                  "(mean of the samples unless the name or 'reducers' says otherwise). Unlike the scenario file's "
@@ -1209,7 +1236,7 @@ def devices_json(R, spec: Spectra, checks):
                      "pd.pga": "last", "pd.i_signal_ua / i_dark_na / noise / full_scale / ideal_code":
                          "from the frame means of the records through the model's PD law and ADC transfer",
                      "laser.*_min / *_max": "envelope of the samples", "running.*": "value at the frame end"},
-        "key": {"frames": kidx.tolist(), "t_s": js(t_s[kidx], 6),
+        "key": {"frames": kidx.tolist(), "t_s": np.asarray(t_s[kidx]).tolist(),
                 "selfheat_loop_gain": js(np.array(LG), 4), "p_abs_phase_model_mw": js(np.array(PAB) * 1e3, 5),
                 "src_names": list(sysm.src_names), "ring_rise_by_source_k": js(np.array(XR), 4, 5),
                 "pd_rise_by_source_k": js(np.array(XP), 4, 5),
@@ -1323,7 +1350,7 @@ class ThermalMap:
         with the exact first-order hold between the source-power samples the engine used (th_u1)."""
         u_t = np.asarray(plant.u_ticks)
         U = np.asarray(plant.u_rows)
-        if not np.all(np.diff(u_t) == SAMPLE) or u_t[0] != 0:
+        if not np.all(np.diff(u_t) == plant.tap.sample) or u_t[0] != 0:
             raise RuntimeError("thermal source samples are not every SAMPLE ticks from 0")
         sysx = self.sys
         # initial state: settled starts sit at the steady state of the inputs at reset; a cold start at zero
@@ -1338,7 +1365,7 @@ class ThermalMap:
                     f"{np.max(np.abs(eng_x0 - eng_ss)) * 1e3:.2f} mK of it)")
         else:
             raise RuntimeError("unrecognized initial thermal state")
-        a, c0, c1 = sysx.physics_linear_hold_coefficients(SAMPLE * float(plant.dt))
+        a, c0, c1 = sysx.physics_linear_hold_coefficients(plant.tap.sample * float(plant.dt))
         a, c0, c1 = (np.ascontiguousarray(v[0]) for v in (a, c0, c1))
         ss = np.ones(sysx.helper_source_count)
         # hold between samples: the aggressor waveforms are piecewise linear in the engine (first-order hold); every
@@ -1387,7 +1414,7 @@ def thermal_json(R, tm: ThermalMap, checks):
     ring_probe = rise[:, tm.idx_ring_probe]
     checks[sd["id"]]["thermal"] = {
         "method": "dynamic: every lag stepped from the reset state with the engine's source powers, read every "
-                  f"{SAMPLE} ticks",
+                  f"{plant.tap.sample} ticks",
         "initial_state": init,
         "reconstruct_wall_s": jnum(wall, 3),
         "pd_engine_observer_reconstructed_minus_engine_k_max_abs": jnum(np.max(np.abs(pd_rec - pd_e))),
@@ -1400,7 +1427,7 @@ def thermal_json(R, tm: ThermalMap, checks):
         "engine_pd_rise_k_range": [jnum(np.min(pd_e)), jnum(np.max(pd_e))],
     }
     out = {
-        "id": sd["id"], "frames": kidx.tolist(), "t_s": js(t_s[kidx], 6),
+        "id": sd["id"], "frames": kidx.tolist(), "t_s": np.asarray(t_s[kidx]).tolist(),
         "grid": {"x_um": js(GRID_X, 6), "y_um": js(GRID_Y, 6), "nx": int(GRID_X.size), "ny": int(GRID_Y.size)},
         "rise_k": js(grid, 4, 2),
         "t_base_k": js(t_base, 6, 3),
@@ -1409,7 +1436,7 @@ def thermal_json(R, tm: ThermalMap, checks):
                    "c(d) Z0 and one pole tau_xt(d) at the node's distance d, c(d) = clip(0.03 x 60 um / d, 0.015, 1). "
                    "Lags stepped by mrm.plant.thermal.physics_advance_thermal_state_for_world from the reset state with the source powers "
                    "the engine used (heaters, absorbed light, junction and driver heat, aggressor), read every "
-                   f"{SAMPLE} us (aggressor: linear in between, as the engine's waveform; the other sources: held at "
+                   f"{plant.tap.sample * plant.dt * 1e6:g} us (aggressor: linear in between, as the engine's waveform; the other sources: held at "
                    "the value read at the end of each interval, as the engine holds them per tick). " + init),
         "observers": {
             "ring_rise_k": js(ring_e, 5, 3), "heater_rise_k": js(heat_e, 5, 3), "pd_rise_k": js(pd_e, 5, 3),
@@ -1912,7 +1939,7 @@ def device_constants(R0):
     datapath = {"bitrate_gbps": jnum(dph.bitrate_hz * 1e-9), "link_transmission": jnum(float(np.ravel(dph.link_t)[0])),
                 "oma_sensitivity_uw": jnum(float(np.ravel(dph.oma_sens_w)[0]) * 1e6), "q_ref": jnum(dph.q_ref),
                 "ber_floor": jnum(dph.ber_floor)}
-    return {"dt_s": dt, "sample_s": SAMPLE * dt, "heater": heater, "monitor": monitor, "controller": controller,
+    return {"dt_s": dt, "sample_s": plant.tap.sample * dt, "heater": heater, "monitor": monitor, "controller": controller,
             "laser": laser, "datapath": datapath,
             "note": "the realized plant's settings (nominal world), read from the engine's hardware objects"}
 
@@ -1998,7 +2025,7 @@ def meta_json(date, results, cap, pp, sysm, specs):
         },
         "lasers": {"line_nm": js(lam * 1e9, 9), "line_thz": js(np.asarray(pp.laser.line_freq_hz)[0] * 1e-12, 7),
                    "ring_to_line": r2l.tolist(), "grid_ghz": 400.0,
-                   "power_per_line_dbm_at_laser": jnum(float(params.io_load_device("g26").helper_device_value("laser.power_per_line_dbm"))),
+                   "power_per_line_dbm_at_laser": jnum(float(results[0]["exp"].cfg.helper_device_value("laser.power_per_line_dbm"))),
                    "note": "line 0 is the reddest; ring n is designed for line n (ring_to_line); the cold start's "
                            "supervisor may assign another line (declared_line in the traces)"},
         "rings": {"backscatter_splitting_ghz": js(pp.optics.backscatter_splitting_hz[0] * 1e-9, 6),
@@ -2049,10 +2076,10 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--date", required=True, help="generation date written into meta.json (YYYY-MM-DD)")
     ap.add_argument("--only", default="", help="comma list of scenario ids and/or 'bistability'")
-    ap.add_argument("--quick", action="store_true", help="short runs into runs/webviz_quick/ (smoke test)")
+    ap.add_argument("--quick", action="store_true", help="short runs into runs/viewer-preview-data/ (smoke test)")
     ap.add_argument("--out", default=None, help="output directory (default webviz/site/data)")
     a = ap.parse_args(argv)
-    out_dir = Path(a.out) if a.out else (ROOT / "runs" / "webviz_quick" if a.quick else SITE_DATA)
+    out_dir = Path(a.out) if a.out else (ROOT / "runs" / "viewer-preview-data" if a.quick else SITE_DATA)
     only = {s for s in a.only.split(",") if s}
     T0 = time.perf_counter()
     log = lambda s: print(s, flush=True)                               # noqa: E731

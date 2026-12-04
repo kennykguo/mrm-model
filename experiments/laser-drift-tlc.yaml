@@ -1,0 +1,49 @@
+setup_version: v1
+export_version: v2
+device: g26
+
+meta:
+  name: tlc_laser_drift
+  kind: experiment
+  description: 24 h laser drift compressed into 0.2 s; TLC matrix
+controller_interface:
+  knowledge: [line_grid, ring_to_line, model_nominal]
+
+controller:
+  name: tlc
+  params:
+    core: faithful
+
+scenario:
+  name: laser_drift
+  params:
+    mode: linear
+    drift_nm_per_24h: 8640.0
+    power_drift_pct_per_24h: 0.0
+    common: false
+    wavelength_sign: 1.0
+    power_sign: -1.0
+    knot_s: 60.0
+    lambda_nm: 1310.0
+    compressible: true
+    time_compression: 1.0
+
+metrics:
+  lock_threshold_pm: 5.0
+  hysteresis_pm: 1.0
+
+experiment:
+  kind: run
+  duration_s: 0.2
+  seeds:
+    device: 0
+    uncertainty: 0
+    noise: 0
+    scenario: 0
+  uncertainty: nominal
+  variation: 'off'
+  start: warm
+  score_from_s: 0.005
+  self_reference:
+    duration_s: 0.02
+    window_s: 0.005

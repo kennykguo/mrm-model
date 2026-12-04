@@ -25,13 +25,13 @@ const PARTS = [
     explain: 'Truth values of the ring: the controller never sees them. The light absorbed in the ring heats it (self-heating).',
     panels: [
       { title: 'detuning (pm)', question: "Where is the resonance relative to its laser?", description: "Resonance minus laser wavelength; positive values put the resonance at a longer wavelength. The band shows the frame’s minimum and maximum.", ring: (S, q, one) => [tr(colOf(ringsOf(S).detuning_pm, q), 'detuning', { unit: 'pm', band: one ? [colOf(ringsOf(S).detuning_min_pm, q), colOf(ringsOf(S).detuning_max_pm, q)] : null })],
-        hlines: (S, r, all) => (all ? [{ y: 0, label: 'line' }] : [{ y: S.dRef[r] + S.thr, label: `lock band ±${S.thr} pm`, color: token('--series-3') }, { y: S.dRef[r] - S.thr, color: token('--series-3') }]) },
+        hlines: (S, r, all) => (S.scn.lock_reference.kind === "oracle" ? [] : all ? [{ y: 0, label: 'line' }] : [{ y: S.dRef[r] + S.thr, label: `lock band ±${S.thr} pm`, color: token('--series-3') }, { y: S.dRef[r] - S.thr, color: token('--series-3') }]) },
       { title: 'lock error (pm)', question: "How far is the ring from its lock reference?", description: "Detuning minus the run’s reference. Dashed lines mark the allowed lock-error band.", ring: (S, q) => [tr(S.err.map((row) => row[q]), 'lock error', { unit: 'pm' })],
         hlines: (S) => [{ y: S.thr, label: `±${S.thr} pm`, color: token('--series-3') }, { y: -S.thr, color: token('--series-3') }] },
       { title: 'ring (°C)', question: "How does the ring temperature change?", description: "The model’s mode-weighted ring temperature, averaged within each frame.", ring: (S, q) => [tr(colOf(ringsOf(S).t_ring_k, q).map(toCelsius), 'ring temperature', { unit: '°C' })] },
       { title: 'absorbed (mW)', question: "How much optical power heats the ring?", description: "Light absorbed in the ring and converted to heat, averaged within each frame.", ring: (S, q) => [tr(colOf(ringsOf(S).p_abs_mw, q), 'absorbed light', { unit: 'mW' })] },
       { title: 'relOMA (dB)', question: "How much data contrast does the ring preserve?", description: "Optical modulation amplitude divided by input power, in dB. In the single-ring view, the dotted trace is the model’s best stable value.", ring: (S, q, one) => [tr(colOf(ringsOf(S).reloma_db, q), 'relOMA', { unit: 'dB' })].concat(one ? [tr(colOf(ringsOf(S).oracle_reloma_db, q), 'oracle (best stable)', { unit: 'dB', color: cat(1), dash: 'dot' })] : []) },
-      { title: 'OMA lost (dB)', question: "How much data contrast is lost?", description: "Best stable relOMA minus actual relOMA. Larger positive values mean more contrast has been lost.", ring: (S, q) => [tr(ringsOf(S).oracle_reloma_db.map((row, f) => row[q] - ringsOf(S).reloma_db[f][q]), 'oracle − relOMA', { unit: 'dB' })] },
+      { title: 'OMA lost (dB)', question: "How much data contrast is lost?", description: "Best stable relOMA minus actual relOMA. Larger positive values mean more contrast has been lost.", ring: (S, q) => [tr(ringsOf(S).oracle_reloma_db.map((row, f) => row[q] == null || ringsOf(S).reloma_db[f][q] == null ? null : row[q] - ringsOf(S).reloma_db[f][q]), 'oracle − relOMA', { unit: 'dB' })] },
       { title: 'branch', question: "Which side of the laser is the resonance on?", description: "+1 means resonance at a longer wavelength; −1 means shorter. This sign alone does not prove stability.", ring: (S, q) => [tr(colOf(ringsOf(S).detuning_pm, q).map((v) => (v == null ? null : v > 0 ? 1 : -1)), 'branch (+1 red, −1 blue)', { shape: 'hv', fmt: '.0f' })],
         range: [-1.4, 1.4] },
       { title: 'loop gain', question: "Does optical self-heating restore or amplify a disturbance?", description: "The local self-heating loop gain at the saved key frames. Below 1 is thermally stable; 1 is the local stability limit.", ring: (S, q) => [tr(devicesOf(S).key.selfheat_loop_gain.map((row) => row[q]), 'self-heating loop gain', { x: keyT(S), mode: 'lines+markers', marker: { size: 4 } })],
@@ -211,7 +211,7 @@ export class PartsView {
     if (p.extra && p.extra.once) p.extra.once(this.extraHost, S);
     this.lastKey = -1;
     this.refreshExtra();
-    this.bistCard.hidden = !p.bist;
+    this.bistCard.hidden = !p.bist || Boolean(S.meta.runKey);
   }
 
   panels(S) {

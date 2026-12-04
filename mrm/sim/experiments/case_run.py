@@ -72,9 +72,21 @@ def assembly_case_result(
             have = {record.packing_record_key for record in records}
             # Add missing extrema channels so the reader can inspect the monitor trace alongside the independent score.
             records.extend(record for record in extrema if record.packing_record_key not in have)
+        # Sampled devices use streaming scores, including monitor deviations. Only the nominal bank keeps traces.
+        if exp.source.get("formats") and case.group == "mc":
+            records = []
+        replay = None
+        # Only the nominal trajectory needs spatial maps. Sampled banks retain their realized inputs and scores.
+        if exp.record_replay and case.label in ("main", "nominal") and case.group != "convergence":
+            from webviz.recording import prepare_replay
+            replay, factory, channels = prepare_replay(exp, case, cfg, scenario, ticks, tick_s)
+            shared["plant_factory"] = factory
+            records = list({r.packing_record_key: r for r in channels}.values())
         result = runner.physics_run_scenario(cfg, assembly_case_controller(entry), scenario, duration_s=case.duration_s,
                             score_from_s=score_from_s, record=records or None, metrics=scoring, **shared)
     # Preserve the first occurrence of each warning to keep repeated device messages readable.
+    if replay is not None:
+        replay["plant"] = result.plant
     device_notices = [f"UserWarning: {message}" for message in cfg.warnings]
     runtime_notices = [f"{notice.category.__name__}: {notice.message}" for notice in notices]
     # The device may already have been loaded before either trajectory issued a warning.
@@ -95,9 +107,12 @@ def assembly_case_result(
     manifest = dict(result.manifest_inputs, start=case.start, controller_entry=entry, overrides=overrides,
                     alts=alternatives, case_config_hash=cfg.helper_device_fingerprint())
     # Python callers and the CLI can supply their own progress writer.
+    if exp.source.get("formats"):
+        from webviz.recording import bank_inputs
+        manifest["bank_inputs"] = bank_inputs(result.plant)
     if log is not None:
         # Show the device count and distinguish simulated seconds from elapsed run time.
         log(f"  {case.label}: B = {case.batch}, {case.duration_s:g} s simulated, {wall_s:.1f} s wall")
     return CaseResult(label=case.label, metrics=metrics, trace=result.trace, truth_final=packing_final_truth(result.truth_final),
                       manifest_inputs=manifest, wall_s=wall_s, warnings=messages, reference=reference,
-                      group=case.group, meta=dict(case.meta))
+                      group=case.group, meta=dict(case.meta), replay=replay)

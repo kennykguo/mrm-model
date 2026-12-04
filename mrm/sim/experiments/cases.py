@@ -39,6 +39,7 @@ class CaseResult:
     manifest_inputs: dict
     wall_s: float
     warnings: list
+    replay: dict | None = None
     reference: dict | None = None
     group: str = ""
     meta: dict = field(default_factory=dict)

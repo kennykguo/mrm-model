@@ -123,9 +123,10 @@ def assembly_monte_carlo(
     cases = assembly_experiment_cases(exp)
     validation_experiment_cases(exp, cases)
     results = [assembly_case_result(exp, c, log) for c in cases]
+    population = [result for result in results if result.group != "nominal"]
     ws = {}
     # Consecutive batches cover distinct device indices from the same sampling experiment.
-    for r in results:
+    for r in population:
         # Collect one vector per measurement so the population includes every batch in world order.
         for k, v in packing_world_scores(r.metrics).items():
             ws.setdefault(k, []).append(v)
@@ -133,10 +134,10 @@ def assembly_monte_carlo(
     # Calculate percentiles after joining the batches. Averaging batch percentiles would give a different distribution.
     q = {k: packing_world_quantiles(v) for k, v in ws.items()}
     lines = assembly_report_header(exp, any(c.controller is not None for c in cases))
-    lines.append(f"{len(ws['excursion_count'])} worlds ({cases[0].uncertainty}, variation {cases[0].variation})")
+    lines.append(f"{len(ws['excursion_count'])} worlds ({cases[-1].uncertainty}, variation {cases[-1].variation})")
     lines.extend(assembly_quantile_table(q))
     summary = {"quantiles": q, "world_summary": {k: v.tolist() for k, v in ws.items()}}
-    passed, status = validation_report_criteria(exp, results, lines, summary, "every world")
+    passed, status = validation_report_criteria(exp, population, lines, summary, "every sampled world")
     # Preserve the case records as well as the population summary so a single device can be located and replayed.
     return (
         summary,

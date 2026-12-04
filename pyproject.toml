@@ -18,7 +18,7 @@ dev = ["pytest", "ruff==0.17.6"]
 mrm = "mrm.cli:io_run_command"
 
 [tool.setuptools.packages.find]
-include = ["mrm*"]
+include = ["mrm*", "webviz"]
 
 [tool.setuptools.package-data]
 mrm = ["params/presets/*.yaml", "params/*.yaml", "data/**/*", "validation/targets/*.yaml",

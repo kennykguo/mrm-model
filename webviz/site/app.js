@@ -23,7 +23,7 @@ import { LimitsView } from './js/limits.js';
 import { CrosstalkView } from './js/xtalk.js';
 import { renderConstants, renderDistances } from './js/constants.js';
 import { initThemeToggle, onThemeChange, token } from './js/theme.js';
-import { installExperimentPicker } from './js/experiment-picker.js';
+import { installExperimentPicker, runData } from './js/experiment-picker.js';
 
 const BASE_FPS = 30;          // frames per second at 1x
 const VIEWS = ['scenario', 'die', 'parts', 'stats', 'metrics', 'limits', 'xtalk'];
@@ -64,6 +64,9 @@ function readHash() {
 
 function hashNow() {
   const S = state.S;
+  const selectedRun = state.meta?.runKey;
+  if (selectedRun) return '#' + new URLSearchParams({run: selectedRun, v: state.view, f: state.frame,
+    r: state.ring, a: +state.all, p: state.part, c: state.colorMode, m: state.mapMode});
   return `#v=${state.view}&s=${S ? S.id : ''}&r=${state.ring}&a=${state.all ? '1' : '0'}&f=${state.frame}&p=${state.part}&c=${state.colorMode}&m=${state.mapMode}`;
 }
 
@@ -77,7 +80,20 @@ function writeHash(now = false) {
 async function main() {
   initThemeToggle($('#theme'));
   const picker = installExperimentPicker();
+  if (!picker.saved && !readHash().s) {
+    await picker.ready;
+    if (!new URLSearchParams(location.hash.slice(1)).has('run')) picker.open();
+    return;
+  }
+  let rich = false;
   if (picker.saved) {
+    try {
+      const format = await runData('/api/run', {id: picker.saved, asset: 'format'});
+      if (!['v1', 'v2'].includes(format.export_version)) throw Error('This export needs a newer viewer.');
+      rich = format.export_version === 'v2' && format.status !== 'refused';
+    } catch (err) { setStatus(err.message, true); return; }
+  }
+  if (picker.saved && !rich) {
     const { startSavedReplay } = await import('./js/saved-run-tabs.js');
     return startSavedReplay(picker);
   }
@@ -89,7 +105,8 @@ async function main() {
   }
   let meta;
   try {
-    meta = await getJSON('data/meta.json');
+    meta = rich ? await runData('/api/run', {id: picker.saved, asset: 'meta.json'}) : await getJSON('data/meta.json');
+    if (rich) meta.runKey = picker.saved;
   } catch (e) {
     setStatus(location.protocol === 'file:'
       ? 'Browsers block data loading from file:// pages. Serve it instead: cd ~/mrm-model/webviz && npm run dev, then open the address it prints.'
@@ -137,6 +154,7 @@ async function main() {
     if (!a) return;
     e.preventDefault();
     showView(a.dataset.v);
+    a.closest("details")?.removeAttribute("open");
   });
 
   // model limits and provenance (scenario view)
@@ -146,7 +164,7 @@ async function main() {
     li.textContent = l;
     $('#limits').appendChild(li);
   }
-  $('#prov').textContent = `Preset ${meta.preset} · model commit ${meta.git_commit}${meta.tracked_files_modified ? ' (modified)' : ''} · data generated ${meta.generated} by ${meta.generator} · nominal world, 25 °C. Details: webviz/README.md.`;
+  $('#prov').textContent = `Preset ${meta.preset} · model commit ${meta.git_commit}${meta.tracked_files_modified ? ' (modified)' : ''} · data generated ${meta.generated} by ${meta.generator} · nominal bank.`;
 
   // views
   const seek = (tMs) => { setPlaying(false); seekMs(tMs); };
@@ -173,7 +191,7 @@ async function main() {
     console.error(e);
     setStatus(`The 3-D view did not start (three.js from cdn.jsdelivr.net, or WebGL): ${e.message}. The 2-D views still work.`, true);
   }
-  getJSON('data/bistability.json').then((d) => { bist = new BistabilityView($('#cardBist'), d); if (state.view === 'parts' && state.part === 'ring') bist.render(); })
+  if (!rich) getJSON('data/bistability.json').then((d) => { bist = new BistabilityView($('#cardBist'), d); if (state.view === 'parts' && state.part === 'ring') bist.render(); })
     .catch((e) => { $('#cardBist .readout').textContent = `bistability.json did not load: ${e.message}`; });
 
   onThemeChange(() => {
@@ -297,7 +315,7 @@ function setAll(on) {
 async function openScenario(id, frame) {
   const seq = ++loadSeq;
   setPlaying(false);
-  $('#scenario').value = id;
+  $('#scenario').value = state.meta.runKey ? 'run:' + state.meta.runKey : id;
   setStatus('Loading the scenario (about 8 MB of model output)…');
   let S;
   try {
@@ -308,6 +326,7 @@ async function openScenario(id, frame) {
   }
   if (seq !== loadSeq) return;
   state.S = S;
+  $('#run-caption').textContent = [S.scn.preset, S.scn.summary.controller || 'Open loop', state.meta.export_version].filter(Boolean).join(' · ');
   $('#scrub').max = String(S.nF - 1);
   renderEvents(S);
   if (scene) scene.setScenario(S);

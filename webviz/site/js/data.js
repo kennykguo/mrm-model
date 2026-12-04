@@ -32,13 +32,17 @@ function maxOf(rows) {
   return m;
 }
 
+export function assetPath(meta, filename) {
+  return meta.runKey ? '/api/run?' + new URLSearchParams({id: meta.runKey, asset: filename}) : 'data/' + filename;
+}
+
 export async function loadScenario(meta, id) {
   const m = meta.scenarios.find((s) => s.id === id);
   if (!m) throw new Error(`unknown scenario ${id}`);
   const [scn, spec, therm, dev, st] = await Promise.all([
-    getJSON(`data/${m.files.scenario}`), getJSON(`data/${m.files.spectra}`), getJSON(`data/${m.files.thermal}`),
-    m.files.devices ? getJSON(`data/${m.files.devices}`) : Promise.resolve(null),
-    m.files.stats ? getJSON(`data/${m.files.stats}`) : Promise.resolve(null),
+    getJSON(assetPath(meta, m.files.scenario)), getJSON(assetPath(meta, m.files.spectra)), getJSON(assetPath(meta, m.files.thermal)),
+    m.files.devices ? getJSON(assetPath(meta, m.files.devices)) : Promise.resolve(null),
+    m.files.stats ? getJSON(assetPath(meta, m.files.stats)) : Promise.resolve(null),
   ]);
   const S = derive(meta, m, scn, spec, therm);
   S.dev = dev;
@@ -61,13 +65,13 @@ function derive(meta, m, scn, spec, therm) {
   // nearest key frame (spectra, thermal map, bus light) for every frame
   const nearestKey = new Int32Array(nF);
   for (let f = 0, j = 0; f < nF; f++) {
-    while (j + 1 < keys.length && Math.abs(keys[j + 1] - f) < Math.abs(keys[j] - f)) j++;
+    while (j + 1 < keys.length && (meta.runKey ? keys[j + 1] <= f : Math.abs(keys[j + 1] - f) < Math.abs(keys[j] - f))) j++;
     nearestKey[f] = j;
   }
 
   // lock error = detuning minus the ring's lock reference (its operating point, or 0 = the declared line)
   const dRef = scn.lock_reference.d_ref_pm;
-  const err = R.detuning_pm.map((row) => row.map((v, r) => v == null || dRef[r] == null ? null : v - dRef[r]));
+  const err = R.lock_error_pm || R.detuning_pm.map((row) => row.map((v, r) => v == null || dRef[r] == null ? null : v - dRef[r]));
   const thr = scn.summary.lock_threshold_pm;
 
   // fixed colour ranges per scenario

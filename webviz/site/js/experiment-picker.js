@@ -1,4 +1,3 @@
-import { getJSON } from './data.js';
 import { label } from './run-labels.js';
 
 export async function runData(path, query) {
@@ -21,11 +20,6 @@ export function installExperimentPicker() {
     failure = '',
     compare = null,
     request = 0;
-  const exampleGroup = document.createElement('optgroup'),
-    savedGroup = document.createElement('optgroup');
-  exampleGroup.label = 'Demo recordings';
-  savedGroup.label = 'Saved experiments';
-  select.append(exampleGroup, savedGroup);
   const choice = (id, view) => {
     const q = new URLSearchParams({ v: view || params().get('v') || 'scenario' });
     if (id.startsWith('run:')) q.set('run', id.slice(4));
@@ -54,13 +48,13 @@ export function installExperimentPicker() {
       .filter(Boolean)
       .join(' · ');
   function populate() {
-    const selected = current ? 'run:' + current : select.value || params().get('s') || 'a1_aggressor';
+    const selected = current ? 'run:' + current : '';
     const included = rows.filter(
       (r) => r.version !== 'Earlier model' || $('older-runs').checked || r.id === current,
     );
-    savedGroup.replaceChildren(...included.map((r) => new Option(title(r), 'run:' + r.id)));
-    if (current && ![...savedGroup.children].some((o) => o.value === selected))
-      savedGroup.prepend(new Option('Selected saved run', selected));
+    select.replaceChildren(...included.map((r) => new Option(title(r), 'run:' + r.id)));
+    if (current && ![...select.options].some((o) => o.value === selected))
+      select.prepend(new Option('Selected saved run', selected));
     select.value = selected;
   }
   function matches() {
@@ -110,6 +104,12 @@ export function installExperimentPicker() {
       const result = await runData('/api/runs');
       if (token !== request) return;
       rows = result;
+      // An explicit link always opens its recording. A fresh visit opens the newest complete rich experiment.
+      const latest = rows.find((r) => r.export_version === 'v2' && r.status !== 'refused');
+      if (!current && !params().get('s')) {
+        const first = latest || rows.find((r) => r.version !== 'Earlier model');
+        if (first) { choice('run:' + first.id); return; }
+      }
       populate();
     } catch (err) {
       if (token === request) failure = err.message;
@@ -126,14 +126,6 @@ export function installExperimentPicker() {
     populate();
     matches();
   };
-  getJSON('data/meta.json')
-    .then((meta) => {
-      const examples = meta.scenarios;
-      exampleGroup.replaceChildren(...examples.map((s) => new Option(s.title, s.id)));
-      if (!current) select.value = examples.find((s) => s.id === params().get('s'))?.id || 'a1_aggressor';
-      else populate();
-    })
-    .catch(() => {});
-  refresh();
-  return { saved: current, compare: open };
+  const ready = refresh();
+  return { saved: current, compare: open, open, ready };
 }

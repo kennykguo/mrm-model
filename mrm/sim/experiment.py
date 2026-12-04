@@ -141,6 +141,8 @@ def io_run_experiment(
     ov = _packing_run_overrides(overrides, kind)
     # Load the experiment with the combined overrides, alternatives and Python options.
     exp = _assembly_experiment(experiment, ov or None, alts, options)
+    from dataclasses import replace
+    exp = replace(exp, record_replay=bool(write and exp.source.get("formats")))
     # Wall time in s is measured from here until the protocol returns.
     t0 = time.perf_counter()
     # The UTC start time names the run directory and becomes the manifest's created_utc.
@@ -277,6 +279,7 @@ def _io_write_run_directory(
     case_hashes = sorted({r.manifest_inputs.get("case_config_hash") for r in res.cases.values()
                           if r.manifest_inputs.get("case_config_hash")})
     man = {
+        **(exp.source.get("formats") or {}),
         "schema": manifest.MANIFEST_SCHEMA, "run_id": run_id, "kind": exp.helper_experiment_kind, "name": exp.helper_experiment_name,
         "status": res.status, "passed": res.passed,
         "experiment_hash": exp.helper_experiment_fingerprint, "config_hash": exp.cfg.helper_device_fingerprint(), "case_config_hashes": case_hashes,
@@ -336,6 +339,10 @@ def _io_write_run_directory(
     manifest.io_write_trace(d / "trace.h5", groups, attrs={"run_id": run_id, "kind": exp.helper_experiment_kind,
                                                       "experiment_hash": exp.helper_experiment_fingerprint})
     (d / "report.txt").write_text(res.report)
+    # A published v2 manifest promises a complete nominal replay, even if a score missed its target.
+    if exp.record_replay and res.status != "refused":
+        from webviz.recording import write_replay
+        man["replay"] = write_replay(d, exp, res, man)
     # Publishing the manifest marks the run ready for a reader after the trace, scores and report have been written.
     manifest.io_write_run_json(d / "manifest.json", man)
     return d

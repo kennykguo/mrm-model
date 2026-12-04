@@ -1,0 +1,35 @@
+setup_version: v1
+export_version: v2
+device: g26
+
+meta:
+  name: ones_density_steps
+  kind: experiment
+
+controller:
+  name: pi_lock_c
+
+scenario:
+  name: ones_density_steps
+  params:
+    levels: [0.0, 0.5, 1.0]
+    step_s: 0.2
+    mode: cycle
+    t0_s: 0.0
+    common: true
+
+experiment:
+  kind: run
+  duration_s: 0.65
+  uncertainty: nominal
+  variation: 'off'
+  start: warm
+  score_from_s: 0.005
+  self_reference:
+    duration_s: 0.02
+    window_s: 0.005
+  seeds:
+    device: 0
+    uncertainty: 0
+    noise: 0
+    scenario: 0

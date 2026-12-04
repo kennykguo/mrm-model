@@ -1,0 +1,31 @@
+setup_version: v1
+export_version: v2
+device: g26
+
+meta:
+  name: mc_pi_lock
+  kind: experiment
+
+controller:
+  name: pi_lock_c
+
+scenario:
+  name: static
+  params: {}
+
+experiment:
+  kind: mc
+  duration_s: 0.02
+  n_mc: 64
+  seeds:
+    device: 1000
+    uncertainty: 2000
+    noise: 3000
+    scenario: 4000
+  uncertainty: sample
+  variation: sample
+  start: warm
+  score_from_s: 0.005
+  self_reference:
+    duration_s: 0.02
+    window_s: 0.005

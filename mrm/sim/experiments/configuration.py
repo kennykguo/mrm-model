@@ -32,6 +32,7 @@ class Experiment:
     source: dict
     _cache: dict = field(default_factory=dict, repr=False)
 
+    record_replay: bool = False
     _input_origins: dict[Path, str] = field(default_factory=dict, repr=False, compare=False)
 
     # config access
@@ -225,6 +226,9 @@ class Experiment:
         from mrm.sim.manifest import packing_json_value
         blob_d: dict = {"config": helper_config_fingerprint_without_options(self.cfg, kind_word=kind_word),
                         "options": packing_json_value(opts)}
+        # Versioned exports promise different records even when the physical inputs match.
+        if self.source.get("formats"):
+            blob_d["formats"] = {k: self.source["formats"][k] for k in ("setup_version", "export_version")}
         from .corners import helper_hashed_corner_contents
         corners = helper_hashed_corner_contents(self)
         # Without corners the field is omitted, so the existing hash is retained.
@@ -324,7 +328,7 @@ def io_load_experiment(
     exp = Experiment(cfg=cfg, options=resolved,
                      source={"path": str(path), "stripped": str(stripped), "overrides": packing_override_arguments(
                          replacements), "param_overrides": plain, "alts": dict(choices), "chain": inputs.chain,
-                         "input_copies": inputs.copies}, _input_origins=inputs.origins)
+                         "input_copies": inputs.copies, "formats": inputs.formats}, _input_origins=inputs.origins)
     io_capture_corner_inputs(exp, corner_files)
     return exp
 
@@ -361,7 +365,7 @@ def assembly_experiment_from_config(
                 raise ExperimentError(f"{last} uses experiment extension keys; load it with "
                                       f"mrm.sim.experiment.io_load_experiment (or mrm.io_run_experiment(path))")
             src.update(path=str(last), stripped=str(stripped), overrides=ov, param_overrides=ov, chain=inputs.chain,
-                       input_copies=inputs.copies)
+                       input_copies=inputs.copies, formats=inputs.formats)
             origins = inputs.origins
     exp = Experiment(cfg=cfg, options=opts, source=src, _input_origins=origins)
     # Capture the selected corner files now so planning, hashing and reruns use the same inputs.

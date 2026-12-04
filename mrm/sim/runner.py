@@ -218,7 +218,8 @@ def _physics_run_with_step_policy(
     if fast_kernel is not None and not isinstance(controller_object, CompiledController):
         raise TypeError("a fast_kernel needs the CompiledController state arrays (mrm.control.api)")
     # build the plant for these worlds with the controller interface, seeds, metrics and records.
-    plant = Plant(plant_params, scenario_object, controller_spec, controller_latency_ticks=latency_ticks,
+    plant_factory = options.get("plant_factory", Plant)
+    plant = plant_factory(plant_params, scenario_object, controller_spec, controller_latency_ticks=latency_ticks,
         noise_seed=seed_bases["noise"],
                   scenario_seed=seed_bases["scenario"], metrics=metrics_spec, record=record, record_ticks=n_ticks,
                   substep_policy=step_policy,

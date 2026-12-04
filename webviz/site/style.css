@@ -516,3 +516,9 @@ body.saved-experiment .view > :not(.saved-columns) { display:none; }
 .record-card svg.plot { height:125px; width:100%; display:block; background:var(--surface-2); border-bottom:1px solid var(--axis); margin-top:6px; }
 .saved-bank-values { display:flex; gap:8px; flex-wrap:wrap; margin:12px 0; }
 .record-card .stage { min-height:250px; }
+
+.visual-menu { position: relative; }
+.visual-menu summary { cursor: pointer; padding: .5rem; }
+.visual-menu > div { position: absolute; z-index: 12; display: grid; min-width: 13rem; padding: .4rem; background: var(--panel, Canvas); border: 1px solid var(--line, GrayText); }
+.visual-menu a { white-space: nowrap; }
+#bank-results details, #score-rules details { margin-block: .6rem; }

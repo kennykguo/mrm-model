@@ -12,13 +12,28 @@ export class HeatmapView {
     this.meta = meta;
     this.wrap = this.gd.parentElement;
     this.width = 0;
+    this.resetMap = card.querySelector('#reset-map');
+    this.resetMap.ontoggle = () => { if (this.resetMap.open && this.last) this.drawReset(this.last[0]); };
     new ResizeObserver(() => {
       const w = this.wrap.clientWidth;
       if (Math.abs(w - this.width) > 4 && this.last) { this.width = w; this.update(...this.last); }
     }).observe(this.wrap);
   }
 
+  drawReset(S) {
+    const {grid, initial_rise_k: rise} = S.therm;
+    if (!rise) return;
+    const base = plotBase();
+    renderPlot(this.resetMap.querySelector('.plot'), [{
+      type: 'heatmap', x: grid.x_um, y: grid.y_um, z: rise, colorscale: S.scales.temp.plotly(),
+      colorbar: {title: {text: 'Rise (K)'}}, hovertemplate: '%{x} µm, %{y} µm · %{z} K above base<extra></extra>',
+    }], {...base, xaxis: {...axis(base), title: {text: 'Position along the bus (µm)'}},
+      yaxis: {...axis(base), title: {text: 'Position across the bus (µm)'}}}, PLOT_CONFIG);
+  }
+
   update(S, ring, k) {
+    this.resetMap.hidden = !S.therm.initial_rise_k;
+    if (this.last?.[0] !== S && this.resetMap.open) this.drawReset(S);
     this.last = [S, ring, k];
     const g = this.meta.geometry;
     const th = S.therm;

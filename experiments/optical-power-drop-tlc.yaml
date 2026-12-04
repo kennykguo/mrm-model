@@ -1,0 +1,39 @@
+setup_version: v1
+export_version: v2
+device: g26
+
+meta:
+  name: tlc_aligned_one_db
+  kind: experiment
+  description: fibre loss +1 dB at 10 ms; TLC matrix
+controller_interface:
+  knowledge: [line_grid, ring_to_line, model_nominal]
+
+controller:
+  name: tlc_software_strict_aligned_thermal_fade
+
+scenario:
+  name: fibre_loss_step
+  params:
+    t_s: 0.01
+    delta_db: 1.0
+
+metrics:
+  lock_threshold_pm: 5.0
+  hysteresis_pm: 1.0
+
+experiment:
+  kind: run
+  duration_s: 0.06
+  seeds:
+    device: 0
+    uncertainty: 0
+    noise: 0
+    scenario: 0
+  uncertainty: nominal
+  variation: 'off'
+  start: warm
+  score_from_s: 0.005
+  self_reference:
+    duration_s: 0.02
+    window_s: 0.005

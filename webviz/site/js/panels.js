@@ -174,7 +174,7 @@ function ringDef() {
       } },
       { label: 'Self-heating branch', note: 'Red of the line, more heat moves the resonance away from the line; blue of it, toward the line.', get: (S, r, f) => (ringsOf(S).detuning_pm[f][r] > 0 ? 'red of its line (hot branch)' : 'blue of its line (cold branch)') },
       { label: 'relOMA (best possible)', note: 'OMA / P_in at the through port; the oracle is the best stable point at the same time.', get: (S, r, f) => `${fmt(ringsOf(S).reloma_db[f][r], 'dB')} (${fmt(ringsOf(S).oracle_reloma_db[f][r], 'dB')})` },
-      { label: 'OMA lost to the oracle now', note: 'Oracle relOMA minus relOMA in this frame (dB).', get: (S, r, f) => fmt(ringsOf(S).oracle_reloma_db[f][r] - ringsOf(S).reloma_db[f][r], 'dB') },
+      { label: 'OMA lost to the oracle now', note: 'Oracle relOMA minus relOMA in this frame (dB).', get: (S, r, f) => (ringsOf(S).reloma_ratio?.[f]?.[r] === 0 ? 'Zero contrast' : fmt(ringsOf(S).oracle_reloma_db[f][r] == null || ringsOf(S).reloma_db[f][r] == null ? null : ringsOf(S).oracle_reloma_db[f][r] - ringsOf(S).reloma_db[f][r], 'dB')) },
       { label: 'Line', note: 'The line the ring sits on (within 1 FWHM) and its declared line.', get: (S, r, f) => lineStatus(S, r, f) },
     ],
     plots: (S, r) => {
@@ -183,7 +183,7 @@ function ringDef() {
       const dref = S.dRef[r];
       return [
         { title: 'detuning (pm)', traces: [{ y: colOf(R.detuning_pm, r), band: [colOf(R.detuning_min_pm, r), colOf(R.detuning_max_pm, r)], name: 'detuning', unit: 'pm' }],
-          hlines: [{ y: dref + S.thr, label: `lock band ±${S.thr} pm`, color: token('--series-3') }, { y: dref - S.thr, color: token('--series-3') }] },
+          hlines: dref == null ? [] : [{ y: dref + S.thr, label: `lock band ±${S.thr} pm`, color: token('--series-3') }, { y: dref - S.thr, color: token('--series-3') }] },
         { title: 'ring (°C)', traces: [{ y: colOf(R.t_ring_k, r).map(toCelsius), name: 'ring temperature', unit: '°C' }] },
         { title: 'absorbed (mW)', traces: [{ y: colOf(R.p_abs_mw, r), name: 'absorbed light', unit: 'mW' }] },
         { title: 'relOMA (dB)', traces: [{ y: colOf(R.reloma_db, r), name: 'relOMA', unit: 'dB' }, { y: colOf(R.oracle_reloma_db, r), name: 'oracle', unit: 'dB', color: cat(1), dash: 'dot' }] },

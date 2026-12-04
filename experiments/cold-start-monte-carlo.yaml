@@ -1,0 +1,59 @@
+setup_version: v1
+export_version: v2
+device: g26
+
+meta:
+  name: acc_b5_cold_start
+  kind: experiment
+  description: B5 cold start 0-105 degC, wdm_supervisor
+controller_interface:
+  knowledge:
+    - line_grid
+    - ring_to_line
+    - heater_nominal
+    - optics_nominal
+    - dlambda_dt_nominal
+    - monitor_nominal
+  bind:
+    tx.assignment: controller
+
+controller:
+  name: wdm_supervisor
+
+scenario:
+  name: cold_start
+  params:
+    ambient_c_range: [0.0, 105.0]
+    laser_turn_on_s: 0.0
+
+metrics:
+  lock_reference: line
+  lock_threshold_pm: 300.0
+  hysteresis_pm: 20.0
+  allowed_assignments: cyclic
+
+experiment:
+  kind: mc
+  duration_s: 0.08
+  seeds:
+    device: 0
+    uncertainty: 0
+    noise: 0
+    scenario: 0
+  start: cold
+  acceptance:
+    - id: B5-lock
+      metric: locked_final
+      reduce: all
+      op: ==
+      value: 1
+      source: LM26-P (initialized automatically)
+    - id: B5-line
+      metric: wrong_line_final
+      reduce: sum
+      op: ==
+      value: 0
+      source: wrong-line rule
+  n_mc: 8
+  uncertainty: nominal
+  variation: 'off'

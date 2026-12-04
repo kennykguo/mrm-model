@@ -102,9 +102,9 @@ STATS_RECORDS = (
 )
 
 
-def stats_records():
+def stats_records(sample=SAMPLE):
     """The RecordSpec list of STATS_RECORDS: one window every SAMPLE ticks."""
-    return [RecordSpec(f, SAMPLE, red) for f, red in STATS_RECORDS]
+    return [RecordSpec(f, sample, red) for f, red in STATS_RECORDS]
 
 
 #: the statistics of every quantity (p5 / p50 / p95: percentiles; std: standard deviation about the mean)
@@ -147,14 +147,15 @@ class _SampleSeries:
     def __init__(self, R):
         tr = R["cr"].trace
         self.dt = R["dt"]
-        key = RecordSpec("t_ring_k", SAMPLE, "mean").packing_record_key
+        sample = R["plant"].tap.sample
+        key = RecordSpec("t_ring_k", sample, "mean").packing_record_key
         self.t_end = np.asarray(tr[key]["t_s"], float)                      # window ends (s)
         self.T = self.t_end.size
-        self.rec = {(f, red): np.asarray(tr[RecordSpec(f, SAMPLE, red).packing_record_key]["value"], float)[:, 0, :]
+        self.rec = {(f, red): np.asarray(tr[RecordSpec(f, sample, red).packing_record_key]["value"], float)[:, 0, :]
                     for f, red in STATS_RECORDS}
         plant = R["plant"]
         u_t = np.asarray(plant.u_ticks)
-        if u_t[0] != 0 or not np.all(np.diff(u_t) == SAMPLE) or len(plant.dev) < 1 + self.T:
+        if u_t[0] != 0 or not np.all(np.diff(u_t) == sample) or len(plant.dev) < 1 + self.T:
             raise RuntimeError("device rows do not line up with the 10 us statistics records")
         rows = plant.dev[1:1 + self.T]          # row j is the state at the end of record window j
         self.dev = {k: np.array([r[k] for r in rows], float) for k in rows[0] if k != "sat"}
@@ -163,7 +164,7 @@ class _SampleSeries:
         self.reg_prev = np.array([r["he_reg"] for r in prev], float)
         sf = float(R["cr"].manifest_inputs.get("score_from_s") or 0.0)
         self.sf = sf
-        self.scored = (self.t_end - SAMPLE * self.dt) >= sf - 1e-12          # windows entirely after the start
+        self.scored = (self.t_end - sample * self.dt) >= sf - 1e-12          # windows entirely after the start
         self.win = {"run": np.ones(self.T, bool), "scored": self.scored}
 
     def record(self, f, red="mean"):
@@ -225,7 +226,8 @@ def stats_json(R, sj, devj, specj, checks):
     code_lo, code_hi = int(hp.code_lo), int(hp.code_hi)
     cmax = int(mh.code_max)
     ref = R["cr"].reference                                  # full precision (the JSON copy is rounded)
-    d_ref = np.asarray(ref["d_ref_pm"], float)[0] if ref is not None else np.zeros(N)
+    fixed = plant.metrics_state.spec.packing_reference_detuning(1, N)[0] * 1e12
+    d_ref = np.asarray(ref["d_ref_pm"], float)[0] if ref is not None else fixed
     thr = float(sj["summary"]["lock_threshold_pm"])
     ber_limit = float(sj["summary"]["ber_limit"])
     link_t = float(np.ravel(dph.link_t)[0])
@@ -234,6 +236,8 @@ def stats_json(R, sj, devj, specj, checks):
     K0 = 273.15
     det = series.record("detuning_m") * 1e12
     det_lo, det_hi = series.record("detuning_m", "min") * 1e12, series.record("detuning_m", "max") * 1e12
+    if plant.metrics_state.spec.lock_reference == "oracle" and "reference_pm" in series.dev:
+        d_ref = series.dev["reference_pm"]
     err, err_lo, err_hi = det - d_ref, det_lo - d_ref, det_hi - d_ref
     abs_env = np.maximum(np.abs(err_lo), np.abs(err_hi))
     reg = series.dev["he_reg"]
@@ -329,7 +333,7 @@ def stats_json(R, sj, devj, specj, checks):
     add_quantity("rho", "data", "Ones density", "", "Fraction of ones in the data.", series.dev["rho"], basis="device")
 
     # ---- time in each state (ms) and counts
-    ms_per_sample = SAMPLE * dt * 1e3                                                   # ms per sample
+    ms_per_sample = plant.tap.sample * dt * 1e3                                                   # ms per sample
     line_on = series.record("line_on", "last")
     decl = series.record("declared_line", "last")
     foreign = (line_on >= 0) & (line_on != decl)
@@ -485,7 +489,7 @@ def stats_json(R, sj, devj, specj, checks):
         c["ber_mean_10us_vs_engine_rel_max"] = jnum(np.max(np.abs(mean_ber[ok] - bm[ok]) / bm[ok]), 4) if ok.any() else None
     c["samples"] = int(T)
     return {
-        "id": sd["id"], "sample_s": SAMPLE * dt, "samples": int(T), "score_from_s": jnum(series.sf),
+        "id": sd["id"], "sample_s": plant.tap.sample * dt, "samples": int(T), "score_from_s": jnum(series.sf),
         "windows": {"run": [0.0, jnum(series.t_end[-1])], "scored": [jnum(series.sf), jnum(series.t_end[-1])]},
         "stats": list(STATS), "quantities": quantities, "states": states, "counts": counts, "limits": limits,
         "junction": junction,
@@ -637,9 +641,9 @@ def inputs_json(R, S_frames):
     sd, plant, dt = R["sd"], R["plant"], R["dt"]
     arr = plant.scen_arrays
     dec = sd["dec"]
-    per = dec // SAMPLE
+    per = dec // plant.tap.sample
     n_end = S_frames * dec
-    ticks = np.arange(0, n_end + 1, SAMPLE, dtype=np.int64)
+    ticks = np.arange(0, n_end + 1, plant.tap.sample, dtype=np.int64)
     fr = arr.assembly_disturbance_frame(ticks=ticks)
     active = set(arr.helper_active_signals)
     out = []

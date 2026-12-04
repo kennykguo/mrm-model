@@ -1,0 +1,52 @@
+setup_version: v1
+export_version: v2
+device: g26
+
+meta:
+  name: tlc_hotspot_and_fade
+  kind: experiment
+  description: Power falls by 3 dB at the peak of heating beside the monitor
+controller_interface:
+  knowledge: [line_grid, ring_to_line, model_nominal]
+
+controller:
+  name: tlc_software_strict_aligned_thermal_fade
+
+scenario:
+  name: ''
+  stack: [a1_slide10_aggressor_pd_adjacent, fibre_loss_step]
+  params:
+    a1_slide10_aggressor_pd_adjacent:
+      victim_ring: 0
+      referencing: resonance
+      waveform: rectified_sine
+      t_max_c: 113.6
+      delta_t_k: 88.5
+      period_s: 0.1307
+      t_base_c: 25.0
+      phase_s: 0.06535
+      thermometer_fraction: 1.0
+      set_base: true
+    fibre_loss_step:
+      t_s: 0.06535
+      delta_db: 3.0
+
+metrics:
+  lock_threshold_pm: 5.0
+  hysteresis_pm: 1.0
+
+experiment:
+  kind: run
+  duration_s: 0.1357
+  seeds:
+    device: 0
+    uncertainty: 0
+    noise: 0
+    scenario: 0
+  uncertainty: nominal
+  variation: 'off'
+  start: warm
+  score_from_s: 0.005
+  self_reference:
+    duration_s: 0.02
+    window_s: 0.005

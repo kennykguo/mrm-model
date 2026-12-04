@@ -31,7 +31,7 @@ function marginSeries(S, key) {
     case 'bank_i': return one((f) => h.supply_current_max_a * 1e3 - D.heater.bank_i_ma_max[f]);
     case 'adc_fs': return per((f, q) => mo.code_max - R.monitor_code_max[f][q]);
     case 'adc_zero': return per((f, q) => R.monitor_code_min[f][q]);
-    case 'lock_band': return per((f, q) => S.thr - Math.max(Math.abs(R.detuning_min_pm[f][q] - S.dRef[q]), Math.abs(R.detuning_max_pm[f][q] - S.dRef[q])));
+    case 'lock_band': return per((f, q) => R.lock_error_min_pm ? S.thr - Math.max(Math.abs(R.lock_error_min_pm[f][q]), Math.abs(R.lock_error_max_pm[f][q])) : S.thr - Math.max(Math.abs(R.detuning_min_pm[f][q] - S.dRef[q]), Math.abs(R.detuning_max_pm[f][q] - S.dRef[q])));
     case 'ber': return per((f, q) => Math.log10(S.scn.summary.ber_limit) - Math.log10(Math.max(R.ber[f][q], 1e-300)));
     case 'bias_lo': return per((f, q) => R.bias_v[f][q] - lim.bias_lo.value);
     case 'bias_hi': return per((f, q) => lim.bias_hi.value - R.bias_v[f][q]);
