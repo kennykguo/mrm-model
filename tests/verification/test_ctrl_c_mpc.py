@@ -3,7 +3,7 @@
 1. The ADMM box-QP solver against scipy.optimize.minimize (trust-constr) on random problems with active constraints.
 2. The unconstrained MPC (+ Kalman filter) is a linear law. Its closed loop is stable on the nominal model with the
    heater gain scaled 0.3-6x, and on linearizations of sampled worlds (model mismatch).
-3. Closed loop on the ReferencePlant (Truth only in the test): a steady lock, the A2 808 degC/s window, and a slew
+3. Closed loop on the ReferencePlant (Truth only in the test): a steady lock, the periodic heater ramp 808 degC/s window, and a slew
    limit (whole codes) that binds. Every command respects |du| <= slew and the code range; the error grows, as it
    must.
 """
@@ -121,7 +121,7 @@ def test_mpc_steady_lock_nominal(cfg):
 
 
 def test_mpc_a2_window_and_binding_slew(cfg):
-    """A2 window (as the LQG test): tracking within a few pm of the monitor-consistent reference. Then the same window
+    """periodic heater ramp window (as the LQG test): tracking within a few pm of the monitor-consistent reference. Then the same window
     with a slew limit of 2 codes per step, below the ~5 codes per step the ramp needs: every command change stays
     within the limit, slew_active is reported, and the lag grows instead of the loop going unstable."""
     out = {}
@@ -134,7 +134,7 @@ def test_mpc_a2_window_and_binding_slew(cfg):
         dyn = lock_metrics(tr.detuning_m, tr.ref_m, settle_ticks=600)
         du = np.abs(np.diff(tr.heater_codes.astype(np.int64), axis=0))
         out[slew] = (dyn, du, tr)
-        print(f"\n[mpc A2 slew {slew}] tracking", dyn, " max |du| per step", int(du.max()))
+        print(f"\n[mpc periodic heater ramp slew {slew}] tracking", dyn, " max |du| per step", int(du.max()))
     dyn, du, tr = out[500.0]
     assert dyn["rms_pm"] < 3.0 and dyn["max_pm"] < 5.0 and dyn["excursions"] == 0
     dyn2, du2, tr2 = out[2.0]

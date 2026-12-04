@@ -131,8 +131,8 @@ def test_toy_locked_telemetry_follows_the_bias_loop():
 def test_toy_bias_saturation_falls_back_to_the_heater_pi():
     """Failure mode "limited bias range" of dual-actuator mid-ranging: a red move faster than the heater re-centring
     saturates the bias.
-    Without the fallback the heater moves only k_o |s_b/s_h| b_range per step (the g26 A1 run lost lock: 470 pm);
-    with it the heater runs the PI on the error while the bias sits at a rail (g26 A1 rate: 9.7 pm max)."""
+    Without the fallback the heater moves only k_o |s_b/s_h| b_range per step (the g26 nearby heater cycle run lost lock: 470 pm);
+    with it the heater runs the PI on the error while the bias sits at a rail (g26 nearby heater cycle rate: 9.7 pm max)."""
     spec = harness.toy_spec(1, 1, bias=True)
     err = {}
     for fb in (False, True):

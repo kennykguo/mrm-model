@@ -28,8 +28,8 @@ ARMS = {
 EXPERIMENTS = (
     "experiments/tlc/steady_tlc_faithful.yaml",
     "experiments/tlc/xpu_step_tlc.yaml",
-    "experiments/tlc/a1_tlc.yaml",
-    "experiments/tlc/a1_pd_adjacent_tlc.yaml",
+    "experiments/tlc/nearby_heater_cycle_tlc.yaml",
+    "experiments/tlc/monitor_heater_cycle_tlc.yaml",
     "experiments/tlc/laser_drift_tlc.yaml",
     "experiments/tlc/power_step_tlc.yaml",
     "experiments/tlc/squelch_tlc.yaml",

@@ -8,10 +8,10 @@ const names = {
   wdm_supervisor: "Wavelength search",
   tlc_aligned_one_db: "1 dB power drop",
   fibre_loss_step: "Shared optical loss",
-  tlc_a1_pd_adjacent: "Heating beside the photodiode",
+  tlc_monitor_heater_cycle: "Heating beside the photodiode",
   tlc_hotspot_and_fade: "Local heating and optical loss",
-  a1_slide10_aggressor_pd_adjacent: "Heating beside the photodiode",
-  a1_slide10_aggressor: "Local heater cycle",
+  monitor_heater_cycle: "Heating beside the photodiode",
+  nearby_heater_cycle: "Nearby heater cycle",
   delta_db: "Loss change (dB)",
   t_s: "Event time (s)",
   t_on_s: "Start (s)",
@@ -45,8 +45,81 @@ const names = {
   locked_steady_state: "Locked steady state",
   mc: "Monte Carlo",
 };
+// Older recordings keep their original experiment identifiers on disk.
+const historicalNames = {
+  "a1_slide10_aggressor_pd_adjacent": "monitor_heater_cycle",
+  "a2_808_aggressor_pd_adjacent": "monitor_heater_ramp",
+  "a1_slide10_aggressor": "nearby_heater_cycle",
+  "a2_808_aggressor": "periodic_heater_ramp",
+  "tlc_a1_pd_adjacent": "tlc_monitor_heater_cycle",
+  "tlc_a1": "tlc_nearby_heater_cycle",
+  "a1_pd_adjacent_tlc": "monitor_heater_cycle_tlc",
+  "a1_pd_adjacent": "monitor_heater_cycle",
+  "a2_pd_adjacent": "monitor_heater_ramp",
+  "a1_pi_lock": "nearby_heater_cycle_pi_lock",
+  "a1_tlc": "nearby_heater_cycle_tlc",
+  "a1_g26_calibrated": "nearby_heater_g26_calibrated",
+  "a3_laser_sweep": "laser_wavelength_sweep",
+  "a4_soak": "thermal_soak",
+  "a6_connector_remate": "connector_remate",
+  "a7_reloma_plane": "optical_contrast_map",
+  "b1_squelch": "drive_interruption",
+  "b2_laser_failover": "laser_failover",
+  "b3_xpu_power_step": "processor_power_step",
+  "b5_cold_start": "cold_start",
+  "a1-slide10-aggressor-pd-adjacent": "monitor-heater-cycle",
+  "a2-808-aggressor-pd-adjacent": "monitor-heater-ramp",
+  "a1-slide10-aggressor": "nearby-heater-cycle",
+  "a2-808-aggressor": "periodic-heater-ramp",
+  "tlc-a1-pd-adjacent": "tlc-monitor-heater-cycle",
+  "tlc-a1": "tlc-nearby-heater-cycle",
+  "a1-pd-adjacent-tlc": "monitor-heater-cycle-tlc",
+  "a1-pd-adjacent": "monitor-heater-cycle",
+  "a2-pd-adjacent": "monitor-heater-ramp",
+  "a1-pi-lock": "nearby-heater-cycle-pi-lock",
+  "a1-tlc": "nearby-heater-cycle-tlc",
+  "a1-g26-calibrated": "nearby-heater-g26-calibrated",
+  "a3-laser-sweep": "laser-wavelength-sweep",
+  "a4-soak": "thermal-soak",
+  "a6-connector-remate": "connector-remate",
+  "a7-reloma-plane": "optical-contrast-map",
+  "b1-squelch": "drive-interruption",
+  "b2-laser-failover": "laser-failover",
+  "b3-xpu-power-step": "processor-power-step",
+  "b5-cold-start": "cold-start",
+  "a1": "nearby_heater_cycle",
+  "a2": "periodic_heater_ramp",
+  "a3": "laser_sweep_emulation",
+  "a4": "soak",
+  "a6": "connector_remate",
+  "a7": "reloma_plane",
+  "b1": "squelch",
+  "b2": "laser_failover",
+  "b3": "xpu_power_step",
+  "b5": "cold_start",
+  "a1_aggressor": "nearby_heater_cycle"
+};
+
+export function experimentText(text) {
+  if (!text) return text;
+  const descriptions = {
+    "A1 aggressor, one period; TLC matrix": "Nearby heater cycle",
+    "A1 at the PD-adjacent site, one period; TLC matrix": "Heater cycle beside the monitor photodiode",
+  };
+  if (descriptions[text]) return descriptions[text];
+  return text.replace(/A1(?: slide-10)? aggressor|[AB][1-7]\b/gi, (word, offset) => {
+    const words = {"a1": "nearby heater cycle", "a2": "periodic heater ramp", "a3": "laser wavelength sweep", "a4": "thermal soak", "a6": "connector remate", "a7": "optical contrast map", "b1": "drive interruption", "b2": "laser failover", "b3": "processor power step", "b5": "cold start"};
+    const name = words[word.toLowerCase().slice(0, 2)];
+    return name ? (offset ? name : name[0].toUpperCase() + name.slice(1)) : word;
+  });
+}
+export function experimentFile(filename) {
+  return filename?.replace(/[^/]+(?=\.yaml$)/, stem => historicalNames[stem] || stem);
+}
+
 export function label(s) {
   if (s == null || s === "") return "Not recorded";
+  s = historicalNames[s] || (String(s).startsWith('acc_') ? (historicalNames[String(s).slice(4)] || String(s).slice(4)) : s);
   if (names[s]) return names[s];
   const text = String(s)
     .replaceAll("_", " ")
@@ -103,7 +176,7 @@ export function signal(key, dt) {
   };
 }
 Object.assign(names, {
-  tlc_a1: "Local heating",
+  tlc_nearby_heater_cycle: "Nearby heater cycle",
   tlc_cold_campaign: "Cold-start campaign",
   cold_start: "Cold start",
   static: "Steady operation",
@@ -190,10 +263,39 @@ Object.assign(names, {
   dither_lockin_c: "Dither lock-in",
   tlc_pi: "TLC PI",
   quasi_static: "Locked steady state",
-  acc_a7_reloma_plane: "Optical contrast across temperature and bias",
+  acc_optical_contrast_map: "Optical contrast across temperature and bias",
   swing_pulse: "Drive-swing interruption",
   swing_pulse_mc: "Drive-swing interruption across banks",
   swing_pulse_sweep: "Drive-swing parameter sweep",
   tlc_power_step: "3 dB power drop",
-  tlc_a1_pd_adjacent: "Heating beside the photodiode",
+  tlc_monitor_heater_cycle: "Heating beside the photodiode",
 });
+
+export function deviceLabel(preset) {
+  const identifier = String(preset ?? '').toLowerCase();
+  const devices = {
+    g26: 'lightmatter_2026_eight_ring_transmitter',
+    g25_test_vehicle: 'lightmatter_2025_single_ring_test_device',
+    g25_test_vehicle_calibrated: 'lightmatter_2025_single_ring_test_device_calibrated',
+    g26_calibrated: 'lightmatter_2026_eight_ring_transmitter_calibrated',
+    g26_fast_thermal: 'lightmatter_2026_eight_ring_transmitter_fast_heat_response',
+    g26_slow_thermal: 'lightmatter_2026_eight_ring_transmitter_slow_heat_response',
+    g26_fsr_edge: 'lightmatter_2026_eight_ring_transmitter_resonance_spacing_1_53_thz',
+    g26_fsr_window_a: 'lightmatter_2026_eight_ring_transmitter_resonance_spacing_1_47_thz',
+    g26_h86: 'lightmatter_2026_eight_ring_transmitter_thermal_shift_86_pm_per_kelvin',
+    g26_h86_sensor: 'lightmatter_2026_eight_ring_transmitter_sensor_reads_80_percent_of_ring_temperature_rise',
+    g26_low_eta: 'lightmatter_2026_eight_ring_transmitter_low_absorption',
+    g26_heater_loss: 'lightmatter_2026_eight_ring_transmitter_heater_dependent_optical_loss',
+    g26_hot_selfheat: 'lightmatter_2026_eight_ring_transmitter_strong_optical_self_heating',
+    g26_overcoupled: 'lightmatter_2026_eight_ring_transmitter_overcoupled',
+    g26_tec_package: 'lightmatter_2026_eight_ring_transmitter_temperature_controlled_package',
+    g26_textbook_thermal: 'lightmatter_2026_eight_ring_transmitter_textbook_heat_response',
+    g26_undercut: 'lightmatter_2026_eight_ring_transmitter_undercut_heater',
+  };
+  const name = devices[identifier] ?? identifier;
+  if (name.startsWith('lightmatter_')) {
+    return name.replace('lightmatter_', 'Lightmatter ').replace('eight_ring', 'eight-ring')
+      .replace('single_ring', 'single-ring').replaceAll('_', ' ');
+  }
+  return preset;
+}

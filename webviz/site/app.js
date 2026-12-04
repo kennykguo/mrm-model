@@ -8,6 +8,7 @@
 //   limits    js/limits.js, js/constants.js   the hardware limits and how near the run comes to them
 //   xtalk     js/xtalk.js      thermal and optical crosstalk
 
+import { deviceLabel } from "./js/run-labels.js";
 import { installMath } from './js/math.js';
 import { getJSON, loadScenario, K0 } from './js/data.js';
 import { SpectrumView } from './js/spectrum.js';
@@ -164,7 +165,7 @@ async function main() {
     li.textContent = l;
     $('#limits').appendChild(li);
   }
-  $('#prov').textContent = `Preset ${meta.preset} · model commit ${meta.git_commit}${meta.tracked_files_modified ? ' (modified)' : ''} · data generated ${meta.generated} by ${meta.generator} · nominal bank.`;
+  $('#prov').textContent = `Preset ${deviceLabel(meta.preset)} · model commit ${meta.git_commit}${meta.tracked_files_modified ? ' (modified)' : ''} · data generated ${meta.generated} by ${meta.generator} · nominal bank.`;
 
   // views
   const seek = (tMs) => { setPlaying(false); seekMs(tMs); };
@@ -326,7 +327,7 @@ async function openScenario(id, frame) {
   }
   if (seq !== loadSeq) return;
   state.S = S;
-  $('#run-caption').textContent = [S.scn.preset, S.scn.summary.controller || 'Open loop', state.meta.export_version].filter(Boolean).join(' · ');
+  $('#run-caption').textContent = [deviceLabel(S.scn.preset), S.scn.summary.controller || 'Open loop', state.meta.export_version].filter(Boolean).join(' · ');
   $('#scrub').max = String(S.nF - 1);
   renderEvents(S);
   if (scene) scene.setScenario(S);
@@ -575,7 +576,7 @@ function describe(hit, S, f) {
   }
   if (hit.kind === 'aggressor') {
     const p = S.scn.drives.aggressor_w[hit.idx];
-    return `<b>${hit.idx === 'aggressor' ? 'Aggressor site (A1/A2 default)' : 'Aggressor stress site'}</b>` +
+    return `<b>${hit.idx === 'aggressor' ? 'Nearby heater site' : 'Monitor heater stress site'}</b>` +
       row('power', `${p ? fmtNum(p[f]) : '0'} W`) +
       `<div class="k">${fmtNum(g.distances.ring_to_site_um[hit.idx][0])} µm from R0, ${fmtNum(g.distances.pd_to_site_um[hit.idx][0])} µm from its PD${hit.idx === 'aggressor' ? "; the same point as R0's driver" : '; a stress test, not a real layout'}. Position assumed.</div>`;
   }

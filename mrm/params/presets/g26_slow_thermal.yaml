@@ -1,10 +1,1 @@
-# slow thermal corner — pin both die-level time scales to 2.
-# this is the slow end of the declared 0.5-2 range, applied to the family.
-extends: g26
-meta:
-  name: g26_slow_thermal
-  kind: corner
-  description: "g26 with uncertainty.thermal.time_scale_fast and time_scale_slow pinned high (x2): slower heater and crosstalk poles"
-alts:
-  uncertainty.thermal.time_scale_fast: high
-  uncertainty.thermal.time_scale_slow: high
+lightmatter_2026_eight_ring_transmitter_slow_heat_response.yaml

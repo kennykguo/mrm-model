@@ -46,7 +46,7 @@ The [original report](https://github.com/safregia/mrm-model/blob/ca25c5e544f18ee
 | Question | Experiment |
 | --- | --- |
 | Can the controller recover when half the light is lost? | `power_step_tlc.yaml` adds 3 dB of fibre loss at 10 ms. |
-| What happens when a nearby heater warms the photodiode? | `a1_pd_adjacent_tlc.yaml` moves the heat source beside the monitors. |
+| What happens when a nearby heater warms the photodiode? | `monitor_heater_cycle_tlc.yaml` moves the heat source beside the monitors. |
 | What if both problems happen together? | `hotspot_and_fade.yaml` drops the light level at the peak of heating, 65.35 ms into the run. |
 | Can the controller find each wavelength from a cold start? | `cold_campaign_tlc.yaml` starts eight banks with their heaters off and varies ambient temperature and noise. This test uses a 300 pm capture window. |
 

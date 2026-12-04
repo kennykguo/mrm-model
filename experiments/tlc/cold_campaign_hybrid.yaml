@@ -4,7 +4,7 @@
 # line. The report gives wrong-line and unlocked rates with 95 % Clopper-Pearson intervals.
 # Committed size: 8 worlds (~5 min). The planned campaign (spec 6, Q10) is 300 worlds:
 #   .venv/bin/python tools/tlc_run.py experiments/tlc/cold_campaign_tlc.yaml --set experiment.batch=300
-extends: g26
+extends: lightmatter_2026_eight_ring_transmitter
 meta: {name: tlc_cold_campaign_hybrid, kind: experiment, description: "cold-start campaign, sampled worlds; TLC"}
 controller_interface:
   knowledge: [line_grid, ring_to_line, model_nominal, heater_nominal, optics_nominal, dlambda_dt_nominal, monitor_nominal]

@@ -1,5 +1,5 @@
 import { runData } from './experiment-picker.js';
-import { label, number } from './run-labels.js';
+import { deviceLabel, label, number } from './run-labels.js';
 import { byId, add, button, select, indexes, eventsFor } from './saved-values.js';
 import { renderSection } from './saved-sections.js';
 import { onThemeChange } from './theme.js';
@@ -141,7 +141,7 @@ export async function startSavedReplay(picker) {
         b.setAttribute('aria-pressed', String(all));
         b.setAttribute('aria-label', 'Show all rings together');
       }
-      byId('run-caption').textContent = [first.device?.toUpperCase(), label(first.controller || first.kind)]
+      byId('run-caption').textContent = [deviceLabel(first.device), label(first.controller || first.kind)]
         .filter(Boolean)
         .join(' · ');
     } else byId('run-caption').textContent = 'Saved experiment';

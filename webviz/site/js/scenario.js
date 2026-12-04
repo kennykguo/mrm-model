@@ -2,6 +2,8 @@
 // of the run, every disturbance input over time with the events and (when zoomed in) the controller steps, a
 // timing diagram of one controller step, the events and every scenario input signal with its value.
 
+import { deviceLabel } from "./run-labels.js";
+import { experimentText, experimentFile } from "./run-labels.js";
 import { assetPath } from "./data.js";
 import { renderExperimentResults } from "./experiment-results.js";
 import { relayoutPlot, token } from './theme.js';
@@ -92,9 +94,9 @@ export class ScenarioView {
       new Option(SIG[s.name]?.[0] || s.name, s.name)));
     this.inputChoice.value = ins[selected] ? selected : '';
     this.ins = ins;
-    this.para.textContent = S.scn.plain_description || S.m.description;
+    this.para.textContent = experimentText(S.scn.plain_description || S.m.description);
     const lr = S.scn.lock_reference;
-    this.root.querySelector('[data-role=run-title]').textContent = S.m.title;
+    this.root.querySelector('[data-role=run-title]').textContent = experimentText(S.m.title);
     const results = [
       [S.scn.population?.sampled_banks ? 'Nominal bank locked at the end' : 'Locked at the end', sm.unlocked_rings == null ? '–' : `${S.nR - sm.unlocked_rings} of ${S.nR} rings`],
       ['On a foreign line at the end', sm.wrong_line_rings == null ? '–' : String(sm.wrong_line_rings)],
@@ -104,9 +106,9 @@ export class ScenarioView {
       `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('');
     const reference = lr.kind === 'oracle' ? 'the simulated optical optimum' : lr.kind === 'line' ? 'the assigned laser line' : "each ring’s reference operating point";
     const facts = [
-      ['Experiment file', S.scn.experiment_file],
+      ['Experiment setup', experimentFile(S.scn.experiment_file)],
       ['Overrides applied', S.scn.overrides?.join(' · ') || 'None'],
-      ['Bank', `${S.nR} rings · ${S.scn.preset} · one nominal world`],
+      ['Bank', `${S.nR} rings · ${deviceLabel(S.scn.preset)} · one nominal world`],
       ['Controller', sm.controller],
       ['Starting state', sm.start === 'warm' ? 'Settled at the operating point' : sm.start === 'cold' ? 'Heaters at minimum, lasers starting up' : sm.start],
       ['Recording', `${fmt(sm.duration_s * 1e3)} ms in ${S.nF} frames. Spectra and heat maps are saved at ${S.keys.length} of those frames.`],
@@ -119,7 +121,7 @@ export class ScenarioView {
     if (update) facts.push(['First controller update', `${fmt(update.t_s * 1e6, 'µs')} · commands ${update.command_codes.join(', ')} read back at ${fmt(update.read_at_s * 1e6, 'µs')}`]);
     const splitting = S.meta.rings.backscatter_splitting_ghz?.[ring];
     if (splitting != null) {
-      const detail = splitting === 0 ? 'The run assumes one resonance. G26 has no measured splitting in the preset.'
+      const detail = splitting === 0 ? 'The run assumes one resonance. The preset has no splitting measurement for this device.'
         : 'The physical input sets the separation between the two resonances.';
       facts.push([`Ring ${ring} mode splitting`, `${fmt(splitting, 'GHz')}. ${detail}`]);
     }

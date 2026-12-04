@@ -10,7 +10,7 @@ hardest corners. Only the test reads Truth; the CTRL_A_METRIC lines report the n
 
 Measured: every corner locks. On g26_hot_selfheat (+8 dBm at the ring) the drop peak is at ~2.5x the ADC full scale,
 so the PI locks at f x full scale (DECLIP state; ~275-315 pm red, a large OMA cost). Before a fix, every ring of that
-corner ended in FAULT. At the A1 rate with the type-2 PI the victim's maximum error is 4.5-9.8 pm over the corners
+corner ended in FAULT. At the nearby heater cycle rate with the type-2 PI the victim's maximum error is 4.5-9.8 pm over the corners
 (type 1: 6.2-11.3 pm).
 """
 from __future__ import annotations

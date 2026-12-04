@@ -1,12 +1,12 @@
 """Run every registered controller closed loop on the real engine and write the controller scorecard.
 
 Read this first. Each controller runs on mrm.sim.runner.physics_run_scenario, g26 nominal world, in two scenarios: a steady lock
-(static, 25 degC) and A1 (the slide-10 on-die aggressor, one full period). The results go to
+(static, 25 degC) and nearby heater cycle (the slide-10 on-die aggressor, one full period). The results go to
 docs/handoff/controller_scorecard.md and .json (results only, with the conditions; tools/scorecard_compare.py
 compares two scorecards). The asserts only check that each controller really ran closed loop; lock quality is
 recorded, not judged.
 
-Slow: 2-4 s (steady, 40 ms) and 7-33 s (A1, 130.7 ms) of wall time per controller on the shared M2 at load 3-5
+Slow: 2-4 s (steady, 40 ms) and 7-33 s (nearby heater cycle, 130.7 ms) of wall time per controller on the shared M2 at load 3-5
 (B = 1, fixed 1 us ticks; the Python path stops the kernel at every 10 us controller edge); ~8 min for the file.
 Regenerate the scorecard with
 
@@ -29,17 +29,17 @@ Conditions (the same for every controller; they are written into the scorecard):
   operating point is stationary: the drift (median d of the last 10 ms minus that of the 10 ms before, per ms) is
   at most DRIFT_PM_PER_MS = 0.1 pm/ms, i.e. the point moves by less than the 1 pm hysteresis over the 10 ms
   scoring window (without this rule es_sine, drifting at ~0.8 pm/ms toward the drop peak, passed as a lock within
-  40 ms); jitter rms and max |e| over the last 10 ms. A1: d_ref = the same ring's steady lock point; scored from the
+  40 ms); jitter rms and max |e| over the last 10 ms. nearby heater cycle: d_ref = the same ring's steady lock point; scored from the
   bank's steady time to lock + 1 ms (10 ms when the steady run never locked) to the end; excursions = exits beyond
   5 pm with 1 pm hysteresis (min/max envelope, so a 1-tick spike counts). OMA penalty = 10 log10(mean oracle relOMA /
   mean relOMA) over the scored window (engine oracle: the best stable relOMA point, refreshed every 1 ms; the
   controller never sees it). Lines: the line each ring ends on (engine line_on, -1 = none) against the declared
   line.
-- A1: mrm.scenarios.library.assembly_a1_slide10_aggressor with phase_s = P/2, so t = 0 is the rounded minimum (aggressor
+- nearby heater cycle: mrm.scenarios.library.assembly_nearby_heater_cycle with phase_s = P/2, so t = 0 is the rounded minimum (aggressor
   near zero power, the warm start is honest) and the hot cusp is at t = 65.35 ms; duration one period (130.7 ms).
   The aggressor power is calibrated by the engine (resonance referencing at ring 0). Two runs: ``a1``, the g26
-  default site ``aggressor`` (0, -30) um, 55 um from ring 0's monitor PD; and ``a1_pd_adjacent``, the STRESS
-  scenario a1_slide10_aggressor_pd_adjacent at the site ``aggressor_pd_adjacent`` (0, 30) um, 5 um from that PD
+  default site ``aggressor`` (0, -30) um, 55 um from ring 0's monitor PD; and ``monitor_heater_cycle``, the STRESS
+  scenario monitor_heater_cycle at the site ``aggressor_pd_adjacent`` (0, 30) um, 5 um from that PD
   (the default until 2026-10-10: the PD dark current runs away; not a realistic layout). Both
   sites are 30 um from ring 0 and the same distance from every ring, so the calibrated power and the rings' heat
   are identical; only the monitor-PD paths differ (the die sensor sees both sites alike in the interim model).
@@ -82,7 +82,7 @@ LOCK_PM = 5.0                                # lock window: |e| <= 5 pm counts a
 HYST_PM = 1.0                                # hysteresis of the excursion count, pm
 DEC = 10                                     # record decimation, ticks (= the g26 controller period)
 STEADY_S = float(os.environ.get("MRM_SCORECARD_STEADY_S", 40e-3))           # steady run length, s
-A1_S = float(os.environ.get("MRM_SCORECARD_A1_S", library.A1_PERIOD_S))     # A1 run length, s (one period)
+A1_S = float(os.environ.get("MRM_SCORECARD_A1_S", library.HEATER_CYCLE_PERIOD_S))     # nearby heater cycle run length, s (one period)
 SCORE_LAST_S = 10e-3                         # the steady run is scored over its last 10 ms
 DRIFT_PM_PER_MS = 0.1                        # stationary operating point: < the 1 pm hysteresis per 10 ms window
 
@@ -217,7 +217,7 @@ def _score_steady(res) -> dict:
 
 
 def _score_a1(res, ref, t0) -> dict:
-    """Per-ring scores of an A1 run about the steady lock points ``ref`` (pm), scored from ``t0`` (s)."""
+    """Per-ring scores of a nearby heater cycle run about the steady lock points ``ref`` (pm), scored from ``t0`` (s)."""
     t = np.asarray(res.trace[f"detuning_m@{DEC}:mean"]["t_s"])
     lo = _trace(res, f"detuning_m@{DEC}:min") * 1e12
     hi = _trace(res, f"detuning_m@{DEC}:max") * 1e12
@@ -261,7 +261,7 @@ def _jsonable(x):
 
 @pytest.mark.parametrize("name", list(CASES))
 def test_controller_runs_closed_loop_on_the_engine(name):
-    """Run one controller in the steady scenario and both A1 scenarios and keep its scores for the scorecard."""
+    """Run one controller in the steady scenario and both nearby heater cycle scenarios and keep its scores for the scorecard."""
     assert name in registry.helper_available_controllers(), f"{name} is not registered"
     out = {"name": name, "start": CASES[name][1], "note": CASES[name][3], "errors": []}
     try:
@@ -274,12 +274,12 @@ def test_controller_runs_closed_loop_on_the_engine(name):
         out["path"] = res.manifest_inputs["controller_path"]
         out["engine_oma_penalty_db_run"] = np.asarray(res.metrics["oma_penalty_db"])[0]
         out["settle"] = res.manifest_inputs["warm_start"]["settle"]
-        # the A1 scoring start: the steady time to lock (|e| <= 5 pm from then on), stationary or not
+        # the nearby heater cycle scoring start: the steady time to lock (|e| <= 5 pm from then on), stationary or not
         lk = st["t_lock_s"][st["within_5pm"]]
         t0 = (float(np.max(lk)) + 1e-3) if st["within_5pm"].any() else 10e-3
         out["a1_t0_s"] = t0
-        for key, a1 in (("a1", library.assembly_a1_slide10_aggressor(phase_s=library.A1_PERIOD_S / 2)),
-                        ("a1_pd_adjacent", library.assembly_a1_slide10_aggressor_pd_adjacent(phase_s=library.A1_PERIOD_S / 2))):
+        for key, a1 in (("a1", library.assembly_nearby_heater_cycle(phase_s=library.HEATER_CYCLE_PERIOD_S / 2)),
+                        ("monitor_heater_cycle", library.assembly_monitor_heater_cycle(phase_s=library.HEATER_CYCLE_PERIOD_S / 2))):
             t_w = time.perf_counter()
             r1, _ = _run(name, a1, A1_S)
             _closed_loop_checks(r1, name)
@@ -325,13 +325,13 @@ def _write_scorecard(results: dict) -> str:
              f"at most {DRIFT_PM_PER_MS} pm/ms: less than the 1 pm hysteresis over the scoring window); a ring "
              "within 5 pm whose point still drifts is counted under 'drifting' and not as locked (its d_ref is a "
              "snapshot of a transient); jitter rms / max |e| / excursions over the last 10 ms; time to lock from "
-             "t = 0 (includes the start-up; the A1 runs are scored from the latest time to lock + 1 ms, drifting "
+             "t = 0 (includes the start-up; the nearby heater cycle runs are scored from the latest time to lock + 1 ms, drifting "
              "rings included).",
-             f"- A1: slide-10 aggressor (rectified sine, 113.6 - 88.5 |sin| degC at ring 0, resonance referencing), "
+             f"- nearby heater cycle: slide-10 aggressor (rectified sine, 113.6 - 88.5 |sin| degC at ring 0, resonance referencing), "
              f"phase P/2 (t = 0 at the minimum, hot cusp at 65.35 ms), {A1_S * 1e3:.1f} ms. Lock error about the "
              "steady d_ref, scored from the steady time to lock + 1 ms. `a1` = the g26 default site `aggressor` "
-             "(0, -30) um, 55 um from ring 0's monitor PD; `a1_pd_adjacent` = the STRESS scenario "
-             "a1_slide10_aggressor_pd_adjacent at the site `aggressor_pd_adjacent` (0, 30) um, 5 um from that PD "
+             "(0, -30) um, 55 um from ring 0's monitor PD; `monitor_heater_cycle` = the STRESS scenario "
+             "monitor_heater_cycle at the site `aggressor_pd_adjacent` (0, 30) um, 5 um from that PD "
              "(the default site until 2026-10-10; not a realistic layout). Both sites are 30 um from ring 0 and the "
              "same distance from every ring: the calibrated power and the rings' heat are the same, only the "
              "monitor-PD paths differ.",
@@ -361,8 +361,8 @@ def _write_scorecard(results: dict) -> str:
             f"{_cell(np.max(s['max_pm']), '{:.1f}')} | {int(np.sum(s['exc']))} | "
             f"{_cell(np.nanmean(s['penalty_db']), '{:.2f}')} | "
             f"{_cell(np.min(s['ref_pm']), '{:.0f}')} to {_cell(np.max(s['ref_pm']), '{:.0f}')} | {off} |")
-    for key, title in (("a1", "A1 aggressor, default layout (site 55 um from ring 0's monitor PD)"),
-                       ("a1_pd_adjacent", "A1 STRESS scenario a1_slide10_aggressor_pd_adjacent (site 5 um from ring "
+    for key, title in (("a1", "nearby heater cycle, default layout (site 55 um from ring 0's monitor PD)"),
+                       ("monitor_heater_cycle", "nearby heater cycle STRESS scenario monitor_heater_cycle (site 5 um from ring "
                                           "0's monitor PD; not a realistic layout)")):
         lines += ["", f"## {title}", "",
                   "| controller | max abs e ring 0 (pm) | max abs e rings 1-7 (pm) | rms e ring 0 (pm) | excursions "
@@ -407,7 +407,7 @@ def _write_scorecard(results: dict) -> str:
               "against the oracle of the DECLARED line, so it is large by construction.",
               "- The lock error is about each ring's own steady operating point, so a side-of-fringe lock and an "
               "OMA-optimal lock score alike; the OMA penalty column shows what the operating point costs.",
-              "- A1 is calibrated by resonance referencing (ring 0's resonance follows the printed 88.5 K swing at "
+              "- nearby heater cycle is calibrated by resonance referencing (ring 0's resonance follows the printed 88.5 K swing at "
               "85.86 pm/K). Near the hot cusp ring 0 then needs less than zero heater power: in the default-layout "
               "runs its heater sits at code 0 for several ms (column 'at code 0'), and the error there is set by "
               "heater authority, not by the controller (the replicas' CAL-9 finding, archive/docs/handoff/replicas.md).",
@@ -416,7 +416,7 @@ def _write_scorecard(results: dict) -> str:
               "at full-scale heater then disturbs its neighbours. The default site (55 um from the PD) removes that "
               "path. The die temperature sensor (feedforward_pi) sees the same aggressor in both runs: it sits "
               "~1 mm away, where the interim site law is at its long-range floor (1.5 % of Z_heater->ring) for "
-              "both sites, so the aggressor alone moves its reading by ~20 K over A1 (open loop) in both.",
+              "both sites, so the aggressor alone moves its reading by ~20 K over nearby heater cycle (open loop) in both.",
               "- Until 2026-10-10 the g26 default site was (0, 30) um (the stress table, unchanged) and this file "
               "ran an `a1_pd_far` case (`ring.thermal.pd_offset_um=[0,-25]`). `a1` now has the same PD-to-site "
               "distances, but that override also put every PD 5 um from its own ring's driver site (driver_offset_um "
@@ -426,7 +426,7 @@ def _write_scorecard(results: dict) -> str:
               "", "## Per-controller notes", ""]
     for name, r in results.items():
         w = [f"steady {r.get('steady_wall_s', float('nan')):.0f} s"]
-        for key in ("a1", "a1_pd_adjacent"):
+        for key in ("a1", "monitor_heater_cycle"):
             if key + "_wall_s" in r:
                 w.append(f"{key} {r[key + '_wall_s']:.0f} s")
         lines.append(f"- `{name}` ({r.get('start')}): {r.get('note')}. Wall time: {', '.join(w)}."

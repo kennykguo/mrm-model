@@ -622,7 +622,7 @@ def test_estimate_uses_the_measured_engine_speed(tmp_path):
     assert row["B"] == 1 and row["ticks"] == 3000 and row["path"] == "compiled" and row["controller_edges"] == 300
     assert est["est_wall_s"] > 0 and est["est_peak_ram_gb"] > 0.2
     assert "archive/docs/handoff/perf.md section 8" in est["basis"]
-    soak = experiment.assembly_run_estimate(ROOT / "experiments" / "acceptance" / "a4_soak.yaml")
+    soak = experiment.assembly_run_estimate(ROOT / "experiments" / "acceptance" / "thermal_soak.yaml")
     labels = [r["case"] for r in soak["cases"]]
     assert labels == ["convergence_c1", "convergence_c10", "convergence_c100", "main"]
     assert soak["cases"][0]["ticks"] == 1_218_000_000 and soak["cases"][-1]["ticks"] == 1_096_200_000
@@ -735,7 +735,7 @@ def test_record_window_rejects_fractional_or_misspelled_inputs():
 def test_a4_ber_requires_a_window_with_traffic_on_every_lane():
     """Shortened soak runs can have zero failed windows simply because they never completed one."""
     import yaml
-    experiment_file = Path(__file__).resolve().parents[2] / "experiments/acceptance/a4_soak.yaml"
+    experiment_file = Path(__file__).resolve().parents[2] / "experiments/acceptance/thermal_soak.yaml"
     entries = yaml.safe_load(experiment_file.read_text())["experiment"]["acceptance"]
     rule = scoring.assembly_criteria([next(entry for entry in entries if entry["id"] == "A4-ber")])
     for peak, passed in [([0, 1e-9], True), ([1.01e-9, 0], False), ([0, np.nan], False)]:

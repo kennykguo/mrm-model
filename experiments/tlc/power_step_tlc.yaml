@@ -1,6 +1,6 @@
 # TLC scenario matrix, ECE496 D5 laser power step (R7, +/-3 dB) -> mrm fibre-loss step of +3 dB at 10 ms (less
 # power into every ring). Run every controller of the matrix with tools/tlc_matrix.py.
-extends: g26
+extends: lightmatter_2026_eight_ring_transmitter
 meta: {name: tlc_power_step, kind: experiment, description: "fibre loss +3 dB at 10 ms; TLC matrix"}
 controller_interface:
   knowledge: [line_grid, ring_to_line, model_nominal]

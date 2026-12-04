@@ -46,7 +46,7 @@ The Experiment picker includes four nominal G26 demonstrations. It also shows sp
 npm --prefix webviz run dev
 ```
 
-In **Experiment**, pick the original A1 heating recording and ring 0. Scrub to **66 ms**. The mean detuning for the latest 0.25 ms window is 502.666 pm. Ring 0’s reference is 125.30 pm, so the plotted lock error is about **+377.37 pm**. At the last complete window, 135.5 ms, the error has fallen to about +0.15 pm. The score still reports a 454.86 pm peak because it includes the earlier excursion. All eight rings ended locked. [Frame values, reference and scores](site/data/scenario_a1_aggressor.json)
+In **Experiment**, pick the original nearby heater cycle heating recording and ring 0. Scrub to **66 ms**. The mean detuning for the latest 0.25 ms window is 502.666 pm. Ring 0’s reference is 125.30 pm, so the plotted lock error is about **+377.37 pm**. At the last complete window, 135.5 ms, the error has fallen to about +0.15 pm. The score still reports a 454.86 pm peak because it includes the earlier excursion. All eight rings ended locked. [Frame values, reference and scores](site/data/scenario_a1_aggressor.json)
 
 A spectrum or thermal map uses the nearest saved instantaneous state. Its time appears on the panel. **Lock performance** summarizes the scoring interval. The curated site's first visit needs internet access for the plotting libraries.
 

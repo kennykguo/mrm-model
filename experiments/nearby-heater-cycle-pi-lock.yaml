@@ -1,21 +1,18 @@
 setup_version: v1
 export_version: v2
-device: g26
+device: lightmatter_2026_eight_ring_transmitter
 
 meta:
-  name: tlc_a1
+  name: nearby_heater_cycle_pi_lock
   kind: experiment
-  description: A1 aggressor, one period; TLC matrix
-controller_interface:
-  knowledge: [line_grid, ring_to_line, model_nominal]
+  description: pi_lock_c under nearby heater cycle, one period from the minimum
 
 controller:
-  name: tlc
-  params:
-    core: faithful
+  name: pi_lock_c
+  params: {}
 
 scenario:
-  name: a1_slide10_aggressor
+  name: nearby_heater_cycle
   params:
     site: aggressor
     victim_ring: 0
@@ -36,11 +33,6 @@ metrics:
 experiment:
   kind: run
   duration_s: 0.1357
-  seeds:
-    device: 0
-    uncertainty: 0
-    noise: 0
-    scenario: 0
   uncertainty: nominal
   variation: 'off'
   start: warm
@@ -48,3 +40,8 @@ experiment:
   self_reference:
     duration_s: 0.02
     window_s: 0.005
+  seeds:
+    device: 0
+    uncertainty: 0
+    noise: 0
+    scenario: 0

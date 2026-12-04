@@ -1,9 +1,9 @@
-# TLC scenario matrix, ECE496 D4 laser wavelength drift (R5) -> mrm laser_drift: the G26 laser's 24 h limit
+# TLC scenario matrix, ECE496 D4 laser wavelength drift (R5) -> mrm laser_drift: the Lightmatter 2026 laser's 24 h limit
 # wavelength (+0.02 nm, i.e. -3.49 GHz, linear) compressed into 0.2 s as the source does: the 24 h rate
 # scaled by 86400 / 0.2 (mrm's time_compression needs a slow-cycle plan this scenario lacks). Power drift is left out
 # (scaled the same way its log-linear law breaks); the power step R7 covers power changes.
 # Warm start; the source's initial per-ring offsets belong to its cold start (R8, cold_tlc.yaml).
-extends: g26
+extends: lightmatter_2026_eight_ring_transmitter
 meta: {name: tlc_laser_drift, kind: experiment, description: "24 h laser drift compressed into 0.2 s; TLC matrix"}
 controller_interface:
   knowledge: [line_grid, ring_to_line, model_nominal]

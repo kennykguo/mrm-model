@@ -837,7 +837,7 @@ def describe(R, sj, stats, devj, meta_geo, period_s=None):
         rail_ms = float(lo["time_at_ms"][dmin])
         first = lo["first_ms"][dmin]
         err_pm = np.array(pr["max_abs_lock_error_pm"], float)
-        return (f"An on-die heater (the A1 aggressor) sits {_sig_str(d0[dmin])} µm from ring {dmin} and "
+        return (f"The nearby heater sits {_sig_str(d0[dmin])} µm from ring {dmin} and "
                 f"{_sig_str(max(d0))} µm from the farthest ring. Its power follows one "
                 + (f"{period_s * 1e3:.4g} ms " if period_s else "") + f"period of a "
                 f"rectified sine from its cool minimum and peaks at {_sig_str(a.max())} W (frame mean) at "

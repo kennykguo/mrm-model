@@ -9,7 +9,7 @@
 # read `library.py` for named experiments and their source assumptions.
 # read `registry.py` for name lookup and config assembly.
 # `calibrate.py` fits heater power when an aggressor is specified by its target temperature or resonance motion instead of power.
-# For A1, build the named scenario, extract the heater-to-ring response, then fit heater power with `assembly_calibrated_scenario`.
+# For nearby heater cycle, build the named scenario, extract the heater-to-ring response, then fit heater power with `assembly_calibrated_scenario`.
 # compile the resulting scenario with the plant tick, ring and line counts, batch size, seed, and aggressor sites.
 # a target must be calibrated first.
 # the signal and kernel-array contract is in `archive/docs/handoff/scenarios.md`.

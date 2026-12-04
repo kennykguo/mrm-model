@@ -125,7 +125,7 @@ SIGNALS: tuple[SignalSpec, ...] = (
                doc="Line enable as a power factor in [0, 1]."),
     SignalSpec(SIG_INPUT_LOSS_DELTA_DB, "optical.input_loss_delta_db", "die", "dB", 0.0,
                default_note="nominal optical_path.chip_input_loss_db", slow_eligible=True, foh_tol=1e-4,
-               path="Scenario A6: fibre-loss step (connector re-mate)",
+               path="Scenario connector remate: fibre-loss step (connector re-mate)",
                consumer="plant optics: every line power x 10**(-value/10)",
                doc="Change of the laser-to-chip loss, dB (positive = more loss)."),
     SignalSpec(SIG_ONES_DENSITY, "data.ones_density", "ring", "frac", 0.5,
@@ -153,7 +153,7 @@ SIGNALS: tuple[SignalSpec, ...] = (
                consumer="plant electrical: BiasBank.physics_bias_tick(v_offset=...)", doc="Additive reverse-bias offset, V."),
     SignalSpec(SIG_BIAS_V, "tx.bias_v", "ring", "V", math.nan, default_note="NaN = not driven by the scenario "
                "(config scenario.bias_v sets it when the scenario owns tx.bias)", foh_tol=1e-4,
-               path="Bias channel: absolute bias when tx.bias is bound to the scenario (scenario A7 relOMA plane)",
+               path="Bias channel: absolute bias when tx.bias is bound to the scenario (scenario optical contrast map relOMA plane)",
                consumer="plant electrical: absolute reverse bias, V (only when Scenario.helper_owned_actuators has tx.bias)",
                doc="Absolute reverse bias set by the scenario."),
     SignalSpec(SIG_FAULT_ADC_DROP, "fault.adc_drop", "ring", "flag", 0.0, lo=0.0, hi=1.0,

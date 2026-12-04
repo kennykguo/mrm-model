@@ -2,7 +2,7 @@
 # fault is injected at the controller boundary (tlc params pd_fault_*): ring 1's monitor samples are missing (NaN,
 # the source's PDFault kind 1) from 20 to 70 ms; the plant is untouched. Source: 100 ms from 50 ms, shortened.
 # TLC and tlc_pi only (the parameter belongs to the TLC adapter).
-extends: g26
+extends: lightmatter_2026_eight_ring_transmitter
 meta: {name: tlc_ext_pd_fault, kind: experiment, description: "EXTENSION ring 1 PD missing 20-70 ms"}
 controller_interface:
   knowledge: [line_grid, ring_to_line, model_nominal]

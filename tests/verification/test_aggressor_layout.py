@@ -80,8 +80,8 @@ def test_a1_rings_identical_on_both_sites_only_pd_differs(g26):
     cfg, pp = g26
     rec = [RecordSpec("detuning_m", 10, "mean"), RecordSpec("t_ring_k", 10, "mean"), RecordSpec("t_pd_k", 10, "max")]
     out = {}
-    for key, sc in (("default", library.assembly_a1_slide10_aggressor(phase_s=0.0)),
-                    ("stress", library.assembly_a1_slide10_aggressor_pd_adjacent(phase_s=0.0))):
+    for key, sc in (("default", library.assembly_nearby_heater_cycle(phase_s=0.0)),
+                    ("stress", library.assembly_monitor_heater_cycle(phase_s=0.0))):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             r = runner.physics_run_scenario(pp, None, sc, duration_s=3e-3, cfg=cfg, heater_code="locked_steady_state", settle=True,

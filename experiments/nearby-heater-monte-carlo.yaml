@@ -1,6 +1,6 @@
 setup_version: v1
 export_version: v2
-device: g26
+device: lightmatter_2026_eight_ring_transmitter
 
 meta:
   name: nearby_heater_mc
@@ -11,7 +11,7 @@ controller:
   name: pi_lock_c
 
 scenario:
-  name: a1_slide10_aggressor
+  name: nearby_heater_cycle
   params:
     site: aggressor
     victim_ring: 0
@@ -43,28 +43,28 @@ experiment:
     duration_s: 0.02
     window_s: 0.005
   acceptance:
-    - id: A1-lock
+    - id: nearby-heater-cycle-lock
       metric: max_abs_lock_error_pm
       op: <=
       value: 5.0
       source: 04 section 4 (5 pm lock budget)
-    - id: A1-line
+    - id: nearby-heater-cycle-line
       metric: wrong_line_rings
       op: ==
       value: 0
       source: wrong-line rule
-    - id: A1-hop
+    - id: nearby-heater-cycle-hop
       metric: fsr_hop_events
       reduce: sum
       op: ==
       value: 0
       source: BND-2
-    - id: A1-ber
+    - id: nearby-heater-cycle-ber
       metric: ber_mean
       op: <=
       value: 1.0e-09
       source: LM26-P (BER < 1e-9)
-    - id: A1-monitor
+    - id: nearby-heater-cycle-monitor
       metric: monitor_error_pct
       op: band_either_sign
       value: [-2.2, 3.3]

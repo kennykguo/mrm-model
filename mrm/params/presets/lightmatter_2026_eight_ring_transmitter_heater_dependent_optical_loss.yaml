@@ -1,0 +1,11 @@
+# heater-loss corner — attribute the G25 notch change to loss that follows
+# heater temperature, as with heater doping that overlaps the optical mode.
+# this mechanism changes extinction ratio under lock. BND-4 checks whether
+# relOMA stays within 1 dB across 0-105 degC.
+extends: lightmatter_2026_eight_ring_transmitter
+meta:
+  name: g26_heater_loss
+  kind: corner
+  description: "g26 with uncertainty.er_mechanism pinned to heater_t_loss"
+alts:
+  uncertainty.er_mechanism: heater_t_loss

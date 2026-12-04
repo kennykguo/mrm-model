@@ -4,7 +4,7 @@ Copy one YAML file and edit it. Start with [one nearby heater and a PI controlle
 
 | What you choose | YAML field | Example |
 | --- | --- | --- |
-| Physical bank | `device` | `g26` selects the eight-ring transmitter. |
+| Physical bank | `device` | `lightmatter_2026_eight_ring_transmitter` selects Lightmatter’s 2026 eight-ring transmitter. |
 | Starting state and controller | `experiment.start`, `controller` | `warm` settles the bank at its computed operating point. `cold` starts the heaters at minimum code. |
 | What changes during the run | `scenario` | Choose a heater site, power or temperature target, waveform, and timing. [Heating plus optical loss](nearby-heater-and-optical-loss.yaml) shows two simultaneous disturbances. |
 | What varies between banks | `experiment.kind`, `n_mc`, `variation`, `uncertainty`, `seeds` | `run` gives one nominal bank. `mc` with `n_mc: 8` gives one nominal bank and eight draws. Each draw simulates all eight coupled rings. |

@@ -49,8 +49,11 @@ def repeat(source, output):
     controllers = [s for s in overrides if s.startswith("controller.name=")]
     if controllers != ["controller.name=" + FADE]:
         raise ValueError(f"{source}: expected the thermal-fade controller")
+    # Earlier manifests keep the experiment name used when the scores were recorded.
+    previous_names = {'tlc_a1': 'tlc_nearby_heater_cycle', 'tlc_a1_pd_adjacent': 'tlc_monitor_heater_cycle'}
+    name = previous_names.get(old["name"], old["name"])
     setups = [p for p in Path("experiments").glob("*.yaml")
-              if yaml.safe_load(p.read_text())["meta"]["name"] == old["name"]]
+              if yaml.safe_load(p.read_text())["meta"]["name"] == name]
     if len(setups) != 1:
         raise ValueError(f"{old['name']}: expected one current experiment, found {setups}")
     slug = source.parent.name

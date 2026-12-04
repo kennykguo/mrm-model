@@ -96,12 +96,12 @@ def _assembly_registered_builder(
 
 for _name, _fn, _al in (
         ("static", library.assembly_static, ("none",)),
-        ("a1_slide10_aggressor", library.assembly_a1_slide10_aggressor, ("a1",)),
-        ("a2_808_aggressor", library.assembly_a2_808_aggressor, ("a2",)),
+        ("nearby_heater_cycle", library.assembly_nearby_heater_cycle, ("a1", "a1_slide10_aggressor")),
+        ("periodic_heater_ramp", library.assembly_periodic_heater_ramp, ("a2", "a2_808_aggressor")),
         # monitor-heating stress cases at a site 5 um from PD0 in g26.
         # these layouts test dark-current runaway and are not realistic devices.
-        ("a1_slide10_aggressor_pd_adjacent", library.assembly_a1_slide10_aggressor_pd_adjacent, ("a1_pd_adjacent",)),
-        ("a2_808_aggressor_pd_adjacent", library.assembly_a2_808_aggressor_pd_adjacent, ("a2_pd_adjacent",)),
+        ("monitor_heater_cycle", library.assembly_monitor_heater_cycle, ("a1_pd_adjacent", "a1_slide10_aggressor_pd_adjacent")),
+        ("monitor_heater_ramp", library.assembly_monitor_heater_ramp, ("a2_pd_adjacent", "a2_808_aggressor_pd_adjacent")),
         ("laser_sweep_emulation", library.assembly_laser_sweep_emulation, ("a3",)),
         ("soak", library.assembly_soak, ("a4",)),
         ("connector_remate", library.assembly_connector_remate, ("a6",)),
@@ -144,7 +144,7 @@ def helper_scenario_builder(
     if key in _REGISTRY:
         # The catalogue entry already identifies the requested builder.
         return _REGISTRY[key]
-    # Published disturbance IDs such as A1 or B3 are matched regardless of capitalization.
+    # Published disturbance IDs such as nearby heater cycle or processor power step are matched regardless of capitalization.
     if key.lower() in ALIASES:
         # A short ID points back to one primary catalogue entry.
         return _REGISTRY[ALIASES[key.lower()]]

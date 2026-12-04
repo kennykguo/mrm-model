@@ -192,7 +192,7 @@ def assembly_laser_sweep_emulation(
     )
 
 
-# [B2] Laser failover — a spare laser, auto-tuned to the dead line's wavelength, is swapped in.
+# [laser failover] Laser failover — a spare laser, auto-tuned to the dead line's wavelength, is swapped in.
 # this is a simultaneous step in wavelength and power (YOLE, HOTI26 via the textbook Ch16-Ch18).
 # the step sizes and the switch-over gap are not published (assumed) — `dfreq_step_ghz` 10 GHz (inside the +-15 GHz Guide accuracy population. CAL-12b checks that population), `dpower_db` -1 dB, `gap_s` 0 s (instant).
 # with gap_s > 0 the line is dark for that long first.
@@ -315,7 +315,7 @@ def assembly_line_enable(
 # optical path - connector re-mates and fibre loss
 
 
-# [A6 / Ch18 A9] Ten connector re-mates (printed count, LM26-S via textbook Ch17 A6).
+# [connector remate / Ch18 A9] Ten connector re-mates (printed count, LM26-S via textbook Ch17 connector remate).
 # each insertion redraws the fibre-to-chip coupling loss — a power step, not a detuning.
 # the loss per insertion is ~ N(mean, sigma) per facet, with mean 0.43 dB and mean + 3 sigma 1.48 dB (literature, [ECTC] via textbook Ch18), so sigma = 0.35 dB (derived).
 # the signal is the change against the nominal loss (the nominal chip_input_loss_db is taken to include the mean).

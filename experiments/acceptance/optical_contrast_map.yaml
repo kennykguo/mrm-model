@@ -1,0 +1,28 @@
+# Acceptance optical contrast map (textbook Ch17 group A): the relOMA plane, bias 1.0-3.75 V x junction 0-105 degC with
+# the loop closed (LM26-S slide 9; HC slide 16), here as a locked_steady_state experiment: the locked
+# steady state of every ring at every (ambient, bias) point with the oracle operating point.
+# Criteria and sources:
+#   coverage  every ring reachable by its heater at every point (LM26-S slide 9: locked over 0-105 degC)
+#   hop       no point needs an FSR hop (BND-2)
+#   bnd4      oracle relOMA variation over 0-105 degC below 1 dB at every bias (BND-4)
+# The criteria judge the nominal world; the 12 named corners of the uncertainty set are surveyed and reported (a corner that
+# violates BND-4 or the coverage is a hypothesis the working Lightmatter 2026 link argues against).
+# The absolute relOMA level (CAL-14: -2.1 dB at ~1.05 V; VAL-4: -3.0 dB near 3.15-3.4 V) is reported, not judged.
+extends: lightmatter_2026_eight_ring_transmitter
+meta: {name: acc_optical_contrast_map, kind: experiment, description: "optical contrast map relOMA plane (locked steady state)"}
+experiment:
+  kind: locked_steady_state
+  seeds: {device: 0, uncertainty: 0, noise: 0, scenario: 0}
+  uncertainty: nominal
+  variation: "off"
+  grid:
+    ambient_c: [0.0, 10.0, 20.0, 30.0, 40.0, 50.0, 60.0, 70.0, 80.0, 90.0, 100.0, 105.0]
+    bias_v: [1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 2.75, 3.0, 3.25, 3.5, 3.75]
+  corners: [lightmatter_2026_eight_ring_transmitter_slow_heat_response, lightmatter_2026_eight_ring_transmitter_fast_heat_response, lightmatter_2026_eight_ring_transmitter_undercut_heater, lightmatter_2026_eight_ring_transmitter_thermal_shift_86_pm_per_kelvin, lightmatter_2026_eight_ring_transmitter_sensor_reads_80_percent_of_ring_temperature_rise, lightmatter_2026_eight_ring_transmitter_overcoupled,
+            lightmatter_2026_eight_ring_transmitter_heater_dependent_optical_loss, lightmatter_2026_eight_ring_transmitter_strong_optical_self_heating, lightmatter_2026_eight_ring_transmitter_low_absorption, lightmatter_2026_eight_ring_transmitter_resonance_spacing_1_47_thz, lightmatter_2026_eight_ring_transmitter_resonance_spacing_1_53_thz, lightmatter_2026_eight_ring_transmitter_textbook_heat_response]
+  acceptance:
+    - {id: optical-contrast-map-coverage, metric: code_range_coverage, op: ">=", value: 1.0, cases: [locked_steady_state],
+       source: "LM26-S slide 9"}
+    - {id: optical-contrast-map-hop, metric: fsr_hop_risk_points, op: "==", value: 0, cases: [locked_steady_state], source: "BND-2"}
+    - {id: optical-contrast-map-bnd4, metric: bnd4_reloma_variation_db, reduce: none, op: "<", value: 1.0, cases: [locked_steady_state],
+       source: "BND-4"}

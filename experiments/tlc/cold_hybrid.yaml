@@ -1,9 +1,9 @@
 # SECOND ARM (spec 6, Q1): cold start with tlc_wdm (mrm.control.tlc.hybrid): the WDM supervisor acquires, the TLC tracks.
-# faithful TLC starts in its own ACQUIRE (a heater ramp from the blue side, 2 GHz/ms). The G26 rings start ~1170 GHz
+# faithful TLC starts in its own ACQUIRE (a heater ramp from the blue side, 2 GHz/ms). The Lightmatter 2026 rings start ~1170 GHz
 # (~6.7 nm) blue of their lines, so the ramp crosses foreign lines first: expected discrepancy 2 (wrong-line locks).
-# A ring counts as locked when it ends within 300 pm of its own line (as acceptance B5). TLC only; the comparator
+# A ring counts as locked when it ends within 300 pm of its own line (as acceptance cold start). TLC only; the comparator
 # wdm_supervisor runs from experiments/tlc/cold_wdm.yaml.
-extends: g26
+extends: lightmatter_2026_eight_ring_transmitter
 meta: {name: tlc_cold_hybrid, kind: experiment, description: "cold start, 25 degC; WDM supervisor acquires, TLC tracks (second arm)"}
 controller_interface:
   knowledge: [line_grid, ring_to_line, model_nominal, heater_nominal, optics_nominal, dlambda_dt_nominal, monitor_nominal]

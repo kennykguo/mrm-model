@@ -2,7 +2,7 @@
 # start from quasi-static states"): 60 s of the soak at compression 1 from its hot turnaround (108 degC, the
 # triangle's maximum), from the locked steady state at that ambient (start warm). Uncompressed, so no convergence
 # certificate is needed.
-extends: g26
+extends: lightmatter_2026_eight_ring_transmitter
 meta: {name: soak_window_hot, kind: experiment}
 controller: {name: pi_lock_c}
 scenario: {name: soak, params: {start: high}}

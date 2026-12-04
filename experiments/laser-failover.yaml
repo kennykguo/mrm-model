@@ -1,24 +1,23 @@
 setup_version: v1
 export_version: v2
-device: g26
+device: lightmatter_2026_eight_ring_transmitter
 
 meta:
-  name: acc_a3_laser_sweep
+  name: acc_laser_failover
   kind: experiment
-  description: A3 laser-sweep emulation, pi_lock_c
+  description: laser failover laser failover on line 0, pi_lock_c
 
 controller:
   name: pi_lock_c
 
 scenario:
-  name: laser_sweep_emulation
+  name: laser_failover
   params:
-    rate_nm_per_s: 50.0
-    span_nm: 4.0
-    period_s: 0.44
-    direction: heating
-    t0_s: 0.01
-    lambda_nm: 1310.0
+    line: 0
+    t_fail_s: 0.01
+    gap_s: 0.0
+    dfreq_step_ghz: 10.0
+    dpower_db: -1.0
 
 metrics:
   lock_threshold_pm: 5.0
@@ -26,7 +25,7 @@ metrics:
 
 experiment:
   kind: run
-  duration_s: 0.455
+  duration_s: 0.05
   seeds:
     device: 0
     uncertainty: 0
@@ -38,26 +37,27 @@ experiment:
     duration_s: 0.02
     window_s: 0.005
   acceptance:
-    - id: A3-lock
-      metric: max_abs_lock_error_pm
-      op: <=
-      value: 5.0
-      source: 04 section 4 (5 pm lock budget)
-    - id: A3-line
+    - id: laser-failover-relock
+      metric: locked_final
+      reduce: all
+      op: ==
+      value: 1
+      source: re-lock on the line (wrong-line rule)
+    - id: laser-failover-line
       metric: wrong_line_rings
       op: ==
       value: 0
       source: wrong-line rule
-    - id: A3-hop
+    - id: laser-failover-hop
       metric: fsr_hop_events
       reduce: sum
       op: ==
       value: 0
       source: BND-2
-    - id: A3-ber
+    - id: laser-failover-ber
       metric: ber_mean
       op: <=
       value: 1.0e-09
-      source: 'SIB / Ayar: no errors during the sweep'
+      source: LM26-P (BER < 1e-9)
   uncertainty: nominal
   variation: 'off'

@@ -439,7 +439,7 @@ Sources: [CTRL] P0 (twice), [ARCH] P0, [PHY] P1, [R01] patents, [R04] C5 and C13
 - Binding: `controller_interface.bind: {tx.heater: controller, tx.bias: scenario | controller, laser.tune:
   scenario}`. When the controller owns the bias, an absolute bias in the scenario is a load error; a scenario
   `bias_offset_v` (ripple, droop) stays additive. When the scenario owns the bias, the relOMA-plane sweep (scenario
-  A7) runs with the loop closed.
+  optical contrast map) runs with the loop closed.
 - An optional `Controller.fast_kernel`: a numba function with the flat ABI, called once per ADC sample inside the
   plant loop. It may write a per-tick DAC offset (a dither). It models the FPGA DSP fabric (NCO, I/Q lock-in, CIC
   decimation), while `step` runs the slow control law.
@@ -582,7 +582,7 @@ Sources: [CTRL], [ARCH], [VAL], [R04] §1.8. Conflict D13.
 - Add `mrm.control.models.linearize(nominal_cfg, operating_point, Ts) -> (A, B, C, D, delay_ticks)`, built from the
   same ROM, optics slope, AFE and ADC gain.
 - Add `mrm.control.calibration.factory_cal(plant, procedure)`: a simulated factory heater sweep that returns a noisy
-  per-ring table. It is passed at reset (warm start) or withheld (cold start, scenario B5).
+  per-ring table. It is passed at reset (warm start) or withheld (cold start, scenario cold start).
 - Add `mrm/validation/oracle.py`: a Truth-fed controller that holds each ring at the OMA-optimal, open-loop-stable
   detuning. It is used by the replicas and the OMA-penalty metric, and is not registered in
   `mrm.control.registry`.
@@ -683,10 +683,10 @@ Sources: [CTRL], [VAL], [R01] D6, D7 and D13, [R04] §3, [R06] N6 and D2. Confli
   temperature, trajectory}`, and dλ/dT is applied exactly once. The calibration step solves for the power waveform;
   the result is tagged `calibrated` and records the assumed thermal poles.
 - Default targets in resonance units, using Lightmatter's own 15 GHz/°C:
-  - A1: the slide-10 waveform — T from 25 to 113 °C, dT/dt a ±2200 °C/s sawtooth, period 130.5 ms, mean ≈ 1350 °C/s
+  - nearby heater cycle: the slide-10 waveform — T from 25 to 113 °C, dT/dt a ±2200 °C/s sawtooth, period 130.5 ms, mean ≈ 1350 °C/s
     [R01 D7, D13];
-  - A2: the paper's run, 808 °C/s read as ΔT per period (80.8 K in 100 ms), so the edges are at least 1600 °C/s
-    [R01 D7]. It may be the same heater as A1.
+  - periodic heater ramp: the paper's run, 808 °C/s read as ΔT per period (80.8 K in 100 ms), so the edges are at least 1600 °C/s
+    [R01 D7]. It may be the same heater as nearby heater cycle.
   - The alternative hypotheses are `units: temperature` and a symmetric triangle. One 80 K edge at 808 °C/s alone
     takes 99 ms of the 100 ms period (checked).
 - A replica `apparent_shift_fixed_code(cfg, T_grid)` models an ambient sweep at a fixed DAC code, including the TCR
@@ -881,8 +881,8 @@ Sources: [CTRL], [ARCH], [R01] PAT-1 and PAT-3.
   judges each ring against the declared map.
 - `array.heater_total_power_max_w` and `array.heater_supply_current_max_a`, enforced by the plant (it clips and raises
   a flag).
-- Scenario events: `laser_line_enable (T, B, L)`, laser failover (a step in line wavelength and power, scenario B2),
-  and a fibre-loss step (scenario A6, connector re-mate).
+- Scenario events: `laser_line_enable (T, B, L)`, laser failover (a step in line wavelength and power, scenario laser failover),
+  and a fibre-loss step (scenario connector remate, connector re-mate).
 - `channel_plan.lines` becomes a table {freq, direction, source_laser, pol}. It covers G26 (16 lines, bidirectional)
   and L20 (1311/1331 nm).
 - ControllerSpec gives the bus order and the nominal grid only.

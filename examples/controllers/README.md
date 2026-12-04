@@ -54,7 +54,7 @@ Bias controllers need `controller_interface.bind.tx.bias: controller` (and no ab
 - The bias barely tunes the resonance in this model (a 0.2 V step: 0.1-0.5 pm, the FCA self-heating change cancels
   most of the electro-optic shift) and changes the loss: the bias-dither and mid-ranging controllers work, but
   mostly through the loss term (measured slopes of the monitor against bias are positive on several rings). Under
-  the A1 rate the bias saturates at once; mid-ranging then falls back to the heater PI (`saturation_fallback`,
+  the nearby heater cycle rate the bias saturates at once; mid-ranging then falls back to the heater PI (`saturation_fallback`,
   9.7 pm max at the victim; without it the lock was lost).
 - The monitor peak can exceed the ADC full scale (monitor gain_scale up to 2; +8 dBm at the ring in the
   `g26_hot_selfheat` corner puts it at ~2.5x): `pi_lock` then takes the full scale as the peak (telemetry
@@ -62,19 +62,19 @@ Bias controllers need `controller_interface.bind.tx.bias: controller` (and no ab
   until it reads below f x full scale (state `declip`), then locks (~275-315 pm red in that corner: a large OMA cost).
 - The fall-off detectors (every lock here) look for a monitor drop of more than 35 % of the peak within 3 steps to
   below 40 % of it. A fold fall does that; so would a RED step of the line or ring of ~200 pm within ~30 us, which
-  is then mistaken for a fall (the recapture ramps the wrong way and gives up: FAULT). A1/A2 rates are far slower;
+  is then mistaken for a fall (the recapture ramps the wrong way and gives up: FAULT). nearby heater cycle/periodic heater ramp rates are far slower;
   `test_ctrl_a_pi.py::test_fast_red_step_is_not_mistaken_for_a_fall` is a strict xfail recording it.
-- The slide-10 aggressor (A1) at its peak rate (2127 degC/s, 183 pm/ms at the victim), in the rate test
+- The nearby heater cycle at its peak rate (2127 degC/s, 183 pm/ms at the victim), in the rate test
   `tests/verification/test_ctrl_a_scenarios.py::test_aggressor_at_the_printed_rates` (a 20 K swing, so that the cusp
   arrives within ~15 ms, on the ReferencePlant harness of `test_ctrl_a_harness.py`), is held by the PI within ~2 pm
   (type 2: 2.8 pm) at the g26 default site, and within ~7-8 pm (type 2: 6.8 pm) at the stress site 5 um from the
-  monitor PD; the heater dither cannot follow it (~120 pm). The full A1 (the 88.5 K swing of
-  `experiments/acceptance/a1_slide10_aggressor.yaml`, on the engine) is not held at the default site: ring 0's
+  monitor PD; the heater dither cannot follow it (~120 pm). The full nearby heater cycle (the 88.5 K swing of
+  `experiments/acceptance/nearby_heater_cycle.yaml`, on the engine) is not held at the default site: ring 0's
   heater sits at code 0 for ~15 ms at the hot cusp (heater authority, not loop gain) and the ring leaves its point by
   ~455 pm (2026-10-16; rings 1-7 within 15 pm), as in the controller scorecard and archive/docs/engine_reference.md section 5. In the
   stress scenario
-  `a1_slide10_aggressor_pd_adjacent` (the aggressor 5 um from ring 0's monitor PD; not a realistic layout, and not
-  the g26 default since 2026-10-10) the full A1 trajectory heats the monitor PD ~6x more than the ring; its dark
+  `monitor_heater_cycle` (the aggressor 5 um from ring 0's monitor PD; not a realistic layout, and not
+  the g26 default since 2026-10-10) the full nearby heater cycle trajectory heats the monitor PD ~6x more than the ring; its dark
   current then moves the fraction-of-peak lock point red until lock is lost near the cusp (handoff controllers_a,
   request 4).
 - The inflection (2f) dither lock is nearly power independent (-9 pm for -1 dB, against -57 pm for the

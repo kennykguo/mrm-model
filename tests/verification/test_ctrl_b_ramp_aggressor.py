@@ -1,4 +1,4 @@
-"""Checks ramp acquisition with the red-side lock under the g26 on-die aggressors (scenarios A2 and A1); slow.
+"""Checks ramp acquisition with the red-side lock under the g26 on-die aggressors (scenarios periodic heater ramp and nearby heater cycle); slow.
 
 Read this first
 ---------------
@@ -6,21 +6,21 @@ The aggressor is a power source in the thermal model; its target is stated in re
 Ring 0 (the victim of the g26 aggressor site) is acquired on a line with enough heater headroom (Lightmatter patent
 PAT-1 [0050]: bias the ring above the hottest chip temperature, so that the heater can back off):
 
-- line 4, one order down (8.74 nm of tuning), for the full A2 cycle and for A1 (about 101 K, 7 nm, under resonance
+- line 4, one order down (8.74 nm of tuning), for the full periodic heater ramp cycle and for nearby heater cycle (about 101 K, 7 nm, under resonance
   referencing);
-- line 0 (7.6 nm) for the first 12 ms of A2.
+- line 0 (7.6 nm) for the first 12 ms of periodic heater ramp.
 
-On line 0 the heater's share of ring 0's lock temperature (14.2 mW x 5.70 K/mW = 80.8 K at g26 nominal) equals A2's
-80.8 K rise. So at the A2 peak the heater reaches code 0 (test_a2_full_cycle_engine[line0] is an xfail). The search
+On line 0 the heater's share of ring 0's lock temperature (14.2 mW x 5.70 K/mW = 80.8 K at g26 nominal) equals periodic heater ramp's
+80.8 K rise. So at the periodic heater ramp peak the heater reaches code 0 (test_a2_full_cycle_engine[line0] is an xfail). The search
 window comes from the nominal design, as the knowledge grants it: w = offset / (dlambda/dw) with the heater droop,
 +-0.035.
 
 Layout: the g26 default aggressor site is (0, -30 um), 55 um from ring 0's monitor PD at its default offset
 (0, 25 um). So the controller claims below hold for the default layout. The STRESS scenario
-a2_808_aggressor_pd_adjacent puts the site at (0, 30 um), 5 um from that PD (not a realistic layout). The interim
+monitor_heater_ramp puts the site at (0, 30 um), 5 um from that PD (not a realistic layout). The interim
 thermal model then heats PD0 six times more than the ring (100 mW: +205 K at the PD, +34 K at the ring). The PD
-observer passes 300 degC after ~25 ms of A2, and its Arrhenius dark current reaches ~10 uA, half the lock current:
-any monitor lock is dragged off the line. :func:`test_a2_pd_adjacent_stress_dark_current` documents this outcome.
+observer passes 300 degC after ~25 ms of periodic heater ramp, and its Arrhenius dark current reaches ~10 uA, half the lock current:
+any monitor lock is dragged off the line. :func:`test_monitor_heater_ramp_stress_dark_current` documents this outcome.
 
 Reported (printed): lock error during the aggressor (deviation from the steady detuning, pm), heater range used.
 """
@@ -68,13 +68,13 @@ def _env(trace, stat):
 
 
 def test_a2_reference_plant():
-    """A2 on the reference plant: the aggressor (calibrated, delayed to start after the lock) ramps 1616 degC/s for
+    """periodic heater ramp on the reference plant: the aggressor (calibrated, delayed to start after the lock) ramps 1616 degC/s for
     12 ms."""
     cfg = load_g26(knowledge=KNOW)
     pp = realize(cfg, 1, nominal=True)
     spec = make_spec(cfg, 1)
     lo, hi = _window(spec)
-    plant = CtrlBPlant(pp, cfg, spec, scenario=library.assembly_a2_808_aggressor(), aggressor_delay_s=T_ON)
+    plant = CtrlBPlant(pp, cfg, spec, scenario=library.assembly_periodic_heater_ramp(), aggressor_delay_s=T_ON)
     ctrl = RampAcquire(rings=[0], w_start=max(lo - 0.04, 0.0), w_lo=lo, w_hi=hi)
     rec, val = run_closed_loop(plant, ctrl, int((T_ON + 12e-3) / spec.tick_s), record_every=2)
     assert plant.truth()["nearest_line"][0, 0] == 0
@@ -91,18 +91,18 @@ def test_a2_reference_plant():
 
 
 A2_LINE0_XFAIL = ("heater authority, not the lock: on line 0 the heater's share of ring 0's lock temperature "
-                  "(80.8 K at g26 nominal) equals A2's 80.8 K rise, so the heater reaches code 0 at the A2 peak and "
+                  "(80.8 K at g26 nominal) equals periodic heater ramp's 80.8 K rise, so the heater reaches code 0 at the periodic heater ramp peak and "
                   "the ring is dragged ~170 pm (with Z_heater->ring at the P_FSR line, the secant beta and "
                   "heater_self_ratio 1.132; with any one of these changed the heater keeps 4600-7400 codes); the "
-                  "A2 acceptance fails the same way (docs/KNOWN_ISSUES.md)")
+                  "periodic heater ramp acceptance fails the same way (docs/KNOWN_ISSUES.md)")
 
 
 @pytest.mark.parametrize("line", [4, pytest.param(0, marks=pytest.mark.xfail(strict=False, reason=A2_LINE0_XFAIL))],
                          ids=["line4", "line0"])
 def test_a2_full_cycle_engine(line):
-    """A2 through one full 100 ms cycle on the engine (rise and fall at 1616 degC/s, the reversal at the top). Ring 0
+    """periodic heater ramp through one full 100 ms cycle on the engine (rise and fall at 1616 degC/s, the reversal at the top). Ring 0
     on line 4 (8.74 nm of tuning, declared through tx.assignment so the engine's Truth refers to that line), as the
-    A1 test; line 0 (7.6 nm) has no heater headroom at the A2 peak (module docstring)."""
+    nearby heater cycle test; line 0 (7.6 nm) has no heater headroom at the periodic heater ramp peak (module docstring)."""
     if line == 4:
         from test_ctrl_b_engine import WithAssignment
         cfg = load_g26(overrides=["controller_interface.bind.tx.assignment=controller"], knowledge=KNOW)
@@ -114,7 +114,7 @@ def test_a2_full_cycle_engine(line):
         lo, hi = _window(spec)
     ctrl = RampAcquire(rings=[0], w_start=max(lo - 0.04, 0.0), w_lo=lo, w_hi=hi)
     run_ctrl = WithAssignment(ctrl, [4, 1, 2, 3, 4, 5, 6, 7]) if line == 4 else ctrl
-    res = _engine(run_ctrl, cfg, library.assembly_a2_808_aggressor(), 110e-3,
+    res = _engine(run_ctrl, cfg, library.assembly_periodic_heater_ramp(), 110e-3,
                   [("detuning_m", 100, "mean"), ("detuning_m", 100, "max"), ("detuning_m", 100, "min"),
                    ("heater_code", 100, "min")])
     mean, mx, mn = (_env(res.trace, s)["value"][:, 0, 0] * 1e12 for s in ("mean", "max", "min"))
@@ -131,7 +131,7 @@ def test_a2_full_cycle_engine(line):
 
 @pytest.mark.parametrize("which", ["ramp", "bitstat"])
 def test_a1_through_the_cusp_engine(which):
-    """A1 (slide 10: T = 113.6 - 88.5 |sin(pi t / 130.7 ms)| degC at the victim, 2127 degC/s at the cusp), in its
+    """nearby heater cycle (slide 10: T = 113.6 - 88.5 |sin(pi t / 130.7 ms)| degC at the victim, 2127 degC/s at the cusp), in its
     calibrated periodic form with the phase put 2 ms before the minimum (the acquisition happens where the slope is
     small), then the whole rising half-cycle (the slope grows to 2127 degC/s) and 8 ms past the cusp, where the
     slope reverses in one tick. Ring 0 on line 4 (8.74 nm of headroom), declared through tx.assignment so the
@@ -145,7 +145,7 @@ def test_a1_through_the_cusp_engine(which):
     _, pp, _ = runner.assembly_run_inputs(cfg, batch=1, uncertainty="nominal", variation="off")
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        csc, _ = assembly_plant_heater_inputs(library.assembly_a1_slide10_aggressor(), pp)
+        csc, _ = assembly_plant_heater_inputs(library.assembly_nearby_heater_cycle(), pp)
     period = csc.aggressors[0].power[0].period_s
     t_min = 2e-3
     aggs = tuple(dataclasses.replace(a, power=tuple(dataclasses.replace(c, phase_s=period / 2 - t_min)
@@ -173,15 +173,15 @@ def test_a1_through_the_cusp_engine(which):
 
 @pytest.mark.xfail(strict=False, reason="stress scenario (not a realistic layout): the aggressor site "
                    "aggressor_pd_adjacent is 5 um from monitor PD0; the PD observer passes "
-                   "300 degC under A2 and its dark current drags any monitor lock off")
-def test_a2_pd_adjacent_stress_dark_current():
-    """A2 in the STRESS scenario a2_808_aggressor_pd_adjacent (the site 5 um from PD0): the
-    lock is expected to fail (xfail) through the PD dark current, not through the rings' heat, which equals A2's."""
+                   "300 degC under periodic heater ramp and its dark current drags any monitor lock off")
+def test_monitor_heater_ramp_stress_dark_current():
+    """periodic heater ramp in the STRESS scenario monitor_heater_ramp (the site 5 um from PD0): the
+    lock is expected to fail (xfail) through the PD dark current, not through the rings' heat, which equals periodic heater ramp's."""
     cfg = load_g26(knowledge=KNOW)
     spec = make_spec(cfg, 1)
     lo, hi = _window(spec)
     ctrl = RampAcquire(rings=[0], w_start=max(lo - 0.04, 0.0), w_lo=lo, w_hi=hi)
-    res = _engine(ctrl, cfg, library.assembly_a2_808_aggressor_pd_adjacent(), 45e-3,
+    res = _engine(ctrl, cfg, library.assembly_monitor_heater_ramp(), 45e-3,
                   [("detuning_m", 100, "mean"), ("t_pd_k", 100, "max")])
     mean = _env(res.trace, "mean")["value"][:, 0, 0] * 1e12
     t_pd = [v for k, v in res.trace.items() if k.startswith("t_pd_k")][0]["value"][:, 0, 0] - 273.15

@@ -1,3 +1,4 @@
+import { deviceLabel } from "./run-labels.js";
 import { assetPath } from './data.js';
 import { label, number } from './run-labels.js';
 
@@ -37,7 +38,7 @@ export function renderExperimentResults(S) {
   const count = population.sampled_banks;
   mode.textContent = count
     ? `Monte Carlo · ${count} sampled banks. The timeline shows the separate nominal bank.`
-    : `Single-bank experiment · the timeline follows one ${scn.preset} bank.`;
+    : `Single-bank experiment · the timeline follows one ${deviceLabel(scn.preset)}.`;
   if (count) {
     const fabrication = scn.sampling.fabrication === 'sample' ? 'drawn for each bank' : 'held fixed';
     const uncertainty = scn.sampling.uncertainty === 'sample' ? 'drawn for each bank' : 'set to the preset values';

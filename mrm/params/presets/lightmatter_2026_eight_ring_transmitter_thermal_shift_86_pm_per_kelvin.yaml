@@ -1,0 +1,9 @@
+# required thermal-shift corner — use a constant 86 pm/K at the ring.
+# this represents the printed approximate 15 GHz/degC reading. beta is zero.
+extends: lightmatter_2026_eight_ring_transmitter
+meta:
+  name: g26_h86
+  kind: corner
+  description: "g26 with uncertainty.thermo_optic pinned to H86 (86 pm/K, constant)"
+alts:
+  uncertainty.thermo_optic: H86

@@ -1,11 +1,11 @@
 setup_version: v1
 export_version: v2
-device: g26
+device: lightmatter_2026_eight_ring_transmitter
 
 meta:
-  name: acc_b5_cold_start
+  name: acc_cold_start
   kind: experiment
-  description: B5 cold start 0-105 degC, wdm_supervisor
+  description: cold start cold start 0-105 degC, wdm_supervisor
 controller_interface:
   knowledge:
     - line_grid
@@ -42,13 +42,13 @@ experiment:
     scenario: 0
   start: cold
   acceptance:
-    - id: B5-lock
+    - id: cold-start-lock
       metric: locked_final
       reduce: all
       op: ==
       value: 1
       source: LM26-P (initialized automatically)
-    - id: B5-line
+    - id: cold-start-line
       metric: wrong_line_final
       reduce: sum
       op: ==

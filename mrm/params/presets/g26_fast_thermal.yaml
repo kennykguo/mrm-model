@@ -1,10 +1,1 @@
-# fast thermal corner — pin both die-level time scales to 0.5.
-# this is the fast end of the declared 0.5-2 range.
-extends: g26
-meta:
-  name: g26_fast_thermal
-  kind: corner
-  description: "g26 with uncertainty.thermal.time_scale_fast and time_scale_slow pinned low (x0.5)"
-alts:
-  uncertainty.thermal.time_scale_fast: low
-  uncertainty.thermal.time_scale_slow: low
+lightmatter_2026_eight_ring_transmitter_fast_heat_response.yaml

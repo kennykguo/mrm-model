@@ -6,22 +6,22 @@ The controller sees ControllerSpec + Observation only; its model is linearize(sp
 from Truth inside the test only (test_ctrl_c_harness.py): lock error in pm, lock-excursion count (5 pm threshold,
 1 pm hysteresis: g26 metrics), time to lock, and the OMA penalty against the oracle point of each world.
 
-Scenarios: a steady lock (nominal world); the A2 808 degC/s run and the A1 slide-10 aggressor (a window on their
+Scenarios: a steady lock (nominal world); the periodic heater ramp 808 degC/s run and the nearby heater cycle (a window on their
 steepest part; the aggressor lags are pre-settled exactly); a +0.5 dB laser power step; model mismatch (worlds drawn
 from the uncertainty set, the controller using the nominal design); and the cold and probe acquisitions.
 
 Findings these tests report:
 
 - With the aggressor 5 um from ring 0's monitor PD (the stress scenarios *_pd_adjacent), the interim thermal site
-  law heats the PD to about 270 degC in the A1/A2 windows. So the PD dark current (Arrhenius law) rises to about
+  law heats the PD to about 270 degC in the nearby heater cycle/periodic heater ramp windows. So the PD dark current (Arrhenius law) rises to about
   3 uA (about 5000 codes). A monitor set-point lock cannot tell that from detuning: it moved the ring by about
   25-35 pm. So the tracking error is scored against the monitor-consistent reference (target + dark offset / slope,
   Truth), and the total offset is reported separately. At the default site (55 um from the PD) the offset is small:
-  total error 0.75 pm max under A2, 0.45 pm under A1.
+  total error 0.75 pm max under periodic heater ramp, 0.45 pm under nearby heater cycle.
 - A laser power step moves a monitor set-point lock (the drop code scales with power): +0.5 dB moves the lock point
   by tens of pm. The test bounds the dynamics, not this static shift (g26 has no reference tap). A drop of more than
   1.1 dB puts the set-point above the peak, and every ring folds (slow, documented failure).
-- Toward the A1 hot cusp in the stress scenario the PD dark current exceeds the set-point, and ring 0 runs away
+- Toward the nearby heater cycle hot cusp in the stress scenario the PD dark current exceeds the set-point, and ring 0 runs away
   (slow, documented failure; an open plant question).
 """
 from __future__ import annotations
@@ -161,25 +161,25 @@ def _aggressor_window(cfg, name, k0, n):
     return rig, tr, total, dyn
 
 
-def test_a2_808_aggressor_window(cfg):
-    """A2 (symmetric triangle, 1616 degC/s edges, resonance referencing): 3 ms on the rising edge, 20-23 ms after
+def test_periodic_heater_ramp_window(cfg):
+    """periodic heater ramp (symmetric triangle, 1616 degC/s edges, resonance referencing): 3 ms on the rising edge, 20-23 ms after
     the cold end. Open loop the ring drifts about 23 pm/ms (the self-heating already divides the 123 pm/ms shift by
     1 + G|P'|). The tracking error against the monitor-consistent reference stays within a few pm."""
     rig, tr, total, dyn = _aggressor_window(cfg, "a2", 20000, 3000)
-    _report("lqg A2 total (vs oracle)", total)
-    _report("lqg A2 tracking (vs monitor-consistent ref)", dyn)
+    _report("lqg periodic heater ramp total (vs oracle)", total)
+    _report("lqg periodic heater ramp tracking (vs monitor-consistent ref)", dyn)
     assert dyn["rms_pm"] < 3.0 and dyn["max_pm"] < 5.0
     assert dyn["excursions"] == 0
 
 
-def test_a1_slide10_aggressor_window(cfg):
-    """A1 (rectified sine, 2127 degC/s peak at the cusp): 3 ms of the rising half where the rate is about 1700-2000
-    degC/s (40-43 ms before the hot cusp), before the heater runs out of range near the top (at the A1 peak the
+def test_nearby_heater_cycle_window(cfg):
+    """nearby heater cycle (rectified sine, 2127 degC/s peak at the cusp): 3 ms of the rising half where the rate is about 1700-2000
+    degC/s (40-43 ms before the hot cusp), before the heater runs out of range near the top (at the nearby heater cycle peak the
     aggressor alone heats the victim more than the lock needs, so the heater reaches code 0)."""
     period = 130700
     rig, tr, total, dyn = _aggressor_window(cfg, "a1", period - 43000, 3000)
-    _report("lqg A1 total (vs oracle)", total)
-    _report("lqg A1 tracking (vs monitor-consistent ref)", dyn)
+    _report("lqg nearby heater cycle total (vs oracle)", total)
+    _report("lqg nearby heater cycle tracking (vs monitor-consistent ref)", dyn)
     assert dyn["rms_pm"] < 3.0 and dyn["max_pm"] < 6.0
     assert dyn["excursions"] == 0
 
@@ -208,10 +208,10 @@ def test_laser_power_step(cfg):
 
 @pytest.mark.slow
 def test_a1_toward_the_cusp_dark_current_runaway(cfg):
-    """Documented failure in the STRESS scenario a1_slide10_aggressor_pd_adjacent (the aggressor at the site
+    """Documented failure in the STRESS scenario monitor_heater_cycle (the aggressor at the site
     aggressor_pd_adjacent, 5 um from ring 0's monitor PD; not a realistic layout).
 
-    Toward the A1 hot cusp the calibrated aggressor heats ring 0's monitor PD through the interim site law to
+    Toward the nearby heater cycle hot cusp the calibrated aggressor heats ring 0's monitor PD through the interim site law to
     ~350-500 degC (the ring itself stays near 135 degC). The PD dark current (Arrhenius law) then grows toward and
     past the net set-point (~47 000 codes; 26 700 codes at -17 ms, 50 000 at -11 ms), and a monitor set-point lock
     cannot hold its line: in this 7 ms window ring 0 ends ~270 pm red of its target. In a longer run from -43 ms ring
@@ -221,7 +221,7 @@ def test_a1_toward_the_cusp_dark_current_runaway(cfg):
     Asserted: the dark current took most of the set-point (Truth), ring 0 lost its line, and no ring that lost its
     line is declared locked."""
     period = 130700
-    rig = build_rig(cfg, scenario=scenario_registry.assembly_named_scenario("a1_pd_adjacent"), k0=period - 17000,
+    rig = build_rig(cfg, scenario=scenario_registry.assembly_named_scenario("monitor_heater_cycle"), k0=period - 17000,
                     aggressor_presettle_ticks=6000)
     hold(rig, 30)
     ctrl = kalman_lqg.KalmanLQG()
@@ -231,7 +231,7 @@ def test_a1_toward_the_cusp_dark_current_runaway(cfg):
     d = ctrl.design
     err = (tr.detuning_m[-1, 0] - rig.targets_m[0]) * 1e12
     lost = np.abs(err) > 50.0
-    print(f"\n[lqg A1 toward the cusp] dark code ring 0 every 1 ms {np.round(dark)}, net set-point "
+    print(f"\n[lqg nearby heater cycle toward the cusp] dark code ring 0 every 1 ms {np.round(dark)}, net set-point "
           f"{d.y0[0] - d.y_zero[0]:.0f}; final error pm {np.round(err, 0)}; locked {tr.telemetry['locked'][-1, 0]}; "
           f"heater {tr.heater_codes[-1, 0]}")
     assert max(dark) > 0.6 * (d.y0[0] - d.y_zero[0])          # Truth: the dark current took most of the set-point

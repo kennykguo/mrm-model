@@ -42,7 +42,7 @@ def test_corners_section_expands_each_preset():
 
 # the corner runs of the first pass (archive/tlc/ca25c5e/docs/tlc/SUMMARY.md, section 5) must stay as they were
 CORNER_PRESETS = ["g26_fast_thermal", "g26_slow_thermal", "g26_textbook_thermal", "g26_tec_package"]
-CORNER_EXPERIMENTS = ["experiments/tlc/steady_tlc_faithful.yaml", "experiments/tlc/a1_tlc.yaml"]
+CORNER_EXPERIMENTS = ["experiments/tlc/steady_tlc_faithful.yaml", "experiments/tlc/nearby_heater_cycle_tlc.yaml"]
 
 
 def test_shipped_corner_priors_runs_cover_both_tlc_arms_and_the_model_based_comparators():

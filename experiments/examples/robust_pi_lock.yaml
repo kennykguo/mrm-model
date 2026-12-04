@@ -1,10 +1,10 @@
 # Example (kind robust): one controller over the nominal world, the 12 named corners and 128 Latin-hypercube
-# worlds under A1; the claim "every ring held within 5 pm of its operating point, on its line" is published only if
+# worlds under nearby heater cycle; the claim "every ring held within 5 pm of its operating point, on its line" is published only if
 # it holds in every world.
-extends: g26
+extends: lightmatter_2026_eight_ring_transmitter
 meta: {name: robust_pi_lock, kind: experiment}
 controller: {name: pi_lock_c}
-scenario: {name: a1, params: {phase_s: 0.06535}}
+scenario: {name: nearby_heater_cycle, params: {phase_s: 0.06535}}
 metrics: {lock_threshold_pm: 5.0, hysteresis_pm: 1.0}
 experiment:
   kind: robust

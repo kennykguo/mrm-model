@@ -17,7 +17,7 @@ What is checked:
    within tolerance (CAL-1, 3a, 3b, 4, 5 at the primary power, 7, 8, 10, 12b), and CAL-2 with the fitted
    instrument floor;
 5. the thermo-optic world H86 of g26_calibrated selects its own heater leaves and reproduces CAL-3a/3b/4;
-6. g26_calibrated runs the A1 acceptance experiment closed loop without errors;
+6. g26_calibrated runs the nearby heater cycle acceptance experiment closed loop without errors;
 7. (integrator) the record's context equals its leaf decisions, and the calibrated G25 bench preset
    g25_test_vehicle_calibrated equals the record, g26_calibrated and assembly_fitted_bench (also in the H86 world);
 8. CAL-5 fits ring-level tuning efficiency under both assumed measurement powers.
@@ -307,11 +307,11 @@ def test_cal2_is_reproduced_with_the_fitted_instrument_floor(record):
 
 
 def test_a1_closed_loop_runs_on_the_calibrated_preset(tmp_path):
-    """The A1 acceptance experiment (a1_g26_calibrated.yaml next to this file) runs closed loop without an error."""
+    """The nearby heater cycle acceptance experiment (nearby_heater_g26_calibrated.yaml next to this file) runs closed loop without an error."""
     from mrm.sim import experiment
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        res = experiment.io_run_experiment(str(HERE / "a1_g26_calibrated.yaml"), write=False, log=lambda s: None)
+        res = experiment.io_run_experiment(str(HERE / "nearby_heater_g26_calibrated.yaml"), write=False, log=lambda s: None)
     assert res.status != "error", res.report
     m = res.metrics if hasattr(res, "metrics") else {}
     assert m is not None

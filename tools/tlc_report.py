@@ -207,7 +207,7 @@ def _fmt(v) -> str:
 
 
 def overview_rows(summaries: list[dict]) -> list[dict]:
-    """One row per run: the worst and typical ring numbers (ring 0 also left out: it is A1's heater-limited victim)."""
+    """One row per run: the worst and typical ring numbers (ring 0 also left out: it is nearby heater cycle's heater-limited victim)."""
     rows = []
     for s in summaries:
         r = s["rings"]

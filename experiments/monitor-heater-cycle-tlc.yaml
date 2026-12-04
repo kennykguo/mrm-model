@@ -1,20 +1,22 @@
 setup_version: v1
 export_version: v2
-device: g26
+device: lightmatter_2026_eight_ring_transmitter
 
 meta:
-  name: a1_pi_lock
+  name: tlc_monitor_heater_cycle
   kind: experiment
-  description: pi_lock_c under A1, one period from the minimum
+  description: Heater cycle beside the monitor photodiode
+controller_interface:
+  knowledge: [line_grid, ring_to_line, model_nominal]
 
 controller:
-  name: pi_lock_c
-  params: {}
+  name: tlc
+  params:
+    core: faithful
 
 scenario:
-  name: a1_slide10_aggressor
+  name: monitor_heater_cycle
   params:
-    site: aggressor
     victim_ring: 0
     referencing: resonance
     waveform: rectified_sine
@@ -33,6 +35,11 @@ metrics:
 experiment:
   kind: run
   duration_s: 0.1357
+  seeds:
+    device: 0
+    uncertainty: 0
+    noise: 0
+    scenario: 0
   uncertainty: nominal
   variation: 'off'
   start: warm
@@ -40,8 +47,3 @@ experiment:
   self_reference:
     duration_s: 0.02
     window_s: 0.005
-  seeds:
-    device: 0
-    uncertainty: 0
-    noise: 0
-    scenario: 0

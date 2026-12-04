@@ -9,14 +9,14 @@ from mrm.scenarios import generators
 from mrm.scenarios.calibrate import LM_DLAMBDA_DT_M_PER_K, AggressorTarget
 from mrm.scenarios.published_inputs import (
     AGGRESSOR_PD_ADJACENT_SITE,
-    A1_T_MAX_C,
-    A1_DELTA_T_K,
-    A1_PERIOD_S,
-    A1_T_BASE_C,
-    A2_RATE_K_PER_S,
-    A2_T_LOW_C,
-    A2_T_HIGH_C,
-    A2_PERIOD_S,
+    HEATER_CYCLE_PEAK_C,
+    HEATER_CYCLE_SWING_K,
+    HEATER_CYCLE_PERIOD_S,
+    HEATER_CYCLE_BASE_C,
+    HEATER_RAMP_RATE_K_PER_S,
+    HEATER_RAMP_LOW_C,
+    HEATER_RAMP_HIGH_C,
+    HEATER_RAMP_PERIOD_S,
 )
 from mrm.units import physics_kelvin_from_celsius
 
@@ -24,7 +24,7 @@ from mrm.units import physics_kelvin_from_celsius
 # on-die aggressors (path 2 - heater power into the ROM)
 
 
-# build the A1 slide-10 rectified-sine aggressor target at the victim ring.
+# build the nearby heater cycle slide-10 rectified-sine aggressor target at the victim ring.
 # the corrected read-off fit is `113.6 - 88.5*abs(sin(pi*t/0.1307))` degC.
 # it ranges from 25.1 to 113.6 degC, with peak rate 2127 K/s and mean absolute rate 1354 K/s.
 # the fit error is 0.34 degC RMS.
@@ -38,16 +38,16 @@ from mrm.units import physics_kelvin_from_celsius
 # the scenario cannot compile before calibration.
 # `set_base` supplies the assumed aggressor-off temperature as a default.
 # a stacked base profile replaces it.
-def assembly_a1_slide10_aggressor(
+def assembly_nearby_heater_cycle(
     *,
     site: str = 'aggressor',  # site = location (1) - layout name of the heater injecting power into the die - type str scalar
     victim_ring: int = 0,  # victim_ring = ring (1) - zero-based ring whose thermal response calibrates the heater power - type int scalar
     referencing: str = 'resonance',  # referencing = reference (1) - interpret the published trajectory as resonance motion or thermometer temperature - type str scalar
     waveform: str = 'rectified_sine',  # waveform = shape (1) - time profile of the requested disturbance - type str scalar
-    t_max_c: float = A1_T_MAX_C,  # t_max_c = peak (degC) - highest plotted temperature in the A1 cycle - type float scalar
-    delta_t_k: float = A1_DELTA_T_K,  # delta_t_k = swing (K) - temperature drop from the peak to the trough - type float scalar
-    period_s: float = A1_PERIOD_S,  # period_s = period (s) - duration of a full disturbance cycle - type float scalar
-    t_base_c: float = A1_T_BASE_C,  # t_base_c = base (degC) - package temperature with the local heater off - type float scalar
+    t_max_c: float = HEATER_CYCLE_PEAK_C,  # t_max_c = peak (degC) - highest plotted temperature in the nearby heater cycle cycle - type float scalar
+    delta_t_k: float = HEATER_CYCLE_SWING_K,  # delta_t_k = swing (K) - temperature drop from the peak to the trough - type float scalar
+    period_s: float = HEATER_CYCLE_PERIOD_S,  # period_s = period (s) - duration of a full disturbance cycle - type float scalar
+    t_base_c: float = HEATER_CYCLE_BASE_C,  # t_base_c = base (degC) - package temperature with the local heater off - type float scalar
     phase_s: float = 0.0,  # phase_s = phase (s) - time offset into the chosen periodic disturbance - type float scalar
     thermometer_fraction: float = 1.0,  # thermometer_fraction = fraction (1) - readout temperature rise divided by the ring temperature rise - type float scalar
     dlambda_dt_ref_pm_per_k: float | None = None,  # dlambda_dt_ref_pm_per_k = slope (pm/K) - published temperature-to-wavelength conversion used when interpreting the target - type float | None
@@ -55,10 +55,10 @@ def assembly_a1_slide10_aggressor(
 ) -> (
     generators.Scenario  # return = scenario (K) - slide-10 disturbance awaiting calibration to a heater power waveform - type generators.Scenario
 ):
-    # The A1 evidence supplies a fitted rectified sine and a separate equal-swing triangle study.
+    # The nearby heater cycle evidence supplies a fitted rectified sine and a separate equal-swing triangle study.
     if waveform not in ("rectified_sine", "symmetric_triangle"):
         # An unknown waveform would make the heater calibration solve a different physical experiment.
-        raise generators.ScenarioError(f"A1 waveform must be rectified_sine or symmetric_triangle, got {waveform!r}")
+        raise generators.ScenarioError(f"nearby heater cycle waveform must be rectified_sine or symmetric_triangle, got {waveform!r}")
     # The published 15 GHz/K slope is converted at 1310 nm. A scenario may supply its own slope in pm/K.
     if dlambda_dt_ref_pm_per_k is None:
         reference_slope_m_per_k = LM_DLAMBDA_DT_M_PER_K
@@ -68,8 +68,8 @@ def assembly_a1_slide10_aggressor(
         reference_slope_m_per_k = dlambda_dt_ref_pm_per_k * 1e-12
         slope_source, slope_provenance = "scenario input", "assumed"
     # The measured fit error belongs to the published rectified sine at its original amplitude and period.
-    if (waveform == "rectified_sine" and t_max_c == A1_T_MAX_C and
-            delta_t_k == A1_DELTA_T_K and period_s == A1_PERIOD_S):
+    if (waveform == "rectified_sine" and t_max_c == HEATER_CYCLE_PEAK_C and
+            delta_t_k == HEATER_CYCLE_SWING_K and period_s == HEATER_CYCLE_PERIOD_S):
         curve_source, provenance = "LM26-S", "read-off"
         curve_note = "slide 10 temperature panel; rectified-sine fit 0.34 degC rms (01 verification log item 5)"
     else:
@@ -111,7 +111,7 @@ def assembly_a1_slide10_aggressor(
     # scenario.ambient_c can also override it.
     defaults = {"thermal.t_base_k": physics_kelvin_from_celsius(float(t_base_c))} if set_base else {}
     return generators.Scenario(
-        name="a1_slide10_aggressor",
+        name="nearby_heater_cycle",
         defaults=defaults,
         aggressors=(
             generators.AggressorSpec(
@@ -121,12 +121,12 @@ def assembly_a1_slide10_aggressor(
                 note="power calibrated so that the victim ring follows the target",
             ),
         ),
-        description=(f"A1 target at ring {victim_ring} ({referencing} referencing). "
+        description=(f"nearby heater cycle target at ring {victim_ring} ({referencing} referencing). "
                      f"{waveform.replace('_', ' ')} from {t_max_c - delta_t_k:g} to {t_max_c:g} degC, "
                      f"period {period_s:g} s, time offset {phase_s:g} s."),
         provenance=(
             {
-                "item": "A1 trajectory",
+                "item": "nearby heater cycle trajectory",
                 "value": [t_max_c, delta_t_k, period_s],
                 "provenance": provenance,
                 "source": curve_source,
@@ -140,7 +140,7 @@ def assembly_a1_slide10_aggressor(
                 "note": "the published 15 GHz/K gives the default slope at 1310 nm",
             },
             {
-                "item": "A1 base temperature",
+                "item": "nearby heater cycle base temperature",
                 "value": t_base_c,
                 "provenance": "assumed",
                 "source": "LM26-P",
@@ -150,7 +150,7 @@ def assembly_a1_slide10_aggressor(
     )
 
 
-# build A2 from the paper's stated 808 K/s, temperature range, and period.
+# build periodic heater ramp from the paper's stated 808 K/s, temperature range, and period.
 # the paper does not resolve the waveform.
 # `reading` selects an interpretation.
 # the default symmetric triangle takes 808 as swing per 100 ms, giving 80.8 K and edges of 1616 K/s.
@@ -162,30 +162,30 @@ def assembly_a1_slide10_aggressor(
 # `ramp_per_period` uses 808 K/s for both ramps, making a 200 ms cycle with an 80.8 K swing.
 # the thermal notes favor that interpretation from the arithmetic.
 # these are hypotheses.
-# apply the same target referencing and power calibration as A1.
+# apply the same target referencing and power calibration as nearby heater cycle.
 # CAL-13b checks the stated rate.
-# the published run may use the same heater as A1.
-def assembly_a2_808_aggressor(
+# the published run may use the same heater as nearby heater cycle.
+def assembly_periodic_heater_ramp(
     *,
     site: str = 'aggressor',  # site = location (1) - layout name of the heater injecting power into the die - type str scalar
     victim_ring: int = 0,  # victim_ring = ring (1) - zero-based ring whose thermal response calibrates the heater power - type int scalar
     referencing: str = 'resonance',  # referencing = reference (1) - interpret the published trajectory as resonance motion or thermometer temperature - type str scalar
-    reading: str = 'symmetric_triangle',  # reading = interpretation (1) - assumed waveform consistent with the incomplete A2 temperature record - type str scalar
-    rate_k_per_s: float = A2_RATE_K_PER_S,  # rate_k_per_s = rate (K/s) - temperature ramp rate used to construct the requested trajectory - type float scalar
-    t_low_c: float = A2_T_LOW_C,  # t_low_c = low (degC) - lower temperature of the requested excursion - type float scalar
+    reading: str = 'symmetric_triangle',  # reading = interpretation (1) - assumed waveform consistent with the incomplete periodic heater ramp temperature record - type str scalar
+    rate_k_per_s: float = HEATER_RAMP_RATE_K_PER_S,  # rate_k_per_s = rate (K/s) - temperature ramp rate used to construct the requested trajectory - type float scalar
+    t_low_c: float = HEATER_RAMP_LOW_C,  # t_low_c = low (degC) - lower temperature of the requested excursion - type float scalar
     t_high_c: float | None = None,  # t_high_c = high (degC) - upper temperature of the requested excursion - type float | None
-    period_s: float = A2_PERIOD_S,  # period_s = period (s) - duration of a full disturbance cycle - type float scalar
+    period_s: float = HEATER_RAMP_PERIOD_S,  # period_s = period (s) - duration of a full disturbance cycle - type float scalar
     t_base_c: float | None = None,  # t_base_c = base (degC) - package temperature with the local heater off - type float | None
     thermometer_fraction: float = 1.0,  # thermometer_fraction = fraction (1) - readout temperature rise divided by the ring temperature rise - type float scalar
     dlambda_dt_ref_pm_per_k: float | None = None,  # dlambda_dt_ref_pm_per_k = slope (pm/K) - published temperature-to-wavelength conversion used when interpreting the target - type float | None
     set_base: bool = True,  # set_base = set_base (1) - supply the heater-off package temperature as a scenario default - type bool scalar
 ) -> (
-    generators.Scenario  # return = scenario (K) - selected interpretation of the published A2 temperature excursion - type generators.Scenario
+    generators.Scenario  # return = scenario (K) - selected interpretation of the published periodic heater ramp temperature excursion - type generators.Scenario
 ):
-    # A2 has several interpretations because the paper gives a rate, range and period without a recorded waveform.
+    # periodic heater ramp has several interpretations because the paper gives a rate, range and period without a recorded waveform.
     if reading not in ("symmetric_triangle", "rectified_sine", "one_sided_sawtooth", "ramp_per_period"):
         # Each supported reading defines the heating and cooling times used in the power fit.
-        raise generators.ScenarioError(f"unknown A2 reading {reading!r}")
+        raise generators.ScenarioError(f"unknown periodic heater ramp reading {reading!r}")
     # Use the published resonance conversion unless an experiment supplies its own slope. One picometre is 1e-12 metres.
     reference_slope_m_per_k = (
         LM_DLAMBDA_DT_M_PER_K if dlambda_dt_ref_pm_per_k is None else dlambda_dt_ref_pm_per_k * 1e-12
@@ -193,12 +193,12 @@ def assembly_a2_808_aggressor(
     # The heating leg uses the stated rate to infer either its duration or its temperature change.
     if not math.isfinite(rate_k_per_s) or rate_k_per_s <= 0:
         # A nonpositive or infinite rise rate cannot reach the upper temperature on a physical ramp.
-        raise generators.ScenarioError("A2 rise rate must be finite and positive")
+        raise generators.ScenarioError("periodic heater ramp rise rate must be finite and positive")
     base_c = t_low_c if t_base_c is None else t_base_c  # base temperature, degC
     # The sawtooth interpretation uses the printed rate throughout a single rising edge.
     if reading == "one_sided_sawtooth":
         # A supplied peak overrides the approximate 105 degree endpoint reported for this reading.
-        high_c = A2_T_HIGH_C if t_high_c is None else t_high_c
+        high_c = HEATER_RAMP_HIGH_C if t_high_c is None else t_high_c
         # Temperature differences have the same size in kelvin and Celsius. Dividing the swing by the rate gives seconds.
         swing_k = high_c - t_low_c
         rise_s = swing_k / rate_k_per_s
@@ -262,13 +262,13 @@ def assembly_a2_808_aggressor(
         {"thermal.t_base_k": physics_kelvin_from_celsius(float(base_c))} if set_base else {}
     )  # a default - stacks with soak / cold start
     return generators.Scenario(
-        name="a2_808_aggressor",
+        name="periodic_heater_ramp",
         defaults=defaults,
         aggressors=(generators.AggressorSpec(site=site, victim_ring=victim_ring, target=target),),
-        description=f"A2 808 degC/s aggressor, reading {reading}, dT {swing_k:.4g} K, period {period_s} s",
+        description=f"periodic heater ramp 808 degC/s aggressor, reading {reading}, dT {swing_k:.4g} K, period {period_s} s",
         provenance=(
             {
-                "item": "A2",
+                "item": "periodic heater ramp",
                 "value": [rate_k_per_s, t_low_c, period_s],
                 "provenance": "printed",
                 "source": "LM26-P",
@@ -289,28 +289,28 @@ _PD_ADJACENT_NOTE = (
 )
 
 
-# build the A1 monitor-heating stress case with a fixed aggressor site.
-# accept A1 options except `site`.
+# build the nearby heater cycle monitor-heating stress case with a fixed aggressor site.
+# accept nearby heater cycle options except `site`.
 # the g26 stress site is at (0, 30) um, 5 um from ring 0's photodiode.
 # it is not a realistic layout.
 # calibrated power can heat that observer above 600 degC in the interim model and drive large dark current.
-# ring-to-source distances and calibrated ring heating match the default A1 site.
+# ring-to-source distances and calibrated ring heating match the default nearby heater cycle site.
 # only the photodiode paths differ in that interim comparison.
-def assembly_a1_slide10_aggressor_pd_adjacent(
+def assembly_monitor_heater_cycle(
     **kw: Any,  # kw = options (parameter units) - disturbance options forwarded to the original heater target - type Any
 ) -> (
-    generators.Scenario  # return = scenario (K) - A1 target placed beside the monitor photodiode for a thermal stress study - type generators.Scenario
+    generators.Scenario  # return = scenario (K) - nearby heater cycle target placed beside the monitor photodiode for a thermal stress study - type generators.Scenario
 ):
     # This stress test fixes the heater beside the monitor diode.
     if "site" in kw:
-        # Use the ordinary A1 builder to place the heater elsewhere.
+        # Use the ordinary nearby heater cycle builder to place the heater elsewhere.
         raise generators.ScenarioError(
-            "a1_slide10_aggressor_pd_adjacent fixes the site; use a1_slide10_aggressor(site=...)"
+            "monitor_heater_cycle fixes the site; use nearby_heater_cycle(site=...)"
         )
-    scenario = assembly_a1_slide10_aggressor(site=AGGRESSOR_PD_ADJACENT_SITE, **kw)
-    # Keep the original A1 calibration target and add the assumed site to the saved evidence.
+    scenario = assembly_nearby_heater_cycle(site=AGGRESSOR_PD_ADJACENT_SITE, **kw)
+    # Keep the original nearby heater cycle calibration target and add the assumed site to the saved evidence.
     return scenario.assembly_scenario_variant(
-        name="a1_slide10_aggressor_pd_adjacent",
+        name="monitor_heater_cycle",
         description=f"{scenario.description} at site {AGGRESSOR_PD_ADJACENT_SITE} [{_PD_ADJACENT_NOTE}]",
         provenance=scenario.provenance
         + (
@@ -325,24 +325,24 @@ def assembly_a1_slide10_aggressor_pd_adjacent(
     )
 
 
-# build the A2 monitor-heating stress case at the fixed photodiode-adjacent site.
-# accept A2 options except `site`.
-# use the A1 stress layout with the A2 target.
+# build the periodic heater ramp monitor-heating stress case at the fixed photodiode-adjacent site.
+# accept periodic heater ramp options except `site`.
+# use the nearby heater cycle stress layout with the periodic heater ramp target.
 # in g26, the symmetric-triangle case takes PD0 above 300 degC after about 25 ms.
 # this tests dark-current sensitivity and does not represent a realistic layout.
-def assembly_a2_808_aggressor_pd_adjacent(
+def assembly_monitor_heater_ramp(
     **kw: Any,  # kw = options (parameter units) - disturbance options forwarded to the original heater target - type Any
 ) -> (
-    generators.Scenario  # return = scenario (K) - A2 target placed beside the monitor photodiode for a thermal stress study - type generators.Scenario
+    generators.Scenario  # return = scenario (K) - periodic heater ramp target placed beside the monitor photodiode for a thermal stress study - type generators.Scenario
 ):
-    # This stress test changes the heater site while preserving the A2 temperature target.
+    # This stress test changes the heater site while preserving the periodic heater ramp temperature target.
     if "site" in kw:
-        # A selectable site belongs to the ordinary A2 experiment.
-        raise generators.ScenarioError("a2_808_aggressor_pd_adjacent fixes the site; use a2_808_aggressor(site=...)")
-    scenario = assembly_a2_808_aggressor(site=AGGRESSOR_PD_ADJACENT_SITE, **kw)
+        # A selectable site belongs to the ordinary periodic heater ramp experiment.
+        raise generators.ScenarioError("monitor_heater_ramp fixes the site; use periodic_heater_ramp(site=...)")
+    scenario = assembly_periodic_heater_ramp(site=AGGRESSOR_PD_ADJACENT_SITE, **kw)
     # Record the assumed layout so the extreme monitor temperature can be traced to its physical cause.
     return scenario.assembly_scenario_variant(
-        name="a2_808_aggressor_pd_adjacent",
+        name="monitor_heater_ramp",
         description=f"{scenario.description} at site {AGGRESSOR_PD_ADJACENT_SITE} [{_PD_ADJACENT_NOTE}]",
         provenance=scenario.provenance
         + (
@@ -368,8 +368,8 @@ def _assembly_fixed_site_signature(
     fn.__signature__ = signature.replace(parameters=[p for p in signature.parameters.values() if p.name != "site"])
 
 
-_assembly_fixed_site_signature(assembly_a1_slide10_aggressor_pd_adjacent, assembly_a1_slide10_aggressor)
-_assembly_fixed_site_signature(assembly_a2_808_aggressor_pd_adjacent, assembly_a2_808_aggressor)
+_assembly_fixed_site_signature(assembly_monitor_heater_cycle, assembly_nearby_heater_cycle)
+_assembly_fixed_site_signature(assembly_monitor_heater_ramp, assembly_periodic_heater_ramp)
 
 
 # drive a named aggressor site with a stated power waveform in W.
@@ -377,7 +377,7 @@ _assembly_fixed_site_signature(assembly_a2_808_aggressor_pd_adjacent, assembly_a
 # period, phase, and burst durations are in seconds.
 # power is a user choice and needs no target calibration.
 # reject the obsolete parabolic option because the slide-10 fit describes temperature.
-# use A1 to reproduce that target.
+# use nearby heater cycle to reproduce that target.
 def assembly_aggressor_direct(
     *,
     site: str = 'aggressor',  # site = location (1) - layout name of the heater injecting power into the die - type str scalar
@@ -419,7 +419,7 @@ def assembly_aggressor_direct(
         raise generators.ScenarioError(
             "waveform 'parabolic' was the uncorrected slide-10 reading; the shape is a "
             "rectified sine of the TEMPERATURE (docs/research/01_lightmatter_public.md, "
-            "verification log item 5): use a1_slide10_aggressor with a target, or "
+            "verification log item 5): use nearby_heater_cycle with a target, or "
             "waveform='rectified_sine' for a power waveform"
         )
     # A square power pulse switches between zero and peak power at the requested duty cycle.
@@ -466,7 +466,7 @@ def assembly_aggressor_direct(
 
 
 # build the local aggressor from config maps for the source and target.
-# with a target, select A1 or A2 and defer power calibration.
+# with a target, select nearby heater cycle or periodic heater ramp and defer power calibration.
 # without a target, interpret the source map as a direct power waveform.
 # reject source waveform options that conflict with a target that must determine that power.
 def assembly_aggressor_from_config(
@@ -487,7 +487,7 @@ def assembly_aggressor_from_config(
         except TypeError as e:
             # Identify the scenario.aggressor section when the supplied options cannot describe a direct drive.
             raise generators.ScenarioError(f"scenario.aggressor: {e}") from None
-    trajectory = str(target_options.pop("trajectory", target_options.pop("name", "a1"))).lower()
+    trajectory = str(target_options.pop("trajectory", target_options.pop("name", "nearby_heater_cycle"))).lower()
     units = target_options.pop("units", "resonance")
     # The source may identify the monitored ring. Keep its index exact for validation in the heater specification.
     victim = source_options.pop("victim_ring", target_options.pop("victim_ring", 0))
@@ -499,11 +499,11 @@ def assembly_aggressor_from_config(
             f"target calibrates the power, so give the waveform under scenario.target"
         )
     # The first published experiment is identified by its slide-10 temperature trace.
-    if trajectory in ("a1", "slide10", "a1_slide10_aggressor"):
+    if trajectory in ("a1", "slide10", "a1_slide10_aggressor", "nearby_heater_cycle"):
         # Build that target at the requested site before attempting a thermal inversion.
-        return assembly_a1_slide10_aggressor(site=site, victim_ring=victim, referencing=units, **target_options)
+        return assembly_nearby_heater_cycle(site=site, victim_ring=victim, referencing=units, **target_options)
     # The second experiment is identified by its reported 808 K/s ramp.
-    if trajectory in ("a2", "808", "a2_808_aggressor"):
-        # The chosen A2 reading determines the waveform the heater calibration must reproduce.
-        return assembly_a2_808_aggressor(site=site, victim_ring=victim, referencing=units, **target_options)
-    raise generators.ScenarioError(f"unknown target trajectory {trajectory!r}; known: a1, a2")
+    if trajectory in ("a2", "808", "a2_808_aggressor", "periodic_heater_ramp"):
+        # The chosen periodic heater ramp reading determines the waveform the heater calibration must reproduce.
+        return assembly_periodic_heater_ramp(site=site, victim_ring=victim, referencing=units, **target_options)
+    raise generators.ScenarioError(f"unknown target trajectory {trajectory!r}; known: nearby_heater_cycle, periodic_heater_ramp")

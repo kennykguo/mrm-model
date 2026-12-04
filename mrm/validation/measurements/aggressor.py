@@ -83,11 +83,11 @@ def _assembly_calibrated_aggressor(
         raise ReplicaBlocked("the plant has no aggressor site in its thermal system")
     # a1 selects the slide-10 aggressor.
     if which == "a1":
-        scenario = library.assembly_a1_slide10_aggressor(site=site, victim_ring=victim_ring, referencing=referencing,
+        scenario = library.assembly_nearby_heater_cycle(site=site, victim_ring=victim_ring, referencing=referencing,
                                                 waveform=waveform or "rectified_sine")
     else:
         # any other value selects the 808 degC/s aggressor.
-        scenario = library.assembly_a2_808_aggressor(site=site, victim_ring=victim_ring, referencing=referencing,
+        scenario = library.assembly_periodic_heater_ramp(site=site, victim_ring=victim_ring, referencing=referencing,
                                             reading=reading or "symmetric_triangle")
     pp_thermal = pp.thermal
     # the calibration uses the model's R1 law - the victim's slope, the slope curvature and their reference temperature.

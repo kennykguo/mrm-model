@@ -1,23 +1,24 @@
 setup_version: v1
 export_version: v2
-device: g26
+device: lightmatter_2026_eight_ring_transmitter
 
 meta:
-  name: acc_a6_connector_remate
+  name: acc_laser_wavelength_sweep
   kind: experiment
-  description: A6 connector re-mates, pi_lock_c
+  description: laser wavelength sweep laser-sweep emulation, pi_lock_c
 
 controller:
   name: pi_lock_c
 
 scenario:
-  name: connector_remate
+  name: laser_sweep_emulation
   params:
-    n_remates: 10
-    interval_s: 0.05
+    rate_nm_per_s: 50.0
+    span_nm: 4.0
+    period_s: 0.44
+    direction: heating
     t0_s: 0.01
-    mean_db: 0.43
-    dark_s: 0.0
+    lambda_nm: 1310.0
 
 metrics:
   lock_threshold_pm: 5.0
@@ -25,7 +26,7 @@ metrics:
 
 experiment:
   kind: run
-  duration_s: 0.52
+  duration_s: 0.455
   seeds:
     device: 0
     uncertainty: 0
@@ -37,26 +38,26 @@ experiment:
     duration_s: 0.02
     window_s: 0.005
   acceptance:
-    - id: A6-lock
+    - id: laser-wavelength-sweep-lock
       metric: max_abs_lock_error_pm
       op: <=
       value: 5.0
       source: 04 section 4 (5 pm lock budget)
-    - id: A6-line
+    - id: laser-wavelength-sweep-line
       metric: wrong_line_rings
       op: ==
       value: 0
       source: wrong-line rule
-    - id: A6-hop
+    - id: laser-wavelength-sweep-hop
       metric: fsr_hop_events
       reduce: sum
       op: ==
       value: 0
       source: BND-2
-    - id: A6-ber
+    - id: laser-wavelength-sweep-ber
       metric: ber_mean
       op: <=
       value: 1.0e-09
-      source: LM26-P (BER < 1e-9)
+      source: 'SIB / Ayar: no errors during the sweep'
   uncertainty: nominal
   variation: 'off'

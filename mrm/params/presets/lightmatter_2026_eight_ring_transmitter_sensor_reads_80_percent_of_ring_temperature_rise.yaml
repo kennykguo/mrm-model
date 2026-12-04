@@ -1,0 +1,10 @@
+# temperature-reference corner — keep H_solver physics at the ring.
+# the reported temperature node sees 0.8 of the ring's rise.
+# this changes temperature-labelled scenarios and replicas, not ring physics.
+extends: lightmatter_2026_eight_ring_transmitter
+meta:
+  name: g26_h86_sensor
+  kind: corner
+  description: "g26 with uncertainty.thermo_optic pinned to H86_sensor"
+alts:
+  uncertainty.thermo_optic: H86_sensor

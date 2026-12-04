@@ -1,5 +1,5 @@
 # nominal g26 with quiet electronics and ideal converter linearity.
-extends: g26
+extends: lightmatter_2026_eight_ring_transmitter
 meta:
   name: teaching_basic
   kind: preset

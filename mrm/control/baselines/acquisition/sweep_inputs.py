@@ -21,7 +21,7 @@ from mrm.control.api import ControllerSpec, Observation
 # lock_bw_hz sets integral crossover, default 3 kHz.
 # nominal 3–13 us poles and about 10 us delay give about 70-degree margin.
 # ramp-error estimate is ramp_rate/(2*pi*f_c), about 6 pm at 1616 degC/s and 70 pm/K.
-# an A2 reference run measured 3.6 pm maximum.
+# a periodic heater ramp reference run measured 3.6 pm maximum.
 # see test_ctrl_b_ramp_aggressor.py.
 # lost_frac/steps detect loss.
 # max_retries bounds searches.

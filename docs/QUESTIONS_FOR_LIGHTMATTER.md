@@ -78,7 +78,7 @@ position is a prime suspect for why the model cannot reproduce the per-lane heat
 
 > **Goes in** (Kenny only): `layout.ring_pitch_um` (or ring records in `layout.sites`),
 > `ring.thermal.pd_offset_um`, `ring.thermal.driver_offset_um`, `ring.thermal.temp_sensor_offset_um`, the `aggressor`
-> record of `layout.sites` (A1/A2 recalibrate the aggressor power to the printed trajectory), `temp_sensors` (site,
+> record of `layout.sites` (nearby heater cycle/periodic heater ramp recalibrate the aggressor power to the printed trajectory), `temp_sensors` (site,
 > attach); stacking and package -> pin `uncertainty.thermal.stack` (`side_by_side`, `stacked_eic`,
 > `side_by_side_tec_held`; its choices set the crosstalk leaves, so with measured numbers restate it as in step 3);
 > crosstalk in pm/mW divided by the ring's own heater tuning in pm/mW -> `ring.thermal.xt_nearest_frac`,
@@ -191,9 +191,9 @@ and the slope (up to 2 times) of the temperature disturbance a controller must r
 > `H86_sensor` choice) and `uncertainty.aggressor.referencing` (`resonance` | `temperature`); the sensitivity itself ->
 > pin `uncertainty.thermo_optic` or write `ring.thermal.dlambda_dt_pm_per_k` with
 > `ring.thermal.dlambda_dt_ref_ring_temp_c` and `ring.thermal.dlambda_dt_beta_per_k` (CAL-6 is never fitted); the
-> 100 ms period -> the `reading` argument of `assembly_a2_808_aggressor` in mrm/scenarios/disturbances/heaters.py (`symmetric_triangle`,
+> 100 ms period -> the `reading` argument of `assembly_periodic_heater_ramp` in mrm/scenarios/disturbances/heaters.py (`symmetric_triangle`,
 > `rectified_sine`, `one_sided_sawtooth`, `ramp_per_period`) and CAL-13b; same heater -> the `aggressor` record of
-> `layout.sites` (A1 and A2 both use it now).
+> `layout.sites` (nearby heater cycle and periodic heater ramp both use it now).
 
 ## 8. Raw data behind the slide-9 relOMA maps
 
@@ -297,7 +297,7 @@ The eleven questions follow the question list of the design review (docs/researc
 11 for n = 1 to 11.
 
 - Question 3 (layout, package, crosstalk) moved up from 8 to 3: in the last sensitivity study ([October G26 report, section 4](../archive/validation/g26/report.md#uncertainty),
-  pi_lock_c under A1; computed before the 2026-10-17 fixes and marked stale, so recheck it after regeneration) the
+  pi_lock_c under nearby heater cycle; computed before the 2026-10-17 fixes and marked stale, so recheck it after regeneration) the
   package/stack hypothesis has the largest total Sobol index for five of the six closed-loop metrics and the crosstalk
   scale is in the top 8, and CAL-9a/b/c fail under every hypothesis with the assumed aggressor site as first suspect
   (calibration.md 4.6, 8).

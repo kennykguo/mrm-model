@@ -149,7 +149,7 @@ RUNNING_METRICS = ("max_abs_lock_error_pm", "rms_lock_error_pm", "oma_penalty_db
 
 
 def scenario_defs(quick: bool):
-    """The four scenarios of the site, and the A1 aggressor period (ms).
+    """The four scenarios of the site, and the nearby heater cycle period (ms).
 
     Each scenario is a dict: id, experiment file, overrides, title, description, and
       dec      ticks per frame (the RecordSpec decimation of the traces)
@@ -163,10 +163,10 @@ def scenario_defs(quick: bool):
              overrides=[] if not quick else ["experiment.duration_s=0.01"],
              title="Steady lock", dec=100, key=[(0, 1e9, q(6, 4))],
              description="pi_lock_c holds all 8 rings at 25 °C from a settled warm start, no disturbance (40 ms)."),
-        dict(id="a1_aggressor", file="experiments/examples/a1_pi_lock.yaml",
+        dict(id="a1_aggressor", file="experiments/examples/nearby_heater_cycle_pi_lock.yaml",
              overrides=[] if not quick else ["experiment.duration_s=0.02"],
-             title="A1 on-die aggressor", dec=250, key=[(0, 1e9, 12), (56.0, 76.0, 2)],
-             description=("pi_lock_c under the A1 slide-10 aggressor 30 µm from ring 0, one 130.7 ms period from its "
+             title="Nearby heater cycle", dec=250, key=[(0, 1e9, 12), (56.0, 76.0, 2)],
+             description=("pi_lock_c under the nearby heater cycle 30 µm from ring 0, one 130.7 ms period from its "
                           "cool minimum (hot cusp at 65.35 ms). Ring 0 is heated most; near the cusp its heater "
                           "runs down to code 0 and the ring leaves its operating point.")),
         dict(id="laser_step", file="experiments/examples/steady_pi_lock.yaml",
@@ -175,7 +175,7 @@ def scenario_defs(quick: bool):
              key=[(0, 1e9, 6), (9.9, 11.0, 1), (11.0, 13.0, 2)],
              description=("pi_lock_c at 25 °C; at 10 ms every laser line steps +10 % in power (0.414 dB), the "
                           "rings heat themselves more and the lock moves its set point.")),
-        dict(id="cold_start", file="experiments/acceptance/b5_cold_start.yaml",
+        dict(id="cold_start", file="experiments/acceptance/cold_start.yaml",
              overrides=["experiment.kind=run", "experiment.batch=1", "experiment.uncertainty=nominal",
                         "experiment.variation=off", "scenario.params.ambient_c_range=[25.0, 25.0]",
                         "experiment.duration_s=" + ("0.035" if not quick else "0.01")],
@@ -599,7 +599,7 @@ def scenario_json(R):
                 tg = tgt[0].target
                 if tg is not None and tg.form == "rectified_sine":
                     t_cusp = (tg.period_s - tg.phase_s) % tg.period_s
-                    ev.append({"t_s": jnum(t_cusp), "label": "ring 0 target temperature at its hot cusp (A1)"})
+                    ev.append({"t_s": jnum(t_cusp), "label": "ring 0 target temperature at its hot cusp (nearby heater cycle)"})
     if sd.get("step_s") is not None:
         ev.append({"t_s": sd["step_s"], "label": "+10 % laser power on every line"})
     if sd["id"] == "cold_start":
@@ -724,7 +724,7 @@ def _site_distances(R):
 
 
 def _a1_period(R):
-    """Period of the A1 aggressor's rectified-sine target (s), or None."""
+    """Period of the nearby heater cycle's rectified-sine target (s), or None."""
     tg = [x for x in getattr(scenario_of(R), "aggressors", ()) if x.site == "aggressor"]
     if tg and tg[0].target is not None and tg[0].target.form == "rectified_sine":
         return float(tg[0].target.period_s)
@@ -2016,7 +2016,7 @@ def meta_json(date, results, cap, pp, sysm, specs):
                                "left (x < 0) and passes ring 0 first"),
             "monitor_pd_um": js(pd_xy, 6), "driver_um": js(drv_xy, 6) if drv_xy is not None else None,
             "aggressor_sites_um": agg,
-            "aggressor_note": "'aggressor' is the default A1/A2 site (30 um from ring 0, 55 um from its PD, the "
+            "aggressor_note": "'aggressor' is the default nearby heater cycle/periodic heater ramp site (30 um from ring 0, 55 um from its PD, the "
                               "same point as ring 0's driver site); 'aggressor_pd_adjacent' is a stress site only",
             "temp_sensors_um": ts, "temp_sensor_note": "die0 sits 1 mm from the bank centroid, outside the maps",
             "positions_provenance": "assumed (layout.sites, ring.thermal.pd_offset_um, driver_offset_um, ring_pitch)",

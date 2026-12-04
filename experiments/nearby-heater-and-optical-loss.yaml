@@ -1,6 +1,6 @@
 setup_version: v1
 export_version: v2
-device: g26
+device: lightmatter_2026_eight_ring_transmitter
 
 meta:
   name: tlc_hotspot_and_fade
@@ -14,9 +14,9 @@ controller:
 
 scenario:
   name: ''
-  stack: [a1_slide10_aggressor_pd_adjacent, fibre_loss_step]
+  stack: [monitor_heater_cycle, fibre_loss_step]
   params:
-    a1_slide10_aggressor_pd_adjacent:
+    monitor_heater_cycle:
       victim_ring: 0
       referencing: resonance
       waveform: rectified_sine

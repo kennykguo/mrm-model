@@ -5,12 +5,12 @@ Read this first
 Most tests lock the plant with the PI first, hand over to the controller under test and then apply a disturbance.
 Only the test reads Truth for the metrics (CTRL_A_METRIC lines; run with -s -m slow). The cases:
 
-- A1 at its printed peak rate (2127 degC/s, 183 pm/ms of resonance target at the victim ring 0) with a 20 K swing,
+- nearby heater cycle at its printed peak rate (2127 degC/s, 183 pm/ms of resonance target at the victim ring 0) with a 20 K swing,
   so that the cusp arrives within 15 ms. The aggressor is at the g26 default site, 55 um from ring 0's monitor PD;
-- the full printed A1 (88.5 K, 130.7 ms) on the 25 degC base, at the STRESS site aggressor_pd_adjacent, 5 um from
+- the full printed nearby heater cycle (88.5 K, 130.7 ms) on the 25 degC base, at the STRESS site aggressor_pd_adjacent, 5 um from
   that PD. The aggressor heats the monitor PD so much that its dark current moves the lock (measured). This is not a
   realistic layout;
-- A2 (808 degC/s run, symmetric-triangle reading: 1616 degC/s edges) with a 20 K swing;
+- periodic heater ramp (808 degC/s run, symmetric-triangle reading: 1616 degC/s edges) with a 20 K swing;
 - a -1 dB laser power step for the normalized locks (fraction-of-peak PI against the inflection dither lock);
 - the PI in two sampled worlds (uncertainty and variation drawn).
 """
@@ -124,7 +124,7 @@ def test_a1_full_on_the_25c_base_monitor_dark_current():
     m = victim(harness.lock_metrics(rec, slice(0, 900), slice(1000, None)))
     d = rec["delta_pm"][:, 0, 0].astype(float)
     lost = np.flatnonzero(np.abs(d - m.delta_ref_pm[0, 0]) > 50.0)
-    report("pi_lock_type2 A1 full stress (88.5 K, 25 degC base, site 5 um from PD0, victim ring 0)", m,
+    report("pi_lock_type2 nearby heater cycle full stress (88.5 K, 25 degC base, site 5 um from PD0, victim ring 0)", m,
            heater_min_code=float(h.min()),
            first_tick_err_above_50pm=float(lost[0] if lost.size else -1),
            neighbour_falls=float(pi.telemetry()["fall_count"][0, 1:].sum()))

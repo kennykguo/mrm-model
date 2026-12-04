@@ -463,7 +463,7 @@ def test_calibration_recovers_a_known_power():
 
 
 def test_resonance_referencing_applies_dlambda_dt_once():
-    sc = library.assembly_a1_slide10_aggressor()
+    sc = library.assembly_nearby_heater_cycle()
     tgt = sc.aggressors[0].target
     t = np.linspace(0, tgt.period_s, 400, endpoint=False)
     for s0, beta in ((66e-12, 1.4e-3), (85.86e-12, 0.0), (70e-12, 1.0e-3)):
@@ -476,7 +476,7 @@ def test_resonance_referencing_applies_dlambda_dt_once():
     x66 = tgt.solver_target_ring_rise(t, s0_m_per_k=66e-12)
     assert np.max(x66) / np.max(x86) == pytest.approx(85.8644 / 66.0, rel=1e-4)    # 1.2-1.3x (design review)
     # temperature referencing: no dlambda/dT, divided by the thermometer fraction
-    tt = library.assembly_a1_slide10_aggressor(referencing="temperature", thermometer_fraction=0.8).aggressors[0].target
+    tt = library.assembly_nearby_heater_cycle(referencing="temperature", thermometer_fraction=0.8).aggressors[0].target
     assert np.allclose(tt.solver_target_ring_rise(t), tgt.physics_plotted_excursion(t) / 0.8)
     with pytest.raises(ValueError, match="dlambda/dT"):
         tgt.solver_target_ring_rise(t)
@@ -614,8 +614,8 @@ def test_pd_adjacent_stress_scenarios_are_a1_a2_at_the_stress_site():
     site: aggressor_pd_adjacent instead of the default aggressor."""
     assert (library.AGGRESSOR_SITE, library.AGGRESSOR_PD_ADJACENT_SITE) == ("aggressor", "aggressor_pd_adjacent")
     t = np.linspace(0.0, 0.3, 61)
-    for short, full, base in (("a1_pd_adjacent", "a1_slide10_aggressor_pd_adjacent", "a1"),
-                              ("a2_pd_adjacent", "a2_808_aggressor_pd_adjacent", "a2")):
+    for short, full, base in (("monitor_heater_cycle", "monitor_heater_cycle", "a1"),
+                              ("monitor_heater_ramp", "monitor_heater_ramp", "a2")):
         assert full in scenarios.helper_scenario_names() and scenarios.helper_scenario_builder(short) is scenarios.helper_scenario_builder(full)
         kw = {"victim_ring": 1, **({"phase_s": 0.01} if base == "a1" else {})}
         sc, ref = scenarios.assembly_named_scenario(short, **kw), scenarios.assembly_named_scenario(base, **kw)
@@ -754,8 +754,8 @@ def test_bias_cold_warm_reloma_line_enable():
 # ------------------------------------------------------------------------------- Registry, config entry point, stacking
 
 def test_registry_names_aliases_and_errors():
-    assert {"a1_slide10_aggressor", "soak", "laser_sweep_emulation", "connector_remate"} <= set(scenarios.helper_scenario_names())
-    assert scenarios.helper_scenario_builder("A1") is library.assembly_a1_slide10_aggressor and scenarios.helper_scenario_builder("b3") is library.assembly_xpu_power_step
+    assert {"nearby_heater_cycle", "soak", "laser_sweep_emulation", "connector_remate"} <= set(scenarios.helper_scenario_names())
+    assert scenarios.helper_scenario_builder("A1") is library.assembly_nearby_heater_cycle and scenarios.helper_scenario_builder("b3") is library.assembly_xpu_power_step
     assert scenarios.helper_scenario_builder("mrm.scenarios.library:soak") is library.assembly_soak
     with pytest.raises(scenarios.ScenarioError, match="did you mean"):
         scenarios.helper_scenario_builder("soack")
@@ -854,13 +854,13 @@ def test_frame_replay_holds_first_sample_and_strictest_compression_reference():
     loose = scenarios.Scenario("l", fast_rate_ref_k_per_s=1e5)
     assert generators.assembly_scenario_stack([library.assembly_soak(), loose]).fast_rate_ref_k_per_s == pytest.approx(
         generators.FAST_RATE_REF_K_PER_S)
-    sc = generators.assembly_scenario_stack([library.assembly_soak(), library.assembly_a2_808_aggressor(reading="one_sided_sawtooth")])
+    sc = generators.assembly_scenario_stack([library.assembly_soak(), library.assembly_periodic_heater_ramp(reading="one_sided_sawtooth")])
     # the strictest reference, not the 80,800 K/s return edge
     assert sc.fast_rate_ref_k_per_s == pytest.approx(generators.FAST_RATE_REF_K_PER_S)
 
 
 def test_ring_t0_changes_the_rise_by_the_second_order_term_only():
-    tgt = library.assembly_a1_slide10_aggressor().aggressors[0].target
+    tgt = library.assembly_nearby_heater_cycle().aggressors[0].target
     t = np.linspace(0, tgt.period_s, 200, endpoint=False)
     kw = dict(s0_m_per_k=70e-12, beta_per_k=1.4e-3, t_ref_k=298.15)
     cold = tgt.solver_target_ring_rise(t, **kw)
@@ -1019,8 +1019,8 @@ def test_from_config_applies_the_compression_rule_at_load():
 def test_calibrate_scenario_per_site_model_and_offset_warning():
     resp = calibrate.FosterResponse([4.5e-4], [500.0])
     two = scenarios.Scenario("two", aggressors=(
-        generators.AggressorSpec("a", victim_ring=0, target=library.assembly_a1_slide10_aggressor().aggressors[0].target),
-        generators.AggressorSpec("b", victim_ring=1, target=library.assembly_a1_slide10_aggressor().aggressors[0].target)))
+        generators.AggressorSpec("a", victim_ring=0, target=library.assembly_nearby_heater_cycle().aggressors[0].target),
+        generators.AggressorSpec("b", victim_ring=1, target=library.assembly_nearby_heater_cycle().aggressors[0].target)))
     _, cal = scenarios.assembly_calibrated_scenario(two, {"a": resp, "b": resp}, n_knots=64,
                                           model={"a": {"s0_m_per_k": 70e-12}, "b": {"s0_m_per_k": 85.86e-12}})
     assert cal["a"].physics_peak_power_w[0] == pytest.approx(cal["b"].physics_peak_power_w[0] * 85.86 / 70.0, rel=1e-3)

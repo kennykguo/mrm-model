@@ -1,7 +1,7 @@
 # TLC scenario matrix, ECE496 D6 squelch of all rings (R12) -> mrm squelch from 10 to 30 ms (swing to zero, average
-# power kept). The TLC detects squelch from vanishing data-pattern noise, which the G26 monitor (NRZ-averaged) does
+# power kept). The TLC detects squelch from vanishing data-pattern noise, which the Lightmatter 2026 monitor (NRZ-averaged) does
 # not show: expected discrepancy 1. Run every controller of the matrix with tools/tlc_matrix.py.
-extends: g26
+extends: lightmatter_2026_eight_ring_transmitter
 meta: {name: tlc_squelch, kind: experiment, description: "squelch 10-30 ms; TLC matrix"}
 controller_interface:
   knowledge: [line_grid, ring_to_line, model_nominal]

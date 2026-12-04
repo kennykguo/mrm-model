@@ -1,9 +1,9 @@
 # TLC scenario matrix, ECE496 cold start (R8): heaters at code 0, lasers on at t = 0, 25 degC, nominal world; the
-# faithful TLC starts in its own ACQUIRE (a heater ramp from the blue side, 2 GHz/ms). The G26 rings start ~1170 GHz
+# faithful TLC starts in its own ACQUIRE (a heater ramp from the blue side, 2 GHz/ms). The Lightmatter 2026 rings start ~1170 GHz
 # (~6.7 nm) blue of their lines, so the ramp crosses foreign lines first: expected discrepancy 2 (wrong-line locks).
-# A ring counts as locked when it ends within 300 pm of its own line (as acceptance B5). TLC only; the comparator
+# A ring counts as locked when it ends within 300 pm of its own line (as acceptance cold start). TLC only; the comparator
 # wdm_supervisor runs from experiments/tlc/cold_wdm.yaml.
-extends: g26
+extends: lightmatter_2026_eight_ring_transmitter
 meta: {name: tlc_cold, kind: experiment, description: "cold start, 25 degC; TLC only"}
 controller_interface:
   knowledge: [line_grid, ring_to_line, model_nominal]

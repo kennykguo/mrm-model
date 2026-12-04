@@ -1,11 +1,11 @@
 setup_version: v1
 export_version: v2
-device: g26
+device: lightmatter_2026_eight_ring_transmitter
 
 meta:
-  name: tlc_a1_pd_adjacent
+  name: tlc_nearby_heater_cycle
   kind: experiment
-  description: A1 at the PD-adjacent site, one period; TLC matrix
+  description: Nearby heater cycle
 controller_interface:
   knowledge: [line_grid, ring_to_line, model_nominal]
 
@@ -15,8 +15,9 @@ controller:
     core: faithful
 
 scenario:
-  name: a1_slide10_aggressor_pd_adjacent
+  name: nearby_heater_cycle
   params:
+    site: aggressor
     victim_ring: 0
     referencing: resonance
     waveform: rectified_sine

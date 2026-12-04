@@ -367,7 +367,7 @@ def test_monitor_clipped_at_the_adc_full_scale(case):
 def test_fast_red_step_is_not_mistaken_for_a_fall():
     """Measured on a toy ring: the line moves 700 heater codes red in one step (x 0.65 -> 1.96, y 0.7 -> 0.21 M_pk,
     still on the red side). The desired behaviour is to stay in LOCK and walk back; the PI family (pi_lock,
-    feedforward_pi, midranging) and the dither/ES/bias locks share the detector. Slower red moves (A1/A2 rates) are
+    feedforward_pi, midranging) and the dither/ES/bias locks share the detector. Slower red moves (nearby heater cycle/periodic heater ramp rates) are
     followed; this needs a ~200 pm step within ~30 us."""
     spec = harness.toy_spec(1, 1)
     c = PiLock(init_codes=[30450])

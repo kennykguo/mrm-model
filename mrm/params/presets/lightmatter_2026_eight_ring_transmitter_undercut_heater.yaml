@@ -1,0 +1,10 @@
+# undercut-heater corner — four silicide resistors with substrate undercut,
+# as in the GF PDK geometry. use the imec two-pole fit at 6.1 and 45.7 us,
+# a slower heater node, and the silicide TCR.
+extends: lightmatter_2026_eight_ring_transmitter
+meta:
+  name: g26_undercut
+  kind: corner
+  description: "g26 with uncertainty.thermal.family pinned to silicide_undercut"
+alts:
+  uncertainty.thermal.family: silicide_undercut

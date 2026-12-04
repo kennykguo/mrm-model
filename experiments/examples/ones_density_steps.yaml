@@ -1,6 +1,6 @@
 # Example (kind run): data-pattern heat (Sun et al. VLSI 2015 Fig. 5): the ones density steps
 # 0 -> 0.5 -> 1 every 200 ms while pi_lock_c holds the bank (a monitor lock that does not know the ones count).
-extends: g26
+extends: lightmatter_2026_eight_ring_transmitter
 meta: {name: ones_density_steps, kind: experiment}
 controller: {name: pi_lock_c}
 scenario: {name: ones_density_steps}

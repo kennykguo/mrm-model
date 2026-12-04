@@ -1,9 +1,9 @@
 # Example (kind sweep): the plant hypotheses that move a lock most: thermo-optic hypothesis x
-# FSR window, with pi_lock_c under A1. alt:<path> selects an alternative (here: pins an uncertainty entry).
-extends: g26
+# FSR window, with pi_lock_c under nearby heater cycle. alt:<path> selects an alternative (here: pins an uncertainty entry).
+extends: lightmatter_2026_eight_ring_transmitter
 meta: {name: sweep_hypotheses, kind: experiment}
 controller: {name: pi_lock_c}
-scenario: {name: a1, params: {phase_s: 0.06535}}
+scenario: {name: nearby_heater_cycle, params: {phase_s: 0.06535}}
 experiment:
   kind: sweep
   duration_s: 0.1357

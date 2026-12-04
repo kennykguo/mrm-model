@@ -38,9 +38,9 @@ __all__ = ["FeedForwardPI"]
 # sensor_k reports measured sensor temperature minus the lock reference, in K.
 # the control update can instead use a predicted temperature.
 # integrator_saturated marks the applied code u+ff at a DAC rail.
-# recorded model behavior — the interim site's 1.5% long-range floor gives about 84 K/W from the A1 aggressor.
+# recorded model behavior — the interim site's 1.5% long-range floor gives about 84 K/W from the nearby heater cycle.
 # about 0.26 W at its peak moves the die sensor roughly 20 K, about a quarter of the victim ring rise.
-# recorded values were +22.9 K after the hot cusp and +19.6 K when A1 starts at minimum.
+# recorded values were +22.9 K after the hot cusp and +19.6 K when nearby heater cycle starts at minimum.
 # feedforward then removes about 3000–4300 heater codes on rings 1–7, with PI correcting the rest.
 # ring zero still runs out of heater authority at the hot cusp.
 # see controller_scorecard.md.
@@ -140,7 +140,7 @@ class FeedForwardPI(PiLock):
     # keep u+ff inside the DAC range.
     # evaluate gain from u, not the already corrected u+ff.
     # feeding the correction into its own 1/code gain caused earlier large negative runaway.
-    # recorded A1 failures reached -7e3 codes at 55 ms and -8e7 at 58 ms on ring zero, then zero heater/FAULT.
+    # recorded nearby heater cycle failures reached -7e3 codes at 55 ms and -8e7 at 58 ms on ring zero, then zero heater/FAULT.
     # taking feedforward into state on LOCK exit also prevents stale corrections from disrupting recovery.
     # axes - B = worlds, N = rings.
     def _physics_feedforward_codes(

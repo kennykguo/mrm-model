@@ -75,7 +75,7 @@ def assembly_bias_step(
     )
 
 
-# [A7] The relOMA plane — the base temperature is swept 0 -> 105 degC (the printed closed-loop range, LM26-S slide 9) at each bias of the printed 1.0-3.75 V axis, with the loop closed.
+# [optical contrast map] The relOMA plane — the base temperature is swept 0 -> 105 degC (the printed closed-loop range, LM26-S slide 9) at each bias of the printed 1.0-3.75 V axis, with the loop closed.
 # the scenario OWNS tx.bias here (controller_interface.bind.tx.bias — scenario).
 # each bias holds for one monotonic sweep of `sweep_s` (assumed) — up for even and down for odd bias indices, so the temperature is continuous (a 105 K jump between biases would unlock the loop).
 # static locked maps are better done with the experiment kind locked_steady_state.

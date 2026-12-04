@@ -1,5 +1,5 @@
 # Start here to change a property of the device used in all three runs.
-extends: g26
+extends: lightmatter_2026_eight_ring_transmitter
 meta: {kind: preset, name: swing_pulse_device}
 ring:
   optics:

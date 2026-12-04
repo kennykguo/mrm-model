@@ -1,10 +1,10 @@
-# TLC Phase 3 (kind run): the faithful ECE496 core with G26 priors (mrm/control/tlc/priors.py) on
-# all eight g26 rings at 25 degC for 40 ms from a settled warm start. Same conditions as
+# TLC Phase 3 (kind run): the faithful ECE496 core with Lightmatter 2026 priors (mrm/control/tlc/priors.py) on
+# all eight Lightmatter 2026 rings at 25 degC for 40 ms from a settled warm start. Same conditions as
 # experiments/examples/steady_pi_lock.yaml, so the two runs compare directly.
 #   .venv/bin/python tools/tlc_run.py experiments/tlc/steady_tlc_faithful.yaml     (keeps the TLC telemetry)
 #   .venv/bin/mrm run experiments/tlc/steady_tlc_faithful.yaml                     (mrm metrics only)
-extends: g26
-meta: {name: steady_tlc_faithful, kind: experiment, description: "tlc (faithful core, G26 priors), static 25 degC, nominal world, 40 ms"}
+extends: lightmatter_2026_eight_ring_transmitter
+meta: {name: steady_tlc_faithful, kind: experiment, description: "tlc (faithful core, Lightmatter 2026 priors), static 25 degC, nominal world, 40 ms"}
 controller_interface:
   knowledge: [line_grid, ring_to_line, model_nominal]    # the model-based baselines' tier (spec 6, Q7)
 controller: {name: tlc, params: {core: faithful}}

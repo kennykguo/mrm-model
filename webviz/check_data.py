@@ -7,9 +7,9 @@
             the last key frame (spectra levels, resonance, thermal observers); spectra recomputed with an independent four-port
             add-drop ring written here (not optics.physics_evaluate_exact_ring_response) and a 1 fm scan for notch position and depth; the thermal
             map at the last key frame against the documented site law evaluated here (sum of c(d) Z0 P).
-  a1_key  : a1_pi_lock.yaml cut at the key frame nearest 66 ms (near the hot cusp): Truth vs that key frame.
+  a1_key  : nearby_heater_cycle_pi_lock.yaml cut at the key frame nearest 66 ms (near the hot cusp): Truth vs that key frame.
   cold_key: the cold start cut at the key frame nearest 6 ms (during the mapping sweeps): Truth vs that key frame.
-  a1_full : a fresh full A1 run: metrics vs scenario_a1_aggressor.json's summary.
+  a1_full : a fresh full nearby heater cycle run: metrics vs scenario_a1_aggressor.json's summary.
   derived : the numbers added for the views (stats_<id>.json, the limits, the crosstalk tables, the scenario inputs,
             the optical split per line) against the other data files and against laws written here; in `steady`
             also against the fresh run (DC gains, per-line drop and absorbed power, the heater's full-code power).
@@ -451,7 +451,7 @@ def derived_check(meta):
         fmax = np.nanmax(_none_to_nan(ring_traces["detuning_max_pm"]), axis=0)
         fmin = np.nanmin(_none_to_nan(ring_traces["detuning_min_pm"]), axis=0)
         smax, smin = np.array(quantities["det"]["run"]["max"], float), np.array(quantities["det"]["run"]["min"], float)
-        tail = 0.5 if sid == "a1_aggressor" else 0.0                 # A1: the 10 us series also covers the last 0.2 ms
+        tail = 0.5 if sid == "a1_aggressor" else 0.0                 # nearby heater cycle: the 10 us series also covers the last 0.2 ms
         tol = np.maximum(0.01, 2e-6 * np.abs(fmax)), np.maximum(0.01, 2e-6 * np.abs(fmin))
         need(np.all(smax >= fmax - tol[0]) and np.all(smin <= fmin + tol[1]) and
              (tail > 0 or (np.all(np.abs(smax - fmax) < tol[0]) and np.all(np.abs(smin - fmin) < tol[1]))),
@@ -460,7 +460,7 @@ def derived_check(meta):
         d = np.max(np.abs(np.array(quantities["abs_err"]["scored"]["max"], float) - m_max)
                    / np.maximum(50.0, np.abs(m_max)))
         need(d < 2e-5, f"scored max |lock error| of the stats = the engine metric (within 1 fm or 2e-5: {d:.1e})")
-        # means: the 10 us means against the frame means (same ticks except A1's last 0.2 ms)
+        # means: the 10 us means against the frame means (same ticks except nearby heater cycle's last 0.2 ms)
         tr = _none_to_nan(ring_traces["t_ring_k"]).mean(axis=0) - 273.15
         d = np.max(np.abs(np.array(quantities["t_ring"]["run"]["mean"], float) - tr))
         need(d < (0.05 if tail else 2e-3), f"run mean ring temperature of the stats = mean of the frame means ({d:.1e} K)")
@@ -589,7 +589,7 @@ def main(which):
         t = np.array(sp["t_s"])
         k = int(np.argmin(np.abs(t - 0.0660)))
         dur = round(t[k], 9)
-        experiment.io_run_experiment(str(ROOT / "experiments/examples/a1_pi_lock.yaml"), overrides=[f"experiment.duration_s={dur}"],
+        experiment.io_run_experiment(str(ROOT / "experiments/examples/nearby_heater_cycle_pi_lock.yaml"), overrides=[f"experiment.duration_s={dur}"],
                        write=False, log=lambda s: None)
         rr = RUNS[-1]
         truth = rr.plant.io_snapshot_physical_state()
@@ -606,7 +606,7 @@ def main(which):
         dur = round(t[k], 9)
         ov = ["experiment.kind=run", "experiment.batch=1", "experiment.uncertainty=nominal", "experiment.variation=off",
               "scenario.params.ambient_c_range=[25.0, 25.0]", f"experiment.duration_s={dur}"]
-        experiment.io_run_experiment(str(ROOT / "experiments/acceptance/b5_cold_start.yaml"), overrides=ov, write=False,
+        experiment.io_run_experiment(str(ROOT / "experiments/acceptance/cold_start.yaml"), overrides=ov, write=False,
                        log=lambda s: None)
         rr = RUNS[-1]
         scn_c = load("scenario_cold_start.json")
@@ -618,7 +618,7 @@ def main(which):
         devices_check(rr.plant, truth, load("devices_cold_start.json"), scn_c, meta, sp["frames"][k], k, f"{dur * 1e3:.3f} ms")
     elif which == "a1_full":
         scn = load("scenario_a1_aggressor.json")
-        res = experiment.io_run_experiment(str(ROOT / "experiments/examples/a1_pi_lock.yaml"), write=False, log=lambda s: None)
+        res = experiment.io_run_experiment(str(ROOT / "experiments/examples/nearby_heater_cycle_pi_lock.yaml"), write=False, log=lambda s: None)
         print("a1: fresh full mrm.io_run_experiment")
         metrics_compare(res.cases["main"].metrics, scn)
 

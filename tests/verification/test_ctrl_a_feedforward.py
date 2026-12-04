@@ -5,7 +5,7 @@ Read this first
 FeedForwardPI is the PI lock plus a feed-forward term from the die temperature sensor. The feed-forward needs
 knowledge (heater law, heater efficiency, dlambda/dT nominal) or a calibration constant. The tests check, on the g26
 nominal plant, a die-wide base ramp (the sensor sees it) and the knowledge gate (CTRL_A_METRIC lines; run with -s).
-On toy rings with the quadratic heater law, and on the engine under A1 (slow), they check that the gain schedule
+On toy rings with the quadratic heater law, and on the engine under nearby heater cycle (slow), they check that the gain schedule
 cannot run away and that the controller leaves LOCK without a bump.
 """
 from __future__ import annotations
@@ -181,10 +181,10 @@ def _quad_run(n_steps, *, die_k, t1_tick, ring_sq_per_tick=0.0, jump_step=None, 
 
 
 def test_feedforward_gain_cannot_run_away():
-    """The ring heats ~5x more than the die sensor says (a local aggressor: A1's ring 0): its lock code falls from
+    """The ring heats ~5x more than the die sensor says (a local aggressor: nearby heater cycle's ring 0): its lock code falls from
     20000 to 2000 while the die reads +10 K. K_ff used to be evaluated at the applied code u + ff, so a large negative
     feed-forward raised its own gain (~1/code) and ran away (here ff ~ -4e7 codes at ~9.5 K, the heater latched at
-    code 0; on the engine under A1, ring 0 at ~58 ms). It is now the heater-law secant from the integrator u
+    code 0; on the engine under nearby heater cycle, ring 0 at ~58 ms). It is now the heater-law secant from the integrator u
     (u^2 - (u + ff)^2 = 2 K_ff(c) c dT), bounded to the DAC range: the ring stays locked."""
     c, rec = _quad_run(5000, die_k=10.0, t1_tick=40000, ring_sq_per_tick=(20000.0 ** 2 - 2000.0 ** 2) / 30000)
     st, ff, u, heater, dT = rec.T
@@ -217,14 +217,14 @@ def test_feedforward_leaves_the_lock_bumpless_and_rereferences():
 
 @pytest.mark.slow
 def test_feedforward_holds_every_ring_under_a1_on_the_engine():
-    """The defect on the engine (scorecard conditions: g26 nominal, settled warm start, A1 from its minimum): the die
+    """The defect on the engine (scorecard conditions: g26 nominal, settled warm start, nearby heater cycle from its minimum): the die
     sensor sees ~+20 K of the aggressor; ring 0's feed-forward ran away (ff -7e3 codes at 55 ms, -8e7 at 58 ms), its
     heater latched at code 0 and the ring went to FAULT at ~78 ms with ff frozen at ~-1e8. 80 ms: past the hot cusp
     (65.35 ms), where ring 0 needs less than zero heater power for ~15 ms (heater authority, as with pi_lock)."""
     c = FeedForwardPI()
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        a1 = library.assembly_a1_slide10_aggressor(phase_s=library.A1_PERIOD_S / 2)          # A1 from its minimum
+        a1 = library.assembly_nearby_heater_cycle(phase_s=library.HEATER_CYCLE_PERIOD_S / 2)          # nearby heater cycle from its minimum
         res = runner.physics_run_scenario(harness.load_cfg(KNOW), controller=c, scenario=a1,
                          duration_s=80e-3, batch=1, uncertainty="nominal", variation="off", seeds=0, settle=True,
                          heater_code="locked_steady_state", reset_protocol="branch_high")

@@ -1,21 +1,21 @@
 setup_version: v1
 export_version: v2
-device: g26
+device: lightmatter_2026_eight_ring_transmitter
 
 meta:
-  name: acc_b3_xpu_power_step
+  name: acc_drive_interruption
   kind: experiment
-  description: B3 XPU power step, pi_lock_c
+  description: drive interruption squelch 10-30 ms, pi_lock_c
 
 controller:
   name: pi_lock_c
 
 scenario:
-  name: xpu_power_step
+  name: squelch
   params:
-    rate_k_per_s: 120.0
-    t_peak_rate_s: 0.03
-    t0_s: 0.01
+    t_on_s: 0.01
+    residual_swing: 0.0
+    t_off_s: 0.03
 
 metrics:
   lock_threshold_pm: 5.0
@@ -23,7 +23,7 @@ metrics:
 
 experiment:
   kind: run
-  duration_s: 0.1
+  duration_s: 0.06
   seeds:
     device: 0
     uncertainty: 0
@@ -35,26 +35,21 @@ experiment:
     duration_s: 0.02
     window_s: 0.005
   acceptance:
-    - id: B3-lock
+    - id: drive-interruption-lock
       metric: max_abs_lock_error_pm
       op: <=
       value: 5.0
       source: 04 section 4 (5 pm lock budget)
-    - id: B3-line
+    - id: drive-interruption-line
       metric: wrong_line_rings
       op: ==
       value: 0
       source: wrong-line rule
-    - id: B3-hop
+    - id: drive-interruption-hop
       metric: fsr_hop_events
       reduce: sum
       op: ==
       value: 0
       source: BND-2
-    - id: B3-ber
-      metric: ber_mean
-      op: <=
-      value: 1.0e-09
-      source: LM26-P (BER < 1e-9)
   uncertainty: nominal
   variation: 'off'

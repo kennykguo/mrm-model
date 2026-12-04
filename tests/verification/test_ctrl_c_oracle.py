@@ -5,7 +5,7 @@
 2. Its target is the OMA-optimal OPEN-LOOP-STABLE detuning: on the self-locked side, loop gain < 1, and no stable
    point on a fine grid has more OMA. The unrestricted optimum is reported next to it. In g26 nominal the blue-side
    OMA peak (about 92 % of the oracle OMA) is open-loop unstable, so the oracle sits on the red side.
-3. It holds every ring at the target on the ReferencePlant: steady, through the A2 808 degC/s window and through a
+3. It holds every ring at the target on the ReferencePlant: steady, through the periodic heater ramp 808 degC/s window and through a
    laser power step (it re-reads the detuning from Truth, so the power step does not move it). The retarget at the
    power step does not kick the heater through the rate of d.
 """
@@ -74,7 +74,7 @@ def test_oracle_holds_steady_and_through_a2(cfg):
     hold(rig, 30)
     tr = run_loop(rig, oracle.Oracle(), 2000)
     m = lock_metrics(tr.detuning_m, rig.targets_m, oma_w=tr.oma_w, oracle_oma_w=rig.oracle_oma_w, settle_ticks=100)
-    print("[oracle A2]", m)
+    print("[oracle periodic heater ramp]", m)
     assert m["max_pm"] < 0.6 and m["excursions"] == 0
 
 

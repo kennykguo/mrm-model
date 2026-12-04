@@ -18,7 +18,7 @@ CONTROLLERS = ("tlc_arm2", "tlc_software_strict_aligned_thermal_fade")
 
 def comparison_cases(repeat, corners):
     """Yield the experiment, extra settings, thermal preset, and controller knowledge."""
-    for case in ("steady_tlc_faithful", "xpu_step_tlc", "a1_tlc", "a1_pd_adjacent_tlc",
+    for case in ("steady_tlc_faithful", "xpu_step_tlc", "nearby_heater_cycle_tlc", "monitor_heater_cycle_tlc",
                  "laser_drift_tlc", "power_step_tlc", "squelch_tlc", "fallback_tlc",
                  "ext_common_aggressor_tlc", "ext_kick_tlc", "ext_pd_fault_tlc",
                  "cold_tlc", "cold_campaign_tlc", "aligned_one_db", "hotspot_and_fade"):
@@ -30,7 +30,7 @@ def comparison_cases(repeat, corners):
                 if seed or delay_us:
                     yield "aligned_one_db", [f"experiment.seeds.noise={seed}",
                                              f"scenario.params.t_s={(10000 + delay_us) / 1e6}"], None, "corner"
-        for case, count in (("a1_pd_adjacent_tlc", 5), ("power_step_tlc", 3)):
+        for case, count in (("monitor_heater_cycle_tlc", 5), ("power_step_tlc", 3)):
             for seed in range(1, count):
                 yield case, [f"experiment.seeds.noise={seed}"], None, "corner"
 
@@ -38,9 +38,9 @@ def comparison_cases(repeat, corners):
         matrix = yaml.safe_load((EXPERIMENTS / "matrix.yaml").read_text())
         for experiment, _, _, corner, knowledge in tlc_matrix.expand_corners(matrix, {"tlc_arm2"}):
             yield Path(experiment).stem, [], corner, knowledge
-            if repeat and corner == "g26_slow_thermal" and Path(experiment).stem == "a1_tlc":
+            if repeat and corner == "g26_slow_thermal" and Path(experiment).stem == "nearby_heater_cycle_tlc":
                 for seed in (1, 2):
-                    yield "a1_tlc", [f"experiment.seeds.noise={seed}"], corner, knowledge
+                    yield "nearby_heater_cycle_tlc", [f"experiment.seeds.noise={seed}"], corner, knowledge
 
 
 def main():

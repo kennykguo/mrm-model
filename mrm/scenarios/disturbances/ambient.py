@@ -172,8 +172,8 @@ def assembly_xpu_power_step(
 # start-up (cold and warm start)
 
 
-# [B5] Cold start in an unknown thermal environment — heaters at zero and no stored calibration (the factory calibration table is withheld from the controller).
-# the ambient is anywhere in 0-105 degC (the printed closed-loop range, LM26-S slide 9. textbook B5), drawn uniformly per world from the counter RNG.
+# [cold start] Cold start in an unknown thermal environment — heaters at zero and no stored calibration (the factory calibration table is withheld from the controller).
+# the ambient is anywhere in 0-105 degC (the printed closed-loop range, LM26-S slide 9. textbook cold start), drawn uniformly per world from the counter RNG.
 # the laser static error (+-20 GHz) and the per-ring offsets come from the config (realize).
 # `laser_turn_on_s` > 0 ramps the lines on from zero (assumed).
 def assembly_cold_start(

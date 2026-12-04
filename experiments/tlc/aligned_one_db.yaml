@@ -1,5 +1,5 @@
 # All rings begin locked. At 10 ms, an extra 1 dB of fibre loss reduces their input power.
-extends: g26
+extends: lightmatter_2026_eight_ring_transmitter
 meta: {name: tlc_aligned_one_db, kind: experiment, description: "fibre loss +1 dB at 10 ms; TLC matrix"}
 controller_interface:
   knowledge: [line_grid, ring_to_line, model_nominal]

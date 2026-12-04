@@ -12,7 +12,7 @@ monitor at a fraction alpha of the peak on the red side. The scenarios here:
 - the standalone cold start of all rings at once (the wrong-line and duplicate-line hazard that the WDM supervisor
   exists for).
 
-The aggressor runs (A1, A2) are in test_ctrl_b_ramp_aggressor.py (slow).
+The aggressor runs (nearby heater cycle, periodic heater ramp) are in test_ctrl_b_ramp_aggressor.py (slow).
 
 Reported numbers (printed; pytest -s): lock error (jitter rms and max about the steady detuning, pm), offset from the
 static OMA optimum (pm and OMA penalty dB), lock-excursion count (5 pm threshold, 1 pm hysteresis about the steady

@@ -1,23 +1,23 @@
 setup_version: v1
 export_version: v2
-device: g26
+device: lightmatter_2026_eight_ring_transmitter
 
 meta:
-  name: acc_b2_laser_failover
+  name: acc_connector_remate
   kind: experiment
-  description: B2 laser failover on line 0, pi_lock_c
+  description: connector remate connector re-mates, pi_lock_c
 
 controller:
   name: pi_lock_c
 
 scenario:
-  name: laser_failover
+  name: connector_remate
   params:
-    line: 0
-    t_fail_s: 0.01
-    gap_s: 0.0
-    dfreq_step_ghz: 10.0
-    dpower_db: -1.0
+    n_remates: 10
+    interval_s: 0.05
+    t0_s: 0.01
+    mean_db: 0.43
+    dark_s: 0.0
 
 metrics:
   lock_threshold_pm: 5.0
@@ -25,7 +25,7 @@ metrics:
 
 experiment:
   kind: run
-  duration_s: 0.05
+  duration_s: 0.52
   seeds:
     device: 0
     uncertainty: 0
@@ -37,24 +37,23 @@ experiment:
     duration_s: 0.02
     window_s: 0.005
   acceptance:
-    - id: B2-relock
-      metric: locked_final
-      reduce: all
-      op: ==
-      value: 1
-      source: re-lock on the line (wrong-line rule)
-    - id: B2-line
+    - id: connector-remate-lock
+      metric: max_abs_lock_error_pm
+      op: <=
+      value: 5.0
+      source: 04 section 4 (5 pm lock budget)
+    - id: connector-remate-line
       metric: wrong_line_rings
       op: ==
       value: 0
       source: wrong-line rule
-    - id: B2-hop
+    - id: connector-remate-hop
       metric: fsr_hop_events
       reduce: sum
       op: ==
       value: 0
       source: BND-2
-    - id: B2-ber
+    - id: connector-remate-ber
       metric: ber_mean
       op: <=
       value: 1.0e-09

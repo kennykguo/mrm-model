@@ -85,7 +85,7 @@ def test_order_changes_count_a_hop_that_max_detuning_misses():
     assert np.max(np.abs(ring_zero_pm)) == pytest.approx(m["max_abs_detuning_pm"][0, 0])
     assert m["max_abs_detuning_pm"][0, 0] < 5000.0
     assert np.array_equal(m["world"]["order_changes"], m["order_changes"].sum(axis=1))
-    exp = experiment.io_load_experiment(ROOT / "experiments" / "acceptance" / "a4_soak.yaml")
+    exp = experiment.io_load_experiment(ROOT / "experiments" / "acceptance" / "thermal_soak.yaml")
     crit = [c for c in scoring.assembly_criteria(exp.helper_extension_option("acceptance")) if c.id == "A4-hop"]
     assert len(crit) == 1 and crit[0].metric == "order_changes"
     ev = experiment.validation_experiment_criteria(crit, {"main": m})
@@ -341,5 +341,5 @@ def test_worked_device_resolves_from_the_engine_guide():
 
 def test_controller_readme_states_the_swing_of_its_a1_number():
     text = (ROOT / "examples" / "controllers" / "README.md").read_text()
-    a1 = text.split("The slide-10 aggressor (A1)")[1].split("\n- ")[0]
+    a1 = text.split("The nearby heater cycle")[1].split("\n- ")[0]
     assert "20 K swing" in a1 and "heater authority" in a1

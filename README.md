@@ -2,11 +2,11 @@
 
 [Set up an experiment and find disturbances and controllers](experiments/README.md).
 
-`mrm` simulates eight rings on a shared optical bus. You choose the device properties, decide what happens over time, and record the response. The default G26 bank combines published measurements, solver calculations and assumptions. A **world** is one realization of the whole bank.
+`mrm` simulates eight rings on a shared optical bus. You choose the device properties, decide what happens over time, and record the response. The default bank (Lightmatter’s 2026 eight-ring transmitter) combines published measurements, solver calculations and assumptions. A **world** is one realization of the whole bank.
 
 ## Run a thermal experiment
 
-Open [the nearby-heater experiment](experiments/nearby-heater-pi.yaml). The file names the G26 device, the PI controller, the heater site and waveform, and the criteria for keeping a lane locked. To repeat the cycle on eight sampled banks, use [the Monte Carlo definition](experiments/nearby-heater-monte-carlo.yaml). Both files contain their full setup.
+Open [the nearby-heater experiment](experiments/nearby-heater-pi.yaml). The file names the Lightmatter 2026 transmitter, the PI controller, the heater site and waveform, and the criteria for keeping a lane locked. To repeat the cycle on eight sampled banks, use [the Monte Carlo definition](experiments/nearby-heater-monte-carlo.yaml). Both files contain their full setup.
 
 ```sh
 python3.12 -m venv .venv

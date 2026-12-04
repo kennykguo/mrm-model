@@ -1,9 +1,9 @@
-# Example (kind sweep): pi_lock_c crossover frequency x set-point fraction under A1, nominal world; one run per grid
+# Example (kind sweep): pi_lock_c crossover frequency x set-point fraction under nearby heater cycle, nominal world; one run per grid
 # point (9 runs). Grid keys are config paths (controller.params.* included), alt:<path>, corner or controller.
-extends: g26
+extends: lightmatter_2026_eight_ring_transmitter
 meta: {name: sweep_pi_gains, kind: experiment}
 controller: {name: pi_lock_c}
-scenario: {name: a1, params: {phase_s: 0.06535}}
+scenario: {name: nearby_heater_cycle, params: {phase_s: 0.06535}}
 experiment:
   kind: sweep
   duration_s: 0.1357

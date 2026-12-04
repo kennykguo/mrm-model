@@ -1,6 +1,6 @@
 setup_version: v1
 export_version: v2
-device: g26
+device: lightmatter_2026_eight_ring_transmitter
 
 meta:
   name: tlc_ext_kick

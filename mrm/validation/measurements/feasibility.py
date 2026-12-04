@@ -86,8 +86,8 @@ def physics_aggressor_feasibility(
             # the delta_t_per_period reading uses the symmetric triangle waveform.
             rd_ = {"delta_t_per_period": "symmetric_triangle"}.get(rd, rd)
             # build the A1 or A2 aggressor scenario at the replicas' site.
-            sc = (library.assembly_a1_slide10_aggressor(site=site, victim_ring=victim) if which == "a1" else
-                  library.assembly_a2_808_aggressor(site=site, victim_ring=victim, reading=rd_ or "symmetric_triangle"))
+            sc = (library.assembly_nearby_heater_cycle(site=site, victim_ring=victim) if which == "a1" else
+                  library.assembly_periodic_heater_ramp(site=site, victim_ring=victim, reading=rd_ or "symmetric_triangle"))
             per = sc.aggressors[0].target.period_s
             t_base = float(sc.defaults.get("thermal.t_base_k", 298.15))
             # run n_periods aggressor periods.

@@ -113,6 +113,6 @@ def test_usage_errors_exit_2_and_dry_run_honours_threads(exp_file, capsys):
 def test_acceptance_all_dry_run(capsys):
     assert cli.io_run_command(["acceptance", "--all", "--dry-run"]) == 0
     out = capsys.readouterr().out
-    for name in ("acc_a1_slide10_aggressor", "acc_a4_soak", "acc_a7_reloma_plane", "acc_b5_cold_start"):
+    for name in ("acc_nearby_heater_cycle", "acc_thermal_soak", "acc_optical_contrast_map", "acc_cold_start"):
         assert f"dry run: {name}" in out
     assert "convergence_c1" in out                        # the soak's mandatory convergence experiment is costed

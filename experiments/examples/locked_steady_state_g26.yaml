@@ -1,6 +1,6 @@
-# Example (kind locked_steady_state, bound BND-4): the locked steady state of every g26 ring over ambient 0-105 degC
+# Example (kind locked_steady_state, bound BND-4): the locked steady state of every Lightmatter 2026 ring over ambient 0-105 degC
 # and bias 1.0-3.75 V (no time stepping): code-range coverage, FSR-hop and wrong-line risk, the oracle relOMA map.
-extends: g26
+extends: lightmatter_2026_eight_ring_transmitter
 meta: {name: locked_steady_state_g26, kind: experiment}
 experiment:
   kind: locked_steady_state

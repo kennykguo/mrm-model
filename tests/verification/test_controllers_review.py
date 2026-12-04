@@ -333,7 +333,7 @@ def test_feedforward_docstring_die_sensor_sees_the_aggressor():
     assert re.search(r"die sensor sees a local aggressor", doc)
     c = _cfg()
     t_die = {}
-    for name, sc in (("a1", library.assembly_a1_slide10_aggressor()), ("static", library.assembly_static())):
+    for name, sc in (("a1", library.assembly_nearby_heater_cycle()), ("static", library.assembly_static())):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             r = runner.physics_run_scenario(c, None, sc, duration_s=2e-3, heater_code="locked_steady_state", settle=True, **_RUN)

@@ -38,7 +38,7 @@ M_ID_PLUS, M_ID_MINUS, M_RUN = 0, 1, 2      # bias identification +, identificat
 # bias also changes loss.
 # its measured slope can therefore hold monitor power by changing loss rather than detuning, and can even be positive for some rings.
 # the default 1.0–2.2 V window around 1.6 V costs OMA versus the 1.05 V relOMA optimum.
-# without heater-PI fallback, slow recentering can supply only about 0.75 codes/update, roughly ten times too little for A1.
+# without heater-PI fallback, slow recentering can supply only about 0.75 codes/update, roughly ten times too little for nearby heater cycle.
 # recorded errors reached 470 pm.
 # fallback restores heater correction when bias authority is exhausted.
 # outer_gain defaults to 1/50 per update, well below inner gain.

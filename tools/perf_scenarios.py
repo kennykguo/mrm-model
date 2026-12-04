@@ -11,7 +11,7 @@ exactly 0 everywhere.
 
 Scenarios (g26 preset, B = 1 nominal world unless stated, fixed 1 us ticks, seeds 0):
   steady_pi       compiled PI lock (pi_lock_c) from the settled warm start at the steady-state codes, static, 40 ms
-  a1_pi           pi_lock_c under the A1 slide-10 aggressor (phase P/2, default g26 site: 55 um from ring 0's PD),
+  a1_pi           pi_lock_c under the nearby heater cycle (phase P/2, default g26 site: 55 um from ring 0's PD),
                   one period (130.7 ms). The old baseline in runs/performance-benchmark-baseline was recorded with the earlier site
                   (0, 30) um and the PD on the far side (ring.thermal.pd_offset_um=[0,-25]): record a new baseline
                   before you compare a1_pi again (archive/docs/handoff/perf.md, "Layout change of 2026-10-10")
@@ -105,7 +105,7 @@ def run_one(name: str, plant_kw: dict):
     elif name == "a1_pi":
         cfg = load_g26()
         res = runner.physics_run_scenario(cfg, registry.assembly_controller("pi_lock_c", {}),
-                         library.assembly_a1_slide10_aggressor(phase_s=library.A1_PERIOD_S / 2), duration_s=library.A1_PERIOD_S,
+                         library.assembly_nearby_heater_cycle(phase_s=library.HEATER_CYCLE_PERIOD_S / 2), duration_s=library.HEATER_CYCLE_PERIOD_S,
                          record=record_specs(10, "mean"), heater_code="locked_steady_state",
                          reset_protocol="branch_high", settle=True, **common)
     elif name == "laser_step":
