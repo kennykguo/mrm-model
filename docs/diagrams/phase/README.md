@@ -44,7 +44,7 @@ loss changes and coupling changes need not make a ring notch shallower or deeper
 
 ## construction
 
-[design and coverage](DESIGN.md) · [layout generator](../../../tools/build_phase_diagrams.py) · [style guide](../../../EXCALIDRAW.md)
+[design and coverage](DESIGN.md) · [layout generator](../../../tools/build_phase_diagrams.py) · [style guide](../../contributing/draw-device-diagrams.md)
 
 the generator writes native Excalidraw elements. previews are exported with the official Excalidraw renderer after measuring the supplied font.
 `render-report.json`, `validation.json`, and `viewer-validation.json` record export and layout checks.

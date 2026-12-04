@@ -1,8 +1,8 @@
-# taste
+# How to explain the model
 
 explain extremely bottoms up, in plain simple english, in a way that is extremely simple to read once and then you get it. i should have a strong feeling of 'wow i really get it this time' after reading
 
-before each walkthrough, read this guide and check the latest entry in [READABILITY_PASS.md](../archive/docs/READABILITY_PASS.md). pick up at the last unresolved step.
+before each walkthrough, read this guide and check the latest entry in [READABILITY_PASS.md](../../archive/docs/READABILITY_PASS.md). pick up at the last unresolved step.
 
 for thermal explanations, start at the first unfamiliar piece of heat physics. assume i know EE, including RC circuits, phasors, and ODEs. use that knowledge to explain what heat enters, where it flows, how much stays in the material, and what temperature we read. walk one concrete example from the physical setup through the equation to the code.
 

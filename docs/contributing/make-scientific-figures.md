@@ -116,7 +116,7 @@ use a small, muted palette. color must identify a physical region, quantity, or 
 
 ## reference examples
 
-the approved examples are the pn-junction figures generated on 29 october 2026 —
+These four PN-junction examples are saved in Kenny’s local visualization folder. For diagrams included in the repository, open the [diagram index](../diagrams/README.md).
 
 - [charge and electric field](/Users/kenny/.codex/visualizations/2026/10/29/01a188b0-ed14-7dd0-9dd4-bcfac0719cd7/pn-charge-and-field.png)
 - [potential and energy bands](/Users/kenny/.codex/visualizations/2026/10/29/01a188b0-ed14-7dd0-9dd4-bcfac0719cd7/pn-potential-and-bands.png)

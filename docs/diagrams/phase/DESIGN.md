@@ -1,7 +1,7 @@
 # phase.py visual companion
 
 build native, editable Excalidraw diagrams from the current phase.py walkthrough.
-use EXCALIDRAW.md and the supplied 39-element ring drawing as the style reference.
+use the [diagram guide](../../contributing/draw-device-diagrams.md) and the supplied 39-element ring drawing as the style reference.
 preserve that supplied drawing. use Excalifont, size 36, dark sketch strokes, and transparent fills.
 add no equations. use short labels, physical geometry, directions, and schematic graphs.
 keep physical views separate from the final calculation-flow drawing.
