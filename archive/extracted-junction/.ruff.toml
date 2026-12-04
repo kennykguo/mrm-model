@@ -1,2 +1,0 @@
-# preserve the original device study outside the active lint scope.
-exclude = ["*.py"]

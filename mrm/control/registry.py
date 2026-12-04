@@ -19,6 +19,11 @@ __all__ = ["RegistryError", "assembly_register_controller", "helper_unregister_c
 _NAME_RE = re.compile(r"^[a-z][a-z0-9_]*$")       # a registered name is a lower-case identifier
 # name -> class, factory or "module:Class" string (a string is imported on the first resolve)
 _REGISTRY: dict[str, Any] = {
+    "tlc": "mrm.control.tlc.controller:TlcController",
+    "tlc_pi": "mrm.control.tlc.controller:TlcPiController",
+    "tlc_arm2": "mrm.control.tlc.controller:TlcArm2Controller",
+    "tlc_wdm": "mrm.control.tlc.hybrid:TlcWdmController",
+    "tlc_software_strict_aligned_thermal_fade": "mrm.control.tlc.aligned_thermal_fade:AlignedThermalFadeStrictTLC",
     "composite": "mrm.control.api:CompositeController",
 }
 _RESOLVED: dict[str, Any] = {}                     # name or path -> the imported class or factory (cache)

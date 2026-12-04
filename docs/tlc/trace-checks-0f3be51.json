@@ -1,0 +1,23 @@
+[
+  {
+    "original_run": "20261203T235814Z_a2d1cdb3",
+    "final_run": "20261204T004700Z_a2d1cdb3",
+    "experiment": "tlc_aligned_one_db",
+    "datasets": 110,
+    "differences": []
+  },
+  {
+    "original_run": "20261204T000018Z_d98c5f3c",
+    "final_run": "20261204T004758Z_d98c5f3c",
+    "experiment": "tlc_a1_pd_adjacent",
+    "datasets": 110,
+    "differences": []
+  },
+  {
+    "original_run": "20261203T235914Z_11542bf3",
+    "final_run": "20261204T004907Z_11542bf3",
+    "experiment": "tlc_a1_pd_adjacent",
+    "datasets": 110,
+    "differences": []
+  }
+]

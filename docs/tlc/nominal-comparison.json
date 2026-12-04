@@ -1,0 +1,134 @@
+{
+  "plant_revision": "fbb6f37",
+  "fork_revision": "ca25c5e544f18ee916e0ce331907812170bf9b5f",
+  "runs": [
+    {
+      "run_id": "20261203T235814Z_a2d1cdb3",
+      "experiment": "tlc_aligned_one_db",
+      "controller": "tlc_software_strict_aligned_thermal_fade",
+      "seeds": {
+        "device": 0,
+        "noise": 0,
+        "scenario": 0,
+        "uncertainty": 0
+      },
+      "worlds": 1,
+      "assigned_locks": 8,
+      "wrong_line": 0,
+      "rings": 8,
+      "mean_trace_rms_pm": 2.9369867411470656
+    },
+    {
+      "run_id": "20261204T000018Z_d98c5f3c",
+      "experiment": "tlc_a1_pd_adjacent",
+      "controller": "tlc_arm2",
+      "seeds": {
+        "device": 0,
+        "noise": 0,
+        "scenario": 0,
+        "uncertainty": 0
+      },
+      "worlds": 1,
+      "assigned_locks": 2,
+      "wrong_line": 5,
+      "rings": 8,
+      "mean_trace_rms_pm": 1425.1533019377637
+    },
+    {
+      "run_id": "20261203T235914Z_11542bf3",
+      "experiment": "tlc_a1_pd_adjacent",
+      "controller": "tlc_software_strict_aligned_thermal_fade",
+      "seeds": {
+        "device": 0,
+        "noise": 0,
+        "scenario": 0,
+        "uncertainty": 0
+      },
+      "worlds": 1,
+      "assigned_locks": 7,
+      "wrong_line": 0,
+      "rings": 8,
+      "mean_trace_rms_pm": 11.358814409123347
+    },
+    {
+      "run_id": "20261203T235843Z_a92bacc4",
+      "experiment": "tlc_aligned_one_db",
+      "controller": "tlc_arm2",
+      "seeds": {
+        "device": 0,
+        "noise": 0,
+        "scenario": 0,
+        "uncertainty": 0
+      },
+      "worlds": 1,
+      "assigned_locks": 0,
+      "wrong_line": 0,
+      "rings": 8,
+      "mean_trace_rms_pm": 59.291440607149745
+    },
+    {
+      "run_id": "20261204T001235Z_11298eb3",
+      "experiment": "tlc_hotspot_and_fade",
+      "controller": "tlc_arm2",
+      "seeds": {
+        "device": 0,
+        "noise": 0,
+        "scenario": 0,
+        "uncertainty": 0
+      },
+      "worlds": 1,
+      "assigned_locks": 0,
+      "wrong_line": 7,
+      "rings": 8,
+      "mean_trace_rms_pm": 2973.9395197808376
+    },
+    {
+      "run_id": "20261204T000119Z_67f8cd76",
+      "experiment": "tlc_hotspot_and_fade",
+      "controller": "tlc_software_strict_aligned_thermal_fade",
+      "seeds": {
+        "device": 0,
+        "noise": 0,
+        "scenario": 0,
+        "uncertainty": 0
+      },
+      "worlds": 1,
+      "assigned_locks": 0,
+      "wrong_line": 7,
+      "rings": 8,
+      "mean_trace_rms_pm": 1843.9129765463074
+    },
+    {
+      "run_id": "20261203T235902Z_39c974ae",
+      "experiment": "tlc_power_step",
+      "controller": "tlc_arm2",
+      "seeds": {
+        "device": 0,
+        "noise": 0,
+        "scenario": 0,
+        "uncertainty": 0
+      },
+      "worlds": 1,
+      "assigned_locks": 0,
+      "wrong_line": 6,
+      "rings": 8,
+      "mean_trace_rms_pm": 3088.1552400216096
+    },
+    {
+      "run_id": "20261203T235851Z_ffe0f2d6",
+      "experiment": "tlc_power_step",
+      "controller": "tlc_software_strict_aligned_thermal_fade",
+      "seeds": {
+        "device": 0,
+        "noise": 0,
+        "scenario": 0,
+        "uncertainty": 0
+      },
+      "worlds": 1,
+      "assigned_locks": 7,
+      "wrong_line": 0,
+      "rings": 8,
+      "mean_trace_rms_pm": 126.70791831031852
+    }
+  ]
+}

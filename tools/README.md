@@ -13,3 +13,13 @@ An ordinary experiment starts with `.venv/bin/mrm run`. The helpers here answer 
 | Clear a stale local compilation cache | [clear_numba_cache.py](clear_numba_cache.py) | Removes cached compiled code. A later simulation recompiles it. |
 
 To run a test or find its last result, see the [test guide](../tests/README.md). To open a saved simulation in a browser, use the [replay exporter](../webviz/export_run.py).
+
+## Compare heater controllers
+
+| What to check | Command from the repository root | What it saves |
+| --- | --- | --- |
+| Final lock after a shared 1 dB drop | `.venv/bin/python -m mrm.cli run experiments/tlc/aligned_one_db.yaml` | Run report, metrics and optical trace |
+| Fade recovery across disturbances | `python -m tools.tlc_fade_compare --corners --repeat` | Paired runs and a report under `runs/tlc-fade-comparison/` |
+| The original 151 controller and thermal comparisons | `bash tools/tlc_run_all.sh --out runs/tlc-matrix/results.md` | One directory per run and a table with the run list |
+
+See the [controller comparison](../docs/tlc/README.md) for the inputs and results.

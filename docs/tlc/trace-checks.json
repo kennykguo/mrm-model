@@ -1,0 +1,58 @@
+[
+  {
+    "original_run": "20261203T235814Z_a2d1cdb3",
+    "final_run": "20261204T002624Z_a2d1cdb3",
+    "experiment": "tlc_aligned_one_db",
+    "datasets": 110,
+    "differences": []
+  },
+  {
+    "original_run": "20261204T000018Z_d98c5f3c",
+    "final_run": "20261204T002843Z_d98c5f3c",
+    "experiment": "tlc_a1_pd_adjacent",
+    "datasets": 110,
+    "differences": []
+  },
+  {
+    "original_run": "20261203T235914Z_11542bf3",
+    "final_run": "20261204T003030Z_11542bf3",
+    "experiment": "tlc_a1_pd_adjacent",
+    "datasets": 110,
+    "differences": []
+  },
+  {
+    "original_run": "20261203T235843Z_a92bacc4",
+    "final_run": "20261204T003154Z_a92bacc4",
+    "experiment": "tlc_aligned_one_db",
+    "datasets": 110,
+    "differences": []
+  },
+  {
+    "original_run": "20261204T001235Z_11298eb3",
+    "final_run": "20261204T003233Z_11298eb3",
+    "experiment": "tlc_hotspot_and_fade",
+    "datasets": 110,
+    "differences": []
+  },
+  {
+    "original_run": "20261204T000119Z_67f8cd76",
+    "final_run": "20261204T003417Z_67f8cd76",
+    "experiment": "tlc_hotspot_and_fade",
+    "datasets": 110,
+    "differences": []
+  },
+  {
+    "original_run": "20261203T235902Z_39c974ae",
+    "final_run": "20261204T003511Z_39c974ae",
+    "experiment": "tlc_power_step",
+    "datasets": 110,
+    "differences": []
+  },
+  {
+    "original_run": "20261203T235851Z_ffe0f2d6",
+    "final_run": "20261204T003543Z_ffe0f2d6",
+    "experiment": "tlc_power_step",
+    "datasets": 110,
+    "differences": []
+  }
+]

@@ -1,1 +1,0 @@
-# archived optical comparison models

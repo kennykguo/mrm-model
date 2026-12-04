@@ -63,3 +63,7 @@ The measurement ID in brackets selects the device condition. Open the printed li
 | [golden](golden/) and [hdl](hdl/) | Does the simulation still reproduce a saved result, and does the hardware-language controller replay the saved commands? |
 | [perf](perf/) | How long does this workload take on the machine used for the run? |
 | [data](data/) | Which small inputs do the software tests run against? |
+
+## Thermal locking controller
+
+The tests in [tlc](tlc) check how the controller reads monitors, sets heaters and uses only released device information. The [1 dB recovery check](tlc/test_aligned_fade_experiment.py) runs the public experiment and checks the final lock and wavelength on every ring. Two source-comparison tests also use the original four-ring simulation. Set `ECE496_PATH` to a checkout of [the source at ae9556b](https://github.com/msilve160/ECE496_project/tree/ae9556b80fbc08bf1bd207d6b6dee69eabeeb0a4) to include them.
