@@ -1,0 +1,19 @@
+{
+  "solver": "Meep 1.34.0",
+  "coordinates": "cylindrical (r, z)",
+  "angular_order": 89,
+  "resolution_px_per_um": 50,
+  "cell_nm": 20.0,
+  "radius_um": 7.5,
+  "width_um": 0.4,
+  "height_um": 0.2,
+  "pml_um": 1.0,
+  "grid_shape": [
+    495,
+    230
+  ],
+  "lambda_res_um": 1.3379439155724757,
+  "q_radiation": 3776710598192.685,
+  "n_eff_bend": 2.5268926012179422,
+  "seconds": 268.9
+}
