@@ -116,6 +116,14 @@ def short(value: float) -> str:
     return f"{float(value):.6g}"
 
 
+# format a part value with an SI suffix that LTspice reads, such as 4.33522k or 92.2675p.
+def eng(value: float) -> str:
+    for scale, suffix in ((1e3, "k"), (1.0, ""), (1e-3, "m"), (1e-6, "u"), (1e-9, "n"), (1e-12, "p"), (1e-15, "f")):
+        if abs(value) >= scale:
+            return f"{value / scale:.6g}{suffix}"
+    return f"{float(value):.6g}"
+
+
 # parameters that every ring shares go on the top sheet as .param lines. the rest go on each ring instance.
 # returns ({shared name: value}, [per-ring {name: value}]).
 def split_ring_parameters(bank: generate.Bank) -> tuple[dict[str, float], list[dict[str, float]]]:
@@ -573,10 +581,6 @@ a ring is not in its own row. the ring sheet contains the heat of the ring itsel
     for name, (gain, tau) in named_cells.items():
         thermal[f"r{name}"], thermal[f"c{name}"] = gain, tau / gain
     monitor_full_scale_a = bank.monitor["lsb"][0] * bank.monitor["full"][0]
-    lock_shift_nm = [1e9 * (shared["s0"] * ((t - shared["tref"]) + 0.5 * shared["beta"] * (t - shared["tref"]) ** 2))
-                     for t in bank.lock["t_ring_k"]]
-    # the phase is made linear around the shift that the rings hold when locked
-    junction_shift_nm = 1e9 * mean_junction_shift_m(bank, {**shared, **per_ring[0]})
     groups = {
         "laser lines - wavelength (m) and power at the chip input (W)":
             {**{f"lam{l}": bank.line_wavelength_m[l] for l in range(n_lines)}, "plaser": bank.line_power_w[0]},
@@ -584,7 +588,7 @@ a ring is not in its own row. the ring sheet contains the heat of the ring itsel
         "data - share of ones, bias (V), swing (V), drivers on (1) or off (0)":
             {"rho": bank.ones_density, "vbias": bank.bias_v[0], "swing": bank.swing_v, "traffic": 1.0},
         "ring design, the same for all rings - spice/mrm_cells.lib explains each name":
-            {**shared, "shref": round(float(np.mean(lock_shift_nm)) + junction_shift_nm, 2)},
+            {**shared, "shref": phase_reference_shift_nm(bank, shared, per_ring)},
         "junction - series resistance (ohm), capacitance at 0 V (F) and exponent, switching heat (W), driver heat (W)":
             {"rsj": bank.junction["series_resistance_ohm"], "cj0": bank.junction["capacitance_f"],
              "mcj": bank.junction["capacitance_exponent"], "kq": bank.driver["kq"][0], "pdrv": bank.driver["pdrv"][0]},
@@ -651,6 +655,84 @@ def mean_round_trip_amplitude(bank: generate.Bank, values: dict[str, float]) -> 
 def mean_junction_shift_m(bank: generate.Bank, values: dict[str, float]) -> float:
     levels = (bank.bias_v[0] - bank.swing_v / 2, bank.bias_v[0] + bank.swing_v / 2)
     return float(values["lamres"] * values["kjn"] * np.mean([depletion(v, values["vbi"]) for v in levels]))
+
+
+# heat-driven resonance shift of a ring at temperature t_k (nm).
+def heat_shift_nm(values: dict[str, float], t_k: float) -> float:
+    rise_k = t_k - values["tref"]
+    return float(1e9 * values["s0"] * (rise_k + 0.5 * values["beta"] * rise_k ** 2))
+
+
+# the shift around which every tap makes its phase a straight line (nm).
+# it is the mean shift of the locked rings, rounded to 0.01 nm.
+def phase_reference_shift_nm(bank: generate.Bank, shared: dict[str, float], per_ring: list[dict[str, float]]) -> float:
+    lock_shift_nm = [heat_shift_nm(shared, t_k) for t_k in bank.lock["t_ring_k"]]
+    junction_shift_nm = 1e9 * mean_junction_shift_m(bank, {**shared, **per_ring[0]})
+    return round(float(np.mean(lock_shift_nm)) + junction_shift_nm, 2)
+
+
+# the numbers of one tap - one ring at one laser line of wavelength lam (m) - from the same equations as tap.asc.
+# phi0 (rad) and kphi (rad/nm) give the phase, phi = phi0 + kphi*(shift - shref).
+# bits holds one record for data bit 0 and one for data bit 1.
+# each record has the conductances of the divider and the junction shift of that bit (nm).
+# the through conductance is through_min + through_span*sin(phi/2)^2.
+def tap_numbers(bank: generate.Bank, values: dict[str, float], lam: float, shref_nm: float) -> dict:
+    # a ring that is shifted red by shref sees the line as an unshifted ring sees a line that is shref more blue
+    cold = lam - shref_nm * 1e-9
+    offset = cold - values["lamres"]
+    # effective index at that wavelength, expanded around the cold resonance with the group index ng and its slope dng
+    index = values["neff"] + (values["neff"] - values["ng"]) * offset / values["lamres"] \
+        - 0.5 * values["dng"] * offset ** 2 / values["lamres"]
+    kt = values["k2t"] * np.exp(values["dk2t"] * (lam - values["lamres"]))
+    kd = values["k2d"] * np.exp(values["dk2d"] * (lam - values["lamres"]))
+    t1, t2 = np.sqrt(1 - kt), np.sqrt(1 - kd)
+    bits = []
+    for volts in (bank.bias_v[0] - bank.swing_v / 2, bank.bias_v[0] + bank.swing_v / 2):
+        depth = depletion(volts, values["vbi"])
+        # reverse bias removes carriers from the junction, and thus lowers the loss for each metre
+        loss = values["alpha"] - values["ka"] * depth
+        # a is the field that remains after one turn of length len
+        a = float(np.exp(-0.5 * loss * values["len"]))
+        lost = kt * (1 - t2 ** 2 * a ** 2 - kd * a)
+        # anh is the part of the loss that makes no heat - it scatters the light out of the ring
+        heat_share = 1 - values["anh"] / loss
+        bits.append({"drop": float(kt * kd * a), "absorb": float(heat_share * lost),
+                     "scatter": float((1 - heat_share) * lost), "through_min": float((t1 - t2 * a) ** 2),
+                     "through_span": float(4 * t1 * t2 * a),
+                     "junction_shift_nm": float(1e9 * values["lamres"] * values["kjn"] * depth)})
+    # the phase of one turn is 2*pi*index*len/wavelength. kphi is its slope against the shift, with ng*len the group path.
+    return {"phi0": float(2 * np.pi * index * values["len"] / cold),
+            "kphi": float(2 * np.pi * (values["ng"] + values["dng"] * offset) * values["len"] / cold ** 2 * 1e-9),
+            "bits": bits}
+
+
+# the light at every ring when the bank is locked, from the tap equations.
+# returns (arriving, absorbed), both in W and indexed [ring, line].
+# arriving is the light of a line that reaches the ring. absorbed is the part of it that the ring turns into heat.
+def lock_light(bank: generate.Bank, shared: dict[str, float], per_ring: list[dict[str, float]],
+               shref_nm: float) -> tuple[np.ndarray, np.ndarray]:
+    arriving = np.zeros((bank.n_rings, bank.n_lines))
+    absorbed = np.zeros((bank.n_rings, bank.n_lines))
+    weights = (1 - bank.ones_density, bank.ones_density)
+    for line in range(bank.n_lines):
+        power_w = float(bank.line_power_w[line])
+        for n in bank.bus_order:
+            values = {**shared, **per_ring[n]}
+            tap = tap_numbers(bank, values, float(bank.line_wavelength_m[line]), shref_nm)
+            # the bus section in front of each ring passes the share tin of the light
+            power_w *= values["tin"]
+            arriving[n, line] = power_w
+            passed = 0.0
+            for weight, bit in zip(weights, tap["bits"]):
+                shift_nm = heat_shift_nm(values, bank.lock["t_ring_k"][n]) + bit["junction_shift_nm"]
+                phase = tap["phi0"] + tap["kphi"] * (shift_nm - shref_nm)
+                through = bit["through_min"] + bit["through_span"] * np.sin(0.5 * phase) ** 2
+                # the light divides in the ratio of the conductances, as the current does in the tap
+                total = bit["drop"] + bit["absorb"] + bit["scatter"] + through
+                absorbed[n, line] += weight * power_w * bit["absorb"] / total
+                passed += weight * through / total
+            power_w *= passed
+    return arriving, absorbed
 
 
 # heat in the junction series resistance that the model assigns to random data (W), from its closed form.
@@ -784,6 +866,188 @@ the formula assumes abrupt edges. set `trise` to 8p and run again. slow edges ma
     return s
 
 
+# study sheet - the heater, the heat network and the self-heating loop of one ring, all on one sheet without blocks.
+# it draws ring STEP_RING at its own laser line and repeats the heater step of tx8.asc.
+# the rest of the bank enters as three fixed sources, taken from the locked state.
+def draw_study_heat(bank: generate.Bank, shared: dict[str, float], per_ring: list[dict[str, float]],
+                    cells: dict) -> Sheet:
+    s = UnitSheet()
+    ring = STEP_RING
+    line = bank.ring_to_line[ring]
+    values = {**shared, **per_ring[ring]}
+    lock = bank.lock
+    shref_nm = phase_reference_shift_nm(bank, shared, per_ring)
+    tap = tap_numbers(bank, values, float(bank.line_wavelength_m[line]), shref_nm)
+    arriving, absorbed = lock_light(bank, shared, per_ring, shref_nm)
+    other_lines_w = float(absorbed[ring].sum() - absorbed[ring, line])
+    data_heat_w = model_junction_heat_w(bank)
+    # the temperature under the ring, from the engine's locked state and the ring's own heat paths.
+    # all heat of the ring crosses the body cells. the absorbed light and the data heat cross the core cell first.
+    body_k_per_w = sum(gain for gain, _ in cells["body"])
+    inner_w = float(lock["p_abs_w"][ring]) + data_heat_w
+    under_k = float(lock["t_ring_k"][ring]) - body_k_per_w * (float(lock["p_heater_w"][ring]) + inner_w) \
+        - cells["core"][0] * inner_w
+    code = float(bank.heater_codes[ring])
+    heater = {name: float(bank.heater[name][ring]) for name in ("r0", "tcr", "tref", "vfs", "full")}
+    # the shift that puts the ring on its laser line. there the phase is a multiple of 2*pi.
+    resonance_shift_nm = shref_nm - float(np.arctan2(np.sin(tap["phi0"]), np.cos(tap["phi0"]))) / tap["kphi"]
+    # the temperature rise of the ring that comes from its absorbed light alone
+    self_heat_k = (body_k_per_w + cells["core"][0]) * float(lock["p_abs_w"][ring])
+
+    s.say((0, -20), f"study - heat and self-heating of ring {ring}, on one sheet", size=5)
+    s.say((0, -13), f"""this sheet has no blocks. each part of ring {ring} that makes heat or moves heat is here.
+follow the loop - 1 heater, 2 heat network, 3 resonance shift, 4 light. the light that the ring absorbs is heat. it goes back into panel 2.
+that return path is the self-heating loop. at lock, it adds {self_heat_k:.1f} K to the ring.""")
+
+    # 1 heater
+    s.box(0, 0, 116, 80, "1  heater")
+    s.say((2, 8), f"""Vcode is the heater code. Edac changes the code into a voltage, 0 V to {heater['vfs']:g} V.
+the voltage heats the resistor Rheater.
+Rheater increases {heater['tcr'] * 100:.2f} % for each kelvin. thus a hot heater takes less power.""")
+    source = s.p("voltage", "Vcode", f"PULSE({code:.0f} {code + STEP_CODES:.0f} {num(STEP_S)} 1n 1n 1 2)", (8, 40), "+")
+    s.gnd(source["-"])
+    dac = s.amplifier("Edac", f"{{{heater['vfs']:g}/{heater['full']:.0f}}}", (46, 40))
+    s.w(source["+"], dac["P"])
+    s.lab((28, 40), "code")
+    meter = s.p("voltage", "Vheater_i", "0", (66, 39), "+", 270)
+    s.w(dac["+"], meter["+"])
+    resistor = s.p("res", "Rheater", "R=rheater(V(t_heater))", (94, 39), "A")
+    s.w(meter["-"], resistor["A"])
+    s.gnd(resistor["B"])
+    s.lab((82, 39), "v_heater")
+    s.say((44, 51), "DAC")
+    s.say((62, 45), "ammeter (0 V)")
+    s.say((88, 51), "heater resistor")
+    s.spice((2, 72), f".func rheater(t) {{{heater['r0']:g}*(1+{heater['tcr']:g}*(t-{heater['tref']:g}))}}")
+
+    # 2 heat network
+    s.box(120, 0, 262, 80, "2  heat network")
+    s.say((122, 8), """voltage is temperature and current is heat. 1 V = 1 K and 1 A = 1 W.
+each R with its C is one delay of the heat. R is in K/W. the delay is R x C.
+light heats the ring core first. heater power starts at the heater.
+the two paths then go together through three cells to the substrate, `t_sub`.""")
+    y_top, y_body = 36, 43
+    s.say((128, 19), "light that the ring absorbs")
+    s.feed("f", "Flight", "Vabsorb 1", (142, 28))
+    s.feed("current", "Idata", eng(data_heat_w), (142, 44))
+    s.say((128, 51), "heat from the data\nswitching (fixed)")
+    s.w((142, 28), (150, 28), (150, y_top))
+    s.w((142, 44), (150, 44), (150, y_top), (186, y_top))
+    core_gain, core_tau = cells["core"]
+    s.rc_cell(170, 186, y_top, "Rcore", eng(core_gain), "Ccore", eng(core_tau / core_gain))
+    s.tag("t_ring", (158, y_top), (158, y_top - 4), (162, y_top - 4))
+    node_gain, node_tau = cells["heater_node"]
+    s.rc_cell(212, 228, y_top, "Rhtr", eng(node_gain), "Chtr", eng(node_tau / node_gain))
+    s.feed("bi", "Bpower", "I=V(v_heater)*I(Vheater_i)", (246, y_top), from_left=False)
+    s.w((212, y_top), (246, y_top))
+    s.say((234, y_top - 9), "heater power")
+    s.tag("t_heater", (236, y_top), (236, y_top - 4), (232, y_top - 4))
+    s.w((170, y_body), (228, y_body))
+    s.lab((199, y_body), "t_body")
+    y = y_body
+    for index, (gain, tau) in enumerate(cells["body"], start=1):
+        y = s.rc_cell(190, 206, y, f"Rbody{index}", eng(gain), f"Cbody{index}", eng(tau / gain))
+        s.w((190, y), (206, y))
+    substrate = s.p("voltage", "Vsub", num(round(under_k, 4)), (198, y + 2), "+")
+    s.w((198, y), substrate["+"])
+    s.gnd(substrate["-"])
+    s.tag("t_sub", (190, y), (182, y))
+    s.say((212, y + 4), "the temperature under the ring (K).\nit is fixed on this sheet.")
+
+    # 3 resonance shift
+    s.box(266, 0, 384, 80, "3  resonance shift")
+    s.say((268, 8), f"""heat and junction voltage move the resonance. 1 V = 1 nm.
+the sources are in series. thus their shifts add.
+Bshift_heat - warm silicon slows the light. about {1e9 * values['s0']:.3f} nm for each kelvin.
+Vshift_bit0, Vshift_bit1 - the junction voltage of each data bit adds a small, fixed shift.""")
+    heat_shift = s.p("bv", "Bshift_heat", "V=sheat(V(t_ring))", (310, 48), "+")
+    s.gnd(heat_shift["-"])
+    s.w((282, 48), (338, 48))
+    s.lab((324, 48), "shift_heat")
+    for bit, x in ((0, 282), (1, 338)):
+        junction = s.p("voltage", f"Vshift_bit{bit}", eng(tap["bits"][bit]["junction_shift_nm"]), (x, 40), "-")
+        s.w(junction["-"], (x, 48))
+        s.tag(f"shift{bit}", junction["+"], (x, 31), (x + 4, 31))
+    probe = s.p("bv", "Bdetune", "V=dpm(V(shift0),V(shift1))", (366, 48), "+", lines={"SpiceLine": "tripdv=1e9 tripdt=1p"})
+    s.gnd(probe["-"])
+    s.tag("detune", (366, 48), (366, 44), (370, 44))
+    s.say((350, 58), "probe. detuning in pm.\n0 = the ring is on its laser line.")
+    s.spice((268, 68), f""".func sheat(t) {{{num(1e9 * values['s0'])}*((t-{values['tref']:g})+{num(0.5 * values['beta'])}*(t-{values['tref']:g})**2)}}
+.func dpm(u,v) {{1000*(0.5*(u+v)-{num(round(resonance_shift_nm, 9))})}}""")
+
+    # 4 light
+    y_light = 86
+    s.box(0, y_light, 262, y_light + 94, f"4  light of laser line {line}")
+    s.say((2, y_light + 8), f"""a current here is light power. 1 A = 1 W. Ibit0 and Ibit1 are the light that arrives at the ring, {1e3 * arriving[ring, line]:.3f} mW in total.
+the data switches the ring between two states. each state gets its share of the time, and thus its share of the light.
+in each state the light divides between four resistors. only Rthrough changes with tuning. the resistor values have no unit.
+on resonance Rthrough is very large, and the light goes to the other three. far from resonance Rthrough is {1 / tap['bits'][0]['through_span']:.2f}.""")
+    weights = (1 - bank.ones_density, bank.ones_density)
+    for bit, y in ((0, y_light + 38), (1, y_light + 68)):
+        numbers = tap["bits"][bit]
+        s.say((22, y - 9), f"data bit {bit}", size=4)
+        s.feed("current", f"Ibit{bit}", eng(weights[bit] * arriving[ring, line]), (34, y))
+        s.w((34, y), (150, y))
+        for stem, x, net, role in (("drop", 60, "drop", "to the monitor"), ("absorb", 86, "absorb", "becomes heat"),
+                                   ("scatter", 112, None, "is lost")):
+            pins = s.p("res", f"R{stem}{bit}", eng(1 / numbers[stem]), (x, y), "A")
+            if net is None:
+                s.gnd(pins["B"])
+            else:
+                s.tag(net, pins["B"], (x, y + 8), (x + 3, y + 8))
+            s.say((x - 4, y + 10), role)
+        through = s.p("res", f"Rthrough{bit}", f"R=rthrough{bit}(V(shift{bit}))", (150, y), "B", 90)
+        s.w(through["A"], (176, y))
+        s.say((146, y - 6), "stays on the bus")
+    y_mid = y_light + 53
+    s.w((176, y_light + 38), (176, y_light + 68))
+    bus = s.p("voltage", "Vbus", "0", (196, y_mid), "+")
+    s.w((176, y_mid), bus["+"])
+    s.gnd(bus["-"])
+    s.say((186, y_mid + 8), "ammeter (0 V). the light\nthat stays on the bus.")
+    collector = s.p("voltage", "Vabsorb", "0", (228, y_light + 38), "+")
+    s.gnd(collector["-"])
+    s.tag("absorb", (228, y_light + 38), (228, y_light + 35), (232, y_light + 35))
+    s.feed("current", "Iother", eng(other_lines_w), (212, y_light + 38))
+    s.w((212, y_light + 38), (228, y_light + 38))
+    s.say((196, y_light + 25), "light that the ring absorbs\nfrom the other seven lines (fixed)")
+    s.say((238, y_light + 39), "ammeter (0 V).\nall light that the\nring absorbs.")
+    monitor = s.p("voltage", "Vdrop", "0", (228, y_light + 68), "+")
+    s.gnd(monitor["-"])
+    s.tag("drop", (228, y_light + 68), (228, y_light + 65), (232, y_light + 65))
+    s.say((238, y_light + 69), "ammeter (0 V).\nthe light for\nthe monitor.")
+    lines = [f".param phi0={num(tap['phi0'])} kphi={num(tap['kphi'])} shref={shref_nm:g}"]
+    for bit, numbers in enumerate(tap["bits"]):
+        lines.append(f".func rthrough{bit}(s) {{1/({num(numbers['through_min'])}+{num(numbers['through_span'])}"
+                     f"*sin(0.5*(phi0+kphi*(s-shref)))**2)}}")
+    s.spice((2, y_light + 86), "\n".join(lines))
+
+    # how to use
+    s.box(266, y_light, 384, y_light + 94, "how to use this sheet")
+    s.say((268, y_light + 8), f"""1. click Run.
+2. plot t_ring (K), detune (pm) and I(Vabsorb) (absorbed light, W).
+3. at {num(STEP_S * 1e6)} us, the heater code increases by {STEP_CODES}. this is the same step as on tx8.asc.
+
+the self-heating loop
+   Rabsorb0, Rabsorb1  ->  Vabsorb  ->  Flight  ->  Rcore, Ccore  ->  t_ring
+   ->  Bshift_heat  ->  shift0, shift1  ->  Rthrough0, Rthrough1  ->  Rabsorb0, Rabsorb1
+the ring locks on the side of the resonance where this loop is stable.
+on that side, more heat moves the resonance away from the laser line. the ring then absorbs less.
+
+what this sheet holds fixed, at the values of the locked bank
+   Vsub    the temperature under the ring. on tx8.asc the other rings and the drivers change it.
+   Iother  the light that the ring absorbs from the other seven laser lines.
+   Idata   the heat from the data switching.
+   Ibit0, Ibit1  the light that arrives on line {line}.""")
+    s.spice((268, y_light + 68), f""".tran 0 {num(RUN_STOP_S)} 0 1u
+* light power is milliamps and microamps on this sheet. thus the tolerances are small.
+.options reltol=1e-4 vntol=1e-9 abstol=1e-13
+* the ring can also be stable when it is cold. these lines start it in the locked state.
+.options noopiter gminsteps=0
+.nodeset V(t_ring)={lock['t_ring_k'][ring]:.2f}""")
+    return s
+
+
 # write every sheet and symbol of the circuit view.
 def main() -> None:
     bank = generate.load_bank()
@@ -798,7 +1062,9 @@ def main() -> None:
     draw_bank(bank, shared, per_ring, cells).write(CIRCUIT_DIR / "tx8.asc")
     draw_study_rlc(bank, shared, per_ring).write(CIRCUIT_DIR / "study_ring_rlc.asc")
     draw_study_modulator(bank).write(CIRCUIT_DIR / "study_modulator.asc")
-    for name in ("tap.asc", "tap.asy", "ring.asc", "ring.asy", "tx8.asc", "study_ring_rlc.asc", "study_modulator.asc"):
+    draw_study_heat(bank, shared, per_ring, cells).write(CIRCUIT_DIR / "study_heat.asc")
+    for name in ("tap.asc", "tap.asy", "ring.asc", "ring.asy", "tx8.asc", "study_ring_rlc.asc", "study_modulator.asc",
+                 "study_heat.asc"):
         print(f"wrote spice/circuit/{name}")
 
 

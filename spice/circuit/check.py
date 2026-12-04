@@ -6,10 +6,12 @@
 # case 2 - tx8.asc after the heater step, against the engine's open-loop traces.
 # case 3 - study_modulator.asc, against the model's formula for switching heat.
 # case 4 - study_ring_rlc.asc, against the exact ring response that tap.asc uses.
+# case 5 - study_heat.asc, one ring on one sheet, against the same ring of the engine at rest and after the heater step.
 # the script prints one table per case and exits with code 1 when a difference exceeds its limit.
 
 from __future__ import annotations
 
+import functools
 import re
 import sys
 import tempfile
@@ -37,6 +39,12 @@ def simulate(sheet: str, work_dir: Path, edit=lambda text: text) -> tuple[dict[s
     netlist.write_text(edit(netlist_from_schematic(CIRCUIT_DIR / sheet)))
     waveforms = ltspice.read_raw(ltspice.run_netlist(netlist))
     return waveforms, ltspice.read_log(netlist)
+
+
+# the engine's open-loop traces of the heater step. two cases use them, so they are computed once.
+@functools.cache
+def engine_step_traces() -> dict[str, np.ndarray]:
+    return verify.python_traces(verify.STEP_CASES[0])
 
 
 # print one row and return whether the difference is inside the limit.
@@ -74,7 +82,7 @@ def check_bank(bank: generate.Bank, work_dir: Path) -> bool:
             ("monitor code", lock["i_monitor_a"] / bank.monitor["lsb"], monitor_code, 60.0)):
         passed &= row(label, reference[0], circuit[0], float(np.max(np.abs(circuit - reference))), limit)
 
-    python = verify.python_traces(verify.STEP_CASES[0])
+    python = engine_step_traces()
     n_ticks = int(round(build.RUN_STOP_S / verify.TICK_S))
     tick_end_s = (np.arange(n_ticks) + 1) * verify.TICK_S
     edge = (tick_end_s > build.STEP_S - verify.TICK_S) & (tick_end_s <= build.STEP_S + verify.EDGE_WINDOW_S)
@@ -160,11 +168,52 @@ def check_rlc(bank: generate.Bank, work_dir: Path) -> bool:
     return passed
 
 
+# case 5 - the flat sheet of ring build.STEP_RING. the rest of the bank is fixed on it at the locked state.
+def check_heat(bank: generate.Bank, work_dir: Path) -> bool:
+    def precise(text: str) -> str:
+        return text.replace(".tran", ".options numdgt=15 plotwinsize=0\n.tran", 1)
+
+    waveforms, _ = simulate("study_heat.asc", work_dir, precise)
+    time_s = waveforms["time"]
+    ring, lock = build.STEP_RING, bank.lock
+    circuit = {"t_ring_k": waveforms["v(t_ring)"], "detuning_m": waveforms["v(detune)"] * 1e-12,
+               "p_abs_w": waveforms["i(vabsorb)"], "p_heater_w": waveforms["v(v_heater)"] * waveforms["i(vheater_i)"]}
+    print(f"\nstudy_heat.asc at rest - ring {ring} alone, with the rest of the bank fixed")
+    print(f"  {'quantity':34s}{'python':>16s}{'circuit':>16s}{'diff':>14s}{'limit':>10s}")
+    passed = True
+    for label, name, scale, limit in (("ring temperature (K)", "t_ring_k", 1.0, 0.01),
+                                      ("heater power (mW)", "p_heater_w", 1e3, 0.005),
+                                      ("absorbed light (uW)", "p_abs_w", 1e6, 1.0),
+                                      ("detuning (pm)", "detuning_m", 1e12, 0.3)):
+        reference, value = float(lock[name][ring]) * scale, float(circuit[name][0]) * scale
+        passed &= row(label, reference, value, abs(value - reference), limit)
+
+    python = engine_step_traces()
+    n_ticks = int(round(build.RUN_STOP_S / verify.TICK_S))
+    tick_end_s = (np.arange(n_ticks) + 1) * verify.TICK_S
+    edge = (tick_end_s > build.STEP_S - verify.TICK_S) & (tick_end_s <= build.STEP_S + verify.EDGE_WINDOW_S)
+    print(f"\nstudy_heat.asc after the heater step - {n_ticks} engine ticks, {time_s.size} circuit points")
+    print(f"  {'quantity':34s}{'largest change':>16s}{'':16s}{'largest diff':>14s}{'limit':>10s}{'':6s}{'at the edge':>12s}")
+    for label, name, scale, floor in (("ring temperature (K)", "t_ring_k", 1.0, 0.01),
+                                      ("absorbed light (uW)", "p_abs_w", 1e6, 1.0),
+                                      ("detuning (pm)", "detuning_m", 1e12, 0.3)):
+        traced = np.interp(tick_end_s, time_s, circuit[name]) * scale
+        reference = python[name][:n_ticks, ring] * scale
+        change = float(np.max(np.abs(reference - reference[0])))
+        error = np.abs(traced - reference)
+        limit = verify.TRACE_LIMIT_FRACTION * change + floor
+        ok = float(np.max(error[~edge])) <= limit
+        passed &= ok
+        print(f"  {label:34s}{change:16.4f}{'':16s}{float(np.max(error[~edge])):14.2e}{limit:10.1e}"
+              f"  {'ok  ' if ok else 'FAIL'}{float(np.max(error[edge])):12.2e}")
+    return passed
+
+
 # run every case and report.
 def main() -> int:
     bank = generate.load_bank()
     with tempfile.TemporaryDirectory() as folder:
-        results = [check(bank, Path(folder)) for check in (check_bank, check_modulator, check_rlc)]
+        results = [check(bank, Path(folder)) for check in (check_bank, check_modulator, check_rlc, check_heat)]
     print("\n" + ("all cases agree" if all(results) else "some cases disagree"))
     return 0 if all(results) else 1
 

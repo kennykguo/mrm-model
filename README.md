@@ -67,6 +67,12 @@ Thermal FEM mesh
 
 ![Heat solution on the eight-ring FEM mesh](thermal-bank-mesh/fem-render/thermal-fem-mesh.png)
 
+SPICE model (in progress). It repeats the plant in a second solver. [Netlists and checks](spice/README.md) · [Drawn circuit](spice/circuit/README.md)
+
+![Heat network of one ring as resistors and capacitors](spice/circuit/pictures/heat_network.png)
+
+![Light divider of one ring, which feeds its self-heating](spice/circuit/pictures/heat_light_divider.png)
+
 ## Where should I look next?
 
 | What I want to know | Where to start |

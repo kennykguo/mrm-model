@@ -15,8 +15,24 @@ open `tx8.asc` in LTspice and click **Run**. the run takes about 30 seconds and 
 | `tap.asc` | one ring and one laser line. it is a current divider. each ring contains eight. |
 | `study_ring_rlc.asc` | the ring resonance as an RLC circuit. an AC sweep. run it alone. |
 | `study_modulator.asc` | the modulator diode at 50 Gb/s. it measures the switching heat. run it alone. |
+| `study_heat.asc` | the heater, the heat network and the self-heating loop of ring 3, on one sheet with no blocks. run it alone. |
 
 at the start of the run, all eight rings are locked. at 101 us, the heater code of ring 3 increases by 300. plot `t_ring3` (K), `detune3` (pm), `mon3` (code) and `I(Vout3)` (W that remain on line 3). in a ring sheet, plot `v_int` to see the monitor integrate and reset.
+
+## are there pictures of the heat circuits?
+
+yes, in `pictures/`. `picture.py` draws them from the `.asc` files. they are not screen captures. each part, wire and text is at the position that the sheet gives it.
+
+| picture | what it shows |
+| --- | --- |
+| `heat_one_ring.png` | all of `study_heat.asc`. |
+| `heat_heater_and_network.png` | the heater and the heat network of one ring. |
+| `heat_network.png` | the heat network alone - five R and C pairs between the ring and the substrate. |
+| `heat_light_divider.png` | the light of the ring's own laser line. `Rabsorb` starts the self-heating loop. |
+| `heat_resonance_shift.png` | the sources that change temperature into resonance shift. |
+| `heat_between_rings.png` | the substrate matrix of `tx8.asc` - the heat paths between the rings. |
+
+`study_heat.asc` shows one ring alone. three sources hold the rest of the bank at its locked state - the temperature under the ring (`Vsub`), the light that the ring absorbs from the other seven lines (`Iother`) and the heat of the data switching (`Idata`).
 
 ## what does a voltage or a current mean?
 
@@ -66,7 +82,7 @@ six expressions remain. each one is visible next to its part.
 
 ## do the sheets agree with the Python model?
 
-`check.py` simulates the sheets and compares them with the `mrm` engine. on 2026-12-01, with the model at commit `f996a65`, all cases agreed.
+`check.py` simulates the sheets and compares them with the `mrm` engine. on 2026-12-04, with the model at commit `61ae795`, all cases agreed.
 
 | case | reference | largest difference |
 | --- | --- | --- |
@@ -74,6 +90,8 @@ six expressions remain. each one is visible next to its part.
 | `tx8.asc` after the heater step of ring 3 (15 pm) | the engine, open loop, 3 ms | 0.03 pm. 0.87 pm in the 20 us after the step, where the 1 us tick of the engine is late |
 | `study_modulator.asc` | the switching-heat formula of the model, 145.6 uW | 1.0 %. the share of the driver is exact |
 | `study_ring_rlc.asc` | the exact ring, within one linewidth | 0.0008 of the input power |
+| `study_heat.asc` at rest | ring 3 of the engine in its settled lock state | 0.00004 K ring temperature, 0.003 uW absorbed light, 0.0002 pm detuning |
+| `study_heat.asc` after the heater step (15 pm) | ring 3 of the engine, open loop, 3 ms | 0.29 pm and 0.004 K. the sheet holds the other rings fixed. in the bank they also move, a small amount |
 
 the check has two limits.
 
@@ -82,7 +100,8 @@ the check has two limits.
 
 ```sh
 .venv/bin/python spice/circuit/build.py   # draw the sheets again from the mrm package
-.venv/bin/python spice/circuit/check.py   # simulate the sheets and compare, about one minute
+.venv/bin/python spice/circuit/check.py   # simulate the sheets and compare, about two minutes
+.venv/bin/python spice/circuit/picture.py # draw the pictures again from the sheets
 ```
 
 ## notes for LTspice
