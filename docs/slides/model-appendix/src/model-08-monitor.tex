@@ -1,0 +1,29 @@
+\documentclass[tikz,border=0pt]{standalone}
+\input{style}
+\input{values}
+\begin{document}
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \page
+  \tikzset{st/.style={blk, text width=2.7cm, minimum height=1.25cm}}
+  \node[st] (pd)  at (1.8,7.75) {\textbf{Photodiode}\\$I = \mathcal{R}\,P_{drop} + I_d$};
+  \node[st] (int) at (5.4,7.75) {\textbf{Integrate}\\$\langle I\rangle$ over 2\us};
+  \node[st] (adc) at (9.0,7.75) {\textbf{ADC}\\16 bit,\ 250\,kS/s};
+  \node[st] (y)   at (12.6,7.75) {\textbf{Reading}\\$y_k$, 2\us{} late};
+  \draw[arr] (pd) -- (int); \draw[arr] (int) -- (adc); \draw[arr] (adc) -- (y);
+
+  \begin{axis}[plt, name=ax, at={(1.3cm,1.4cm)}, width=6.6cm, height=3.6cm, ymode=log,
+      xmin=0, xmax=100, ymin=1, ymax=200, xtick={0,25,50,75,100}, ytick={1,10,100},
+      xlabel={photodiode temperature ($^\circ$C)}]
+    \addplot[black] table[x=t,y=i]{../data/dark.dat};
+  \end{axis}
+  \node[lab, anchor=south west] at ($(ax.north west)+(-0.75,0.15)$) {dark current $I_d$ (nA)};
+
+  \node[blk] at (11.45,4.85) {\textbf{Dark current}\\[3pt]
+    \mbox{$I_d = I_0\,\exp\!\Bigl[-\dfrac{E_a}{k_B}\Bigl(\dfrac1T-\dfrac1{T_0}\Bigr)\Bigr]$}\\[4pt]
+    \mbox{$I_0 = 5$\,nA at $25\,^\circ$C,\quad $E_a = 0.37$\,eV}};
+  \node[blk] at (11.45,1.95) {\textbf{ADC code}\\[3pt]
+    \mbox{$y = \mathrm{clip}\bigl(\mathrm{round}\,[\,G\,\langle I\rangle/\mathrm{LSB}\,]\bigr)$}\\[4pt]
+    \mbox{$\mathcal{R} = 0.95$\,A/W,\quad full scale $40$\,\textmu A}\\[2pt]
+    \mbox{LSB $= 0.61$\,nA,\quad $G \in \{1,2,4,8\}$}};
+\end{tikzpicture}
+\end{document}

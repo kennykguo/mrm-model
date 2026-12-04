@@ -51,6 +51,60 @@ The heater is voltage driven. Its resistance rises with temperature, so at a fix
 
 ![Heater resistance feedback and the NRZ junction charging circuit](docs/model-electric.png)
 
+## Model equations
+
+Each figure pairs a curve from the default bank with the equations behind it. [Sources and build script](docs/slides/model-appendix/build.py)
+
+### One ring
+
+The through port carries the data and the drop port feeds the monitor. The two data levels shift the resonance, and their difference at the laser is the optical modulation amplitude.
+
+![Through and drop power of one ring for the two data levels, with the round-trip and port equations](docs/slides/model-appendix/figures/model-01-ring.png)
+
+### Resonance shift and shared bus
+
+Temperature and junction bias move the resonance. Each laser line passes every ring in bus order.
+
+![Resonance shift, data-level average and bus equations above the bus transmission across eight laser lines](docs/slides/model-appendix/figures/model-02-shift-bus.png)
+
+### Heat paths
+
+Each heat path is a first-order lag, stepped exactly.
+
+![Ring temperature after a power step from its own heater, absorbed light and a neighbour's heater](docs/slides/model-appendix/figures/model-03-thermal.png)
+
+### Optical self-heating
+
+Absorbed light depends on ring temperature, so the model solves the balance implicitly at every step.
+
+![Optical heating and heat removal against ring temperature, with two stable equilibria and one unstable](docs/slides/model-appendix/figures/model-04-selfheat.png)
+
+### Heater drive
+
+![Heater power against DAC output with and without resistance rise, and the shared supply limit](docs/slides/model-appendix/figures/model-05-heater.png)
+
+### PN junction
+
+![Resonance shift and capacitance against reverse bias, with the data swing shaded](docs/slides/model-appendix/figures/model-06-junction.png)
+
+### Laser
+
+![Eight laser lines 400 GHz apart, with the grid and intensity-noise equations](docs/slides/model-appendix/figures/model-07-laser.png)
+
+### Photodiode and ADC
+
+![Photodiode, integrator and ADC chain, with dark current against temperature](docs/slides/model-appendix/figures/model-08-monitor.png)
+
+### Monitor noise
+
+![Shot, amplifier and laser intensity noise per sample against photocurrent](docs/slides/model-appendix/figures/model-09-noise.png)
+
+### Bit error ratio
+
+The run solves the two data levels at each step. A receiver law converts their difference to an error probability, and the count accumulates over 50,000 bits per step.
+
+![Received modulation amplitude and bit error ratio against detuning, with the receiver equations](docs/slides/model-appendix/figures/model-10-ber.png)
+
 ## Verification
 
 | Domain | Sources and modelling | Verification |

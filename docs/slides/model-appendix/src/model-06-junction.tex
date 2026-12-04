@@ -1,0 +1,34 @@
+\documentclass[tikz,border=0pt]{standalone}
+\input{style}
+\input{values}
+\begin{document}
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \page
+  \begin{axis}[plt, name=top, at={(1.3cm,4.85cm)}, width=6.6cm, height=2.4cm,
+      xmin=0, xmax=4, ymin=0, ymax=190, xtick={0,1,2,3,4}, xticklabels={}, ytick={0,100}]
+    \fill[cB, opacity=0.12] (axis cs:\JVa,0) rectangle (axis cs:\JVb,190);
+    \addplot[black] table[x=v,y=dl]{../data/junction.dat};
+  \end{axis}
+  \begin{axis}[plt, name=bot, at={(1.3cm,1.5cm)}, width=6.6cm, height=2.4cm,
+      xmin=0, xmax=4, ymin=0, ymax=17, xtick={0,1,2,3,4}, ytick={0,10},
+      xlabel={reverse bias $V$ (V)}]
+    \fill[cB, opacity=0.12] (axis cs:\JVa,0) rectangle (axis cs:\JVb,17);
+    \addplot[black] table[x=v,y=c]{../data/junction.dat};
+  \end{axis}
+  \node[lab, anchor=south west] at ($(top.north west)+(-0.75,0.15)$) {resonance shift (pm)};
+  \node[lab, anchor=south west] at ($(bot.north west)+(-0.75,0.15)$) {capacitance (fF)};
+  \fill[cB, opacity=0.12] (1.3,8.2) rectangle ++(0.6,0.3);
+  \node[lab, anchor=west] at (1.98,8.35) {data swing \ $0.40$ to $1.70$\,V \ ($65$\,pm)};
+
+  \node[blk] at (11.45,7.45) {\textbf{Depletion law}\\[3pt]
+    \mbox{$\Delta\lambda = A\,\bigl[\sqrt{V+V_{bi}}-\sqrt{V_{bi}}\,\bigr]$}\\[4pt]
+    \mbox{$\Delta n_J = \dfrac{n_g}{\lambda}\,\Delta\lambda$}};
+  \node[blk] at (11.45,4.6) {\textbf{Capacitance and heat}\\[3pt]
+    \mbox{$C = C_0\,(1+V/V_{bi})^{-1/2}$}\\[4pt]
+    \mbox{$P_J = \tfrac12\,C_{\mathit{eff}}\,V_{pp}^2\,f_b\,p_{tr}\,\frac{R_s}{R_s+R_{drv}}$}};
+  \node[blk] at (11.45,1.8) {\textbf{Lightmatter 2026 values}\\[3pt]
+    \mbox{$V_{bi} = 0.9$\,V,\quad $72.5$\,pm/V at $0$\,V}\\[2pt]
+    \mbox{$C_0 = 15$\,fF,\quad $R_s = 100\,\Omega$}\\[2pt]
+    \mbox{$V_b = 1.05$\,V,\quad $V_{pp} = 1.3$\,V}};
+\end{tikzpicture}
+\end{document}

@@ -1,0 +1,33 @@
+\documentclass[tikz,border=0pt]{standalone}
+\input{style}
+\input{values}
+\begin{document}
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \page
+  \node[blk, text width=4.1cm, minimum height=2.7cm] at (2.5,7.25) {\textbf{Resonance shift}\\[3pt]
+    \mbox{$\Delta\lambda_r = \Delta\lambda_T + \dfrac{\lambda_0}{n_g}\,\Delta n_J$}\\[4pt]
+    \mbox{$\dfrac{d\lambda_T}{dT} = s_0\,[\,1+\beta\,(T-T_0)\,]$}};
+  \node[blk, text width=4.1cm, minimum height=2.7cm] at (7.2,7.25) {\textbf{Two data levels}\\[3pt]
+    \mbox{$V_{0,1} = V_b \mp \tfrac12 V_{pp}$}\\[6pt]
+    \mbox{$\overline{X} = (1-p_1)\,X_0 + p_1\,X_1$}};
+  \node[blk, text width=4.1cm, minimum height=2.7cm] at (11.9,7.25) {\textbf{Shared bus}\\[3pt]
+    \mbox{$P_{k+1,\,l} = B_{k+1}\,\overline{\mathcal{T}}_{kl}\,P_{kl}$}\\[6pt]
+    \mbox{$P_{mon,\,k} = \sum_l \overline{\mathcal{D}}_{kl}\,P_{kl}$}};
+
+  \begin{axis}[plt, name=ax, at={(1.5cm,1.3cm)}, width=11.9cm, height=2.5cm,
+      xmin=-0.5, xmax=3.3, ymin=-42, ymax=2, xtick={0,0.4,...,2.81}, ytick={-30,-20,-10,0},
+      xticklabel style={/pgf/number format/fixed, /pgf/number format/precision=1},
+      xlabel={optical frequency $-$ line A (THz)}]
+    \addplot[black, line width=0.7pt] table[x=f,y=db]{../data/bank.dat};
+    \draw[dim] (axis cs:-0.02,-36) -- node[lab, fill=white, text=cG] {FSR 1.8\,THz} (axis cs:1.78,-36);
+    \draw[dim] (axis cs:1.98,-36) -- (axis cs:2.38,-36);
+    \node[lab, text=cG, anchor=west] at (axis cs:2.42,-36) {400\,GHz};
+  \end{axis}
+  \foreach \kk/\nn in {0/A,1/B,2/C,3/D,4/E,5/F,6/G,7/H} {
+    \pgfmathsetmacro{\xx}{(0.5+0.4*\kk)/3.8*11.9}
+    \draw[cB, line width=0.8pt] ($(ax.north west)+(\xx,0.08)$) -- ++(0,0.22);
+    \node[lab, text=cB, anchor=south] at ($(ax.north west)+(\xx,0.3)$) {\nn};
+  }
+  \node[lab, anchor=south west] at ($(ax.north west)+(-1.0,0.8)$) {bus through (dB)};
+\end{tikzpicture}
+\end{document}

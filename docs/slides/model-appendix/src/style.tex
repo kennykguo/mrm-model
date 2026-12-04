@@ -1,0 +1,28 @@
+% Shared style for the model-appendix figures: same stack as docs/architecture.tex (standalone TikZ, tectonic,
+% pdftocairo). Page is 14.4 cm x 9.0 cm; coordinates are centimetres on that page.
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\usetikzlibrary{arrows.meta,calc}
+\newcommand{\us}{\,\textmu s}
+\definecolor{cB}{RGB}{36,106,157}
+\definecolor{cC}{RGB}{179,90,56}
+\definecolor{cG}{RGB}{113,119,126}
+\tikzset{
+  blk/.style={draw, rounded corners=3pt, align=center, font=\small, text width=5.2cm, fill=white, line width=0.6pt,
+              inner sep=5pt},
+  arr/.style={-{Stealth[length=2mm]}, line width=0.7pt},
+  dim/.style={{Stealth[length=1.6mm]}-{Stealth[length=1.6mm]}, line width=0.5pt, cG},
+  lab/.style={font=\footnotesize, inner sep=2pt},
+}
+\pgfplotsset{
+  plt/.style={scale only axis, anchor=south west, axis lines=left, axis line style={line width=0.5pt,-},
+    tick style={line width=0.4pt, black}, tick align=outside, tick label style={font=\footnotesize},
+    label style={font=\footnotesize}, every axis plot/.append style={line width=1pt, line join=round},
+    enlargelimits=false, scaled ticks=false},
+}
+\newcommand{\page}{\fill[white] (0,0) rectangle (14.4,9.0); \useasboundingbox (0,0) rectangle (14.4,9.0);}
+% legend entry: \lgd{x}{y}{line options}{text}
+\newcommand{\lgd}[4]{\draw[line width=1pt,#3] (#1,#2) -- ++(0.6,0); \node[lab,anchor=west] at ($(#1,#2)+(0.68,0)$) {#4};}

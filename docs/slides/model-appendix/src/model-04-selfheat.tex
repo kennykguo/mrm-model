@@ -1,0 +1,33 @@
+\documentclass[tikz,border=0pt]{standalone}
+\input{style}
+\input{values}
+\begin{document}
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \page
+  \begin{axis}[plt, name=ax, at={(1.3cm,1.5cm)}, width=6.6cm, height=4.9cm,
+      xmin=0, xmax=40, ymin=0, ymax=3.2, xtick={0,10,20,30,40}, ytick={0,1,2,3},
+      xlabel={ring temperature rise (K)}]
+    \addplot[cC] table[x=dT,y=pabs]{../data/selfheat.dat};
+    \addplot[black] table[x=dT,y=cool]{../data/selfheat.dat};
+    \fill[black] (axis cs:\SHax,\SHay) circle (2.2pt);
+    \draw[black, fill=white, line width=0.8pt] (axis cs:\SHbx,\SHby) circle (2.2pt);
+    \fill[black] (axis cs:\SHcx,\SHcy) circle (2.2pt);
+    \node[lab, anchor=south] at ($(axis cs:\SHax,\SHay)+(-0.25cm,0.25cm)$) {stable};
+    \node[lab, anchor=east] at ($(axis cs:\SHbx,\SHby)+(-0.2cm,0.15cm)$) {unstable};
+    \node[lab, anchor=west] at ($(axis cs:\SHcx,\SHcy)+(0.3cm,-0.25cm)$) {stable};
+  \end{axis}
+  \node[lab, anchor=south west] at ($(ax.north west)+(-0.75,0.15)$) {power (mW)};
+  \lgd{1.3}{8.35}{cC}{optical heating \ $P_{abs}(T)$}
+  \lgd{1.3}{7.9}{black}{heat removed $-$ heater \ $(T-T_{base})/R - P_H$}
+
+  \node[blk] at (11.45,7.4) {\textbf{Heat balance}\\[3pt]
+    \mbox{$P_{abs} = \eta\,P_{in}\,(1-\mathcal{T}-\mathcal{D})$}\\[4pt]
+    \mbox{$C\,\dot{T} = P_H + P_{abs}(T) - \dfrac{T-T_{base}}{R}$}};
+  \node[blk] at (11.45,4.55) {\textbf{Implicit step, each tick}\\[3pt]
+    \mbox{$T - T_{other} - g\,P_{abs}(T) = 0$}\\[4pt]
+    \mbox{$g = \sum_j R_j\,\bigl(1-e^{-h/\tau_j}\bigr)$}};
+  \node[blk] at (11.45,1.75) {\textbf{Stability}\\[3pt]
+    \mbox{$R\,\dfrac{dP_{abs}}{dT} < 1$}\\[4pt]
+    \mbox{$\dfrac{dT}{dP_H} = \dfrac{R}{1 - R\,P_{abs}'(T)}$}};
+\end{tikzpicture}
+\end{document}

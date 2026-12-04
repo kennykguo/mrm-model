@@ -1,0 +1,32 @@
+\documentclass[tikz,border=0pt]{standalone}
+\input{style}
+\input{values}
+\begin{document}
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \page
+  \begin{axis}[plt, name=ax, at={(1.3cm,1.5cm)}, width=6.6cm, height=4.9cm, xmode=log, ymode=log,
+      xmin=0.01, xmax=40, ymin=0.01, ymax=10, xtick={0.01,0.1,1,10}, ytick={0.01,0.1,1,10},
+      xlabel={photocurrent (\textmu A)}]
+    \addplot[black, line width=1.4pt] table[x=i,y=total]{../data/noise.dat};
+    \addplot[cB] table[x=i,y=shot]{../data/noise.dat};
+    \addplot[cC, dashed] table[x=i,y=amp]{../data/noise.dat};
+    \addplot[cG, densely dotted] table[x=i,y=rin]{../data/noise.dat};
+  \end{axis}
+  \node[lab, anchor=south west] at ($(ax.north west)+(-0.75,0.15)$) {rms noise per sample (nA)};
+  \lgd{1.3}{8.35}{black,line width=1.4pt}{total}
+  \lgd{4.3}{8.35}{cB}{shot}
+  \lgd{1.3}{7.9}{cC,dashed}{amplifier}
+  \lgd{4.3}{7.9}{cG,densely dotted}{laser RIN}
+
+  \node[blk] at (11.45,7.3) {\textbf{Noise per sample}\\[3pt]
+    \mbox{$\sigma_{shot}^2 = 2q\,(I+I_d)\,/\,2T_{int}$}\\[4pt]
+    \mbox{$\sigma_{amp}^2 = S_n\,/\,2T_{int}$}\\[4pt]
+    \mbox{$\sigma_{RIN} = I\,\sqrt{\mathrm{RIN}\,/\,2T_{int}}$}};
+  \node[blk, font=\footnotesize] at (11.45,4.3) {{\small\textbf{Random draw}}\\[3pt]
+    \mbox{$I_{meas} = \langle I\rangle + \sigma_{shot}\,z_1 + \sigma_{amp}\,z_2 + n_{1/f}$}\\[4pt]
+    \mbox{$z_1, z_2 \sim \mathcal{N}(0,1)$}};
+  \node[blk] at (11.45,1.75) {\textbf{Lightmatter 2026 values}\\[3pt]
+    \mbox{$T_{int} = 2$\us,\quad $\sqrt{S_n} = 1$\,pA/$\sqrt{\mathrm{Hz}}$}\\[2pt]
+    \mbox{$1/f$ corner $1$\,kHz,\quad LSB $0.61$\,nA}};
+\end{tikzpicture}
+\end{document}
