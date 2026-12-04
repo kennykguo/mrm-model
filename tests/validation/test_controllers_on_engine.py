@@ -389,15 +389,15 @@ def _write_scorecard(results: dict) -> str:
               "OMA penalty describe a transient. es_sine (default parameters) is the case: it drifts toward the drop "
               "peak at 0.77-0.95 pm/ms, without a single fall off the fold, and parks at the peak (-0.6 to -1.1 pm) "
               "after 100-160 ms, where its OMA penalty is 12.9-13.0 dB on every ring (0.4 s run, "
-              "runs/controllers_fix/es_long.log, runs/params_fix/es_long.log); es_po falls off the fold once on "
+              "runs/controller-fix-tests/es_long.log, runs/device-parameter-fix-tests/es_long.log); es_po falls off the fold once on "
               "rings 4-7 before 40 ms (rings 0-3 never) and every ring parks at the drop peak (-0.3 to -1.4 pm, "
-              "13.0-13.2 dB) by 40 ms (0.4 s run, runs/params_fix/es_long.log; before the params review of "
+              "13.0-13.2 dB) by 40 ms (0.4 s run, runs/device-parameter-fix-tests/es_long.log; before the params review of "
               "2026-10-16 it fell 2-4 times per ring and rings 4-6 parked on the cold branch). The drop peak is the "
               "wrong point for a modulator (docs/research/04_thermal_and_control.md, 'Dither and lock-in'). A ring "
               "that locks late is also counted as drifting while its point still settles (in the scorecard before the "
               "params review: wdm_supervisor ring 2, locked at "
               "26.7 ms, -0.24 pm/ms by a least-squares fit over the last 10 ms, and bitstat_lock ring 5, locked at "
-              "23.1 ms; runs/controllers_fix/drift_defs.log).",
+              "23.1 ms; runs/controller-fix-tests/drift_defs.log).",
               "- The detuning envelope includes any deliberate modulation: heater or bias dithers (dither_lockin, "
               "bias_dither, midranging, es_sine, es_po probes) show as jitter and as 5 pm excursions when their "
               "resonance swing is that large.",

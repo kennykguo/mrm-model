@@ -30,13 +30,13 @@ These eight targets were reserved before calibration. On December 1, 2026, the m
 To repeat the table from the repository root, run the following commands. The JSON records which preset was used, the measurement conditions, the prediction and the score for each ID.
 
 ```sh
-mkdir -p runs/validation
+mkdir -p runs/model-validation-results
 .venv/bin/python -m mrm.validation.replicas \
   --ids VAL-2a VAL-2b VAL-3a VAL-3b VAL-4a VAL-4b VAL-4c VAL-5 \
-  --out runs/validation/held-out.json
+  --out runs/model-validation-results/held-out.json
 ```
 
-With no `--out`, the command writes `runs/validation/predictions.json`. Each record pairs the published value with the simulated one and identifies the device used. An unknown measurement ID is reported before the run starts.
+With no `--out`, the command writes `runs/model-validation-results/predictions.json`. Each record pairs the published value with the simulated one and identifies the device used. An unknown measurement ID is reported before the run starts.
 
 ## Where do I find the other comparisons?
 
@@ -45,7 +45,7 @@ With no `--out`, the command writes `runs/validation/predictions.json`. Each rec
 - **Calibration.** A target beginning with `CAL` was available during fitting. The fit record names the targets actually used. A target beginning with `BND` checks a limit. Each entry states the measurement or calculation behind it. [Fit a device](handoff/calibration.md) · [Target register](../mrm/validation/targets/README.md)
 - **Earlier studies.** The October reports preserve the full target tables, parameter fits, uncertainty studies and controller comparisons from those revisions. Each part has a calculation date. [G26 report](../archive/validation/g26/report.md) · [Calibrated G26 report](../archive/validation/g26_calibrated/report.md)
 
-To generate a detailed report with fresh measurement predictions, run `.venv/bin/mrm report --preset g26 --recompute predictions`. Open `runs/validation/g26/report.md`. Its table identifies when each section was computed and flags older inputs. Use `--fast` to render saved results or omit both options to repeat all four calculations, including the multi-world runs.
+To generate a detailed report with fresh measurement predictions, run `.venv/bin/mrm report --preset g26 --recompute predictions`. Open `runs/model-validation-results/g26/report.md`. Its table identifies when each section was computed and flags older inputs. Use `--fast` to render saved results or omit both options to repeat all four calculations, including the multi-world runs.
 
 ## How can I verify which targets were withheld?
 

@@ -1,7 +1,7 @@
 """Compare two controller scorecards (the JSON of tests/validation/test_controllers_on_engine.py) number by number.
 
-    .venv/bin/python tools/scorecard_compare.py runs/perf_baseline/controller_scorecard_8646691.json \
-        runs/perf_scorecard/controller_scorecard.json [--json out.json] [--rename OLD=NEW ...]
+    .venv/bin/python tools/scorecard_compare.py runs/performance-benchmark-baseline/controller_scorecard_8646691.json \
+        runs/controller-performance-scorecards/controller_scorecard.json [--json out.json] [--rename OLD=NEW ...]
 
 Read this first. A scorecard is a nested JSON: controller -> scenario -> metric -> per-ring values. For every metric
 (a key path that ends in a number or a list of numbers; wall times, notes and the keys in SKIP are left out) the

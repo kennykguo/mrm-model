@@ -288,7 +288,7 @@ lock on a wrong channel at power-up is a failure my model shows.
    mrm/calibration/groups.py, `extends: g26` in mrm/calibration/preset.py), and no replica exists for a step response
    or a code sweep, so fitting them on top of a private preset is new code. The slide-9 data (question 8) are held
    out: never fit them.
-6. Run `.venv/bin/mrm report --preset <name> --recompute predictions` to check the new device. The report, data and charts are saved under `runs/validation/`. Specify `--g25-preset` when the bench measurements should use a particular companion. The [current comparisons](VALIDATION.md) and [October review](../archive/docs/model_review_2026_10.md) identify which evidence needs revisiting when an answer arrives.
+6. Run `.venv/bin/mrm report --preset <name> --recompute predictions` to check the new device. The report, data and charts are saved under `runs/model-validation-results/`. Specify `--g25-preset` when the bench measurements should use a particular companion. The [current comparisons](VALIDATION.md) and [October review](../archive/docs/model_review_2026_10.md) identify which evidence needs revisiting when an answer arrives.
 
 ### Ranking changes against the design review
 

@@ -61,7 +61,7 @@ decisions that deviate from them. Newest first. Each entry names the reason and 
 
 The final check after the eight review fixers (archive/docs/handoff/final_review.md). No calibration refit, solver
 extraction or validation-report regeneration (Kenny's scope); every g26 default is unchanged. Records:
-runs/final_check/ (fast_pre.log, slow_pre.log, parity_nojit.log, the scorecard re-runs, the B5 run).
+runs/release-verification-results/ (fast_pre.log, slow_pre.log, parity_nojit.log, the scorecard re-runs, the B5 run).
 
 - **The validation reports are marked STALE** (not regenerated). docs/VALIDATION.md and
   docs/VALIDATION_g26_calibrated.md carry a two-line banner (a hand edit of generated files, by decision): they
@@ -77,7 +77,7 @@ runs/final_check/ (fast_pre.log, slow_pre.log, parity_nojit.log, the scorecard r
   window, 2.0 in the prior). `_label_fresh` now keeps `require_interior` (the default) for the narrowed fits too.
   Such a ring keeps its labels and target, is not vouched for, and its fit no longer enters the fresh-fit reference
   of the later rings (fixed policy). Seed 7: only that flag changed. Scorecard: every number identical
-  (runs/final_check/scorecard_post); B5 PASS; the nominal cold-start test unchanged.
+  (runs/release-verification-results/scorecard_post); B5 PASS; the nominal cold-start test unchanged.
 - **The sampled-world outcome claim is xfail**: worlds 1 and 3 of seed 7 no longer end with every ring on its line
   (2 and 4 rings flagged, not vouched for); with the former heater law (beta 1.472e-3, ratio 1.158, Z at each ring's
   line) both do. New test `test_cold_start_sampled_worlds_1_and_3_end_on_their_lines`, xfail (strict=False); the
@@ -97,7 +97,7 @@ runs/final_check/ (fast_pre.log, slow_pre.log, parity_nojit.log, the scorecard r
 
 Eleven findings of the experiments / docs review (experiments_docs-1 to -11), confirmed by an independent verifier.
 Tests: tests/verification/test_experiments_review.py (14); all 14 fail on the pre-fix tree
-(runs/experiments_docs_fix/new_tests_before.log). Tests updated for the new metric and convergence metric (no
+(runs/experiment-guide-checks/new_tests_before.log). Tests updated for the new metric and convergence metric (no
 tolerance widened): test_metrics.py (order_changes compared with the full-trace reference), test_kernel_parity.py
 (order_changes kernel against kernel_ref), test_scenarios.py (the convergence results carry order_changes),
 tests/golden/test_golden.py (the soak check).
@@ -110,7 +110,7 @@ tests/golden/test_golden.py (the soak check).
   (experiments/acceptance/a4_soak.yaml) and the compressed-soak golden check now ask order_changes == 0, and
   CONVERGENCE_METRICS compares it (exact). The njit metrics row changed (numba cache cleared); every other metric is
   bit-identical (golden comparison before the update: only the new arrays differ,
-  runs/experiments_docs_fix/golden_compare_before_update.log). A hop in A4 also fails A4-ber and A4-line, so the
+  runs/experiment-guide-checks/golden_compare_before_update.log). A hop in A4 also fails A4-ber and A4-line, so the
   overall A4 verdict was never a false PASS. The A4 PASS of 2026-10-10 was judged with the former criterion.
 - **A convergence certificate carries the code that made it** (experiments_docs-2; 07 P0-10). New
   `mrm.sim.manifest.code_fingerprint()`: sha256 of the Python sources of mrm/{core, plant, sim, control, scenarios,
@@ -120,7 +120,7 @@ tests/golden/test_golden.py (the soak check).
   certificate of other code, or one that records none. Before, only the config, start and worlds were compared, so a
   certificate made before an engine change kept validating compressed runs of the changed engine. Any edit of those
   files invalidates a certificate (a comment too). The A4 certificate of 2026-10-10
-  (runs/acceptance_20261010/20261010T115721Z_d1511028) no longer covers the tree in any case: the g26 plant
+  (runs/acceptance-test-results-2026-10-10/20261010T115721Z_d1511028) no longer covers the tree in any case: the g26 plant
   fingerprint changed with the 2026-10-16 fixes (b500c0fd... against 8e979786...), and it records no code
   fingerprint. A4 must run its convergence experiment again (c = 1 took 2.2 h on 2026-10-10, then the soak).
 - **A certificate-reuse run reruns from its own directory** (experiments_docs-3; 07 P1-17). rerun takes the reused
@@ -152,22 +152,22 @@ tests/golden/test_golden.py (the soak check).
   max_abs_lock_error_pm 454.9 pm on ring 0, rings 1-7 within 14.7 pm; the dither figure is ~120 pm, was ~110).
   ENGINE.md section 11, archive/docs/handoff/experiments.md (sections 3, 6, 7, 9, 10) and scenarios.md section 5 are
   updated; experiments/examples/soak_reuse_certificate.yaml states the code condition.
-- golden: tests/golden/g26__static.npz updated (data sha256 db0e87402522): experiments review: new lock-independent metric order_changes (and world/order_changes), the count of changes of the order nearest the declared line; every other metric unchanged (runs/experiments_docs_fix/golden_compare_before_update.log)
-- golden: tests/golden/g26__a1_slide10_aggressor.npz updated (data sha256 b4fcdc12a09a): experiments review: new lock-independent metric order_changes (and world/order_changes), the count of changes of the order nearest the declared line; every other metric unchanged (runs/experiments_docs_fix/golden_compare_before_update.log)
-- golden: tests/golden/g26__soak_compressed.npz updated (data sha256 cc974ca186b4): experiments review: new lock-independent metric order_changes (and world/order_changes), the count of changes of the order nearest the declared line; every other metric unchanged (runs/experiments_docs_fix/golden_compare_before_update.log)
+- golden: tests/golden/g26__static.npz updated (data sha256 db0e87402522): experiments review: new lock-independent metric order_changes (and world/order_changes), the count of changes of the order nearest the declared line; every other metric unchanged (runs/experiment-guide-checks/golden_compare_before_update.log)
+- golden: tests/golden/g26__a1_slide10_aggressor.npz updated (data sha256 b4fcdc12a09a): experiments review: new lock-independent metric order_changes (and world/order_changes), the count of changes of the order nearest the declared line; every other metric unchanged (runs/experiment-guide-checks/golden_compare_before_update.log)
+- golden: tests/golden/g26__soak_compressed.npz updated (data sha256 cc974ca186b4): experiments review: new lock-independent metric order_changes (and world/order_changes), the count of changes of the order nearest the declared line; every other metric unchanged (runs/experiment-guide-checks/golden_compare_before_update.log)
 
 ## 2026-10-16: params review fixes (geometry moves the couplers and the FSR, exponential bend radiation, the rib200 film world, Z at the P_FSR line, secant beta, line provenance, ranges, notes, the calibrated coupling-regime label)
 
 Thirteen findings of the params review (params-1 to -5, -7 to -14), confirmed by an independent verifier. Tests:
 tests/verification/test_params_review.py (21) and tests/closure/test_params_notes.py (4). On the pre-fix tree, 17
-of the params-1 to -13 tests fail (runs/params_fix/new_tests_before.log). Two tests were added later:
+of the params-1 to -13 tests fail (runs/device-parameter-fix-tests/new_tests_before.log). Two tests were added later:
 test_calibration_r0_prior_is_the_declared_leaf_range fails with the first version of the groups.py fix
-(runs/params_fix/final/r0_prior_before.log), and test_calibrated_geometry_sigma_keeps_the_coupling_jacobian is a
+(runs/device-parameter-fix-tests/final/r0_prior_before.log), and test_calibrated_geometry_sigma_keeps_the_coupling_jacobian is a
 regression check of the CAL-9 writer. Of the 6 params-14 tests, 4 fail on the pre-fix
-tree (runs/params_fix/new_tests_before_params14.log) and 2 are regressions that pass before and after (the g26 and
-g25_test_vehicle labels were already right). Records: runs/params_fix/ (pre / post regression scenarios and
+tree (runs/device-parameter-fix-tests/new_tests_before_params14.log) and 2 are regressions that pass before and after (the g26 and
+g25_test_vehicle labels were already right). Records: runs/device-parameter-fix-tests/ (pre / post regression scenarios and
 compare_full.log, golden_update.log and golden_compare.log, vectors/, es_long.log, the before/after tables, the
-reports before, final/). The calibration refit started in runs/params_fix/refit/ was stopped and is not used.
+reports before, final/). The calibration refit started in runs/device-parameter-fix-tests/refit/ was stopped and is not used.
 
 - **Not refitted: g26_calibrated, g25_test_vehicle_calibrated and mrm/calibration/latest_fit.json are stale**
   (known issue, docs/KNOWN_ISSUES.md). They were fitted before every fix below and inherit the g26 changes; only
@@ -249,8 +249,8 @@ reports before, final/). The calibration refit started in runs/params_fix/refit/
   coupling_regime as the label of er_mechanism with the branch of each mechanism's fit from the record. The sampled
   set loses the CAL-2-missing over/dispersion sixth of the worlds.
 - **No engine code changed; the plant parameters of g26 did** (beta, Z, heater_self_ratio for every run; the
-  coupler, FSR and bend-radiation laws for sampled devices). tools/perf_scenarios.py (runs/params_fix/pre, equal to
-  runs/controllers_fix/post, against runs/params_fix/post; compare_full.log): 303 of 476 signals differ. Steady
+  coupler, FSR and bend-radiation laws for sampled devices). tools/perf_scenarios.py (runs/device-parameter-fix-tests/pre, equal to
+  runs/controller-fix-tests/post, against runs/device-parameter-fix-tests/post; compare_full.log): 303 of 476 signals differ. Steady
   states: T_ring +1.2 K at the lock (T_lock), heater codes -290 (ring 7) to +195 (ring 0) (Z is now 5.704 K/mW on
   every ring: +0.1 % at ring 0, +2.4 % at ring 7; T_lock +1.2 K), settled
   detuning within 0.07 pm (steady_pi), 0.12 pm (laser_step), 0.40 pm (idle_traffic). Transients move: steady_pi's
@@ -274,7 +274,7 @@ reports before, final/). The calibration refit started in runs/params_fix/refit/
   and wdm_supervisor 8/8). Its reading note on es_po (generated by tests/validation/test_controllers_on_engine.py) and
   docs/ENGINE.md section 5 are updated; the extremum-seeking docstring states the new behaviour: es_po's default
   probes cross the fold only marginally (on the engine, 0.4 s: rings 4-7 fall once before 40 ms, every ring parks at
-  the drop peak at 13.0-13.2 dB; runs/params_fix/es_long.log).
+  the drop peak at 13.0-13.2 dB; runs/device-parameter-fix-tests/es_long.log).
 - **Tests restated for the new plant** (no tolerance changed): test_ctrl_a_es.py's fold test asserted that es_po's
   default probes fall in the 8 ms harness run; they no longer do (either the tangent beta or the ratio 1.158 alone
   brings the falls back: a 2 % margin), so the fall-and-recapture path is exercised with a +-24-code (~9 pm) probe and
@@ -290,14 +290,14 @@ its own gain until it ran away, and it then stayed frozen, because ff was update
 nominal, settled warm start, phase P/2, knowledge dlambda_dt_nominal + heater_law + heater_efficiency) the die sensor
 sees ~+20 K of the aggressor (real physics, controllers-7); on the plant of the 19:37 commit (below) ring 0's ff
 went to -6.2e3 codes at 54 ms and -7.9e7 at 58 ms, its heater stayed at code 0 and the ring went to FAULT at ~78 ms
-with ff at ~-1.1e8, and ring 7 ran away at ~84 ms (runs/ff_runaway_fix/repro_before.log). Tests: three new in
+with ff at ~-1.1e8, and ring 7 ran away at ~84 ms (runs/heater-feedforward-runaway-investigation/repro_before.log). Tests: three new in
 tests/verification/test_ctrl_a_feedforward.py: test_feedforward_gain_cannot_run_away and
 test_feedforward_leaves_the_lock_bumpless_and_rereferences (a toy ring with the quadratic heater law, ~2 s each),
 test_feedforward_holds_every_ring_under_a1_on_the_engine (slow, 80 ms of A1). All three fail on the pre-fix code
-(runs/ff_runaway_fix/new_tests_before.log: ff -3.9e7 with the heater at code 0; ff frozen at -392 codes through the
+(runs/heater-feedforward-runaway-investigation/new_tests_before.log: ff -3.9e7 with the heater at code 0; ff frozen at -392 codes through the
 recapture; ring 0 FAULT) and pass after (new_tests_after.log). The other feed-forward tests (base ramp, staircase,
 A1/A2 rates, knowledge gate, per-ring start, the controllers-7 docstring test) pass (ctrl_tests.log). Records:
-runs/ff_runaway_fix/.
+runs/heater-feedforward-runaway-investigation/.
 
 - **The feed-forward is the heater-law secant from the PI integrator u** (`_ff_codes`): c^2 = u^2 - 2 u K_ff(u) dT,
   ff = c - u for the quadratic law (exactly the heater tuning -dlambda/dT dT; to first order the former -K_ff dT),
@@ -312,18 +312,18 @@ runs/ff_runaway_fix/.
   (the applied code does not jump; its recapture and fault codes are applied codes); ff is 0 and T_ref is dropped
   while it is not locked, and its next lock takes a new T_ref (ff_codes_per_k keeps its first-lock reference code).
 - **Effect, same plant** (the pre-fix controller scored by the scorecard's own code on the same plant,
-  runs/ff_runaway_fix/ff_fix_compare_same_plant.log): steady lock unchanged in every discrete field, continuous
+  runs/heater-feedforward-runaway-investigation/ff_fix_compare_same_plant.log): steady lock unchanged in every discrete field, continuous
   fields within 0.005 pm (max |e|), 0.0002 pm (rms) and 0.0003 pm (d_ref); A1: 8/8 rings locked at the end (was
   0/8), ring 0 454 pm at the hot cusp with its heater at code 0 for 14.9 ms (was 5187 pm and 74.5 ms), rings 1-7
   within 15 pm (was up to 5005 pm, ring 7 at code 0 for 48.6 ms), as pi_lock (454.5 pm, 14.7 pm, 14.7 ms); the
   stress scenario a1_pd_adjacent still loses ring 0 as every controller does (1/8 locked at the end before and
   after), but no ring's heater latches at code 0 any more (rings 2 and 7 were there for 31 and 49 ms).
-- **docs/handoff/controller_scorecard.md / .json regenerated** (runs/ff_runaway_fix/scorecard_compare.log, against
+- **docs/handoff/controller_scorecard.md / .json regenerated** (runs/heater-feedforward-runaway-investigation/scorecard_compare.log, against
   the stored 17:48 scorecard). The stored scorecard predates the params changes of the commit "Final review fixes
   ... (params fix in progress)" (g26.yaml, realize, relations; 18:28-18:56), so every controller moved, and only
   feedforward_pi's move is this fix (above). Both runs (20:02 and the same-plant run, 20:03) are on the plant of
   that commit; the params edits made after it (from 20:05 on, uncommitted) are not in them. The plant moved the rest
-  (runs/ff_runaway_fix/plant_change_summary.log): under A1 pi_lock, midranging, kalman_lqg and mpc now leave ring 0's point by 454-473 pm (was 347-362) and hold
+  (runs/heater-feedforward-runaway-investigation/plant_change_summary.log): under A1 pi_lock, midranging, kalman_lqg and mpc now leave ring 0's point by 454-473 pm (was 347-362) and hold
   rings 1-7 within 12.5-15.4 pm (was 5.9-8.0); bias_dither holds 8/8 under A1 (was 6/8); in steady state es_po locks
   4/8 (was 0/8, 4 still drifting), acquire_then_lock 4/8 (3), bitstat_lock 8/8 (7) and wdm_supervisor 8/8 (7: it now
   assigns ring 2 to line 0). docs/ENGINE.md section 5 has the new feedforward_pi sentence; its other numbers still
@@ -334,11 +334,11 @@ runs/ff_runaway_fix/.
 
 Eleven findings of the controllers review, confirmed by an independent verifier. Tests:
 tests/verification/test_controllers_review.py (17 tests; 14 of the first 15 fail on the pre-fix code, the 15th
-is the simultaneous control case, runs/controllers_fix/new_tests_before.log; the scorecard-drift and ES-docstring
+is the simultaneous control case, runs/controller-fix-tests/new_tests_before.log; the scorecard-drift and ES-docstring
 tests, added later, need a score field and docstring text the pre-fix code lacks), test_round_robin_parity in
 test_kernel_parity.py (Python and compiled controller, through a controller reset), and the ES tests of
 test_ctrl_a_es.py (es_po falls; es_sine approaches without a fall; slow: es_sine parks at the drop peak on the
-engine). Records: runs/controllers_fix/ (regression scenarios, scorecard before / after and compare, the es_sine /
+engine). Records: runs/controller-fix-tests/ (regression scenarios, scorecard before / after and compare, the es_sine /
 es_po 0.4 s runs, the no-JIT run).
 
 - **controller_interface.expose is applied** (controllers-1). `ControllerSpec.from_config` never read it, so the
@@ -391,7 +391,7 @@ es_po 0.4 s runs, the no-JIT run).
   only when its point drifts by at most 0.1 pm/ms (median of the last 10 ms against the 10 ms before: less than the
   1 pm hysteresis over the scoring window); a new column counts the drifting rings. es_sine, reported as 8/8 locked
   at 0.30 dB, drifts at 0.77-0.95 pm/ms toward the drop peak and parks there after 100-160 ms at 12.9-13.0 dB
-  (runs/controllers_fix/es_long.log): 0/8 locked, 8 drifting. Also drifting at 40 ms: bitstat_lock ring 5 (locked
+  (runs/controller-fix-tests/es_long.log): 0/8 locked, 8 drifting. Also drifting at 40 ms: bitstat_lock ring 5 (locked
   at 23.1 ms) and wdm_supervisor ring 2 (on a foreign line, reached at 26.7 ms). The A1 scoring start is unchanged
   (the steady time to lock). The extremum-seeking docstring said both seekers cycle between approach and fall: es_po
   falls 2-4 times per ring and then parks (at the peak, or on the cold branch for rings 4-6), es_sine never falls.
@@ -401,13 +401,13 @@ es_po 0.4 s runs, the no-JIT run).
   +103 to +105 pm and equals the unrestricted optimum (the stability restriction costs no OMA there; tested), and
   `Plant.truth()` does carry the lag states and conditions; the reward's log lock term is -10.6 at 200 s and -13.8
   at 1000 s (tested). archive/docs/handoff/controllers_c.md section 4 items 2-3 updated.
-- **Signals**: tools/perf_scenarios.py (runs/controllers_fix/post against runs/engine_fix/post): every signal of
+- **Signals**: tools/perf_scenarios.py (runs/controller-fix-tests/post against runs/simulation-engine-fix-tests/post): every signal of
   steady_pi, a1_pi, laser_step, heater_sweep, idle_traffic and mc8_pi bit for bit (default runs: simultaneous
   schedule, clip mode, no reset). Golden traces unchanged. tests/golden/vectors/fxp_pi__g26__aggressor_square.npz
   re-recorded: only its stored spec fingerprint changed (fae458965c7c440f -> e99109b0fca142d3: the spec now hashes
   the knowledge view and the codes-only ADC channels); observations, actions and the data sha256 ef16bffeed9b are
   the same.
-- **docs/handoff/controller_scorecard.md / .json regenerated** (runs/controllers_fix/scorecard_compare.log): every
+- **docs/handoff/controller_scorecard.md / .json regenerated** (runs/controller-fix-tests/scorecard_compare.log): every
   number of every run unchanged; only the steady `locked` flags of the 10 drifting rings above changed. ENGINE.md
   section 5's summary of it was stale (es_po 4 of 8, midranging 7 of 8, wdm_supervisor all 8) and is rewritten.
 - **Not fixed (out of scope, noted):** feedforward_pi's gain is evaluated at u + ff, so a large negative
@@ -420,8 +420,8 @@ es_po 0.4 s runs, the no-JIT run).
 Seven findings of the engine review, confirmed by an independent verifier. Tests: tests/verification/
 test_engine_start_review.py (engine-1, -2, -3, -5), test_engine_blocks.py (engine-4), test_engine_docs.py (engine-8),
 two new cases in test_kernel_parity.py (engine-7) and the settled-start replay in test_gym_env.py; each fails on the
-pre-fix code (runs/engine_fix/new_tests_before*.log, docs_test_before.log, settle_tests_with_old_settle.log: the
-same tests against the former Plant.settle). Records: runs/engine_fix/ (pre / post regression scenarios and
+pre-fix code (runs/simulation-engine-fix-tests/new_tests_before*.log, docs_test_before.log, settle_tests_with_old_settle.log: the
+same tests against the former Plant.settle). Records: runs/simulation-engine-fix-tests/ (pre / post regression scenarios and
 compare.log, golden_check.log, scorecard before / after, the mc_pi_lock rerun in exp/).
 
 - **Engine fix: Plant.settle holds the scenario at the reset tick** (engine-1). Every DC iteration ran one kernel
@@ -447,7 +447,7 @@ compare.log, golden_check.log, scorecard before / after, the mc_pi_lock rerun in
   1, 6, then 5); worlds 0 and 1 then exceed the array supply limit (droop 0.916, 0.968; world 2 0.933 as before).
   experiments/examples/mc_pi_lock.yaml (start: warm): 1 ring without a code instead of 9, 101 hopped rings, 2
   supply-limited worlds; median worst-lane OMA penalty 1.63 dB, p95 31.0 dB; 27 worlds with a ring > 5 pm off its own
-  operating point, the same 10 without any warm-start flag (runs/engine_fix/exp). Two assertions of
+  operating point, the same 10 without any warm-start flag (runs/simulation-engine-fix-tests/exp). Two assertions of
   tests/verification/test_warm_start_orders.py stated the single-pass result ("exactly the negative-power rings
   move", "a hopped ring with a code had none before") and now state the iterated one.
 - **The warm-start codes use the data path of the reset tick** (engine-3). `quasi_static` gains `data_state`
@@ -482,7 +482,7 @@ compare.log, golden_check.log, scorecard before / after, the mc_pi_lock rerun in
   only the config scenario. Also passes under NUMBA_DISABLE_JIT=1.
 - **Docs** (engine-8): ENGINE.md section 10 listed `mrm report` / the VALIDATION.md generator as not built (it is
   built and CI-checked, section 14); mrm/cli.py called three built providers "(planned)". Both corrected.
-- **Signals that changed** (tools/perf_scenarios.py, runs/engine_fix/pre against post; pre = the physics_sensing post
+- **Signals that changed** (tools/perf_scenarios.py, runs/simulation-engine-fix-tests/pre against post; pre = the physics_sensing post
   tree): steady_pi, laser_step and heater_sweep bit for bit (B = 1, scenarios without components or events before
   the settle sees them). a1_pi (held scenario at the settle; A1 from its cool minimum): the start by up to 0.8 mK
   and 0.06 pm, max |detuning| within 0.004 pm, monitor codes up to 13, heater codes up to 2. idle_traffic (traffic
@@ -495,7 +495,7 @@ compare.log, golden_check.log, scorecard before / after, the mc_pi_lock rerun in
 - golden: tests/golden/g26__soak_compressed.npz updated (data sha256 d88efc616a0d): Plant.settle holds the scenario at the reset tick (it settled the A1 / soak inputs of ticks 1..~20; engine review engine-1): A1 lock metrics within 0.012 pm, soak within 0.002 pm
 - g26__static.npz and the golden vectors are unchanged (static scenario, B = 1; the vector run's square aggressor is
   constant over the settle).
-- **docs/handoff/controller_scorecard.md / .json regenerated** (B = 1; runs/engine_fix/scorecard_compare.log): the
+- **docs/handoff/controller_scorecard.md / .json regenerated** (B = 1; runs/simulation-engine-fix-tests/scorecard_compare.log): the
   steady runs are unchanged number for number; under A1 the start moves with the held scenario: pi_lock(_c) and
   composite rings 1-7 max 5.952 -> 5.935 pm, ring 0 346.835 pm unchanged, kalman_lqg(_c), mpc(_c), midranging
   unchanged to the printed digits; the acquisition and peak-seeking runs (es_po, es_sine, dither_lockin,
@@ -503,7 +503,7 @@ compare.log, golden_check.log, scorecard before / after, the mc_pi_lock rerun in
 - **docs/VALIDATION.md and VALIDATION_g26_calibrated.md: parts sensitivity and ranking recomputed** (`--recompute
   sensitivity,ranking`; they run start: warm under A1 with up to 256 worlds per plant, so the per-world settle stop
   and the held scenario move them; the report's staleness check does not cover engine code; before:
-  runs/engine_fix/VALIDATION_*before.md). Sections 1-3 are unchanged (quasi_static's default path is bit for bit the
+  runs/simulation-engine-fix-tests/VALIDATION_*before.md). Sections 1-3 are unchanged (quasi_static's default path is bit for bit the
   former one). Nominal and corner results are unchanged to the printed digits (pi_lock_c worst-lane OMA penalty
   0.3159 dB on g26, 0.3408 dB on g26_calibrated); tornado swings move in the fourth digit; the Saltelli S1 (poorly
   resolved at 128 base rows, as stated) and ST move within their intervals; LHS outcomes in fragile worlds move:
@@ -515,7 +515,7 @@ compare.log, golden_check.log, scorecard before / after, the mc_pi_lock rerun in
 
 Seven findings of the physics_sensing review, confirmed by an independent verifier. Tests:
 tests/verification/test_engine_sensing.py and tests/closure/test_sensing_notes.py (13 of their 16 tests fail on the
-pre-fix logic, runs/physics_sensing_fix/new_tests_before.log). Records: runs/physics_sensing_fix/ (pre / post
+pre-fix logic, runs/sensor-model-fix-tests/new_tests_before.log). Records: runs/sensor-model-fix-tests/ (pre / post
 regression scenarios and compare.log, golden_check.log, scorecard before / after, the VALIDATION reports before).
 Details: archive/docs/handoff/plant_sensing.md section 6.
 
@@ -559,7 +559,7 @@ Details: archive/docs/handoff/plant_sensing.md section 6.
   draws bit for bit. The de-integration time is not modelled (documented). tests/verification/test_ctrl_c_models.py
   ran g26 with C = 4 and the 2 us window (overlapping); it now uses a 1 us window.
 - PARAMETERS.md and the key appendix of PARAMETERS_FORMAT.md regenerated. tools/perf_profile.py passes `RF_T_ADC`.
-- **Signals that changed** (tools/perf_scenarios.py, runs/physics_sensing_fix/pre against post; pre = the
+- **Signals that changed** (tools/perf_scenarios.py, runs/sensor-model-fix-tests/pre against post; pre = the
   physics_thermal post bit for bit). Only the ADC reference site changes them (no scenario runs a PRBS, the tap or a
   mux). Open loop (laser_step, heater_sweep, idle_traffic): only monitor_code, +17 to +23 codes. steady_pi: monitor
   codes up to 40 codes, every lock metric within 0.004 pm, final heater codes within 1 code, final detuning within
@@ -573,14 +573,14 @@ Details: archive/docs/handoff/plant_sensing.md section 6.
 - Golden metric changes: static lock metrics <= 0.031 pm; A1 max |detuning| 0.13 pm (fxp_pi) and 0.11 pm
   (pi_lock_c) of ~470 pm; compressed soak <= 0.062 pm.
 - **docs/handoff/controller_scorecard.md / .json regenerated** (tools/scorecard_compare.py against the
-  physics_thermal file, runs/physics_sensing_fix/scorecard_compare.log): pi_lock(_c) and composite steady rms within
+  physics_thermal file, runs/sensor-model-fix-tests/scorecard_compare.log): pi_lock(_c) and composite steady rms within
   0.002 pm and max within 0.008 pm, kalman_lqg(_c) within 0.04 pm, mpc(_c) within 0.045 pm; under A1 ring 0 346.81 ->
   346.83 pm (PI), 362.02 -> 361.99 pm (Kalman), 362.06 -> 362.01 pm (MPC), rings 1-7 max 5.89 -> 5.95 pm (PI). As
   after every engine change, the acquisition and peak-seeking outcomes move with the small change (docs/ENGINE.md
   5): es_po's one steady locked ring (ring 0, 16 pm) is lost (1164 pm), and the A1 runs of acquire_then_lock,
   es_po, es_sine, feedforward_pi and bitstat_lock end on other lines or trajectories.
 - **docs/VALIDATION.md and VALIDATION_g26_calibrated.md regenerated** (the g26 config hash changed with the
-  background_fraction range and the notes; before: runs/physics_sensing_fix/VALIDATION_*before.md). Sections 1-3
+  background_fraction range and the notes; before: runs/sensor-model-fix-tests/VALIDATION_*before.md). Sections 1-3
   (replica predictions, closure, identifiability) are unchanged: the replicas use the monitor photocurrent, not the
   codes. Sections 4-5 (engine runs) move slightly: nominal worst-lane OMA penalty 0.3154 -> 0.3159 dB (g26) and
   0.3402 -> 0.3408 dB (g26_calibrated), the tornado and Sobol entries within their intervals, the ranking's mean
@@ -588,7 +588,7 @@ Details: archive/docs/handoff/plant_sensing.md section 6.
 
 ## 2026-10-16: physics_thermal review fixes (ROM time scales, crosstalk distance, package hypothesis, notes)
 
-Eight findings of the physics_thermal review, confirmed by an independent verifier. Records: runs/physics_thermal_fix/
+Eight findings of the physics_thermal review, confirmed by an independent verifier. Records: runs/thermal-model-fix-tests/
 (pre / post regression scenarios and compare.log; post_radius0 and golden_compare_radius0.log: the fixed tree with
 the former distance convention; scorecards before / after; the VALIDATION reports before).
 
@@ -639,7 +639,7 @@ the former distance convention; scorecards before / after; the VALIDATION report
   full-scale heater step from cold), auto substeps by mK; Plant.settle's first DC iterations (~100 / ~240 K) and the
   first tick after a reset to a bracket end (~77 K) exceed it. `Plant.settle` now reports `max_step_k` and
   `sh_dt_max_k`; the g26 settled states equal those with a covering 400 K bound (tested). Engine unchanged.
-- **Signals that changed** (tools/perf_scenarios.py, runs/physics_thermal_fix/pre against post; pre = the
+- **Signals that changed** (tools/perf_scenarios.py, runs/thermal-model-fix-tests/pre against post; pre = the
   physics_optics post bit for bit; the fixed tree with the old distances reproduces pre in 0 of 476 signals, so every
   change comes from the distance convention): 284 of 476 signals differ. Steady closed loop (steady_pi): max
   |detuning| within 0.035 pm, rms within 0.08 pm, mean within 0.17 pm, the second half of the trace within 0.10 pm;
@@ -656,7 +656,7 @@ the former distance convention; scorecards before / after; the VALIDATION report
   468.5 -> 470.2 pm, open-loop maxima up to 18 pm of 5136 pm; compressed soak <= 0.074 pm. The compressed-soak golden
   is not the certified A4 run bit for bit (as after the physics_optics fix).
 - **docs/handoff/controller_scorecard.md / .json regenerated** (tools/scorecard_compare.py against the physics_optics
-  file, runs/physics_thermal_fix/scorecard_compare.log): pi_lock(_c), composite, kalman_lqg(_c), mpc(_c) steady rms and
+  file, runs/thermal-model-fix-tests/scorecard_compare.log): pi_lock(_c), composite, kalman_lqg(_c), mpc(_c) steady rms and
   max within 0.0006 pm; under A1 ring 0 348.6 -> 346.8 pm (PI) and 363.7 -> 362.0 pm (Kalman / MPC), rings 1-7 max
   5.99 -> 5.89 pm. The acquisition and peak-seeking outcomes flip with the small change (docs/ENGINE.md 5): es_po
   holds 1 of 8 rings steady (4 before), midranging 8 of 8 (7), and the wdm_supervisor cold start (steady case) ends
@@ -691,7 +691,7 @@ the former distance convention; scorecards before / after; the VALIDATION report
 ## 2026-10-16: physics_optics review fixes (bus segment loss, derive's BND-1 diagnostic, rigid-comb bound)
 
 Three findings of the physics_optics review, confirmed by an independent verifier. Records of the runs:
-runs/physics_optics_fix/ (pre / post regression scenarios, compare.log, scorecards before / after / pre-fix).
+runs/optical-model-fix-tests/ (pre / post regression scenarios, compare.log, scorecards before / after / pre-fix).
 
 - **Engine bug fixed: the bus waveguide loss between rings.** `Plant._build` passed no `bus_t2` to
   `mrm.plant.optics.pack_selfheat_args`, so every bus segment transmitted 1 (and so did kernel_ref, which copies the
@@ -703,7 +703,7 @@ runs/physics_optics_fix/ (pre / post regression scenarios, compare.log, scorecar
   `mrm.control.models.bank_optics` (static_point, linearize: the controllers' nominal model). No njit code changed;
   the plant with the helper patched to 1 reproduces the former engine bit for bit (the 2026-10-10 scorecard exactly).
   ENGINE_BRIEF 4.2 corrected (it said g26 has no spacing).
-- **Signals that changed** (tools/perf_scenarios.py, runs/physics_optics_fix/pre against post; pre = runs/perf_r2/
+- **Signals that changed** (tools/perf_scenarios.py, runs/optical-model-fix-tests/pre against post; pre = runs/performance-benchmark-comparisons/
   final3 bit for bit; 306 of 476 signals differ): the power at each ring falls by 0.084 % per segment (ring 7:
   -0.587 %) in every scenario, with the absorbed and drop power, monitor current and codes (-0.6 % at ring 7);
   quasi-static and warm-start heater codes rise by up to 21 codes (ring 7) to replace the lost self-heating, their
@@ -770,7 +770,7 @@ docs/handoff/calibration.md, integrator record in its section 11) and the valida
 4.3 identifiability screen and the 4.8 propagation; the report task's handoff could not be written to
 archive/docs/handoff/report.md, its record is in archive/docs/handoff/integrator.md section 9.4). Integrator record:
 archive/docs/handoff/integrator.md section 9. No engine or njit code changed: tools/perf_scenarios.py against
-runs/perf_r2/final3: 0 of 476 signals differ; the nine quick acceptance runs on g26 are bit for bit those of
+runs/performance-benchmark-comparisons/final3: 0 of 476 signals differ; the nine quick acceptance runs on g26 are bit for bit those of
 2026-10-10.
 
 New contracts:
@@ -817,7 +817,7 @@ are 7-49 % larger; under A1 the self-heating corners (eta high, z_ratio 2) lose 
 Three tasks, built and reviewed separately, integrated here: experiments (07 P0-10, P1-17, P2-12, 4.8; details in
 archive/docs/handoff/experiments.md), hardware (07 P1-21, 4.9; archive/docs/handoff/hardware.md) and rl (07 P1-22, P1-19;
 archive/docs/handoff/rl.md). Integrator record: archive/docs/handoff/integrator.md section 8. No kernel or leaf njit code changed:
-every regression and adversarial scenario of tools/perf_scenarios*.py is bit-identical to runs/perf_r2/final3 and
+every regression and adversarial scenario of tools/perf_scenarios*.py is bit-identical to runs/performance-benchmark-comparisons/final3 and
 final3_adv (0 of 476 + 1132 signals differ), and so is the default warm start.
 
 New contracts:
@@ -959,7 +959,7 @@ items: archive/docs/handoff/integrator.md section 7.
   tests/verification/test_aggressor_layout.py.
 - `mrm.validation.replicas` picks the aggressor site named `aggressor` (was: the first aggressor source).
   latest_predictions.json regenerated: every predicted value unchanged (only the config hashes).
-- runs/perf_baseline (a1_pi) and the review's adversarial runs (agg_edge_pi) were recorded with the old layout:
+- runs/performance-benchmark-baseline (a1_pi) and the review's adversarial runs (agg_edge_pi) were recorded with the old layout:
   record a new performance baseline before comparing those scenarios (docs/handoff/perf.md section 7).
 
 ## 2026-10-09: engine performance round 1

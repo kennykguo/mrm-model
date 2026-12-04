@@ -1,6 +1,6 @@
 """Run a fixed set of engine scenarios and save every signal, so that two engine versions can be compared exactly.
 
-    .venv/bin/python tools/memguard.py --heavy -- .venv/bin/python tools/perf_scenarios.py runs/perf_baseline/ref
+    .venv/bin/python tools/memguard.py --heavy -- .venv/bin/python tools/perf_scenarios.py runs/performance-benchmark-baseline/ref
     .venv/bin/python tools/perf_scenarios.py runs/perf_x --only steady_pi,laser_step
 
 Read this first. This is the accuracy check for engine performance work and for refactors. Each scenario runs
@@ -12,7 +12,7 @@ exactly 0 everywhere.
 Scenarios (g26 preset, B = 1 nominal world unless stated, fixed 1 us ticks, seeds 0):
   steady_pi       compiled PI lock (pi_lock_c) from the settled warm start at the steady-state codes, static, 40 ms
   a1_pi           pi_lock_c under the A1 slide-10 aggressor (phase P/2, default g26 site: 55 um from ring 0's PD),
-                  one period (130.7 ms). The old baseline in runs/perf_baseline was recorded with the earlier site
+                  one period (130.7 ms). The old baseline in runs/performance-benchmark-baseline was recorded with the earlier site
                   (0, 30) um and the PD on the far side (ring.thermal.pd_offset_um=[0,-25]): record a new baseline
                   before you compare a1_pi again (archive/docs/handoff/perf.md, "Layout change of 2026-10-10")
   laser_step      open loop at the settled steady-state codes, +10 % laser power on every line at 5 ms, 25 ms

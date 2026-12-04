@@ -1,6 +1,6 @@
 """Compare two runs of tools/perf_scenarios.py signal by signal.
 
-    .venv/bin/python tools/perf_compare.py runs/perf_baseline/ref runs/perf_x [--json out.json] [--all]
+    .venv/bin/python tools/perf_compare.py runs/performance-benchmark-baseline/ref runs/perf_x [--json out.json] [--all]
 
 Read this first. Each run directory holds one ``<scenario>.npz`` per scenario. For every recorded trace (key
 ``trace/<field>@<dec>:<reducer>/value``), every summary metric (``metric/...``) and every final Truth value

@@ -9,7 +9,7 @@ from mrm.validation import targets_io
 SCHEMA = "mrm.validation.report/1"                  # the ``schema`` of report_data.json
 REPO = targets_io.REPO_DIR
 DOC_PATH = targets_io.DOC_VALIDATION                # the reader guide also owns the frozen target hashes
-DATA_ROOT = REPO / "runs" / "validation"            # writable results for this checkout
+DATA_ROOT = REPO / "runs" / "model-validation-results"            # writable results for this checkout
 ARCHIVED_REPORTS = REPO / "archive" / "validation"  # original caches for the October studies
 PRESETS_DIR = REPO / "mrm" / "params" / "presets"
 COMPARE_FILE = REPO / "experiments" / "examples" / "compare_locks.yaml"    # the section-5 compare experiment

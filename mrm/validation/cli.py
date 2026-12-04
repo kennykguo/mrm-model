@@ -20,7 +20,7 @@ __all__ = ["assembly_register_report"]
 def assembly_register_report(
     register: RegisterCommand,  # register = add (1) - callback that installs the report command in the main parser - type callable
 ) -> None:  # return = None - make the validation report available from the command line - type None
-    register("report", "write a report in runs/validation/ (targets, closure, identifiability, uncertainty, ranking, "
+    register("report", "write a report in runs/model-validation-results/ (targets, closure, identifiability, uncertainty, ranking, "
                        "generation mix, textbook)", _assembly_report_options, _io_validation_report)
 
 

@@ -93,7 +93,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("query", nargs="?", default="", help="part of a path, class, test name or parameter ID")
     parser.add_argument("--explain", metavar="NODEID", help="show one test's source, stated purpose and rerun command")
-    parser.add_argument("--under", type=Path, default=ROOT / "runs/checks", help="report directory or one XML file")
+    parser.add_argument("--under", type=Path, default=ROOT / "runs/verification-reports-and-replays", help="report directory or one XML file")
     parser.add_argument("--status", choices=("passed", "failure", "error", "skipped", "xfail"))
     parser.add_argument("--latest", action="store_true", help="show only the newest result of each matching case")
     args = parser.parse_args()

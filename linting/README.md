@@ -38,7 +38,7 @@ The live advisory review uses an authenticated CLI. The tests use local fixtures
 Run the advisory reviewer from the repository root. Each JSON report identifies its source file, function, line and model. An interrupted run resumes from completed reports when the source and reviewer still match. A response that fails validation records an error and remains eligible for retry.
 
 ```sh
-.venv/bin/python -m linting.semantics.package_review --output runs/checks/semantics
+.venv/bin/python -m linting.semantics.package_review --output runs/verification-reports-and-replays/semantics
 ```
 
 Pass a package subdirectory, such as `mrm/calibration`, to review just those modules. Add `--status` to the same command to count completed reviews that match today’s code, outstanding functions and failed attempts. Add `--jobs 4` to review four modules at once. By default the reviewer makes up to two attempts per function and records any persistent errors.

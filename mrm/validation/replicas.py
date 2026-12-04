@@ -220,7 +220,7 @@ def assembly_prediction_records(
 
 # Save the selected measurements with their roles, actual device conditions and frozen target hashes.
 def io_write_predictions(
-    path: str | Path | None = None,  # path = output (1) - JSON destination or the default under runs/validation - type str | Path | None
+    path: str | Path | None = None,  # path = output (1) - JSON destination or the default under runs/model-validation-results - type str | Path | None
     records: list[dict] | None = None,  # records = measurements (target units) - completed prediction records to publish or None to measure them now - type list[dict] | None
     **kw: Any,  # kw = selection (mixed units) - target IDs, roles or devices to use when running the measurements - type Any
 ) -> Path:  # return = output (1) - path of the complete prediction report - type Path

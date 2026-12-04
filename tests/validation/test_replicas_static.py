@@ -462,7 +462,7 @@ def test_unknown_measurement_id_preserves_previous_output(tmp_path):
 def test_predictions_default_saves_a_run_outside_the_package(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     path = replicas.io_write_predictions(records=[])
-    assert path.resolve() == tmp_path / "runs/validation/predictions.json"
+    assert path.resolve() == tmp_path / "runs/model-validation-results/predictions.json"
     assert json.loads(path.read_text())["records"] == []
 
 

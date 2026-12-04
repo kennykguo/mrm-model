@@ -245,7 +245,7 @@ class _PoRing(_EsRing):
 # had one fall on rings 4–7 before 40 ms, then parked near -0.3 to -1.4 pm with 13.0–13.2 dB OMA penalty.
 # with earlier tangent beta and ratio 1.158, falls were more frequent and some rings parked about 1 nm blue.
 # fold crossing was sensitive to roughly 2% changes in tuning/droop.
-# see test_ctrl_a_es.py and runs/params_fix/es_long.log.
+# see test_ctrl_a_es.py and runs/device-parameter-fix-tests/es_long.log.
 # these are historical case results, not guarantees.
 @assembly_register_controller("es_po")
 class ExtremumSeekingPO(_EsBase):

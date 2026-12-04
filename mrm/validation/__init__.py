@@ -9,7 +9,7 @@
 # oracle.py provides a true-state control benchmark.
 # sensitivity.py measures uncertain-input effects and local parameter identifiability.
 # report.py builds the validation report through `mrm report`.
-# new measurement runs write to runs/validation/predictions.json by default.
+# new measurement runs write to runs/model-validation-results/predictions.json by default.
 # target APIs load immediately.
 # replica exports load on first access, so loading target definitions does not also load the plant or create an import cycle.
 from __future__ import annotations

@@ -266,7 +266,7 @@ def helper_render_report(
 # `recompute` defaults to all `PARTS`.
 # an empty sequence selects fast mode.
 # save the cache to the report's .data folder after each part so later failures retain completed results.
-# write the report to `out`, or runs/validation/<preset>/report.md by default.
+# write the report to `out`, or runs/model-validation-results/<preset>/report.md by default.
 # `n_base` sets Sobol base rows.
 # `compare_worlds` sets Latin-hypercube worlds for the compare.
 # `compare_run` reads an existing compare run instead of starting one.
@@ -275,7 +275,7 @@ def io_generate_report(
     *,
     g25_preset: str | None = None,  # g25_preset = bench preset (1) - G25 preset for bench targets, or None for the companion of preset - type str or None
     recompute: Sequence[str] | None = None,  # recompute = parts (1) - names of the parts to compute, None for all PARTS or empty for fast mode - type Sequence[str] or None
-    out: str | Path | None = None,  # out = report path (1) - report file to write, or None for runs/validation/<preset>/report.md - type str, Path or None
+    out: str | Path | None = None,  # out = report path (1) - report file to write, or None for runs/model-validation-results/<preset>/report.md - type str, Path or None
     n_base: int = 128,  # n_base = n (rows) - Sobol base rows of the sensitivity part - type int
     compare_worlds: int = 256,  # compare_worlds = worlds (1) - Latin-hypercube worlds of the ranking compare - type int
     compare_run: str | Path | None = None,  # compare_run = run directory (1) - existing compare run to read, or None to start one - type str, Path or None
@@ -347,7 +347,7 @@ def assembly_report_parser(
     p.add_argument("--check", action="store_true",
                    help="fast render in memory and compare with the report file (keeps its stamp); exit 1 if stale")
     # the remaining options set the output file and the sizes of the expensive parts.
-    p.add_argument("--out", default=None, help="report file (default runs/validation/<preset>/report.md)")
+    p.add_argument("--out", default=None, help="report file (default runs/model-validation-results/<preset>/report.md)")
     p.add_argument("--sobol-n", type=int, default=128, help="Sobol base rows (worlds = n (top + 2))")
     p.add_argument("--compare-worlds", type=int, default=256, help="Latin-hypercube worlds of the section-5 compare")
     p.add_argument("--compare-run", default=None, help="reuse an existing compare run directory for section 5")

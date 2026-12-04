@@ -16,7 +16,7 @@ from mrm.validation import targets_io
 # in mrm.scenarios.calibrate.LM_DLAMBDA_DT_M_PER_K.
 LM_DLAMBDA_DT_M_PER_K = 15e9 * (1310e-9) ** 2 / C0
 # the predictions file that io_write_predictions writes and the report generator reads
-PREDICTIONS_PATH = Path("runs") / "validation" / "predictions.json"
+PREDICTIONS_PATH = Path("runs") / "model-validation-results" / "predictions.json"
 # preset each target generation is replicated on (G25 bench device vs the G26 bank)
 PRESET_FOR_GENERATION = {"G25": "g25_test_vehicle", "G26": "g26", "Guide": "g26", "EVK100": "g26", "L20": "g26",
                          "M1000": "g26", "OCP": "g26", "OCI": "g26", "GF": "g26", "PAT": "g26", "none": "g26"}

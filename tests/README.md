@@ -28,9 +28,9 @@ Start with the module description when present. Read the individual test and its
 From the repository root, give the result directory the name of the change or experiment. A pytest identifier includes the source file, function and parameterized case. The XML keeps these identifiers, failure messages and timing together.
 
 ```sh
-mkdir -p runs/checks/optics-review
+mkdir -p runs/verification-reports-and-replays/optics-review
 .venv/bin/python -m pytest tests/verification/test_optics.py -q \
-  --junitxml=runs/checks/optics-review/optics.xml
+  --junitxml=runs/verification-reports-and-replays/optics-review/optics.xml
 .venv/bin/python -m pytest tests/verification/test_optics.py::test_energy_balance_exact_all_ports -q
 ```
 
@@ -40,7 +40,7 @@ Search by test name, module or target ID. Each match gives the suite start time,
 
 ```sh
 .venv/bin/python tools/test_results.py VAL-8c --latest
-.venv/bin/python tools/test_results.py --latest --status failure --under runs/checks
+.venv/bin/python tools/test_results.py --latest --status failure --under runs/verification-reports-and-replays
 ```
 
 ## Why was a particular check written?

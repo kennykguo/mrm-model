@@ -153,7 +153,7 @@ def main():
     parser.add_argument("paths", type=Path, nargs="*", default=TARGETS)
     parser.add_argument("--reviewer", choices=REVIEWERS, default="openai",
                         help="openai runs the Codex CLI. claude runs the Claude Code CLI with no tools")
-    parser.add_argument("--output", type=Path, help="defaults to runs/checks/semantics, or semantics-claude for claude")
+    parser.add_argument("--output", type=Path, help="defaults to runs/verification-reports-and-replays/semantics, or semantics-claude for claude")
     parser.add_argument("--model", help="defaults to gpt-6-luna. claude needs the full name its CLI reports")
     parser.add_argument("--jobs", type=int, default=1, help="number of source files to review concurrently")
     parser.add_argument("--attempts", type=int, default=2, help="maximum review attempts per function in this run")
@@ -164,7 +164,7 @@ def main():
     if args.reviewer == "claude" and not args.model:
         parser.error("--reviewer claude needs --model")
     model = args.model or "gpt-6-luna"
-    output = args.output or ROOT / ("runs/checks/semantics-claude" if args.reviewer == "claude" else "runs/checks/semantics")
+    output = args.output or ROOT / ("runs/verification-reports-and-replays/semantics-claude" if args.reviewer == "claude" else "runs/verification-reports-and-replays/semantics")
     try:
         paths = review_paths(args.paths, TARGETS)
         if args.status:

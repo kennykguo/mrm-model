@@ -213,8 +213,8 @@ def test_reviewer_selection_and_claude_calibration_entry_point(tmp_path, monkeyp
     for argv in (["--reviewer", "claude", "--model", MODEL], []):
         monkeypatch.setattr(sys, "argv", ["package_review", *argv])
         package_review.main()
-    assert selected[0][1:] == (package_review.ROOT / "runs/checks/semantics-claude", MODEL, 1, 2, "claude")
-    assert selected[1][1:] == (package_review.ROOT / "runs/checks/semantics", "gpt-6-luna", 1, 2, "openai")
+    assert selected[0][1:] == (package_review.ROOT / "runs/verification-reports-and-replays/semantics-claude", MODEL, 1, 2, "claude")
+    assert selected[1][1:] == (package_review.ROOT / "runs/verification-reports-and-replays/semantics", "gpt-6-luna", 1, 2, "openai")
     monkeypatch.setattr(sys, "argv", ["package_review", "--reviewer", "claude"])
     with pytest.raises(SystemExit):
         package_review.main()
