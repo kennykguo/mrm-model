@@ -3,6 +3,11 @@
 Contract changes (ARCHITECTURE v2 and the normative sections of docs/research/07_design_critique.md) and the
 decisions that deviate from them. Newest first. Each entry names the reason and where the details are.
 
+- 2026-11-29 - require a converged optical heating solution in both simulation engines. ordinary steps exit at the existing tolerance. difficult steps can take more iterations.
+- golden: tests/golden/g26__static.npz updated (data sha256 d00e4c55321f): converge each ring before advancing thermal state, including during warm start
+- golden: tests/golden/g26__a1_slide10_aggressor.npz updated (data sha256 f936dbe6a527): converge each ring before advancing thermal state, including during warm start
+- golden: tests/golden/g26__soak_compressed.npz updated (data sha256 cdd3cf7a28ab): converge each ring before advancing thermal state, including during warm start
+- golden vectors - fxp_pi__g26__aggressor_square updated (sha256 f04b022dcc9e) after converging the thermal warm start.
 - 2026-10-29 - archive the optional Gymnasium environment, fixed-point neural inference, learning tests, and toy training examples under archive/rl. retain the general controller tutorial and fixed-point PI path. remove the rl install extra.
 - 2026-10-28 - consolidate optical heating on one general two-direction field calculation; retire Airy selection, polynomial rotation, and far-line hold. Physical parameters and core field equations are unchanged.
 - golden: tests/golden/g26__a1_slide10_aggressor.npz updated (data sha256 d64aa451446a): consolidate all rings on the general two-direction field solver; equivalent zero-backscatter algebra changes floating-point rounding
