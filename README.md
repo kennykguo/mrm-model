@@ -27,9 +27,13 @@ Open the local address that the viewer prints. Select your experiment to see wha
 | Thermal | imec heater and crosstalk studies; scikit-fem, SciPy, PyAMG | Mesh convergence, energy balance, full eight-ring FEM solve |
 | Calibration | Published spectra, heater and bias sweeps; bounded least squares | Parameter profile fits, held-out measurements |
 
-| Optical FDTD simulation | Thermal FEM mesh |
-| :---: | :---: |
-| ![Meep FDTD field of one ring on its grid](thermal-bank-mesh/fdtd-render/ring-fdtd-field.png) | ![Heat solution on the eight-ring FEM mesh](thermal-bank-mesh/fem-render/thermal-fem-mesh.png) |
+Optical FDTD simulation
+
+![Meep FDTD field of one ring on its grid](thermal-bank-mesh/fdtd-render/ring-fdtd-field.png)
+
+Thermal FEM mesh
+
+![Heat solution on the eight-ring FEM mesh](thermal-bank-mesh/fem-render/thermal-fem-mesh.png)
 
 ## Where should I look next?
 
