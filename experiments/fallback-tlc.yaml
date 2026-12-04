@@ -5,7 +5,7 @@ device: lightmatter_2026_eight_ring_transmitter
 meta:
   name: tlc_fallback
   kind: experiment
-  description: forced PI fallback at 30 ms; TLC only
+  description: "Switch to proportional–integral feedback at 30 ms and check whether the rings stay locked."
 controller_interface:
   knowledge: [line_grid, ring_to_line, model_nominal]
 

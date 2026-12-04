@@ -5,7 +5,7 @@ device: lightmatter_2026_eight_ring_transmitter
 meta:
   name: tlc_cold_campaign
   kind: experiment
-  description: cold-start campaign, sampled worlds; TLC
+  description: "Repeat startup across sampled banks and check whether the thermal lock controller finds the right laser line."
 controller_interface:
   knowledge: [line_grid, ring_to_line, model_nominal]
 

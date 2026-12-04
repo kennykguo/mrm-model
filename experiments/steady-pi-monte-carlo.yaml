@@ -3,6 +3,7 @@ export_version: v2
 device: lightmatter_2026_eight_ring_transmitter
 
 meta:
+  description: "Hold the environment steady and compare how well feedback locks each sampled bank."
   name: mc_pi_lock
   kind: experiment
 

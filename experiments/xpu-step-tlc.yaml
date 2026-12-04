@@ -5,7 +5,7 @@ device: lightmatter_2026_eight_ring_transmitter
 meta:
   name: tlc_xpu_step
   kind: experiment
-  description: XPU power step 120 K/s; TLC matrix
+  description: "Raise processor power and check whether the rings follow a die temperature rise of 120 K per second."
 controller_interface:
   knowledge: [line_grid, ring_to_line, model_nominal]
 

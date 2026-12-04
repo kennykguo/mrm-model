@@ -18,12 +18,12 @@ These results use the original drive-pulse setup. To write a new experiment and 
 Interrupt ring 0's electrical swing for 2 ms while its driver stays enabled. Watch the difference between its two optical output levels, then check ring 1 on the same bus.
 
 \sub{Choose the device}
-Open \file{experiments/worked/device.yaml}{\key{experiments/worked/device.yaml}}. The setting \key{extends: g26} loads the shipped eight-ring bank. The child file sets \key{ring.optics.backscatter_splitting_ghz} to 0.0. This is the frequency separation in GHz between the two resonances caused by backscattering. G26 has no direct measurement for this property. The sweep on page 3 tests a value inferred from a different device.
+Open \file{experiments/walkthrough-device.yaml}{\key{experiments/walkthrough-device.yaml}}. The setting \key{extends: lightmatter_2026_eight_ring_transmitter} loads the shipped eight-ring bank. The child file sets \key{ring.optics.backscatter_splitting_ghz} to 0.0. This is the frequency separation in GHz between the two resonances caused by backscattering. G26 has no direct measurement for this property. The sweep on page 3 tests a value inferred from a different device.
 
-Copy the four YAML files in \key{experiments/worked/} together. They share the local \key{device.yaml} through relative paths. Edit the value, source and uncertainty there. The suffix gives the input unit. The model converts it to SI.
+Choose one walkthrough experiment. Each file contains its complete timeline and names the shared physical preset, \key{walkthrough-device.yaml}. Edit the value, source and uncertainty there. The suffix gives the input unit. The model converts it to SI.
 
 \sub{Write the disturbance}
-Open \file{experiments/worked/pulse.yaml}{\key{experiments/worked/pulse.yaml}}. The \key{squelch} scenario changes the ring's electrical swing. You choose the fraction. The published squelch limit concerns optical output.
+Open \file{experiments/walkthrough-pulse.yaml}{\key{experiments/walkthrough-pulse.yaml}}. The \key{squelch} scenario changes the ring's electrical swing. You choose the fraction. The published squelch limit concerns optical output.
 \begin{cmd}
 scenario:
   name: squelch
@@ -38,7 +38,7 @@ The multiplier drops from one to zero at 6 ms and returns to one at 8 ms. To mov
 \sub{Run the original example first}
 From the repository root, after installing the development environment:
 \begin{cmd}
-.venv/bin/mrm run experiments/worked/pulse.yaml --threads 2
+.venv/bin/mrm run experiments/walkthrough-pulse.yaml --threads 2
 \end{cmd}
 Set \key{RUN} to the printed directory. Keep this original run for page 2. Your timestamp will differ.
 \begin{cmd}
@@ -46,7 +46,7 @@ RUN=runs/20261201T114852Z_047c3578
 \end{cmd}
 To give ring 0 a quarter of its usual electrical swing, change just one setting.
 \begin{cmd}
-.venv/bin/mrm run experiments/worked/pulse.yaml \
+.venv/bin/mrm run experiments/walkthrough-pulse.yaml \
   --set scenario.params.residual_swing=0.25
 \end{cmd}
 At 7 ms the quarter-swing run gives relative optical modulation 0.060881. The original gives zero. Page 2 shows where to read both values.
@@ -91,13 +91,13 @@ A \textbf{ring} is one of eight devices on a shared bus. Its neighbors affect it
 
 \sub{A sweep answers a deliberate comparison}
 \begin{cmd}
-.venv/bin/mrm run experiments/worked/pulse_sweep.yaml --threads 2
+.venv/bin/mrm run experiments/walkthrough-pulse-sweep.yaml --threads 2
 \end{cmd}
 The \key{grid} sets splitting to 0 and 7 GHz in turn. The seeds, other inputs and equations stay the same. Case \key{point_000} gave ring 0 a scored mean of 0.173102. Case \key{point_001} gave 0.171312. Both reached zero during the interruption. The difference measures sensitivity to the assumed splitting.
 
 \sub{Monte Carlo samples devices from a stated distribution}
 \begin{cmd}
-.venv/bin/mrm run experiments/worked/pulse_mc.yaml --threads 2
+.venv/bin/mrm run experiments/walkthrough-pulse-mc.yaml --threads 2
 \end{cmd}
 This experiment asks for eight worlds. \key{uncertainty: sample} draws shared assumptions for each world, such as the nominal loaded quality factor. \key{variation: sample} adds fabrication spread, which can include both die-wide shifts and local ring differences. With \key{variation: "off"}, the nominal converters and thermometers keep their specified offsets and use zero random fabrication error. Measurement noise has its own seed. All eight worlds see the same prescribed swing pulse. Their spread depends on the distributions in the preset.
 
@@ -116,20 +116,20 @@ The population table in \key{report.txt} summarizes each bank first. For \key{me
 \newpage
 \parttitle{DESIGN YOUR NEXT RUN \hfill 4 / 4}{Which part should I change?}
 \sub{Change the experiment}
-The \key{experiment} section of \key{pulse.yaml} sets duration, scoring start, initial state, seeds and records. A warm start initializes heater codes and temperature near steady operation. The controller still takes time to settle. A cold start asks a startup question. The controller reads sampled sensors and returns commands at its update times. The recorder can also see ground-truth power and wavelength.
+The \key{experiment} section of \key{walkthrough-pulse.yaml} sets duration, scoring start, initial state, seeds and records. A warm start initializes heater codes and temperature near steady operation. The controller still takes time to settle. A cold start asks a startup question. The controller reads sampled sensors and returns commands at its update times. The recorder can also see ground-truth power and wavelength.
 
 To try open loop under the same disturbance and start from cold:
 \begin{cmd}
-.venv/bin/mrm run experiments/worked/pulse.yaml \
+.venv/bin/mrm run experiments/walkthrough-pulse.yaml \
   --set 'controller.name=""' --set experiment.start=cold
 \end{cmd}
 For another controller, change \key{controller.name} in your YAML. The \file{examples/controllers/template_python_controller.py}{Python controller template} defines the inputs and outputs.
 
 \sub{Change the waveform}
-Open \file{experiments/worked/recovery_ramp.py}{\key{experiments/worked/recovery_ramp.py}}. It uses the ring and pulse times from the same YAML. In the two lists passed to \key{assembly_linear_table}, each time in seconds pairs with a drive-swing fraction. Two entries at 6 ms step from one to zero. From 8 to 10 ms the fraction rises linearly to one.
+Open \file{experiments/walkthrough_recovery_ramp.py}{\key{experiments/walkthrough_recovery_ramp.py}}. It uses the ring and pulse times from the same YAML. In the two lists passed to \key{assembly_linear_table}, each time in seconds pairs with a drive-swing fraction. Two entries at 6 ms step from one to zero. From 8 to 10 ms the fraction rises linearly to one.
 \begin{cmd}
-PYTHONPATH=experiments/worked .venv/bin/mrm run experiments/worked/pulse.yaml \
-  --set 'scenario.name=recovery_ramp:gradual_recovery'
+PYTHONPATH=experiments .venv/bin/mrm run experiments/walkthrough-pulse.yaml \
+  --set 'scenario.name=walkthrough_recovery_ramp:gradual_recovery'
 \end{cmd}
 In the saved window ending at 9 ms, ring 0's relative modulation is 0.115401. With the original instantaneous recovery it was 0.242471. Edit \key{recovery_s} to try another recovery time. Keep the builder with your setup and use the same \key{PYTHONPATH} when rerunning. The run copies the input YAML files. An external builder is imported from your checkout.
 \sub{Find the evidence for a result}

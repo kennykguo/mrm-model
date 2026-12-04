@@ -5,7 +5,7 @@ device: lightmatter_2026_eight_ring_transmitter
 meta:
   name: steady_pi_lock
   kind: experiment
-  description: pi_lock_c, static 25 degC, nominal world, 40 ms
+  description: "Can proportional–integral feedback hold the rings steady for 40 ms at 25 °C?"
 
 controller:
   name: pi_lock_c

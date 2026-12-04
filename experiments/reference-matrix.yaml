@@ -1,0 +1,46 @@
+# TLC scenario matrix (archive/tlc/ca25c5e/docs/TLC_PORT_SPEC_AND_PLAN.md 3): every experiment runs with every controller.
+# tools/tlc_matrix.py runs it and writes docs/tlc/results.md. Each experiment file names the TLC as its own
+# controller; the matrix overrides controller.name and controller.params per run. An entry {path, controllers}
+# runs only the named controllers, with the experiment's own params for the TLC. A controller marked
+# restricted_only runs only where an entry names it.
+experiments:
+  - experiments/reference-steady-tlc-faithful.yaml      # R1 steady state
+  - experiments/reference-xpu-step-tlc.yaml             # R2 die-temperature ramp (D1)
+  - experiments/reference-nearby-heater-cycle-tlc.yaml                   # R3 / R6 local aggressor (D2 local)
+  - experiments/reference-monitor-heater-cycle-tlc.yaml       # R11 uneven + stronger aggressor (D3 + D2 x1.5), approximate
+  - experiments/reference-laser-drift-tlc.yaml          # R5 laser wavelength drift (D4)
+  - experiments/reference-power-step-tlc.yaml           # R7 laser power step (D5)
+  - experiments/reference-squelch-tlc.yaml              # R12 squelch (D6)
+  - {path: experiments/reference-fallback-tlc.yaml, controllers: [tlc]}   # R22 forced PI fallback
+  - {path: experiments/reference-cold-tlc.yaml, controllers: [tlc]}       # R8 cold start (TLC ACQUIRE)
+  - {path: experiments/reference-cold-wdm.yaml, controllers: [wdm_supervisor]}   # R8 comparator
+  - {path: experiments/reference-cold-campaign-tlc.yaml, controllers: [tlc]}            # R9 cold-start campaign
+  - {path: experiments/reference-cold-campaign-wdm.yaml, controllers: [wdm_supervisor]} # R9 comparator
+  - {path: experiments/reference-cold-hybrid.yaml, controllers: [tlc_wdm]}              # R8 second arm: WDM acquires, TLC tracks
+  - {path: experiments/reference-cold-campaign-hybrid.yaml, controllers: [tlc_wdm]}     # R9 second arm
+  # extensions (spec 6, Q9): ECE496 disturbances Lightmatter 2026 lacks, labelled as such
+  - experiments/reference-ext-common-aggressor-tlc.yaml # R3 / R4 common-mode aggressor (die-wide signal)
+  - experiments/reference-ext-kick-tlc.yaml             # R10 +10 K kick (die-wide, not local)
+  - {path: experiments/reference-ext-pd-fault-tlc.yaml, controllers: [tlc]}   # R21 PD missing (adapter boundary)
+controllers:                                      # spec 6, Q2
+  - {name: tlc, params: {core: faithful}}         # faithful: the ECE496 core as published
+  - {name: tlc_arm2, params: {}}                  # second arm: disclosed Lightmatter 2026 adaptations (archive/tlc/ca25c5e/docs/tlc/SUMMARY.md)
+  - {name: tlc_pi, params: {}}
+  - {name: pi_lock_c, params: {}}
+  - {name: dither_lockin_c, params: {}}
+  - {name: kalman_lqg_c, params: {}}
+  - {name: mpc_c, params: {}}
+  - {name: wdm_supervisor, params: {}, restricted_only: true}   # cold start only
+  - {name: tlc_wdm, params: {}, restricted_only: true}          # cold start only (second arm)
+
+corners:                                          # spec 6, Q7: model trust; each variant runs on every preset
+  - knowledge: corner                             # corner priors: plant and every controller's knowledge follow the corner
+    presets: &corner_presets [lightmatter_2026_eight_ring_transmitter_fast_heat_response, lightmatter_2026_eight_ring_transmitter_slow_heat_response, lightmatter_2026_eight_ring_transmitter_textbook_heat_response, lightmatter_2026_eight_ring_transmitter_temperature_controlled_package]   # tec_package: crosstalk
+    experiments: &corner_experiments
+      - experiments/reference-steady-tlc-faithful.yaml
+      - experiments/reference-nearby-heater-cycle-tlc.yaml
+    controllers: [tlc, tlc_arm2, pi_lock_c, kalman_lqg_c, mpc_c]   # model-based comparators: baseline for the mismatch rows
+  - knowledge: nominal                            # model mismatch: plant follows the corner, controllers keep the lightmatter_2026_eight_ring_transmitter design
+    presets: *corner_presets
+    experiments: *corner_experiments
+    controllers: [tlc, tlc_arm2, pi_lock_c, kalman_lqg_c, mpc_c]   # the TLC arms, and mrm's model-based comparators

@@ -5,7 +5,7 @@ device: lightmatter_2026_eight_ring_transmitter
 meta:
   name: acc_laser_wavelength_sweep
   kind: experiment
-  description: laser wavelength sweep laser-sweep emulation, pi_lock_c
+  description: "Sweep the laser wavelength and check how closely feedback keeps the rings on target."
 
 controller:
   name: pi_lock_c

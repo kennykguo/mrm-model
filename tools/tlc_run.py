@@ -1,6 +1,6 @@
 """Run mrm experiments with the TLC and keep its telemetry (archive/tlc/ca25c5e/docs/TLC_PORT_SPEC_AND_PLAN.md 2.4).
 
-    .venv/bin/python tools/tlc_run.py experiments/tlc/steady_tlc.yaml [more.yaml ...] [--runs-dir runs]
+    .venv/bin/python tools/tlc_run.py experiments/reference-steady-tlc.yaml [more.yaml ...] [--runs-dir runs]
 
 Same as ``mrm run``, plus: mrm's runner never records controller telemetry, so this script keeps every controller
 the experiment creates and saves each TLC instance's log into the run directory. The last instance is the main

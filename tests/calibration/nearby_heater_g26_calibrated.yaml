@@ -1,4 +1,4 @@
-# Acceptance nearby heater cycle (experiments/acceptance/nearby_heater_cycle.yaml) on g26_calibrated: the closed-loop check of the
+# Acceptance nearby heater cycle (experiments/check-nearby-heater-cycle.yaml) on g26_calibrated: the closed-loop check of the
 # calibration task (docs/handoff/calibration.md). Same controller, scenario, start, scoring and criteria as nearby heater cycle.
 extends: g26_calibrated
 meta: {name: acc_a1_on_g26_calibrated, kind: experiment, description: "nearby heater cycle, pi_lock_c, calibrated"}

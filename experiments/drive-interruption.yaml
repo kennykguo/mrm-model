@@ -5,7 +5,7 @@ device: lightmatter_2026_eight_ring_transmitter
 meta:
   name: acc_drive_interruption
   kind: experiment
-  description: drive interruption squelch 10-30 ms, pi_lock_c
+  description: "Turn off the data swing from 10 to 30 ms and check how the rings recover."
 
 controller:
   name: pi_lock_c

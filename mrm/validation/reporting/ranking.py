@@ -19,7 +19,7 @@ from mrm.validation.reporting.provenance import (
 
 # computed part - ranking (section 5)
 # compute controller rank stability across worlds with the compare experiment.
-# run experiments/examples/compare_locks.yaml on `preset` with `n_mc` Latin-hypercube worlds.
+# run experiments/study-compare-locks.yaml on `preset` with `n_mc` Latin-hypercube worlds.
 # if `compare_run` is supplied, read that existing run's summary instead.
 def assembly_controller_ranking(
     preset: str,  # preset = device (1) - preset name or device file that the compare experiment extends - type str
@@ -69,7 +69,7 @@ def assembly_controller_ranking(
             f.write_text(yaml.safe_dump(doc, sort_keys=False))
             res = experiment.io_run_experiment(str(f), write=False, log=log, options={"n_threads": int(n_threads)})
         summary = res.summary
-        source = {"experiment": "experiments/examples/compare_locks.yaml re-based on the preset", "n_mc": int(n_mc),
+        source = {"experiment": "experiments/study-compare-locks.yaml re-based on the preset", "n_mc": int(n_mc),
                   "experiment_hash": res.experiment_hash[:16]}
         metadata = _packing_part_meta({"G26": preset}, t0, source=source, code_sha256=io_validation_input_hashes("ranking"))
     controllers = {}

@@ -18,7 +18,7 @@ corner preset of the uncertainty set (`tests/verification/test_ctrl_a_corners.py
 For `pi_lock` and `pi_lock_c`, `controller.params.fraction` is a tunable hyperparameter. Its default,
 0.7 (70% of the measured drop-monitor peak), is an operating-point choice, not a physical constant
 or a guarantee of maximum slope or modulation amplitude. The integral-lock templates use the same
-tunable default. `experiments/examples/sweep_pi_gains.yaml` compares several fraction values.
+tunable default. `experiments/study-sweep-pi-gains.yaml` compares several fraction values.
 
 All of them see only the `ControllerSpec` and the `Observation` (ADC codes, sample ticks, temperature-sensor codes,
 applied codes). Model knowledge comes only from `spec.nominal` for the tokens listed in
@@ -69,7 +69,7 @@ Bias controllers need `controller_interface.bind.tx.bias: controller` (and no ab
   arrives within ~15 ms, on the ReferencePlant harness of `test_ctrl_a_harness.py`), is held by the PI within ~2 pm
   (type 2: 2.8 pm) at the g26 default site, and within ~7-8 pm (type 2: 6.8 pm) at the stress site 5 um from the
   monitor PD; the heater dither cannot follow it (~120 pm). The full nearby heater cycle (the 88.5 K swing of
-  `experiments/acceptance/nearby_heater_cycle.yaml`, on the engine) is not held at the default site: ring 0's
+  `experiments/check-nearby-heater-cycle.yaml`, on the engine) is not held at the default site: ring 0's
   heater sits at code 0 for ~15 ms at the hot cusp (heater authority, not loop gain) and the ring leaves its point by
   ~455 pm (2026-10-16; rings 1-7 within 15 pm), as in the controller scorecard and archive/docs/engine_reference.md section 5. In the
   stress scenario

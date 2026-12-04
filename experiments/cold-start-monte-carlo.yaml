@@ -5,7 +5,7 @@ device: lightmatter_2026_eight_ring_transmitter
 meta:
   name: acc_cold_start
   kind: experiment
-  description: cold start cold start 0-105 degC, wdm_supervisor
+  description: "Check whether the wavelength supervisor finds each ring’s laser line at startup across temperatures from 0 to 105 °C."
 controller_interface:
   knowledge:
     - line_grid

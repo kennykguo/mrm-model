@@ -5,7 +5,7 @@ device: lightmatter_2026_eight_ring_transmitter
 meta:
   name: tlc_cold
   kind: experiment
-  description: cold start, 25 degC; TLC only
+  description: "Start with the heaters off at 25 °C and check whether the thermal lock controller finds the right laser line."
 controller_interface:
   knowledge: [line_grid, ring_to_line, model_nominal]
 

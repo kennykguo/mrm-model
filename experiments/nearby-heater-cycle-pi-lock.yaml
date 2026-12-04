@@ -5,7 +5,7 @@ device: lightmatter_2026_eight_ring_transmitter
 meta:
   name: nearby_heater_cycle_pi_lock
   kind: experiment
-  description: pi_lock_c under nearby heater cycle, one period from the minimum
+  description: "Follow proportional–integral feedback through one heating and cooling cycle beside the rings."
 
 controller:
   name: pi_lock_c

@@ -5,7 +5,7 @@ device: lightmatter_2026_eight_ring_transmitter
 meta:
   name: tlc_power_step
   kind: experiment
-  description: fibre loss +3 dB at 10 ms; TLC matrix
+  description: "Add 3 dB of optical loss at 10 ms and check whether the rings keep tracking."
 controller_interface:
   knowledge: [line_grid, ring_to_line, model_nominal]
 

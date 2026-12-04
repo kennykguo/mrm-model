@@ -14,14 +14,14 @@ _spec.loader.exec_module(tlc_matrix)
 
 
 def test_shipped_matrix_expands_restricted_entries_and_restricted_controllers():
-    matrix = yaml.safe_load((ROOT / "experiments/tlc/matrix.yaml").read_text())
+    matrix = yaml.safe_load((ROOT / "experiments/reference-matrix.yaml").read_text())
     pairs = tlc_matrix.expand(matrix)
     names = {c["name"] for c in matrix["controllers"] if not c.get("restricted_only")}
     plain = [e for e in matrix["experiments"] if isinstance(e, str)]
     assert all((e, c) in [(p[0], p[1]["name"]) for p in pairs] for e in plain for c in names)
-    assert ("experiments/tlc/cold_wdm.yaml", "wdm_supervisor") in [(p[0], p[1]["name"]) for p in pairs]
+    assert ("experiments/reference-cold-wdm.yaml", "wdm_supervisor") in [(p[0], p[1]["name"]) for p in pairs]
     assert not any(p[1]["name"] == "wdm_supervisor" and p[0] in plain for p in pairs)
-    assert all(p[2] == [] for p in pairs if p[0] == "experiments/tlc/cold_tlc.yaml")   # keeps its own params
+    assert all(p[2] == [] for p in pairs if p[0] == "experiments/reference-cold-tlc.yaml")   # keeps its own params
 
 
 def test_only_filter():
@@ -33,7 +33,7 @@ def test_only_filter():
 
 
 def test_corners_section_expands_each_preset():
-    matrix = yaml.safe_load((ROOT / "experiments/tlc/matrix.yaml").read_text())
+    matrix = yaml.safe_load((ROOT / "experiments/reference-matrix.yaml").read_text())
     runs = tlc_matrix.expand_corners(matrix)
     variants = tlc_matrix.corner_variants(matrix)
     assert len(runs) == sum(len(v["presets"]) * len(v["experiments"]) * len(v["controllers"]) for v in variants)
@@ -41,12 +41,12 @@ def test_corners_section_expands_each_preset():
 
 
 # the corner runs of the first pass (archive/tlc/ca25c5e/docs/tlc/SUMMARY.md, section 5) must stay as they were
-CORNER_PRESETS = ["g26_fast_thermal", "g26_slow_thermal", "g26_textbook_thermal", "g26_tec_package"]
-CORNER_EXPERIMENTS = ["experiments/tlc/steady_tlc_faithful.yaml", "experiments/tlc/nearby_heater_cycle_tlc.yaml"]
+CORNER_PRESETS = ['lightmatter_2026_eight_ring_transmitter_fast_heat_response', 'lightmatter_2026_eight_ring_transmitter_slow_heat_response', 'lightmatter_2026_eight_ring_transmitter_textbook_heat_response', 'lightmatter_2026_eight_ring_transmitter_temperature_controlled_package']
+CORNER_EXPERIMENTS = ["experiments/reference-steady-tlc-faithful.yaml", "experiments/reference-nearby-heater-cycle-tlc.yaml"]
 
 
 def test_shipped_corner_priors_runs_cover_both_tlc_arms_and_the_model_based_comparators():
-    matrix = yaml.safe_load((ROOT / "experiments/tlc/matrix.yaml").read_text())
+    matrix = yaml.safe_load((ROOT / "experiments/reference-matrix.yaml").read_text())
     runs = [(r[0], r[1]["name"], r[3]) for r in tlc_matrix.expand_corners(matrix) if r[4] == "corner"]
     first_pass = [(e, c, p) for p in CORNER_PRESETS for e in CORNER_EXPERIMENTS for c in ("tlc", "pi_lock_c")]
     assert [r for r in runs if r[1] in ("tlc", "pi_lock_c")] == first_pass
@@ -56,7 +56,7 @@ def test_shipped_corner_priors_runs_cover_both_tlc_arms_and_the_model_based_comp
 
 
 def test_shipped_mismatch_runs_cover_the_corner_table_with_the_model_based_comparators():
-    matrix = yaml.safe_load((ROOT / "experiments/tlc/matrix.yaml").read_text())
+    matrix = yaml.safe_load((ROOT / "experiments/reference-matrix.yaml").read_text())
     runs = [r for r in tlc_matrix.expand_corners(matrix) if r[4] == "nominal"]
     names = ("tlc", "tlc_arm2", "pi_lock_c", "kalman_lqg_c", "mpc_c")
     want = {(e, c, p) for p in CORNER_PRESETS for e in CORNER_EXPERIMENTS for c in names}

@@ -1,10 +1,10 @@
 # How do I describe the device in my experiment?
 
-Start with the worked device. It extends the shipped G26 preset and changes one quantity, the separation between the two resonances of a ring. The scenario specifies the electrical disturbance over time. The experiment joins the two and chooses which worlds to run. [Worked device](../experiments/worked/device.yaml) · [Pulse experiment](../experiments/worked/pulse.yaml) · [Experiment guide](guide/experiment/main.pdf)
+Start with the worked device. It extends the shipped G26 preset and changes one quantity, the separation between the two resonances of a ring. The scenario specifies the electrical disturbance over time. The experiment joins the two and chooses which worlds to run. [Worked device](../experiments/walkthrough-device.yaml) · [Pulse experiment](../experiments/walkthrough-pulse.yaml) · [Experiment guide](guide/experiment/main.pdf)
 
 ## Where do I put a new value?
 
-Copy `experiments/worked/device.yaml` beside your experiment. Set the experiment’s `extends` to your device file or follow the worked example’s chain of files. A child preset inherits its parents in order, then applies its own changes. In the example below, changing `value` from 0 to 7 sets a 7 GHz splitting. Its physical meaning is a property of the device. Both values use the same optical equations.
+Copy `experiments/walkthrough-device.yaml` beside your experiment. Set the experiment’s `extends` to your device file or follow the worked example’s chain of files. A child preset inherits its parents in order, then applies its own changes. In the example below, changing `value` from 0 to 7 sets a 7 GHz splitting. Its physical meaning is a property of the device. Both values use the same optical equations.
 
 ```yaml
 extends: g26
@@ -19,11 +19,11 @@ ring:
       note: "Sensitivity case. We do not have a splitting measurement on G26."
 ```
 
-For a one-off comparison, change the experiment with `--set`. The worked sweep already records separate 0 and 7 GHz cases. A physical override takes precedence over a hypothesis that would otherwise set that property. A named alternative can be selected with `--alt`. Some named choices represent linked properties of the same device, so choosing one also fixes its linked label. [Worked sweep](../experiments/worked/pulse_sweep.yaml) · [Hypothesis rules](../mrm/params/configuration/hypothesis_checks.py)
+For a one-off comparison, change the experiment with `--set`. The worked sweep already records separate 0 and 7 GHz cases. A physical override takes precedence over a hypothesis that would otherwise set that property. A named alternative can be selected with `--alt`. Some named choices represent linked properties of the same device, so choosing one also fixes its linked label. [Worked sweep](../experiments/walkthrough-pulse-sweep.yaml) · [Hypothesis rules](../mrm/params/configuration/hypothesis_checks.py)
 
 ```sh
-.venv/bin/mrm params validate experiments/worked/device.yaml
-.venv/bin/mrm params explain experiments/worked/device.yaml ring.optics.backscatter_splitting_ghz
+.venv/bin/mrm params validate experiments/walkthrough-device.yaml
+.venv/bin/mrm params explain experiments/walkthrough-device.yaml ring.optics.backscatter_splitting_ghz
 .venv/bin/mrm params explain g26 ring.optics.backscatter_splitting_ghz --set ring.optics.backscatter_splitting_ghz=7
 ```
 
@@ -46,7 +46,7 @@ The `temp_sensors` table lists the thermometers installed on the device. An empt
 | How much do plausible designs differ? | An `uncertainty` entry chooses a numerical interval, distribution, or named hypothesis once per world. Rings on the same die share that design choice. |
 | How much do manufactured devices and their rings differ? | A `variation` entry gives a die-wide spread and optionally a ring or laser-line spread. Geometry errors can also move several optical properties together through the saved solver sensitivities. |
 
-Use the Monte Carlo recipe for the seed, world count and repeatable run command. The experiment guide follows one selected world into its replay. [Worked Monte Carlo recipe](../experiments/worked/pulse_mc.yaml) · [Worlds, threads and replay](guide/experiment/main.pdf)
+Use the Monte Carlo recipe for the seed, world count and repeatable run command. The experiment guide follows one selected world into its replay. [Worked Monte Carlo recipe](../experiments/walkthrough-pulse-mc.yaml) · [Worlds, threads and replay](guide/experiment/main.pdf)
 
 ## How does a local manufacturing tolerance work?
 

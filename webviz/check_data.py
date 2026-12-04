@@ -557,7 +557,7 @@ def main(which):
     meta = load("meta.json")
     if which == "steady":
         scn, sp, thm = load("scenario_steady.json"), load("spectra_steady.json"), load("thermal_steady.json")
-        res = experiment.io_run_experiment(str(ROOT / "experiments/examples/steady_pi_lock.yaml"), write=False, log=lambda s: None)
+        res = experiment.io_run_experiment(str(ROOT / "experiments/study-steady-pi-lock.yaml"), write=False, log=lambda s: None)
         rr = RUNS[-1]
         print("steady: fresh mrm.io_run_experiment, main-run ticks", rr.plant.tick)
         metrics_compare(res.cases["main"].metrics, scn)
@@ -568,7 +568,7 @@ def main(which):
         pd_e, ring_e = observers_check(truth, thm, k)
         devices_check(rr.plant, truth, load("devices_steady.json"), scn, meta, len(scn["t_s"]) - 1, k, "40 ms")
         derived_fresh(rr, truth, meta, sp, k)
-        steady_cfg = experiment.io_load_experiment(str(ROOT / "experiments/examples/steady_pi_lock.yaml")).cfg
+        steady_cfg = experiment.io_load_experiment(str(ROOT / "experiments/study-steady-pi-lock.yaml")).cfg
         qs, X, Y = quasi_static_map(rr.plant, steady_cfg, meta)
         ex_map = np.array(thm["rise_k"][k], float)
         diff = qs - ex_map
@@ -589,7 +589,7 @@ def main(which):
         t = np.array(sp["t_s"])
         k = int(np.argmin(np.abs(t - 0.0660)))
         dur = round(t[k], 9)
-        experiment.io_run_experiment(str(ROOT / "experiments/examples/nearby_heater_cycle_pi_lock.yaml"), overrides=[f"experiment.duration_s={dur}"],
+        experiment.io_run_experiment(str(ROOT / "experiments/study-nearby-heater-cycle-pi-lock.yaml"), overrides=[f"experiment.duration_s={dur}"],
                        write=False, log=lambda s: None)
         rr = RUNS[-1]
         truth = rr.plant.io_snapshot_physical_state()
@@ -606,7 +606,7 @@ def main(which):
         dur = round(t[k], 9)
         ov = ["experiment.kind=run", "experiment.batch=1", "experiment.uncertainty=nominal", "experiment.variation=off",
               "scenario.params.ambient_c_range=[25.0, 25.0]", f"experiment.duration_s={dur}"]
-        experiment.io_run_experiment(str(ROOT / "experiments/acceptance/cold_start.yaml"), overrides=ov, write=False,
+        experiment.io_run_experiment(str(ROOT / "experiments/check-cold-start.yaml"), overrides=ov, write=False,
                        log=lambda s: None)
         rr = RUNS[-1]
         scn_c = load("scenario_cold_start.json")
@@ -618,7 +618,7 @@ def main(which):
         devices_check(rr.plant, truth, load("devices_cold_start.json"), scn_c, meta, sp["frames"][k], k, f"{dur * 1e3:.3f} ms")
     elif which == "a1_full":
         scn = load("scenario_a1_aggressor.json")
-        res = experiment.io_run_experiment(str(ROOT / "experiments/examples/nearby_heater_cycle_pi_lock.yaml"), write=False, log=lambda s: None)
+        res = experiment.io_run_experiment(str(ROOT / "experiments/study-nearby-heater-cycle-pi-lock.yaml"), write=False, log=lambda s: None)
         print("a1: fresh full mrm.io_run_experiment")
         metrics_compare(res.cases["main"].metrics, scn)
 

@@ -159,23 +159,23 @@ def scenario_defs(quick: bool):
     q = (lambda full, short: short if quick else full)
     a1_period_ms = 130.7
     return [
-        dict(id="steady", file="experiments/examples/steady_pi_lock.yaml",
+        dict(id="steady", file="experiments/study-steady-pi-lock.yaml",
              overrides=[] if not quick else ["experiment.duration_s=0.01"],
              title="Steady lock", dec=100, key=[(0, 1e9, q(6, 4))],
              description="pi_lock_c holds all 8 rings at 25 °C from a settled warm start, no disturbance (40 ms)."),
-        dict(id="a1_aggressor", file="experiments/examples/nearby_heater_cycle_pi_lock.yaml",
+        dict(id="a1_aggressor", file="experiments/study-nearby-heater-cycle-pi-lock.yaml",
              overrides=[] if not quick else ["experiment.duration_s=0.02"],
              title="Nearby heater cycle", dec=250, key=[(0, 1e9, 12), (56.0, 76.0, 2)],
              description=("pi_lock_c under the nearby heater cycle 30 µm from ring 0, one 130.7 ms period from its "
                           "cool minimum (hot cusp at 65.35 ms). Ring 0 is heated most; near the cusp its heater "
                           "runs down to code 0 and the ring leaves its operating point.")),
-        dict(id="laser_step", file="experiments/examples/steady_pi_lock.yaml",
+        dict(id="laser_step", file="experiments/study-steady-pi-lock.yaml",
              overrides=["experiment.duration_s=" + ("0.03" if not quick else "0.012")],
              step_s=0.010, title="+10 % laser power step", dec=100,
              key=[(0, 1e9, 6), (9.9, 11.0, 1), (11.0, 13.0, 2)],
              description=("pi_lock_c at 25 °C; at 10 ms every laser line steps +10 % in power (0.414 dB), the "
                           "rings heat themselves more and the lock moves its set point.")),
-        dict(id="cold_start", file="experiments/acceptance/cold_start.yaml",
+        dict(id="cold_start", file="experiments/check-cold-start.yaml",
              overrides=["experiment.kind=run", "experiment.batch=1", "experiment.uncertainty=nominal",
                         "experiment.variation=off", "scenario.params.ambient_c_range=[25.0, 25.0]",
                         "experiment.duration_s=" + ("0.035" if not quick else "0.01")],
@@ -1608,7 +1608,7 @@ def _bistability_scenario(cfg, ring_line, all_lines):
 def bistability(log, quick, checks):
     """bistability.json: for each light level, the static S-curve of ring 0 and an open-loop engine sweep of its
     heater code up and down. Also writes the fold-against-jump checks into checks["bistability"]."""
-    exp = experiment.io_load_experiment(str(ROOT / "experiments/examples/steady_pi_lock.yaml"))
+    exp = experiment.io_load_experiment(str(ROOT / "experiments/study-steady-pi-lock.yaml"))
     ring = 0
     runs = [(10.0, False), (6.0, False), (2.0, False), (6.0, True)]  # chip input loss (dB), all lines on
     out = {
@@ -1631,7 +1631,7 @@ def bistability(log, quick, checks):
     }
     for loss_db, all_lines in runs:
         cfg = params.io_load_device(
-            str(ROOT / "experiments/examples/steady_pi_lock.yaml"),
+            str(ROOT / "experiments/study-steady-pi-lock.yaml"),
             overrides=[f"optical_path.chip_input_loss_db={loss_db}"],
         )
         r2l = cfg.helper_device_value("channel_plan.ring_to_line", None)

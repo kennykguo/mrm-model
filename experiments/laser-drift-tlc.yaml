@@ -5,7 +5,7 @@ device: lightmatter_2026_eight_ring_transmitter
 meta:
   name: tlc_laser_drift
   kind: experiment
-  description: 24 h laser drift compressed into 0.2 s; TLC matrix
+  description: "Can the rings follow a day of laser wavelength drift compressed into 0.2 seconds?"
 controller_interface:
   knowledge: [line_grid, ring_to_line, model_nominal]
 

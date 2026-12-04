@@ -1,8 +1,0 @@
-# Draw eight devices and keep the traces so each world can be replayed.
-extends: pulse.yaml
-meta: {kind: experiment, name: swing_pulse_mc}
-experiment:
-  kind: mc
-  n_mc: 8
-  uncertainty: sample
-  variation: sample

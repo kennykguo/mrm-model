@@ -5,7 +5,7 @@ device: lightmatter_2026_eight_ring_transmitter
 meta:
   name: tlc_ext_common_aggressor
   kind: experiment
-  description: EXTENSION common-mode 3 K edge at 2200 K/s
+  description: "Raise the temperature across the bank by 3 K at 2200 K per second and check whether the rings stay locked."
 controller_interface:
   knowledge: [line_grid, ring_to_line, model_nominal]
 

@@ -65,7 +65,7 @@ def _assembly_acceptance_options(
     p: argparse.ArgumentParser,  # p = parser (1) - subcommand parser for acceptance - type ArgumentParser
 ) -> None:  # return = None - add the acceptance file arguments and options to p - type None
     p.add_argument("experiments", nargs="*", help="acceptance experiment files")
-    p.add_argument("--all", action="store_true", help="every experiments/acceptance/*.yaml of the repository")
+    p.add_argument("--all", action="store_true", help="every experiments/check-*.yaml of the repository")
     _assembly_shared_experiment_options(p)
     p.add_argument("--dry-run", action="store_true", help="estimate only")
 
@@ -324,7 +324,7 @@ def _io_acceptance_command(
     # all adds repository acceptance files.
     if args.all:
         # append the repository acceptance files in sorted order.
-        files += sorted(str(p) for p in (REPO_ROOT / "experiments" / "acceptance").glob("*.yaml"))
+        files += sorted(str(p) for p in (REPO_ROOT / "experiments").glob("check-*.yaml"))
     # a command that selects no file is invalid usage.
     if not files:
         print("error: give acceptance files or --all", file=sys.stderr)
@@ -439,7 +439,7 @@ def assembly_register_experiment_commands(
     # each kind command shares the argument setup and uses its runner made once at import.
     for name, (kind, help_) in _KIND_COMMANDS.items():
         register(name, help_, _assembly_kind_options, _RUNNERS[name])
-    register("acceptance", "run acceptance experiment files (experiments/acceptance/*.yaml; each runs the kind it "
+    register("acceptance", "run acceptance experiment files (experiments/check-*.yaml; each runs the kind it "
                            "declares and judges experiment.acceptance) and report pass / fail",
              _assembly_acceptance_options, _io_acceptance_command)
     register("rerun", "reproduce a run from its directory and compare it bit for bit", _assembly_rerun_options, _io_rerun_command)

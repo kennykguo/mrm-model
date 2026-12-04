@@ -5,7 +5,7 @@ device: lightmatter_2026_eight_ring_transmitter
 meta:
   name: acc_laser_failover
   kind: experiment
-  description: laser failover laser failover on line 0, pi_lock_c
+  description: "Switch the laser on line 0 and check whether the controller recovers."
 
 controller:
   name: pi_lock_c

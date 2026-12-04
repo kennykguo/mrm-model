@@ -5,7 +5,7 @@ device: lightmatter_2026_eight_ring_transmitter
 meta:
   name: acc_connector_remate
   kind: experiment
-  description: connector remate connector re-mates, pi_lock_c
+  description: "Change the optical loss as a connector is reconnected and check whether the rings stay locked."
 
 controller:
   name: pi_lock_c

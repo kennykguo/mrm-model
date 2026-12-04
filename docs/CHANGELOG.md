@@ -107,7 +107,7 @@ tests/golden/test_golden.py (the soak check).
   line differs from the previous step's. The detuning is always measured from that order, so |d| <= FSR/2 by
   construction: thermal-soak-hop's former bound (max |d| < 5000 pm) passed an open-loop heater step from cold in which every
   g26 ring hopped one order (max |d| 4884-4989 pm, fsr_hop_events 0, which counts only re-locks). thermal-soak-hop
-  (experiments/acceptance/thermal_soak.yaml) and the compressed-soak golden check now ask order_changes == 0, and
+  (experiments/check-thermal-soak.yaml) and the compressed-soak golden check now ask order_changes == 0, and
   CONVERGENCE_METRICS compares it (exact). The njit metrics row changed (numba cache cleared); every other metric is
   bit-identical (golden comparison before the update: only the new arrays differ,
   runs/experiment-guide-checks/golden_compare_before_update.log). A hop in thermal soak also fails thermal-soak-ber and thermal-soak-line, so the
@@ -145,13 +145,13 @@ tests/golden/test_golden.py (the soak check).
   built (already done in the 2026-10-16 engine review, test_engine_docs.py). -7: the `start` option doc names
   heater_code='quasi_static_reachable' and branch_high. -8: mrm/sim/manifest.py's layout lists the `_extends_<i>_<name>`
   and `_corner_<i>_<name>` copies and convergence.json (no absolute paths). -9: mrm/sim/cli.py's usage names
-  experiments/acceptance/nearby_heater_cycle.yaml. -10: experiments.md sections 3 and 9 item 1 describe the
+  experiments/check-nearby-heater-cycle.yaml. -10: experiments.md sections 3 and 9 item 1 describe the
   integrated loader (`mrm.params.load('exp.yaml')` accepts every shipped file; checked on all 21). -11:
   examples/controllers/README.md says its ~2 pm (type 2: 2.8 pm) nearby heater cycle figure is the 20 K-swing rate test, and that the
   full nearby heater cycle at the default site loses ring 0 by ~455 pm with its heater at code 0 for ~15 ms (rerun today:
   max_abs_lock_error_pm 454.9 pm on ring 0, rings 1-7 within 14.7 pm; the dither figure is ~120 pm, was ~110).
   ENGINE.md section 11, archive/docs/handoff/experiments.md (sections 3, 6, 7, 9, 10) and scenarios.md section 5 are
-  updated; experiments/examples/soak_reuse_certificate.yaml states the code condition.
+  updated; experiments/study-soak-reuse-certificate.yaml states the code condition.
 - golden: tests/golden/g26__static.npz updated (data sha256 db0e87402522): experiments review: new lock-independent metric order_changes (and world/order_changes), the count of changes of the order nearest the declared line; every other metric unchanged (runs/experiment-guide-checks/golden_compare_before_update.log)
 - golden: tests/golden/g26__nearby_heater_cycle.npz updated (data sha256 b4fcdc12a09a): experiments review: new lock-independent metric order_changes (and world/order_changes), the count of changes of the order nearest the declared line; every other metric unchanged (runs/experiment-guide-checks/golden_compare_before_update.log)
 - golden: tests/golden/g26__soak_compressed.npz updated (data sha256 cc974ca186b4): experiments review: new lock-independent metric order_changes (and world/order_changes), the count of changes of the order nearest the declared line; every other metric unchanged (runs/experiment-guide-checks/golden_compare_before_update.log)
@@ -445,7 +445,7 @@ compare.log, golden_check.log, scorecard before / after, the mc_pi_lock rerun in
   fsr_hop_risk stays the heater-up order's need. g26 seeds 1000, B = 8: 10 -> 0 rings without a code (ENGINE.md 3
   said "10 -> 3", but none of the 3 was one of the 10); 14 rings hop (world 0: 5, 6, then 1, 4, then 3; world 1:
   1, 6, then 5); worlds 0 and 1 then exceed the array supply limit (droop 0.916, 0.968; world 2 0.933 as before).
-  experiments/examples/mc_pi_lock.yaml (start: warm): 1 ring without a code instead of 9, 101 hopped rings, 2
+  experiments/study-mc-pi-lock.yaml (start: warm): 1 ring without a code instead of 9, 101 hopped rings, 2
   supply-limited worlds; median worst-lane OMA penalty 1.63 dB, p95 31.0 dB; 27 worlds with a ring > 5 pm off its own
   operating point, the same 10 without any warm-start flag (runs/simulation-engine-fix-tests/exp). Two assertions of
   tests/verification/test_warm_start_orders.py stated the single-pass result ("exactly the negative-power rings
@@ -823,7 +823,7 @@ final3_adv (0 of 476 + 1132 signals differ), and so is the default warm start.
 New contracts:
 
 - **Experiments** (`mrm/sim/experiment.py`, `manifest.py`, `cli.py`): experiment files (`meta.kind: experiment`,
-  `extends:` a preset; `experiments/acceptance/*.yaml`, `experiments/examples/*.yaml`), the kinds run | sweep | mc |
+  `extends:` a preset; `experiments/check-*.yaml`, `experiments/examples/*.yaml`), the kinds run | sweep | mc |
   compare | robust | acceptance | quasi_static, `mrm.run(config, ...)`, the CLI `mrm run | sweep | mc | compare |
   robust | acceptance | rerun` with `--dry-run`, run directories `runs/<UTC>_<hash8>/` (manifest schema
   `mrm.run/1`, `experiment.resolved.yaml`, `metrics.json`, `trace.h5`, `inputs/`, `report.txt`, `convergence.json`)

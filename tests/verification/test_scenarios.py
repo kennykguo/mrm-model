@@ -1169,7 +1169,7 @@ def test_dotted_pulse_override_reaches_the_resolved_device_and_the_plant_clock()
     """The 25% swing requested on the command line must reach ring 0 during the 6–8 ms interruption."""
     from mrm import params
 
-    config = params.io_load_device("experiments/worked/pulse.yaml", overrides={"scenario.params.residual_swing": 0.25})
+    config = params.io_load_device("experiments/walkthrough-pulse.yaml", overrides={"scenario.params.residual_swing": 0.25})
     group = config.helper_device_value("scenario.params")
     assert group["rings"] == [0]
     assert group["residual_swing"] == config.helper_device_value("scenario.params.residual_swing") == 0.25
@@ -1182,7 +1182,7 @@ def test_dotted_pulse_override_reaches_the_resolved_device_and_the_plant_clock()
 
 
 def test_flat_and_nested_options_choose_the_same_custom_waveform():
-    name = "experiments.worked.recovery_ramp:gradual_recovery"
+    name = "experiments.walkthrough_recovery_ramp:gradual_recovery"
     options = {"rings": [1], "t_on_s": .001, "t_off_s": .003, "residual_swing": 0.0}
     direct = scenarios.assembly_scenario_from_config({"scenario": {"name": name, "params": {name: options}}})
     flat = scenarios.assembly_scenario_from_config({"scenario.name": name, **{

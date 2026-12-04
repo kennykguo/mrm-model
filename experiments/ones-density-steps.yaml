@@ -3,6 +3,7 @@ export_version: v2
 device: lightmatter_2026_eight_ring_transmitter
 
 meta:
+  description: "Change the fraction of transmitted ones and measure how the rings respond to the change in heating."
   name: ones_density_steps
   kind: experiment
 

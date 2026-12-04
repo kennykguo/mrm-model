@@ -85,7 +85,7 @@ def test_order_changes_count_a_hop_that_max_detuning_misses():
     assert np.max(np.abs(ring_zero_pm)) == pytest.approx(m["max_abs_detuning_pm"][0, 0])
     assert m["max_abs_detuning_pm"][0, 0] < 5000.0
     assert np.array_equal(m["world"]["order_changes"], m["order_changes"].sum(axis=1))
-    exp = experiment.io_load_experiment(ROOT / "experiments" / "acceptance" / "thermal_soak.yaml")
+    exp = experiment.io_load_experiment(ROOT / "experiments" / "check-thermal-soak.yaml")
     crit = [c for c in scoring.assembly_criteria(exp.helper_extension_option("acceptance")) if c.id == "A4-hop"]
     assert len(crit) == 1 and crit[0].metric == "order_changes"
     ev = experiment.validation_experiment_criteria(crit, {"main": m})
@@ -258,7 +258,7 @@ def test_runtime_corner_and_default_override_replay_from_saved_inputs(tmp_path, 
 
 def test_run_saves_a_warning_about_a_device_override(tmp_path):
     """A reader should see when a physical override also fixes other members of its uncertainty group."""
-    pulse = ROOT / "experiments/worked/pulse.yaml"
+    pulse = ROOT / "experiments/walkthrough-pulse.yaml"
     override = {"ring.optics.dln_alpha_dt_heater_per_k": 0}
     with pytest.warns(UserWarning, match="uncertainty.er_mechanism"):
         run = experiment.io_run_experiment(pulse, overrides=override, runs_dir=tmp_path, **QUIET)

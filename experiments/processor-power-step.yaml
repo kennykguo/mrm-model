@@ -5,7 +5,7 @@ device: lightmatter_2026_eight_ring_transmitter
 meta:
   name: acc_processor_power_step
   kind: experiment
-  description: processor power step XPU power step, pi_lock_c
+  description: "Increase processor power and check whether feedback tracks the resulting temperature change."
 
 controller:
   name: pi_lock_c

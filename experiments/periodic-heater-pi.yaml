@@ -5,7 +5,7 @@ device: lightmatter_2026_eight_ring_transmitter
 meta:
   name: acc_periodic_heater_ramp
   kind: experiment
-  description: periodic heater ramp 808 degC/s aggressor, pi_lock_c
+  description: "Can feedback hold lock while a nearby heater ramps at 808 °C per second?"
 
 controller:
   name: pi_lock_c

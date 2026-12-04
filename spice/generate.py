@@ -21,7 +21,7 @@ from mrm.plant import electrical, phase, sensing  # noqa: E402
 from mrm.sim import runner  # noqa: E402
 from mrm.units import C0, K_B  # noqa: E402
 
-EXPERIMENT = "experiments/examples/steady_pi_lock.yaml"  # nominal g26 world, static 25 degC, traffic on
+EXPERIMENT = "experiments/study-steady-pi-lock.yaml"  # nominal g26 world, static 25 degC, traffic on
 BANK = "g26"                                             # prefix of the generated bank files
 
 # testbench event times and sizes - spice/verify.py applies the same events to the Python engine

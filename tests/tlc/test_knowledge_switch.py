@@ -20,7 +20,7 @@ _spec = importlib.util.spec_from_file_location("tlc_run", ROOT / "tools" / "tlc_
 tlc_run = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(tlc_run)
 
-STEADY = "experiments/tlc/steady_tlc_faithful.yaml"
+STEADY = "experiments/reference-steady-tlc-faithful.yaml"
 SLOW_CORNER = {"uncertainty.thermal.time_scale_fast": "high", "uncertainty.thermal.time_scale_slow": "high"}
 PI_LOCK = ["controller.name=pi_lock_c", "controller.params={}"]
 SHORT_RUN = ["experiment.duration_s=0.002", "experiment.score_from_s=0.001",

@@ -5,7 +5,7 @@ device: lightmatter_2026_eight_ring_transmitter
 meta:
   name: steady_tlc
   kind: experiment
-  description: tlc (stub core), static 25 degC, nominal world, 40 ms
+  description: "Hold the heater settings fixed for 40 ms at 25 °C and watch for drift."
 controller_interface:
   knowledge: [line_grid, ring_to_line, model_nominal]
 

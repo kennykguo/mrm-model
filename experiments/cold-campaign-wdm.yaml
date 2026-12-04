@@ -5,7 +5,7 @@ device: lightmatter_2026_eight_ring_transmitter
 meta:
   name: tlc_cold_campaign_wdm
   kind: experiment
-  description: cold-start campaign, sampled worlds; wdm_supervisor
+  description: "Test whether the wavelength supervisor finds the right laser line on each sampled bank at startup."
 controller_interface:
   knowledge:
     - line_grid

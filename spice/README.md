@@ -128,7 +128,7 @@ the netlist is continuous in time and free of noise. the Python engine is sample
 - the bit-error and bit-statistics observables
 - the Python controllers. `pi_lock` in `tb_closed_loop.cir` is a continuous stand-in with its own gains.
 
-the netlist describes one world - the nominal `g26` parameters without device variation, from `experiments/examples/steady_pi_lock.yaml`.
+the netlist describes one world - the nominal `g26` parameters without device variation, from `experiments/study-steady-pi-lock.yaml`.
 
 ## how well does it agree with the Python engine?
 

@@ -1,5 +1,16 @@
 # Write an experiment
 
+**Start here.** Open [nearby-heater-pi.yaml](nearby-heater-pi.yaml) to change a heater pulse and run it. Open [check-nearby-heater-cycle.yaml](check-nearby-heater-cycle.yaml) to see what the controller must do to pass the published heater benchmark. Each `check-*.yaml` file defines one benchmark and its pass/fail rules.
+
+Each experiment file owns its timeline, controller settings, and run or sampling plan. A device preset supplies the bank physics. In Monte Carlo, the same timeline runs on several sampled banks. Choose by what you want to do:
+
+| Goal | Open |
+| --- | --- |
+| Write your first setup | [Walk through a drive pulse](walkthrough-pulse.yaml). Its device, sweep and Monte Carlo files start with `walkthrough-`. |
+| Compare controller settings | [Sweep the PI gains](study-sweep-pi-gains.yaml). The `study-` files explore a design question. |
+| Repeat the controller comparisons | [Reference matrix](reference-matrix.yaml). It lists the setups, controllers and device variations used in the comparison. |
+| Run a single experiment | Use the unprefixed file named for the disturbance, such as [a laser sweep](laser-wavelength-sweep.yaml). |
+
 Copy one YAML file and edit it. Start with [one nearby heater and a PI controller](nearby-heater-pi.yaml) or [the same disturbance across eight sampled banks](nearby-heater-monte-carlo.yaml). Each file names a [device preset](../mrm/params/presets/) and spells out its own timeline.
 
 | What you choose | YAML field | Example |
@@ -30,10 +41,6 @@ The **setup version** (`v1`) tells the model how to read the YAML. The **export 
 Play the nominal bank from beginning to end. Each heat map covers the full die area shown by the viewer. Its timestamp gives the actual snapshot time. The map comes from the model’s heat-transfer law; the rings and monitors also carry their simulated observer temperatures. The recorder saves up to 64 evenly spaced snapshots, plus frames around programmed starts and ends. Faster events still appear in each active input’s per-frame minimum and maximum, evaluated on every plant tick.
 
 For [a drive interruption](drive-pulse.yaml), watch relative modulation fall to zero. For [a cold start](cold-start-monte-carlo.yaml), compare the initial heater codes with the first command and the number of rings locked at the end. [Viewer guide](../webviz/README.md)
-
-## Earlier studies
-
-The grouped subfolders (acceptance, examples, tlc and worked) keep the original experiment definitions and the inputs used by historical comparisons. These include parameter grids, controller comparisons, long thermal soaks and direct steady-state solves. A direct solve has temperature and bias axes instead of a time trace. Existing saved results keep their original format and revision.
 
 ## Replay a saved thermal-fade run
 

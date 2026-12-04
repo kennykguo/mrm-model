@@ -3,8 +3,8 @@
 # the controller receives measured converter codes and returns actuator codes.
 # true temperature, detuning, and power are reserved for scoring.
 # run an experiment from the repository root —
-# .venv/bin/python tools/memguard.py -- .venv/bin/mrm run experiments/examples/steady_pi_lock.yaml
-# or call `mrm.io_run_experiment('experiments/examples/steady_pi_lock.yaml')`.
+# .venv/bin/python tools/memguard.py -- .venv/bin/mrm run experiments/study-steady-pi-lock.yaml
+# or call `mrm.io_run_experiment('experiments/study-steady-pi-lock.yaml')`.
 # terms used throughout the package —
 # world — one sampled device.
 # B worlds run in a batch.

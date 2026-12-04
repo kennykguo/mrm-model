@@ -5,7 +5,7 @@ device: lightmatter_2026_eight_ring_transmitter
 meta:
   name: tlc_cold_hybrid
   kind: experiment
-  description: cold start, 25 degC; WDM supervisor acquires, TLC tracks (second arm)
+  description: "Start at 25 °C with the wavelength supervisor finding each laser line and the thermal lock controller tracking it."
 controller_interface:
   knowledge:
     - line_grid

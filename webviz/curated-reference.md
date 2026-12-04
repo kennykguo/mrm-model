@@ -4,14 +4,14 @@ Open **Run overview** and choose an experiment and a ring. If you want to replay
 
 ## Which device and disturbance am I seeing?
 
-Each demonstration follows one nominal G26 bank with eight rings. All share an optical bus and can heat their neighbors. These four runs compare disturbances. To study fabrication spread, generate the [worked Monte Carlo experiment](../experiments/worked/pulse_mc.yaml).
+Each demonstration follows one nominal G26 bank with eight rings. All share an optical bus and can heat their neighbors. These four runs compare disturbances. To study fabrication spread, generate the [worked Monte Carlo experiment](../experiments/walkthrough-pulse-mc.yaml).
 
 | Demonstration | What changes | What the slider covers |
 | --- | --- | --- |
-| Steady lock | The controller starts from a settled bank. Use this to see the normal variation at its operating point. | 40 ms, in 0.1 ms windows. [Experiment](../experiments/examples/steady_pi_lock.yaml) |
-| Nearby heater cycle | A nearby heat source warms ring 0. Its heater reaches the lower rail and has no more power to remove. | 135.7 ms simulated. The last complete 0.25 ms window ends at 135.5 ms. [Experiment](../experiments/examples/nearby_heater_cycle_pi_lock.yaml) |
+| Steady lock | The controller starts from a settled bank. Use this to see the normal variation at its operating point. | 40 ms, in 0.1 ms windows. [Experiment](../experiments/study-steady-pi-lock.yaml) |
+| Nearby heater cycle | A nearby heat source warms ring 0. Its heater reaches the lower rail and has no more power to remove. | 135.7 ms simulated. The last complete 0.25 ms window ends at 135.5 ms. [Experiment](../experiments/study-nearby-heater-cycle-pi-lock.yaml) |
 | Laser power step | Light on all lines rises by 10% at 10 ms. Look at the optical heating and the final lock state. | 30 ms, in 0.1 ms windows. The generator applies the step to the steady setup. [Scenario definitions](generate.py) |
-| Cold start | The supervisor starts a bank at 25 °C and acquires its lines. | 35 ms, in 0.1 ms windows. The generator selects one nominal case from the [cold-start experiment](../experiments/acceptance/cold_start.yaml). |
+| Cold start | The supervisor starts a bank at 25 °C and acquires its lines. | 35 ms, in 0.1 ms windows. The generator selects one nominal case from the [cold-start experiment](../experiments/check-cold-start.yaml). |
 
 ## What does a plotted value represent?
 

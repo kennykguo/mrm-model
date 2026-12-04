@@ -1,0 +1,37 @@
+# Draw eight devices and keep the traces so each world can be replayed.
+extends: walkthrough-device.yaml
+meta:
+  kind: experiment
+  name: swing_pulse_mc
+  description: Repeat the same drive interruption across sampled banks and compare
+    their optical contrast.
+controller:
+  name: pi_lock_c
+scenario:
+  name: squelch
+  params:
+    rings:
+    - 0
+    t_on_s: 0.006
+    t_off_s: 0.008
+    residual_swing: 0.0
+experiment:
+  kind: mc
+  duration_s: 0.012
+  seeds:
+    device: 1000
+    uncertainty: 2000
+    noise: 3000
+    scenario: 4000
+  uncertainty: sample
+  variation: sample
+  start: warm
+  score_from_s: 0.005
+  self_reference:
+    duration_s: 0.02
+    window_s: 0.005
+  record:
+  - reloma@100:mean
+  - detuning_m@100:envelope
+  - heater_code@100:last
+  n_mc: 8

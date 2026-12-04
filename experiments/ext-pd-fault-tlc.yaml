@@ -5,7 +5,7 @@ device: lightmatter_2026_eight_ring_transmitter
 meta:
   name: tlc_ext_pd_fault
   kind: experiment
-  description: EXTENSION ring 1 PD missing 20-70 ms
+  description: "Can the controller recover when ring 1 loses its monitor reading from 20 to 70 ms?"
 controller_interface:
   knowledge: [line_grid, ring_to_line, model_nominal]
 

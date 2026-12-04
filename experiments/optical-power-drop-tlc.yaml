@@ -5,7 +5,7 @@ device: lightmatter_2026_eight_ring_transmitter
 meta:
   name: tlc_aligned_one_db
   kind: experiment
-  description: fibre loss +1 dB at 10 ms; TLC matrix
+  description: "Add 1 dB of optical loss at 10 ms and check whether the rings stay locked."
 controller_interface:
   knowledge: [line_grid, ring_to_line, model_nominal]
 

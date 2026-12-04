@@ -45,7 +45,7 @@ RTOL = 1e-9                      # relative tolerance of the float metrics (modu
 ATOL_SCALE = 1e-12               # absolute tolerance, as a fraction of the reference metric's largest |value|
 _A1_PERIOD_S = 0.1307            # mrm.scenarios.library.A1_PERIOD_S (read-off - checked in tests/golden)
 _SOAK_CYCLE_S = 20.3 * 60        # mrm.scenarios.library.SOAK_CYCLE_S (read-off - checked in tests/golden)
-_SOAK_COMPRESSION = 100.0        # experiments/acceptance/thermal_soak.yaml - validation_compression_rates allows up to ~173 here
+_SOAK_COMPRESSION = 100.0        # experiments/check-thermal-soak.yaml - validation_compression_rates allows up to ~173 here
 # GoldenCase.scenario value - the scenario of the case's config (mrm.scenarios.registry.assembly_scenario_from_config)
 CONFIG_SCENARIO = "config"
 
@@ -117,7 +117,7 @@ GOLDEN_CASES: dict[str, GoldenCase] = {
         scenario_params={"phase_s": _A1_PERIOD_S / 2}, duration_s=_A1_PERIOD_S, runs=_GOLDEN_RUNS,
         description="the fast aggressor (07 D6): A1 slide-10 at the g26 default site, one period from the cool "
                     "minimum, settled warm start"),
-    # run compression 100 from experiments/acceptance/thermal_soak.yaml.
+    # run compression 100 from experiments/check-thermal-soak.yaml.
     # the certificate validates pi_lock_c on this plant, start, and world.
     # other controllers have no convergence certificate for this case.
     # the overrides reproduce the A4 config, start, worlds, and scenario.
@@ -240,7 +240,7 @@ def _helper_environment_versions() -> dict:  # return = versions (1) - Python, N
 # the A4 soak compresses one 20.3-minute 33→108→33 degC cycle by 100 to 12.18 s, with auto substeps and scoring from 5 ms.
 # its certificate compares compression 1, 10, and 100 for detuning, wrong-line and FSR-hop events, heater range, and integrated errors.
 # other controllers lack that certificate.
-# see experiments/acceptance/thermal_soak.yaml and archive/docs/handoff/experiments.md.
+# see experiments/check-thermal-soak.yaml and archive/docs/handoff/experiments.md.
 def assembly_golden_case_data(
     case: GoldenCase,  # case = case (mixed units) - golden case definition to run - type GoldenCase
     *,

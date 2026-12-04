@@ -1,0 +1,18 @@
+# All rings begin locked. At 10 ms, an extra 1 dB of fibre loss reduces their input power.
+extends: lightmatter_2026_eight_ring_transmitter
+meta: {name: tlc_aligned_one_db, kind: experiment, description: "Add 1 dB of optical loss at 10 ms and check whether the rings stay locked."}
+controller_interface:
+  knowledge: [line_grid, ring_to_line, model_nominal]
+controller: {name: tlc_software_strict_aligned_thermal_fade}
+scenario: {name: fibre_loss_step, params: {t_s: 0.01, delta_db: 1.0}}
+metrics: {lock_threshold_pm: 5.0, hysteresis_pm: 1.0}
+experiment:
+  kind: run
+  duration_s: 0.06
+  batch: 1
+  seeds: {device: 0, uncertainty: 0, noise: 0, scenario: 0}
+  uncertainty: nominal
+  variation: "off"
+  start: warm
+  score_from_s: 0.005
+  self_reference: {duration_s: 0.02, window_s: 0.005}

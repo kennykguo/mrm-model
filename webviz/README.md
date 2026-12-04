@@ -17,7 +17,7 @@ The catalog reads completed manifests under `runs/`. Set `MRM_RUNS_DIR` to brows
 Run these commands from the repository root. Set `RUN` to the directory printed on the last line of your experiment.
 
 ```sh
-.venv/bin/mrm run experiments/worked/pulse.yaml
+.venv/bin/mrm run experiments/walkthrough-pulse.yaml
 RUN=runs/REPLACE_WITH_YOUR_RUN_DIRECTORY
 .venv/bin/python webviz/export_run.py "$RUN" --list
 .venv/bin/python webviz/export_run.py "$RUN" --case main --world 0
@@ -34,7 +34,7 @@ Open the printed HTML file in a browser. It includes the recorded data and works
 
 **Detuning** is the ring resonance wavelength minus its assigned laser wavelength. The viewer converts metres to picometres (pm). **Lock error** subtracts a further reference from the detuning. In the pulse example a separate steady run established each ring's reference. Read the reference printed below the scores. The slider selects a recording window. Its label tells you whether you are seeing a mean, an endpoint or a bound over the window.
 
-Use `--list` to see which cases have traces. For the worked Monte Carlo run, `--case worlds --world 7` opens the eighth sampled device. Set `experiment.record` before running if you need to replay a signal. A metrics-only result needs a new run to record a time series. [Monte Carlo setup](../experiments/worked/pulse_mc.yaml)
+Use `--list` to see which cases have traces. For the worked Monte Carlo run, `--case worlds --world 7` opens the eighth sampled device. Set `experiment.record` before running if you need to replay a signal. A metrics-only result needs a new run to record a time series. [Monte Carlo setup](../experiments/walkthrough-pulse-mc.yaml)
 
 Under **Bit errors for this ring**, the worked pulse gives ring 0 a predicted mean of **0.142857** during scoring. Its 7 ms scoring interval is shorter than a 2 s observation window. The window count is zero and the largest window error rate is unavailable. [What the bit counts establish](../docs/KNOWN_ISSUES.md#can-a-short-run-establish-a-bit-error-rate)
 
@@ -50,4 +50,4 @@ In **Experiment**, pick the original nearby heater cycle heating recording and r
 
 A spectrum or thermal map uses the nearest saved instantaneous state. Its time appears on the panel. **Lock performance** summarizes the scoring interval. The curated site's first visit needs internet access for the plotting libraries.
 
-To reproduce a curated plot or inspect the assumptions behind it, use the [data and verification reference](curated-reference.md). To make a disturbance of your own, edit the [worked ramp](../experiments/worked/recovery_ramp.py).
+To reproduce a curated plot or inspect the assumptions behind it, use the [data and verification reference](curated-reference.md). To make a disturbance of your own, edit the [worked ramp](../experiments/walkthrough_recovery_ramp.py).

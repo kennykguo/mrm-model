@@ -10,6 +10,7 @@ def main():
     failed = False
     for name, command in (
         ("ruff", [sys.executable, "-m", "ruff", "check", "."]),
+        ("experiment descriptions", [sys.executable, str(HERE / "experiment_descriptions.py")]),
         ("function documentation", [sys.executable, str(HERE / "structure" / "check.py")]),
     ):
         print(f"checking {name}", flush=True)

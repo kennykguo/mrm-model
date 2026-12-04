@@ -5,7 +5,7 @@ device: lightmatter_2026_eight_ring_transmitter
 meta:
   name: tlc_ext_kick
   kind: experiment
-  description: EXTENSION die-wide +10 K kick in 20 us
+  description: "Heat the whole die by 10 K in 20 microseconds and check whether the rings recover."
 controller_interface:
   knowledge: [line_grid, ring_to_line, model_nominal]
 

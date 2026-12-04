@@ -12,7 +12,7 @@ DOC_PATH = targets_io.DOC_VALIDATION                # the reader guide also owns
 DATA_ROOT = REPO / "runs" / "model-validation-results"            # writable results for this checkout
 ARCHIVED_REPORTS = REPO / "archive" / "validation"  # original caches for the October studies
 PRESETS_DIR = REPO / "mrm" / "params" / "presets"
-COMPARE_FILE = REPO / "experiments" / "examples" / "compare_locks.yaml"    # the section-5 compare experiment
+COMPARE_FILE = REPO / "experiments" / "study-compare-locks.yaml"    # the section-5 compare experiment
 # computed (cached) parts of the report data
 PARTS = ("predictions", "identifiability", "sensitivity", "ranking")
 G25_DEFAULT = "g25_test_vehicle"                    # G25 bench of g26, and of a preset without a G25 companion
@@ -25,7 +25,7 @@ CODE_DEPS: dict[str, tuple[str, ...]] = {
     "predictions": ("mrm/validation/replicas.py", "mrm/validation/targets_io.py", "mrm/validation/report.py"),
     "identifiability": ("mrm/validation/replicas.py", "mrm/validation/targets_io.py", "mrm/validation/report.py"),
     "sensitivity": ("mrm/validation/sensitivity.py", "mrm/validation/report.py"),
-    "ranking": ("experiments/examples/compare_locks.yaml", "mrm/validation/reporting/ranking.py"),
+    "ranking": ("experiments/study-compare-locks.yaml", "mrm/validation/reporting/ranking.py"),
 }
 
 # report contents

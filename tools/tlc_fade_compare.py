@@ -12,7 +12,7 @@ import yaml
 
 from tools import tlc_matrix, tlc_report, tlc_run
 
-EXPERIMENTS = Path("experiments/tlc")
+EXPERIMENTS = Path("experiments")
 CONTROLLERS = ("tlc_arm2", "tlc_software_strict_aligned_thermal_fade")
 
 
@@ -35,10 +35,11 @@ def comparison_cases(repeat, corners):
                 yield case, [f"experiment.seeds.noise={seed}"], None, "corner"
 
     if corners:
-        matrix = yaml.safe_load((EXPERIMENTS / "matrix.yaml").read_text())
+        matrix = yaml.safe_load((EXPERIMENTS / "reference-matrix.yaml").read_text())
         for experiment, _, _, corner, knowledge in tlc_matrix.expand_corners(matrix, {"tlc_arm2"}):
-            yield Path(experiment).stem, [], corner, knowledge
-            if repeat and corner == "g26_slow_thermal" and Path(experiment).stem == "nearby_heater_cycle_tlc":
+            case = Path(experiment).stem.removeprefix("reference-").replace("-", "_")
+            yield case, [], corner, knowledge
+            if repeat and corner == "lightmatter_2026_eight_ring_transmitter_slow_heat_response" and case == "nearby_heater_cycle_tlc":
                 for seed in (1, 2):
                     yield "nearby_heater_cycle_tlc", [f"experiment.seeds.noise={seed}"], corner, knowledge
 
@@ -51,7 +52,7 @@ def main():
     args = parser.parse_args()
     paths = []
     for case, extra, corner, knowledge in comparison_cases(args.repeat, args.corners):
-        path = EXPERIMENTS / f"{case}.yaml"
+        path = EXPERIMENTS / ("reference-" + case.replace("_", "-") + ".yaml")
         # Keep the cold-start mode and injected faults when switching controllers.
         params = dict(yaml.safe_load(path.read_text())["controller"].get("params") or {})
         params.pop("core", None)

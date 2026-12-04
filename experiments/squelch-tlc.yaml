@@ -5,7 +5,7 @@ device: lightmatter_2026_eight_ring_transmitter
 meta:
   name: tlc_squelch
   kind: experiment
-  description: squelch 10-30 ms; TLC matrix
+  description: "Remove the electrical data swing from 10 to 30 ms and watch how the controller responds."
 controller_interface:
   knowledge: [line_grid, ring_to_line, model_nominal]
 

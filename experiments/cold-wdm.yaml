@@ -5,7 +5,7 @@ device: lightmatter_2026_eight_ring_transmitter
 meta:
   name: tlc_cold_wdm
   kind: experiment
-  description: cold start, 25 degC; wdm_supervisor comparator
+  description: "Start at 25 °C with the heaters off and check whether the wavelength supervisor finds each ring’s laser line."
 controller_interface:
   knowledge:
     - line_grid

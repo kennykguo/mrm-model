@@ -3,6 +3,7 @@ export_version: v2
 device: swing_pulse_device
 
 meta:
+  description: "Remove ring 0’s data swing for 2 ms and measure how much optical contrast remains."
   kind: experiment
   name: swing_pulse
 

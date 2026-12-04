@@ -5,13 +5,13 @@ All eight rings start locked. At 10 ms the experiment increases fibre loss by 1 
 Run the new controller from the repository root:
 
 ```sh
-.venv/bin/python -m mrm.cli run experiments/tlc/aligned_one_db.yaml
+.venv/bin/python -m mrm.cli run experiments/reference-aligned-one-db.yaml
 ```
 
 For the same experiment with the earlier tuned controller:
 
 ```sh
-.venv/bin/python -m mrm.cli run experiments/tlc/aligned_one_db.yaml --set controller.name=tlc_arm2
+.venv/bin/python -m mrm.cli run experiments/reference-aligned-one-db.yaml --set controller.name=tlc_arm2
 ```
 
 Open the run directory printed at the end. In report.txt, check “Rings unlocked at the end” and “Rings on a foreign line at the end”. Then check the longest lock excursion. A controller can recover all eight wavelengths and still lose lock during the disturbance.

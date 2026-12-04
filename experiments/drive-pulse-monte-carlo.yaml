@@ -3,6 +3,7 @@ export_version: v2
 device: swing_pulse_device
 
 meta:
+  description: "Repeat the same drive interruption across sampled banks and compare their optical contrast."
   kind: experiment
   name: swing_pulse_mc
 

@@ -18,7 +18,7 @@ To run a test or find its last result, see the [test guide](../tests/README.md).
 
 | What to check | Command from the repository root | What it saves |
 | --- | --- | --- |
-| Final lock after a shared 1 dB drop | `.venv/bin/python -m mrm.cli run experiments/tlc/aligned_one_db.yaml` | Run report, metrics and optical trace |
+| Final lock after a shared 1 dB drop | `.venv/bin/python -m mrm.cli run experiments/reference-aligned-one-db.yaml` | Run report, metrics and optical trace |
 | Fade recovery across disturbances | `python -m tools.tlc_fade_compare --corners --repeat` | Paired runs and a report under `runs/tlc-fade-comparison/` |
 | The original 151 controller and thermal comparisons | `bash tools/tlc_run_all.sh --out runs/tlc-matrix/results.md` | One directory per run and a table with the run list |
 

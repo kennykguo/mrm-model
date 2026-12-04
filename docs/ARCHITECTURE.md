@@ -232,7 +232,7 @@ For the worked example, keep the same controller to compare device assumptions u
 6. **Report uncertainty with controller claims.** Include the nominal result, worst named corner
    and quantiles over the uncertainty set. The first line of every controller report must say that
    performance is conditional on the assumed thermal dynamics.
-7. **Plan large runs.** Memory depends on the number of worlds in a batch, the ring count and the requested traces. Use `--dry-run` to inspect the plan. The Monte Carlo example explicitly records its signals so each world can be replayed. [Worked Monte Carlo setup](../experiments/worked/pulse_mc.yaml) · [Memory and timing tools](../tools/README.md)
+7. **Plan large runs.** Memory depends on the number of worlds in a batch, the ring count and the requested traces. Use `--dry-run` to inspect the plan. The Monte Carlo example explicitly records its signals so each world can be replayed. [Worked Monte Carlo setup](../experiments/walkthrough-pulse-mc.yaml) · [Memory and timing tools](../tools/README.md)
 
 ## 8. Where to look up a design decision
 

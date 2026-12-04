@@ -1,0 +1,82 @@
+# Example (kind run): the 30.4 h soak at time compression 100 reusing the convergence certificate of an earlier
+# run of experiments/check-thermal-soak.yaml: set experiment.convergence_certificate to that run
+# directory, e.g.  mrm run experiments/study-soak-reuse-certificate.yaml \
+#                    --set experiment.convergence_certificate=runs/<UTC>_<hash8>
+# The certificate holds only for the same plant, controller, start, scenario and worlds (the acceptance main case is
+# the nominal world with variation off, seeds 0; mrm.sim.experiment.plant_fingerprint), not for another duration,
+# and only for the code and numerics that made it (mrm.sim.manifest.code_fingerprint): after an edit of the engine,
+# the controllers, mrm.params or mrm/data, or another numba / numpy, the convergence experiment must run again. The
+# thermal soak certificate of 2026-10-10 (runs/acceptance_20261010/20261010T115721Z_d1511028) no longer covers the tree: it
+# records no code fingerprint, and the Lightmatter 2026 plant changed on 2026-10-16.
+extends: lightmatter_2026_eight_ring_transmitter
+meta:
+  name: soak_reuse_certificate
+  kind: experiment
+  description: Repeat the compressed temperature cycle using a previous run’s convergence
+    check.
+controller:
+  name: pi_lock_c
+scenario:
+  name: soak
+  time_compression: 100.0
+metrics:
+  lock_threshold_pm: 5.0
+  hysteresis_pm: 1.0
+experiment:
+  kind: run
+  duration_s: 1096.2
+  seeds:
+    device: 0
+    uncertainty: 0
+    noise: 0
+    scenario: 0
+  start: warm
+  score_from_s: 0.005
+  compression_factors:
+  - 1.0
+  - 10.0
+  - 100.0
+  record:
+  - detuning_m@auto:envelope
+  - detuning_m@auto:mean
+  - heater_code@auto:last
+  - t_base_k@auto:mean
+  - t_ring_k@auto:mean
+  - reloma@auto:mean
+  - oracle_reloma@auto:mean
+  - line_on@auto:last
+  acceptance:
+  - id: thermal-soak-ber
+    metric: max_window_ber
+    op: <=
+    value: 1.0e-09
+    source: LM26-P Fig. 3(a)
+  - id: thermal-soak-line
+    metric: wrong_line_events
+    reduce: sum
+    op: ==
+    value: 0
+    source: wrong-line rule
+  - id: thermal-soak-hop
+    metric: order_changes
+    reduce: sum
+    op: ==
+    value: 0
+    source: BND-2 (the order nearest the declared line never changes)
+  - id: thermal-soak-rail-hi
+    metric: heater_sat_s
+    op: ==
+    value: 0.0
+    source: BND-2, CAL-9
+  - id: thermal-soak-rail-lo
+    metric: heater_low_rail_s
+    op: ==
+    value: 0.0
+    source: BND-2, CAL-9
+  - id: thermal-soak-oma
+    metric: oma_penalty_db
+    op: <=
+    value: 1.0
+    source: BND-4, VAL-4
+  uncertainty: nominal
+  variation: 'off'
