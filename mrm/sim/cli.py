@@ -3,7 +3,7 @@
 # sweep, mc, compare, and robust force their named kind.
 # acceptance processes the selected experiment files and reports their criteria.
 # rerun reproduces a saved directory and compares arrays unless comparison is disabled.
-# for example, run `mrm run experiments/examples/a1_pi_lock.yaml` or `mrm acceptance experiments/acceptance/a1_slide10_aggressor.yaml`.
+# for example, run `mrm run experiments/nearby-heater-pi.yaml` or `mrm run experiments/drive-pulse.yaml`.
 # shared options select overrides, alternatives, threads, and output location.
 # dry-run estimates worlds, ticks, memory, and wall time without running cases.
 # JSON output selects the machine-readable summary instead of the text report.

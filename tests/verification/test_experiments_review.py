@@ -24,7 +24,7 @@ import pytest
 from mrm.sim import experiment
 from mrm.sim import manifest
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(experiment.__file__).resolve().parents[2]
 QUIET = {"log": lambda s: None}   # keyword arguments that silence experiment.io_run_experiment / rerun
 
 # the mini soak of test_experiment_runs.py (compression 2, one 0.2 s cycle at factors 1 and 2)
@@ -258,7 +258,7 @@ def test_runtime_corner_and_default_override_replay_from_saved_inputs(tmp_path, 
 
 def test_run_saves_a_warning_about_a_device_override(tmp_path):
     """A reader should see when a physical override also fixes other members of its uncertainty group."""
-    pulse = Path(__file__).resolve().parents[2] / "experiments/worked/pulse.yaml"
+    pulse = ROOT / "experiments/worked/pulse.yaml"
     override = {"ring.optics.dln_alpha_dt_heater_per_k": 0}
     with pytest.warns(UserWarning, match="uncertainty.er_mechanism"):
         run = experiment.io_run_experiment(pulse, overrides=override, runs_dir=tmp_path, **QUIET)
@@ -322,7 +322,7 @@ def test_manifest_layout_names_the_input_copies_and_the_certificate():
 
 def test_cli_usage_names_existing_experiment_files():
     from mrm.sim import cli
-    paths = re.findall(r"experiments/[\w/]+\.yaml", inspect.getcomments(cli))
+    paths = re.findall(r"experiments/[\w/-]+\.yaml", inspect.getcomments(cli))
     assert paths and all((ROOT / q).exists() for q in paths), paths
 
 
@@ -332,7 +332,7 @@ def test_worked_device_resolves_from_the_engine_guide():
     match = re.search(r"\[Device preset\]\(([^)]+)\)", guide.read_text())
     assert match, "the run overview should link the actual worked device"
     device = (guide.parent / match.group(1)).resolve()
-    assert device == ROOT / "experiments" / "worked" / "device.yaml"
+    assert device == ROOT / "mrm/params/presets/swing_pulse_device.yaml"
     from mrm import params
     cfg = params.io_load_device(device)
     assert cfg.helper_ring_count == 8

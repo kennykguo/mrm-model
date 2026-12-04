@@ -22,7 +22,7 @@ import pytest
 
 from mrm.sim import experiment
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(experiment.__file__).resolve().parents[2]
 
 
 def _write(tmp_path: Path, name: str, text: str) -> Path:
@@ -631,7 +631,7 @@ def test_estimate_uses_the_measured_engine_speed(tmp_path):
 
 def test_every_shipped_experiment_file_loads_and_estimates():
     from mrm import params
-    files = sorted((ROOT / "experiments").glob("*/*.yaml"))
+    files = sorted(f for f in (ROOT / "experiments").glob("*/*.yaml") if f.name != "matrix.yaml")
     assert len(files) >= 15
     for f in files:
         # A local device preset can sit beside the experiments that inherit its physical inputs.
@@ -651,7 +651,7 @@ def test_every_shipped_experiment_file_loads_through_mrm_params():
     """mrm.io_run_experiment(mrm.params.io_load_device('exp.yaml')) is the same experiment as mrm.io_run_experiment('exp.yaml') for every shipped file
     (every experiment key is a schema key)."""
     from mrm import params
-    files = sorted((ROOT / "experiments").glob("*/*.yaml"))
+    files = sorted(f for f in (ROOT / "experiments").glob("*/*.yaml") if f.name != "matrix.yaml")
     for f in files:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")

@@ -6,7 +6,7 @@ from mrm.sim.experiment import io_run_experiment
 
 
 def test_one_db_recovery_on_nominal_g26():
-    path = Path(__file__).resolve().parents[2] / "experiments/tlc/aligned_one_db.yaml"
+    path = Path(__file__).resolve().parents[2] / "experiments/optical-power-drop-tlc.yaml"
     result = io_run_experiment(path, write=False)
     summary = result.summary["world_summary"]
     assert list(summary["unlocked_rings"]) == [0]
