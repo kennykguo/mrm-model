@@ -21,6 +21,12 @@ Open the local address that the viewer prints. Select your experiment to see wha
 
 ## What the model computes
 
+### Ring bank
+
+Eight rings, A to H, share one bus from the laser bank to the link receiver. Each ring has a data driver on its PN junction, a tuning heater and a monitor photodiode that feeds the controller. All eight sit on a common die with a temperature sensor, aggressor heaters and a heat sink.
+
+![Eight rings on a shared bus, with ring D enlarged to show its driver, heater, monitor photodiode and heat path to the die](docs/model-ring-bank.png)
+
 ### Ring optics
 
 Each ring carries a clockwise and a counter-clockwise field. Two couplers connect it to the input/through bus and the add/drop bus, and two scatterers couple the two directions. The drop port feeds the monitor photodiode.
