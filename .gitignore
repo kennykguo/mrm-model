@@ -8,10 +8,10 @@ runs/
 .DS_Store
 /tmp/
 tools/katex/node_modules/
+
+.vite
+.github
+
+# keep the retired junction study available with its data
 archive/
-!/archive/
-/archive/*
-!/archive/extracted-junction/
-!/archive/heater-pwm/
-!/archive/docs/
-!/archive/optics/
+
