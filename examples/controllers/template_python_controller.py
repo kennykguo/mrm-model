@@ -1,57 +1,120 @@
-"""Template: a Python controller on the mrm controller API (07 P1-19), vectorized over (B, N).
+"""A Python controller that handles B simulated worlds with N rings in each world. N = 8 for now.
 
-Copy this file, rename the class and the registry name, and replace the update law in ``step``. The example is a
-plain integral lock of the drop-port monitor to a fixed fraction of a known peak code, on the stable (red) side
-(07 P0-1). For the full version (hand-off map of the peak and the slope, fall-off detection, gain schedule) see
-``mrm/control/baselines/pi_lock.py``.
+### What is this file?
+This is a template file.
+Copy this file. Rename the class and the controller name used in experiment files. Replace the calculation in "step(...)" with your own function.
 
-Rules (07 P1-1): read only ``obs`` (ADC codes, sample ticks, temperature codes, applied codes) and ``spec``; model
-knowledge only from ``spec.nominal`` for the tokens in ``spec.knowledge`` (``NominalModel.from_spec(spec)``); return
-integer codes; never touch Truth.
+### Overview
+The monitor measures light leaving the ring's drop port. This example adjusts the heater to hold that reading at
+an adjustable fraction of a supplied peak reading.
 
-Run it: ``mrm.sim.runner.physics_run_scenario(cfg, controller=MyIntegralLock(peak_codes=58000), duration_s=5e-3, ...)``, or use the
-registry name after ``import`` (``controller: {name: my_integral_lock, params: {...}}`` in an experiment file).
+### Not a full controller
+For a controller that measures the peak and can recover after losing the target, see
+"mrm/control/baselines/pi_lock.py".
+
+### Sequence of steps
+Before its default peak measurement, the ring must already be near the intended laser line on the stable side.
+Here, the ring's resonance wavelength is longer than the laser wavelength. The full controller in "pi_lock.py" then performs these tasks -
+1. Find the peak. Lower the heater setting in small steps to find the highest monitor reading. The dip moves right to left. The laser stays fixed.
+2. Measure the response near the target. Record how much the monitor reading changes for a small heater-setting change. Use the same right-to-left sweep.
+3. Hold the target. Adjust the heater to maintain the chosen fraction of the measured peak. Imagine the point at the left of the transmission curve
+4. Detect a sudden drop in the monitor reading. Increase the heater setting to return the ring to the stable side. Imagine it starting on the right, moving left, then moving back to the right
+5. Adjust correction strength when one heater-setting step produces a different change in power.
+
+### Hyperparameters
+"fraction" is a controller hyperparameter - an adjustable setting. Its default is 0.7, or 70% of the monitor peak.
+This fraction is not a physical constant.
+
+### What information can this controller use?
+Read measurements from "obs" and controller configuration from "spec".
+"obs" contains sensor readings, sample times, and settings already applied to the device.
+The list in "spec.knowledge" says which device properties the controller is allowed to know.
+Use "NominalModel.from_spec(spec)" to read these permitted properties from "spec.nominal".
+Return heater settings as whole numbers.
+Do not read "Truth". It contains internal simulation values that are not exposed to the controller as measurements.
+
+Run it - "mrm.sim.runner.physics_run_scenario(cfg, controller=MyIntegralLock(peak_codes=58000), duration_s=5e-3, ...)".
+Alternatively, import this module and select "my_integral_lock" in the experiment file.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
 
 import numpy as np
 
-from mrm.control.api import BaseController, ControllerSpec, Observation
-from mrm.control.baselines.pi_lock import helper_block_inputs
-from mrm.control.registry import assembly_register_controller
+from mrm.control.api import BaseController, ControllerSpec, Observation # shared setup + helpers, controller spec, and measurements available
+from mrm.control.baselines.pi_lock import helper_block_inputs as average_monitor_samples_and_check_updates
+from mrm.control.registry import assembly_register_controller # controller name setup
+
 
 
 @assembly_register_controller("my_integral_lock")
 class MyIntegralLock(BaseController):
-    """u += k_i (y - f M_pk) / M_pk: on the red side dy/du < 0, so a monitor above the set-point raises the heater."""
+    """Raise the heater setting when the monitor reading is above the target. Lower it when the reading is below."""
     name = "my_integral_lock"
 
     @dataclass
-    class Params:
-        peak_codes: float = 58000.0     # peak monitor code (measure it: pi_lock's MAP, or a factory table)
-        fraction: float = 0.7           # set-point as a fraction of the peak
-        k_i_codes: float = 400.0        # heater codes per step per unit normalized error (tune on your plant!)
-        latency_ticks: int = 0
+    class Params: # supplied calibration and controller settings
+        peak_codes: float = 58000.0     # peak monitor reading measured earlier and supplied to this controller
+        fraction: float = 0.7           # adjustable target as a fraction of the peak
+        k_i_codes: float = 400.0        # larger values make larger heater corrections
+        latency_ticks: int = 0          # simulated computation delay; zero adds no delay
+
+
+    # The full controller:
+    #     1. Changes the heater setting in small steps.
+    #     2. Reads the monitor ADC after each change.
+    #     3. Keeps the largest reading it has seen.
+    #     4. Detects when readings start falling after the peak.
 
     def reset(self, spec: ControllerSpec) -> None:
         super().reset(spec)
         self.latency_ticks = int(self.params.latency_ticks)
-        self.u = None                                  # heater code, float (B, N)
-        self.y = self.assembly_zeros("B", "N")         # last block mean of the monitor (B, N)
-        self.lo, self.hi = float(spec.heater_dac.code_min), float(spec.heater_dac.code_max)
+        self.heater_commands_codes = None
+        self.monitor_readings_codes = self.assembly_zeros("B", "N")
+        self.heater_code_min = float(spec.heater_dac.code_min)
+        self.heater_code_max = float(spec.heater_dac.code_max)
 
+    # Called at the configured controller period.
     def step(self, obs: Observation) -> dict[str, np.ndarray]:
-        p = self.params
-        if self.u is None:                             # start from the latched DAC register (warm hand-off)
-            self.u = np.asarray(obs["tx.heater.applied"], dtype=float).copy()
-        self.y, ok = helper_block_inputs(obs, self.y)  # mean of the samples since the last step; ok = new & valid
-        e = (self.y - p.fraction * p.peak_codes) / p.peak_codes
-        self.u = np.where(ok, np.clip(self.u + p.k_i_codes * e, self.lo, self.hi), self.u)
-        return {"tx.heater": np.rint(self.u).astype(np.int64)}
+        controller_settings = self.params
+        if self.heater_commands_codes is None:
+            # Start from the heater commands already applied to the device.
+            self.heater_commands_codes = np.asarray(obs["tx.heater.applied"], dtype=float).copy()
+
+        # Average the monitor samples released since the previous step, for each world and ring.
+        # Without new samples, keep that ring's previous average.
+        # can_update_ring is True only if new samples exist, the monitor is valid,
+        # and the ring is active. False means keep its heater command unchanged.
+        # Both results are arrays with shape (B, N), one entry per world and ring.
+        self.monitor_readings_codes, can_update_ring = average_monitor_samples_and_check_updates(
+            obs, self.monitor_readings_codes
+        )
+        target_monitor_codes = controller_settings.fraction * controller_settings.peak_codes
+        monitor_error_fraction = (
+            self.monitor_readings_codes - target_monitor_codes
+        ) / controller_settings.peak_codes
+
+        heater_correction_codes = controller_settings.k_i_codes * monitor_error_fraction
+        proposed_heater_commands_codes = self.heater_commands_codes + heater_correction_codes
+        limited_heater_commands_codes = np.clip(
+            proposed_heater_commands_codes, self.heater_code_min, self.heater_code_max
+        )
+        self.heater_commands_codes = np.where(
+            can_update_ring, limited_heater_commands_codes, self.heater_commands_codes
+        )
+        return {"tx.heater": np.rint(self.heater_commands_codes).astype(np.int64)}
 
     def telemetry(self) -> dict[str, np.ndarray]:
-        p = self.params
-        return {"integrator": self.u.copy() if self.u is not None else self.assembly_zeros("B", "N"),
-                "locked": np.abs(self.y / p.peak_codes - p.fraction) < 0.02}
+        controller_settings = self.params
+        monitor_fraction_of_peak = self.monitor_readings_codes / controller_settings.peak_codes
+        is_near_target = np.abs(monitor_fraction_of_peak - controller_settings.fraction) < 0.02
+        return {
+            "integrator": (
+                self.heater_commands_codes.copy()
+                if self.heater_commands_codes is not None
+                else self.assembly_zeros("B", "N")
+            ),
+            "locked": is_near_target,
+        }

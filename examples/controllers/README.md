@@ -13,6 +13,11 @@ corner preset of the uncertainty set (`tests/verification/test_ctrl_a_corners.py
 
 ## The feedback-lock baselines (`mrm/control/baselines/`)
 
+For `pi_lock` and `pi_lock_c`, `controller.params.fraction` is a tunable hyperparameter. Its default,
+0.7 (70% of the measured drop-monitor peak), is an operating-point choice, not a physical constant
+or a guarantee of maximum slope or modulation amplitude. The integral-lock templates use the same
+tunable default. `experiments/examples/sweep_pi_gains.yaml` compares several fraction values.
+
 All of them see only the `ControllerSpec` and the `Observation` (ADC codes, sample ticks, temperature-sensor codes,
 applied codes). Model knowledge comes only from `spec.nominal` for the tokens listed in
 `controller_interface.knowledge` (`pi_lock.NominalModel`; tokens `heater_law`, `heater_r_nominal`,
@@ -40,9 +45,9 @@ Bias controllers need `controller_interface.bind.tx.bias: controller` (and no ab
 
 ## Physics that shapes them (g26 nominal; numbers from the tests, run with `-s` to see the CTRL_A_METRIC lines)
 
-- Self-heating (07 P0-1): bistability ratio ~6. The lock must be red of the laser; the heater-to-detuning gain is
-  divided by the self-heating relief (3-7x), and so is every disturbance. The fold sits ~9 pm blue of the peak:
-  peak locks (1f dither, extremum seeking) fall off it; a fall moves the resonance ~1.5 nm blue, where rings 4-7
+- Self-heating: bistability ratio ~6, so the ring is bistable. The lock must be red of the laser; the
+  heater-to-detuning gain is divided by the self-heating relief (3-7x), and so is every disturbance. The fold sits
+  ~9 pm blue of the peak: peak locks (1f dither, extremum seeking) fall off it; a fall moves the resonance ~1.5 nm blue, where rings 4-7
   meet line n-4 with their next FSR order (BND-1), so the recapture logic ignores captures below a code guard.
 - The bias barely tunes the resonance in this model (a 0.2 V step: 0.1-0.5 pm, the FCA self-heating change cancels
   most of the electro-optic shift) and changes the loss: the bias-dither and mid-ranging controllers work, but

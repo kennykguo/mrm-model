@@ -331,9 +331,12 @@ def test_golden_vector_file_replays_bit_exact():
     assert res.validation_replay_matched, res.first
 
 
-def test_golden_vector_file_matches_todays_plant(recorded):
+def test_golden_vector_file_matches_todays_plant():
     """The plant still produces the committed observations (a plant change shows up here, like the golden traces;
     a failure means: regenerate tests/golden/vectors with a CHANGELOG line, after checking why)."""
+    # The recorded device used an unsplit resonance. Keep that assumption explicit when comparing recorded words.
+    cfg = params.io_load_device("g26", overrides={"ring.optics.backscatter_splitting_ghz": 0.0})
+    recorded = vectors.io_run_recorded(cfg, FxpPi(), _aggressor_scenario(), duration_s=DURATION_S, record=REC, **RUN)
     v = vectors.io_load_vectors(GOLDEN_VEC)
     assert v.spec_fingerprint == recorded.vectors.spec_fingerprint
     n = int((v.obs != recorded.vectors.obs).sum())

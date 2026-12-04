@@ -141,7 +141,7 @@ register_cli(register)               # "mrm calibrate"
 
 ## 4. Results (record `mrm/calibration/latest_fit.json`, run 2026-10-16, commit b92c519 plus the review's changes)
 
-Tables: `mrm.calibration.report.summary_markdown(load_results())`. chi2 at the best fit, LR = exp(-dchi2/2) against the
+Tables: `mrm.calibration.report.helper_format_fit_summary(load_results())`. chi2 at the best fit, LR = exp(-dchi2/2) against the
 best hypothesis, "Birge" = the same with the best hypothesis' chi2/dof scaling; width = 95 % hull / prior (declared)
 width.
 

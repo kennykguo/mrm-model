@@ -1,12 +1,13 @@
-"""Template: a scalar per-ring algorithm vectorized by the PerRing adapter (07 P1-19).
+"""Template: a scalar per-ring algorithm vectorized by the PerRing adapter.
 
 ``PerRing(factory)`` builds one instance per (world b, ring n) at reset; each instance sees a RingObservation where
 (B, N) channels are scalars and the monitor sample block is trimmed to its valid samples. Write the algorithm as if
 there were one ring. Slower than a vectorized controller (a Python call per ring and step), fine for prototyping.
 
-The example is a perturb-and-observe peak seeker (04 C2) in ~30 lines; the full version with fall-off recovery is
-``mrm/control/baselines/extremum_seeking.py`` (ExtremumSeekingPO). Remember 07 P0-1: under strong self-heating the
-peak sits next to the fold, so a peak seeker falls off it repeatedly (measured in tests/verification/test_ctrl_a_es.py).
+The example is a perturb-and-observe peak seeker in ~30 lines; the full version with fall-off recovery is
+``mrm/control/baselines/extremum_seeking.py`` (ExtremumSeekingPO). Remember: under strong self-heating the ring is
+bistable and the peak sits next to the fold, so a peak seeker falls off it repeatedly (measured in
+tests/verification/test_ctrl_a_es.py).
 """
 from __future__ import annotations
 

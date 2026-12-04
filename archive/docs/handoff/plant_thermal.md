@@ -109,7 +109,7 @@ Per substep h (all kernels `@njit`; `*_b` = one world for use inside `prange` ov
    then lag one step (they are 1.5 to 3 % with ms poles, or the weak absorption -> heater-resistor path).
 4. Self-heating on: `selfheat.implicit_step_b(x, a, c0, c1, *sys.kernel_arrays(), bus_order, u0, u1, src_scale,
    t_base_end_k, p_prev, t_prev, pabs_fn, commit_fn, args_f, args_i, p_max, d2p_max, max_iter, tol_k, n_outer,
-   g_work, t_obs, p_new, t_ring, n_iter) -> n_fail` (positional; use max_iter 10, tol_k 1e-9, n_outer 1 at 1 us).
+   g_work, t_obs, p_new, t_ring, n_iter) -> n_fail` (positional; use selfheat.DEFAULT_MAX_ITER, tol_k 1e-9, n_outer 1 at 1 us).
    Then `p_prev[:] = p_new; t_prev[:] = t_ring`. `implicit_step` is the batched form; `SelfHeatWork` wraps both.
    Self-heating off: `thermal_advance_b(x, a, c0, c1, lag_src, obs_ptr, u0, u1, src_scale, t_base, t_obs)` with the
    absorbed powers (if any) in u.
@@ -118,17 +118,20 @@ Per substep h (all kernels `@njit`; `*_b` = one world for use inside `prange` ov
 
 - `pabs_fn(t_k, k, args_f, args_i) -> (P_abs W, dP_abs/dT W/K)` and `commit_fn(t_k, k, args_f, args_i) -> None` are
   numba functions passed as arguments (`commit_fn` runs after ring k is solved, in bus order, e.g. to propagate the bus
-  field; `commit_none` is a no-op). `p_max` (N,) must bound P_abs; `d2p_max` (N,) must bound |d2P_abs/dT2| (W/K^2):
+  field. tests with prescribed light supply a no-op). `p_max` (N,) must bound P_abs; `d2p_max` (N,) must bound |d2P_abs/dT2| (W/K^2):
   with it the solver never skips a root (exact branch continuation). Kernels taking function arguments are not cached
   by numba (dispatcher types miss the cache), so expect about 1.5-2 s of compile per (pabs_fn, commit_fn) pair.
 - "Precomputed arguments" path: `pack_lorentzian_args` + `pabs_lorentzian` (per ring a resonance law with s0, beta;
   per line a Lorentzian peak). The optics owner can fill these rows each substep from its exact ring.
 - Reset protocol (07 P0-1 item 6): `t_prev = -inf` selects the cold branch, `+inf` the hot branch; `laser_ramp` = start
   at the cold temperature and ramp the line powers.
-- Non-converged solves (`n_fail > 0`) happen while a ring crosses between branches (a fold, status 1) or when
-  `p_max` does not bound P_abs (status 2, a caller error: the solve reached the bracket end without a sign change;
-  before the review this was reported as converged with |F| up to 13 K). The state then receives the power that puts
-  the ring at the returned point, before its root: the ring lags, never overshoots.
+- The solver stops iterating as soon as a ring satisfies the temperature tolerance. If it exhausts the iteration
+  budget, reaches an invalid power bound, or encounters an undefined thermal gain, the bank raises an error.
+  A simulation that raises during a step must be reset before reuse because the kernel updates buffers in place.
+- A converged endpoint can still place a rapid resonance crossing too early. In the one-pole heater-step
+  test the continuous heat equation crosses resonance at 0.921 us. Linearly interpolating the solved temperatures gives
+  0.798 us at 1 us steps, 0.460 us at 0.5 us, 0.850 us at 0.1 us and 0.913 us at 0.01 us.
+  A single halving can give a worse estimate. Use successive refinements for timing claims near a jump.
 - Multi-tick steps (07 P0-10 `auto`): the ROM step is exact for any h; the implicit solve is the h -> large
   quasi-static root with branch continuation (verified: the hysteresis edges come out within 0.003 HWHM).
 - Base temperature `T_base` is additive (no filter). A TEC/package filter, if wanted, belongs to the scenario.

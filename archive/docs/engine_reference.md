@@ -421,7 +421,7 @@ pipeline.
 
 ### Fixed and automatic substeps
 
-`substep_policy` defaults to `sim.substep_policy`; G26 uses `fixed`. With `auto`, the thermal
+Experiments evaluate heat and optical fields on every plant tick. The historical soak regression and low-level integration benchmarks can reproduce the former automatic schedule. Under that schedule, the thermal
 integration uses power-of-two steps up to `auto_max_ticks` (64) when actuators are quiet, the
 scenario is linear and the detuning rate is small. Steps stop at controller edges, record-window
 boundaries and oracle ticks. A scenario event forces a one-tick step, and step size h can at most
@@ -795,7 +795,7 @@ Use the following change points so that the compiled engine, reference and docum
 | Sensor or actuator channel | Declare it in `mrm/core/channels.py`; IDs are append-only. Produce sensors in `kernel._release_a`; consume actuators in `_world_loop` (interval inputs) / `apply_act_row`. Add the reference implementation. `ChannelMaps.packing_channel_maps` maps names to kernel slots. |
 | Scenario signal | Add it in `mrm.scenarios.generators`, with an append-only signal ID. Read it in `_world_loop`, using `_signal_offset` obtained once per block in `_world_block`. Choose its auto-substep class: linear FOH or held. |
 | Kernel cache | Key the cached value on its inputs and invalidate it in `mrm.plant.bank.initial_state.assembly_reset_device_state`, as with `RI_HE_TCODE`, `LF_PDB_KEY` and the optics adapter's NaN keys. Never assume an input stays constant. |
-| Fidelity switch | Add an integer `KParams` field from `PlantParams` flags and branch inside the kernel. Never use a module-level constant. |
+| Uncertain device property | Add its physical unit, source and plausible range to the preset. Pass the realized value into the same field or heat equation for every world. |
 | Controller | Copy a Python, per-ring or compiled template from `examples/controllers/`. Register it with `@register("name")` in a module imported by `mrm/control/baselines/__init__.py`. Add it to `CASES` in `tests/validation/test_controllers_on_engine.py`. |
 
 After a state-layout change, run `tools/clear_numba_cache.py` and `tools/gen_variable_map.py`.
@@ -927,10 +927,10 @@ Conversion or de-integration time is not modelled. A shared dual-slope converter
 
 ### Thermal-ROM time scaling
 
-Since 2026-10-16, with `fidelity.thermal_model: rom` and unequal `time_scale_fast` and
+In offline FEM comparisons with unequal `time_scale_fast` and
 `time_scale_slow`, a mixed-sign FEM source–observer pair spanning the 300 µs split is scaled
 as a whole (`mrm.plant.thermal.physics_shared_pair_time_scales`). Scaling each pole separately caused
-heater-to-ring overshoot of up to 21% in `metal_above_160`. The interim model is unchanged.
+heater-to-ring overshoot of up to 21% in `metal_above_160`.
 
 ### Rigid-comb phase approximation
 
@@ -978,8 +978,7 @@ and hop criterion are stale (KNOWN_ISSUES.md).
 
 ### Features not built yet
 
-The remaining items are the controller telemetry metrics; `fidelity.data_modulation: lut` (the waveform LUT
-exists; see `docs/handoff/waveform.md` section 3); reference-tap and `datapath.bitstat_ones`
+The waveform lookup table serves offline bit-level studies (see `docs/handoff/waveform.md` section 3). Remaining engine work includes controller telemetry metrics, reference-tap and `datapath.bitstat_ones`
 channels; `DacFacts.law`; one shared knowledge-token vocabulary; `run_lock_request` for replicas
 (`archive/docs/handoff/replicas.md` section 6); Verilator/cocotb closed-loop HDL co-simulation (section 12);
 an in-kernel bridge. the archived learning tools retain their separate reset and throughput limitations (section 13).

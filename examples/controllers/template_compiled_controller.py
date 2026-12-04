@@ -1,4 +1,4 @@
-"""Template: a compiled controller (07 P0-9 flat int64 ABI) with an optional fast_kernel (07 P0-7).
+"""Template: a compiled controller (flat int64 array interface) with an optional fast_kernel.
 
 ``init(spec_i64, spec_f64) -> (p_i64, p_f64, s_i64, s_f64)`` and ``step(p_i64, p_f64, s_i64, s_f64, obs_i64,
 act_i64)`` are numba functions; ``CompiledController`` packages them and also runs them on the Python path, so the
@@ -39,7 +39,7 @@ def my_init(spec_i64, spec_f64):
     p[5] = spec_i64[api.SPEC_I_HEATER_MAX]
     pf = np.zeros(3)
     pf[0] = api.helper_float_controller_parameter(spec_f64, 0)                 # peak code
-    pf[1] = api.helper_float_controller_parameter(spec_f64, 1)                 # fraction
+    pf[1] = api.helper_float_controller_parameter(spec_f64, 1)                 # tunable target-fraction hyperparameter
     pf[2] = api.helper_float_controller_parameter(spec_f64, 2)                 # k_i (codes per step per unit normalized error)
     s_i = np.ones(1, dtype=np.int64)                  # [first]
     s_f = np.zeros(n)                                 # heater code per ring (float)
@@ -51,7 +51,7 @@ def my_step(p, pf, s, sf, obs, act):
     n = p[0]
     for i in range(n):
         if s[0] == 1:
-            # warm start from the latched register; obs_offset is -1 when the channel is not exposed
+            # Start from the latched register. A negative offset means this channel is hidden.
             sf[i] = float(obs[p[2] + i]) if p[2] >= 0 else float(p[4])
         e = (float(obs[p[1] + i]) - pf[1] * pf[0]) / pf[0]
         u = sf[i] + pf[2] * e
@@ -61,5 +61,8 @@ def my_step(p, pf, s, sf, obs, act):
 
 
 def make_my_compiled_lock(peak_codes: float = 58000.0, fraction: float = 0.7, k_i_codes: float = 400.0):
-    """A CompiledController ready for mrm.sim.runner.physics_run_scenario(..., controller=...)."""
+    """A CompiledController ready for mrm.sim.runner.physics_run_scenario(..., controller=...).
+
+    ``fraction`` is a tunable hyperparameter, defaulting to 0.7 (70% of the monitor peak), not a physical constant.
+    """
     return CompiledController("my_compiled_lock", my_init, my_step, params_f64=[peak_codes, fraction, k_i_codes])

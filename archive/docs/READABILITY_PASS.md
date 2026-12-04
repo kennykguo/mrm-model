@@ -1,5 +1,8 @@
 # readability pass
 
+[function-level rules and how to run the readability check](../../linting/README.md)
+
+
 ## what is the goal?
 
 make every Python file under `mrm/` readable to an EE engineer who knows ODEs but is new to this codebase.
@@ -697,3 +700,219 @@ fixed root-only SVG dimension insertion in the new builder so nested MathJax SVG
 existing concept gallery now links to the matching equation sheet and back.
 offline viewing, download targets, cross-links, keyboard navigation, enlargement, drag panning, and mobile width checks pass.
 no production simulation code changed.
+
+## thermal walkthrough begins - 3 november 2026
+
+introduced the source-to-observer lag model and covered the coefficient functions at the start of thermal.py.
+reuse the established thermal ODE. explain a lag residue as steady temperature rise per watt contributed by that lag, and sum lag rises at an observer.
+derive the first-order hold by integrating a linear power ramp against the exponential memory of one lag. endpoint weights sum to the constant-hold weight. later heating has more influence on the final temperature because less has decayed.
+example - tau=h=10 us, x_start=0, residue=10 K/mW, power ramps from 0 to 1 mW. a=exp(-1), b_start=1-2/exp(1), b_end=exp(-1), and x_end=3.679 K.
+calculate_linear_hold_lag_weights returns dimensionless weights. calculate_linear_hold_coefficients multiplies the two power weights by the residue and handles arrays. calculate_constant_hold_coefficients adds those power gains.
+expm1 protects 1-exp(-y), and a fifth-order series protects the remaining subtraction when y=h/tau<1e-3. distinguish this numerical treatment from the within-step input hold assumption.
+existing coefficient and ramp tests provide implementation checks. no tests rerun for the explanation.
+next - advance_thermal_state_for_world, observer sums, and the known-heat/source-gain split. defer interpretation of ROM acceptance constants and cross-ring timing tables until their use.
+
+## ramp weights and applying thermal states - 3 november 2026
+
+user prefers the pulse-first explanation. start with a concrete question or prediction, follow the physical intuition, then derive the equation and map to code.
+clarified the integrating factor through the product rule and interpreted the exponential kernel as remaining heat contribution after h-s seconds of cooling.
+derive ramp weights by decomposing the power into falling and rising unit ramps. use v=s/h to integrate the rising weight by parts. add the two ramps to recover the constant-power weight and obtain the falling weight.
+same-energy example - tau=h=10 us, residue=10 K/mW, starting state zero, endpoint powers 0 and 1 mW. rising ramp gives3.68 K and falling gives2.64 K.
+covered advance_thermal_state_for_world and the caller-selected-step equivalent. each lag selects a source, retains old warmth, and adds the weighted new heat times the source residue scale.
+covered write_observer_temperatures_for_world. each observer starts at base temperature and sums its contiguous lag-state slice.
+next - batched and fused wrappers add no physics. then separate_known_heat_and_source_gain_for_observer, which isolates the unknown source response used in the implicit thermal solve.
+
+## isolating one unknown heat source - 11 november 2026
+
+user prefers Lockhart-style setup and intuition. define the model and explain why the construction works. omit routine substitutions and integration by parts unless asked.
+clarified that ds/tau converts steady rise r*P to the source contribution during ds, equivalent to energy P*ds divided by effective heat capacity tau/r.
+proved b0+b1=1-a directly by adding the two ramp integrands at each instant. both use the same cooling kernel.
+skipped shared-row, validation, batched, and fused wrappers as storage or execution variants of existing equations.
+covered separate_known_heat_and_source_gain_for_observer. retain old heat from every lag, add new known-source heating, and collect the held unknown source's gains separately. returned known_rise_k excludes base temperature. source scales apply to new heat only.
+corrected caller distinction - reference engine calls this helper for heater resistance feedback. the compiled engine uses equivalent split/gain helpers. selfheat.py assembles an analogous split for absorption with its own lag kinds and cross-ring handling.
+existing observer split test checks against a full state update with known power. no tests rerun.
+next - thermal ROM artifact meaning, integrity helpers, and the physical interpretation of stored lag parameters and quality thresholds.
+
+## saved thermal models - 11 november 2026
+
+covered thermal.py from the artifact path and checksum helpers through warn_about_rom_quality.
+start from the question of what to retain from finite-element heat conduction for a compact source-to-observer response.
+show a unit step as the sum of lag rises with shared time constants and pair-specific signed residues. interpret the sum as the modeled temperature rise.
+self_res indexes source, observer, and time constant. cross_res adds a centre-distance grid with a radial-symmetry assumption. site offsets record geometry used for extraction.
+verified the saved inring_noundercut_160 arrays. 22 time constants, 5 source kinds, 4 observer kinds, and 21 distances. the unscaled heater-to-ring response to 1 mW gives about .608 K at 1 us, 2.841 K at 1 ms, and 2.845 K at steady state.
+explain schema/checksum and record shape checks separately from stored accuracy metrics. name and skip path and serialization mechanics after their purpose.
+sidecar checks include step error relative to steady rise, frequency magnitude and phase, bank superposition, and presence of fast and slow time constants. quality failures warn. saved bank discrepancy is 13.9 percent against 10 percent target. self and nearest summary figures and all-pairs figures have different scope.
+read existing file integrity tests. no test suite rerun. example calculated directly from artifact arrays.
+next - validate_site_coordinates_um and LayoutSites, then ThermalScales and InterimRom in code order.
+
+## thermal site geometry
+
+covered validate_site_coordinates_um and LayoutSites through from_sites.
+start with the difference between a site's coordinates and its ring attachment. two paths with different destination coordinates can have different gains even when the destination belongs to the same ring.
+use the layout test's rings at (0,0) and (35,0) um and PD1 at (35,20) um. own heater separation is20 um and other heater separation is about40.3 um.
+coordinate validator normalizes one point to a row and checks shape and expected count. constructor also checks sensor attachment indices and fills missing names.
+line creates a regular bank. from_sites routes named coordinates by kind, resolves ring indices, fills missing ring centres from pitch, and fills missing driver positions from a shared site if supplied.
+missing PD positions use model offsets during assembly. missing driver rows can omit a driver source, and absent driver coordinates can use an extracted default when available.
+temperature sensor attachment chooses a ring, bank centroid, assumed die point, or explicit site. referenced sites are included once. the die fallback is 1000 um above the centroid and is a geometry assumption.
+existing layout tests cover generated placements, defaults, shared drivers, and duplicate sensor prevention. no tests rerun.
+next - ThermalScales. distinguish changing steady heating strength from changing response time, then examine the coupled resistance scaling hypothesis.
+
+## walkthrough focus correction
+
+LayoutSites and the record definitions get a one-line handoff. spend explanation on calculations that affect the thermal response. updated TASTE.md accordingly.
+covered calculate_crosstalk_time_constant_s - source-to-victim distance, diffusion-inspired near-field scaling, empirical far cap, minimum time, and literal switch. distinguish the effective rise time from a transport delay and from the steady coupling fraction.
+next - calculate_site_coupling_fraction. explain its assumed distance dependence, floor, and magnitude separately from crosstalk timing.
+
+## steady thermal coupling of sites
+
+account for the preceding ThermalScales and InterimRom records briefly. track the gain and time scaling choices for calculate_pair_dc_scale, calculate_shared_pair_time_scales, and replace_package_tail_preserving_dc_gain. track the interim lag shares for append_interim_heat_path_lags.
+covered calculate_site_coupling_fraction. distinguish a ratio of steady temperature gains from the response time. explain the 1/d shape using steady spreading from an ideal point source and identify its fitted anchor, package floor, and upper cap as interim assumptions.
+site gain uses centre separation. timing uses source-to-victim separation for a ring of finite radius. ring-to-ring local gains use neighbour ranks, a separate rule in assembly.
+illustrative default calculation - at180 um, 3 percent times60/180 gives1 percent, clipped to1.5 percent. at a 6100 K/W reference gain and1 mW input the site rise is .0915 K.
+existing test checks that changing ring radius changes site timing while leaving DC gain unchanged at fixed centre positions. no tests rerun.
+next - ThermalSystem and its methods in order, giving storage and wrappers brief coverage and explaining only new calculations.
+
+## assembled thermal record and neighbour ranks
+
+covered ThermalSystem in order with brief links for storage, counts, existing coefficient and temperature helpers, initial states, lookups, and kernel arrays. steady_state uses the familiar r times P at fixed power.
+covered the assembly setup helpers through _Lags, _Elements, and source/observer placement briefly. keep setup one line per group and link directly to the code.
+covered calculate_neighbor_ranks_and_distances. classify the two smallest distinct distances from each ring, then take the smaller rank in either direction for each pair. equal-distance neighbours share ranks. this feeds discrete crosstalk gain categories in the interim model.
+example rings at0,20,60 um. ring1 sees ring2 as second, ring2 sees ring1 as first. both directions take first. symmetric rank does not itself guarantee identical gains when ring parameters differ.
+existing regular-bank test checks the crosstalk fractions. no tests rerun.
+next - append_interim_heat_path_lags from its start. account briefly for the two already covered distance helpers, then explain the three same-ring heater-to-ring contributions and subsequent pair choices in code order.
+
+## interim heater-to-ring response
+
+covered start of append_interim_heat_path_lags through the same-ring heater-to-ring branch. the distance helpers reuse the timing and site-gain laws. remaining input parameters are explained at their branches.
+model the rise after a heater step as two local time scales and a small package contribution. shares divide steady rise, with the local 43/57 split occupying the remaining95 percent after reserving5 percent for the package. defaults are 3.2 us,13 us,4 ms and shares .4085,.5415,.05.
+for default 6100 K/W and1 mW, computed end rise at100 us is5.801 K and steady rise is6.1 K. the residual drift is primarily the package term. give physical purpose before the code that adds three lags.
+existing test checks the chosen gains and time constants. these are interim assumptions informed by reference data. no tests rerun.
+next - same-ring heater-to-heater, waveguide and junction-to-ring, and reciprocal waveguide and junction-to-heater paths at the next branches.
+
+## same-ring heater and waveguide heat paths
+
+covered the remaining same-ring branches in append_interim_heat_path_lags. heater-to-heater shares the heater-to-ring response and adds a local contribution with gain (heater_self_ratio-1)*Z0. its default time is1 us.
+waveguide and junction heating to the ring use total gain z*Z0, with f_sh of that gain in the extra .5 us term and the rest in the established three-term response. under the default f_sh=(z-1)/z the latter retains gain Z0. return to the choice of default when covering parameter preparation and its passive-conduction rationale.
+waveguide/junction-to-heater uses the reciprocal heater-to-ring response. explain the swap of heating and measurement regions and distinguish implementation checks from device validation.
+next - cross-ring and site branches of append_interim_heat_path_lags. connect previously studied rank, timing, and site gain to how each path is built, with special attention to unequal reference gains and reciprocity.
+
+## interim cross-ring and site heat paths
+
+covered the remaining branches of append_interim_heat_path_lags. distinguish heat deposited in a ring waveguide from the straight bus waveguide.
+rank selects the ring-to-ring gain fraction. mixed heater and ring-waveguide paths use the reference gain of the ring that owns the heater, in both directions. matching endpoint types use the geometric mean of both rings' reference gains. the default uses one distance-based lag. the self-shape option uses the source ring's three-term shape, so matching settled gains need not imply matching warmup curves when those shapes differ.
+site paths use the source ring reference if available, then the observer ring, then the bank mean. the gain uses site centre distance and the time law subtracts a radius at each ring-sized endpoint. existing tests cover the timing geometry and reciprocal ring-path responses in tested cases.
+next - append_extracted_heat_path_lags. explain when assembly uses the saved same-ring fit and when it looks up or interpolates gains by distance.
+
+## extracted heat paths on a layout
+
+covered append_extracted_heat_path_lags. clarify that waveguide absorption heats the ring waveguide and that the ring temperature readout represents where light travels within the ring waveguide. the straight bus waveguide is a distinct optical path.
+use the saved same-ring gains if the required driver, monitor photodiode, or temperature sensor offset is within 1 um of the extraction geometry. moved same-ring sites and other paths use straight-line centre separation and interpolate each signed gain at a fixed time constant. outside the table the code warns and holds the endpoint. an empty distance table returns zero, and unsupported kinds are recorded in metadata.
+assembly writes one term per nonzero gain, assigns the fast or slow layer by time constant, and marks same-ring terms as eligible for package-tail replacement. the existing synthetic layout test checks assembled settled gains against the tables. no tests rerun.
+next - replace_package_tail_preserving_dc_gain. explain why the warmup can change while the eventual rise stays fixed.
+
+## package warmup and settled gain
+
+covered replace_package_tail_preserving_dc_gain. package warmup takes a share of the eligible path's settled temperature rise. the helper assigns that share to one slow term and scales the other eligible gains by one factor to preserve their relative contributions. extra local terms outside the eligible group stay outside that calculation.
+example - at a fixed 4 ms tail and 1 mW heater power, raising the tail share from 5 to 10 percent moves the 100 us ring rise from 5.80 to 5.50 K while keeping the eventual rise at 6.10 K.
+assembly calls the helper when a tail share is supplied. the replacement time is absolute under later scaling. the gain-preservation calculation requires a nonzero sum of the eligible non-tail gains when the eligible total is nonzero.
+three targeted thermal tests passed, covering extracted layout assembly and preservation of settled gain, gain ratios, and the absolute tail time constant.
+next - calculate_pair_dc_scale and calculate_shared_pair_time_scales. connect the selected scale factors to what changes in the step response.
+
+## thermal gain and time scaling
+
+covered calculate_pair_dc_scale and calculate_shared_pair_time_scales, including their use in assemble. matching source and observer gain rules multiply per simulation world. the resistance hypothesis also applies that gain factor to time constants. crosstalk strength scales gains separately, and explicitly fixed package times keep their assigned values.
+for a 1 mW heating step, illustrative terms of -1 K/mW at 1 ms and +2 K/mW at 2 ms give a smooth rise to 1 K. doubling only the slow time changes the 1 ms rise from +0.155 K to -0.190 K. applying one factor to both time constants preserves their cancellation and changes elapsed time by a common scale.
+assembly selects paths with both signs in at least one world and adjustable terms in both layers. per world, use the clipped fraction of the nonfixed response reached by the split time to blend the fast and slow factors on a logarithmic scale. a zero settled gain uses the slow factor. the blend is a modeling choice, while the free-response time stretch follows algebraically.
+20 targeted thermal tests passed for scaling rules and layer time scaling. next - finish assemble from scaling through lag pruning, observer grouping, and optical lag labels, then cover interim parameter preparation in file order.
+
+## assembled heat paths and the runtime handoff
+
+finished assemble. the zero pruning threshold removes terms whose scaled gains vanish in every world. a positive threshold removes a term when its gain magnitude stays at or below the threshold in every world. sorting puts each observer's terms in one slice, with obs_ptr built from their counts.
+trace absorbed power from one ring to its own waveguide, another ring's waveguide, and a heater readout. the local waveguide participates in the implicit solve, the other ring starts from previous absorbed power and can refresh it on extra sweeps, and the heater readout receives new absorbed power after the solve. opt_lags selects the two paths updated using the solved power after the bank solve.
+covered interim parameter preparation and the assembly wrapper briefly. scalars, world vectors, and world-by-ring matrices feed the same equations. the default optical self-heating share follows from holding the shared gain at the heater reference gain. four targeted assembly and self-heating tests passed.
+next - simulate and the response queries. distinguish advancing a known power history from computing step and other responses directly from the assembled gains and time constants.
+
+## known power histories and periodic heating
+
+covered simulate briefly. it advances existing lag updates for a supplied power history, uses the selected constant or linear hold between samples, and returns observer temperatures at the sample boundaries. validation replicas use it for prescribed aggressor heating. the thermal response selection and summation helpers group terms by source and observer.
+covered frequency_response. use one heater with a steady bias plus a sinusoidal variation and follow the waveguide temperature after startup fades. derive r/(1+j*omega*tau) by inserting sinusoidal power and temperature into the lag ODE. sum complex gains before reading magnitude and phase. example - r=2 K/mW, tau=1 ms, and a 1 mW swing near 159 Hz give about 1.41 K of swing and a 45 degree lag.
+five targeted tests passed for linear-hold ramps and frequency response against the state-space calculation. next - step_response, ramp_response, and dc_gain. reuse the step formula and explain how the ramp curve follows from adding staggered steps.
+
+## step, ramp, and settled heating
+
+covered step_response, ramp_response, and dc_gain. start with one heated piece and the energy balance. for held power, the remaining temperature gap decays exponentially, giving the step curve. build a ramp by adding permanent power increments at successive start times. integrate each increment's step response over its available warming time.
+illustrative gain 2 K/mW and time constant 1 ms. a 1 mW step gives 1.26 K after 1 ms. a ramp reaching 1 mW at that instant gives 0.74 K. the query outputs are per watt for a step and per watt per second for a ramp. settled gain sums the lag gains and is also used in the runner's static calculation.
+ten targeted tests passed. next - state_space. derive the matrices by writing the familiar lag equations and the observer sums together.
+
+## thermal state-space representation
+
+covered state_space. follow one heater feeding two contributions to the same waveguide temperature. divide each lag balance by its time constant to get the diagonal decay entries and the heater input column. the observer row adds both temperature contributions, and power changes the temperature rate immediately while the temperature stays continuous.
+the controller model uses the matrices to build a local thermal block. three targeted tests passed against the frequency response and exact constant- and linear-hold updates.
+next - account briefly for reciprocity_error and the settled optical self gain, then derive the bound on using previous-step absorbed power for cross-ring heating.
+
+## bounding the one-step cross-ring heating approximation
+
+covered reciprocity_error and selfheat_dc_k_per_w briefly. trace a change in one ring's temperature through its absorbed power and the temperature rise it produces in a neighbour during one step. the held-power gain is r*(1-exp(-h/tau)) = c0+c1. multiply its magnitude by the source ring's absorption slope bound and sum the incoming terms.
+illustrative example - 200 K/W, 100 us, and 2 mW/K give about 0.004 K/K at a 1 us step. the bound is on the direct effect of using stale power, with the same starting thermal state and under the assumed slope bound. realization estimates that slope from the resonance model and checks the worst gain against 0.05 when self-heating is enabled. extra solver sweeps can refresh cross-ring absorbed power.
+two targeted tests passed for the gain threshold and coupled sweeps. next - calculate_conductivity_residue_scale. explain how warmer materials change the resistance of a heat path.
+
+## temperature-dependent conductivity and end of thermal.py
+
+covered the physical idea behind calculate_conductivity_residue_scale. derive the weighted conductivity ratios by adding series thermal resistances and dividing by their reference total. the default weights represent assumed shares of that reference resistance. the model evaluates the three material fits at a common temperature.
+at 378.15 K relative to 300 K, the default film, oxide, and substrate resistance ratios are about 1.123, 0.926, and 1.351. their weighted sum is 0.977. the helper is available for analysis and has no runtime caller in the current simulator. its targeted test passed. the remaining aliases only expose earlier definitions under established names.
+thermal.py walkthrough complete. the next proposed file is selfheat.py. start by tracing one thermal step where the new ring temperature determines its absorbed power and that same power contributes to its temperature.
+
+## selfheat.py — one ring at the end of one step
+
+covered the opening through the starting residual and search direction in solve_ring_temperature. plot absorbed power and the power required to reach each trial temperature from the same starting state. their intersection supplies the endpoint. distinguish this finite-step line from the heat-loss line in the equilibrium plot. the optical heating input is held at its endpoint value during the step.
+the one-ring study test passed for all three stable-branch comparisons of a 1 us step against a 10 ns step. next - how the solver uses a bound on curvature to approach the first root from the previous temperature, and what it does if the bounds or iteration budget fall short.
+
+## following the first root of the one-ring step
+
+finished solve_ring_temperature. use a single absorption peak at 304 K and a straight required-power line with intersections at 301, 302, and 305 K. starting at 309 K, following the tangent alone lands at 301.49 K and skips two crossings. the curvature bound limits how quickly the current slope can change. integrating the fastest allowed closing rate gives the safe trial distance. the solver then evaluates the actual absorption there.
+the example returned 308.12743 K after one trial and converged to 305 K in ten. six targeted solver tests passed, including first-root selection, fallbacks, and failure reporting. next - skip the no-op commit helper and start implicit_step_b. trace one ring's accepted power into the downstream ring's optical input and the bank's thermal states. return briefly to how the caller handles an unfinished solve.
+
+## how much of the plant is covered? · 25 november 2026
+
+the required structure check and runtime annotation tests cover every definition in the ten plant modules. the package initializer supplies the reading order. the original public names and Python hooks still refer to the category-prefixed implementations.
+
+| part of the model | what the comments explain |
+| --- | --- |
+| phase and optics | how temperature, bias and wavelength set phase, then how circulating fields produce port powers, stored energy and absorption |
+| self-heating and thermal | how absorbed power closes the temperature equation, why the solver can exit, and how each lag carries a heat source into the next interval |
+| electrical and laser | how DAC codes become heater power or junction voltage, and how carrier drift and noise accumulate on the simulated clock |
+| sensing and data path | how signal and dark current become delayed ADC codes, and how data levels and noise produce windowed bit statistics |
+| plant and I/O | how reset selects a thermal history, how the coupled plant reaches a fixed point, and which command or measurement a controller sees at an edge |
+
+the advisory model reviewed one function per module. examples include the dark-current law, heater power at fixed voltage and the bracket in the ring-temperature solve. the [linting guide](../../linting/README.md) records the checks, their scope and the distinction between comment coverage and physical meaning.
+
+## selfheat.py reading checkpoint — why follow the first crossing?
+
+finished `solver_ring_temperature`, also available as `solve_ring_temperature`. the residual tests agreement at the end of a finite step. a stable equilibrium requires balanced heating and cooling and a restoring response to a small temperature change. the monitor controller chooses the heater command separately.
+
+in the earlier three-root example, one admissible thermal history starts at 309 K with the heater off. the one-step solve reaches 305 K. integrating the continuous one-lag heat balance gives 304.93405 K at the same time. splitting the interval into ten steps gives 304.93437 K. this comparison checks numerical accuracy for that illustrative ring.
+
+next in file order is `solver_coupled_temperatures_for_world` (`implicit_step_b`), which calls the one-ring solve in bus order and updates the thermal lags.
+
+a warm-start control run produced the same 104 recorded outputs before and after this pass, bit for bit, in each execution mode tested (Numba compiled and pure Python). the focused plant and linting run passed 603 tests with two expected failures.
+
+## selfheat.py — one thermal step for a ring bank
+
+clarified the Newton tangent, the interval set by peak absorption, and the first possible crossing allowed by the curvature bound in `solver_ring_temperature`. each trial targets the same end time.
+
+covered `solver_coupled_temperatures_for_world`. each ring uses the light transmitted by the preceding ring on this sweep. its local absorbed power is solved at its new temperature. heating from another ring uses that source ring's previous absorbed power on the first sweep. further sweeps replace the old contribution by adding only the power difference times the one-step gain. after the last sweep the function writes the local optical heating and the heat reaching other observers into the stored lags. if a ring fails to converge, the bank stops before passing its optical output downstream.
+
+in the two-ring example, ring B received 2 mW of light and absorbed 0.5 mW. its neighbor's absorbed power changed from 0.5 to 1 mW. at a cross gain of 0.02 K/mW the B endpoint was 300.51 K on one sweep and 300.52 K on two. the toy optical fractions were held fixed to isolate the two paths.
+
+skip the batching, history, and workspace wrappers. the Lorentzian helpers support studies and verification. the next plant file in the reading order is `electrical.py` — follow a heater command into watts of heat.
+
+## selfheat.py — full-file reading checkpoint
+
+the earlier checkpoint covered the ring and bank solves. this pass revisits the skipped definitions. the file has 13 module functions and two methods on `SelfHeatWork`. the short names, including `step`, refer to the same implementations.
+
+- one ring — trace the feasible interval, direction of travel, curvature-limited step, Newton step, secant and midpoint fallbacks in `solver_ring_temperature`. distinguish its two success tests and its three failure statuses.
+- one bank over time — `solver_coupled_temperatures_for_world` handles the optical bus and cross-ring heat at one endpoint. the verification tests supply their own callback to keep downstream light fixed. `solver_coupled_temperatures` repeats a step across independent worlds. `solver_temperature_history_for_world` repeats it across time for one world. the two workspace methods allocate and carry the state.
+- one study curve — `physics_lorentzian_absorption_and_temperature_slope` returns the absorbed power and local slope. the two broadcast helpers and `packing_lorentzian_absorption_parameters` organize the ring and laser values. `physics_lorentzian_absorption_bounds` bounds power, slope and curvature across the specified temperature range.
+- one settled ring — `solver_lorentzian_equilibrium_detunings` finds the possible steady states. `solver_lorentzian_fold_detunings` finds the settings where two meet. `physics_lorentzian_bistability_ratio` compares the available peak shift with the threshold to create a pair of folds.
+
+in the worked example, the half-response step from 300 K returns 300.230708 K. at the same external settings the three steady temperatures are 300.586 K, 302 K and 303.414 K. this separates the endpoint search from the equilibrium calculation. all 49 self-heating and kernel parity tests passed.
