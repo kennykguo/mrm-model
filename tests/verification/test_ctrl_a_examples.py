@@ -43,7 +43,7 @@ def test_compiled_template_matches_its_python_twin():
     mod = load("template_compiled_controller")
     spec = harness.toy_spec(1, 2)
     runs = []
-    for c in (mod.make_my_compiled_lock(k_i_codes=150.0), load("template_python_controller").MyIntegralLock(
+    for c in (mod.assembly_my_compiled_lock(k_i_codes=150.0), load("template_python_controller").MyIntegralLock(
             k_i_codes=150.0)):
         toy = harness.ToyRings(spec, u0=[30000, 31000], g=0.5, M=58000.0, u_init=[30700, 31700], noise=0.0, m=1)
         c.reset(spec)
@@ -58,7 +58,7 @@ def test_per_ring_template_finds_the_peak():
     mod = load("template_per_ring")
     spec = harness.toy_spec(1, 2)
     toy = harness.ToyRings(spec, u0=[30000, 31000], g=0.3, u_init=[30200, 31200], noise=1.0)
-    c = mod.make_po_controller(delta_codes=16)
+    c = mod.assembly_po_controller(delta_codes=16)
     c.reset(spec)
     toy.run(c, 2500, validator=ActionValidator(spec))
     assert np.all(np.abs(toy.x) < 0.1), toy.x

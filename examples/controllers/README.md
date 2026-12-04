@@ -1,6 +1,6 @@
 # Controller templates and the feedback-lock baselines
 
-[Set up an experiment and find disturbances and controllers](../../experiments/README.md#which-controller-should-i-open).
+[Set up an experiment and find disturbances and controllers](../../experiments/README.md).
 
 Templates (copy one to start a controller):
 

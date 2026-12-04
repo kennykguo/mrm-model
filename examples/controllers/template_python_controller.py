@@ -29,7 +29,7 @@ This fraction is not a physical constant.
 Read measurements from "obs" and controller configuration from "spec".
 "obs" contains sensor readings, sample times, and settings already applied to the device.
 The list in "spec.knowledge" says which device properties the controller is allowed to know.
-Use "NominalModel.from_spec(spec)" to read these permitted properties from "spec.nominal".
+Use "NominalModel.assembly_from_spec(spec)" to read these permitted properties from "spec.nominal".
 Return heater settings as whole numbers.
 Do not read "Truth". It contains internal simulation values that are not exposed to the controller as measurements.
 
@@ -44,7 +44,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from mrm.control.api import BaseController, ControllerSpec, Observation # shared setup + helpers, controller spec, and measurements available
-from mrm.control.baselines.pi_lock import helper_block_inputs as average_monitor_samples_and_check_updates
+from mrm.control.baselines.pi_lock import helper_block_inputs # average the new monitor samples and report which rings may update
 from mrm.control.registry import assembly_register_controller # controller name setup
 
 
@@ -68,7 +68,12 @@ class MyIntegralLock(BaseController):
     #     3. Keeps the largest reading it has seen.
     #     4. Detects when readings start falling after the peak.
 
-    def reset(self, spec: ControllerSpec) -> None:
+
+    # store the heater code limits and clear the heater commands and monitor averages.
+    def reset(
+        self: MyIntegralLock,  # self = controller (mixed units) - heater commands and monitor averages for every world and ring - type MyIntegralLock
+        spec: ControllerSpec,  # spec = spec (mixed units) - controller channel layout, sensor names and allowed actuator ranges - type ControllerSpec
+    ) -> None:  # return = None - stores the cleared state and the heater code limits on self - type None
         super().reset(spec)
         self.latency_ticks = int(self.params.latency_ticks)
         self.heater_commands_codes = None
@@ -77,7 +82,11 @@ class MyIntegralLock(BaseController):
         self.heater_code_max = float(spec.heater_dac.code_max)
 
     # Called at the configured controller period.
-    def step(self, obs: Observation) -> dict[str, np.ndarray]:
+    # axes - B = worlds, N = rings.
+    def step(
+        self: MyIntegralLock,  # self = controller (mixed units) - heater commands and monitor averages for every world and ring - type MyIntegralLock
+        obs: Observation,  # obs = sample (mixed units) - released sensor readings, validity flags and applied settings at this controller step - type Observation
+    ) -> dict[str, np.ndarray]:  # return = commands (heater codes) - whole-number heater settings under "tx.heater" - type dict[str, np.ndarray], each int64 with shape (B, N)
         controller_settings = self.params
         if self.heater_commands_codes is None:
             # Start from the heater commands already applied to the device.
@@ -88,16 +97,20 @@ class MyIntegralLock(BaseController):
         # can_update_ring is True only if new samples exist, the monitor is valid,
         # and the ring is active. False means keep its heater command unchanged.
         # Both results are arrays with shape (B, N), one entry per world and ring.
-        self.monitor_readings_codes, can_update_ring = average_monitor_samples_and_check_updates(
+        self.monitor_readings_codes, can_update_ring = helper_block_inputs(
             obs, self.monitor_readings_codes
         )
+        # The error is the distance from the target reading, as a fraction of the peak reading.
         target_monitor_codes = controller_settings.fraction * controller_settings.peak_codes
         monitor_error_fraction = (
             self.monitor_readings_codes - target_monitor_codes
         ) / controller_settings.peak_codes
 
+        # On this side of the resonance a reading above the target means the ring is too close to the laser line.
+        # Raising the heater moves it away, so the correction has the same sign as the error.
         heater_correction_codes = controller_settings.k_i_codes * monitor_error_fraction
         proposed_heater_commands_codes = self.heater_commands_codes + heater_correction_codes
+        # Keep the stored command inside the heater range so it cannot keep growing past a limit.
         limited_heater_commands_codes = np.clip(
             proposed_heater_commands_codes, self.heater_code_min, self.heater_code_max
         )
@@ -106,10 +119,16 @@ class MyIntegralLock(BaseController):
         )
         return {"tx.heater": np.rint(self.heater_commands_codes).astype(np.int64)}
 
-    def telemetry(self) -> dict[str, np.ndarray]:
+    # Report the stored heater command and whether each ring is close to its target reading.
+    # axes - B = worlds, N = rings.
+    def telemetry(
+        self: MyIntegralLock,  # self = controller (mixed units) - heater commands and monitor averages for every world and ring - type MyIntegralLock
+    ) -> dict[str, np.ndarray]:  # return = telemetry (mixed units) - "integrator" in heater codes and the "locked" flag - type dict[str, np.ndarray], each shape (B, N)
         controller_settings = self.params
+        # A ring counts as locked when its reading is within 2% of the peak from the target fraction.
         monitor_fraction_of_peak = self.monitor_readings_codes / controller_settings.peak_codes
         is_near_target = np.abs(monitor_fraction_of_peak - controller_settings.fraction) < 0.02
+        # Before the first step there is no heater command yet, so report zeros.
         return {
             "integrator": (
                 self.heater_commands_codes.copy()
