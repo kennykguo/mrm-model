@@ -19,6 +19,32 @@ npm --prefix webviz run dev
 
 Open the local address that the viewer prints. Select your experiment to see what changed, what the controller saw, and how the eight rings scored. Open **Rich visuals → 3-D die** for the heat map and spectrum at the selected time. The first model run may take several minutes to compile. [Experiment files and recording format](experiments/README.md) · [Viewer guide](webviz/README.md)
 
+## What the model computes
+
+### Ring optics
+
+Each ring carries a clockwise and a counter-clockwise field. Two couplers connect it to the input/through bus and the add/drop bus, and two scatterers couple the two directions. The drop port feeds the monitor photodiode.
+
+![One ring with two couplers, two scatterers and four ports](docs/model-optical.png)
+
+### Heat paths
+
+Every heat source warms every temperature in the bank through a thermal impedance. The sources are each ring's tuning heater, waveguide absorption, PN junction and driver, plus external aggressor heaters. The temperatures are each ring, its heater resistor and monitor photodiode, and the die sensor.
+
+![Heater and absorption crosstalk between eight rings, and the source-to-temperature map](docs/model-thermal.png)
+
+### Self-heating
+
+Absorbed light heats the ring. The resonance moves to longer wavelength, the detuning from the laser changes, and so does the circulating field and the absorbed power. The model solves this loop at every step.
+
+![Loop from absorbed power to ring temperature, resonance, detuning and circulating field](docs/model-selfheat.png)
+
+### Electrical drive
+
+The heater is voltage driven. Its resistance rises with temperature, so at a fixed voltage the power falls as it warms. The data drive charges the junction capacitance through the driver and series resistance, which heats both.
+
+![Heater resistance feedback and the NRZ junction charging circuit](docs/model-electric.png)
+
 ## Verification
 
 | Domain | Sources and modelling | Verification |
