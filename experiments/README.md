@@ -14,15 +14,9 @@ Run `.venv/bin/python -m mrm.cli run experiments/worked/pulse.yaml --runs-dir ru
 
 ## How to timestamp each run
 
-Keep one reusable setup in YAML. Each execution gets its own timestamped results folder:
+Use a name that tells you what happened, followed by the start date and time in UTC. For example, `drop-optical-input-power-by-1db__2026-12-04_00-51-02_UTC` is the run that started at 7:51:02 p.m. Toronto time on December 3.
 
-```text
-runs/experiments/<experiment-name>/<YYYYMMDDTHHMMSSZ>_<input-hash>/
-```
-
-Pass the experiment folder with `--runs-dir`, as in the drive-pulse command above. The simulator supplies the **run start time in UTC** and the first eight characters of the input hash. For example, `20261204T005102Z_a2d1cdb3` started on December 3 at 7:51:02 p.m. in Toronto (December 4 at 00:51:02 UTC). If two runs have the same timestamp and hash, the simulator appends `_2`, then `_3`.
-
-In an index or report, show one row per execution with its **start date, time and timezone**, plus a link to the original run ID. Read the timestamp from `manifest.json` → `created_utc`. The thermal-fade index displays Toronto time and groups runs by scenario. Its links keep the original UTC run IDs.
+The simulator initially writes a UTC timestamp and input hash, such as `20261204T005102Z_a2d1cdb3`. When organizing completed results, use the descriptive folder name above and keep the original ID in `manifest.json`. If two runs of the same experiment start in the same second, use the input hash and any run-number suffix to distinguish them. Indexes show the Toronto start time from `created_utc` and link to the report.
 
 ## Which disturbances can I use?
 
