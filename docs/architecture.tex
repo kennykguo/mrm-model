@@ -1,127 +1,199 @@
-% Architecture of mrm: the signal flow of one plant tick (1 us), at the block level.
+% Architecture of mrm: what feeds a run, the signal flow of one plant tick (1 us), and what a run saves.
 %
 % This file is the source of truth for the high-level block diagram. docs/ARCHITECTURE.md ("One tick through the
-% modules") and the reading guide (docs/guide, figure "The signal flow of one tick") show the same picture: change
-% this file first, then those two.
+% modules") describes the same picture: change this file first, then that section.
 %
 % Build (from the repository root; tectonic is the TeX engine that also builds the guide):
 %   tectonic docs/architecture.tex
 %   pdftocairo -svg docs/architecture.pdf docs/architecture.svg
 %   pdftocairo -png -r 220 -singlefile docs/architecture.pdf docs/architecture
 %   rm docs/architecture.pdf
-% README.md shows docs/architecture.svg.
 %
-% Layout rule: the closed control loop is the outer rectangle (heater -> heat -> phase -> optics -> monitor ->
-% controller -> heater). The optical self-heating (P_abs) and the PD temperature run inside it; the disturbance
-% inputs enter from outside. Every arrow is routed by hand, so no two arrows cross.
+% Page: US letter, landscape (11 in x 8.5 in = 27.94 cm x 21.59 cm). Coordinates are centimetres on that page.
+% Blocks carry the governing equation instead of prose; the @file list below maps each block to its modules.
+%
+% Layout rule: the dashed frame is one world. Inside it the closed control loop runs heater -> heat -> phase ->
+% optics -> sensors -> controller -> tick inputs -> heater. Commands and scenario signals both enter through the
+% "Inputs for this tick" bar, which is how mrm/sim/tick/inputs.py applies them. Every arrow is routed by hand, so
+% no two arrows cross.
 %
 % Numbers are the g26 preset values. Each one is listed as "@key <config key> = <value>", and each module a block
-% names as "@file <path>". tests/verification/test_engine_docs.py checks that every @file exists, that every @key
+% uses as "@file <path>". tests/verification/test_engine_docs.py checks that every @file exists, that every @key
 % equals the preset, and that every module path in the drawing is listed, so a change that makes this diagram wrong
 % fails a test.
 %
 % @key sim.dt_plant_s = 1e-06
 % @key controller_interface.update_rate_hz = 100000.0
+% @key array.n_rings = 8
 % @key ring.heater.latency_s = 1e-06
 % @key ring.heater.dac_bits = 16
 % @key array.heater_total_power_max_w = 0.2
+% @key ring.bias_dac.bits = 12
 % @key ring.monitor.integration_window_s = 2e-06
 % @key ring.monitor.adc_bits = 16
 % @key ring.monitor.adc_latency_s = 2e-06
 % @key channel_plan.n_lines = 8
 % @key optical_path.chip_input_loss_db = 6.0
 %
-% @file mrm/control/api.py
-% @file mrm/core/timing.py
-% @file mrm/plant/electrical.py
-% @file mrm/plant/thermal.py
-% @file mrm/plant/selfheat.py
-% @file mrm/plant/phase.py
-% @file mrm/plant/optics.py
-% @file mrm/plant/sensing.py
-% @file mrm/plant/laser.py
-% @file mrm/plant/datapath.py
+% @file mrm/sim/experiment.py
+% @file mrm/sim/runner.py
+% @file mrm/params/config.py
+% @file mrm/params/realize.py
+% @file mrm/scenarios/compiler.py
 % @file mrm/scenarios/generators.py
 % @file mrm/sim/kernel.py
-% @file mrm/sim/metrics.py
+% @file mrm/sim/tick/timeline.py
+% @file mrm/sim/tick/inputs.py
+% @file mrm/sim/tick/heaters.py
+% @file mrm/sim/tick/heat_step.py
+% @file mrm/sim/tick/truth.py
+% @file mrm/sim/tick/oracle.py
+% @file mrm/control/api.py
+% @file mrm/core/timing.py
+% @file mrm/plant/drive/heater.py
+% @file mrm/plant/drive/bias.py
+% @file mrm/plant/drive/junction_response.py
+% @file mrm/plant/heat/steps.py
+% @file mrm/plant/selfheat.py
+% @file mrm/plant/phase.py
+% @file mrm/plant/optical/fields.py
+% @file mrm/plant/optical/bus_power.py
+% @file mrm/plant/sensing.py
+% @file mrm/plant/datapath.py
+% @file mrm/plant/laser.py
+% @file mrm/sim/scoring/accumulate.py
+% @file mrm/sim/scoring/records.py
+% @file mrm/sim/records/trace.py
+% @file webviz/export_run.py
 \documentclass[tikz,border=0pt]{standalone}
 \usepackage[T1]{fontenc}
 \usepackage{lmodern}
-\usetikzlibrary{arrows.meta,backgrounds,calc}
+\usepackage{amsmath}
+\usetikzlibrary{arrows.meta,calc}
 
-\newcommand{\file}[1]{{\scriptsize\itshape\texttt{#1}}}
 \newcommand{\us}{\,\textmu s}
 
 \begin{document}
 \hyphenpenalty=10000\exhyphenpenalty=10000
-\begin{tikzpicture}[
-    show background rectangle,
-    background rectangle/.style={fill=white},
-    inner frame sep=10pt,
-    blk/.style={draw, rounded corners=3pt, align=center, font=\small, text width=4.8cm, minimum height=2.0cm,
-                fill=#1, line width=0.6pt},
-    blk/.default=white,
-    arr/.style={-{Stealth[length=2.4mm]}, line width=0.8pt},
+\begin{tikzpicture}[x=1cm, y=1cm,
+    blk/.style={draw, rounded corners=3pt, align=center, font=\small, text width=4.9cm, minimum height=#1,
+                fill=white, line width=0.6pt, inner sep=3pt},
+    blk/.default=2.5cm,
+    arr/.style={-{Stealth[length=2.2mm]}, line width=0.8pt},
     hid/.style={arr, dashed},
-    lab/.style={font=\footnotesize, inner sep=2pt, align=center, fill=white},
+    lab/.style={font=\footnotesize, inner sep=2pt, align=center},
   ]
-  % ---------------------------------------------------------------------------------------------- the control loop
-  \node[blk]           (heat)  at (0,0)    {\textbf{Heater path}\\16-bit DAC, latch, 1\us{} delay\\
-                                            \mbox{$P=V^2/R(T_H)$}\\supply limit 0.2\,W (whole bank)\\
-                                            \file{mrm/plant/electrical.py}};
-  \node[blk=orange!18] (therm) at (7.3,0)  {\textbf{Heat model}\\sums of RC lags,\\exact update per tick\\
-                                            \file{mrm/plant/thermal.py}};
-  \node[blk=orange!18] (ph)    at (14.6,0) {\textbf{Phase model}\\$\Delta\lambda(T,V)$, then $\phi$,\\
-                                            $a$, $\eta$, $K^2$ at each line\\\file{mrm/plant/phase.py}};
-  \node[blk=orange!18] (opt)   at (14.6,-5.8) {\textbf{Ring optics}\\eq.~5.30 per ring and line,\\
-                                            bus, 2 data levels\\\file{mrm/plant/optics.py}};
-  \node[blk]           (mon)   at (7.3,-5.8) {\textbf{Monitor}\\PD + dark current, 2\us{} window,\\
-                                            16-bit ADC, 2\us{} latency\\\file{mrm/plant/sensing.py}};
-  \node[blk=blue!10]   (ctrl)  at (0,-5.8) {\textbf{Your controller}\\every 10 ticks (100\,kHz):\\
-                                            codes in, codes out\\\file{mrm/control/api.py}\\\file{mrm/core/timing.py}};
+  % the page: US letter, landscape
+  \fill[white] (0,0) rectangle (27.94,21.59);
+  \useasboundingbox (0,0) rectangle (27.94,21.59);
+  % columns x = 4.8, 11.1, 17.4, 23.7; rows y = 20.5 (before the run), 18.15 (tick inputs), 15.3, 10.8, 5.9
+  % (one tick), 1.6 (after the tick)
 
-  \draw[arr] (heat) -- node[lab, above=2pt]{$P_H$} (therm);
-  \draw[arr] (therm) -- node[lab, above=2pt]{$T_{ring}$, $T_H$} (ph);
-  \draw[arr] (ph) -- node[lab, right=3pt, fill=none]{$\phi$, $a$, $\eta$, $K^2$} (opt);
-  \draw[arr] (opt) -- node[lab, below=2pt]{$P_{drop}$} (mon);
-  \draw[arr] (mon) -- node[lab, below=2pt]{ADC codes} (ctrl);
-  \draw[arr] (ctrl) -- node[lab, left=3pt, fill=none]{heater\\codes} (heat);
+  % ------------------------------------------------------------------------------------------------ before the run
+  \node[blk=1.5cm] (dev)   at (4.8,20.5)   {\textbf{Device}\\\mbox{$\theta_b \sim p(\theta)$}, one draw per world \mbox{$b$}};
+  \node[blk=1.5cm] (exp)   at (11.1,20.5)  {\textbf{Experiment file}\\device, scenario, controller, scoring};
+  \node[blk=1.5cm] (scen)  at (17.4,20.5)  {\textbf{Scenario}\\\mbox{$d(t)\ \rightarrow\ d_k,\ d_{k+h}$}};
+  \draw[arr] (exp) -- (dev);
+  \draw[arr] (exp) -- (scen);
 
-  % inside the loop: optical self-heating and the PD temperature
-  \draw[arr] ($(opt.north)+(-1.2,0)$) |- ($(therm.south)+(0.75,-2.0)$)
-        node[lab, pos=0.75, below=1pt, fill=none]{$P_{abs}$ (every ring, in bus order)} -- ($(therm.south)+(0.75,0)$);
-  \draw[hid] ($(therm.south)+(-0.75,0)$) -- node[lab, left=2pt, fill=none]{$T_{PD}$} ($(mon.north)+(-0.75,0)$);
+  % ------------------------------------------------------------------------------------------------ one plant tick
+  \node[draw, rounded corners=3pt, align=center, font=\small, text width=23.8cm, minimum height=0.9cm,
+        line width=0.6pt, inner sep=3pt] (inp) at (14.25,18.0)
+        {\textbf{Inputs at tick \mbox{$k$}}: \ commands \mbox{$u$} whose delay has passed latch; \ the scenario sets \mbox{$d_k$}};
 
-  % ------------------------------------------------------------------------------------------- inputs from outside
-  \node[blk]           (scen)  at (7.3,4.2)  {\textbf{Scenario}\\ambient, aggressor power,\\traffic, laser events\\
-                                              \file{mrm/scenarios/generators.py}};
-  \node[blk]           (bias)  at (21.9,0)   {\textbf{Bias and data}\\bias DAC, NRZ levels $V_0$, $V_1$,\\data heat\\
-                                              \file{mrm/plant/electrical.py}\\\file{mrm/plant/datapath.py}};
-  \node[blk]           (las)   at (21.9,-5.8) {\textbf{Laser lines}\\8 lines, noise, drift,\\6\,dB chip input loss\\
-                                              \file{mrm/plant/laser.py}};
+  \node[blk]             (heat)  at (4.8,15.3)   {\textbf{Heater drive}\\[1pt]
+        \mbox{$R = R_0\,[\,1+\alpha\,(T_H-T_0)\,]$}\\[2pt]
+        \mbox{$P_H = V^2/R,\quad V = V_{FS}\,c_H/2^{16}$}\\[2pt]
+        \mbox{$\sum_n P_{H,n} \le 0.2\,\mathrm{W}$}};
+  \node[blk]             (bias)  at (17.4,15.3)  {\textbf{Bias and data drive}\\[1pt]
+        \mbox{$V_1 = V_0 + V_{pp}$} \ (12-bit bias)\\[2pt]
+        \mbox{$P_J = \tfrac12 C_{\mathit{eff}} V_{pp}^2\, f_b\, p_{tr}\,\frac{R_s}{R_s+R_{drv}}$}\\[2pt]
+        \mbox{$P_{drv} = P_{static} + E_{tr}\, f_b\, p_{tr}$}};
+  \node[blk]             (las)   at (23.7,15.3)  {\textbf{Laser lines}\\[1pt]
+        \mbox{$l = 1 \dots 8$}\\[2pt]
+        \mbox{$f_l = f_l^{\,grid} + \delta f_l(t)$}\\[2pt]
+        \mbox{$P_l = P_l^{\,0}\,(1+\mathrm{RIN})\cdot 10^{-6/10}$}};
 
-  \draw[arr] ($(scen.south)+(-0.75,0)$) -- node[lab, left=2pt, fill=none]{ambient,\\aggressor heat}
-        ($(therm.north)+(-0.75,0)$);
-  \draw[arr] (bias) -- node[lab, above=2pt]{$V_0$, $V_1$} (ph);
-  \draw[arr] ($(bias.north)+(-1.2,0)$) |- ($(therm.north)+(0.75,1.3)$)
-        node[lab, pos=0.75, above=1pt, fill=none]{junction and driver heat} -- ($(therm.north)+(0.75,0)$);
-  \draw[arr] (scen.east) -| node[lab, pos=0.25, above=1pt, fill=none]{traffic on/off, bias offset}
-        ($(bias.north)+(1.2,0)$);
-  \draw[arr] (scen.north) |- ($(las.east)+(1.3,11.7)$) node[lab, pos=0.75, above=1pt, fill=none]{laser power and
-        frequency events} |- (las.east);
-  \draw[arr] (las) -- node[lab, below=2pt]{$f_l$, $P_l$} (opt);
+  \node[blk=2.7cm, fill=orange!18] (therm) at (11.1,10.8)  {\textbf{Heat paths}\\[1pt]
+        \mbox{$x_j \leftarrow a_j x_j + r_j\,(b^0_j P_k + b^1_j P_{k+h})$}\\[2pt]
+        \mbox{$a_j = e^{-h/\tau_j},\quad T = T_{base} + \sum_j x_j$}\\[2pt]
+        \mbox{$T_{ring} - T_{other} - g\,P_{abs}(T_{ring}) = 0$}};
+  \node[blk=2.7cm, fill=orange!18] (ph)    at (17.4,10.8)  {\textbf{Phase}\\[1pt]
+        \mbox{$\Delta\lambda = \int_{T_{ref}}^{T}\! s\,dT + \lambda_{res}\frac{\Delta n_{\mathit{eff}}(V)}{n_g}$}\\[2pt]
+        \mbox{$s = s_0\,[\,1+\beta\,(T-T_0)\,]$}\\[2pt]
+        \mbox{$\phi = 2\pi\, n(x)\,L/x,\quad x = \lambda_l - \Delta\lambda$}};
+  \node[blk=2.7cm, fill=orange!18] (opt)   at (23.7,10.8)  {\textbf{Ring optics}\\[1pt]
+        \mbox{$\mathbf{x} = M\mathbf{x} + \mathbf{c},\quad M = C_1 H C_2 H$}\\[2pt]
+        \mbox{$P_{in,\,n+1} = P_{thru,\,n}$} \ (bus order)\\[2pt]
+        \mbox{$\bar P = (1-p_1)\,P^{(0)} + p_1\,P^{(1)}$}};
 
-  % ------------------------------------------------------------------------------- what the controller never sees
-  \node[blk=gray!14]   (truth) at (14.6,-9.6) {\textbf{Truth and scoring}\\detuning, relOMA, oracle, metrics\\
-                                              (the controller never sees them)\\
-                                              \file{mrm/sim/kernel.py}, \file{mrm/sim/metrics.py}};
-  \draw[hid] (opt) -- node[lab, right=3pt, fill=none]{true state} (truth);
+  \node[blk=2.7cm]       (sens)  at (11.1,5.9)   {\textbf{Sensors}\\[1pt]
+        \mbox{$I = \mathcal{R}\,P_{drop} + I_0\, e^{-\frac{E_a}{k_B}\left(\frac{1}{T_{PD}}-\frac{1}{T_0}\right)}$}\\[2pt]
+        \mbox{$y = \mathrm{ADC}_{16}\,\langle I\rangle_{2\,\text{\textmu s}}$}, \ 2\us{} late\\[2pt]
+        + temperatures, \mbox{$V_H$}, \mbox{$I_H$}, bit counts};
+  \node[blk=2.7cm, fill=blue!10] (ctrl)  at (17.4,5.9)   {\textbf{Your controller}\\[1pt]
+        \mbox{$u_k = C(y_k)$}\\[2pt]
+        every 10 ticks (100\,kHz)\\[2pt]
+        Python, compiled, bridge or none};
+  \node[blk=2.7cm, fill=gray!14] (truth) at (23.7,5.9)   {\textbf{Truth and oracle}\\[1pt]
+        \mbox{$\delta = \lambda_{res} - \lambda_l$}\\[2pt]
+        \mbox{$\mathrm{relOMA} = |P_{thru}^{(1)} - P_{thru}^{(0)}|\,/\,P_{in}$}\\[2pt]
+        \mbox{$\mathrm{BER} = \tfrac12\,\mathrm{erfc}\big(Q/\sqrt2\big)$}};
+
+  % tick inputs fan out
+  \draw[arr] (inp.south -| heat.north) -- node[lab, right=2pt]{\mbox{$c_H$}} (heat.north);
+  \draw[arr] (inp.south -| bias.north) -- node[lab, right=2pt]{\mbox{$c_B$}, \mbox{$V_{pp}$}, \mbox{$p_1$}, \mbox{$p_{tr}$}} (bias.north);
+  \draw[arr] (inp.south -| las.north) -- node[lab, right=2pt]{on/off, \mbox{$\delta f_l$}, \mbox{$\delta P_l$}} (las.north);
+  \draw[arr] ($(inp.south -| therm.north)+(-0.9,0)$) -- node[lab, left=2pt, pos=0.42]{\mbox{$T_{base}$}, \mbox{$P_{agg}$}}
+        ($(therm.north)+(-0.9,0)$);
+
+  % the loop
+  \draw[arr] ($(heat.south)+(0.9,0)$) |- node[lab, pos=0.75, above=1pt]{\mbox{$P_H$}} ($(therm.west)+(0,0.35)$);
+  \draw[arr] ($(therm.west)+(0,-0.35)$) -| node[lab, pos=0.25, below=1pt]{\mbox{$T_H$}} ($(heat.south)+(0.1,0)$);
+  \draw[arr] (bias.west) -| node[lab, pos=0.75, right=2pt]{\mbox{$P_J$}, \mbox{$P_{drv}$}} ($(therm.north)+(0.9,0)$);
+  \draw[arr] (bias) -- node[lab, right=2pt]{\mbox{$V_0$}, \mbox{$V_1$}} (ph);
+  \draw[arr] (las) -- node[lab, right=2pt]{\mbox{$f_l$}, \mbox{$P_l$}} (opt);
+  \draw[arr] (therm) -- node[lab, above=2pt]{\mbox{$T_{ring}$}} (ph);
+  \draw[arr] (ph) -- node[lab, above=2pt]{\mbox{$\phi$}, \mbox{$a$},\\\mbox{$\eta$}, \mbox{$\kappa^2$}} (opt);
+
+  % optical self-heating, and what the sensors read
+  \draw[arr] ($(opt.south)+(-1.4,0)$) |- ($(therm.south)+(0.9,-0.75)$)
+        node[lab, pos=0.75, above=1pt]{\mbox{$P_{abs} = \eta\,P_{loss}$}} -- ($(therm.south)+(0.9,0)$);
+  \draw[arr] ($(opt.south)+(-0.4,0)$) |- ($(sens.north)+(1.7,0.75)$)
+        node[lab, pos=0.75, below=1pt]{\mbox{$P_{drop}$}, OMA} -- ($(sens.north)+(1.7,0)$);
+  \draw[arr] ($(therm.south)+(-0.9,0)$) -- node[lab, left=2pt]{\mbox{$T_{PD}$}, \mbox{$T_{sens}$}} ($(sens.north)+(-0.9,0)$);
+  \draw[arr] ($(heat.south)+(-1.2,0)$) |- node[lab, pos=0.3, right=2pt]{\mbox{$V_H$}, \mbox{$I_H$}} ($(sens.west)+(0,0.35)$);
+  \draw[arr] (sens) -- node[lab, above=2pt]{\mbox{$y_k$}} (ctrl);
+  \draw[hid] ($(opt.south)+(1.2,0)$) -- node[lab, right=3pt]{true\\state} ($(truth.north)+(1.2,0)$);
+
+  % the two trunks on the left: settings for the sensors (inner), and the controller's commands (outer)
+  \draw[arr] ($(inp.west)+(0,-0.2)$) -- ++(-0.6,0) |- node[lab, pos=0.75, below=1pt]{faults, gain, threshold}
+        ($(sens.west)+(0,-0.35)$);
+  \draw[arr] (ctrl.south) -- ++(0,-0.75) -| node[lab, pos=0.25, below=1pt]{\mbox{$u_k$}: heater and bias codes, line
+        assignment, laser tune, monitor gain, bit threshold}
+        ($(inp.west)+(-1.1,0.2)$) -- ($(inp.west)+(0,0.2)$);
+
+  % the frame of one world
+  \draw[dashed, rounded corners=6pt, line width=0.6pt, gray!70!black] (0.5,19.1) rectangle (27.44,3.0);
+  \node[font=\footnotesize, anchor=north west] at (0.65,19.05)
+        {\textbf{One world}: 8 rings, one plant tick \mbox{$=1$\us}};
+  \draw[arr] (dev.south) -- node[lab, right=2pt]{\mbox{$\theta_b$}} (dev.south |- 0,19.1);
+  \draw[arr] (scen.south) -- node[lab, right=2pt, pos=0.3]{\mbox{$d_k$}, \mbox{$d_{k+h}$}} (inp.north -| scen.south);
+
+  % ------------------------------------------------------------------------------------------------ after the tick
+  \node[blk=1.6cm] (score) at (23.7,1.5)  {\textbf{Scores and traces}\\
+        \mbox{$\sum_k$} of lock, relOMA, BER, \mbox{$P_H$};\\window mean, min, max, last};
+  \node[blk=1.6cm] (run)   at (17.4,1.5)  {\textbf{Run folder}\\\texttt{manifest.json}, \texttt{trace.h5},\\
+        \texttt{metrics.json}, \texttt{report.txt}};
+  \node[blk=1.6cm] (play)  at (11.1,1.5)  {\textbf{Replay}\\one case, one world};
+  \draw[arr] (truth) -- node[lab, right=2pt, pos=0.78]{every tick} (score);
+  \draw[arr] (score) -- (run);
+  \draw[arr] (run) -- (play);
 
   % ------------------------------------------------------------------------------------------------------ legend
-  \node[font=\footnotesize, align=left, anchor=north west, text width=12cm] at ($(ctrl.south west)+(0,-1.6)$)
-    {One plant tick = 1\us. \textcolor{orange!80!black}{\textbf{Orange}}: solved together in each tick, ring by
-     ring in bus order (Newton solve, \file{mrm/plant/selfheat.py}). Dashed: not seen by the controller.
-     Code order in a tick: controller edge, latch, scenario, laser, NRZ levels, phase, heater, heat and
-     self-heating step, monitor, Truth, metrics. The controller may also drive the bias DAC (not drawn).};
+  \node[font=\footnotesize, align=left, anchor=west, text width=7.6cm] at (0.5,1.5)
+    {\textcolor{orange!80!black}{\textbf{Orange}}: solved together each tick, in bus order.\\
+     Dashed: hidden from the controller.\\
+     \mbox{$j$} thermal lag, \mbox{$n$} ring, \mbox{$l$} laser line, \mbox{$h$} step in ticks,\\superscripts (0), (1): the two data levels.};
 \end{tikzpicture}
 \end{document}
