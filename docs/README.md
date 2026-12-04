@@ -1,5 +1,7 @@
 # How an experiment fits together
 
+[Set up an experiment and find disturbances and controllers](../experiments/README.md).
+
 Start with one question. If ring 0 loses its drive swing for two milliseconds, how much of the transmitted modulation comes back? The worked experiment answers it with one device. Two more runs ask how the answer changes when you choose different splitting values or draw eight devices from the preset's uncertainty model. [Follow the experiment (PDF)](guide/experiment/main.pdf) · [Editable guide](guide/experiment/main.tex) · [Experiment files](../experiments/worked/)
 
 ### What happens between the YAML file and the replay?

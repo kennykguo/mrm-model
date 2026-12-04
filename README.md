@@ -1,5 +1,7 @@
 # Experiments with a silicon microring bank
 
+[Set up an experiment and find disturbances and controllers](experiments/README.md).
+
 `mrm` simulates eight rings on a shared optical bus. You choose the device properties, decide what happens over time, and record the response. The default G26 bank combines published measurements, solver calculations and assumptions. A **world** is one realization of the whole bank.
 
 Start with the drive-pulse experiment. It removes the drive swing from ring 0 for two milliseconds. You can see the optical modulation disappear and recover, then check why its average over the run is lower than its final value. [Experiment guide (PDF)](docs/guide/experiment/main.pdf) · [Editable LaTeX](docs/guide/experiment/main.tex)
