@@ -91,7 +91,8 @@ export class ScenarioView {
     const facts = [
       ['Experiment file', S.scn.experiment_file],
       ['Overrides applied', S.scn.overrides?.join(' · ') || 'None'],
-      ['Device and controller', `${S.scn.preset} · ${sm.controller}`],
+      ['Bank', `${S.nR} rings · ${S.scn.preset} · one nominal world`],
+      ['Controller', sm.controller],
       ['Starting state', sm.start === 'warm' ? 'Settled at the operating point' : sm.start === 'cold' ? 'Heaters at minimum, lasers starting up' : sm.start],
       ['Recording', `${fmt(sm.duration_s * 1e3)} ms in ${S.nF} frames. Spectra and heat maps are saved at ${S.keys.length} of those frames.`],
       ['Scoring starts', fmt((sm.score_from_s || 0) * 1e3, 'ms')],
@@ -260,6 +261,8 @@ export class ScenarioView {
     const temperature = scn.rings.t_ring_k[frame][ring];
     const error = err[frame][ring];
     const time = tMs[frame];
+    this.root.querySelector('[data-role=sampled-monitor]').textContent = fmt(scn.rings.monitor_code?.[frame]?.[ring], 'codes', 0);
+    this.root.querySelector('[data-role=applied-heater]').textContent = fmt(scn.rings.heater_code?.[frame]?.[ring], 'codes', 0);
     this.root.querySelector('[data-role=frame-note]').textContent =
       `Frame averages ending at ${fmt(time, 'ms', 3)} · ${time < (scn.summary.score_from_s || 0) * 1e3 ? 'before scoring' : 'scoring active at frame end'}`;
     this.root.querySelector('[data-role=temperature]').textContent = fmt(temperature == null ? null : temperature - K0, '°C', 2);

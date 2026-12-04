@@ -483,3 +483,36 @@ table.tau thead th:nth-child(3) { text-align: left; }
 .run-setup summary, #cardSignals summary { cursor: pointer; font-weight: 600; }
 .run-setup a, .event-time { color: var(--text-primary); text-decoration: underline; text-underline-offset: 3px; }
 .event-time { background: transparent; border: 0; padding: 4px 0; cursor: pointer; }
+
+/* Saved experiments share the demo's navigation, device controls and clock. */
+.experiment-choice, #run-choices, .finder-tools, #run-finder form { display:flex; align-items:center; flex-wrap:wrap; gap:8px 14px; }
+.experiment-choice { flex-wrap:nowrap; width:100%; }
+.experiment-choice select { min-width:0; flex:1; }
+.experiment-choice button { white-space:nowrap; }
+#run-choices { margin-top:8px; }
+#run-choices[hidden], .topbar [hidden] { display:none; }
+#run-finder { width:min(56rem,94vw); max-height:80vh; color:var(--text-primary); background:var(--surface-1); border:1px solid var(--axis); border-radius:10px; }
+#run-finder::backdrop { background:rgba(0,0,0,.35); }
+#run-finder form { justify-content:space-between; }
+#run-finder h2 { margin:0 0 10px; }
+.finder-tools input[type=search] { flex:1; min-width:12rem; padding:6px; }
+#run-results { max-height:48vh; overflow:auto; }
+#run-results button { display:block; text-align:left; width:100%; padding:9px; cursor:pointer; border:0; border-top:1px solid var(--border); background:transparent; }
+#run-results button:hover { background:var(--sel-bg); }
+#run-results small, .record-card small { display:block; color:var(--text-secondary); }
+body.saved-experiment .view > :not(.saved-columns) { display:none; }
+.saved-columns { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,28rem),1fr)); gap:var(--panel-gap); }
+.record-card { min-width:0; }
+.record-card h3 { margin:1.3rem 0 .35rem; }
+.record-card dl { display:grid; grid-template-columns:minmax(8rem,1fr) minmax(0,2fr); gap:5px 18px; }
+.record-card dd { margin:0; overflow-wrap:anywhere; }
+.record-card details { margin:.8rem 0; }
+.record-card summary { cursor:pointer; }
+.record-card select { max-width:100%; }
+.record-card .saved-controls, .record-card .scores { display:flex; align-items:end; flex-wrap:wrap; gap:10px 22px; margin:10px 0; }
+.record-card .scores strong { display:block; font-size:1.2rem; }
+.record-card .lane { margin:1.2rem 0; }
+.record-card .lane label { display:grid; gap:6px; font-weight:600; }
+.record-card svg.plot { height:125px; width:100%; display:block; background:var(--surface-2); border-bottom:1px solid var(--axis); margin-top:6px; }
+.saved-bank-values { display:flex; gap:8px; flex-wrap:wrap; margin:12px 0; }
+.record-card .stage { min-height:250px; }

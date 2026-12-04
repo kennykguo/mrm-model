@@ -2,7 +2,26 @@
 
 Start with the physical question you ran. In the [worked pulse](../experiments/worked/pulse.yaml), ring 0 loses its drive swing from 6 to 8 ms. The replay lets you see when its optical modulation disappears, how much returns and how the interruption affects the score.
 
-## Open your own result
+## Open a run in the demo viewer
+
+Run `npm --prefix webviz run dev` from the repository root and open the address it prints. **Experiment** lists the four demo recordings and saved experiments. **Find run** searches by experiment, scenario or controller. Use **Include earlier models** to see results from older model revisions. **Version unknown** means the recorded revision could not be matched to a clean model.
+
+Choose a saved run, then a **case**, **world** and **ring**. The same playback bar and tabs follow that selection:
+
+| Tab | What to look for |
+| --- | --- |
+| Run overview | Bank, starting condition, controller, programmed events and recorded response. Select an event to move the clock. |
+| 3-D die | Read all rings at the same time. Eight-ring G26 runs can color the reference die layout with a recorded signal. Full temperature maps and spectra are available in the demo recordings. |
+| Parts over the run | Pick a part and a recorded quantity. The plot labels the controller’s observations, its actions and internal simulated quantities. |
+| Statistics | Search saved scores and inspect final readings for each ring, wavelength and thermal observer. |
+| Lock performance | Final locks, recovery and predicted BER. A run with no completed BER window has no peak window BER. |
+| Hardware limits and Crosstalk | Inspect saved heater-limit scores or compare neighbors during the same disturbance. Individual heat-source contributions require a recording that contains them. |
+
+For the worked pulse, open **Parts over the run → Ring → Relative optical modulation**. Select ring 0 and move the clock to **7 ms**. The reading is **0**. Select ring 1 at the same time to see the neighboring lane keep its contrast. **Compare runs** puts a second saved experiment beside the first at the same time.
+
+The picker reads experiment manifests under `runs/` in the main and linked checkouts. To use one archive, set `MRM_RUNS_DIR` before starting the server. The viewer checks trace identity and reads the saved scores even when no time trace exists. Programmed event times appear when the reconstructed built-in scenario matches the fingerprint saved with the run. Steady-state surveys use temperature and bias selectors.
+
+## Export an offline replay
 
 Run these commands from the repository root. Set `RUN` to the directory printed on the last line of your experiment.
 
@@ -30,7 +49,7 @@ Under **Bit errors for this ring**, the worked pulse gives ring 0 a predicted me
 
 ## Explore a bank in 3-D
 
-The curated viewer ships four nominal G26 demonstrations. It also shows spectra and thermal maps computed for selected instants in those runs. Start it from the repository root and open the local address it prints.
+The Experiment picker includes four nominal G26 demonstrations. It also shows spectra and thermal maps computed for selected instants in those runs. Start it from the repository root and open the local address it prints.
 
 ```sh
 npm --prefix webviz run dev

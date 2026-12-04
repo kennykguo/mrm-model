@@ -425,6 +425,24 @@ export class Scene3D {
     }
   }
 
+  // Ordinary traces carry one reading per ring. Use the die as a schematic,
+  // leaving the heat map, bus intensity and heater-power columns unpainted.
+  setRecordedReadings(values, scale) {
+    this.setMapMode('off');
+    this.columns.forEach(column => { column.visible = false; });
+    const neutral = token('--axis');
+    this.ringMats.forEach((material, i) => {
+      material.color.set(values[i] == null ? neutral : scale.css(values[i]));
+      this.heaterMats[i].color.set(neutral);
+      this.pdMats[i].color.set(neutral);
+    });
+    for (const a of Object.values(this.agg)) {
+      a.glow.visible = false;
+      a.marker.visible = a.hit.visible = a.lab.obj.visible = false;
+    }
+    this.dirty = true;
+  }
+
   setRing(r) {
     this.ring = r;
     const [x, y] = this.meta.geometry.ring_centers_um[r];

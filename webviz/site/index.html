@@ -23,7 +23,7 @@
 <body>
 <header class="topbar">
   <div class="bar-row">
-    <div class="brand"><strong>Microring run replay</strong><span>G26 transmitter · recorded simulation</span></div>
+    <div class="brand"><strong>Microring run replay</strong><span id="run-caption">G26 transmitter · recorded simulation</span></div>
     <nav class="nav" id="nav" aria-label="Views">
       <a href="#v=scenario" data-v="scenario">Run overview</a>
       <a href="#v=die" data-v="die">3-D die</a>
@@ -32,15 +32,16 @@
       <a href="#v=metrics" data-v="metrics">Lock performance</a>
       <a href="#v=limits" data-v="limits">Hardware limits</a>
       <a href="#v=xtalk" data-v="xtalk">Crosstalk</a>
-      <a href="saved-run.html">Replay my run</a>
+      <a href="saved-run.html">Export offline replay</a>
       <a href="variables/" target="_blank" rel="noopener">Math &amp; physics ↗</a>
     </nav>
     <button id="theme" type="button" class="ghost"></button>
   </div>
   <div class="bar-row controls-row">
-    <label class="ctl scenario-control">Scenario
-      <select id="scenario" aria-label="Scenario"></select>
-    </label>
+    <div class="ctl scenario-control"><label for="scenario">Experiment</label>
+      <div class="experiment-choice"><select id="scenario" aria-label="Experiment"></select>
+        <button class="ghost" id="find-run" type="button">Find run</button></div>
+    </div>
     <div class="ctl ring-control" role="group" aria-label="Selected ring">
       <span>Ring</span>
       <div id="rings" class="segs"></div>
@@ -59,6 +60,7 @@
       <span id="rate" class="muted small"></span>
     </div>
   </div>
+  <div id="run-choices" class="bar-row" hidden></div>
   <div class="bar-row scrub-row">
     <div class="scrub">
       <input id="scrub" type="range" min="0" max="1" step="1" value="0" aria-label="Time">
@@ -67,6 +69,13 @@
     <output id="time" class="time" for="scrub">t = 0.00 ms</output>
   </div>
 </header>
+<dialog id="run-finder" aria-labelledby="finder-heading">
+  <form method="dialog"><h2 id="finder-heading">Find a run</h2><button class="ghost">Close</button></form>
+  <div class="finder-tools"><input type="search" id="run-search" aria-label="Search experiments" placeholder="Experiment, controller or scenario">
+    <label><input type="checkbox" id="older-runs"> Include earlier models</label>
+    <button type="button" id="reload-runs" class="ghost">Refresh</button></div>
+  <p id="run-count" role="status"></p><div id="run-results"></div>
+</dialog>
 
 <main>
   <div id="status" class="status" role="status"></div>
@@ -90,6 +99,13 @@
     </section>
     <section class="card" id="cardResponse">
       <h2 data-role="ring-heading"></h2>
+      <h3>What the controller could observe</h3>
+      <dl class="frame-values">
+        <div><dt>Latest released monitor code</dt><dd data-role="sampled-monitor"></dd></div>
+      </dl>
+      <h3>What the heater applied</h3>
+      <dl class="frame-values"><div><dt>Heater DAC code</dt><dd data-role="applied-heater"></dd></div></dl>
+      <h3>What the simulator knew internally</h3>
       <p class="sub" data-role="frame-note"></p>
       <dl class="frame-values" aria-label="Selected ring at the playback time">
         <div><dt>Ring temperature</dt><dd data-role="temperature"></dd></div>
@@ -99,7 +115,7 @@
       <div class="plotwrap"></div>
     </section>
     <section class="card" id="cardInputs">
-      <h2>Disturbance inputs over the run</h2>
+      <h2>What was programmed</h2>
       <p class="sub">What the scenario does to the plant, from the start to the end. Dotted lines mark events. The grey interval precedes scoring.
         Drag across the plot to zoom. At spans below 1.5 ms, thin lines mark controller steps. Double-click to zoom out.</p>
       <p class="readout" data-role="zoom"></p>

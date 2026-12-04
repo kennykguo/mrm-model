@@ -4,6 +4,7 @@
 // Serves webviz/site on 127.0.0.1 only, never caches, and reloads the open page when a file under site/ changes
 // (the HTML, CSS, JS, or the data files that `npm run regen` writes).
 import http from 'node:http';
+import { runApi } from './run-api.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,6 +26,7 @@ function send(res, code, body, type = 'text/plain; charset=utf-8') {
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
+  if (url.pathname === '/api/runs' || url.pathname === '/api/run') return runApi(url, res);
   if (url.pathname === '/__livereload') {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
     res.write('retry: 1000\n\n');

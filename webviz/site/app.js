@@ -23,8 +23,7 @@ import { LimitsView } from './js/limits.js';
 import { CrosstalkView } from './js/xtalk.js';
 import { renderConstants, renderDistances } from './js/constants.js';
 import { initThemeToggle, onThemeChange, token } from './js/theme.js';
-
-installMath(document.body);
+import { installExperimentPicker } from './js/experiment-picker.js';
 
 const BASE_FPS = 30;          // frames per second at 1x
 const VIEWS = ['scenario', 'die', 'parts', 'stats', 'metrics', 'limits', 'xtalk'];
@@ -77,6 +76,12 @@ function writeHash(now = false) {
 
 async function main() {
   initThemeToggle($('#theme'));
+  const picker = installExperimentPicker();
+  if (picker.saved) {
+    const { startSavedReplay } = await import('./js/saved-run-tabs.js');
+    return startSavedReplay(picker);
+  }
+  installMath(document.body);
   setStatus('Loading the viewer…');
   if (typeof Plotly === 'undefined') {
     setStatus('Plotly did not load from cdn.jsdelivr.net (offline?). The page needs it for the 2-D views.', true);
@@ -101,12 +106,6 @@ async function main() {
 
   // controls
   const sel = $('#scenario');
-  for (const s of meta.scenarios) {
-    const o = document.createElement('option');
-    o.value = s.id;
-    o.textContent = s.title;
-    sel.appendChild(o);
-  }
   const rings = $('#rings');
   for (let r = 0; r < meta.n_rings; r++) {
     const b = document.createElement('button');
