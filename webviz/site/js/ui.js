@@ -187,12 +187,13 @@ export class TimeStack {
           ...(tr.stack ? { stackgroup: tr.stack, fillcolor: hexA(c, 0.55) } : {}),
           line: { width: tr.width || 1.6, color: c, dash: tr.dash || 'solid', shape: tr.shape || 'linear' },
           marker: tr.marker || { size: 6, color: c },
-          hovertemplate: `%{y:${tr.fmt || '.4g'}} ${tr.unit || ''}<extra>${esc(tr.name || '')}</extra>`,
+          ...(tr.hoverValues ? { customdata: tr.hoverValues } : {}),
+          hovertemplate: `%{${tr.hoverValues ? 'customdata' : 'y'}:${tr.fmt || '.4g'}} ${tr.unit || ''}<extra>${esc(tr.name || '')}</extra>`,
         });
       }
       for (const hl of p.hlines || []) {
         layout.shapes.push({ type: 'line', xref: 'paper', x0: 0, x1: 1, yref: ya, y0: hl.y, y1: hl.y, line: { width: 1, dash: hl.dash || 'dash', color: hl.color || muted } });
-        if (hl.label) layout.annotations.push({ xref: 'paper', x: 1, xanchor: 'right', yref: ya, y: hl.y, yanchor: 'bottom', showarrow: false, text: hl.label, font: { size: 11, color: token('--text-secondary') } });
+        if (hl.label) layout.annotations.push({ xref: 'paper', x: 1, xanchor: 'right', yref: ya, y: p.log ? Math.log10(hl.y) : hl.y, yanchor: hl.yanchor || 'bottom', showarrow: false, text: hl.label, font: { size: 11, color: token('--text-secondary') } });
       }
     });
     const score = S.scn.summary.score_from_s;

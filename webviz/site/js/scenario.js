@@ -126,17 +126,36 @@ export class ScenarioView {
     this.facts.innerHTML = facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('');
     this.root.querySelector('[data-role=source]').href = assetPath(S.meta, S.m.files.scenario);
     this.root.querySelector('[data-role=ring-heading]').textContent = `Ring ${ring} during the run`;
+    const oma = S.meta.bus_oma_target_uw?.[ring];
+    const ber = sm.ber_limit;
+    const berDisplayFloor = ber > 0 ? ber / 1000 : 0;
+    const ratio = Boolean(S.scn.rings.reloma_ratio);
     const output = [
-      ['Bus output OMA', 'Optical one–zero power separation at the recorded bus output (µW).', 'oma_uw', 'µW'],
-      S.scn.rings.reloma_ratio ? ['Relative optical modulation', 'Through-port contrast divided by ring input power. Zero means the optical levels coincide.', 'reloma_ratio', ''] : ['Relative optical modulation', 'Through-port contrast divided by ring input power, expressed in dB.', 'reloma_db', 'dB'],
-      ['Predicted bit error rate', 'Receiver-model prediction for each frame.', 'ber', ''],
-    ].map(([title, description, field, unit]) => ({title, description,
-      traces: [{name: 'Ring ' + ring, y: colOf(S.scn.rings[field], ring), unit, color: cat(ring)}]}));
+      { title: 'Bus output OMA (µW)', description: Number.isFinite(oma)
+          ? `Higher means more separation between a one and a zero. For a steady signal, this receiver needs about ${fmt(oma)} µW at the bus to meet the BER limit. The trace averages each frame.`
+          : 'Higher means more separation between a one and a zero. Check predicted BER to judge the link.',
+        field: 'oma_uw', unit: 'µW', hlines: Number.isFinite(oma) ? [{ y: oma, label: `Below ≈ ${fmt(oma)} µW: too little steady contrast` }] : [] },
+      { title: 'Relative optical modulation' + (ratio ? ' (fraction)' : ' (dB)'),
+        description: ratio ? 'Higher means more ring contrast. At zero the optical one and zero coincide. The receiver also depends on how much light reaches it.'
+          : 'Higher means more ring contrast. The receiver also depends on how much light reaches it.',
+        field: ratio ? 'reloma_ratio' : 'reloma_db', unit: ratio ? '' : 'dB',
+        hlines: ratio ? [{ y: 0, label: '0: no contrast' }] : [] },
+      { title: 'Predicted bit error rate', description: 'Lower is better. Each point is the mean predicted error probability in one frame. The experiment scores its configured interval separately.' + (berDisplayFloor > 0 ? ' Values below ' + berDisplayFloor.toExponential(0) + ' share the bottom of the plot. Hover for the recorded value.' : ''), log: berDisplayFloor > 0,
+        field: 'ber', unit: '', hlines: ber > 0 ? [{ y: ber, label: `Above ${ber}: exceeds BER limit` }] : [] },
+    ].map(({field, unit, ...panel}) => {
+      const values = colOf(S.scn.rings[field], ring);
+      const trace = {name: 'Ring ' + ring, y: values, unit, color: cat(ring)};
+      if (panel.log) {
+        trace.y = values.map(value => value == null ? null : Math.max(berDisplayFloor, value));
+        trace.hoverValues = values;
+      }
+      return {...panel, traces: [trace]};
+    });
     this.response.render(S, [...output, {
       title: 'Lock error (pm)',
       description: `Distance in wavelength from ${reference}. Positive values are toward longer wavelengths. Dashed lines mark the ±${fmt(S.thr)} pm lock band.`,
       traces: [{ name: `Ring ${ring}`, y: colOf(S.err, ring), color: cat(ring), unit: 'pm' }],
-      hlines: [{ y: S.thr, dash: 'dash' }, { y: -S.thr, dash: 'dash' }],
+      hlines: [{ y: S.thr, label: `+${fmt(S.thr)} pm` }, { y: -S.thr, yanchor: 'top', label: `−${fmt(S.thr)} pm` }],
     }], { ring });
     this.renderPlot();
     this.renderTiming();

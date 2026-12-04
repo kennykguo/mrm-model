@@ -17,6 +17,17 @@ const keyT = (S) => S.keys.map((f) => S.tMs[f]);        // key-frame times (ms)
 const base = Object.fromEntries(DEFS.map((d) => { const x = d(); return [x.id, x]; }));
 const tr = (y, name, extra = {}) => ({ y, name, ...extra });
 
+function omaLimit(S, ring, atReceiver = false) {
+  const target = S.meta.bus_oma_target_uw?.[ring];
+  if (!Number.isFinite(target)) {
+    const sensitivity = settingsOf(S).datapath.oma_sensitivity_uw;
+    return atReceiver && ring === 0 && Number.isFinite(sensitivity)
+      ? [{ y: sensitivity, label: 'R0 receiver reference sensitivity' }] : [];
+  }
+  const y = atReceiver ? target * settingsOf(S).datapath.link_transmission : target;
+  return [{ y, label: `R${ring}: below ≈ ${Number(y.toPrecision(3))} µW misses the steady BER target` }];
+}
+
 // ------------------------------------------------------------------ the parts
 const PARTS = [
   {
@@ -30,8 +41,8 @@ const PARTS = [
         hlines: (S) => [{ y: S.thr, label: `±${S.thr} pm`, color: token('--series-3') }, { y: -S.thr, color: token('--series-3') }] },
       { title: 'ring (°C)', question: "How does the ring temperature change?", description: "The model’s mode-weighted ring temperature, averaged within each frame.", ring: (S, q) => [tr(colOf(ringsOf(S).t_ring_k, q).map(toCelsius), 'ring temperature', { unit: '°C' })] },
       { title: 'absorbed (mW)', question: "How much optical power heats the ring?", description: "Light absorbed in the ring and converted to heat, averaged within each frame.", ring: (S, q) => [tr(colOf(ringsOf(S).p_abs_mw, q), 'absorbed light', { unit: 'mW' })] },
-      { title: 'relOMA (dB)', question: "How much data contrast does the ring preserve?", description: "Optical modulation amplitude divided by input power, in dB. In the single-ring view, the dotted trace is the model’s best stable value.", ring: (S, q, one) => [tr(colOf(ringsOf(S).reloma_db, q), 'relOMA', { unit: 'dB' })].concat(one ? [tr(colOf(ringsOf(S).oracle_reloma_db, q), 'oracle (best stable)', { unit: 'dB', color: cat(1), dash: 'dot' })] : []) },
-      { title: 'OMA lost (dB)', question: "How much data contrast is lost?", description: "Best stable relOMA minus actual relOMA. Larger positive values mean more contrast has been lost.", ring: (S, q) => [tr(ringsOf(S).oracle_reloma_db.map((row, f) => row[q] == null || ringsOf(S).reloma_db[f][q] == null ? null : row[q] - ringsOf(S).reloma_db[f][q]), 'oracle − relOMA', { unit: 'dB' })] },
+      { title: 'relOMA (dB)', question: "How much data contrast does the ring preserve?", description: "Higher means more contrast at the ring. Use bus-output OMA and predicted BER to judge the receiver. In the single-ring view, the dotted trace is the model’s best stable value.", ring: (S, q, one) => [tr(colOf(ringsOf(S).reloma_db, q), 'relOMA', { unit: 'dB' })].concat(one ? [tr(colOf(ringsOf(S).oracle_reloma_db, q), 'oracle (best stable)', { unit: 'dB', color: cat(1), dash: 'dot' })] : []) },
+      { title: 'OMA lost (dB)', question: "How much data contrast is lost?", description: "Best stable relOMA minus actual relOMA. Zero means the ring preserves the best available contrast. A 3 dB loss leaves about half that contrast.", hlines: () => [{ y: 0, label: '0 dB: best available contrast' }], ring: (S, q) => [tr(ringsOf(S).oracle_reloma_db.map((row, f) => row[q] == null || ringsOf(S).reloma_db[f][q] == null ? null : row[q] - ringsOf(S).reloma_db[f][q]), 'oracle − relOMA', { unit: 'dB' })] },
       { title: 'branch', question: "Which side of the laser is the resonance on?", description: "+1 means resonance at a longer wavelength; −1 means shorter. This sign alone does not prove stability.", ring: (S, q) => [tr(colOf(ringsOf(S).detuning_pm, q).map((v) => (v == null ? null : v > 0 ? 1 : -1)), 'branch (+1 red, −1 blue)', { shape: 'hv', fmt: '.0f' })],
         range: [-1.4, 1.4] },
       { title: 'loop gain', question: "Does optical self-heating restore or amplify a disturbance?", description: "The local self-heating loop gain at the saved key frames. Below 1 is thermally stable; 1 is the local stability limit.", ring: (S, q) => [tr(devicesOf(S).key.selfheat_loop_gain.map((row) => row[q]), 'self-heating loop gain', { x: keyT(S), mode: 'lines+markers', marker: { size: 4 } })],
@@ -130,15 +141,15 @@ const PARTS = [
     explain: 'NRZ data on every ring. The BER comes from the OMA of the declared line at the bus output (mrm.plant.datapath).',
     panels: [
       { title: 'ones density', question: "What fraction of transmitted bits are ones?", description: "Mean ones density in the selected data stream. A value of 0.5 means equal proportions of zeros and ones.", ring: (S, q) => [tr(colOf(devicesOf(S).datapath.ones_density, q), 'ones density', { fmt: '.4f' })] },
-      { title: 'BER', question: "What bit-error rate does the model predict?", description: "Predicted BER of the declared line, averaged within each frame and shown on a logarithmic axis. The reference line marks the run’s BER limit.", log: true, ring: (S, q) => [tr(colOf(ringsOf(S).ber, q).map((v) => (v == null ? null : Math.max(v, 1e-300))), 'BER', { fmt: '.3g' })], hlines: (S) => [{ y: S.scn.summary.ber_limit, label: `limit ${S.scn.summary.ber_limit}` }] },
-      { title: 'OMA bus out (µW)', question: "How much optical separation remains between zero and one?", description: "Optical modulation amplitude (OMA): the difference between the two data power levels at the bus output.", ring: (S, q) => [tr(colOf(ringsOf(S).oma_uw, q), 'OMA at the bus output', { unit: 'µW' })] },
-      { title: 'OMA at Rx (µW)', question: "How much of that data contrast reaches the receiver?", description: "Bus-output OMA after link attenuation. The reference line is the receiver’s OMA sensitivity at BER 10⁻⁹.", ring: (S, q) => [tr(colOf(ringsOf(S).oma_uw, q, settingsOf(S).datapath.link_transmission), 'OMA at the receiver', { unit: 'µW' })], hlines: (S) => [{ y: settingsOf(S).datapath.oma_sensitivity_uw, label: `sensitivity ${settingsOf(S).datapath.oma_sensitivity_uw} µW (BER 1e-9)` }] },
+      { title: 'BER', question: "What bit-error rate does the model predict?", description: "Predicted BER of the declared line, averaged within each frame and shown on a logarithmic axis. The reference line marks the run’s BER limit.", log: true, ring: (S, q) => [tr(colOf(ringsOf(S).ber, q).map((v) => (v == null ? null : Math.max(v, 1e-300))), 'BER', { fmt: '.3g' })], hlines: (S) => [{ y: S.scn.summary.ber_limit, label: `Above ${S.scn.summary.ber_limit}: exceeds BER limit` }] },
+      { title: 'OMA bus out (µW)', question: "How much optical separation remains between zero and one?", description: "Optical modulation amplitude (OMA): the difference between the two data power levels at the bus output.", hlines: (S, q) => omaLimit(S, q), ring: (S, q) => [tr(colOf(ringsOf(S).oma_uw, q), 'OMA at the bus output', { unit: 'µW' })] },
+      { title: 'OMA at Rx (µW)', question: "How much of that data contrast reaches the receiver?", description: "Bus-output OMA after link attenuation. Higher gives the receiver more contrast. The marker uses the selected ring’s steady-signal BER target when available.", ring: (S, q) => [tr(colOf(ringsOf(S).oma_uw, q, settingsOf(S).datapath.link_transmission), 'OMA at the receiver', { unit: 'µW' })], hlines: (S, q) => omaLimit(S, q, true) },
       { title: 'ER (dB)', question: "How different are the optical one and zero levels?", description: "Extinction ratio (ER), expressed in dB: the ratio of the higher optical level to the lower level.", ring: (S, q) => [tr(colOf(ringsOf(S).er_db, q), 'extinction ratio', { unit: 'dB' })] },
       { title: 'IL (dB)', question: "How much optical power is lost through the modulator?", description: "Insertion loss (IL) in dB, using the model’s data-path definition. Larger positive loss means less transmitted power.", ring: (S, q) => [tr(colOf(ringsOf(S).il_db, q), 'insertion loss', { unit: 'dB' })] },
       { title: 'bias (V)', question: "What electrical bias sets the data operating point?", description: "The PN-junction bias voltage, averaged within each frame. This is separate from the heater command.", ring: (S, q) => [tr(colOf(ringsOf(S).bias_v, q), 'junction bias', { unit: 'V', fmt: '.4f' })] },
       { title: 'errors so far', question: "How many bit errors are expected to have accumulated?", description: "The sum of predicted BER times transmitted bits since scoring began. It is an expected count, not a measured integer count.", log: true, ring: (S, q) => [tr(devicesOf(S).running.expected_errors.map((row) => (row == null || row[q] == null ? null : Math.max(row[q], 1e-300))), 'expected errors since scoring started', { fmt: '.3g' })] },
     ],
-    note: (S) => `OMA at the receiver = bus-output OMA × ${settingsOf(S).datapath.link_transmission} link transmission; at ${settingsOf(S).datapath.oma_sensitivity_uw} µW the BER is 1e-9 (Q = ${settingsOf(S).datapath.q_ref}).`,
+    note: (S) => `OMA at the receiver = bus-output OMA × ${settingsOf(S).datapath.link_transmission} link transmission.`,
   },
 ];
 

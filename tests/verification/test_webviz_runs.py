@@ -112,3 +112,22 @@ def test_only_verified_scenario_windows_are_shown():
         )
         is None
     )
+
+
+def test_bus_oma_marker_predicts_recorded_ber_for_each_ring():
+    from math import erfc, sqrt
+
+    receiver = dict(link_transmission=0.5, q_ref=6, ber_floor=0, oma_sensitivity_uw=50)
+    hardware = {"rx_sensitivity_oma_w": [[50e-6, 60e-6]]}
+    settings = {"ber_limit": 1e-8}
+    inputs = dict(metrics_settings=settings, bank_inputs={"fabricated_hardware": {"datapath": hardware}})
+    meta = dict(n_rings=2, devices={"datapath": receiver})
+    manifest = {"cases": {"nominal": {"manifest_inputs": inputs}}}
+    targets = reader.receiver_oma_targets(meta, manifest)
+    for bus, sensitivity in zip(targets, (50, 60), strict=True):
+        q = receiver["q_ref"] * bus * receiver["link_transmission"] / sensitivity
+        assert 0.5 * erfc(q / sqrt(2)) == pytest.approx(settings["ber_limit"], rel=1e-12, abs=0)
+    hardware["rx_sensitivity_oma_w"] = [[None, None]]
+    assert reader.receiver_oma_targets(meta, manifest) == pytest.approx([targets[0]] * 2)
+    receiver["ber_floor"] = 1e-6
+    assert reader.receiver_oma_targets(meta, manifest) is None

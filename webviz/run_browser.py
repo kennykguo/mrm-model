@@ -235,6 +235,35 @@ def programmed_inputs(config, fingerprint, world):
         return None
 
 
+def receiver_oma_targets(meta, manifest):
+    """Bus-output OMA in µW needed to meet the recorded BER limit at a steady signal level."""
+    from math import isfinite
+    from statistics import NormalDist
+
+    case = manifest["cases"].get("nominal") or manifest["cases"].get("main", {})
+    inputs = case.get("manifest_inputs", {})
+    limit = inputs.get("metrics_settings", {}).get("ber_limit")
+    receiver = meta.get("devices", {}).get("datapath", {})
+    link = receiver.get("link_transmission")
+    margin = receiver.get("q_ref")
+    floor = receiver.get("ber_floor")
+    if not (limit and 0 < limit < 0.5 and link and link > 0 and margin and margin > 0
+            and floor is not None and floor <= limit):
+        return None
+    hardware = inputs.get("bank_inputs", {}).get("fabricated_hardware", {}).get("datapath", {})
+    rows = hardware.get("rx_sensitivity_oma_w")
+    if not rows or len(rows[0]) != meta.get("n_rings"):
+        return None
+    # Unset preset values use the receiver's shared default, saved in the replay in µW.
+    if any(value is None or not isfinite(value) for value in rows[0]):
+        sensitivity = [receiver.get("oma_sensitivity_uw")] * len(rows[0])
+    else:
+        sensitivity = [value * 1e6 for value in rows[0]]
+    # Invert the Gaussian receiver law and undo the loss between the bus and receiver.
+    scale = -NormalDist().inv_cdf(limit) / (link * margin)
+    return [value * scale if value and isfinite(value) and value > 0 else None for value in sensitivity]
+
+
 def extract(query):
     if "asset" in query:
         folder = safe_folder(query["id"])
@@ -257,7 +286,10 @@ def extract(query):
         asset = (folder / "replay" / filename).resolve()
         if not asset.is_relative_to(folder):
             raise ValueError("Replay file outside run directory")
-        return meta if filename == "meta.json" else load_json(asset)
+        if filename == "meta.json":
+            meta["bus_oma_target_uw"] = receiver_oma_targets(meta, manifest)
+            return meta
+        return load_json(asset)
     import h5py
     import numpy as np
     import yaml
