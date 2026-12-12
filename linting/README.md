@@ -6,6 +6,7 @@ the first two stages run on every push and pull request. the third helps a revie
 | --- | --- | --- |
 | 1 · Python errors | is a name undefined or an import unused? | **required.** Ruff scans repository Python source and stub files. each finding gives a file, line and rule. [Ruff configuration](ruff/ruff.toml) |
 | 2 · function structure | can i find the purpose, the inputs and results, and a comment where the reasoning changes? | **required.** the checker inspects every function and method recursively under `mrm/`. it checks category prefixes, same-line contracts, units, types, shapes, local axis definitions, and comments at calculations, branches and early exits. [rule reference](structure/README.md) |
+| 2b · folder READMEs | does each package folder say where things are and which equation each function implements? | **required.** every folder under `mrm/` that holds Python needs a `README.md`. it must name each Python file, link each subfolder README, resolve its links, name only functions that still exist, and name every `physics_` and `solver_` function defined in the folder. math uses GitHub's inline and block forms. [checker](folder_readmes.py) |
 | 3 · meaning | what would i still have to work out to understand why this step follows? | **advisory.** a model reads one selected function in isolation. it consults related code to verify a suspected gap and proposes a one-line comment. a human decides which edits to make. [review instructions and examples](semantics/README.md) |
 
 for example, `# handle the zero gain case.` can satisfy the placement rule at an early return. the reader still needs to know why iteration can stop. in the self-heating equation, zero gain makes the new optical temperature rise zero, so the known temperature already solves the step. stage 3 asks whether the comment gives that reason.
@@ -20,12 +21,13 @@ from the repository root, install the [development dependencies](../README.md#ho
 .venv/bin/python linting/required.py
 ```
 
-the runner executes both required stages even when one fails. the exit code is 0 only when both pass. [CI workflow](../.github/workflows/lint.yml)
+the runner executes every required check even when one fails. the exit code is 0 only when all pass. [CI workflow](../.github/workflows/lint.yml)
 
 | task | command from the repository root |
 | --- | --- |
 | count Ruff findings by rule | `.venv/bin/python -m ruff check . --statistics` |
 | check every package module | `.venv/bin/python -m linting.structure.check` |
+| check the folder READMEs | `.venv/bin/python linting/folder_readmes.py` |
 | read one function with source line numbers | `.venv/bin/python -m linting.semantics.excerpt mrm/plant/selfheat.py solver_ring_temperature` |
 | request an advisory review of that function | `.venv/bin/python -m linting.semantics.model_review mrm/plant/selfheat.py solver_ring_temperature` |
 | score the three calibration examples | `.venv/bin/python -m linting.semantics.model_review --calibrate` |

@@ -1,4 +1,4 @@
-# run both required checks and return a failing status when either one fails.
+# run every required check and return a failing status when either one fails.
 from pathlib import Path
 import subprocess
 import sys
@@ -12,6 +12,7 @@ def main():
         ("ruff", [sys.executable, "-m", "ruff", "check", "."]),
         ("experiment descriptions", [sys.executable, str(HERE / "experiment_descriptions.py")]),
         ("function documentation", [sys.executable, str(HERE / "structure" / "check.py")]),
+        ("folder READMEs", [sys.executable, str(HERE / "folder_readmes.py")]),
     ):
         print(f"checking {name}", flush=True)
         result = subprocess.run(command, cwd=HERE.parent)
