@@ -20,6 +20,7 @@ The runner executes every required check even when one fails. The exit code is 0
 | Function structure | Can I find the purpose, the inputs and results, and a comment where the reasoning changes? | **Required.** Every function and method under `mrm/` is checked for category prefixes, same-line contracts, units, types, shapes, local axis definitions, and comments at calculations, branches and early exits. Every `physics_` and `_physics_` function also gets an inline math check. [Rule reference](structure/README.md) |
 | Folder READMEs | Does each package folder say where things are and which equation each function implements? | **Required.** Every folder under `mrm/` that holds Python needs a `README.md`. It must name each Python file, link each subfolder README, have working links, name only functions that still exist, and name every `physics_` and `solver_` function in the folder. Math uses GitHub's inline and block forms. [Checker](folder_readmes.py) |
 | Experiment descriptions | Can I tell what an experiment does from its description? | **Required.** Every experiment YAML under `experiments/` needs a plain-words `meta.description` of at least five words, without code-style names, and must state its full setup instead of inheriting another experiment. [Checker](experiment_descriptions.py) |
+| Repository layout | Is every file in a folder that accepts it? | **Required.** Every tracked file must sit in a known folder that accepts its kind, with no stray working files, spaces in names, lower-case Markdown names, files over 5 MB, pictures that no page shows, or tracked files that an ignore rule matches. [Checker and its tables](repository_layout.py) |
 | Meaning | What would I still have to work out to understand why this step follows? | **Advisory.** A language model reads one function in isolation, consults related code to verify a suspected gap, and proposes a one-line comment. A human decides which edits to make. [Review standard and examples](semantics/README.md) |
 
 For example, `# handle the zero gain case.` satisfies the required placement rule at an early return, but the reader still needs to know why iteration can stop. In the self-heating equation, zero gain makes the new optical temperature rise zero, so the known temperature already solves the step. The advisory review asks whether the comment gives that reason.
@@ -33,6 +34,7 @@ Run all of these from the repository root.
 | Count Ruff findings by rule | `.venv/bin/python -m ruff check . --statistics` |
 | Check the structure of every package module | `.venv/bin/python -m linting.structure.check` |
 | Check the folder READMEs | `.venv/bin/python linting/folder_readmes.py` |
+| Check where files sit and how they are named | `.venv/bin/python linting/repository_layout.py` |
 | Check the experiment descriptions | `.venv/bin/python linting/experiment_descriptions.py` |
 | Print one function with source line numbers | `.venv/bin/python -m linting.semantics.excerpt mrm/plant/selfheat.py solver_ring_temperature` |
 | Request an advisory review of that function | `.venv/bin/python -m linting.semantics.model_review mrm/plant/selfheat.py solver_ring_temperature` |
@@ -74,6 +76,7 @@ Reviewer accuracy depends on the functions and the model. Treat a finding as a p
 | [structure/rules.toml](structure/rules.toml) | The source directory, category registry and statement limit for the structure check. |
 | [structure/check.py](structure/check.py) | The structure checker and its diagnostics. |
 | [folder_readmes.py](folder_readmes.py) | The folder README checker. |
+| [repository_layout.py](repository_layout.py) | The repository layout checker. Its tables list the folders, the file kinds each accepts, and the naming and size rules. |
 | [experiment_descriptions.py](experiment_descriptions.py) | The experiment description checker. |
 | [semantics/excerpt.py](semantics/excerpt.py) | Extracts one function and supplies the three calibration examples. |
 | [semantics/model_review.py](semantics/model_review.py) | Runs the advisory review with the [reviewer prompt](semantics/REVIEWER_PROMPT.md). |
