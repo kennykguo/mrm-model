@@ -1,6 +1,6 @@
 """Run the isolated-ring Meep FDTD check and save the resonant field on its grid.
 
-Same ring as docs/research/05_tools_smoke/t03_meep_cyl_ring.py: a 400 x 200 nm silicon
+Same ring as local/research/05_tools_smoke/t03_meep_cyl_ring.py: a 400 x 200 nm silicon
 ring of radius 7.5 um in oxide, solved in cylindrical coordinates at angular order m = 89.
 Run with the Meep environment:
   /Users/kenny/photonics-simulations/.meep/bin/python run_ring_fdtd.py

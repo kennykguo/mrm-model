@@ -1,5 +1,5 @@
 # TLC scenario matrix (archive/tlc/ca25c5e/docs/TLC_PORT_SPEC_AND_PLAN.md 3): every experiment runs with every controller.
-# tools/tlc_matrix.py runs it and writes docs/tlc/results.md. Each experiment file names the TLC as its own
+# tools/tlc_matrix.py runs it and writes local/tlc/results.md. Each experiment file names the TLC as its own
 # controller; the matrix overrides controller.name and controller.params per run. An entry {path, controllers}
 # runs only the named controllers, with the experiment's own params for the TLC. A controller marked
 # restricted_only runs only where an entry names it.
