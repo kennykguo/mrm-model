@@ -36,7 +36,7 @@ Run an experiment in which a nearby heater switches on and off while a controlle
 Then open the result in the viewer:
 
 ```sh
-npm --prefix webviz run dev
+npm --prefix viewer run dev
 ```
 
 Open the address it prints and select your run. **Rich visuals → 3-D die** shows the heat map and spectrum at the selected time. The first run compiles the model, which can take several minutes.
@@ -156,11 +156,11 @@ How well the model matches hardware is in the [hardware comparison](docs/results
 
 Field simulation of one ring:
 
-![Meep field simulation of one ring on its grid](thermal-bank-mesh/fdtd-render/ring-fdtd-field.png)
+![Meep field simulation of one ring on its grid](docs/pictures/ring-field-simulation.png)
 
 Heat solution on the eight-ring mesh:
 
-![Heat solution on the eight-ring finite-element mesh](thermal-bank-mesh/fem-render/thermal-fem-mesh.png)
+![Heat solution on the eight-ring finite-element mesh](docs/pictures/heat-solution-mesh.png)
 
 A SPICE version of the heat model, which repeats it in a second solver, is in progress. [Netlists and checks](spice/README.md) · [Drawn circuit](spice/circuit/README.md)
 
@@ -176,7 +176,7 @@ A SPICE version of the heat model, which repeats it in a second solver, is in pr
 | --- | --- |
 | Understand the device | [Six short pages, in order](docs/learn/1-THE-DEVICE.md) |
 | Look up a word, symbol or code | [Glossary](docs/GLOSSARY.md) |
-| Run and read an experiment | [Worked experiment](docs/learn/6-A-WORKED-EXPERIMENT.md) · [Experiment guide](experiments/README.md) · [Viewer guide](webviz/README.md) |
+| Run and read an experiment | [Worked experiment](docs/learn/6-A-WORKED-EXPERIMENT.md) · [Experiment guide](experiments/README.md) · [Viewer guide](viewer/README.md) |
 | Describe my own device | [Describe a device](docs/how-to/DESCRIBE-A-DEVICE.md) |
 | Write a controller | [Controller templates](examples/controllers/README.md) |
 | Know where a number came from | [Trace a number](docs/how-to/TRACE-A-NUMBER.md) |
