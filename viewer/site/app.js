@@ -2,6 +2,7 @@
 // scrubber. Views (one at a time, chosen in the top bar; the address keeps the view):
 //   scenario  js/scenario.js   what the run tests: description, inputs over time, timing, every input signal
 //   die       js/scene3d.js, js/bank.js, js/spectrum.js, js/heatmap.js   the die at the scrubber frame
+//   layout    js/layout.js, js/layout-shapes.js, js/gds.js   the flat mask layout and its GDSII download
 //   parts     js/parts.js      every quantity of one part over the whole run, one ring or all 8
 //   stats     js/stats.js      statistics, time in each state and counts of the whole run
 //   metrics   js/metrics.js    the engine's metrics, and the BER
@@ -22,12 +23,13 @@ import { ScenarioView } from './js/scenario.js';
 import { StatsView } from './js/stats.js';
 import { LimitsView } from './js/limits.js';
 import { CrosstalkView } from './js/xtalk.js';
+import { LayoutView } from './js/layout.js';
 import { renderConstants, renderDistances } from './js/constants.js';
 import { initThemeToggle, onThemeChange, token } from './js/theme.js';
 import { installExperimentPicker, runData } from './js/experiment-picker.js';
 
 const BASE_FPS = 30;          // frames per second at 1x
-const VIEWS = ['scenario', 'die', 'parts', 'stats', 'metrics', 'limits', 'xtalk'];
+const VIEWS = ['scenario', 'die', 'layout', 'parts', 'stats', 'metrics', 'limits', 'xtalk'];
 const ALL_VIEWS = new Set(['parts', 'stats', 'die', 'xtalk']);           // views with a bank-comparison / selected-ring toggle
 const PARTS = ['ring', 'heater', 'pd', 'laser', 'ctrl', 'data'];
 const $ = (s) => document.querySelector(s);
@@ -181,6 +183,7 @@ async function main() {
   V.ber = new BerView($('#cardBer'), { onSeek: seek, onPick: (r) => setRing(r) });
   V.limits = new LimitsView($('[data-view=limits]'), { onSeek: seek });
   V.xtalk = new CrosstalkView($('[data-view=xtalk]'), { onSeek: seek });
+  V.layout = new LayoutView($('[data-view=layout]'), meta, { onPick: (r) => setRing(r) });
   V.parts.setPart(state.part);
   V.stats.setPart(state.part);
   renderConstants($('#cardConst'), meta);
@@ -211,6 +214,7 @@ async function main() {
   markRingButtons();
   markNav();
   if (scene) scene.setRing(r0);
+  V.layout.setRing(r0);
   await openScenario(sid, h.f || 0);
   requestAnimationFrame(loop);
 
@@ -254,6 +258,7 @@ function showView(v) {
   markRingButtons();
   // the 3-D stage had no size while hidden: fit the camera once the view has its layout
   if (v === 'die' && scene) requestAnimationFrame(() => requestAnimationFrame(() => scene.resize()));
+  if (v === 'layout') requestAnimationFrame(() => V.layout.resize());
   if (state.S) {
     renderView(v);
     setFrame(state.frame, true);
@@ -427,6 +432,7 @@ function setRing(r) {
   state.ring = r;
   markRingButtons();
   if (scene) scene.setRing(r);
+  V.layout.setRing(r);
   VIEWS.forEach((v) => dirty.add(v));
   // Scenario per-ring inputs emphasize the selected ring too.
   if (state.S) {

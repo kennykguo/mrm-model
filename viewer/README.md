@@ -31,6 +31,7 @@ The catalog reads completed runs under `runs/`. Set `MRM_RUNS_DIR` to browse one
 | What changed during this run? | Move the clock. The overview shows the programmed inputs, the monitor reading, the applied heater command, and the simulated ring response. Under **What changes during this run?**, choose any of the 18 inputs to see its timeline. Active inputs also have a minimum and maximum for each frame. |
 | Did the controller keep the link working? | Follow the optical modulation amplitude at the bus output, relative modulation and predicted bit error rate for the selected ring. **Did the experiment meet its targets?** gives the interval, ring selection, rule, observed value and outcome. |
 | Where did the heat go? | **Detailed views → 3-D die** shows the full spatial map and optical spectra at the displayed snapshot time. **Crosstalk** shows how much each heat source contributed. |
+| What is drawn on the chip, and how big is it? | **Detailed views → Chip layout** shows the bank as a flat mask drawing at true size, with a GDSII download. |
 | Did the hardware run out of range? | Open **Hardware limits** for the heater rails and converter limits. **Parts over the run** shows the commands, optical outputs and electrical state over time. |
 
 Recordings made by earlier versions show only the quantities their recorder saved. Rerun the experiment to get a complete replay.
@@ -42,6 +43,15 @@ Recordings made by earlier versions show only the quantities their recorder save
 - **Relative optical modulation** is the difference between the two through-port power levels divided by the incident power on the ring's assigned line. Zero means the two output levels coincide.
 - A **case** is one group of devices run with the same experiment settings. A sweep has a case for each parameter setting.
 - A **world** is one simulated device (bank of eight rings) in a case. Monte Carlo can put many sampled worlds in one case.
+
+## Chip layout and GDSII download
+
+**Detailed views → Chip layout** draws the eight rings the way a layout editor does: one colour and fill per layer, at true size, with a scale bar and cursor coordinates. Drag to move, scroll to zoom, click a ring to select it.
+
+- **From the model** (solid outlines): rings, bus and drop waveguides, heaters, and the sites of the monitor photodiodes, drivers and nearby heater. Sizes and positions come from `site/data/meta.json`. Each layer says what is assumed; the waveguide routing is drawn, not modelled.
+- **Illustrative connections** (dashed outlines): fibres in etched grooves, the tapers between fibre and bus, heater wiring to bond pads, and the photodiode bodies. They follow the published description of the chip platform, are not the real layout, and do not affect the simulation.
+
+**Download GDSII** saves the layers that are switched on (1 nm grid, coordinates in µm, one cell). Model layers use layer numbers below 100, illustrative layers 101 and up. The file is a drawing of the simulated layout, not a design for manufacturing. `node viewer/scripts/check-layout.mjs` checks the shapes and the file against `meta.json`.
 
 ## Export a run to one offline file
 

@@ -10,7 +10,7 @@
 - **Grounded in data.** The default device is Lightmatter's 2026 eight-ring transmitter, built from published measurements, field and heat solver results, and stated assumptions. [Every number can be traced to its source](docs/how-to/TRACE-A-NUMBER.md).
 - **Experiments as files.** One YAML file names the device, the controller, the disturbance and the pass criteria.
 - **Bring your own controller.** Start from a [Python or compiled template](examples/controllers/README.md), or use the built-in ones.
-- **Browser viewer.** Play back a run: what changed, what the controller saw, and how each ring scored, with a 3-D heat map.
+- **Browser viewer.** Play back a run: what changed, what the controller saw, and how each ring scored, with a 3-D heat map and a chip layout you can download as GDSII.
 
 ## Installation
 

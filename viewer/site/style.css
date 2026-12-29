@@ -589,3 +589,20 @@ table.summary.plain tbody tr { cursor: default; }
 
 /* Long identifiers and file paths wrap instead of pushing a card wider than the screen. */
 .readout, .facts dd, .foot, .sub, .lead, #run-results small, .plot-caption p { overflow-wrap: anywhere; }
+
+/* Chip layout view: the drawing stays black in both themes, like a layout editor */
+.layout-stage { position: relative; height: clamp(360px, 46vw, 640px); width: 100%; border-radius: 8px; overflow: hidden; background: #000; border: 1px solid var(--border); }
+.layout-stage canvas { display: block; touch-action: none; cursor: grab; outline-offset: -2px; }
+.layout-stage canvas.pick { cursor: pointer; }
+.layout-stage canvas.dragging { cursor: grabbing; }
+.layout-coords { position: absolute; right: 10px; bottom: 8px; font-size: 12px; color: #d6d9de; background: rgba(0, 0, 0, 0.75); padding: 2px 6px; border-radius: 4px; pointer-events: none; font-variant-numeric: tabular-nums; }
+.layout-saved { margin-top: 12px; }
+.layout-layers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 32px; }
+.layout-group h3 { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
+.layout-layer { display: grid; grid-template-columns: auto auto 1fr; gap: 10px; align-items: start; padding: 8px 0; border-top: 1px solid var(--grid); cursor: pointer; }
+.layout-layer input { margin-top: 3px; }
+.layout-swatch { width: 22px; height: 16px; border-radius: 2px; margin-top: 2px; }
+.layout-layer b { font-size: 13px; font-weight: 600; }
+.layout-layer small { margin-left: 8px; font-size: 11px; color: var(--text-muted); }
+.layout-layer .note { display: block; font-size: 12px; line-height: 1.6; color: var(--text-secondary); max-width: 70ch; }
+@media (max-width: 900px) { .layout-layers { grid-template-columns: 1fr; } }

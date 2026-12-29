@@ -31,6 +31,7 @@
       <a href="#v=limits" data-v="limits">Hardware limits<small>Did a heater or converter run out of range?</small></a>
       <a href="#v=parts" data-v="parts">Parts over the run<small>Every signal against time</small></a>
       <a href="#v=die" data-v="die">3-D die<small>Where the heat is on the chip</small></a>
+      <a href="#v=layout" data-v="layout">Chip layout<small>The flat mask drawing, with a GDSII download</small></a>
       <a href="#v=xtalk" data-v="xtalk">Crosstalk<small>Which heat source disturbs which ring</small></a>
       <a href="#v=stats" data-v="stats">Statistics<small>Averages and extremes of every quantity</small></a>
       </div></details>
@@ -240,6 +241,40 @@
         <p class="foot">A simplified heat model on a 4 × 2.5 µm grid, not a full 3-D heat simulation. It reads low inside a ring, so each ring is filled with its own simulated temperature.</p>
       </section>
     </div>
+  </div>
+
+  <!-- ============================================================ Chip layout -->
+  <div class="view" data-view="layout" hidden>
+    <aside class="view-guide"><strong>What is drawn on the chip, and how big is it?</strong><p>The eight rings as a flat mask drawing at true size, the way a layout editor shows it. Each layer has its own colour and fill. <b>Solid outlines</b> come from the simulation’s numbers. <b>Dashed outlines</b> are illustrative: they show how such a chip connects to the outside and are not in the simulation.</p></aside>
+    <section class="card" id="cardLayout">
+      <div class="card-head">
+        <div>
+          <h2>Chip layout</h2>
+          <p class="sub">Drag to move, scroll to zoom, hover for what a shape is, click a ring to select it. Everything is drawn at its true size; outlines never get thinner than one screen pixel, so the 0.4 µm waveguides stay visible when zoomed out. Zoom in to see their real width.</p>
+        </div>
+        <div class="tools">
+          <div class="segs" role="group" aria-label="Zoom">
+            <button type="button" data-layout="fit">Fit all</button>
+            <button type="button" data-layout="rings">All rings</button>
+            <button type="button" data-layout="ring">Selected ring</button>
+            <button type="button" data-layout="coupler">Fibre end</button>
+            <button type="button" data-layout="in" aria-label="Zoom in">+</button>
+            <button type="button" data-layout="out" aria-label="Zoom out">−</button>
+          </div>
+          <button type="button" class="primary" data-layout="gds">Download GDSII</button>
+        </div>
+      </div>
+      <div class="layout-stage">
+        <div class="layout-coords" aria-live="off"></div>
+      </div>
+      <p class="readout layout-saved" role="status">The GDSII file holds the layers that are switched on below, on a 1 nm grid with coordinates in µm. Open it in KLayout or any layout editor.</p>
+      <div class="layout-layers" aria-label="Layers"></div>
+      <ul class="badges" aria-label="Limits of this view">
+        <li><b>Assumed positions:</b> the real layout is not published. Ring spacing and the positions of photodiodes, drivers, heaters and the nearby heater are assumed.</li>
+        <li><b>Waveguide routing:</b> drawn, not modelled. The simulation has no waveguide routing.</li>
+        <li><b>Not for manufacturing:</b> the GDSII file is a drawing of the simulated layout. It is not a design that could be sent to a foundry.</li>
+      </ul>
+    </section>
   </div>
 
   <!-- ============================================================ Parts over the run -->
