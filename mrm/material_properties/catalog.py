@@ -321,7 +321,7 @@ def packing_electrical_material_rows(
             f"{spec['range'][0] * 1e3:g}-{spec['range'][1] * 1e3:g}e-3", "273-400 K",
             scale=1e3, src=spec["source"], prov=spec["provenance"])
     packing_material_row(rows, T, "Ge PD responsivity limit (eta = 1)", "R_max", "A/W", physics_detector_quantum_limit(lam_m),
-        "physics_detector_quantum_limit", "ge_pd_responsivity", "G25 measured 0.88-1.04", "-")
+        "physics_detector_quantum_limit", "ge_pd_responsivity", "LIGHTMATTER_2025 measured 0.88-1.04", "-")
     packing_material_row(rows, T, "Ge PD dark current, ratio to 25 C (Ea 0.37 eV)", "I_d/I_d0", "1", physics_germanium_dark_current(1.0, T),
         "physics_germanium_dark_current", "ge_pd_dark_current", "Ea 0.35-0.38 eV (stress 0.5)", "25-85 C data")
 

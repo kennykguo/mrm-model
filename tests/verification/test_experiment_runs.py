@@ -31,9 +31,9 @@ def _write(tmp_path: Path, name: str, text: str) -> Path:
     return p
 
 
-# a 4 ms warm-started run of pi_lock_c on two sampled g26 worlds, scored from 1 ms
+# a 4 ms warm-started run of pi_lock_c on two sampled lightmatter_2026_eight_ring_transmitter worlds, scored from 1 ms
 RUN_YAML = """\
-    extends: g26
+    extends: lightmatter_2026_eight_ring_transmitter
     meta: {name: t_run, kind: experiment}
     controller: {name: pi_lock_c}
     scenario: {name: static}
@@ -96,7 +96,7 @@ def test_mrm_run_on_a_loaded_config(tmp_path):
     import mrm
     from mrm import params
     p = _write(tmp_path, "plain.yaml", """\
-        extends: g26
+        extends: lightmatter_2026_eight_ring_transmitter
         meta: {name: plain, kind: experiment}
         experiment: {kind: run, duration_s: 0.001, uncertainty: nominal, variation: "off"}
         """)
@@ -122,7 +122,7 @@ def test_score_from_leaves_the_plant_and_records_untouched(tmp_path):
             kw = {} if sf is None else {"score_from_s": sf}
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
-                out.append(runner.physics_run_scenario("g26", ctrl, "static", duration_s=4e-3, uncertainty="nominal",
+                out.append(runner.physics_run_scenario("lightmatter_2026_eight_ring_transmitter", ctrl, "static", duration_s=4e-3, uncertainty="nominal",
                                       variation="off", heater_code="locked_steady_state", settle=True, record=rec,
                                       **kw))
         a, b, c = out
@@ -155,10 +155,10 @@ def test_scored_metrics_equal_the_scored_ticks_of_a_full_trace_and_keep_the_orac
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         tgt = {"lock_reference": "target", "lock_target_pm": 100.0}
-        full = runner.physics_run_scenario("g26", "pi_lock_c", "static", record=rec, metrics=tgt, **kw)
-        part = runner.physics_run_scenario("g26", "pi_lock_c", "static", record=rec, metrics=tgt, score_from_s=4e-3, **kw)
-        fo = runner.physics_run_scenario("g26", "pi_lock_c", "static", metrics={"lock_reference": "oracle"}, **kw)
-        so = runner.physics_run_scenario("g26", "pi_lock_c", "static", metrics={"lock_reference": "oracle"}, score_from_s=4e-3, **kw)
+        full = runner.physics_run_scenario("lightmatter_2026_eight_ring_transmitter", "pi_lock_c", "static", record=rec, metrics=tgt, **kw)
+        part = runner.physics_run_scenario("lightmatter_2026_eight_ring_transmitter", "pi_lock_c", "static", record=rec, metrics=tgt, score_from_s=4e-3, **kw)
+        fo = runner.physics_run_scenario("lightmatter_2026_eight_ring_transmitter", "pi_lock_c", "static", metrics={"lock_reference": "oracle"}, **kw)
+        so = runner.physics_run_scenario("lightmatter_2026_eight_ring_transmitter", "pi_lock_c", "static", metrics={"lock_reference": "oracle"}, score_from_s=4e-3, **kw)
     d = full.trace[rec[0].packing_record_key]["value"][4000:]                   # (ticks, B, N) m: the scored ticks
     m = part.metrics
     assert np.array_equal(m["max_abs_detuning_pm"], np.abs(d).max(axis=0) * 1e12)
@@ -179,7 +179,7 @@ def test_scored_peak_slew_does_not_depend_on_where_the_split_falls():
     kw = dict(duration_s=8e-3, uncertainty="nominal", variation="off", heater_code="locked_steady_state", settle=True)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        slews = [runner.physics_run_scenario("g26", "pi_lock_c", "a1", score_from_s=k * 1e-6, **kw).metrics["peak_slew_codes_per_s"]
+        slews = [runner.physics_run_scenario("lightmatter_2026_eight_ring_transmitter", "pi_lock_c", "a1", score_from_s=k * 1e-6, **kw).metrics["peak_slew_codes_per_s"]
                  for k in (5000, 5005, 5009)]
     assert slews[0].tobytes() == slews[1].tobytes() == slews[2].tobytes()
 
@@ -219,7 +219,7 @@ def test_self_reference_refuses_a_driven_base_temperature(tmp_path):
 
 # a 0.2 s soak (two 0.5 K cycles) at time compression 2, with the convergence cases at compression 1 and 2
 MINI_SOAK_YAML = """\
-    extends: g26
+    extends: lightmatter_2026_eight_ring_transmitter
     meta: {name: t_soak, kind: experiment}
     controller: {name: pi_lock_c}
     scenario: {name: soak, params: {t_low_c: 30.0, t_high_c: 30.5, cycle_s: 0.2, n_cycles: 2}, time_compression: 2.0}
@@ -280,7 +280,7 @@ def test_requested_soak_speed_is_measured_and_appears_in_the_estimate(tmp_path):
 
 def test_compare_reports_corners_quantiles_and_rank_stability(tmp_path):
     p = _write(tmp_path, "cmp.yaml", """\
-        extends: g26
+        extends: lightmatter_2026_eight_ring_transmitter
         meta: {name: t_cmp, kind: experiment}
         controller_interface: {knowledge: [line_grid, ring_to_line, model_nominal]}
         scenario: {name: static}
@@ -293,7 +293,7 @@ def test_compare_reports_corners_quantiles_and_rank_stability(tmp_path):
           seeds: {device: 1, uncertainty: 2, noise: 3, scenario: 4}
           start: warm
           score_from_s: 0.001
-          corners: [g26_h86, g26_slow_thermal]
+          corners: [lightmatter_2026_eight_ring_transmitter_thermal_shift_86_pm_per_kelvin, lightmatter_2026_eight_ring_transmitter_slow_heat_response]
           controllers: [pi_lock_c, kalman_lqg_c]
         """)
     res = experiment.io_run_experiment(p, runs_dir=tmp_path / "runs", **QUIET)
@@ -303,7 +303,7 @@ def test_compare_reports_corners_quantiles_and_rank_stability(tmp_path):
     assert set(s["controllers"]) == {"pi_lock_c", "kalman_lqg_c"}
     for d in s["controllers"].values():
         assert set(d) >= {"nominal", "corners", "worst_corner", "worst_corner_overall", "quantiles"}
-        assert d["worst_corner_overall"]["corner"] in ("g26_h86", "g26_slow_thermal")
+        assert d["worst_corner_overall"]["corner"] in ("lightmatter_2026_eight_ring_transmitter_thermal_shift_86_pm_per_kelvin", "lightmatter_2026_eight_ring_transmitter_slow_heat_response")
         assert d["quantiles"]["oma_penalty_db_worst"]["n"] == 3
     rs = s["rank_stability"]["oma_penalty_db_worst"]
     assert (rs["n_sampled"], rs["n_corners"]) == (3, 2)
@@ -318,7 +318,7 @@ def test_compare_reports_corners_quantiles_and_rank_stability(tmp_path):
 
 def test_sweep_points_and_criteria(tmp_path):
     p = _write(tmp_path, "sw.yaml", """\
-        extends: g26
+        extends: lightmatter_2026_eight_ring_transmitter
         meta: {name: t_sweep, kind: experiment}
         controller: {name: pi_lock_c}
         scenario: {name: static}
@@ -352,7 +352,7 @@ def test_mc_chunks_reproduce_one_plant(tmp_path):
     """Sample-mode Monte Carlo in chunks with advanced seed bases gives the worlds of one B = n plant (the batch rule
     of the random streams)."""
     p = _write(tmp_path, "mc.yaml", """\
-        extends: g26
+        extends: lightmatter_2026_eight_ring_transmitter
         meta: {name: t_mc, kind: experiment}
         experiment:
           kind: mc
@@ -375,24 +375,24 @@ def test_mc_chunks_reproduce_one_plant(tmp_path):
 
 def test_locked_steady_state_survey_with_a_corner(tmp_path):
     p = _write(tmp_path, "qs.yaml", """\
-        extends: g26
+        extends: lightmatter_2026_eight_ring_transmitter
         meta: {name: t_qs, kind: experiment}
         experiment:
           kind: locked_steady_state
           uncertainty: nominal
           variation: "off"
           grid: {ambient_c: [0.0, 105.0], bias_v: [1.0, 3.75]}
-          corners: [g26_heater_loss]
+          corners: [lightmatter_2026_eight_ring_transmitter_heater_dependent_optical_loss]
           acceptance: [{id: cov, metric: code_range_coverage, op: ">=", value: 1.0, cases: [locked_steady_state]}]
         """)
     res = experiment.io_run_experiment(p, runs_dir=tmp_path / "runs", **QUIET)
     s = res.summary
     assert s["code_range_coverage"] == [1.0] and s["fsr_hop_risk_points"] == 0
-    assert set(s["cases"]) == {"locked_steady_state", "locked_steady_state/corner/g26_heater_loss"}
+    assert set(s["cases"]) == {"locked_steady_state", "locked_steady_state/corner/lightmatter_2026_eight_ring_transmitter_heater_dependent_optical_loss"}
     # only a heater-temperature loss mechanism moves the oracle relOMA over ambient (the BND-4 bound)
     assert res.cases["locked_steady_state"].metrics["bnd4_reloma_variation_db"].shape == (1, 2)  # world, bias
     assert s["cases"]["locked_steady_state"]["bnd4_max_db"] < 1e-6
-    assert s["cases"]["locked_steady_state/corner/g26_heater_loss"]["bnd4_max_db"] > 1e-3
+    assert s["cases"]["locked_steady_state/corner/lightmatter_2026_eight_ring_transmitter_heater_dependent_optical_loss"]["bnd4_max_db"] > 1e-3
     assert res.passed is True
     tr = manifest.io_read_trace(res.run_dir / "trace.h5")
     assert tr["locked_steady_state"]["locked_steady_state"]["heater_code"].shape == (2, 2, 1, 8)
@@ -406,7 +406,7 @@ def test_locked_steady_state_survey_with_a_corner(tmp_path):
 
 def test_open_loop_acceptance_is_not_a_controller_report(tmp_path):
     p = _write(tmp_path, "ol.yaml", """\
-        extends: g26
+        extends: lightmatter_2026_eight_ring_transmitter
         meta: {name: t_ol, kind: experiment}
         experiment:
           kind: acceptance
@@ -447,7 +447,7 @@ def test_experiment_without_jit_is_bit_identical(tmp_path):
     import subprocess
     import sys
     p = _write(tmp_path, "nojit.yaml", """\
-        extends: g26
+        extends: lightmatter_2026_eight_ring_transmitter
         meta: {name: t_nojit, kind: experiment}
         controller: {name: pi_lock_c}
         scenario: {name: static}
@@ -479,7 +479,7 @@ def test_manifest_records_the_code_that_ran(tmp_path, monkeypatch):
                   {"available": True, "commit": "at-write", "diff_sha256": "b"}])
     monkeypatch.setattr(manifest, "io_git_identity", lambda root=None: next(calls))
     p = _write(tmp_path, "g.yaml", """\
-        extends: g26
+        extends: lightmatter_2026_eight_ring_transmitter
         meta: {name: t_git, kind: experiment}
         experiment: {kind: run, duration_s: 0.001, uncertainty: nominal, variation: "off", record: []}
         """)
@@ -490,7 +490,7 @@ def test_manifest_records_the_code_that_ran(tmp_path, monkeypatch):
 def test_swept_clock_and_start_match_recorded_device(tmp_path):
     """The chosen scenario supplies the initial state and each saved sample spans one controller period."""
     path = _write(tmp_path, "clock.yaml", """\
-        extends: g26
+        extends: lightmatter_2026_eight_ring_transmitter
         controller: {name: pi_lock_c}
         scenario: {name: warm_start}
         experiment:
@@ -511,7 +511,7 @@ def test_swept_clock_and_start_match_recorded_device(tmp_path):
 def test_monitor_scores_include_the_last_partial_trace_window(tmp_path):
     """Turning off all light in the last tick must appear in the reported worst current deviation."""
     path = _write(tmp_path, "last-tick.yaml", """\
-        extends: g26
+        extends: lightmatter_2026_eight_ring_transmitter
         controller: {name: pi_lock_c}
         scenario: {name: line_enable, params: {events: [[0.010002, [0,1,2,3,4,5,6,7], false]]}}
         experiment:

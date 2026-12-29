@@ -48,7 +48,7 @@ def test_a1_paragraph_quotes_the_ring_nearest_the_aggressor(derived):
 
 
 def test_a1_paragraph_ring_0_nearest(derived):
-    """The g26 layout: the aggressor is nearest ring 0, which is quoted; the other rings are rings 1 to N-1."""
+    """The lightmatter_2026_eight_ring_transmitter layout: the aggressor is nearest ring 0, which is quoted; the other rings are rings 1 to N-1."""
     text = derived.describe(*_a1_inputs(distance_um=[30.0, 55.0, 80.0], max_err_pm=[455.0, 12.0, 7.0],
                                         rail_ms=[9.75, 0.0, 0.0], first_ms=[58.5, None, None]), period_s=0.27)
     assert ("Ring 0 gets the most heat: its heater reaches code 0 at 58.5 ms and stays at that rail for 9.75 ms in "
@@ -65,7 +65,7 @@ def test_curated_spectrum_uses_the_replayed_device(splitting_ghz, monkeypatch):
     monkeypatch.syspath_prepend(str(ROOT / "viewer"))
     from generate import Spectra
 
-    cfg = io_load_device("g26", overrides={"ring.optics.backscatter_splitting_ghz": splitting_ghz})
+    cfg = io_load_device("lightmatter_2026_eight_ring_transmitter", overrides={"ring.optics.backscatter_splitting_ghz": splitting_ghz})
     pp = assembly_device_worlds(cfg, uncertainty="nominal", variation="off", thermal_hook=None)
     spectra = Spectra(pp)
     phase = 2 * np.pi * pp.optics.order[0, 0] + np.linspace(-0.08, 0.08, 7)

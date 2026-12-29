@@ -130,12 +130,12 @@ def test_next_order_distance(derived):
     assert np.max(np.abs(derived.diagnostics["next_order_distance_ghz"] - [600, 1000, 1000, 600])) > 1.0
 
 
-@pytest.mark.parametrize("preset", ["g26", "g26_fsr_edge", "g26_fsr_window_a"])
+@pytest.mark.parametrize("preset", ["lightmatter_2026_eight_ring_transmitter", "lightmatter_2026_eight_ring_transmitter_resonance_spacing_1_53_thz", "lightmatter_2026_eight_ring_transmitter_resonance_spacing_1_47_thz"])
 def test_next_order_distance_is_the_bnd1_replica(preset):
     """derive's next_order_distance_fwhm is the BND-1 replica's distance (mrm.validation.replicas.
     physics_adjacent_order_penalty: the plant's comb, each order's FWHM) for the nominal world, per ring and as the bank
     minimum, and its warning follows the 2 FWHM threshold. Before the physics_optics review derive published 3.37
-    FWHM for g26 (replica 2.79), 1.17 for g26_fsr_edge (1.33) and 2.16-2.19 for g26_fsr_window_a (1.68, a soft fail
+    FWHM for lightmatter_2026_eight_ring_transmitter (replica 2.79), 1.17 for lightmatter_2026_eight_ring_transmitter_resonance_spacing_1_53_thz (1.33) and 2.16-2.19 for lightmatter_2026_eight_ring_transmitter_resonance_spacing_1_47_thz (1.68, a soft fail
     for which derive gave no warning)."""
     replicas = pytest.importorskip("mrm.validation.replicas")
     dd = assembly_nominal_diagnostics(io_load_device(preset))
@@ -193,7 +193,7 @@ def test_provenance_propagates_weakest(derived):
     assert derived.provenance["fsr_thz"] == "printed"
     # an FSR solved from n_g (inferred) and a printed radius inherits the weaker of the two
     m = copy.deepcopy(io_read_yaml(MINI.read_text()))
-    m["ring"]["geometry"]["radius_um"] = {"value": 7.5, "provenance": "printed", "generation": "G25",
+    m["ring"]["geometry"]["radius_um"] = {"value": 7.5, "provenance": "printed", "generation": "LIGHTMATTER_2025",
                                           "source": "LM-T"}
     m["ring"]["optics"]["fsr_thz"] = {"value": None, "provenance": "derived"}
     del m["uncertainty"]["fsr"]
@@ -231,7 +231,7 @@ def test_diff_and_show(cfg):
     assert "~ ring.optics.q_loaded: 3800 [read-off] -> 4000 [override]" in text
     assert "alt=H86" in text
     assert packing_parameter_differences(cfg, io_load_device(MINI)) == ""
-    assert "ring.heater.p_fsr_mw = 25.45 mw  [printed, G25, LM-T]" in packing_device_inputs(cfg)
+    assert "ring.heater.p_fsr_mw = 25.45 mw  [printed, LIGHTMATTER_2025, LM-T]" in packing_device_inputs(cfg)
 
 
 def test_format_distinguishes_reproducible_seeds_above_double_precision():

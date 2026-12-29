@@ -468,15 +468,15 @@ def test_write_artefact_keeps_superposition_keys(tmp_path):
     assert v["superposition_rel_err"] == 0.139 and v["step_max_rel_err"] == 0.001
 
 
-def test_g25_consistency_uses_current_hypotheses(rom):
-    """The g25_consistency diagnostic uses the same dlambda/dT hypotheses as rom_dc_scale (refreshed without a
+def test_lightmatter_2025_consistency_uses_current_hypotheses(rom):
+    """The lightmatter_2025_consistency diagnostic uses the same dlambda/dT hypotheses as rom_dc_scale (refreshed without a
     solver by --stage propagate), and its numbers follow (FSR/P_FSR)/(Z dlambda/dT)."""
-    g = rom["sidecar"].get("stages", {}).get("uncertainty", {}).get("g25_consistency")
+    g = rom["sidecar"].get("stages", {}).get("uncertainty", {}).get("lightmatter_2025_consistency")
     if not g or not g.get("variants"):
-        pytest.skip("no g25_consistency record")
+        pytest.skip("no lightmatter_2025_consistency record")
     hyp = rom["sidecar"]["rom_dc_scale"]["dlambda_dt_hypotheses"]
     assert g["dlambda_dt_hypotheses"] == hyp
-    for v, ref in zip(g["variants"], thermal_fem.physics_g25_rom_dc_scales(g, hyp)):
+    for v, ref in zip(g["variants"], thermal_fem.physics_lightmatter_2025_rom_dc_scales(g, hyp)):
         assert set(v["rom_dc_scale_by_hypothesis"]) == set(hyp)
         for h in hyp:
             assert v["rom_dc_scale_by_hypothesis"][h] == pytest.approx(ref[h], rel=1e-12)

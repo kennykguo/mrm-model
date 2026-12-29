@@ -86,7 +86,7 @@ __all__ = [
 ]
 
 # default node axes (design choices - ranges in docs/how-to/RERUN-A-SOLVER-STUDY.md).
-# tau_p/UI 0.07-0.25 covers Q_L 2020-4200 at 50-56 Gb/s and 1310 nm (tau_p = Q/w0 = 1.4-2.9 ps - the g25/g26 presets run 56 and 50 Gb/s), but at 25 Gb/s only Q_L >= 4030.
+# tau_p/UI 0.07-0.25 covers Q_L 2020-4200 at 50-56 Gb/s and 1310 nm (tau_p = Q/w0 = 1.4-2.9 ps - the lightmatter_2025/lightmatter_2026_eight_ring_transmitter presets run 56 and 50 Gb/s), but at 25 Gb/s only Q_L >= 4030.
 # t_r/UI goes up to 0.7.
 # the swings go up to 1 FWHM (the relOMA acceptance numbers need about 0.5-0.7).
 # the mark density is 0.3-0.7 with a transition density up to 0.6 (= 2 x 0.3, so every node is a feasible Markov pattern - PRBS has td = 2^(k-1)/(2^k - 1), slightly above 0.5).

@@ -140,7 +140,7 @@ def assembly_heater_problems(
     variation_fields = dict(getattr(r0_variation, "fields", {}) or {})
     r0_log_sigma = math.hypot(float(variation_fields.get("die_sigma", 0.0)),
                               float(variation_fields.get("ring_sigma", 0.0))) or 0.06
-    # the R0 leaf's declared range ([37, 58] ohm - the G25 hot range divided by 1 + y P_FSR, for every droop that the thermo-optic worlds need).
+    # the R0 leaf's declared range ([37, 58] ohm - the LIGHTMATTER_2025 hot range divided by 1 + y P_FSR, for every droop that the thermo-optic worlds need).
     # the fit bounds reach 35 ohm - the half-prior rule takes the declared width when it is narrower (Param.declared_range).
     # read it from the preset as written, not from bench_cfg - bench_cfg is the scratch child whose R0 range was widened to [25, 80] above for the swept device, and that range is not a prior.
     r0_lo, r0_hi = (float(x) for x in replicas.io_load_config(BENCH).leaves[LEAF_R_COLD].range)
@@ -160,7 +160,7 @@ def assembly_heater_problems(
                                      f"y; the half-prior rule is judged on the narrower declared width"),
                   Param("heater_self_ratio", LEAF_HEATER_SELF_RATIO, 1.0, 4.0, 1.158, prior_source="leaf range [1, 4]"),
                   Param("p_fsr_swept_device_mw", None, 22.0, 40.0, 29.5, unit="mw", role="nuisance",
-                        prior_source="assumed [22, 40] mW around the G25 60-die range 24.9-34.1 mW"),
+                        prior_source="assumed [22, 40] mW around the LIGHTMATTER_2025 60-die range 24.9-34.1 mW"),
                   Param("r_cold_swept_device_rel", None, math.exp(-4 * r0_log_sigma), math.exp(4 * r0_log_sigma), 1.0,
                         log=True, role="nuisance",
                         prior_source=f"R0_dev / R0: Gaussian prior on its log, sigma {r0_log_sigma:.3g} (variation "

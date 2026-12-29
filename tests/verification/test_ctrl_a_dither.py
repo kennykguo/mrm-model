@@ -75,7 +75,7 @@ def test_inflection_lock_converges_on_the_red_side(inflection):
     assert np.all(tel["s1"] < 0.0)
     swing = (d[-cyc * 4:].max(axis=0) - d[-cyc * 4:].min(axis=0)) / 2.0
     m = harness.lock_metrics(rec, slice(-3000, -1500), slice(-1500, None))
-    report("dither_lockin inflection steady g26 nominal", m, lock_delta_pm=float(final.mean()),
+    report("dither_lockin inflection steady lightmatter_2026_eight_ring_transmitter nominal", m, lock_delta_pm=float(final.mean()),
            dither_swing_pm=float(swing.mean()), cycle_mean_drift_pm=float(np.abs(dc[-8:] - final).max()),
            time_to_lock_us=float(np.nanmax(harness.time_to_lock_us({"delta_pm": dc}, dt_us=cyc))))
 
@@ -121,8 +121,8 @@ def test_toy_parity_and_lock_points(mode):
     np.testing.assert_allclose(xa, want, atol=tol)
 
 
-def test_peak_mode_on_g26_sits_next_to_the_fold():
-    """Peak lock (1f -> 0) on g26 nominal. Self-heating makes the ring bistable: the fold is ~9 pm blue of the peak
+def test_peak_mode_on_lightmatter_2026_sits_next_to_the_fold():
+    """Peak lock (1f -> 0) on lightmatter_2026_eight_ring_transmitter nominal. Self-heating makes the ring bistable: the fold is ~9 pm blue of the peak
     (bistability ratio ~6). Measured: how close the lock gets, and how often the ring falls off and is recaptured
     (see docs/research/04_THERMAL_AND_CONTROL.md, "C5. Dither and lock-in")."""
     cfg, pp, spec, plant = harness.placed(delta_pm=60.0, n_ticks=2500)
@@ -139,7 +139,7 @@ def test_peak_mode_on_g26_sits_next_to_the_fold():
     # every ring either sits within 25 pm of the peak or has fallen off and been recaptured
     assert np.all((near < 25.0) | (falls > 0)), (near, falls)
     m = harness.lock_metrics(rec, slice(-2400, -1200), slice(-1200, None))
-    report("dither_lockin peak g26 nominal", m, centre_abs_detuning_pm=float(near.mean()),
+    report("dither_lockin peak lightmatter_2026_eight_ring_transmitter nominal", m, centre_abs_detuning_pm=float(near.mean()),
            min_detuning_pm=float(d.min()), falls=float(falls.sum()))
 
 

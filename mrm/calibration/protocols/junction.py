@@ -1,4 +1,4 @@
-"""Use G25 resonance position, voltage tuning and bandwidth measurements."""
+"""Use LIGHTMATTER_2025 resonance position, voltage tuning and bandwidth measurements."""
 from __future__ import annotations
 
 from functools import partial
@@ -18,14 +18,14 @@ from mrm.calibration.protocols.inputs import (
 )
 
 
-# Read the G25 cold resonance relative to the operating line at negligible optical power.
+# Read the LIGHTMATTER_2025 cold resonance relative to the operating line at negligible optical power.
 def _validation_cold_offset(
     th: Mapping[str, float],  # th = estimates (parameter units) - physical fit coordinates in the units named by the problem - type Mapping[str, float]
     *,
     ctx: Context,  # ctx = context (mixed units) - device and bank inputs inferred from earlier fit groups - type Context
-    cal7: Target,  # cal7 = measurement (target units) - G25 zero-heater resonance offset and the protocol to repeat it - type Target
+    cal7: Target,  # cal7 = measurement (target units) - LIGHTMATTER_2025 zero-heater resonance offset and the protocol to repeat it - type Target
 ) -> (
-    dict[str, float]  # return = offset (nm) - cold resonance blue offset from the G25 operating line under CAL-7 - type dict[str, float]
+    dict[str, float]  # return = offset (nm) - cold resonance blue offset from the LIGHTMATTER_2025 operating line under CAL-7 - type dict[str, float]
 ):
     cfg = ctx.assembly_device(BENCH, {LEAF_RESONANCE_OFFSET: th["resonance_offset_nm"]})
     return {"CAL-7": replicas.physics_cold_resonance_offset(cfg, cal7).value}
@@ -48,21 +48,21 @@ def assembly_offset_problems(
                     fixed={"preset": BENCH, "p_in": "-> 0 (cold cavity)", "heater_v": 0.0})]
 
 
-# measurement-power hypotheses of CAL-5 (the G25 sweep power is not printed).
-# the replica's primary is the printed G25 input of +4 dBm at the ring (self-heating relief included) - the alternative is P_in -> 0 (no relief).
+# measurement-power hypotheses of CAL-5 (the LIGHTMATTER_2025 sweep power is not printed).
+# the replica's primary is the printed LIGHTMATTER_2025 input of +4 dBm at the ring (self-heating relief included) - the alternative is P_in -> 0 (no relief).
 # {hypothesis name: P_in at the ring in dBm, or None for P_in -> 0}
 CAL5_POWERS = {"p_in_4dbm": 4.0, "p_in_0": None}
 
 
-# Repeat the G25 reverse-bias sweep at the assumed measurement power.
+# Repeat the LIGHTMATTER_2025 reverse-bias sweep at the assumed measurement power.
 def _validation_bias_tuning(
     th: Mapping[str, float],  # th = estimates (parameter units) - physical fit coordinates in the units named by the problem - type Mapping[str, float]
     *,
     ctx: Context,  # ctx = context (mixed units) - device and bank inputs inferred from earlier fit groups - type Context
-    cal5: Target,  # cal5 = measurement (target units) - G25 relative shift across reverse-bias settings and the protocol to repeat it - type Target
+    cal5: Target,  # cal5 = measurement (target units) - LIGHTMATTER_2025 relative shift across reverse-bias settings and the protocol to repeat it - type Target
     p_in_dbm: float | None,  # p_in_dbm = input_power (dBm) - on-ring input power or None for negligible optical heating - type float | None
 ) -> (
-    dict[str, Any]  # return = shift (pm) - G25 resonance shift measured across the published reverse-bias settings - type dict[str, Any]
+    dict[str, Any]  # return = shift (pm) - LIGHTMATTER_2025 resonance shift measured across the published reverse-bias settings - type dict[str, Any]
 ):
     cfg = ctx.assembly_device(BENCH, {LEAF_JUNCTION_EFF: th["eff_at_0v_pm_per_v"]})
     return {"CAL-5": replicas.physics_resonance_shift_vs_bias(cfg, cal5, p_in_dbm=[p_in_dbm]).value}
@@ -91,14 +91,14 @@ def assembly_junction_problems(
     return probs
 
 
-# Read the small-signal electro-optic bandwidth of the simulated G25 measurement.
+# Read the small-signal electro-optic bandwidth of the simulated LIGHTMATTER_2025 measurement.
 def _validation_bandwidth(
     th: Mapping[str, float],  # th = estimates (parameter units) - physical fit coordinates in the units named by the problem - type Mapping[str, float]
     *,
     series_r: Param,  # series_r = resistance (ohm) - fit variable for junction series resistance - type Param
     cap_0v: Param,  # cap_0v = capacitance (fF) - fit variable for the zero-bias junction capacitance - type Param
     ctx: Context,  # ctx = context (mixed units) - device and bank inputs inferred from earlier fit groups - type Context
-    cal10: Target,  # cal10 = measurement (target units) - G25 electro-optic bandwidth at reverse bias and the protocol to repeat it - type Target
+    cal10: Target,  # cal10 = measurement (target units) - LIGHTMATTER_2025 electro-optic bandwidth at reverse bias and the protocol to repeat it - type Target
 ) -> (
     dict[str, float]  # return = bandwidth (GHz) - modeled small-signal bandwidth at the measurement bias and detuning - type dict[str, float]
 ):
@@ -114,7 +114,7 @@ def _assembly_bandwidth_diagnostics(
     series_r: Param,  # series_r = resistance (ohm) - fit variable for junction series resistance - type Param
     cap_0v: Param,  # cap_0v = capacitance (fF) - fit variable for the zero-bias junction capacitance - type Param
     ctx: Context,  # ctx = context (mixed units) - device and bank inputs inferred from earlier fit groups - type Context
-    cal10: Target,  # cal10 = measurement (target units) - G25 electro-optic bandwidth at reverse bias and the protocol to repeat it - type Target
+    cal10: Target,  # cal10 = measurement (target units) - LIGHTMATTER_2025 electro-optic bandwidth at reverse bias and the protocol to repeat it - type Target
 ) -> (
     dict[str, Any]  # return = diagnostics (mixed units) - electrical pole, capacitance, resistance and optical linewidth under this fit - type dict[str, Any]
 ):

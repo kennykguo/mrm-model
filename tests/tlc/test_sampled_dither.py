@@ -1,4 +1,4 @@
-"""Sampled dither shapes on G26 (source ae9556b B1): the tone plan for out_rate / N tones, the priors' monitor noise,
+"""Sampled dither shapes on LIGHTMATTER_2026 (source ae9556b B1): the tone plan for out_rate / N tones, the priors' monitor noise,
 and the faithful core's ``dither_shape`` / ``tone_plan`` knobs."""
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import mrm.params as P
 from mrm.control.api import ControllerSpec
 from mrm.control.tlc.core import params as vparams
 from mrm.control.tlc.faithful_core import FaithfulCore
-from mrm.control.tlc.priors import assembly_g26_priors
+from mrm.control.tlc.priors import assembly_lightmatter_2026_priors
 from mrm.control.tlc.tone_plan import SAMPLED_N, validation_sampled_tone_plan_collisions, assembly_sampled_tone_plan
 
 TIER = "controller_interface.knowledge=[line_grid,ring_to_line,model_nominal]"
@@ -20,7 +20,7 @@ TIER = "controller_interface.knowledge=[line_grid,ring_to_line,model_nominal]"
 
 @pytest.fixture(scope="module")
 def spec():
-    cfg = P.io_load_device("g26", overrides=[TIER])
+    cfg = P.io_load_device("lightmatter_2026_eight_ring_transmitter", overrides=[TIER])
     return ControllerSpec.assembly_from_config(cfg, n_batch=1, nominal=cfg)
 
 
@@ -48,8 +48,8 @@ def test_every_sampled_tone_is_a_whole_even_number_of_output_samples():
         assert n == pytest.approx(round(n)) and round(n) % 2 == 0
 
 
-def test_priors_squelch_floor_is_the_g26_monitor_sigma(spec):
-    pp = assembly_g26_priors(spec).pp
+def test_priors_squelch_floor_is_the_lightmatter_2026_monitor_sigma(spec):
+    pp = assembly_lightmatter_2026_priors(spec).pp
     assert not pp.pd_shot and not pp.pd_johnson
     assert pp.physics_noise_floor_fs() == pytest.approx(pp.pd_noise_fs, rel=1e-12)
     assert len(pp.pd_offset_fs) == spec.n_rings and not any(pp.pd_offset_fs)
@@ -65,7 +65,7 @@ def test_faithful_core_uses_the_sampled_plan_for_sampled_shapes(spec, shape):
 
 def test_faithful_core_sine_keeps_the_grid_plan_unless_asked(spec):
     grid = FaithfulCore(spec, ts=1e-4, n_out=10)
-    assert grid.ctl.cp.dither_shape == "sine" and grid.ctl.cp.tone_freqs == assembly_g26_priors(spec).cp.tone_freqs
+    assert grid.ctl.cp.dither_shape == "sine" and grid.ctl.cp.tone_freqs == assembly_lightmatter_2026_priors(spec).cp.tone_freqs
     sampled = FaithfulCore(spec, ts=1e-4, n_out=10, tone_plan="sampled")
     assert sampled.ctl.cp.dither_shape == "sine" and sampled.ctl.cp.tone_freqs == assembly_sampled_tone_plan(spec.n_rings)
 

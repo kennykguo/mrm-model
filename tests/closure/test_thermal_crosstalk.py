@@ -1,13 +1,13 @@
-"""Compare the thermal crosstalk of the g26 interim model with the in-ring FEM thermal ROM.
+"""Compare the thermal crosstalk of the lightmatter_2026_eight_ring_transmitter interim model with the in-ring FEM thermal ROM.
 
-Read this first. Crosstalk is the heat that one ring's heater puts into a neighbour ring. The g26 interim model uses
+Read this first. Crosstalk is the heat that one ring's heater puts into a neighbour ring. The lightmatter_2026_eight_ring_transmitter interim model uses
 imec's published numbers (CO24-JOM, CO22-TCPMT: natural convection with an EIC on top; 3 % to the nearest ring,
 1.5 % floor to every other ring, first-order poles of 1.5-9 ms). The in-ring FEM ROM, solved with a TEC-held package
 (R_pkg 2 K/W), gives a 1.0 % nearest-neighbour coupling that reaches 63 % in 0.12 ms at the 50 um pitch, and a
 0.09 % floor at 1 mm.
 
-The G26 package is unpublished, so both are hypotheses (uncertainty.thermal.stack). The default keeps imec's numbers.
-The weight-0 choice side_by_side_tec_held (corner g26_tec_package) reproduces the FEM within the tolerances below.
+The LIGHTMATTER_2026 package is unpublished, so both are hypotheses (uncertainty.thermal.stack). The default keeps imec's numbers.
+The weight-0 choice side_by_side_tec_held (corner lightmatter_2026_eight_ring_transmitter_temperature_controlled_package) reproduces the FEM within the tolerances below.
 The open conflict is VALIDATION.md#closure-crosstalk-dynamics (the strict xfail test); the other tests guard the
 corner and the documented couplings.
 """
@@ -56,22 +56,22 @@ def _z0(system, i: int = 0) -> float:
     return _lag(system, system.ring_obs[i], system.heater_src[i])[0]
 
 
-@pytest.mark.xfail(strict=True, reason="VALIDATION.md#closure-crosstalk-dynamics: the g26 default (imec, natural "
+@pytest.mark.xfail(strict=True, reason="VALIDATION.md#closure-crosstalk-dynamics: the lightmatter_2026_eight_ring_transmitter default (imec, natural "
                                        "convection) crosstalk pole at the pitch is ~12x slower than the in-ring FEM "
-                                       "ROM's t63 (TEC-held package); the G26 package is unpublished")
-def test_g26_default_crosstalk_matches_the_fem_rom():
-    system = _nominal("g26").thermal.system
+                                       "ROM's t63 (TEC-held package); the LIGHTMATTER_2026 package is unpublished")
+def test_lightmatter_2026_default_crosstalk_matches_the_fem_rom():
+    system = _nominal("lightmatter_2026_eight_ring_transmitter").thermal.system
     _, tau = _lag(system, system.ring_obs[0], system.heater_src[1])
     _, t63, _ = _fem("heater", "ring_mode_weighted", 50.0)
     assert tau == pytest.approx(t63, rel=1.0)
 
 
 def test_tec_held_package_reaches_the_fem_crosstalk():
-    """The corner g26_tec_package (uncertainty.thermal.stack = side_by_side_tec_held) puts the nearest-neighbour
+    """The corner lightmatter_2026_eight_ring_transmitter_temperature_controlled_package (uncertainty.thermal.stack = side_by_side_tec_held) puts the nearest-neighbour
     crosstalk, its pole, the second neighbour and a die sensor 1 mm away within the FEM ROM's numbers (DC to 10 %,
     t63 to 1.3x), and the robustness set (the named corners) contains it."""
-    assert "g26_tec_package" in NAMED_CORNERS
-    system = _nominal("g26_tec_package").thermal.system
+    assert "lightmatter_2026_eight_ring_transmitter_temperature_controlled_package" in NAMED_CORNERS
+    system = _nominal("lightmatter_2026_eight_ring_transmitter_temperature_controlled_package").thermal.system
     z0 = _z0(system)
     dc, tau = _lag(system, system.ring_obs[0], system.heater_src[1])
     fdc, ft63, fz0 = _fem("heater", "ring_mode_weighted", 50.0)
@@ -85,8 +85,8 @@ def test_tec_held_package_reaches_the_fem_crosstalk():
     ddc, _ = _lag(system, die, system.heater_src[0])
     fdd, _, _ = _fem("heater", "temp_sensor", 1000.0)
     assert ddc / z0 == pytest.approx(fdd / fz0, rel=0.1)
-    # sampled g26 worlds never draw it (weight 0, a named corner only; appended last, so no draw changed)
-    pp = assembly_device_worlds(io_load_device("g26"), 256, 11)
+    # sampled lightmatter_2026_eight_ring_transmitter worlds never draw it (weight 0, a named corner only; appended last, so no draw changed)
+    pp = assembly_device_worlds(io_load_device("lightmatter_2026_eight_ring_transmitter"), 256, 11)
     choices = pp.world_choices["thermal.stack"]
     assert choices[-1] == "side_by_side_tec_held"
     assert choices.index("side_by_side_tec_held") not in set(np.unique(pp.world["thermal.stack"]))
@@ -94,16 +94,16 @@ def test_tec_held_package_reaches_the_fem_crosstalk():
 
 def test_far_site_floor_is_the_package_term():
     """The site law's floor (imec 1.5 %, measured to 300 um with natural convection) applies
-    at any distance, so the g26 die sensor 1 mm from the bank sees each heater with 1.5 % of Z_heater->ring (85 K/W,
+    at any distance, so the lightmatter_2026_eight_ring_transmitter die sensor 1 mm from the bank sees each heater with 1.5 % of Z_heater->ring (85 K/W,
     one 9 ms pole), 33x the FEM ROM's TEC-held package. It is now its own key, ring.thermal.site_floor_frac, equal to
     xt_floor_frac in every hypothesis except side_by_side_tec_held (0.09 %, the FEM at 1 mm), so the default plant is
     unchanged."""
-    system = _nominal("g26").thermal.system
+    system = _nominal("lightmatter_2026_eight_ring_transmitter").thermal.system
     z0 = _z0(system)
     die = system.helper_observer_index("temp_sensor", name="die0")
     dc, tau = _lag(system, die, system.heater_src[0])
     assert dc / z0 == pytest.approx(0.015, rel=1e-9) and tau == pytest.approx(8.99e-3)
-    for name, frac in (("g26_tec_package", 0.0009),):
+    for name, frac in (("lightmatter_2026_eight_ring_transmitter_temperature_controlled_package", 0.0009),):
         s2 = _nominal(name).thermal.system
         assert _lag(s2, s2.helper_observer_index("temp_sensor", name="die0"), s2.heater_src[0])[0] / _z0(s2) == \
             pytest.approx(frac, rel=1e-9)
@@ -111,6 +111,6 @@ def test_far_site_floor_is_the_package_term():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         for alts in ({"uncertainty.thermal.stack": "stacked_eic"}, {"uncertainty.thermal.family": "textbook"}):
-            pp = assembly_device_worlds(io_load_device("g26", alts=alts), 1, 0, uncertainty="nominal", variation="off")
+            pp = assembly_device_worlds(io_load_device("lightmatter_2026_eight_ring_transmitter", alts=alts), 1, 0, uncertainty="nominal", variation="off")
             it = pp.thermal.inputs.interim
             np.testing.assert_array_equal(it["site_floor_frac"], it["xt_floor_frac"])

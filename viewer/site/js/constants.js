@@ -53,7 +53,7 @@ export function renderDistances(host, meta, ring) {
   const site = d.ring_to_site_um.aggressor ? 'aggressor' : Object.keys(d.ring_to_site_um)[0];
   const row = (k, v, p) => `<tr><th scope="row">${esc(k)}</th><td>${v}${prov(p)}</td></tr>`;
   const die = Object.keys(d.ring_to_temp_sensor_um)[0];
-  host.innerHTML = '<b>Distances</b> (centre to centre, from the preset; the G26 layout is not published)' +
+  host.innerHTML = '<b>Distances</b> (centre to centre, from the preset; the LIGHTMATTER_2026 layout is not published)' +
     `<table class="mini dist"><tbody>${
       row('Ring pitch', fmt(d.ring_pitch_um[0], 'µm'), pv['layout.ring_pitch_um'])
     }${row('Ring radius (r_ref)', fmt(d.ring_radius_um, 'µm', 3), pv['ring.geometry.radius_um'])

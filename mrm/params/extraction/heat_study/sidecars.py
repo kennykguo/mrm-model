@@ -18,19 +18,19 @@ from mrm.params.extraction.heat_study.uncertainty import packing_assumption_rang
 
 
 # propagate stage (no solver)
-# rom_dc_scale per dlambda/dT hypothesis for every g25_consistency variant - (FSR/P_FSR) / (Z * dlambda/dT).
-# g25 - the stored g25_consistency record.
+# rom_dc_scale per dlambda/dT hypothesis for every lightmatter_2025_consistency variant - (FSR/P_FSR) / (Z * dlambda/dT).
+# lightmatter_2025 - the stored lightmatter_2025_consistency record.
 # hyp - the hypotheses of `physics_dlambda_dt_hypotheses`.
-def physics_g25_rom_dc_scales(
-    g25: dict,  # g25 = g25 record (mixed units) - stored g25_consistency record with efficiency_nm_per_mw and variants - type dict
+def physics_lightmatter_2025_rom_dc_scales(
+    lightmatter_2025: dict,  # lightmatter_2025 = lightmatter_2025 record (mixed units) - stored lightmatter_2025_consistency record with efficiency_nm_per_mw and variants - type dict
     hyp: dict,  # hyp = hypotheses (pm/K) - dlambda/dT records with pm_per_k, keyed by name - type dict
 ) -> (
     list  # return = scales (1) - rom_dc_scale by hypothesis name for each variant - type list of dicts
 ):
-    eff = float(g25["efficiency_nm_per_mw"])
+    eff = float(lightmatter_2025["efficiency_nm_per_mw"])
     # rom_dc_scale = efficiency / (dlambda/dT) / Z, with nm/mW converted to pm/mW and Z in K/mW.
     return [{h: eff * 1e3 / hv["pm_per_k"] / v["z_heater_ring_k_per_mw"] for h, hv in hyp.items()}
-            for v in g25["variants"]]
+            for v in lightmatter_2025["variants"]]
 
 
 # select stored analytic-check records with relative disagreement above rel.
@@ -78,7 +78,7 @@ def validation_analytic_disagreements(
 # Bookkeeping derived from numbers that a sidecar already holds (no solver. used by --stage propagate).
 # fill mesh.convergence.conservative_bound, inputs.assumption_ranges, and rom.taus_note.
 # record analytic mismatches in stages.crosscheck_analytic.disagreements_above_1pct.
-# recompute g25_consistency rom_dc_scale for each current dlambda/dT hypothesis.
+# recompute lightmatter_2025_consistency rom_dc_scale for each current dlambda/dT hypothesis.
 # use the same hypothesis set as physics_rom_dc_scale.
 # Changes `d` in place and returns it.
 def packing_derived_sidecar_fields(
@@ -100,15 +100,15 @@ def packing_derived_sidecar_fields(
     # list analytic disagreements when the analytic stage has results.
     if ca.get("results"):
         ca["disagreements_above_1pct"] = validation_analytic_disagreements(ca)
-    g25 = ((d.get("stages") or {}).get("uncertainty") or {}).get("g25_consistency")
-    # re-evaluate the g25 scales when the uncertainty stage stored its variants.
-    if g25 and g25.get("variants"):
+    lightmatter_2025 = ((d.get("stages") or {}).get("uncertainty") or {}).get("lightmatter_2025_consistency")
+    # re-evaluate the lightmatter_2025 scales when the uncertainty stage stored its variants.
+    if lightmatter_2025 and lightmatter_2025.get("variants"):
         hyp = physics_dlambda_dt_hypotheses(film_nm)
         # attach each variant's scales by hypothesis.
-        for v, sc in zip(g25["variants"], physics_g25_rom_dc_scales(g25, hyp)):
+        for v, sc in zip(lightmatter_2025["variants"], physics_lightmatter_2025_rom_dc_scales(lightmatter_2025, hyp)):
             v["rom_dc_scale_by_hypothesis"] = sc
-        g25["dlambda_dt_hypotheses"] = hyp
-        g25["hypotheses_note"] = ("rom_dc_scale_by_hypothesis re-evaluated by --stage propagate from the stored "
+        lightmatter_2025["dlambda_dt_hypotheses"] = hyp
+        lightmatter_2025["hypotheses_note"] = ("rom_dc_scale_by_hypothesis re-evaluated by --stage propagate from the stored "
                                   "z_heater_ring_k_per_mw with the hypotheses above (the same set as rom_dc_scale)")
     return d
 

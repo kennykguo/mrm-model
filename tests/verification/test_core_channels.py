@@ -33,7 +33,7 @@ def test_v1_channel_list_defaults():
     assert c["temp.die"].shape == ("B", 1)
     assert (c["tx.assignment"].min, c["tx.assignment"].max, c["tx.assignment"].init) == (-1, 7, -1)
     b = c["tx.bias"]
-    assert b.offset == 1.0 and abs(b.offset + b.scale * b.max - 3.75) < 1e-12      # G26 axis 1.0-3.75 V
+    assert b.offset == 1.0 and abs(b.offset + b.scale * b.max - 3.75) < 1e-12      # LIGHTMATTER_2026 axis 1.0-3.75 V
     assert c["rx.error_count"].rate_hz == 0.5                                       # one count per 2.0 s
     assert c["monitor_valid"].init == 1 and c["monitor_valid"].dtype == "bool"
     assert "heater.readback_v" not in c and "laser.tune" not in c                  # absent hardware

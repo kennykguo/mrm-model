@@ -41,7 +41,7 @@ function sampleText(key, value, s) {
 }
 let die;
 async function bankScene(host, p, actions) {
-  if (!/g26/i.test(p.data.device || '') || p.data.rings !== 8) return null;
+  if (!/lightmatter_2026_eight_ring_transmitter/i.test(p.data.device || '') || p.data.rings !== 8) return null;
   try {
     const [{ Scene3D }, meta] = await Promise.all([import('./scene3d.js'), getJSON('data/meta.json')]);
     if (!host.isConnected || meta.n_rings !== p.data.rings) return null;
@@ -58,7 +58,7 @@ async function bankScene(host, p, actions) {
     add(
       host,
       'p',
-      'G26 reference layout. Ring colors show this bank’s saved readings. The surface is schematic.',
+      'LIGHTMATTER_2026 reference layout. Ring colors show this bank’s saved readings. The surface is schematic.',
       'foot',
     );
     return die.scene;

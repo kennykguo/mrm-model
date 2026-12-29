@@ -35,7 +35,7 @@ from mrm.sim.metrics import RecordSpec
 CC = shutil.which("cc") or shutil.which("clang") or shutil.which("gcc")
 pytestmark = pytest.mark.skipif(CC is None, reason="no C compiler on the PATH")
 ROOT = Path(__file__).resolve().parents[2]
-GOLDEN_VEC = ROOT / "tests" / "golden" / "vectors" / "fxp_pi__g26__aggressor_square.npz"
+GOLDEN_VEC = ROOT / "tests" / "golden" / "vectors" / "fxp_pi__lightmatter_2026_eight_ring_transmitter__aggressor_square.npz"
 RUN = dict(uncertainty="nominal", variation="off", seeds=0, heater_code="locked_steady_state", settle=True)
 REC = [RecordSpec("detuning_m", 1, "last"), RecordSpec("heater_code", 10, "last")]
 
@@ -48,7 +48,7 @@ def scenario():
 def cfg():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return params.io_load_device("g26")
+        return params.io_load_device("lightmatter_2026_eight_ring_transmitter")
 
 
 @pytest.fixture(scope="module")
@@ -238,7 +238,7 @@ def test_c_refuses_another_spec(spec, tmp_path):
     frame layout (another knowledge list): the C side compares the HELLO's spec fingerprint and refuses."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        c3 = params.io_load_device("g26", overrides=["controller_interface.knowledge=[line_grid,ring_to_line,heater_law]"])
+        c3 = params.io_load_device("lightmatter_2026_eight_ring_transmitter", overrides=["controller_interface.knowledge=[line_grid,ring_to_line,heater_law]"])
     s3 = bridge.assembly_controller_spec(c3, scenario(), 1)
     lay = bridge.FrameLayout.assembly_from_spec(s3, "minimal")
     assert lay.helper_layout_fingerprint() == bridge.FrameLayout.assembly_from_spec(spec, "minimal").helper_layout_fingerprint()

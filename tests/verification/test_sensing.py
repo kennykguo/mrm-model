@@ -30,7 +30,7 @@ from mrm.plant import sensing
 from mrm.units import K_B, Q_E
 
 T25 = 298.15       # K, 25 degC (the dark-current reference temperature)
-I_MON = 15e-6      # A, read-off G26 monitor current (Lightmatter notes: 15.5 +- 0.5 uA); a representative point
+I_MON = 15e-6      # A, read-off LIGHTMATTER_2026 monitor current (Lightmatter notes: 15.5 +- 0.5 uA); a representative point
 P_MON = 15e-6      # W at R = 1 A/W
 
 

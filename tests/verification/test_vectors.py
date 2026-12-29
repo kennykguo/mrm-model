@@ -7,8 +7,8 @@ recording is transparent, that the files (npz, hex, Verilog header) round-trip, 
 observations through the same fixed-point controller reproduces the actions bit for bit (numba, the Python protocol,
 the compiled ABI, NUMBA_DISABLE_JIT=1, and the committed golden vector file).
 
-Run: g26 nominal world, settled warm start at the steady-state lock codes, mrm.control.fxp.FxpPi, a direct square
-aggressor (0.05 W at the g26 aggressor site, period 2 ms, phase 1 ms) for 4 ms: 400 controller edges, the heater
+Run: lightmatter_2026_eight_ring_transmitter nominal world, settled warm start at the steady-state lock codes, mrm.control.fxp.FxpPi, a direct square
+aggressor (0.05 W at the lightmatter_2026_eight_ring_transmitter aggressor site, period 2 ms, phase 1 ms) for 4 ms: 400 controller edges, the heater
 codes of rings 0-7 move by 2867 ... 203 codes (the integrators work; measured 2026-10-10).
 """
 from __future__ import annotations
@@ -34,7 +34,7 @@ from mrm.sim import bridge, runner, vectors
 from mrm.sim.metrics import RecordSpec
 
 ROOT = Path(__file__).resolve().parents[2]                                   # repository root
-GOLDEN_VEC = ROOT / "tests" / "golden" / "vectors" / "fxp_pi__g26__aggressor_square.npz"   # the committed recording
+GOLDEN_VEC = ROOT / "tests" / "golden" / "vectors" / "fxp_pi__lightmatter_2026_eight_ring_transmitter__aggressor_square.npz"   # the committed recording
 # run options: nominal world, settled warm start at the locked steady-state heater codes
 RUN = dict(uncertainty="nominal", variation="off", seeds=0, heater_code="locked_steady_state", settle=True)
 DURATION_S = 4e-3                                                            # s, 400 controller edges
@@ -43,7 +43,7 @@ REC = [RecordSpec("detuning_m", 10, "mean"), RecordSpec("heater_code", 10, "last
 
 
 def _aggressor_scenario():
-    """A direct square aggressor: 0.05 W at the g26 aggressor site, period 2 ms, duty 0.5, phase 1 ms."""
+    """A direct square aggressor: 0.05 W at the lightmatter_2026_eight_ring_transmitter aggressor site, period 2 ms, duty 0.5, phase 1 ms."""
     return library.assembly_aggressor_direct(waveform="square", power_w=0.05, period_s=2e-3, duty=0.5, phase_s=1e-3)
 
 
@@ -51,7 +51,7 @@ def _aggressor_scenario():
 def cfg():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return params.io_load_device("g26")
+        return params.io_load_device("lightmatter_2026_eight_ring_transmitter")
 
 
 @pytest.fixture(scope="module")
@@ -226,14 +226,14 @@ def test_replay_detects_a_different_controller(recorded, spec):
 def test_replay_needs_the_same_interface(recorded, cfg):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        c2 = params.io_load_device("g26", overrides=["controller_interface.bind.tx.bias=controller", "scenario.bias_v=null"])
+        c2 = params.io_load_device("lightmatter_2026_eight_ring_transmitter", overrides=["controller_interface.bind.tx.bias=controller", "scenario.bias_v=null"])
     with pytest.raises(vectors.VectorError, match="layout"):
         vectors.validation_replay_controller(FxpPi(), recorded.vectors, bridge.assembly_controller_spec(c2, _aggressor_scenario(), 1))
     with pytest.raises(vectors.VectorError, match="layout"):          # B is part of the layout (dims)
         vectors.validation_replay_controller(FxpPi(), recorded.vectors, bridge.assembly_controller_spec(cfg, _aggressor_scenario(), 2), check_spec=False)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        c3 = params.io_load_device("g26", overrides=["controller_interface.knowledge=[line_grid,ring_to_line,heater_law]"])
+        c3 = params.io_load_device("lightmatter_2026_eight_ring_transmitter", overrides=["controller_interface.knowledge=[line_grid,ring_to_line,heater_law]"])
     s3 = bridge.assembly_controller_spec(c3, _aggressor_scenario(), 1)                            # same layout, other knowledge
     with pytest.raises(vectors.VectorError, match="ControllerSpec"):
         vectors.validation_replay_controller(FxpPi(), recorded.vectors, s3)
@@ -335,7 +335,7 @@ def test_golden_vector_file_matches_todays_plant():
     """The plant still produces the committed observations (a plant change shows up here, like the golden traces;
     a failure means: regenerate tests/golden/vectors with a CHANGELOG line, after checking why)."""
     # The recorded device used an unsplit resonance. Keep that assumption explicit when comparing recorded words.
-    cfg = params.io_load_device("g26", overrides={"ring.optics.backscatter_splitting_ghz": 0.0})
+    cfg = params.io_load_device("lightmatter_2026_eight_ring_transmitter", overrides={"ring.optics.backscatter_splitting_ghz": 0.0})
     recorded = vectors.io_run_recorded(cfg, FxpPi(), _aggressor_scenario(), duration_s=DURATION_S, record=REC, **RUN)
     v = vectors.io_load_vectors(GOLDEN_VEC)
     assert v.spec_fingerprint == recorded.vectors.spec_fingerprint

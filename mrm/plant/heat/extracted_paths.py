@@ -243,7 +243,7 @@ def assembly_extracted_heat_paths(
 
     # include drivers at explicit layout sites.
     # an explicitly requested driver may use the ROM default offset.
-    # G26 places its drivers on a separate EIC beside the PIC.
+    # LIGHTMATTER_2026 places its drivers on a separate EIC beside the PIC.
     driver_offset_um = None
     # use extracted driver heating when both the source and its request are present.
     if "driver" in rom.sources and driver_requested:

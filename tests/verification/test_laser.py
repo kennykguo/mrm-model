@@ -3,7 +3,7 @@
 Read this first
 ---------------
 The laser bank gives each line its optical frequency (Hz) and power (W) at every tick. These verification tests check
-the line tables of G26 and L20 against the printed grids, the static frequency error per device, the frequency and
+the line tables of LIGHTMATTER_2026 and L20 against the printed grids, the static frequency error per device, the frequency and
 power drift (linear and random walk; a pure function of scenario time, so the step size and time compression do not
 change it), the relative intensity noise (RIN) discretization, the scenario inputs (line enable, power scale,
 frequency offset, tuning), the batch and thread invariance of the counter-based random streams, and identical results
@@ -25,9 +25,9 @@ DT = 1e-6   # s, plant tick
 
 
 def _laser_bank(B=1, lines=None, seeds=0, tcomp=1.0, **kw):
-    """A LaserBank of B worlds (default: the G26 TX lines at 10 mW) with seed base ``seeds`` and time compression
+    """A LaserBank of B worlds (default: the LIGHTMATTER_2026 TX lines at 10 mW) with seed base ``seeds`` and time compression
     tcomp. Keyword arguments override the LaserHw.assembly_laser_hardware inputs."""
-    lines = laser.assembly_interleaved_g26_grid().helper_select_direction("tx") if lines is None else lines
+    lines = laser.assembly_interleaved_lightmatter_2026_grid().helper_select_direction("tx") if lines is None else lines
     base = dict(power_w=10e-3)
     base.update(kw)
     hw = laser.LaserHw.assembly_laser_hardware(B, DT, lines, **base)
@@ -36,11 +36,11 @@ def _laser_bank(B=1, lines=None, seeds=0, tcomp=1.0, **kw):
 
 # ---------------------------------------------------------------------------------------------------------- line tables
 
-def test_g26_line_table_grid():
-    """G26: 2 x 8 lines, 400 GHz grid per direction, the two sets offset by 200 GHz, centred at 1310 nm (printed,
+def test_lightmatter_2026_line_table_grid():
+    """LIGHTMATTER_2026: 2 x 8 lines, 400 GHz grid per direction, the two sets offset by 200 GHz, centred at 1310 nm (printed,
     LM26-P section 2). The comb spans 1301.47-1318.64 nm (read-off 1301.5-1318.9 nm, HC slide 17), and its 8
     highest-frequency lines are the PAT-4 example grid (printed to 0.01 nm)."""
-    t = laser.assembly_interleaved_g26_grid()
+    t = laser.assembly_interleaved_lightmatter_2026_grid()
     assert t.helper_line_count == 16 and np.all(np.diff(t.freq_hz) > 0)
     assert np.mean(t.freq_hz) == pytest.approx(C0 / 1310e-9, rel=1e-14)
     np.testing.assert_allclose(np.diff(t.freq_hz), 200e9, rtol=1e-12)
@@ -71,7 +71,7 @@ def test_l20_and_grid_tables():
 
 
 def test_line_table_records_roundtrip():
-    t = laser.assembly_interleaved_g26_grid()
+    t = laser.assembly_interleaved_lightmatter_2026_grid()
     back = laser.LineTable.assembly_lines_from_records(t.packing_channel_plan_records())
     np.testing.assert_allclose(back.freq_hz, t.freq_hz, rtol=1e-15)
     np.testing.assert_array_equal(back.direction, t.direction)
@@ -83,7 +83,7 @@ def test_line_table_records_roundtrip():
 # ----------------------------------------------------------------------------------------------- static frequency error
 
 def test_static_error_bounds_and_module_correlation():
-    lines = laser.assembly_interleaved_g26_grid()
+    lines = laser.assembly_interleaved_lightmatter_2026_grid()
     seeds = np.arange(500)
     e = laser.physics_static_frequency_errors(seeds, lines, 20e9)
     assert e.shape == (500, 16) and np.abs(e).max() <= 20e9 and np.abs(e).max() > 18e9
@@ -247,7 +247,7 @@ _NOJIT_SCRIPT = r"""
 import numpy as np
 from mrm.core import rng
 from mrm.plant import laser
-hw = laser.LaserHw.assembly_laser_hardware(2, 1e-6, laser.assembly_interleaved_g26_grid(), power_w=5e-3, f_rw_hz_per_rt_s=1e6, p_rw_per_rt_s=1e-4,
+hw = laser.LaserHw.assembly_laser_hardware(2, 1e-6, laser.assembly_interleaved_lightmatter_2026_grid(), power_w=5e-3, f_rw_hz_per_rt_s=1e6, p_rw_per_rt_s=1e-4,
                          rho_f=0.4, rin_per_hz=1e-14, depth=30)
 bank = laser.LaserBank(hw, rng.assembly_world_seeds(4, 2))
 out = [np.concatenate(bank.physics_emit_tick(k), axis=1).copy() for k in range(0, 20000, 1999)]

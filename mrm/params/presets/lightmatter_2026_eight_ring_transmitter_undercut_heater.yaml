@@ -3,8 +3,8 @@
 # a slower heater node, and the silicide TCR.
 extends: lightmatter_2026_eight_ring_transmitter
 meta:
-  name: g26_undercut
+  name: lightmatter_2026_eight_ring_transmitter_undercut_heater
   kind: corner
-  description: "g26 with uncertainty.thermal.family pinned to silicide_undercut"
+  description: "lightmatter_2026_eight_ring_transmitter with uncertainty.thermal.family pinned to silicide_undercut"
 alts:
   uncertainty.thermal.family: silicide_undercut

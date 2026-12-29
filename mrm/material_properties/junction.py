@@ -207,7 +207,7 @@ HEATER_ROM_FAMILY_MAP = dict(io_material_data()["heater_tcr_family"]["rom_family
 # w 4.5e-3 (2.0-4.6e-3. bulk 4.5e-3, thin-film value set by deposition).
 # cu 3.9e-3 (assumed).
 # `family` may also be a thermal-ROM family name (`HEATER_ROM_FAMILY_MAP`).
-# the textbook's G25 fit is 1e-3 /K, the low end of doped Si.
+# the textbook's LIGHTMATTER_2025 fit is 1e-3 /K, the low end of doped Si.
 def physics_heater_temperature_coefficient(
     family: str,  # family = family (1) - heater material or measured thermal-response family - type str scalar
     corner: str = 'nominal',  # corner = corner (1) - nominal value or an uncertainty endpoint listed in the source record - type str scalar

@@ -1,4 +1,4 @@
-# Bounds from the fact that the G26 link works (07 P0-5, section 4.5). FROZEN on 2026-10-09, before any fitting.
+# Bounds from the fact that the LIGHTMATTER_2026 link works (07 P0-5, section 4.5). FROZEN on 2026-10-09, before any fitting.
 #
 # A bound is a necessary condition: a plant world (one draw of the uncertainty set) that violates it is inconsistent
 # with Lightmatter's published, working link, whatever controller is used. Bounds demote hypotheses to stress corners;
@@ -42,8 +42,8 @@ targets:
       p_in_dbm: null
       port: through
       loop: closed
-      grid: 8 lines per direction on a 400 GHz grid centred at 1310 nm (G26, printed)
-    generation: G26
+      grid: 8 lines per direction on a 400 GHz grid centred at 1310 nm (LIGHTMATTER_2026, printed)
+    generation: LIGHTMATTER_2026
     source: [LM26-P, LM-P, PAT-4]
     locator: LM26-P section 2 and Fig. 1 caption (grid, interleaver keeps the RX comb off the TX bus); LM-P section 2 (1.8 THz design); PAT-4 (FSR < 11.44 nm)
     provenance: derived
@@ -68,10 +68,10 @@ targets:
       Below 1.0 FWHM the penalty (>= 1 dB IL and about -5 dB crosstalk on every lane) is inconsistent with a link that
       closed at BER < 1e-9 with the published margins: hard failure. 1.0 to 2.0 FWHM is marginal: soft failure.
     bounds: >-
-      The FSR hypothesis (07 P1-6) together with Q_L. It is why the "G25 cluster" (1.53 THz) and "PDK size" (1.60 THz)
+      The FSR hypothesis (07 P1-6) together with Q_L. It is why the "LIGHTMATTER_2025 cluster" (1.53 THz) and "PDK size" (1.60 THz)
       FSRs are stress hypotheses, not defaults, and why only the edges of 07's window A (1.32-1.34 and 1.46-1.48 THz)
       are consistent with a working link.
-    data_points: [g26_link/works_16_lanes]
+    data_points: [lightmatter_2026_link/works_16_lanes]
     uses: [CAL-1]
     status: active
 
@@ -96,7 +96,7 @@ targets:
     conditions_note: >-
       T0 = 25 degC is assumed for the 7.6 nm offset (its reference temperature is unknown). The hot end is the printed
       loop-closed junction range, 105 degC; the soak trace reaches about 108 degC (read-off).
-    generation: G26
+    generation: LIGHTMATTER_2026
     source: [LM26-P, LM26-S, HC]
     locator: LM26-P Fig. 3(a) (TEC soak, all lanes BER < 1e-9); LM26-S slide 9 and HC slide 16 (loop closed over 0 to 105 degC)
     provenance: derived
@@ -113,10 +113,10 @@ targets:
     tolerance_basis: The inequality itself.
     bounds: dlambda/dT, the self-heating gain and the power at the ring, jointly (07 4.5).
     caveats: >-
-      7.6 nm is a G25 number; G26 may stagger its rings. A continuous BER below 1e-9 over the soak suggests no hop, but
+      7.6 nm is a LIGHTMATTER_2025 number; LIGHTMATTER_2026 may stagger its rings. A continuous BER below 1e-9 over the soak suggests no hop, but
       the 2 s BER sampling could hide one, and Lightmatter's own patent allows a barrel-shift remap when heater power is
       excessive (PAT-1), which would be a legal alternative to "no hop".
-    data_points: [g26_soak/all_lanes_ber_lt_1e9, g26_slide9_closed/locked_0_to_105c]
+    data_points: [lightmatter_2026_soak/all_lanes_ber_lt_1e9, lightmatter_2026_slide9_closed/locked_0_to_105c]
     uses: [CAL-7, CAL-6, CAL-1, CAL-5]
     status: active
 
@@ -138,7 +138,7 @@ targets:
       p_in_dbm: null
       port: drop
       loop: closed
-    generation: G26
+    generation: LIGHTMATTER_2026
     source: LM26-S
     locator: >-
       LM26-S slide 10, embedded image (PDF object 184), third panel "MRM Drop-Port PD Error Signal" (axis "Signed %
@@ -166,7 +166,7 @@ targets:
     tolerance: {kind: band, lo: -1.9, hi: 3.0, slack: 0.3, either_sign: true}
     tolerance_basis: The published band plus its read-off uncertainty; either sign, because the slide's sign convention is unpublished.
     bounds: tau_fast and the aggressor thermal path together (07 4.5); a plant world in which no causal controller can do this is too slow or its aggressor too strong.
-    data_points: [g26_slide10_error/band_at_cusps]
+    data_points: [lightmatter_2026_slide10_error/band_at_cusps]
     uses: [CAL-13a, CAL-8]
     status: active
 
@@ -188,7 +188,7 @@ targets:
       port: drop
       loop: closed
       period_s: 0.1
-    generation: G26
+    generation: LIGHTMATTER_2026
     source: LM26-P
     locator: OFC 2026 M4B.3 Fig. 3(b), green trace, and section 3.2 text ("remained stable")
     provenance: read-off
@@ -215,7 +215,7 @@ targets:
     tolerance: {kind: band, lo: -0.5, hi: 0.5, slack: 0.0}
     tolerance_basis: 07 4.5 ("about +-0.5 uA, read-off"); symmetric, so the sign convention does not matter.
     bounds: As BND-3a, for the slower but differently shaped 808 degC/s run.
-    data_points: [g26_fig3b/monitor_flatness]
+    data_points: [lightmatter_2026_fig3b/monitor_flatness]
     uses: [CAL-13b, CAL-8]
     status: active
 
@@ -234,7 +234,7 @@ targets:
       p_in_dbm: 0.0
       port: through
       loop: closed
-    generation: G26
+    generation: LIGHTMATTER_2026
     source: [LM26-S, HC]
     locator: OFC 2026 deck slide 9 and HC slide 16, loop-closed map ("< 1 dB" spread)
     provenance: printed
@@ -249,6 +249,6 @@ targets:
     bounds: >-
       `dln_alpha_dT_heater_per_k`: only a heater-temperature loss mechanism produces a closed-loop ER drift with
       ambient (07 P1-5, 4.5).
-    data_points: [g26_slide9_closed/spread_db]
+    data_points: [lightmatter_2026_slide9_closed/spread_db]
     uses: [CAL-14]
     status: active

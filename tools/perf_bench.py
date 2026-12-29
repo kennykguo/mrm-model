@@ -4,12 +4,12 @@
     .venv/bin/python tools/perf_bench.py --cases b1 --reps 7 --ticks 3000
     .venv/bin/python tools/perf_bench.py --set sh_tol_k=1e-7   # Plant keyword overrides (python literals)
 
-Read this first. Each case builds one g26 plant, runs it open loop (no controller) for 300 warm-up ticks, then
+Read this first. Each case builds one lightmatter_2026_eight_ring_transmitter plant, runs it open loop (no controller) for 300 warm-up ticks, then
 times ``--reps`` repeats of ``--ticks`` ticks with the compiled kernel. The cases:
 
-  b1      B = 1 world, fixed substeps, g26 sampled world with seed 7, sim.reset_ramp_s = 1e-4, heaters at code_min
+  b1      B = 1 world, fixed substeps, lightmatter_2026_eight_ring_transmitter sampled world with seed 7, sim.reset_ramp_s = 1e-4, heaters at code_min
           (rings cold). This is the compute-budget case of tests/perf/test_perf.py.
-  b1lock  B = 1, fixed substeps, g26 nominal world settled at the steady-state lock codes (a locked bank)
+  b1lock  B = 1, fixed substeps, lightmatter_2026_eight_ring_transmitter nominal world settled at the steady-state lock codes (a locked bank)
   b64     B = 64 worlds, fixed substeps, 8 threads, seeds 7; the time is per world-tick (us per tick / 64)
 
 Each case reports the median (and min, max) wall time per world-tick in us, the CPU time per world-tick
@@ -43,7 +43,7 @@ WARMUP_TICKS = 300          # open-loop ticks before the timed repeats
 
 
 def bench_plant(n_worlds, plant_kw, *, locked=False, policy="fixed"):
-    """The g26 Plant of a case (also used by tools/perf_profile.py and tools/perf_tick_prof.py).
+    """The lightmatter_2026_eight_ring_transmitter Plant of a case (also used by tools/perf_profile.py and tools/perf_tick_prof.py).
 
     locked=False: ``n_worlds`` sampled worlds (seeds 7), sim.reset_ramp_s = 1e-4, heaters at code_min.
     locked=True: the nominal world, reset on the hot branch and settled at the steady-state lock codes.
@@ -51,10 +51,10 @@ def bench_plant(n_worlds, plant_kw, *, locked=False, policy="fixed"):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         if locked:
-            cfg = params.io_load_device("g26")
+            cfg = params.io_load_device("lightmatter_2026_eight_ring_transmitter")
             _, pp, _ = runner.assembly_run_inputs(cfg, batch=n_worlds, seeds=0, uncertainty="nominal", variation="off")
         else:
-            cfg = params.io_load_device("g26", overrides=["sim.reset_ramp_s=1e-4"])
+            cfg = params.io_load_device("lightmatter_2026_eight_ring_transmitter", overrides=["sim.reset_ramp_s=1e-4"])
             pp = params.assembly_device_worlds(cfg, n_worlds, seeds=7)
         scenario = scenario_registry.assembly_scenario_from_config(cfg)
         spec = ControllerSpec.assembly_from_config(cfg, n_batch=n_worlds, nominal=cfg, scenario_drives=scenario.helper_owned_actuators,

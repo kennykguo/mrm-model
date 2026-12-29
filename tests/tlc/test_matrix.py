@@ -66,9 +66,9 @@ def test_shipped_mismatch_runs_cover_the_corner_table_with_the_model_based_compa
 
 def test_corner_mapping_without_knowledge_defaults_to_corner_priors():
     matrix = {"controllers": [{"name": "tlc", "params": {"core": "faithful"}}, {"name": "pi_lock_c"}],
-              "corners": {"presets": ["g26_fast_thermal"], "experiments": ["a.yaml"], "controllers": ["tlc"]}}
+              "corners": {"presets": ["lightmatter_2026_eight_ring_transmitter_fast_heat_response"], "experiments": ["a.yaml"], "controllers": ["tlc"]}}
     runs = tlc_matrix.expand_corners(matrix)
-    assert [(r[0], r[1]["name"], r[3], r[4]) for r in runs] == [("a.yaml", "tlc", "g26_fast_thermal", "corner")]
+    assert [(r[0], r[1]["name"], r[3], r[4]) for r in runs] == [("a.yaml", "tlc", "lightmatter_2026_eight_ring_transmitter_fast_heat_response", "corner")]
 
 
 def test_corner_variants_list_and_knowledge_filter():
@@ -91,5 +91,5 @@ def test_unknown_corner_knowledge_is_refused():
 
 
 def test_corner_alts_come_from_the_preset():
-    assert tlc_matrix.corner_alts("g26_fast_thermal") == {"uncertainty.thermal.time_scale_fast": "low",
+    assert tlc_matrix.corner_alts("lightmatter_2026_eight_ring_transmitter_fast_heat_response") == {"uncertainty.thermal.time_scale_fast": "low",
                                                           "uncertainty.thermal.time_scale_slow": "low"}

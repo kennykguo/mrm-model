@@ -37,7 +37,7 @@ from mrm.validation.reporting.provenance import (
 def _helper_section_identifiability(
     cfg: Config,  # cfg = preset (declared units) - loaded device configuration whose calibrated leaves are audited - type Config
     data: Mapping,  # data = sections (mixed units) - cached report data with the identifiability part - type Mapping
-    preset: str,  # preset = device (1) - G26 preset named in the report - type str
+    preset: str,  # preset = device (1) - LIGHTMATTER_2026 preset named in the report - type str
     chart_dir: Path,  # chart_dir = charts (1) - folder for the section 3 charts - type Path
     charts: bool,  # charts = draw (1) - write chart files as well as linking them - type bool scalar
     report_dir: Path,  # report_dir = directory (1) - folder containing the Markdown report - type Path
@@ -50,7 +50,7 @@ def _helper_section_identifiability(
     else:
         # describe the Jacobian screen from the cached part.
         svd = ident_part.get("svd") or {}
-        # name the step as a percentage of the prior range, and the preset as uncalibrated for g26 or calibrated otherwise.
+        # name the step as a percentage of the prior range, and the preset as uncalibrated for lightmatter_2026_eight_ring_transmitter or calibrated otherwise.
         out += [f"Jacobian of the calibration replicas (calibration targets only; the scenario calibrations "
                 f"{', '.join(SCENARIO_REPLICAS)} and the never-fitted CAL-6 left out) with respect to "
                 f"{len(ident_part['params'])} candidate parameters of the calibration targets, by central differences "
@@ -62,7 +62,7 @@ def _helper_section_identifiability(
                 "prior range) is 1.96 sigma <= 0.5, i.e. a direction is identified when its singular value is at "
                 f"least {sensitivity.HALF_PRIOR_SINGULAR_VALUE:.2f}.", "",
                 "This is a local, linearized screen at a point that is not a fit (the preset is "
-                + ("uncalibrated" if preset == "g26" else "the calibrated one") + "): a parameter that fails it "
+                + ("uncalibrated" if preset == "lightmatter_2026_eight_ring_transmitter" else "the calibrated one") + "): a parameter that fails it "
                 "cannot be tagged `calibrated` from these targets; one that passes still needs the profile "
                 "likelihood (below). The screen works in linear coordinates of each range and fits all "
                 "candidates jointly; the calibration task applies the rule to profile intervals per group, in log "
@@ -112,10 +112,10 @@ def _helper_section_identifiability(
                        f"{'pass' if half_width is not None and half_width <= 0.5 else 'fail'} "
                        f"| {p.get('provenance')} |")
         kept = [p for p in ident_part["params"] if p.get("kept")]
-        # list the parameters moved on the G26 plant only.
+        # list the parameters moved on the LIGHTMATTER_2026 plant only.
         if kept:
             # join each parameter with the kept plants' notes.
-            out += ["", "Moved on the G26 plant only (the other plant's leaf has another value, so it is a different "
+            out += ["", "Moved on the LIGHTMATTER_2026 plant only (the other plant's leaf has another value, so it is a different "
                     "physical quantity there; its targets get a zero column): " + "; ".join(
                         f"`{p['path']}` ({_helper_md_cell('; '.join(p['kept'].values()))})" for p in kept) + "."]
         # list each base target result, with its z when one exists.

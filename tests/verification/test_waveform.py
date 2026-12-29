@@ -14,7 +14,7 @@ against exact solutions and scipy DOP853; the small-signal response against the 
 form and the bandwidth table of the notes; the junction network against exact and DOP853 solutions and against the
 plant's data-activity transition energy; the eye metrics on synthetic waveforms; the normalized LUT model against
 the physical TCMT; the PRBS mean-drop test of the design review; and the LUT artefact (node exactness, interpolation
-error, domain errors, agreement with full driver + nonlinear-junction runs on g26). Runs under NUMBA_DISABLE_JIT=1
+error, domain errors, agreement with full driver + nonlinear-junction runs on lightmatter_2026_eight_ring_transmitter). Runs under NUMBA_DISABLE_JIT=1
 with reduced sizes.
 
 "The design review" below means docs/research/07_DESIGN_CRITIQUE.md.
@@ -503,19 +503,19 @@ def test_eye_metrics_on_ideal_and_delayed_nrz():
 # ---------------------------------------------------------------------------------------------------- plant consistency
 
 @pytest.fixture(scope="module")
-def g26():
-    """PlantParams of the g26 nominal world (B = 1)."""
+def lightmatter_2026_eight_ring_transmitter():
+    """PlantParams of the lightmatter_2026_eight_ring_transmitter nominal world (B = 1)."""
     from mrm import params
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        cfg = params.io_load_device("g26")
+        cfg = params.io_load_device("lightmatter_2026_eight_ring_transmitter")
         pp = params.assembly_device_worlds(cfg, 1, seeds=0, uncertainty="nominal", variation="off")
     return pp
 
 
-def test_ring_from_plant_params_matches_plant_optics(g26):
+def test_ring_from_plant_params_matches_plant_optics(lightmatter_2026_eight_ring_transmitter):
     """The tables come from mrm.plant.phase; the static TCMT ring equals the plant's exact ring to ~1/F^2."""
-    pp = g26
+    pp = lightmatter_2026_eight_ring_transmitter
     ring = RingTCMT.assembly_from_plant_params(pp, 0, 0, v_bias=1.0, x_bias=0.5)
     assert ring.physics_normalized_detuning(1.0) == pytest.approx(0.5, abs=1e-9)
     phase_params = phase.PhaseParams.packing_ring_phase_parameters(pp)
@@ -537,26 +537,26 @@ def test_ring_from_plant_params_matches_plant_optics(g26):
         assert abs(st["loss"][0] / ex.p_loss - 1) < 5e-3
 
 
-def test_lock_temperature_reaches_the_linear_limit(g26):
+def test_lock_temperature_reaches_the_linear_limit(lightmatter_2026_eight_ring_transmitter):
     """An almost constant thermal slope must yield the same lock as a constant slope."""
     from dataclasses import replace
 
     temperatures = []
     for curvature in (0.0, 1e-20, -1e-20):
-        beta = np.full_like(g26.thermal.dlambda_dt_beta_per_k, curvature)
-        device = replace(g26, thermal=replace(g26.thermal, dlambda_dt_beta_per_k=beta))
+        beta = np.full_like(lightmatter_2026_eight_ring_transmitter.thermal.dlambda_dt_beta_per_k, curvature)
+        device = replace(lightmatter_2026_eight_ring_transmitter, thermal=replace(lightmatter_2026_eight_ring_transmitter.thermal, dlambda_dt_beta_per_k=beta))
         ring = RingTCMT.assembly_from_plant_params(device, 0, 0, v_bias=1.0, x_bias=0.5)
         assert ring.physics_normalized_detuning(1.0) == pytest.approx(0.5, abs=1e-9)
         temperatures.append(ring.meta["t_ring_k"])
     np.testing.assert_allclose(temperatures, temperatures[0], atol=1e-9, rtol=0)
 
 
-def test_ring_from_plant_params_lock_order(g26):
-    """The lock order: the cold-resonance order by default (no warning in g26 nominal), any other with ``order``
+def test_ring_from_plant_params_lock_order(lightmatter_2026_eight_ring_transmitter):
+    """The lock order: the cold-resonance order by default (no warning in lightmatter_2026_eight_ring_transmitter nominal), any other with ``order``
     (order m + 1 sits one FSR BLUE of order m, so it needs about FSR/s more heating and lands on the same x_bias);
     a line more than 1.5 FSR away from the cold resonance warns (sampled worlds); t_ring_k and x_bias together are
     refused."""
-    pp = g26
+    pp = lightmatter_2026_eight_ring_transmitter
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         r0 = RingTCMT.assembly_from_plant_params(pp, 0, 0, v_bias=1.0, x_bias=0.5)
@@ -576,10 +576,10 @@ def test_ring_from_plant_params_lock_order(g26):
         RingTCMT.assembly_from_plant_params(pp, 0, 0, v_bias=1.0, x_bias=0.5, t_ring_k=350.0)
 
 
-def test_g26_prbs_waveform_converges_and_is_near_the_static_average(g26):
-    """End-to-end g26 run (PRBS7, 50 Gb/s, 1.3 Vpp centered at 1 V, 8 ps driver edges): converged in the sample
+def test_lightmatter_2026_prbs_waveform_converges_and_is_near_the_static_average(lightmatter_2026_eight_ring_transmitter):
+    """End-to-end lightmatter_2026_eight_ring_transmitter run (PRBS7, 50 Gb/s, 1.3 Vpp centered at 1 V, 8 ps driver edges): converged in the sample
     count; the mean drop power within 3 % of the two-level static average."""
-    pp = g26
+    pp = lightmatter_2026_eight_ring_transmitter
     ring = RingTCMT.assembly_from_plant_params(pp, 0, 0, v_bias=1.0, x_bias=1 / math.sqrt(3))
     dj = DriverJunction.assembly_from_plant_params(pp, 0, 0, rise_time_s=8e-12)
     res = {}
@@ -645,7 +645,7 @@ def test_p2_6_mean_drop_correction_prbs_tau3ps_ui20ps():
 
     Honest result (PRBS9, full grid in the artefact sidecar, validation.p2_6_prbs9_tau_0p15): the claim holds only for
     small swings. Over every detuning x_c in [0, 6] HWHM and edge rise time 0-0.7 UI, |c_mean - 1| stays below 3 % up to
-    a resonance swing of 0.25 FWHM (max 2.6 %; the G25-like drive of 45-65 pm at Q 3500-4000 is 0.13-0.2 FWHM). At 0.3
+    a resonance swing of 0.25 FWHM (max 2.6 %; the LIGHTMATTER_2025-like drive of 45-65 pm at Q 3500-4000 is 0.13-0.2 FWHM). At 0.3
     FWHM it reaches 2.4 % (ideal edges) to 3.7 % (0.7 UI edges); at 0.5 FWHM 9.6 %, at 1 FWHM 30 % (x_c = 0: the
     resonance sweeps across the laser during every edge). The 170-230 pm swing that the design review says the printed
     relOMA needs (0.5-0.7 FWHM) is therefore NOT inside the < 3 % regime: there fidelity.data_modulation: lut matters.
@@ -677,7 +677,7 @@ def test_lut_artefact_integrity_and_domain(nrz_lut):
     assert nrz_lut.tab6.shape[0] == lut.N_F6 and np.all(np.isfinite(nrz_lut.tab6)) and np.all(np.isfinite(nrz_lut.tab7))
     dom = nrz_lut.helper_validity_domain
     assert dom["abs_xc"][1] >= 6.0 and dom["w"][1] >= 1.0 and dom["tau_ui"][0] <= 0.07 and dom["tau_ui"][1] >= 0.25
-    # tau_p = 2.7 ps at 50 and 56 Gb/s (the g26 ring) is inside
+    # tau_p = 2.7 ps at 50 and 56 Gb/s (the lightmatter_2026_eight_ring_transmitter ring) is inside
     assert dom["tau_ui"][0] < 2.7e-12 * 50e9 < 2.7e-12 * 56e9 < dom["tau_ui"][1]
     # outside the validity domain: an error that names the key
     for bad, key in (((7.0, 7.4, 0.5, 0.5, 0.1, 0.1, 0.5), "x_c"), ((1.0, 4.0, 0.5, 0.5, 0.1, 0.1, 0.5), "w"),
@@ -772,11 +772,11 @@ def test_lut_interpolation_accuracy(nrz_lut):
     assert r["oma_thru_diff_err_rel_scale_p95"] < 5e-2
 
 
-def test_lut_matches_full_driver_junction_runs_on_g26(nrz_lut, g26):
+def test_lut_matches_full_driver_junction_runs_on_lightmatter_2026(nrz_lut, lightmatter_2026_eight_ring_transmitter):
     """Engine path: LUT keys from the plant's optics inputs (physics_lut_query_keys), times the static two-level average,
-    against the full chain (Gaussian driver edge, nonlinear C_j(V), sqrt shift law, loss modulation) on g26 with
+    against the full chain (Gaussian driver edge, nonlinear C_j(V), sqrt shift law, loss modulation) on lightmatter_2026_eight_ring_transmitter with
     PRBS9 at 50 Gb/s. The residual measures the canonical single-pole edge and the omitted loss modulation."""
-    pp = g26
+    pp = lightmatter_2026_eight_ring_transmitter
     tb = 1.0 / float(pp.datapath.bitrate_hz[0, 0])
     bits = helper_prbs_bits(7 if NOJIT else 9)
     worst_mean, worst_oma = 0.0, 0.0

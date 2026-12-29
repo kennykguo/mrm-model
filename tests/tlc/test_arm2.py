@@ -11,15 +11,15 @@ from mrm.control.api import ControllerSpec
 from mrm.control.tlc.arm2 import Arm2Options, Arm2TLC, _helper_stiffen_dc_scale
 from mrm.control.tlc.core import TLC
 from mrm.control.tlc.faithful_core import FaithfulCore
-from mrm.control.tlc.priors import assembly_g26_priors
+from mrm.control.tlc.priors import assembly_lightmatter_2026_priors
 
 TIER = "controller_interface.knowledge=[line_grid,ring_to_line,model_nominal]"
 
 
 @pytest.fixture(scope="module")
 def priors():
-    cfg = P.io_load_device("g26", overrides=[TIER])
-    return assembly_g26_priors(ControllerSpec.assembly_from_config(cfg, n_batch=1, nominal=cfg))
+    cfg = P.io_load_device("lightmatter_2026_eight_ring_transmitter", overrides=[TIER])
+    return assembly_lightmatter_2026_priors(ControllerSpec.assembly_from_config(cfg, n_batch=1, nominal=cfg))
 
 
 def test_unknown_option_is_refused():
@@ -55,7 +55,7 @@ def test_stiffen_scale_decorrelates_and_caps_p(priors):
 
 
 def test_faithful_core_builds_the_arm2_tlc_only_when_asked():
-    cfg = P.io_load_device("g26", overrides=[TIER])
+    cfg = P.io_load_device("lightmatter_2026_eight_ring_transmitter", overrides=[TIER])
     spec = ControllerSpec.assembly_from_config(cfg, n_batch=1, nominal=cfg)
     assert type(FaithfulCore(spec, ts=1e-4, n_out=10).ctl) is TLC
     assert isinstance(FaithfulCore(spec, ts=1e-4, n_out=10, arm2={"red_wait_s": 0.05}).ctl, Arm2TLC)
@@ -66,7 +66,7 @@ def test_faithful_core_builds_the_arm2_tlc_only_when_asked():
 def test_hybrid_is_registered_and_warm_starts_the_tlc():
     from mrm.control.tlc.hybrid import TlcWdmController
     assert registry.helper_resolve_controller("tlc_wdm") is TlcWdmController
-    cfg = P.io_load_device("g26", overrides=["controller_interface.knowledge=[line_grid,ring_to_line,model_nominal,heater_nominal,"
+    cfg = P.io_load_device("lightmatter_2026_eight_ring_transmitter", overrides=["controller_interface.knowledge=[line_grid,ring_to_line,model_nominal,heater_nominal,"
                                    "optics_nominal,dlambda_dt_nominal,monitor_nominal]"])
     spec = ControllerSpec.assembly_from_config(cfg, n_batch=1, nominal=cfg)
     with pytest.raises(ValueError, match="warm"):

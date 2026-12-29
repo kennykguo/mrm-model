@@ -87,7 +87,7 @@ def helper_adc_storage_type(
 
 
 # find the largest DC input current before the integrator saturates.
-# 16 pF, 0.5 V, and 2 us give 4 uA, below the read-off G26 monitor current of 15.5 uA.
+# 16 pF, 0.5 V, and 2 us give 4 uA, below the read-off LIGHTMATTER_2026 monitor current of 15.5 uA.
 # a 2 us preset therefore needs current division, a larger capacitor, or a shorter window.
 def physics_integrator_full_scale_current(
     t_int_s: float = PAT2_T_INT_S,  # t_int_s = T_int (s) - integration window duration - type float scalar

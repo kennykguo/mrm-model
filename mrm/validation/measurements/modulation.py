@@ -518,7 +518,7 @@ def _physics_evaluate_map_output(
     raise ValueError(f"unknown relOMA_map output {output!r}")
 
 
-# CAL-14, VAL-4a/b/c, VAL-5, BND-4 - the G26 relOMA maps (bias 1.0-3.75 V x 0-105 degC, slide 9).
+# CAL-14, VAL-4a/b/c, VAL-5, BND-4 - the LIGHTMATTER_2026 relOMA maps (bias 1.0-3.75 V x 0-105 degC, slide 9).
 # relOMA = OMA / P_in at the through port (the printed definition, "1 mW of laser into the MRM").
 # NRZ at the datapath swing around the bias, the laser at the ring's line.
 # Modes -

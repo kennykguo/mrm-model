@@ -4,8 +4,8 @@ Read this first. The electro-optic (EO) bandwidth is the modulation frequency wh
 response falls by 3 dB. The tests fit R_s C to the calibration target CAL-10 (the bandwidth at 1 V reverse bias)
 and then predict the held-out VAL-3a (the bandwidth at 2 V) and VAL-3b (the 2 V / 1 V ratio) without more tuning.
 
-Replica ``eo_bandwidth_at_bias`` (mrm/validation/targets/README.md): the small-signal EO response of the G25 test
-vehicle (preset g25_test_vehicle, nominal world) through the driver output resistance, the junction R_s and C_j(V)
+Replica ``eo_bandwidth_at_bias`` (mrm/validation/targets/README.md): the small-signal EO response of the LIGHTMATTER_2025 test
+vehicle (preset lightmatter_2025_single_ring_test_device, nominal world) through the driver output resistance, the junction R_s and C_j(V)
 (mrm.waveform.driver) and the exact TCMT linearization (mrm.waveform.tcmt_time; Sacher & Poon 2008 poles at
 -kappa/2 +- i Delta, zero at -(kappa_i + kappa_d)); 3 dB point |H(f)/H(0)|^2 = 1/2 (docs/research/
 03_MRM_COMPACT_MODELS.md, section 5.6).
@@ -38,11 +38,11 @@ X_HYPOTHESES = (X_PRIMARY, 0.813)       # 0.813: the -4 dB point of the through 
 
 @pytest.fixture(scope="module")
 def pp():
-    """Nominal realized PlantParams of the G25 test vehicle (one world)."""
+    """Nominal realized PlantParams of the LIGHTMATTER_2025 test vehicle (one world)."""
     from mrm import params
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")      # artefact fallbacks warn until the extraction lands
-        cfg = params.io_load_device("g25_test_vehicle")
+        cfg = params.io_load_device("lightmatter_2025_single_ring_test_device")
         return params.assembly_device_worlds(cfg, 1, seeds=0, uncertainty="nominal", variation="off")
 
 

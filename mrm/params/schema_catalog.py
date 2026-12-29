@@ -526,7 +526,7 @@ PRESET_FIELDS: list[Key] = [
 
     # ring.bias_dac
     assembly_physical_field("ring.bias_dac.bits", "int", "bias DAC bits", required=True, bounds=(1, 32)),
-    assembly_physical_field("ring.bias_dac.v_min_v", doc="bias range low end (printed G26 axis)", required=True, bounds=(-5.0, 10.0)),
+    assembly_physical_field("ring.bias_dac.v_min_v", doc="bias range low end (printed LIGHTMATTER_2026 axis)", required=True, bounds=(-5.0, 10.0)),
     assembly_physical_field("ring.bias_dac.v_max_v", doc="bias range high end", required=True, bounds=(-5.0, 10.0)),
     assembly_physical_field("ring.bias_dac.update_rate_hz", doc="bias DAC update rate", tick="rate", bounds=(0.0, 1e10)),
     assembly_physical_field("ring.bias_dac.latency_s", doc="bias DAC latency (the only place this delay is stated)", required=True,
@@ -604,7 +604,7 @@ PRESET_FIELDS: list[Key] = [
     # metrics
     assembly_setting("metrics.reloma_definition", "enum", "relOMA definition: oma_over_pin (relOMA = OMA / P_in)",
       enum=("oma_over_pin",), default="oma_over_pin"),
-    assembly_setting("metrics.ber_sample_period_s", "float", "G26 instrument interval", default=2.0),
+    assembly_setting("metrics.ber_sample_period_s", "float", "LIGHTMATTER_2026 instrument interval", default=2.0),
     assembly_setting("metrics.lock_threshold_pm", "float", "lock excursion threshold"),
     assembly_setting("metrics.hysteresis_pm", "float", "excursion hysteresis"),
     assembly_setting("metrics.allowed_assignments", "enum", "which ring-to-line assignments count as correct",
@@ -648,13 +648,13 @@ PRESET_FIELDS: list[Key] = [
       "mrm.sim.experiment.RANKABLE)"),
 
     # datapath
-    assembly_physical_field("datapath.bitrate_gbps", doc="line rate (G26: 50 Gb/s NRZ)", bounds=(0.0, 1000.0)),
+    assembly_physical_field("datapath.bitrate_gbps", doc="line rate (LIGHTMATTER_2026: 50 Gb/s NRZ)", bounds=(0.0, 1000.0)),
     assembly_physical_field("datapath.bitstat_window_bits", "int", "bit-statistics window", bounds=(1, 1 << 20)),
-    assembly_physical_field("datapath.error_count_period_s", doc="error-counter period (G26: 2.0 s)", tick="period", bounds=(0.0, 1e4)),
+    assembly_physical_field("datapath.error_count_period_s", doc="error-counter period (LIGHTMATTER_2026: 2.0 s)", tick="period", bounds=(0.0, 1e4)),
     assembly_physical_field("datapath.error_count_latency_s", doc="error-counter latency (the only place this delay is stated)",
       tick="period", bounds=(0.0, 1e4)),
     assembly_physical_field("datapath.transition_density", doc="mean transition density of the traffic", bounds=(0.0, 1.0)),
-    # BER and bit-statistics hardware - absent -> the module constants of mrm.plant.datapath (G26 worst lane -12.8 dBm OMA at 1e-9, 3 dB link, 16 GHz sampler)
+    # BER and bit-statistics hardware - absent -> the module constants of mrm.plant.datapath (LIGHTMATTER_2026 worst lane -12.8 dBm OMA at 1e-9, 3 dB link, 16 GHz sampler)
     assembly_physical_field("datapath.rx_sensitivity_oma_dbm", doc="receiver OMA sensitivity at datapath.ber_ref, per lane", level="ring",
       bounds=(-40.0, 10.0)),
     assembly_physical_field("datapath.ber_ref", doc="BER at which rx_sensitivity_oma_dbm is quoted", bounds=(1e-30, 0.5)),

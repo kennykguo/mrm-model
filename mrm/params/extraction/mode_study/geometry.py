@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[4]     # repository root
 DATA_DIR = ROOT / "mrm" / "data" / "extracted"  # where the committed artefacts live
 LAM0_UM = 1.31                  # design wavelength, um
 T_REF_C = 25.0                  # reference temperature of the extractions, C
-FSR_DESIGN_HZ = 1.8e12          # G25 design FSR, Hz (printed in LM-P, section 2)
+FSR_DESIGN_HZ = 1.8e12          # LIGHTMATTER_2025 design FSR, Hz (printed in LM-P, section 2)
 R_PDK_UM = 7.5                  # GF PDK MRM radius, um (printed, source GF-ECIO) - also the "15 um diameter"
 # Meep can live in its own environment. MRM_MEEP_PYTHON selects that interpreter for the offline studies.
 MEEP_PYTHON = os.environ.get("MRM_MEEP_PYTHON") or (

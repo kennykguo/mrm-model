@@ -238,5 +238,5 @@ The full undercut is modelled as a cylinder of radius $`\sqrt{27 \cdot 45 / \pi}
 
 | Function | What it computes |
 | --- | --- |
-| `physics_g25_rom_dc_scales` | the same scale for each stored geometry variant, from its stored $`Z`$ |
+| `physics_lightmatter_2025_rom_dc_scales` | the same scale for each stored geometry variant, from its stored $`Z`$ |
 | `validation_analytic_disagreements` | lists layered check points with relative error above 0.01, each with its response as a fraction of the self DC response, $`\lvert H_\mathrm{analytic} \rvert / \lvert H_\mathrm{self}(0) \rvert`$ |

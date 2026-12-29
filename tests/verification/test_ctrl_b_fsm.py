@@ -22,14 +22,14 @@ from mrm.control.baselines.bitstat_lock import BitStatLock
 from mrm.control.baselines.ramp_acquire import ST_FAIL, ST_LOCK, ST_UP, RampAcquire, RampFSM, RampParams
 from mrm.control.calibration import helper_drive_from_code
 
-from test_ctrl_b_plant import load_g26, make_spec
+from test_ctrl_b_plant import load_lightmatter_2026, make_spec
 
 KNOW = ["line_grid", "ring_to_line", "heater_nominal", "optics_nominal"]
 
 
 @pytest.fixture(scope="module")
 def spec():
-    return make_spec(load_g26(knowledge=KNOW), 1)
+    return make_spec(load_lightmatter_2026(knowledge=KNOW), 1)
 
 
 class Toy:
@@ -173,7 +173,7 @@ def test_peak_near_full_scale_does_not_hang(spec):
 def test_bitstat_lock_rearms_too(spec):
     """BitStatLock shares the FSM: in FAIL it re-arms after fail_rearm_s (the acquisition part only; the eye loop
     needs the plant, test_ctrl_b_bitstat.py)."""
-    cfg = load_g26(knowledge=KNOW)
+    cfg = load_lightmatter_2026(knowledge=KNOW)
     sp = make_spec(cfg, 1)
     ctrl = BitStatLock(rings=[0], start_delay_s=0.0, fail_rearm_s=1e-3)
     ctrl.reset(sp)
@@ -188,12 +188,12 @@ def test_bitstat_lock_rearms_too(spec):
 @pytest.mark.parametrize("name", ["ramp_acquire", "acquire_then_lock", "bitstat_lock", "wdm_supervisor"])
 def test_fsm_controllers_refuse_round_robin(name):
     """Under controller_interface.schedule = round_robin the engine applies only ring j % N at edge j. The FSM moves
-    every ring's heater at every edge, so its sweeps and lock loop run on drives the rings do not have (g26 nominal
+    every ring's heater at every edge, so its sweeps and lock loop run on drives the rings do not have (lightmatter_2026_eight_ring_transmitter nominal
     on the engine, ramp_acquire ring 0, 3 ms: 148 pm and locked with simultaneous; 1551 pm, std 544 pm, still
     reported LOCK with round_robin). These controllers accepted the setting silently; now reset refuses it, as
     kalman_lqg and mpc do."""
     from mrm.control import registry
-    sp = make_spec(load_g26(overrides=["controller_interface.schedule=round_robin"], knowledge=KNOW), 1)
+    sp = make_spec(load_lightmatter_2026(overrides=["controller_interface.schedule=round_robin"], knowledge=KNOW), 1)
     assert sp.schedule == "round_robin"
     with pytest.raises(ValueError, match="schedule"):
         registry.assembly_controller(name, {}).reset(sp)

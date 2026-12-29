@@ -1,11 +1,11 @@
-"""Checks the WDM bank supervisor (mrm/control/baselines/wdm_supervisor.py), closed loop on the g26 reference plant,
+"""Checks the WDM bank supervisor (mrm/control/baselines/wdm_supervisor.py), closed loop on the lightmatter_2026_eight_ring_transmitter reference plant,
 and the planning logic in fast unit tests.
 
 Read this first
 ---------------
 The supervisor handles WDM acquisition and arbitration for the whole bank: it maps every ring's resonances on a cold
 start, labels which laser line each resonance is, assigns a line to every ring and then acquires the rings one by
-one. The g26 cold-ring hazard is present in the run: at turn-on, Truth shows most rings sitting on a foreign line.
+one. The lightmatter_2026_eight_ring_transmitter cold-ring hazard is present in the run: at turn-on, Truth shows most rings sitting on a foreign line.
 The supervisor must end with every ring on its declared line, flag the captured rings and keep the die supply within
 its limit.
 
@@ -27,7 +27,7 @@ from mrm.control.baselines.wdm_supervisor import PH_TRACK, WdmSupervisor
 from mrm.control.calibration import helper_code_from_drive, physics_heater_current_a
 from mrm.plant import electrical
 
-from test_ctrl_b_plant import CtrlBPlant, load_g26, make_spec, realize, run_closed_loop
+from test_ctrl_b_plant import CtrlBPlant, load_lightmatter_2026, make_spec, realize, run_closed_loop
 from test_ctrl_b_ramp import steady_metrics
 
 KNOW = ["line_grid", "ring_to_line", "heater_nominal", "optics_nominal", "dlambda_dt_nominal"]
@@ -36,7 +36,7 @@ N_TICKS = 20000
 
 @pytest.fixture(scope="module")
 def cold_run():
-    cfg = load_g26(knowledge=KNOW)
+    cfg = load_lightmatter_2026(knowledge=KNOW)
     pp = realize(cfg, 1, nominal=True)
     spec = make_spec(cfg, 1)
     plant = CtrlBPlant(pp, cfg, spec)
@@ -66,7 +66,7 @@ def test_registered(cold_run):
 
 
 def test_hazard_present_at_turn_on(cold_run):
-    """Truth at laser turn-on, heaters at 0: rings sit on lines that are not theirs (g26 nominal: n + 3)."""
+    """Truth at laser turn-on, heaters at 0: rings sit on lines that are not theirs (lightmatter_2026_eight_ring_transmitter nominal: n + 3)."""
     _, ctrl, _, _, t0, _ = cold_run
     near, det = t0["nearest_line"][0], t0["nearest_det_m"][0]
     captured = np.abs(det) < 0.35e-9                    # within ~1 FWHM of a line, self-heated onto it
@@ -85,7 +85,7 @@ def test_cold_start_locks_every_ring_on_its_line(cold_run):
     assert np.all(f.state[0] == ST_LOCK), f.state
     assert np.all(ctrl.map_ok[0]), ctrl.map_ok
     t = plant.truth()
-    want = np.arange(plant.N)                           # g26: fixed identity map (tx.assignment bound to the scenario)
+    want = np.arange(plant.N)                           # lightmatter_2026_eight_ring_transmitter: fixed identity map (tx.assignment bound to the scenario)
     np.testing.assert_array_equal(ctrl.assigned[0], want)
     np.testing.assert_array_equal(t["nearest_line"][0], want)
     assert not np.any(ctrl.wrong[0]) and not np.any(ctrl.supply_limited[0])
@@ -135,7 +135,7 @@ def _supervisor_with_maps(spec, policy, supply_a=None, bound=True, w0=0.06):
 
 
 def test_plan_fixed_cyclic_any():
-    cfg = load_g26(overrides=["controller_interface.bind.tx.assignment=controller"], knowledge=KNOW)
+    cfg = load_lightmatter_2026(overrides=["controller_interface.bind.tx.assignment=controller"], knowledge=KNOW)
     spec = make_spec(cfg, 1)
     # fixed: the declared identity, whatever it costs
     c = _supervisor_with_maps(spec, "fixed")
@@ -174,13 +174,13 @@ def test_online_barrel_shift_logic():
     bluer line (line + 1, the resonance just below its present drive in map coordinates). It then re-acquires ring
     by ring, each window shifted by that ring's own drift since its acquisition."""
     from mrm.control.baselines.wdm_supervisor import PH_ACQUIRE
-    cfg = load_g26(overrides=["controller_interface.bind.tx.assignment=controller"], knowledge=KNOW)
+    cfg = load_lightmatter_2026(overrides=["controller_interface.bind.tx.assignment=controller"], knowledge=KNOW)
     spec = make_spec(cfg, 1)
     from mrm.control.calibration import physics_predicted_crossing_pattern
     c = WdmSupervisor(policy="cyclic")
     c.reset(spec)
     grid = np.array(spec.line_grid_hz)
-    for n in range(8):                                       # the g26 heating order: line n + 3 first, 9 crossings
+    for n in range(8):                                       # the lightmatter_2026_eight_ring_transmitter heating order: line n + 3 first, 9 crossings
         v, lines, _ = physics_predicted_crossing_pattern(grid, 1.8e12, (n + 3) % 8, 9)
         c.events[0][n] = 0.02 + 0.35 * v
         c.labels[0][n] = lines
@@ -214,13 +214,13 @@ def test_online_barrel_shift_logic():
 
 
 def test_policy_falls_back_to_fixed_without_the_binding():
-    """g26 binds tx.assignment to the scenario: the supervisor may not remap, whatever its params."""
-    cfg = load_g26(knowledge=KNOW)
+    """lightmatter_2026_eight_ring_transmitter binds tx.assignment to the scenario: the supervisor may not remap, whatever its params."""
+    cfg = load_lightmatter_2026(knowledge=KNOW)
     spec = make_spec(cfg, 1)
     c = WdmSupervisor(policy="cyclic")
     c.reset(spec)
     assert c.policy == "fixed" and not c.bound_assignment
-    cfg = load_g26(overrides=["controller_interface.bind.tx.assignment=controller"], knowledge=KNOW)
+    cfg = load_lightmatter_2026(overrides=["controller_interface.bind.tx.assignment=controller"], knowledge=KNOW)
     c.reset(make_spec(cfg, 1))
     assert c.policy == "cyclic" and c.bound_assignment
 
@@ -247,7 +247,7 @@ def test_controllers_b_do_not_import_truth():
 # ----------------------------------------------------------- per-world state, reset, lock verification, target headroom
 
 def _cyclic_spec(batch):
-    cfg = load_g26(overrides=["controller_interface.bind.tx.assignment=controller"], knowledge=KNOW)
+    cfg = load_lightmatter_2026(overrides=["controller_interface.bind.tx.assignment=controller"], knowledge=KNOW)
     return make_spec(cfg, batch)
 
 
@@ -323,7 +323,7 @@ def test_planner_without_a_feasible_shift_takes_the_least_drive():
     """Cyclic policy, a supply so tight that no barrel shift fits: the planner takes the shift with the least total
     drive (the supply sequencing then flags what does not fit), not silently the declared map (the costliest one
     in these synthetic maps: line n is the last of ring n's lines)."""
-    cfg = load_g26(overrides=["controller_interface.bind.tx.assignment=controller"], knowledge=KNOW)
+    cfg = load_lightmatter_2026(overrides=["controller_interface.bind.tx.assignment=controller"], knowledge=KNOW)
     spec = make_spec(cfg, 1)
     c = _supervisor_with_maps(spec, "cyclic", supply_a=0.01)
     c._helper_plan_line_assignment(0)
@@ -336,7 +336,7 @@ def test_track_rearms_assigned_rings_in_fail():
     fail_rearm_s, in its own window; a ring that never got a line (assigned -1) stays parked. Before a fix a FAIL in
     TRACK was final."""
     from mrm.control.baselines.ramp_acquire import ST_FAIL, ST_UP
-    spec = make_spec(load_g26(knowledge=KNOW), 1)
+    spec = make_spec(load_lightmatter_2026(knowledge=KNOW), 1)
     c = WdmSupervisor(policy="fixed")
     c.reset(spec)
     f = c.fsm
@@ -362,7 +362,7 @@ def test_warm_start_with_a_ring_without_table_entries():
     without a target and plans the others as usual. Before the fix _ring_events raised IndexError: it set the floor
     drive of the first event even when there was none."""
     from mrm.control.calibration import FactoryCalTable
-    spec = make_spec(load_g26(knowledge=KNOW), 1)
+    spec = make_spec(load_lightmatter_2026(knowledge=KNOW), 1)
     N, L, E = spec.n_rings, spec.n_lines, 10            # E: event slots per ring
     w = np.full((1, N, E), np.nan)
     line = np.full((1, N, E), -1, np.int64)

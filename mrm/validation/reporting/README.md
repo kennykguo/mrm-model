@@ -35,7 +35,7 @@ Computed parts come first, then the section writers, then the shared helpers.
 J_{ij} = \frac{y_i(x_j^+) - y_i(x_j^-)}{x_j^+ - x_j^-} \cdot \frac{\tfrac12 (\mathrm{hi}_j - \mathrm{lo}_j)}{\sigma_i}
 ```
 
-The units are residual sigmas per prior half-width. A parameter is moved on another preset only where that preset has the same value as the Lightmatter 2026 eight-ring transmitter (preset `g26`). A parameter without a scalar leaf and prior range gets a NaN column and is left out of the SVD.
+The units are residual sigmas per prior half-width. A parameter is moved on another preset only where that preset has the same value as the Lightmatter 2026 eight-ring transmitter (preset `lightmatter_2026_eight_ring_transmitter`). A parameter without a scalar leaf and prior range gets a NaN column and is left out of the SVD.
 
 ## uncertainty.py
 

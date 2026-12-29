@@ -1,4 +1,4 @@
-"""Measure the observed spread of heater codes across rings on a single G26 die."""
+"""Measure the observed spread of heater codes across rings on a single LIGHTMATTER_2026 die."""
 from __future__ import annotations
 
 from functools import partial
@@ -70,7 +70,7 @@ def _assembly_dac_device(
     th: Mapping[str, float],  # th = estimates (parameter units) - physical fit coordinates in the units named by the problem - type Mapping[str, float]
     *,
     ctx: Context,  # ctx = context (mixed units) - device and bank inputs inferred from earlier fit groups - type Context
-    hyp: str,  # hyp = thermal_choice (1) - thermo-optic response used to realize this G26 die - type str scalar
+    hyp: str,  # hyp = thermal_choice (1) - thermo-optic response used to realize this LIGHTMATTER_2026 die - type str scalar
     spreads: Mapping[str, float],  # spreads = baseline_spreads (field units) - resolved device sigmas keyed by their variation settings - type Mapping[str, float]
 ) -> (
     Config  # return = bank (mixed units) - realized heater scale, die offset and ring spread under the selected thermo-optic assumption - type Config
@@ -111,12 +111,12 @@ def _assembly_dac_diagnostics(
                                                   "infeasible_samples", "victim_rise_k")},
             "per_die": d["per_die"]}
 
-# problems of the dac group — CAL-9a (per-lane swing), CAL-9b (lane offsets) and CAL-9c (code range) of ONE G26 die.
+# problems of the dac group — CAL-9a (per-lane swing), CAL-9b (lane offsets) and CAL-9c (code range) of ONE LIGHTMATTER_2026 die.
 # Protocol — the pieces of the CAL-9 replica (`validation_heater_codes`) with a uniform aggressor — every lane sees the victim's rise, as the slide's ~20 k swings on all 8 lanes show.
 # (The replica's primary geometry, an aggressor 30 um from ring 0, gives 3.6 k to 22.8 k and cannot reach the lower end with any DAC parameter.) The prediction is the median over `n_dies` dies that share the die-level state and differ only in their per-ring draws.
 # the die-level geometry sigma is set to 0, so the median describes the lane spread of one die.
-# Free — `ring.heater.full_scale_v` (the voltage law, the g26 nominal. prior — the leaf range [1.4, 1.8] V) and `ring_sigma_scale` (multiplies the per-ring geometry sigmas 2.0 / 1.3 nm, set to give the Berkeley 2 nm local resonance spread. prior [0, 1.5]).
-# Nuisance, never written — the blue offset of the measured die (prior [5, 10] nm. the die-level spread is 6 nm, so the one plotted die need not sit at the G25 CAL-7 value).
+# Free — `ring.heater.full_scale_v` (the voltage law, the lightmatter_2026_eight_ring_transmitter nominal. prior — the leaf range [1.4, 1.8] V) and `ring_sigma_scale` (multiplies the per-ring geometry sigmas 2.0 / 1.3 nm, set to give the Berkeley 2 nm local resonance spread. prior [0, 1.5]).
+# Nuisance, never written — the blue offset of the measured die (prior [5, 10] nm. the die-level spread is 6 nm, so the one plotted die need not sit at the LIGHTMATTER_2025 CAL-7 value).
 # Hypotheses — the thermo-optic world (the code range ratio depends on the lock heater powers), and the aggressor referencing (resonance trajectory at 85.86 pm/K, the CAL-13a default, or ring temperature).
 def assembly_dac_problems(
     ctx: Context,  # ctx = context (mixed units) - device and bank inputs inferred from earlier fit groups - type Context
@@ -152,7 +152,7 @@ def assembly_dac_problems(
             derived = partial(_assembly_dac_diagnostics, n_dies=n_dies, ref=ref, bank_config_for=bank_config_for)
             probs.append(Problem(group="dac", hypothesis=f"voltage/{hyp}/{ref}", params=params,
                                  targets=[cal9a, cal9b, cal9c], predict=predict,
-                                 fixed={"preset": BANK, "driver_mode": "voltage (g26 nominal)", "thermo_optic": hyp,
+                                 fixed={"preset": BANK, "driver_mode": "voltage (lightmatter_2026_eight_ring_transmitter nominal)", "thermo_optic": hyp,
                                         "aggressor_referencing": ref, "aggressor_model": "uniform",
                                         "dies": f"{n_dies} draws of the per-ring variation, die sigma 0",
                                         "setpoint": "half_max"},

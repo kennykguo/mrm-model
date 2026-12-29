@@ -224,7 +224,7 @@ def physics_heater_drive_target_row(
 
 
 # Bias DAC transfer for one world - V = v_min + (v_max - v_min)*dac_frac(code, bits)   [V].
-# v_min/v_max (Nx,) - the printed G26 bias axis is 1.0 to 3.75 V (ring.bias_dac - LM26-S slide 9).
+# v_min/v_max (Nx,) - the printed LIGHTMATTER_2026 bias axis is 1.0 to 3.75 V (ring.bias_dac - LM26-S slide 9).
 # axes - K = DAC bit weights, N = rings or lanes.
 @njit(cache=True)
 def physics_bias_drive_target_row(

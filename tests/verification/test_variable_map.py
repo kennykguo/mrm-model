@@ -223,7 +223,7 @@ def test_output_maps_cover_the_channels_and_truth_fields():
 
 
 def test_kparam_sources_exist_and_cover_plant_build():
-    """pp.* sources are PlantParams fields, cfg.* sources schema keys, unc.* g26 uncertainty entries; every
+    """pp.* sources are PlantParams fields, cfg.* sources schema keys, unc.* lightmatter_2026_eight_ring_transmitter uncertainty entries; every
     pp.<group>.<field> that mrm.plant.bank.engine_records.assembly_engine_records reads directly for a KParams field is among that field's sources."""
     from mrm import params
     from mrm.params import schema
@@ -235,7 +235,7 @@ def test_kparam_sources_exist_and_cover_plant_build():
         groups[f.name] = {g.name for g in dataclasses.fields(cls)} if dataclasses.is_dataclass(cls) else None
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        cfg = params.io_load_device("g26")
+        cfg = params.io_load_device("lightmatter_2026_eight_ring_transmitter")
     for p in state_spec.KPARAMS:
         for s in p.src:
             parts = s.split(".")
@@ -276,8 +276,8 @@ def test_unit_from_name_takes_the_longest_suffix(name, unit):
 
 @pytest.fixture(scope="module")
 def model():
-    """The variable map of g26 as built by tools/gen_variable_map.py."""
-    return _gen().build("g26")
+    """The variable map of lightmatter_2026_eight_ring_transmitter as built by tools/gen_variable_map.py."""
+    return _gen().build("lightmatter_2026_eight_ring_transmitter")
 
 
 def test_variables_md_is_current(model):

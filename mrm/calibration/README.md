@@ -18,7 +18,7 @@ Targets are named by their ID in [../validation/targets/](../validation/targets/
 | [core.py](core.py) | multi-start least-squares fit of one hypothesis, and the comparison of hypotheses |
 | [profiles.py](profiles.py) | profile likelihood of one parameter and its 95 % interval |
 | [report.py](report.py) | reruns every calibration target on the original and the calibrated preset, and formats the tables |
-| [preset.py](preset.py) | turns the leaf decisions of a fit record into `g26_calibrated` and `g25_test_vehicle_calibrated`, with notes, residuals and intervals on each changed leaf |
+| [preset.py](preset.py) | turns the leaf decisions of a fit record into `lightmatter_2026_eight_ring_transmitter_calibrated` and `lightmatter_2025_single_ring_test_device_calibrated`, with notes, residuals and intervals on each changed leaf |
 | [files.py](files.py) | writes a record or preset to a temporary sibling, validates it, then replaces the destination |
 | [latest_fit.json](latest_fit.json) | stored record of the last full fit (schema `mrm.calibration.fit/1`) |
 | [fitting/](fitting/README.md) | per group: fit the hypotheses, pick the nominal one, decide which leaves change |

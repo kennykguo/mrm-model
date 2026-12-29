@@ -1,6 +1,6 @@
 # Which fields can a preset or experiment contain?
 
-Search for the quantity or setting you want to change. Physical fields carry their units in the field name. Settings govern the simulation or identify the device. Some fields are computed from others. The required column and the conditions in the description identify when a field belongs in a particular device. Generate the same table with `.venv/bin/mrm params keys`. To see the value and evidence for one parameter of the default device (`g26`), use `.venv/bin/mrm params explain g26 FIELD`. [Describe a device](../how-to/DESCRIBE-A-DEVICE.md) · [Default values and sources](PARAMETER-VALUES.md)
+Search for the quantity or setting you want to change. Physical fields carry their units in the field name. Settings govern the simulation or identify the device. Some fields are computed from others. The required column and the conditions in the description identify when a field belongs in a particular device. Generate the same table with `.venv/bin/mrm params keys`. To see the value and evidence for one parameter of the default device (`lightmatter_2026_eight_ring_transmitter`), use `.venv/bin/mrm params explain lightmatter_2026_eight_ring_transmitter FIELD`. [Describe a device](../how-to/DESCRIBE-A-DEVICE.md) · [Default values and sources](PARAMETER-VALUES.md)
 
 <!-- keys:begin -->
 | key | type | level | unit | rules | meaning |
@@ -184,7 +184,7 @@ Search for the quantity or setting you want to change. Physical fields carry the
 | `ring.monitor.reference_tap.responsivity_a_per_w` | float | die | a_per_w |  | reference PD responsivity (absent: the drop PD's) |
 | `ring.monitor.reference_tap.dark_i0_na` | float | die | na |  | reference PD dark current (absent: the drop PD's) |
 | `ring.bias_dac.bits` | int | die |  | required | bias DAC bits |
-| `ring.bias_dac.v_min_v` | float | die | v | required | bias range low end (printed G26 axis) |
+| `ring.bias_dac.v_min_v` | float | die | v | required | bias range low end (printed LIGHTMATTER_2026 axis) |
 | `ring.bias_dac.v_max_v` | float | die | v | required | bias range high end |
 | `ring.bias_dac.update_rate_hz` | float | die | hz | whole ticks (rate) | bias DAC update rate |
 | `ring.bias_dac.latency_s` | float | die | s | required; whole ticks (period) | bias DAC latency (the only place this delay is stated) |
@@ -229,7 +229,7 @@ Search for the quantity or setting you want to change. Physical fields carry the
 | `scenario.target` | map |  |  | setting | aggressor target at the victim ring {units: resonance \| temperature, trajectory, ...}; the aggressor power waveform is calibrated to meet it |
 | `scenario.external_reflection` | map |  |  | setting | external reflection at the bus output {r_db, phase_drift_rad_per_s}; not built: the engine does not read it |
 | `metrics.reloma_definition` | enum |  |  | setting; enum: oma_over_pin; default oma_over_pin | relOMA definition: oma_over_pin (relOMA = OMA / P_in) |
-| `metrics.ber_sample_period_s` | float |  | s | setting; default 2.0 | G26 instrument interval |
+| `metrics.ber_sample_period_s` | float |  | s | setting; default 2.0 | LIGHTMATTER_2026 instrument interval |
 | `metrics.lock_threshold_pm` | float |  | pm | setting | lock excursion threshold |
 | `metrics.hysteresis_pm` | float |  | pm | setting | excursion hysteresis |
 | `metrics.allowed_assignments` | enum |  |  | setting; enum: fixed, cyclic, any; default fixed | which ring-to-line assignments count as correct |
@@ -257,9 +257,9 @@ Search for the quantity or setting you want to change. Physical fields carry the
 | `experiment.p_in_w` | float |  | w | setting | locked_steady_state: power per line at the chip (default the plant's own) |
 | `experiment.max_worlds_per_plant` | int |  |  | setting; default 512 | largest B in one Plant (Monte Carlo chunk) |
 | `experiment.rank_metrics` | list_str |  |  | setting | compare: world metrics to rank by (lower is better; mrm.sim.experiment.RANKABLE) |
-| `datapath.bitrate_gbps` | float | die | gbps |  | line rate (G26: 50 Gb/s NRZ) |
+| `datapath.bitrate_gbps` | float | die | gbps |  | line rate (LIGHTMATTER_2026: 50 Gb/s NRZ) |
 | `datapath.bitstat_window_bits` | int | die |  |  | bit-statistics window |
-| `datapath.error_count_period_s` | float | die | s | whole ticks (period) | error-counter period (G26: 2.0 s) |
+| `datapath.error_count_period_s` | float | die | s | whole ticks (period) | error-counter period (LIGHTMATTER_2026: 2.0 s) |
 | `datapath.error_count_latency_s` | float | die | s | whole ticks (period) | error-counter latency (the only place this delay is stated) |
 | `datapath.transition_density` | float | die |  |  | mean transition density of the traffic |
 | `datapath.rx_sensitivity_oma_dbm` | float | ring | dbm |  | receiver OMA sensitivity at datapath.ber_ref, per lane |

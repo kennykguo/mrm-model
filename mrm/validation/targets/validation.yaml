@@ -17,7 +17,7 @@ schema: mrm.validation.targets/1
 role: validation
 frozen_on: "2026-10-09"
 conventions:
-  bias_v: Reverse bias across the junction in volts, positive = reverse (G25 prints reverse bias as negative volts).
+  bias_v: Reverse bias across the junction in volts, positive = reverse (LIGHTMATTER_2025 prints reverse bias as negative volts).
   t_c: Temperature in degC as printed; t_reference says which thermometer.
   sigma: One standard deviation in the entry's unit, including read-off error.
   tolerance: Fixed now. A prediction outside it fails the target; sigma is used only for the z-score in the report.
@@ -25,7 +25,7 @@ targets:
 
   - id: VAL-1
     quantity: tuning_range_at_1p5v_nm
-    description: Thermal tuning range of the G25 swept device at 1.5 V heater drive (1301.89 -> 1314.89 nm).
+    description: Thermal tuning range of the LIGHTMATTER_2025 swept device at 1.5 V heater drive (1301.89 -> 1314.89 nm).
     kind: scalar
     value: 13.0
     unit: nm
@@ -38,7 +38,7 @@ targets:
       p_in_dbm: null
       port: through
       loop: open
-    generation: G25
+    generation: LIGHTMATTER_2025
     source: [LM26-S, LM-P]
     locator: LM26-S slide 8 embedded image (LM-P Fig. 1(e)), 1.5 V trace
     provenance: read-off
@@ -52,13 +52,13 @@ targets:
     tests: >-
       The TCR / driver-law fit of CAL-4 extrapolated from 1.4 to 1.5 V. Semi-independent: it is a different trace of
       the same sweep as CAL-4.
-    data_points: [g25_heater_sweep/resonance_nm@1.5v]
+    data_points: [lightmatter_2025_heater_sweep/resonance_nm@1.5v]
     uses: [CAL-4, CAL-7]
     status: active
 
   - id: VAL-2a
     quantity: notch_depth_at_1p4v_db
-    description: Through-port notch depth of the G25 swept device at 1.4 V heater drive.
+    description: Through-port notch depth of the LIGHTMATTER_2025 swept device at 1.4 V heater drive.
     kind: scalar
     value: 18.0
     unit: db
@@ -71,7 +71,7 @@ targets:
       p_in_dbm: null
       port: through
       loop: open
-    generation: G25
+    generation: LIGHTMATTER_2025
     source: [LM26-S, LM-P]
     locator: LM26-S slide 8 embedded image (LM-P Fig. 1(e)), 1.4 V trace
     provenance: read-off
@@ -85,13 +85,13 @@ targets:
     tests: >-
       Extrapolation of the extinction mechanism fitted on 0 to 1.2 V (CAL-2). Contamination warning: 03 key finding 5
       fitted coupling dispersion to all 8 points (s = 1.48 %/nm), so that number must not be a preset default or prior.
-    data_points: [g25_heater_sweep/notch_db@1.4v]
+    data_points: [lightmatter_2025_heater_sweep/notch_db@1.4v]
     uses: [CAL-1, CAL-2]
     status: active
 
   - id: VAL-2b
     quantity: notch_depth_at_1p5v_db
-    description: Through-port notch depth of the G25 swept device at 1.5 V heater drive.
+    description: Through-port notch depth of the LIGHTMATTER_2025 swept device at 1.5 V heater drive.
     kind: scalar
     value: 16.9
     unit: db
@@ -104,7 +104,7 @@ targets:
       p_in_dbm: null
       port: through
       loop: open
-    generation: G25
+    generation: LIGHTMATTER_2025
     source: [LM26-S, LM-P]
     locator: LM26-S slide 8 embedded image (LM-P Fig. 1(e)), 1.5 V trace
     provenance: read-off
@@ -116,13 +116,13 @@ targets:
     tolerance: {kind: abs, value: 1.5}
     tolerance_basis: 07 4.4.
     tests: Extrapolation of the extinction mechanism (same warning as VAL-2a).
-    data_points: [g25_heater_sweep/notch_db@1.5v]
+    data_points: [lightmatter_2025_heater_sweep/notch_db@1.5v]
     uses: [CAL-1, CAL-2]
     status: active
 
   - id: VAL-3a
     quantity: eo_bandwidth_at_2v_ghz
-    description: Electro-optic 3 dB bandwidth at 2 V reverse bias (printed "-2 V"), G25 plotted device.
+    description: Electro-optic 3 dB bandwidth at 2 V reverse bias (printed "-2 V"), LIGHTMATTER_2025 plotted device.
     kind: scalar
     value: 35.4
     unit: ghz
@@ -137,7 +137,7 @@ targets:
       port: through
       loop: open
       detuning: null
-    generation: G25
+    generation: LIGHTMATTER_2025
     source: LM-P
     locator: OFC 2025 Tu3J.6 Fig. 1(f) legend ("-2V, 35.4 GHz"); caption "near 34.1 GHz for a -2V bias"
     provenance: printed
@@ -150,14 +150,14 @@ targets:
     tests: >-
       The C(V) from the CAL-5 fit (with R_s from CAL-10). Caveat: CAL-10 is a population mean at 1 V while this is one
       plotted device; VAL-3b removes that mismatch.
-    data_points: [g25_fig1f/eo_bw_device_2v]
+    data_points: [lightmatter_2025_fig1f/eo_bw_device_2v]
     uses: [CAL-5, CAL-10]
     status: active
 
   - id: VAL-3b
     quantity: eo_bandwidth_ratio_2v_over_1v
     description: >-
-      Ratio of the 3 dB bandwidth at 2 V to that at 1 V reverse bias for the same plotted G25 device (35.4 / 31.8 by
+      Ratio of the 3 dB bandwidth at 2 V to that at 1 V reverse bias for the same plotted LIGHTMATTER_2025 device (35.4 / 31.8 by
       the legend, 34.1 / 31.8 by the caption). Added to 07 4.4 by this split; see the README.
     kind: scalar
     value: 1.09
@@ -173,7 +173,7 @@ targets:
       port: through
       loop: open
       detuning: null
-    generation: G25
+    generation: LIGHTMATTER_2025
     source: LM-P
     locator: OFC 2025 Tu3J.6 Fig. 1(f) legend ("-1V, 31.8 GHz", "-2V, 35.4 GHz") and caption (34.1 GHz)
     provenance: inferred
@@ -186,7 +186,7 @@ targets:
       1.5 x the legend-caption spread. An RC-only abrupt junction with V_bi = 0.9 V would give about 1.24, so the
       target separates the RC and photon-lifetime limits.
     tests: The bias dependence of C(V) against the photon-lifetime limit on one device, free of the population mismatch of VAL-3a.
-    data_points: [g25_fig1f/eo_bw_device_1v, g25_fig1f/eo_bw_device_2v]
+    data_points: [lightmatter_2025_fig1f/eo_bw_device_1v, lightmatter_2025_fig1f/eo_bw_device_2v]
     uses: [CAL-5, CAL-10, CAL-1]
     status: active
 
@@ -205,7 +205,7 @@ targets:
       p_in_dbm: 0.0
       port: through
       loop: closed
-    generation: G26
+    generation: LIGHTMATTER_2026
     source: [LM26-S, HC]
     locator: OFC 2026 deck slide 9, loop-closed map (HC slide 16 shows the same map)
     provenance: read-off
@@ -219,9 +219,9 @@ targets:
     tolerance: {kind: abs, value: 0.3}
     tolerance_basis: 07 4.4 (+-0.3 V on the contour position).
     tests: >-
-      The shape of dlambda/dV(V), eta(V) and self-heating across bias, and the generation transfer from G25 to G26.
+      The shape of dlambda/dV(V), eta(V) and self-heating across bias, and the generation transfer from LIGHTMATTER_2025 to LIGHTMATTER_2026.
       Contamination warning: 06 M6's swing inversion spans -2.1 to -3.0 dB and must not set the swing prior.
-    data_points: [g26_slide9_closed/contour_m3db_bias_at_0c]
+    data_points: [lightmatter_2026_slide9_closed/contour_m3db_bias_at_0c]
     uses: [CAL-14, CAL-5]
     status: active
 
@@ -240,7 +240,7 @@ targets:
       p_in_dbm: 0.0
       port: through
       loop: closed
-    generation: G26
+    generation: LIGHTMATTER_2026
     source: [LM26-S, HC]
     locator: OFC 2026 deck slide 9, loop-closed map
     provenance: read-off
@@ -252,7 +252,7 @@ targets:
     tolerance: {kind: abs, value: 0.3}
     tolerance_basis: 07 4.4.
     tests: As VAL-4a, plus the temperature dependence of the bias response (eta(V, T), dlambda/dT(T), self-heating).
-    data_points: [g26_slide9_closed/contour_m3db_bias_at_105c]
+    data_points: [lightmatter_2026_slide9_closed/contour_m3db_bias_at_105c]
     uses: [CAL-14, CAL-5]
     status: active
 
@@ -271,7 +271,7 @@ targets:
       p_in_dbm: 0.0
       port: through
       loop: closed
-    generation: G26
+    generation: LIGHTMATTER_2026
     source: [LM26-S, HC]
     locator: OFC 2026 deck slide 9 and HC slide 16, loop-closed map (contour labels)
     provenance: printed
@@ -286,7 +286,7 @@ targets:
       independent: the map's maximum is the CAL-14 level (-2.1 dB, fitted), so with a well-fitted CAL-14 this target
       mainly tests the map's minimum, which is also what VAL-4a/b locate. Report it, but do not count it as a third
       independent pass next to VAL-4a/b.
-    data_points: [g26_slide9_closed/spread_db]
+    data_points: [lightmatter_2026_slide9_closed/spread_db]
     uses: [CAL-14]
     status: active
 
@@ -317,7 +317,7 @@ targets:
       The heater code of the loop-open map is unpublished (07 Q7). The replica must choose the fixed code that puts
       its relOMA peak at 69.6 degC; the peak position is therefore an alignment input and is not scored. Contour labels
       are absolute relOMA (re 1 mW), and the map samples every 5 degC.
-    generation: G26
+    generation: LIGHTMATTER_2026
     source: LM26-S
     locator: OFC 2026 deck slide 9, loop-open map at 2.25 V
     provenance: read-off
@@ -334,7 +334,7 @@ targets:
     tests: >-
       The self-heating line shape (weak: the map interpolates 5 degC samples). Contamination warning: 06 V5's secant
       matching used the -16 dB at about 6 degC anchor, so its Q / dlambda/dT pairs must not become priors.
-    data_points: [g26_slide9_open/contour_m16db_cold, g26_slide9_open/contour_m16db_hot, g26_slide9_open/contour_m24db_cold, g26_slide9_open/contour_m24db_hot]
+    data_points: [lightmatter_2026_slide9_open/contour_m16db_cold, lightmatter_2026_slide9_open/contour_m16db_hot, lightmatter_2026_slide9_open/contour_m24db_cold, lightmatter_2026_slide9_open/contour_m24db_hot]
     uses: [CAL-14, CAL-1, CAL-6]
     status: active
 
@@ -353,7 +353,7 @@ targets:
       p_in_dbm: null
       port: drop
       loop: closed
-    generation: G26
+    generation: LIGHTMATTER_2026
     source: LM26-S
     locator: OFC 2026 deck slide 10, DAC panel
     provenance: read-off
@@ -367,7 +367,7 @@ targets:
     tolerance: {kind: pending}
     tolerance_basis: Not settable before Q3 is answered.
     tests: dlambda/dT x heater efficiency in controller units, once the code-to-power law is known.
-    data_points: [g26_slide10_dac/swing_top_lane, g26_slide10_dac/swing_bottom_lane]
+    data_points: [lightmatter_2026_slide10_dac/swing_top_lane, lightmatter_2026_slide10_dac/swing_bottom_lane]
     blocked_by: [CAL-9a, CAL-9b, CAL-9c]
     status: deferred
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Regenerate every data file of the viewer site (viewer/site/data/) from the mrm plant model, g26 preset.
+"""Regenerate every data file of the viewer site (viewer/site/data/) from the mrm plant model, lightmatter_2026_eight_ring_transmitter preset.
 
     cd ~/mrm-model
     .venv/bin/python tools/memguard.py -- .venv/bin/python viewer/generate.py --date 2026-10-17
@@ -81,7 +81,7 @@ else:
     import derived
 
 # ------------------------------------------------------------------------------------------------------------- settings
-#: the tap reads the engine every SAMPLE ticks: 10 ticks of 1 us = 10 us, one controller period of g26
+#: the tap reads the engine every SAMPLE ticks: 10 ticks of 1 us = 10 us, one controller period of lightmatter_2026_eight_ring_transmitter
 SAMPLE = derived.SAMPLE
 #: spectra: a window of +-SPECTRUM_HALF_NM (nm) around each ring's centre, SPECTRUM_POINTS points (12.5 pm step)
 SPECTRUM_HALF_NM = 1.5
@@ -278,7 +278,7 @@ class _TapPlant(Plant):
     the crosstalk lag split (xt_sum, xt_n); at every frame end also the metric accumulators (msnaps).
     Tap 2: at the snapshot ticks of the tap, Truth and th_u1.
     On the compiled and open-loop paths a kernel block is cut into SAMPLE-tick blocks. Every cut is a controller
-    edge (g26: period 10, phase 0). Under the fixed substep policy a block end changes nothing (docs/reference/HOW-A-RUN-WORKS.md,
+    edge (lightmatter_2026_eight_ring_transmitter: period 10, phase 0). Under the fixed substep policy a block end changes nothing (docs/reference/HOW-A-RUN-WORKS.md,
     "Fixed and automatic substeps"). run_scenario compares the metrics and traces with a plain run, and checks.json
     records the result (taps_bit_identical). The Python path stops at every controller edge already."""
     tap: _Tap | None = None
@@ -501,7 +501,7 @@ def scenario_json(R):
     sd, cr, plant, t_s, dt = R["sd"], R["cr"], R["plant"], R["t_s"], R["dt"]
     tr = cr.trace
     S = len(t_s)
-    out = {"id": sd["id"], "title": sd["title"], "description": sd["description"], "preset": "g26",
+    out = {"id": sd["id"], "title": sd["title"], "description": sd["description"], "preset": "lightmatter_2026_eight_ring_transmitter",
            "experiment_file": sd["file"], "overrides": sd["overrides"],
            "controller": (R["case"].controller or {}).get("name"),
            "t_s": np.asarray(t_s).tolist(), "frame_s": sd["dec"] * dt, "frame_reducer_note":
@@ -1289,7 +1289,7 @@ def capture_thermal_inputs(cfg, uncertainty="nominal", variation="off", seeds=No
         pp = params.assembly_device_worlds(cfg, 1, seeds={"device": sd["device"], "uncertainty": sd["uncertainty"]},
                             uncertainty=uncertainty, variation=variation, thermal_hook=hook)
     if not isinstance(cap.get("rom"), thermal.InterimRom):
-        raise RuntimeError("the thermal map assumes the interim thermal model (g26 default)")
+        raise RuntimeError("the thermal map assumes the interim thermal model (lightmatter_2026_eight_ring_transmitter default)")
     return cap, pp
 
 
@@ -1869,7 +1869,7 @@ def layout_extras(R0, pp, sysm, ring_xy, pd_xy, drv_xy, agg, ts, r_um):
             "note": ("the heater body of the preset's heater family (ring.thermal.family) as the model's FEM "
                      "extraction draws it (mrm.params.extraction.thermal_fem.ThermalConfig.assembly_heater_rects: axisymmetric "
                      "annuli, r from the ring centre, z from the bottom of the silicon film), at the model's ring "
-                     "radius r_ref. Assumed: the G26 heater type and position are unpublished (preset "
+                     "radius r_ref. Assumed: the LIGHTMATTER_2026 heater type and position are unpublished (preset "
                      "coverage 'metal/heater geometry'). The plant treats the heater as a lumped source.")},
         "site_sizes_um": {"monitor_pd_radius": jnum(fc.pd_radius_um), "driver_radius": jnum(fc.driver_radius_um),
                           "aggressor_radius": jnum(fc.aggressor_radius_um),
@@ -1994,7 +1994,7 @@ def meta_json(date, results, cap, pp, sysm, specs):
                                "thermal": f"thermal_{sd['id']}.json", "devices": f"devices_{sd['id']}.json",
                                "stats": f"stats_{sd['id']}.json"}})
     return {
-        "preset": "g26", "git_commit": g["commit"], "tracked_files_modified": g["tracked_files_modified"],
+        "preset": "lightmatter_2026_eight_ring_transmitter", "git_commit": g["commit"], "tracked_files_modified": g["tracked_files_modified"],
         "generated": date, "generator": "viewer/generate.py",
         "n_rings": int(pp.n_rings), "n_lines": int(pp.n_lines),
         "geometry": {
@@ -2054,13 +2054,13 @@ def meta_json(date, results, cap, pp, sysm, specs):
             "rise_k": "K above t_base_k", "thru_db": "dB", "drop_db": "dB", "aggressor_w": "W",
         },
         "limits": [
-            "Every number is the g26 preset's nominal world: many inputs are assumed, inferred or from imec and G25 "
-            "devices. See docs/results/KNOWN-LIMITATIONS.md for the G26 thermal evidence.",
+            "Every number is the lightmatter_2026_eight_ring_transmitter preset's nominal world: many inputs are assumed, inferred or from imec and LIGHTMATTER_2025 "
+            "devices. See docs/results/KNOWN-LIMITATIONS.md for the LIGHTMATTER_2026 thermal evidence.",
             "The thermal map is the model's lumped point-site law (one pole per source and distance), not a 3-D "
             "field solve; it is exact at the monitor PDs (same law) and under-reads near and inside a ring, whose "
             "temperature is its own lumped observer (ring_rise_k).",
-            "G26 mode splitting has no direct measurement in the preset. Its nominal runs assume an unsplit ring. A separate 7 GHz estimate comes from a different silicon ring (Bahadori 2018).",
-            "The heat dynamics come from imec measurements and assumptions (natural-convection package); G26's own "
+            "LIGHTMATTER_2026 mode splitting has no direct measurement in the preset. Its nominal runs assume an unsplit ring. A separate 7 GHz estimate comes from a different silicon ring (Bahadori 2018).",
+            "The heat dynamics come from imec measurements and assumptions (natural-convection package); LIGHTMATTER_2026's own "
             "time constants and crosstalk are unknown.",
             "Spectra use the model's rigid-comb phase model: a heated ring keeps its cold FSR (the locked order is "
             "exact; adjacent orders are off by up to about 33 pm at the lock).",

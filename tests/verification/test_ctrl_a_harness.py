@@ -4,7 +4,7 @@ Read this first
 ---------------
 The group-A controller tests import this file as ``harness``. The usual pattern is::
 
-    cfg, pp, spec, plant = harness.placed()          # g26 plant with every ring parked on the stable red branch
+    cfg, pp, spec, plant = harness.placed()          # lightmatter_2026_eight_ring_transmitter plant with every ring parked on the stable red branch
     loop = harness.ClosedLoop(plant, spec, MyController())
     rec = loop.run(5000)                             # 5000 plant ticks; per-tick Truth records
     m = harness.lock_metrics(rec, ref=slice(0, 900), win=slice(1000, None))
@@ -53,8 +53,8 @@ from mrm.scenarios import registry as scenario_registry
 from mrm.units import C0
 from test_plant_wiring import ReferencePlant
 
-LOCK_THRESHOLD_PM = 5.0          # g26 metrics.lock_threshold_pm (the textbook 5 pm budget)
-HYSTERESIS_PM = 1.0              # g26 metrics.hysteresis_pm
+LOCK_THRESHOLD_PM = 5.0          # lightmatter_2026_eight_ring_transmitter metrics.lock_threshold_pm (the textbook 5 pm budget)
+HYSTERESIS_PM = 1.0              # lightmatter_2026_eight_ring_transmitter metrics.hysteresis_pm
 
 
 @nb.njit(cache=True)
@@ -66,7 +66,7 @@ def _fill_normal_serial(out, seeds, stream, tick, slot):
             out[b, i] = rng.helper_normal_draw(key, i, tick, slot)
 
 
-def load_cfg(overrides=(), preset: str = "g26", alts=None):
+def load_cfg(overrides=(), preset: str = "lightmatter_2026_eight_ring_transmitter", alts=None):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         if alts:
@@ -459,7 +459,7 @@ def a1_rate_scenario(cfg, pp, t_min_s: float, *, delta_t_k: float = 20.0, t_base
     """Slide-10 aggressor (nearby heater cycle, rectified sine, resonance referencing) whose minimum falls at plant time ``t_min_s``.
     ``full=False``: the nearby heater cycle peak rate (pi dT/P = 2127 degC/s, 183 pm/ms of resonance target) with a reduced swing
     ``delta_t_k`` (period pi dT / 2127 s) so the cusp arrives within ~15 ms; ``full=True``: the printed 88.5 K /
-    130.7 ms trajectory on the base ``t_base_c``. ``site``: the layout site of the aggressor (default the g26
+    130.7 ms trajectory on the base ``t_base_c``. ``site``: the layout site of the aggressor (default the lightmatter_2026_eight_ring_transmitter
     default site; ``library.AGGRESSOR_PD_ADJACENT_SITE`` is the stress site 5 um from ring 0's monitor PD)."""
     from mrm.scenarios import library
     if full:
@@ -550,14 +550,14 @@ BIAS_CONTROLLER = ("controller_interface.bind.tx.bias=controller", "scenario.bia
 
 
 def placed(overrides=(), *, batch: int = 1, nominal: bool = True, seeds: int = 0, delta_pm: float = 170.0,
-           n_ticks: int = 2500, bias_v: float | None = None, power_delta_db: float = 0.0, preset: str = "g26",
+           n_ticks: int = 2500, bias_v: float | None = None, power_delta_db: float = 0.0, preset: str = "lightmatter_2026_eight_ring_transmitter",
            alts=None):
-    """(cfg, pp, spec, plant): a g26 plant (with ``overrides``) whose rings sit on the stable branch at
+    """(cfg, pp, spec, plant): a lightmatter_2026_eight_ring_transmitter plant (with ``overrides``) whose rings sit on the stable branch at
     ``delta_pm``, built once per pytest session and returned as a fresh snapshot (the cache lives in this module,
     which pytest imports once). ``bias_v``: the controller owns tx.bias (BIAS_CONTROLLER overrides added) and the
     latched bias register holds this voltage during the placement. ``power_delta_db``: every line's power offset by a
     constant scenario component (laser.power_per_line_dbm has a printed range of 8-11 dBm, so a low-power plant is
-    made by the scenario). ``preset``: a named corner preset of the uncertainty set, e.g. g26_slow_thermal;
+    made by the scenario). ``preset``: a named corner preset of the uncertainty set, e.g. lightmatter_2026_eight_ring_transmitter_slow_heat_response;
     ``alts``: pinned alternatives, e.g. {"uncertainty.timing.latency_scale": "high"}."""
     if bias_v is not None:
         overrides = tuple(overrides) + BIAS_CONTROLLER

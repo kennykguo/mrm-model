@@ -1,4 +1,4 @@
-"""Check that the notes of the g26 preset quote the extraction artefacts and the realized model correctly.
+"""Check that the notes of the lightmatter_2026_eight_ring_transmitter preset quote the extraction artefacts and the realized model correctly.
 
 Read this first. Some leaf notes in the presets state numbers (beta, the heater gain Z, loss terms, geometry
 spreads). These tests recompute each quoted number from derive() and from the artefact tables in
@@ -10,7 +10,7 @@ that changed each note is named in parentheses.
 - The heater, Z, bend-radiation and geometry notes and the lock_slope gap in docs/how-to/REFIT-A-DEVICE.md (CHANGELOG
   params-12) were once computed with the fallbacks used before the artefacts existed (s0 66 pm/K, beta 1.4e-3 /K)
   and with the strip Jacobian.
-- The rib200 Q anchor (CHANGELOG params-3) keeps the measured G25 intrinsic Q in the 200 nm film world.
+- The rib200 Q anchor (CHANGELOG params-3) keeps the measured LIGHTMATTER_2025 intrinsic Q in the 200 nm film world.
 """
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ EXTRACTED = ROOT / "mrm" / "data" / "extracted"
 OFFSET_NM = 7.6            # nominal lock offset, nm: resonance shift from 25 degC to the lock (the CAL-7 value)
 
 
-def _load(name="g26", **kw):
+def _load(name="lightmatter_2026_eight_ring_transmitter", **kw):
     """params.io_load_device with the load warnings silenced."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -90,15 +90,15 @@ def test_beta_is_the_secant_of_the_solver_curve_through_the_lock():
         0.0, abs=1e-3)
 
 
-def test_heater_notes_quote_the_realized_z_and_hold_the_g25_droop():
+def test_heater_notes_quote_the_realized_z_and_hold_the_lightmatter_2025_droop():
     """Heater notes (CHANGELOG params-12, items b and c). Z is the heater-to-ring gain, K/mW: 5.704 (fsr_integral at
     the P_FSR line, the same on every line) and 5.475 under lock_slope. heater_self_ratio keeps y = TCR R_th,H at the
-    G25 droop fit 0.00904 /mW. The Z and y of the other worlds are as the notes quote them."""
+    LIGHTMATTER_2025 droop fit 0.00904 /mW. The Z and y of the other worlds are as the notes quote them."""
     def z(**kw):
-        return float(assembly_nominal_diagnostics(_load("g25_test_vehicle", **kw)).diagnostics["z_heater_ring_k_per_mw"][0])
+        return float(assembly_nominal_diagnostics(_load("lightmatter_2025_single_ring_test_device", **kw)).diagnostics["z_heater_ring_k_per_mw"][0])
     cfg = _load()
     z0 = z()
-    bench = assembly_device_worlds(_load("g25_test_vehicle"), 1, seeds=0, uncertainty="nominal", variation="off").thermal
+    bench = assembly_device_worlds(_load("lightmatter_2025_single_ring_test_device"), 1, seeds=0, uncertainty="nominal", variation="off").thermal
     z_ls = float((bench.heater_efficiency_m_per_w / bench.s_lock_m_per_k)[0, 0]) * 1e-3
     ratio = float(cfg.helper_device_value("ring.thermal.heater_self_ratio"))
     tcr = float(cfg.helper_device_value("ring.heater.tcr_per_k"))
@@ -109,7 +109,7 @@ def test_heater_notes_quote_the_realized_z_and_hold_the_g25_droop():
     assert z_ls_q == pytest.approx(z_ls, abs=6e-4) and r_ls == pytest.approx(0.00904 / (tcr * z_ls), abs=6e-4)
     for alts, pat in (({"uncertainty.fsr": "window_a"}, r"window_a \(Z (\d+(?:\.\d+)?)\)"),
                       ({"uncertainty.thermo_optic": "H86"}, r"H86 \(Z (\d+(?:\.\d+)?)\)"),
-                      ({"uncertainty.fsr": "g25_cluster"}, r"g25_cluster \(Z (\d+(?:\.\d+)?)\)")):
+                      ({"uncertainty.fsr": "lightmatter_2025_cluster"}, r"lightmatter_2025_cluster \(Z (\d+(?:\.\d+)?)\)")):
         assert _numbers_in(pat, note)[0] == pytest.approx(z(alts=alts), abs=6e-4), alts
     zn = cfg.leaves["ring.thermal.z_heater_ring_k_per_mw"].note
     assert _numbers_in(r"\((\d+(?:\.\d+)?) K/mW, the same on every line; lock_slope gives (\d+(?:\.\d+)?)\)",
@@ -158,9 +158,9 @@ def test_bend_radiation_and_geometry_notes_quote_the_loaded_artefacts():
                        g["note"]) == pytest.approx([100 * loc_t, 100 * loc_d], abs=0.06)
 
 
-def test_rib200_anchor_term_keeps_the_g25_q_intrinsic():
+def test_rib200_anchor_term_keeps_the_lightmatter_2025_q_intrinsic():
     """rib200 anchor (CHANGELOG params-3): rib200_q_anchor is alpha_i,160 (n_g,200/n_g,160 - 1) + alpha_rad,160 for
-    each coupling regime, then the mean (the recipe of its note), so the 200 nm world keeps the measured G25 Q_i."""
+    each coupling regime, then the mean (the recipe of its note), so the 200 nm world keeps the measured LIGHTMATTER_2025 Q_i."""
     cfg = _load()
     lb = "ring.optics.loss_budget."
     ng160 = json.loads((EXTRACTED / "modes_rib160.json").read_text())["n_g"]

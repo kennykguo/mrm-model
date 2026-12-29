@@ -731,7 +731,7 @@ def _pair_shape(sys, o, s):
 @pytest.mark.parametrize("fast, slow", [(2.0, 0.5), (0.5, 2.0), (1.83, 0.55)])
 @pytest.mark.parametrize("path", _ROM_FILES, ids=lambda p: p.stem)
 def test_rom_layer_time_scales_keep_every_pair_monotone(path, fast, slow):
-    """physics_thermal review (2026-10-16): with unequal die-level time scales (fast and slow drawn per world; g26 draws
+    """physics_thermal review (2026-10-16): with unequal die-level time scales (fast and slow drawn per world; lightmatter_2026_eight_ring_transmitter draws
     both in 0.5-2x) a FEM ROM pair must keep the shape of its fit. Per-pole layer factors pulled the cancelling
     mixed-sign residues of a non-collocated pair apart across tau_split: heater -> ring of metal_above_160 at x2 / x0.5
     peaked at 1.21 x DC and dropped by 0.22 x DC (|H| 1.27 x DC near 600 Hz), impossible for a heat-diffusion response.

@@ -428,12 +428,12 @@ def physics_intrinsic_loss_temperature_factor(
 # the extracted rib160 mode table has thermal dispersion kappa_to=4.1–4.5e-4 per nm.
 # this is not an optical decay rate.
 # the missing correction is approximately kappa_to*shift*abs(order_wavelength - lambda_res).
-# it is 0.43 percent of shift per FSR — about 33 pm at adjacent orders and 66 pm at second orders for the 7.6 nm g26 lock shift.
+# it is 0.43 percent of shift per FSR — about 33 pm at adjacent orders and 66 pm at second orders for the 7.6 nm lightmatter_2026_eight_ring_transmitter lock shift.
 # at 13 nm shift, adjacent-order error is about 57 pm.
 # the locked order is exact.
-# this affects foreign-line heating and monitor background — about -0.15 to +0.14 percent of g26 absorbed power and up to about 1 percent in FSR stress corners.
+# this affects foreign-line heating and monitor background — about -0.15 to +0.14 percent of lightmatter_2026_eight_ring_transmitter absorbed power and up to about 1 percent in FSR stress corners.
 # BND-1 checks the other-order spacing in linewidths.
-# model versus solver spacings are 2.79 versus about 2.88 for g26, 1.68 versus about 1.82 for window A, and 1.33 versus about 1.26 for fsr_edge.
+# model versus solver spacings are 2.79 versus about 2.88 for lightmatter_2026_eight_ring_transmitter, 1.68 versus about 1.82 for window A, and 1.33 versus about 1.26 for fsr_edge.
 # their classes agree.
 # test_rigid_comb_against_the_solver_table in tests/verification/test_phase.py checks this limitation.
 # the full n_eff(lambda, T, V)*L(T) law needs a thermal-dispersion config key and coordinated changes to the engine, oracle, replicas, and calibration.

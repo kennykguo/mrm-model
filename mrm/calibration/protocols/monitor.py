@@ -1,4 +1,4 @@
-"""Compare G26 monitor gain under the plausible locking setpoints."""
+"""Compare LIGHTMATTER_2026 monitor gain under the plausible locking setpoints."""
 from __future__ import annotations
 
 from functools import partial
@@ -24,10 +24,10 @@ def _validation_monitor_current(
     th: Mapping[str, float],  # th = estimates (parameter units) - physical fit coordinates in the units named by the problem - type Mapping[str, float]
     *,
     ctx: Context,  # ctx = context (mixed units) - device and bank inputs inferred from earlier fit groups - type Context
-    cal8: Target,  # cal8 = measurement (target units) - G26 monitor current at the lock point and the protocol to repeat it - type Target
+    cal8: Target,  # cal8 = measurement (target units) - LIGHTMATTER_2026 monitor current at the lock point and the protocol to repeat it - type Target
     setpoint: str,  # setpoint = lock (1) - assumed lock location for reading the monitor photocurrent - type str scalar
 ) -> (
-    dict[str, float]  # return = current (uA) - monitored G26 photocurrent at the chosen lock point - type dict[str, float]
+    dict[str, float]  # return = current (uA) - monitored LIGHTMATTER_2026 photocurrent at the chosen lock point - type dict[str, float]
 ):
     r = replicas.physics_monitor_current_at_lock(ctx.assembly_device(BANK, {LEAF_MONITOR_GAIN: th["gain_scale"]}), cal8,
                                          setpoint=setpoint)

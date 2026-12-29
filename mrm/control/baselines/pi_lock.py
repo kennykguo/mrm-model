@@ -240,7 +240,7 @@ class PiLock(BaseController):
         sigma_min: float = 0.5             # clip of the gain schedule sigma(u)
         sigma_max: float = 4.0
         map_step_codes: float = 8.0        # MAP down-step on the flank of the stable branch
-        fine_step_codes: float = 1.0       # smallest MAP step near the top (the fold is ~9 pm past the peak in g26)
+        fine_step_codes: float = 1.0       # smallest MAP step near the top (the fold is ~9 pm past the peak in lightmatter_2026_eight_ring_transmitter)
         near_ratio: float = 0.5            # MAP slope below near_ratio * the flank slope - near the top (fine, armed)
         map_settle_steps: int = 6          # MAP steps before slopes are used (the first responses lag the steps)
         slope_window: int = 3              # MAP slope over the last slope_window steps
@@ -253,7 +253,7 @@ class PiLock(BaseController):
         fall_level: float = 0.4            # ... to below fall_level * peak (a PI transient from the peak stays above)
         recapture_level: float = 0.3       # RETURN/RECAPTURE ends once the monitor peaked above level * peak ...
         recapture_drop: float = 0.02       # ... and fell back by this fraction (the ring is then red of the peak)
-        guard_frac: float = 0.5            # accept a capture only above u_peak (u_fall in LOCK) + guard_frac * (MAP start - peak code) - rejects captures by another line or order (g26 - the next order of rings 4-7 is 3.4 FWHM from line n-4, BND-1, the adjacent-order check)
+        guard_frac: float = 0.5            # accept a capture only above u_peak (u_fall in LOCK) + guard_frac * (MAP start - peak code) - rejects captures by another line or order (lightmatter_2026_eight_ring_transmitter - the next order of rings 4-7 is 3.4 FWHM from line n-4, BND-1, the adjacent-order check)
         guard_codes: float = 500.0         # the guard when no MAP was run (start='lock')
         capture_ratio: float = 2.0         # start='capture' - a resonance was seen once max(y) > ratio * min(y) +
         # capture_min_codes (since the start) - then wait for the fall back

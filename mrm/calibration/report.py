@@ -1,7 +1,7 @@
 # compare calibration-target predictions before and after applying fitted values.
 # Each target uses the same measurement protocol on the original and fitted devices.
-# G25 targets use the original and calibrated bench.
-# other targets use the original and calibrated G26 bank.
+# LIGHTMATTER_2025 targets use the original and calibrated bench.
+# other targets use the original and calibrated LIGHTMATTER_2026 bank.
 # The comparison table reports each residual in the target's units.
 # only calibration targets are read.
 # the fit adds an instrument floor for the notch data and uses a uniform aggressor for the DAC data.
@@ -29,8 +29,8 @@ def validation_before_after(
     results: Mapping[str, Any],  # results = fit (1) - fitted device parameters and widened uncertainty ranges - type mapping
     *,
     ids: Sequence[str] | None = None,  # ids = selection (1) - target identifiers to include, all when empty - type sequence of strings or None
-    preset_path: str | Path | None = None,  # preset_path = bank (1) - explicit G26 preset, or None to build the bank from this fit record - type str | Path | None
-    bench_preset_path: str | Path | None = None,  # bench_preset_path = bench (1) - explicit G25 preset, or None to build the bench from this fit record - type str | Path | None
+    preset_path: str | Path | None = None,  # preset_path = bank (1) - explicit LIGHTMATTER_2026 preset, or None to build the bank from this fit record - type str | Path | None
+    bench_preset_path: str | Path | None = None,  # bench_preset_path = bench (1) - explicit LIGHTMATTER_2025 preset, or None to build the bench from this fit record - type str | Path | None
     log: Callable[[str], object] = print,  # log = emit (1) - receive a progress line for each completed comparison - type callable
 ) -> dict[str, dict]:  # return = comparisons (1) - predictions, residuals and device identity keyed by target - type dict
     table = {}
@@ -39,7 +39,7 @@ def validation_before_after(
         directory = Path(work)
         # Only an explicit path requests a previously written preset. The default rebuilds each device from these decisions.
         bank_path = Path(preset_path) if preset_path is not None else preset.io_write_bank_preset(results, directory / f"{preset.PRESET_NAME}.yaml")
-        # The G25 bench receives only fitted device leaves. The G26 bank also receives its own system settings.
+        # The LIGHTMATTER_2025 bench receives only fitted device leaves. The LIGHTMATTER_2026 bank also receives its own system settings.
         bench_path = Path(bench_preset_path) if bench_preset_path is not None else preset.io_write_bench_preset(results, directory / f"{preset.BENCH_PRESET_NAME}.yaml")
         bank, bench = replicas.io_load_config(bank_path), replicas.io_load_config(bench_path)
         warnings.simplefilter("ignore")
@@ -48,8 +48,8 @@ def validation_before_after(
             # an empty selection requests the complete calibration table.
             if ids and target_id not in ids:
                 continue
-            # G25 targets describe the bench chip. Other targets describe the G26 bank.
-            plant, name = (bench, bench_path.stem) if target.generation == "G25" else (bank, bank_path.stem)
+            # LIGHTMATTER_2025 targets describe the bench chip. Other targets describe the LIGHTMATTER_2026 bank.
+            plant, name = (bench, bench_path.stem) if target.generation == "LIGHTMATTER_2025" else (bank, bank_path.stem)
             before = _validation_replica_record(target, None)
             after = _validation_replica_record(target, plant)
             table[target_id] = {"before": before, "after": after, "plant_after": name,

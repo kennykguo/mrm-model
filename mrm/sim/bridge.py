@@ -155,7 +155,7 @@ def assembly_bridge_arguments(
     # serve runs a Python controller as the peer of a plant.
     serve_parser = commands.add_parser("serve",
         help="serve a controller over the bridge (stdin/stdout, or --connect host:port)")
-    serve_parser.add_argument("--preset", default="g26", help="preset name or YAML path (as given to the plant side)")
+    serve_parser.add_argument("--preset", default="lightmatter_2026_eight_ring_transmitter", help="preset name or YAML path (as given to the plant side)")
     serve_parser.add_argument("--override", action="append", default=[], help="config override key=value (repeatable)")
     serve_parser.add_argument("--scenario", default=None, help="scenario registry name (default: the config's)")
     serve_parser.add_argument("--scenario-params", default=None, help="JSON keyword arguments of the scenario builder")
@@ -167,7 +167,7 @@ def assembly_bridge_arguments(
     # c-header and c-example write generated C source and share the config and layout options.
     for nm, what in (("c-header", "write mrm_bridge.h for a config"), ("c-example", "write the C FxpPi twin")):
         output_parser = commands.add_parser(nm, help=what)
-        output_parser.add_argument("--preset", default="g26")
+        output_parser.add_argument("--preset", default="lightmatter_2026_eight_ring_transmitter")
         output_parser.add_argument("--override", action="append", default=[])
         output_parser.add_argument("--scenario", default=None)
         output_parser.add_argument("--scenario-params", default=None)

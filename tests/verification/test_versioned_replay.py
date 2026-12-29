@@ -11,7 +11,7 @@ from viewer import run_browser
 
 
 def definition(tmp_path, kind="run", controller="pi_lock_c"):
-    setup = {"setup_version": "v1", "export_version": "v2", "device": "g26",
+    setup = {"setup_version": "v1", "export_version": "v2", "device": "lightmatter_2026_eight_ring_transmitter",
              "meta": {"name": "heater_step", "kind": "experiment"},
              "scenario": {"name": "aggressor_direct", "params": {"power_w": .01, "t0_s": .0001}},
              "controller": {"name": controller}, "experiment": {"kind": kind, "duration_s": .0004,
@@ -62,7 +62,7 @@ def test_unknown_export_and_inherited_scenario_rejected(tmp_path):
     path.write_text(original.replace("export_version: v2", "export_version: v9"))
     with pytest.raises(ValueError, match="export_version"):
         experiment.io_load_experiment(path)
-    path.write_text(original + "extends: g26\n")
+    path.write_text(original + "extends: lightmatter_2026_eight_ring_transmitter\n")
     with pytest.raises(ValueError, match="one device preset"):
         experiment.io_load_experiment(path)
 

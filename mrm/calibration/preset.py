@@ -1,13 +1,13 @@
 # turn calibration decisions into bank and bench child presets.
-# `assembly_bank_preset` builds g26_calibrated from a saved fit record.
+# `assembly_bank_preset` builds lightmatter_2026_eight_ring_transmitter_calibrated from a saved fit record.
 # `io_write_bank_preset` writes it and verifies that it loads.
 # changed leaves retain target IDs, residuals, profile intervals, and the reason for their provenance.
 # a fitted value can keep its previous provenance when calibration rules fail.
 # alternative hypotheses retain their fitted values and selection rules.
 # coupling regime follows the extinction mechanism because those choices are tied by the fits.
 # they must not be drawn as independent uncertainties.
-# `assembly_bench_preset` applies only device decisions to the G25 bench.
-# system leaves belong to G26.
+# `assembly_bench_preset` applies only device decisions to the LIGHTMATTER_2025 bench.
+# system leaves belong to LIGHTMATTER_2026.
 # the bench uses its own child preset because combining two inheritance chains with the same parent can overwrite leaves.
 from __future__ import annotations
 
@@ -28,27 +28,27 @@ from mrm.calibration.core import io_calibration_targets, packing_fit_value
 __all__ = ["PRESET_NAME", "PRESET_PATH", "io_write_bank_preset", "assembly_bank_preset",
            "assembly_fitted_bench", "BENCH_PRESET_NAME", "BENCH_PRESET_PATH", "assembly_bench_preset", "io_write_bench_preset"]
 
-PRESET_NAME = "g26_calibrated"
+PRESET_NAME = "lightmatter_2026_eight_ring_transmitter_calibrated"
 
 
 PRESET_PATH = config.PRESET_DIR / f"{PRESET_NAME}.yaml"
-# the calibrated G25 bench (the report's G25 companion of g26_calibrated)
-BENCH_PRESET_NAME = "g25_test_vehicle_calibrated"
+# the calibrated LIGHTMATTER_2025 bench (the report's LIGHTMATTER_2025 companion of lightmatter_2026_eight_ring_transmitter_calibrated)
+BENCH_PRESET_NAME = "lightmatter_2025_single_ring_test_device_calibrated"
 BENCH_PRESET_PATH = config.PRESET_DIR / f"{BENCH_PRESET_NAME}.yaml"
 
 # pseudo-paths of the pipeline that map onto variation entries (a scale on the entry's sigmas)
 _VARIATION_PSEUDO_PATHS = {"variation.geometry.ring_sigma_scale", "variation.laser.line_offset_ghz.sigma_scale"}
 
 
-# g26_calibrated.yaml
+# lightmatter_2026_eight_ring_transmitter_calibrated.yaml
 # write the calibrated preset (YAML with a header comment) and check that it loads.
 def io_write_bank_preset(
     results: Mapping[str, Any],  # results = fit (mixed units) - selected fit record with group decisions and device evidence - type Mapping[str, Any]
-    path: str | Path = PRESET_PATH,  # path = file (1) - destination for the G26 bank child preset - type str | Path
+    path: str | Path = PRESET_PATH,  # path = file (1) - destination for the LIGHTMATTER_2026 bank child preset - type str | Path
 ) -> (
-    Path  # return = file (1) - validated G26 bank child written from this fit - type Path
+    Path  # return = file (1) - validated LIGHTMATTER_2026 bank child written from this fit - type Path
 ):
-    # The public G26 child passes the same loader checks as a hand-written device.
+    # The public LIGHTMATTER_2026 child passes the same loader checks as a hand-written device.
     return _io_publish_fitted_device(path, *assembly_bank_preset(results))
 
 
@@ -92,16 +92,16 @@ def assembly_bank_preset(
     dict,  # return[0] = device (mixed units) - child preset containing fitted physical values and their evidence - type dict
     list[str],  # return[1] = header (1) - notes identifying the fit record and decision rules - type list[str]
 ]:
-    g26_raw = _io_original_bank()
+    lightmatter_2026_raw = _io_original_bank()
     target_meta = _io_target_sources()
-    doc: dict = {"extends": "g26"}
+    doc: dict = {"extends": "lightmatter_2026_eight_ring_transmitter"}
     groups = results["groups"]
     created = results.get("created_utc") or "unknown date"
-    # Keep the source generation beside the fitted child name so G25 evidence remains identifiable.
+    # Keep the source generation beside the fitted child name so LIGHTMATTER_2025 evidence remains identifiable.
     doc["meta"] = {
         "name": PRESET_NAME, "kind": "preset",
-        "description": "G26 with the physical parameters selected by this calibration record.",
-        "generation_mix": g26_raw.get("meta", {}).get("generation_mix", "") + (
+        "description": "LIGHTMATTER_2026 with the physical parameters selected by this calibration record.",
+        "generation_mix": lightmatter_2026_raw.get("meta", {}).get("generation_mix", "") + (
             f" Fit record dated {created}. Groups in this record include {', '.join(groups)}. "
             "Each changed parameter identifies its measurement and source generation."),
     }
@@ -120,12 +120,12 @@ def assembly_bank_preset(
                 if not decision.get("write_value", True):
                     # Retain the parent's spread when the decision only documents a model miss.
                     continue
-                _assembly_fitted_variation(variation, g26_raw, decision)
+                _assembly_fitted_variation(variation, lightmatter_2026_raw, decision)
                 # The fitted scale has already been applied to its distribution.
                 continue
-            g26_leaf = _helper_preset_value(g26_raw, path)
+            lightmatter_2026_leaf = _helper_preset_value(lightmatter_2026_raw, path)
             # A parameter representing only the measurement process has no physical device field.
-            if g26_leaf is None:
+            if lightmatter_2026_leaf is None:
                 # Leave a measurement nuisance or missing leaf in the fit record.
                 continue
             # Use the target's first source for a measured field and a model source when the decision has no target.
@@ -140,11 +140,11 @@ def assembly_bank_preset(
                     leaf.update(provenance="calibrated", generation=generation, source=source)
                 else:
                     # A weakly constrained fit keeps the parent's declared evidence category and source.
-                    leaf.update(provenance=g26_leaf.get("provenance", decision["provenance"]),
-                                generation=g26_leaf.get("generation", generation), source=g26_leaf.get("source",
+                    leaf.update(provenance=lightmatter_2026_leaf.get("provenance", decision["provenance"]),
+                                generation=lightmatter_2026_leaf.get("generation", generation), source=lightmatter_2026_leaf.get("source",
                                     source))
             else:
-                leaf["value"] = g26_leaf.get("value")          # unchanged (needed for a leaf mapping)
+                leaf["value"] = lightmatter_2026_leaf.get("value")          # unchanged (needed for a leaf mapping)
             leaf["note"] = decision["note"]
             leaf["targets"] = list(decision["targets"])
             leaf["residual"] = _packing_leaf_residuals(decision["residual"])
@@ -180,12 +180,12 @@ def assembly_bank_preset(
                     # Without a narrow accepted interval the fitted dispersion is an assumption for this world.
                     leaf.update(provenance="assumed", generation=generation, source=source)
                 leaf["alternatives"] = {"solver": {
-                    "value": g26_leaf.get("value"), "provenance": g26_leaf.get("provenance"),
-                    "generation": g26_leaf.get("generation"), "source": g26_leaf.get("source"),
-                    "note": "the coupler artefact's dispersion (the g26 value), selected by the loss-mechanism "
+                    "value": lightmatter_2026_leaf.get("value"), "provenance": lightmatter_2026_leaf.get("provenance"),
+                    "generation": lightmatter_2026_leaf.get("generation"), "source": lightmatter_2026_leaf.get("source"),
+                    "note": "the coupler artefact's dispersion (the lightmatter_2026_eight_ring_transmitter value), selected by the loss-mechanism "
                             "worlds of uncertainty.er_mechanism"}}
                 # a child's uncertainty entry replaces the parent's - restate its provenance, generation and source
-                unc_entry = (g26_raw.get("uncertainty") or {}).get("er_mechanism") or {}
+                unc_entry = (lightmatter_2026_raw.get("uncertainty") or {}).get("er_mechanism") or {}
                 uncertainty["er_mechanism"] = {"kind": "hypothesis", "nominal": "dispersion",
                                                "choices": {"dispersion": {}},
                                                **{k: unc_entry[k] for k in ("provenance", "generation", "source")
@@ -212,16 +212,16 @@ def assembly_bank_preset(
             "docs/how-to/REFIT-A-DEVICE.md")
     worlds = ((groups.get("coupling_er") or {}).get("extra") or {}).get("composed_worlds") or {}
     # A parent that labels cold coupling regime needs that label to follow the selected extinction fit.
-    if "er_mechanism" in uncertainty and (g26_raw.get("uncertainty") or {}).get("coupling_regime") is not None:
-        uncertainty["coupling_regime"] = _assembly_coupling_label(g26_raw, groups["coupling_er"], worlds,
+    if "er_mechanism" in uncertainty and (lightmatter_2026_raw.get("uncertainty") or {}).get("coupling_regime") is not None:
+        uncertainty["coupling_regime"] = _assembly_coupling_label(lightmatter_2026_raw, groups["coupling_er"], worlds,
                                                                 uncertainty["er_mechanism"])
     # Rebuild each changed uncertainty entry once, collecting all linked physical parameters.
     for entry, choices in selections.items():
-        unc_entry = copy.deepcopy(uncertainty.get(entry) or (g26_raw.get("uncertainty") or {}).get(entry))
+        unc_entry = copy.deepcopy(uncertainty.get(entry) or (lightmatter_2026_raw.get("uncertainty") or {}).get(entry))
         # A fitted selection can only refer to a declared distribution or hypothesis.
         if unc_entry is None:
             # Guessing a missing entry would invent a new axis of device variation.
-            raise ValueError(f"uncertainty.{entry} is not in g26: cannot select calibrated alternatives in it")
+            raise ValueError(f"uncertainty.{entry} is not in lightmatter_2026_eight_ring_transmitter: cannot select calibrated alternatives in it")
         # The selected calibrated leaves augment a particular physical choice of this uncertainty.
         for choice, sel in choices.items():
             # Check the original name so an incorrectly labelled fit cannot silently create a world.
@@ -231,7 +231,7 @@ def assembly_bank_preset(
             unc_entry["choices"][choice] = {**(unc_entry["choices"][choice] or {}), **sel}
         selected_paths = ", ".join(sorted({p for v in choices.values() for p in v}))
         # Append the affected paths so the reader can identify which fitted numbers the choice changes.
-        unc_entry["note"] = (str(unc_entry.get("note", "")) + f" [g26_calibrated: the calibration adds its own leaves "
+        unc_entry["note"] = (str(unc_entry.get("note", "")) + f" [lightmatter_2026_eight_ring_transmitter_calibrated: the calibration adds its own leaves "
                              f"to {', '.join(sorted(choices))} ({selected_paths}), refitted in that world]")
         uncertainty[entry] = unc_entry
     # Omit an empty uncertainty section so the parent declarations continue to apply.
@@ -256,7 +256,7 @@ def assembly_bank_preset(
 # the label describes the nominal Q_L state.
 # later Q_L variation can cross critical coupling.
 def _assembly_coupling_label(
-    raw: dict,  # raw = original (mixed units) - G26 preset fields and uncertainty declarations before calibration - type dict
+    raw: dict,  # raw = original (mixed units) - LIGHTMATTER_2026 preset fields and uncertainty declarations before calibration - type dict
     g: Mapping[str, Any],  # g = fit_group (mixed units) - optical coupling estimates, selected hypothesis and measurement diagnostics - type Mapping[str, Any]
     worlds: Mapping[str, Any],  # worlds = alternatives (mixed units) - conditional fits for the different extinction mechanisms and coupling branches - type Mapping[str, Any]
     er: dict,  # er = mechanisms (1) - named extinction-mechanism choices and nominal selection - type dict
@@ -277,11 +277,11 @@ def _assembly_coupling_label(
                              f"(derived.branch_at_0v {b!r}); cannot label its coupling regime")
         branch_of[mech] = b
     labels = [c for c in ("under", "over") if c in branch_of.values()]
-    g26_regime = copy.deepcopy((raw.get("uncertainty") or {}).get("coupling_regime")) or {}
+    lightmatter_2026_regime = copy.deepcopy((raw.get("uncertainty") or {}).get("coupling_regime")) or {}
     out = {"kind": "hypothesis", "follows": "er_mechanism", "map": dict(branch_of), "choices": {c: {} for c in labels},
            "nominal": branch_of[er["nominal"]]}
     # Retain the original citation for the coupling-regime label in the child device.
-    out.update({k: g26_regime[k] for k in ("provenance", "generation", "source") if k in g26_regime})
+    out.update({k: lightmatter_2026_regime[k] for k in ("provenance", "generation", "source") if k in lightmatter_2026_regime})
     over = worlds.get("coupling_regime=over") or {}
     over_derived = over.get("derived") or {}
     # A reported mirror solution can be compared with the accepted world only when such a fit exists.
@@ -290,17 +290,17 @@ def _assembly_coupling_label(
     x0[er["nominal"]] = ((g["fits"].get(nominal) or {}).get("derived") or {}).get("x0_cold_0v")
     # Show the inferred branch and measured tolerance of each available fit beside its selection rule.
     out["note"] = (
-        "Coupling regime: under | over coupled at the 27.9 dB G25 notch. In the calibrated presets the regime is the "
+        "Coupling regime: under | over coupled at the 27.9 dB LIGHTMATTER_2025 notch. In the calibrated presets the regime is the "
         "second axis of the joint hypothesis uncertainty.er_mechanism (a label entry: follows er_mechanism, never "
-        "drawn): the CAL-1/CAL-2 fit lands each extinction mechanism on one branch of the cold 0 V state (the G25 "
+        "drawn): the CAL-1/CAL-2 fit lands each extinction mechanism on one branch of the cold 0 V state (the LIGHTMATTER_2025 "
         "bench ring, x0 = kappa_e / (kappa_i + kappa_d) of the record), "
         + ", ".join(f"{m} {b}" + (f" (x0 {_helper_round_estimate(float(x0[m]), 4)})" if x0.get(m) is not None else "")
                     for m, b in branch_of.items())
         + ", and the crossed worlds miss the CAL-2 tolerance (archive/docs/handoff/calibration.md section 4.2). Pinning the label "
-        "selects the mechanisms that give it (g26_overcoupled: the loss mechanisms; g26_low_eta, g26_hot_selfheat: "
+        "selects the mechanisms that give it (lightmatter_2026_eight_ring_transmitter_overcoupled: the loss mechanisms; lightmatter_2026_eight_ring_transmitter_low_absorption, lightmatter_2026_eight_ring_transmitter_strong_optical_self_heating: "
         "dispersion). The label holds at the nominal Q_L; a q_loaded draw can move a world across critical coupling "
         "(see uncertainty.q_loaded)."
-        + (f" g26's independent 'over' choice (alpha_other alternative 'over', the dispersion fit on the over branch) "
+        + (f" lightmatter_2026_eight_ring_transmitter's independent 'over' choice (alpha_other alternative 'over', the dispersion fit on the over branch) "
            f"is not a world here: chi2 {_helper_round_estimate(float(over['chi2']), 3)} against "
            f"{_helper_round_estimate(float(over['nominal_chi2']), 3)} for the nominal world, "
            + ("within" if over_within_tol else "outside") + " the CAL-2 tolerance, and it lands "
@@ -311,10 +311,10 @@ def _assembly_coupling_label(
 
 
 # write the variation entry of a pseudo-path decision `d` (a scale on the entry's sigmas) into `variation`.
-# `raw` — the g26 preset mapping.
+# `raw` — the lightmatter_2026_eight_ring_transmitter preset mapping.
 def _assembly_fitted_variation(
     variation: dict,  # variation = variations (mixed units) - destination for distributions changed by this population fit - type dict
-    raw: dict,  # raw = original (mixed units) - G26 preset fields and uncertainty declarations before calibration - type dict
+    raw: dict,  # raw = original (mixed units) - LIGHTMATTER_2026 preset fields and uncertainty declarations before calibration - type dict
     d: Mapping[str, Any],  # d = record (mixed units) - stored parameter estimates, settings or profile diagnostics - type Mapping[str, Any]
 ) -> (
     None  # return = None - update the child distribution that contains the fitted population scale - type None
@@ -343,7 +343,7 @@ def _assembly_fitted_variation(
             "note": f"die and line sigma x{_helper_round_estimate(scale, 4)} ({', '.join(d['targets'])}): {d['note']}"}
 
 
-# the header comment lines of g26_calibrated.yaml.
+# the header comment lines of lightmatter_2026_eight_ring_transmitter_calibrated.yaml.
 def _helper_fit_header(
     results: Mapping[str, Any],  # results = fit (mixed units) - selected fit record with group decisions and device evidence - type Mapping[str, Any]
 ) -> (
@@ -364,22 +364,22 @@ def _helper_fit_header(
 
 
 
-# g25_test_vehicle_calibrated.yaml
-# write the calibrated G25 bench preset (`assembly_bench_preset`) and check that it loads.
+# lightmatter_2025_single_ring_test_device_calibrated.yaml
+# write the calibrated LIGHTMATTER_2025 bench preset (`assembly_bench_preset`) and check that it loads.
 def io_write_bench_preset(
     results: Mapping[str, Any],  # results = fit (mixed units) - selected fit record with group decisions and device evidence - type Mapping[str, Any]
-    path: str | Path | None = None,  # path = file (1) - G25 bench destination, or None to use its package preset - type str | Path | None
+    path: str | Path | None = None,  # path = file (1) - LIGHTMATTER_2025 bench destination, or None to use its package preset - type str | Path | None
 ) -> (
-    Path  # return = file (1) - validated G25 bench child with only shared device updates - type Path
+    Path  # return = file (1) - validated LIGHTMATTER_2025 bench child with only shared device updates - type Path
 ):
-    # An explicit output file lets a calibration check use an isolated G25 device.
+    # An explicit output file lets a calibration check use an isolated LIGHTMATTER_2025 device.
     destination = BENCH_PRESET_PATH if path is None else path
     return _io_publish_fitted_device(destination, *assembly_bench_preset(results))
 
 
-# return the calibrated G25 bench mapping and header comment lines.
+# return the calibrated LIGHTMATTER_2025 bench mapping and header comment lines.
 # copy device leaves and their uncertainty choices from the bank child preset.
-# keep bench generation settings and omit G26 system leaves.
+# keep bench generation settings and omit LIGHTMATTER_2026 system leaves.
 # alternatives remain available, so named corners and thermo-optic worlds select calibrated values.
 # raise if the bench already restates a copied leaf or uncertainty entry.
 def assembly_bench_preset(
@@ -389,18 +389,18 @@ def assembly_bench_preset(
     list[str],  # return[1] = header (1) - notes identifying the fit record and decision rules - type list[str]
 ]:
     doc, _ = assembly_bank_preset(results)
-    # Read the bench's own G25 inputs before transferring the chip-level decisions.
+    # Read the bench's own LIGHTMATTER_2025 inputs before transferring the chip-level decisions.
     bench_raw = config.io_read_yaml((config.PRESET_DIR / f"{fit_groups.BENCH}.yaml").read_text())
     device_paths = [d["path"] for g in results["groups"].values() for d in g["decisions"]
                     if d.get("scope") == "device"]
     out: dict = {"extends": fit_groups.BENCH, "meta": {
         "name": BENCH_PRESET_NAME, "kind": "preset",
-        "description": ("g25_test_vehicle with the device leaves of g26_calibrated (the calibrated G25 bench: the "
-                        "plant of the G25 calibration targets after the fit)"),
+        "description": ("lightmatter_2025_single_ring_test_device with the device leaves of lightmatter_2026_eight_ring_transmitter_calibrated (the calibrated LIGHTMATTER_2025 bench: the "
+                        "plant of the LIGHTMATTER_2025 calibration targets after the fit)"),
         "generation_mix": str((bench_raw.get("meta") or {}).get("generation_mix", "")).strip() + (
             " Calibrated device leaves (mrm.calibration, " + str(results.get("created_utc")) + "): Q_L, coupling "
             "and extinction mechanism, heater P_FSR / R / droop, offset, junction efficiency, R_s, as in "
-            "g26_calibrated.")}}
+            "lightmatter_2026_eight_ring_transmitter_calibrated.")}}
     # Only parameters classified as shared device physics belong in both chip generations.
     for path in device_paths:
         leaf = _helper_preset_value(doc, path)
@@ -408,10 +408,10 @@ def assembly_bench_preset(
         if leaf is None:
             # The nuisance remains available in the fit record.
             continue
-        # A G25-specific field has its own evidence that the G26 child cannot silently replace.
+        # A LIGHTMATTER_2025-specific field has its own evidence that the LIGHTMATTER_2026 child cannot silently replace.
         if _helper_preset_value(bench_raw, path) is not None:
             # Identify the restated field so the conflicting device evidence can be resolved.
-            raise ValueError(f"{fit_groups.BENCH} restates {path}: the calibrated bench cannot take g26_calibrated's "
+            raise ValueError(f"{fit_groups.BENCH} restates {path}: the calibrated bench cannot take lightmatter_2026_eight_ring_transmitter_calibrated's "
                              f"leaf")
         _packing_preset_value(out, path, copy.deepcopy(leaf))
     uncertainty = copy.deepcopy(doc.get("uncertainty") or {})
@@ -420,11 +420,11 @@ def assembly_bench_preset(
     # An overlapping entry could discard part of the bench's original distribution.
     if conflicts:
         # Report all conflicting entries before a bench preset is written.
-        raise ValueError(f"{fit_groups.BENCH} restates uncertainty entries {conflicts} that g26_calibrated restates too")
+        raise ValueError(f"{fit_groups.BENCH} restates uncertainty entries {conflicts} that lightmatter_2026_eight_ring_transmitter_calibrated restates too")
     # Write uncertainty selections only where calibration added shared device alternatives.
     if uncertainty:
         out["uncertainty"] = uncertainty
-    header = [f"G25 bench with shared physical estimates from {PRESET_NAME}.", *_helper_fit_header(results)]
+    header = [f"LIGHTMATTER_2025 bench with shared physical estimates from {PRESET_NAME}.", *_helper_fit_header(results)]
     return (
         out,
         header,
@@ -432,11 +432,11 @@ def assembly_bench_preset(
 
 
 # Configs for the replicas
-# `g25_test_vehicle` with the calibrated device leaves (and the plausible ranges that the calibration widened).
+# `lightmatter_2025_single_ring_test_device` with the calibrated device leaves (and the plausible ranges that the calibration widened).
 def assembly_fitted_bench(
     results: Mapping[str, Any],  # results = fit (mixed units) - selected fit record with group decisions and device evidence - type Mapping[str, Any]
 ) -> (
-    config.Config  # return = bench (mixed units) - G25 device using the unrounded shared parameters from this fit - type config.Config
+    config.Config  # return = bench (mixed units) - LIGHTMATTER_2025 device using the unrounded shared parameters from this fit - type config.Config
 ):
     context = fit_groups.Context(device=dict(results.get("context", {}).get("device", {})),
                              ranges={k: list(v) for k, v in results.get("context", {}).get("ranges", {}).items()})
@@ -468,13 +468,13 @@ def _helper_round_estimate(
     return x
 
 
-# the g26 preset file as a mapping (as written, no inheritance resolved).
+# the lightmatter_2026_eight_ring_transmitter preset file as a mapping (as written, no inheritance resolved).
 def _io_original_bank(
 ) -> (
-    dict  # return = bank (mixed units) - original G26 preset with unmodified source and uncertainty records - type dict
+    dict  # return = bank (mixed units) - original LIGHTMATTER_2026 preset with unmodified source and uncertainty records - type dict
 ):
     # The unreduced parent is needed to retain source, range and alternative metadata.
-    return config.io_read_yaml((config.PRESET_DIR / "g26.yaml").read_text())
+    return config.io_read_yaml((config.PRESET_DIR / "lightmatter_2026_eight_ring_transmitter.yaml").read_text())
 
 
 # the node at dotted `path` of a nested mapping, or None.

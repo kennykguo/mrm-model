@@ -90,15 +90,15 @@ def test_markdown_and_json_are_written(tmp_path):
 
 
 @pytest.mark.parametrize("run_info, name, knowledge", [
-    ({"corner": "g26_slow_thermal"}, "steady_tlc@g26_slow_thermal", "corner"),
-    ({"corner": "g26_slow_thermal", "knowledge": "nominal"}, "steady_tlc@g26_slow_thermal (nominal priors)",
+    ({"corner": "lightmatter_2026_eight_ring_transmitter_slow_heat_response"}, "steady_tlc@lightmatter_2026_eight_ring_transmitter_slow_heat_response", "corner"),
+    ({"corner": "lightmatter_2026_eight_ring_transmitter_slow_heat_response", "knowledge": "nominal"}, "steady_tlc@lightmatter_2026_eight_ring_transmitter_slow_heat_response (nominal priors)",
      "nominal"),
 ])
 def test_corner_runs_are_named_by_their_priors(tmp_path, run_info, name, knowledge):
     run = _make_run(tmp_path)
     (run / "tlc_run.json").write_text(json.dumps(run_info))
     s = tlc_report.summarize_run(run)
-    assert (s["experiment"], s["corner"], s["knowledge"]) == (name, "g26_slow_thermal", knowledge)
+    assert (s["experiment"], s["corner"], s["knowledge"]) == (name, "lightmatter_2026_eight_ring_transmitter_slow_heat_response", knowledge)
 
 
 def test_report_header_names_both_corner_variants(tmp_path):

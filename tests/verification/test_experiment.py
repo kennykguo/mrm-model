@@ -32,9 +32,9 @@ def _write(tmp_path: Path, name: str, text: str) -> Path:
     return p
 
 
-# a short warm-started run of pi_lock_c on g26 with two recorded channels
+# a short warm-started run of pi_lock_c on lightmatter_2026_eight_ring_transmitter with two recorded channels
 BASE_YAML = """\
-    extends: g26
+    extends: lightmatter_2026_eight_ring_transmitter
     meta: {name: base_exp, kind: experiment}
     controller: {name: pi_lock_c, params: {fraction: 0.7}}
     scenario: {name: static}
@@ -102,7 +102,7 @@ def test_params_override_maps_yaml_booleans_to_enum_words():
 
 # a locked_steady_state experiment written with the old kind name quasi_static
 OLD_KIND_YAML = """\
-    extends: g26
+    extends: lightmatter_2026_eight_ring_transmitter
     meta: {name: t_old_kind, kind: experiment}
     experiment:
       kind: quasi_static
@@ -139,7 +139,7 @@ def test_old_kind_name_loads_as_locked_steady_state(tmp_path):
     assert len(old.helper_legacy_fingerprints()) == 1 and old.helper_legacy_fingerprints() != [old.helper_experiment_fingerprint]
     crit = scoring.assembly_criteria(old.helper_extension_option("acceptance"))
     assert crit[0].cases == ["locked_steady_state"] and crit[1].cases == "locked_steady_state/corner/*"
-    assert scoring.validation_case_selected(crit[1], "locked_steady_state/corner/g26_h86")
+    assert scoring.validation_case_selected(crit[1], "locked_steady_state/corner/lightmatter_2026_eight_ring_transmitter_thermal_shift_86_pm_per_kelvin")
     assert experiment.io_load_experiment(_write(tmp_path, "run.yaml", BASE_YAML),
                            overrides=["experiment.kind=quasi_static"]).helper_experiment_kind == "locked_steady_state"
     assert experiment.io_load_experiment(_write(tmp_path, "run2.yaml", BASE_YAML)).helper_legacy_fingerprints() == []
@@ -221,7 +221,7 @@ def test_extension_keys_merge_through_extends_chain(tmp_path):
 def test_from_config_without_extension_keys(tmp_path):
     from mrm import params
     p = _write(tmp_path, "plain.yaml", """\
-        extends: g26
+        extends: lightmatter_2026_eight_ring_transmitter
         meta: {name: plain, kind: experiment}
         controller: {name: pi_lock_c}
         experiment: {kind: run, duration_s: 0.002, uncertainty: nominal, variation: "off"}
@@ -248,7 +248,7 @@ def test_input_copies_carry_the_whole_extends_chain(tmp_path):
     assert [c["name"] for c in cps] == ["child.yaml", "_extends_1_parent.yaml", "_extends_2_grand.yaml"]
     assert "extends: _extends_1_parent.yaml" in cps[0]["text"]
     assert "extends: _extends_2_grand.yaml" in cps[1]["text"]
-    assert cps[2]["text"] == (sub / "grand.yaml").read_text()   # extends: g26 (a preset name): byte for byte
+    assert cps[2]["text"] == (sub / "grand.yaml").read_text()   # extends: lightmatter_2026_eight_ring_transmitter (a preset name): byte for byte
     assert cps[2]["original"] == str(sub / "grand.yaml")
     assert cps[2]["sha256"] == hashlib.sha256((sub / "grand.yaml").read_bytes()).hexdigest()
     # the copies alone load to the same experiment (written to another folder, the originals out of reach)
@@ -260,10 +260,10 @@ def test_input_copies_carry_the_whole_extends_chain(tmp_path):
     # a preset given by path is named by its preset name in the copy
     from mrm.params.config import PRESET_DIR
     bypath = _write(tmp_path, "bypath.yaml",
-                    f"extends: {PRESET_DIR / 'g26.yaml'}\nmeta: {{name: b, kind: experiment}}\n")
+                    f"extends: {PRESET_DIR / 'lightmatter_2026_eight_ring_transmitter.yaml'}\nmeta: {{name: b, kind: experiment}}\n")
     _, _, inputs = io_prepare_experiment_inputs(bypath)
     (c0,) = inputs.copies
-    assert "extends: g26\n" in c0["text"]
+    assert "extends: lightmatter_2026_eight_ring_transmitter\n" in c0["text"]
 
 
 def test_input_copies_are_taken_when_the_experiment_is_loaded(tmp_path):
@@ -279,7 +279,7 @@ def test_matching_parent_names_preserve_each_parameter_source(tmp_path):
     parents = [tmp_path / side / "setup.yaml" for side in ("left", "right")]
     for parent in parents:
         parent.parent.mkdir()
-        parent.write_text("extends: g26\nmeta: {name: same, kind: experiment}\n"
+        parent.write_text("extends: lightmatter_2026_eight_ring_transmitter\nmeta: {name: same, kind: experiment}\n"
                           "ring: {optics: {backscatter_splitting_ghz: 1.5}}\n")
     child = _write(tmp_path, "run.yaml", "extends: [left/setup.yaml, right/setup.yaml]\n"
                                          "meta: {name: run, kind: experiment}\n")
@@ -293,13 +293,13 @@ def test_matching_parent_names_preserve_each_parameter_source(tmp_path):
 
 
 def test_source_hashes_include_the_shipped_device_under_a_bench_preset(tmp_path):
-    """Reproducing a G25 experiment uses both its bench changes and the G26 base it inherits."""
+    """Reproducing a LIGHTMATTER_2025 experiment uses both its bench changes and the LIGHTMATTER_2026 base it inherits."""
     import hashlib
     from mrm.params.config import PRESET_DIR
 
-    child = _write(tmp_path, "bench.yaml", "extends: g25_test_vehicle\nmeta: {name: bench, kind: experiment}\n")
+    child = _write(tmp_path, "bench.yaml", "extends: lightmatter_2025_single_ring_test_device\nmeta: {name: bench, kind: experiment}\n")
     exp = experiment.io_load_experiment(child)
-    parents = [PRESET_DIR / name for name in ("g25_test_vehicle.yaml", "g26.yaml")]
+    parents = [PRESET_DIR / name for name in ("lightmatter_2025_single_ring_test_device.yaml", "lightmatter_2026_eight_ring_transmitter.yaml")]
     assert exp.source["chain"] == [{"file": str(p.resolve()), "sha256": hashlib.sha256(p.read_bytes()).hexdigest()}
                                    for p in (child, *parents)]
     assert [row["name"] for row in exp.source["input_copies"]] == ["bench.yaml"]
@@ -309,7 +309,7 @@ def test_source_hashes_include_the_shipped_device_under_a_bench_preset(tmp_path)
 @pytest.mark.parametrize("entry_name", ["_extends_1_device.yaml", "_EXTENDS_1_device.yaml"])
 def test_parent_copy_cannot_overwrite_the_experiment_entry(tmp_path, entry_name):
     """A custom entry may already use the filename normally chosen for its parent."""
-    parent = _write(tmp_path, "device.yaml", "extends: g26\nmeta: {name: device, kind: experiment}\n")
+    parent = _write(tmp_path, "device.yaml", "extends: lightmatter_2026_eight_ring_transmitter\nmeta: {name: device, kind: experiment}\n")
     child = _write(tmp_path, entry_name, "extends: device.yaml\nmeta: {name: request, kind: experiment}\n")
     exp = experiment.io_load_experiment(child)
     entry, copied_parent = exp.source["input_copies"]
@@ -505,7 +505,7 @@ def test_a_bad_sweep_point_fails_before_any_case_runs(tmp_path, monkeypatch):
     calls = []
     monkeypatch.setattr(protocols, "assembly_case_result", lambda *a, **k: calls.append(a) or None)
     p = _write(tmp_path, "e.yaml", BASE_YAML)
-    for grid in ("{ring.optics.q_loaded: [3600, -1]}", "{corner: [g26_h86, g26]}",
+    for grid in ("{ring.optics.q_loaded: [3600, -1]}", "{corner: [lightmatter_2026_eight_ring_transmitter_thermal_shift_86_pm_per_kelvin, lightmatter_2026_eight_ring_transmitter]}",
                  "{controller: [pi_lock_c, {name: pi_lock_c, params: {no_such_param: 1}}]}"):
         with pytest.raises(Exception):
             experiment.io_run_experiment(p, overrides=["experiment.kind=sweep", f"experiment.grid={grid}"], write=False,
@@ -557,14 +557,14 @@ def test_plant_fingerprint_covers_plant_controller_and_start_only(tmp_path):
 def test_corners_from_presets_and_maps(tmp_path):
     p = _write(tmp_path, "e.yaml", BASE_YAML)
     exp = experiment.io_load_experiment(p, overrides=[
-        "experiment.corners=[g26_h86, {name: hot, alts: {uncertainty.q_loaded: low_q}}]"])
+        "experiment.corners=[lightmatter_2026_eight_ring_transmitter_thermal_shift_86_pm_per_kelvin, {name: hot, alts: {uncertainty.q_loaded: low_q}}]"])
     c = corners.helper_experiment_corners(exp, ())
-    assert c[0] == ("g26_h86", {"uncertainty.thermo_optic": "H86"})
+    assert c[0] == ("lightmatter_2026_eight_ring_transmitter_thermal_shift_86_pm_per_kelvin", {"uncertainty.thermo_optic": "H86"})
     assert c[1] == ("hot", {"uncertainty.q_loaded": "low_q"})
     assert ([n for n, _ in corners.helper_experiment_corners(experiment.io_load_experiment(p), experiment.NAMED_CORNERS)]
             == list(experiment.NAMED_CORNERS))
     with pytest.raises(experiment.ExperimentError, match="not a corner preset"):
-        corners.helper_experiment_corners(experiment.io_load_experiment(p, overrides=["experiment.corners=[g26]"]), ())
+        corners.helper_experiment_corners(experiment.io_load_experiment(p, overrides=["experiment.corners=[lightmatter_2026_eight_ring_transmitter]"]), ())
 
 
 def test_named_corners_exist():
@@ -576,11 +576,11 @@ def test_named_corners_exist():
 def test_plan_compare_and_sweep(tmp_path):
     p = _write(tmp_path, "e.yaml", BASE_YAML)
     exp = experiment.io_load_experiment(p, overrides=["experiment.kind=compare", "experiment.controllers=[pi_lock_c, kalman_lqg_c]",
-                                        "experiment.n_mc=4", "experiment.corners=[g26_h86]",
+                                        "experiment.n_mc=4", "experiment.corners=[lightmatter_2026_eight_ring_transmitter_thermal_shift_86_pm_per_kelvin]",
                                         "experiment.uncertainty=lhs"])
     labels = [c.label for c in case_plan.assembly_experiment_cases(exp)]
-    assert labels == ["pi_lock_c/nominal", "pi_lock_c/corner/g26_h86", "pi_lock_c/worlds",
-                      "kalman_lqg_c/nominal", "kalman_lqg_c/corner/g26_h86", "kalman_lqg_c/worlds"]
+    assert labels == ["pi_lock_c/nominal", "pi_lock_c/corner/lightmatter_2026_eight_ring_transmitter_thermal_shift_86_pm_per_kelvin", "pi_lock_c/worlds",
+                      "kalman_lqg_c/nominal", "kalman_lqg_c/corner/lightmatter_2026_eight_ring_transmitter_thermal_shift_86_pm_per_kelvin", "kalman_lqg_c/worlds"]
     worlds = [c for c in case_plan.assembly_experiment_cases(exp) if c.label.endswith("worlds")][0]
     assert worlds.batch == 4 and worlds.uncertainty == "lhs"
     sw = experiment.io_load_experiment(p, overrides=["experiment.kind=sweep",
@@ -780,7 +780,7 @@ def test_survey_optical_span_needs_every_ring_and_requested_temperature():
 def test_swept_scenario_supplies_each_runs_duration(tmp_path):
     """Without an explicit duration, each soak must cover its own requested number of full cycles."""
     path = _write(tmp_path, "soak.yaml", """\
-        extends: g26
+        extends: lightmatter_2026_eight_ring_transmitter
         scenario: {name: soak, params: {n_cycles: 1, cycle_s: 10}}
         experiment:
           kind: sweep

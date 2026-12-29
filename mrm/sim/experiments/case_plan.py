@@ -201,7 +201,7 @@ def _assembly_comparison_cases(
     elif exp.helper_experiment_kind == "robust" and controller is None:
         # Require the controller whose performance the study is supposed to measure.
         raise ExperimentError("robust needs a controller section")
-    # Acceptance runs only requested corners. Comparison and robustness use the named G26 corners by default.
+    # Acceptance runs only requested corners. Comparison and robustness use the named LIGHTMATTER_2026 corners by default.
     corners = helper_experiment_corners(exp, () if acceptance else NAMED_CORNERS)
     # Use the explicit population size, else 256 for comparing controllers and zero for a simple acceptance case.
     count = exp.helper_monte_carlo_count if exp.helper_monte_carlo_count is not None else (0 if acceptance else 256)

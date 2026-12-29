@@ -102,11 +102,11 @@ REPLICAS: dict[str, Callable[..., ReplicaResult]] = {
 assert set(REPLICAS) == set(targets_io.REPLICA_NAMES), set(targets_io.REPLICA_NAMES) ^ set(REPLICAS)
 
 
-# the preset a target is replicated on - G25 bench numbers on `g25_test_vehicle`, the rest on `g26`.
+# the preset a target is replicated on - LIGHTMATTER_2025 bench numbers on `lightmatter_2025_single_ring_test_device`, the rest on `lightmatter_2026_eight_ring_transmitter`.
 def helper_preset_for(
     target: Target,  # target = measurement (target units) - published measurement identified by its device generation - type Target
 ) -> str:  # return = preset (1) - device used for this generation when the caller supplies none - type str scalar
-    return PRESET_FOR_GENERATION.get(str(getattr(target, "generation", "G26")), "g26")
+    return PRESET_FOR_GENERATION.get(str(getattr(target, "generation", "LIGHTMATTER_2026")), "lightmatter_2026_eight_ring_transmitter")
 
 
 # Reproduce one published measurement under its recorded conditions and retain the outcome.

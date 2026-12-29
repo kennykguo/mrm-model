@@ -4,8 +4,8 @@
 
 # Source laws, bias conventions, physical bounds and status flags.
 from mrm.plant.drive.constants import (
-    DRIVER_LAWS, FLAG_COMPLIANCE, FLAG_FORWARD_CLIP, FLAG_GRID_CLIP, FLAG_RUNAWAY, FLAG_SUPPLY, G26_BIAS_V_MAX,
-    G26_BIAS_V_MIN, JUNCTION_GRID_V_MAX, JUNCTION_GRID_V_MIN, LAW_CURRENT, LAW_POWER, LAW_VOLTAGE,
+    DRIVER_LAWS, FLAG_COMPLIANCE, FLAG_FORWARD_CLIP, FLAG_GRID_CLIP, FLAG_RUNAWAY, FLAG_SUPPLY, LIGHTMATTER_2026_BIAS_V_MAX,
+    LIGHTMATTER_2026_BIAS_V_MIN, JUNCTION_GRID_V_MAX, JUNCTION_GRID_V_MIN, LAW_CURRENT, LAW_POWER, LAW_VOLTAGE,
     LEVELS_CENTERED, LEVELS_ONE_SIDED, LEVEL_MODES,
 )
 
@@ -71,7 +71,7 @@ from mrm.plant.drive.operating_point import (
 __all__ = [
     'LAW_VOLTAGE', 'LAW_CURRENT', 'LAW_POWER', 'DRIVER_LAWS', 'LEVELS_CENTERED', 'LEVELS_ONE_SIDED',
     'LEVEL_MODES', 'FLAG_COMPLIANCE', 'FLAG_SUPPLY', 'FLAG_RUNAWAY', 'FLAG_FORWARD_CLIP', 'FLAG_GRID_CLIP',
-    'G26_BIAS_V_MIN', 'G26_BIAS_V_MAX', 'JUNCTION_GRID_V_MIN', 'JUNCTION_GRID_V_MAX',
+    'LIGHTMATTER_2026_BIAS_V_MIN', 'LIGHTMATTER_2026_BIAS_V_MAX', 'JUNCTION_GRID_V_MIN', 'JUNCTION_GRID_V_MAX',
     'physics_latch_command_row', 'physics_delay_register_row', 'physics_normalized_dac_drive',
     'physics_heater_drive_target_row', 'physics_bias_drive_target_row', 'physics_bias_drive_target',
     'physics_slew_and_settle_row', 'validation_actuator_at_rest', 'physics_settling_over_idle_ticks',

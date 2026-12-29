@@ -20,14 +20,14 @@ from mrm.control.baselines.lqg.design import (
 # probe_peak requests a downward peak measurement before lock.
 # cold first ramps to nominal lock code plus ramp_margin_codes.
 # missing margin uses 1.5*nominal_hysteresis+1000 codes, accounting for capture and the slow package tail.
-# nominal capture margin is about 4000 codes in g26.
+# nominal capture margin is about 4000 codes in lightmatter_2026_eight_ring_transmitter.
 # probe_step/fine_step cool toward peak.
 # relock_step heats afterward.
 # relock_guard_codes ignores foreign captures below the fold code plus a guard, default half nominal hysteresis.
 # fold_frac detects a large monitor collapse.
 # min_peak_frac rejects tiny maxima.
 # jump_frac marks a sufficient rise during return.
-# a fold can leave g26 about 1 nm blue with only a few percent peak signal - hot-branch landing can exceed 0.3 of peak.
+# a fold can leave lightmatter_2026_eight_ring_transmitter about 1 nm blue with only a few percent peak signal - hot-branch landing can exceed 0.3 of peak.
 # thresholds are design choices.
 @dataclass(frozen=True)
 class Acquisition:
@@ -51,9 +51,9 @@ class Acquisition:
 # detect peak passage when the code falls by more than max(5*sigma_y, 2e-4*peak).
 # the reading must remain above fold_frac times the running maximum.
 # this leaves the ring just beyond the peak on the stable branch.
-# that branch extends about h^2/(2*G*P_pk), or 10 pm in g26, beyond the peak.
+# that branch extends about h^2/(2*G*P_pk), or 10 pm in lightmatter_2026_eight_ring_transmitter, beyond the peak.
 # heating then returns the ring to the stable side without a fold.
-# a larger drop indicates a fold to the blue branch, about 1.2 nm away in g26.
+# a larger drop indicates a fold to the blue branch, about 1.2 nm away in lightmatter_2026_eight_ring_transmitter.
 # relock heats the ring and ignores resonances below fold_code+relock_guard_codes.
 # this guard avoids capture by an adjacent order or a foreign line.
 # RELOCK (heat) - after the resonance is seen (a rise of jump_frac x peak above the running minimum), the first step whose code falls while heating means the stable side - hand over at f* of the peak.

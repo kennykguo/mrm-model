@@ -23,7 +23,7 @@ from mrm.core.channel_layout.channel import (
 # the defaults are fallbacks with their provenance noted (source ids as in mrm/params/sources.yaml), and presets override them.
 @dataclass(frozen=True)
 class ChannelHardware:
-    # heater DAC (inferred - the G26 codes reach about 49.3 k (LM26-S slide 10), so >= 16 bits - PAT-2 - "e.g., 16 bits")
+    # heater DAC (inferred - the LIGHTMATTER_2026 codes reach about 49.3 k (LM26-S slide 10), so >= 16 bits - PAT-2 - "e.g., 16 bits")
     heater_dac_bits: int = 16
     # Actuator limits come from the hardware, not from the narrower code range that one measurement used (the textbook's REF.heaterDacCodeRange, unverified).
     heater_code_min: int = 0               # the full hardware range 0 .. 65535
@@ -32,8 +32,8 @@ class ChannelHardware:
     heater_latency_s: float = 0.0          # assumed (ring.heater.latency_s - unpublished)
     # bias DAC - only the 1.0-3.75 V range is published - everything else is assumed
     bias_dac_bits: int = 12                # assumed
-    bias_v_min_v: float = 1.0              # printed - the G26 relOMA bias axis (LM26-S slide 9)
-    bias_v_max_v: float = 3.75             # printed - the G26 relOMA bias axis (LM26-S slide 9)
+    bias_v_min_v: float = 1.0              # printed - the LIGHTMATTER_2026 relOMA bias axis (LM26-S slide 9)
+    bias_v_max_v: float = 3.75             # printed - the LIGHTMATTER_2026 relOMA bias axis (LM26-S slide 9)
     bias_update_rate_hz: float | None = None
     bias_latency_s: float = 0.0            # assumed (ring.bias_dac.latency_s)
     # monitor ADC.
@@ -58,7 +58,7 @@ class ChannelHardware:
     temp_sensors: tuple = (TempSensorHw(),)
     # data path
     bitstat_window_bits: int = 64          # assumed - inside the 16-128 bit windows of Sun et al.
-    error_count_period_s: float = 2.0      # printed - the G26 BER sample period
+    error_count_period_s: float = 2.0      # printed - the LIGHTMATTER_2026 BER sample period
     error_count_latency_s: float = 1e-3    # assumed (datapath.error_count_latency_s)
     # optional laser tuning actuator
     laser_tune: bool = False               # True adds the optional laser.tune channel
@@ -198,7 +198,7 @@ V1_CHANNEL_TABLE: tuple[dict, ...] = (
          doc="Heater DAC code; heaters only add heat (PAT-1); P(code) law is an uncertainty (07 P1-11)."),
     dict(name="tx.bias", kind="actuator", shape=("B", "N"), dtype="u:bits", bits="bias_dac_bits",
          range="unsigned", unit="code", rate="bias_update_rate_hz", latency="bias_latency_s", agg="latest",
-         scale="bias", doc="Bias DAC code over ring.bias_dac.v_min_v..v_max_v (G26 axis 1.0-3.75 V; 07 P0-7, P1-7)."),
+         scale="bias", doc="Bias DAC code over ring.bias_dac.v_min_v..v_max_v (LIGHTMATTER_2026 axis 1.0-3.75 V; 07 P0-7, P1-7)."),
     dict(name="tx.assignment", kind="actuator", shape=("B", "N"), dtype="int32", bits=None, range="line_index",
          unit="index", rate=None, latency=0.0, agg="latest", init=-1,
          doc="Logical ring-to-line map; -1 = unassigned (07 P1-12, PAT-1 barrel shift)."),

@@ -6,7 +6,7 @@
 # see _helper_dither_ring_step for the cross-cycle formulas.
 # 'peak' seeks S1=0.
 # default 'inflection' seeks stable-side S2=0.
-# an ideal Lorentzian inflection has delta/HWHM=1/sqrt(3), about 131 pm for nominal NRZ-averaged g26.
+# an ideal Lorentzian inflection has delta/HWHM=1/sqrt(3), about 131 pm for nominal NRZ-averaged lightmatter_2026_eight_ring_transmitter.
 # the nominal peak is only about
 # 9 pm from a fold, so peak dithering can cross it and lose lock.
 # inflection seeking avoids a fixed monitor-amplitude target.
@@ -71,7 +71,7 @@ def _validation_dither_params(
 @dataclass
 class _DitherParams:
     mode: str = "inflection"        # peak (1f -> 0) | inflection (2f -> 0, red side) - see the module comments
-    dither_codes: float = 256.0     # a - ~13 pm of detuning at R ~ 7 (g26 inflection) - peak mode wants ~16
+    dither_codes: float = 256.0     # a - ~13 pm of detuning at R ~ 7 (lightmatter_2026_eight_ring_transmitter inflection) - peak mode wants ~16
     phase_steps: int = 6            # steps per dither phase (4 phases per cycle)
     blank_steps: int = 3            # blocks discarded at the start of each phase (thermal settling)
     gain: float = 1.0               # loop gain per cycle at R = 1 (deadbeat - divided by the relief R, comments)

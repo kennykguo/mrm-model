@@ -3,7 +3,7 @@
 1. The registry refuses it (by class, by "module:Class" path); it is never in ``available()``. A controller may not
    read Truth; only the oracle does.
 2. Its target is the OMA-optimal OPEN-LOOP-STABLE detuning: on the self-locked side, loop gain < 1, and no stable
-   point on a fine grid has more OMA. The unrestricted optimum is reported next to it. In g26 nominal the blue-side
+   point on a fine grid has more OMA. The unrestricted optimum is reported next to it. In lightmatter_2026_eight_ring_transmitter nominal the blue-side
    OMA peak (about 92 % of the oracle OMA) is open-loop unstable, so the oracle sits on the red side.
 3. It holds every ring at the target on the ReferencePlant: steady, through the periodic heater ramp 808 degC/s window and through a
    laser power step (it re-reads the detuning from Truth, so the power step does not move it). The retarget at the
@@ -50,7 +50,7 @@ def test_target_is_the_stable_oma_optimum(cfg):
     # the refinement moves every ring at once, so a ring's OMA also feels the others' insertion loss (1e-5 level)
     assert np.all(tgt.oma_w[0] >= best_stable * (1 - 1e-4))
     assert np.all(tgt.oma_unrestricted_w >= tgt.oma_w * (1 - 1e-9))
-    # g26 nominal: the best OMA on the blue (open-loop unstable) side is lower than on the self-locked red side
+    # lightmatter_2026_eight_ring_transmitter nominal: the best OMA on the blue (open-loop unstable) side is lower than on the self-locked red side
     blue = d < 0
     best_blue = np.max(np.where(blue[:, None], oma, 0.0), axis=0)
     i_b = np.argmax(np.where(blue[:, None], oma, 0.0), axis=0)

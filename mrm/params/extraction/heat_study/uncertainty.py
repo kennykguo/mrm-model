@@ -182,7 +182,7 @@ def _helper_parameter_contribution(
 
 
 # estimate geometry sensitivity and material-temperature scaling for one family and film.
-# compute finite differences d ln(metric)/d param, boundary and stack sweeps, and the G25 grid of choices that can reproduce measured heater efficiency.
+# compute finite differences d ln(metric)/d param, boundary and stack sweeps, and the LIGHTMATTER_2025 grid of choices that can reproduce measured heater efficiency.
 # recompute DC gains and 63 % times at T_SCALE_K, in K, and store ratios to 300 K.
 # this holds material values fixed within each solve.
 # use a coarse mesh because ratios converge faster than absolute metrics.
@@ -191,7 +191,7 @@ def physics_uncertainty_study(
     film_nm: float,  # film_nm = t_film (nm) - Si film thickness hypothesis - type float scalar
     opts: RunOptions,  # opts = settings (mixed units) - study settings, of which only quick is read - type RunOptions
 ) -> (
-    dict  # return = study (mixed units) - Jacobian, sweeps, k(T) scaling, G25 grid and suggested ranges - type dict
+    dict  # return = study (mixed units) - Jacobian, sweeps, k(T) scaling, LIGHTMATTER_2025 grid and suggested ranges - type dict
 ):
     # a coarse mesh suffices for ratios, and quick runs use a coarser one.
     scale = 2.0 if not opts.quick else 3.0
@@ -244,9 +244,9 @@ def physics_uncertainty_study(
                          "ratio_to_base": {k: m[k] / base[k] for k in base if base[k] and m.get(k)}})
             io_log_progress(f"  sweep {over}: Z_hr ratio {recs[-1]['ratio_to_base']['z_heater_ring_k_per_mw']:.4f}")
         sweeps[name] = recs
-    # G25 consistency - which unpublished choices reach the measured heater efficiency, and at what time constants
-    g25 = []
-    # the G25 grid runs only in full runs.
+    # LIGHTMATTER_2025 consistency - which unpublished choices reach the measured heater efficiency, and at what time constants
+    lightmatter_2025 = []
+    # the LIGHTMATTER_2025 grid runs only in full runs.
     if not opts.quick:
         fam_knob = {"inring_noundercut": ("heater_gap_um", (0.5, 1.0, 2.0)),
                     "silicide_undercut": ("sil_gap_um", (0.5, 1.5)),
@@ -264,14 +264,14 @@ def physics_uncertainty_study(
                     req = {h: HEATER_EFFICIENCY_NM_PER_MW["fsr_1p80thz_window_b"] * 1e3 / dv["pm_per_k"] for h, dv in
                            physics_dlambda_dt_hypotheses(film_nm).items()}
                     # rom_dc_scale = required gain / Z of this variant.
-                    g25.append({"override": over, "z_heater_ring_k_per_mw": m["z_heater_ring_k_per_mw"],
+                    lightmatter_2025.append({"override": over, "z_heater_ring_k_per_mw": m["z_heater_ring_k_per_mw"],
                                 "t63_heater_ring_s": m["t63_heater_ring_s"], "xt_frac_at_pitch": m["xt_frac_at_pitch"],
                                 "z_opt_ring_k_per_mw": m["z_opt_ring_k_per_mw"],
                                 "rom_dc_scale_by_hypothesis": {h: r / m["z_heater_ring_k_per_mw"]
                                                                for h, r in req.items()}})
         # report the range of Z over the grid.
-        io_log_progress(f"  G25 consistency: Z_hr range {min(g['z_heater_ring_k_per_mw'] for g in g25):.3f} .. "
-            f"{max(g['z_heater_ring_k_per_mw'] for g in g25):.3f} K/mW")
+        io_log_progress(f"  LIGHTMATTER_2025 consistency: Z_hr range {min(g['z_heater_ring_k_per_mw'] for g in lightmatter_2025):.3f} .. "
+            f"{max(g['z_heater_ring_k_per_mw'] for g in lightmatter_2025):.3f} K/mW")
     # quick runs use only the 300 K and 400 K end points.
     temps = T_SCALE_K if not opts.quick else (300.0, 400.0)
     k_temp_points = []
@@ -299,11 +299,11 @@ def physics_uncertainty_study(
                                          "rho c(T) of mrm.materials; the runtime scales residues by the DC ratio "
                                          "and taus by the t63 ratio", "points": k_temp_points},
             "uncertainty_thermal_suggestion": suggestion,
-            "g25_consistency": {"efficiency_nm_per_mw": HEATER_EFFICIENCY_NM_PER_MW["fsr_1p80thz_window_b"],
+            "lightmatter_2025_consistency": {"efficiency_nm_per_mw": HEATER_EFFICIENCY_NM_PER_MW["fsr_1p80thz_window_b"],
                                 "dlambda_dt_hypotheses": physics_dlambda_dt_hypotheses(film_nm),
                                 "note": "rom_dc_scale = (FSR/P_FSR) / (Z * dlambda/dT) per variant; 1 means the "
-                                        "variant reproduces the G25 median efficiency under that hypothesis",
-                                "variants": g25}}
+                                        "variant reproduces the LIGHTMATTER_2025 median efficiency under that hypothesis",
+                                "variants": lightmatter_2025}}
 
 
 # Stage "uncertainty" - run `physics_uncertainty_study` for every family and film and merge it into the sidecars.

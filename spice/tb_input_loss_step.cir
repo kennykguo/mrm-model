@@ -1,8 +1,8 @@
 * input loss step - 0.5 dB less light
 * open loop. the chip input loses 0.5 dB at 200 us.
 * less absorbed light cools every ring, so each resonance moves blue toward its line.
-.include g26_bank.lib
-.include g26_inputs.inc
+.include lightmatter_2026_bank.lib
+.include lightmatter_2026_inputs.inc
 * delete the .save lines to keep every node, including the inside of each ring cell
 .save V(t_ring0) V(t_ring1) V(t_ring2) V(t_ring3) V(t_ring4) V(t_ring5) V(t_ring6) V(t_ring7) V(t_heater0) V(t_heater1)
 .save V(t_heater2) V(t_heater3) V(t_heater4) V(t_heater5) V(t_heater6) V(t_heater7) V(t_pd0) V(t_pd1) V(t_pd2) V(t_pd3)

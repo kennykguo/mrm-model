@@ -147,7 +147,7 @@ def _helper_first_diagnostic(
 def _helper_closure_model_column(
     cfg: Config,  # cfg = preset (declared units) - loaded device configuration with its leaves and uncertainty entries - type Config
     derived: Derived,  # derived = nominal (mixed units) - derive(cfg) result with its diagnostics - type Derived
-    bench: Config,  # bench = device (declared units) - G25 configuration used to reproduce its bench measurements - type Config
+    bench: Config,  # bench = device (declared units) - LIGHTMATTER_2025 configuration used to reproduce its bench measurements - type Config
     preds: Mapping[str, Any],  # preds = predictions (target units) - successful nominal prediction or None for each target id - type Mapping[str, Any]
 ) -> dict[str, str]:  # return = cells (mixed units) - model column text for each closure row slug - type dict[str, str]
     diag = derived.diagnostics
@@ -180,7 +180,7 @@ def _helper_closure_model_column(
                              f"{_helper_fmt_num(fwhm_pm / disturbance_pm_per_k if fwhm_pm and disturbance_pm_per_k else None)}"
                              " K"),
         "aggressor-rate": f"CAL-13b replica {_helper_fmt_value(preds.get('CAL-13b'))} K/s (scenario calibration)",
-        "g25-topology": f"G25 bench `{bench.name}` uses a drop-port fraction of "
+        "lightmatter_2025-topology": f"LIGHTMATTER_2025 bench `{bench.name}` uses a drop-port fraction of "
                         f"{_helper_fmt_num(bench.helper_device_value('ring.optics.kappa_d_over_kappa'))}. "
                         "The spectral measurement also compares all-pass and add-drop interpretations.",
         "eo-bandwidth": f"CAL-10 replica {_helper_fmt_value(preds.get('CAL-10'))} GHz at 1 V, VAL-3a {_helper_fmt_value(preds.get('VAL-3a'))} GHz at 2 V",
@@ -194,7 +194,7 @@ def _helper_closure_model_column(
 def _helper_section_closure(
     cfg: Config,  # cfg = preset (declared units) - loaded device configuration named in the table text - type Config
     derived: Derived,  # derived = nominal (mixed units) - derive(cfg) result for the model column - type Derived
-    bench: Config,  # bench = device (declared units) - resolved G25 device used for the bench rows - type Config
+    bench: Config,  # bench = device (declared units) - resolved LIGHTMATTER_2025 device used for the bench rows - type Config
     data: Mapping,  # data = sections (mixed units) - cached report data with the predictions part - type Mapping
 ) -> list[str]:  # return = lines (1) - Markdown lines for section 2 - type list[str]
     # keep each successful prediction, and None for any other status.

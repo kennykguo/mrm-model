@@ -4,7 +4,7 @@ One file per measurement family. Each builds the list of `Problem` objects for a
 
 Terms used on this page:
 
-- Bench is the Lightmatter 2025 single-ring test device (preset `g25_test_vehicle`). Bank is the Lightmatter 2026 eight-ring transmitter (preset `g26`), the default device.
+- Bench is the Lightmatter 2025 single-ring test device (preset `lightmatter_2025_single_ring_test_device`). Bank is the Lightmatter 2026 eight-ring transmitter (preset `lightmatter_2026_eight_ring_transmitter`), the default device.
 - `CAL-n` is the ID of a calibration target in [../../validation/targets/](../../validation/targets/README.md).
 - A thermo-optic world is one choice of the preset's `uncertainty.thermo_optic` entry: `H_solver` (the nominal, a tuning slope that rises with temperature) or `H86` (a constant 86 pm/K).
 - FSR is the free spectral range, EO is electro-optic, and relOMA is the optical modulation amplitude divided by the input power.

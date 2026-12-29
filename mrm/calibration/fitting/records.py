@@ -34,7 +34,7 @@ class LeafDecision:
     provenance: str
     previous_value: Any
     previous_provenance: str
-    scope: str                          # device (both presets) | system (the G26 bank only)
+    scope: str                          # device (both presets) | system (the LIGHTMATTER_2026 bank only)
     targets: list[str]
     residual: dict[str, Any]            # target id -> max |prediction - value| (target unit) at the nominal fit
     identifiable: dict[str, Any]        # profile interval, prior, width fraction, uniqueness, rule outcome
@@ -124,7 +124,7 @@ def io_load_fit_record(
 def assembly_context_from_decisions(
     record: Mapping[str, Any],  # record = fit (mixed units) - group decisions and any conditional alternatives - type mapping
     names: tuple[str, ...] = GROUP_ORDER,  # names = groups (1) - groups whose decisions have already been applied, in fit order - type tuple[str, ...]
-) -> dict[str, dict[str, Any]]:  # return = context (mixed units) - fitted values shared by both devices or used only by the G26 bank - type dict[str, dict[str, Any]]
+) -> dict[str, dict[str, Any]]:  # return = context (mixed units) - fitted values shared by both devices or used only by the LIGHTMATTER_2026 bank - type dict[str, dict[str, Any]]
     context: dict[str, dict[str, Any]] = {"device": {}, "system": {}}
     groups = record.get("groups") or {}
     # A later group's own decisions must never enter the predictions against which that group is fitted.

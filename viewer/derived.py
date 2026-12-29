@@ -38,7 +38,7 @@ from mrm.plant import thermal
 from mrm.scenarios import generators
 from mrm.sim.metrics import RecordSpec
 
-#: one sample every SAMPLE ticks (10 ticks of 1 us = 10 us: one g26 controller period); generate.py uses this value
+#: one sample every SAMPLE ticks (10 ticks of 1 us = 10 us: one lightmatter_2026_eight_ring_transmitter controller period); generate.py uses this value
 SAMPLE = 10
 
 
@@ -688,7 +688,7 @@ def controller_timing(R):
 
 # ------------------------------------------------------------------------------------------------------ hardware limits
 def hardware_limits(R0, steady_junction=None):
-    """The hardware limits the model assumes (g26 preset, realized plant), each with value, unit and provenance."""
+    """The hardware limits the model assumes (lightmatter_2026_eight_ring_transmitter preset, realized plant), each with value, unit and provenance."""
     plant, cfg = R0["plant"], R0["exp"].cfg
     hp, mh, lhw, dph, pp = plant.heater_params, plant.monitor_hw, plant.laser_hw, plant.datapath_hw, plant.pp
     dt = R0["dt"]
@@ -787,16 +787,16 @@ def hardware_limits(R0, steady_junction=None):
     s_dbm = 10 * math.log10(sens.max() * 1e-3)
     row("Data path", "Receiver sensitivity (OMA at BER 1e-9)",
         jnum(sens[0], 4) if np.all(sens == sens[0]) else [jnum(sens.min(), 4), jnum(sens.max(), 4)], "µW",
-        prov="model default", note=f"{s_dbm:.1f} dBm OMA on every lane: the worst lane of the G26 range -14.0 to "
+        prov="model default", note=f"{s_dbm:.1f} dBm OMA on every lane: the worst lane of the LIGHTMATTER_2026 range -14.0 to "
                                    "-12.8 dBm, read off a plot (mrm.plant.datapath).")
     lt = float(np.ravel(dph.link_t)[0])
     row("Data path", "Link transmission", jnum(lt, 4), "×", prov="printed",
         note=f"{-10 * math.log10(lt):.3g} dB chip to chip, bus output to the receiver (LM26-P; the "
              "mrm.plant.datapath default).")
-    row("Data path", "BER limit", 1e-9, "", prov="model setting", note="metrics.ber_limit (the G26 criterion).")
+    row("Data path", "BER limit", 1e-9, "", prov="model setting", note="metrics.ber_limit (the LIGHTMATTER_2026 criterion).")
     row("Data path", "BER counting window", cfg_value("datapath.error_count_period_s"), "s",
         "datapath.error_count_period_s")
-    return {"rows": rows, "note": "the g26 preset's values as the realized plant uses them (nominal world); "
+    return {"rows": rows, "note": "the lightmatter_2026_eight_ring_transmitter preset's values as the realized plant uses them (nominal world); "
                                   "provenance: the preset's tag for that key, or 'derived' (model output), "
                                   "'model default' (a module default), 'preset setting' / 'model setting' (no tag)"}
 

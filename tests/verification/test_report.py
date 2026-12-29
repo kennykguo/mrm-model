@@ -21,7 +21,7 @@ STAMP = {"date": "2026-01-01", "commit": "0000000", "dirty": False}   # a fixed 
 ARCHIVE = Path(__file__).resolve().parents[2] / "archive" / "validation"
 
 
-@pytest.mark.parametrize("preset", ["g26", "g26_calibrated"])
+@pytest.mark.parametrize("preset", ["lightmatter_2026_eight_ring_transmitter", "lightmatter_2026_eight_ring_transmitter_calibrated"])
 def test_archived_validation_evidence_stays_readable(preset):
     from urllib.parse import unquote
     import re
@@ -34,7 +34,7 @@ def test_archived_validation_evidence_stays_readable(preset):
         if not target.startswith("#"):
             assert (directory / unquote(target)).exists(), target
     data = report.io_load_report_data(preset, directory)
-    assert report._validation_staleness(data, {"G26": preset, "G25": report.helper_companion_g25(preset)})
+    assert report._validation_staleness(data, {"LIGHTMATTER_2026": preset, "LIGHTMATTER_2025": report.helper_companion_lightmatter_2025(preset)})
 
 
 def test_fast_report_keeps_target_register_and_writes_portable_links(tmp_path, monkeypatch):
@@ -45,7 +45,7 @@ def test_fast_report_keeps_target_register_and_writes_portable_links(tmp_path, m
     monkeypatch.setattr(provenance, "DATA_ROOT", tmp_path)
     frozen = report.DOC_PATH.read_bytes()
     result = report.io_generate_report(recompute=())
-    assert result == tmp_path / "g26" / "report.md"
+    assert result == tmp_path / "lightmatter_2026_eight_ring_transmitter" / "report.md"
     copy = report.io_generate_report(out=tmp_path / "my studies" / "device A.md", recompute=())
     for path in (result, copy):
         text = path.read_text()
@@ -60,13 +60,13 @@ def test_fast_report_keeps_target_register_and_writes_portable_links(tmp_path, m
 
 
 def test_report_reads_the_drop_fraction_from_the_selected_bench(tmp_path):
-    """The G25 closure row must use the setup paired with the G25 measurements."""
+    """The LIGHTMATTER_2025 closure row must use the setup paired with the LIGHTMATTER_2025 measurements."""
     bench = tmp_path / "bench.yaml"
-    bench.write_text("extends: g25_test_vehicle\nmeta: {name: custom_bench}\n"
+    bench.write_text("extends: lightmatter_2025_single_ring_test_device\nmeta: {name: custom_bench}\n"
                      "ring: {optics: {kappa_d_over_kappa: {value: 0.015, provenance: assumed, generation: none}}}\n")
-    text = report.helper_render_report({}, preset="g26", g25_preset=str(bench), stamp=STAMP, charts=False)
-    row = next(line for line in text.splitlines() if 'id="closure-g25-topology"' in line)
-    assert "G25 bench `custom_bench` uses a drop-port fraction of 0.015" in row
+    text = report.helper_render_report({}, preset="lightmatter_2026_eight_ring_transmitter", lightmatter_2025_preset=str(bench), stamp=STAMP, charts=False)
+    row = next(line for line in text.splitlines() if 'id="closure-lightmatter_2025-topology"' in line)
+    assert "LIGHTMATTER_2025 bench `custom_bench` uses a drop-port fraction of 0.015" in row
 
 
 def test_report_distinguishes_a_mean_response_time_from_a_thermal_pole():
@@ -91,22 +91,22 @@ def test_report_distinguishes_a_mean_response_time_from_a_thermal_pole():
 def test_frozen_block_is_copied_verbatim(tmp_path):
     doc = report.DOC_PATH.read_text()
     block = report._helper_frozen_block(doc)
-    text = report.helper_render_report({}, preset="g26", stamp=STAMP, doc_text=doc, charts=False, chart_dir=tmp_path)
+    text = report.helper_render_report({}, preset="lightmatter_2026_eight_ring_transmitter", stamp=STAMP, doc_text=doc, charts=False, chart_dir=tmp_path)
     assert block in text
     assert text.index(block) < text.index("## 1.")
     with pytest.raises(ValueError, match="frozen-targets"):
-        report.helper_render_report({}, preset="g26", stamp=STAMP, doc_text="# no block\n", charts=False, chart_dir=tmp_path)
+        report.helper_render_report({}, preset="lightmatter_2026_eight_ring_transmitter", stamp=STAMP, doc_text="# no block\n", charts=False, chart_dir=tmp_path)
     # the stamp round-trips
     st = report.io_read_stamp(text)
-    assert st["preset"] == "g26" and st["commit"] == STAMP["commit"] and st["g25_preset"] == "g25_test_vehicle"
+    assert st["preset"] == "lightmatter_2026_eight_ring_transmitter" and st["commit"] == STAMP["commit"] and st["lightmatter_2025_preset"] == "lightmatter_2025_single_ring_test_device"
 
 
 def test_render_is_deterministic_with_charts(tmp_path):
     """Same data and stamp -> the same Markdown and byte-identical SVG charts (so --fast changes nothing)."""
-    data = report.io_load_report_data("g26", ARCHIVE / "g26")
+    data = report.io_load_report_data("lightmatter_2026_eight_ring_transmitter", ARCHIVE / "lightmatter_2026_eight_ring_transmitter")
     a, b = tmp_path / "a", tmp_path / "b"
-    ta = report.helper_render_report(data, preset="g26", stamp=STAMP, charts=True, chart_dir=a, report_dir=tmp_path)
-    tb = report.helper_render_report(data, preset="g26", stamp=STAMP, charts=True, chart_dir=b, report_dir=tmp_path)
+    ta = report.helper_render_report(data, preset="lightmatter_2026_eight_ring_transmitter", stamp=STAMP, charts=True, chart_dir=a, report_dir=tmp_path)
+    tb = report.helper_render_report(data, preset="lightmatter_2026_eight_ring_transmitter", stamp=STAMP, charts=True, chart_dir=b, report_dir=tmp_path)
     fa = sorted(p.name for p in a.glob("*.svg"))
     assert fa == sorted(p.name for p in b.glob("*.svg"))
     for n in fa:
@@ -117,7 +117,7 @@ def test_render_is_deterministic_with_charts(tmp_path):
 
 
 def test_every_fixed_section_is_present(tmp_path):
-    text = report.helper_render_report(report.io_load_report_data("g26", ARCHIVE / "g26"), preset="g26", stamp=STAMP, charts=False, chart_dir=tmp_path)
+    text = report.helper_render_report(report.io_load_report_data("lightmatter_2026_eight_ring_transmitter", ARCHIVE / "lightmatter_2026_eight_ring_transmitter"), preset="lightmatter_2026_eight_ring_transmitter", stamp=STAMP, charts=False, chart_dir=tmp_path)
     for h in ("## 1. Targets", "## 2. Closure and conflict table", "## 3. Identifiability", "## 4. Uncertainty",
               "## 5. Controller rank stability", "## 6. Generation mix", "## 7. Disagreements with the textbook",
               "## Contamination warnings"):
@@ -131,10 +131,10 @@ def test_every_fixed_section_is_present(tmp_path):
 
 
 def test_target_rows_cover_every_target(tmp_path):
-    data = report.io_load_report_data("g26", ARCHIVE / "g26")
+    data = report.io_load_report_data("lightmatter_2026_eight_ring_transmitter", ARCHIVE / "lightmatter_2026_eight_ring_transmitter")
     if not data.get("predictions"):
         pytest.skip("predictions not computed")
-    text = report.helper_render_report(data, preset="g26", stamp=STAMP, charts=False, chart_dir=tmp_path)
+    text = report.helper_render_report(data, preset="lightmatter_2026_eight_ring_transmitter", stamp=STAMP, charts=False, chart_dir=tmp_path)
     sec = text[text.index("## 1. Targets"):text.index("## 2. Closure")]
     for role in targets_io.TARGET_ROLES:
         for t in targets_io.io_load_targets(role):
@@ -155,7 +155,7 @@ def test_scoring_uses_the_frozen_tolerance(tmp_path):
         if t.id == "VAL-3a":
             recs.append({"id": t.id, "replica_status": "ok", "predicted": t.value + 50.0})
     data["predictions"]["records"] = recs
-    text = report.helper_render_report(data, preset="g26", stamp=STAMP, charts=False, chart_dir=tmp_path)
+    text = report.helper_render_report(data, preset="lightmatter_2026_eight_ring_transmitter", stamp=STAMP, charts=False, chart_dir=tmp_path)
     row1 = next(ln for ln in text.splitlines() if ln.startswith("| VAL-1 |"))
     row3 = next(ln for ln in text.splitlines() if ln.startswith("| VAL-3a |"))
     assert "| pass |" in row1 and "| fail |" in row3
@@ -178,17 +178,17 @@ def test_cached_prediction_tracks_the_ring_equations_and_measurement_protocol():
 
 
 def test_staleness_is_detected():
-    data = {"predictions": {"meta": {"config_hash": {"g26": "0" * 16}, "targets_sha256": report._io_target_files_sha()}}}
-    out = report._validation_staleness(data, {"G26": "g26", "G25": "g25_test_vehicle"})
-    assert out and "g26 changed" in out[0]
+    data = {"predictions": {"meta": {"config_hash": {"lightmatter_2026_eight_ring_transmitter": "0" * 16}, "targets_sha256": report._io_target_files_sha()}}}
+    out = report._validation_staleness(data, {"LIGHTMATTER_2026": "lightmatter_2026_eight_ring_transmitter", "LIGHTMATTER_2025": "lightmatter_2025_single_ring_test_device"})
+    assert out and "lightmatter_2026_eight_ring_transmitter changed" in out[0]
     data = {"predictions": {"meta": {"config_hash": {}, "targets_sha256": {"validation": "x"}}}}
-    assert any("validation.yaml changed" in s for s in report._validation_staleness(data, {"G26": "g26"}))
+    assert any("validation.yaml changed" in s for s in report._validation_staleness(data, {"LIGHTMATTER_2026": "lightmatter_2026_eight_ring_transmitter"}))
 
 
 def test_stale_companion_is_visible_even_if_the_old_bench_still_exists():
-    saved = {"identifiability": {"meta": {"presets": {"G26": "g26", "G25": "g25_test_vehicle"}}}}
-    requested = {"G26": "g26", "G25": "g25_test_vehicle_calibrated"}
-    assert any("used G25 device g25_test_vehicle, requested g25_test_vehicle_calibrated" in issue
+    saved = {"identifiability": {"meta": {"presets": {"LIGHTMATTER_2026": "lightmatter_2026_eight_ring_transmitter", "LIGHTMATTER_2025": "lightmatter_2025_single_ring_test_device"}}}}
+    requested = {"LIGHTMATTER_2026": "lightmatter_2026_eight_ring_transmitter", "LIGHTMATTER_2025": "lightmatter_2025_single_ring_test_device_calibrated"}
+    assert any("used LIGHTMATTER_2025 device lightmatter_2025_single_ring_test_device, requested lightmatter_2025_single_ring_test_device_calibrated" in issue
                for issue in report._validation_staleness(saved, requested))
 
 
@@ -199,7 +199,7 @@ def test_imported_ranking_keeps_its_original_device_and_date(tmp_path):
                 "git": {"commit": "other"}, "wall_s": 12, "source": {"chain": [{"file": "original-bank.yaml"}]}}
     (tmp_path / "manifest.json").write_text(json.dumps(manifest))
     (tmp_path / "metrics.json").write_text(json.dumps({"kind": "compare", "summary": {"controllers": {}}}))
-    part = report.assembly_controller_ranking("g26", compare_run=tmp_path)
+    part = report.assembly_controller_ranking("lightmatter_2026_eight_ring_transmitter", compare_run=tmp_path)
     assert part["meta"]["computed_utc"] == manifest["created_utc"]
     assert part["meta"]["config_hash"] == {"source run": "device-A-hash"}
     assert part["meta"]["source"]["files"] == ["original-bank.yaml"]
@@ -208,11 +208,11 @@ def test_imported_ranking_keeps_its_original_device_and_date(tmp_path):
 
 
 def test_companion_preset():
-    assert report.helper_companion_g25("g26") == "g25_test_vehicle"
-    assert report.helper_companion_g25("g26_h86") == "g25_test_vehicle"            # no g25_test_vehicle_h86 preset
-    assert report.helper_companion_g25("g26_calibrated", "mine") == "mine"
-    if (report.PRESETS_DIR / "g25_test_vehicle_calibrated.yaml").exists():
-        assert report.helper_companion_g25("g26_calibrated") == "g25_test_vehicle_calibrated"
+    assert report.helper_companion_lightmatter_2025("lightmatter_2026_eight_ring_transmitter") == "lightmatter_2025_single_ring_test_device"
+    assert report.helper_companion_lightmatter_2025("lightmatter_2026_eight_ring_transmitter_thermal_shift_86_pm_per_kelvin") == "lightmatter_2025_single_ring_test_device"            # no lightmatter_2025_test_vehicle_h86 preset
+    assert report.helper_companion_lightmatter_2025("lightmatter_2026_eight_ring_transmitter_calibrated", "mine") == "mine"
+    if (report.PRESETS_DIR / "lightmatter_2025_single_ring_test_device_calibrated.yaml").exists():
+        assert report.helper_companion_lightmatter_2025("lightmatter_2026_eight_ring_transmitter_calibrated") == "lightmatter_2025_single_ring_test_device_calibrated"
 
 
 def test_missing_preset_is_a_clean_error(capsys):
@@ -246,14 +246,14 @@ def test_calibrated_leaf_audit_flags_contamination(tmp_path):
     """A leaf tagged calibrated against a held-out target is reported as contamination (calibration and held-out
     targets stay apart)."""
     from mrm import params
-    f = tmp_path / "g26_bad_cal.yaml"
-    f.write_text("extends: g26\nmeta: {name: g26_bad_cal, kind: preset}\nring:\n  optics:\n    q_loaded: {value: 3900, "
-                 "provenance: calibrated, generation: G25, source: LM-T, range: [2600, 4200], targets: [VAL-1, CAL-1], "
+    f = tmp_path / "lightmatter_2026_bad_cal.yaml"
+    f.write_text("extends: lightmatter_2026_eight_ring_transmitter\nmeta: {name: lightmatter_2026_bad_cal, kind: preset}\nring:\n  optics:\n    q_loaded: {value: 3900, "
+                 "provenance: calibrated, generation: LIGHTMATTER_2025, source: LM-T, range: [2600, 4200], targets: [VAL-1, CAL-1], "
                  "residual: 0.1, identifiable: true}\n")
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         cfg = params.io_load_device(str(f))
-    lines = report._helper_section_identifiability(cfg, {}, "g26_bad_cal", tmp_path, False, tmp_path)
+    lines = report._helper_section_identifiability(cfg, {}, "lightmatter_2026_bad_cal", tmp_path, False, tmp_path)
     # the section 3.2 audit row (section 3.1 can hold a fit record's row of the same leaf)
     lines = lines[lines.index("### 3.2 Leaves tagged `calibrated` in this preset"):]
     row = next(ln for ln in lines if ln.startswith("| `ring.optics.q_loaded`"))
@@ -261,12 +261,12 @@ def test_calibrated_leaf_audit_flags_contamination(tmp_path):
 
 
 def test_fit_record_appears_only_in_its_presets_reports():
-    """A fit record without a ``preset`` key belongs to g26 (the start) and g26_calibrated (the output) only."""
+    """A fit record without a ``preset`` key belongs to lightmatter_2026_eight_ring_transmitter (the start) and lightmatter_2026_eight_ring_transmitter_calibrated (the output) only."""
     if not (report.REPO / "mrm" / "calibration" / "latest_fit.json").exists():
         pytest.skip("no fit record")
-    assert report._io_calibration_outputs("g26") and report._io_calibration_outputs("g26_calibrated")
-    assert not report._io_calibration_outputs("g26_h86") and not report._io_calibration_outputs("g26_bad_cal")
-    assert report._validation_calibrated("g26_calibrated") and not report._validation_calibrated("g26") and not report._validation_calibrated("g26_h86")
+    assert report._io_calibration_outputs("lightmatter_2026_eight_ring_transmitter") and report._io_calibration_outputs("lightmatter_2026_eight_ring_transmitter_calibrated")
+    assert not report._io_calibration_outputs("lightmatter_2026_eight_ring_transmitter_thermal_shift_86_pm_per_kelvin") and not report._io_calibration_outputs("lightmatter_2026_bad_cal")
+    assert report._validation_calibrated("lightmatter_2026_eight_ring_transmitter_calibrated") and not report._validation_calibrated("lightmatter_2026_eight_ring_transmitter") and not report._validation_calibrated("lightmatter_2026_eight_ring_transmitter_thermal_shift_86_pm_per_kelvin")
 
 
 def test_scales_fall_back_to_the_tolerance():
@@ -304,7 +304,7 @@ def test_jacobian_targets_are_calibration_only():
 def test_cached_sensitivity_is_consistent():
     """The cached section-4 data: the base world is the nominal world, the Sobol entries are the screened top 8,
     and the indices are in [-0.2, 1.2] (estimator noise allowed, not hidden)."""
-    sens_data = report.io_load_report_data("g26", ARCHIVE / "g26").get("sensitivity")
+    sens_data = report.io_load_report_data("lightmatter_2026_eight_ring_transmitter", ARCHIVE / "lightmatter_2026_eight_ring_transmitter").get("sensitivity")
     if not sens_data:
         pytest.skip("sensitivity not computed")
     assert len(sens_data["top"]) == report.SENS_TOP
@@ -335,8 +335,8 @@ def test_sensitivity_chunks_give_every_row_its_own_seeds(monkeypatch):
         return SimpleNamespace(summary={"world_summary": {"m": [0.0] * n}})
     monkeypatch.setattr(experiment, "io_run_experiment", fake_run)
     monkeypatch.setattr(sensitivity, "validation_check_injection", lambda space, U: {"ok": True})
-    U = np.tile(sensitivity.UncertaintySpace(report._io_load_cfg("g26")).helper_nominal_u(), (5, 1))
-    worlds = report.assembly_world_summaries("g26", U, chunk=2, log=lambda s: None)
+    U = np.tile(sensitivity.UncertaintySpace(report._io_load_cfg("lightmatter_2026_eight_ring_transmitter")).helper_nominal_u(), (5, 1))
+    worlds = report.assembly_world_summaries("lightmatter_2026_eight_ring_transmitter", U, chunk=2, log=lambda s: None)
     assert worlds["m"].shape == (5,)
     assert noise_seeds == [300, 301, 302, 303, 304]
 
@@ -345,7 +345,7 @@ def test_undefined_tornado_metric_is_not_listed_as_no_change(tmp_path):
     """A tornado entry with a NaN swing (the metric is NaN at every point) is listed as not defined: not in the
     table and not under 'No change'."""
     import copy
-    sens_data = report.io_load_report_data("g26", ARCHIVE / "g26").get("sensitivity")
+    sens_data = report.io_load_report_data("lightmatter_2026_eight_ring_transmitter", ARCHIVE / "lightmatter_2026_eight_ring_transmitter").get("sensitivity")
     if not sens_data:
         pytest.skip("sensitivity not computed")
     sens_data = copy.deepcopy(sens_data)
@@ -369,16 +369,16 @@ def test_injected_worlds_run_on_the_engine():
     layer (the protocol of the uncertainty set), so the tornado base is the nominal world (~1 min)."""
     from mrm.sim import experiment
     from mrm.validation import sensitivity
-    space = sensitivity.UncertaintySpace(report._io_load_cfg("g26"))
+    space = sensitivity.UncertaintySpace(report._io_load_cfg("lightmatter_2026_eight_ring_transmitter"))
     u0 = space.helper_nominal_u()
     i = space.names.index("thermo_optic")
     u1 = u0.copy()
     u1[i] = space.axes["thermo_optic"].helper_u_of_value("H86")
-    world_metrics = report.assembly_world_summaries("g26", np.vstack([u0, u1]), n_threads=2)
+    world_metrics = report.assembly_world_summaries("lightmatter_2026_eight_ring_transmitter", np.vstack([u0, u1]), n_threads=2)
     import tempfile
     with tempfile.TemporaryDirectory() as td:
         f = Path(td) / "nom.yaml"
-        f.write_text(report._assembly_sensitivity_experiment_yaml("g26", 1).replace("kind: mc", "kind: run").replace(
+        f.write_text(report._assembly_sensitivity_experiment_yaml("lightmatter_2026_eight_ring_transmitter", 1).replace("kind: mc", "kind: run").replace(
             "uncertainty: lhs", "uncertainty: nominal").replace("  n_mc: 1\n", "  batch: 1\n"))
         res = experiment.io_run_experiment(str(f), write=False, log=lambda s: None, options={"n_threads": 2, "record": []})
     nom = experiment.packing_world_scores(res.cases["main"].metrics)
@@ -463,8 +463,8 @@ def test_calibration_fit_section_renders_and_audits(tmp_path):
 
 
 def test_jacobian_moves_only_plants_that_share_the_leaf(monkeypatch):
-    """A leaf whose G25 value differs from G26's (optical_path.chip_input_loss_db: 0 dB bench against 6 dB) is
-    moved on G26 only (the G26 range and step must not be clipped onto the G25 leaf); a shared leaf moves on both."""
+    """A leaf whose LIGHTMATTER_2025 value differs from LIGHTMATTER_2026's (optical_path.chip_input_loss_db: 0 dB bench against 6 dB) is
+    moved on LIGHTMATTER_2026 only (the LIGHTMATTER_2026 range and step must not be clipped onto the LIGHTMATTER_2025 leaf); a shared leaf moves on both."""
     from types import SimpleNamespace
     from mrm.validation import replicas
 
@@ -476,16 +476,16 @@ def test_jacobian_moves_only_plants_that_share_the_leaf(monkeypatch):
     from mrm.validation.reporting import predictions
     monkeypatch.setattr(predictions, "_helper_jacobian_targets",
                         lambda: [t for t in targets_io.io_load_calibration_targets() if t.id in ("CAL-7", "CAL-8")])
-    ident = report.assembly_identifiability_study({"G26": "g26", "G25": "g25_test_vehicle"},
+    ident = report.assembly_identifiability_study({"LIGHTMATTER_2026": "lightmatter_2026_eight_ring_transmitter", "LIGHTMATTER_2025": "lightmatter_2025_single_ring_test_device"},
                                            params=(("ring.optics.q_loaded", ""),
                                                    ("optical_path.chip_input_loss_db", "")),
                                            log=lambda s: None)
     lab = ident["residual_labels"]
     J = np.asarray(ident["jacobian"], float) * np.asarray(ident["scales"], float)[:, None]
-    i7, i8 = lab.index("CAL-7"), lab.index("CAL-8")                 # CAL-7 on the G25 bench, CAL-8 on G26
+    i7, i8 = lab.index("CAL-7"), lab.index("CAL-8")                 # CAL-7 on the LIGHTMATTER_2025 bench, CAL-8 on LIGHTMATTER_2026
     p_q, p_il = ident["params"]
-    assert p_q["moved_on"] == ["G26", "G25"] and "kept" not in p_q
-    assert p_il["moved_on"] == ["G26"] and "G25" in p_il["kept"]
-    lo, hi = io_load_device("g26").leaves["optical_path.chip_input_loss_db"].range         # [1, 10] dB since the params review
-    assert J[i7, 1] == 0.0 and J[i8, 1] == pytest.approx(10.0 * (hi - lo) / 2.0)  # d/d(il) x the G26 half-range
+    assert p_q["moved_on"] == ["LIGHTMATTER_2026", "LIGHTMATTER_2025"] and "kept" not in p_q
+    assert p_il["moved_on"] == ["LIGHTMATTER_2026"] and "LIGHTMATTER_2025" in p_il["kept"]
+    lo, hi = io_load_device("lightmatter_2026_eight_ring_transmitter").leaves["optical_path.chip_input_loss_db"].range         # [1, 10] dB since the params review
+    assert J[i7, 1] == 0.0 and J[i8, 1] == pytest.approx(10.0 * (hi - lo) / 2.0)  # d/d(il) x the LIGHTMATTER_2026 half-range
     assert J[i7, 0] == pytest.approx(800.0 / 100.0) and J[i8, 0] == pytest.approx(8.0)

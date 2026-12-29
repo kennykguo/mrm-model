@@ -1,7 +1,7 @@
 """Unit laws between the TLC core (GHz, heater power fraction u in [0, 1]) and mrm (pm, DAC and ADC codes).
 
-The G26 heater is driven by a voltage DAC, so heater power goes as code squared at fixed resistance: u = (code / code_max)^2 and code = round(code_max sqrt(u)). The core asks for a power fraction, as it
-did on the ECE496 plant, and this law makes that true on G26.
+The LIGHTMATTER_2026 heater is driven by a voltage DAC, so heater power goes as code squared at fixed resistance: u = (code / code_max)^2 and code = round(code_max sqrt(u)). The core asks for a power fraction, as it
+did on the ECE496 plant, and this law makes that true on LIGHTMATTER_2026.
 
 Detuning sign: the source's delta (GHz) grows with heating (``thermal_control/plant.py``: delta = unheated +
 kappa T - laser), as mrm's detuning (resonance minus line, pm) does, so pm = +pm_per_ghz * GHz.

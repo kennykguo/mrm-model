@@ -21,8 +21,8 @@ from mrm.plant import electrical, phase, sensing  # noqa: E402
 from mrm.sim import runner  # noqa: E402
 from mrm.units import C0, K_B  # noqa: E402
 
-EXPERIMENT = "experiments/study-steady-pi-lock.yaml"  # nominal g26 world, static 25 degC, traffic on
-BANK = "g26"                                             # prefix of the generated bank files
+EXPERIMENT = "experiments/study-steady-pi-lock.yaml"  # nominal lightmatter_2026_eight_ring_transmitter world, static 25 degC, traffic on
+BANK = "lightmatter_2026_eight_ring_transmitter"                                             # prefix of the generated bank files
 
 # testbench event times and sizes - spice/verify.py applies the same events to the Python engine
 HEATER_STEP_RING = 3          # ring whose heater code steps

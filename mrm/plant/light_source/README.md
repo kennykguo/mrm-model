@@ -32,7 +32,7 @@ The laser lines that feed the rings. This folder defines the wavelength grid, dr
 | Function | What it computes |
 | --- | --- |
 | `LineTable.physics_vacuum_wavelengths` | $`\lambda = c / f`$ |
-| `assembly_interleaved_g26_grid` | the default device's plan: two sets of $`n`$ lines; set A at $`f_j = c/\lambda_c + \left(j - \tfrac{n-1}{2}\right) \Delta f - \tfrac{\delta}{2}`$, set B at $`f_j + \delta`$ (spacing $`\Delta f`$, offset $`\delta`$), sorted by frequency; `tx_slot` picks which set transmits |
+| `assembly_interleaved_lightmatter_2026_grid` | the default device's plan: two sets of $`n`$ lines; set A at $`f_j = c/\lambda_c + \left(j - \tfrac{n-1}{2}\right) \Delta f - \tfrac{\delta}{2}`$, set B at $`f_j + \delta`$ (spacing $`\Delta f`$, offset $`\delta`$), sorted by frequency; `tx_slot` picks which set transmits |
 | `assembly_duplex_l20_grid` | two lines at $`f = c / \lambda_\mathrm{tx}`$ and $`f = c / \lambda_\mathrm{rx}`$, sorted by frequency |
 | `assembly_uniform_frequency_grid` | $`f_k = f_c + \left(k - \tfrac{n-1}{2}\right) \Delta f`$ |
 

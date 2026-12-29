@@ -318,7 +318,7 @@ class LayoutSites:
 # time constants obey tau_new=layer_factor*tau*(sigma if resistance else 1).
 # crosstalk_scale never changes tau.
 # it describes uncertain coupling magnitude rather than one RC resistance.
-# g26 spans 1–5.2% nearest-neighbour coupling with a 10% corner.
+# lightmatter_2026_eight_ring_transmitter spans 1–5.2% nearest-neighbour coupling with a 10% corner.
 # cross-path time has its own distance law and slow time factor.
 # see the thermal notes, section 2.4.
 # package_tail_share_frac assigns part of an eligible path's steady temperature rise to the slow package lag.
@@ -405,7 +405,7 @@ class ThermalScales:
 # realize passes each ring's r_ref from relation R3.
 # pd_offset_um = (0, 25) and temp_sensor_offset_um = (40, 0) - assumed, matching FEM ThermalConfig.
 # driver_offset_um = None - no default driver source.
-# G26 uses a separate EIC beside the PIC.
+# LIGHTMATTER_2026 uses a separate EIC beside the PIC.
 # the FEM monolithic-driver offset is (0, -30).
 @dataclass(frozen=True, eq=False)
 class InterimRom:

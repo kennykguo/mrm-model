@@ -2,8 +2,8 @@
 # this represents the printed approximate 15 GHz/degC reading. beta is zero.
 extends: lightmatter_2026_eight_ring_transmitter
 meta:
-  name: g26_h86
+  name: lightmatter_2026_eight_ring_transmitter_thermal_shift_86_pm_per_kelvin
   kind: corner
-  description: "g26 with uncertainty.thermo_optic pinned to H86 (86 pm/K, constant)"
+  description: "lightmatter_2026_eight_ring_transmitter with uncertainty.thermo_optic pinned to H86 (86 pm/K, constant)"
 alts:
   uncertainty.thermo_optic: H86

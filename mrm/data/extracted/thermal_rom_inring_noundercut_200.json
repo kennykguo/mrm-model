@@ -127,7 +127,7 @@
    ],
    "die_side_mm": [
     "assumed",
-    "5 x 5 mm = 45SPCLO MPW block (Europractice, printed); the G25/G26 die is not printed"
+    "5 x 5 mm = 45SPCLO MPW block (Europractice, printed); the LIGHTMATTER_2025/LIGHTMATTER_2026 die is not printed"
    ],
    "width_nm": [
     "assumed",
@@ -203,7 +203,7 @@
    ],
    "site_offsets_um": [
     "assumed",
-    "PD near the drop port, sensor, monolithic driver, aggressor (G26: heater adjacent to the MRM)"
+    "PD near the drop port, sensor, monolithic driver, aggressor (LIGHTMATTER_2026: heater adjacent to the MRM)"
    ]
   },
   "materials": {
@@ -411,7 +411,7 @@
     "die_side_mm": {
      "value": 5.0,
      "provenance": "assumed",
-     "note": "5 x 5 mm = 45SPCLO MPW block (Europractice, printed); the G25/G26 die is not printed",
+     "note": "5 x 5 mm = 45SPCLO MPW block (Europractice, printed); the LIGHTMATTER_2025/LIGHTMATTER_2026 die is not printed",
      "how": "sweep",
      "sweep": "die",
      "variants": [
@@ -664,7 +664,7 @@
       ]
      },
      "provenance": "assumed",
-     "note": "PD near the drop port, sensor, monolithic driver, aggressor (G26: heater adjacent to the MRM); self_res holds the sites at these offsets, any other site position uses the radial cross_res table (d >= 20 um)",
+     "note": "PD near the drop port, sensor, monolithic driver, aggressor (LIGHTMATTER_2026: heater adjacent to the MRM); self_res holds the sites at these offsets, any other site position uses the radial cross_res table (d >= 20 um)",
      "how": "table",
      "range": [
       20.0,
@@ -1635,7 +1635,7 @@
   "dlambda_dt_hypotheses": {
    "H86": {
     "pm_per_k": 85.9,
-    "source": "G26 ~15 GHz/C aside (printed), 07 D2"
+    "source": "LIGHTMATTER_2026 ~15 GHz/C aside (printed), 07 D2"
    },
    "materials_ceiling": {
     "pm_per_k": 70.6488242343886,
@@ -1655,7 +1655,7 @@
    "printed_0p44": 0.44,
    "fsr_1p80thz_window_b": 0.4047151277013753,
    "fsr_1p40thz_window_a": 0.3147347740667976,
-   "fsr_1p53thz_g25_cluster": 0.34420432220039293,
+   "fsr_1p53thz_lightmatter_2025_cluster": 0.34420432220039293,
    "fsr_1p60thz_pdk_size": 0.35992141453831045,
    "swept_device_0p348": 0.348
   },
@@ -1675,7 +1675,7 @@
     "required_z_k_per_mw": 3.663967102058179,
     "warn": false
    },
-   "H86|fsr_1p53thz_g25_cluster": {
+   "H86|fsr_1p53thz_lightmatter_2025_cluster": {
     "rom_dc_scale": 1.4017673814472653,
     "required_z_k_per_mw": 4.007035182775238,
     "warn": false
@@ -1705,7 +1705,7 @@
     "required_z_k_per_mw": 4.454918782832329,
     "warn": false
    },
-   "materials_ceiling|fsr_1p53thz_g25_cluster": {
+   "materials_ceiling|fsr_1p53thz_lightmatter_2025_cluster": {
     "rom_dc_scale": 1.7043711536774475,
     "required_z_k_per_mw": 4.8720460096892895,
     "warn": false
@@ -1735,7 +1735,7 @@
     "required_z_k_per_mw": 5.035756385068762,
     "warn": false
    },
-   "bench_62p5|fsr_1p53thz_g25_cluster": {
+   "bench_62p5|fsr_1p53thz_lightmatter_2025_cluster": {
     "rom_dc_scale": 1.9265890890611215,
     "required_z_k_per_mw": 5.507269155206287,
     "warn": false
@@ -1765,7 +1765,7 @@
     "required_z_k_per_mw": 4.703826000059588,
     "warn": false
    },
-   "H_solver|fsr_1p53thz_g25_cluster": {
+   "H_solver|fsr_1p53thz_lightmatter_2025_cluster": {
     "rom_dc_scale": 1.799598542023807,
     "required_z_k_per_mw": 5.144259146132583,
     "warn": false
@@ -2760,9 +2760,9 @@
     "z_ratio_opt_heater_base": 1.7534248451477805,
     "note": "independent Gaussian parameters with the assumed sigmas; bottom/substrate/die choices are in sweeps"
    },
-   "g25_consistency": {
+   "lightmatter_2025_consistency": {
     "efficiency_nm_per_mw": 0.4047151277013753,
-    "note": "rom_dc_scale = (FSR/P_FSR) / (Z * dlambda/dT) per variant; 1 means the variant reproduces the G25 median efficiency under that hypothesis",
+    "note": "rom_dc_scale = (FSR/P_FSR) / (Z * dlambda/dT) per variant; 1 means the variant reproduces the LIGHTMATTER_2025 median efficiency under that hypothesis",
     "variants": [
      {
       "override": {
@@ -2984,7 +2984,7 @@
     "dlambda_dt_hypotheses": {
      "H86": {
       "pm_per_k": 85.9,
-      "source": "G26 ~15 GHz/C aside (printed), 07 D2"
+      "source": "LIGHTMATTER_2026 ~15 GHz/C aside (printed), 07 D2"
      },
      "materials_ceiling": {
       "pm_per_k": 70.6488242343886,

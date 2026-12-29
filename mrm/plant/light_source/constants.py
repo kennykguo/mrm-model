@@ -12,10 +12,10 @@ POL_TE = 0
 POL_TM = 1
 POLS = {"te": POL_TE, "tm": POL_TM}
 
-G26_CENTER_M = 1310e-9            # printed, LM26-P section 2 - "centered at 1310 nm"
-G26_SPACING_HZ = 400e9            # printed, LM26-P section 2 - 400 GHz grid per direction
-G26_OFFSET_HZ = 200e9             # printed, LM26-P section 2 - the two sets are offset by 200 GHz
-G26_LINES_PER_DIRECTION = 8       # printed, LM26-P section 2 - 2 x 8 lambda
+LIGHTMATTER_2026_CENTER_M = 1310e-9            # printed, LM26-P section 2 - "centered at 1310 nm"
+LIGHTMATTER_2026_SPACING_HZ = 400e9            # printed, LM26-P section 2 - 400 GHz grid per direction
+LIGHTMATTER_2026_OFFSET_HZ = 200e9             # printed, LM26-P section 2 - the two sets are offset by 200 GHz
+LIGHTMATTER_2026_LINES_PER_DIRECTION = 8       # printed, LM26-P section 2 - 2 x 8 lambda
 L20_LAMBDAS_M = (1311e-9, 1331e-9)  # printed, BIDI tech brief - L20 at 1311/1331 nm
 LASER_ACCURACY_SPEC_HZ = 20e9     # printed, LM26-P section 4 - +-20 GHz required (and achieved)
 LASER_ACCURACY_DEMONSTRATED_HZ = 15e9  # printed, YOLE - Guide VLSP "+/- 15 GHz"

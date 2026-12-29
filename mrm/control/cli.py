@@ -8,7 +8,7 @@
 # golden updates require a CHANGELOG entry containing the data hash's first 12 hex digits.
 # case definitions and descriptions are serialized too.
 # GOLDEN_CASES defines static, aggressor, and compressed-soak runs.
-# all use g26 nominal parameters, seeds zero, one world, oracle lock codes, and settled thermal state.
+# all use lightmatter_2026_eight_ring_transmitter nominal parameters, seeds zero, one world, oracle lock codes, and settled thermal state.
 # static and aggressor cases run open loop, pi_lock_c, and FxpPi.
 # the compressed soak runs pi_lock_c only, matching the A4 convergence certificate for that plant, controller, starting state, and world.
 # integer/bool metrics and text must match exactly.
@@ -73,7 +73,7 @@ class GoldenRun:
 # preset and overrides create the config.
 # scenario='config' uses its scenario section and signal defaults, including nominal ambient/bias.
 # a registry scenario name instead uses only scenario_params, without config signal defaults.
-# for g26, config bias is 1.05 V.
+# for lightmatter_2026_eight_ring_transmitter, config bias is 1.05 V.
 # a registry scenario not driving bias leaves initial DAC code at 1.0 V.
 # pending records why a case cannot run.
 # list and skip it explicitly rather than dropping it.
@@ -108,14 +108,14 @@ _GOLDEN_RUNS = (GoldenRun("open_loop", None), GoldenRun("pi_lock_c", "pi_lock_c"
 # the definition of each case (descriptions included) is stored in its golden file, and the golden tests compare
 # the two - change a case only with ``mrm golden --update``.
 GOLDEN_CASES: dict[str, GoldenCase] = {
-    "g26__static": GoldenCase(
-        name="g26__static", preset="g26", scenario="static", duration_s=20e-3, runs=_GOLDEN_RUNS,
-        description="static lock: g26 nominal world, 25 degC, settled warm start at the locked-steady-state lock "
+    "lightmatter_2026_eight_ring_transmitter__static": GoldenCase(
+        name="lightmatter_2026_eight_ring_transmitter__static", preset="lightmatter_2026_eight_ring_transmitter", scenario="static", duration_s=20e-3, runs=_GOLDEN_RUNS,
+        description="static lock: lightmatter_2026_eight_ring_transmitter nominal world, 25 degC, settled warm start at the locked-steady-state lock "
                     "codes"),
-    "g26__a1_slide10_aggressor": GoldenCase(
-        name="g26__a1_slide10_aggressor", preset="g26", scenario="a1_slide10_aggressor",
+    "lightmatter_2026_eight_ring_transmitter__a1_slide10_aggressor": GoldenCase(
+        name="lightmatter_2026_eight_ring_transmitter__a1_slide10_aggressor", preset="lightmatter_2026_eight_ring_transmitter", scenario="a1_slide10_aggressor",
         scenario_params={"phase_s": _A1_PERIOD_S / 2}, duration_s=_A1_PERIOD_S, runs=_GOLDEN_RUNS,
-        description="the fast aggressor (07 D6): A1 slide-10 at the g26 default site, one period from the cool "
+        description="the fast aggressor (07 D6): A1 slide-10 at the lightmatter_2026_eight_ring_transmitter default site, one period from the cool "
                     "minimum, settled warm start"),
     # run compression 100 from experiments/check-thermal-soak.yaml.
     # the certificate validates pi_lock_c on this plant, start, and world.
@@ -123,8 +123,8 @@ GOLDEN_CASES: dict[str, GoldenCase] = {
     # the overrides reproduce the A4 config, start, worlds, and scenario.
     # controller.name records the selected controller, which the run passes directly.
     # at certificate creation, the plant and scenario fingerprints matched 8e979786... and 79d9c265....
-    "g26__soak_compressed": GoldenCase(
-        name="g26__soak_compressed", preset="g26", scenario=CONFIG_SCENARIO,
+    "lightmatter_2026_eight_ring_transmitter__soak_compressed": GoldenCase(
+        name="lightmatter_2026_eight_ring_transmitter__soak_compressed", preset="lightmatter_2026_eight_ring_transmitter", scenario=CONFIG_SCENARIO,
         duration_s=_SOAK_CYCLE_S / _SOAK_COMPRESSION, runs=(GoldenRun("pi_lock_c", "pi_lock_c"),),
         overrides=("controller.name=pi_lock_c", "scenario.name=soak",
                    f"scenario.time_compression={_SOAK_COMPRESSION}", "sim.substep_policy=auto"),
@@ -258,11 +258,11 @@ def assembly_golden_case_data(
         warnings.simplefilter("ignore", category=UserWarning)
         overrides = list(case.overrides)
         # All three historical runs used zero splitting. Pin that device property independently of future preset revisions.
-        if case.name in {"g26__static", "g26__a1_slide10_aggressor", "g26__soak_compressed"}:
+        if case.name in {"lightmatter_2026_eight_ring_transmitter__static", "lightmatter_2026_eight_ring_transmitter__a1_slide10_aggressor", "lightmatter_2026_eight_ring_transmitter__soak_compressed"}:
             overrides.insert(0, "ring.optics.backscatter_splitting_ghz=0")
         policy = "fixed"
         # The soak's original file records this numerical schedule in the old configuration format.
-        if case.name == "g26__soak_compressed" and "sim.substep_policy=auto" in overrides:
+        if case.name == "lightmatter_2026_eight_ring_transmitter__soak_compressed" and "sim.substep_policy=auto" in overrides:
             overrides.remove("sim.substep_policy=auto")
             policy = "auto"
         cfg = params.io_load_device(case.preset, overrides=overrides or None)
@@ -673,7 +673,7 @@ def _assembly_vectors_options(
     sub = ap.add_subparsers(dest="vectors_cmd", required=True)
     # record runs a controller on the engine with a preset and scenario.
     record_parser = sub.add_parser("record", help="run a controller on the engine and write its golden vectors")
-    record_parser.add_argument("--preset", default="g26")
+    record_parser.add_argument("--preset", default="lightmatter_2026_eight_ring_transmitter")
     record_parser.add_argument("--override", action="append", default=[])
     record_parser.add_argument("--scenario", default="static")
     record_parser.add_argument("--scenario-params", default=None, help="JSON keyword arguments of the scenario builder")

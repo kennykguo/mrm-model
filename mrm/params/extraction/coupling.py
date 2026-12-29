@@ -38,11 +38,11 @@ from mrm.units import T0_K
 
 SCHEMA = "coupling/1"           # schema of coupling_<xsec>.json
 
-# Design targets of the couplers (G25 read-offs and the Q and drop-coupling decisions - saved in the sidecar) Loaded Q - 3500 (talk) and 3900-4200 (talk linewidth).
+# Design targets of the couplers (LIGHTMATTER_2025 read-offs and the Q and drop-coupling decisions - saved in the sidecar) Loaded Q - 3500 (talk) and 3900-4200 (talk linewidth).
 # both come through the textbook and are not re-checked (docs/research/01_LIGHTMATTER_PUBLIC.md, '2.2 Spectral and optical').
 Q_L_NOMINAL, Q_L_RANGE = 3850.0, (3500.0, 4200.0)          # loaded Q - nominal and range
 Q_I_NOMINAL, Q_I_RANGE = 7700.0, (7000.0, 8400.0)          # intrinsic Q - about 2 Q_L at near-critical coupling
-NOTCH_DB_NOMINAL = 27.9                                     # G25 notch depth at 0 V heater, dB (read-off)
+NOTCH_DB_NOMINAL = 27.9                                     # LIGHTMATTER_2025 notch depth at 0 V heater, dB (read-off)
 # drop coupling kappa_d/kappa (decay-rate ratio) - the prior (0.4 % to about 18 %) and its rounded log-centre
 KD_OVER_K_NOMINAL, KD_OVER_K_PRIOR = 0.03, (0.004, 0.18)
 

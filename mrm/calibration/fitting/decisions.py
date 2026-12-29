@@ -35,7 +35,7 @@ def _io_fit_revision(
             # A missing revision is recorded explicitly.
             return None
         dirty = subprocess.run(["git", "status", "--porcelain", "--", "mrm", "tests/calibration",
-                                ":!mrm/calibration/latest_fit.json", ":!mrm/params/presets/g26_calibrated.yaml"],
+                                ":!mrm/calibration/latest_fit.json", ":!mrm/params/presets/lightmatter_2026_eight_ring_transmitter_calibrated.yaml"],
                                capture_output=True, text=True, cwd=root, timeout=10, check=True).stdout.strip()
         # Local changes to code or fit inputs make the checked-out revision alone insufficient to reproduce the result.
         return head + ("-dirty" if dirty else "")
@@ -207,7 +207,7 @@ def _assembly_leaf_decision(
     fr: FitResult,  # fr = fit (mixed units) - parameter estimates and residuals under one fitted hypothesis - type FitResult
     ident: dict,  # ident = range_evidence (parameter units) - confidence bounds, prior and outcome of the identifiability rule - type dict
     *,
-    scope: str,  # scope = scope (1) - device for shared chip physics or system for inputs specific to the G26 bank - type str scalar
+    scope: str,  # scope = scope (1) - device for shared chip physics or system for inputs specific to the LIGHTMATTER_2026 bank - type str scalar
     hypothesis: str,  # hypothesis = hypothesis (1) - physical or measurement assumptions under which the estimate was obtained - type str scalar
     targets: list[str],  # targets = measurements (1) - published target IDs whose errors informed this decision - type list[str]
     extra_note: str = '',  # extra_note = conditions (1) - group-specific assumptions needed to interpret this fitted value - type str scalar

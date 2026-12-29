@@ -29,7 +29,7 @@ from mrm.plant.drive.registers import (
 # Parameters of the heater actuator path for B worlds and N rings, SI, already realized (no sampling here).
 # every array broadcasts over (B, N) as described in heater_bank_step.
 # build with `HeaterDriverParams.build`.
-# bits - DAC code width (16 - the G26 codes exceed 2^15, inferred, docs/research/01_LIGHTMATTER_PUBLIC.md section 2.4).
+# bits - DAC code width (16 - the LIGHTMATTER_2026 codes exceed 2^15, inferred, docs/research/01_LIGHTMATTER_PUBLIC.md section 2.4).
 # the patent does not identify that driver law.
 # slew_u_per_s is code slew divided by the full-scale code.
 @dataclass
@@ -79,7 +79,7 @@ class HeaterDriverParams:
     # max_latency_s sizes the FIFO (defaults to the largest latency).
     # dac_max_update_hz - register update rate limit (inf = every tick).
     # Full scales that the chosen law does not use may stay inf - the law's own full scale must be finite (checked).
-    # tcr_ref_k - temperature at which R = r_cold_ohm (default 298.15 K = 25 C, assumed - the G25 wafer maps of CAL-3, the heater P_FSR / V_FSR calibration target, are at 25 C - the preset key ring.heater.r_ref_temp_c overrides it).
+    # tcr_ref_k - temperature at which R = r_cold_ohm (default 298.15 K = 25 C, assumed - the LIGHTMATTER_2025 wafer maps of CAL-3, the heater P_FSR / V_FSR calibration target, are at 25 C - the preset key ring.heater.r_ref_temp_c overrides it).
     # axes - B = simulated worlds, K = DAC bit weights, N = rings or lanes.
     @classmethod
     def assembly_driver_parameters(

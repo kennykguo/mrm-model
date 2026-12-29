@@ -1,4 +1,4 @@
-* g26_thermal.lib - how heat spreads through the bank
+* lightmatter_2026_thermal.lib - how heat spreads through the bank
 * written by spice/generate.py - 970 lags, one cell per lag of the plant's thermal system, same order
 * each temperature readout is a series chain of cells standing on t_base.
 * cell m adds the rise r*P filtered by tau, where P is the power of its heat source.

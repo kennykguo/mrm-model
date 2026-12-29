@@ -14,11 +14,11 @@ PATTERN_NAMES = ("off", "binomial", "prbs7", "prbs9", "prbs15", "prbs23", "prbs3
 PRBS_TAPS = {7: 6, 9: 5, 15: 14, 23: 18, 31: 28}
 PRBS_TABLE_MAX_K = 23        # design choice - 2^23 bits = 1 MB packed - prbs31 would need 256 MB
 
-BER_REF_G26 = 1e-9           # printed, G26 sensitivity curves are read at BER 1e-9 (LM26-P Fig. 2(b))
-G26_RX_SENS_OMA_DBM = {"best": -14.0, "worst": -12.8}          # read-off, textbook REF.rxSensG26DbmOma
-G26_RX_SENS_OMA_DBM_REREAD = {"best": -14.7, "worst": -12.5}   # read-off, re-read in docs/research/01 (+-0.3 dB)
-G26_LINK_LOSS_DB = 3.0       # printed, LM26-P section 3.1 - ~3 dB chip-to-chip (6 connectors, 1 km SMF28)
-ERROR_COUNT_PERIOD_S_G26 = 2.0  # printed, G26 BER sampled every 2 s (LM26-P Fig. 3(b))
+BER_REF_LIGHTMATTER_2026 = 1e-9           # printed, LIGHTMATTER_2026 sensitivity curves are read at BER 1e-9 (LM26-P Fig. 2(b))
+LIGHTMATTER_2026_RX_SENS_OMA_DBM = {"best": -14.0, "worst": -12.8}          # read-off, textbook REF.rxSensLightmatter2026DbmOma
+LIGHTMATTER_2026_RX_SENS_OMA_DBM_REREAD = {"best": -14.7, "worst": -12.5}   # read-off, re-read in docs/research/01 (+-0.3 dB)
+LIGHTMATTER_2026_LINK_LOSS_DB = 3.0       # printed, LM26-P section 3.1 - ~3 dB chip-to-chip (6 connectors, 1 km SMF28)
+ERROR_COUNT_PERIOD_S_LIGHTMATTER_2026 = 2.0  # printed, LIGHTMATTER_2026 BER sampled every 2 s (LM26-P Fig. 3(b))
 BITSTAT_WINDOW_BITS_DEFAULT = 64  # assumed - inside the 16-128 bits of Sun et al.
 
 # counter-RNG slots

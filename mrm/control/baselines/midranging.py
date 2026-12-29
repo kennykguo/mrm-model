@@ -34,7 +34,7 @@ M_ID_PLUS, M_ID_MINUS, M_RUN = 0, 1, 2      # bias identification +, identificat
 # telemetry adds bias_codes, measured bias_slope_per_code, mid_state, and bias_offset_codes to PiLock.
 # mid_state zero/one identifies the bias slope.
 # two means both loops are running.
-# g26 limits measured by test_ctrl_a_midrange.py — a 0.2 V bias step moves detuning only about 0.1–0.5 pm because FCA-induced heating cancels much of the electro-optic shift.
+# lightmatter_2026_eight_ring_transmitter limits measured by test_ctrl_a_midrange.py — a 0.2 V bias step moves detuning only about 0.1–0.5 pm because FCA-induced heating cancels much of the electro-optic shift.
 # bias also changes loss.
 # its measured slope can therefore hold monitor power by changing loss rather than detuning, and can even be positive for some rings.
 # the default 1.0–2.2 V window around 1.6 V costs OMA versus the 1.05 V relOMA optimum.

@@ -14,7 +14,7 @@ The tests run the plant tick by tick and compare it with an independent calculat
 - the steady-state survey over ambient and bias, the auto substep policy, and the Truth detuning;
 - the Truth-fed oracle on the engine, and the dt invariance of the metrics.
 
-Most tests use a one-ring, one-line g26 bank (``ONE_RING``) with the ``CLEAN`` settings: a power-linear heater
+Most tests use a one-ring, one-line lightmatter_2026_eight_ring_transmitter bank (``ONE_RING``) with the ``CLEAN`` settings: a power-linear heater
 driver (no TCR feedback in the heater power, so the static self-heating gain is exactly G = s(T) Z_opt,self, m/W),
 the 1-10 ms thermal tails switched off (the ring tail and the 3 ms package tail of the uncertainty set), the driver
 heat switched off (it has a ms site path), the nominal world, no bias-DAC noise and no laser RIN. With these
@@ -55,11 +55,11 @@ CLEAN = ["ring.heater.driver_mode=power", "ring.thermal.tail_share_frac=0.0", "r
 DRIVER_ON = [o for o in CLEAN if not o.startswith("driver.")]
 
 
-def _g26_config(*ov):
-    """The g26 preset with the given config overrides (warnings silenced)."""
+def _lightmatter_2026_config(*ov):
+    """The lightmatter_2026_eight_ring_transmitter preset with the given config overrides (warnings silenced)."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return params.io_load_device("g26", overrides=list(ov))
+        return params.io_load_device("lightmatter_2026_eight_ring_transmitter", overrides=list(ov))
 
 
 def _plant(cfg, scenario=None, *, record=(), n_rec=0, seeds=1, protocol="branch_low", heater_code=None,
@@ -158,7 +158,7 @@ def _settle_on_upper_branch(pl, code, n_up=300, n_ramp=300, n_hold=300, over=1.3
 @pytest.fixture(scope="module")
 def one_ring_lock():
     """(cfg, locked steady state, lock code) of the one-ring CLEAN bank."""
-    cfg = _g26_config(*ONE_RING, *CLEAN)
+    cfg = _lightmatter_2026_config(*ONE_RING, *CLEAN)
     qs, code = _lock_code(cfg)
     return cfg, qs, code
 
@@ -263,11 +263,11 @@ def test_selfheat_dt_convergence():
     stable branch (a slow heater ramp after locking), and at +9 dBm the steady detuning changes by less than 1 % of
     the FWHM between dt and dt/8."""
     base = [*ONE_RING, *CLEAN]
-    cfg1 = _g26_config(*base)
+    cfg1 = _lightmatter_2026_config(*base)
     qs, code = _lock_code(cfg1)
     traces = {}
     for dt in (1e-6, 1e-8):
-        cfg = _g26_config(*base, f"sim.dt_plant_s={dt}")
+        cfg = _lightmatter_2026_config(*base, f"sim.dt_plant_s={dt}")
         per_us = int(round(1e-6 / dt))
         pl = _plant(cfg)
         _settle_on_upper_branch(pl, code, n_up=200 * per_us, n_ramp=300 * per_us, n_hold=200 * per_us)
@@ -281,7 +281,7 @@ def test_selfheat_dt_convergence():
     # +9 dBm: steady detuning at dt and dt/8
     finals = []
     for dt in (1e-6, 1.25e-7):
-        cfg = _g26_config(*base, f"sim.dt_plant_s={dt}")
+        cfg = _lightmatter_2026_config(*base, f"sim.dt_plant_s={dt}")
         per_us = int(round(1e-6 / dt))
         sc = _scenario_plus(cfg, generators.assembly_constant("laser.power_delta_db", 5.0))
         pl = _plant(cfg, sc)
@@ -392,9 +392,9 @@ def test_selfheat_divergence_rate(dt):
     continuous rate s* from 1 = (k + k_rows) sum r_m / (1 + s tau_m). (The single-pole form of the design review is
     (G P' - 1) / tau_fast.) The heater code is just above the down-fold, where Z_opt k ~ 1.2-2 at the middle root, so
     that dt = 1 us still resolves the growth (k sum (1 - a) r < 1)."""
-    cfg = _g26_config(*ONE_RING, *CLEAN, f"sim.dt_plant_s={dt}")
-    qs, code = _lock_code(_g26_config(*ONE_RING, *CLEAN))
-    probe = _plant(_g26_config(*ONE_RING, *CLEAN))            # optics rows prepared near the lock temperature
+    cfg = _lightmatter_2026_config(*ONE_RING, *CLEAN, f"sim.dt_plant_s={dt}")
+    qs, code = _lock_code(_lightmatter_2026_config(*ONE_RING, *CLEAN))
+    probe = _plant(_lightmatter_2026_config(*ONE_RING, *CLEAN))            # optics rows prepared near the lock temperature
     _settle_on_upper_branch(probe, code)
     w_per_code = probe.S.ring_float[0, kernel.RF_HE_P, 0] / code                 # power-linear driver (to ~1e-5)
     a_f, a_i = probe.S.selfheat_float[0], probe.P.selfheat_int[0]
@@ -508,7 +508,7 @@ def test_power_step_formula():
     d_lambda = G (dP_abs/dP_in) dP_in / (1 - G dP_abs/dlambda_r) to first order. The dynamic plant lands on the exact
     static solution of d = y_o + G P_abs(d; P_in (1 + f)) (y_o held) within 1 % at f = +10 % and +1 %; the first-order
     formula matches within 1.5 % at +1 % (its error is O(f): ~8 % at +10 %)."""
-    cfg = _g26_config(*ONE_RING, *CLEAN)
+    cfg = _lightmatter_2026_config(*ONE_RING, *CLEAN)
     qs, code = _lock_code(cfg)
     t_step = 1500
     for frac in (0.10, 0.01):
@@ -543,7 +543,7 @@ def test_neighbour_lock_steps_by_cross_residue():
     so the heaters' own warm-up cancels. The whole response of ring 1 equals the thermal system driven by the
     recorded sources (absorbed and heater powers; junction and driver heat held) within 0.1 % of the step, and the
     step equals dc_gain[ring1, wg0] dP_abs,0 + dc_gain[ring1, wg1] dP_abs,1 within 1 %, carried by the cross path."""
-    cfg = _g26_config(*TWO_RINGS, *CLEAN)
+    cfg = _lightmatter_2026_config(*TWO_RINGS, *CLEAN)
     qs = solver_locked_steady_state(cfg, ambient_c=[25.0], bias_v=[1.05], batch=1, uncertainty="nominal",
                                    variation="off")
     code0 = int(qs.heater_code[0, 0, 0, 0])
@@ -656,7 +656,7 @@ def test_traffic_enable_step_and_transition_density(one_ring_lock):
     """Data-activity heat: a traffic-enable step at lock moves the hot resonance by the analytic amount
     s (Z_junction P_j + Z_driver P_d) / (1 - G dP_abs/dlambda) within 5 %; halving the transition density halves P_j."""
     _, qs, code = one_ring_lock
-    cfg = _g26_config(*ONE_RING, *DRIVER_ON)
+    cfg = _lightmatter_2026_config(*ONE_RING, *DRIVER_ON)
     t0 = 1500
     sc = _scenario_plus(cfg, generators.assembly_constant("data.driver_enable", 0.0, absolute=True),
                         generators.assembly_step("data.driver_enable", t0 * 1e-6, 1.0))
@@ -676,9 +676,9 @@ def test_traffic_enable_step_and_transition_density(one_ring_lock):
     want = li["s"] * dT / (1.0 - li["G"] * dp[0])
     assert (pl.S.ring_float[0, kernel.RF_DET, 0] - d0) == pytest.approx(want, rel=0.05)
     # halving the transition density halves the junction CV^2 heat (the driver static part stays)
-    cfg_h = _g26_config(*ONE_RING, *DRIVER_ON, "datapath.transition_density=0.25")
+    cfg_h = _lightmatter_2026_config(*ONE_RING, *DRIVER_ON, "datapath.transition_density=0.25")
     pl_h = _plant(cfg_h)
-    pl_f = _plant(_g26_config(*ONE_RING, *DRIVER_ON, "datapath.transition_density=0.5"))
+    pl_f = _plant(_lightmatter_2026_config(*ONE_RING, *DRIVER_ON, "datapath.transition_density=0.5"))
     pl_h.physics_advance_with_commands(None, 5)
     pl_f.physics_advance_with_commands(None, 5)
     assert pl_h.S.ring_float[0, kernel.RF_PJ, 0] == pytest.approx(0.5 * pl_f.S.ring_float[0, kernel.RF_PJ, 0], rel=1e-9)
@@ -689,7 +689,7 @@ def test_monitor_tracks_intracavity_energy():
     kappa_abs/kappa_d equals R P_abs, with kappa_abs/kappa_d = eta (1 - a)(1 + t_d^2 a)/(K_d^2 a) of the exact ring,
     at any detuning; and with the lasers off the monitor reads the Arrhenius dark current at the PD observer
     temperature, which the heater warms (test_dark_current_vs_heater)."""
-    cfg = _g26_config(*ONE_RING, *CLEAN)
+    cfg = _lightmatter_2026_config(*ONE_RING, *CLEAN)
     sc = _scenario_plus(cfg, generators.assembly_constant("data.swing_scale", 0.0, absolute=True))     # squelch: one junction level
     pl = _plant(cfg, sc)
     mhw = pl.monitor_hw
@@ -723,7 +723,7 @@ def test_monitor_noise_sigma_invariant_to_dt():
     sigma within 5 % at dt = 1 us and 0.5 us (noise drawn per sample by exact discretization)."""
     sig = []
     for dt in (1e-6, 5e-7):
-        cfg = _g26_config("ring.bias_dac.noise_rms_codes=0.0", "ring.thermal.tail_share_frac=0.0",
+        cfg = _lightmatter_2026_config("ring.bias_dac.noise_rms_codes=0.0", "ring.thermal.tail_share_frac=0.0",
                           f"sim.dt_plant_s={dt}")
         per_us = int(round(1e-6 / dt))
         pl = _plant(cfg)
@@ -745,7 +745,7 @@ def test_monitor_noise_sigma_invariant_to_dt():
 def test_batch_and_thread_invariance():
     """Batch invariance at plant level: element b of a B = 4 run equals the B = 1 run with seeds base + b (device,
     uncertainty, noise, scenario), for any thread count."""
-    cfg = _g26_config("sim.reset_ramp_s=1e-4")
+    cfg = _lightmatter_2026_config("sim.reset_ramp_s=1e-4")
     rec = [("t_ring_k", 1, "last"), ("monitor_code", 1, "last"), ("p_heater_w", 1, "last")]
     kw = dict(duration_s=300e-6, record=rec, oracle=False, histogram=False)
     r4a = physics_run_scenario(cfg, None, batch=4, seeds={"device": 7, "uncertainty": 7, "noise": 3, "scenario": 5}, n_threads=1,
@@ -769,7 +769,7 @@ def _nonlinear_magnitudes(beta_m_per_w, tau_fc_s, n2_m2_per_w, a_eff_m2=0.094e-1
     alpha_TPA = beta I; carriers N = beta I^2 tau / (2 h nu) (Johnson et al. 2006 Eq. 25 with V = A_eff L);
     Soref-Bennett at 1.3 um: dn = 6.2e-22 N + 6.0e-18 N^0.8 (N in cm^-3); shifts lambda dn / n_g with n_g from the
     plant's T_rt; also alpha_i (dB/cm) from the round-trip amplitude a."""
-    cfg = _g26_config(*ONE_RING, *CLEAN)
+    cfg = _lightmatter_2026_config(*ONE_RING, *CLEAN)
     pl = _plant(cfg)
     pl.physics_advance_with_commands(None, 3)
     li = _line_inputs(pl)
@@ -825,17 +825,17 @@ def test_nonlinear_bounds_07_literal():
 
 # -------------------------------------------------------------------------------------------------- steady-state survey
 
-def test_locked_steady_state_survey_g26():
-    """solver_locked_steady_state over the 8-ring g26 bank: shapes, code-range coverage, FSR-hop and wrong-line
+def test_locked_steady_state_survey_lightmatter_2026():
+    """solver_locked_steady_state over the 8-ring lightmatter_2026_eight_ring_transmitter bank: shapes, code-range coverage, FSR-hop and wrong-line
     risk, and the oracle relOMA variation over ambient at each bias (the BND-4 bound)."""
-    cfg = _g26_config()
+    cfg = _lightmatter_2026_config()
     qs = solver_locked_steady_state(cfg, ambient_c=[0.0, 50.0, 105.0], bias_v=[1.05, 3.0], batch=1,
                                    uncertainty="nominal", variation="off", n_scan=151, iterations=3)
     assert qs.heater_code.shape == (3, 2, 1, 8)
     assert qs.bnd4_reloma_variation_db.shape == (2, 1)
     assert 0.0 <= qs.code_range_coverage[0] <= 1.0
     assert np.all(np.isfinite(qs.reloma_db))
-    # the g26 rings sit 7.6 nm blue of their lines with a 2.29 nm grid: a heater-up sweep crosses three foreign
+    # the lightmatter_2026_eight_ring_transmitter rings sit 7.6 nm blue of their lines with a 2.29 nm grid: a heater-up sweep crosses three foreign
     # lines (n+1, n+2, n+3) wherever the line exists
     assert np.max(qs.wrong_line_risk) >= 3
     # the lock temperature is set by the line (fixed laser grid), not by the ambient: the heater supplies the rest
@@ -853,7 +853,7 @@ def test_auto_substeps_match_fixed():
     edge), with a 10 kHz controller grid, the multi-tick steps (exact FOH thermal advance, implicit self-heating per
     substep, sensors per tick) follow the fixed 1 us steps within max_detuning_step (0.2 pm) plus 0.1 pm, in fewer
     than half the substeps; the heater energy and mean relOMA agree within 1e-3 relative."""
-    cfg = _g26_config(*ONE_RING, *CLEAN, "controller_interface.update_rate_hz=10000.0")
+    cfg = _lightmatter_2026_config(*ONE_RING, *CLEAN, "controller_interface.update_rate_hz=10000.0")
     qs, code = _lock_code(cfg)
     res = {}
     for pol in ("fixed", "auto"):
@@ -883,7 +883,7 @@ def test_auto_substeps_resolve_disturbance_steps():
     ~2400 codes; common random numbers, so only the auto approximations differ). Auto rules that only look back would
     make the first substep after the step up to 64 ticks long, and the monitor would see a linear ramp to the end value
     (43138 -> 44505) instead of the jump to 45478 and its relaxation. Fewer than 0.6 substeps per tick."""
-    cfg = _g26_config(*ONE_RING, *CLEAN, "controller_interface.update_rate_hz=10000.0")
+    cfg = _lightmatter_2026_config(*ONE_RING, *CLEAN, "controller_interface.update_rate_hz=10000.0")
     qs, code = _lock_code(cfg)
     t_step = 1630
     for comp in (generators.assembly_step("laser.power_delta_db", t_step * 1e-6, 1.0),
@@ -918,9 +918,9 @@ def test_truth_detuning_is_the_phase_model_resonance():
     cold curve translated by the thermo-optic (relation R1) + junction shift). Solved here independently (root of the
     mean level phase at the line over wavelength, ring_optics_row at the end-of-tick temperature) at detunings from -3
     nm to +0.3 nm: the kernel agrees to 1e-3 pm. (The slope 2 pi c t_rt / lambda_line^2 is the slope of the UNshifted
-    curve: it is 2 shift / lambda = 1.2 % too small after the 7.6 nm a g26 ring is heated by, -3069 pm against -3040 pm,
+    curve: it is 2 shift / lambda = 1.2 % too small after the 7.6 nm a lightmatter_2026_eight_ring_transmitter ring is heated by, -3069 pm against -3040 pm,
     and 3.6 pm off at +300 pm.) Also: the in-tick thermo-optic phase slope of the optics rows is that exact slope."""
-    cfg = _g26_config()
+    cfg = _lightmatter_2026_config()
     pl = _plant(cfg, heater_code=np.full((1, 8), 30000))
     pl.physics_advance_with_commands(None, 300)
     rp = pl.phase.ring[0]
@@ -978,13 +978,13 @@ def test_truth_detuning_is_the_phase_model_resonance():
 
 def test_truth_fed_oracle_runs_on_the_engine():
     """The Truth-fed oracle (mrm.validation.oracle.Oracle, which needs the thermal lag states and the
-    per-world conditions in Truth) holds the g26 bank through mrm.sim.runner.physics_run_scenario, and three independent operating
+    per-world conditions in Truth) holds the lightmatter_2026_eight_ring_transmitter bank through mrm.sim.runner.physics_run_scenario, and three independent operating
     points agree: the oracle's own target, the engine's oracle lock reference (MetricsSpec lock_reference='oracle',
     parabola-refined) and the steady-state survey within 1.5 pm; the held rings end within 3 pm of the
     engine's reference (the two oracles differ in their OMA port: the ring's own through port vs the bus output)."""
     from mrm.sim.runner import assembly_run_inputs
     from mrm.validation.oracle import Oracle
-    cfg, pp, _ = assembly_run_inputs(_g26_config(), batch=1, seeds=1, uncertainty="nominal", variation="off")
+    cfg, pp, _ = assembly_run_inputs(_lightmatter_2026_config(), batch=1, seeds=1, uncertainty="nominal", variation="off")
     qs = solver_locked_steady_state(pp, cfg=cfg, ambient_c=[25.0], bias_v=[1.05])
     codes = qs.heater_code[0, 0].astype(np.int64)
     orc = Oracle(pp, cfg)
@@ -1003,10 +1003,10 @@ def test_metrics_invariant_to_dt(splitting_ghz):
     ring, CLEAN settings; a cold start, the heater above the up-fold, a ramp down onto the self-locked branch and a
     hold, the same programme in physical time)."""
     base = [*ONE_RING, *CLEAN, f"ring.optics.backscatter_splitting_ghz={splitting_ghz}"]
-    _, code = _lock_code(_g26_config(*ONE_RING, *CLEAN))
+    _, code = _lock_code(_lightmatter_2026_config(*ONE_RING, *CLEAN))
     out = []
     for dt in (1e-6, 2.5e-7):
-        cfg = _g26_config(*base, f"sim.dt_plant_s={dt}")
+        cfg = _lightmatter_2026_config(*base, f"sim.dt_plant_s={dt}")
         per_us = int(round(1e-6 / dt))
         pl = _plant(cfg)
         _settle_on_upper_branch(pl, code, n_up=300 * per_us, n_ramp=300 * per_us, n_hold=600 * per_us)

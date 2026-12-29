@@ -1,11 +1,11 @@
-"""Second arm (archive/tlc/ca25c5e/docs/TLC_PORT_SPEC_AND_PLAN.md 6, Q1): disclosed G26 adaptations of the TLC core.
+"""Second arm (archive/tlc/ca25c5e/docs/TLC_PORT_SPEC_AND_PLAN.md 6, Q1): disclosed LIGHTMATTER_2026 adaptations of the TLC core.
 
-The vendored core (``mrm.control.tlc.core``) stays bit-identical to the ECE496 source; every change for G26 lives
+The vendored core (``mrm.control.tlc.core``) stays bit-identical to the ECE496 source; every change for LIGHTMATTER_2026 lives
 here as a subclass, switched on per run through the adapter's ``arm2`` params, and reported as a separate arm.
 
 Options (all off by default; ``Arm2Options``):
 
-- ``stiff_scale_rel``: the UKF's DC-scale state p (laser power x monitor gain) may only move slowly. On G26 the lock
+- ``stiff_scale_rel``: the UKF's DC-scale state p (laser power x monitor gain) may only move slowly. On LIGHTMATTER_2026 the lock
   point sits at about 0.6 half-widths, where the normalised lock-in signals hardly depend on detuning (zeta varies
   ~1.4e-4 per GHz against ~6e-4 noise), so a level change can be explained either by detuning or by p. In a fast
   thermal transient the filter put it into p (+18 % after the +10 K kick) and parked the ring ~40 pm off. With this
@@ -22,7 +22,7 @@ Options (all off by default; ``Arm2Options``):
   level its last calibrated scale p predicts at the operating point (on the red flank, z1 < 0), with that p, so the
   re-locked ring is calibrated at once (the source's acquisition estimate assumes a ring moving red). After
   ``red_wait_s`` it falls back to the source re-acquisition.
-- ``fall_level``: a laser power drop (R7: -3 dB) removes most of the self-heating that holds a G26 ring on its hot
+- ``fall_level``: a laser power drop (R7: -3 dB) removes most of the self-heating that holds a LIGHTMATTER_2026 ring on its hot
   branch, and the resonance jumps ~0.9 nm blue within 0.1 ms, off its line. The source waits for its loss-of-lock
   timer and meanwhile reads the falling level as a red shift, lowering the heater the wrong way. With this option a
   tracking ring whose block-mean monitor level (100 us, not the 4 ms lock-in window, which lags) falls below
@@ -91,7 +91,7 @@ def _helper_stiffen_dc_scale(
 
 
 class Arm2TLC(TLC):
-    """The vendored TLC with the selected G26 adaptations (``Arm2Options``)."""
+    """The vendored TLC with the selected LIGHTMATTER_2026 adaptations (``Arm2Options``)."""
 
     # build the vendored TLC, then wrap its UKF update when a DC-scale constraint is selected.
     def __init__(

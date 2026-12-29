@@ -19,7 +19,7 @@ from itertools import combinations
 BIN_HZ = 250.0              # 1 / lockin_window (4 ms)
 RIPPLE_HZ = 10e3            # control update rate (100 us)
 
-#: solver_collision_free_tone_plan(8): the 8-ring plan used on G26 (26 s to find, so it is stored). Its top tone
+#: solver_collision_free_tone_plan(8): the 8-ring plan used on LIGHTMATTER_2026 (26 s to find, so it is stored). Its top tone
 #: (13.5 kHz) is 3x the source's 4.5 kHz, so the same dither amplitude needs 3x the heater slew (R19 limit; Phase 3
 #: measures it)
 EIGHT_RING_BINS = (16, 24, 28, 34, 36, 42, 46, 54)
@@ -179,8 +179,8 @@ def validation_sampled_tone_plan_collisions(
 
 # tones (Hz) for a sampled dither on n rings - the source's four tones, repeated every four rings.
 # every even-N tone set for 8 distinct tones within reach 3 collides (no plan exists).
-# four tones tiled pass with reach 3, the length of the G26 coupling prior - rings i and i + 4 share a tone.
-# on G26 the crosstalk four rings away is 1.5 % at DC and its ms-scale pole leaves about 1e-4 of the own response.
+# four tones tiled pass with reach 3, the length of the LIGHTMATTER_2026 coupling prior - rings i and i + 4 share a tone.
+# on LIGHTMATTER_2026 the crosstalk four rings away is 1.5 % at DC and its ms-scale pole leaves about 1e-4 of the own response.
 # the plan tops out at 7.1 kHz against 13.5 kHz for the sine plan, which halves the slew a dither amplitude needs.
 def assembly_sampled_tone_plan(
     n: int,  # n = N (1) - number of rings - type int

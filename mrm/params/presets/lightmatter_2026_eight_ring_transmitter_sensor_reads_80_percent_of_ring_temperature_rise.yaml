@@ -3,8 +3,8 @@
 # this changes temperature-labelled scenarios and replicas, not ring physics.
 extends: lightmatter_2026_eight_ring_transmitter
 meta:
-  name: g26_h86_sensor
+  name: lightmatter_2026_eight_ring_transmitter_sensor_reads_80_percent_of_ring_temperature_rise
   kind: corner
-  description: "g26 with uncertainty.thermo_optic pinned to H86_sensor"
+  description: "lightmatter_2026_eight_ring_transmitter with uncertainty.thermo_optic pinned to H86_sensor"
 alts:
   uncertainty.thermo_optic: H86_sensor

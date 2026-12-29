@@ -61,7 +61,7 @@ const historicalNames = {
   "a2_pd_adjacent": "monitor_heater_ramp",
   "a1_pi_lock": "nearby_heater_cycle_pi_lock",
   "a1_tlc": "nearby_heater_cycle_tlc",
-  "a1_g26_calibrated": "nearby_heater_g26_calibrated",
+  "a1_lightmatter_2026_eight_ring_transmitter_calibrated": "nearby_heater_lightmatter_2026_eight_ring_transmitter_calibrated",
   "a3_laser_sweep": "laser_wavelength_sweep",
   "a4_soak": "thermal_soak",
   "a6_connector_remate": "connector_remate",
@@ -81,7 +81,7 @@ const historicalNames = {
   "a2-pd-adjacent": "monitor-heater-ramp",
   "a1-pi-lock": "nearby-heater-cycle-pi-lock",
   "a1-tlc": "nearby-heater-cycle-tlc",
-  "a1-g26-calibrated": "nearby-heater-g26-calibrated",
+  "a1-lightmatter_2026_eight_ring_transmitter-calibrated": "nearby-heater-lightmatter_2026_eight_ring_transmitter-calibrated",
   "a3-laser-sweep": "laser-wavelength-sweep",
   "a4-soak": "thermal-soak",
   "a6-connector-remate": "connector-remate",
@@ -277,23 +277,23 @@ Object.assign(names, {
 export function deviceLabel(preset) {
   const identifier = String(preset ?? '').toLowerCase();
   const devices = {
-    g26: 'lightmatter_2026_eight_ring_transmitter',
-    g25_test_vehicle: 'lightmatter_2025_single_ring_test_device',
-    g25_test_vehicle_calibrated: 'lightmatter_2025_single_ring_test_device_calibrated',
-    g26_calibrated: 'lightmatter_2026_eight_ring_transmitter_calibrated',
-    g26_fast_thermal: 'lightmatter_2026_eight_ring_transmitter_fast_heat_response',
-    g26_slow_thermal: 'lightmatter_2026_eight_ring_transmitter_slow_heat_response',
-    g26_fsr_edge: 'lightmatter_2026_eight_ring_transmitter_resonance_spacing_1_53_thz',
-    g26_fsr_window_a: 'lightmatter_2026_eight_ring_transmitter_resonance_spacing_1_47_thz',
-    g26_h86: 'lightmatter_2026_eight_ring_transmitter_thermal_shift_86_pm_per_kelvin',
-    g26_h86_sensor: 'lightmatter_2026_eight_ring_transmitter_sensor_reads_80_percent_of_ring_temperature_rise',
-    g26_low_eta: 'lightmatter_2026_eight_ring_transmitter_low_absorption',
-    g26_heater_loss: 'lightmatter_2026_eight_ring_transmitter_heater_dependent_optical_loss',
-    g26_hot_selfheat: 'lightmatter_2026_eight_ring_transmitter_strong_optical_self_heating',
-    g26_overcoupled: 'lightmatter_2026_eight_ring_transmitter_overcoupled',
-    g26_tec_package: 'lightmatter_2026_eight_ring_transmitter_temperature_controlled_package',
-    g26_textbook_thermal: 'lightmatter_2026_eight_ring_transmitter_textbook_heat_response',
-    g26_undercut: 'lightmatter_2026_eight_ring_transmitter_undercut_heater',
+    lightmatter_2026_eight_ring_transmitter: 'lightmatter_2026_eight_ring_transmitter',
+    lightmatter_2025_single_ring_test_device: 'lightmatter_2025_single_ring_test_device',
+    lightmatter_2025_single_ring_test_device_calibrated: 'lightmatter_2025_single_ring_test_device_calibrated',
+    lightmatter_2026_eight_ring_transmitter_calibrated: 'lightmatter_2026_eight_ring_transmitter_calibrated',
+    lightmatter_2026_eight_ring_transmitter_fast_heat_response: 'lightmatter_2026_eight_ring_transmitter_fast_heat_response',
+    lightmatter_2026_eight_ring_transmitter_slow_heat_response: 'lightmatter_2026_eight_ring_transmitter_slow_heat_response',
+    lightmatter_2026_eight_ring_transmitter_resonance_spacing_1_53_thz: 'lightmatter_2026_eight_ring_transmitter_resonance_spacing_1_53_thz',
+    lightmatter_2026_eight_ring_transmitter_resonance_spacing_1_47_thz: 'lightmatter_2026_eight_ring_transmitter_resonance_spacing_1_47_thz',
+    lightmatter_2026_eight_ring_transmitter_thermal_shift_86_pm_per_kelvin: 'lightmatter_2026_eight_ring_transmitter_thermal_shift_86_pm_per_kelvin',
+    lightmatter_2026_eight_ring_transmitter_sensor_reads_80_percent_of_ring_temperature_rise: 'lightmatter_2026_eight_ring_transmitter_sensor_reads_80_percent_of_ring_temperature_rise',
+    lightmatter_2026_eight_ring_transmitter_low_absorption: 'lightmatter_2026_eight_ring_transmitter_low_absorption',
+    lightmatter_2026_eight_ring_transmitter_heater_dependent_optical_loss: 'lightmatter_2026_eight_ring_transmitter_heater_dependent_optical_loss',
+    lightmatter_2026_eight_ring_transmitter_strong_optical_self_heating: 'lightmatter_2026_eight_ring_transmitter_strong_optical_self_heating',
+    lightmatter_2026_eight_ring_transmitter_overcoupled: 'lightmatter_2026_eight_ring_transmitter_overcoupled',
+    lightmatter_2026_eight_ring_transmitter_temperature_controlled_package: 'lightmatter_2026_eight_ring_transmitter_temperature_controlled_package',
+    lightmatter_2026_eight_ring_transmitter_textbook_heat_response: 'lightmatter_2026_eight_ring_transmitter_textbook_heat_response',
+    lightmatter_2026_eight_ring_transmitter_undercut_heater: 'lightmatter_2026_eight_ring_transmitter_undercut_heater',
   };
   const name = devices[identifier] ?? identifier;
   if (name.startsWith('lightmatter_')) {
@@ -401,7 +401,7 @@ const experiments = {
     'The nearby-heater cycle repeated on eight banks with randomly sampled manufacturing differences.'],
   ones_density_steps: ['The fraction of ones in the data changes in steps',
     'More ones means a different average junction heat and average light in the ring. Look for a lock-error step at each change.'],
-  quasi_static_g26: ['Steady-state survey across temperature and bias', 'A steady-state survey, not a time recording.'],
+  quasi_static_lightmatter_2026: ['Steady-state survey across temperature and bias', 'A steady-state survey, not a time recording.'],
   robust_pi_lock: ['A nearby heater cycles, with uncertain heating conditions', 'The nearby-heater cycle repeated while the thermal assumptions are varied.'],
   soak_reuse_certificate: ['Check that the compressed temperature cycle is valid', 'A software check that the 100× time compression of the slow temperature cycle does not change the result.'],
   soak_window_hot: ['Hot end of the slow temperature cycle', 'Only the hottest part of the 30-hour temperature cycle, where the heaters have least room left.'],
@@ -418,7 +418,7 @@ const slugOf = (id) => {
   const slug = String(id || '').split('/').pop().split('__')[0];
   return /^\d{8}T\d/.test(slug) || !slug.includes('-') ? '' : slug;
 };
-const units = [[/(\d)(ms|us|db|k|c)\b/g, (_, n, u) => n + ' ' + { ms: 'ms', us: 'µs', db: 'dB', k: 'K', c: '°C' }[u]], [/\bpi\b/g, 'PI'], [/\bg26\b/g, 'G26'], [/\bjit\b/g, 'JIT']];
+const units = [[/(\d)(ms|us|db|k|c)\b/g, (_, n, u) => n + ' ' + { ms: 'ms', us: 'µs', db: 'dB', k: 'K', c: '°C' }[u]], [/\bpi\b/g, 'PI'], [/\bg26\b/g, 'LIGHTMATTER_2026'], [/\bjit\b/g, 'JIT']];
 /** Readable experiment name: the written title, else the run folder's own phrase, else the tidied identifier. */
 export function experimentTitle(name, id) {
   if (experiments[name]) return experiments[name][0];

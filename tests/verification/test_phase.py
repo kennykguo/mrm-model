@@ -2,7 +2,7 @@
 
 Read this first
 ---------------
-The tests run phase.physics_evaluate_ring_optical_inputs (through ``_optics_inputs``) on the real g26 preset (realize, B = 2, sampled
+The tests run phase.physics_evaluate_ring_optical_inputs (through ``_optics_inputs``) on the real lightmatter_2026_eight_ring_transmitter preset (realize, B = 2, sampled
 worlds and devices) and compare it with the closed forms of the mrm.plant.phase module docstring:
 
 - the reference state reproduces lambda_res_cold, the round-trip amplitude, eta, K^2 and the FSR;
@@ -30,7 +30,7 @@ from mrm.units import C0
 def pp():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")          # missing-artefact fallbacks warn until the extraction lands
-        cfg = params.io_load_device("g26")
+        cfg = params.io_load_device("lightmatter_2026_eight_ring_transmitter")
         return params.assembly_device_worlds(cfg, 2, seeds=3)
 
 
@@ -198,7 +198,7 @@ def test_rigid_comb_against_the_solver_table():
     """The documented accuracy of the rigid translation (module docstring, equation 2; physics_optics review, finding
     1): a heated ring's order m + k sits at x_k + delta in the phase model (x_k its cold position), while the bent
     mode's n_eff(lambda, T) table of the modes artefact (rib160, with L(T) from its expansion) puts it at
-    x_k + delta (1 + kappa (x_k - lambda_res)). Measured kappa = 4.1-4.5e-4 /nm (g26 nominal, the 7.6 nm lock,
+    x_k + delta (1 + kappa (x_k - lambda_res)). Measured kappa = 4.1-4.5e-4 /nm (lightmatter_2026_eight_ring_transmitter nominal, the 7.6 nm lock,
     rings 0, 4, 7, orders +-1 and +-2): +-33 pm (0.10 FWHM) at the adjacent orders, +-66 pm at the second ones.
     The locked order itself is exact. If the phase law changes, update the module docstring and this bound."""
     import json
@@ -223,7 +223,7 @@ def test_rigid_comb_against_the_solver_table():
     p_al = np.polyfit(np.asarray(al["t_c"], float), np.asarray(al["value"], float), 2)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        cfg = params.io_load_device("g26")
+        cfg = params.io_load_device("lightmatter_2026_eight_ring_transmitter")
         pnom = params.assembly_device_worlds(cfg, 1, seeds=0, uncertainty="nominal", variation="off")
     phs = phase.PhaseParams.packing_ring_phase_parameters(pnom)
     f = np.asarray(pnom.laser.line_freq_hz)[0]

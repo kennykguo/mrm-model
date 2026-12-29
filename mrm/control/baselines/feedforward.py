@@ -10,7 +10,7 @@
 # leaving LOCK transfers u_ff into the PI state for a continuous applied code.
 # the next lock resets the temperature reference.
 # see step for prediction, references, and rail handling.
-# g26 assumes a die sensor about 1 mm from the bank, at 1 kHz with 1 ms latency and 0.0625 K/code.
+# lightmatter_2026_eight_ring_transmitter assumes a die sensor about 1 mm from the bank, at 1 kHz with 1 ms latency and 0.0625 K/code.
 # it measures die temperature, not optical detuning.
 # the die sensor sees a local aggressor through the long-range thermal path.
 # the bank's heaters also warm that site.

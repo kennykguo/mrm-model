@@ -1,4 +1,4 @@
-# Run the offline heat-diffusion study. Normal G26 experiments use the measurement-anchored response.
+# Run the offline heat-diffusion study. Normal LIGHTMATTER_2026 experiments use the measurement-anchored response.
 # The extraction saves reduced heat responses for each heater family and film thickness.
 # Start in heat_study/device.py for the assumed geometry and the material properties.
 # mesh.py and diffusion.py turn a cross-section into a temperature field.
@@ -63,7 +63,7 @@ from mrm.params.extraction.heat_study.reduction import (
 from mrm.params.extraction.heat_study.results import io_write_comparison
 from mrm.params.extraction.heat_study.settings import RunOptions
 from mrm.params.extraction.heat_study.sidecars import (
-    validation_analytic_disagreements, packing_derived_sidecar_fields, physics_g25_rom_dc_scales, io_stage_propagate,
+    validation_analytic_disagreements, packing_derived_sidecar_fields, physics_lightmatter_2025_rom_dc_scales, io_stage_propagate,
 )
 from mrm.params.extraction.heat_study.uncertainty import (
     FAMILY_FIELDS, JAC_COMMON, JAC_FAMILY, NOT_SWEPT_RANGES, SWEEPS, T_SCALE_K, _physics_metrics_for,
@@ -85,7 +85,7 @@ __all__ = [
     'packing_assumption_ranges', 'helper_bank_driven_rings', 'assembly_bank_geometry_3d', 'assembly_ring_model', 'assembly_roms',
     'assembly_site_model', 'helper_classify_points', 'validation_conservative_mesh_bound', 'validation_mesh_convergence_study', 'assembly_default_config',
     'packing_derived_sidecar_fields', 'physics_dlambda_dt_hypotheses', 'io_extract_thermal_rom', 'assembly_film_structures', 'solver_fit_ladder',
-    'solver_fit_models', 'physics_g25_rom_dc_scales', 'assembly_imec_config', 'physics_imec_material_table', 'physics_imec_response', 'physics_key_metrics',
+    'solver_fit_models', 'physics_lightmatter_2025_rom_dc_scales', 'assembly_imec_config', 'physics_imec_material_table', 'physics_imec_response', 'physics_key_metrics',
     'assembly_layered_check_config', 'assembly_layered_tensor_mesh', 'io_load_rom_artefact', 'helper_locate_tets', 'io_log_progress', 'io_thermal_fem_command',
     'physics_material_table', 'assembly_mesh_3d', 'assembly_axisym_mesh', 'assembly_mesh_spec', 'physics_mode_dlambda_dt', 'physics_mode_weight',
     'helper_observer_points', 'helper_pair_list', 'solver_reference_data', 'validation_richardson_mesh_error', 'assembly_ring_geometry', 'helper_ring_observer_points_3d',

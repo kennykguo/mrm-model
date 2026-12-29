@@ -20,7 +20,7 @@ from mrm.control import cli as golden_cli         # the golden cases, their runn
 
 ROOT = Path(__file__).resolve().parents[2]
 CASES = sorted(golden_cli.GOLDEN_CASES)
-SLOW_CASES = {"g26__soak_compressed"}            # 95-220 s of wall time (12.18 s simulated)
+SLOW_CASES = {"lightmatter_2026_eight_ring_transmitter__soak_compressed"}            # 95-220 s of wall time (12.18 s simulated)
 
 
 @pytest.mark.parametrize("name", [pytest.param(n, marks=pytest.mark.slow) if n in SLOW_CASES else n for n in CASES])
@@ -62,12 +62,12 @@ def test_every_golden_file_belongs_to_a_case():
     live = {n for n, c in golden_cli.GOLDEN_CASES.items() if not c.pending}
     assert live <= names, live - names
     # the required cases: static lock, the fast aggressor and the compressed soak
-    assert {"g26__static", "g26__a1_slide10_aggressor", "g26__soak_compressed"} <= live
+    assert {"lightmatter_2026_eight_ring_transmitter__static", "lightmatter_2026_eight_ring_transmitter__a1_slide10_aggressor", "lightmatter_2026_eight_ring_transmitter__soak_compressed"} <= live
 
 
 def test_golden_file_content():
     """The static and A1 files hold the current format, the case definition, the three runs and the environment."""
-    for name in ("g26__static", "g26__a1_slide10_aggressor"):
+    for name in ("lightmatter_2026_eight_ring_transmitter__static", "lightmatter_2026_eight_ring_transmitter__a1_slide10_aggressor"):
         g = golden_cli.io_load_golden(golden_cli.io_golden_path(name))
         assert g.meta["format"] == golden_cli.GOLDEN_FORMAT
         assert g.meta["case"] == json.loads(json.dumps(golden_cli.GOLDEN_CASES[name].packing_case_definition()))
@@ -84,11 +84,11 @@ def test_soak_file_content_and_case():
     """The compressed-soak golden: pi_lock_c only (the controller that the A4 convergence experiment certified at
     compression 100), one soak cycle at c = 100 from the config's scenario section."""
     from mrm.scenarios import library
-    c = golden_cli.GOLDEN_CASES["g26__soak_compressed"]
+    c = golden_cli.GOLDEN_CASES["lightmatter_2026_eight_ring_transmitter__soak_compressed"]
     assert c.duration_s == library.SOAK_CYCLE_S / 100.0 and c.scenario == golden_cli.CONFIG_SCENARIO
     assert "scenario.time_compression=100.0" in c.overrides and "sim.substep_policy=auto" in c.overrides
     assert c.run_kwargs["score_from_s"] == 0.005
-    g = golden_cli.io_load_golden(golden_cli.io_golden_path("g26__soak_compressed"))
+    g = golden_cli.io_load_golden(golden_cli.io_golden_path("lightmatter_2026_eight_ring_transmitter__soak_compressed"))
     assert g.meta["case"] == json.loads(json.dumps(c.packing_case_definition()))
     assert {k.split("/")[0] for k in g.arrays} == {"pi_lock_c"}
     assert g.meta["runs"]["pi_lock_c"]["controller_path"] == "compiled"
@@ -102,7 +102,7 @@ def test_soak_file_content_and_case():
 def test_a1_case_uses_the_library_period():
     """The A1 case runs one aggressor period from phase P/2 (the cool minimum)."""
     from mrm.scenarios import library
-    c = golden_cli.GOLDEN_CASES["g26__a1_slide10_aggressor"]
+    c = golden_cli.GOLDEN_CASES["lightmatter_2026_eight_ring_transmitter__a1_slide10_aggressor"]
     assert c.duration_s == library.A1_PERIOD_S and c.scenario_params["phase_s"] == library.A1_PERIOD_S / 2
 
 
@@ -115,7 +115,7 @@ def _perturbed(g, key, f):
 
 def test_compare_rule():
     """Integers exactly; floats to rtol 1e-9 (+ 1e-12 of the metric's scale); NaN == NaN; text exactly."""
-    g = golden_cli.io_load_golden(golden_cli.io_golden_path("g26__static"))
+    g = golden_cli.io_load_golden(golden_cli.io_golden_path("lightmatter_2026_eight_ring_transmitter__static"))
     assert golden_cli.validation_compare_golden(g, g) == []
     k = "pi_lock_c/rms_detuning_pm"
     assert golden_cli.validation_compare_golden(g, _perturbed(g, k, lambda a: a * (1 + 1e-12))) == []
@@ -148,7 +148,7 @@ def test_non_finite_values_compare_exactly():
     for bad in ([np.inf, 1.0, np.inf, np.nan], [-np.inf, np.inf, np.inf, np.nan], [-np.inf, 1.0, 5.0, np.nan],
                 [-np.inf, 1.0, np.inf, np.inf], [-np.inf, np.nan, np.inf, np.nan]):
         assert golden_cli.validation_compare_golden(ref, data(bad)), bad
-    g = golden_cli.io_load_golden(golden_cli.io_golden_path("g26__static"))
+    g = golden_cli.io_load_golden(golden_cli.io_golden_path("lightmatter_2026_eight_ring_transmitter__static"))
     k = "fxp_pi/detuning_histogram/edges_pm"
     assert np.isinf(g.arrays[k]).any()
     assert golden_cli.validation_compare_golden(g, _perturbed(g, k, lambda a: np.where(np.isinf(a), -a, a)))
@@ -156,7 +156,7 @@ def test_non_finite_values_compare_exactly():
 
 def test_edited_file_is_refused(tmp_path):
     """A file edited by hand fails its data_sha256 check on load."""
-    g = golden_cli.io_load_golden(golden_cli.io_golden_path("g26__static"))
+    g = golden_cli.io_load_golden(golden_cli.io_golden_path("lightmatter_2026_eight_ring_transmitter__static"))
     p = golden_cli.io_save_golden(tmp_path / "x.npz", g, reason="test")
     assert golden_cli.io_load_golden(p).meta["reason"] == "test"
     with np.load(p) as z:
@@ -170,8 +170,8 @@ def test_edited_file_is_refused(tmp_path):
 def test_update_needs_a_reason_and_reports_changelog_lines(tmp_path, monkeypatch):
     """--update needs a reason, refuses a pending case and returns one CHANGELOG line per written file."""
     with pytest.raises(ValueError, match="reason"):
-        golden_cli.io_update_golden(["g26__static"], "  ", tmp_path)
-    pending = golden_cli.GoldenCase(name="x__pending", preset="g26", scenario="static", duration_s=1e-3, runs=(),
+        golden_cli.io_update_golden(["lightmatter_2026_eight_ring_transmitter__static"], "  ", tmp_path)
+    pending = golden_cli.GoldenCase(name="x__pending", preset="lightmatter_2026_eight_ring_transmitter", scenario="static", duration_s=1e-3, runs=(),
                               pending="a test case that cannot run yet")
     monkeypatch.setitem(golden_cli.GOLDEN_CASES, "x__pending", pending)
     with pytest.raises(RuntimeError, match="pending"):
@@ -180,22 +180,22 @@ def test_update_needs_a_reason_and_reports_changelog_lines(tmp_path, monkeypatch
     fake = golden_cli.GoldenData(arrays={"a/x": np.zeros((1, 8))}, text={}, meta={"data_sha256": "ab" * 32})
     monkeypatch.setattr(golden_cli, "assembly_golden_case_data", lambda case, progress=None: fake)
     monkeypatch.setattr(golden_cli, "io_save_golden", lambda p, d, reason: Path(p))
-    lines = golden_cli.io_update_golden(["g26__static"], "because", tmp_path)
-    assert lines == ["- golden: tests/golden/g26__static.npz updated (data sha256 abababababab): because"]
+    lines = golden_cli.io_update_golden(["lightmatter_2026_eight_ring_transmitter__static"], "because", tmp_path)
+    assert lines == ["- golden: tests/golden/lightmatter_2026_eight_ring_transmitter__static.npz updated (data sha256 abababababab): because"]
 
 
 def test_update_rewrites_a_changed_definition_without_a_changelog_line(tmp_path, monkeypatch):
     """Same metrics, new case definition: --update rewrites the file's metadata (else test_golden_file_content could
     never be fixed through `mrm golden --update`) and asks for no new CHANGELOG line (the data hash is unchanged)."""
-    g = golden_cli.io_load_golden(golden_cli.io_golden_path("g26__static"))
+    g = golden_cli.io_load_golden(golden_cli.io_golden_path("lightmatter_2026_eight_ring_transmitter__static"))
     stale = dict(g.meta, case=dict(g.meta["case"], description="an older description"))
-    golden_cli.io_save_golden(tmp_path / "g26__static.npz", golden_cli.GoldenData(g.arrays, g.text, stale), reason="first")
+    golden_cli.io_save_golden(tmp_path / "lightmatter_2026_eight_ring_transmitter__static.npz", golden_cli.GoldenData(g.arrays, g.text, stale), reason="first")
     fresh = golden_cli.GoldenData(g.arrays, g.text, dict(g.meta))
     monkeypatch.setattr(golden_cli, "assembly_golden_case_data", lambda case, progress=None: fresh)
-    assert golden_cli.io_update_golden(["g26__static"], "new description", tmp_path) == []
-    back = golden_cli.io_load_golden(tmp_path / "g26__static.npz")
+    assert golden_cli.io_update_golden(["lightmatter_2026_eight_ring_transmitter__static"], "new description", tmp_path) == []
+    back = golden_cli.io_load_golden(tmp_path / "lightmatter_2026_eight_ring_transmitter__static.npz")
     assert back.meta["case"] == g.meta["case"] and back.meta["data_sha256"] == g.meta["data_sha256"]
-    assert golden_cli.io_update_golden(["g26__static"], "again", tmp_path) == []          # now fully unchanged
+    assert golden_cli.io_update_golden(["lightmatter_2026_eight_ring_transmitter__static"], "again", tmp_path) == []          # now fully unchanged
 
 
 def test_cli_lists_and_checks(capsys, tmp_path):
@@ -203,7 +203,7 @@ def test_cli_lists_and_checks(capsys, tmp_path):
     from mrm import cli
     assert cli.io_run_command(["golden", "--list"]) == 0
     out = capsys.readouterr().out
-    assert "g26__static" in out and "g26__soak_compressed" in out
+    assert "lightmatter_2026_eight_ring_transmitter__static" in out and "lightmatter_2026_eight_ring_transmitter__soak_compressed" in out
     assert cli.io_run_command(["golden", "--update"]) == 2                             # no --reason
-    assert cli.io_run_command(["golden", "--case", "g26__static", "--dir", str(tmp_path)]) == 1   # missing file
+    assert cli.io_run_command(["golden", "--case", "lightmatter_2026_eight_ring_transmitter__static", "--dir", str(tmp_path)]) == 1   # missing file
     assert "missing" in capsys.readouterr().out

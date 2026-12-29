@@ -1,4 +1,4 @@
-// "Hardware limits": the limits the model assumes (meta.hardware_limits: value, unit, provenance from the g26
+// "Hardware limits": the limits the model assumes (meta.hardware_limits: value, unit, provenance from the lightmatter_2026_eight_ring_transmitter
 // preset) and, for the open scenario, how near the run comes to each one (stats_<id>.json limits: closest
 // approach, time at the limit, first time reached), with a plot of the margin over the run from the frame data.
 

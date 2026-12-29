@@ -31,7 +31,7 @@ from archive.optics import tcmt as archived_tcmt
 from mrm.plant import optics
 
 C0 = 299_792_458.0          # m/s (exact)
-LAM0 = 1310e-9              # m, G26 printed centre wavelength (the reference ring)
+LAM0 = 1310e-9              # m, LIGHTMATTER_2026 printed centre wavelength (the reference ring)
 W0 = 2 * math.pi * C0 / LAM0  # rad/s, optical angular frequency at LAM0
 FSR = 1.8e12                # Hz, reference-ring FSR (inside window B, 1.72-1.88 THz, the design review's default)
 TRT = 1.0 / FSR             # s, round-trip group delay

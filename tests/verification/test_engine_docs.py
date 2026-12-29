@@ -6,7 +6,7 @@ The list once named `mrm report` and the docs/results/HARDWARE-COMPARISON.md gen
 first test reads that list and fails if it names a registered `mrm` command. The second test checks the comments of
 the provider table in mrm/cli.py: a provider module that registers commands must not be marked "(planned)". The
 third test checks the block diagram source docs/pictures/architecture.tex: every module it names exists, and every number
-it shows equals the g26 preset. <1 s.
+it shows equals the lightmatter_2026_eight_ring_transmitter preset. <1 s.
 """
 from __future__ import annotations
 
@@ -48,7 +48,7 @@ def test_cli_provider_comments_do_not_call_a_registered_provider_planned():
 
 
 def test_architecture_diagram_matches_the_code_and_the_preset():
-    """docs/pictures/architecture.tex: each "@file <path>" exists, each "@key <key> = <value>" equals the g26 preset, and every
+    """docs/pictures/architecture.tex: each "@file <path>" exists, each "@key <key> = <value>" equals the lightmatter_2026_eight_ring_transmitter preset, and every
     module path in a block label is listed as an @file (so the list cannot fall behind the labels)."""
     from mrm.params.config import io_load_device
 
@@ -58,7 +58,7 @@ def test_architecture_diagram_matches_the_code_and_the_preset():
     assert files and keys
     missing = [f for f in files if not (ROOT / f).is_file()]
     assert not missing, missing
-    cfg = io_load_device("g26")
+    cfg = io_load_device("lightmatter_2026_eight_ring_transmitter")
     wrong = [(k, v, cfg.helper_device_value(k)) for k, v in keys if float(cfg.helper_device_value(k)) != float(v)]
     assert not wrong, wrong
     body = "\n".join(line for line in text.splitlines() if not line.startswith("%"))

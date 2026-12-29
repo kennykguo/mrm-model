@@ -281,7 +281,7 @@ def assembly_periodic_heater_ramp(
 # Provenance note of the two *_pd_adjacent stress scenarios (also appended to their description).
 _PD_ADJACENT_NOTE = (
     "STRESS test of monitor dark-current runaway, not a realistic layout: the aggressor at the layout "
-    f"site {AGGRESSOR_PD_ADJACENT_SITE!r} (g26: (0, 30) um, 5 um from ring 0's monitor PD, the former "
+    f"site {AGGRESSOR_PD_ADJACENT_SITE!r} (lightmatter_2026_eight_ring_transmitter: (0, 30) um, 5 um from ring 0's monitor PD, the former "
     "default). Every ring sees the same aggressor as in the default scenario (same ring-to-site "
     "distances, same calibrated power); only the monitor-PD paths differ (the die sensor's too under "
     "the FEM ROM, by ~2 %): the calibrated power heats ring 0's PD to hundreds of degC and its "
@@ -291,7 +291,7 @@ _PD_ADJACENT_NOTE = (
 
 # build the nearby heater cycle monitor-heating stress case with a fixed aggressor site.
 # accept nearby heater cycle options except `site`.
-# the g26 stress site is at (0, 30) um, 5 um from ring 0's photodiode.
+# the lightmatter_2026_eight_ring_transmitter stress site is at (0, 30) um, 5 um from ring 0's photodiode.
 # it is not a realistic layout.
 # calibrated power can heat that observer above 600 degC in the interim model and drive large dark current.
 # ring-to-source distances and calibrated ring heating match the default nearby heater cycle site.
@@ -328,7 +328,7 @@ def assembly_monitor_heater_cycle(
 # build the periodic heater ramp monitor-heating stress case at the fixed photodiode-adjacent site.
 # accept periodic heater ramp options except `site`.
 # use the nearby heater cycle stress layout with the periodic heater ramp target.
-# in g26, the symmetric-triangle case takes PD0 above 300 degC after about 25 ms.
+# in lightmatter_2026_eight_ring_transmitter, the symmetric-triangle case takes PD0 above 300 degC after about 25 ms.
 # this tests dark-current sensitivity and does not represent a realistic layout.
 def assembly_monitor_heater_ramp(
     **kw: Any,  # kw = options (parameter units) - disturbance options forwarded to the original heater target - type Any

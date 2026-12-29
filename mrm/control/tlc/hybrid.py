@@ -1,6 +1,6 @@
 """``tlc_wdm`` (second arm, archive/tlc/ca25c5e/docs/TLC_PORT_SPEC_AND_PLAN.md 6 Q1): mrm's WDM supervisor acquires, the TLC tracks.
 
-The TLC's own ACQUIRE (B5) takes the first fringe it finds; on the G26 grid, where every cold ring sits next to a
+The TLC's own ACQUIRE (B5) takes the first fringe it finds; on the LIGHTMATTER_2026 grid, where every cold ring sits next to a
 foreign line, that is usually the wrong line (docs/tlc/results.md, R9). The WDM supervisor maps the bank, assigns
 lines and acquires ring by ring. This controller runs it until a world reaches its TRACK phase (every ring locked)
 and then hands that world to the TLC, warm-started at the heater codes the supervisor left. The TLC needs no line

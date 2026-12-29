@@ -18,8 +18,8 @@ from mrm.plant.traffic.constants import (
 # BER = 0.5*erfc(Q/sqrt(2)), with Q=Q_ref*OMA_rx/OMA_sens.
 # Q_ref = sqrt(2)*erfcinv(2*BER_ref), and OMA_rx=OMA_tx*10^(-link_loss/10).
 # OMA_sens (W) is receiver sensitivity at BER_ref, and link_loss uses dB.
-# the G26 read-off at BER_ref=1e-9 spans -14.0 to -12.8 dBm OMA across lanes.
-# the textbook stores these values in REF.rxSensG26DbmOma.
+# the LIGHTMATTER_2026 read-off at BER_ref=1e-9 spans -14.0 to -12.8 dBm OMA across lanes.
+# the textbook stores these values in REF.rxSensLightmatter2026DbmOma.
 # a re-read gives -14.7 to -12.5 dBm OMA - see docs/research/01_LIGHTMATTER_PUBLIC.md.
 # the sensitivity was measured at 56 Gb/s PRBS9 (docs/research/01) - using it at 50 Gb/s is slightly pessimistic.
 def physics_gaussian_margin_from_ber(

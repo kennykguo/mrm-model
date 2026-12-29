@@ -266,7 +266,7 @@ def to_markdown(summaries: list[dict], reference: list[dict] | None = None) -> s
            "plant and every controller's nominal knowledge follow the corner, as mrm treats every model-based "
            "controller, so a corner tests the TLC on a different plant it knows, not a model mismatch. Corner runs "
            "with nominal priors on the corner plant (`experiment@corner (nominal priors)`): the plant follows the "
-           "corner and every controller keeps the g26 design (the TLC its G26 priors), a model mismatch.", ""]
+           "corner and every controller keeps the lightmatter_2026_eight_ring_transmitter design (the TLC its LIGHTMATTER_2026 priors), a model mismatch.", ""]
     out += _overview_markdown(overview_rows(summaries))
     out += _campaign_markdown(summaries)
     for s in summaries:

@@ -1,4 +1,4 @@
-"""Checks that realize(g26) feeds every leaf module of the plant and that the plant releases the controller's channels.
+"""Checks that realize(lightmatter_2026_eight_ring_transmitter) feeds every leaf module of the plant and that the plant releases the controller's channels.
 
 Read this first
 ---------------
@@ -148,7 +148,7 @@ class ReferencePlant:
         lam = C0 / f_hz
         # 2. ones density of the traffic
         rho = self.dp.physics_transmit_bits(k, density=ev0["data.ones_density"], traffic_on=ev0["data.driver_enable"])
-        # 3. bias DAC (the scenario owns tx.bias in g26; z from the counter RNG, stream dac_bias)
+        # 3. bias DAC (the scenario owns tx.bias in lightmatter_2026_eight_ring_transmitter; z from the counter RNG, stream dac_bias)
         z = np.zeros((B, N))
         rng.assembly_normal_draws(z, self.noise_seeds, np.int64(rng.helper_stream_id("dac_bias")), np.int64(k), np.int64(0))
         v_set = ev0["tx.bias_v"]
@@ -413,19 +413,19 @@ class ReferencePlant:
 
 
 @pytest.fixture(scope="module")
-def g26_setup():
-    """(cfg, pp, spec, plant): g26 with 2 sampled worlds, its ControllerSpec and a ReferencePlant."""
+def lightmatter_2026_setup():
+    """(cfg, pp, spec, plant): lightmatter_2026_eight_ring_transmitter with 2 sampled worlds, its ControllerSpec and a ReferencePlant."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")       # missing-artefact fallbacks warn until the extraction lands
-        cfg = params.io_load_device("g26")
+        cfg = params.io_load_device("lightmatter_2026_eight_ring_transmitter")
         pp = params.assembly_device_worlds(cfg, 2, seeds=7)
     spec = ControllerSpec.assembly_from_config(cfg, n_batch=2, nominal=cfg)
     plant = ReferencePlant(pp, cfg, pop_period=spec.period_ticks)
     return cfg, pp, spec, plant
 
 
-def test_every_leaf_builds_from_plant_params(g26_setup):
-    _, pp, _, plant = g26_setup
+def test_every_leaf_builds_from_plant_params(lightmatter_2026_setup):
+    _, pp, _, plant = lightmatter_2026_setup
     assert plant.heater_p.law.shape == (pp.batch,)
     np.testing.assert_array_equal(plant.heater_p.r_cold_ohm, pp.heater.r_cold_ohm)
     # the transport delay of the thermal system rides on the heater FIFO (one owner per delay)
@@ -436,8 +436,8 @@ def test_every_leaf_builds_from_plant_params(g26_setup):
     assert plant.mon.hw.device_seeds is not None
 
 
-def test_released_sensors_match_the_controller_channels(g26_setup):
-    _, pp, spec, plant = g26_setup
+def test_released_sensors_match_the_controller_channels(lightmatter_2026_setup):
+    _, pp, spec, plant = lightmatter_2026_setup
     for k in range(3 * spec.period_ticks):
         plant.tick(k)
     sensors, new = plant.release(3 * spec.period_ticks)
@@ -456,8 +456,8 @@ def test_released_sensors_match_the_controller_channels(g26_setup):
     assert np.all(sensors["tx.monitor.count"] >= spec.period_ticks // pp.monitor.adc_period_ticks)
 
 
-def test_heater_moves_the_ring_by_the_r2_resistance(g26_setup):
-    cfg, pp0, spec, _ = g26_setup
+def test_heater_moves_the_ring_by_the_r2_resistance(lightmatter_2026_setup):
+    cfg, pp0, spec, _ = lightmatter_2026_setup
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         pp = params.assembly_device_worlds(cfg, 1, uncertainty="nominal", variation="off")
@@ -485,8 +485,8 @@ def test_heater_moves_the_ring_by_the_r2_resistance(g26_setup):
     assert np.all(plant.t_heater[0] > plant.t_ring[0])
 
 
-def test_light_is_conserved_along_the_bus(g26_setup):
-    _, pp, _, plant = g26_setup
+def test_light_is_conserved_along_the_bus(lightmatter_2026_setup):
+    _, pp, _, plant = lightmatter_2026_setup
     out = plant.tick(1000)
     p_in = out["p_chip"]  # (B, L)
     p_out = out["out_l"][:, optics.LASER_LINE_OUTPUT_ROW_BUS_OUTPUT_POWER]
@@ -505,8 +505,8 @@ def test_light_is_conserved_along_the_bus(g26_setup):
     assert np.all(absorbed <= out["out_r"][:, optics.RING_OUTPUT_ROW_TOTAL_INTRINSIC_LOSS_POWER] + 1e-18)
 
 
-def test_monitor_codes_follow_the_drop_power(g26_setup):
-    _, pp, spec, plant = g26_setup
+def test_monitor_codes_follow_the_drop_power(lightmatter_2026_setup):
+    _, pp, spec, plant = lightmatter_2026_setup
     k0 = 2000
     for k in range(k0, k0 + spec.period_ticks):
         out = plant.tick(k)
@@ -523,10 +523,10 @@ def test_monitor_codes_follow_the_drop_power(g26_setup):
     assert np.all(np.abs(got[ok] - want[ok]) < 0.05 * want[ok] + 30.0)
 
 
-def test_dark_current_follows_the_rom_pd_observer(g26_setup):
+def test_dark_current_follows_the_rom_pd_observer(lightmatter_2026_setup):
     """Heater power warms the monitor PD through the thermal system's monitor_pd observer, and the dark
     current follows the Arrhenius law at that temperature (mrm.plant.sensing)."""
-    _, pp, _, plant = g26_setup
+    _, pp, _, plant = lightmatter_2026_setup
     sysm = pp.thermal.system
     u = np.zeros((pp.batch, sysm.helper_source_count))
     u[:, sysm.heater_src] = 0.02
@@ -543,12 +543,12 @@ def test_dark_current_follows_the_rom_pd_observer(g26_setup):
     np.testing.assert_allclose(i_dark_hot / i_dark_cold, want, rtol=1e-9)
 
 
-def test_scenario_bias_reaches_the_junction(g26_setup):
-    _, pp, _, plant = g26_setup
+def test_scenario_bias_reaches_the_junction(lightmatter_2026_setup):
+    _, pp, _, plant = lightmatter_2026_setup
     out = plant.tick(3000)
     v_avg = out["bias"].v_avg
     lsb = float(np.max(plant.bias_p.physics_bias_voltage_per_code))
-    want = 1.05                                   # V, g26 scenario.bias_v (the printed relOMA optimum)
+    want = 1.05                                   # V, lightmatter_2026_eight_ring_transmitter scenario.bias_v (the printed relOMA optimum)
     noise = float(np.max(np.asarray(pp.bias_dac.noise_rms_codes))) * lsb
     assert np.all(np.abs(v_avg - want) < lsb + 6 * noise + 1e-12), v_avg
     swing = np.asarray(pp.datapath.swing_pp_v)
@@ -582,14 +582,14 @@ def test_integrator_keys_reach_the_leaf_adapters(tmp_path):
     adapters, and their absence keeps the module defaults."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        cfg = params.io_load_device("g26", overrides=["datapath.link_loss_db=5.0", "datapath.rx_sensitivity_oma_dbm=-11.0",
+        cfg = params.io_load_device("lightmatter_2026_eight_ring_transmitter", overrides=["datapath.link_loss_db=5.0", "datapath.rx_sensitivity_oma_dbm=-11.0",
                                             "datapath.bitstat_bw_ghz=20", "datapath.ber_ref=1e-12",
                                             "ring.monitor.baseline_ua=12.0", "ring.monitor.stuck_flagged=false",
                                             "ring.monitor.adc_mux.order=bank", "ring.heater.readback.present=true",
                                             "ring.heater.readback.noise_rms_codes=0.5",
                                             "ring.heater.readback.average=true"])
         pp = params.assembly_device_worlds(cfg, 2, seeds=1)
-        base = params.assembly_device_worlds(params.io_load_device("g26"), 2, seeds=1)
+        base = params.assembly_device_worlds(params.io_load_device("lightmatter_2026_eight_ring_transmitter"), 2, seeds=1)
     dp = DatapathHw.assembly_datapath_from_preset(pp)
     np.testing.assert_allclose(dp.link_t, 10 ** (-0.5), rtol=1e-12)
     np.testing.assert_allclose(dp.oma_sens_w, 1e-3 * 10 ** (-1.1), rtol=1e-12)

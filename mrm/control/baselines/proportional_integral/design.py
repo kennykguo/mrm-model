@@ -21,7 +21,7 @@ from mrm.control.knowledge import FINE_TOKENS
 KNOWLEDGE_KEYS: dict[str, tuple[str, ...]] = FINE_TOKENS
 
 _SPEED_OF_LIGHT_M_PER_S = 299792458.0
-_LAMBDA_DEFAULT_M = 1310e-9      # O-band grid centre (printed G26), used only without the line_grid token
+_LAMBDA_DEFAULT_M = 1310e-9      # O-band grid centre (printed LIGHTMATTER_2026), used only without the line_grid token
 
 
 # one value of `spec.nominal` (a Config with `si`/`get`, or a mapping of dotted keys in config units).
@@ -76,8 +76,8 @@ def _helper_nominal_value(
 
 # hold only nominal fields granted by spec.knowledge, never sampled Truth.
 # missing tokens leave the corresponding fields as None.
-# g26 grants line_grid and ring_to_line only, so heater, optics, thermal, and junction fields here remain unknown by default.
-# lambda_m uses the line-grid mean when available, otherwise the printed G26 O-band centre, 1310 nm.
+# lightmatter_2026_eight_ring_transmitter grants line_grid and ring_to_line only, so heater, optics, thermal, and junction fields here remain unknown by default.
+# lambda_m uses the line-grid mean when available, otherwise the printed LIGHTMATTER_2026 O-band centre, 1310 nm.
 # heater fields describe cold-resistance voltage/current/power laws without TCR.
 # pm_per_mw is FSR/P_FSR at the grid centre.
 # fwhm_pm=lambda/Q_loaded.
@@ -229,7 +229,7 @@ def helper_schedule_law_code(
 # return clipped dP/dcode(code_ref)/dP/dcode(code).
 # quadratic voltage/current laws give code_ref/code, with code floored at one.
 # other laws give one.
-# this compensates driver slope changes, about 1.9 times over the G26 voltage-drive range.
+# this compensates driver slope changes, about 1.9 times over the LIGHTMATTER_2026 voltage-drive range.
 @nb.njit(cache=True)
 def helper_gain_schedule(
     law: int,  # law = law (1) - LAW_NONE, LAW_QUADRATIC or LAW_LINEAR - type int
@@ -351,7 +351,7 @@ def assembly_controller_params(
 # T_i is ti_s, otherwise granted nominal tau_slow, otherwise 13 us.
 # T is controller period.
 # the nominal loop approximation is k_c/(T_i*s)*exp(-s*delay), giving the chosen crossover.
-# g26's total sensing/controller/actuation delay is about 12 us, motivating the 2.5 kHz default.
+# lightmatter_2026_eight_ring_transmitter's total sensing/controller/actuation delay is about 12 us, motivating the 2.5 kHz default.
 def assembly_pi_gains(
     spec: ControllerSpec,  # spec = spec (mixed units) - controller channel layout, sensor names and allowed actuator ranges - type ControllerSpec
     nominal: NominalModel,  # nominal = design (mixed units) - nominal model whose tau_slow_s is the fallback integral time - type NominalModel

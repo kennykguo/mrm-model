@@ -116,7 +116,7 @@ def _solver_fit_coupling_er(
     ctx.device[fit_groups.LEAF_COUPLER_DISPERSION] = next(
         d for d in decisions if d.path == fit_groups.LEAF_COUPLER_DISPERSION).value
     extra = {"composed_worlds": composed,
-             "topology_note": "the add-drop ring of the plant (kappa_d/kappa 0.007); the all-pass reading of the G25 "
+             "topology_note": "the add-drop ring of the plant (kappa_d/kappa 0.007); the all-pass reading of the LIGHTMATTER_2025 "
                               "paper differs by the drop coupler only and is absorbed by alpha_other"}
     return GroupResult("coupling_er", ["CAL-1", "CAL-2"], nominal, fits, comparison, profiles, decisions, extra, 0.0)
 
@@ -158,7 +158,7 @@ def _assembly_coupling_decisions(
     disp_decision = _assembly_leaf_decision(cfg, disp_param, nominal_fit,
                                    _validation_parameter_range(disp_param, disp_profiles, fits, rejected), scope="device",
                                    hypothesis=nominal, targets=target_ids, write_value=False,
-                                   extra_note="g26_calibrated writes this fit as the leaf value (the nominal world, "
+                                   extra_note="lightmatter_2026_eight_ring_transmitter_calibrated writes this fit as the leaf value (the nominal world, "
                                               "uncertainty.er_mechanism 'dispersion') and keeps the solver value as "
                                               "the alternative 'solver', which the loss-mechanism worlds select (they "
                                               "take the solver dispersion). The value is conditional on "

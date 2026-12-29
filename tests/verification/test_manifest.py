@@ -40,11 +40,11 @@ def test_environment_records_the_numerics_stack():
     assert e["numba"] and e["llvmlite"] and e["numpy"]
 
 
-def test_artefacts_used_hash_every_file_the_g26_config_reads():
+def test_artefacts_used_hash_every_file_the_lightmatter_2026_config_reads():
     from mrm import params
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        cfg = params.io_load_device("g26")
+        cfg = params.io_load_device("lightmatter_2026_eight_ring_transmitter")
     arts = {a["file"]: a for a in manifest.io_run_artifacts(cfg)}
     # the leaves that take their value from the rib160 mode solve, the 200 nm alternative of film_thickness (the
     # rib200 artefact) and the strip stand-in that stays a plain alternative
@@ -135,7 +135,7 @@ def test_runs_root_default_and_env(tmp_path, monkeypatch):
 
 
 def test_artefacts_used_include_the_thermal_rom_in_rom_mode():
-    """A config in ROM mode (no g26_rom preset exists yet, so a stand-in config object) hashes the ROM it names."""
+    """A config in ROM mode (no lightmatter_2026_rom preset exists yet, so a stand-in config object) hashes the ROM it names."""
     class RomCfg:
         leaves: dict = {}
         data_root = manifest.DATA_ROOT
@@ -202,7 +202,7 @@ def test_untracked_measurement_name_and_content_reach_the_git_record(tmp_path):
 def test_a_custom_extraction_root_records_the_material_database_actually_read(tmp_path):
     """Pointing extraction at another folder does not change the silicon and oxide measurement source file."""
     from mrm import params, materials
-    cfg = params.io_load_device("g26")
+    cfg = params.io_load_device("lightmatter_2026_eight_ring_transmitter")
     (tmp_path / "materials.json").write_text('{"unrelated": true}')
     inputs = manifest.io_run_artifacts(cfg, data_root=tmp_path)
     record, = [item for item in inputs if "mrm.materials" in item["used_by"]]

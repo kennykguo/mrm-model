@@ -20,11 +20,11 @@ from mrm.sim.kernel_ref import ReferenceEngine
 
 
 def _run_reference_engine(ovr=(), B=2, n=60):
-    """The g26 plant (B worlds, a 20 us reset ramp) after n ticks of the NumPy reference engine. ovr: extra
+    """The lightmatter_2026_eight_ring_transmitter plant (B worlds, a 20 us reset ramp) after n ticks of the NumPy reference engine. ovr: extra
     config overrides. Returns (plant, reference engine)."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        cfg = params.io_load_device("g26", overrides=["sim.reset_ramp_s=2e-5", *ovr])
+        cfg = params.io_load_device("lightmatter_2026_eight_ring_transmitter", overrides=["sim.reset_ramp_s=2e-5", *ovr])
         pp = params.assembly_device_worlds(cfg, B, seeds=7)
     sc = scenario_registry.assembly_scenario_from_config(cfg)
     spec = ControllerSpec.assembly_from_config(cfg, n_batch=B, nominal=cfg, scenario_drives=sc.helper_owned_actuators,
@@ -292,7 +292,7 @@ def test_incremental_phase_cache_constant_step_drift(step):
     Derived bound over PHASE_ROTATION_EXACT_REFRESH_INTERVAL updates: per update cos b is rounded (<= ulp/2; truncation < 1e-17) and the two
     products and the sum of the rotation round (<= 3 ulp), so <= PHASE_ROTATION_EXACT_REFRESH_INTERVAL x 4 ulp(1) = 1.8e-12 of libm (measured
     ~3e-13 at 1e-8 to 1e-6 rad per update). At resonance that is <= 2 r 1.8e-12 / (1 - r)^2 ~ 7e-10 relative in P_abs
-    (g26: (1 - r)^2 ~ 5e-3), ~5e-9 K at the ~4800 K/W self-heating gain: far below the 1e-7 K root tolerance."""
+    (lightmatter_2026_eight_ring_transmitter: (1 - r)^2 ~ 5e-3), ~5e-9 K at the ~4800 K/W self-heating gain: far below the 1e-7 K root tolerance."""
     plant, ref = _run_reference_engine(n=5)
     ai = np.ascontiguousarray(ref.packed_i[0]).copy()
     ai[archived_optics.SELF_HEATING_HEADER_INDEX_FAR_LINE_HOLD_ENABLED_FLAG] = 0
@@ -347,7 +347,7 @@ def test_airy_flag_follows_the_backscatter_row():
 
 @pytest.mark.parametrize("phase_step", [3e-5, 2e-4])
 def test_far_line_hold_error_is_within_its_bound(phase_step):
-    """optics_far_hold against the exact Airy path on real g26 rows, over 2000 substeps of a random walk of the
+    """optics_far_hold against the exact Airy path on real lightmatter_2026_eight_ring_transmitter rows, over 2000 substeps of a random walk of the
     reference phases (steps of phase_step rad per substep, as the bias noise and the ring temperature move them)
     and of the round-trip amplitude (steps of 1e-6). At every substep the test compares P_abs, its slope and every
     output of every ring after a full walk along the bus. Bound (mrm.plant.optics module comment at FAR_LINE_HOLD_MIN_DETUNING_IN_HALF_WIDTHS):
@@ -398,7 +398,7 @@ def test_far_line_hold_error_is_within_its_bound(phase_step):
     frac = held / (2000 * N * L)
     print(f"\nfar-line hold, phase steps {phase_step:g} rad: held {frac:.2f} of the lines, "
           f"P_abs error {worst_p:.2e} W, outputs {worst_o:.2e} of P_in")
-    assert frac > 0.5                                         # the hold is in use (14 of 16 lines are far in g26)
+    assert frac > 0.5                                         # the hold is in use (14 of 16 lines are far in lightmatter_2026_eight_ring_transmitter)
     assert worst_p <= 3e-9, worst_p
     assert worst_o <= 1e-6, worst_o
 
@@ -446,7 +446,7 @@ def test_degenerate_row_raises_on_both_paths():
 def test_general_adapter_functions_match_archived_airy_calculation():
     """The independent general-path adapter functions (selfheat_pabs_general / selfheat_commit_general /
     selfheat_bounds_general) against the archived Airy calculation on real
-    g26 rows: P_abs to 1e-11 relative, its slope to 1e-11 of P_abs per K, every committed output to 1e-11 of its
+    lightmatter_2026_eight_ring_transmitter rows: P_abs to 1e-11 relative, its slope to 1e-11 of P_abs per K, every committed output to 1e-11 of its
     field's largest value, the bounds bit for bit (sh_bounds fuses the same expressions in the same order)."""
     plant, ref = _run_reference_engine(n=60)
     order = np.asarray(plant.P.bus_order)

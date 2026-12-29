@@ -5,7 +5,7 @@ Read this first
 The group-B controllers are ramp acquisition, the WDM supervisor, the bit-statistics lock and the factory
 calibration. Their tests import the helpers here. The usual pattern is::
 
-    cfg = load_g26(knowledge=[...]); pp = realize(cfg, 1, nominal=True); spec = make_spec(cfg, 1)
+    cfg = load_lightmatter_2026(knowledge=[...]); pp = realize(cfg, 1, nominal=True); spec = make_spec(cfg, 1)
     plant = CtrlBPlant(pp, cfg, spec, scenario=sc)
     rec, validator = run_closed_loop(plant, ctrl, n_ticks)
     metrics = lock_metrics(rec, t_from=...)
@@ -25,7 +25,7 @@ engine's plant tick) with what a closed-loop controller test needs and the refer
 :func:`run_closed_loop` steps a controller through the plant in the engine's event order: release the sensors at an
 edge, step the controller, validate and latch its actions, then advance the plant interval. It records Truth.
 :func:`lock_metrics` reduces a record to the acceptance numbers: lock error (pm), lock excursion count (5 pm
-threshold, 1 pm hysteresis, the metrics section of g26) and time to lock. ``CtrlBPlant.oma_penalty_db`` gives the
+threshold, 1 pm hysteresis, the metrics section of lightmatter_2026_eight_ring_transmitter) and time to lock. ``CtrlBPlant.oma_penalty_db`` gives the
 OMA penalty (dB).
 """
 from __future__ import annotations
@@ -48,8 +48,8 @@ from test_plant_wiring import ReferencePlant
 TWO_PI = 2.0 * math.pi
 
 
-def load_g26(overrides=(), knowledge=None):
-    """g26 config with the controller knowledge extended (tests only).
+def load_lightmatter_2026(overrides=(), knowledge=None):
+    """lightmatter_2026_eight_ring_transmitter config with the controller knowledge extended (tests only).
 
     ``knowledge``: tokens added to ``controller_interface.knowledge`` (mrm.control.calibration.KNOWLEDGE_TOKENS)."""
     ov = list(overrides)
@@ -57,7 +57,7 @@ def load_g26(overrides=(), knowledge=None):
         ov.append("controller_interface.knowledge=[" + ",".join(knowledge) + "]")
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")        # artefact fallbacks warn until the extraction lands
-        return params.io_load_device("g26", overrides=ov)
+        return params.io_load_device("lightmatter_2026_eight_ring_transmitter", overrides=ov)
 
 
 def realize(cfg, batch=1, *, nominal=False, seeds=7):
@@ -382,7 +382,7 @@ def lock_metrics(rec: Record, *, t_from: int, lock_pm: float = 5.0, hyst_pm: flo
 
 @pytest.fixture(scope="module")
 def nominal_bench():
-    cfg = load_g26()
+    cfg = load_lightmatter_2026()
     pp = realize(cfg, 1, nominal=True)
     spec = make_spec(cfg, 1)
     return cfg, pp, spec

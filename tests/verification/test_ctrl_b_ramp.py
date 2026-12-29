@@ -1,5 +1,5 @@
 """Checks the ramp-and-maximize acquisition (Lightmatter patent PAT-3) with its red-side lock hand-off, closed loop on
-the g26 reference plant (test_ctrl_b_plant.py::CtrlBPlant). Only the test reads Truth, never the controller.
+the lightmatter_2026_eight_ring_transmitter reference plant (test_ctrl_b_plant.py::CtrlBPlant). Only the test reads Truth, never the controller.
 
 Read this first
 ---------------
@@ -31,10 +31,10 @@ from mrm.control.baselines import ramp_acquire
 from mrm.control.baselines.ramp_acquire import RampAcquire, ST_LOCK, ST_DOWN
 from mrm.scenarios import generators
 
-from test_ctrl_b_plant import CtrlBPlant, load_g26, make_spec, realize, run_closed_loop, excursions
+from test_ctrl_b_plant import CtrlBPlant, load_lightmatter_2026, make_spec, realize, run_closed_loop, excursions
 
 KNOW = ["line_grid", "ring_to_line", "heater_nominal", "optics_nominal", "dlambda_dt_nominal"]
-RING0_FIRST_LINE = 7     # nominal g26: ring 0's first resonance approached from blue is line 7 (order -1, 1.87 nm)
+RING0_FIRST_LINE = 7     # nominal lightmatter_2026_eight_ring_transmitter: ring 0's first resonance approached from blue is line 7 (order -1, 1.87 nm)
 
 
 def steady_metrics(det_pm: np.ndarray, ticks: np.ndarray, t_from: int, thr: float = 5.0, hyst: float = 1.0):
@@ -53,7 +53,7 @@ def steady_metrics(det_pm: np.ndarray, ticks: np.ndarray, t_from: int, thr: floa
 
 @pytest.fixture(scope="module")
 def nominal():
-    cfg = load_g26(knowledge=KNOW)
+    cfg = load_lightmatter_2026(knowledge=KNOW)
     pp = realize(cfg, 1, nominal=True)
     spec = make_spec(cfg, 1)
     return cfg, pp, spec
@@ -82,7 +82,7 @@ def test_registered_and_protocol(nominal):
     # tuning from the nominal linewidth when the knowledge grants it, documented defaults otherwise
     assert ctrl.fsm.dw_up0 == pytest.approx(ctrl.fsm.design.physics_fwhm_w / 3.5)
     assert ctrl.fsm.helper_up_sweep_step.shape == (spec.n_batch, spec.n_rings) and np.all(ctrl.fsm.helper_up_sweep_step == ctrl.fsm.dw_up0)
-    bare = ControllerSpec.assembly_from_config(load_g26(), n_batch=1, nominal=None)
+    bare = ControllerSpec.assembly_from_config(load_lightmatter_2026(), n_batch=1, nominal=None)
     c2 = RampAcquire()
     c2.reset(bare)
     assert c2.fsm.dw_up0 == 0.004 and np.all(c2.fsm.helper_up_sweep_step == 0.004) and c2.fsm.design.physics_fwhm_m is None
@@ -186,7 +186,7 @@ def test_laser_power_step(nominal):
 
 
 def test_standalone_cold_start_takes_foreign_lines(nominal):
-    """The g26 cold-ring hazard: with every ring acquiring its first
+    """The lightmatter_2026_eight_ring_transmitter cold-ring hazard: with every ring acquiring its first
     resonance from blue at once, rings lock on lines other than the declared map, and some share a line (the
     downstream one starved). This is why the WDM supervisor exists; the ramp controller reports it honestly."""
     cfg, pp, spec = nominal
@@ -208,7 +208,7 @@ def test_partial_peak_below_zero_drive_is_locked():
     """A ring already on the hot branch of a line whose peak lies below w = 0 cannot scan to the peak (heaters only
     heat): the FSM locks on the highest point seen (``partial``) instead of failing. Unit test on a synthetic
     monitor: the DOWN scan's y keeps rising until w reaches 0."""
-    cfg = load_g26(knowledge=KNOW)
+    cfg = load_lightmatter_2026(knowledge=KNOW)
     spec = make_spec(cfg, 1)
     f = ramp_acquire.RampFSM(spec, ramp_acquire.RampParams())
     m = np.ones((1, spec.n_rings), bool)

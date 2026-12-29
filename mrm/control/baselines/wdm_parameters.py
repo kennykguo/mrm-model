@@ -10,7 +10,7 @@ from mrm.control.baselines.ramp_acquire import RampParams
 # remapping requires controller ownership of tx.assignment.
 # map_w_max defaults to 0.85.
 # maps request L+2 events so helper_drop_first_resonance can omit a captured-start landing.
-# nominal g26 needs about 0.68–0.75 drive for one FSR plus two crossings.
+# nominal lightmatter_2026_eight_ring_transmitter needs about 0.68–0.75 drive for one FSR plus two crossings.
 # map_dw defaults to nominal linewidth/2.5 or 0.006.
 # supply_margin scales usable nominal supply limits.
 # excess_code_frac/excess_steps trigger the TRACK power test.

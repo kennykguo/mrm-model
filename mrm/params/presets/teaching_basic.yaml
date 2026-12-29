@@ -1,11 +1,11 @@
-# nominal g26 with quiet electronics and ideal converter linearity.
+# nominal lightmatter_2026_eight_ring_transmitter with quiet electronics and ideal converter linearity.
 extends: lightmatter_2026_eight_ring_transmitter
 meta:
   name: teaching_basic
   kind: preset
   description: >-
     A single nominal device with ideal converter linearity and reduced electronic noise.
-    The optical heating and photocurrent shot noise follow the same equations as in g26.
+    The optical heating and photocurrent shot noise follow the same equations as in lightmatter_2026_eight_ring_transmitter.
 
 experiment:
   uncertainty: nominal
@@ -36,4 +36,4 @@ temp_sensors:
   provenance: assumed
   generation: none
   source: MODEL
-  note: "teaching: the g26 die sensor without noise, offset or gain error"
+  note: "teaching: the lightmatter_2026_eight_ring_transmitter die sensor without noise, offset or gain error"

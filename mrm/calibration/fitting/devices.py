@@ -42,7 +42,7 @@ def _solver_fit_offset(
     problem = problems[0]
     profiles = _solver_profile_leaves(problem, fits[problem.hypothesis], n_grid=n_grid, max_nfev=inner, log=log)
     ident = _validation_parameter_range(problem.params[0], {problem.hypothesis: profiles[problem.params[0].name]}, fits, set())
-    # The original G25 bench supplies the reference source and range of the cold resonance offset.
+    # The original LIGHTMATTER_2025 bench supplies the reference source and range of the cold resonance offset.
     cfg = ctx.assembly_device(fit_groups.BENCH)
     decisions = [_assembly_leaf_decision(cfg, problem.params[0], fits[problem.hypothesis], ident, scope="device",
                                 hypothesis=problem.hypothesis, targets=["CAL-7"],
@@ -68,7 +68,7 @@ def _solver_fit_junction(
     problem_by_hyp = {p.hypothesis: p for p in problems}
     fits = _solver_fit_hypotheses(problems, log=log)
     comparison = core.validation_compare_hypotheses("junction", list(fits.values()),
-                                         note="measurement power of the G25 bias ladder")
+                                         note="measurement power of the LIGHTMATTER_2025 bias ladder")
     rejected = _validation_rejected_hypotheses(comparison)
     nominal = "analytic/p_in_4dbm"
     # Profile all statistically supported assumptions about the unpublished measurement power.
@@ -78,7 +78,7 @@ def _solver_fit_junction(
     par = problem_by_hyp[nominal].params[0]
     ident = _validation_parameter_range(par, {h: profiles[h][par.name] for h in profiles}, fits, rejected)
     decision = _assembly_leaf_decision(cfg, par, fits[nominal], ident, scope="device", hypothesis=nominal, targets=["CAL-5"],
-                              extra_note="self-heating relief removed at the measurement power; the G25 power is "
+                              extra_note="self-heating relief removed at the measurement power; the LIGHTMATTER_2025 power is "
                                          "unpublished, so the P_in -> 0 fit is kept as the alternative "
                                          "'cal5_p_in_0'. In the analytic mode the fill fraction cancels from the DC "
                                          "shift (the ring-level efficiency is this leaf)")
@@ -141,7 +141,7 @@ def _solver_fit_monitor(
     problems = fit_groups.assembly_monitor_problems(ctx, targets)
     problem_by_hyp = {p.hypothesis: p for p in problems}
     fits = _solver_fit_hypotheses(problems, log=log)
-    comparison = core.validation_compare_hypotheses("monitor", list(fits.values()), note="lock set-point of the G26 loop")
+    comparison = core.validation_compare_hypotheses("monitor", list(fits.values()), note="lock set-point of the LIGHTMATTER_2026 loop")
     rejected = _validation_rejected_hypotheses(comparison)
     profiles = {h: _solver_profile_leaves(problem_by_hyp[h], fits[h], n_grid=n_grid, max_nfev=inner, log=log) for h in fits
                 if h not in rejected}
@@ -161,7 +161,7 @@ def _solver_fit_monitor(
             decision.alternatives[f"cal8_{h.split('=')[1]}_lock"] = {
                 "value": float(f.theta[par.name]), "provenance": decision.provenance,
                 "note": f"CAL-8 under the {h} lock (chi2 {f.chi2:.3g})"}
-    # Attach all supported setpoints to the same fitted G26 monitor parameter.
+    # Attach all supported setpoints to the same fitted LIGHTMATTER_2026 monitor parameter.
     return GroupResult("monitor", ["CAL-8"], nominal, fits, comparison, profiles, [decision], {}, 0.0)
 
 
@@ -438,7 +438,7 @@ def _solver_fit_laser(
     problem = problems[0]
     nominal_fit = fits[problem.hypothesis]
     profiles = _solver_profile_leaves(problem, nominal_fit, n_grid=n_grid, max_nfev=inner, log=log)
-    # The frequency errors describe laser lines delivered to the G26 bank.
+    # The frequency errors describe laser lines delivered to the LIGHTMATTER_2026 bank.
     cfg = ctx.assembly_device(fit_groups.BANK)
     decisions = []
     # Each fitted population coordinate needs a confidence interval before it can update the variation model.

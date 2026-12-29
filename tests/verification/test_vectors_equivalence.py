@@ -41,7 +41,7 @@ REC = [RecordSpec("detuning_m", 1, "last"), RecordSpec("heater_code", 10, "last"
 
 
 def _aggressor_scenario():
-    """A direct square aggressor: 0.05 W at the g26 aggressor site, period 2 ms, duty 0.5, phase 1 ms."""
+    """A direct square aggressor: 0.05 W at the lightmatter_2026_eight_ring_transmitter aggressor site, period 2 ms, duty 0.5, phase 1 ms."""
     return library.assembly_aggressor_direct(waveform="square", power_w=0.05, period_s=2e-3, duty=0.5, phase_s=1e-3)
 
 
@@ -118,7 +118,7 @@ def test_fxp_pi_refuses_a_monitor_wider_than_its_error_register():
     from mrm.sim import bridge
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        c18 = params.io_load_device("g26", overrides=["ring.monitor.adc_bits=18"])
+        c18 = params.io_load_device("lightmatter_2026_eight_ring_transmitter", overrides=["ring.monitor.adc_bits=18"])
     spec = bridge.assembly_controller_spec(c18, _aggressor_scenario(), 1)
     assert spec.channels["tx.monitor.latest"].max == 2**18 - 1
     with pytest.raises(ValueError, match="17 bits"):
@@ -179,7 +179,7 @@ def float_pi(kp=0.0193, ki=0.0148):
 def cfg():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return params.io_load_device("g26")
+        return params.io_load_device("lightmatter_2026_eight_ring_transmitter")
 
 
 @pytest.fixture(scope="module")
@@ -228,7 +228,7 @@ def test_float_vs_fixed_on_the_same_observations_within_the_derived_bound(record
 def test_float_vs_fixed_closed_loop(cfg, recorded):
     """Closed loop on the same plant and noise draws: the float and fixed-point loops part only when an output
     rounds to another code. Measured (2026-10-10, this scenario): heater codes within 1, detuning within 0.045 pm.
-    Bound asserted: 2 codes and 0.1 pm (one heater code moves the resonance ~0.053 pm at the g26 lock; the closed
+    Bound asserted: 2 codes and 0.1 pm (one heater code moves the resonance ~0.053 pm at the lightmatter_2026_eight_ring_transmitter lock; the closed
     loop is contractive, so a difference stays at the level of a code instead of growing)."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -263,7 +263,7 @@ def _integrate(e_seq, ki, int_frac, gain_frac=20):
 
 def test_integrator_without_fraction_bits_stalls():
     """|ki e| = 0.0148 x 20 = 0.30 code per step: rounded to whole codes it is lost every step (dead zone
-    |e| < 1/(2 ki) = 34 ADC codes = 3.2 heater-code equivalents at the g26 slope); with 20 fraction bits the
+    |e| < 1/(2 ki) = 34 ADC codes = 3.2 heater-code equivalents at the lightmatter_2026_eight_ring_transmitter slope); with 20 fraction bits the
     integrator follows the float sum within 2^-21 per step."""
     e = np.full(200, 20)
     i0 = _integrate(e, 0.0148, 0)

@@ -14,7 +14,7 @@ from mrm.validation.reporting.calibration import (
 )
 from mrm.validation.reporting.definitions import (
     CALIBRATED_FLAGS,
-    G25_DEFAULT,
+    LIGHTMATTER_2025_DEFAULT,
     TARGET_FLAGS,
 )
 from mrm.validation.reporting.formatting import (
@@ -164,7 +164,7 @@ def _helper_corner_band(
 # build section 1 Markdown - role counts, the z chart and one row per target.
 def _helper_section_targets(
     data: Mapping,  # data = sections (mixed units) - cached report data with the predictions part - type Mapping
-    presets: Mapping[str, str],  # presets = devices (1) - preset name for G26 and G25 - type Mapping[str, str]
+    presets: Mapping[str, str],  # presets = devices (1) - preset name for LIGHTMATTER_2026 and LIGHTMATTER_2025 - type Mapping[str, str]
     chart_dir: Path,  # chart_dir = charts (1) - folder for the z chart - type Path
     charts: bool,  # charts = draw (1) - write chart files as well as linking them - type bool scalar
     report_dir: Path,  # report_dir = directory (1) - folder containing the Markdown report - type Path
@@ -177,16 +177,16 @@ def _helper_section_targets(
     recs = {r["id"]: r for r in pred_part["records"]}
     corners = pred_part.get("corners") or {}
     out += [f"Replica protocols (`mrm.validation.replicas`) on the nominal world (every uncertainty entry at its "
-            f"nominal, no device variation): G26 targets on `{presets['G26']}`, G25 bench targets on "
-            f"`{presets['G25']}`. Scored with `targets_io.validation_score_prediction` against the frozen tolerances only; sigma enters "
+            f"nominal, no device variation): LIGHTMATTER_2026 targets on `{presets['LIGHTMATTER_2026']}`, LIGHTMATTER_2025 bench targets on "
+            f"`{presets['LIGHTMATTER_2025']}`. Scored with `targets_io.validation_score_prediction` against the frozen tolerances only; sigma enters "
             "only z = max |residual_i| / sigma_i. **Band** = the range of the prediction over the nominal world and "
             f"the {len(corners)} named corners of the uncertainty set (each corner's alternatives applied to the same "
             "presets): a hypothesis range, not a probability interval. **Corners pass** counts the corners whose "
             "prediction passes the tolerance.", ""]
-    # warn when a preset other than g26 has no G25 companion.
-    if presets["G26"] != "g26" and presets["G25"] == G25_DEFAULT:
-        out += [f"Warning: no G25 companion of `{presets['G26']}` exists, so the G25 bench targets run on the "
-                f"uncalibrated `{G25_DEFAULT}`.", ""]
+    # warn when a preset other than lightmatter_2026_eight_ring_transmitter has no LIGHTMATTER_2025 companion.
+    if presets["LIGHTMATTER_2026"] != "lightmatter_2026_eight_ring_transmitter" and presets["LIGHTMATTER_2025"] == LIGHTMATTER_2025_DEFAULT:
+        out += [f"Warning: no LIGHTMATTER_2025 companion of `{presets['LIGHTMATTER_2026']}` exists, so the LIGHTMATTER_2025 bench targets run on the "
+                f"uncalibrated `{LIGHTMATTER_2025_DEFAULT}`.", ""]
     unapplied: dict[str, set] = {}                   # {"<corner> on the <plant> plant (...): <note>" - {target ids}}
     target_of = {t.id: t for role in targets_io.TARGET_ROLES for t in targets_io.io_load_targets(role)}
     # collect the corners that could not be applied.
@@ -203,14 +203,14 @@ def _helper_section_targets(
         # join each corner note with its number of targets.
         out += ["Corners that could not be applied (left out of the band and of the corner count): "
                 + "; ".join(f"{k} ({len(v)} targets)" for k, v in sorted(unapplied.items())) + ".", ""]
-    calibrated = _validation_calibrated(presets["G26"])
-    # the uncalibrated g26 preset has prior-predictive calibration rows.
-    if presets["G26"] == "g26":
+    calibrated = _validation_calibrated(presets["LIGHTMATTER_2026"])
+    # the uncalibrated lightmatter_2026_eight_ring_transmitter preset has prior-predictive calibration rows.
+    if presets["LIGHTMATTER_2026"] == "lightmatter_2026_eight_ring_transmitter":
         out += ["The preset is uncalibrated: no parameter was fitted to any target, so the calibration rows are "
                 "prior-predictive residuals, not fit residuals.", ""]
     # a calibrated preset has fit residuals in its calibration rows.
     elif calibrated:
-        out += [f"Preset `{presets['G26']}` (and its G25 bench `{presets['G25']}`) was fitted to the calibration "
+        out += [f"Preset `{presets['LIGHTMATTER_2026']}` (and its LIGHTMATTER_2025 bench `{presets['LIGHTMATTER_2025']}`) was fitted to the calibration "
                 "targets only (section 3.1): the calibration rows are fit residuals under the replicas' own "
                 "protocols, not predictions. The validation and bounds rows are held-out predictions: the "
                 "calibration never read them. Where the fit's protocol differs from the replica's, or the fit did "

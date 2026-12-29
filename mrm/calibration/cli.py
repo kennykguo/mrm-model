@@ -66,7 +66,7 @@ def io_calibration_results(
 def assembly_register_calibration(
     register: RegisterCommand,  # register = add (1) - callback that adds a subcommand to the main parser - type callable
 ) -> None:  # return = None - expose the calibration command and its argument setup - type None
-    register("calibrate", "fit the model to the calibration targets and write g26_calibrated", assembly_calibration_options, io_calibration_results)
+    register("calibrate", "fit the model to the calibration targets and write lightmatter_2026_eight_ring_transmitter_calibrated", assembly_calibration_options, io_calibration_results)
 
 
 # run calibration directly with the same arguments accepted by mrm calibrate.

@@ -59,13 +59,13 @@ class _PiRing:
 # with heater-only detuning u and optical heating G*P_abs(delta), delta=u+G*P_abs(delta).
 # the local sensitivity is ddelta/du=1/(1-G*P_abs').
 # for P_abs'<0 this is negative feedback, giving
-# about 3–7 times less sensitivity in nominal g26.
+# about 3–7 times less sensitivity in nominal lightmatter_2026_eight_ring_transmitter.
 # the blue flank is unstable where G*P_abs'>1.
 # for a pure Lorentzian with HWHM w, fraction f corresponds to delta=w*sqrt(1/f-1).
 # this relation is an intuition/telemetry approximation for NRZ-broadened optics.
-# in nominal g26, bistability ratio r is about six and the fold is only w/(3*r), about 9 pm, blue of the peak.
+# in nominal lightmatter_2026_eight_ring_transmitter, bistability ratio r is about six and the fold is only w/(3*r), about 9 pm, blue of the peak.
 # approaching the peak too far can end this stable branch.
-# see selfheat.physics_lorentzian_bistability_ratio and docs/research/01_LIGHTMATTER_PUBLIC.md for the GF/G26 lock-side convention.
+# see selfheat.physics_lorentzian_bistability_ratio and docs/research/01_LIGHTMATTER_PUBLIC.md for the GF/LIGHTMATTER_2026 lock-side convention.
 def _helper_pi_error(
     r: _PiRing,  # r = ring (mixed units) - state of the ring, with its reading y, peak, slope and codes - type _PiRing
     f: float,  # f = f (1) - target fraction of the measured peak - type float
@@ -248,13 +248,13 @@ def _helper_fit_tail(
 # RETURN ramps up past a guard, then waits for a monitor rise above rec_level*peak followed by a rec_drop decline before locking.
 # use the same approach direction to control hysteresis.
 # guards reject foreign lines or orders.
-# in g26, a fold can jump about 1.5 nm blue.
+# in lightmatter_2026_eight_ring_transmitter, a fold can jump about 1.5 nm blue.
 # rings 4–7 can then meet line n-4 at their next order, only 3.4 FWHM away.
 # see adjacent-order check BND-1.
 # if ADC clipping hides the peak, use ADC full scale as peak.
 # this puts the target farther from resonance than f of the true peak.
 # if no unclipped slope is available, DECLIP increases heater until y<f*full_scale, then fits the last 2*K+1 unclipped samples.
-# gain_scale about two can clip nominal g26.
+# gain_scale about two can clip nominal lightmatter_2026_eight_ring_transmitter.
 # the hot-selfheat corner at +8 dBm has about 2.5 full-scale peak.
 # these are reasons to inspect overrange and peak telemetry.
 # e = (y-f*peak)/abs(slope)*sigma(u)

@@ -339,7 +339,7 @@ def _physics_own_heater_margins(
 
 
 # BND-2 (order-hop margin) - the resonance shift that each ring's OWN heater still provides at the hot end, in nm.
-# Conditions - base temperature `t_hot_c` (degC), every ring of the bank locked (`lock` - default `oracle` = maximum relOMA, the G26 operating point - variants half_max and peak), NRZ at `bias_v`, each line at the preset's chip-input power.
+# Conditions - base temperature `t_hot_c` (degC), every ring of the bank locked (`lock` - default `oracle` = maximum relOMA, the LIGHTMATTER_2026 operating point - variants half_max and peak), NRZ at `bias_v`, each line at the preset's chip-input power.
 # the margin is the R1 shift from T_lock - Z_hr,ii P_i to T_lock.
 # negative means the heater would have to cool the ring (an order hop or a remap is needed).
 # Primary - the worst lane of the nominal world.
@@ -355,7 +355,7 @@ def physics_order_hop_margin(
     # t_hot is the hot-end base temperature in K, converted from `t_hot_c` in degC.
     t_hot = float(a.get("t_hot_c", 105.0)) + T0_K
     bias = float(a.get("bias_v", 3.75))
-    # default `oracle` = maximum relOMA, the G26 operating point.
+    # default `oracle` = maximum relOMA, the LIGHTMATTER_2026 operating point.
     lock = a.get("lock", "oracle")
 
     # t0 is the preset's reference temperature in K, T0 = 25 degC assumed, the target's condition.

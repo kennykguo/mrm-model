@@ -18,7 +18,7 @@ from mrm.material_properties.source import (
 
 # germanium photodiode
 # quantum-limited responsivity eta lam / (hc/q), A/W (derived) — 1.0566 A/W at 1310 nm and eta = 1.
-# Lightmatter G25 — 0.88-1.04 A/W over 500 devices, 0.9 A/W printed worst case.
+# Lightmatter LIGHTMATTER_2025 — 0.88-1.04 A/W over 500 devices, 0.9 A/W printed worst case.
 def physics_detector_quantum_limit(
     lam_m: ArrayLike,  # lam_m = wavelength (m) - vacuum wavelength of the incident light, broadcast over the supplied physical conditions - type ArrayLike
     eta: ArrayLike = 1.0,  # eta = efficiency (1) - fraction of incident photons collected as electron-hole pairs, broadcast over the supplied physical conditions - type ArrayLike

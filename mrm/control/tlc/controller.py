@@ -1,6 +1,6 @@
 """``tlc`` (a lazy entry in mrm.control.registry): the adapter between mrm's controller API and the TLC core (archive/tlc/ca25c5e/docs/TLC_PORT_SPEC_AND_PLAN.md 2.1).
 
-mrm calls ``step`` every 10 us (G26: controller_interface.update_rate_hz = 100 kHz). The core runs on every
+mrm calls ``step`` every 10 us (LIGHTMATTER_2026: controller_interface.update_rate_hz = 100 kHz). The core runs on every
 ``core_every_n_edges``-th call (100 us, the source's control period): it consumes the monitor samples of the
 previous block and plans ``core_every_n_edges`` heater samples for the next one. Each call emits one planned
 sample, which reproduces the source's 100 kS/s heater stream with its dither. One core per world (B).
@@ -39,7 +39,7 @@ def assembly_stub_core(
     return StubCore(spec.n_rings, ts=ts, n_out=n_out, dither_amp_u=params.dither_amp_u)
 
 
-# the vendored ECE496 core of the given kind with G26 priors and the adapter's dither and second-arm settings.
+# the vendored ECE496 core of the given kind with LIGHTMATTER_2026 priors and the adapter's dither and second-arm settings.
 def assembly_faithful_core(
     spec: ControllerSpec,  # spec = spec (mixed units) - controller interface with the nominal design - type ControllerSpec
     *,
@@ -57,7 +57,7 @@ def assembly_faithful_core(
 #: core name -> factory(spec, *, ts, n_out, params) returning an object with the StubCore interface
 CORES = {
     "stub": assembly_stub_core,
-    "faithful": partial(assembly_faithful_core, kind="tlc"),           # the vendored ECE496 TLC with G26 priors
+    "faithful": partial(assembly_faithful_core, kind="tlc"),           # the vendored ECE496 TLC with LIGHTMATTER_2026 priors
     "faithful_pi": partial(assembly_faithful_core, kind="pi"),         # the source's BaselinePI (same B1/B2/B3/B8, PI only)
 }
 START_MODES = ("warm", "cold")
@@ -98,9 +98,9 @@ class TlcController(BaseController):
         dither_shape: str = "sine"          # faithful cores: source B1 waveform (sine, square, three, triangle, qsine)
         tone_plan: str = "auto"             # faithful cores: auto (grid plan for sine, sampled otherwise) | sampled
         cp_overrides: dict | None = None    # second arm only: ControllerParams fields replaced a priori (disclosed)
-        arm2: dict | None = None            # second arm only: G26 adaptations of the core (mrm.control.tlc.arm2)
+        arm2: dict | None = None            # second arm only: LIGHTMATTER_2026 adaptations of the core (mrm.control.tlc.arm2)
         pp_overrides: dict | None = None    # second arm only: PlantParams priors replaced a priori (disclosed)
-        buffer_capacity: int = 64           # monitor samples per ring per core block (G26: 25)
+        buffer_capacity: int = 64           # monitor samples per ring per core block (LIGHTMATTER_2026: 25)
         force_fault_at_s: float | None = None   # R22: force the core's PI fallback at this time (faithful core)
         # R21 extension (spec 6, Q9): a PD fault injected at the controller boundary, as the source's PDFault:
         # kind 1 missing (NaN), 2 stuck at 0.31 of full scale, 3 saturated. pd_fault_ring < 0: off
@@ -367,7 +367,7 @@ def assembly_arm2_options(
 
 
 class TlcArm2Controller(TlcController):
-    """``tlc_arm2``: the TLC with the disclosed G26 adaptations (second arm) as defaults; ``tlc`` stays faithful."""
+    """``tlc_arm2``: the TLC with the disclosed LIGHTMATTER_2026 adaptations (second arm) as defaults; ``tlc`` stays faithful."""
     name = "tlc_arm2"
 
     @dataclass

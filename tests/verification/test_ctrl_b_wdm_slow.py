@@ -19,11 +19,11 @@ from mrm.control.baselines.wdm_supervisor import PH_TRACK, WdmSupervisor
 from mrm.control.calibration import FactoryProcedure, assembly_factory_cal_table, physics_heater_current_a, assembly_nominal_design
 from mrm.scenarios import library
 
-from test_ctrl_b_plant import load_g26, make_spec
+from test_ctrl_b_plant import load_lightmatter_2026, make_spec
 
 pytestmark = pytest.mark.slow
 KNOW = ["line_grid", "ring_to_line", "heater_nominal", "optics_nominal", "dlambda_dt_nominal"]
-TIGHT_SUPPLY = "array.heater_supply_current_max_a=0.10"      # 0.10 A instead of the g26 0.15 A
+TIGHT_SUPPLY = "array.heater_supply_current_max_a=0.10"      # 0.10 A instead of the lightmatter_2026_eight_ring_transmitter 0.15 A
 
 
 def _run(cfg, ctrl, duration_s, batch=1, uncertainty="nominal", variation="off", seeds=None, record=None):
@@ -35,10 +35,10 @@ def _run(cfg, ctrl, duration_s, batch=1, uncertainty="nominal", variation="off",
 
 
 def test_barrel_shift_under_a_tight_supply():
-    """0.10 A instead of 0.15 A: the declared identity map (~0.136 A at g26 nominal) does not fit, so the cyclic
+    """0.10 A instead of 0.15 A: the declared identity map (~0.136 A at lightmatter_2026_eight_ring_transmitter nominal) does not fit, so the cyclic
     policy takes a barrel shift (PAT-1, lock-to-cyclic) that does, declares it on tx.assignment, and every ring locks
     on its new line (engine wrong-line metric against the declared map: none)."""
-    cfg = load_g26(overrides=["controller_interface.bind.tx.assignment=controller", TIGHT_SUPPLY], knowledge=KNOW)
+    cfg = load_lightmatter_2026(overrides=["controller_interface.bind.tx.assignment=controller", TIGHT_SUPPLY], knowledge=KNOW)
     ctrl = WdmSupervisor(policy="cyclic")
     res = _run(cfg, ctrl, 30e-3)
     s = int(ctrl.shift[0])
@@ -56,9 +56,9 @@ def test_barrel_shift_under_a_tight_supply():
 
 
 def test_fixed_map_under_a_tight_supply():
-    """Same supply, tx.assignment bound to the scenario (g26): the supervisor may not remap, so it acquires in bus
+    """Same supply, tx.assignment bound to the scenario (lightmatter_2026_eight_ring_transmitter): the supervisor may not remap, so it acquires in bus
     order until the budget is spent and flags the rest as supply-limited; the plant's limit is never hit."""
-    cfg = load_g26(overrides=[TIGHT_SUPPLY], knowledge=KNOW)
+    cfg = load_lightmatter_2026(overrides=[TIGHT_SUPPLY], knowledge=KNOW)
     ctrl = WdmSupervisor()
     res = _run(cfg, ctrl, 30e-3)
     lim = ctrl.supply_limited[0]
@@ -74,7 +74,7 @@ def test_warm_start_from_the_factory_table():
     """Warm start: factory_cal on a station built from the same device (engine Plant), then the supervisor
     starts from the table: no map phase, every ring on its line, sooner than the cold start (~19 ms)."""
     from mrm.plant.plant import Plant
-    cfg = load_g26(knowledge=KNOW)
+    cfg = load_lightmatter_2026(knowledge=KNOW)
     _, pp, _ = runner.assembly_run_inputs(cfg, batch=1, uncertainty="nominal", variation="off")
     spec = make_spec(cfg, 1)
 
@@ -101,7 +101,7 @@ def test_warm_start_from_the_factory_table():
 @pytest.fixture(scope="module")
 def sampled_cold_start():
     """The cold start in six sampled worlds (variation on, seed 7), run once for the two tests below."""
-    cfg = load_g26(knowledge=KNOW)
+    cfg = load_lightmatter_2026(knowledge=KNOW)
     ctrl = WdmSupervisor()
     B = 6
     res = _run(cfg, ctrl, 30e-3, batch=B, uncertainty="sample", variation="sample", seeds=7)
@@ -140,7 +140,7 @@ def test_cold_start_sampled_worlds_1_and_3_end_on_their_lines(sampled_cold_start
 
 
 @pytest.mark.xfail(strict=False, reason=(
-    "the online remap is sensitive to a 0.7 % loss change: with the current g26 loss budget (eta 0.848, alpha_i "
+    "the online remap is sensitive to a 0.7 % loss change: with the current lightmatter_2026_eight_ring_transmitter loss budget (eta 0.848, alpha_i "
     "110.08 dB/cm) the shift happens (shift 1) but rings 0 and 1 end in FAIL with no line after the re-acquisition "
     "(lines [-1, -1, 3, 4, 5, 6, 7, 0]); with eta 0.8546, alpha_i 110.86 dB/cm it passes; open issue"))
 def test_online_barrel_shift_when_the_chip_cools():
@@ -149,7 +149,7 @@ def test_online_barrel_shift_when_the_chip_cools():
     tuning. The bank's estimated supply current passes the budget (0.95 x 0.16 A), and the supervisor rotates the
     map by one channel towards lower power, re-acquiring ring by ring (tx.assignment bound to the controller)."""
     from mrm.scenarios import generators
-    cfg = load_g26(overrides=["controller_interface.bind.tx.assignment=controller",
+    cfg = load_lightmatter_2026(overrides=["controller_interface.bind.tx.assignment=controller",
                               "array.heater_supply_current_max_a=0.16"], knowledge=KNOW)
     base_temp = generators.assembly_linear_table("thermal.t_base_k", [0.0, 30e-3, 35e-3], [298.15, 298.15, 258.15], absolute=True,
                                label="cool")                         # -40 K from 30 ms to 35 ms

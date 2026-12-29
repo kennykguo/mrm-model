@@ -1,7 +1,7 @@
 # find a resonance by heater sweep, measure its true peak, then lock on its stable flank.
 # with strong optical self-heating, increasing heater power follows the cold branch until a fold.
 # the ring can jump onto the hot branch beyond the monitor peak.
-# recorded nominal g26 behavior showed a 0.4 nm jump within 4 us, landing 0.1–0.2 nm red near half peak, with about 1.2 nm of hot-branch tuning.
+# recorded nominal lightmatter_2026_eight_ring_transmitter behavior showed a 0.4 nm jump within 4 us, landing 0.1–0.2 nm red near half peak, with about 1.2 nm of hot-branch tuning.
 # that landing is not the peak.
 # decreasing heater from the stable branch can approach the peak smoothly.
 # UP finds a rise above background followed by a decline.

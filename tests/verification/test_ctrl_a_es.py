@@ -4,8 +4,8 @@ Read this first
 ---------------
 es_po (perturb and observe) and es_sine (sinusoidal dither) climb to the drop peak. The tests check:
 
-- convergence to the drop peak on a toy ring, and on g26 at low laser power (no bistability);
-- at g26 nominal power: es_po falls off the self-heating fold and recaptures; es_sine never falls and approaches the
+- convergence to the drop peak on a toy ring, and on lightmatter_2026_eight_ring_transmitter at low laser power (no bistability);
+- at lightmatter_2026_eight_ring_transmitter nominal power: es_po falls off the self-heating fold and recaptures; es_sine never falls and approaches the
   peak slowly (CTRL_A_METRIC lines; run with -s);
 - on the engine, es_sine parks at the drop peak after ~150 ms (slow).
 """
@@ -41,7 +41,7 @@ def test_toy_converges_to_the_peak(cls, kw):
 
 
 @pytest.mark.parametrize("cls", [ExtremumSeekingPO, ExtremumSeekingSine])
-def test_g26_low_power_reaches_the_peak(cls):
+def test_lightmatter_2026_low_power_reaches_the_peak(cls):
     cfg, pp, spec, plant = harness.placed(delta_pm=60.0, power_delta_db=LOW_DB)
     c = cls()
     loop = harness.ClosedLoop(plant, spec, c)
@@ -50,10 +50,10 @@ def test_g26_low_power_reaches_the_peak(cls):
     final = np.median(d[-1500:], axis=0)
     assert np.all(np.abs(final) < 15.0), final
     m = harness.lock_metrics(rec, slice(-3000, -1500), slice(-1500, None), delta_ref=np.zeros_like(final))
-    report(f"{c.name} g26 at -10 dBm per ring (peak lock)", m, centre_detuning_pm=float(np.mean(final)))
+    report(f"{c.name} lightmatter_2026_eight_ring_transmitter at -10 dBm per ring (peak lock)", m, centre_detuning_pm=float(np.mean(final)))
 
 
-def _g26_nominal_power(cls, **kw):
+def _lightmatter_2026_nominal_power(cls, **kw):
     cfg, pp, spec, plant = harness.placed(delta_pm=60.0)
     c = cls(**kw)
     loop = harness.ClosedLoop(plant, spec, c)
@@ -62,12 +62,12 @@ def _g26_nominal_power(cls, **kw):
     assert np.all(tel["state"] != E_FAULT)
     d = rec["delta_pm"].astype(float)
     m = harness.lock_metrics(rec, slice(0, 500), slice(2000, None), delta_ref=np.zeros(d.shape[1:]))
-    report(f"{c.name}{kw or ''} g26 nominal power (peak seeking)", m, falls=float(tel["fall_count"].sum()),
+    report(f"{c.name}{kw or ''} lightmatter_2026_eight_ring_transmitter nominal power (peak seeking)", m, falls=float(tel["fall_count"].sum()),
            min_detuning_pm=float(d.min()))
     return d, tel
 
 
-def test_g26_nominal_power_po_falls_at_the_fold():
+def test_lightmatter_2026_nominal_power_po_falls_at_the_fold():
     """At +4 dBm per ring the self-heating fold sits a few pm blue of the peak. A probe that reaches past it makes
     es_po fall off and recapture; it never ends in FAULT.
 
@@ -76,16 +76,16 @@ def test_g26_nominal_power_po_falls_at_the_fold():
     engine. With the tangent beta or with the ratio 1.158 (either change alone) it falls once on every ring here. So
     the fall path is exercised with a +-24-code probe (~9 pm), and the default parameters are checked for FAULT
     only."""
-    d, tel = _g26_nominal_power(ExtremumSeekingPO, delta_codes=24.0)
+    d, tel = _lightmatter_2026_nominal_power(ExtremumSeekingPO, delta_codes=24.0)
     assert tel["fall_count"].sum() > 0, tel["fall_count"]
     assert d.min() < -100.0                       # a fall: the ring dropped onto its cold branch
-    _g26_nominal_power(ExtremumSeekingPO)         # default parameters: asserts no FAULT
+    _lightmatter_2026_nominal_power(ExtremumSeekingPO)         # default parameters: asserts no FAULT
 
 
-def test_g26_nominal_power_sine_approaches_without_a_fall():
+def test_lightmatter_2026_nominal_power_sine_approaches_without_a_fall():
     """es_sine's dither does not reach the fold: no fall, and the rings move toward the peak (blue, d decreasing)
     but are still well red of it after 8 ms (a slow approach, not a lock)."""
-    d, tel = _g26_nominal_power(ExtremumSeekingSine)
+    d, tel = _lightmatter_2026_nominal_power(ExtremumSeekingSine)
     assert np.all(tel["fall_count"] == 0), tel["fall_count"]
     early, late = np.median(d[:500], axis=0), np.median(d[-500:], axis=0)
     assert np.all(late < early - 1.0), (early, late)
@@ -95,7 +95,7 @@ def test_g26_nominal_power_sine_approaches_without_a_fall():
 
 @pytest.mark.slow
 def test_engine_sine_parks_at_the_drop_peak():
-    """On the engine (g26 nominal, settled warm start, 0.2 s): es_sine drifts toward the drop peak at ~0.8 pm/ms
+    """On the engine (lightmatter_2026_eight_ring_transmitter nominal, settled warm start, 0.2 s): es_sine drifts toward the drop peak at ~0.8 pm/ms
     without a fall and parks there (|d| < 3 pm), where the OMA penalty is ~13 dB."""
     import warnings
     from mrm import params
@@ -104,7 +104,7 @@ def test_engine_sine_parks_at_the_drop_peak():
     from mrm.sim.metrics import RecordSpec
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        cfg = params.io_load_device("g26")
+        cfg = params.io_load_device("lightmatter_2026_eight_ring_transmitter")
         c = ExtremumSeekingSine()
         r = runner.physics_run_scenario(cfg, c, library.assembly_static(), duration_s=0.2, uncertainty="nominal", variation="off", seeds=0,
                        heater_code="locked_steady_state", settle=True, reset_protocol="branch_high",

@@ -4,7 +4,7 @@ Read this first
 ---------------
 The controller sees ControllerSpec + Observation only; its model is linearize(spec.nominal). The lock metrics come
 from Truth inside the test only (test_ctrl_c_harness.py): lock error in pm, lock-excursion count (5 pm threshold,
-1 pm hysteresis: g26 metrics), time to lock, and the OMA penalty against the oracle point of each world.
+1 pm hysteresis: lightmatter_2026_eight_ring_transmitter metrics), time to lock, and the OMA penalty against the oracle point of each world.
 
 Scenarios: a steady lock (nominal world); the periodic heater ramp 808 degC/s run and the nearby heater cycle (a window on their
 steepest part; the aggressor lags are pre-settled exactly); a +0.5 dB laser power step; model mismatch (worlds drawn
@@ -19,7 +19,7 @@ Findings these tests report:
   Truth), and the total offset is reported separately. At the default site (55 um from the PD) the offset is small:
   total error 0.75 pm max under periodic heater ramp, 0.45 pm under nearby heater cycle.
 - A laser power step moves a monitor set-point lock (the drop code scales with power): +0.5 dB moves the lock point
-  by tens of pm. The test bounds the dynamics, not this static shift (g26 has no reference tap). A drop of more than
+  by tens of pm. The test bounds the dynamics, not this static shift (lightmatter_2026_eight_ring_transmitter has no reference tap). A drop of more than
   1.1 dB puts the set-point above the peak, and every ring folds (slow, documented failure).
 - Toward the nearby heater cycle hot cusp in the stress scenario the PD dark current exceeds the set-point, and ring 0 runs away
   (slow, documented failure; an open plant question).
@@ -191,7 +191,7 @@ def test_laser_power_step(cfg):
     sc = Scenario(name="pstep", components=(assembly_step("laser.power_delta_db", 6e-4, 0.5),))
     rig = build_rig(cfg, scenario=sc)
     hold(rig, 30)
-    k_start = rig.k                     # the warm start also runs ticks: the loop starts at tick 37 in g26, not 30
+    k_start = rig.k                     # the warm start also runs ticks: the loop starts at tick 37 in lightmatter_2026_eight_ring_transmitter, not 30
     tr = run_loop(rig, kalman_lqg.KalmanLQG(), 2600)
     det = tr.detuning_m[:, 0] * 1e12
     t_step = 600 - k_start              # record index of the first sample after the step (tick 600 = 0.6 ms)
@@ -251,7 +251,7 @@ def test_refuses_round_robin_schedule():
 
 @pytest.mark.slow
 def test_laser_power_drop_past_the_set_point(cfg):
-    """Documented failure of a monitor set-point lock (g26 has no reference tap): the nominal set-point is
+    """Documented failure of a monitor set-point lock (lightmatter_2026_eight_ring_transmitter has no reference tap): the nominal set-point is
     f* = 0.77 of the nominal drop peak, so a laser power DROP of more than -10 log10(0.77) = 1.1 dB puts the
     set-point above the new peak. -1.0 dB: still locked, but the lock point moves about 70 pm toward the peak (large
     OMA cost). -1.5 dB: the loop cools every ring through the peak, the rings fold to the blue branch (several nm) and
@@ -346,7 +346,7 @@ def test_cold_start_acquisition_single_line(cfg):
     """Cold start (heaters at code 0, cold branch) of ring 0 with only its own line lit: ramp to the nominal lock
     code + margin, probe down past the peak (no fold), return to f* of the measured peak, lock.
 
-    Only line 0 is on, because this baseline does not arbitrate lines. In the full g26 bank a cold ramp crosses three
+    Only line 0 is on, because this baseline does not arbitrate lines. In the full lightmatter_2026_eight_ring_transmitter bank a cold ramp crosses three
     foreign lines (the 7.6 nm blue offset spans lines n+1..n+3). After any fold of 1.2 nm, rings 4-7 reach line n-4
     with their next order (FSR 10.3 nm vs a 9.16 nm four-line span). With all lines on, this test's bank run left
     rings 0-4 on wrong lines or in acquisition. Line arbitration is the WDM supervisor's job (docs/reference/ARCHITECTURE.md,

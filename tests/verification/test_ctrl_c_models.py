@@ -7,7 +7,7 @@ A controller may use only the nominal design (knowledge token ``model_nominal``)
 1. API: the model unpacks as (A, B, C, D, delay_ticks); the knowledge rule (``model_nominal`` required); nominal
    only (the same model whatever world the plant samples).
 2. Self-heating in the linear model: the heater-to-detuning DC gain is the self-heating-free gain divided by
-   1 - Z_opt(0) dP_abs/dT_R = 1 + G|P'| (about 6 at the g26 OMA point).
+   1 - Z_opt(0) dP_abs/dT_R = 1 + G|P'| (about 6 at the lightmatter_2026_eight_ring_transmitter OMA point).
 3. Against the nonlinear plant (tests/verification/test_plant_wiring.py::ReferencePlant, nominal world, warm start
    at the same operating point): a 60-code heater step (about 3 pm) is within 0.2 pm of the plant at every tick from
    3 us on, and within 1 % at steady state. A heater dither at 2, 10 and 25 kHz is within 3 % in amplitude and
@@ -76,7 +76,7 @@ def test_selfheating_divides_the_heater_gain(cfg, lm):
     factor = 1.0 - sp.z_opt_k_per_w[0] * sp.dpabs_dtr[0]
     assert ratio == pytest.approx(factor, rel=1e-9)
     assert lm.helper_selfheat_factor == pytest.approx(factor)
-    assert 3.0 < factor < 10.0                                      # g26 nominal at the OMA point: about 6
+    assert 3.0 < factor < 10.0                                      # lightmatter_2026_eight_ring_transmitter nominal at the OMA point: about 6
     # full model: delta/code = s Z_RH k_u / [(1 - Z_RW a_R)(1 - k_T Z_HH) - k_T Z_HW a_R Z_RH]   (a_H = 0 here)
     A_th, B_th, C_th, _ = models._assembly_ring_thermal_block(pp, 0, 0)
     Z = -C_th @ np.linalg.solve(A_th, B_th)                         # [[Z_RH, Z_RW], [Z_HH, Z_HW]] K/W
@@ -166,7 +166,7 @@ def test_delay_bookkeeping(cfg):
     lat = 1
     lm = models.assembly_linear_model(cfg, latency_ticks=lat)
     assert lm.tau_u_ticks == lat + spec.heater_dac.latency_ticks
-    # g26: controller period 10, ADC period 4, window 2, ADC latency 2: edges alternate 3 and 2 samples, whose mean
+    # lightmatter_2026_eight_ring_transmitter: controller period 10, ADC period 4, window 2, ADC latency 2: edges alternate 3 and 2 samples, whose mean
     # age (window centre s - (W - 1)/2) is 6.5 ticks at both kinds of edge; the newest sample is 2.5 / 4.5 old
     assert models.helper_measurement_age_ticks(10, 4, 2, 2) == pytest.approx(6.5)
     assert models.helper_measurement_age_ticks(10, 4, 2, 2, mode="latest") == pytest.approx(3.5)
@@ -191,7 +191,7 @@ def test_adc_mux_gives_each_ring_its_own_measurement_delay():
     sampled at phases 0..3 ticks, so the age of the samples an edge consumes differs per ring. linearize uses the
     plant's own phase rule (MonitorHw.phase) per ring, and the LQG design pads the delay lines to one state size.
     Four rings take turns on one integrating converter, so their windows must fit in the 4-tick ADC period: 1 us
-    each (the g26 2 us window would overlap them)."""
+    each (the lightmatter_2026_eight_ring_transmitter 2 us window would overlap them)."""
     from mrm.control.baselines.kalman_lqg import KalmanLQG
     from mrm.plant.sensing import MonitorHw
     cfg4 = load_cfg(overrides=["ring.monitor.adc_mux.channels_per_adc=4", "ring.monitor.integration_window_s=1e-6"])

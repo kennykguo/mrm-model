@@ -440,7 +440,7 @@ def test_heater_tcr_families():
         for c in ("n", "p"):
             for t in (300.0, 375.0):
                 assert lo <= materials.physics_doped_silicon_resistance_slope(N, t, c) <= hi
-    # the textbook's G25 fit (1e-3 /K) sits at the low end of doped Si
+    # the textbook's LIGHTMATTER_2025 fit (1e-3 /K) sits at the low end of doped Si
     assert materials.io_material_data()["heater_tcr_family"]["textbook_g25_fit"]["value"] == lo
     assert abs(materials.physics_heater_resistance_ratio(375.0, 300.0, 1.4e-3) - 1.105) < 1e-12
     with pytest.raises(ValueError):
@@ -451,7 +451,7 @@ def test_heater_tcr_families():
 
 def test_ge_photodiode():
     assert abs(materials.physics_detector_quantum_limit(L1310) - 1.0566) < 1e-4
-    assert materials.physics_detector_quantum_limit(L1310) > 1.04          # G25 top end is 98 % of the limit
+    assert materials.physics_detector_quantum_limit(L1310) > 1.04          # LIGHTMATTER_2025 top end is 98 % of the limit
     assert abs(materials.physics_germanium_dark_current(1.0, 358.15) - 11.2) < 0.05     # 85 C vs 25 C
     assert abs(materials.physics_germanium_dark_current(1.0, 378.15) - 21.0) < 0.1      # 105 C vs 25 C
     # Colace 2008: x1.6 per 10 C near room temperature with Ea 0.37 eV

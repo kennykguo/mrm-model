@@ -1,21 +1,21 @@
-"""Checks ramp acquisition with the red-side lock under the g26 on-die aggressors (scenarios periodic heater ramp and nearby heater cycle); slow.
+"""Checks ramp acquisition with the red-side lock under the lightmatter_2026_eight_ring_transmitter on-die aggressors (scenarios periodic heater ramp and nearby heater cycle); slow.
 
 Read this first
 ---------------
 The aggressor is a power source in the thermal model; its target is stated in resonance units at the victim ring.
-Ring 0 (the victim of the g26 aggressor site) is acquired on a line with enough heater headroom (Lightmatter patent
+Ring 0 (the victim of the lightmatter_2026_eight_ring_transmitter aggressor site) is acquired on a line with enough heater headroom (Lightmatter patent
 PAT-1 [0050]: bias the ring above the hottest chip temperature, so that the heater can back off):
 
 - line 4, one order down (8.74 nm of tuning), for the full periodic heater ramp cycle and for nearby heater cycle (about 101 K, 7 nm, under resonance
   referencing);
 - line 0 (7.6 nm) for the first 12 ms of periodic heater ramp.
 
-On line 0 the heater's share of ring 0's lock temperature (14.2 mW x 5.70 K/mW = 80.8 K at g26 nominal) equals periodic heater ramp's
+On line 0 the heater's share of ring 0's lock temperature (14.2 mW x 5.70 K/mW = 80.8 K at lightmatter_2026_eight_ring_transmitter nominal) equals periodic heater ramp's
 80.8 K rise. So at the periodic heater ramp peak the heater reaches code 0 (test_a2_full_cycle_engine[line0] is an xfail). The search
 window comes from the nominal design, as the knowledge grants it: w = offset / (dlambda/dw) with the heater droop,
 +-0.035.
 
-Layout: the g26 default aggressor site is (0, -30 um), 55 um from ring 0's monitor PD at its default offset
+Layout: the lightmatter_2026_eight_ring_transmitter default aggressor site is (0, -30 um), 55 um from ring 0's monitor PD at its default offset
 (0, 25 um). So the controller claims below hold for the default layout. The STRESS scenario
 monitor_heater_ramp puts the site at (0, 30 um), 5 um from that PD (not a realistic layout). The interim
 thermal model then heats PD0 six times more than the ring (100 mW: +205 K at the PD, +34 K at the ring). The PD
@@ -36,7 +36,7 @@ from mrm.control.baselines.bitstat_lock import BitStatLock
 from mrm.control.baselines.ramp_acquire import RampAcquire, ST_LOCK
 from mrm.scenarios import library
 
-from test_ctrl_b_plant import CtrlBPlant, excursions, load_g26, make_spec, realize, run_closed_loop
+from test_ctrl_b_plant import CtrlBPlant, excursions, load_lightmatter_2026, make_spec, realize, run_closed_loop
 
 pytestmark = pytest.mark.slow
 KNOW = ["line_grid", "ring_to_line", "heater_nominal", "optics_nominal", "dlambda_dt_nominal"]
@@ -46,7 +46,7 @@ T_ON = 3e-3
 def _window(ctrl_spec, offset_nm=None, jump_nm=0.5):
     """Search window of the target resonance from the nominal design (heater_nominal + optics_nominal knowledge):
     the up-sweep meets the resonance ``jump_nm`` before the line (the cold-branch fold of the self-heating jump,
-    ~0.4-0.6 nm at g26 nominal), at drive w with w P_fs = P (1 + y P) (heater droop), +-0.035."""
+    ~0.4-0.6 nm at lightmatter_2026_eight_ring_transmitter nominal), at drive w with w P_fs = P (1 + y P) (heater droop), +-0.035."""
     from mrm.control.calibration import assembly_nominal_design
     d = assembly_nominal_design(ctrl_spec)
     off = (d.offset_m if offset_nm is None else offset_nm * 1e-9) - jump_nm * 1e-9
@@ -70,7 +70,7 @@ def _env(trace, stat):
 def test_a2_reference_plant():
     """periodic heater ramp on the reference plant: the aggressor (calibrated, delayed to start after the lock) ramps 1616 degC/s for
     12 ms."""
-    cfg = load_g26(knowledge=KNOW)
+    cfg = load_lightmatter_2026(knowledge=KNOW)
     pp = realize(cfg, 1, nominal=True)
     spec = make_spec(cfg, 1)
     lo, hi = _window(spec)
@@ -91,7 +91,7 @@ def test_a2_reference_plant():
 
 
 A2_LINE0_XFAIL = ("heater authority, not the lock: on line 0 the heater's share of ring 0's lock temperature "
-                  "(80.8 K at g26 nominal) equals periodic heater ramp's 80.8 K rise, so the heater reaches code 0 at the periodic heater ramp peak and "
+                  "(80.8 K at lightmatter_2026_eight_ring_transmitter nominal) equals periodic heater ramp's 80.8 K rise, so the heater reaches code 0 at the periodic heater ramp peak and "
                   "the ring is dragged ~170 pm (with Z_heater->ring at the P_FSR line, the secant beta and "
                   "heater_self_ratio 1.132; with any one of these changed the heater keeps 4600-7400 codes); the "
                   "periodic heater ramp acceptance fails the same way (docs/results/KNOWN-LIMITATIONS.md)")
@@ -105,11 +105,11 @@ def test_a2_full_cycle_engine(line):
     nearby heater cycle test; line 0 (7.6 nm) has no heater headroom at the periodic heater ramp peak (module docstring)."""
     if line == 4:
         from test_ctrl_b_engine import WithAssignment
-        cfg = load_g26(overrides=["controller_interface.bind.tx.assignment=controller"], knowledge=KNOW)
+        cfg = load_lightmatter_2026(overrides=["controller_interface.bind.tx.assignment=controller"], knowledge=KNOW)
         spec = make_spec(cfg, 1)
         lo, hi = _window(spec, offset_nm=8.74)
     else:
-        cfg = load_g26(knowledge=KNOW)
+        cfg = load_lightmatter_2026(knowledge=KNOW)
         spec = make_spec(cfg, 1)
         lo, hi = _window(spec)
     ctrl = RampAcquire(rings=[0], w_start=max(lo - 0.04, 0.0), w_lo=lo, w_hi=hi)
@@ -140,7 +140,7 @@ def test_a1_through_the_cusp_engine(which):
     runner = pytest.importorskip("mrm.sim.runner")
     from mrm.plant.plant import assembly_plant_heater_inputs
     from test_ctrl_b_engine import WithAssignment
-    cfg = load_g26(overrides=["controller_interface.bind.tx.assignment=controller"], knowledge=KNOW)
+    cfg = load_lightmatter_2026(overrides=["controller_interface.bind.tx.assignment=controller"], knowledge=KNOW)
     spec = make_spec(cfg, 1)
     _, pp, _ = runner.assembly_run_inputs(cfg, batch=1, uncertainty="nominal", variation="off")
     with warnings.catch_warnings():
@@ -177,7 +177,7 @@ def test_a1_through_the_cusp_engine(which):
 def test_monitor_heater_ramp_stress_dark_current():
     """periodic heater ramp in the STRESS scenario monitor_heater_ramp (the site 5 um from PD0): the
     lock is expected to fail (xfail) through the PD dark current, not through the rings' heat, which equals periodic heater ramp's."""
-    cfg = load_g26(knowledge=KNOW)
+    cfg = load_lightmatter_2026(knowledge=KNOW)
     spec = make_spec(cfg, 1)
     lo, hi = _window(spec)
     ctrl = RampAcquire(rings=[0], w_start=max(lo - 0.04, 0.0), w_lo=lo, w_hi=hi)

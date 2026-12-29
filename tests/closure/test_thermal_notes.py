@@ -1,4 +1,4 @@
-"""Check that the g26 thermal notes and the thermal contract quote the thermal ROM artefact and the code correctly.
+"""Check that the lightmatter_2026_eight_ring_transmitter thermal notes and the thermal contract quote the thermal ROM artefact and the code correctly.
 
 Read this first. A provenance note that misstates a solver artefact misleads whoever judges a parameter against it
 (docs/reference/ARCHITECTURE.md, accuracy rules 1 and 2: every number needs a provenance, and the strongest evidence wins).
@@ -46,10 +46,10 @@ def _numbers_in(pattern, text):
 
 
 @pytest.fixture(scope="module")
-def g26():
+def lightmatter_2026_eight_ring_transmitter():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        cfg = io_load_device("g26")
+        cfg = io_load_device("lightmatter_2026_eight_ring_transmitter")
         return cfg, assembly_device_worlds(cfg, 1, 0, uncertainty="nominal", variation="off")
 
 
@@ -58,12 +58,12 @@ def rom():
     return thermal.io_load_rom(ROM, warn=False)
 
 
-def test_selfheat_note_quotes_the_rom_step_fractions(g26, rom):
+def test_selfheat_note_quotes_the_rom_step_fractions(lightmatter_2026_eight_ring_transmitter, rom):
     """Self-heating note (CHANGELOG physics_thermal-6). The note said 'the in-ring FEM ROM puts 65 % of Z_opt below
     1 us' (an older fit; the artefact puts 38.5 % of its DC in poles below 1 us, and pole shares are not unique
     between fits). It now quotes the step response: 27 % at 100 ns, 54 % at 1 us, 63 % at 1.76 us, and the interim
     path's 48 % at 1 us."""
-    cfg, pp = g26
+    cfg, pp = lightmatter_2026_eight_ring_transmitter
     note = _note(cfg, "ring.thermal.selfheat_tau_s")
     assert "65 %" not in note
     r = rom.self_res[rom.sources.index("waveguide_absorption"), rom.observers.index("ring_mode_weighted")]
@@ -80,13 +80,13 @@ def test_selfheat_note_quotes_the_rom_step_fractions(g26, rom):
     assert _numbers_in(r"the interim path reaches (\d+) % at 1 us", note)[0] == pytest.approx(100 * yi / dci, abs=0.6)
 
 
-def test_heater_node_tau_is_tagged_as_the_excess_pole(g26, rom):
+def test_heater_node_tau_is_tagged_as_the_excess_pole(lightmatter_2026_eight_ring_transmitter, rom):
     """Heater node pole (CHANGELOG physics_thermal-4). heater_node_tau_s was tagged solver(assumed-geometry) as
     'the t63 of heater -> heater_resistor in the in-ring FEM ROM (1.47 us)'. But the interim model uses it only as the
     pole of the excess (h - 1) Z0, 13.6 % of Z_HH: the interim Z_HH has t63 6.7 us, 4.5x the FEM's, set by h and S_H.
     The tag is now assumed, and the note quotes the FEM excess t63, the FEM Z_HH t63 and the interim Z_HH t63, which
     are recomputed here."""
-    cfg, pp = g26
+    cfg, pp = lightmatter_2026_eight_ring_transmitter
     leaf = cfg.leaves["ring.thermal.heater_node_tau_s"]
     assert not leaf.provenance.startswith("solver")
     note = leaf.note
@@ -109,7 +109,7 @@ def test_heater_node_tau_is_tagged_as_the_excess_pole(g26, rom):
 
 def test_architecture_5_3_states_the_thermal_model_rule():
     """Thermal model rule (CHANGELOG physics_thermal-8). Section 5.3 of docs/reference/ARCHITECTURE.md said 'Until the FEM
-    artefacts exist, thermal.py builds the interim 3-pole model'. All six artefacts exist and g26 keeps the interim
+    artefacts exist, thermal.py builds the interim 3-pole model'. All six artefacts exist and lightmatter_2026_eight_ring_transmitter keeps the interim
     model by choice: an artefact replaces assumed values only through the calibration split. The contract must state
     the rule that the presets follow."""
     text = (ROOT / "docs/reference/ARCHITECTURE.md").read_text()
@@ -117,6 +117,6 @@ def test_architecture_5_3_states_the_thermal_model_rule():
     assert "Until the FEM artefacts exist" not in sec
     assert all((ROOT / "mrm" / "data" / "extracted" / f"thermal_rom_inring_noundercut_{f}.npz").exists()
                for f in (160, 200))
-    assert io_load_device("g26").helper_device_value("fidelity.thermal_model") == "interim"
+    assert io_load_device("lightmatter_2026_eight_ring_transmitter").helper_device_value("fidelity.thermal_model") == "interim"
     for phrase in ("fidelity.thermal_model", "calibration split", "interim"):
         assert phrase in sec, phrase

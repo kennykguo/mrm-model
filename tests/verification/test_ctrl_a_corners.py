@@ -8,7 +8,7 @@ latencies doubled (uncertainty.timing.latency_scale high) with one extra control
 the slide-10 aggressor at its printed peak rate (2127 degC/s, 20 K swing, victim ring 0) with the type-2 PI on the
 hardest corners. Only the test reads Truth; the CTRL_A_METRIC lines report the numbers (run with -s -m slow).
 
-Measured: every corner locks. On g26_hot_selfheat (+8 dBm at the ring) the drop peak is at ~2.5x the ADC full scale,
+Measured: every corner locks. On lightmatter_2026_eight_ring_transmitter_strong_optical_self_heating (+8 dBm at the ring) the drop peak is at ~2.5x the ADC full scale,
 so the PI locks at f x full scale (DECLIP state; ~275-315 pm red, a large OMA cost). Before a fix, every ring of that
 corner ended in FAULT. At the nearby heater cycle rate with the type-2 PI the victim's maximum error is 4.5-9.8 pm over the corners
 (type 1: 6.2-11.3 pm).
@@ -24,8 +24,8 @@ from mrm.control.baselines.pi_lock import ST_LOCK, STATE_NAMES, PiLock
 pytestmark = pytest.mark.slow
 
 LATENCY_X2 = {"uncertainty.timing.latency_scale": "high"}
-CORNERS = ["g26_slow_thermal", "g26_fast_thermal", "g26_hot_selfheat", "g26_low_eta", "g26_undercut", "g26_heater_loss",
-           "g26_overcoupled", "g26_textbook_thermal", "g26_h86", "latency_x2"]
+CORNERS = ["lightmatter_2026_eight_ring_transmitter_slow_heat_response", "lightmatter_2026_eight_ring_transmitter_fast_heat_response", "lightmatter_2026_eight_ring_transmitter_strong_optical_self_heating", "lightmatter_2026_eight_ring_transmitter_low_absorption", "lightmatter_2026_eight_ring_transmitter_undercut_heater", "lightmatter_2026_eight_ring_transmitter_heater_dependent_optical_loss",
+           "lightmatter_2026_eight_ring_transmitter_overcoupled", "lightmatter_2026_eight_ring_transmitter_textbook_heat_response", "lightmatter_2026_eight_ring_transmitter_thermal_shift_86_pm_per_kelvin", "latency_x2"]
 
 
 def report(tag, m: harness.LockMetrics, **extra):
@@ -63,7 +63,7 @@ def test_map_and_lock_on_the_corner(corner):
            min_delta_pm=float(rec["delta_pm"].min()))
 
 
-@pytest.mark.parametrize("corner", ["g26_slow_thermal", "g26_hot_selfheat", "g26_heater_loss", "latency_x2"])
+@pytest.mark.parametrize("corner", ["lightmatter_2026_eight_ring_transmitter_slow_heat_response", "lightmatter_2026_eight_ring_transmitter_strong_optical_self_heating", "lightmatter_2026_eight_ring_transmitter_heater_dependent_optical_loss", "latency_x2"])
 def test_type2_pi_on_a1_rate_at_the_corner(corner):
     cfg, pp, spec, plant = _placed(corner)
     pi = _pi(corner)

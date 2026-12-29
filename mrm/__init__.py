@@ -8,8 +8,8 @@
 # terms used throughout the package —
 # world — one sampled device.
 # B worlds run in a batch.
-# g26 — the default eight-ring O-band preset.
-# G25 and G26 name generations.
+# lightmatter_2026_eight_ring_transmitter — the default eight-ring O-band preset.
+# LIGHTMATTER_2025 and LIGHTMATTER_2026 name generations.
 # tick — the integer plant time step, 1 us by default.
 # substep — one thermal and optical update per tick for experiments.
 # edge — a tick when the controller runs.

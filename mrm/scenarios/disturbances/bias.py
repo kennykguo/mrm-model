@@ -117,7 +117,7 @@ def assembly_reloma_plane(
         stream="scenario_reloma",
         provenance="printed",
         source="LM26-S",
-        note="G26 bias axis 1.0-3.75 V",
+        note="LIGHTMATTER_2026 bias axis 1.0-3.75 V",
     )
     return generators.Scenario(
         name="reloma_plane",

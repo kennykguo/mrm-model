@@ -2,7 +2,7 @@
 
     .venv/bin/python tools/perf_tick_prof.py [--locked] [--n 20000] [--set key=value]
 
-Read this first. The tool runs mrm.sim.kernel._physics_advance_world_block (open loop, the plant's substep policy) on the g26
+Read this first. The tool runs mrm.sim.kernel._physics_advance_world_block (open loop, the plant's substep policy) on the lightmatter_2026_eight_ring_transmitter
 B = 1 plant of tools/perf_bench.py. It adds up the time of every section of the kernel with the arm64 virtual
 counter cntvct_el0 (24 MHz on Apple silicon: 41.7 ns resolution; over many ticks the quantization averages out).
 

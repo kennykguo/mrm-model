@@ -652,7 +652,7 @@ class RampFSM:
             # its down-scan peak lies within about one step of the up-sweep maximum.
             # use continuous re-approach - a jump search would wait for a jump that never occurs.
             # only a long hot branch can hand the DOWN scan to the hot branch of another line (whose red flank the continuous rule would take), and a long branch keeps the jump rule.
-            # (A test on the size of the final fall does not work - the block-mean monitor smears a fold over two steps, and on g26 nominal ring 2 the DOWN scan of line 2 continues onto line 7's hot branch, tests/verification/test_ctrl_b_wdm.py.)
+            # (A test on the size of the final fall does not work - the block-mean monitor smears a fold over two steps, and on lightmatter_2026_eight_ring_transmitter nominal ring 2 the DOWN scan of line 2 continues onto line 7's hot branch, tests/verification/test_ctrl_b_wdm.py.)
             long_branch = (self.w_event - self.w_max) > 2.0 * self.helper_up_sweep_step
             self.bistable = np.where(peak, self.bistable & long_branch, self.bistable)
             # after lock loss, accept only a resonance at least relock_height_frac times the lost peak.

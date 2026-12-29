@@ -71,7 +71,7 @@ def assembly_controller_ranking(
         summary = res.summary
         source = {"experiment": "experiments/study-compare-locks.yaml re-based on the preset", "n_mc": int(n_mc),
                   "experiment_hash": res.experiment_hash[:16]}
-        metadata = _packing_part_meta({"G26": preset}, t0, source=source, code_sha256=io_validation_input_hashes("ranking"))
+        metadata = _packing_part_meta({"LIGHTMATTER_2026": preset}, t0, source=source, code_sha256=io_validation_input_hashes("ranking"))
     controllers = {}
     # copy the nominal, worst-corner and quantile summaries of each controller.
     for label, ctrl in summary.get("controllers", {}).items():

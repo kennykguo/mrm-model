@@ -8,7 +8,7 @@ heater then integrates the lock-in error. The tests check:
 - the fast kernel (fed one released sample at a time) and a plain-Python reference demodulator give bit-identical
   per-cycle values (S1, S2, DC, r);
 - on a toy ring where the bias moves the detuning, the heater holds the hand-off point against a drift;
-- on g26 nominal (ReferencePlant), the honest result: the bias barely moves the resonance there, so the lock is weak.
+- on lightmatter_2026_eight_ring_transmitter nominal (ReferencePlant), the honest result: the bias barely moves the resonance there, so the lock is weak.
   The CTRL_A_METRIC lines report it (run with -s).
 """
 from __future__ import annotations
@@ -134,8 +134,8 @@ def test_toy_lock_holds_against_drift(mode):
     assert np.all(tel["g_dc_per_code"] < 0.0)
 
 
-def test_g26_bias_dither_lock(capsys):
-    """g26 nominal, bias bound to the controller at 1.8 V. Measured: how well the hand-off detuning is held. In this
+def test_lightmatter_2026_bias_dither_lock(capsys):
+    """lightmatter_2026_eight_ring_transmitter nominal, bias bound to the controller at 1.8 V. Measured: how well the hand-off detuning is held. In this
     plant a 0.2 V bias step moves the resonance only ~0.1-0.5 pm: the change of free-carrier-absorption self-heating
     cancels most of the electro-optic shift. The loss change also modulates the monitor more than the detuning does.
     So the lock-in sensitivity is small (g_r ~ -4e-6 per heater code)."""
@@ -149,7 +149,7 @@ def test_g26_bias_dither_lock(capsys):
     d = rec["delta_pm"].astype(float)
     m = harness.lock_metrics(rec, slice(400, 900), slice(2500, None))
     assert np.all(m.max_err_pm < 15.0), m.max_err_pm               # held near the hand-off detuning
-    report("bias_dither ratio g26 nominal steady (1.8 V)", m, g_ratio_per_code=float(np.mean(tel["g_ratio_per_code"])),
+    report("bias_dither ratio lightmatter_2026_eight_ring_transmitter nominal steady (1.8 V)", m, g_ratio_per_code=float(np.mean(tel["g_ratio_per_code"])),
            ratio_set=float(np.mean(tel["ratio_set"])), dither_cycles=float(np.mean(tel["cycles"])))
 
 

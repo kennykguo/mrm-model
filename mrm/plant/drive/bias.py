@@ -12,7 +12,7 @@ from mrm.plant.drive.bias_step import (
     physics_bias_bank_tick,
 )
 from mrm.plant.drive.constants import (
-    G26_BIAS_V_MAX, G26_BIAS_V_MIN, _NEVER,
+    LIGHTMATTER_2026_BIAS_V_MAX, LIGHTMATTER_2026_BIAS_V_MIN, _NEVER,
 )
 from mrm.plant.drive.packing import (
     helper_update_period_ticks, helper_whole_delay_ticks, packing_dac_bit_errors, packing_ring_parameters,
@@ -82,7 +82,7 @@ class BiasDacParams:
 
 
     # build from SI values.
-    # v_min_v/v_max_v default to the printed G26 axis (1.0 / 3.75 V).
+    # v_min_v/v_max_v default to the printed LIGHTMATTER_2026 axis (1.0 / 3.75 V).
     # bits, rate, latency, slew, settle and noise have no Lightmatter source - tag them assumed in the preset.
     # update_rate_hz sets both the register update interval and the noise redraw period.
     # with update_rate_hz =
@@ -97,8 +97,8 @@ class BiasDacParams:
         dt_s: float,  # dt_s = dt (s) - duration of one plant tick - type float scalar
         *,
         bits: int,  # bits = n_bit (bits) - converter resolution - type int scalar
-        v_min_v: ArrayLike = G26_BIAS_V_MIN,  # v_min_v = V_rail (V) - lower or upper bias-DAC rail - type array-like, broadcast to (B,N)
-        v_max_v: ArrayLike = G26_BIAS_V_MAX,  # v_max_v = V_rail (V) - lower or upper bias-DAC rail - type array-like, broadcast to (B,N)
+        v_min_v: ArrayLike = LIGHTMATTER_2026_BIAS_V_MIN,  # v_min_v = V_rail (V) - lower or upper bias-DAC rail - type array-like, broadcast to (B,N)
+        v_max_v: ArrayLike = LIGHTMATTER_2026_BIAS_V_MAX,  # v_max_v = V_rail (V) - lower or upper bias-DAC rail - type array-like, broadcast to (B,N)
         update_rate_hz: float = np.inf,  # update_rate_hz = f_update (Hz) - maximum converter update rate - type float scalar
         latency_s: ArrayLike = 0.0,  # latency_s = d (s) - hardware delay or queue allocation horizon - type array-like, broadcast to (B,)
         max_latency_s: ArrayLike | None = None,  # max_latency_s = d (s) - hardware delay or queue allocation horizon - type array-like, broadcast to (B,) or None

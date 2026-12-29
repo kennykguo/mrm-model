@@ -8,4 +8,4 @@ ring:
       provenance: assumed
       generation: none
       source: MODEL
-      note: "The G26 splitting has not been measured. The sweep tests sensitivity to this assumption."
+      note: "The LIGHTMATTER_2026 splitting has not been measured. The sweep tests sensitivity to this assumption."

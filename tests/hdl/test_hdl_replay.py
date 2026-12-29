@@ -33,7 +33,7 @@ from mrm.sim import vectors
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-GOLDEN_VEC = ROOT / "tests" / "golden" / "vectors" / "fxp_pi__g26__aggressor_square.npz"
+GOLDEN_VEC = ROOT / "tests" / "golden" / "vectors" / "fxp_pi__lightmatter_2026_eight_ring_transmitter__aggressor_square.npz"
 IVERILOG, VVP = shutil.which("iverilog"), shutil.which("vvp")
 pytestmark = pytest.mark.skipif(IVERILOG is None or VVP is None, reason="Icarus Verilog (iverilog, vvp) not found")
 

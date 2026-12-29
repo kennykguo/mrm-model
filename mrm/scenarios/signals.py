@@ -89,7 +89,7 @@ SIG_FAULT_CONTROLLER_RESET = 17
 # see docs/research/07_DESIGN_CRITIQUE.md, "Disturbance paths".
 SIGNALS: tuple[SignalSpec, ...] = (
     SignalSpec(SIG_T_BASE_K, "thermal.t_base_k", "die", "K", 298.15,
-               default_note="assumed 25 degC (lower end of the G26 aggressor and soak labels, LM26-P); presets set "
+               default_note="assumed 25 degC (lower end of the LIGHTMATTER_2026 aggressor and soak labels, LM26-P); presets set "
                             "scenario.ambient_c",
                lo=0.0, slow_eligible=True, rate_to_k_per_s=1.0, foh_tol=1e-3,
                path="Disturbance path 1: package / TEC base temperature (s to h)",

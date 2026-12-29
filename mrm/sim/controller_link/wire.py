@@ -31,7 +31,7 @@ _HELLO_FIXED = struct.Struct("<16s16s16sIIIIIIIIIIidI")
 # READY payload (56 bytes) - layout fingerprint (16-byte ASCII) [0], i32 latency_ticks [16], u32 flags = 0 [20], controller name (32-byte ASCII, zero-padded) [24]
 _READY = struct.Struct("<16siI32s")
 PROFILES = ("minimal", "full")  # explicit channel lists select custom mode
-_MAX_PAYLOAD = 1 << 24          # 16 MiB - far above any frame (g26 full profile - 539 bytes per world), so a corrupted length word fails at once instead of allocating up to 1 GiB
+_MAX_PAYLOAD = 1 << 24          # 16 MiB - far above any frame (lightmatter_2026_eight_ring_transmitter full profile - 539 bytes per world), so a corrupted length word fails at once instead of allocating up to 1 GiB
 
 
 # protocol violation, version or layout mismatch, a remote error, or a lost peer.

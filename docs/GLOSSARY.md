@@ -8,10 +8,10 @@ Every device file has a long descriptive name and a short alias. Both load the s
 
 | You may see | It means |
 | --- | --- |
-| **Lightmatter 2026 eight-ring transmitter**, **default device**, `lightmatter_2026_eight_ring_transmitter` | The default device: Lightmatter's eight-ring transmitter, published at the OFC conference in 2026. Short alias `g26`, also written G26. The G stands for generation. |
-| **2025 test chip**, `lightmatter_2025_single_ring_test_device` | Lightmatter's earlier single-ring device, published in 2025. Several properties of the 2026 device are borrowed from it. Short alias `g25_test_vehicle`, also written G25. |
-| **Calibrated** device, `lightmatter_2026_eight_ring_transmitter_calibrated` | The 2026 transmitter with some values replaced by a fit to measurements. Short alias `g26_calibrated`. |
-| `lightmatter_2026_eight_ring_transmitter_slow_heat_response`, `g26_slow_thermal`, `g26_h86`, ... | Variants of the 2026 transmitter with one assumption changed on purpose. [Full list](../mrm/params/presets/README.md) |
+| **Lightmatter 2026 eight-ring transmitter**, **default device**, `lightmatter_2026_eight_ring_transmitter` | The default device: Lightmatter's eight-ring transmitter, published at the OFC conference in 2026. Short alias `lightmatter_2026_eight_ring_transmitter`, also written Lightmatter 2026. The G stands for generation. |
+| **2025 test chip**, `lightmatter_2025_single_ring_test_device` | Lightmatter's earlier single-ring device, published in 2025. Several properties of the 2026 device are borrowed from it. Short alias `lightmatter_2025_single_ring_test_device`, also written Lightmatter 2025. |
+| **Calibrated** device, `lightmatter_2026_eight_ring_transmitter_calibrated` | The 2026 transmitter with some values replaced by a fit to measurements. Short alias `lightmatter_2026_eight_ring_transmitter_calibrated`. |
+| `lightmatter_2026_eight_ring_transmitter_slow_heat_response`, `lightmatter_2026_eight_ring_transmitter_slow_heat_response`, `lightmatter_2026_eight_ring_transmitter_thermal_shift_86_pm_per_kelvin`, ... | Variants of the 2026 transmitter with one assumption changed on purpose. [Full list](../mrm/params/presets/README.md) |
 
 ## Measurement codes
 

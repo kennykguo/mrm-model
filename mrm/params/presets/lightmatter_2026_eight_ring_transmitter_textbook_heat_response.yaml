@@ -10,9 +10,9 @@
 # use --set sim.dt_plant_s=2.5e-7 to study that stronger combination.
 extends: lightmatter_2026_eight_ring_transmitter
 meta:
-  name: g26_textbook_thermal
+  name: lightmatter_2026_eight_ring_transmitter_textbook_heat_response
   kind: corner
-  description: "g26 with the textbook thermal network (uncertainty.thermal.family pinned to textbook)"
+  description: "lightmatter_2026_eight_ring_transmitter with the textbook thermal network (uncertainty.thermal.family pinned to textbook)"
 alts:
   uncertainty.thermal.family: textbook
   uncertainty.thermal.stack: side_by_side

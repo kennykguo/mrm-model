@@ -350,7 +350,7 @@ def helper_with_first_resonance(
 
 
 # FSR search window of the pattern fit.
-# with the optics_nominal knowledge - the FSR leaf's declared range (it spans every FSR hypothesis of the uncertainty set, g26 - 1.4-1.9 THz) widened by `margin`, joined with the nominal FSR +- `rel` - else `default` (every FSR hypothesis of g26 - 1.47-1.88 THz with margin).
+# with the optics_nominal knowledge - the FSR leaf's declared range (it spans every FSR hypothesis of the uncertainty set, lightmatter_2026_eight_ring_transmitter - 1.4-1.9 THz) widened by `margin`, joined with the nominal FSR +- `rel` - else `default` (every FSR hypothesis of lightmatter_2026_eight_ring_transmitter - 1.47-1.88 THz with margin).
 # the window must contain every possible device FSR.
 # a nominal +/-15% window of 1.53-2.07 THz misses a window-A world at 1.47 THz.
 # that restricted fit can confidently assign the wrong pattern.

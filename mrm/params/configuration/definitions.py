@@ -30,7 +30,7 @@ PROVENANCE_WORDS = frozenset(PROVENANCE_RANK) | {"derived"}
 
 
 # hardware-generation tags a leaf may carry ("none" for no generation)
-GENERATIONS = frozenset({"G25", "G26", "EVK100", "L20", "M1000", "Guide", "OCP", "OCI", "GF", "PAT", "none"})
+GENERATIONS = frozenset({"LIGHTMATTER_2025", "LIGHTMATTER_2026", "EVK100", "L20", "M1000", "Guide", "OCP", "OCI", "GF", "PAT", "none"})
 
 
 # fields a provenance leaf mapping may have

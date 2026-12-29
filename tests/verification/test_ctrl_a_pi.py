@@ -41,7 +41,7 @@ def report(tag, m: harness.LockMetrics, **extra):
 
 @pytest.fixture(scope="module")
 def locked():
-    """g26 nominal, B = 1, 8 rings handed off at +170 pm on the stable branch; PiLock maps and locks (5.5 ms)."""
+    """lightmatter_2026_eight_ring_transmitter nominal, B = 1, 8 rings handed off at +170 pm on the stable branch; PiLock maps and locks (5.5 ms)."""
     cfg, pp, spec, plant = harness.placed()
     ctrl = PiLock()
     loop = harness.ClosedLoop(plant, spec, ctrl)
@@ -65,7 +65,7 @@ def test_map_then_lock_on_the_stable_side(locked):
     assert np.all(tel["state"] == pi_lock.ST_LOCK), tel["state"]
     assert np.all(tel["locked"])
     d = rec["delta_pm"].astype(float)
-    # the MAP stops at the peak: it never crosses the self-heating fold (~9 pm blue of the peak in g26 nominal)
+    # the MAP stops at the peak: it never crosses the self-heating fold (~9 pm blue of the peak in lightmatter_2026_eight_ring_transmitter nominal)
     assert np.all(d.min(axis=0) > -8.0), d.min(axis=0)
     # locked red of the line, at the same detuning on every ring (the set-point is a fraction of each ring's peak)
     final = np.median(d[-500:], axis=0)
@@ -76,7 +76,7 @@ def test_map_then_lock_on_the_stable_side(locked):
     t_lock = harness.time_to_lock_us(rec)
     m = harness.lock_metrics(rec, slice(-1200, -800), slice(-800, None))
     assert np.all(m.excursions == 0) and np.all(m.max_err_pm < 1.5), m.max_err_pm
-    report("pi_lock steady g26 nominal", m, time_to_lock_us=float(np.nanmax(t_lock)),
+    report("pi_lock steady lightmatter_2026_eight_ring_transmitter nominal", m, time_to_lock_us=float(np.nanmax(t_lock)),
            lock_delta_pm=float(np.mean(final)), peak_codes=float(np.mean(tel["peak_codes"])),
            slope_per_code=float(np.mean(tel["slope_per_code"])))
 
@@ -158,7 +158,7 @@ def test_laser_power_step_moves_the_lock_point(locked, delta_db):
 
 def test_capture_start_single_ring():
     """start='capture' (no hand-off on the stable branch): ramp up until the monitor jumps (capture), MAP, lock.
-    A single ring and line, so no other line or order can capture it (in g26 that is the supervisor's job)."""
+    A single ring and line, so no other line or order can capture it (in lightmatter_2026_eight_ring_transmitter that is the supervisor's job)."""
     ov = ["array.n_rings=1", "channel_plan.n_lines=1", "array.bus_order=[0]", "channel_plan.ring_to_line=[0]"]
     cfg = harness.load_cfg(ov)
     pp = harness.realize(cfg, 1)
@@ -187,7 +187,7 @@ def test_capture_start_single_ring():
 def test_nominal_model_is_knowledge_gated():
     cfg = harness.load_cfg()
     spec = harness.make_spec(cfg, 1)
-    nm = NominalModel.assembly_from_spec(spec)          # g26: knowledge = [line_grid, ring_to_line]
+    nm = NominalModel.assembly_from_spec(spec)          # lightmatter_2026_eight_ring_transmitter: knowledge = [line_grid, ring_to_line]
     assert nm.law is None and nm.pm_per_mw is None and nm.fwhm_pm is None and nm.physics_tuning_pm_per_code(30000) is None
     assert nm.lambda_m == pytest.approx(1310e-9, rel=0.01)
     know = ["controller_interface.knowledge=[line_grid, ring_to_line, heater_law, heater_efficiency, linewidth, "
@@ -337,7 +337,7 @@ def test_python_init_codes_are_whole_codes_like_the_compiled_port():
 
 @pytest.mark.parametrize("case", ["clipped_from_the_start", "clips_near_the_top"])
 def test_monitor_clipped_at_the_adc_full_scale(case):
-    """ADC clipping: the drop peak above the 16-bit ADC full scale (the g26_hot_selfheat corner puts
+    """ADC clipping: the drop peak above the 16-bit ADC full scale (the lightmatter_2026_eight_ring_transmitter_strong_optical_self_heating corner puts
     it at ~2.5x). Clipped from the hand-off on: DECLIP ramps red until the monitor reads below f x full scale and locks
     there (it used to FAULT: no unclipped record to fit). Clipping only near the top (the MAP's existing branch): the
     set-point is f x full scale too. Both: y = 0.7 x 65535 on the red side, Python and compiled identical."""

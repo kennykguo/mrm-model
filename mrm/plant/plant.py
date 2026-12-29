@@ -50,8 +50,8 @@ from typing import Any, Mapping
 # the first tick after an endpoint reset can move about 77 K.
 # above the bound, the curvature estimate is low by ((1+abs(beta)*dT)/(1+50*abs(beta)))^2.
 # without backscatter, the 1.25 curvature margin covers dT <= (sqrt(1.25)*(1+50*abs(beta))-1)/abs(beta).
-# that limit is 136 K at nominal g26 beta - beyond it, the solver's no-skip guarantee is not certified.
-# test_engine_warm_start.py checks that nominal g26 still reaches the state obtained with a covering bound.
+# that limit is 136 K at nominal lightmatter_2026_eight_ring_transmitter beta - beyond it, the solver's no-skip guarantee is not certified.
+# test_engine_warm_start.py checks that nominal lightmatter_2026_eight_ring_transmitter still reaches the state obtained with a covering bound.
 DEFAULT_SH_DT_MAX_K = 50.0
 
 # |F| tolerance of the implicit self-heating solve (K).
@@ -217,7 +217,7 @@ class Plant:
     # laser drift is zero by default.
     # stop each world independently after at least three iterations when every ring changes by less than tol_k.
     # freeze that world's result so batching does not change it.
-    # g26 noise moves the fixed point by about 0.5 mK per tick.
+    # lightmatter_2026_eight_ring_transmitter noise moves the fixed point by about 0.5 mK per tick.
     # the default 2 mK threshold is a settling criterion, not solver precision.
     # reset sensors, metrics, records, edges, registers, and noise again.
     # retain only thermal states, observer temperatures, source powers, and the solved ring/heater/PD temperatures and powers.
@@ -229,7 +229,7 @@ class Plant:
     # selfheat_not_converged_last counts failed ring solves in each world's last iteration.
     # max_step_k is the largest temperature change during any iteration.
     # sh_dt_max_k is the temperature range covered by the optical curvature bounds.
-    # first iterations can exceed it — about 100 K from branch_low or 240 K from branch_high in nominal g26.
+    # first iterations can exceed it — about 100 K from branch_low or 240 K from branch_high in nominal lightmatter_2026_eight_ring_transmitter.
     # see DEFAULT_SH_DT_MAX_K.
     # axes - B = simulated worlds, N = rings or lanes.
     def solver_settled_thermal_state(

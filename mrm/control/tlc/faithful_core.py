@@ -1,6 +1,6 @@
 """The vendored ECE496 core (``mrm.control.tlc.core``) behind the adapter's core interface (see stub_core.py).
 
-One instance per world. Parameters come from :func:`mrm.control.tlc.priors.assembly_g26_priors` (nominal design
+One instance per world. Parameters come from :func:`mrm.control.tlc.priors.assembly_lightmatter_2026_priors` (nominal design
 only), computed once per ControllerSpec. Differences from the source's own driver (``thermal_control/sim.py``):
 
 - warm start: the source passes the TRUE detuning to ``TLC.warm_start``. A controller cannot know it, so the
@@ -14,7 +14,7 @@ only), computed once per ControllerSpec. Differences from the source's own drive
   shape needs tones at out_rate / N, so it uses ``tone_plan.assembly_sampled_tone_plan`` instead of the 250 Hz-grid sine plan;
   ``tone_plan="sampled"`` puts a sine on that plan too (separates the shape from the tone plan in a comparison);
 - second arm (spec 6, Q1): ``cp_overrides`` replaces ControllerParams fields a priori (e.g. dither amplitude) and
-  ``arm2`` switches on G26 adaptations of the core (:mod:`mrm.control.tlc.arm2`); ``pp_overrides`` replaces plant
+  ``arm2`` switches on LIGHTMATTER_2026 adaptations of the core (:mod:`mrm.control.tlc.arm2`); ``pp_overrides`` replaces plant
   priors (e.g. crosstalk to every ring instead of the nearest three). Any run that sets either is the
   disclosed second arm, not the faithful baseline.
 """
@@ -26,7 +26,7 @@ import numpy as np
 
 from mrm.control.api import ControllerSpec
 from mrm.control.tlc.core import TLC, BaselinePI
-from mrm.control.tlc.priors import TlcPriors, assembly_g26_priors
+from mrm.control.tlc.priors import TlcPriors, assembly_lightmatter_2026_priors
 from mrm.control.tlc.tone_plan import assembly_sampled_tone_plan
 
 KINDS = {"tlc": TLC, "pi": BaselinePI}
@@ -38,7 +38,7 @@ _PRIORS: dict[str, TlcPriors] = {}
 _PRIORS_MAX = 8
 
 
-# assembly_g26_priors(spec), cached by the spec's fingerprint (shared by the B worlds and repeated resets).
+# assembly_lightmatter_2026_priors(spec), cached by the spec's fingerprint (shared by the B worlds and repeated resets).
 def cache_priors_for_spec(
     spec: ControllerSpec,  # spec = spec (mixed units) - controller interface with the nominal design the priors are fitted to - type ControllerSpec
 ) -> TlcPriors:  # return = priors (mixed units) - the core's plant and controller parameters for this spec - type TlcPriors
@@ -48,7 +48,7 @@ def cache_priors_for_spec(
         # a full cache starts over so a long sweep over specs cannot grow it without bound.
         if len(_PRIORS) >= _PRIORS_MAX:
             _PRIORS.clear()
-        _PRIORS[key] = assembly_g26_priors(spec)
+        _PRIORS[key] = assembly_lightmatter_2026_priors(spec)
     return _PRIORS[key]
 
 
@@ -125,7 +125,7 @@ class FaithfulCore:
         self.ctl.helper_start_acquisition()
         self.last = self._helper_start_telemetry(np.zeros(self.n))
 
-    # the source assumes its dither reaches the ring half an output sample late (ZOH); the G26 heater DAC adds
+    # the source assumes its dither reaches the ring half an output sample late (ZOH); the LIGHTMATTER_2026 heater DAC adds
     # latency_s. both the lock-in reference and the dither-response model H use the delay, so H is rebuilt.
     def _helper_add_dac_latency(
         self: FaithfulCore,  # self = core (mixed units) - one world's vendored TLC or PI core behind the adapter interface - type FaithfulCore

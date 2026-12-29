@@ -45,10 +45,10 @@ FLAG_GRID_CLIP = 16    # a junction lookup fell outside the table and was held a
 
 
 # hardware constants (provenance stated)
-G26_BIAS_V_MIN = 1.0         # printed (axis), G26 - LM26-S slide 9 / HC slide 16 bias axis 1.0 to 3.75 V
+LIGHTMATTER_2026_BIAS_V_MIN = 1.0         # printed (axis), LIGHTMATTER_2026 - LM26-S slide 9 / HC slide 16 bias axis 1.0 to 3.75 V
 
 
-G26_BIAS_V_MAX = 3.75        # printed (axis), same source
+LIGHTMATTER_2026_BIAS_V_MAX = 3.75        # printed (axis), same source
 
 
 JUNCTION_GRID_V_MIN = -0.5   # contract (docs/reference/ARCHITECTURE.md, 5.4 "Data diode") - the grid spans -0.5 V (forward)

@@ -213,7 +213,7 @@ def _physics_scan_ring_modulation(
             ib = i_best if i_best >= 0 else i_best_u
             # map the selected grid index back to the physical detuning in metres.
             d_ib = (-1.5 + 3.0 * ib / (npts - 1)) * fwhm
-            # the scan step is 0.02 FWHM (~7 pm in g26) - refine the maximum by the vertex of the parabola through ib and its neighbours when they lie on the same side of the stability limit (a lock reference must be finer than the 5 pm lock threshold)
+            # the scan step is 0.02 FWHM (~7 pm in lightmatter_2026_eight_ring_transmitter) - refine the maximum by the vertex of the parabola through ib and its neighbours when they lie on the same side of the stability limit (a lock reference must be finer than the 5 pm lock threshold)
             if ib > 0 and ib < npts - 1:
                 ok = True
                 # a peak selected for stability may be interpolated only between stable neighbors.

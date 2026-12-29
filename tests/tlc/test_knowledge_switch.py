@@ -12,7 +12,7 @@ import pytest
 
 from mrm.control import models as M
 from mrm.control.api import ControllerSpec
-from mrm.control.tlc.priors import assembly_g26_priors
+from mrm.control.tlc.priors import assembly_lightmatter_2026_priors
 from mrm.sim import experiment as E
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -83,7 +83,7 @@ def test_tlc_priors_under_mismatch_are_the_nominal_priors(designs):
     nominal_spec = ControllerSpec.assembly_from_config(designs["nominal"], n_batch=1, nominal=designs["nominal"])
     ctrl = tlc_run.with_nominal_knowledge(_SpecRecorder(), designs["nominal"])
     ctrl.reset(corner_spec)
-    mismatch, nominal, corner = (assembly_g26_priors(s).pp for s in (ctrl.spec, nominal_spec, corner_spec))
+    mismatch, nominal, corner = (assembly_lightmatter_2026_priors(s).pp for s in (ctrl.spec, nominal_spec, corner_spec))
     assert mismatch.tau_hf == pytest.approx(nominal.tau_hf) and mismatch.tau_hs == pytest.approx(nominal.tau_hs)
     assert mismatch.tau_hf != pytest.approx(corner.tau_hf)
 
@@ -108,7 +108,7 @@ def test_run_plant_follows_the_corner_and_knowledge_follows_the_switch(tmp_path,
     # the corner case uses the default, so it also checks that the default is the corner's own design
     switch = {} if knowledge == "corner" else {"knowledge": knowledge}
     run_dir = tlc_run.run_with_telemetry(STEADY, str(tmp_path), PI_LOCK + SHORT_RUN, SLOW_CORNER,
-                                         {"corner": "g26_slow_thermal"}, **switch)
+                                         {"corner": "lightmatter_2026_eight_ring_transmitter_slow_heat_response"}, **switch)
     info = json.loads((run_dir / "tlc_run.json").read_text())
     assert info["alts"] == SLOW_CORNER
     assert info.get("knowledge") == switch.get("knowledge")             # the default run record is unchanged

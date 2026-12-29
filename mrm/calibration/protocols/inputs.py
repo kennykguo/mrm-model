@@ -1,4 +1,4 @@
-"""Physical parameters shared between the G25 calibration bench and G26 bank."""
+"""Physical parameters shared between the LIGHTMATTER_2025 calibration bench and LIGHTMATTER_2026 bank."""
 from __future__ import annotations
 
 import dataclasses
@@ -13,8 +13,8 @@ from mrm.params.configuration.definitions import PACKAGE_DIR, PRESET_DIR
 from mrm.validation import replicas
 
 
-BENCH = "g25_test_vehicle"     # preset of the G25 bench device (CAL-1..5, 7, 10, 11)
-BANK = "g26"                   # preset of the G26 bank (CAL-8, 9, 12, 14)
+BENCH = "lightmatter_2025_single_ring_test_device"     # preset of the LIGHTMATTER_2025 bench device (CAL-1..5, 7, 10, 11)
+BANK = "lightmatter_2026_eight_ring_transmitter"                   # preset of the LIGHTMATTER_2026 bank (CAL-8, 9, 12, 14)
 
 # the preset leaves that the groups fit (override paths)
 LEAF_ALPHA_OTHER = "ring.optics.loss_budget.alpha_other_abs_db_per_cm"     # dB/cm - sets Q_i, so the coupling branch
@@ -80,18 +80,18 @@ class Context:
         Config  # return = device (mixed units) - resolved bank or bench for the measurement at these fit coordinates - type Config
     ):
         overrides = dict(self.device)
-        # Shared chip estimates apply to both devices, while G26 bank settings must stay off the G25 measurement bench.
+        # Shared chip estimates apply to both devices, while LIGHTMATTER_2026 bank settings must stay off the LIGHTMATTER_2025 measurement bench.
         if self.system and preset != BENCH:
             # The named bank can accept its system estimates without an inheritance lookup.
             if preset == BANK:
                 overrides.update(self.system)
             else:
-                # A custom device filename gives no indication whether its parent is the G25 bench or the bank.
+                # A custom device filename gives no indication whether its parent is the LIGHTMATTER_2025 bench or the bank.
                 config = replicas.io_load_config(preset)
-                # Resolve the shipped G25 bench identity against the paths recorded by the real preset loader.
+                # Resolve the shipped LIGHTMATTER_2025 bench identity against the paths recorded by the real preset loader.
                 bench = (PRESET_DIR / f"{BENCH}.yaml").resolve()
                 ancestry = {(PACKAGE_DIR.parent.parent / name).resolve() for name in config.files}
-                # A descendant of the G25 bench retains its own laser, electronics and channel plan.
+                # A descendant of the LIGHTMATTER_2025 bench retains its own laser, electronics and channel plan.
                 if bench not in ancestry:
                     overrides.update(self.system)
         overrides.update(extra or {})

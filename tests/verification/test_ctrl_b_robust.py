@@ -111,10 +111,10 @@ def _run_declared(make_ctrl, preset, duration_s, batch=1, sampled=False, scenari
 
 
 def test_ramp_acquire_in_sampled_worlds():
-    """Eight worlds of the g26 uncertainty set (FSR window, driver law, coupling regime, self-heating eta,
+    """Eight worlds of the lightmatter_2026_eight_ring_transmitter uncertainty set (FSR window, driver law, coupling regime, self-heating eta,
     thermal family, monitor gain, ...): ring 0 ends in LOCK on the red side of a line, steady (p-p < 1 pm)."""
     B = 8
-    ctrl, res, line, det, pp_pm = _run_declared(lambda: RampAcquire(rings=[0]), "g26", 5e-3, batch=B, sampled=True)
+    ctrl, res, line, det, pp_pm = _run_declared(lambda: RampAcquire(rings=[0]), "lightmatter_2026_eight_ring_transmitter", 5e-3, batch=B, sampled=True)
     f = ctrl.fsm
     for b in range(B):
         print(f"\nworld {b}: line {line[b]}, detuning {det[b]:.1f} pm (red > 0), p-p {pp_pm[b]:.2f} pm, partial "
@@ -125,8 +125,8 @@ def test_ramp_acquire_in_sampled_worlds():
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("preset", ["g26_hot_selfheat", "g26_low_eta", "g26_undercut", "g26_fsr_window_a",
-                                    "g26_textbook_thermal", "g26_slow_thermal", "g26_overcoupled"])
+@pytest.mark.parametrize("preset", ["lightmatter_2026_eight_ring_transmitter_strong_optical_self_heating", "lightmatter_2026_eight_ring_transmitter_low_absorption", "lightmatter_2026_eight_ring_transmitter_undercut_heater", "lightmatter_2026_eight_ring_transmitter_resonance_spacing_1_47_thz",
+                                    "lightmatter_2026_eight_ring_transmitter_textbook_heat_response", "lightmatter_2026_eight_ring_transmitter_slow_heat_response", "lightmatter_2026_eight_ring_transmitter_overcoupled"])
 def test_ramp_acquire_on_the_corner_presets(preset):
     """The named corner presets of the uncertainty set: LOCK on the red side of a line, steady. hot_selfheat, low_eta
     and textbook_thermal end ``partial`` (the first line met has its peak below w = 0: a ring captured at turn-on), so
@@ -145,7 +145,7 @@ def test_bitstat_lock_in_sampled_worlds():
     ~2.5 pm p-p; a world whose monitor clips at the peak computes the eye ratio on a clipped amplitude (y_bg near
     full scale, R meaningless) and wanders ~6 pm p-p; reported, the clipped ones not bounded here."""
     B = 8
-    ctrl, res, line, det, pp_pm = _run_declared(lambda: BitStatLock(rings=[0]), "g26", 6e-3, batch=B, sampled=True)
+    ctrl, res, line, det, pp_pm = _run_declared(lambda: BitStatLock(rings=[0]), "lightmatter_2026_eight_ring_transmitter", 6e-3, batch=B, sampled=True)
     f = ctrl.fsm
     for b in range(B):
         print(f"\nworld {b}: line {line[b]}, detuning {det[b]:.1f} pm, p-p {pp_pm[b]:.2f} pm, alpha "
@@ -172,7 +172,7 @@ def test_bitstat_ratio_lock_under_a_swing_loss():
     sc = generators.Scenario(name="swing", components=(swing_loss,))
     pps = []
     for seed in range(1, 9):
-        ctrl, res, line, det, pp_pm = _run_declared(lambda: BitStatLock(rings=[0]), "g26", 9e-3, scenario=sc,
+        ctrl, res, line, det, pp_pm = _run_declared(lambda: BitStatLock(rings=[0]), "lightmatter_2026_eight_ring_transmitter", 9e-3, scenario=sc,
                                                     seeds=seed)
         mx = [v for k, v in res.trace.items() if k.startswith("lam_res_m") and k.endswith("max")][0]
         t = mx["t_s"]

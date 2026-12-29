@@ -52,9 +52,9 @@ def _helper_heater_v_list(
 # CAL-2, VAL-2a/b (notch depth against heater voltage) - a low-power laser sweep at each bench heater voltage.
 # Notch depth = 10 log10(T_max / T_min) of the through port over one FSR around the shifted resonance (dB).
 # the heater is a voltage source whose resistance follows its temperature (TCR, solved self-consistently).
-# P_in -> 0 unless `p_in_dbm` is given (the G25 sweep power is not printed) - bias 0 V - stage at the reference temperature.
+# P_in -> 0 unless `p_in_dbm` is given (the LIGHTMATTER_2025 sweep power is not printed) - bias 0 V - stage at the reference temperature.
 # Topologies - `add_drop` is the realized ring - `all_pass` removes the drop coupler (K^2_drop = 0) and keeps every other parameter.
-# the G25 TX topology is ambiguous, so the targets list both topologies (`topology` in replica_args).
+# the LIGHTMATTER_2025 TX topology is ambiguous, so the targets list both topologies (`topology` in replica_args).
 # the primary prediction uses the plant's own topology - the other listed ones are variants.
 def physics_notch_er_vs_heater_v(
     plant: Any,  # plant = device (mixed units) - preset, Config or realized bank to measure - type Any
@@ -361,7 +361,7 @@ def physics_heater_power_per_fsr(
 # `p_in_dbm` lists the optical powers.
 # at measurement power the shift includes the self-heating relief - the absorbed power changes with bias, so the ring temperature changes too.
 # P_in -> 0 removes it.
-# the primary prediction is at the measurement power (the first non-null entry, the G25 printed +4 dBm at the ring), because the protocol measured at power - P_in -> 0 is the variant without the relief.
+# the primary prediction is at the measurement power (the first non-null entry, the LIGHTMATTER_2025 printed +4 dBm at the ring), because the protocol measured at power - P_in -> 0 is the variant without the relief.
 # at power the minimum is read on a red (increasing wavelength) sweep.
 def physics_resonance_shift_vs_bias(
     plant: Any,  # plant = device (mixed units) - preset, Config or realized bank to measure - type Any

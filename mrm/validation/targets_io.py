@@ -143,7 +143,7 @@ ID_PATTERN = re.compile(r"^(CAL|VAL|BND|EXC)-(\d+)([a-z]?)$")   # for example CA
 # GENERATIONS - the product generation or source family of a number.
 PROVENANCE_WORDS = ("printed", "read-off", "calibrated", "inferred", "solver", "literature", "assumed",
                     "derived", "override", "private")
-GENERATIONS = ("G25", "G26", "EVK100", "L20", "M1000", "Guide", "OCP", "OCI", "GF", "PAT", "none")
+GENERATIONS = ("LIGHTMATTER_2025", "LIGHTMATTER_2026", "EVK100", "L20", "M1000", "Guide", "OCP", "OCI", "GF", "PAT", "none")
 STATUSES = ("active", "deferred", "unverified", "cross_check")
 KINDS = ("scalar", "interval", "curve", "set", "parametric", "contour_offsets", "inequality", "band")
 EXCLUDED_CATEGORIES = ("excluded", "closure_only", "hypothesis_only", "scenario_input", "prior_only",

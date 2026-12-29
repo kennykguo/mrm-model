@@ -31,7 +31,7 @@ from mrm.control.registry import assembly_register_controller
 # after a peak probe, normalize net monitor amplitude by nominal_peak/measured_peak.
 # regulation still holds a monitor setpoint after calibration.
 # laser power, gain, and dark-current changes can move its corresponding detuning.
-# nominal g26 target is about 0.77 of net peak.
+# nominal lightmatter_2026_eight_ring_transmitter target is about 0.77 of net peak.
 # a later power drop above -10*log10(0.77), about 1.1 dB, can put the target above the reachable peak and drive a fold crossing.
 # LOCK has no loss detector or reacquisition.
 # locked telemetry tests estimated error against lock_pm - it does not measure true detuning.

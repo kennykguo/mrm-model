@@ -3,8 +3,8 @@
 # a second order within two linewidths of a transmit line.
 extends: lightmatter_2026_eight_ring_transmitter
 meta:
-  name: g26_fsr_window_a
+  name: lightmatter_2026_eight_ring_transmitter_resonance_spacing_1_47_thz
   kind: corner
-  description: "g26 with uncertainty.fsr pinned to window_a (1.47 THz)"
+  description: "lightmatter_2026_eight_ring_transmitter with uncertainty.fsr pinned to window_a (1.47 THz)"
 alts:
   uncertainty.fsr: window_a

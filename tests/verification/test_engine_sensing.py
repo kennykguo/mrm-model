@@ -37,7 +37,7 @@ from mrm.sim import runner
 from mrm.sim.runner import _physics_run_python_controller
 
 
-def _load_config(preset="g26", overrides=()):
+def _load_config(preset="lightmatter_2026_eight_ring_transmitter", overrides=()):
     """A preset with config overrides (a list of "key=value" strings or a dict), warnings silenced."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -240,7 +240,7 @@ def _monitor_hw(N=8, **kw):
 
 def test_shared_converter_windows_cannot_overlap():
     """round_robin: C rings take turns on one integrating converter, so C windows must fit in one ADC period. The
-    g26 timing (2 us window, 4 us period) with C = 4 must be refused: ring 0 and ring 1 would integrate at once on
+    lightmatter_2026_eight_ring_transmitter timing (2 us window, 4 us period) with C = 4 must be refused: ring 0 and ring 1 would integrate at once on
     converter 0."""
     with pytest.raises(ValueError, match="overlapping windows"):
         _monitor_hw(integration_window_s=2e-6, channels_per_adc=4)
@@ -291,7 +291,7 @@ def test_rings_on_one_converter_share_its_dnl_and_inl():
 
 def test_background_fraction_multiplies_the_total_bus_power():
     """i_mon gains gain_scale R f P_bus with P_bus the bus power entering ring n summed over every line (3-8 x the
-    declared line's power in g26), which is what the schema doc now says."""
+    declared line's power in lightmatter_2026_eight_ring_transmitter), which is what the schema doc now says."""
     cur = {}
     for f in (0.0, 1e-4):
         cfg = _load_config(overrides={"ring.monitor.background_fraction": f})

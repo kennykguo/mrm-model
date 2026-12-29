@@ -22,7 +22,7 @@ from mrm.validation.reporting.definitions import (
     ARCHIVED_REPORTS,
     CODE_DEPS,
     DATA_ROOT,
-    G25_DEFAULT,
+    LIGHTMATTER_2025_DEFAULT,
     PARTS,
     PRESETS_DIR,
     REPO,
@@ -128,27 +128,27 @@ def _io_load_cfg(
                            alts=dict(alts) if alts else None)
 
 
-# select the G25 bench preset for `preset`.
-# use `g25` when supplied.
-# Otherwise replace the first g26 in the name with g25_test_vehicle if that preset exists.
-# Fall back to g25_test_vehicle.
-def helper_companion_g25(
-    preset: str,  # preset = device (1) - G26 preset named in the report - type str
-    g25: str | None = None,  # g25 = bench (1) - explicit G25 preset, or None to choose one from the G26 name - type str | None
-) -> str:  # return = bench (1) - G25 bench preset for the G25 targets - type str
-    # use g25 when supplied.
-    if g25:
-        return g25
-    # g26 uses the default G25 bench preset.
-    if preset == "g26":
-        return G25_DEFAULT
-    # replace the first g26 in the name with g25_test_vehicle.
-    candidate = preset.replace("g26", G25_DEFAULT, 1)
+# select the LIGHTMATTER_2025 bench preset for `preset`.
+# use `lightmatter_2025` when supplied.
+# Otherwise replace the first lightmatter_2026_eight_ring_transmitter in the name with lightmatter_2025_single_ring_test_device if that preset exists.
+# Fall back to lightmatter_2025_single_ring_test_device.
+def helper_companion_lightmatter_2025(
+    preset: str,  # preset = device (1) - LIGHTMATTER_2026 preset named in the report - type str
+    lightmatter_2025: str | None = None,  # lightmatter_2025 = bench (1) - explicit LIGHTMATTER_2025 preset, or None to choose one from the LIGHTMATTER_2026 name - type str | None
+) -> str:  # return = bench (1) - LIGHTMATTER_2025 bench preset for the LIGHTMATTER_2025 targets - type str
+    # use lightmatter_2025 when supplied.
+    if lightmatter_2025:
+        return lightmatter_2025
+    # lightmatter_2026_eight_ring_transmitter uses the default LIGHTMATTER_2025 bench preset.
+    if preset == "lightmatter_2026_eight_ring_transmitter":
+        return LIGHTMATTER_2025_DEFAULT
+    # replace the first lightmatter_2026_eight_ring_transmitter in the name with lightmatter_2025_single_ring_test_device.
+    candidate = preset.replace("lightmatter_2026_eight_ring_transmitter", LIGHTMATTER_2025_DEFAULT, 1)
     # use the renamed preset when the name changed and that preset file exists.
     if candidate != preset and (PRESETS_DIR / f"{candidate}.yaml").exists():
         return candidate
-    # fall back to g25_test_vehicle.
-    return G25_DEFAULT
+    # fall back to lightmatter_2025_single_ring_test_device.
+    return LIGHTMATTER_2025_DEFAULT
 
 
 # return the named corner presets used for the prediction band in section 1.
@@ -210,7 +210,7 @@ def io_validation_input_hashes(
 # Wall time since `t0` is in s.
 # Peak resident memory is in GB.
 def _packing_part_meta(
-    presets: Mapping[str, str],  # presets = devices (1) - preset name for each plant role, such as G26 and G25 - type Mapping[str, str]
+    presets: Mapping[str, str],  # presets = devices (1) - preset name for each plant role, such as LIGHTMATTER_2026 and LIGHTMATTER_2025 - type Mapping[str, str]
     t0: float,  # t0 = start (s) - perf_counter reading when the computation started - type float scalar
     **extra: Any,  # extra = fields (1) - additional metadata entries for this part - type Any
 ) -> dict:  # return = meta (mixed units) - time, commit, presets, config and target hashes, wall time in s, peak memory in GB and extra fields - type dict
@@ -274,7 +274,7 @@ def io_load_report_data(
     # look for the cache inside the assets folder first.
     path = directory / "report_data.json"
     # Only these named studies ship with calculated results. A custom device must supply its own evidence.
-    if not path.is_file() and preset in {"g26", "g26_calibrated"}:
+    if not path.is_file() and preset in {"lightmatter_2026_eight_ring_transmitter", "lightmatter_2026_eight_ring_transmitter_calibrated"}:
         # fall back to the archived cache of that study.
         path = ARCHIVED_REPORTS / preset / "report_data.json"
     # A first run for a new device starts with zero computed sections.
@@ -326,10 +326,10 @@ def _helper_frozen_block(
     return doc_text[a:b + len(targets_io.FROZEN_END)]
 
 
-# read the report-stamp record - preset, g25_preset, date, commit and dirty.
+# read the report-stamp record - preset, lightmatter_2025_preset, date, commit and dirty.
 def io_read_stamp(
     text: str,  # text = report (1) - Markdown report that may contain a report-stamp comment - type str
-) -> dict | None:  # return = stamp (1) - preset, g25_preset, date, commit and dirty, or None without a stamp - type dict | None
+) -> dict | None:  # return = stamp (1) - preset, lightmatter_2025_preset, date, commit and dirty, or None without a stamp - type dict | None
     m = STAMP_RE.search(text)
     # a report without a stamp gives None.
     return json.loads(m.group(1)) if m else None
@@ -385,8 +385,8 @@ def _validation_staleness(
             if name in config_hash_now and config_hash_now[name] != h:
                 out.append(f"{p}: preset {name} changed since it was computed (config hash {h} -> "
                            f"{config_hash_now[name]})")
-        # A G25 companion can change names while the former bench still exists and has the same hash.
-        expected_roles = ("G26", "G25") if p in ("predictions", "identifiability") else ("G26",)
+        # A LIGHTMATTER_2025 companion can change names while the former bench still exists and has the same hash.
+        expected_roles = ("LIGHTMATTER_2026", "LIGHTMATTER_2025") if p in ("predictions", "identifiability") else ("LIGHTMATTER_2026",)
         recorded_devices = meta.get("presets") or {}
         for role in expected_roles:
             # report a role whose recorded device differs from the requested preset.

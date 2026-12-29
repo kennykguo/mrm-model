@@ -2,7 +2,7 @@
  "schema": "mrm.calibration.fit/1",
  "created_utc": "2026-10-16T02:43:48Z",
  "git_commit": "b92c519-dirty",
- "stale": "STALE (known issue, docs/KNOWN_ISSUES.md): this fit (2026-10-16T02:43:48Z, commit b92c519) predates the params review fixes params-1 to -13 (docs/CHANGELOG.md, 2026-10-16); g26_calibrated and g25_test_vehicle_calibrated, generated from it, inherit those g26 changes, but their fitted values were fitted on the model before them (the recomputed chi2 of the loss-mechanism CAL-2 fits is 7.77 against the recorded 7.51, from the secant beta). No refit was run; refit (python -m mrm.calibration) when the real device parameters arrive. docs/handoff/calibration.md",
+ "stale": "STALE (known issue, docs/KNOWN_ISSUES.md): this fit (2026-10-16T02:43:48Z, commit b92c519) predates the params review fixes params-1 to -13 (docs/CHANGELOG.md, 2026-10-16); lightmatter_2026_eight_ring_transmitter_calibrated and lightmatter_2025_single_ring_test_device_calibrated, generated from it, inherit those lightmatter_2026_eight_ring_transmitter changes, but their fitted values were fitted on the model before them (the recomputed chi2 of the loss-mechanism CAL-2 fits is 7.77 against the recorded 7.51, from the secant beta). No refit was run; refit (python -m mrm.calibration) when the real device parameters arrive. docs/handoff/calibration.md",
  "reject_lr": 0.05,
  "context": {
   "device": {
@@ -58,7 +58,7 @@
     "max_abs_residual": 0.0,
     "z": null
    },
-   "plant_after": "g25_test_vehicle_calibrated",
+   "plant_after": "lightmatter_2025_single_ring_test_device_calibrated",
    "fit": true
   },
   "CAL-2": {
@@ -96,7 +96,7 @@
     "max_abs_residual": 11.40014947506624,
     "z": 22.80029895013248
    },
-   "plant_after": "g25_test_vehicle_calibrated",
+   "plant_after": "lightmatter_2025_single_ring_test_device_calibrated",
    "fit": true
   },
   "CAL-3a": {
@@ -124,7 +124,7 @@
     "max_abs_residual": 5.099371402295105e-05,
     "z": 0.001019874280459021
    },
-   "plant_after": "g25_test_vehicle_calibrated",
+   "plant_after": "lightmatter_2025_single_ring_test_device_calibrated",
    "fit": true
   },
   "CAL-3b": {
@@ -152,7 +152,7 @@
     "max_abs_residual": 1.4355432966794979e-06,
     "z": 0.0002871086593358996
    },
-   "plant_after": "g25_test_vehicle_calibrated",
+   "plant_after": "lightmatter_2025_single_ring_test_device_calibrated",
    "fit": true
   },
   "CAL-4": {
@@ -206,7 +206,7 @@
     "max_abs_residual": 1.8891238065326306,
     "z": 47.228095163315764
    },
-   "plant_after": "g25_test_vehicle_calibrated",
+   "plant_after": "lightmatter_2025_single_ring_test_device_calibrated",
    "fit": true
   },
   "CAL-5": {
@@ -238,7 +238,7 @@
     "max_abs_residual": 6.597546711773916,
     "z": 1.3195093423547832
    },
-   "plant_after": "g25_test_vehicle_calibrated",
+   "plant_after": "lightmatter_2025_single_ring_test_device_calibrated",
    "fit": true
   },
   "CAL-6": {
@@ -262,7 +262,7 @@
     "max_abs_residual": null,
     "z": null
    },
-   "plant_after": "g26_calibrated",
+   "plant_after": "lightmatter_2026_eight_ring_transmitter_calibrated",
    "fit": false
   },
   "CAL-7": {
@@ -286,7 +286,7 @@
     "max_abs_residual": 4.755633807640436e-06,
     "z": 4.755633807640436e-05
    },
-   "plant_after": "g25_test_vehicle_calibrated",
+   "plant_after": "lightmatter_2025_single_ring_test_device_calibrated",
    "fit": true
   },
   "CAL-8": {
@@ -310,7 +310,7 @@
     "max_abs_residual": 0.0024778383856354225,
     "z": 0.004955676771270845
    },
-   "plant_after": "g26_calibrated",
+   "plant_after": "lightmatter_2026_eight_ring_transmitter_calibrated",
    "fit": true
   },
   "CAL-9a": {
@@ -340,7 +340,7 @@
     "max_abs_residual": 15799.829904592509,
     "z": 52.66609968197503
    },
-   "plant_after": "g26_calibrated",
+   "plant_after": "lightmatter_2026_eight_ring_transmitter_calibrated",
    "fit": true
   },
   "CAL-9b": {
@@ -370,7 +370,7 @@
     "max_abs_residual": 28395.718887216957,
     "z": 129.96575087490453
    },
-   "plant_after": "g26_calibrated",
+   "plant_after": "lightmatter_2026_eight_ring_transmitter_calibrated",
    "fit": true
   },
   "CAL-9c": {
@@ -400,7 +400,7 @@
     "max_abs_residual": 16705.10852369362,
     "z": 83.5255426184681
    },
-   "plant_after": "g26_calibrated",
+   "plant_after": "lightmatter_2026_eight_ring_transmitter_calibrated",
    "fit": true
   },
   "CAL-10": {
@@ -428,7 +428,7 @@
     "max_abs_residual": 1.3317740134776699,
     "z": 0.6658870067388349
    },
-   "plant_after": "g25_test_vehicle_calibrated",
+   "plant_after": "lightmatter_2025_single_ring_test_device_calibrated",
    "fit": true
   },
   "CAL-11": {
@@ -458,7 +458,7 @@
     "max_abs_residual": 0.0,
     "z": null
    },
-   "plant_after": "g25_test_vehicle_calibrated",
+   "plant_after": "lightmatter_2025_single_ring_test_device_calibrated",
    "fit": true
   },
   "CAL-12a": {
@@ -482,7 +482,7 @@
     "max_abs_residual": -0.0,
     "z": null
    },
-   "plant_after": "g26_calibrated",
+   "plant_after": "lightmatter_2026_eight_ring_transmitter_calibrated",
    "fit": true
   },
   "CAL-12b": {
@@ -518,7 +518,7 @@
     "max_abs_residual": 0.025572797453125018,
     "z": 0.025572797453125018
    },
-   "plant_after": "g26_calibrated",
+   "plant_after": "lightmatter_2026_eight_ring_transmitter_calibrated",
    "fit": true
   },
   "CAL-12c": {
@@ -542,7 +542,7 @@
     "max_abs_residual": 0.0002648182783929996,
     "z": null
    },
-   "plant_after": "g26_calibrated",
+   "plant_after": "lightmatter_2026_eight_ring_transmitter_calibrated",
    "fit": true
   },
   "CAL-12d": {
@@ -566,7 +566,7 @@
     "max_abs_residual": 0.0,
     "z": null
    },
-   "plant_after": "g26_calibrated",
+   "plant_after": "lightmatter_2026_eight_ring_transmitter_calibrated",
    "fit": true
   },
   "CAL-13a": {
@@ -2652,7 +2652,7 @@
     "max_abs_residual": 0.01452806808540873,
     "z": null
    },
-   "plant_after": "g26_calibrated",
+   "plant_after": "lightmatter_2026_eight_ring_transmitter_calibrated",
    "fit": true
   },
   "CAL-13b": {
@@ -2680,7 +2680,7 @@
     "max_abs_residual": 6.932811745110939,
     "z": null
    },
-   "plant_after": "g26_calibrated",
+   "plant_after": "lightmatter_2026_eight_ring_transmitter_calibrated",
    "fit": true
   },
   "CAL-14": {
@@ -2704,7 +2704,7 @@
     "max_abs_residual": 3.141687094085652,
     "z": 31.416870940856516
    },
-   "plant_after": "g26_calibrated",
+   "plant_after": "lightmatter_2026_eight_ring_transmitter_calibrated",
    "fit": true
   }
  },
@@ -2856,7 +2856,7 @@
      "n_evals": 120,
      "runtime_s": 41.41855311393738,
      "fixed": {
-      "preset": "g25_test_vehicle",
+      "preset": "lightmatter_2025_single_ring_test_device",
       "thermo_optic": "H_solver",
       "swept_device_r_cold": "median x nuisance (log prior sigma 0.0608)",
       "driver": "bench voltage source, TCR solved",
@@ -2962,7 +2962,7 @@
      "n_evals": 103,
      "runtime_s": 34.13644886016846,
      "fixed": {
-      "preset": "g25_test_vehicle",
+      "preset": "lightmatter_2025_single_ring_test_device",
       "thermo_optic": "H_solver",
       "swept_device_r_cold": "median x nuisance (log prior sigma 0.0608)",
       "driver": "bench voltage source, TCR solved",
@@ -3068,7 +3068,7 @@
      "n_evals": 98,
      "runtime_s": 37.143150091171265,
      "fixed": {
-      "preset": "g25_test_vehicle",
+      "preset": "lightmatter_2025_single_ring_test_device",
       "thermo_optic": "H86",
       "swept_device_r_cold": "median x nuisance (log prior sigma 0.0608)",
       "driver": "bench voltage source, TCR solved",
@@ -3174,7 +3174,7 @@
      "n_evals": 97,
      "runtime_s": 33.55522894859314,
      "fixed": {
-      "preset": "g25_test_vehicle",
+      "preset": "lightmatter_2025_single_ring_test_device",
       "thermo_optic": "H86",
       "swept_device_r_cold": "median x nuisance (log prior sigma 0.0608)",
       "driver": "bench voltage source, TCR solved",
@@ -5024,7 +5024,7 @@
      "n_evals": 395,
      "runtime_s": 75.85079312324524,
      "fixed": {
-      "preset": "g25_test_vehicle",
+      "preset": "lightmatter_2025_single_ring_test_device",
       "ring.optics.dln_alpha_dt_ring_per_k": 0.0,
       "ring.optics.dln_alpha_dt_heater_per_k": 0.0,
       "topology": "add_drop (own)"
@@ -5141,7 +5141,7 @@
      "n_evals": 494,
      "runtime_s": 127.41686916351318,
      "fixed": {
-      "preset": "g25_test_vehicle",
+      "preset": "lightmatter_2025_single_ring_test_device",
       "ring.optics.dln_alpha_dt_ring_per_k": 0.0,
       "ring.optics.dln_alpha_dt_heater_per_k": 0.0,
       "topology": "add_drop (own)"
@@ -5251,7 +5251,7 @@
      "n_evals": 267,
      "runtime_s": 80.88831305503845,
      "fixed": {
-      "preset": "g25_test_vehicle",
+      "preset": "lightmatter_2025_single_ring_test_device",
       "ring.optics.dln_alpha_dt_ring_per_k": 0.0,
       "ring.optics.dln_alpha_dt_heater_per_k": 0.0,
       "topology": "add_drop (own)"
@@ -5368,7 +5368,7 @@
      "n_evals": 567,
      "runtime_s": 171.26840591430664,
      "fixed": {
-      "preset": "g25_test_vehicle",
+      "preset": "lightmatter_2025_single_ring_test_device",
       "ring.optics.dln_alpha_dt_ring_per_k": 0.0,
       "ring.optics.dln_alpha_dt_heater_per_k": 0.0,
       "topology": "add_drop (own)"
@@ -5486,7 +5486,7 @@
      "n_evals": 296,
      "runtime_s": 65.6880578994751,
      "fixed": {
-      "preset": "g25_test_vehicle",
+      "preset": "lightmatter_2025_single_ring_test_device",
       "ring.optics.dln_alpha_dt_heater_per_k": 0.0,
       "ring.optics.dln_kappa2_through_dlambda_per_nm": 0.00766997927990114,
       "topology": "add_drop (own)"
@@ -5603,7 +5603,7 @@
      "n_evals": 1255,
      "runtime_s": 339.5794141292572,
      "fixed": {
-      "preset": "g25_test_vehicle",
+      "preset": "lightmatter_2025_single_ring_test_device",
       "ring.optics.dln_alpha_dt_heater_per_k": 0.0,
       "ring.optics.dln_kappa2_through_dlambda_per_nm": 0.00766997927990114,
       "topology": "add_drop (own)"
@@ -5721,7 +5721,7 @@
      "n_evals": 252,
      "runtime_s": 103.67839813232422,
      "fixed": {
-      "preset": "g25_test_vehicle",
+      "preset": "lightmatter_2025_single_ring_test_device",
       "ring.optics.dln_alpha_dt_heater_per_k": 0.0,
       "ring.optics.dln_kappa2_through_dlambda_per_nm": 0.00766997927990114,
       "topology": "add_drop (own)"
@@ -5838,7 +5838,7 @@
      "n_evals": 407,
      "runtime_s": 179.35328912734985,
      "fixed": {
-      "preset": "g25_test_vehicle",
+      "preset": "lightmatter_2025_single_ring_test_device",
       "ring.optics.dln_alpha_dt_heater_per_k": 0.0,
       "ring.optics.dln_kappa2_through_dlambda_per_nm": 0.00766997927990114,
       "topology": "add_drop (own)"
@@ -5940,7 +5940,7 @@
      "n_evals": 259,
      "runtime_s": 64.38658905029297,
      "fixed": {
-      "preset": "g25_test_vehicle",
+      "preset": "lightmatter_2025_single_ring_test_device",
       "ring.optics.dln_alpha_dt_ring_per_k": 0.0,
       "ring.optics.dln_kappa2_through_dlambda_per_nm": 0.00766997927990114,
       "topology": "add_drop (own)"
@@ -6057,7 +6057,7 @@
      "n_evals": 442,
      "runtime_s": 73.02602291107178,
      "fixed": {
-      "preset": "g25_test_vehicle",
+      "preset": "lightmatter_2025_single_ring_test_device",
       "ring.optics.dln_alpha_dt_ring_per_k": 0.0,
       "ring.optics.dln_kappa2_through_dlambda_per_nm": 0.00766997927990114,
       "topology": "add_drop (own)"
@@ -6175,7 +6175,7 @@
      "n_evals": 256,
      "runtime_s": 40.64891600608826,
      "fixed": {
-      "preset": "g25_test_vehicle",
+      "preset": "lightmatter_2025_single_ring_test_device",
       "ring.optics.dln_alpha_dt_ring_per_k": 0.0,
       "ring.optics.dln_kappa2_through_dlambda_per_nm": 0.00766997927990114,
       "topology": "add_drop (own)"
@@ -6283,7 +6283,7 @@
      "n_evals": 318,
      "runtime_s": 65.96621799468994,
      "fixed": {
-      "preset": "g25_test_vehicle",
+      "preset": "lightmatter_2025_single_ring_test_device",
       "ring.optics.dln_alpha_dt_ring_per_k": 0.0,
       "ring.optics.dln_kappa2_through_dlambda_per_nm": 0.00766997927990114,
       "topology": "add_drop (own)"
@@ -6362,7 +6362,7 @@
      "n_evals": 164,
      "runtime_s": 23.928478002548218,
      "fixed": {
-      "preset": "g25_test_vehicle",
+      "preset": "lightmatter_2025_single_ring_test_device",
       "ring.optics.dln_alpha_dt_ring_per_k": 0.0,
       "ring.optics.dln_alpha_dt_heater_per_k": 0.0,
       "topology": "add_drop (own)",
@@ -8344,12 +8344,12 @@
       "within_tolerance": true
      },
      "hypothesis": "under/dispersion/floor",
-     "note": "calibration (CAL-1, CAL-2, hypothesis under/dispersion/floor): best fit 0.02225, 95 % profile 0.008772-0.02834 over the non-rejected hypotheses (0.49 of the prior 0-0.04, fit bounds 0-4 %/nm (no declared leaf range; ~3x femwell 1.3-1.5 %/nm, 05 t02; rib160 artefact 0.77 %/nm)); kept: no declared prior range (fit bounds only), so the half-prior rule cannot apply; was 0.00766997927990114 (solver(assumed-geometry)). g26_calibrated writes this fit as the leaf value (the nominal world, uncertainty.er_mechanism 'dispersion') and keeps the solver value as the alternative 'solver', which the loss-mechanism worlds select (07 P1-5: they take the solver dispersion). The value is conditional on the dispersion mechanism, which the data do not prefer over the loss mechanisms (docs/handoff/calibration.md)",
+     "note": "calibration (CAL-1, CAL-2, hypothesis under/dispersion/floor): best fit 0.02225, 95 % profile 0.008772-0.02834 over the non-rejected hypotheses (0.49 of the prior 0-0.04, fit bounds 0-4 %/nm (no declared leaf range; ~3x femwell 1.3-1.5 %/nm, 05 t02; rib160 artefact 0.77 %/nm)); kept: no declared prior range (fit bounds only), so the half-prior rule cannot apply; was 0.00766997927990114 (solver(assumed-geometry)). lightmatter_2026_eight_ring_transmitter_calibrated writes this fit as the leaf value (the nominal world, uncertainty.er_mechanism 'dispersion') and keeps the solver value as the alternative 'solver', which the loss-mechanism worlds select (07 P1-5: they take the solver dispersion). The value is conditional on the dispersion mechanism, which the data do not prefer over the loss mechanisms (docs/handoff/calibration.md)",
      "alternatives": {
       "cal_dispersion": {
        "value": 0.02224888349812142,
        "provenance": "assumed",
-       "note": "calibration (CAL-1, CAL-2, hypothesis under/dispersion/floor): best fit 0.02225, 95 % profile 0.008772-0.02834 over the non-rejected hypotheses (0.49 of the prior 0-0.04, fit bounds 0-4 %/nm (no declared leaf range; ~3x femwell 1.3-1.5 %/nm, 05 t02; rib160 artefact 0.77 %/nm)); kept: no declared prior range (fit bounds only), so the half-prior rule cannot apply; was 0.00766997927990114 (solver(assumed-geometry)). g26_calibrated writes this fit as the leaf value (the nominal world, uncertainty.er_mechanism 'dispersion') and keeps the solver value as the alternative 'solver', which the loss-mechanism worlds select (07 P1-5: they take the solver dispersion). The value is conditional on the dispersion mechanism, which the data do not prefer over the loss mechanisms (docs/handoff/calibration.md)"
+       "note": "calibration (CAL-1, CAL-2, hypothesis under/dispersion/floor): best fit 0.02225, 95 % profile 0.008772-0.02834 over the non-rejected hypotheses (0.49 of the prior 0-0.04, fit bounds 0-4 %/nm (no declared leaf range; ~3x femwell 1.3-1.5 %/nm, 05 t02; rib160 artefact 0.77 %/nm)); kept: no declared prior range (fit bounds only), so the half-prior rule cannot apply; was 0.00766997927990114 (solver(assumed-geometry)). lightmatter_2026_eight_ring_transmitter_calibrated writes this fit as the leaf value (the nominal world, uncertainty.er_mechanism 'dispersion') and keeps the solver value as the alternative 'solver', which the loss-mechanism worlds select (07 P1-5: they take the solver dispersion). The value is conditional on the dispersion mechanism, which the data do not prefer over the loss mechanisms (docs/handoff/calibration.md)"
       }
      },
      "range": null,
@@ -8938,7 +8938,7 @@
      "n_evals": 4,
      "runtime_s": 2.2386927604675293,
      "fixed": {
-      "preset": "g25_test_vehicle",
+      "preset": "lightmatter_2025_single_ring_test_device",
       "p_in": "-> 0 (cold cavity)",
       "heater_v": 0.0
      },
@@ -9140,7 +9140,7 @@
       "delta_aic": 0.6181249392719668
      }
     ],
-    "note": "measurement power of the G25 bias ladder"
+    "note": "measurement power of the LIGHTMATTER_2025 bias ladder"
    },
    "fits": {
     "analytic/p_in_4dbm": {
@@ -9182,7 +9182,7 @@
      "n_evals": 24,
      "runtime_s": 39.30094003677368,
      "fixed": {
-      "preset": "g25_test_vehicle",
+      "preset": "lightmatter_2025_single_ring_test_device",
       "junction_model": "analytic",
       "p_in_dbm": 4.0,
       "v_bi_v": "preset",
@@ -9229,7 +9229,7 @@
      "n_evals": 6,
      "runtime_s": 1.1288611888885498,
      "fixed": {
-      "preset": "g25_test_vehicle",
+      "preset": "lightmatter_2025_single_ring_test_device",
       "junction_model": "analytic",
       "p_in_dbm": null,
       "v_bi_v": "preset",
@@ -9488,7 +9488,7 @@
       "within_tolerance": true
      },
      "hypothesis": "analytic/p_in_4dbm",
-     "note": "calibration (CAL-5, hypothesis analytic/p_in_4dbm): best fit 93.64, 95 % profile 65.69-95 over the non-rejected hypotheses (0.65 of the prior 50-95, leaf range [50, 95]); kept: width 0.65 of the prior > 0.5; interval reaches the prior bound (open); 2 disjoint intervals across hypotheses; was 72.5 (inferred). 07 P1-7: the relief removed at the measurement power; the G25 power is unpublished, so the P_in -> 0 fit is kept as the alternative 'cal5_p_in_0'. In the analytic mode the fill fraction cancels from the DC shift (the ring-level efficiency is this leaf)",
+     "note": "calibration (CAL-5, hypothesis analytic/p_in_4dbm): best fit 93.64, 95 % profile 65.69-95 over the non-rejected hypotheses (0.65 of the prior 50-95, leaf range [50, 95]); kept: width 0.65 of the prior > 0.5; interval reaches the prior bound (open); 2 disjoint intervals across hypotheses; was 72.5 (inferred). 07 P1-7: the relief removed at the measurement power; the LIGHTMATTER_2025 power is unpublished, so the P_in -> 0 fit is kept as the alternative 'cal5_p_in_0'. In the analytic mode the fill fraction cancels from the DC shift (the ring-level efficiency is this leaf)",
      "alternatives": {
       "cal5_p_in_0": {
        "value": 72.51775388131595,
@@ -9582,7 +9582,7 @@
      "n_evals": 18,
      "runtime_s": 3.5187201499938965,
      "fixed": {
-      "preset": "g25_test_vehicle",
+      "preset": "lightmatter_2025_single_ring_test_device",
       "detuning": "max_slope (primary)",
       "r_drv_ohm": "plant (50)"
      },
@@ -9632,7 +9632,7 @@
      "n_evals": 14,
      "runtime_s": 2.713465929031372,
      "fixed": {
-      "preset": "g25_test_vehicle",
+      "preset": "lightmatter_2025_single_ring_test_device",
       "detuning": "max_slope (primary)",
       "r_drv_ohm": "plant (50)"
      },
@@ -9684,7 +9684,7 @@
      "n_evals": 21,
      "runtime_s": 3.9326610565185547,
      "fixed": {
-      "preset": "g25_test_vehicle",
+      "preset": "lightmatter_2025_single_ring_test_device",
       "detuning": "max_slope (primary)",
       "r_drv_ohm": "plant (50)"
      },
@@ -10061,7 +10061,7 @@
       "delta_aic": 43.573633881241136
      }
     ],
-    "note": "lock set-point of the G26 loop"
+    "note": "lock set-point of the LIGHTMATTER_2026 loop"
    },
    "fits": {
     "setpoint=half_max": {
@@ -10097,7 +10097,7 @@
      "n_evals": 12,
      "runtime_s": 4.698657035827637,
      "fixed": {
-      "preset": "g26",
+      "preset": "lightmatter_2026_eight_ring_transmitter",
       "setpoint": "half_max",
       "lines": "all",
       "p_in": "preset line power"
@@ -10137,7 +10137,7 @@
      "n_evals": 18,
      "runtime_s": 6.700960159301758,
      "fixed": {
-      "preset": "g26",
+      "preset": "lightmatter_2026_eight_ring_transmitter",
       "setpoint": "peak",
       "lines": "all",
       "p_in": "preset line power"
@@ -10177,7 +10177,7 @@
      "n_evals": 20,
      "runtime_s": 7.526620149612427,
      "fixed": {
-      "preset": "g26",
+      "preset": "lightmatter_2026_eight_ring_transmitter",
       "setpoint": "oracle",
       "lines": "all",
       "p_in": "preset line power"
@@ -10510,7 +10510,7 @@
      "n_evals": 18,
      "runtime_s": 3.5892159938812256,
      "fixed": {
-      "preset": "g26",
+      "preset": "lightmatter_2026_eight_ring_transmitter",
       "mode": "oracle",
       "p_in_dbm": 0.0,
       "level_convention": "preset (centered)"
@@ -10550,7 +10550,7 @@
      "n_evals": 14,
      "runtime_s": 2.8998169898986816,
      "fixed": {
-      "preset": "g26",
+      "preset": "lightmatter_2026_eight_ring_transmitter",
       "mode": "setpoint_lock",
       "p_in_dbm": 0.0,
       "level_convention": "preset (centered)"
@@ -11541,8 +11541,8 @@
      "n_evals": 76,
      "runtime_s": 102.36163306236267,
      "fixed": {
-      "preset": "g26",
-      "driver_mode": "voltage (g26 nominal)",
+      "preset": "lightmatter_2026_eight_ring_transmitter",
+      "driver_mode": "voltage (lightmatter_2026_eight_ring_transmitter nominal)",
       "thermo_optic": "H_solver",
       "aggressor_referencing": "temperature",
       "aggressor_model": "uniform",
@@ -12000,8 +12000,8 @@
      "n_evals": 100,
      "runtime_s": 120.14970207214355,
      "fixed": {
-      "preset": "g26",
-      "driver_mode": "voltage (g26 nominal)",
+      "preset": "lightmatter_2026_eight_ring_transmitter",
+      "driver_mode": "voltage (lightmatter_2026_eight_ring_transmitter nominal)",
       "thermo_optic": "H86",
       "aggressor_referencing": "temperature",
       "aggressor_model": "uniform",
@@ -12459,8 +12459,8 @@
      "n_evals": 71,
      "runtime_s": 101.48052883148193,
      "fixed": {
-      "preset": "g26",
-      "driver_mode": "voltage (g26 nominal)",
+      "preset": "lightmatter_2026_eight_ring_transmitter",
+      "driver_mode": "voltage (lightmatter_2026_eight_ring_transmitter nominal)",
       "thermo_optic": "H_solver",
       "aggressor_referencing": "resonance",
       "aggressor_model": "uniform",
@@ -12918,8 +12918,8 @@
      "n_evals": 87,
      "runtime_s": 148.65020322799683,
      "fixed": {
-      "preset": "g26",
-      "driver_mode": "voltage (g26 nominal)",
+      "preset": "lightmatter_2026_eight_ring_transmitter",
+      "driver_mode": "voltage (lightmatter_2026_eight_ring_transmitter nominal)",
       "thermo_optic": "H86",
       "aggressor_referencing": "resonance",
       "aggressor_model": "uniform",
@@ -13689,7 +13689,7 @@
      "n_evals": 18,
      "runtime_s": 5.180996656417847,
      "fixed": {
-      "preset": "g26",
+      "preset": "lightmatter_2026_eight_ring_transmitter",
       "worlds": 256,
       "clip_ghz": 20.0
      },

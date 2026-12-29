@@ -1,4 +1,4 @@
-"""TLC priors from the nominal G26 design (mrm/control/tlc/priors.py). Expected values come from the nominal model
+"""TLC priors from the nominal LIGHTMATTER_2026 design (mrm/control/tlc/priors.py). Expected values come from the nominal model
 and the preset (mrm.control.models, spec.nominal), not from the priors code itself."""
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from mrm.control import models as M
 from mrm.control.api import ControllerSpec
 from mrm.control.knowledge import KnowledgeError
 from mrm.control.tlc.core import TLC
-from mrm.control.tlc.priors import assembly_g26_priors
+from mrm.control.tlc.priors import assembly_lightmatter_2026_priors
 from mrm.control.tlc.tone_plan import validation_tone_plan_collisions
 from mrm.control.tlc.units import physics_pm_per_ghz
 
@@ -20,13 +20,13 @@ TIER = "controller_interface.knowledge=[line_grid,ring_to_line,model_nominal]"
 
 @pytest.fixture(scope="module")
 def spec():
-    cfg = P.io_load_device("g26", overrides=[TIER])
+    cfg = P.io_load_device("lightmatter_2026_eight_ring_transmitter", overrides=[TIER])
     return ControllerSpec.assembly_from_config(cfg, n_batch=1, nominal=cfg)
 
 
 @pytest.fixture(scope="module")
 def priors(spec):
-    return assembly_g26_priors(spec)
+    return assembly_lightmatter_2026_priors(spec)
 
 
 @pytest.fixture(scope="module")
@@ -35,9 +35,9 @@ def ppg(spec):
 
 
 def test_needs_model_nominal():
-    cfg = P.io_load_device("g26")
+    cfg = P.io_load_device("lightmatter_2026_eight_ring_transmitter")
     with pytest.raises(KnowledgeError):
-        assembly_g26_priors(ControllerSpec.assembly_from_config(cfg, n_batch=1, nominal=cfg))
+        assembly_lightmatter_2026_priors(ControllerSpec.assembly_from_config(cfg, n_batch=1, nominal=cfg))
 
 
 def test_kappa_is_the_nominal_tuning_slope_at_the_operating_temperature(spec, priors, ppg):
@@ -62,7 +62,7 @@ def test_heater_paths_sum_to_the_nominal_heater_to_ring_gain(spec, priors):
     pp_nom = M.assembly_nominal_plant_params(spec.nominal.assembly_nominal_model_config())
     z = float(np.ravel(pp_nom.thermal.z_heater_ring_k_per_w)[0])
     assert priors.pp.r_hf + priors.pp.r_hs == pytest.approx(z, rel=1e-9)
-    assert priors.pp.tau_hf < 5e-6 < priors.pp.tau_hs < 50e-6                 # G26 poles: 3.2 us and 13 us
+    assert priors.pp.tau_hf < 5e-6 < priors.pp.tau_hs < 50e-6                 # LIGHTMATTER_2026 poles: 3.2 us and 13 us
 
 
 def test_core_dc_level_is_the_nominal_drop_peak_level(priors):
@@ -90,7 +90,7 @@ def test_controller_params_for_eight_rings_at_250ks(spec, priors):
 
 
 def test_nrz_swing_is_tens_of_pm(priors, ppg):
-    assert 20 < priors.pp.mod_shift * np.mean(ppg) < 50                     # G26 nominal: about 33 pm
+    assert 20 < priors.pp.mod_shift * np.mean(ppg) < 50                     # LIGHTMATTER_2026 nominal: about 33 pm
 
 
 def test_r13_er_floor_is_dropped_only_because_b6_finds_no_setpoint(priors):
@@ -108,14 +108,14 @@ def test_core_builds_and_steps_with_the_priors(priors):
     assert seq.shape == (10, 8) and np.all(np.isfinite(seq))
 
 
-@pytest.mark.parametrize("corner", ["g26_fast_thermal", "g26_slow_thermal", "g26_textbook_thermal"])
+@pytest.mark.parametrize("corner", ["lightmatter_2026_eight_ring_transmitter_fast_heat_response", "lightmatter_2026_eight_ring_transmitter_slow_heat_response", "lightmatter_2026_eight_ring_transmitter_textbook_heat_response"])
 def test_heater_paths_follow_the_corner_poles(corner):
     """The fast path takes the fastest sub-ms pole and the slow path the rest, whatever the time scales."""
     import yaml
     from pathlib import Path
     alts = yaml.safe_load((Path(P.__file__).parent / "presets" / f"{corner}.yaml").read_text()).get("alts", {})
-    cfg = P.io_load_device("g26", overrides=[TIER], alts=alts)
-    pr = assembly_g26_priors(ControllerSpec.assembly_from_config(cfg, n_batch=1, nominal=cfg))
+    cfg = P.io_load_device("lightmatter_2026_eight_ring_transmitter", overrides=[TIER], alts=alts)
+    pr = assembly_lightmatter_2026_priors(ControllerSpec.assembly_from_config(cfg, n_batch=1, nominal=cfg))
     pp_nom = M.assembly_nominal_plant_params(cfg)
     assert pr.pp.r_hf + pr.pp.r_hs == pytest.approx(float(np.ravel(pp_nom.thermal.z_heater_ring_k_per_w)[0]))
     assert 0 < pr.pp.tau_hf < pr.pp.tau_hs < 1e-3 and pr.pp.r_hf > 0 and pr.pp.r_hs > 0

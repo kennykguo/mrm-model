@@ -15,8 +15,8 @@ PRESETS_DIR = REPO / "mrm" / "params" / "presets"
 COMPARE_FILE = REPO / "experiments" / "study-compare-locks.yaml"    # the section-5 compare experiment
 # computed (cached) parts of the report data
 PARTS = ("predictions", "identifiability", "sensitivity", "ranking")
-G25_DEFAULT = "g25_test_vehicle"                    # G25 bench of g26, and of a preset without a G25 companion
-# JSON report stamp - commit, date, dirty, g25_preset and preset. io_read_stamp reads it back.
+LIGHTMATTER_2025_DEFAULT = "lightmatter_2025_single_ring_test_device"                    # LIGHTMATTER_2025 bench of lightmatter_2026_eight_ring_transmitter, and of a preset without a LIGHTMATTER_2025 companion
+# JSON report stamp - commit, date, dirty, lightmatter_2025_preset and preset. io_read_stamp reads it back.
 STAMP_RE = re.compile(r"<!-- report-stamp (\{.*?\}) -->")
 
 # protocol sources whose changes make a cached part stale.
@@ -106,13 +106,13 @@ CLOSURE_ROWS: tuple[tuple[str, str, str], ...] = (
     ("heater-efficiency", "Heater efficiency", "0.44 nm/mW (printed) . 0.405 (median at 10.3 nm) . 0.348 (swept "
      "device at 1.195 V)"),
     ("rth", "R_th", "4.7 K/mW under H86 . about 6.1 K/mW under H_solver . 2.9 to 11.4 K/mW across heater families"),
-    ("reloma-level", "relOMA level", "-2.1 to -3.0 dB printed . -5.9 to -8.1 dB for a G25-like drive . requires "
+    ("reloma-level", "relOMA level", "-2.1 to -3.0 dB printed . -5.9 to -8.1 dB for a LIGHTMATTER_2025-like drive . requires "
      "170 to 230 pm at Q 3500"),
     ("reloma-curvature", "relOMA curvature", "k about 0.67 dB/degC^2 implies FWHM/(dlambda/dT) about 6 to 8 K only, "
      "in tension with Q 3500 and every dlambda/dT hypothesis unless the swing or Q differ (k is a secant, EXC-4)"),
     ("aggressor-rate", "Aggressor rate", "808 degC/s x 100 ms = 80.8 K (a mean rate) . slide-10 peak about 2200 "
      "degC/s (rectified sine: 2127) . a symmetric triangle would need 1600 degC/s"),
-    ("g25-topology", "G25 TX topology", "all-pass in the paper schematic . input/thru/drop micrograph on later "
+    ("lightmatter_2025-topology", "LIGHTMATTER_2025 TX topology", "all-pass in the paper schematic . input/thru/drop micrograph on later "
      "slides"),
     ("eo-bandwidth", "EO bandwidth", "35.4 against 34.1 GHz at -2 V . 66.8 GHz (peaked, single device, generation "
      "unclear)"),
@@ -120,14 +120,14 @@ CLOSURE_ROWS: tuple[tuple[str, str, str], ...] = (
     ("crosstalk-dynamics", "Ring-to-ring crosstalk and far floor",
      "imec, natural convection and an EIC on top (04 X1, X2): 3 % nearest, 1.3-2.6 % floor, first-order 4.1-9.0 ms "
      "poles at a 100 um pitch . in-ring FEM ROM, TEC-held package (R_pkg 2 K/W): 1.0 % at 50 um with t63 0.12 ms "
-     "(0.36 ms at 100 um; not first order, 90 % at 2.7 ms), 0.17-0.34 % at 150-350 um, 0.09 % at 1 mm . the G26 "
+     "(0.36 ms at 100 um; not first order, 90 % at 2.7 ms), 0.17-0.34 % at 150-350 um, 0.09 % at 1 mm . the LIGHTMATTER_2026 "
      "package is unpublished (physics_thermal review 2026-10-16)"),
 )
 
 
 # presets that accept fit records with no ``preset`` field, including mrm/calibration/latest_fit.json.
-# the fit starts from g26 and writes g26_calibrated. Other presets require a record that names them.
-FIT_RECORD_PRESETS = ("g26", "g26_calibrated")
+# the fit starts from lightmatter_2026_eight_ring_transmitter and writes lightmatter_2026_eight_ring_transmitter_calibrated. Other presets require a record that names them.
+FIT_RECORD_PRESETS = ("lightmatter_2026_eight_ring_transmitter", "lightmatter_2026_eight_ring_transmitter_calibrated")
 
 # calibrated-preset flags - preserve the report text about protocol differences and unmet targets.
 # see archive/docs/handoff/calibration.md, 'Results' and 'Deviations (please review)'.

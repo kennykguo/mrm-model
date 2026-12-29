@@ -1,4 +1,4 @@
-* g26_inputs.inc - nominal drive of the bank, at the Python model's warm-start lock point
+* lightmatter_2026_inputs.inc - nominal drive of the bank, at the Python model's warm-start lock point
 * written by spice/generate.py
 * every input is its nominal value plus an offset node d_<name>.
 * an offset node rests at zero - connect a source to it in a testbench to move that input.

@@ -1,4 +1,4 @@
-"""Measure G26 optical modulation while changing junction swing and efficiency."""
+"""Measure LIGHTMATTER_2026 optical modulation while changing junction swing and efficiency."""
 from __future__ import annotations
 
 from functools import partial
@@ -28,7 +28,7 @@ def _validation_modulation_depth(
     th: Mapping[str, float],  # th = estimates (parameter units) - physical fit coordinates in the units named by the problem - type Mapping[str, float]
     *,
     ctx: Context,  # ctx = context (mixed units) - device and bank inputs inferred from earlier fit groups - type Context
-    cal14: Target,  # cal14 = measurement (target units) - stabilized G26 relative modulation and the protocol to repeat it - type Target
+    cal14: Target,  # cal14 = measurement (target units) - stabilized LIGHTMATTER_2026 relative modulation and the protocol to repeat it - type Target
     mode: str,  # mode = lock_mode (1) - measurement convention used to choose detuning in the modulation map - type str scalar
 ) -> (
     dict[str, float]  # return = relative_modulation (dB) - modulation depth under the CAL-14 target protocol - type dict[str, float]
@@ -39,7 +39,7 @@ def _validation_modulation_depth(
 
 # problems of the modulation_depth group — CAL-14 (stabilized relOMA -2.1 dB at 1.0-1.15 V and 0-105 degC. relOMA = OMA / 1 mW into the MRM).
 # the lumped depth (swing x efficiency / FWHM) is carried by `driver.swing_pp_v` (prior — the leaf range [0.9, 2.6] V), with the efficiency and Q_L of the earlier groups.
-# Mode `oracle` is the replica's primary — the best achievable relOMA, so a depth fitted there is a LOWER bound if G26 locks off the optimum.
+# Mode `oracle` is the replica's primary — the best achievable relOMA, so a depth fitted there is a LOWER bound if LIGHTMATTER_2026 locks off the optimum.
 # Mode `setpoint_lock` locks at the half-maximum drop.
 def assembly_modulation_depth_problems(
     ctx: Context,  # ctx = context (mixed units) - device and bank inputs inferred from earlier fit groups - type Context
@@ -69,8 +69,8 @@ def _validation_drive_scan_point(
     eff_base: str,  # eff_base = source (1) - label identifying the efficiency estimate being tested - type str scalar
     *,
     base_efficiency: float,  # base_efficiency = efficiency (pm/V) - previously fitted zero-bias junction tuning slope - type float scalar
-    scan_device: Config,  # scan_device = bank (mixed units) - G26 bank with earlier fits and physical ranges widened for the scan - type Config
-    cal14: Target,  # cal14 = measurement (target units) - stabilized G26 relative modulation and the protocol to repeat it - type Target
+    scan_device: Config,  # scan_device = bank (mixed units) - LIGHTMATTER_2026 bank with earlier fits and physical ranges widened for the scan - type Config
+    cal14: Target,  # cal14 = measurement (target units) - stabilized LIGHTMATTER_2026 relative modulation and the protocol to repeat it - type Target
     mode: str,  # mode = lock_mode (1) - measurement convention used to choose detuning in the modulation map - type str scalar
 ) -> (
     dict[str, Any]  # return = row (mixed units) - applied voltages, resonance swing, linewidth and relative modulation for one scan point - type dict[str, Any]
@@ -113,7 +113,7 @@ def validation_modulation_scan(
     rows = []
     base_cfg = ctx.assembly_device(BANK)
     base_efficiency = float(base_cfg.helper_device_value(LEAF_JUNCTION_EFF))
-    # a scratch child of g26 that only widens the leaves' plausible ranges (same values and provenance), so the scan may leave the priors - it is deleted after the scan and never written to the package
+    # a scratch child of lightmatter_2026_eight_ring_transmitter that only widens the leaves' plausible ranges (same values and provenance), so the scan may leave the priors - it is deleted after the scan and never written to the package
     with tempfile.TemporaryDirectory(prefix="mrm_cal14_scan_") as directory:
         widened_path = io_write_range_preset(BANK, {**ctx.ranges, LEAF_DRIVE_SWING: [0.1, 10.0], LEAF_JUNCTION_EFF: [1.0, 900.0]},
                                      directory)

@@ -1,4 +1,4 @@
-"""Checks the two aggressor sites of the g26 layout: only the monitor-PD paths differ between them.
+"""Checks the two aggressor sites of the lightmatter_2026_eight_ring_transmitter layout: only the monitor-PD paths differ between them.
 
 Read this first
 ---------------
@@ -25,10 +25,10 @@ from mrm.scenarios import library
 
 
 @pytest.fixture(scope="module")
-def g26():
+def lightmatter_2026_eight_ring_transmitter():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        cfg = params.io_load_device("g26")
+        cfg = params.io_load_device("lightmatter_2026_eight_ring_transmitter")
         pp = params.assembly_device_worlds(cfg, 1, seeds=0, uncertainty="nominal", variation="off")
     return cfg, pp
 
@@ -39,8 +39,8 @@ def _lag_terms(sysm, src, obs):
     return sysm.taus_s[:, m], sysm.res_k_per_w[:, m]
 
 
-def test_g26_sites_and_provenance(g26):
-    cfg, _ = g26
+def test_lightmatter_2026_sites_and_provenance(lightmatter_2026_eight_ring_transmitter):
+    cfg, _ = lightmatter_2026_eight_ring_transmitter
     sites = cfg.helper_device_value("layout.sites")
     assert (sites["aggressor"]["x_um"], sites["aggressor"]["y_um"], sites["aggressor"]["kind"]) == (0.0, -30.0,
                                                                                                     "aggressor")
@@ -53,8 +53,8 @@ def test_g26_sites_and_provenance(g26):
     assert np.hypot(*(pd - (0.0, 30.0))) == pytest.approx(5.0)            # stress site to ring 0's monitor PD
 
 
-def test_ring_and_sensor_paths_are_identical_only_the_pd_paths_differ(g26):
-    _, pp = g26
+def test_ring_and_sensor_paths_are_identical_only_the_pd_paths_differ(lightmatter_2026_eight_ring_transmitter):
+    _, pp = lightmatter_2026_eight_ring_transmitter
     sysm = pp.thermal.system
     names = [sysm.src_names[i] for i in sysm.aggressor_src]
     assert names == [library.AGGRESSOR_SITE, library.AGGRESSOR_PD_ADJACENT_SITE]
@@ -70,14 +70,14 @@ def test_ring_and_sensor_paths_are_identical_only_the_pd_paths_differ(g26):
     assert all(d[0] <= d[1] for d in dc)                                 # every PD is at least as far as before
 
 
-def test_a1_rings_identical_on_both_sites_only_pd_differs(g26):
+def test_a1_rings_identical_on_both_sites_only_pd_differs(lightmatter_2026_eight_ring_transmitter):
     """Engine run of A1 near its hot cusp, 3 ms from a settled start, on each site.
 
     The calibrated aggressor power is the same on both sites. The ring detuning and temperatures are identical bit
     for bit. Only the PD temperatures differ."""
     runner = pytest.importorskip("mrm.sim.runner")
     from mrm.sim.metrics import RecordSpec
-    cfg, pp = g26
+    cfg, pp = lightmatter_2026_eight_ring_transmitter
     rec = [RecordSpec("detuning_m", 10, "mean"), RecordSpec("t_ring_k", 10, "mean"), RecordSpec("t_pd_k", 10, "max")]
     out = {}
     for key, sc in (("default", library.assembly_nearby_heater_cycle(phase_s=0.0)),

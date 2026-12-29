@@ -34,7 +34,7 @@ pct frac per rt ev
 | Field | Meaning |
 | --- | --- |
 | `provenance` | How the value was obtained: `printed`, `read-off`, `calibrated`, `inferred`, `solver`, `literature` or `assumed`, strongest first. [What they mean](../how-to/TRACE-A-NUMBER.md#evidence-labels). A `derived` value takes the weakest label of its inputs. `override` marks a value you changed and `private` marks confidential data. |
-| `generation` | Which hardware it describes, such as `G25` (Lightmatter's 2025 test chip), `G26` (the Lightmatter 2026 eight-ring transmitter), `GF` (the chip foundry), `PAT` (a patent) or `none` |
+| `generation` | Which hardware it describes, such as `LIGHTMATTER_2025` (Lightmatter's 2025 test chip), `LIGHTMATTER_2026` (the Lightmatter 2026 eight-ring transmitter), `GF` (the chip foundry), `PAT` (a patent) or `none` |
 | `source` | A key in the [source list](../../mrm/params/sources.yaml) |
 
 A bare number is allowed only as an override.

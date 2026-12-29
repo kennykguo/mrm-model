@@ -34,7 +34,7 @@ from mrm.sim import runner
 def _cfg(*ov):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return params.io_load_device("g26", overrides=list(ov))
+        return params.io_load_device("lightmatter_2026_eight_ring_transmitter", overrides=list(ov))
 
 
 def _nominal_pp(cfg):
@@ -44,20 +44,20 @@ def _nominal_pp(cfg):
 
 
 @pytest.fixture(scope="module")
-def g26():
+def lightmatter_2026_eight_ring_transmitter():
     return _cfg()
 
 
 @pytest.fixture(scope="module")
-def seg(g26):
-    """Segment power transmission of g26 from the preset leaves (0.073 dB/mm over 50 um)."""
-    loss_db_per_mm = float(g26.helper_device_value("optical_path.bus_loss_db_per_mm"))
-    spacing_mm = float(g26.helper_device_value("optical_path.ring_spacing_on_bus_um")) * 1e-3
+def seg(lightmatter_2026_eight_ring_transmitter):
+    """Segment power transmission of lightmatter_2026_eight_ring_transmitter from the preset leaves (0.073 dB/mm over 50 um)."""
+    loss_db_per_mm = float(lightmatter_2026_eight_ring_transmitter.helper_device_value("optical_path.bus_loss_db_per_mm"))
+    spacing_mm = float(lightmatter_2026_eight_ring_transmitter.helper_device_value("optical_path.ring_spacing_on_bus_um")) * 1e-3
     return 10.0 ** (-loss_db_per_mm * spacing_mm / 10.0)
 
 
-def test_bus_t2_from_plant_params(g26, seg):
-    pp = _nominal_pp(g26)
+def test_bus_t2_from_plant_params(lightmatter_2026_eight_ring_transmitter, seg):
+    pp = _nominal_pp(lightmatter_2026_eight_ring_transmitter)
     t2 = phase.physics_bus_segment_power_transmission(pp)
     order = np.asarray(pp.layout.bus_order)
     assert t2.shape == (1, pp.n_rings)
@@ -114,10 +114,10 @@ def test_engine_applies_the_bus_segment_loss(seg, splitting_ghz):
     )
 
 
-def test_derive_p_in_ring_uses_the_plant_segment_law(g26):
+def test_derive_p_in_ring_uses_the_plant_segment_law(lightmatter_2026_eight_ring_transmitter):
     """derive's p_in_ring_dbm (documentation: the chip power at each ring without the upstream rings' filtering) is
     the chip-input power times the plant's segment transmissions along the bus."""
-    d = assembly_nominal_diagnostics(g26)
+    d = assembly_nominal_diagnostics(lightmatter_2026_eight_ring_transmitter)
     pp = d.params
     t2 = phase.physics_bus_segment_power_transmission(pp)[0]
     order = np.asarray(pp.layout.bus_order)
@@ -132,27 +132,27 @@ def test_derive_p_in_ring_uses_the_plant_segment_law(g26):
                                rtol=1e-12)
 
 
-def test_solve_locked_steady_state_applies_the_bus_segment_loss(g26, seg):
+def test_solve_locked_steady_state_applies_the_bus_segment_loss(lightmatter_2026_eight_ring_transmitter, seg):
     """solver_locked_steady_state's own-line walk loses t2 per segment: with the loss switched off the absorbed power
     of the ring at bus position q rises by 1/t2^q (up to 0.59 % at q = 7; the lock detuning and temperatures barely
     move)."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         kw = dict(ambient_c=[25.0], bias_v=[1.05], uncertainty="nominal", variation="off")
-        qs = runner.solver_locked_steady_state(g26, **kw)
+        qs = runner.solver_locked_steady_state(lightmatter_2026_eight_ring_transmitter, **kw)
         qs0 = runner.solver_locked_steady_state(_cfg("optical_path.ring_spacing_on_bus_um=0.0"), **kw)
-    order = np.asarray(_nominal_pp(g26).layout.bus_order)
+    order = np.asarray(_nominal_pp(lightmatter_2026_eight_ring_transmitter).layout.bus_order)
     pos = np.argsort(order)
     ratio = qs.p_abs_w[0, 0, 0] / qs0.p_abs_w[0, 0, 0]
     np.testing.assert_allclose(ratio, seg ** pos, rtol=5e-4)
     assert ratio[order[-1]] < 0.995
 
 
-def test_static_point_sees_the_bus_segment_loss(g26, seg):
+def test_static_point_sees_the_bus_segment_loss(lightmatter_2026_eight_ring_transmitter, seg):
     """mrm.control.models.solver_static_point (the controllers' nominal model) walks the bus with the loss: the own-line power
     at each ring equals the upstream rings' through transmission times t2 per segment."""
     from mrm.control import models
-    pp = _nominal_pp(g26)
+    pp = _nominal_pp(lightmatter_2026_eight_ring_transmitter)
     cond = models.assembly_conditions_from_config(pp, 0)
     sp = models.solver_static_point(pp, 0, np.full(pp.n_rings, 107e-12), cond=cond)
     sp0 = models.solver_static_point(_nominal_pp(_cfg("optical_path.ring_spacing_on_bus_um=0.0")), 0,

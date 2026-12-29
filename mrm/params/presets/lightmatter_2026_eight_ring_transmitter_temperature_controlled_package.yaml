@@ -6,8 +6,8 @@
 # natural-convection imec numbers. see the validation crosstalk comparison.
 extends: lightmatter_2026_eight_ring_transmitter
 meta:
-  name: g26_tec_package
+  name: lightmatter_2026_eight_ring_transmitter_temperature_controlled_package
   kind: corner
-  description: "g26 with uncertainty.thermal.stack pinned to side_by_side_tec_held: fast, small FEM-like crosstalk and a 0.09 % far floor"
+  description: "lightmatter_2026_eight_ring_transmitter with uncertainty.thermal.stack pinned to side_by_side_tec_held: fast, small FEM-like crosstalk and a 0.09 % far floor"
 alts:
   uncertainty.thermal.stack: side_by_side_tec_held

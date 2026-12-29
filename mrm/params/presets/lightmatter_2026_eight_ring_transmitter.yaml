@@ -1,6 +1,6 @@
-# default G26 transmit bank — eight add-drop MRMs on one bus, each with
+# default LIGHTMATTER_2026 transmit bank — eight add-drop MRMs on one bus, each with
 # a drop monitor and resistive heater. eight lines use a 400 GHz grid near
-# 1310 nm and 50 Gb/s NRZ. G25 supplies device properties not published for G26.
+# 1310 nm and 50 Gb/s NRZ. LIGHTMATTER_2025 supplies device properties not published for LIGHTMATTER_2026.
 # meta.generation_mix records which generation or source supplies each block.
 #
 # physical leaves carry value, provenance, generation, and source. extracted
@@ -8,18 +8,18 @@
 # artifact is absent. alternatives represent disputed choices. uncertainty
 # entries are shared world draws. variation represents device-to-device spread.
 # see docs/how-to/DESCRIBE-A-DEVICE.md for syntax and the research notes for evidence.
-# generate the reference table with mrm params table g26 --out docs/reference/PARAMETER-VALUES.md.
+# generate the reference table with mrm params table lightmatter_2026_eight_ring_transmitter --out docs/reference/PARAMETER-VALUES.md.
 meta:
-  name: g26
+  name: lightmatter_2026_eight_ring_transmitter
   kind: preset
   description: >-
-    G26 transmit MRM bank (OFC 2026 M4B.3, Passage EVK50): 8 add-drop depletion MRMs with in-ring heaters and drop-port
+    LIGHTMATTER_2026 transmit MRM bank (OFC 2026 M4B.3, Passage EVK50): 8 add-drop depletion MRMs with in-ring heaters and drop-port
     monitors on one bus, 8 lines on a 400 GHz grid near 1310 nm, 50 Gb/s NRZ. Interim three-pole thermal model (07
     P1-2), analytic junction, self-heating on, epistemic worlds of 07 section 4.8.
   generation_mix: >-
-    G26 (LM26-P, LM26-S, QDSOA): channel plan, laser power at the module, 8 rings per bus, drop-port monitor topology,
+    LIGHTMATTER_2026 (LM26-P, LM26-S, QDSOA): channel plan, laser power at the module, 8 rings per bus, drop-port monitor topology,
     16-bit heater DAC, bias axis 1.0-3.75 V, 50 Gb/s NRZ, 2 s BER interval, the ~15 GHz/degC aside (H86).
-    G25 (LM-P, LM-T via the textbook): Q_L, notch depths, blue offset 7.6 nm, heater P_FSR/R/V, droop fit, junction
+    LIGHTMATTER_2025 (LM-P, LM-T via the textbook): Q_L, notch depths, blue offset 7.6 nm, heater P_FSR/R/V, droop fit, junction
     efficiency ladder, responsivity, +4 dBm at the ring, 1.3 Vpp driver. GF 45SPCLO (GF-IMAPS, GF-BIAN, GF-ECIO): 160 nm
     film, 2 um BOX, passive loss, Ge PD dark current. Literature (imec CO22/CO24): thermal poles and crosstalk.
     Solver (mrm/data/extracted, assumed geometry): bent-mode indices, dlambda/dT(T), Jacobian, bend radiation, coupler
@@ -54,7 +54,7 @@ meta:
       "loaded/intrinsic Q": {status: key, keys: [ring.optics.q_loaded, ring.optics.q_intrinsic, uncertainty.q_loaded]}
       "coupler phase and wavelength dependence": {status: key, keys: [ring.optics.dln_kappa2_through_dlambda_per_nm, ring.optics.dln_kappa2_drop_dlambda_per_nm], reason: "wavelength dependence modelled per line (07 P1-5); the constant coupler phase is absorbed by the measured resonance offset (it shifts every order equally), so it has no key"}
       "linewidth": {status: key, keys: [ring.optics.q_loaded], reason: "FWHM = c/(lambda Q_L), derived"}
-      "extinction/notch depth": {status: key, keys: [ring.optics.q_loaded, ring.optics.loss_budget.alpha_other_abs_db_per_cm, uncertainty.coupling_regime, uncertainty.er_mechanism], reason: "follows from the Q split of the exact add-drop ring; set to the G25 27.9 dB at 0 V and the nominal Q_L"}
+      "extinction/notch depth": {status: key, keys: [ring.optics.q_loaded, ring.optics.loss_budget.alpha_other_abs_db_per_cm, uncertainty.coupling_regime, uncertainty.er_mechanism], reason: "follows from the Q split of the exact add-drop ring; set to the LIGHTMATTER_2025 27.9 dB at 0 V and the nominal Q_L"}
       "through- and monitor-port transfer functions": {status: key, keys: [fidelity.optics_model], reason: "exact add-drop ring per line and order (mrm.plant.optics)"}
       "group delay": {status: key, keys: [fidelity.optics_model], reason: "contained in the exact ring response; not a separate parameter"}
       "backreflection/backscattering": {status: key, keys: [fidelity.backscatter, ring.optics.backscatter_splitting_ghz]}
@@ -88,7 +88,7 @@ meta:
       "driver output limits": {status: key, keys: [ring.heater.full_scale_v, ring.heater.full_scale_a, ring.heater.full_scale_w, ring.heater.code_max]}
       "DAC resolution": {status: key, keys: [ring.heater.dac_bits]}
       "DAC gain/offset error": {status: key, keys: [ring.heater.dac_inl_lsb, ring.heater.dac_dnl_lsb], reason: "INL/DNL drawn per device; a static gain error is equivalent to a full-scale error and is inside the driver-law hypothesis"}
-      "output noise": {status: excluded, reason: "no key: one LSB of the 16-bit voltage DAC is 0.2-0.5 pm of resonance at the G26 lock codes (derive heater_pm_per_code) and the >= 1 us thermal poles filter it further; the bias DAC noise is keyed (ring.bias_dac.noise_rms_codes)"}
+      "output noise": {status: excluded, reason: "no key: one LSB of the 16-bit voltage DAC is 0.2-0.5 pm of resonance at the LIGHTMATTER_2026 lock codes (derive heater_pm_per_code) and the >= 1 us thermal poles filter it further; the bias DAC noise is keyed (ring.bias_dac.noise_rms_codes)"}
       "command latency": {status: key, keys: [ring.heater.latency_s, uncertainty.timing.latency_scale]}
       "settling time": {status: key, keys: [ring.heater.settle_tau_s]}
       "update rate": {status: key, keys: [ring.heater.dac_max_update_hz, controller_interface.update_rate_hz]}
@@ -188,7 +188,7 @@ meta:
       "eye height/width": {status: excluded, reason: "waveform-mode output only (07 P2-6); not a plant parameter"}
       "rise/fall": {status: excluded, reason: "waveform mode (see E rise/fall times)"}
       "received power": {status: excluded, reason: "RX link budget not modelled; 07 4.7 uses BER only for feasibility"}
-      "receiver noise and sensitivity": {status: excluded, reason: "RX path not modelled; the datapath BER law carries the G26 sensitivity read-off"}
+      "receiver noise and sensitivity": {status: excluded, reason: "RX path not modelled; the datapath BER law carries the LIGHTMATTER_2026 sensitivity read-off"}
       "jitter": {status: excluded, reason: "bit-level timing, no thermal-loop path"}
       "ISI": {status: excluded, reason: "waveform mode (07 P2-6)"}
       "crosstalk penalty": {status: key, keys: [ring.optics.fsr_thz, channel_plan.spacing_ghz], reason: "BND-1 diagnostic next_order_distance_* from derive()"}
@@ -215,18 +215,18 @@ meta:
       "uncertainty and extrapolation warnings": {status: key, keys: [uncertainty.thermo_optic], reason: "the uncertainty section; mrm.materials warns outside its model ranges"}
       "test configurations and expected reference outputs": {status: key, keys: [experiment.kind], reason: "mrm/validation/targets (frozen) and tests/golden"}
     OFC2026_not_given:
-      "heater resistance": {status: key, keys: [ring.heater.r_cold_ohm], reason: "taken from G25 (LM-T wafer maps via the textbook)"}
+      "heater resistance": {status: key, keys: [ring.heater.r_cold_ohm], reason: "taken from LIGHTMATTER_2025 (LM-T wafer maps via the textbook)"}
       "limits": {status: unknown, keys: [ring.heater.full_scale_v, ring.heater.code_max], reason: "assumed hardware limits (07 P1-11)"}
       "time constants": {status: unknown, keys: [ring.thermal.tau_fast_s, uncertainty.thermal.time_scale_fast], reason: "no Lightmatter value; imec literature and a 0.5-2x world scale (07 Q1)"}
       "geometry": {status: unknown, keys: [ring.geometry.film_nm, uncertainty.film_thickness], reason: "GF 45SPCLO 160 nm film printed; width, slab and radius assumed or derived"}
       "indices": {status: key, keys: [ring.optics.n_eff, ring.optics.n_g], reason: "solved for the assumed cross-section"}
-      "coupling": {status: unknown, keys: [ring.optics.kappa_d_over_kappa, uncertainty.coupling_regime], reason: "only Q_L and the G25 notch are measured; the split is a hypothesis"}
-      "spectra": {status: key, keys: [ring.optics.q_loaded], reason: "G25 heater-sweep spectra (read-off) via CAL-1, CAL-2, CAL-4"}
-      "junction": {status: key, keys: [ring.junction.eff_at_0v_pm_per_v], reason: "G25 bias ladder (read-off) fit; doping unknown"}
+      "coupling": {status: unknown, keys: [ring.optics.kappa_d_over_kappa, uncertainty.coupling_regime], reason: "only Q_L and the LIGHTMATTER_2025 notch are measured; the split is a hypothesis"}
+      "spectra": {status: key, keys: [ring.optics.q_loaded], reason: "LIGHTMATTER_2025 heater-sweep spectra (read-off) via CAL-1, CAL-2, CAL-4"}
+      "junction": {status: key, keys: [ring.junction.eff_at_0v_pm_per_v], reason: "LIGHTMATTER_2025 bias ladder (read-off) fit; doping unknown"}
       "monitor ADC details": {status: unknown, keys: [ring.monitor.adc_bits, ring.monitor.adc_rate_hz], reason: "PAT-2 integrating ADC inferred; width, rate, latency assumed"}
       "controller": {status: unknown, keys: [controller.name], reason: "the entire control loop is unpublished; that is the capstone"}
       "crosstalk": {status: unknown, keys: [ring.thermal.xt_nearest_frac], reason: "imec literature (1-10 %); PAT-1 calls it negligible"}
-      "production distributions": {status: unknown, keys: [variation.geometry, variation.ring.heater.p_fsr_mw], reason: "G25 60-die wafer maps (P_FSR, R) and 500-part responsivity only; geometry spread from Berkeley literature"}
+      "production distributions": {status: unknown, keys: [variation.geometry, variation.ring.heater.p_fsr_mw], reason: "LIGHTMATTER_2025 60-die wafer maps (P_FSR, R) and 500-part responsivity only; geometry spread from Berkeley literature"}
 
 sim:
   dt_plant_s: 1.0e-6                 # 1 us is enough because the self-heating solve is implicit
@@ -240,16 +240,16 @@ channel_plan:
   center_thz:
     value: 228.749
     provenance: inferred
-    generation: G26
+    generation: LIGHTMATTER_2026
     source: LM26-P
     textbook: REF.lambdaNm
     note: >-
       Printed: two sets of 8 lines on a 400 GHz grid, centred at 1310 nm (c/1310 nm = 228.849 THz), offset by 200 GHz.
       So each direction's set sits 100 GHz from the composite centre; which set is TX is not printed (assumed: the
       lower one). Lines 227.349-230.149 THz = 1318.6-1302.6 nm.
-  spacing_ghz: {value: 400.0, provenance: printed, generation: G26, source: LM26-P, textbook: REF.perDirectionGridGHz,
+  spacing_ghz: {value: 400.0, provenance: printed, generation: LIGHTMATTER_2026, source: LM26-P, textbook: REF.perDirectionGridGHz,
                 note: "spacing seen by one ring bank (the composite fibre grid is 200 GHz)"}
-  n_lines: {value: 8, provenance: printed, generation: G26, source: LM26-P, textbook: REF.nChannels}
+  n_lines: {value: 8, provenance: printed, generation: LIGHTMATTER_2026, source: LM26-P, textbook: REF.nChannels}
   ring_to_line: {value: [0, 1, 2, 3, 4, 5, 6, 7], provenance: assumed, generation: none, source: MODEL,
                  note: "identity assignment (07 P1-12: the controller may remap through tx.assignment)"}
 
@@ -257,18 +257,18 @@ laser:
   power_per_line_dbm:
     value: 10.0
     provenance: printed
-    generation: G26
+    generation: LIGHTMATTER_2026
     source: QDSOA
     range: [8.0, 11.0]
     textbook: REF.laserPerLambdaDbmM1000
-    disagrees: "the textbook's 14 dBm per line for M1000 was not found in any public source (01 D16); the G26 hardware budget prints 10 dBm/line into the TX, and 100 mW/fibre over 16 lines is 8 dBm"
+    disagrees: "the textbook's 14 dBm per line for M1000 was not found in any public source (01 D16); the LIGHTMATTER_2026 hardware budget prints 10 dBm/line into the TX, and 100 mW/fibre over 16 lines is 8 dBm"
     note: "at the laser-module output (07 P0-1 item 4); the power at the first ring is this minus optical_path.chip_input_loss_db"
     alternatives:
       guide_16_lines: {value: 8.0, provenance: inferred, generation: Guide, source: HC, note: "100 mW per fibre shared by 16 lines"}
   line_offset_ghz:
     value: 0.0
     provenance: assumed
-    generation: G26
+    generation: LIGHTMATTER_2026
     source: MODEL
     range: [-20.0, 20.0]
     textbook: REF.laserAccuracyGhz
@@ -297,11 +297,11 @@ optical_path:
   chip_input_loss_db:
     value: 6.0
     provenance: inferred
-    generation: G25
+    generation: LIGHTMATTER_2025
     source: LM-P
     range: [1.0, 10.0]
     textbook: REF.inputPowerDbm
-    note: "chosen so that the G26 10 dBm per line gives the G25 '~4 dBm' input at the ring (LM-P section 3.2); the uncertainty spans 0 to +8 dBm at the ring (07 4.8). The range also holds the corner ocp_ring_plus9dbm (1 dB: OCP's +9 dBm planning midpoint at the ring, 07 P0-1 item 4)"
+    note: "chosen so that the LIGHTMATTER_2026 10 dBm per line gives the LIGHTMATTER_2025 '~4 dBm' input at the ring (LM-P section 3.2); the uncertainty spans 0 to +8 dBm at the ring (07 4.8). The range also holds the corner ocp_ring_plus9dbm (1 dB: OCP's +9 dBm planning midpoint at the ring, 07 P0-1 item 4)"
   bus_loss_db_per_mm:
     value: 0.073
     provenance: printed
@@ -330,7 +330,7 @@ ring:
       source: GF-IMAPS
       range: [150.0, 210.0]
       textbook: REF.waveguideLmNm
-      disagrees: "the textbook uses the 400 x 200 nm SMTAI render; GF 45SPCLO prints a 160 nm photonics film and G25 is printed as 45SPCLO (01 D1, 07 D21); 200 nm stays a hypothesis"
+      disagrees: "the textbook uses the 400 x 200 nm SMTAI render; GF 45SPCLO prints a 160 nm photonics film and LIGHTMATTER_2025 is printed as 45SPCLO (01 D1, 07 D21); 200 nm stays a hypothesis"
       alternatives:
         strip400x200: {value: 200.0, provenance: printed, generation: none, source: SMTAI}
         rib200: {value: 200.0, provenance: printed, generation: none, source: SMTAI, note: "the SMTAI render's film thickness as a rib (mrm.extraction.common XSECS rib200)"}
@@ -395,15 +395,15 @@ ring:
     resonance_offset_nm:
       value: 7.6
       provenance: inferred
-      generation: G25
+      generation: LIGHTMATTER_2025
       source: LM-T
       range: [5.0, 10.0]
       textbook: REF.blueBiasMeasuredNm
-      note: "cold-cavity blue offset of each ring from its own line: 1309.5 nm line minus the 1301.90 nm resonance at 0 V heater (CAL-7; G25 read-off 1301.89 nm, 01 section 2.2); a scalar means every ring is designed 7.6 nm blue of its line (designed stagger)"
-    resonance_offset_ref_temp_c: {value: 25.0, provenance: assumed, generation: G25, source: D07,
-                                  note: "the G25 sweep temperature is not printed (BND-2 caveat); 25 degC is the wafer-map temperature"}
-    resonance_offset_ref_bias_v: {value: 0.0, provenance: printed, generation: G25, source: LM-T,
-                                  note: "the G25 heater sweep was taken at 0 V junction bias"}
+      note: "cold-cavity blue offset of each ring from its own line: 1309.5 nm line minus the 1301.90 nm resonance at 0 V heater (CAL-7; LIGHTMATTER_2025 read-off 1301.89 nm, 01 section 2.2); a scalar means every ring is designed 7.6 nm blue of its line (designed stagger)"
+    resonance_offset_ref_temp_c: {value: 25.0, provenance: assumed, generation: LIGHTMATTER_2025, source: D07,
+                                  note: "the LIGHTMATTER_2025 sweep temperature is not printed (BND-2 caveat); 25 degC is the wafer-map temperature"}
+    resonance_offset_ref_bias_v: {value: 0.0, provenance: printed, generation: LIGHTMATTER_2025, source: LM-T,
+                                  note: "the LIGHTMATTER_2025 heater sweep was taken at 0 V junction bias"}
     n_eff:
       value: {from: "extracted/modes_rib160.json:n_eff"}
       provenance: solver(assumed-geometry)
@@ -442,22 +442,22 @@ ring:
     fsr_thz:
       value: 1.8
       provenance: printed
-      generation: G25
+      generation: LIGHTMATTER_2025
       source: LM-P
       range: [1.4, 1.9]
       textbook: REF.fsrTHz
-      disagrees: "the textbook's measured bound FSR >= 14.1 nm is unsupported: the G25 traces are ~1 nm windows (01 D2, 07 D17)"
-      note: "G25 design target (never measured); window B of 07 P1-6 = 1.72-1.88 THz; the patent claims FSR < 11.44 nm (PAT-4). The range spans every FSR hypothesis"
+      disagrees: "the textbook's measured bound FSR >= 14.1 nm is unsupported: the LIGHTMATTER_2025 traces are ~1 nm windows (01 D2, 07 D17)"
+      note: "LIGHTMATTER_2025 design target (never measured); window B of 07 P1-6 = 1.72-1.88 THz; the patent claims FSR < 11.44 nm (PAT-4). The range spans every FSR hypothesis"
       alternatives:
         window_a: {value: 1.47, provenance: inferred, generation: none, source: VAL-TARGETS, note: "07 window A (1.32-1.48 THz) restricted to 1.46-1.48 THz: its interior puts a second order within 2 FWHM of a TX line (validation_targets review, BND-1)"}
-        g25_cluster: {value: 1.53, provenance: read-off, generation: G25, source: R06, note: "stress: 8.7-8.8 nm from the wafer maps and the 15 um diameter (06 O8); next order 1.0-1.3 FWHM from another lane"}
+        lightmatter_2025_cluster: {value: 1.53, provenance: read-off, generation: LIGHTMATTER_2025, source: R06, note: "stress: 8.7-8.8 nm from the wafer maps and the 15 um diameter (06 O8); next order 1.0-1.3 FWHM from another lane"}
         pdk_size: {value: 1.60, provenance: inferred, generation: GF, source: GF-ECIO, note: "stress: R = 7.5 um (GF PDK, '~15 um diameter') at n_g 3.9-4.04; next order on a line (BND-1)"}
         window_b_low: {value: 1.72, provenance: inferred, generation: none, source: D07, note: "edge of window B (exactly 2 FWHM, BND-1)"}
         window_b_high: {value: 1.88, provenance: inferred, generation: none, source: D07}
     q_loaded:
       value: 3850
       provenance: inferred
-      generation: G25
+      generation: LIGHTMATTER_2025
       source: LM-T
       range: [2600, 4200]
       textbook: REF.Q
@@ -471,20 +471,20 @@ ring:
     kappa_d_over_kappa:
       value: 0.007
       provenance: inferred
-      generation: G26
+      generation: LIGHTMATTER_2026
       source: D07
       range: [0.004, 0.18]
       note: >-
         drop decay rate over total (q_drop = q_loaded/x). 0.7 % is the log-centre of the [PHY] back-calculation 0.4-1.2 %
-        from the ~15.5 uA G26 monitor current (07 D7; LM26-P Fig. 3b). In this preset's nominal world (+4 dBm at the
-        ring, 0.95 A/W, the 27.9 dB G25 notch) it gives a drop peak of 0.0134 x P_in = 32 uA and 16 uA at a half-maximum
+        from the ~15.5 uA LIGHTMATTER_2026 monitor current (07 D7; LM26-P Fig. 3b). In this preset's nominal world (+4 dBm at the
+        ring, 0.95 A/W, the 27.9 dB LIGHTMATTER_2025 notch) it gives a drop peak of 0.0134 x P_in = 32 uA and 16 uA at a half-maximum
         lock (CAL-8 15-16 uA); a max-slope lock would need 0.45 %, a peak lock 0.34 %. (1 % would put the drop peak at
         46 uA, above the 40 uA ADC full scale.) The GF PDK '~5 % drop coupling' reading gives ~18 % (07 P1-9). Only the
         lumped monitor gain is calibrated (CAL-8); uncertainty.monitor.gain_scale carries the rest
       alternatives:
         phy_low: {value: 0.004, provenance: inferred, source: D07, note: "low end of the [PHY] back-calculation (07 D7)"}
         phy_high: {value: 0.012, provenance: inferred, source: D07, note: "high end of the [PHY] back-calculation (07 D7)"}
-        gf_pdk: {value: 0.18, provenance: inferred, generation: GF, source: GF-ECIO, note: "5 % per-pass drop coupling on a near-critical ring. The drop decay then removes ~18 % of the energy, so the 27.9 dB G25 notch at Q_L 3850 needs Q_i ~12,000 (alpha_i ~70 dB/cm): selecting this alone gives an ~8.3 dB notch; rebalance the loss budget with it"}
+        gf_pdk: {value: 0.18, provenance: inferred, generation: GF, source: GF-ECIO, note: "5 % per-pass drop coupling on a near-critical ring. The drop decay then removes ~18 % of the energy, so the 27.9 dB LIGHTMATTER_2025 notch at Q_L 3850 needs Q_i ~12,000 (alpha_i ~70 dB/cm): selecting this alone gives an ~8.3 dB notch; rebalance the loss budget with it"}
         coupling_design: {value: 0.03, provenance: assumed, generation: none, source: X-COUPLING, note: "log-centre of the prior used for the coupling artefact's design drop gap (mrm.extraction.coupling KD_OVER_K_NOMINAL); rebalance the loss budget with it (the notch moves)"}
     dln_kappa2_through_dlambda_per_nm:
       value: {from: "extracted/coupling_rib160.json:through.dln_kappa2_dlambda_per_nm"}
@@ -512,7 +512,7 @@ ring:
       range: [0.0, 0.005]
       note: "loss change with ring temperature; 0 under the dispersion ER mechanism (07 P1-5)"
       alternatives:
-        ring_t_loss: {value: 2.0e-3, provenance: inferred, generation: G25, source: R01, note: "with the solver dispersion and an under-coupled start, makes the G25 notch fall from 27.9 dB (0 V) to ~20 dB at 1.2 V (CAL-2 points only, ring +~128 K); not fitted on VAL-2"}
+        ring_t_loss: {value: 2.0e-3, provenance: inferred, generation: LIGHTMATTER_2025, source: R01, note: "with the solver dispersion and an under-coupled start, makes the LIGHTMATTER_2025 notch fall from 27.9 dB (0 V) to ~20 dB at 1.2 V (CAL-2 points only, ring +~128 K); not fitted on VAL-2"}
     dln_alpha_dt_heater_per_k:
       value: 0.0
       provenance: assumed
@@ -521,7 +521,7 @@ ring:
       range: [0.0, 0.005]
       note: "loss change with heater temperature (heater doping overlapping the mode); the only mechanism with closed-loop ER drift (BND-4 bounds it)"
       alternatives:
-        heater_t_loss: {value: 1.6e-3, provenance: inferred, generation: G25, source: R01, note: "the ring_t_loss value scaled by the heater/ring temperature-rise ratio (~1.25): same G25 notch at 1.2 V"}
+        heater_t_loss: {value: 1.6e-3, provenance: inferred, generation: LIGHTMATTER_2025, source: R01, note: "the ring_t_loss value scaled by the heater/ring temperature-rise ratio (~1.25): same LIGHTMATTER_2025 notch at 1.2 V"}
     loss_budget:
       alpha_fca_db_per_cm:
         value: 80.0
@@ -544,9 +544,9 @@ ring:
         generation: none
         source: D07
         range: [0.0, 30.0]
-        note: "heat-producing loss besides the junction: in-ring heater doping and contacts overlapping the mode, surface states. 13.35 sets alpha_i = 110.08 dB/cm (Q_i 7503 at 1301.9 nm with the modes_rib160 n_g 3.9405 and alpha_rad 0.119 dB/cm) so the exact G25 ring at Q_L 3850 and kappa_d/kappa 0.007 is under-coupled with the CAL-2 27.9 dB notch at 0 V, and eta = (80 + 13.35)/110.08 = 0.848. Re-solve alpha_i from the notch whenever modes_rib160 n_g or alpha_rad changes (was 14.74 with the n_g 4.0 / 1.0 dB/cm fallbacks)"
+        note: "heat-producing loss besides the junction: in-ring heater doping and contacts overlapping the mode, surface states. 13.35 sets alpha_i = 110.08 dB/cm (Q_i 7503 at 1301.9 nm with the modes_rib160 n_g 3.9405 and alpha_rad 0.119 dB/cm) so the exact LIGHTMATTER_2025 ring at Q_L 3850 and kappa_d/kappa 0.007 is under-coupled with the CAL-2 27.9 dB notch at 0 V, and eta = (80 + 13.35)/110.08 = 0.848. Re-solve alpha_i from the notch whenever modes_rib160 n_g or alpha_rad changes (was 14.74 with the n_g 4.0 / 1.0 dB/cm fallbacks)"
         alternatives:
-          over: {value: 4.71, provenance: inferred, source: D07, note: "lowers alpha_i to 101.44 dB/cm (Q_i ~8140) so the exact G25 ring is over-coupled with the same 27.9 dB notch at Q_L 3850 (07 P1-5)"}
+          over: {value: 4.71, provenance: inferred, source: D07, note: "lowers alpha_i to 101.44 dB/cm (Q_i ~8140) so the exact LIGHTMATTER_2025 ring is over-coupled with the same 27.9 dB notch at Q_L 3850 (07 P1-5)"}
       alpha_scatter_db_per_cm:
         value: 16.61
         provenance: assumed
@@ -572,10 +572,10 @@ ring:
           strip400x200_q_anchor:
             value: 11.09
             provenance: inferred
-            generation: G25
+            generation: LIGHTMATTER_2025
             source: LM-T
             note: >-
-              selected by uncertainty.film_thickness '200'. The measured G25 Q_L and 0 V notch (CAL-1, CAL-2) pin Q_i,
+              selected by uncertainty.film_thickness '200'. The measured LIGHTMATTER_2025 Q_L and 0 V notch (CAL-1, CAL-2) pin Q_i,
               not alpha_i, and Q_i = 2 pi n_g/(lambda alpha_i): with the strip's n_g 4.349 the budget must total
               alpha_i,160 x 4.349/3.9405 dB/cm to keep Q_i. The strip's own radiation is ~1e-13 dB/cm, so this term is
               the strip radiation plus the non-heating loss that keeps Q_i (11.54 dB/cm for under, 10.64 for over with the modes_rib160 n_g 3.9405; 11.09
@@ -586,10 +586,10 @@ ring:
           rib200_q_anchor:
             value: 2.03
             provenance: inferred
-            generation: G25
+            generation: LIGHTMATTER_2025
             source: LM-T
             note: >-
-              selected by uncertainty.film_thickness '200' (the 400 x 200 nm rib, modes_rib200). The measured G25 Q_L
+              selected by uncertainty.film_thickness '200' (the 400 x 200 nm rib, modes_rib200). The measured LIGHTMATTER_2025 Q_L
               and 0 V notch (CAL-1, CAL-2) pin Q_i = 2 pi n_g/(lambda alpha_i), so with the rib200 n_g 4.0116 the
               budget must total alpha_i,160 x 4.0116/3.9405 to keep Q_i: this term is alpha_i,160 (n_g,200/n_g,160 - 1)
               + alpha_rad,160 = 2.107 dB/cm for under (alpha_i,160 110.08) and 1.951 for over (101.44); 2.03 splits
@@ -598,7 +598,7 @@ ring:
               the 200 nm worlds). The geometry draw scales the whole term with the rib200 radiation law (as if it were
               radiation). Recompute when n_g of modes_rib160 or modes_rib200 changes
     heat_fraction: {value: null, provenance: derived, note: "eta = (fca + other)/alpha_i = 0.848 nominal (07 D1: ~0.85; range 0.5-0.95 by uncertainty.self_heating.eta)"}
-    q_intrinsic: {value: null, provenance: derived, note: "R4_loss_budget: Q_i = 2 pi n_g/(lambda alpha_i) ~ 7500 at the G25 line (near-critical, 07 D1)"}
+    q_intrinsic: {value: null, provenance: derived, note: "R4_loss_budget: Q_i = 2 pi n_g/(lambda alpha_i) ~ 7500 at the LIGHTMATTER_2025 line (near-critical, 07 D1)"}
     q_through: {value: null, provenance: derived, note: "R4_q: 1/Q_t = 1/Q_L - 1/Q_i - 1/Q_d for the nominal-geometry device; a sampled device's coupler is that coupler moved by its geometry (ring.geometry.jacobian_coupling), and its Q_L and drop share follow (R4_q geometry branch, 07 P1-16)"}
     q_drop: {value: null, provenance: derived, note: "R4_q: Q_d = Q_L / kappa_d_over_kappa (nominal-geometry device; see q_through)"}
     index_weight_oxide:
@@ -620,7 +620,7 @@ ring:
       generation: none
       source: MODEL
       range: [0.0, 10.0]
-      note: "G26 has no measured splitting in the source data. The nominal reference uses an unsplit ring. The same field equations accept finite splitting in a physical parameter sweep."
+      note: "LIGHTMATTER_2026 has no measured splitting in the source data. The nominal reference uses an unsplit ring. The same field equations accept finite splitting in a physical parameter sweep."
       alternatives:
         aim_ring: {value: 7.0, provenance: inferred, generation: none, source: BAH18,
                    note: "Bahadori 2018 reports r_bs = 0.0124 per round trip for an AIM ring. At FSR 1.8 THz this implies about 7 GHz separation of the two resonances. Prior study range 1–10 GHz."}
@@ -633,14 +633,14 @@ ring:
       source: X-MODES
       range: [50.0, 90.0]
       textbook: REF.dLambdaDT_pmK
-      disagrees: "the textbook's design value is the printed ~15 GHz/degC = 86 pm/K, an aside in the G26 introduction above the materials ceiling (71 pm/K at 300 K); 07 D2 makes the solver value the default and 86 the H86 hypothesis. Its derived 50 pm/K used the power fraction instead of the index weight (06 T3)"
+      disagrees: "the textbook's design value is the printed ~15 GHz/degC = 86 pm/K, an aside in the LIGHTMATTER_2026 introduction above the materials ceiling (71 pm/K at 300 K); 07 D2 makes the solver value the default and 86 the H86 hypothesis. Its derived 50 pm/K used the power fraction instead of the index weight (06 T3)"
       note: "H_solver: s0 = (lambda/n_g)(dn_eff/dT + n_eff alpha_L) of the bent mode at 25 degC (07 D2, P0-3); select other hypotheses through uncertainty.thermo_optic"
       alternatives:
         fallback: {value: 66.0, provenance: inferred, generation: none, source: R06, note: "400 x 160 nm strip ~64 pm/K thermo-optic at 1.94e-4 /K (01 verification 1) + ~2 pm/K expansion; 06 FEM 66-69 pm/K for 200-220 nm strips and ribs"}
         strip400x200: {from: "extracted/modes_strip400x200.json:dlambda_dt_pm_per_k", at: {t_c: 25.0}, provenance: solver(assumed-geometry), generation: none, source: X-MODES}
         rib200: {from: "extracted/modes_rib200.json:dlambda_dt_pm_per_k", at: {t_c: 25.0}, provenance: solver(assumed-geometry), generation: none, source: X-MODES}
-        H86: {value: 86.0, provenance: printed, generation: G26, source: LM26-P, note: "~15 GHz/degC, introduction aside; a constant at the ring (07 D2)"}
-        bench: {value: 62.5, provenance: inferred, generation: G26, source: SIB, note: "50 nm/s / 800 degC/s (Lightmatter bench equivalence)"}
+        H86: {value: 86.0, provenance: printed, generation: LIGHTMATTER_2026, source: LM26-P, note: "~15 GHz/degC, introduction aside; a constant at the ring (07 D2)"}
+        bench: {value: 62.5, provenance: inferred, generation: LIGHTMATTER_2026, source: SIB, note: "50 nm/s / 800 degC/s (Lightmatter bench equivalence)"}
         imec: {value: 62.54, provenance: literature, generation: none, source: CO24-JOM, note: "printed for imec O-band rings, method not stated (04 V9)"}
         ocp: {value: 80.0, provenance: printed, generation: OCP, source: OCP}
         textbook_derived: {value: 50.0, provenance: assumed, generation: none, source: textbook-REF, note: "refuted: the power fraction 0.85 in place of the index weight 1.086 (06 T3); kept for comparison only"}
@@ -670,7 +670,7 @@ ring:
         tangent_25: {from: "extracted/modes_rib160.json:dlambda_dt_beta_per_k", at: {t0_c: 25.0}, provenance: solver(assumed-geometry), generation: none, source: X-MODES, note: "the solver curve's tangent at 25 degC (the value before 2026-10-16)"}
         strip400x200: {from: "extracted/modes_strip400x200.json:dlambda_dt_beta_per_k", at: {t0_c: 25.0}, provenance: solver(assumed-geometry), generation: none, source: X-MODES, note: "tangent at 25 degC"}
         rib200: {value: 1.2308e-3, provenance: solver(assumed-geometry), generation: none, source: X-MODES, note: "the same secant on modes_rib200 (s0 66.910 pm/K; lock at 131.21 degC for the 7.6 nm offset, s 75.657 pm/K there); the artefact's tangent at 25 degC is 1.462e-3"}
-        const: {value: 0.0, provenance: printed, generation: G26, source: LM26-P, note: "H86 is a constant at the ring"}
+        const: {value: 0.0, provenance: printed, generation: LIGHTMATTER_2026, source: LM26-P, note: "H86 is a constant at the ring"}
     z_heater_ring_k_per_mw: {value: null, provenance: derived, textbook: REF.RthKPerMw,
                              note: "R2 fsr_integral: dT_FSR/P_FSR with the integral of s(T) over the sweep from p_fsr_ref_temp_c equal to one FSR at ring.heater.p_fsr_ref_wavelength_nm (5.704 K/mW, the same on every line; lock_slope gives 5.475); the textbook's 4.7 K/mW = 0.405 nm/mW / 86 pm/K"}
     z_ratio_opt_heater:
@@ -689,9 +689,9 @@ ring:
       source: D07
       note: "1: Lightmatter's degC are ring degC. H86_sensor (07 D2) reads them at a node that sees 0.77-0.86 of the ring's rise"
       alternatives:
-        sensor: {value: 0.8, provenance: inferred, generation: G26, source: R06, note: "s_solver/86 pm/K = 66-74/86 = 0.77-0.86 over 25-105 degC (06 section 2.7)"}
+        sensor: {value: 0.8, provenance: inferred, generation: LIGHTMATTER_2026, source: R06, note: "s_solver/86 pm/K = 66-74/86 = 0.77-0.86 over 25-105 degC (06 section 2.7)"}
     family: inring_noundercut          # default family; "heater and PN inside the ring" (LM26-S slide 7 schematic)
-    stack: side_by_side                # G26 SerDes beside the PIC
+    stack: side_by_side                # LIGHTMATTER_2026 SerDes beside the PIC
     scaling_hypothesis: resistance     # tau scales with its residue (tau = RC)
     tau_fast_s:
       value: 3.18e-6
@@ -747,18 +747,18 @@ ring:
       generation: none
       source: DEC19
       range: [5.0e-8, 1.0e-6]
-      note: "waveguide-core self-heating pole (07 P0-1 item 3): de Cea 2019 0.42-0.5 us. The in-ring FEM ROM's absorption -> ring step reaches 27 % of Z_opt at 100 ns, 54 % at 1 us and 63 % at 1.76 us (thermal_rom_inring_noundercut_160; step fractions, because pole-by-pole DC shares are not unique between fits: 38.5 % of the DC sits in poles below 1 us); the interim path reaches 48 % at 1 us at the g26 nominal (z 1.76). Share = (z - 1)/z (plant_thermal 6.5)"
+      note: "waveguide-core self-heating pole (07 P0-1 item 3): de Cea 2019 0.42-0.5 us. The in-ring FEM ROM's absorption -> ring step reaches 27 % of Z_opt at 100 ns, 54 % at 1 us and 63 % at 1.76 us (thermal_rom_inring_noundercut_160; step fractions, because pole-by-pole DC shares are not unique between fits: 38.5 % of the DC sits in poles below 1 us); the interim path reaches 48 % at 1 us at the lightmatter_2026_eight_ring_transmitter nominal (z 1.76). Share = (z - 1)/z (plant_thermal 6.5)"
     heater_self_ratio:
       value: 1.132
       provenance: inferred
-      generation: G25
+      generation: LIGHTMATTER_2025
       source: textbook-REF
       range: [1.0, 4.0]
       textbook: REF.heaterSelfHeatPerMw
-      note: "R_th,H/Z_heater->ring chosen so y = TCR R_th,H stays at the G25 droop fit 0.00904 /mW (textbook heaterSelfHeatPerMw, CAL-4) for TCR 1.4e-3 and the nominal Z = 5.704 K/mW (R2 fsr_integral at p_fsr_ref_wavelength_nm with the secant beta, the same on every line; 1.179 under lock_slope, Z 5.475); the FEM in-ring ROM gives 2.65 (with that TCR it would double the droop). LIMITATION: the interim model takes a RATIO, so y follows Z across worlds although the measured droop does not: y = 0.0075 /mW under fsr window_a (Z 4.725), 0.0075 under H86 (Z 4.704), 0.0078 under g25_cluster (Z 4.905); an absolute R_th,H key would hold it (handoff). tests/closure/test_params_notes.py recomputes these numbers"
+      note: "R_th,H/Z_heater->ring chosen so y = TCR R_th,H stays at the LIGHTMATTER_2025 droop fit 0.00904 /mW (textbook heaterSelfHeatPerMw, CAL-4) for TCR 1.4e-3 and the nominal Z = 5.704 K/mW (R2 fsr_integral at p_fsr_ref_wavelength_nm with the secant beta, the same on every line; 1.179 under lock_slope, Z 5.475); the FEM in-ring ROM gives 2.65 (with that TCR it would double the droop). LIMITATION: the interim model takes a RATIO, so y follows Z across worlds although the measured droop does not: y = 0.0075 /mW under fsr window_a (Z 4.725), 0.0075 under H86 (Z 4.704), 0.0078 under lightmatter_2025_cluster (Z 4.905); an absolute R_th,H key would hold it (handoff). tests/closure/test_params_notes.py recomputes these numbers"
       alternatives:
         tin: {value: 3.170, provenance: inferred, source: textbook-REF, note: "same y with a TiN heater (TCR 0.5e-3)"}
-        silicide: {value: 1.0, provenance: inferred, source: textbook-REF, note: "lower bound: R_th,H >= Z; with TCR 2e-3 y is 0.0114 /mW, 26 % above the droop fit (a silicide heater is in tension with the G25 droop, 06 E1)"}
+        silicide: {value: 1.0, provenance: inferred, source: textbook-REF, note: "lower bound: R_th,H >= Z; with TCR 2e-3 y is 0.0114 /mW, 26 % above the droop fit (a silicide heater is in tension with the LIGHTMATTER_2025 droop, 06 E1)"}
         textbook: {value: 1.585, provenance: inferred, source: textbook-REF, note: "same y with the textbook's TCR 1e-3"}
     heater_node_tau_s:
       value: 1.5e-6
@@ -766,7 +766,7 @@ ring:
       generation: none
       source: X-THERMAL
       range: [5.0e-7, 2.0e-5]
-      note: "pole of the excess term only: Z_HH = Z0 [S_H + (h - 1)/(1 + s tau)] (mrm.plant.thermal.InterimRom), so it carries (h - 1)/h = 11.7 % of Z_HH at h = 1.132. Assumed between the in-ring FEM ROM's excess response (Z_HH - Z_RH, t63 0.38 us) and its whole heater -> heater_resistor response (t63 1.48 us), a different quantity. The interim Z_HH has t63 6.93 us at the g26 nominal (FEM 1.48 us): set by h and the imec S_H poles, almost independent of this pole (6.90 us at 0 or 0.4 us, 6.93 us at 1.5 us)"
+      note: "pole of the excess term only: Z_HH = Z0 [S_H + (h - 1)/(1 + s tau)] (mrm.plant.thermal.InterimRom), so it carries (h - 1)/h = 11.7 % of Z_HH at h = 1.132. Assumed between the in-ring FEM ROM's excess response (Z_HH - Z_RH, t63 0.38 us) and its whole heater -> heater_resistor response (t63 1.48 us), a different quantity. The interim Z_HH has t63 6.93 us at the lightmatter_2026_eight_ring_transmitter nominal (FEM 1.48 us): set by h and the imec S_H poles, almost independent of this pole (6.90 us at 0 or 0.4 us, 6.93 us at 1.5 us)"
       alternatives:
         metal: {value: 5.0e-6, provenance: literature, source: CO22-JLT, note: "imec W heater node, measured: the time constant of the whole node, used here as the excess pole"}
         undercut: {value: 1.81e-5, provenance: literature, source: CO22-JLT, note: "imec heater node with full undercut (simulated): the whole node's time constant, used here as the excess pole"}
@@ -812,7 +812,7 @@ ring:
       generation: none
       source: CO22-TCPMT
       range: [1.0e-5, 1.0e-2]
-      note: "tau_xt = max(min, ref (d/dist_ref)^2), capped by the printed X2 table beyond (07 P1-2, plant_thermal 6.1); d is the heat-source-to-victim distance of imec's anchor (60 um at their 100 um pitch, 04 section 2.5): the centre distance less both ring radii (r_ref), 36.5 um at the g26 pitch, so the nearest neighbour gets 1.52 ms. GAP (physics_thermal review 2026-10-16): the in-ring FEM ROM (TEC-held package) reaches 63 % of its 1.0 % crosstalk at the pitch in 0.12 ms (0.36 ms at 100 um; the response is not first order: 90 % at 2.7 ms), about 13x faster than this law, and time_scale_slow (0.5-2) reaches 0.76 ms at most. The imec numbers are for natural convection with an EIC on top (a large R_pkg); the G26 package is unknown: uncertainty.thermal.stack side_by_side_tec_held, corner g26_tec_package (docs/results/HARDWARE-COMPARISON.md closure-crosstalk-dynamics)"
+      note: "tau_xt = max(min, ref (d/dist_ref)^2), capped by the printed X2 table beyond (07 P1-2, plant_thermal 6.1); d is the heat-source-to-victim distance of imec's anchor (60 um at their 100 um pitch, 04 section 2.5): the centre distance less both ring radii (r_ref), 36.5 um at the lightmatter_2026_eight_ring_transmitter pitch, so the nearest neighbour gets 1.52 ms. GAP (physics_thermal review 2026-10-16): the in-ring FEM ROM (TEC-held package) reaches 63 % of its 1.0 % crosstalk at the pitch in 0.12 ms (0.36 ms at 100 um; the response is not first order: 90 % at 2.7 ms), about 13x faster than this law, and time_scale_slow (0.5-2) reaches 0.76 ms at most. The imec numbers are for natural convection with an EIC on top (a large R_pkg); the LIGHTMATTER_2026 package is unknown: uncertainty.thermal.stack side_by_side_tec_held, corner lightmatter_2026_eight_ring_transmitter_temperature_controlled_package (docs/results/HARDWARE-COMPARISON.md closure-crosstalk-dynamics)"
       alternatives:
         tec_held: {value: 3.45e-4, provenance: solver(assumed-geometry), source: X-THERMAL, note: "the d^2 law through the in-ring FEM ROM's t63 at the 50 um pitch (117 us at 35 um from the heat source, R 7.5 um); it follows the FEM t63 within x2 out to 350 um (with the capped X2 table)"}
         textbook: {value: 2.5e-5, provenance: assumed, source: textbook-REF, note: "stands in for the textbook's 'same dynamics as the self path' (10 us 75 % + 300 us 25 %) with one 25 us pole: the minimax single pole (within 0.16 of the DC at every time), and it keeps the 07 P0-1 lag bound at dt = 1 us with margin (max 0.044 over 5 x 512 sampled worlds; a 20 us pole reached 0.050 and failed realize, a 10 us pole 0.08; crosstalk_dynamics self is a global setting a corner cannot select, see handoff)"}
@@ -832,7 +832,7 @@ ring:
       note: "0.1-0.3 ms at 15 um from the d^2 law (04 section 2.4)"
       alternatives:
         textbook: {value: 2.5e-5, provenance: assumed, source: textbook-REF, note: "see xt_tau_ref_s textbook"}
-        tec_held: {value: 2.0e-5, provenance: solver(assumed-geometry), source: X-THERMAL, note: "below the FEM's fastest site path in the g26 layout (aggressor -> ring at 30 um: t63 42 us), so the tec_held d^2 law is not clipped"}
+        tec_held: {value: 2.0e-5, provenance: solver(assumed-geometry), source: X-THERMAL, note: "below the FEM's fastest site path in the lightmatter_2026_eight_ring_transmitter layout (aggressor -> ring at 30 um: t63 42 us), so the tec_held d^2 law is not clipped"}
     site_ref_um: {value: 60.0, provenance: assumed, generation: none, source: R04,
                   note: "interim site coupling equals xt_nearest_frac at a 60 um centre distance (plant_thermal default); placeholders until the FEM site residues are used"}
     site_floor_frac:
@@ -841,7 +841,7 @@ ring:
       generation: none
       source: CO24-JOM
       range: [0.0, 0.026]
-      note: "long-range floor of the interim site law (fraction of Z_heater->ring per heater): what a die temperature sensor, far monitor PDs and far sites see. Equal to xt_floor_frac in every hypothesis except side_by_side_tec_held. A package term (imec: 'quasi-constant beyond ~200 um', measured to 300 um with natural convection), so it applies at any distance on the die: the g26 die sensor die0 (1 mm from the bank) sees each heater with 1.5 % of Z0 (85 K/W, one 9 ms pole; 0.085 K per mW of bank heater power). The in-ring FEM ROM's TEC-held package gives 0.09 % at 1 mm (2.6 K/W, alternative tec_held)"
+      note: "long-range floor of the interim site law (fraction of Z_heater->ring per heater): what a die temperature sensor, far monitor PDs and far sites see. Equal to xt_floor_frac in every hypothesis except side_by_side_tec_held. A package term (imec: 'quasi-constant beyond ~200 um', measured to 300 um with natural convection), so it applies at any distance on the die: the lightmatter_2026_eight_ring_transmitter die sensor die0 (1 mm from the bank) sees each heater with 1.5 % of Z0 (85 K/W, one 9 ms pole; 0.085 K per mW of bank heater power). The in-ring FEM ROM's TEC-held package gives 0.09 % at 1 mm (2.6 K/W, alternative tec_held)"
       alternatives:
         stacked_eic: {value: 0.0216, provenance: literature, source: CO24-JOM}
         textbook: {value: 0.0, provenance: assumed, source: textbook-REF, note: "the textbook couples only the nearest two"}
@@ -855,35 +855,35 @@ ring:
     p_fsr_mw:
       value: 25.45
       provenance: printed
-      generation: G25
+      generation: LIGHTMATTER_2025
       source: LM-T
       range: [24.9, 37.0]
       textbook: REF.heaterPFsrMw
       note: "60-die wafer median at 25 degC, range 24.9-34.1 mW (CAL-3; 07 D16 anchor); printed per die on the talk, not re-checked (01 section 5). Implies 0.405 nm/mW at 10.3 nm; the printed 0.44 nm/mW implies FSR 11.2 nm (a closure check). The range reaches the stacked-EIC hypothesis"
       alternatives:
         stacked_eic: {value: 36.9, provenance: inferred, generation: M1000, source: CO24-JOM, note: "25.45/(1 - 0.31): imec measured 20.6-42.4 % efficiency loss with an EIC on top (04 V8)"}
-    p_fsr_ref_temp_c: {value: 25.0, provenance: printed, generation: G25, source: LM-T,
+    p_fsr_ref_temp_c: {value: 25.0, provenance: printed, generation: LIGHTMATTER_2025, source: LM-T,
                        note: "used only by fidelity.heater_anchor fsr_integral"}
     p_fsr_ref_wavelength_nm:
       value: 1309.5
       provenance: inferred
-      generation: G25
+      generation: LIGHTMATTER_2025
       source: LM-T
       range: [1300.0, 1320.0]
       note: >-
-        the line of the G25 P_FSR wafer maps: the 1309.5 nm G25 operating line (CAL-7). R2 takes FSR_lambda there
+        the line of the LIGHTMATTER_2025 P_FSR wafer maps: the 1309.5 nm LIGHTMATTER_2025 operating line (CAL-7). R2 takes FSR_lambda there
         (10.30 nm at 1.8 THz), so the efficiency (0.405 nm/mW) and Z_heater->ring, a property of the heater and the
         stack, are the same on every line of the bank; at each ring's own line Z followed lambda_line^2 (2.3 % across
         1302.6-1318.6 nm, s0 being one value for every line)
     r_cold_ohm:
       value: 45.41
       provenance: inferred
-      generation: G25
+      generation: LIGHTMATTER_2025
       source: textbook-REF
       range: [37.0, 58.0]
       textbook: REF.heaterOhm
-      note: "cold resistance at 25 degC: the hot 55.9 ohm at 1.195 V (21.4 mA, wafer maps) divided by 1 + y P with y = 0.00904 /mW (textbook HEATER_OHM_COLD); 60-die hot range 52.8-70.5 ohm. The range is that hot range over 1 + y P_FSR for every droop the thermo-optic worlds need: 42.9-57.3 at y 0.00904 (this preset), 38.8-51.8 at 0.0141 and 37.4-50.0 at 0.0161 (the order-2 CAL-4 refits of g26_calibrated; its R0 is 41.29)"
-    r_ref_temp_c: {value: 25.0, provenance: printed, generation: G25, source: LM-T}
+      note: "cold resistance at 25 degC: the hot 55.9 ohm at 1.195 V (21.4 mA, wafer maps) divided by 1 + y P with y = 0.00904 /mW (textbook HEATER_OHM_COLD); 60-die hot range 52.8-70.5 ohm. The range is that hot range over 1 + y P_FSR for every droop the thermo-optic worlds need: 42.9-57.3 at y 0.00904 (this preset), 38.8-51.8 at 0.0141 and 37.4-50.0 at 0.0161 (the order-2 CAL-4 refits of lightmatter_2026_eight_ring_transmitter_calibrated; its R0 is 41.29)"
+    r_ref_temp_c: {value: 25.0, provenance: printed, generation: LIGHTMATTER_2025, source: LM-T}
     tcr_per_k:
       value: 1.4e-3
       provenance: literature
@@ -894,7 +894,7 @@ ring:
       disagrees: "the textbook's 1e-3 /K is assumed (only y = TCR R_th,H is fitted to the droop); doped Si is 1.0-1.8e-3 /K (02 section 9) and 07 P1-11 ties the TCR to the heater family"
       note: "in-ring doped-Si heater (mrm.materials.heater_tcr_per_k('inring_noundercut')); per family in uncertainty.thermal.family"
       alternatives:
-        silicide: {value: 2.0e-3, provenance: assumed, source: R02, note: "low end of silicides (2-4e-3, assumed in 02); higher values contradict the G25 droop"}
+        silicide: {value: 2.0e-3, provenance: assumed, source: R02, note: "low end of silicides (2-4e-3, assumed in 02); higher values contradict the LIGHTMATTER_2025 droop"}
         tin: {value: 5.0e-4, provenance: literature, source: R02, note: "TiN"}
         textbook: {value: 1.0e-3, provenance: assumed, source: textbook-REF}
     driver_mode: voltage               # a driver-law hypothesis; textbook Ch11 voltage DAC
@@ -904,7 +904,7 @@ ring:
       generation: none
       source: textbook
       range: [1.4, 1.8]
-      note: "voltage-DAC full scale (textbook Ch11; Ch17 derives 1.44 V); ~41 mW at R0 45.4 ohm with the TCR droop, ~1.6 FSR. The G26 code range implies 71-88 pm/K across 1.40-1.60 V, so it does not pin dlambda/dT (06 E2)"
+      note: "voltage-DAC full scale (textbook Ch11; Ch17 derives 1.44 V); ~41 mW at R0 45.4 ohm with the TCR droop, ~1.6 FSR. The LIGHTMATTER_2026 code range implies 71-88 pm/K across 1.40-1.60 V, so it does not pin dlambda/dT (06 E2)"
     full_scale_a: {value: 0.025, provenance: assumed, generation: none, source: MODEL, range: [0.02, 0.03],
                    note: "current drive: ~38 mW at full scale with the TCR feedback (runaway margin y I^2 R0 = 0.26)"}
     full_scale_w: {value: 0.04, provenance: assumed, generation: none, source: MODEL, range: [0.03, 0.05],
@@ -912,10 +912,10 @@ ring:
     dac_bits:
       value: 16
       provenance: inferred
-      generation: G26
+      generation: LIGHTMATTER_2026
       source: LM26-S
       textbook: REF.heaterDacBits
-      note: "G26 stabilizer codes reach about 49,300 (slide 10), which requires at least 16 command bits. The analog resolution is unpublished."
+      note: "LIGHTMATTER_2026 stabilizer codes reach about 49,300 (slide 10), which requires at least 16 command bits. The analog resolution is unpublished."
     code_min:
       value: 0
       provenance: assumed
@@ -953,12 +953,12 @@ ring:
     eff_at_0v_pm_per_v:
       value: 72.5
       provenance: inferred
-      generation: G25
+      generation: LIGHTMATTER_2025
       source: R03
       range: [50.0, 95.0]
       textbook: REF.modEffPmPerV
       disagrees: "the textbook's flat 50 pm/V (talk) matches only near 1 V; a depletion law falls from 72.5 pm/V at 0 V to 32 pm/V at 3.75 V and reproduces the 52.8 pm/V average over 0-1.6 V (03 section 5.3, 06 M2)"
-      note: "ring-level dlambda/dV at 0 V of the charge-control fit A = 137.6 pm/V^0.5 (V_bi 0.9 V, rms 4.1 pm) to the G25 bias ladder 56.4/66.8/84.4 pm at 0.8/1.2/1.6 V (read-off, at measurement power)"
+      note: "ring-level dlambda/dV at 0 V of the charge-control fit A = 137.6 pm/V^0.5 (V_bi 0.9 V, rms 4.1 pm) to the LIGHTMATTER_2025 bias ladder 56.4/66.8/84.4 pm at 0.8/1.2/1.6 V (read-off, at measurement power)"
     v_bi_v: {value: 0.9, provenance: inferred, generation: none, source: R03, range: [0.8, 1.0],
              note: "fixed in the 03 fit; mrm.materials gives 0.95-0.99 V for 1-2e18 cm^-3 at 298 K"}
     depletion_exponent: {value: 0.5, provenance: inferred, generation: none, source: R03, range: [0.334, 0.666],
@@ -977,11 +977,11 @@ ring:
     responsivity_a_per_w:
       value: 0.95
       provenance: printed
-      generation: G25
+      generation: LIGHTMATTER_2025
       source: LM-T
       range: [0.88, 1.04]
       textbook: REF.responsivityTypical
-      note: "G25 typical; 0.88-1.04 A/W over 500 parts (CAL-11); 0.9 is the printed worst case; constant in T (02 section 10)"
+      note: "LIGHTMATTER_2025 typical; 0.88-1.04 A/W over 500 parts (CAL-11); 0.9 is the printed worst case; constant in T (02 section 10)"
     gain_scale: {value: 1.0, provenance: assumed, generation: none, source: D07, range: [0.5, 2.0],
                  note: "lumped nuisance on the monitor gain (line power at the ring, drop coupling, TIA, LSB); CAL-8 calibrates the product (07 D7, P1-9)"}
     dark_i0_na: {value: 5.0, provenance: assumed, generation: GF, source: GF-BIAN, range: [1.0, 30.0],
@@ -990,7 +990,7 @@ ring:
     dark_activation_ev: {value: 0.37, provenance: literature, generation: none, source: COL08, range: [0.35, 0.5],
                          note: "x1.6 per 10 degC near room temperature (mrm.materials.ge_pd_dark_ea_ev); 0.5 eV stress"}
     background_fraction: {value: 0.0, provenance: assumed, generation: none, source: D07, range: [0.0, 3.0e-4],
-                          note: "stray or substrate light at the PD (07 P1-9), a fraction of the TOTAL bus power at the ring (all 8 lines: 3.1-8.0 x the declared line's power at the g26 nominal lock). 1e-4 adds 0.68-1.9 uA to the 26.6 uA lock current; the top 3e-4 keeps every nominal drop peak (31.8-32.2 uA) plus the background ~2 uA below the 40 uA full scale (bound 4.1e-4 with the whole chip input at every ring); 0.01 put 69-191 uA on the rings"}
+                          note: "stray or substrate light at the PD (07 P1-9), a fraction of the TOTAL bus power at the ring (all 8 lines: 3.1-8.0 x the declared line's power at the lightmatter_2026_eight_ring_transmitter nominal lock). 1e-4 adds 0.68-1.9 uA to the 26.6 uA lock current; the top 3e-4 keeps every nominal drop peak (31.8-32.2 uA) plus the background ~2 uA below the 40 uA full scale (bound 4.1e-4 with the whole chip input at every ring); 0.01 put 69-191 uA on the rings"}
     afe_type: integrate_dump           # default front end (PAT-2 dual-slope integrating ADC)
     integration_window_s: {value: 2.0e-6, provenance: inferred, generation: PAT, source: PAT-2, range: [1.0e-6, 1.0e-5],
                            note: "T_int 1-10 us, example 2 us = 400 x 5 ns"}
@@ -1001,7 +1001,7 @@ ring:
     adc_bits:
       value: 16
       provenance: inferred
-      generation: G26
+      generation: LIGHTMATTER_2026
       source: LM26-P
       textbook: REF.monitorAdcBits
       note: "inferred only from the RX polarization-monitor codes (<= 54 k, 01 D17); the MRM monitor width is unpublished. adc_bits is a global int, so it cannot vary per world: select pat2 with alts"
@@ -1041,9 +1041,9 @@ ring:
       order: round_robin
   bias_dac:
     bits: {value: 12, provenance: assumed, generation: none, source: D07}
-    v_min_v: {value: 1.0, provenance: printed, generation: G26, source: LM26-S, textbook: REF.biasRangeV,
+    v_min_v: {value: 1.0, provenance: printed, generation: LIGHTMATTER_2026, source: LM26-S, textbook: REF.biasRangeV,
               note: "bias axis of the controlled relOMA maps (slide 9)"}
-    v_max_v: {value: 3.75, provenance: printed, generation: G26, source: LM26-S}
+    v_max_v: {value: 3.75, provenance: printed, generation: LIGHTMATTER_2026, source: LM26-S}
     update_rate_hz: {value: 1.0e6, provenance: assumed, generation: none, source: MODEL}
     latency_s: {value: 1.0e-6, provenance: assumed, generation: none, source: MODEL}
     settle_tau_s: {value: 0.0, provenance: assumed, generation: none, source: MODEL,
@@ -1052,20 +1052,20 @@ ring:
                       note: "0.34 mV rms, ~0.02 pm"}
 
 driver:
-  output_resistance_ohm: {value: 50.0, provenance: assumed, generation: G25, source: LM-P, range: [20.0, 200.0],
+  output_resistance_ohm: {value: 50.0, provenance: assumed, generation: LIGHTMATTER_2025, source: LM-P, range: [20.0, 200.0],
                           note: "CMOS inverter-chain output (LM-P section 2); value unpublished"}
   static_power_mw: {value: 2.0, provenance: assumed, generation: none, source: MODEL, range: [0.0, 20.0],
-                    note: "unpublished; G25 TX+RX is 84.4 mW at 56 Gb/s in total (LM-P)"}
+                    note: "unpublished; LIGHTMATTER_2025 TX+RX is 84.4 mW at 56 Gb/s in total (LM-P)"}
   energy_per_transition_fj: {value: 100.0, provenance: assumed, generation: none, source: MODEL, range: [0.0, 500.0]}
   swing_pp_v:
     value: 1.3
     provenance: printed
-    generation: G25
+    generation: LIGHTMATTER_2025
     source: LM-P
     range: [0.9, 2.6]
     textbook: REF.swingVpp
     disagrees: "the textbook's 0.9 Vpp 'measured' is the pattern-generator swing into the 50-ohm-terminated driver, not the junction swing (01 D3)"
-    note: "simulated rail-to-rail output at a 1.3 V supply (G25); the G26 drive is unknown and the printed relOMA needs 170-230 pm of swing (07 D9, CAL-14)"
+    note: "simulated rail-to-rail output at a 1.3 V supply (LIGHTMATTER_2025); the LIGHTMATTER_2026 drive is unknown and the printed relOMA needs 170-230 pm of swing (07 D9, CAL-14)"
   level_convention: centered
 
 temp_sensors:
@@ -1079,8 +1079,8 @@ temp_sensors:
   note: "one on-die diode: ms conversion, a few K uncalibrated offset (07 P1-10); no Lightmatter sensor is published"
 
 layout:
-  ring_pitch_um: {value: 50.0, provenance: assumed, generation: G25, source: LM-P,
-                  note: "unpublished; the G25 TX occupies 0.0028 mm^2 (~53 um square, printed) and the FEM ROM verifies at 50 um"}
+  ring_pitch_um: {value: 50.0, provenance: assumed, generation: LIGHTMATTER_2025, source: LM-P,
+                  note: "unpublished; the LIGHTMATTER_2025 TX occupies 0.0028 mm^2 (~53 um square, printed) and the FEM ROM verifies at 50 um"}
   sites:
     value:
       # the default site name of mrm.scenarios.library (a1, a2): 30 um from ring 0, on the side away from its PD
@@ -1090,12 +1090,12 @@ layout:
       aggressor_pd_adjacent: {x_um: 0.0, y_um: 30.0, kind: aggressor,
                               note: "stress test of monitor dark-current runaway, not a realistic layout"}
     provenance: assumed
-    generation: G26
+    generation: LIGHTMATTER_2026
     source: LM26-P
     note: "on-chip resistive aggressor heater 'adjacent to a MRM' (LM26-P section 3.2) beside ring 0; position unpublished. The default site 'aggressor' is at (0, -30) um: 30 um from ring 0, and every ring-to-site distance is the same as at the former (0, 30) um, so the nearby heater cycle/periodic heater ramp calibrations in ring units do not change. It is 55 um from ring 0's monitor PD (ring.thermal.pd_offset_um (0, 25) um). It moved from (0, 30) um, 5 um from that PD, because there the calibrated nearby heater cycle power heats the PD past ~600 degC, which is not physical for a real layout. The former position stays as the site 'aggressor_pd_adjacent' for the stress scenarios monitor_heater_cycle and monitor_heater_ramp only (monitor dark-current runaway); with no scenario power it adds no heat. The new site is at the same point as ring 0's driver site (ring.thermal.driver_offset_um (0, -30) um): both are heat sources, so the model adds them, but a real layout cannot put both there"
 
 array:
-  n_rings: {value: 8, provenance: printed, generation: G26, source: LM26-P, note: "8 MRMs coupled to a single bus waveguide"}
+  n_rings: {value: 8, provenance: printed, generation: LIGHTMATTER_2026, source: LM26-P, note: "8 MRMs coupled to a single bus waveguide"}
   bus_order: {value: [0, 1, 2, 3, 4, 5, 6, 7], provenance: assumed, generation: none, source: MODEL}
   heater_total_power_max_w: {value: 0.2, provenance: assumed, generation: none, source: D07,
                              note: "die heater supply limit; 8 heaters at 25-34 mW each can exceed it (07 P1-12)"}
@@ -1105,14 +1105,14 @@ datapath:
   bitrate_gbps:
     value: 50.0
     provenance: printed
-    generation: G26
+    generation: LIGHTMATTER_2026
     source: LM26-P
     alternatives:
-      line_rate: {value: 53.125, provenance: printed, generation: G26, source: WPW, note: "53.125 Gbaud line rate of a nominal 50 Gb/s lane (01 D15)"}
+      line_rate: {value: 53.125, provenance: printed, generation: LIGHTMATTER_2026, source: WPW, note: "53.125 Gbaud line rate of a nominal 50 Gb/s lane (01 D15)"}
   bitstat_window_bits: {value: 64, provenance: literature, generation: none, source: SUN15, note: "16-128 bits in Sun et al."}
-  error_count_period_s: {value: 2.0, provenance: printed, generation: G26, source: LM26-P, note: "BER sampled every 2 s"}
+  error_count_period_s: {value: 2.0, provenance: printed, generation: LIGHTMATTER_2026, source: LM26-P, note: "BER sampled every 2 s"}
   error_count_latency_s: {value: 1.0e-3, provenance: assumed, generation: none, source: MODEL}
-  transition_density: {value: 0.5, provenance: inferred, generation: G26, source: LM26-P, note: "PRBS (random NRZ)"}
+  transition_density: {value: 0.5, provenance: inferred, generation: LIGHTMATTER_2026, source: LM26-P, note: "PRBS (random NRZ)"}
 
 controller_interface:
   update_rate_hz: 100000.0             # PAT-2 calibration vectors every 10 us (fastest of 10 us / 100 us / 1 ms)
@@ -1183,7 +1183,7 @@ uncertainty:
       source) or the 400 x 200 nm SMTAI render as a rib (modes_rib200: 80 nm slab, n_g 4.0116, s0 66.91 pm/K, bend
       radiation 1.03 dB/cm; a depletion modulator needs the slab to contact its junction, so the strip artefact
       strip400x200, the stand-in until 2026-10-16, stays a plain alternative only). The 200 nm world keeps the
-      measured G25 Q_i (so the CAL-2 notch and the coupling regime) through the rib200_q_anchor loss term: with the
+      measured LIGHTMATTER_2025 Q_i (so the CAL-2 notch and the coupling regime) through the rib200_q_anchor loss term: with the
       budget fixed in dB/cm, the rib's n_g would raise Q_i 1.8 %. Its geometry Jacobian (0.368, 0.913, 0.787 nm/nm)
       with the same fabrication sigmas gives a 4.2 nm die resonance spread (6.2 nm on rib160): the sigmas are
       fabrication errors, and the thicker film is less sensitive. Couplers and the thermal ROM keep the 160 nm values
@@ -1251,14 +1251,14 @@ uncertainty:
       generation: none
       source: D07
       note: >-
-        07 P1-3: G26 has the SerDes beside the PIC; an EIC stacked on the PIC (M1000-like) costs 20-42 % heater
+        07 P1-3: LIGHTMATTER_2026 has the SerDes beside the PIC; an EIC stacked on the PIC (M1000-like) costs 20-42 % heater
         efficiency (measured) and +44 % crosstalk (simulated) (CO24-JOM, 04 V8). The stack's package also sets the
         ring-to-ring and long-range crosstalk (physics_thermal review 2026-10-16): side_by_side and stacked_eic use
         the imec numbers (04 X1, X2), measured with natural convection and an EIC on top (a large R_pkg): 3 % nearest,
         1.5 % to every other ring and every far site, first-order 1.5-9 ms poles (the d^2 law, then the X2 table).
         side_by_side_tec_held is the in-ring FEM ROM's case: side by side in a TEC-held package (R_pkg 2 K/W): 1.0 %
         nearest with a 0.12-0.13 ms pole at the pitch, 0.51 % next, 0.26 % floor, 0.09 % at 1 mm (die sensor), 13x
-        faster at the pitch. The G26 package is not published. Weight 0 (a named corner, g26_tec_package, in the
+        faster at the pitch. The LIGHTMATTER_2026 package is not published. Weight 0 (a named corner, lightmatter_2026_eight_ring_transmitter_temperature_controlled_package, in the
         robustness set; appended last, so no sampled or Latin-hypercube draw changes): sampled worlds keep the imec
         numbers, so a controller claim over sampled worlds does not cover a TEC-held package; weighting it is the
         content owner's decision (docs/results/HARDWARE-COMPARISON.md closure-crosstalk-dynamics)
@@ -1317,7 +1317,7 @@ uncertainty:
     high: 10.0
     corners: {ring_plus8dbm: 2.0, ring_0dbm: 10.0, ocp_ring_plus9dbm: 1.0}
     provenance: inferred
-    generation: G25
+    generation: LIGHTMATTER_2025
     source: LM-P
     note: "07 4.8 power_at_ring_dbm 0 to +8 dBm (nominal +4) with 10 dBm per line at the laser: a loss of 10 to 2 dB (low loss = high power)"
   q_loaded:
@@ -1327,16 +1327,16 @@ uncertainty:
     high: 4200
     corners: {low_q: 2600}
     provenance: read-off
-    generation: G25
+    generation: LIGHTMATTER_2025
     source: LM-T
     note: >-
       CAL-1 (07 4.3, 4.8). KNOWN LIMITATION: Q_L is drawn alone while Q_i stays at the loss budget (the machinery has no
-      tied draw, see handoff), so the G25 0 V notch is 27.9 dB only at 3850. The coupling regime is then exact only
+      tied draw, see handoff), so the LIGHTMATTER_2025 0 V notch is 27.9 dB only at 3850. The coupling regime is then exact only
       near the nominal: the exact ring at 1301.9 nm is critically coupled at Q_L = (1 - 2 kappa_d/kappa) Q_i/2 = 3699
       (under choice) and 4014 (over choice), so an 'under' world is in fact over-coupled for Q_L < 3699 (28 % of the
       interval) and an 'over' world under-coupled above 4014 (27 %). At the ends: under 25.5 dB (over-coupled) at 3500
       and 17.5 dB at 4200; over 18.0 dB at 3500 and 26.8 dB (under-coupled) at 4200. Pin q_loaded at nominal (as
-      g26_overcoupled does) when the regime must hold
+      lightmatter_2026_eight_ring_transmitter_overcoupled does) when the regime must hold
   coupling_regime:
     kind: hypothesis
     choices:
@@ -1346,7 +1346,7 @@ uncertainty:
     provenance: assumed
     generation: none
     source: D07
-    note: "07 P1-5 under | over coupled at the same 27.9 dB G25 notch (exact ring, 1301.9 nm, Q_L 3850; the 200 nm world within 0.2 dB); the fit of CAL-1/CAL-2 returns both branches. The label holds only for Q_L near its nominal (see uncertainty.q_loaded)"
+    note: "07 P1-5 under | over coupled at the same 27.9 dB LIGHTMATTER_2025 notch (exact ring, 1301.9 nm, Q_L 3850; the 200 nm world within 0.2 dB); the fit of CAL-1/CAL-2 returns both branches. The label holds only for Q_L near its nominal (see uncertainty.q_loaded)"
   er_mechanism:
     kind: hypothesis
     choices:
@@ -1357,17 +1357,17 @@ uncertainty:
     provenance: assumed
     generation: none
     source: D07
-    note: "07 P1-5: what makes the G25 notch fall with heater drive; only heater_t_loss drifts under lock"
+    note: "07 P1-5: what makes the LIGHTMATTER_2025 notch fall with heater drive; only heater_t_loss drifts under lock"
   fsr:
     kind: hypothesis
     target: ring.optics.fsr_thz
-    choices: [default, window_a, g25_cluster, pdk_size, window_b_low, window_b_high]
+    choices: [default, window_a, lightmatter_2025_cluster, pdk_size, window_b_low, window_b_high]
     nominal: default
-    weights: {default: 2, window_a: 1, g25_cluster: 0, pdk_size: 0, window_b_low: 0, window_b_high: 0}
+    weights: {default: 2, window_a: 1, lightmatter_2025_cluster: 0, pdk_size: 0, window_b_low: 0, window_b_high: 0}
     provenance: assumed
     generation: none
     source: D07
-    note: "07 P1-6 / D17: window B (1.8 THz design) default, window A (restricted to 1.46-1.48 THz by the BND-1 review); G25 cluster 1.53 and PDK size 1.60 THz are stress hypotheses (weight 0)"
+    note: "07 P1-6 / D17: window B (1.8 THz design) default, window A (restricted to 1.46-1.48 THz by the BND-1 review); LIGHTMATTER_2025 cluster 1.53 and PDK size 1.60 THz are stress hypotheses (weight 0)"
   heater:
     driver_mode:
       kind: hypothesis
@@ -1390,7 +1390,7 @@ uncertainty:
       provenance: assumed
       generation: none
       source: MODEL
-      note: "which terminal the G26 bias axis drives is unpublished (plant_electrical note 4); not in 07 4.8"
+      note: "which terminal the LIGHTMATTER_2026 bias axis drives is unpublished (plant_electrical note 4); not in 07 4.8"
   monitor:
     gain_scale: {kind: interval, target: ring.monitor.gain_scale, low: 0.5, high: 2.0, dist: loguniform,
                  provenance: assumed, generation: none, source: D07, note: "07 D7, P1-9"}
@@ -1413,7 +1413,7 @@ uncertainty:
       choices: {rectified_sine: {}, symmetric_triangle: {}}
       nominal: rectified_sine
       provenance: read-off
-      generation: G26
+      generation: LIGHTMATTER_2026
       source: LM26-S
       note: "07 4.8 lists 'slide-10 parabolic'; the re-digitized slide-10 trace is a rectified sine (01 D7 correction, CAL-13a)"
 
@@ -1432,7 +1432,7 @@ variation:
     note: >-
       Width and film: split chosen (with the strip Jacobian 0.65 / 1.19 nm/nm) to reproduce the Berkeley 6 nm die
       and 2 nm local resonance spreads (textbook fabOffset*); through the loaded rib160 Jacobian (0.402 / 1.390 nm/nm)
-      they give 6.17 nm and 1.98 nm (independent draws add in quadrature); CAL-9 (G26 lane offsets 7.5-9.5 k codes)
+      they give 6.17 nm and 1.98 nm (independent draws add in quadrature); CAL-9 (LIGHTMATTER_2026 lane offsets 7.5-9.5 k codes)
       calibrates them later. Gaps: one local sigma for both couplers, 1.5 nm (assumed: the edges' own placement
       error; a width error also closes both gaps, width_closes_gaps, so the die-level gap bias is the width's). With
       coupling_rib160 (d ln K^2/d gap -1.35 / -1.41 %/nm) the gaps alone spread K_t^2 and K_d^2 by 2.0 % and 2.1 %
@@ -1441,12 +1441,12 @@ variation:
       gap is +-10 % of gain' used femwell's strip slope (-2 %/nm); +-5 nm is 3.3 sigma here. These replace the
       former stand-in draws of q_loaded (rel 0.015, 1.5 nm) and kappa_d_over_kappa (rel 0.1, 5 nm)
   ring.heater.p_fsr_mw: {level: ring, dist: lognormal, die_sigma: 0.05, ring_sigma: 0.02, truncate: false,
-                         provenance: inferred, generation: G25, source: LM-T,
-                         note: "G25 60-die maps: median 25.45, range 24.9-34.1 mW, strongly right-skewed (-2 % / +34 % of the median). The machinery has only symmetric (log-)normal and uniform draws, so this is a compromise: a 60-die sample of it spans ~22.7-28.9 mW, i.e. ~1/3 of the rings fall below the observed minimum and the +34 % tail is missing (the stacked_eic alternative 36.9 mW is the high-P_FSR corner). Not truncated (clipping at 24.9 would pile 1/3 of the rings on it). Ring-to-ring within a die assumed"}
+                         provenance: inferred, generation: LIGHTMATTER_2025, source: LM-T,
+                         note: "LIGHTMATTER_2025 60-die maps: median 25.45, range 24.9-34.1 mW, strongly right-skewed (-2 % / +34 % of the median). The machinery has only symmetric (log-)normal and uniform draws, so this is a compromise: a 60-die sample of it spans ~22.7-28.9 mW, i.e. ~1/3 of the rings fall below the observed minimum and the +34 % tail is missing (the stacked_eic alternative 36.9 mW is the high-P_FSR corner). Not truncated (clipping at 24.9 would pile 1/3 of the rings on it). Ring-to-ring within a die assumed"}
   ring.heater.r_cold_ohm: {level: ring, dist: lognormal, die_sigma: 0.06, ring_sigma: 0.01, truncate: false,
-                           provenance: inferred, generation: G25, source: LM-T,
-                           note: "G25 60-die hot resistance 52.8-70.5 ohm around 55.9 (-6 % / +26 %, right-skewed like P_FSR); the symmetric lognormal is a compromise (its lower tail goes below the observed minimum, the upper tail is short). Not truncated"}
-  ring.monitor.responsivity_a_per_w: {level: ring, rel_sigma: 0.03, provenance: printed, generation: G25, source: LM-T,
+                           provenance: inferred, generation: LIGHTMATTER_2025, source: LM-T,
+                           note: "LIGHTMATTER_2025 60-die hot resistance 52.8-70.5 ohm around 55.9 (-6 % / +26 %, right-skewed like P_FSR); the symmetric lognormal is a compromise (its lower tail goes below the observed minimum, the upper tail is short). Not truncated"}
+  ring.monitor.responsivity_a_per_w: {level: ring, rel_sigma: 0.03, provenance: printed, generation: LIGHTMATTER_2025, source: LM-T,
                                       note: "0.88-1.04 A/W over 500 parts (CAL-11), truncated to that range"}
   laser.line_offset_ghz: {level: line, die_sigma: 4.0, line_sigma: 6.0, provenance: inferred, generation: Guide,
                           source: YOLE, note: "+-15 GHz demonstrated (~2 sigma of the total) with a common-mode part per laser module (04 section 3.2); clipped to the +-20 GHz requirement"}

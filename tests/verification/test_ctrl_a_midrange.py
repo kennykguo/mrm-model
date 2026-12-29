@@ -4,7 +4,7 @@ Read this first
 ---------------
 MidRanging uses the junction bias as the fast inner actuator (small range) and the heater as the slow outer actuator
 (large range). The heater drives the bias back to the middle of its range. The tests run a toy ring where the bias
-tunes the detuning, and the g26 nominal plant (CTRL_A_METRIC lines; run with -s).
+tunes the detuning, and the lightmatter_2026_eight_ring_transmitter nominal plant (CTRL_A_METRIC lines; run with -s).
 """
 from __future__ import annotations
 
@@ -49,8 +49,8 @@ def test_toy_bias_holds_fast_heater_recentres():
     assert np.all(np.abs(offs[-50:]) < 15.0)                     # ... and was re-centred by the heater
 
 
-def test_g26_midranging_steady():
-    """g26 nominal, bias window 1.0-2.2 V around 1.6 V: MAP + PI settle, bias identification, mid-ranging. The bias
+def test_lightmatter_2026_midranging_steady():
+    """lightmatter_2026_eight_ring_transmitter nominal, bias window 1.0-2.2 V around 1.6 V: MAP + PI settle, bias identification, mid-ranging. The bias
     response is loss-dominated there (s_b > 0 on the stable side: a higher reverse bias lowers the FCA loss and
     raises the drop power more than its ~0.1-0.5 pm shift lowers it), so the inner loop holds the monitor partly
     through the loss; measured here."""
@@ -62,7 +62,7 @@ def test_g26_midranging_steady():
     assert np.all(tel["state"] == ST_LOCK) and np.all(tel["mid_state"] == M_RUN)
     m = harness.lock_metrics(rec, slice(-1500, -1000), slice(-1000, None))
     assert np.all(m.max_err_pm < 3.0), m.max_err_pm
-    report("midranging g26 nominal steady (1.6 V mid)", m,
+    report("midranging lightmatter_2026_eight_ring_transmitter nominal steady (1.6 V mid)", m,
            bias_slope_per_code=float(np.mean(tel["bias_slope_per_code"])),
            bias_offset_codes=float(np.mean(np.abs(tel["bias_offset_codes"]))),
            lock_delta_pm=float(np.mean(np.median(rec["delta_pm"][-500:], axis=0))))
@@ -78,7 +78,7 @@ def test_toy_fall_in_run_resettles_the_pi_before_midranging():
     """A kick past the fold while mid-ranging runs (bistable toy ring, g = 4): the fall is detected, the heater
     recaptures, and the heater PI settles at the set-point again (bias held at mid-range) before the inner bias loop
     takes over; it used to hand straight back to the bias at the end of the recapture (just red of the peak, far from
-    the set-point, which the small bias range of g26 cannot bridge)."""
+    the set-point, which the small bias range of lightmatter_2026_eight_ring_transmitter cannot bridge)."""
     spec = harness.toy_spec(1, 2, bias=True)
     u0 = np.array([[30000.0, 31000.0]])
     toy = harness.ToyRings(spec, u0=u0, g=np.array([[4.0, 4.0]]), W=450.0, noise=1.0, bias_gain=0.5,
@@ -131,8 +131,8 @@ def test_toy_locked_telemetry_follows_the_bias_loop():
 def test_toy_bias_saturation_falls_back_to_the_heater_pi():
     """Failure mode "limited bias range" of dual-actuator mid-ranging: a red move faster than the heater re-centring
     saturates the bias.
-    Without the fallback the heater moves only k_o |s_b/s_h| b_range per step (the g26 nearby heater cycle run lost lock: 470 pm);
-    with it the heater runs the PI on the error while the bias sits at a rail (g26 nearby heater cycle rate: 9.7 pm max)."""
+    Without the fallback the heater moves only k_o |s_b/s_h| b_range per step (the lightmatter_2026_eight_ring_transmitter nearby heater cycle run lost lock: 470 pm);
+    with it the heater runs the PI on the error while the bias sits at a rail (lightmatter_2026_eight_ring_transmitter nearby heater cycle rate: 9.7 pm max)."""
     spec = harness.toy_spec(1, 1, bias=True)
     err = {}
     for fb in (False, True):

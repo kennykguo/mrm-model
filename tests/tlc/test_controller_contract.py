@@ -1,4 +1,4 @@
-"""Contract of the ``tlc`` adapter (archive/tlc/ca25c5e/docs/TLC_PORT_SPEC_AND_PLAN.md 2.1-2.2) on a G26 ControllerSpec, with hand-built
+"""Contract of the ``tlc`` adapter (archive/tlc/ca25c5e/docs/TLC_PORT_SPEC_AND_PLAN.md 2.1-2.2) on a LIGHTMATTER_2026 ControllerSpec, with hand-built
 observations: action shape, dtype and range; the multirate schedule (one core step per 10 edges, every planned
 sample emitted exactly once and in order); warm hand-off; telemetry keys and shapes; the telemetry log."""
 from __future__ import annotations
@@ -19,7 +19,7 @@ N_OUT = 10
 
 @pytest.fixture(scope="module")
 def spec():
-    cfg = P.io_load_device("g26")
+    cfg = P.io_load_device("lightmatter_2026_eight_ring_transmitter")
     return ControllerSpec.assembly_from_config(cfg, n_batch=B, nominal=cfg)
 
 
@@ -192,7 +192,7 @@ def test_invalid_monitor_samples_reach_the_core_as_missing(spec, monkeypatch):
 
 @pytest.fixture(scope="module")
 def nominal_spec():
-    cfg = P.io_load_device("g26", overrides=["controller_interface.knowledge=[line_grid,ring_to_line,model_nominal]"])
+    cfg = P.io_load_device("lightmatter_2026_eight_ring_transmitter", overrides=["controller_interface.knowledge=[line_grid,ring_to_line,model_nominal]"])
     return ControllerSpec.assembly_from_config(cfg, n_batch=B, nominal=cfg)
 
 

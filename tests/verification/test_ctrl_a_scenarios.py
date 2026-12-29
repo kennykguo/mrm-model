@@ -6,7 +6,7 @@ Most tests lock the plant with the PI first, hand over to the controller under t
 Only the test reads Truth for the metrics (CTRL_A_METRIC lines; run with -s -m slow). The cases:
 
 - nearby heater cycle at its printed peak rate (2127 degC/s, 183 pm/ms of resonance target at the victim ring 0) with a 20 K swing,
-  so that the cusp arrives within 15 ms. The aggressor is at the g26 default site, 55 um from ring 0's monitor PD;
+  so that the cusp arrives within 15 ms. The aggressor is at the lightmatter_2026_eight_ring_transmitter default site, 55 um from ring 0's monitor PD;
 - the full printed nearby heater cycle (88.5 K, 130.7 ms) on the 25 degC base, at the STRESS site aggressor_pd_adjacent, 5 um from
   that PD. The aggressor heats the monitor PD so much that its dark current moves the lock (measured). This is not a
   realistic layout;

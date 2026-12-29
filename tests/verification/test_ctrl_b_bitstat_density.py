@@ -1,4 +1,4 @@
-"""Checks the bit-statistics lock and a plain monitor lock against ones-density steps, closed loop on g26.
+"""Checks the bit-statistics lock and a plain monitor lock against ones-density steps, closed loop on lightmatter_2026_eight_ring_transmitter.
 
 Read this first
 ---------------
@@ -19,7 +19,7 @@ from mrm.control.baselines.bitstat_lock import BitStatLock
 from mrm.control.baselines.ramp_acquire import RampAcquire, ST_LOCK
 from mrm.scenarios import library
 
-from test_ctrl_b_plant import CtrlBPlant, load_g26, make_spec, realize, run_closed_loop
+from test_ctrl_b_plant import CtrlBPlant, load_lightmatter_2026, make_spec, realize, run_closed_loop
 
 KNOW = ["line_grid", "ring_to_line", "heater_nominal", "optics_nominal", "dlambda_dt_nominal"]
 LINE = 7
@@ -40,7 +40,7 @@ def _plateaus(rec):
 
 @pytest.fixture(scope="module")
 def setup():
-    cfg = load_g26(knowledge=KNOW)
+    cfg = load_lightmatter_2026(knowledge=KNOW)
     pp = realize(cfg, 1, nominal=True)
     spec = make_spec(cfg, 1)
     sc = library.assembly_ones_density_steps(levels=(0.5, 1.0, 0.5, 0.0, 0.5), step_s=STEP, t0_s=T0, rings=[0])

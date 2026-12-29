@@ -14,7 +14,7 @@
 # table.py renders parameter views and serves params CLI commands.
 # example —
 # from mrm import params
-# cfg = params.io_load_device("g26")
+# cfg = params.io_load_device("lightmatter_2026_eight_ring_transmitter")
 # pp = params.assembly_device_worlds(cfg, batch=64, seeds=0)
 # nominal = params.assembly_nominal_diagnostics(cfg)
 # the parameter views expose the rendering functions defined in table.py.

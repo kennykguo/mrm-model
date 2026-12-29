@@ -76,7 +76,7 @@ def main():
     d=SystemDrawing("eight-ring-system","eight-ring system","","")
     d.elements.clear()
     d.label(100,70,"eight-ring system",56)
-    d.label(100,160,"mrm-model · nominal G26",36)
+    d.label(100,160,"mrm-model · nominal LIGHTMATTER_2026",36)
 
     # controller and the independent diagnostic sink.
     d.shape("rectangle",2200,180,1000,340)["strokeColor"]=ELECTRICAL

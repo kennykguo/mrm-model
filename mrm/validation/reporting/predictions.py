@@ -12,7 +12,7 @@ from mrm.validation.measurements.inputs import ReplicaResult
 from mrm.validation.target_measurements.types import Target
 from mrm.validation.reporting.definitions import (
     CAL_PARAMETERS,
-    G25_DEFAULT,
+    LIGHTMATTER_2025_DEFAULT,
     SCENARIO_REPLICAS,
 )
 from mrm.validation.reporting.formatting import (
@@ -46,21 +46,21 @@ def _packing_prediction_record(
             "artefact_fallbacks": fallbacks}
 
 
-# return the preset key for a target - "G25" for a G25 bench measurement, otherwise "G26".
+# return the preset key for a target - "LIGHTMATTER_2025" for a LIGHTMATTER_2025 bench measurement, otherwise "LIGHTMATTER_2026".
 def _helper_plant_key(
     t: Target,  # t = target (target units) - target whose device generation selects the preset - type Target
-) -> str:  # return = key (1) - 'G25' or 'G26' - type str
+) -> str:  # return = key (1) - 'LIGHTMATTER_2025' or 'LIGHTMATTER_2026' - type str
     from mrm.validation.replicas import helper_preset_for
-    # a target measured on the default G25 bench uses the G25 preset, and any other target uses G26.
-    return "G25" if helper_preset_for(t) == G25_DEFAULT else "G26"
+    # a target measured on the default LIGHTMATTER_2025 bench uses the LIGHTMATTER_2025 preset, and any other target uses LIGHTMATTER_2026.
+    return "LIGHTMATTER_2025" if helper_preset_for(t) == LIGHTMATTER_2025_DEFAULT else "LIGHTMATTER_2026"
 
 
 # compute nominal and corner predictions for calibration, validation and bounds targets.
-# `presets` maps G26 and G25 to preset names.
+# `presets` maps LIGHTMATTER_2026 and LIGHTMATTER_2025 to preset names.
 # apply each corner's alternatives to those same presets.
 # replica failures are stored as blocked or error results with a reason.
 def assembly_report_predictions(
-    presets: Mapping[str, str],  # presets = devices (1) - preset name for G26 and G25 - type Mapping[str, str]
+    presets: Mapping[str, str],  # presets = devices (1) - preset name for LIGHTMATTER_2026 and LIGHTMATTER_2025 - type Mapping[str, str]
     *,
     corners: Sequence[str] | None = None,  # corners = corner presets (1) - named corners to apply, or None for the default set - type Sequence[str] | None
     log: Callable[[str], None] = _io_log_to_stderr,  # log = progress (1) - callback that receives progress messages - type Callable[[str], None]
@@ -87,7 +87,7 @@ def assembly_report_predictions(
         alts = _io_corner_alts(corner)
         alts_of[corner] = alts
         t1 = time.perf_counter()
-        cfgs: dict[str, Any] = {}                 # {"G26" | "G25": Config with the corner's alts, or the error}
+        cfgs: dict[str, Any] = {}                 # {"LIGHTMATTER_2026" | "LIGHTMATTER_2025": Config with the corner's alts, or the error}
         # load each plant's preset with the corner's alternatives.
         for k, name in presets.items():
             # keep a load failure so the targets on that plant can report it.
@@ -208,10 +208,10 @@ def _assembly_target_values(
 # Express derivatives in residual sigmas per prior half-width -
 # J[i, j] = (y_i(x_j+) - y_i(x_j-)) / (x_j+ - x_j-) * (prior half-width of j) / scale_i
 # `sensitivity.validation_identifiability` applies the SVD and half-prior rule.
-# Move a leaf on another plant only when its value matches G26.
+# Move a leaf on another plant only when its value matches LIGHTMATTER_2026.
 # the `kept` record names plants that retain their own value.
 def assembly_identifiability_study(
-    presets: Mapping[str, str],  # presets = devices (1) - preset name for G26 and G25 - type Mapping[str, str]
+    presets: Mapping[str, str],  # presets = devices (1) - preset name for LIGHTMATTER_2026 and LIGHTMATTER_2025 - type Mapping[str, str]
     *,
     params: Sequence[tuple[str, str]] = CAL_PARAMETERS,  # params = parameters (1) - config path and the calibration ids each parameter may explain - type Sequence[tuple[str, str]]
     rel_step: float = 0.05,  # rel_step = step (1) - step h as a fraction of each prior range - type float scalar
@@ -238,8 +238,8 @@ def assembly_identifiability_study(
     jac_cols, param_info = [], []
     # add one Jacobian column per candidate parameter.
     for path, why in params:
-        g26 = base_cfg["G26"]
-        leaf = g26.leaves.get(path)
+        lightmatter_2026_eight_ring_transmitter = base_cfg["LIGHTMATTER_2026"]
+        leaf = lightmatter_2026_eight_ring_transmitter.leaves.get(path)
         info = {"path": path, "identifies": why}
         # a parameter without a prior-range leaf in this preset gets a NaN column.
         if leaf is None or leaf.range is None or leaf.helper_needs_relation:
@@ -256,30 +256,30 @@ def assembly_identifiability_study(
         sides = {}                           # {-1 | +1 - ({plant key: moved value}, predictions)}
         # evaluate both steps, recording any failure as a skipped parameter.
         try:
-            g26_value = np.asarray(leaf.value, float).ravel()
+            lightmatter_2026_value = np.asarray(leaf.value, float).ravel()
             # only a scalar leaf can be moved by one step.
-            if g26_value.size != 1:
-                raise ValueError(f"{path} is not a scalar leaf in {presets['G26']}")
-            # move the same physical parameter only where its value matches G26.
-            # a plant-specific value, such as the G25 optical path, stays fixed and gives zero target derivatives.
-            # use the G26 prior range and step for every moved plant.
-            moved, kept = ["G26"], {}
-            # compare the leaf on every other plant with the G26 value.
+            if lightmatter_2026_value.size != 1:
+                raise ValueError(f"{path} is not a scalar leaf in {presets['LIGHTMATTER_2026']}")
+            # move the same physical parameter only where its value matches LIGHTMATTER_2026.
+            # a plant-specific value, such as the LIGHTMATTER_2025 optical path, stays fixed and gives zero target derivatives.
+            # use the LIGHTMATTER_2026 prior range and step for every moved plant.
+            moved, kept = ["LIGHTMATTER_2026"], {}
+            # compare the leaf on every other plant with the LIGHTMATTER_2026 value.
             for k, name in presets.items():
-                # G26 is already in the moved list.
-                if k == "G26":
+                # LIGHTMATTER_2026 is already in the moved list.
+                if k == "LIGHTMATTER_2026":
                     continue
                 other_leaf = base_cfg[k].leaves.get(path)
                 # a missing or relation-defined leaf has no value to compare.
                 other_value = (None if other_leaf is None or other_leaf.helper_needs_relation
                                else np.asarray(other_leaf.value, float).ravel())
-                # move a plant whose scalar value equals the G26 value.
-                if other_value is not None and other_value.size == 1 and float(other_value[0]) == float(g26_value[0]):
+                # move a plant whose scalar value equals the LIGHTMATTER_2026 value.
+                if other_value is not None and other_value.size == 1 and float(other_value[0]) == float(lightmatter_2026_value[0]):
                     moved.append(k)
                 else:
                     # otherwise record the plant's own value as kept.
                     kept[k] = (f"{name} has {_helper_fmt_value(None if other_leaf is None else other_leaf.value)} "
-                               f"(G26 {_helper_fmt_num(float(g26_value[0]))}): not moved")
+                               f"(LIGHTMATTER_2026 {_helper_fmt_num(float(lightmatter_2026_value[0]))}): not moved")
             info["moved_on"] = moved
             # record the kept plants only when there are any.
             if kept:
@@ -287,7 +287,7 @@ def assembly_identifiability_study(
             # evaluate the minus and plus steps.
             for sign in (-1, 1):
                 # clip each step to the range, which makes the difference one-sided at a range end.
-                v = float(np.clip(g26_value[0] + sign * h, lo, hi))
+                v = float(np.clip(lightmatter_2026_value[0] + sign * h, lo, hi))
                 vals = {k: v for k in moved}
                 cfgs = {k: _io_load_cfg(presets[k], overrides={path: v}) for k in moved}
                 sides[sign] = (vals, _assembly_target_values(targets, cfgs, y0))
@@ -298,9 +298,9 @@ def assembly_identifiability_study(
             jac_cols.append(np.full(y0_flat.size, np.nan))
             # skip the derivative for this parameter.
             continue
-        dx = sides[1][0]["G26"] - sides[-1][0]["G26"]            # actual step (smaller at a range end)
-        info["value"] = float(np.asarray(g26.leaves[path].value, float).ravel()[0])
-        info["step"] = [sides[-1][0]["G26"], sides[1][0]["G26"]]
+        dx = sides[1][0]["LIGHTMATTER_2026"] - sides[-1][0]["LIGHTMATTER_2026"]            # actual step (smaller at a range end)
+        info["value"] = float(np.asarray(lightmatter_2026_eight_ring_transmitter.leaves[path].value, float).ravel()[0])
+        info["step"] = [sides[-1][0]["LIGHTMATTER_2026"], sides[1][0]["LIGHTMATTER_2026"]]
         # mark size-changing predictions as NaN because their elements no longer align with the base rows.
         y_plus = np.concatenate([_helper_flatten(p) if _helper_flatten(p).size == r.size else np.full(r.size, np.nan)
                                  for p, r in zip(sides[1][1], base_rows)])

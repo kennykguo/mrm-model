@@ -34,7 +34,7 @@ BASELINES = ("pi_lock", "pi_lock_c", "dither_lockin", "dither_lockin_c", "bias_d
 def cfg():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return params.io_load_device("g26")
+        return params.io_load_device("lightmatter_2026_eight_ring_transmitter")
 
 
 def _plant(cfg, record=None, ticks=0):
@@ -77,7 +77,7 @@ def test_settled_warm_start_is_a_steady_lock(cfg):
 
 def test_settle_equals_the_long_open_loop_limit(cfg):
     """At code 0 (cold branch, no bistability in play) the settled state equals the plant's own state after 100 ms of
-    open loop from cold lags (11 x the slowest pole of g26, 9 ms): ring, heater and PD temperatures within 5 mK
+    open loop from cold lags (11 x the slowest pole of lightmatter_2026_eight_ring_transmitter, 9 ms): ring, heater and PD temperatures within 5 mK
     (after 30 ms the 9 ms lags still miss ~4 %: 7-21 mK)."""
     a = _plant(cfg)
     a.assembly_reset_trajectory(protocol="branch_low", settle=True)
@@ -134,7 +134,7 @@ def test_factory_table_is_loaded_before_the_reset(cfg):
 
 def test_locked_steady_state_codes_fall_back_to_code_min_in_sampled_worlds(cfg):
     """Sampled worlds: rings whose oracle point the heater cannot reach have no steady-state code; they start at
-    code_min with a warning (measured for g26, seeds 7, B = 8: 13 of 64 rings), and the settle still converges."""
+    code_min with a warning (measured for lightmatter_2026_eight_ring_transmitter, seeds 7, B = 8: 13 of 64 rings), and the settle still converges."""
     with warnings.catch_warnings(record=True) as w:
         warnings.simplefilter("always")
         r = runner.physics_run_scenario(cfg, None, None, duration_s=50e-6, batch=8, seeds=7, heater_code="locked_steady_state",
@@ -153,8 +153,8 @@ def test_locked_steady_state_codes_fall_back_to_code_min_in_sampled_worlds(cfg):
 def test_settle_reports_its_largest_step_against_the_selfheat_bound(cfg):
     """The self-heating bounds cover |T - T_ref| <= KParams.dt_max_k = 50 K for every step (no auto substep scales
     it). The first DC iterations of Plant.solver_settled_thermal_state move further (~100 K from branch_low, ~240 K from branch_high at the
-    g26 nominal), so settle() reports its largest step and the bound. Those solves are not certified by the bound
-    alone; the settled states of g26 equal those of a plant whose bound covers every step (dt_max_k 400 K), so no
+    lightmatter_2026_eight_ring_transmitter nominal), so settle() reports its largest step and the bound. Those solves are not certified by the bound
+    alone; the settled states of lightmatter_2026_eight_ring_transmitter equal those of a plant whose bound covers every step (dt_max_k 400 K), so no
     root was skipped."""
     pl = _plant(cfg)
     assert float(pl.P.dt_max_k) == DEFAULT_SH_DT_MAX_K

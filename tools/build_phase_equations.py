@@ -110,7 +110,7 @@ def prepare():
         ("temperature factor", r"s_\alpha=\exp\!\left[c_r(T_r-T_{\rm ref})+c_h(T_h-T_{\rm ref})\right]"),
         ("loss budget", r"\begin{aligned}\alpha&=\max\!\left(0,(\alpha_{\rm ref}+\Delta\alpha_J)s_\alpha\right)\\\alpha_{\rm nh}&=\alpha_{\rm nh,ref}\\\alpha_{\rm heat}&=\max(0,\alpha-\alpha_{\rm nh})\end{aligned}"),
         ("optical inputs", r"a=e^{-\alpha L/2},\qquad\eta=\begin{cases}\min(1,\alpha_{\rm heat}/\alpha)&\alpha>0\\0&\alpha=0\end{cases}"),
-        ("base G26", r"c_r=c_h=0\quad\Longrightarrow\quad s_\alpha=1"))
+        ("base LIGHTMATTER_2026", r"c_r=c_h=0\quad\Longrightarrow\quad s_\alpha=1"))
 
     topic("09-shifted-phase-curve", "shifted reference phase", [
         (r"\lambda_L,\lambda_0\ [\mathrm m]", "laser, reference resonance"),

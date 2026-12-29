@@ -16,7 +16,7 @@ These are working notes from October 2026. They hold the evidence behind the dev
 
 | You see | It means |
 | --- | --- |
-| G25, G26 | Lightmatter's 2025 test chip and 2026 eight-ring transmitter |
+| Lightmatter 2025, Lightmatter 2026 | Lightmatter's 2025 test chip and 2026 eight-ring transmitter |
 | `REF`, "the textbook" | The private course notes the project started from |
 | `[R01]` to `[R06]` | Notes 01 to 06 in this folder |
 | `P0`, `P1`, `P2` | Priority of a suggestion: essential, important, optional |

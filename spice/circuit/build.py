@@ -614,7 +614,7 @@ a ring is not in its own row. the ring sheet contains the heat of the ring itsel
              ".param al0={alpha-ka*dep(vbias-swing/2)} al1={alpha-ka*dep(vbias+swing/2)}",
              ".param a0={exp(-0.5*al0*len)} a1={exp(-0.5*al1*len)} eta0={1-anh/al0} eta1={1-anh/al1}"]
     y_text = y0 + row_pitch * n_rings + 14
-    s.say((x0 - 30, y_text - 8), "values of the g26 device", size=5)
+    s.say((x0 - 30, y_text - 8), "values of the lightmatter_2026_eight_ring_transmitter device", size=5)
     s.spice((x0 - 30, y_text), "\n".join(text))
     nodeset = " ".join(f"V(t_ring{n})={bank.lock['t_ring_k'][n]:.2f}" for n in range(n_rings))
     s.say((xs, y_text - 8), "simulation settings", size=5)

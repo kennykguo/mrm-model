@@ -523,7 +523,7 @@ def validation_fixed_pi_error_bound(
 # it does not sweep for a peak or reacquire after losing lock.
 # kp and ki use heater codes per ADC code.
 # ki is per controller update.
-# default gains 0.0193/0.0148 are design choices for nominal g26, not general physical constants.
+# default gains 0.0193/0.0148 are design choices for nominal lightmatter_2026_eight_ring_transmitter, not general physical constants.
 # they use a 2.5 kHz crossover, 13 us PI zero, and measured |dy/dcode|=10.6 with self-heating relief.
 # the heater-error loop gain is 2*pi*2500*13e-6=0.204, with T/T_i=10/13.
 # gain_format defaults to Q3.20, signed 24 bits.

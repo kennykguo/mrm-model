@@ -17,9 +17,9 @@ from mrm.validation import targets_io
 LM_DLAMBDA_DT_M_PER_K = 15e9 * (1310e-9) ** 2 / C0
 # the predictions file that io_write_predictions writes and the report generator reads
 PREDICTIONS_PATH = Path("runs") / "model-validation-results" / "predictions.json"
-# preset each target generation is replicated on (G25 bench device vs the G26 bank)
-PRESET_FOR_GENERATION = {"G25": "g25_test_vehicle", "G26": "g26", "Guide": "g26", "EVK100": "g26", "L20": "g26",
-                         "M1000": "g26", "OCP": "g26", "OCI": "g26", "GF": "g26", "PAT": "g26", "none": "g26"}
+# preset each target generation is replicated on (LIGHTMATTER_2025 bench device vs the LIGHTMATTER_2026 bank)
+PRESET_FOR_GENERATION = {"LIGHTMATTER_2025": "lightmatter_2025_single_ring_test_device", "LIGHTMATTER_2026": "lightmatter_2026_eight_ring_transmitter", "Guide": "lightmatter_2026_eight_ring_transmitter", "EVK100": "lightmatter_2026_eight_ring_transmitter", "L20": "lightmatter_2026_eight_ring_transmitter",
+                         "M1000": "lightmatter_2026_eight_ring_transmitter", "OCP": "lightmatter_2026_eight_ring_transmitter", "OCI": "lightmatter_2026_eight_ring_transmitter", "GF": "lightmatter_2026_eight_ring_transmitter", "PAT": "lightmatter_2026_eight_ring_transmitter", "none": "lightmatter_2026_eight_ring_transmitter"}
 # config key of the heater DAC full scale for each driver law (V, A, W)
 _FULL_SCALE_KEY = {"voltage": "ring.heater.full_scale_v", "current": "ring.heater.full_scale_a",
                    "power": "ring.heater.full_scale_w"}

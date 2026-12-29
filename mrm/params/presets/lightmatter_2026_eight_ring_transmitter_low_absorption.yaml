@@ -4,9 +4,9 @@
 # the over-coupled branch would give 0.24 and the 200 nm film about 0.28.
 extends: lightmatter_2026_eight_ring_transmitter
 meta:
-  name: g26_low_eta
+  name: lightmatter_2026_eight_ring_transmitter_low_absorption
   kind: corner
-  description: "g26 with uncertainty.self_heating.eta pinned to stress_0p3 (eta = 0.3; under-coupled, 160 nm film)"
+  description: "lightmatter_2026_eight_ring_transmitter with uncertainty.self_heating.eta pinned to stress_0p3 (eta = 0.3; under-coupled, 160 nm film)"
 alts:
   uncertainty.self_heating.eta: stress_0p3
   uncertainty.coupling_regime: under

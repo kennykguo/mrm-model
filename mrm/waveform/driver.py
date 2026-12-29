@@ -3,7 +3,7 @@
 # DriverJunction applies a Gaussian source edge, driver resistance, junction series resistance, and voltage-dependent differential capacitance.
 # tcmt_time.py converts the resulting voltage to optical fields.
 # eye.py connects these stages.
-# the Gaussian driver waveform is assumed because no G25 or G26 waveform is published.
+# the Gaussian driver waveform is assumed because no LIGHTMATTER_2025 or LIGHTMATTER_2026 waveform is published.
 # its 10-90 percent rise is 2.5631 sigma.
 # bit 1 uses the higher reverse voltage.
 # the plant's level helper selects centred or one-sided levels.

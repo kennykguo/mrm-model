@@ -4,7 +4,7 @@ Read this first
 ---------------
 The group-C controller tests import the helpers here. The usual pattern is::
 
-    cfg = load_cfg()                                  # g26 with the model_nominal knowledge
+    cfg = load_cfg()                                  # lightmatter_2026_eight_ring_transmitter with the model_nominal knowledge
     rig = build_rig(cfg)                              # plant + spec, every world warm-started at its oracle point
     hold(rig, 30)                                     # open loop for 30 ticks
     tr = run_loop(rig, KalmanLQG(), 2000)             # closed loop; per-tick Truth in tr
@@ -53,11 +53,11 @@ from mrm.scenarios.generators import Scenario, assembly_constant
 from test_plant_wiring import ReferencePlant
 
 KNOWLEDGE = ["line_grid", "ring_to_line", models.KNOWLEDGE_TOKEN]
-LOCK_THRESHOLD_PM = 5.0          # g26 metrics.lock_threshold_pm (the textbook 5 pm budget)
-HYSTERESIS_PM = 1.0              # g26 metrics.hysteresis_pm
+LOCK_THRESHOLD_PM = 5.0          # lightmatter_2026_eight_ring_transmitter metrics.lock_threshold_pm (the textbook 5 pm budget)
+HYSTERESIS_PM = 1.0              # lightmatter_2026_eight_ring_transmitter metrics.hysteresis_pm
 
 
-def load_cfg(preset: str = "g26", overrides=(), alts=None, knowledge: bool = True):
+def load_cfg(preset: str = "lightmatter_2026_eight_ring_transmitter", overrides=(), alts=None, knowledge: bool = True):
     ov = list(overrides)
     if knowledge:
         ov.append("controller_interface.knowledge=[" + ",".join(KNOWLEDGE) + "]")
@@ -87,7 +87,7 @@ _CFG_DEFAULT_SIGNALS = ("thermal.t_base_k", "tx.bias_v", "tx.bias_offset_v", "da
 def with_config_defaults(sc: Scenario, cfg) -> Scenario:
     """The scenario with the config's signal defaults, as ``mrm.scenarios.registry.assembly_scenario_from_config`` (and so the engine)
     applies them. Without this a library scenario (``registry.assembly_named_scenario('a2')``) or :func:`quiet_scenario` leaves
-    tx.bias_v undriven, the bias DAC stays at code 0 (ring.bias_dac.v_min_v = 1.0 V in g26) instead of
+    tx.bias_v undriven, the bias DAC stays at code 0 (ring.bias_dac.v_min_v = 1.0 V in lightmatter_2026_eight_ring_transmitter) instead of
     scenario.bias_v = 1.05 V, and the plant runs at another bias than the controller's nominal model (a 0.2 pm
     target shift and ~110 monitor codes, which a set-point lock reads as a 0.6 pm offset)."""
     from mrm.scenarios import registry as scenario_registry
@@ -163,7 +163,7 @@ class Rig:
         """TRUTH: (B,) True where every ring's warm-start point is reachable (mrm.validation.oracle.validation_reachable: positive
         heater power, codes inside the DAC range with heater authority, and the bank within the array supply's power
         AND current limits). Above either limit the supply droops every heater, so the injected steady state is not
-        one and the rings fold before any controller acts. The current limit is 150 mA in g26."""
+        one and the rings fold before any controller acts. The current limit is 150 mA in lightmatter_2026_eight_ring_transmitter."""
         from mrm.validation.oracle import validation_reachable
         return np.array([bool(np.all(validation_reachable(self.pp, sp))) for sp in self.static])
 
@@ -501,7 +501,7 @@ def test_loop_delay_of_the_model_matches_the_plant():
 
 
 def test_supply_limits_decide_reachability():
-    """The array heater supply limits total power (200 mW) AND total current (150 mA) in g26. A world whose
+    """The array heater supply limits total power (200 mW) AND total current (150 mA) in lightmatter_2026_eight_ring_transmitter. A world whose
     oracle point needs more is not reachable: the plant droops every heater by the same factor
     (electrical.physics_apply_supply_limits), so a warm start there is not a steady state. models.solver_static_point predicts the
     plant's droop factor (StaticPoint.supply_scale), and mrm.validation.oracle.validation_reachable (which Rig.feasible_worlds

@@ -140,10 +140,10 @@ def _physics_locked_current(
 
 # CAL-8 (monitor current at lock) - the drop-monitor photocurrent (uA, signal + dark, sensing.MonitorHw) that the loop holds.
 # Quasi-static method (the default) -
-# the ring is locked at the set-point hypothesis `setpoint` - `half_max` (half the peak drop on the hot side - the g26 drop coupling was chosen for this lock), `peak`, or `oracle` (maximum relOMA).
+# the ring is locked at the set-point hypothesis `setpoint` - `half_max` (half the peak drop on the hot side - the lightmatter_2026_eight_ring_transmitter drop coupling was chosen for this lock), `peak`, or `oracle` (maximum relOMA).
 # power - the preset's line power (`p_in_dbm` - a power in dBm, `"preset"` (default) or None for P_in -> 0).
 # NRZ traffic at the scenario bias, base 25 degC.
-# every TX line of the bank is on and every ring is locked (`lines='all'`, the G26 measurement - `_solver_bank_codes`).
+# every TX line of the bank is on and every ring is locked (`lines='all'`, the LIGHTMATTER_2026 measurement - `_solver_bank_codes`).
 # the other lines leak into the drop PD and heat the ring, after the rings upstream filtered them.
 # Variant `lines=own` - the ring alone with its own line.
 # the set-point levels refer to the monitor's total drop power, as a fraction-of-peak controller measures it.

@@ -1,6 +1,6 @@
 # SPICE model of the eight-ring transmitter
 
-A SPICE netlist of the default device (the Lightmatter 2026 eight-ring transmitter, called `g26` in file names): eight microrings on one bus, with their heaters, data drivers, monitor photodiodes and the heat paths between them.
+A SPICE netlist of the default device (the Lightmatter 2026 eight-ring transmitter, called `lightmatter_2026_eight_ring_transmitter` in file names): eight microrings on one bus, with their heaters, data drivers, monitor photodiodes and the heat paths between them.
 
 It serves two purposes:
 
@@ -33,9 +33,9 @@ The netlists were run with LTspice 17.2.4 on macOS. Each testbench takes 5 to 70
 | File | Content |
 | --- | --- |
 | `mrm_cells.lib` | The building blocks, one subcircuit each: `mrm_ring`, `heater`, `heater_dac`, `nrz_driver`, `monitor_pd`, `monitor_adc`, `thermal_lag`, `pi_lock`. Each starts with its equations and pin list. |
-| `g26_bank.lib` | The bank: eight ring blocks on the bus and the shared heater supply. Its header lists every input and output node. |
-| `g26_thermal.lib` | The heat paths: 970 `thermal_lag` cells, one per lag of the Python model's thermal system and in the same order. |
-| `g26_inputs.inc` | The nominal drive: lasers, bias, data and the heater codes that lock every ring. |
+| `lightmatter_2026_bank.lib` | The bank: eight ring blocks on the bus and the shared heater supply. Its header lists every input and output node. |
+| `lightmatter_2026_thermal.lib` | The heat paths: 970 `thermal_lag` cells, one per lag of the Python model's thermal system and in the same order. |
+| `lightmatter_2026_inputs.inc` | The nominal drive: lasers, bias, data and the heater codes that lock every ring. |
 | `tb_*.cir` | The testbenches above. |
 | `generate.py` | Writes all of the files above from the `mrm` package. |
 | `verify.py`, `ltspice.py` | Run LTspice in batch mode and compare with the Python engine. |
@@ -44,11 +44,11 @@ The netlists were run with LTspice 17.2.4 on macOS. Each testbench takes 5 to 70
 
 ## Use the bank in your own netlist
 
-Include `g26_bank.lib` and `g26_inputs.inc`, then connect sources to the offset nodes. Every input is its nominal value plus an offset node `d_<name>` that rests at zero.
+Include `lightmatter_2026_bank.lib` and `lightmatter_2026_inputs.inc`, then connect sources to the offset nodes. Every input is its nominal value plus an offset node `d_<name>` that rests at zero.
 
 ```spice
-.include g26_bank.lib
-.include g26_inputs.inc
+.include lightmatter_2026_bank.lib
+.include lightmatter_2026_inputs.inc
 * raise ring 2's heater by 150 codes at 1 ms
 Vstep d_code2 0 PULSE(0 150 1m 1n 1n 1 2)
 .tran 0 10m 0 5u
@@ -187,7 +187,7 @@ LTspice for macOS cannot simulate an `.asc` file from the command line, so the c
 
 ## LTspice notes
 
-- **Operating point.** A ring at the lock codes can also rest cold, on the short-wavelength (blue) side of its line. `g26_inputs.inc` carries `.nodeset` hints for the locked branch, as the Python warm start does. The bank file tells LTspice to use source stepping, because plain Newton iteration cannot start from zero through `cos(phase)`.
+- **Operating point.** A ring at the lock codes can also rest cold, on the short-wavelength (blue) side of its line. `lightmatter_2026_inputs.inc` carries `.nodeset` hints for the locked branch, as the Python warm start does. The bank file tells LTspice to use source stepping, because plain Newton iteration cannot start from zero through `cos(phase)`.
 - **Tolerances.** The bank file sets `reltol=1e-4` with small absolute tolerances. Below `reltol=1e-5` the LTspice step control stalls on rounding noise.
 - **Large signals.** LTspice rejects a time step in which a behavioral source moves by about a volt. Nodes that carry codes or picometres would then crawl. Their sources carry `tripdv=1e9 tripdt=1p`, which switches that rule off. Do the same for any source you add that outputs a code.
 - **Saved signals.** Each testbench saves the bank-level nodes. Delete its `.save` lines to keep the inside of every cell, such as `V(xring0:c00)`, the cosine of the round-trip phase of ring 0 at line 0 and data level 0.

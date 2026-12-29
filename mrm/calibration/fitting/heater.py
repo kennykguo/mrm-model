@@ -47,7 +47,7 @@ def _solver_fit_heater(
     world_of = {h: next((w for w in HEATER_WORLDS if h.startswith(w[0] + "/")), None) for h in problem_by_hyp}
     # Hypotheses without an alternative-world prefix describe the reference thermo-optic response.
     nominal_set = [h for h in problem_by_hyp if world_of[h] is None]
-    # the nominal world is H_solver (rule 1 - the g26 nominal of uncertainty.thermo_optic unless rejected) - within it the droop-transfer hypothesis (a measurement model) takes the best
+    # the nominal world is H_solver (rule 1 - the lightmatter_2026_eight_ring_transmitter nominal of uncertainty.thermo_optic unless rejected) - within it the droop-transfer hypothesis (a measurement model) takes the best
     nominal = _helper_best_hypothesis([h for h in nominal_set if h not in rejected], fits) or comparison.best
     profiles = {h: _solver_profile_leaves(p, fits[h], n_grid=n_grid, max_nfev=inner, log=log)
                 for h, p in problem_by_hyp.items() if h not in rejected}

@@ -2,7 +2,7 @@
 
 The finding IDs (params-N) are those of docs/reference/CHANGELOG.md, same date. What each fix guarantees:
 
-- params-1, params-11: in g26 one geometry error moves the couplers with the resonance: the coupling
+- params-1, params-11: in lightmatter_2026_eight_ring_transmitter one geometry error moves the couplers with the resonance: the coupling
   Jacobian is wired, a width error closes both gaps, the gaps have one local sigma, and a device's per-pass coupling
   at its line is the nominal device's moved by exactly J dg (no double count of the coupler dispersion);
 - params-2: with sampled geometry the mask radius and the order are the nominal device's, and the FSR follows n_g;
@@ -37,7 +37,7 @@ ROOT = Path(__file__).resolve().parents[2]
 EXTRACTED = ROOT / "mrm" / "data" / "extracted"
 MINI = ROOT / "tests" / "data" / "mini.yaml"
 PRESETS = sorted(p.stem for p in (ROOT / "mrm" / "params" / "presets").glob("*.yaml"))
-B = 400                     # worlds of the sampled g26 die set
+B = 400                     # worlds of the sampled lightmatter_2026_eight_ring_transmitter die set
 # Jacobian input name -> geometry draw name (realize's diagnostics["geometry_draws_nm"])
 DIMS = {"width_nm": "width", "film_nm": "thickness", "slab_nm": "slab", "gap_through_nm": "gap_through",
         "gap_drop_nm": "gap_drop"}
@@ -51,8 +51,8 @@ def _load_quiet(name, **kw):
 
 
 @pytest.fixture(scope="module")
-def g26_dies():
-    cfg = _load_quiet("g26")
+def lightmatter_2026_dies():
+    cfg = _load_quiet("lightmatter_2026_eight_ring_transmitter")
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         p = assembly_device_worlds(cfg, B, 3, uncertainty="nominal", variation="sample", thermal_hook=None)
@@ -78,12 +78,12 @@ def _effective_dims(cfg, p):
 
 # ------------------------------------------------------------------- params-1, -11: the couplers move with the geometry
 
-def test_g26_couplers_move_with_the_geometry_by_the_coupling_jacobian(g26_dies):
-    """params-1: g26 wires coupling_rib160's Jacobian, and every device's per-pass coupling at its own line differs from
+def test_lightmatter_2026_couplers_move_with_the_geometry_by_the_coupling_jacobian(lightmatter_2026_dies):
+    """params-1: lightmatter_2026_eight_ring_transmitter wires coupling_rib160's Jacobian, and every device's per-pass coupling at its own line differs from
     the nominal device's by exactly sum_k J_k dg_k (litho-corrected: total = d/dw - d/dgap). Before the fix the coupling
     at the cold resonance was the anchor's for every device, so at the line it moved by -D d lambda only (about half the
     geometry-correlated coupling, in the wrong proportion)."""
-    cfg, p, nom = g26_dies
+    cfg, p, nom = lightmatter_2026_dies
     assert "ring.geometry.jacobian_coupling" in cfg.geometry.get("jacobians", [])
     assert cfg.geometry.get("width_closes_gaps") is True
     jac = cfg.helper_device_value("ring.geometry.jacobian_coupling")
@@ -98,10 +98,10 @@ def test_g26_couplers_move_with_the_geometry_by_the_coupling_jacobian(g26_dies):
         assert np.std(pred) > 0.02, which
 
 
-def test_g26_offset_and_coupling_correlation_matches_the_jacobian_prediction(g26_dies):
-    """The geometry-correlation test on g26: the sampled correlation (and spread) of (resonance offset, ln K^2 at the
+def test_lightmatter_2026_offset_and_coupling_correlation_matches_the_jacobian_prediction(lightmatter_2026_dies):
+    """The geometry-correlation test on lightmatter_2026_eight_ring_transmitter: the sampled correlation (and spread) of (resonance offset, ln K^2 at the
     line) matches the analytic Jacobian prediction from the preset's sigmas, for both couplers."""
-    cfg, p, _ = g26_dies
+    cfg, p, _ = lightmatter_2026_dies
     g = cfg.geometry
     var = {d: float(g[d].get("die_sigma_nm", 0.0)) ** 2 + float(g[d].get("ring_sigma_nm", 0.0)) ** 2
            for d in ("width", "thickness", "gap_through", "gap_drop") if d in g}
@@ -121,11 +121,11 @@ def test_g26_offset_and_coupling_correlation_matches_the_jacobian_prediction(g26
         assert np.std(lnk) == pytest.approx(math.sqrt(v_k), rel=0.1), which
 
 
-def test_coupler_spreads_come_from_one_local_gap_sigma(g26_dies):
+def test_coupler_spreads_come_from_one_local_gap_sigma(lightmatter_2026_dies):
     """params-11: the stand-in draws of q_loaded (rel 0.015, 1.5 nm of gap) and kappa_d_over_kappa (rel 0.1, 5 nm)
     with femwell's -2 %/nm are gone; both couplers' gaps share one local sigma, and the within-die spread of each
     coupler is the coupling Jacobian times the per-ring sigmas."""
-    cfg, p, _ = g26_dies
+    cfg, p, _ = lightmatter_2026_dies
     assert "ring.optics.q_loaded" not in cfg.variation and "ring.optics.kappa_d_over_kappa" not in cfg.variation
     g = cfg.geometry
     assert g["gap_through"] == g["gap_drop"] and not g["gap_through"].get("die_sigma_nm")
@@ -161,11 +161,11 @@ def test_mini_coupling_jacobian_moves_a_free_coupler():
 
 # --------------------------------------------------------------------- params-2: the FSR follows n_g at the mask radius
 
-def test_g26_fsr_follows_n_g_at_the_mask_radius(g26_dies):
+def test_lightmatter_2026_fsr_follows_n_g_at_the_mask_radius(lightmatter_2026_dies):
     """params-2: the radius solved from the nominal n_g and the FSR hypothesis is held for every device of the world
     (a mask dimension), the order is the nominal device's (Jacobians at fixed r_ref and order), and each device's FSR
     is c/(n_g L) with its own n_g. Before, R absorbed the n_g draw (FSR exactly 1.8 THz, orders 78-80)."""
-    cfg, p, nom = g26_dies
+    cfg, p, nom = lightmatter_2026_dies
     opt = p.optics
     np.testing.assert_array_equal(opt.radius_m, np.broadcast_to(nom.optics.radius_m, opt.radius_m.shape))
     np.testing.assert_array_equal(opt.order, np.broadcast_to(nom.optics.order, opt.order.shape))
@@ -181,10 +181,10 @@ def test_g26_fsr_follows_n_g_at_the_mask_radius(g26_dies):
 
 # -------------------------------------------------------------------- params-10: bend radiation exponential in geometry
 
-def test_bend_radiation_is_exponential_in_the_geometry(g26_dies):
+def test_bend_radiation_is_exponential_in_the_geometry(lightmatter_2026_dies):
     """params-10: the Jacobian's alpha_rad secant is applied as d ln alpha_rad/dp from the artefact's stored
     evaluations, so no device gets a negative bend radiation (13 % did with the linear offset)."""
-    cfg, p, nom = g26_dies
+    cfg, p, nom = lightmatter_2026_dies
     path = relations.P_A_RAD
     a = np.asarray(p.values[path])
     a0 = np.asarray(nom.values[path])
@@ -218,19 +218,19 @@ def test_exp_output_without_evaluations_uses_the_secant_over_the_leaf():
 
 def test_heater_z_is_the_same_on_every_line():
     """params-4: with ring.heater.p_fsr_ref_wavelength_nm the R2 inversion uses the FSR at the P_FSR measurement line,
-    so Z_heater->ring and the efficiency are the same on every line of g26 (they followed lambda_line^2: 2.3 % across
-    the bank) and equal the G25 bench's."""
-    cfg = _load_quiet("g26")
+    so Z_heater->ring and the efficiency are the same on every line of lightmatter_2026_eight_ring_transmitter (they followed lambda_line^2: 2.3 % across
+    the bank) and equal the LIGHTMATTER_2025 bench's."""
+    cfg = _load_quiet("lightmatter_2026_eight_ring_transmitter")
     d = assembly_nominal_diagnostics(cfg)
     z = d.diagnostics["z_heater_ring_k_per_mw"]
     eff = d.diagnostics["heater_efficiency_nm_per_mw"]
     assert np.ptp(z) <= 1e-12 * z.max() and np.ptp(eff) <= 1e-12 * eff.max()
     lam = cfg.helper_value_in_si(relations.P_PFSR_LAM)
     assert d.params.values[relations.P_FSR_SPAN][0, 0] == pytest.approx(lam * lam * 1.8e12 / C0, rel=1e-12)
-    g25 = assembly_nominal_diagnostics(_load_quiet("g25_test_vehicle")).diagnostics["z_heater_ring_k_per_mw"]
-    np.testing.assert_allclose(z, g25[0], rtol=1e-12)
+    lightmatter_2025 = assembly_nominal_diagnostics(_load_quiet("lightmatter_2025_single_ring_test_device")).diagnostics["z_heater_ring_k_per_mw"]
+    np.testing.assert_allclose(z, lightmatter_2025[0], rtol=1e-12)
     # without the key every ring keeps its own line (the previous form): Z ~ lambda_line^2
-    doc = io_read_yaml((ROOT / "mrm" / "params" / "presets" / "g26.yaml").read_text())
+    doc = io_read_yaml((ROOT / "mrm" / "params" / "presets" / "lightmatter_2026_eight_ring_transmitter.yaml").read_text())
     del doc["ring"]["heater"]["p_fsr_ref_wavelength_nm"]
     d2 = assembly_nominal_diagnostics(_load_quiet(doc))
     z2 = d2.diagnostics["z_heater_ring_k_per_mw"]
@@ -243,7 +243,7 @@ def test_heater_z_is_the_same_on_every_line():
 def test_line_wavelengths_carry_the_channel_plan_provenance():
     """params-7: the line wavelengths are derived from the channel plan, so the per-ring FSR in nm and its diagnostics
     carry the plan's 'inferred' grid placement instead of 'printed'."""
-    cfg = _load_quiet("g26")
+    cfg = _load_quiet("lightmatter_2026_eight_ring_transmitter")
     d = assembly_nominal_diagnostics(cfg)
     der = d.params.derivations
     assert {"channel_plan.center_thz", "channel_plan.spacing_ghz"} <= set(der["derived.optics.lambda_line_m"].inputs)
@@ -265,28 +265,28 @@ def test_depletion_exponent_range_ends_build_the_analytic_junction_table():
     """params-8: every value the leaf's range admits builds the analytic table (0.33 and 0.67 passed load and realize
     and then raised in mrm.plant.electrical); values outside [1/3, 2/3] are load errors (schema bounds)."""
     from mrm.plant.electrical import assembly_junction_table_from_plant
-    cfg = _load_quiet("g26")
+    cfg = _load_quiet("lightmatter_2026_eight_ring_transmitter")
     lo, hi = cfg.leaves["ring.junction.depletion_exponent"].range
     for m in (lo, hi, 0.5):
-        c = _load_quiet("g26", overrides={"ring.junction.depletion_exponent": m})
+        c = _load_quiet("lightmatter_2026_eight_ring_transmitter", overrides={"ring.junction.depletion_exponent": m})
         assembly_junction_table_from_plant(assembly_device_worlds(c, 1, 0, uncertainty="nominal", variation="off", thermal_hook=None))
     for m in (0.33, 0.67):
         with pytest.raises(ConfigError, match="depletion_exponent"):
-            _load_quiet("g26", overrides={"ring.junction.depletion_exponent": m})
+            _load_quiet("lightmatter_2026_eight_ring_transmitter", overrides={"ring.junction.depletion_exponent": m})
 
 
 # ----------------------------------------------------------------------- params-9: world values lie in the leaf's range
 
 def test_world_values_and_alternatives_lie_in_the_leaf_range():
     """params-9: a leaf's range includes every value a world can take: interval ends and corners of an absolute entry,
-    and every preset alternative (a selected alternative is range-checked, so one outside could never be selected). g26
-    holds the OCP +9 dBm corner; g25_test_vehicle drops g26's Guide module power, which is not a power at its bench
+    and every preset alternative (a selected alternative is range-checked, so one outside could never be selected). lightmatter_2026_eight_ring_transmitter
+    holds the OCP +9 dBm corner; lightmatter_2025_single_ring_test_device drops lightmatter_2026_eight_ring_transmitter's Guide module power, which is not a power at its bench
     ring."""
-    cfg = _load_quiet("g26")
+    cfg = _load_quiet("lightmatter_2026_eight_ring_transmitter")
     rng = cfg.leaves["optical_path.chip_input_loss_db"].range
     assert rng[0] <= cfg.uncertainty["chip_input_loss"].fields["corners"]["ocp_ring_plus9dbm"] <= rng[1]
-    g25 = _load_quiet("g25_test_vehicle")
-    assert "guide_16_lines" not in g25.leaves["laser.power_per_line_dbm"].alternatives
+    lightmatter_2025 = _load_quiet("lightmatter_2025_single_ring_test_device")
+    assert "guide_16_lines" not in lightmatter_2025.leaves["laser.power_per_line_dbm"].alternatives
     assert "guide_16_lines" in cfg.leaves["laser.power_per_line_dbm"].alternatives
     for name in PRESETS:
         c = _load_quiet(name)
@@ -314,16 +314,16 @@ def test_world_values_and_alternatives_lie_in_the_leaf_range():
 # ------------------------------------------------------------------ params-13: the R0 range holds the calibrated worlds
 
 def test_r_cold_range_holds_the_calibrated_droop_worlds():
-    """params-13: the R0 range is the G25 hot range over 1 + y P_FSR for every droop the thermo-optic worlds need
-    (0.00904 here, 0.0141 / 0.0161 in g26_calibrated's order-2 CAL-4 refits); g26_calibrated's R0 41.29 ohm is a valid
-    g26 override (it was refused against [42, 58])."""
-    cfg = _load_quiet("g26")
+    """params-13: the R0 range is the LIGHTMATTER_2025 hot range over 1 + y P_FSR for every droop the thermo-optic worlds need
+    (0.00904 here, 0.0141 / 0.0161 in lightmatter_2026_eight_ring_transmitter_calibrated's order-2 CAL-4 refits); lightmatter_2026_eight_ring_transmitter_calibrated's R0 41.29 ohm is a valid
+    lightmatter_2026_eight_ring_transmitter override (it was refused against [42, 58])."""
+    cfg = _load_quiet("lightmatter_2026_eight_ring_transmitter")
     lo, hi = cfg.leaves["ring.heater.r_cold_ohm"].range
     p = 25.45
     for y in (0.00904, 0.0141, 0.0161):
         assert lo <= 52.8 / (1.0 + y * p) and 70.5 / (1.0 + y * p) <= hi, y
-    cal = _load_quiet("g26_calibrated").helper_device_value("ring.heater.r_cold_ohm")
-    _load_quiet("g26", overrides={"ring.heater.r_cold_ohm": cal})
+    cal = _load_quiet("lightmatter_2026_eight_ring_transmitter_calibrated").helper_device_value("ring.heater.r_cold_ohm")
+    _load_quiet("lightmatter_2026_eight_ring_transmitter", overrides={"ring.heater.r_cold_ohm": cal})
 
 
 def test_calibration_r0_prior_is_the_declared_leaf_range():
@@ -347,9 +347,9 @@ def test_calibration_r0_prior_is_the_declared_leaf_range():
 
 
 def test_calibrated_geometry_sigma_keeps_the_coupling_jacobian(tmp_path):
-    """params-1, calibration side (a regression check): when CAL-9 writes its per-ring sigma scale, g26_calibrated
+    """params-1, calibration side (a regression check): when CAL-9 writes its per-ring sigma scale, lightmatter_2026_eight_ring_transmitter_calibrated
     restates variation.geometry's width and thickness; the loader merges a child's geometry key by key, so the
-    child keeps g26's gap dimensions, width_closes_gaps and coupling Jacobian, and only the width / film ring sigmas
+    child keeps lightmatter_2026_eight_ring_transmitter's gap dimensions, width_closes_gaps and coupling Jacobian, and only the width / film ring sigmas
     are scaled."""
     from mrm.calibration import preset
     raw = preset._io_original_bank()
@@ -357,10 +357,10 @@ def test_calibrated_geometry_sigma_keeps_the_coupling_jacobian(tmp_path):
     preset._assembly_fitted_variation(var, raw, {"path": "variation.geometry.ring_sigma_scale", "value": 0.5,
                                         "provenance": "calibrated", "targets": ["CAL-9a"], "note": "test"})
     import yaml
-    f = tmp_path / "g26_child.yaml"
-    f.write_text(yaml.safe_dump({"extends": "g26", "meta": {"name": "t", "kind": "preset"}, "variation": var}))
+    f = tmp_path / "lightmatter_2026_child.yaml"
+    f.write_text(yaml.safe_dump({"extends": "lightmatter_2026_eight_ring_transmitter", "meta": {"name": "t", "kind": "preset"}, "variation": var}))
     cfg = _load_quiet(str(f))
-    g, g0 = cfg.geometry, _load_quiet("g26").geometry
+    g, g0 = cfg.geometry, _load_quiet("lightmatter_2026_eight_ring_transmitter").geometry
     assert g["jacobians"] == g0["jacobians"] and "ring.geometry.jacobian_coupling" in g["jacobians"]
     assert g["width_closes_gaps"] is True and g["gap_through"] == g0["gap_through"] and g["gap_drop"] == g0["gap_drop"]
     for dim in ("width", "thickness"):
@@ -373,11 +373,11 @@ def test_calibrated_geometry_sigma_keeps_the_coupling_jacobian(tmp_path):
 
 def test_film_200_world_is_the_rib200_artefact():
     """params-3: uncertainty.film_thickness '200' takes the 400 x 200 nm rib (modes_rib200: a depletion modulator
-    needs the slab), not the strip stand-in; it keeps the measured G25 Q_i with the rib200 anchor term, so eta is
+    needs the slab), not the strip stand-in; it keeps the measured LIGHTMATTER_2025 Q_i with the rib200 anchor term, so eta is
     ~0.83 (the strip's fictitious 11.09 dB/cm non-heating loss gave 0.77)."""
     art = json.loads((EXTRACTED / "modes_rib200.json").read_text())
-    base = assembly_device_worlds(_load_quiet("g25_test_vehicle"), 1, 0, uncertainty="nominal", variation="off", thermal_hook=None)
-    cfg = _load_quiet("g25_test_vehicle", alts={"uncertainty.film_thickness": "200"})
+    base = assembly_device_worlds(_load_quiet("lightmatter_2025_single_ring_test_device"), 1, 0, uncertainty="nominal", variation="off", thermal_hook=None)
+    cfg = _load_quiet("lightmatter_2025_single_ring_test_device", alts={"uncertainty.film_thickness": "200"})
     pp = assembly_device_worlds(cfg, 1, 0, uncertainty="nominal", variation="off", thermal_hook=None)
     assert float(pp.optics.n_g[0, 0]) == pytest.approx(art["n_g"], rel=1e-12)
     s25 = art["dlambda_dt_pm_per_k"]["value"][art["dlambda_dt_pm_per_k"]["t_c"].index(25.0)]
@@ -398,10 +398,10 @@ def _cold_regime(pp):
     return np.where(t1 > optics.round_trip_amplitude * t2, "under", "over")
 
 
-@pytest.mark.parametrize("name", ["g26", "g25_test_vehicle", "g26_calibrated", "g25_test_vehicle_calibrated"])
+@pytest.mark.parametrize("name", ["lightmatter_2026_eight_ring_transmitter", "lightmatter_2025_single_ring_test_device", "lightmatter_2026_eight_ring_transmitter_calibrated", "lightmatter_2025_single_ring_test_device_calibrated"])
 def test_coupling_regime_label_is_the_realized_cold_regime(name):
     """params-14: in every world a preset offers, the coupling_regime label is the regime of the cold 0 V ring at the
-    nominal Q_L. In g26_calibrated the CAL-2 fit ties the branch to the extinction mechanism, so the regime
+    nominal Q_L. In lightmatter_2026_eight_ring_transmitter_calibrated the CAL-2 fit ties the branch to the extinction mechanism, so the regime
     is a label entry of er_mechanism (follows + map); before, the independent under | over draw labelled the loss
     worlds 'under' while over-coupled and kept a dispersion world on the over branch that is under-coupled at 0 V."""
     cfg = _load_quiet(name)
@@ -427,9 +427,9 @@ def test_coupling_regime_label_is_the_realized_cold_regime(name):
 
 
 def test_pinning_a_label_entry_pins_its_leader():
-    """The g26 corners pin coupling_regime; on g26_calibrated that selects the mechanisms giving the regime (the over
+    """The lightmatter_2026_eight_ring_transmitter corners pin coupling_regime; on lightmatter_2026_eight_ring_transmitter_calibrated that selects the mechanisms giving the regime (the over
     corner is an over-coupled CAL-2 world, not the CAL-2 miss), and a contradictory pin is a load error."""
-    over = _load_quiet("g26_calibrated",
+    over = _load_quiet("lightmatter_2026_eight_ring_transmitter_calibrated",
                        alts={"uncertainty.coupling_regime": "over", "uncertainty.q_loaded": "nominal"})
     assert over.uncertainty["er_mechanism"].restrict == ["ring_t_loss", "heater_t_loss"]
     pp = assembly_device_worlds(over, 6, 0, uncertainty="sample", variation="off", thermal_hook=None)   # the label holds at Q_L 3850
@@ -437,16 +437,16 @@ def test_pinning_a_label_entry_pins_its_leader():
     assert np.all(_cold_regime(pp) == "over")
     nom = assembly_device_worlds(over, 1, 0, uncertainty="nominal", variation="off", thermal_hook=None)
     assert nom.world_choices["er_mechanism"][int(nom.world["er_mechanism"][0])] == "ring_t_loss"
-    under = _load_quiet("g26_calibrated", alts={"uncertainty.coupling_regime": "under"})
+    under = _load_quiet("lightmatter_2026_eight_ring_transmitter_calibrated", alts={"uncertainty.coupling_regime": "under"})
     assert under.uncertainty["er_mechanism"].pinned == "dispersion"
     with pytest.raises(ConfigError, match="follows"):
-        _load_quiet("g26_calibrated",
+        _load_quiet("lightmatter_2026_eight_ring_transmitter_calibrated",
                     alts={"uncertainty.coupling_regime": "over", "uncertainty.er_mechanism": "dispersion"})
     # every corner of the robustness set still loads on the calibrated preset
     from mrm.sim.experiment import NAMED_CORNERS
     for corner in NAMED_CORNERS:
         doc = io_read_yaml((ROOT / "mrm" / "params" / "presets" / f"{corner}.yaml").read_text())
-        _load_quiet("g26_calibrated", alts=dict(doc.get("alts") or {}))
+        _load_quiet("lightmatter_2026_eight_ring_transmitter_calibrated", alts=dict(doc.get("alts") or {}))
 
 
 def test_label_entry_validation():

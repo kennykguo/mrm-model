@@ -13,7 +13,7 @@ frame. The frame layout is generated from the ChannelSpecs. This file checks:
 
 The C reference endpoint is checked in test_bridge_c.py.
 
-Closed-loop runs: g26 nominal world, settled warm start at the steady-state lock codes, controller
+Closed-loop runs: lightmatter_2026_eight_ring_transmitter nominal world, settled warm start at the steady-state lock codes, controller
 mrm.control.fxp.FxpPi, a direct square aggressor (0.05 W, period 2 ms). The heaters then move by 200-2900 codes.
 """
 from __future__ import annotations
@@ -45,7 +45,7 @@ RUN = dict(uncertainty="nominal", variation="off", seeds=0, heater_code="locked_
 DURATION_S = 3e-3
 REC = [RecordSpec("detuning_m", 1, "last"), RecordSpec("heater_code", 10, "last"),
        RecordSpec("monitor_code", 10, "last")]
-SERVE = [sys.executable, "-m", "mrm.sim.bridge", "serve", "--preset", "g26", "--controller", "mrm.control.fxp:FxpPi"]
+SERVE = [sys.executable, "-m", "mrm.sim.bridge", "serve", "--preset", "lightmatter_2026_eight_ring_transmitter", "--controller", "mrm.control.fxp:FxpPi"]
 
 
 def scenario():
@@ -60,14 +60,14 @@ SCEN_ARGS = ["--scenario", "aggressor_direct", "--scenario-params",
 def cfg():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return params.io_load_device("g26")
+        return params.io_load_device("lightmatter_2026_eight_ring_transmitter")
 
 
 @pytest.fixture(scope="module")
 def cfg_bias():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return params.io_load_device("g26", overrides=["controller_interface.bind.tx.bias=controller", "scenario.bias_v=null"])
+        return params.io_load_device("lightmatter_2026_eight_ring_transmitter", overrides=["controller_interface.bind.tx.bias=controller", "scenario.bias_v=null"])
 
 
 @pytest.fixture(scope="module")
@@ -261,7 +261,7 @@ def test_layout_fingerprint_covers_the_channel_ranges(spec):
     twin compiled for one range (it clamps to MRMB_ACT_TX_HEATER_MAX) refuses a plant with the other."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        c2 = params.io_load_device("g26", overrides=["ring.heater.code_max=60000"])
+        c2 = params.io_load_device("lightmatter_2026_eight_ring_transmitter", overrides=["ring.heater.code_max=60000"])
     s2 = bridge.assembly_controller_spec(c2, scenario(), 1)
     assert s2.channels["tx.heater"].max == 60000
     for prof in bridge.PROFILES:
@@ -315,7 +315,7 @@ def test_python_process_over_pipes_is_bit_identical(cfg, reference, profile):
     assert_same_run(reference, res)
     rt = np.median(bc.rt_samples[10:]) * 1e6
     print(f"\nPython endpoint over pipes ({profile}): median round trip {rt:.0f} us per controller edge "
-          f"({rt / 10:.1f} us per plant tick at the g26 10-tick period)")
+          f"({rt / 10:.1f} us per plant tick at the lightmatter_2026_eight_ring_transmitter 10-tick period)")
 
 
 def test_python_process_over_tcp_is_bit_identical(cfg, reference):
@@ -436,7 +436,7 @@ def test_bias_actuator_over_the_bridge(cfg_bias):
 def test_spec_mismatch_is_refused(cfg, spec):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        c3 = params.io_load_device("g26", overrides=["controller_interface.knowledge=[line_grid,ring_to_line,heater_law]"])
+        c3 = params.io_load_device("lightmatter_2026_eight_ring_transmitter", overrides=["controller_interface.knowledge=[line_grid,ring_to_line,heater_law]"])
     a, b = socket.socketpair()
     th, out = _thread_endpoint(FxpPi(), bridge.assembly_controller_spec(c3, scenario(), 1), b)
     bc = bridge.BridgeController(bridge.SocketTransport(a))
@@ -603,7 +603,7 @@ def test_stdio_endpoint_keeps_prints_off_the_frame_stream(cfg, reference, tmp_pa
                    "    @classmethod\n"
                    "    def from_params(cls, p):\n"
                    "        return cls()\n")
-    cmd = [sys.executable, "-m", "mrm.sim.bridge", "serve", "--preset", "g26", "--controller", "noisy_ctrl:Noisy",
+    cmd = [sys.executable, "-m", "mrm.sim.bridge", "serve", "--preset", "lightmatter_2026_eight_ring_transmitter", "--controller", "noisy_ctrl:Noisy",
            *SCEN_ARGS]
     env = dict(os.environ, PYTHONPATH=f"{tmp_path}{os.pathsep}{os.environ.get('PYTHONPATH', '')}")
     with bridge.BridgeController(bridge.io_spawn_peer(cmd, env=env, stderr=subprocess.DEVNULL)) as bc:
@@ -640,7 +640,7 @@ def test_cli_commands(tmp_path, spec):
     assert bridge.FrameLayout.assembly_from_spec(spec, "minimal").helper_layout_fingerprint() in p.read_text()
     q = tmp_path / "fxp_pi.c"
     assert cli.io_run_command(["bridge", "c-example", "--out", str(q)]) == 0 and q.read_text() == bridge.C_FXP_PI_SOURCE
-    gv = str(Path(__file__).resolve().parents[2] / "tests" / "golden" / "vectors" / "fxp_pi__g26__aggressor_square.npz")
+    gv = str(Path(__file__).resolve().parents[2] / "tests" / "golden" / "vectors" / "fxp_pi__lightmatter_2026_eight_ring_transmitter__aggressor_square.npz")
     assert cli.io_run_command(["vectors", "replay", gv]) == 0
     assert cli.io_run_command(["vectors", "replay", gv, "--params", '{"ki": 0.0149}']) == 1      # other gains: mismatches
     assert cli.io_run_command(["vectors", "hex", gv, "--out", str(tmp_path / "gv")]) == 0

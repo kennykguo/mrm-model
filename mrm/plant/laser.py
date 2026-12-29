@@ -16,21 +16,21 @@
 # LaserBank.cache_reset_laser_noise_paths does not redraw static device errors.
 # 24-hour drift bounds are not measured rates.
 # physics_drift_coefficients_from_daily_bound describes the assumed split into linear and random-walk components.
-# assembly_interleaved_g26_grid records the published plan and unresolved grid limits.
+# assembly_interleaved_lightmatter_2026_grid records the published plan and unresolved grid limits.
 # units are absolute optical frequency in Hz, power in W, and time in s.
 # B denotes worlds and L lines.
 
 # Channel directions, published laser limits and random stream identifiers.
 from mrm.plant.light_source.constants import (
-    DIRECTIONS, DIR_RX, DIR_TX, DRIFT_GRID_S_DEFAULT, G26_CENTER_M, G26_LINES_PER_DIRECTION,
-    G26_OFFSET_HZ, G26_SPACING_HZ, L20_LAMBDAS_M, LASER_ACCURACY_DEMONSTRATED_HZ,
+    DIRECTIONS, DIR_RX, DIR_TX, DRIFT_GRID_S_DEFAULT, LIGHTMATTER_2026_CENTER_M, LIGHTMATTER_2026_LINES_PER_DIRECTION,
+    LIGHTMATTER_2026_OFFSET_HZ, LIGHTMATTER_2026_SPACING_HZ, L20_LAMBDAS_M, LASER_ACCURACY_DEMONSTRATED_HZ,
     LASER_ACCURACY_ROADMAP_HZ, LASER_ACCURACY_SPEC_HZ, LASER_DRIFT_24H_M, LASER_POWER_DRIFT_24H_FRAC,
     LEVY_DEPTH, POLS, POL_TE, POL_TM, SECONDS_PER_24H,
 )
 
 # Build line grids and map optical carriers to directions and source modules.
 from mrm.plant.light_source.grid import (
-    LineTable, assembly_duplex_l20_grid, assembly_interleaved_g26_grid, assembly_uniform_frequency_grid,
+    LineTable, assembly_duplex_l20_grid, assembly_interleaved_lightmatter_2026_grid, assembly_uniform_frequency_grid,
 )
 
 # Evaluate a repeatable Brownian drift path at a given scenario time.
@@ -56,11 +56,11 @@ from mrm.plant.light_source.hardware import (
 )
 
 __all__ = [
-    'DIR_TX', 'DIR_RX', 'POL_TE', 'POL_TM', 'DIRECTIONS', 'POLS', 'G26_CENTER_M', 'G26_SPACING_HZ',
-    'G26_OFFSET_HZ', 'G26_LINES_PER_DIRECTION', 'L20_LAMBDAS_M', 'LASER_ACCURACY_SPEC_HZ',
+    'DIR_TX', 'DIR_RX', 'POL_TE', 'POL_TM', 'DIRECTIONS', 'POLS', 'LIGHTMATTER_2026_CENTER_M', 'LIGHTMATTER_2026_SPACING_HZ',
+    'LIGHTMATTER_2026_OFFSET_HZ', 'LIGHTMATTER_2026_LINES_PER_DIRECTION', 'L20_LAMBDAS_M', 'LASER_ACCURACY_SPEC_HZ',
     'LASER_ACCURACY_DEMONSTRATED_HZ', 'LASER_ACCURACY_ROADMAP_HZ', 'LASER_DRIFT_24H_M',
     'LASER_POWER_DRIFT_24H_FRAC', 'SECONDS_PER_24H', 'DRIFT_GRID_S_DEFAULT', 'LEVY_DEPTH', 'LineTable',
-    'assembly_interleaved_g26_grid', 'assembly_duplex_l20_grid', 'assembly_uniform_frequency_grid',
+    'assembly_interleaved_lightmatter_2026_grid', 'assembly_duplex_l20_grid', 'assembly_uniform_frequency_grid',
     'physics_brownian_path_at_node', 'physics_emit_laser_lines_for_world', 'physics_emit_laser_lines',
     'physics_emit_laser_lines_parallel', 'physics_static_frequency_errors',
     'physics_drift_coefficients_from_daily_bound', 'LaserHw', 'LaserBank',

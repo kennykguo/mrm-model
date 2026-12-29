@@ -3,7 +3,7 @@
 Read this first
 ---------------
 FeedForwardPI is the PI lock plus a feed-forward term from the die temperature sensor. The feed-forward needs
-knowledge (heater law, heater efficiency, dlambda/dT nominal) or a calibration constant. The tests check, on the g26
+knowledge (heater law, heater efficiency, dlambda/dT nominal) or a calibration constant. The tests check, on the lightmatter_2026_eight_ring_transmitter
 nominal plant, a die-wide base ramp (the sensor sees it) and the knowledge gate (CTRL_A_METRIC lines; run with -s).
 On toy rings with the quadratic heater law, and on the engine under nearby heater cycle (slow), they check that the gain schedule
 cannot run away and that the controller leaves LOCK without a bump.
@@ -79,7 +79,7 @@ def test_staircase_feedforward_is_worse_than_none():
 
 
 def test_without_knowledge_the_feedforward_is_off():
-    spec = harness.make_spec(harness.load_cfg(), 1)              # g26: knowledge = [line_grid, ring_to_line]
+    spec = harness.make_spec(harness.load_cfg(), 1)              # lightmatter_2026_eight_ring_transmitter: knowledge = [line_grid, ring_to_line]
     c = FeedForwardPI()
     c.reset(spec)
     assert not c.ff_active
@@ -137,7 +137,7 @@ def test_feedforward_starts_per_ring():
 
 
 class _QuadToyWithDie(_ToyWithDie):
-    """_ToyWithDie with the quadratic heater law of a voltage drive (g26): the tuning goes as code^2,
+    """_ToyWithDie with the quadratic heater law of a voltage drive (lightmatter_2026_eight_ring_transmitter): the tuning goes as code^2,
     x = (u^2 - u0sq) / (2 c_ref W) + g / (1 + x^2) (W: half width in codes at c_ref). ``u0sq`` (code^2) is the heater
     power at resonance: a ring that heats needs less of it (below 0: not reachable at any code)."""
 
@@ -217,7 +217,7 @@ def test_feedforward_leaves_the_lock_bumpless_and_rereferences():
 
 @pytest.mark.slow
 def test_feedforward_holds_every_ring_under_a1_on_the_engine():
-    """The defect on the engine (scorecard conditions: g26 nominal, settled warm start, nearby heater cycle from its minimum): the die
+    """The defect on the engine (scorecard conditions: lightmatter_2026_eight_ring_transmitter nominal, settled warm start, nearby heater cycle from its minimum): the die
     sensor sees ~+20 K of the aggressor; ring 0's feed-forward ran away (ff -7e3 codes at 55 ms, -8e7 at 58 ms), its
     heater latched at code 0 and the ring went to FAULT at ~78 ms with ff frozen at ~-1e8. 80 ms: past the hot cusp
     (65.35 ms), where ring 0 needs less than zero heater power for ~15 ms (heater authority, as with pi_lock)."""

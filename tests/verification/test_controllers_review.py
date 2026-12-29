@@ -36,14 +36,14 @@ from mrm.sim import runner
 from mrm.sim.metrics import RecordSpec
 
 _HEATER = int(ActId.TX_HEATER)
-_N = 8                                      # g26 rings
+_N = 8                                      # lightmatter_2026_eight_ring_transmitter rings
 _RUN = dict(uncertainty="nominal", variation="off", seeds=0)
 
 
 def _cfg(*overrides):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return params.io_load_device("g26", overrides=list(overrides))
+        return params.io_load_device("lightmatter_2026_eight_ring_transmitter", overrides=list(overrides))
 
 
 def _run(cfg, ctrl, duration_s, **kw):
@@ -94,7 +94,7 @@ def test_config_expose_limits_the_sensor_channels():
 # ----------------------------------------------------------- the nominal design a controller sees is knowledge-filtered
 def test_spec_nominal_is_the_knowledge_filtered_design():
     from mrm.control.models import KnowledgeError
-    cfg = _cfg()                                                     # g26: line_grid, ring_to_line
+    cfg = _cfg()                                                     # lightmatter_2026_eight_ring_transmitter: line_grid, ring_to_line
     spec = ControllerSpec.assembly_from_config(cfg, n_batch=1, nominal=cfg)
     nom = spec.nominal
     assert nom.helper_device_value("channel_plan.spacing_ghz") == cfg.helper_device_value("channel_plan.spacing_ghz")         # line_grid
@@ -308,11 +308,11 @@ def test_python_path_rebinds_a_fast_kernel_controller_after_a_reset():
 
 
 def test_oracle_docstring_optimum():
-    """The oracle docstring: the g26-nominal optimum it quotes, and its claim about the unrestricted optimum."""
+    """The oracle docstring: the lightmatter_2026_eight_ring_transmitter-nominal optimum it quotes, and its claim about the unrestricted optimum."""
     from mrm.validation import oracle
     doc = inspect.getcomments(oracle)
-    m = re.search(r"in g26 nominal the optimum is \+(\d+) to \+(\d+) pm", doc, re.IGNORECASE)
-    assert m, "the docstring must quote the g26-nominal optimum range"
+    m = re.search(r"in lightmatter_2026_eight_ring_transmitter nominal the optimum is \+(\d+) to \+(\d+) pm", doc, re.IGNORECASE)
+    assert m, "the docstring must quote the lightmatter_2026_eight_ring_transmitter-nominal optimum range"
     lo, hi = float(m.group(1)), float(m.group(2))
     c = _cfg("controller_interface.knowledge=[line_grid,ring_to_line,model_nominal]")
     pp = params.assembly_device_worlds(c, 1, uncertainty="nominal", variation="off")
@@ -354,7 +354,7 @@ def test_extremum_seeking_docstring_matches_the_engine():
 # ------------------------------------------------------------------------------ scorecard lock needs a stationary point
 def test_scorecard_does_not_count_a_drifting_point_as_locked():
     """The scorecard's steady lock needs a stationary operating point: a ring that drifts at 0.8 pm/ms (es_sine on
-    g26) stays within 5 pm of its last-5-ms median for the last ~6 ms of a 40 ms run, which passed as a lock."""
+    lightmatter_2026_eight_ring_transmitter) stays within 5 pm of its last-5-ms median for the last ~6 ms of a 40 ms run, which passed as a lock."""
     import importlib.util
     import types
     from pathlib import Path

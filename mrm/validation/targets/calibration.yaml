@@ -12,7 +12,7 @@ frozen_on: "2026-10-09"
 conventions:
   bias_v: >-
     Reverse bias across the junction in volts, positive = reverse (reverse-bias convention, ARCHITECTURE 5.4).
-    G25 documents print reverse bias as negative volts (for example "-1 V"); those are stored here as +1.0.
+    LIGHTMATTER_2025 documents print reverse bias as negative volts (for example "-1 V"); those are stored here as +1.0.
   t_c: Temperature in degC as printed; t_reference says which thermometer (stage, tec, ring, unknown).
   p_in_dbm: Optical power at the ring input plane; null when not printed.
   sigma: One standard deviation in the entry's unit, including read-off (digitization) error.
@@ -36,7 +36,7 @@ targets:
 
   - id: CAL-1
     quantity: loaded_q
-    description: Loaded Q of the G25 MRM, fitted as an interval that spans the printed value and the linewidth read-off.
+    description: Loaded Q of the LIGHTMATTER_2025 MRM, fitted as an interval that spans the printed value and the linewidth read-off.
     kind: interval
     value: [3500, 4200]
     unit: "1"
@@ -55,14 +55,14 @@ targets:
     conditions_note: >-
       07 4.3 lists "low power, cold, 0 V". None of these is printed in a source the research reached. The replica
       assumes P_in -> 0, heater 0 V and bias 0 V and must state that assumption in its output.
-    generation: G25
+    generation: LIGHTMATTER_2025
     source: LM-T
     locator: OFC 2025 Tu3J.6 talk (Q = 3500 printed; 3900-4200 from the plotted -3 dB linewidth), via the textbook REF.Q and REF.qFromLinewidth
     provenance: printed
     rechecked: false
     verification: >-
       Not re-checked: the talk was not reached (01 section 5, rows "Q, qFromLinewidth"). Weak support: 06 V5 finds
-      the G26 loop-open relOMA map consistent with Q 3600-4400 at 86 pm/K, but that inference uses held-out
+      the LIGHTMATTER_2026 loop-open relOMA map consistent with Q 3600-4400 at 86 pm/K, but that inference uses held-out
       VAL-5 data and must not be used as a prior.
     replica: loaded_q_from_3db_width
     replica_args: {p_in_dbm: null, heater_v: 0.0, bias_v: 0.0}
@@ -72,12 +72,12 @@ targets:
     identifies: >-
       Q_L only. Through-port magnitude cannot separate Q_i from the coupling Q (07 P1-5); with CAL-2 it constrains
       the coupling branch (both under- and over-coupled branches must be returned).
-    data_points: [g25_talk/q_printed, g25_talk/q_linewidth_readoff]
+    data_points: [lightmatter_2025_talk/q_printed, lightmatter_2025_talk/q_linewidth_readoff]
     status: active
 
   - id: CAL-2
     quantity: notch_depth_db
-    description: Through-port notch depth against heater voltage, G25 swept device, 0 to 1.2 V only (1.4 and 1.5 V are held out as VAL-2).
+    description: Through-port notch depth against heater voltage, LIGHTMATTER_2025 swept device, 0 to 1.2 V only (1.4 and 1.5 V are held out as VAL-2).
     kind: curve
     value:
       x_name: heater_v
@@ -97,9 +97,9 @@ targets:
     conditions_note: >-
       A low-power laser sweep at each heater voltage is assumed (not printed). The paper text calls the axis
       "applied bias voltage on the modulation junction" but the caption says heater voltage; the 13 nm shift
-      settles it as heater voltage (01 D18). The G25 TX topology is ambiguous (all-pass symbol in the paper,
+      settles it as heater voltage (01 D18). The LIGHTMATTER_2025 TX topology is ambiguous (all-pass symbol in the paper,
       input/thru/drop micrograph on later slides, 01 D14), so the replica supports both.
-    generation: G25
+    generation: LIGHTMATTER_2025
     source: [LM26-S, LM-P]
     locator: LM26-S slide 8 embedded image (1000 x 700 px), the same data as LM-P Fig. 1(e)
     provenance: read-off
@@ -119,17 +119,17 @@ targets:
       The coupling branch (with CAL-1) and the mixture of extinction mechanisms (coupler dispersion, ring-T loss,
       heater-T loss; 07 P1-5). Fit on 0 to 1.2 V only (07 D8).
     data_points:
-      - g25_heater_sweep/notch_db@0.0v
-      - g25_heater_sweep/notch_db@0.2v
-      - g25_heater_sweep/notch_db@0.5v
-      - g25_heater_sweep/notch_db@0.8v
-      - g25_heater_sweep/notch_db@1.0v
-      - g25_heater_sweep/notch_db@1.2v
+      - lightmatter_2025_heater_sweep/notch_db@0.0v
+      - lightmatter_2025_heater_sweep/notch_db@0.2v
+      - lightmatter_2025_heater_sweep/notch_db@0.5v
+      - lightmatter_2025_heater_sweep/notch_db@0.8v
+      - lightmatter_2025_heater_sweep/notch_db@1.0v
+      - lightmatter_2025_heater_sweep/notch_db@1.2v
     status: active
 
   - id: CAL-3a
     quantity: heater_power_per_fsr_mw
-    description: Heater electrical power that tunes the resonance by one FSR, G25 wafer median over 60 dies at 25 degC.
+    description: Heater electrical power that tunes the resonance by one FSR, LIGHTMATTER_2025 wafer median over 60 dies at 25 degC.
     kind: scalar
     value: 25.45
     unit: mw
@@ -143,13 +143,13 @@ targets:
       p_in_dbm: null
       port: through
       loop: open
-    generation: G25
+    generation: LIGHTMATTER_2025
     source: LM-T
     locator: OFC 2025 Tu3J.6 talk, wafer maps (60 dies, 25 degC), via textbook REF.heaterPFsrMw and heaterPFsrMwRange
     provenance: printed
     rechecked: false
     verification: >-
-      Not re-checked (talk not reached, 01 section 5). 01 verification log item 12 adds that the swept G25 device
+      Not re-checked (talk not reached, 01 section 5). 01 verification log item 12 adds that the swept LIGHTMATTER_2025 device
       reaches 10.3 nm near 1.30 V, not at the median V_FSR of 1.195 V: a different device or definition (06 E4).
     replica: heater_power_per_fsr
     replica_args: {statistic: median}
@@ -160,12 +160,12 @@ targets:
       The heater efficiency in FSR per mW (07 D16, P0-3 R2). In pm/mW it inherits the FSR hypothesis (06 N7). The
       population range feeds the variation model, not the nominal fit. The printed 0.44 nm/mW is a closure check
       (it implies FSR = 11.2 nm), not a target (excluded.yaml EXC-12).
-    data_points: [g25_wafer_maps/p_fsr_median, g25_wafer_maps/p_fsr_range]
+    data_points: [lightmatter_2025_wafer_maps/p_fsr_median, lightmatter_2025_wafer_maps/p_fsr_range]
     status: active
 
   - id: CAL-3b
     quantity: heater_voltage_per_fsr_v
-    description: Heater voltage that tunes the resonance by one FSR, G25 wafer median over 60 dies at 25 degC.
+    description: Heater voltage that tunes the resonance by one FSR, LIGHTMATTER_2025 wafer median over 60 dies at 25 degC.
     kind: scalar
     value: 1.195
     unit: v
@@ -179,7 +179,7 @@ targets:
       p_in_dbm: null
       port: through
       loop: open
-    generation: G25
+    generation: LIGHTMATTER_2025
     source: LM-T
     locator: OFC 2025 Tu3J.6 talk, wafer maps, via textbook REF.heaterVFsr and heaterVFsrRange
     provenance: printed
@@ -193,13 +193,13 @@ targets:
     tolerance_basis: Rounding of the printed median plus the medians of two maps not being the same die.
     fit: true
     identifies: The hot heater resistance R = V_FSR^2 / P_FSR (inferred about 56 ohm) under the assumed driver law.
-    data_points: [g25_wafer_maps/v_fsr_median, g25_wafer_maps/v_fsr_range]
+    data_points: [lightmatter_2025_wafer_maps/v_fsr_median, lightmatter_2025_wafer_maps/v_fsr_range]
     status: active
 
   - id: CAL-4
     quantity: resonance_shift_vs_heater_v_nm
     description: >-
-      Resonance shift relative to the 0 V position against heater voltage, G25 swept device, 0.1 to 1.4 V (the
+      Resonance shift relative to the 0 V position against heater voltage, LIGHTMATTER_2025 swept device, 0.1 to 1.4 V (the
       1.5 V point is held out as VAL-1). The absolute 0 V position belongs to CAL-7.
     kind: curve
     value:
@@ -218,7 +218,7 @@ targets:
       p_in_dbm: null
       port: through
       loop: open
-    generation: G25
+    generation: LIGHTMATTER_2025
     source: [LM26-S, LM-P]
     locator: LM26-S slide 8 embedded image, the same data as LM-P Fig. 1(e)
     provenance: read-off
@@ -240,26 +240,26 @@ targets:
       separately identifiable. This swept device is not the wafer-median device of CAL-3 (0.348 against 0.405 nm/mW,
       06 E4); the fit must allow a device-specific efficiency.
     data_points:
-      - g25_heater_sweep/resonance_nm@0.1v
-      - g25_heater_sweep/resonance_nm@0.2v
-      - g25_heater_sweep/resonance_nm@0.3v
-      - g25_heater_sweep/resonance_nm@0.4v
-      - g25_heater_sweep/resonance_nm@0.5v
-      - g25_heater_sweep/resonance_nm@0.6v
-      - g25_heater_sweep/resonance_nm@0.7v
-      - g25_heater_sweep/resonance_nm@0.8v
-      - g25_heater_sweep/resonance_nm@0.9v
-      - g25_heater_sweep/resonance_nm@1.0v
-      - g25_heater_sweep/resonance_nm@1.1v
-      - g25_heater_sweep/resonance_nm@1.2v
-      - g25_heater_sweep/resonance_nm@1.3v
-      - g25_heater_sweep/resonance_nm@1.4v
+      - lightmatter_2025_heater_sweep/resonance_nm@0.1v
+      - lightmatter_2025_heater_sweep/resonance_nm@0.2v
+      - lightmatter_2025_heater_sweep/resonance_nm@0.3v
+      - lightmatter_2025_heater_sweep/resonance_nm@0.4v
+      - lightmatter_2025_heater_sweep/resonance_nm@0.5v
+      - lightmatter_2025_heater_sweep/resonance_nm@0.6v
+      - lightmatter_2025_heater_sweep/resonance_nm@0.7v
+      - lightmatter_2025_heater_sweep/resonance_nm@0.8v
+      - lightmatter_2025_heater_sweep/resonance_nm@0.9v
+      - lightmatter_2025_heater_sweep/resonance_nm@1.0v
+      - lightmatter_2025_heater_sweep/resonance_nm@1.1v
+      - lightmatter_2025_heater_sweep/resonance_nm@1.2v
+      - lightmatter_2025_heater_sweep/resonance_nm@1.3v
+      - lightmatter_2025_heater_sweep/resonance_nm@1.4v
     uses: [CAL-7]
     status: active
 
   - id: CAL-5
     quantity: resonance_shift_vs_reverse_bias_pm
-    description: DC resonance shift against reverse bias, G25, 0 to 1.6 V reverse (printed as 0 to -1.6 V); average 52.8 pm/V.
+    description: DC resonance shift against reverse bias, LIGHTMATTER_2025, 0 to 1.6 V reverse (printed as 0 to -1.6 V); average 52.8 pm/V.
     kind: curve
     value:
       x_name: bias_v
@@ -279,8 +279,8 @@ targets:
     conditions_note: >-
       Measured at an unstated optical power. 07 P1-7 asks the fit to remove the self-heating relief at the
       measurement power; with p_in unknown, the replica must carry p_in as a nuisance (P_in -> 0 and +4 dBm, the
-      G25 printed input) and report both fits.
-    generation: G25
+      LIGHTMATTER_2025 printed input) and report both fits.
+    generation: LIGHTMATTER_2025
     source: LM-T
     locator: OFC 2025 Tu3J.6 talk, bias ladder, via textbook MOD_SHIFT_PM and REF.modEffMeasuredAvgPmPerV
     provenance: read-off
@@ -299,7 +299,7 @@ targets:
     identifies: >-
       The ring-level tuning efficiency at zero bias for the assumed measurement power. The DC pm/V under optical power is not the
       RF pm/V.
-    data_points: [g25_bias_ladder/shift_pm@0.8v, g25_bias_ladder/shift_pm@1.2v, g25_bias_ladder/shift_pm@1.6v, g25_bias_ladder/avg_pm_per_v]
+    data_points: [lightmatter_2025_bias_ladder/shift_pm@0.8v, lightmatter_2025_bias_ladder/shift_pm@1.2v, lightmatter_2025_bias_ladder/shift_pm@1.6v, lightmatter_2025_bias_ladder/avg_pm_per_v]
     status: active
 
   - id: CAL-6
@@ -319,7 +319,7 @@ targets:
       loop: none
     conditions_note: >-
       An aside in the introduction, with no method, thermometer or reference temperature (06 headline 4; 01 verification log item 1).
-    generation: G26
+    generation: LIGHTMATTER_2026
     source: LM26-P
     locator: OFC 2026 M4B.3, section 1, "intrinsic thermal sensitivity of MRMs (~15 GHz/degC)"
     provenance: printed
@@ -345,12 +345,12 @@ targets:
       Nothing. It defines the H86 robustness corner and the default resonance-unit scale of the aggressor targets
       (07 P1-4). The replica reports what each hypothesis would show if "GHz/degC" were measured as an apparent shift
       at a fixed heater code (TCR feedback included).
-    data_points: [g26_paper/intro_15ghz_per_c]
+    data_points: [lightmatter_2026_paper/intro_15ghz_per_c]
     status: active
 
   - id: CAL-7
     quantity: resonance_blue_offset_nm
-    description: Cold resonance blue offset from the operating line (G25), 1301.89 nm at 0 V heater against an operating point near 1309.5 nm.
+    description: Cold resonance blue offset from the operating line (LIGHTMATTER_2025), 1301.89 nm at 0 V heater against an operating point near 1309.5 nm.
     kind: scalar
     value: 7.6
     unit: nm
@@ -367,9 +367,9 @@ targets:
       port: through
       loop: open
     conditions_note: >-
-      The reference temperature is unknown, and G26 may stagger its rings (lane offsets of 7.5 to 9.5 k codes,
+      The reference temperature is unknown, and LIGHTMATTER_2026 may stagger its rings (lane offsets of 7.5 to 9.5 k codes,
       CAL-9b). If the 0 V spectrum was taken at power, convert to the cold cavity (07 P1-6).
-    generation: G25
+    generation: LIGHTMATTER_2025
     source: [LM26-S, LM-T, HC]
     locator: 0 V resonance from the LM26-S slide 8 image (read-off); operating point "near 1309.5 nm" from the talk and HC slides via the textbook (REF.blueBiasMeasuredNm)
     provenance: inferred
@@ -386,12 +386,12 @@ targets:
     identifies: >-
       `resonance_offset_nm` at the cold cavity (07 P1-6). It is also the starting margin of BND-2 (an input there, not
       a tested datum).
-    data_points: [g25_heater_sweep/resonance_nm@0.0v, g25_talk/operating_line_nm]
+    data_points: [lightmatter_2025_heater_sweep/resonance_nm@0.0v, lightmatter_2025_talk/operating_line_nm]
     status: active
 
   - id: CAL-8
     quantity: drop_monitor_current_at_lock_ua
-    description: Drop-port monitor photocurrent held by the G26 loop during the 808 degC/s on-chip aggressor.
+    description: Drop-port monitor photocurrent held by the LIGHTMATTER_2026 loop during the 808 degC/s on-chip aggressor.
     kind: scalar
     value: 15.5
     unit: ua
@@ -406,8 +406,8 @@ targets:
       loop: closed
     conditions_note: >-
       Laser power at the ring, lock set-point (peak, fraction of peak or edge), drop coupling and responsivity are
-      all unpublished; the G26 hardware budget is 10 dBm per line at the laser module (QDSOA), not at the ring.
-    generation: G26
+      all unpublished; the LIGHTMATTER_2026 hardware budget is 10 dBm per line at the laser module (QDSOA), not at the ring.
+    generation: LIGHTMATTER_2026
     source: LM26-P
     locator: OFC 2026 M4B.3 Fig. 3(b), green trace ("monitor photocurrent at the MRM drop port ... remained stable")
     provenance: read-off
@@ -422,7 +422,7 @@ targets:
     identifies: >-
       Only the lumped product monitor_codes_per_uw x P_line x lock factor (07 D7, P1-9). Line power, drop coupling,
       responsivity, TIA gain and ADC LSB stay nuisance parameters (uncertainty.monitor.gain_scale 0.5 to 2).
-    data_points: [g26_fig3b/monitor_current_ua]
+    data_points: [lightmatter_2026_fig3b/monitor_current_ua]
     status: active
 
   - id: CAL-9a
@@ -443,7 +443,7 @@ targets:
       p_in_dbm: null
       port: drop
       loop: closed
-    generation: G26
+    generation: LIGHTMATTER_2026
     source: LM26-S
     locator: OFC 2026 deck slide 10 ("On Chip Thermal Aggressor"), DAC panel
     provenance: read-off
@@ -463,7 +463,7 @@ targets:
     identifies: >-
       The DAC LSB in heater power, only under an assumed driver law and full scale (07 4.3; 06 E2: the same code range
       implies 71 to 88 pm/K as V_FS goes from 1.40 to 1.60 V, so it cannot confirm dlambda/dT).
-    data_points: [g26_slide10_dac/swing_top_lane, g26_slide10_dac/swing_bottom_lane]
+    data_points: [lightmatter_2026_slide10_dac/swing_top_lane, lightmatter_2026_slide10_dac/swing_bottom_lane]
     uses: [CAL-13a]
     status: active
 
@@ -482,7 +482,7 @@ targets:
       p_in_dbm: null
       port: drop
       loop: closed
-    generation: G26
+    generation: LIGHTMATTER_2026
     source: LM26-S
     locator: OFC 2026 deck slide 10, DAC panel, 8 lanes
     provenance: read-off
@@ -500,7 +500,7 @@ targets:
     identifies: >-
       The per-ring resonance-offset variation in codes (07 P1-16: a calibration target for the 6 nm / 2 nm Berkeley
       fabrication offsets), again only under an assumed driver law and full scale.
-    data_points: [g26_slide10_dac/lane_offset_at_code_max, g26_slide10_dac/lane_offset_at_code_min]
+    data_points: [lightmatter_2026_slide10_dac/lane_offset_at_code_max, lightmatter_2026_slide10_dac/lane_offset_at_code_min]
     uses: [CAL-13a]
     status: active
 
@@ -519,7 +519,7 @@ targets:
       p_in_dbm: null
       port: drop
       loop: closed
-    generation: G26
+    generation: LIGHTMATTER_2026
     source: LM26-S
     locator: OFC 2026 deck slide 10, DAC panel
     provenance: read-off
@@ -534,13 +534,13 @@ targets:
     identifies: >-
       With CAL-3 and CAL-7, the absolute heater power at lock across the aggressor, under an assumed driver law and
       full scale. It shows the code range one test used, not the hardware code limits (07 P1-11).
-    data_points: [g26_slide10_dac/code_min_all_lanes, g26_slide10_dac/code_max_all_lanes]
+    data_points: [lightmatter_2026_slide10_dac/code_min_all_lanes, lightmatter_2026_slide10_dac/code_max_all_lanes]
     uses: [CAL-13a]
     status: active
 
   - id: CAL-10
     quantity: eo_bandwidth_3db_ghz
-    description: Electro-optic 3 dB bandwidth at 1 V reverse bias (printed "-1 V"), G25 population figure.
+    description: Electro-optic 3 dB bandwidth at 1 V reverse bias (printed "-1 V"), LIGHTMATTER_2025 population figure.
     kind: scalar
     value: 30.9
     unit: ghz
@@ -555,7 +555,7 @@ targets:
       loop: open
       detuning: null
     conditions_note: The laser detuning is not printed; whether +-2 GHz is one sigma or a range is not stated.
-    generation: G25
+    generation: LIGHTMATTER_2025
     source: LM-P
     locator: OFC 2025 Tu3J.6 submission, section 3.1 ("30.9 +- 2 GHz for a bias voltage of -1V")
     provenance: printed
@@ -567,12 +567,12 @@ targets:
     tolerance_basis: 2 sigma.
     fit: true
     identifies: R_s * C at 1 V reverse together with the photon-lifetime limit (waveform mode, 07 P1-7).
-    data_points: [g25_paper/eo_bw_population_1v]
+    data_points: [lightmatter_2025_paper/eo_bw_population_1v]
     status: active
 
   - id: CAL-11
     quantity: pd_responsivity_a_per_w
-    description: Ge photodiode responsivity at 1310 nm, G25 distribution over 500 parts.
+    description: Ge photodiode responsivity at 1310 nm, LIGHTMATTER_2025 distribution over 500 parts.
     kind: interval
     value: [0.88, 1.04]
     unit: a_per_w
@@ -589,7 +589,7 @@ targets:
       p_in_dbm: null
       port: drop
       loop: none
-    generation: G25
+    generation: LIGHTMATTER_2025
     source: LM-T
     locator: OFC 2025 Tu3J.6 talk, via textbook REF.responsivityRange (0.9 worst case printed on the talk)
     provenance: printed
@@ -604,18 +604,18 @@ targets:
     tolerance_basis: The sampled responsivity range must stay inside the published population.
     fit: true
     identifies: The variation range of responsivity, a nuisance folded into the lumped monitor gain (CAL-8).
-    data_points: [g25_talk/responsivity_population]
+    data_points: [lightmatter_2025_talk/responsivity_population]
     status: active
 
   - id: CAL-12a
     quantity: laser_line_accuracy_ghz
-    description: Absolute laser-line accuracy the interleaved grid requires, stated as achieved in the G26 laser system.
+    description: Absolute laser-line accuracy the interleaved grid requires, stated as achieved in the LIGHTMATTER_2026 laser system.
     kind: scalar
     value: 20.0
     unit: ghz
     sigma: null
     conditions: {t_c: null, t_reference: unknown, heater_v: null, bias_v: null, p_in_dbm: null, port: none, loop: none}
-    generation: G26
+    generation: LIGHTMATTER_2026
     source: LM26-P
     locator: OFC 2026 M4B.3 section 4 ("+-20 GHz", "achieved in our laser system")
     provenance: printed
@@ -627,7 +627,7 @@ targets:
     tolerance_basis: The sampled static line error must not exceed the requirement.
     fit: true
     identifies: Scenario parameter (static line error bound), not a plant parameter.
-    data_points: [g26_paper/laser_accuracy_20ghz]
+    data_points: [lightmatter_2026_paper/laser_accuracy_20ghz]
     status: active
 
   - id: CAL-12b
@@ -724,7 +724,7 @@ targets:
   - id: CAL-13a
     quantity: aggressor_trajectory_slide10
     description: >-
-      Temperature trajectory of the G26 slide-10 on-chip aggressor, fitted as a rectified sine
+      Temperature trajectory of the LIGHTMATTER_2026 slide-10 on-chip aggressor, fitted as a rectified sine
       T(t) = T_max - dT * |sin(pi * (t - t0) / P)| (cusp at T_max, rounded minimum).
     kind: parametric
     value:
@@ -745,7 +745,7 @@ targets:
     conditions_note: >-
       Which thermometer the plotted degC comes from is not published (07 Q5). Default referencing is `resonance`:
       the target is the resonance trajectory 85.86 pm/K x T(t) (07 D6, P1-4); `temperature` is the alternative.
-    generation: G26
+    generation: LIGHTMATTER_2026
     source: LM26-S
     locator: OFC 2026 deck slide 10 ("On Chip Thermal Aggressor"), temperature panel
     provenance: read-off
@@ -769,7 +769,7 @@ targets:
     identifies: >-
       The aggressor power waveform through the thermal ROM (a scenario calibration, not a plant one). The result is
       tagged `calibrated` and records the assumed thermal poles (07 P1-4).
-    data_points: [g26_slide10_temperature/trajectory, g26_slide10_temperature/rate_trace]
+    data_points: [lightmatter_2026_slide10_temperature/trajectory, lightmatter_2026_slide10_temperature/rate_trace]
     status: active
 
   - id: CAL-13b
@@ -793,7 +793,7 @@ targets:
     conditions_note: >-
       The caption says "between 25 degC and 105 degC"; the text says ">105 degC". The Fig. 3(b) inset is
       under-sampled (excluded.yaml EXC-3), so the waveform shape is not known.
-    generation: G26
+    generation: LIGHTMATTER_2026
     source: LM26-P
     locator: OFC 2026 M4B.3 section 3.2 and Fig. 3 caption
     provenance: printed
@@ -809,12 +809,12 @@ targets:
     tolerance_basis: 10 % of the printed rate, under the chosen interpretation (the result records which).
     fit: true
     identifies: The amplitude of aggressor scenario A2, conditional on the interpretation hypothesis (uncertainty aggressor.waveform).
-    data_points: [g26_paper/aggressor_808]
+    data_points: [lightmatter_2026_paper/aggressor_808]
     status: active
 
   - id: CAL-14
     quantity: reloma_stabilized_low_bias_db
-    description: Stabilized relOMA at the low-bias end of the G26 map (about 1.0 to 1.15 V), relOMA = OMA / 1 mW of laser into the MRM.
+    description: Stabilized relOMA at the low-bias end of the LIGHTMATTER_2026 map (about 1.0 to 1.15 V), relOMA = OMA / 1 mW of laser into the MRM.
     kind: scalar
     value: -2.1
     unit: db
@@ -831,7 +831,7 @@ targets:
       relOMA reference: "1 mW of laser into the MRM" (HC slide 16 note, printed; 07 D9). The junction swing and the
       actual line power are unpublished (07 Q4). The second reading, "OMA in dBm at the actual input power", is kept
       only as a question.
-    generation: G26
+    generation: LIGHTMATTER_2026
     source: [LM26-S, HC]
     locator: OFC 2026 deck slide 9 (loop-closed relOMA map, contour labels); HC slide 16 (same map and the 1 mW note)
     provenance: printed
@@ -839,7 +839,7 @@ targets:
     verification: >-
       Contour level printed; its bias position is read-off (about 1.0-1.15 V, 01 section 2.7). The 01 verifier did not
       re-check the slide-9 read-offs (01 verification log, "Not re-checked"). Context (06 M6, V6): at Q 3500 the
-      printed -2.1 dB needs a 227 pm swing (-3.0 dB needs 169 pm); a G25-like 65 pm swing gives -6.65 dB.
+      printed -2.1 dB needs a 227 pm swing (-3.0 dB needs 169 pm); a LIGHTMATTER_2025-like 65 pm swing gives -6.65 dB.
     replica: relOMA_map
     replica_args: {mode: oracle, bias_v: [1.0, 1.15], t_c: [0.0, 105.0], alternative_mode: setpoint_lock}
     tolerance: {kind: abs, value: 0.3}
@@ -847,8 +847,8 @@ targets:
     fit: true
     identifies: >-
       One lumped modulation depth (swing x efficiency / FWHM), 07 D9. The oracle mode gives the best achievable
-      relOMA, so a depth fitted in oracle mode is a lower bound if G26 locks off-optimum; the result records the mode.
+      relOMA, so a depth fitted in oracle mode is a lower bound if LIGHTMATTER_2026 locks off-optimum; the result records the mode.
       The swing prior must come from this -2.1 dB level only, never from a range that includes the held-out -3.0 dB
       (VAL-4).
-    data_points: [g26_slide9_closed/level_low_bias]
+    data_points: [lightmatter_2026_slide9_closed/level_low_bias]
     status: active

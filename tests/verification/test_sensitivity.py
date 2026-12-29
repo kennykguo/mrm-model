@@ -140,11 +140,11 @@ def test_identifiability_rule_and_null_space():
 # ------------------------------------------------------------------------------------------------------ uncertainty set
 
 @pytest.fixture(scope="module")
-def g26_space():
+def lightmatter_2026_space():
     from mrm import params
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        cfg = params.io_load_device("g26")
+        cfg = params.io_load_device("lightmatter_2026_eight_ring_transmitter")
     return sensitivity.UncertaintySpace(cfg)
 
 
@@ -196,8 +196,8 @@ def test_constant_distribution_can_be_injected_at_its_only_value():
         helper_uncertainty_rank(fields, "dist", 9.0)
 
 
-def test_space_nominal_and_points(g26_space):
-    sp = g26_space
+def test_space_nominal_and_points(lightmatter_2026_space):
+    sp = lightmatter_2026_space
     assert sp.helper_d == 25 and sp.names == sorted(sp.names)
     u0 = sp.helper_nominal_u()
     for i, n in enumerate(sp.names):
@@ -213,9 +213,9 @@ def test_space_nominal_and_points(g26_space):
         sp.axes["thermo_optic"].helper_u_of_value("textbook_derived")
 
 
-def test_injection_reaches_realize(g26_space):
+def test_injection_reaches_realize(lightmatter_2026_space):
     """The injected design is what realize draws, row by row (nominal, every tornado point, random rows)."""
-    sp = g26_space
+    sp = lightmatter_2026_space
     u0 = sp.helper_nominal_u()
     rows = [u0]
     for i, n in enumerate(sp.names):

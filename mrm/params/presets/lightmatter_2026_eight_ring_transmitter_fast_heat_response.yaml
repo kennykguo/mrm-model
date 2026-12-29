@@ -2,9 +2,9 @@
 # this is the fast end of the declared 0.5-2 range.
 extends: lightmatter_2026_eight_ring_transmitter
 meta:
-  name: g26_fast_thermal
+  name: lightmatter_2026_eight_ring_transmitter_fast_heat_response
   kind: corner
-  description: "g26 with uncertainty.thermal.time_scale_fast and time_scale_slow pinned low (x0.5)"
+  description: "lightmatter_2026_eight_ring_transmitter with uncertainty.thermal.time_scale_fast and time_scale_slow pinned low (x0.5)"
 alts:
   uncertainty.thermal.time_scale_fast: low
   uncertainty.thermal.time_scale_slow: low

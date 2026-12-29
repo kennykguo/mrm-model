@@ -18,7 +18,7 @@ SHA-256 hashes, with CRLF normalized to LF, are recorded in `docs/results/HARDWA
 `test_validation_isolation.py` checks both hashes and scans calibration code
 for accidental access to held-out data.
 
-Terms used below: the design review is `docs/research/07_DESIGN_CRITIQUE.md`, which proposed the first list of targets. Two-digit numbers such as 01 or 06 are the research notes in `docs/research/`. The textbook is the earlier model audited in `docs/research/06_TEXTBOOK_AUDIT.md`. Guide is the Guide VLSP laser module, a `generation` value in the target files. The test device is the Lightmatter 2025 single-ring test device (preset `g25_test_vehicle`) and the default device is the Lightmatter 2026 eight-ring transmitter (preset `g26`).
+Terms used below: the design review is `docs/research/07_DESIGN_CRITIQUE.md`, which proposed the first list of targets. Two-digit numbers such as 01 or 06 are the research notes in `docs/research/`. The textbook is the earlier model audited in `docs/research/06_TEXTBOOK_AUDIT.md`. Guide is the Guide VLSP laser module, a `generation` value in the target files. The test device is the Lightmatter 2025 single-ring test device (preset `lightmatter_2025_single_ring_test_device`) and the default device is the Lightmatter 2026 eight-ring transmitter (preset `lightmatter_2026_eight_ring_transmitter`).
 
 ## Loading and evaluating targets
 

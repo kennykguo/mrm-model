@@ -1,6 +1,6 @@
 # assign laser lines to rings and acquire them sequentially within the heater-supply budget.
 # a ring can lock to a foreign line and steal light from downstream rings.
-# in the reference g26 cold start, seven of eight rings self-heated onto line n+3 with heaters off.
+# in the reference lightmatter_2026_eight_ring_transmitter cold start, seven of eight rings self-heated onto line n+3 with heaters off.
 # a first-peak sweep could therefore lock the wrong map.
 # the 8-line, 400 GHz grid has a distinctive empty gap over an FSR, allowing measured resonance patterns to identify crossings.
 # WAIT lets laser turn-on settle.
@@ -292,7 +292,7 @@ class WdmSupervisor(BaseController, WdmLinePlanning, WdmMapLabelling):
     # this distinguishes window-A pairs whose neighbours are only 1 nm apart.
     # Such a lock is not vouched for (telemetry line_confident 0).
     # only the resonances next to the target are compared - an up-search from w = 0 often sees one or two extra resonances at its start that the map did not (the start capture depends on the ring's temperature).
-    # the window itself is not moved - on the near-periodic g26 pattern a drift of one spacing cannot be told from a start one resonance later (moving the window breaks worlds that the fixed window gets right).
+    # the window itself is not moved - on the near-periodic lightmatter_2026_eight_ring_transmitter pattern a drift of one spacing cannot be told from a start one resonance later (moving the window breaks worlds that the fixed window gets right).
     def _validation_fresh_lock(
         self: WdmSupervisor,  # self = controller (mixed units) - ring acquisition and optical-line assignments for the bank - type WdmSupervisor
         b: int,  # b = b (1) - world index - type int

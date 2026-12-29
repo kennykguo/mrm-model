@@ -11,7 +11,7 @@ also cover DAC INL / DNL, the compliance voltage, the array supply limit, the bi
 junction tables of the bias actuator (index, loss and capacitance against reverse voltage), and the heat that data
 activity dissipates in the junction and the driver.
 
-The G25 heater numbers below come from the textbook and are unverified. The tests use them as test inputs only.
+The LIGHTMATTER_2025 heater numbers below come from the textbook and are unverified. The tests use them as test inputs only.
 """
 import json
 import math
@@ -26,22 +26,22 @@ from mrm.plant import electrical
 
 DT = 1e-6  # s, default plant tick (see docs/reference/ARCHITECTURE.md, "Time scales")
 
-# Textbook G25 heater numbers (READ-ONLY textbook src/physics/index.ts, REF):
+# Textbook LIGHTMATTER_2025 heater numbers (READ-ONLY textbook src/physics/index.ts, REF):
 SELF_HEAT_Y_PER_W = 0.00904e3   # 1/W, y = TCR * R_th,H; fitted in the textbook: REF.heaterSelfHeatPerMw = 0.00904 /mW
 R_HOT_OHM = 55.9                # ohm, inferred, textbook REF.heaterOhm (wafer-map median at the FSR drive)
 V_FSR_V = 1.195                 # V, not re-checked (talk), textbook REF.heaterVFsr
 TCR_PER_K = 1e-3                # 1/K, assumed, textbook REF.heaterTcrPerK
 R_COLD_OHM = R_HOT_OHM / (1 + SELF_HEAT_Y_PER_W * V_FSR_V ** 2 / R_HOT_OHM)   # textbook HEATER_OHM_COLD (~45.4 ohm)
 R_TH_HEATER_K_PER_W = SELF_HEAT_Y_PER_W / TCR_PER_K                    # K/W, R_th,H = y / TCR (~9.04 K/mW)
-# read-off, G25 heater V -> resonance (textbook HEATER_V_LAMBDA, OFC 2025 talk, +-5 pm)
-G25_V_LAMBDA = np.array([
+# read-off, LIGHTMATTER_2025 heater V -> resonance (textbook HEATER_V_LAMBDA, OFC 2025 talk, +-5 pm)
+LIGHTMATTER_2025_V_LAMBDA = np.array([
     [0.0, 1301.9], [0.1, 1301.98], [0.2, 1302.21], [0.3, 1302.58], [0.4, 1303.06], [0.5, 1303.7],
     [0.6, 1304.45], [0.7, 1305.31], [0.8, 1306.27], [0.9, 1307.3], [1.0, 1308.43], [1.1, 1309.6],
     [1.2, 1310.84], [1.3, 1312.15], [1.4, 1313.49], [1.5, 1314.9]])
 
 
 def _heater_params(B=1, N=1, **kw):
-    """HeaterDriverParams for B worlds and N rings: voltage law, 1.6 V full scale, the G25 cold resistance and TCR.
+    """HeaterDriverParams for B worlds and N rings: voltage law, 1.6 V full scale, the LIGHTMATTER_2025 cold resistance and TCR.
     Keyword arguments override the build inputs."""
     base = dict(law="voltage", v_full_scale_v=1.6, r_cold_ohm=R_COLD_OHM, tcr_per_k=TCR_PER_K, tcr_ref_k=298.15)
     base.update(kw)
@@ -134,7 +134,7 @@ def test_per_world_laws_broadcast():
 
 
 def test_gain_ratio_code_squared():
-    # in voltage drive P ~ code^2, so dP/dcode varies 49300/19500 = 2.53x across the G26 code range
+    # in voltage drive P ~ code^2, so dP/dcode varies 49300/19500 = 2.53x across the LIGHTMATTER_2026 code range
     kw = dict(law="voltage", v_full_scale_v=1.6, r_cold_ohm=R_COLD_OHM, tcr_per_k=0.0,
               r_th_heater_k_per_w=R_TH_HEATER_K_PER_W)
     g = electrical.physics_incremental_heater_gain(np.array([19500, 49300]), **kw)
@@ -270,18 +270,18 @@ def test_textbook_tcr_droop_reproduced():
     hot = electrical.solver_static_heater_balance(drive_frac=np.array([V_FSR_V / 1.6]), **kw)
     assert hot["r_ohm"][0] == pytest.approx(R_HOT_OHM, rel=1e-12)         # 55.9 ohm at 1.195 V
     assert hot["p_w"][0] * 1e3 == pytest.approx(25.55, abs=0.01)           # printed 25.45 mW within REF rounding
-    v = G25_V_LAMBDA[:, 0]
+    v = LIGHTMATTER_2025_V_LAMBDA[:, 0]
     p = electrical.solver_static_heater_balance(drive_frac=v / 1.6, **kw)["p_w"]
     i3, i14 = 3, 14                                                         # 0.3 V and 1.4 V
     droop = 1 - (p[i14] / v[i14] ** 2) / (p[i3] / v[i3] ** 2)
-    dl = G25_V_LAMBDA[:, 1] - G25_V_LAMBDA[0, 1]
+    dl = LIGHTMATTER_2025_V_LAMBDA[:, 1] - LIGHTMATTER_2025_V_LAMBDA[0, 1]
     droop_meas = 1 - (dl[i14] / v[i14] ** 2) / (dl[i3] / v[i3] ** 2)
     assert 0.20 <= droop <= 0.30                                            # CAL-4 (heater droop): 20 to 30 %
     assert droop == pytest.approx(droop_meas, abs=0.005)                    # textbook: 22 % from 0.3 to 1.4 V
     # one-parameter fit of the whole curve: lambda - lambda0 = eta * P(V)
     eta = np.sum(p * dl) / np.sum(p * p)
     rms_pm = 1e3 * np.sqrt(np.mean((eta * p - dl) ** 2))
-    # 0.348 nm/mW (eta is in nm/W) for the G25 swept device: docs/research/06_TEXTBOOK_AUDIT.md, item E4
+    # 0.348 nm/mW (eta is in nm/W) for the LIGHTMATTER_2025 swept device: docs/research/06_TEXTBOOK_AUDIT.md, item E4
     assert eta * 1e-3 == pytest.approx(0.348, abs=0.002)
     assert rms_pm < 40.0
     p0 = v ** 2 / R_COLD_OHM                                                # without TCR the fit is ~10x worse
@@ -462,7 +462,7 @@ def test_nrz_levels_and_forward_clip():
 # docs/research/03_MRM_COMPACT_MODELS.md, "Efficiency against bias: the charge-control form".
 LAMBDA_M, N_G = 1.31e-6, 3.9           # m; group index assumed for the test (public range 3.91 to 4.04)
 RING_LENGTH_M = 2 * math.pi * 7.5e-6   # m, "15 um diameter" (printed)
-SHIFT_AMP_FIT_M = 137.6e-12            # m/V^0.5, derived fit to the G25 ladder (m = 1/2, V_bi = 0.9 V)
+SHIFT_AMP_FIT_M = 137.6e-12            # m/V^0.5, derived fit to the LIGHTMATTER_2025 ladder (m = 1/2, V_bi = 0.9 V)
 
 
 def _analytic_junction_table(**kw):
@@ -477,14 +477,14 @@ def _analytic_junction_table(**kw):
 
 def test_depletion_fallback_reproduces_03_fit():
     v = np.array([0.8, 1.2, 1.6])
-    meas_pm = np.array([56.4, 66.8, 84.4])    # read-off, G25 ladder (textbook MOD_SHIFT_PM)
+    meas_pm = np.array([56.4, 66.8, 84.4])    # read-off, LIGHTMATTER_2025 ladder (textbook MOD_SHIFT_PM)
     sh = np.array([electrical.physics_depletion_wavelength_shift(x, SHIFT_AMP_FIT_M, 0.9, 0.5) for x in v]) * 1e12
     rms = math.sqrt((np.sum((sh - meas_pm) ** 2)) / 4)  # 4 points incl. (0, 0)
     assert rms == pytest.approx(4.12, abs=0.01)           # the compact-model fit quotes rms 4.1 pm
     jt = _analytic_junction_table()
     eff0 = electrical.physics_junction_tuning_efficiency(jt, 0.0, 1.0, LAMBDA_M, N_G) * 1e12
     assert eff0 == pytest.approx(72.5, abs=0.1)            # compact-model table: 72.5 pm/V at 0 V
-    # a +0.5 V reverse step near the G26 bias moves the resonance by about 25 pm (red)
+    # a +0.5 V reverse step near the LIGHTMATTER_2026 bias moves the resonance by about 25 pm (red)
     out = jt.physics_ring_junction_response(np.array([[1.0, 1.5]]), 1.0, RING_LENGTH_M)
     dlam_pm = LAMBDA_M / N_G * (out["dneff"][0, 1] - out["dneff"][0, 0]) * 1e12
     assert dlam_pm == pytest.approx(23.5, abs=0.1) and dlam_pm > 0
@@ -826,7 +826,7 @@ def test_row_kernels_inside_prange_match_batched():
 
 def test_tcr_shapes_gain_across_code_range():
     # dP/dcode varies 49300/19500 = 2.53x in voltage or current drive without TCR. With the textbook's
-    # y = 0.00904 /mW (fitted to the G25 droop), the self-heating TCR compresses the voltage-drive ratio to 1.87 and
+    # y = 0.00904 /mW (fitted to the LIGHTMATTER_2025 droop), the self-heating TCR compresses the voltage-drive ratio to 1.87 and
     # stretches the current-drive ratio to 4.55. That is far more than the "about +-10 %" of the design review
     # (docs/research/07_DESIGN_CRITIQUE.md), which matches only the ambient term: +80 K of die temperature lowers the
     # power at a fixed voltage code by about 6 % (docs/research/06_TEXTBOOK_AUDIT.md, item E1, says "about 8 %").

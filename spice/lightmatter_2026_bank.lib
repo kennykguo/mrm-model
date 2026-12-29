@@ -1,7 +1,7 @@
-* g26_bank.lib - eight-ring microring transmit bank, nominal world of preset g26
+* lightmatter_2026_bank.lib - eight-ring microring transmit bank, nominal world of preset lightmatter_2026_eight_ring_transmitter
 * written by spice/generate.py from experiments/examples/steady_pi_lock.yaml
 *
-* drive these nodes (g26_inputs.inc drives all of them at their nominal values)
+* drive these nodes (lightmatter_2026_inputs.inc drives all of them at their nominal values)
 *   code0..7     heater DAC code of each ring, 0..65535
 *   vbias0..7    junction reverse bias of each ring (V)
 *   swing        NRZ data swing (V peak to peak)
@@ -25,7 +25,7 @@
 *   b<k>_<l>     bus power of line l after the ring at bus position k-1 (W)
 
 .include mrm_cells.lib
-.include g26_thermal.lib
+.include lightmatter_2026_thermal.lib
 
 * small absolute tolerances - optical powers are microwatts to milliwatts on signal nodes
 * reltol 1e-4 is deliberate - below 1e-5 the LTspice step control stalls on rounding noise

@@ -8,7 +8,7 @@
 # array arguments broadcast with NumPy rules.
 # The working silicon index uses Li's temperature dependence anchored at 295 K to Frey's absolute vacuum measurements.
 # Its dispersion uses the derivative of that same correction. Independent source comparisons live in material_properties/comparisons.py.
-# Use `mrm params table g26` to read the values, uncertainties, supported ranges and sources.
+# Use `mrm params table lightmatter_2026_eight_ring_transmitter` to read the values, uncertainties, supported ranges and sources.
 from __future__ import annotations
 
 from mrm.material_properties.carriers import (

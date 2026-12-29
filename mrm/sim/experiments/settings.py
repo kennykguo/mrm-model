@@ -41,10 +41,10 @@ STARTS = ("cold", "cold_settled", "warm")
 
 
 # the named corners of compare and robust - thin ``extends:`` files of mrm/params/presets that select alternatives.
-# g26_tec_package selects uncertainty.thermal.stack = side_by_side_tec_held (the TEC-held package of the FEM ROM).
-NAMED_CORNERS = ("g26_slow_thermal", "g26_fast_thermal", "g26_undercut", "g26_h86", "g26_h86_sensor",
-                 "g26_overcoupled", "g26_heater_loss", "g26_hot_selfheat", "g26_low_eta", "g26_fsr_window_a",
-                 "g26_fsr_edge", "g26_textbook_thermal", "g26_tec_package")
+# lightmatter_2026_eight_ring_transmitter_temperature_controlled_package selects uncertainty.thermal.stack = side_by_side_tec_held (the TEC-held package of the FEM ROM).
+NAMED_CORNERS = ("lightmatter_2026_eight_ring_transmitter_slow_heat_response", "lightmatter_2026_eight_ring_transmitter_fast_heat_response", "lightmatter_2026_eight_ring_transmitter_undercut_heater", "lightmatter_2026_eight_ring_transmitter_thermal_shift_86_pm_per_kelvin", "lightmatter_2026_eight_ring_transmitter_sensor_reads_80_percent_of_ring_temperature_rise",
+                 "lightmatter_2026_eight_ring_transmitter_overcoupled", "lightmatter_2026_eight_ring_transmitter_heater_dependent_optical_loss", "lightmatter_2026_eight_ring_transmitter_strong_optical_self_heating", "lightmatter_2026_eight_ring_transmitter_low_absorption", "lightmatter_2026_eight_ring_transmitter_resonance_spacing_1_47_thz",
+                 "lightmatter_2026_eight_ring_transmitter_resonance_spacing_1_53_thz", "lightmatter_2026_eight_ring_transmitter_textbook_heat_response", "lightmatter_2026_eight_ring_transmitter_temperature_controlled_package")
 
 
 # primary world metrics used to rank controllers - lower is better
@@ -58,7 +58,7 @@ RANKABLE = ("oma_penalty_db_worst", "oma_penalty_db_mean", "excursion_count", "e
             "monitor_dev_ua_max")
 
 
-# measured speed and memory used by estimate - 8-core M2 on AC power with a warm numba cache, g26, histogram
+# measured speed and memory used by estimate - 8-core M2 on AC power with a warm numba cache, lightmatter_2026_eight_ring_transmitter, histogram
 # off/on. See archive/docs/handoff/perf.md, section 8.5, and archive/docs/engine_reference.md, section 9.
 PERF_REFERENCE = {
     "source": "archive/docs/handoff/perf.md section 8.5 (round 2, 2026-10-10) and archive/docs/engine_reference.md sections 5 and 9",
@@ -67,7 +67,7 @@ PERF_REFERENCE = {
     "python_us_per_edge": 300.0,          # Python controller path - ~100-300 us per edge (docs/reference/HOW-A-RUN-WORKS.md 5 - pi_lock ~0.3 ms measured from the scorecard) - controller dependent - wdm_supervisor at B = 8 measured ~2 ms per edge (acceptance B5)
     "python_us_per_edge_per_world": 2.0,  # assumed growth of the per-edge cost with B (observation packing)
     "setup_s": 1.0,                       # realize + Plant build + settle (measured 0.6-1.7 s for B = 1..64)
-    "locked_steady_state_s_per_point_world": 0.012,  # runner.solver_locked_steady_state, measured - 144 points of g26 in 1.7 s (A7)
+    "locked_steady_state_s_per_point_world": 0.012,  # runner.solver_locked_steady_state, measured - 144 points of lightmatter_2026_eight_ring_transmitter in 1.7 s (A7)
     "cold_compile_s": 110.0,              # empty numba cache - 104-110 s, peak RSS 2.0-2.3 GB
     "cold_compile_gb": 2.3,
     "ram_base_gb": 0.24,                  # measured - B = 1 run 0.24 GB peak RSS
@@ -95,7 +95,7 @@ class OptionKey:
 
 EXTENSION_KEYS: tuple[OptionKey, ...] = (
     OptionKey("start", "enum", None,
-              "how the plant starts: 'cold' = heaters at code_min, reset protocol sim.reset_protocol (g26: "
+              "how the plant starts: 'cold' = heaters at code_min, reset protocol sim.reset_protocol (lightmatter_2026_eight_ring_transmitter: "
               "laser_ramp), cold thermal lags (a power-up); 'cold_settled' = heaters at code_min, thermal state "
               "settled from the cold branch, lasers on at t = 0 (branch_low); 'warm' = the oracle lock codes of "
               "runner.solver_locked_steady_state with the thermal state settled on the hot branch (a steady lock; "

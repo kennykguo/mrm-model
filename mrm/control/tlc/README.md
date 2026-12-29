@@ -69,14 +69,14 @@ Everything is read from the nominal design at the static point that gives the mo
 
 | Function | What it computes |
 | --- | --- |
-| `assembly_g26_priors` | the parameter set. The equations are listed below the table |
+| `assembly_lightmatter_2026_priors` | the parameter set. The equations are listed below the table |
 | `_physics_drop_lineshape_residual` | fit residual $`A \cdot L_\mathrm{avg}(\delta - \delta_0;\, \gamma, m) - P_\mathrm{drop}(\delta)`$ for the unknowns $`(\gamma, A, \delta_0)`$ |
 | `_solver_fit_drop_lineshape` | bounded least squares of that residual over $`\lvert \delta - \delta_\mathrm{peak} \rvert \le 1.5\, w_0`$, where $`w_0`$ is half the width of the region above half maximum (at least 1 GHz). The absorbed-power peak is the projection $`(g \cdot P_\mathrm{abs}) / (g \cdot g)`$ on the fitted unit shape $`g`$, and the reported misfit is the rms residual over the drop maximum |
 | `_assembly_fast_slow_heat_paths` | splits one ring's own thermal poles. The fastest pole below 1 ms is the fast path. $`R_f`$ is its residue sum, $`R_s`$ the sum of all other residues including the ms tail. Each time constant is a residue-weighted mean, $`\tau = \sum_k R_k \tau_k / \sum_k R_k`$, the slow one over the remaining poles below 1 ms only |
 | `_assembly_crosstalk_heat_path` | DC coupling at distance $`d = 1, 2, 3`$: $`c_d = \sum_k R_k^{(d)} / \sum_k R_k^\mathrm{own}`$. One time constant for all, $`\tau_x = \sum_d w_d \tau_d / \sum_d w_d`$ with $`w_d`$ the neighbour's residue sum and $`\tau_d`$ its residue-weighted mean (1 ms if nothing couples) |
 | `_physics_ring_pm_per_ghz` | `physics_pm_per_ghz` at each ring's line |
 
-`assembly_g26_priors`, with $`g_\lambda`$ the pm per GHz of the ring's line:
+`assembly_lightmatter_2026_priors`, with $`g_\lambda`$ the pm per GHz of the ring's line:
 
 ```math
 \begin{aligned}

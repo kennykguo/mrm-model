@@ -397,7 +397,7 @@ def _helper_plant_topology(
     return "add_drop" if float(np.asarray(pp.optics.kappa2_drop)[0, n]) > 0 else "all_pass"
 
 
-# Replicas - G25 bench protocols (laser sweeps at P_in -> 0 unless stated)
+# Replicas - LIGHTMATTER_2025 bench protocols (laser sweeps at P_in -> 0 unless stated)
 # CAL-1 (loaded Q) - a low-power laser sweep through the notch, Q_L = lambda_min / FWHM.
 # FWHM is the full width at half depth of the through notch (linear).
 # Conditions as the target assumes ("low power, cold, 0 V") - P_in -> 0 unless `p_in_dbm` is given (then the swept triangle is read the same way), heater `heater_v` (default 0 V, bench voltage source), bias `bias_v` (default 0 V), stage at the reference temperature.

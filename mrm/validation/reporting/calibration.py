@@ -34,16 +34,16 @@ from mrm.validation.reporting.provenance import (
 # section 3 - identifiability and the calibration record
 # return True when a non-base preset has a calibration output record.
 def _validation_calibrated(
-    preset: str,  # preset = device (1) - G26 preset named in the report - type str
-) -> bool:  # return = calibrated (1) - whether a preset other than g26 has a calibration output record - type bool scalar
-    return preset != "g26" and bool(_io_calibration_outputs(preset))
+    preset: str,  # preset = device (1) - LIGHTMATTER_2026 preset named in the report - type str
+) -> bool:  # return = calibrated (1) - whether a preset other than lightmatter_2026_eight_ring_transmitter has a calibration output record - type bool scalar
+    return preset != "lightmatter_2026_eight_ring_transmitter" and bool(_io_calibration_outputs(preset))
 
 
 # read calibration result records that apply to `preset`.
 # scan JSON files under mrm/calibration/ and docs/calibration/.
 # Accept schemas that start with `mrm.calibration` and name this preset.
 # Records without a preset apply only to `FIT_RECORD_PRESETS`.
-# this includes latest_fit.json, which describes the g26 and G25 fit that writes g26_calibrated.
+# this includes latest_fit.json, which describes the lightmatter_2026_eight_ring_transmitter and LIGHTMATTER_2025 fit that writes lightmatter_2026_eight_ring_transmitter_calibrated.
 def _io_calibration_outputs(
     preset: str,  # preset = device (1) - preset whose calibration records are wanted - type str
 ) -> list[dict]:  # return = records (1) - matching calibration records, each with its repository path in _file - type list[dict]

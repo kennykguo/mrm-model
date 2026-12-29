@@ -18,7 +18,7 @@ from mrm.params.extraction.heat_study.reduction import FitResult
 # diagnostics - measured heater efficiency against the FEM
 # Heater tuning-efficiency hypotheses, nm/mW.
 # the fsr_* entries are FSR / P_FSR, with the FSR in nm at 1.31 um named
-# by the key and P_FSR = 25.45 mW (the G25 60-die median, printed).
+# by the key and P_FSR = 25.45 mW (the LIGHTMATTER_2025 60-die median, printed).
 # printed_0p44 is the printed 0.44 nm/mW -
 # swept_device_0p348 is the swept device at 1.195 V (docs/results/HARDWARE-COMPARISON.md, 'closure-heater-efficiency').
 # the keys are saved in the sidecars.
@@ -26,7 +26,7 @@ HEATER_EFFICIENCY_NM_PER_MW = {
     "printed_0p44": 0.44,
     "fsr_1p80thz_window_b": 10.30 / 25.45,
     "fsr_1p40thz_window_a": 8.01 / 25.45,
-    "fsr_1p53thz_g25_cluster": 8.76 / 25.45,
+    "fsr_1p53thz_lightmatter_2025_cluster": 8.76 / 25.45,
     "fsr_1p60thz_pdk_size": 9.16 / 25.45,
     "swept_device_0p348": 0.348,
 }
@@ -39,7 +39,7 @@ def physics_dlambda_dt_hypotheses(
 ) -> (
     dict  # return = hypotheses (pm/K) - records with pm_per_k and source, keyed by hypothesis name - type dict
 ):
-    hyp = {"H86": {"pm_per_k": 85.9, "source": "G26 ~15 GHz/C aside (printed), the required robustness corner"},
+    hyp = {"H86": {"pm_per_k": 85.9, "source": "LIGHTMATTER_2026 ~15 GHz/C aside (printed), the required robustness corner"},
            "materials_ceiling": {"pm_per_k": float(materials.physics_ring_thermal_shift_ceiling(1.31e-6, 298.15)[0]),
                                  "source": "mrm.materials dlambda_dt_ceiling_pm_per_k (n_eff/n_g = 0.6), 298 K"},
            "bench_62p5": {"pm_per_k": 62.5, "source": "Lightmatter bench equivalence (inferred); imec 62.54"}}

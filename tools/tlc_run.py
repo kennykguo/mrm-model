@@ -10,7 +10,7 @@ run directory per experiment on stdout, for tools/tlc_report.py.
 Corner runs (``alts``) choose what the controllers know with ``knowledge``. ``corner`` (the default) is mrm's own
 rule - the plant and every controller's nominal design follow the corner. ``nominal`` is the model-mismatch
 variant - the plant follows the corner, and every controller keeps the experiment's own design without the corner
-alternatives (for the TLC - the G26 priors).
+alternatives (for the TLC - the LIGHTMATTER_2026 priors).
 """
 from __future__ import annotations
 

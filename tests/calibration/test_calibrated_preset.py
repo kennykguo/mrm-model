@@ -1,12 +1,12 @@
-"""Check the calibrated preset g26_calibrated against the fit record mrm/calibration/latest_fit.json.
+"""Check the calibrated preset lightmatter_2026_eight_ring_transmitter_calibrated against the fit record mrm/calibration/latest_fit.json.
 
 Read this first. ``python -m mrm.calibration`` fits the calibration targets and writes the fit record; the preset
-writer turns the record into g26_calibrated (and the G25 bench preset g25_test_vehicle_calibrated). These tests
+writer turns the record into lightmatter_2026_eight_ring_transmitter_calibrated (and the LIGHTMATTER_2025 bench preset lightmatter_2025_single_ring_test_device_calibrated). These tests
 check that the presets, the record and the replicas agree. They carry the marker ``calibration``: their results are
 reported and do not block CI. A test that needs the record is skipped when the record is missing.
 
 What is checked:
-1. g26_calibrated loads, closes every relation and realizes nominal and sampled batches;
+1. lightmatter_2026_eight_ring_transmitter_calibrated loads, closes every relation and realizes nominal and sampled batches;
 2. every leaf the calibration wrote carries targets, residual and identifiable; a leaf tagged ``calibrated`` meets
    the half-prior rule (95 % profile hull at most half the prior, closed, one interval) with a declared prior and a
    fit within tolerance, and a leaf that does not meet it is not tagged ``calibrated``; the same holds for every
@@ -16,10 +16,10 @@ What is checked:
 4. the calibrated plant reproduces, through the replicas' own protocols, the targets the record says it fits
    within tolerance (CAL-1, 3a, 3b, 4, 5 at the primary power, 7, 8, 10, 12b), and CAL-2 with the fitted
    instrument floor;
-5. the thermo-optic world H86 of g26_calibrated selects its own heater leaves and reproduces CAL-3a/3b/4;
-6. g26_calibrated runs the nearby heater cycle acceptance experiment closed loop without errors;
-7. (integrator) the record's context equals its leaf decisions, and the calibrated G25 bench preset
-   g25_test_vehicle_calibrated equals the record, g26_calibrated and assembly_fitted_bench (also in the H86 world);
+5. the thermo-optic world H86 of lightmatter_2026_eight_ring_transmitter_calibrated selects its own heater leaves and reproduces CAL-3a/3b/4;
+6. lightmatter_2026_eight_ring_transmitter_calibrated runs the nearby heater cycle acceptance experiment closed loop without errors;
+7. (integrator) the record's context equals its leaf decisions, and the calibrated LIGHTMATTER_2025 bench preset
+   lightmatter_2025_single_ring_test_device_calibrated equals the record, lightmatter_2026_eight_ring_transmitter_calibrated and assembly_fitted_bench (also in the H86 world);
 8. CAL-5 fits ring-level tuning efficiency under both assumed measurement powers.
 """
 from __future__ import annotations
@@ -129,7 +129,7 @@ def test_no_calibrated_tag_without_tolerance_or_declared_prior(record):
             assert (a["provenance"] == "calibrated") == bool(worlds[world]["identifiable"][leaf]["calibrated"]), an
 
 
-@pytest.mark.xfail(strict=False, reason="known issue (docs/results/KNOWN-LIMITATIONS.md): latest_fit.json and g26_calibrated are "
+@pytest.mark.xfail(strict=False, reason="known issue (docs/results/KNOWN-LIMITATIONS.md): latest_fit.json and lightmatter_2026_eight_ring_transmitter_calibrated are "
                    "stale, fitted before the params review fixes; the recomputed chi2 follows the secant beta (7.77 "
                    "against the recorded 7.51) until the refit with the real device parameters")
 def test_loss_worlds_hold_the_solver_dispersion(record):
@@ -171,14 +171,14 @@ def test_record_context_equals_its_decisions(record):
         assert record["context"][scope] == ctx[scope], scope
 
 
-def test_bench_preset_equals_the_record_and_g26_calibrated(cfg, record):
-    """g25_test_vehicle_calibrated = g25_test_vehicle + the device leaves of g26_calibrated (values, alternatives
+def test_bench_preset_equals_the_record_and_lightmatter_2026_eight_ring_transmitter_calibrated(cfg, record):
+    """lightmatter_2025_single_ring_test_device_calibrated = lightmatter_2025_single_ring_test_device + the device leaves of lightmatter_2026_eight_ring_transmitter_calibrated (values, alternatives
     and the uncertainty selections; the H86 world selects its own heater leaves on the bench too)."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         bench = params.io_load_device(preset.BENCH_PRESET_NAME)
         bc = preset.assembly_fitted_bench(record)
-        g25 = params.io_load_device(groups.BENCH)
+        lightmatter_2025 = params.io_load_device(groups.BENCH)
         h86 = params.io_load_device(preset.BENCH_PRESET_NAME, alts={"uncertainty.thermo_optic": "H86"})
         h86_cal = params.io_load_device(preset.PRESET_NAME, alts={"uncertainty.thermo_optic": "H86"})
     for path, v in record["context"]["device"].items():
@@ -189,10 +189,10 @@ def test_bench_preset_equals_the_record_and_g26_calibrated(cfg, record):
         assert (bench.leaves[path].alternatives or {}) == (cfg.leaves[path].alternatives or {}), path
     for path in (groups.LEAF_P_FSR, groups.LEAF_R_COLD, groups.LEAF_HEATER_SELF_RATIO):
         assert h86.helper_device_value(path) == h86_cal.helper_device_value(path) != bench.helper_device_value(path), path
-    # the bench's own leaves are g25_test_vehicle's
+    # the bench's own leaves are lightmatter_2025_single_ring_test_device's
     for path in ("laser.power_per_line_dbm", "optical_path.chip_input_loss_db", "ring.heater.full_scale_v",
                  "channel_plan.n_lines", "laser.line_offset_ghz"):
-        assert bench.helper_device_value(path) == g25.helper_device_value(path), path
+        assert bench.helper_device_value(path) == lightmatter_2025.helper_device_value(path), path
 
 
 def test_junction_calibration_fits_one_law_at_both_measurement_powers():
@@ -221,7 +221,7 @@ def test_bench_preset_and_bench_config_agree(record, tid):
 @pytest.mark.parametrize("tid", ["CAL-1", "CAL-3a", "CAL-3b", "CAL-5", "CAL-7", "CAL-8", "CAL-10", "CAL-12b"])
 def test_calibrated_plant_reproduces_its_fitted_targets(record, tid):
     t = TARGETS[tid]
-    plant = preset.BENCH_PRESET_NAME if t.generation == "G25" else preset.PRESET_NAME
+    plant = preset.BENCH_PRESET_NAME if t.generation == "LIGHTMATTER_2025" else preset.PRESET_NAME
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         res = replicas.assembly_target_prediction(t, plant)
@@ -231,7 +231,7 @@ def test_calibrated_plant_reproduces_its_fitted_targets(record, tid):
 
 
 def test_cal4_is_reproduced_by_the_swept_device(record):
-    """CAL-4 is the swept G25 device, not the wafer median (0.35 against 0.40 nm/mW; docs/research/06_TEXTBOOK_AUDIT.md,
+    """CAL-4 is the swept LIGHTMATTER_2025 device, not the wafer median (0.35 against 0.40 nm/mW; docs/research/06_TEXTBOOK_AUDIT.md,
     item E4). The calibrated median device with the swept device's fitted P_FSR (and its droop transfer hypothesis)
     reproduces it; the median device itself does not."""
     g = record["groups"]["heater"]
@@ -252,7 +252,7 @@ def test_cal4_is_reproduced_by_the_swept_device(record):
 
 def test_thermo_optic_worlds_reproduce_the_heater_targets(cfg, record):
     """Every thermo-optic world that the heater group fits (H86: the required robustness corner of the thermo-optic
-    hypotheses) carries its own heater leaves, selected by uncertainty.thermo_optic in g26_calibrated. That world
+    hypotheses) carries its own heater leaves, selected by uncertainty.thermo_optic in lightmatter_2026_eight_ring_transmitter_calibrated. That world
     reproduces CAL-3a/3b (median device) and CAL-4 (swept device) through the replicas; with the H_solver leaves it
     would not."""
     g = record["groups"]["heater"]
@@ -307,11 +307,11 @@ def test_cal2_is_reproduced_with_the_fitted_instrument_floor(record):
 
 
 def test_a1_closed_loop_runs_on_the_calibrated_preset(tmp_path):
-    """The nearby heater cycle acceptance experiment (nearby_heater_g26_calibrated.yaml next to this file) runs closed loop without an error."""
+    """The nearby heater cycle acceptance experiment (nearby_heater_lightmatter_2026_eight_ring_transmitter_calibrated.yaml next to this file) runs closed loop without an error."""
     from mrm.sim import experiment
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        res = experiment.io_run_experiment(str(HERE / "nearby_heater_g26_calibrated.yaml"), write=False, log=lambda s: None)
+        res = experiment.io_run_experiment(str(HERE / "nearby_heater_lightmatter_2026_eight_ring_transmitter_calibrated.yaml"), write=False, log=lambda s: None)
     assert res.status != "error", res.report
     m = res.metrics if hasattr(res, "metrics") else {}
     assert m is not None
@@ -383,9 +383,9 @@ def test_partial_fit_carries_the_same_measurements_from_memory_and_disk(tmp_path
 
 
 def test_custom_bench_inherits_only_device_fit_values(tmp_path):
-    """A different filename must not turn the G25 bench into a bank when the fit applies earlier measurements."""
+    """A different filename must not turn the LIGHTMATTER_2025 bench into a bank when the fit applies earlier measurements."""
     path = tmp_path / "my-bench.yaml"
-    path.write_text("extends: g25_test_vehicle\nmeta: {name: my-bench, kind: preset}\n")
+    path.write_text("extends: lightmatter_2025_single_ring_test_device\nmeta: {name: my-bench, kind: preset}\n")
     field = "laser.power_per_line_dbm"
     original = params.io_load_device(groups.BENCH).helper_device_value(field)
     bank_power = params.io_load_device(groups.BANK).helper_device_value(field) + 0.25

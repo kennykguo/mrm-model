@@ -47,7 +47,7 @@ mkdir -p runs/model-validation-results
   --out runs/model-validation-results/held-out.json
 ```
 
-For a full report with fresh predictions, run `.venv/bin/mrm report --preset g26 --recompute predictions` and open `runs/model-validation-results/g26/report.md`.
+For a full report with fresh predictions, run `.venv/bin/mrm report --preset lightmatter_2026_eight_ring_transmitter --recompute predictions` and open `runs/model-validation-results/lightmatter_2026_eight_ring_transmitter/report.md`.
 
 **In the code:** [simulated measurements](../../mrm/validation/measurements/README.md) · [every target and its conditions](../../mrm/validation/targets/README.md)
 

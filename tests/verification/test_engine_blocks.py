@@ -18,7 +18,7 @@ RECORDS = [RecordSpec("detuning_m", 25, "mean"), RecordSpec("monitor_code", 25, 
 def cfg():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return params.io_load_device("g26")
+        return params.io_load_device("lightmatter_2026_eight_ring_transmitter")
 
 
 def _run(cfg, controller="pi_lock_c", **kw):

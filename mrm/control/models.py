@@ -16,7 +16,7 @@
 # it is not a fixed fraction of transmission.
 # model_nominal knowledge permits the unsampled model, realized with uncertainty='nominal' and variation='off'.
 # NominalView removes experiment seeds and scenario disturbances before realization.
-# g26's default line_grid/ring_to_line tokens do not grant this model.
+# lightmatter_2026_eight_ring_transmitter's default line_grid/ring_to_line tokens do not grant this model.
 # experiments must add the token.
 # plain Config and explicit PlantParams are also accepted for verification and the Truth-fed oracle.
 # a registered controller must not pass sampled parameters through those verification entry points.

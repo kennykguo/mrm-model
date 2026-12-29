@@ -6,7 +6,7 @@ replicas themselves, not the hardware: no target tolerance is asserted here (the
 targets). What is checked:
 
 - every name of targets_io.REPLICA_NAMES is implemented and every target's replica runs and returns its status;
-- each protocol runs on ``g26`` and ``g25_test_vehicle`` and returns finite numbers in the target's units and ballpark;
+- each protocol runs on ``lightmatter_2026_eight_ring_transmitter`` and ``lightmatter_2025_single_ring_test_device`` and returns finite numbers in the target's units and ballpark;
 - the static model closes against the plant's own relations: Q from the half-depth width against the realized Q_L
   (R4), the heater power per FSR against the R2 anchor, the cold offset against R3, the low-power bias ladder against
   the junction table, the driver-law ordering of the apparent sensitivity;
@@ -31,7 +31,7 @@ from mrm.validation import replicas
 from mrm.validation.measurements import aggressor, electro_optic, modulation, operating_point, static_ring, tracking
 from mrm.validation import targets_io
 
-PRESETS = ("g26", "g25_test_vehicle")
+PRESETS = ("lightmatter_2026_eight_ring_transmitter", "lightmatter_2025_single_ring_test_device")
 K0 = 273.15                   # 0 degC in K
 
 
@@ -58,7 +58,7 @@ def test_bench_selects_each_heater_property_from_its_own_world_and_ring(cfgs):
     import dataclasses
     from mrm.validation.measurements.buffers import _cache_plant
 
-    _, plant = replicas.assembly_resolved_plant(cfgs["g26"], batch=2)
+    _, plant = replicas.assembly_resolved_plant(cfgs["lightmatter_2026_eight_ring_transmitter"], batch=2)
     cache = _cache_plant(plant).copy()
     shared_resistance = np.array([[300.0]])
     scale = np.arange(2 * plant.n_rings).reshape(2, plant.n_rings) + 1.0
@@ -93,7 +93,7 @@ def test_every_target_names_a_registered_replica(targets):
         assert replicas.helper_preset_for(t) in PRESETS
 
 
-# -------------------------------------------------------------------------------------------------- G25 bench protocols
+# -------------------------------------------------------------------------------------------------- LIGHTMATTER_2025 bench protocols
 @pytest.mark.parametrize("preset", PRESETS)
 def test_q_from_half_depth_width_closes_r4(preset, pps, targets):
     """A low-power sweep read at half depth gives the realized loaded Q (R4) to the TCMT accuracy (~F^-2)."""
@@ -145,10 +145,10 @@ def test_cold_offset_closes_r3(preset, pps, targets):
 
 def test_cold_offset_variant_uses_the_same_bias(pps, targets):
     """CAL-7: the variant at the preset's line power is the same read-out as the primary, so it uses the same
-    ``bias_v``. A 2 V reverse bias moves the primary by the junction shift (about -0.10 nm on g25_test_vehicle) and
+    ``bias_v``. A 2 V reverse bias moves the primary by the junction shift (about -0.10 nm on lightmatter_2025_single_ring_test_device) and
     the variant by about the same amount (the self-heating drag changes a little with the bias). Before the fix the
     variant always used 0 V and did not move."""
-    pp = pps["g25_test_vehicle"]
+    pp = pps["lightmatter_2025_single_ring_test_device"]
     r0 = replicas.physics_cold_resonance_offset(pp, targets["CAL-7"])
     r2 = replicas.physics_cold_resonance_offset(pp, targets["CAL-7"], bias_v=2.0)
     shift_primary_nm = r2.value - r0.value
@@ -160,7 +160,7 @@ def test_cold_offset_variant_uses_the_same_bias(pps, targets):
 def test_bias_ladder_low_power_is_the_junction_shift(pps, targets):
     """At P_in -> 0 the swept dip moves exactly by the junction table's shift; at +4 dBm the self-heating relief
     (less absorption at higher reverse bias for this budget) is included, so the shift differs."""
-    pp = pps["g25_test_vehicle"]
+    pp = pps["lightmatter_2025_single_ring_test_device"]
     r = replicas.physics_resonance_shift_vs_bias(pp, targets["CAL-5"])
     lowp = np.asarray(r.variants["p_in_dbm=None"])
     junc = np.asarray(r.conditions["junction_shift_only_pm"])
@@ -175,7 +175,7 @@ def test_apparent_shift_orders_the_driver_laws(cfgs):
     above it for current drive, and equal to it for regulated power (P_in -> 0, so only the TCR acts). H86_sensor
     reports the aggressor path through a thermometer that sees 0.8 of the ring's rise: 1/0.8 times the ambient
     reading."""
-    r = replicas.physics_apparent_shift_fixed_code(cfgs["g26"], hypotheses=["H86_sensor"],
+    r = replicas.physics_apparent_shift_fixed_code(cfgs["lightmatter_2026_eight_ring_transmitter"], hypotheses=["H86_sensor"],
                                     driver_laws=["voltage", "current", "power"], p_in_dbm=None, n_steps=5)
     rows = {(x["hypothesis"], x["heating"], x["driver_law"]): x for x in r.detail["rows"]}
     pw = rows[("plant", "ambient", "power")]
@@ -187,7 +187,7 @@ def test_apparent_shift_orders_the_driver_laws(cfgs):
     hs_agg = rows[("H86_sensor", "aggressor", "voltage")]["apparent_pm_per_k"]
     frac = rows[("H86_sensor", "aggressor", "voltage")]["reference_rise_frac"]
     assert frac == pytest.approx(0.8)
-    pp = replicas.assembly_resolved_plant(cfgs["g26"])[1]
+    pp = replicas.assembly_resolved_plant(cfgs["lightmatter_2026_eight_ring_transmitter"])[1]
     if aggressor._physics_aggressor_heater_to_ring_ratio(pp, replicas.StaticRing(pp)) == pytest.approx(1.0):
         # interim model: the aggressor heats the ring and its heater resistor alike, so only the thermometer differs
         assert hs_agg == pytest.approx(hs_amb / frac, rel=1e-6)
@@ -260,7 +260,7 @@ def test_stabilizer_codes_ballpark(preset, cfgs, targets):
 
 
 def test_bistability_grows_with_power(pps):
-    pp = pps["g25_test_vehicle"]
+    pp = pps["lightmatter_2025_single_ring_test_device"]
     lo = replicas.physics_bistability_sweep(pp, p_in_dbm=-10.0)
     mid = replicas.physics_bistability_sweep(pp)
     hi = replicas.physics_bistability_sweep(pp, p_in_dbm=8.0)
@@ -275,7 +275,7 @@ def test_eo_response_matches_the_tcmt_ode(pps):
     """The linearized response equals a direct time-domain integration of the TCMT with the junction RC at small
     modulation (independent derivation: no shared formula)."""
     from scipy.integrate import solve_ivp
-    r = replicas.StaticRing(pps["g25_test_vehicle"])
+    r = replicas.StaticRing(pps["lightmatter_2025_single_ring_test_device"])
     f = np.array([1e6, 20e9, 45e9])
     an = electro_optic._physics_eo_response(r, 1.0, f)
     kap, ke, D = an["kappa_rad_per_s"], an["ke_rad_per_s"], an["detuning_rad_per_s"]
@@ -315,7 +315,7 @@ def test_eo_waveform_mode_matches_the_linearized_replica(pps):
     """Independent cross-check: mrm.waveform.physics_eo_bandwidth (another owner's TCMT linearization) with the loss
     modulation off agrees with the replica's own index-only linearized TCMT x RC at the same source resistance; the
     loss modulation and the driver's 50 ohm both lower the bandwidth."""
-    pp = pps["g25_test_vehicle"]
+    pp = pps["lightmatter_2025_single_ring_test_device"]
     r = replicas.StaticRing(pp)
     f = np.concatenate([[1e6], np.geomspace(1e8, 1e12, 4001)])
     for v in (1.0, 2.0):
@@ -361,11 +361,11 @@ def test_aggressor_trajectory(preset, pps, targets):
 
 
 def test_bounds(pps, targets):
-    g26 = pps["g26"]
-    b1 = replicas.physics_adjacent_order_penalty(g26, targets["BND-1"], batch=1)
+    lightmatter_2026_eight_ring_transmitter = pps["lightmatter_2026_eight_ring_transmitter"]
+    b1 = replicas.physics_adjacent_order_penalty(lightmatter_2026_eight_ring_transmitter, targets["BND-1"], batch=1)
     assert 0.0 < b1.value < 100.0 and b1.detail["orders_in_span"] > 0
-    g25 = replicas.physics_adjacent_order_penalty(pps["g25_test_vehicle"], targets["BND-1"], batch=1)
-    assert g25.value == 1e9                                               # one line: no other order in its span
+    lightmatter_2025 = replicas.physics_adjacent_order_penalty(pps["lightmatter_2025_single_ring_test_device"], targets["BND-1"], batch=1)
+    assert lightmatter_2025.value == 1e9                                               # one line: no other order in its span
     for p in PRESETS:
         b2 = replicas.physics_order_hop_margin(pps[p], targets["BND-2"], n_dies=1)
         assert b2.unit == "nm" and -20.0 < b2.value < 10.0
@@ -375,7 +375,7 @@ def test_neighboring_resonances_use_the_specified_cold_bias():
     """After locking the assigned resonance, neighboring orders use the same cold reference as the preset."""
     from mrm.params.inspection.orders import solver_adjacent_order_distances
 
-    _, plant = replicas.assembly_resolved_plant("g26", overrides={"ring.optics.resonance_offset_ref_bias_v": 1.5})
+    _, plant = replicas.assembly_resolved_plant("lightmatter_2026_eight_ring_transmitter", overrides={"ring.optics.resonance_offset_ref_bias_v": 1.5})
     _, expected, _ = solver_adjacent_order_distances(plant)
     result = replicas.physics_adjacent_order_penalty(plant)
     assert result.value == pytest.approx(min(expected), rel=1e-8)
@@ -389,13 +389,13 @@ def test_neighboring_resonance_risk_counts_every_sampled_device(monkeypatch):
         return 0.5, [{"b": 0, "ring": 0, "order_offset": 1, "lam_nm": 1310.0, "distance_fwhm": 0.5}]
 
     monkeypatch.setattr(channel_spacing, "_physics_min_order_distance", distances)
-    sampled = replicas.physics_adjacent_order_penalty("g26", batch=3).detail["sampled"]
+    sampled = replicas.physics_adjacent_order_penalty("lightmatter_2026_eight_ring_transmitter", batch=3).detail["sampled"]
     assert sampled["fraction_below_1"] == pytest.approx(1 / 3)
     assert sampled["fraction_below_2"] == pytest.approx(1 / 3)
 
 
 def test_order_bookkeeping(pps):
-    r = replicas.StaticRing(pps["g26"])
+    r = replicas.StaticRing(pps["lightmatter_2026_eight_ring_transmitter"])
     fsr = static_ring._physics_fsr_m(r)
     assert r.solver_order_offset_m(1) == pytest.approx(-fsr, rel=0.02)          # the next bluer order
     lam = r.lam_line
@@ -447,7 +447,7 @@ def test_feasibility_is_blocked_until_controllers_and_engine_exist(targets):
 def test_feasibility_without_controllers_is_blocked(pps, targets, controllers):
     """BND-3a with no controllers listed has nothing to run: the replica is ``blocked`` and says why. Before the fix
     it raised TypeError (an ``error`` result) when a run function was given."""
-    r = replicas.assembly_target_prediction(targets["BND-3a"], pps["g26"], controllers=controllers, run_fn=lambda req: {})
+    r = replicas.assembly_target_prediction(targets["BND-3a"], pps["lightmatter_2026_eight_ring_transmitter"], controllers=controllers, run_fn=lambda req: {})
     assert r.status == "blocked" and "no controllers" in r.notes[0]
 
 
@@ -484,7 +484,7 @@ def test_predictions_file(tmp_path):
     got = {r["id"]: r for r in doc["records"]}
     assert set(got) == set(ids)
     assert got["CAL-1"]["replica_status"] == "ok" and got["CAL-1"]["evaluation"]["level"] in ("pass", "fail")
-    assert got["CAL-7"]["preset"] == "g25_test_vehicle"
+    assert got["CAL-7"]["preset"] == "lightmatter_2025_single_ring_test_device"
     assert got["BND-3a"]["replica_status"] in ("blocked", "ok")
     for r in doc["records"]:
         assert {"value", "unit", "tolerance", "predicted", "conditions"} <= set(r)
@@ -532,16 +532,16 @@ def _cw_scenario(t_base_k, bias_v):
 
 
 @pytest.fixture(scope="module")
-def g25_reference(cfgs, pps):
-    """(Config, PlantParams) of g25_test_vehicle."""
-    return cfgs["g25_test_vehicle"], pps["g25_test_vehicle"]
+def lightmatter_2025_reference(cfgs, pps):
+    """(Config, PlantParams) of lightmatter_2025_single_ring_test_device."""
+    return cfgs["lightmatter_2025_single_ring_test_device"], pps["lightmatter_2025_single_ring_test_device"]
 
 
-def test_static_state_is_a_fixed_point_of_the_reference_plant(g25_reference):
+def test_static_state_is_a_fixed_point_of_the_reference_plant(lightmatter_2025_reference):
     """The quasi-static solution (ROM DC gains, heater law with TCR, phase model, exact ring, self-heating) is a
     steady state of the reference plant tick: started there at a fixed heater code on the hot branch, CW, the
     plant stays within 0.05 K and 0.5 % of heater power over 300 us."""
-    cfg, pp = g25_reference
+    cfg, pp = lightmatter_2025_reference
     r = replicas.StaticRing(pp)
     t_base = 298.15
     # the bias DAC applies 1.0 V to within half an LSB (~21 uV, a ~1.5 fm resonance shift): solve at 1.0 V
@@ -634,10 +634,10 @@ class ReferenceLockRunner:
         return rec
 
 
-def test_closed_loop_replica_through_the_reference_adapter(g25_reference, targets):
+def test_closed_loop_replica_through_the_reference_adapter(lightmatter_2025_reference, targets):
     """physics_monitor_current_at_lock(method='dynamic') runs the lock through a run_fn (here the reference-plant adapter
     with NRZ traffic, data heat, self-heating and the heater TCR) and agrees with the quasi-static replica."""
-    cfg, pp = g25_reference
+    cfg, pp = lightmatter_2025_reference
     dyn = replicas.physics_monitor_current_at_lock(pp, targets["CAL-8"], method="dynamic", run_fn=ReferenceLockRunner(),
                                     duration_s=4e-4, setpoint="half_max")
     qs = replicas.physics_monitor_current_at_lock(pp, targets["CAL-8"], setpoint="half_max")
@@ -647,10 +647,10 @@ def test_closed_loop_replica_through_the_reference_adapter(g25_reference, target
 
 
 @pytest.mark.slow
-def test_dynamic_code_excursion_matches_quasi_static(g25_reference):
+def test_dynamic_code_excursion_matches_quasi_static(lightmatter_2025_reference):
     """An ambient step under the reference-plant lock moves the heater code by the quasi-static excursion (the 3 ms
     package tail of the interim model sets the run length)."""
-    cfg, pp = g25_reference
+    cfg, pp = lightmatter_2025_reference
     res = replicas.physics_stabilizer_code_vs_t(pp, None, t_c=[25.0, 35.0], method="dynamic", run_fn=ReferenceLockRunner(),
                                  duration_s=1.2e-2)
     assert res.value == pytest.approx(res.variants["quasi_static"], rel=0.05)
@@ -676,7 +676,7 @@ def test_default_run_fn_blocks_without_the_engine():
 
 def test_loaded_q_records_the_voltages_used(pps, targets):
     """A replica with custom voltages should describe the same run in its numeric and written conditions."""
-    result = replicas.physics_loaded_q_from_3db_width(pps["g25_test_vehicle"], targets["CAL-1"],
+    result = replicas.physics_loaded_q_from_3db_width(pps["lightmatter_2025_single_ring_test_device"], targets["CAL-1"],
                                                        heater_v=0.15, bias_v=1.2)
     assert result.conditions["heater_v"] == 0.15
     assert result.conditions["bias_v"] == 1.2
@@ -684,7 +684,7 @@ def test_loaded_q_records_the_voltages_used(pps, targets):
 
 
 def test_results_are_json_serializable(pps, targets):
-    r = replicas.physics_loaded_q_from_3db_width(pps["g25_test_vehicle"], targets["CAL-1"])
+    r = replicas.physics_loaded_q_from_3db_width(pps["lightmatter_2025_single_ring_test_device"], targets["CAL-1"])
     json.dumps(r.packing_json_record(), allow_nan=False)
 
 
@@ -709,7 +709,7 @@ def test_feasibility_protocol_plumbing(pps, targets, monkeypatch):
         i = req.setpoint_a[0, 0] * (1.0 + amp * np.sin(2 * np.pi * t / per))
         return {"t_s": t, "monitor_a": i[:, None, None] * np.ones((1, req.pp.batch, req.pp.n_rings)),
                 "heater_code": np.zeros((t.size, req.pp.batch, req.pp.n_rings))}
-    r = replicas.physics_aggressor_feasibility(pps["g26"], targets["BND-3a"], run_fn=fake_run)
+    r = replicas.physics_aggressor_feasibility(pps["lightmatter_2026_eight_ring_transmitter"], targets["BND-3a"], run_fn=fake_run)
     assert r.validation_ok and calls == list(names)
     assert r.value == pytest.approx([-1.0, 1.0], abs=0.01)
     assert r.conditions["best"]["controller"] == names[1]
@@ -720,15 +720,15 @@ def test_feasibility_protocol_plumbing(pps, targets, monkeypatch):
 def test_bank_lock_matches_the_engine_locked_steady_state(pps, cfgs):
     """Independent cross-check of the bank heat balance: mrm.sim.runner.solver_locked_steady_state (the engine's own
     static solve, written separately) gives the same oracle lock temperatures, heater powers, codes and
-    relOMA as _solver_bank_codes / StaticRing.physics_lock on g26 at two ambients and two biases. The engine's survey heats each ring
+    relOMA as _solver_bank_codes / StaticRing.physics_lock on lightmatter_2026_eight_ring_transmitter at two ambients and two biases. The engine's survey heats each ring
     with its own line only and gives every ring the chip-input power of its line (its bus walk multiplies only the
     ring's own line, after that ring), so the replica is compared with lines='own', bus_filter=False."""
     runner = pytest.importorskip("mrm.sim.runner")
     if not hasattr(runner, "solver_locked_steady_state"):
         pytest.skip("engine solver_locked_steady_state not available")
-    pp = pps["g26"]
+    pp = pps["lightmatter_2026_eight_ring_transmitter"]
     amb, bv = [25.0, 105.0], [1.05, 3.75]
-    qs = runner.solver_locked_steady_state(pp, cfg=cfgs["g26"], ambient_c=amb, bias_v=bv, iterations=6, n_scan=1201)
+    qs = runner.solver_locked_steady_state(pp, cfg=cfgs["lightmatter_2026_eight_ring_transmitter"], ambient_c=amb, bias_v=bv, iterations=6, n_scan=1201)
     r = replicas.StaticRing(pp)
     for ia, ta in enumerate(amb):
         for iv, vb in enumerate(bv):
@@ -744,7 +744,7 @@ def test_bank_lock_matches_the_engine_locked_steady_state(pps, cfgs):
 def test_dynamic_lock_request_is_per_ring(pps):
     """The closed-loop request locks every ring of the bank at its OWN set-point, code and warm state (the bank heat
     balance with crosstalk), not ring 0's for all lanes."""
-    pp = pps["g26"]
+    pp = pps["lightmatter_2026_eight_ring_transmitter"]
     seen = {}
 
     def fake_run(req):
@@ -799,7 +799,7 @@ def test_fixed_heater_grid_edge_has_no_optical_reading():
 
 def test_fixed_heater_offsets_have_temperature_units_and_keep_the_same_drive(pps):
     """Both directions of a temperature sweep use one heater setting, including a hot-to-cold primary."""
-    result = replicas.physics_reloma_map(pps["g26"], mode="fixed_code", direction="down", sample_step_k=1.1)
+    result = replicas.physics_reloma_map(pps["lightmatter_2026_eight_ring_transmitter"], mode="fixed_code", direction="down", sample_step_k=1.1)
     assert result.unit == "k"
     assert result.detail["ambient_sweep=up"]["u0"] == result.detail["primary"]["u0"]
     assert result.conditions["direction"] == "down"
@@ -809,9 +809,9 @@ def test_fixed_heater_offsets_have_temperature_units_and_keep_the_same_drive(pps
 
 
 def test_val5_reports_the_hysteresis_of_the_loop_open_line(pps, targets):
-    """At 0 dBm the g26 fixed-code line is bistable (the up-sweep jumps over the cold flank); the replica must say so,
+    """At 0 dBm the lightmatter_2026_eight_ring_transmitter fixed-code line is bistable (the up-sweep jumps over the cold flank); the replica must say so,
     even when the 5 degC sampled offsets of both sweep directions coincide. At P_in -> 0 it is single-valued."""
-    pp = pps["g26"]
+    pp = pps["lightmatter_2026_eight_ring_transmitter"]
     v5 = replicas.physics_reloma_map(pp, targets["VAL-5"])
     hy = v5.detail["primary"]["hysteresis_c"]
     assert hy is not None and hy[0] < 69.6 and v5.detail["primary"]["max_branch_gap_k"] > 1.0
@@ -828,7 +828,7 @@ def test_power_convention_and_pd_temperature(pps, targets):
     """p_in_dbm=None means P_in -> 0 everywhere ("preset" is the line power); the monitor's dark current is taken at
     the PD temperature of the locked state, which the ring's own heat raises above the base; with every line of the
     bank on (the CAL-8 primary) the other lines' leakage adds to the drop current."""
-    pp = pps["g26"]
+    pp = pps["lightmatter_2026_eight_ring_transmitter"]
     r = replicas.StaticRing(pp)
     m0 = replicas.physics_monitor_current_at_lock(pp, targets["CAL-8"], p_in_dbm=None, setpoint="half_max")
     assert m0.conditions["p_in_w"] == 0.0 and m0.value < 0.1              # dark current only (nA)
@@ -853,7 +853,7 @@ def test_power_convention_and_pd_temperature(pps, targets):
 def test_heater_compliance_is_applied(pps):
     """The driver's output compliance (its voltage limit) limits the static heater power as in the plant's
     heater_power_row, and the bank/map feasibility checks flag a demand above it."""
-    r = replicas.StaticRing(pps["g26"], driver_law="current")
+    r = replicas.StaticRing(pps["lightmatter_2026_eight_ring_transmitter"], driver_law="current")
     t = r.t_ref
     p_free = float(r.physics_power_from_u([1.0], t)[0])
     r.v_comp = 0.8 * math.sqrt(p_free * r._physics_r_heater(t + r.z["hh"] * p_free))
@@ -862,7 +862,7 @@ def test_heater_compliance_is_applied(pps):
     t_h = t + r.z["hh"] * p_lim
     assert math.sqrt(p_lim * r._physics_r_heater(t_h)) == pytest.approx(r.v_comp, rel=1e-6)
     assert bool(r.validation_compliance_ok(0.9 * p_lim, t_h)) and not bool(r.validation_compliance_ok(1.2 * p_lim, t_h))
-    assert replicas.StaticRing(pps["g26"], driver_law="bench_voltage").v_comp == math.inf
+    assert replicas.StaticRing(pps["lightmatter_2026_eight_ring_transmitter"], driver_law="bench_voltage").v_comp == math.inf
 
 
 def test_val8e_reads_the_extraction_share_key(targets, monkeypatch):
@@ -893,13 +893,13 @@ def test_other_lines_match_the_control_models_static_point(pps):
     """Independent cross-check of the wrong-line terms and the bus filtering: mrm.control.models.solver_static_point (the
     controllers' bank optics with every line, written separately) gives the same line power at each ring and the
     same absorbed power at the same ring temperatures as physics_bus_line_powers + StaticRing(lines='all'), and about the
-    same oracle heater codes as the bank solve; the own-line-only heat misses ~9 % of it in g26 (the other order
+    same oracle heater codes as the bank solve; the own-line-only heat misses ~9 % of it in lightmatter_2026_eight_ring_transmitter (the other order
     2.6 FWHM from line n+4, BND-1). Line and absorbed powers agree to rounding (measured <= 1.3e-14): both walk the
     bus NRZ-averaged with the bus segment loss. Until the physics_optics fix static_point left the segment loss out,
     and the residual of up to 0.6 % (ring 7: 0.99916^7) was that loss, hidden by a 1 % tolerance. The codes compare
     two operating points (the bank's oracle lock against 107 pm on every ring), hence the looser bound."""
     models = pytest.importorskip("mrm.control.models")
-    pp = pps["g26"]
+    pp = pps["lightmatter_2026_eight_ring_transmitter"]
     if not all(hasattr(models, f) for f in ("assembly_conditions_from_config", "solver_static_point")):
         pytest.skip("control models API not available")
     cond = models.assembly_conditions_from_config(pp, 0)

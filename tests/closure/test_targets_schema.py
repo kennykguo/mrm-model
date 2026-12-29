@@ -29,7 +29,7 @@ import yaml
 from mrm.validation import targets_io
 
 C0 = 299_792_458.0          # speed of light, m/s (exact, SI definition)
-LAMBDA0_M = 1310e-9         # O-band centre of the G26 grid, m (LM26-P section 2, printed)
+LAMBDA0_M = 1310e-9         # O-band centre of the LIGHTMATTER_2026 grid, m (LM26-P section 2, printed)
 
 
 @pytest.fixture(scope="module")
@@ -230,7 +230,7 @@ def test_heater_sweep_points_are_consistent(by_id):
     assert max(c4.value["x"]) < 1.5
 
 
-def test_notch_points_cover_the_g25_read_off_once(by_id):
+def test_notch_points_cover_the_lightmatter_2025_read_off_once(by_id):
     """CAL-2 (0 to 1.2 V) plus VAL-2 (1.4, 1.5 V) are the 8 notch points of docs/research/01 section 2.2, none
     twice: the top two points are held out, not fitted."""
     pts = dict(zip(by_id["CAL-2"].value["x"], by_id["CAL-2"].value["y"]))
@@ -287,7 +287,7 @@ def test_val8e_t63_point():
     assert t63 == pytest.approx(7.35, abs=0.01)
 
 
-GRID_HZ = 400e9             # G26 per-direction TX grid spacing, Hz (LM26-P section 2, printed)
+GRID_HZ = 400e9             # LIGHTMATTER_2026 per-direction TX grid spacing, Hz (LM26-P section 2, printed)
 N_TX_LINES = 8              # TX lines per direction (LM26-P section 2, printed)
 
 

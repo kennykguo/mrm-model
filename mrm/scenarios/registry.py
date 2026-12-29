@@ -98,7 +98,7 @@ for _name, _fn, _al in (
         ("static", library.assembly_static, ("none",)),
         ("nearby_heater_cycle", library.assembly_nearby_heater_cycle, ("a1", "a1_slide10_aggressor")),
         ("periodic_heater_ramp", library.assembly_periodic_heater_ramp, ("a2", "a2_808_aggressor")),
-        # monitor-heating stress cases at a site 5 um from PD0 in g26.
+        # monitor-heating stress cases at a site 5 um from PD0 in lightmatter_2026_eight_ring_transmitter.
         # these layouts test dark-current runaway and are not realistic devices.
         ("monitor_heater_cycle", library.assembly_monitor_heater_cycle, ("a1_pd_adjacent", "a1_slide10_aggressor_pd_adjacent")),
         ("monitor_heater_ramp", library.assembly_monitor_heater_ramp, ("a2_pd_adjacent", "a2_808_aggressor_pd_adjacent")),

@@ -11,7 +11,7 @@ box. Both commands fail when they cannot render the symbols.
 
 The map has five layers, top to bottom:
 
-1. inputs: the leaves and settings of the g26 preset (value, unit, provenance, source; mrm.params.io_load_device), with the
+1. inputs: the leaves and settings of the lightmatter_2026_eight_ring_transmitter preset (value, unit, provenance, source; mrm.params.io_load_device), with the
    uncertainty and variation draws that change them marked on them, and the uncertainty entries that have no target
    leaf;
 2. derived constants: the derivations of mrm.params.assembly_device_worlds (relation R1-R5, formula, inputs; mrm.params.derive);
@@ -470,7 +470,7 @@ def plantparams_fields() -> list:
 
 # ------------------------------------------------------------------------------------------------------------ the model
 
-def build(preset: str = "g26") -> dict:
+def build(preset: str = "lightmatter_2026_eight_ring_transmitter") -> dict:
     """The graph model {meta, layers, kinds, sections, groups, nodes, edges} of ``preset`` (deterministic)."""
     from mrm import params
     from mrm.core import channels
@@ -918,7 +918,7 @@ def render_markdown(model: dict) -> str:
 
     # layer 1
     out += ["", "## 1. Inputs", "", "Every leaf and setting of the preset, with its value, unit, provenance and "
-            "source, is in docs/reference/PARAMETER-VALUES.md (`mrm params table g26`). Counts per section:", "",
+            "source, is in docs/reference/PARAMETER-VALUES.md (`mrm params table lightmatter_2026_eight_ring_transmitter`). Counts per section:", "",
             "| section | leaves | settings |", "|---|---|---|"]
     cnt = defaultdict(lambda: [0, 0])
     for n in model["nodes"]:
@@ -1034,7 +1034,7 @@ def render_markdown(model: dict) -> str:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--check", action="store_true", help="exit 1 when a committed file differs from a fresh build")
-    ap.add_argument("--preset", default="g26")
+    ap.add_argument("--preset", default="lightmatter_2026_eight_ring_transmitter")
     a = ap.parse_args(argv)
     model = build(a.preset)
     try:

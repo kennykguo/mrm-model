@@ -29,7 +29,7 @@ QUIET = {"log": lambda s: None}   # keyword arguments that silence experiment.io
 
 # the mini soak of test_experiment_runs.py (compression 2, one 0.2 s cycle at factors 1 and 2)
 MINI_SOAK_YAML = """\
-    extends: g26
+    extends: lightmatter_2026_eight_ring_transmitter
     meta: {name: t_soak, kind: experiment}
     controller: {name: pi_lock_c}
     scenario: {name: soak, params: {t_low_c: 30.0, t_high_c: 30.5, cycle_s: 0.2, n_cycles: 2}, time_compression: 2.0}
@@ -72,7 +72,7 @@ def test_order_changes_count_a_hop_that_max_detuning_misses():
     Compare the actual order history with the per-ring score and with the shipped A4 criterion.
     """
     from mrm.sim import runner
-    r = runner.physics_run_scenario("g26", None, "static", 3e-3, uncertainty="nominal", variation="off", reset_protocol="branch_low",
+    r = runner.physics_run_scenario("lightmatter_2026_eight_ring_transmitter", None, "static", 3e-3, uncertainty="nominal", variation="off", reset_protocol="branch_low",
                    heater_code=np.full((1, 8), 52000), substep_policy="fixed",
                    record=[("order", 1, "last"), ("detuning_m", 1, "last")])
     m = r.metrics
@@ -202,7 +202,7 @@ def test_a_certificate_reuse_run_reruns_from_its_own_directory(cert_run, tmp_pat
 
 # a steady-state survey with one corner; CORNER is replaced by the path of a corner file
 SURVEY_CORNER_YAML = """\
-    extends: g26
+    extends: lightmatter_2026_eight_ring_transmitter
     meta: {name: t_qs_corner, kind: experiment}
     experiment:
       kind: locked_steady_state
@@ -270,7 +270,7 @@ def test_run_saves_a_warning_about_a_device_override(tmp_path):
 def test_named_corner_presets_reach_the_compare_hash(tmp_path, monkeypatch):
     """compare / robust run the NAMED_CORNERS by default: an edit of a shipped corner preset changes the hash."""
     p = _write(tmp_path, "cmp.yaml", """\
-        extends: g26
+        extends: lightmatter_2026_eight_ring_transmitter
         meta: {name: t_cmp_hash, kind: experiment}
         controller: {name: pi_lock_c}
         scenario: {name: static}
@@ -279,7 +279,7 @@ def test_named_corner_presets_reach_the_compare_hash(tmp_path, monkeypatch):
     exp = experiment.io_load_experiment(p)
     h0 = exp.helper_experiment_fingerprint
     real = corners._io_find_preset
-    original = real("g26_hot_selfheat")
+    original = real("lightmatter_2026_eight_ring_transmitter_strong_optical_self_heating")
     replacement = tmp_path / original.name
     import yaml
     data = yaml.safe_load(original.read_bytes())
@@ -287,14 +287,14 @@ def test_named_corner_presets_reach_the_compare_hash(tmp_path, monkeypatch):
     replacement.write_text(yaml.safe_dump(data))
 
     def edited(name, base=None):
-        return replacement if name == "g26_hot_selfheat" else real(name, base)
+        return replacement if name == "lightmatter_2026_eight_ring_transmitter_strong_optical_self_heating" else real(name, base)
     monkeypatch.setattr(corners, "_io_find_preset", edited)
     assert exp.helper_experiment_fingerprint == h0
     assert experiment.io_load_experiment(p).helper_experiment_fingerprint != h0
     assert set(exp.source["corner_copies"]) == set(experiment.NAMED_CORNERS)
     # an experiment without corners keeps the hash formula of the recorded runs (config + options)
     q = _write(tmp_path, "run.yaml", """\
-        extends: g26
+        extends: lightmatter_2026_eight_ring_transmitter
         meta: {name: t_run_hash, kind: experiment}
         experiment: {kind: run, duration_s: 0.001}
         """)

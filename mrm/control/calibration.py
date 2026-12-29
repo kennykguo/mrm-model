@@ -11,7 +11,7 @@
 # sweeps use uniform steps in w.
 # solver_label_lines_by_pattern labels resonances from one sweep spanning a full FSR.
 # it fits the nominal line-grid pattern while searching uncertain FSR, cyclic starting line, curvature, and drive law.
-# the g26 8-line, 400 GHz grid has a distinctive gap between lines 4 and 3 for FSR 1.6–2.0 THz.
+# the lightmatter_2026_eight_ring_transmitter 8-line, 400 GHz grid has a distinctive gap between lines 4 and 3 for FSR 1.6–2.0 THz.
 # factory_cal drives a CalBench with sensor/actuator access.
 # an all-lines sweep supplies resonance positions.
 # binary line-enable sweeps cross-check labels.
@@ -106,7 +106,7 @@ class CalBench(Protocol):
 # None uses as many rings as nominal supply permits at w_max.
 # upstream swept rings can dim downstream lines.
 # w_max is maximum drive, default 0.85.
-# nominal g26 needs about 0.62–0.70 for one FSR plus a crossing.
+# nominal lightmatter_2026_eight_ring_transmitter needs about 0.62–0.70 for one FSR plus a crossing.
 # dw is drive increment per controller period, default acquisition step.
 # n_events defaults to L+1.
 # line_coding adds ceil(log2(L)) binary line-enable sweeps after the all-lines sweeps to cross-check labels.

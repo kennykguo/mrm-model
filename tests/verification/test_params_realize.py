@@ -382,11 +382,11 @@ def test_alt_selection_survives_sampling():
     assert np.all(p.optics.q_loaded == 3500)
 
 
-def test_g26_device_splitting_is_independent_in_each_world():
+def test_lightmatter_2026_device_splitting_is_independent_in_each_world():
     path = "ring.optics.backscatter_splitting_ghz"
-    cfg = io_load_device("g26")
+    cfg = io_load_device("lightmatter_2026_eight_ring_transmitter")
     nominal = assembly_device_worlds(cfg, 1, 0, uncertainty="nominal", variation="off", thermal_hook=None)
-    other_device = assembly_device_worlds(io_load_device("g26", alts={path: "aim_ring"}), 1, 0, uncertainty="nominal",
+    other_device = assembly_device_worlds(io_load_device("lightmatter_2026_eight_ring_transmitter", alts={path: "aim_ring"}), 1, 0, uncertainty="nominal",
                            variation="off", thermal_hook=None)
     batch = assembly_device_worlds(cfg, 2, 0, grid={path: [0, 7]}, variation="off", thermal_hook=None)
     assert batch.helper_select_world(0).flags.backscatter == 0
@@ -458,14 +458,14 @@ def test_lag_bound_without_hook_and_without_far_keys():
     assert g_none == g_hook
 
 
-def test_g26_crosstalk_tau_uses_each_rings_radius():
+def test_lightmatter_2026_crosstalk_tau_uses_each_rings_radius():
     """physics_thermal review (2026-10-16): realize passes each ring's r_ref to the interim model, whose crosstalk
     law takes the heat-source-to-victim distance (centre distance less the ring radii; thermal notes,
-    docs/research/04_THERMAL_AND_CONTROL.md, section 2.5). g26 nominal:
+    docs/research/04_THERMAL_AND_CONTROL.md, section 2.5). lightmatter_2026_eight_ring_transmitter nominal:
     the nearest neighbour at the 50 um pitch is 1.52 ms (2.85 ms with the centre distance), the own monitor PD at
     25 um 0.38 ms."""
     from mrm.plant import thermal
-    cfg = io_load_device("g26")
+    cfg = io_load_device("lightmatter_2026_eight_ring_transmitter")
     p = assembly_device_worlds(cfg, 1, 0, uncertainty="nominal", variation="off")
     system = p.thermal.system
     r = p.optics.radius_m[0] * 1e6
@@ -520,7 +520,7 @@ def test_select_cuts_nested_thermal_objects(cfg):
 
 def test_one_world_names_only_its_own_thermal_hypothesis():
     """The batch can contain two thermal assumptions. A selected bank reports the one used for its time constants."""
-    batch = assembly_device_worlds(io_load_device("g26"), 8, 0, uncertainty="sample", variation="sample")
+    batch = assembly_device_worlds(io_load_device("lightmatter_2026_eight_ring_transmitter"), 8, 0, uncertainty="sample", variation="sample")
     hypotheses = batch.thermal_inputs.scaling_hypothesis
     assert len(set(hypotheses)) == 2
     for index, hypothesis in enumerate(hypotheses):
@@ -561,7 +561,7 @@ def test_nominal_electronics_keep_known_offsets_without_drawing_mismatch():
     """The fabrication seed matters for sampled converters and thermometers. The nominal device uses their mean."""
     from mrm.plant import sensing
 
-    cfg = io_load_device("g26", overrides={"ring.monitor.adc_offset_codes": 3,
+    cfg = io_load_device("lightmatter_2026_eight_ring_transmitter", overrides={"ring.monitor.adc_offset_codes": 3,
                                            "variation.ring.monitor.adc_offset_codes.ring_sigma": 0.0})
     for mode in ("off", "sample"):
         pp = assembly_device_worlds(cfg, 2, {"device": [1000, 1001], "uncertainty": [2000, 2000]},
@@ -580,7 +580,7 @@ def test_nominal_electronics_keep_known_offsets_without_drawing_mismatch():
 
 def test_worlds_set_the_strength_and_speed_of_heat_reaching_the_monitor():
     """The preset's site cap and reference distances control the physical path from heater 0 to its monitor."""
-    cfg = io_load_device("g26", overrides={"ring.thermal.site_max_frac": 1.0})
+    cfg = io_load_device("lightmatter_2026_eight_ring_transmitter", overrides={"ring.thermal.site_max_frac": 1.0})
     grid = {"ring.thermal.site_max_frac": [.02, .09], "ring.thermal.site_ref_um": [60.0, 30.0],
             "ring.thermal.xt_dist_ref_um": [60.0, 120.0]}
     batch = assembly_device_worlds(cfg, 2, 0, grid=grid, uncertainty="nominal", variation="off")

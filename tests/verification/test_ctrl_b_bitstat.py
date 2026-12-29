@@ -1,4 +1,4 @@
-"""Checks the bit-statistics lock (Sun et al.) on the g26 reference plant, closed loop.
+"""Checks the bit-statistics lock (Sun et al.) on the lightmatter_2026_eight_ring_transmitter reference plant, closed loop.
 
 Read this first
 ---------------
@@ -24,15 +24,15 @@ from mrm.control.baselines.ramp_acquire import ST_LOCK
 from mrm.plant import optics
 from mrm.scenarios import library
 
-from test_ctrl_b_plant import CtrlBPlant, load_g26, make_spec, realize, run_closed_loop
+from test_ctrl_b_plant import CtrlBPlant, load_lightmatter_2026, make_spec, realize, run_closed_loop
 
 KNOW = ["line_grid", "ring_to_line", "heater_nominal", "optics_nominal", "dlambda_dt_nominal"]
-LINE = 7                                # ring 0's first resonance from blue in nominal g26
+LINE = 7                                # ring 0's first resonance from blue in nominal lightmatter_2026_eight_ring_transmitter
 
 
 @pytest.fixture(scope="module")
 def nominal():
-    cfg = load_g26(knowledge=KNOW)
+    cfg = load_lightmatter_2026(knowledge=KNOW)
     pp = realize(cfg, 1, nominal=True)
     spec = make_spec(cfg, 1)
     return cfg, pp, spec
@@ -44,7 +44,7 @@ def test_registered_and_needs_the_threshold(nominal):
     assert isinstance(c, BitStatLock) and c.params.po_step == 0.02
     c.reset(spec)
     validation_telemetry(c.telemetry(), spec)
-    cfg2 = load_g26(overrides=["controller_interface.bind.datapath.bitstat_threshold=scenario"], knowledge=KNOW)
+    cfg2 = load_lightmatter_2026(overrides=["controller_interface.bind.datapath.bitstat_threshold=scenario"], knowledge=KNOW)
     spec2 = make_spec(cfg2, 1)
     with pytest.raises(ValueError, match="bitstat_threshold"):
         BitStatLock().reset(spec2)

@@ -7,7 +7,7 @@
 # the optical thermal resistance is in K/W and the absorption derivative is in W/K.
 # the search uses the exact bus optics of the sampled world, then refines its grid optimum.
 # the unrestricted optimum is reported too.
-# in g26 nominal the optimum is +103 to +105 pm.
+# in lightmatter_2026_eight_ring_transmitter nominal the optimum is +103 to +105 pm.
 # this is also the unrestricted optimum, so the stability restriction costs no OMA at those nominal conditions.
 # `Oracle` holds the target with true-state LQR and feed-forward.
 # it uses thermal lag states, commands in the actuator pipeline, and the remaining resonance disturbance.
@@ -148,7 +148,7 @@ def physics_oracle_target(
 # relOMA = OMA / P_in in dB, with P_in the power of the ring's line at the ring (W).
 # P_in is the reference of the printed definition ("1 mW of laser into the MRM", Bunandar, Hot Chips 37, slide 16).
 # the OMA of `physics_oracle_target` is measured at the bus output, after the downstream rings.
-# so this relOMA is a little lower than the through-port relOMA of the replicas and of the engine (about 0.35 dB at g26 nominal. see archive/docs/handoff/replicas.md, "Findings the predictions reveal", item 7).
+# so this relOMA is a little lower than the through-port relOMA of the replicas and of the engine (about 0.35 dB at lightmatter_2026_eight_ring_transmitter nominal. see archive/docs/handoff/replicas.md, "Findings the predictions reveal", item 7).
 def physics_reloma_db(
     oma_w: ArrayLike,  # oma_w = OMA (W) - optical modulation amplitude at the bus output - type array-like broadcastable with p_in_w
     p_in_w: ArrayLike,  # p_in_w = P_in (W) - power of the ring's line at the ring - type array-like broadcastable with oma_w

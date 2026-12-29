@@ -44,19 +44,19 @@ def _swing_step(p, pf, s, sf, obs, act):
 
 
 def _scenario(t_s: float):
-    """The g26 scenario plus a 3 us controller-reset pulse at t_s (s)."""
+    """The lightmatter_2026_eight_ring_transmitter scenario plus a 3 us controller-reset pulse at t_s (s)."""
     comp = generators.assembly_linear_table("fault.controller_reset", [0.0, t_s, t_s, t_s + 3e-6, t_s + 3e-6, 1.0], [0, 0, 1, 1, 0, 0],
                           absolute=True)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        base = scenario_registry.assembly_scenario_from_config(params.io_load_device("g26"))
+        base = scenario_registry.assembly_scenario_from_config(params.io_load_device("lightmatter_2026_eight_ring_transmitter"))
     return generators.assembly_scenario_stack([base, generators.Scenario(name="controller_reset", components=(comp,))])
 
 
 def test_python_path_clips_the_held_command_after_a_controller_reset():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        cfg = params.io_load_device("g26")
+        cfg = params.io_load_device("lightmatter_2026_eight_ring_transmitter")
     rec = [RecordSpec("heater_code", 1, "last"), RecordSpec("detuning_m", 1, "last")]
     kw = dict(duration_s=0.4e-3, record=rec, uncertainty="nominal", variation="off", seeds=0,
               heater_code="locked_steady_state", settle=True)

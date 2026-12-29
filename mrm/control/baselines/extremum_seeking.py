@@ -3,7 +3,7 @@
 # ExtremumSeekingSine demodulates a small heater sine, then moves its centre.
 # both start on the assigned line's stable branch, using init_codes or the applied heater register.
 # _EsRing detects monitor falls, ramps past a guard, and waits for a peak followed by a decline to recover.
-# nominal g26's peak is about 9 pm from the fold at bistability ratio about six.
+# nominal lightmatter_2026_eight_ring_transmitter's peak is about 9 pm from the fold at bistability ratio about six.
 # probes or disturbances can cross that limit, collapse absorption, and send the ring to the cold branch.
 # seeking a larger reading can then follow the wrong flank.
 # even a stable peak can give poor data modulation.
@@ -253,7 +253,7 @@ class ExtremumSeekingPO(_EsBase):
 
     @dataclass
     class Params(_CommonParams):
-        delta_codes: float = 16.0        # probe offset (g26 - ~6 pm at the peak, where there is no relief)
+        delta_codes: float = 16.0        # probe offset (lightmatter_2026_eight_ring_transmitter - ~6 pm at the peak, where there is no relief)
         settle_steps: int = 4            # discarded steps after each probe change (thermal settling)
         avg_steps: int = 4               # averaged steps per probe
         mode: str = "newton"             # argmax | newton
@@ -385,7 +385,7 @@ class _SineRing(_EsRing):
 # laser-power scale.
 # phase compensates thermal/sample lag.
 # keep loop bandwidth well below dither rate.
-# recorded nominal g26 review, 2026-10-16 — the default sine did not reach the fold.
+# recorded nominal lightmatter_2026_eight_ring_transmitter review, 2026-10-16 — the default sine did not reach the fold.
 # it approached at 0.77–0.95 pm/ms from +97 to +121 pm, reaching -0.6 to -1.1 pm after 100–160 ms.
 # OMA penalty there was about 13 dB.
 # shorter runs saw a transient and were labelled drifting in controller_scorecard.md.

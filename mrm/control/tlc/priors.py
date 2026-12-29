@@ -1,7 +1,7 @@
-"""TLC priors from the nominal G26 design (spec 2.3-3 and 2.3-4; Phase 3).
+"""TLC priors from the nominal LIGHTMATTER_2026 design (spec 2.3-3 and 2.3-4; Phase 3).
 
 The TLC core models its plant with the ECE496 ``PlantParams`` (Lorentzian drop lineshape with an NRZ shift, a
-two-pole heater, optical self-heating, a single-pole thermal crosstalk). On G26 those numbers must come from what
+two-pole heater, optical self-heating, a single-pole thermal crosstalk). On LIGHTMATTER_2026 those numbers must come from what
 the controller may know: the nominal design released by the ``model_nominal`` token (``spec.nominal``), the same
 tier as the model-based baselines (spec 6, Q7). Nothing here sees a sampled world or Truth.
 
@@ -9,10 +9,10 @@ How each prior is obtained (all from ``mrm.control.models`` on the nominal desig
 
 - kappa (GHz/K): the resonance tuning slope at the OMA-optimal static point, converted with lambda^2 / c.
 - mod_shift (GHz): half the resonance difference between the two NRZ drive levels at the operating point
-  (``nrz_resonance_shift_m``; G26 nominal: about 5.7 GHz, 33 pm).
+  (``nrz_resonance_shift_m``; LIGHTMATTER_2026 nominal: about 5.7 GHz, 33 pm).
 - hwhm (GHz) and the drop peak: a least-squares fit of the source's ``drop_avg`` lineshape (with that
   mod_shift) to the nominal static drop power over detuning (``oma_curve``), within 1.5 half widths of the peak
-  (the lock region; the G26 tails sit above a Lorentzian, so a wider span biases the width). The absorbed-power
+  (the lock region; the LIGHTMATTER_2026 tails sit above a Lorentzian, so a wider span biases the width). The absorbed-power
   peak comes from the same shape.
 - laser power: the nominal input power at each ring (mW); abs_frac = absorbed peak / input power.
 - PD scale: the source's DC level is p = laser_power * depth / pd_full_scale_mw with depth the source's dip
@@ -25,9 +25,9 @@ How each prior is obtained (all from ``mrm.control.models`` on the nominal desig
 - crosstalk: DC fractions of the nearest rings and a residue-weighted single time constant.
 - unheated offset: the detuning the static point would have with no heater and no absorbed power.
 
-Monitor noise: the G26 per-sample sigma, with the source's Johnson / shot terms (its own TIA assumptions) off.
+Monitor noise: the LIGHTMATTER_2026 per-sample sigma, with the source's Johnson / shot terms (its own TIA assumptions) off.
 
-Controller parameters for G26: n_rings from the spec, the 8-ring tone plan (tone_plan.py), the 250 kS/s monitor
+Controller parameters for LIGHTMATTER_2026: n_rings from the spec, the 8-ring tone plan (tone_plan.py), the 250 kS/s monitor
 (no decimation; FIR cutoff 60 kHz keeps every tone and 2nd harmonic within 0.1 % of unity gain, as the source's
 150 kHz at 1 MS/s does), and, only when B6 finds no setpoint, the R13 ER floor dropped (``_helper_apply_r13_er_floor``);
 everything else at the source defaults.
@@ -53,8 +53,8 @@ from mrm.control.tlc.units import physics_pm_per_ghz
 from mrm.params.realization.properties import PlantParams as DevicePlantParams
 
 PD_RATE_HZ_FALLBACK = 250e3
-FIR_CUTOFF_HZ = 60e3          # 250 kS/s: gain within 0.1 % of 1 at every G26 tone and 2nd harmonic (<= 27 kHz)
-TAIL_TAU_S = 1e-3             # poles at or above this are the package tail (G26: 4 ms), not ring paths
+FIR_CUTOFF_HZ = 60e3          # 250 kS/s: gain within 0.1 % of 1 at every LIGHTMATTER_2026 tone and 2nd harmonic (<= 27 kHz)
+TAIL_TAU_S = 1e-3             # poles at or above this are the package tail (LIGHTMATTER_2026: 4 ms), not ring paths
 FIT_SPAN_HWHM = 1.5           # lineshape fit over |delta| <= 1.5 half widths: the lock region (rms misfit 0.5 %)
 
 
@@ -68,7 +68,7 @@ class TlcPriors:
 
 # build the core's PlantParams and ControllerParams from spec.nominal - needs the model_nominal token.
 # axes - N = rings.
-def assembly_g26_priors(
+def assembly_lightmatter_2026_priors(
     spec: ControllerSpec,  # spec = spec (mixed units) - controller hardware facts and released nominal design - type ControllerSpec
 ) -> TlcPriors:  # return = priors (mixed units) - core plant and controller parameters with their derivation numbers - type TlcPriors
     # only the nominal design may inform the priors, so the knowledge tokens are checked first.
@@ -127,7 +127,7 @@ def assembly_g26_priors(
         pd_full_scale_mw=float(np.mean(pd_fs_ring)),
         pd_noise_fs=float(np.mean(sp.y_sigma_codes)) / full_scale,
         # the source's monitor noise model (ae9556b) adds Johnson and shot terms from its own TIA assumptions; the
-        # G26 sigma above already is the whole monitor noise, so they are off and the squelch floor (B5,
+        # LIGHTMATTER_2026 sigma above already is the whole monitor noise, so they are off and the squelch floor (B5,
         # noise_floor_fs) stays pd_noise_fs. The per-ring DC offsets are plant-only.
         pd_shot=False, pd_johnson=False, pd_offset_fs=(0.0,) * n, pd_offset_drift_fs_per_s=(0.0,) * n,
         unheated_offset=tuple(unheated), heater_eff_scale=(1.0,) * n,
@@ -149,9 +149,9 @@ def assembly_g26_priors(
 
 
 # B6 places each setpoint where ER >= er_min_db (R13, 3.5 dB) over +/- 2 GHz.
-# with the G26 lineshape and NRZ swing no shift inside W-OP reaches it, and the source B6 then raises.
-# R13 is an ECE496 link requirement, not plant knowledge, so on G26 the floor is dropped to 0 dB.
-# B6 keeps its OMA balancing - the report carries the ER the G26 lineshape gives at the inflection point.
+# with the LIGHTMATTER_2026 lineshape and NRZ swing no shift inside W-OP reaches it, and the source B6 then raises.
+# R13 is an ECE496 link requirement, not plant knowledge, so on LIGHTMATTER_2026 the floor is dropped to 0 dB.
+# B6 keeps its OMA balancing - the report carries the ER the LIGHTMATTER_2026 lineshape gives at the inflection point.
 def _helper_apply_r13_er_floor(
     pp: PlantParams,  # pp = plant (mixed units) - the core's plant parameters from the nominal design - type PlantParams
     cp: ControllerParams,  # cp = controller (mixed units) - the core's controller parameters with the source ER floor - type ControllerParams
@@ -193,7 +193,7 @@ def _physics_ring_pm_per_ghz(
     return physics_pm_per_ghz(grid[r2l])
 
 
-# dither tones (Hz) for n rings - the stored G26 plan for 8 rings, otherwise a fresh search.
+# dither tones (Hz) for n rings - the stored LIGHTMATTER_2026 plan for 8 rings, otherwise a fresh search.
 def _helper_select_tone_plan_hz(
     n: int,  # n = N (1) - number of rings - type int
 ) -> tuple[float, ...]:  # return = tones (Hz) - collision-free dither tone of each ring - type tuple of float, length N

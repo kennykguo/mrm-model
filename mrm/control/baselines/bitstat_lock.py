@@ -205,7 +205,7 @@ class BitStatLock(BaseController):
     # retain the last good D through all-zero/all-one or idle intervals.
     # without this correction, a density step moves a plain monitor lock by about (rho-0.5)*D/abs(dy/dlambda).
     # require inner lock, tracker settling, valid density/bits, and sufficient eye opening.
-    # a squelched single level can falsely produce D about 1.35*sigma, roughly 2.5% of g26 peak.
+    # a squelched single level can falsely produce D about 1.35*sigma, roughly 2.5% of lightmatter_2026_eight_ring_transmitter peak.
     # the default 6% eye threshold rejects this case.
     # ratio mode captures its reference once the target and trackers settle, then holds it.
     # po mode compares dwell-mean eye openings and reverses direction when a move makes the eye worse.

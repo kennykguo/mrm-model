@@ -61,7 +61,7 @@ def test_typo_override_is_an_error_with_suggestion():
 
 def test_typo_in_preset_is_an_error():
     d = _mini_dict()
-    d["ring"]["optics"]["q_loadd"] = {"value": 3800, "provenance": "printed", "generation": "G25", "source": "LM-T"}
+    d["ring"]["optics"]["q_loadd"] = {"value": 3800, "provenance": "printed", "generation": "LIGHTMATTER_2025", "source": "LM-T"}
     with pytest.raises(ConfigError, match="did you mean ring.optics.q_loaded"):
         io_load_device(d)
 

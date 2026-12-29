@@ -15,7 +15,7 @@ of the design review (docs/research/07_DESIGN_CRITIQUE.md): (a) the hysteresis e
 implicit solve agrees with a fine reference, (c) the unstable branch grows at the linear rate and the stable branch
 never rings, (d) a laser-power step moves the resonance by the static formula.
 
-Numbers (scenario inputs, not model claims): lambda_L 1310 nm (G26 O-band grid); Q_L 3800 (the design review's
+Numbers (scenario inputs, not model claims): lambda_L 1310 nm (LIGHTMATTER_2026 O-band grid); Q_L 3800 (the design review's
 example; CAL-1, the loaded-Q target, is 3500-4200); s0 70 pm/K (the solver hypothesis H_solver gives 66-77 pm/K);
 Z_heater->ring 6.1 K/mW (H_solver); Z ratio 1.5 (the uncertainty interval is 1-2); p_peak = 0.85 P_in (eta ~0.85
 near critical coupling); P_in -10 / +4 / +9 dBm.

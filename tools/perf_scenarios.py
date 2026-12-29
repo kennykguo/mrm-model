@@ -9,9 +9,9 @@ of the final Truth. ``<out>/summary.json`` gets the wall time and the diagnostic
 compares two output directories signal by signal; a change that must not alter the engine shows a difference of
 exactly 0 everywhere.
 
-Scenarios (g26 preset, B = 1 nominal world unless stated, fixed 1 us ticks, seeds 0):
+Scenarios (lightmatter_2026_eight_ring_transmitter preset, B = 1 nominal world unless stated, fixed 1 us ticks, seeds 0):
   steady_pi       compiled PI lock (pi_lock_c) from the settled warm start at the steady-state codes, static, 40 ms
-  a1_pi           pi_lock_c under the nearby heater cycle (phase P/2, default g26 site: 55 um from ring 0's PD),
+  a1_pi           pi_lock_c under the nearby heater cycle (phase P/2, default lightmatter_2026_eight_ring_transmitter site: 55 um from ring 0's PD),
                   one period (130.7 ms). The old baseline in runs/performance-benchmark-baseline was recorded with the earlier site
                   (0, 30) um and the PD on the far side (ring.thermal.pd_offset_um=[0,-25]): record a new baseline
                   before you compare a1_pi again (archive/docs/handoff/perf.md, "Layout change of 2026-10-10")
@@ -54,11 +54,11 @@ FIELDS = ("t_ring_k", "t_heater_k", "t_pd_k", "p_heater_w", "p_abs_w", "lam_res_
 SCENARIOS = ("steady_pi", "a1_pi", "laser_step", "heater_sweep", "idle_traffic", "mc8_pi")
 
 
-def load_g26(extra=()):
-    """The g26 config with the override strings ``extra`` (load warnings silenced)."""
+def load_lightmatter_2026(extra=()):
+    """The lightmatter_2026_eight_ring_transmitter config with the override strings ``extra`` (load warnings silenced)."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return params.io_load_device("g26", overrides=list(extra))
+        return params.io_load_device("lightmatter_2026_eight_ring_transmitter", overrides=list(extra))
 
 
 def record_specs(dec, reducer="last", fields=FIELDS, env=("detuning_m", "t_ring_k")):
@@ -98,18 +98,18 @@ def run_one(name: str, plant_kw: dict):
     common = dict(uncertainty="nominal", variation="off", seeds=0, batch=1)
     common.update(plant_kw)
     if name == "steady_pi":
-        cfg = load_g26()
+        cfg = load_lightmatter_2026()
         res = runner.physics_run_scenario(cfg, registry.assembly_controller("pi_lock_c", {}), library.assembly_static(), duration_s=40e-3,
                          record=record_specs(1), heater_code="locked_steady_state", reset_protocol="branch_high",
                          settle=True, **common)
     elif name == "a1_pi":
-        cfg = load_g26()
+        cfg = load_lightmatter_2026()
         res = runner.physics_run_scenario(cfg, registry.assembly_controller("pi_lock_c", {}),
                          library.assembly_nearby_heater_cycle(phase_s=library.HEATER_CYCLE_PERIOD_S / 2), duration_s=library.HEATER_CYCLE_PERIOD_S,
                          record=record_specs(10, "mean"), heater_code="locked_steady_state",
                          reset_protocol="branch_high", settle=True, **common)
     elif name == "laser_step":
-        cfg = load_g26()
+        cfg = load_lightmatter_2026()
         scenario = generators.assembly_scenario_stack([
             library.assembly_static(),
             generators.Scenario(name="pstep", components=(
@@ -119,23 +119,23 @@ def run_one(name: str, plant_kw: dict):
         res = runner.physics_run_scenario(cfg, None, scenario, duration_s=25e-3, record=record_specs(1),
                          heater_code="locked_steady_state", reset_protocol="branch_high", settle=True, **common)
     elif name == "heater_sweep":
-        cfg = load_g26()
+        cfg = load_lightmatter_2026()
         # the steady-state lock codes of the nominal world, only to size the end of the ramp
         from mrm.plant.plant import Plant
         from mrm.control.api import ControllerSpec
         _, pp, _ = runner.assembly_run_inputs(cfg, batch=1, seeds=0, uncertainty="nominal", variation="off")
         spec = ControllerSpec.assembly_from_config(cfg, n_batch=1, nominal=cfg)
         codes = runner.solver_warm_start_codes(Plant(pp, None, spec), cfg, mode="locked_steady_state")
-        c_end = np.minimum(np.asarray(codes, float)[0] * 1.15, 65535.0)        # 65535: g26 ring.heater.code_max
+        c_end = np.minimum(np.asarray(codes, float)[0] * 1.15, 65535.0)        # 65535: lightmatter_2026_eight_ring_transmitter ring.heater.code_max
         res = runner.physics_run_scenario(cfg, RampController(c_end, 40e-3), library.assembly_static(), duration_s=42e-3,
                          record=record_specs(1), reset_protocol="branch_low", settle=True, **common)
     elif name == "idle_traffic":
-        cfg = load_g26()
+        cfg = load_lightmatter_2026()
         res = runner.physics_run_scenario(cfg, None, library.assembly_traffic_start_stop(t_start_s=10e-3), duration_s=30e-3,
                          record=record_specs(1), heater_code="locked_steady_state", reset_protocol="branch_high",
                          settle=True, **common)
     elif name == "mc8_pi":
-        cfg = load_g26()
+        cfg = load_lightmatter_2026()
         common.update(uncertainty="sample", variation="sample", seeds=1000, batch=8)
         res = runner.physics_run_scenario(cfg, registry.assembly_controller("pi_lock_c", {}), library.assembly_static(), duration_s=10e-3,
                          record=record_specs(10, "mean"), heater_code="locked_steady_state",

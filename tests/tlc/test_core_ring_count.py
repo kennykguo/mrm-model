@@ -3,7 +3,7 @@ source's module-level N = 4. The 4-ring default stays bit-identical to the sourc
 here the core is built and stepped with 8 rings, and mismatched per-ring parameters are refused.
 
 The 8-ring parameters below are placeholders for shape only (copies of the 4-ring values, tones on the 250 Hz
-grid); they are NOT a valid 8-ring tone plan or G26 prior (Phase 3)."""
+grid); they are NOT a valid 8-ring tone plan or LIGHTMATTER_2026 prior (Phase 3)."""
 from __future__ import annotations
 
 import dataclasses

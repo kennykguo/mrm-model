@@ -18,8 +18,8 @@
 
 # Traffic modes, receiver reference values and random-stream slots.
 from mrm.plant.traffic.constants import (
-    BER_REF_G26, BITSTAT_WINDOW_BITS_DEFAULT, ERROR_COUNT_PERIOD_S_G26, G26_LINK_LOSS_DB,
-    G26_RX_SENS_OMA_DBM, G26_RX_SENS_OMA_DBM_REREAD, PATTERN_BINOMIAL, PATTERN_NAMES, PATTERN_OFF,
+    BER_REF_LIGHTMATTER_2026, BITSTAT_WINDOW_BITS_DEFAULT, ERROR_COUNT_PERIOD_S_LIGHTMATTER_2026, LIGHTMATTER_2026_LINK_LOSS_DB,
+    LIGHTMATTER_2026_RX_SENS_OMA_DBM, LIGHTMATTER_2026_RX_SENS_OMA_DBM_REREAD, PATTERN_BINOMIAL, PATTERN_NAMES, PATTERN_OFF,
     PATTERN_PRBS, PRBS_TABLE_MAX_K, PRBS_TAPS, SLOT_PRBS_PHASE,
 )
 
@@ -66,8 +66,8 @@ from mrm.plant.traffic.bank import (
 
 __all__ = [
     'PATTERN_OFF', 'PATTERN_BINOMIAL', 'PATTERN_PRBS', 'PATTERN_NAMES', 'PRBS_TAPS', 'PRBS_TABLE_MAX_K',
-    'BER_REF_G26', 'G26_RX_SENS_OMA_DBM', 'G26_RX_SENS_OMA_DBM_REREAD', 'G26_LINK_LOSS_DB',
-    'ERROR_COUNT_PERIOD_S_G26', 'BITSTAT_WINDOW_BITS_DEFAULT', 'assembly_prbs_cycle',
+    'BER_REF_LIGHTMATTER_2026', 'LIGHTMATTER_2026_RX_SENS_OMA_DBM', 'LIGHTMATTER_2026_RX_SENS_OMA_DBM_REREAD', 'LIGHTMATTER_2026_LINK_LOSS_DB',
+    'ERROR_COUNT_PERIOD_S_LIGHTMATTER_2026', 'BITSTAT_WINDOW_BITS_DEFAULT', 'assembly_prbs_cycle',
     'cache_prbs_count_table', 'helper_count_set_bits', 'helper_count_prbs_prefix_ones',
     'helper_count_prbs_window_ones', 'physics_gaussian_margin_from_ber',
     'physics_receiver_bit_error_probability', 'physics_monitor_threshold_probability',

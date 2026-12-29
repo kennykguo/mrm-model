@@ -5,7 +5,7 @@ Read this first
 A small adapter runs the same controller objects that the reference-plant tests use. Truth comes from the engine's
 records (lam_res_m, detuning_m) and its final Truth. The file is skipped when the engine is not importable.
 
-Cross-checks against the reference bench (test_ctrl_b_plant.py, same g26 nominal world): the ramp acquisition must
+Cross-checks against the reference bench (test_ctrl_b_plant.py, same lightmatter_2026_eight_ring_transmitter nominal world): the ramp acquisition must
 end at the same red-side detuning, and the WDM supervisor must end with every ring on its declared line (engine
 metric wrong_line_final). The aggressor runs on the engine are in test_ctrl_b_ramp_aggressor.py (slow).
 """
@@ -23,7 +23,7 @@ from mrm.control.baselines.ramp_acquire import RampAcquire, ST_LOCK
 from mrm.control.baselines.wdm_supervisor import PH_TRACK, WdmSupervisor
 from mrm.scenarios import library
 
-from test_ctrl_b_plant import load_g26
+from test_ctrl_b_plant import load_lightmatter_2026
 
 KNOW = ["line_grid", "ring_to_line", "heater_nominal", "optics_nominal", "dlambda_dt_nominal"]
 BENCH_RING0_PM = 148.3          # tests/verification/test_ctrl_b_ramp.py::test_steady_lock_metrics (reference bench)
@@ -55,13 +55,13 @@ class WithAssignment:
 
 def run_engine(ctrl, duration_s, scenario=None, record=(("detuning_m", 10, "mean"),), cfg=None, assignment=None,
                **kw):
-    """Adapter: one engine run of the g26 nominal world with a Python controller (reset protocol branch_low, as the
+    """Adapter: one engine run of the lightmatter_2026_eight_ring_transmitter nominal world with a Python controller (reset protocol branch_low, as the
     reference bench: lasers on at t = 0, heaters at code 0). With ``assignment`` the controller is wrapped in
     :class:`WithAssignment` and tx.assignment is bound to it."""
     if assignment is not None:
-        cfg = load_g26(overrides=["controller_interface.bind.tx.assignment=controller"], knowledge=KNOW)
+        cfg = load_lightmatter_2026(overrides=["controller_interface.bind.tx.assignment=controller"], knowledge=KNOW)
         ctrl = WithAssignment(ctrl, assignment)
-    cfg = load_g26(knowledge=KNOW) if cfg is None else cfg
+    cfg = load_lightmatter_2026(knowledge=KNOW) if cfg is None else cfg
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         return runner.physics_run_scenario(cfg, controller=ctrl, scenario=library.assembly_static() if scenario is None else scenario,

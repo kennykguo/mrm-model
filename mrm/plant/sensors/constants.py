@@ -98,7 +98,7 @@ _RB_I_SHIFT = 32
 PAT2_T_INT_S = 2e-6          # printed example, PAT-2 (US11409045) - T_int = 2 us = 400 x 5 ns (range 1-10 us)
 PAT2_C_INT_F = 16e-12        # printed example, PAT-2 - integration capacitor 16 pF (range 10-20 pF)
 PAT2_V_REF_V = 0.5           # printed, PAT-2 - Vref about 500 mV
-ADC_REF_T_K_DEFAULT = 298.15  # assumed - the ADC reference is trimmed at 25 C (the G25 wafer maps of CAL-3, the heater P_FSR / V_FSR calibration target, are at 25 C)
+ADC_REF_T_K_DEFAULT = 298.15  # assumed - the ADC reference is trimmed at 25 C (the LIGHTMATTER_2025 wafer maps of CAL-3, the heater P_FSR / V_FSR calibration target, are at 25 C)
 _DEFAULT_DARK_EA_EV = 0.37   # inferred, docs/research/02_MATERIALS.md section 10 / mrm.materials.physics_dark_current_activation_energy()
 # (range 0.35-0.38 eV)
 _DEFAULT_T0_K = 298.15       # printed, GF - dark current specified at 25 C

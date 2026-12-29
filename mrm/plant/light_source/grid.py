@@ -7,7 +7,7 @@ from mrm.params.realize import PlantParams
 from dataclasses import dataclass
 import numpy as np
 from mrm.plant.light_source.constants import (
-    DIRECTIONS, DIR_RX, DIR_TX, G26_CENTER_M, G26_LINES_PER_DIRECTION, G26_OFFSET_HZ, G26_SPACING_HZ,
+    DIRECTIONS, DIR_RX, DIR_TX, LIGHTMATTER_2026_CENTER_M, LIGHTMATTER_2026_LINES_PER_DIRECTION, LIGHTMATTER_2026_OFFSET_HZ, LIGHTMATTER_2026_SPACING_HZ,
     L20_LAMBDAS_M, POLS,
 )
 
@@ -176,13 +176,13 @@ class LineTable:
         return cls.assembly_lines_from_records(rows)
 
 
-# the G26 16-line bidirectional plan (module comments) - two sets of n lines on a `spacing_hz` grid, the second offset by `offset_hz` (printed 400 and 200 GHz, so the 2n lines form one 200 GHz comb), the whole comb centred at `center_m`.
+# the LIGHTMATTER_2026 16-line bidirectional plan (module comments) - two sets of n lines on a `spacing_hz` grid, the second offset by `offset_hz` (printed 400 and 200 GHz, so the 2n lines form one 200 GHz comb), the whole comb centred at `center_m`.
 # Lines are ordered by increasing frequency - direction tx takes the set whose lowest line
 # is the lowest of the comb when tx_slot = 0 (not published - assumed), rx the other.
 # TX lines come from the local
 # laser module (index 0), RX lines from the far end's module (index 1).
 # published evidence and model limits Printed unless stated - the sources are in docs/research/01_LIGHTMATTER_PUBLIC.md section 2 and docs/research/04_THERMAL_AND_CONTROL.md section 3.2.
-# G26 channel plan - "2 x 8 lambda, 400 GHz grid centred at 1310 nm, offset 200 GHz" (LM26-P section 2).
+# LIGHTMATTER_2026 channel plan - "2 x 8 lambda, 400 GHz grid centred at 1310 nm, offset 200 GHz" (LM26-P section 2).
 # Reading used here (inferred) - the 16 lines form one 200 GHz comb centred at 1310 nm, f_i = c/1310 nm + (i - 7.5) 200 GHz, i = 0..15, and the two directions take alternate lines (each direction a 400 GHz grid, the other offset by 200 GHz).
 # this puts the comb at 1301.47-1318.64 nm.
 # the printed comb spans 1301.5-1318.9 nm with +/-0.1 nm read-off uncertainty.
@@ -199,12 +199,12 @@ class LineTable:
 # Drift after burn-in - +-0.02 nm (about 3.5 GHz) and +-2.5 % of power over 24 h (Guide VLSP - textbook REF.laserDriftNm24h / laserPowerDrift24hPct [YOLE]).
 # these are bounds, not rates - how they split into a linear part and a random walk is not published (see `physics_drift_coefficients_from_daily_bound`, assumed).
 # RIN - not published for the Guide laser (no default - `laser.rin_db_per_hz`).
-def assembly_interleaved_g26_grid(
+def assembly_interleaved_lightmatter_2026_grid(
     *,
-    center_m: float = G26_CENTER_M,  # center_m = lambda_c (m) - vacuum wavelength at the center of the grid - type float scalar
-    spacing_hz: float = G26_SPACING_HZ,  # spacing_hz = Delta_f (Hz) - adjacent channel spacing - type float scalar
-    offset_hz: float = G26_OFFSET_HZ,  # offset_hz = Delta_f (Hz) - frequency offset of the direction grid - type float scalar
-    n_per_direction: int = G26_LINES_PER_DIRECTION,  # n_per_direction = n_per_direction (1) - number of lines traveling in each direction - type int scalar
+    center_m: float = LIGHTMATTER_2026_CENTER_M,  # center_m = lambda_c (m) - vacuum wavelength at the center of the grid - type float scalar
+    spacing_hz: float = LIGHTMATTER_2026_SPACING_HZ,  # spacing_hz = Delta_f (Hz) - adjacent channel spacing - type float scalar
+    offset_hz: float = LIGHTMATTER_2026_OFFSET_HZ,  # offset_hz = Delta_f (Hz) - frequency offset of the direction grid - type float scalar
+    n_per_direction: int = LIGHTMATTER_2026_LINES_PER_DIRECTION,  # n_per_direction = n_per_direction (1) - number of lines traveling in each direction - type int scalar
     tx_slot: int = 0,  # tx_slot = k_tx (1) - transmit slot in each interleaved channel pair - type int scalar
     tx_laser: str = "local",  # tx_laser = name (1) - source module identifier - type str scalar
     rx_laser: str = "remote",  # rx_laser = name (1) - source module identifier - type str scalar

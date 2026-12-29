@@ -13,7 +13,7 @@ from mrm.validation.measurements.static_ring import StaticRing
 
 # Aggressor helpers (site, DC ratio, calibration, rises)
 # Source index of the replicas' aggressor - the layout site named mrm.scenarios.library.AGGRESSOR_SITE (the default site of A1/A2) when the system has it, else the first aggressor site - None without one.
-# g26 also has the stress site aggressor_pd_adjacent, which the replicas never drive.
+# lightmatter_2026_eight_ring_transmitter also has the stress site aggressor_pd_adjacent, which the replicas never drive.
 def _helper_aggressor_src(
     sysm: ThermalSystem,  # sysm = layout (1) - source names and aggressor source indices of the thermal model - type ThermalSystem
 ) -> int | None:  # return = source (1) - thermal source index of the replicas' aggressor, or None when the system has none - type int | None

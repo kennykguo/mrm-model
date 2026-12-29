@@ -13,7 +13,7 @@ Each group of tests pins one rule of docs/reference/HOW-A-RUN-WORKS.md, "The chi
    other world's settled state by up to ~1 mK.
 3. ``order='reachable'`` hops until no ring needs a negative heater power. Hopping a ring adds about one FSR of
    heater power, and its crosstalk can push rings with a valid heater-up code below zero. A single re-solve would
-   leave them without a code (g26 seeds 1000, B = 8: rings [0, 1], [0, 4], [1, 5]).
+   leave them without a code (lightmatter_2026_eight_ring_transmitter seeds 1000, B = 8: rings [0, 1], [0, 4], [1, 5]).
 4. The warm-start codes use the data path of the reset tick (driver enable, swing scale, transition and ones
    density). Codes that always assume traffic on would start a scenario with traffic off (traffic_start_stop)
    65-98 pm blue of the lock (the ~1-1.4 K of data heat would be missing).
@@ -46,7 +46,7 @@ _SETTLE_RING_ROWS = [kernel.RF_P_PREV, kernel.RF_T_RING, kernel.RF_T_HEATER, ker
 def cfg():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return params.io_load_device("g26")
+        return params.io_load_device("lightmatter_2026_eight_ring_transmitter")
 
 
 def _run(cfg, scenario, **kw):
@@ -121,7 +121,7 @@ def test_a_settled_world_does_not_depend_on_its_batch(cfg):
 # ------------------------------------------------------------------ the reachable order hops until no power is negative
 
 def test_reachable_order_hops_until_no_ring_needs_negative_power(cfg):
-    """g26 seeds 1000, B = 8, sampled: the heater-up order leaves 10 rings without a code (they need a negative heater
+    """lightmatter_2026_eight_ring_transmitter seeds 1000, B = 8, sampled: the heater-up order leaves 10 rings without a code (they need a negative heater
     power). Hopping them adds ~1 FSR of heater power each, whose crosstalk pushed three rings that had heater-up codes
     (world 0 rings 1 and 4, world 1 ring 5: p_h 1.29, 3.00, 0.67 mW) below zero; a single re-solve would leave them
     at code_min. They are hopped too, and so is world 0 ring 3, which their own heat pushes below zero in turn

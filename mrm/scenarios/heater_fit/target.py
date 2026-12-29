@@ -13,7 +13,7 @@ from mrm.params.device_relations.tuning_curve import solver_ring_rise_from_shift
 
 from mrm.units import C0
 
-# Reference wavelength of the G26 O-band grid, m - 1310 nm (channel_plan centre, c/1310 nm = 228.849 THz - LM26-P).
+# Reference wavelength of the LIGHTMATTER_2026 O-band grid, m - 1310 nm (channel_plan centre, c/1310 nm = 228.849 THz - LM26-P).
 LAMBDA_REF_M = 1310e-9
 # Lightmatter's printed ~15 GHz/degC (an aside in the LM26-P paper, section 1) as a wavelength sensitivity at 1310 nm, m/K - 15e9 * lambda^2 / c = 85.86 pm/K.
 # Used only to express a printed degC as a resonance shift.
@@ -184,7 +184,7 @@ class AggressorTarget:
     # for resonance referencing, invert the model's temperature law once.
     # start at `ring_t0_k`, or the target base when omitted.
     # use lock temperature to model an already locked ring.
-    # temperature-dependent sensitivity makes this differ from the heater-off result by about six percent for a 50 K offset at the g26 beta.
+    # temperature-dependent sensitivity makes this differ from the heater-off result by about six percent for a 50 K offset at the lightmatter_2026_eight_ring_transmitter beta.
     # first order removes that difference.
     # temperature referencing instead divides the plotted excursion by the thermometer fraction.
     def solver_target_ring_rise(

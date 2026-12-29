@@ -1,6 +1,6 @@
 """Checks the experiment commands of the ``mrm`` CLI (mrm.sim.cli).
 
-The commands are ``mrm run | sweep | mc | compare | robust | acceptance | rerun``. The tests run a short g26 experiment
+The commands are ``mrm run | sweep | mc | compare | robust | acceptance | rerun``. The tests run a short lightmatter_2026_eight_ring_transmitter experiment
 file and check the registration, the ``--dry-run`` cost estimate, a run followed by a bit-identical rerun, the exit
 codes (0 pass, 1 failure or error, 2 usage error) and the acceptance table.
 """
@@ -17,7 +17,7 @@ from mrm import cli
 ROOT = Path(__file__).resolve().parents[2]
 
 EXP = """\
-    extends: g26
+    extends: lightmatter_2026_eight_ring_transmitter
     meta: {name: cli_exp, kind: experiment}
     controller: {name: pi_lock_c}
     scenario: {name: static}

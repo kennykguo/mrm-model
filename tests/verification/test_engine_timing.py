@@ -51,11 +51,11 @@ def probe_step(p, pf, s, sf, obs, act):
         act[p[1] + i] = p[3] if obs[0] == p[2] else p[4]
 
 
-def _g26_config(*ov):
-    """The g26 preset with the given config overrides (warnings silenced)."""
+def _lightmatter_2026_config(*ov):
+    """The lightmatter_2026_eight_ring_transmitter preset with the given config overrides (warnings silenced)."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return params.io_load_device("g26", overrides=list(ov))
+        return params.io_load_device("lightmatter_2026_eight_ring_transmitter", overrides=list(ov))
 
 
 def _impulse_runs(cfg, k_imp, code, n_ticks, lat=0):
@@ -82,7 +82,7 @@ def test_loop_delay_impulse(ctrl_latency):
     """A one-period heater-code impulse from a probe controller first changes the heater power at
     k + controller latency + DAC latency (including the thermal transport delay), and the controller first
     observes it at timing.helper_first_observable_response_tick(...) for every ring (its own ADC mux phase)."""
-    cfg = _g26_config()
+    cfg = _lightmatter_2026_config()
     base, imp = _impulse_runs(cfg, 100, 65535, 200, lat=ctrl_latency)
     pl = imp.plant
     dac = int(pl.heater_params.latency_ticks[0])
@@ -108,7 +108,7 @@ def test_latency_invariant_to_rate():
     the first observation follows timing.helper_first_observable_response_tick at every rate."""
     delays = []
     for rate in (10e3, 20e3, 50e3, 100e3, 200e3):
-        cfg = _g26_config(f"controller_interface.update_rate_hz={rate}")
+        cfg = _lightmatter_2026_config(f"controller_interface.update_rate_hz={rate}")
         per = int(round(1.0 / (rate * 1e-6)))
         k_imp = 3 * per
         base, imp = _impulse_runs(cfg, k_imp, 65535, k_imp + 2 * per + 60)
@@ -157,7 +157,7 @@ def test_fifo_depth():
     monitor sample is delivered exactly once, in sample-tick order, at the first edge at or after its release tick;
     no FIFO or block loses a sample; the plant sized the FIFO with timing.helper_delay_queue_capacity(latency, ADC period,
     release period)."""
-    cfg = _g26_config("ring.monitor.adc_latency_s=2.6e-5")
+    cfg = _lightmatter_2026_config("ring.monitor.adc_latency_s=2.6e-5")
     ctrl = Collector()
     r = physics_run_scenario(cfg, ctrl, duration_s=600e-6, batch=1, seeds=2, uncertainty="nominal", variation="off",
             reset_protocol="branch_low", oracle=False, histogram=False)
@@ -247,7 +247,7 @@ class PyLockIn:
 def test_fast_kernel_equals_1mhz_python_step():
     """A heater-dither lock-in written once as a fast_kernel (once per released ADC sample, inside the
     kernel) and once as a 1 MHz Python step gives bit-identical I/Q accumulators and the same plant."""
-    cfg = _g26_config("controller_interface.update_rate_hz=1000000.0")
+    cfg = _lightmatter_2026_config("controller_interface.update_rate_hz=1000000.0")
     amp, base = 800, 20000
     w = 2.0 * math.pi * 31.25e3 * 1e-6
     n_ticks = 1500
@@ -272,8 +272,8 @@ def test_fast_kernel_equals_1mhz_python_step():
 def test_two_configs_in_one_process_differ():
     """No frozen globals in the compiled code: two configs in one process give different outputs, and the first
     config run again reproduces its first result exactly."""
-    a = _g26_config()
-    b = _g26_config("laser.power_per_line_dbm=9.0")
+    a = _lightmatter_2026_config()
+    b = _lightmatter_2026_config("laser.power_per_line_dbm=9.0")
     kw = dict(duration_s=300e-6, batch=1, seeds=1, uncertainty="nominal", variation="off",
               reset_protocol="branch_low", record=[("p_drop_w", 1, "last")], oracle=False, histogram=False)
     ra = physics_run_scenario(a, None, **kw)
@@ -307,7 +307,7 @@ def test_pipeline_with_edge_jitter_drops_nothing():
     """With tick jitter J two controller edges can be period - J apart, so the controller pipeline must hold
     latency // (period - J) + 1 commands. With latency 9, period 10 and J = 5, a pipeline sized for the nominal
     period would drop a third of the commands. Every command latches, in order, at its edge + latency."""
-    cfg = _g26_config("controller_interface.tick_jitter_s=5e-6")
+    cfg = _lightmatter_2026_config("controller_interface.tick_jitter_s=5e-6")
     for lat in (4, 9, 14):
         c = CompiledController("count", count_init, count_step, latency_ticks=lat)
         r = physics_run_scenario(cfg, c, duration_s=1e-3, batch=2, seeds=1, uncertainty="nominal", variation="off", oracle=False,
@@ -329,7 +329,7 @@ def test_advance_keeps_every_command():
     from mrm.control.api import ControllerSpec
     from mrm.plant.plant import Plant
     from mrm.scenarios import registry as scenario_registry
-    cfg = _g26_config()
+    cfg = _lightmatter_2026_config()
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         pp = params.assembly_device_worlds(cfg, 1, seeds=1, uncertainty="nominal", variation="off")
@@ -357,7 +357,7 @@ def test_reset_repeats_an_episode_with_a_bound_compiled_controller():
     from mrm.plant.plant import Plant
     from mrm.scenarios import registry as scenario_registry
     from mrm.sim import kernel
-    cfg = _g26_config("sim.reset_ramp_s=1e-4")
+    cfg = _lightmatter_2026_config("sim.reset_ramp_s=1e-4")
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         pp = params.assembly_device_worlds(cfg, 2, seeds=3)
@@ -403,7 +403,7 @@ def test_run_creates_registered_controllers_with_params():
     from mrm.control import registry
     registry.assembly_register_controller("engine_test_hold", _Hold, overwrite=True)
     try:
-        r = physics_run_scenario(_g26_config(), "engine_test_hold", duration_s=50e-6, controller_params={"code": 12345}, batch=1,
+        r = physics_run_scenario(_lightmatter_2026_config(), "engine_test_hold", duration_s=50e-6, controller_params={"code": 12345}, batch=1,
                 seeds=1, uncertainty="nominal", variation="off", oracle=False, histogram=False)
     finally:
         registry.helper_unregister_controller("engine_test_hold")

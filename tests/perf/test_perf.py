@@ -10,7 +10,7 @@ The targets, for B = 1 world, N = 8 rings, L = 8 lines on the full plant:
 - a Monte Carlo of 64 seeds x 1 simulated s in under 5 min.
 
 The target tests are ``xfail(strict=False)``: they report whether this machine (shared, often loaded) meets them, and
-they print the measured number either way. The g26 preset samples its ADC at 250 kHz and runs its controller at
+they print the measured number either way. The lightmatter_2026_eight_ring_transmitter preset samples its ADC at 250 kHz and runs its controller at
 100 kHz. An auto substep stops at the next controller edge (10 us), so the 100 us figure is measured with a 10 kHz
 controller.
 """
@@ -35,10 +35,10 @@ WARMUP_TICKS = 300          # open-loop ticks before the timed run
 
 
 def _plant(n_worlds, policy, *overrides, oracle=True):
-    """g26 Plant with ``n_worlds`` sampled worlds (seeds 7), sim.reset_ramp_s = 1e-4 and the given substep policy."""
+    """lightmatter_2026_eight_ring_transmitter Plant with ``n_worlds`` sampled worlds (seeds 7), sim.reset_ramp_s = 1e-4 and the given substep policy."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        cfg = params.io_load_device("g26", overrides=["sim.reset_ramp_s=1e-4", *overrides])
+        cfg = params.io_load_device("lightmatter_2026_eight_ring_transmitter", overrides=["sim.reset_ramp_s=1e-4", *overrides])
         pp = params.assembly_device_worlds(cfg, n_worlds, seeds=7)
     scenario = scenario_registry.assembly_scenario_from_config(cfg)
     spec = ControllerSpec.assembly_from_config(cfg, n_batch=n_worlds, nominal=cfg, scenario_drives=scenario.helper_owned_actuators,

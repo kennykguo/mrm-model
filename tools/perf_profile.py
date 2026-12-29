@@ -2,7 +2,7 @@
 
     .venv/bin/python tools/memguard.py --heavy -- .venv/bin/python tools/perf_profile.py [--locked] [--n 2000]
 
-Read this first. The tool builds the g26 B = 1 plant of tools/perf_bench.py (``--locked``: settled at the
+Read this first. The tool builds the lightmatter_2026_eight_ring_transmitter B = 1 plant of tools/perf_bench.py (``--locked``: settled at the
 steady-state lock codes) and advances it 300 ticks with the real kernel. It then times the full kernel tick, and
 after that each component on the evolving state, in its own compiled loop (n calls, median of 5 repeats):
 

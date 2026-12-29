@@ -238,7 +238,7 @@ def assembly_sensitivity_study(
         sobol_by_metric[m] = entry
     supply_limited = sobol_worlds.get("warm_start_supply_limited")
     # retain the raw world values so the indices can be computed again.
-    return {"meta": _packing_part_meta({"G26": preset}, t0, controller=SENS_CONTROLLER, scenario="a1 (one 130.7 ms period, "
+    return {"meta": _packing_part_meta({"LIGHTMATTER_2026": preset}, t0, controller=SENS_CONTROLLER, scenario="a1 (one 130.7 ms period, "
                                "5 ms start-up)", n_tornado_worlds=int(n_tornado),
                                n_sobol_worlds=int(U_sobol.shape[0]), n_base=int(n_base), seed=int(seed),
                                chunk=int(chunk), n_threads=int(n_threads),

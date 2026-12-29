@@ -9,9 +9,9 @@ default engine. The output format is the same (``<out>/<name>.npz``, compared wi
 final Truth holds every Truth field, also er_db / il_db, which the engine writes only when a record reads them or
 at the end of a block.
 
-Scenarios (g26 nominal world, B = 1 unless stated, fixed 1 us ticks unless stated, seeds 0):
+Scenarios (lightmatter_2026_eight_ring_transmitter nominal world, B = 1 unless stated, fixed 1 us ticks unless stated, seeds 0):
   agg_edge_pi      pi_lock_c under a direct square aggressor (0.5 W, 4 ms period: instantaneous edges), 16 ms, at
-                   the default g26 site (0, -30) um. The old outputs in runs/first-model-review-comparisons/*_adv were recorded with the
+                   the default lightmatter_2026_eight_ring_transmitter site (0, -30) um. The old outputs in runs/first-model-review-comparisons/*_adv were recorded with the
                    earlier site (0, 30) um, 5 um from ring 0's PD: record a new baseline before you compare
                    agg_edge_pi again (archive/docs/handoff/perf.md, "Layout change of 2026-10-10")
   laser_move_pi    pi_lock_c while the lines move: a 5 GHz ramp of every line over 8 ms, then a 10 GHz step of
@@ -44,7 +44,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from perf_scenarios import FIELDS, load_g26, record_specs  # noqa: E402
+from perf_scenarios import FIELDS, load_lightmatter_2026, record_specs  # noqa: E402
 
 from mrm.control import registry  # noqa: E402
 from mrm.scenarios import generators  # noqa: E402
@@ -118,7 +118,7 @@ def run_one(name: str, plant_kw: dict):
     common.update(plant_kw)
     warm = dict(heater_code="locked_steady_state", reset_protocol="branch_high", settle=True)
     if name == "agg_edge_pi":
-        cfg = load_g26()
+        cfg = load_lightmatter_2026()
         scenario = generators.assembly_scenario_stack([
             library.assembly_static(),
             library.assembly_aggressor_direct(waveform="square", power_w=0.5, period_s=4e-3,
@@ -127,20 +127,20 @@ def run_one(name: str, plant_kw: dict):
         res = runner.physics_run_scenario(cfg, registry.assembly_controller("pi_lock_c", {}), scenario, duration_s=16e-3, record=record_specs(1),
                          **warm, **common)
     elif name in ("laser_move_pi", "laser_move_open"):
-        cfg = load_g26()
+        cfg = load_lightmatter_2026()
         ctrl = registry.assembly_controller("pi_lock_c", {}) if name == "laser_move_pi" else None
         res = runner.physics_run_scenario(cfg, ctrl, _line_moves(), duration_s=22e-3, record=record_specs(1), **warm, **common)
     elif name in ("fold_up", "fold_down"):
-        cfg = load_g26()
+        cfg = load_lightmatter_2026()
         codes = _lock_codes(cfg)
         if name == "fold_up":
-            ctrl = Ramp2(codes, np.minimum(codes * 1.35, 65535.0), 1e-3, 15e-3)      # 65535: g26 code_max
+            ctrl = Ramp2(codes, np.minimum(codes * 1.35, 65535.0), 1e-3, 15e-3)      # 65535: lightmatter_2026_eight_ring_transmitter code_max
         else:
             ctrl = Ramp2(codes, codes * 0.6, 1e-3, 9e-3, 17e-3)
         res = runner.physics_run_scenario(cfg, ctrl, library.assembly_static(), duration_s=18e-3, record=record_specs(1),
                          heater_code=codes[None, :], reset_protocol="branch_high", settle=True, **common)
     elif name == "traffic_idle_pi":
-        cfg = load_g26()
+        cfg = load_lightmatter_2026()
         scenario = (generators.assembly_scenario_stack([
             library.assembly_static(),
             library.assembly_traffic_start_stop(t_start_s=4e-3, t_stop_s=12e-3),
@@ -149,11 +149,11 @@ def run_one(name: str, plant_kw: dict):
         res = runner.physics_run_scenario(cfg, registry.assembly_controller("pi_lock_c", {}), scenario, duration_s=16e-3, record=record_specs(1),
                          **warm, **common)
     elif name == "auto_pi10k":
-        cfg = load_g26(("controller_interface.update_rate_hz=10000.0",))
+        cfg = load_lightmatter_2026(("controller_interface.update_rate_hz=10000.0",))
         res = runner._physics_run_with_step_policy("auto", cfg, registry.assembly_controller("pi_lock_c", {}), library.assembly_static(), duration_s=30e-3,
                          record=record_specs(10), **warm, **common)
     elif name == "faults_pi":
-        cfg = load_g26()
+        cfg = load_lightmatter_2026()
         scenario = generators.assembly_scenario_stack([
             library.assembly_static(),
             generators.Scenario(name="faults", components=(
@@ -164,11 +164,11 @@ def run_one(name: str, plant_kw: dict):
         res = runner.physics_run_scenario(cfg, registry.assembly_controller("pi_lock_c", {}), scenario, duration_s=12e-3,
                          record=record_specs(1, fields=FIELDS + ("er_db", "il_db")), **warm, **common)
     elif name == "backscatter_pi":
-        cfg = load_g26(("ring.optics.backscatter_splitting_ghz=7.0",))
+        cfg = load_lightmatter_2026(("ring.optics.backscatter_splitting_ghz=7.0",))
         res = runner.physics_run_scenario(cfg, registry.assembly_controller("pi_lock_c", {}), library.assembly_static(), duration_s=10e-3,
                          record=record_specs(1), **warm, **common)
     elif name == "mc8_auto":
-        cfg = load_g26(("controller_interface.update_rate_hz=10000.0",))
+        cfg = load_lightmatter_2026(("controller_interface.update_rate_hz=10000.0",))
         common.update(uncertainty="sample", variation="sample", seeds=2000, batch=8)
         res = runner._physics_run_with_step_policy("auto", cfg, registry.assembly_controller("pi_lock_c", {}), library.assembly_static(), duration_s=8e-3,
                          record=record_specs(10, "mean"), **warm,

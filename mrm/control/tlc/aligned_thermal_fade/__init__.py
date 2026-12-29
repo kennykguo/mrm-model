@@ -1,4 +1,4 @@
-# Opt-in G26 TLC with dark-current handling, deep-fade recovery and sample-aligned gain correction.
+# Opt-in LIGHTMATTER_2026 TLC with dark-current handling, deep-fade recovery and sample-aligned gain correction.
 
 from __future__ import annotations
 
