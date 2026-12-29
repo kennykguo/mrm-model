@@ -1,6 +1,6 @@
 // Typeset LaTeX symbols to SVG with MathJax (mathjax-full, pinned in package.json) for the boxes of the variable
-// map viewer (docs/variables/index.html draws each SVG as the background image of its box). Used by
-// tools/gen_variable_map.py, which writes the result to docs/variables/symbols.json.
+// map viewer (docs/reference/variables/index.html draws each SVG as the background image of its box). Used by
+// tools/gen_variable_map.py, which writes the result to docs/reference/variables/symbols.json.
 //
 //   node tools/katex/tex2svg.js < strings.json     # strings.json: ["\\lambda_L", ...]
 //

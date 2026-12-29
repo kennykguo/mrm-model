@@ -9,7 +9,7 @@ from pathlib import Path
 from build_excalidraw_atlas import Drawing, curve, linspace, scene
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "docs/diagrams/phase"
+OUT = ROOT / "local/diagrams/phase"
 REFERENCE = OUT / "drawings/00-supplied-ring-reference.excalidraw"
 BOARDS = []
 

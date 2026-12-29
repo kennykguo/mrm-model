@@ -22,4 +22,4 @@ To run a test or find its last result, see the [test guide](../tests/README.md).
 | Fade recovery across disturbances | `python -m tools.tlc_fade_compare --corners --repeat` | Paired runs and a report under `runs/tlc-fade-comparison/` |
 | The original 151 controller and thermal comparisons | `bash tools/tlc_run_all.sh --out runs/tlc-matrix/results.md` | One directory per run and a table with the run list |
 
-See the [controller comparison](../docs/tlc/README.md) for the inputs and results.
+See the [controller comparison](../docs/results/LIGHT-LOSS-RECOVERY.md) for the inputs and results.

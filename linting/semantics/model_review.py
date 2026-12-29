@@ -12,7 +12,7 @@ import tempfile
 from .excerpt import CASES, ROOT, case_excerpt, definitions, isolated_function
 
 HERE = Path(__file__).resolve().parent
-PROMPT = (HERE / "reviewer_prompt.md").read_text()
+PROMPT = (HERE / "REVIEWER_PROMPT.md").read_text()
 FIELDS = ("line", "question", "evidence_lines", "judgment", "relationship", "comment")
 VERDICTS = ("clear", "vague", "incorrect", "unverified")
 EXPECTED = {"A": "vague", "B": "clear", "C": "incorrect"}

@@ -11,7 +11,7 @@ from pathlib import Path
 from build_excalidraw_atlas import Drawing, scene
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "docs/diagrams/optics-math"
+OUT = ROOT / "local/diagrams/optics-math"
 TOPICS = []
 
 

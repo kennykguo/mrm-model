@@ -1,12 +1,12 @@
 """Generate the map of every value of the model, from the preset constants to the values that change every tick.
 
-    .venv/bin/python tools/gen_variable_map.py             # write docs/VARIABLES.md, docs/variables/*.json
+    .venv/bin/python tools/gen_variable_map.py             # write docs/reference/VARIABLES.md, docs/reference/variables/*.json
     .venv/bin/python tools/gen_variable_map.py --check     # exit 1 when a committed file differs from a fresh build
 
 Read this first. The map is a graph: each node is one value of the model, and each edge points from a value to
 a value computed from it. build() makes the graph; render_markdown(), render_json() and render_symbols_json() write
 the three files. The tool also typesets every distinct symbol to SVG with MathJax (tools/katex/tex2svg.js; needs
-node and ``npm ci --prefix tools/katex``) for docs/variables/symbols.json: the viewer draws each one inside its
+node and ``npm ci --prefix tools/katex``) for docs/reference/variables/symbols.json: the viewer draws each one inside its
 box. Both commands fail when they cannot render the symbols.
 
 The map has five layers, top to bottom:
@@ -24,12 +24,12 @@ The map has five layers, top to bottom:
 
 Each value carries its LaTeX symbol where one is natural (mrm/params/symbols.py for the preset, derived and
 PlantParams values; state_spec for the runtime values and outputs), its plain-text form (the viewer's search, and
-its box label when symbols.json is missing) and, in docs/variables/symbols.json, its typeset SVG (the box label);
+its box label when symbols.json is missing) and, in docs/reference/variables/symbols.json, its typeset SVG (the box label);
 each derived constant carries its formula in LaTeX (Derivation.formula_tex) and its textbook equation number.
 
 Nothing here is a hand-written list of values: every node comes from the code (the registry state_spec, the preset,
 the realize/derive records, the channel table, the metrics module) and tests/verification/test_variable_map.py fails
-when the committed outputs differ from a fresh build. The viewer is docs/variables/index.html (README there).
+when the committed outputs differ from a fresh build. The viewer is docs/reference/variables/index.html (README there).
 """
 from __future__ import annotations
 
@@ -50,9 +50,9 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-MD_PATH = ROOT / "docs" / "VARIABLES.md"
-JSON_PATH = ROOT / "docs" / "variables" / "data.json"
-SYM_PATH = ROOT / "docs" / "variables" / "symbols.json"
+MD_PATH = ROOT / "docs/reference/VARIABLES.md"
+JSON_PATH = ROOT / "docs/reference/variables/data.json"
+SYM_PATH = ROOT / "docs/reference/variables/symbols.json"
 KATEX_DIR = ROOT / "tools" / "katex"
 TEX2SVG = KATEX_DIR / "tex2svg.js"
 REGEN = ".venv/bin/python tools/gen_variable_map.py"
@@ -150,7 +150,7 @@ def _constant_comments(path: Path) -> dict:
     return result
 
 
-# A design-review code such as "07 P1-10" or "07 P0-7, P1-7" (docs/research/07_design_critique.md).
+# A design-review code such as "07 P1-10" or "07 P0-7, P1-7" (docs/research/07_DESIGN_CRITIQUE.md).
 _REVIEW_CODE = r"07 [PD]\d+(?:-\d+)?(?:, [PD]\d+(?:-\d+)?)*"
 
 
@@ -873,7 +873,7 @@ _GLYPH_RX = re.compile(r'<path d="([^"]*)"></path>')
 
 
 def render_symbols_json(items: list) -> str:
-    """docs/variables/symbols.json: the glyph outlines once ("glyphs", one per line) and one symbol per line (tex,
+    """docs/reference/variables/symbols.json: the glyph outlines once ("glyphs", one per line) and one symbol per line (tex,
     svg, w and h in em). In a symbol's svg, ``<path data-g="N"></path>`` stands for the path of glyph N (the viewer
     puts ``d="..."`` back); most glyphs appear in many symbols, so the file is about four times smaller."""
     glyphs = sorted({d for x in items for d in _GLYPH_RX.findall(x["svg"])})
@@ -904,8 +904,8 @@ def render_markdown(model: dict) -> str:
            "derivations of mrm.params.realize, mrm.core.channels and mrm.sim.metrics. Do not edit by hand: "
            "tests/verification/test_variable_map.py fails when this file differs from a fresh generation. "
            f"Config hash `{m['config_hash']}`.", "",
-           "The same graph, drawn top to bottom with search and a detail panel: docs/variables/index.html (open it "
-           "through a local web server, see docs/variables/README.md).", "",
+           "The same graph, drawn top to bottom with search and a detail panel: docs/reference/variables/index.html (open it "
+           "through a local web server, see docs/reference/variables/README.md).", "",
            "Five layers, top to bottom. An arrow goes from a value to the values computed from it.", "",
            f"{m['symbols']} values have a math symbol (column *symbol*; the notation of `{m['notation']}`, which "
            "follows the textbook's chapters 0-5). A value without a symbol (a code, flag, counter, key or table) is "
@@ -918,7 +918,7 @@ def render_markdown(model: dict) -> str:
 
     # layer 1
     out += ["", "## 1. Inputs", "", "Every leaf and setting of the preset, with its value, unit, provenance and "
-            "source, is in docs/PARAMETERS.md (`mrm params table g26`). Counts per section:", "",
+            "source, is in docs/reference/PARAMETER-VALUES.md (`mrm params table g26`). Counts per section:", "",
             "| section | leaves | settings |", "|---|---|---|"]
     cnt = defaultdict(lambda: [0, 0])
     for n in model["nodes"]:
@@ -1048,7 +1048,7 @@ def main(argv=None) -> int:
         if stale:
             print(f"stale: {', '.join(stale)}; run: {REGEN}", file=sys.stderr)
             return 1
-        print("docs/VARIABLES.md, docs/variables/data.json and docs/variables/symbols.json are current")
+        print("docs/reference/VARIABLES.md, docs/reference/variables/data.json and docs/reference/variables/symbols.json are current")
         return 0
     for p, text in outs.items():
         p.parent.mkdir(parents=True, exist_ok=True)

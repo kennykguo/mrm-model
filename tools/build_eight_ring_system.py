@@ -9,7 +9,7 @@ from pathlib import Path
 from build_excalidraw_atlas import Drawing, linspace, scene
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "docs/diagrams/eight-ring-system"
+OUT = ROOT / "local/diagrams/eight-ring-system"
 CENTERS = [1150+430*i for i in range(8)]
 LASER_COLORS = ["#2563eb", "#00879a", "#15803d", "#779219", "#af7a00", "#d65a15", "#c02670", "#7c3aed"]
 ELECTRICAL = "#475569"

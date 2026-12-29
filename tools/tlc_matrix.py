@@ -1,6 +1,6 @@
 """Run the TLC scenario matrix and write the report (archive/tlc/ca25c5e/docs/TLC_PORT_SPEC_AND_PLAN.md 3, Phase 4).
 
-    .venv/bin/python tools/tlc_matrix.py [experiments/reference-matrix.yaml] [--only tlc,pi_lock_c] [--out docs/tlc/results.md]
+    .venv/bin/python tools/tlc_matrix.py [experiments/reference-matrix.yaml] [--only tlc,pi_lock_c] [--out local/tlc/results.md]
     .venv/bin/python tools/tlc_matrix.py --corners-only --knowledge nominal --runs-dir runs_mismatch --out out.md
 
 Every experiment of the matrix file runs once per controller (overriding controller.name and controller.params);
@@ -91,7 +91,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("matrix", nargs="?", default="experiments/reference-matrix.yaml")
     ap.add_argument("--only", default="", help="comma-separated controller names to run (default: all)")
-    ap.add_argument("--out", default="docs/tlc/results.md")
+    ap.add_argument("--out", default="local/tlc/results.md")
     ap.add_argument("--runs-dir", default=None)
     ap.add_argument("--no-corners", action="store_true", help="skip the corners section")
     ap.add_argument("--corners-only", action="store_true", help="run only the corners section")

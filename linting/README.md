@@ -15,7 +15,7 @@ for example, `# handle the zero gain case.` can satisfy the placement rule at an
 
 the required package documentation check includes an inline math rule for every `physics_` and `_physics_` function. it checks calculation comments, local symbols, English names for Greek letters and recognizable chain-rule products. the semantic review checks the meaning of the equations. [physics math rules](structure/README.md)
 
-from the repository root, install the [development dependencies](../README.md#how-do-i-run-the-model), then run the same command as CI.
+from the repository root, install the [development dependencies](../README.md), then run the same command as CI.
 
 ```sh
 .venv/bin/python linting/required.py
@@ -60,5 +60,5 @@ To find outstanding required work, capture `linting/required.py` to a log and se
 
 - **stage 1** - the two Ruff rules, Python file types and exclusions live in [ruff.toml](ruff/ruff.toml). Ruff also respects repository ignore files and inline suppressions. archives and generated run outputs are excluded.
 - **stage 2** - edit the source directory, category registry and statement limit in [rules.toml](structure/rules.toml). the [checker](structure/check.py) implements the diagnostics.
-- **stage 3** - the [excerpt tool](semantics/excerpt.py) extracts a function and supplies the three calibration variants. the [model runner](semantics/model_review.py) applies the [review prompt](semantics/reviewer_prompt.md).
+- **stage 3** - the [excerpt tool](semantics/excerpt.py) extracts a function and supplies the three calibration variants. the [model runner](semantics/model_review.py) applies the [review prompt](semantics/REVIEWER_PROMPT.md).
 - **shared** - [required.py](required.py) runs stages 1 and 2. [tests](tests/) covers the required runner, structural rules, runtime annotations, and semantic review examples.

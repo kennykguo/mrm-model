@@ -14,7 +14,7 @@ def main():
     """Write one row per completed run, paired with its archived result."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runs-dir", type=Path, default=Path("runs/tlc-matrix"))
-    parser.add_argument("--out", type=Path, default=Path("docs/tlc/matrix-comparison.csv"))
+    parser.add_argument("--out", type=Path, default=Path("local/tlc/matrix-comparison.csv"))
     args = parser.parse_args()
     old = json.loads(Path("archive/tlc/ca25c5e/docs/tlc/results.json").read_text())[
         "runs"

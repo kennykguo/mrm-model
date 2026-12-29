@@ -10,7 +10,7 @@ Read this first. numba checks a cached function against its OWN source file only
 get_source_stamp: the modification time and size of the .py file that defines it). So an edit to an njit function
 in a leaf module (mrm/plant/*.py, mrm/sim/metrics.py, mrm/scenarios/generators.py, mrm/core/*.py) does NOT
 invalidate the cached kernel in mrm/sim/kernel.py. The kernel then keeps running the old compiled code (see
-docs/ENGINE.md, "Where do I look when a result surprises me?"). Run this tool after every edit of njit code and
+docs/reference/HOW-A-RUN-WORKS.md, "Changing the physics code"). Run this tool after every edit of njit code and
 before any timing or "exact" comparison.
 
 The default set is the kernel, every module whose njit functions the kernel inlines or calls, and

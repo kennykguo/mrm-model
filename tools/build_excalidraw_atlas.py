@@ -9,7 +9,7 @@ import math
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "docs/diagrams/optics"
+OUT = ROOT / "local/diagrams/optics"
 REFERENCE = Path("/Users/kenny/.codex/attachments/77f624fa-6c9e-4144-9923-0a5f3e2b826b/Pasted text.txt")
 INK = "#1e1e1e"
 W, H = 2400, 1500
@@ -548,7 +548,7 @@ def build():
     d.text(140,1410,"schematic Gaussian receiver model - fast waveform distortion is not resolved by the slow loop")
 
     d = Drawing("21-model-and-evidence", "what establishes accuracy?",
-                "calculation checks establish consistency - measurements test agreement with the device", "tests/verification/test_optics.py; docs/KNOWN_ISSUES.md; archive/docs/OPTICS_CONSOLIDATION.md")
+                "calculation checks establish consistency - measurements test agreement with the device", "tests/verification/test_optics.py; docs/results/KNOWN-LIMITATIONS.md; archive/docs/OPTICS_CONSOLIDATION.md")
     d.text(150,300,"check the mathematical implementation")
     d.circle(600,670,160)
     d.text(600,625,"ring\ncalculation",True)

@@ -9,7 +9,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-OUTPUT = ROOT / "docs/variables/source-index.json"
+OUTPUT = ROOT / "docs/reference/variables/source-index.json"
 GREEK = {name for name in "alpha beta gamma delta epsilon eta theta kappa lambda mu nu pi rho sigma tau phi psi omega Gamma Delta Phi Omega".split()}
 
 
@@ -257,7 +257,7 @@ def build():
                 constants[qualified] = node.value
 
     edges = set()
-    variables = json.loads((ROOT / "docs/variables/data.json").read_text())
+    variables = json.loads((ROOT / "docs/reference/variables/data.json").read_text())
     known = {n["id"] for n in variables["nodes"]}
     record_sources, record_locations = {}, {}
     preset = ROOT / "mrm/params/presets" / f"{variables['meta']['preset']}.yaml"

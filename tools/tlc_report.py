@@ -1,6 +1,6 @@
 """Metrics report for TLC runs (archive/tlc/ca25c5e/docs/TLC_PORT_SPEC_AND_PLAN.md 2.4).
 
-    .venv/bin/python tools/tlc_report.py runs/<id> [runs/<id> ...] [--out docs/tlc/results.md]
+    .venv/bin/python tools/tlc_report.py runs/<id> [runs/<id> ...] [--out local/tlc/results.md]
 
 For each run directory: mrm's own per-ring metrics (metrics.json), the ECE496 per-ring statistics of the true lock
 error from the recorded detuning trace (p99.9, peak, rms; pm and GHz; scored from experiment.score_from_s), the
@@ -289,7 +289,7 @@ def to_markdown(summaries: list[dict], reference: list[dict] | None = None) -> s
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("runs", nargs="+", help="run directories")
-    ap.add_argument("--out", default="docs/tlc/results.md", help="Markdown output; a .json twin is written beside it")
+    ap.add_argument("--out", default="local/tlc/results.md", help="Markdown output; a .json twin is written beside it")
     ap.add_argument("--ece496-metrics", default=str(DEFAULT_ECE496_METRICS),
                     help="published ECE496 results/metrics.json for the 4-ring reference column ('' to skip)")
     args = ap.parse_args(argv)

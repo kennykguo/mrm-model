@@ -13,7 +13,7 @@ from build_excalidraw_atlas import Drawing, scene
 from build_excalidraw_equations import definitions
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "docs/diagrams/phase-math"
+OUT = ROOT / "local/diagrams/phase-math"
 TOPICS = []
 
 

@@ -1,7 +1,7 @@
 """Open-loop lock-in diagnostic for the TLC on G26 (spec Phase 3; informational, not a pass/fail gate).
 
     .venv/bin/python tools/tlc_lockin_diag.py [--ring 0] [--sweep-du 0.02] [--period-s 0.04] [--duration-s 0.08]
-                                              [--out docs/tlc/lockin_diag.md]
+                                              [--out local/tlc/lockin_diag.md]
 
 The faithful core runs as usual (dither, B2 conditioner, B3 lock-in), but the heater's DC level does not follow
 its control law: it is held at the warm-start command plus a slow sine sweep of ``sweep_du`` (power fraction), so
@@ -156,7 +156,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--sweep-du", type=float, default=0.02)
     ap.add_argument("--period-s", type=float, default=0.04)
     ap.add_argument("--duration-s", type=float, default=0.08)
-    ap.add_argument("--out", default="docs/tlc/lockin_diag.md")
+    ap.add_argument("--out", default="local/tlc/lockin_diag.md")
     args = ap.parse_args(argv)
     core, trace = run_probe(args.sweep_du, args.period_s, args.duration_s)
     cfg = P.io_load_device("g26")

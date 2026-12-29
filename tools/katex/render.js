@@ -1,4 +1,4 @@
-// Render LaTeX strings with KaTeX (the same version the viewer docs/variables/index.html loads) and report the
+// Render LaTeX strings with KaTeX (the same version the viewer docs/reference/variables/index.html loads) and report the
 // ones that fail. Used by tests/verification/test_variable_map.py.
 //
 //   node tools/katex/render.js < strings.json     # strings.json: ["\\lambda_L", ...]
