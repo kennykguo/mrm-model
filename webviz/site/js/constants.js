@@ -34,7 +34,7 @@ export function renderConstants(card, meta) {
     ['Laser', 'Lines', `${l.f0_thz.length} lines, ${l.p0_mw[0]} mW each at the module`, lp['laser.power_per_line_dbm']],
     ['Laser', 'Chip input', `× ${l.input_transmission} (${(10 * Math.log10(l.input_transmission)).toFixed(1)} dB)`, lp['optical_path.chip_input_loss_db']],
     ['Laser', 'RIN', l.rin_db_per_hz == null ? 'off' : `${l.rin_db_per_hz} dB/Hz`, lp['laser.rin_db_per_hz']],
-    ['Laser', 'Drift in this world', `${l.f_rate_hz_per_s[0]} Hz/s, random walk ${l.f_rw_hz_per_rt_s[0]} Hz/√s (nominal world: no drift)`, null],
+    ['Laser', 'Drift in this bank', `${l.f_rate_hz_per_s[0]} Hz/s, random walk ${l.f_rw_hz_per_rt_s[0]} Hz/√s (nominal world: no drift)`, null],
     ['Data path', 'Bit rate', fmt(p.bitrate_gbps, 'Gb/s'), null],
     ['Data path', 'Receiver', `link × ${p.link_transmission}; ${p.oma_sensitivity_uw} µW OMA gives Q = ${p.q_ref}`, null],
   ];
@@ -59,8 +59,8 @@ export function renderDistances(host, meta, ring) {
     }${row('Ring radius (r_ref)', fmt(d.ring_radius_um, 'µm', 3), pv['ring.geometry.radius_um'])
     }${row(`R${r} → its PD (drop side)`, `${fmt(d.ring_to_own_pd_um[r], 'µm')} (${fmt(d.ring_edge_to_own_pd_um[r], 'µm')} from the rib edge)`, pv['ring.thermal.pd_offset_um'])
     }${row(`R${r} → its driver`, fmt(d.ring_to_own_driver_um ? d.ring_to_own_driver_um[r] : null, 'µm'), pv['ring.thermal.driver_offset_um'])
-    }${row(`R${r} → aggressor site`, fmt(d.ring_to_site_um[site][r], 'µm'), pv['layout.sites'])
-    }${row(`R${r}'s PD → aggressor site`, fmt(d.pd_to_site_um[site][r], 'µm'), pv['layout.sites'])
+    }${row(`R${r} → nearby-heater position`, fmt(d.ring_to_site_um[site][r], 'µm'), pv['layout.sites'])
+    }${row(`R${r}'s PD → nearby-heater position`, fmt(d.pd_to_site_um[site][r], 'µm'), pv['layout.sites'])
     }${d.ring_to_site_um.aggressor_pd_adjacent ? row(`R${r}'s PD → stress site`, fmt(d.pd_to_site_um.aggressor_pd_adjacent[r], 'µm'), pv['layout.sites']) : ''
     }${die ? row(`R${r} → die sensor ${die} (off the map)`, fmt(d.ring_to_temp_sensor_um[die][r], 'µm'), pv['layout.sites']) : ''
     }</tbody></table>`;

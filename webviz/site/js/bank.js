@@ -12,7 +12,7 @@ const SPARK = {
   code: { label: 'heater code', get: (S, r) => S.scn.rings.heater_code.map((row) => row[r]), refs: (S) => [S.meta.devices.heater.code_lo, S.meta.devices.heater.code_hi] },
   ph: { label: 'heater power (mW)', get: (S, r) => S.scn.rings.p_heater_mw.map((row) => row[r]), refs: () => [] },
   mon: { label: 'monitor code', get: (S, r) => S.scn.rings.monitor_code.map((row) => row[r]), refs: (S) => [S.meta.devices.monitor.code_max] },
-  rel: { label: 'relOMA (dB)', get: (S, r) => S.scn.rings.reloma_db.map((row) => row[r]), refs: () => [] },
+  rel: { label: 'Ring contrast (dB)', get: (S, r) => S.scn.rings.reloma_db.map((row) => row[r]), refs: () => [] },
 };
 
 const SPARK_COPY = {
@@ -68,10 +68,10 @@ export class BankView {
     const sp = SPARK[this.kind];
     const [question, description] = SPARK_COPY[this.kind];
     this.card.querySelector('[data-role=spark-question]').textContent = question;
-    this.card.querySelector('[data-role=spark-description]').textContent = description + ' Read the last column left to right across the whole run; the vertical line marks the scrubber. Each row has its own vertical scale, so compare numbers in the table to judge magnitudes.';
+    this.card.querySelector('[data-role=spark-description]').textContent = description + ' Read the last column left to right across the whole run; the vertical line marks the time slider. Each row has its own vertical scale, so compare numbers in the table to judge magnitudes.';
     let h = '<thead><tr><th scope="col">Ring</th><th scope="col">Line (declared → on)</th><th scope="col">Lock state</th>' +
       '<th scope="col">Detuning (pm)</th><th scope="col">Lock error (pm)</th><th scope="col">Ring (°C)</th><th scope="col">PD (°C)</th>' +
-      '<th scope="col">Heater code</th><th scope="col">Heater (mW)</th><th scope="col">Monitor code</th><th scope="col">relOMA (dB)</th>' +
+      '<th scope="col">Heater code</th><th scope="col">Heater (mW)</th><th scope="col">Monitor code</th><th scope="col">ring contrast (dB)</th>' +
       '<th scope="col">BER</th><th scope="col">Loop gain</th>' +
       `<th scope="col">${esc(sp.label)} over the run</th></tr></thead><tbody>`;
     for (let r = 0; r < S.nR; r++) {

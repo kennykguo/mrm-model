@@ -90,7 +90,7 @@ const LIMIT_PLOTS = {
   ],
   "selfheat": [
     "How close is optical self-heating to its stability boundary?",
-    "One minus the self-heating loop gain, evaluated only at saved key frames. Zero marks the local static stability boundary; negative values indicate an unstable equilibrium."
+    "One minus the self-heating loop gain, evaluated only at saved snapshots. Zero marks the local static stability boundary; negative values indicate an unstable equilibrium."
   ]
 };
 

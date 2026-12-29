@@ -35,6 +35,9 @@ const names = {
   max_abs_lock_error_pm: "Peak lock error (pm)",
   excursion_max_s: "Longest loss of lock (s)",
   ber_mean: "Mean predicted BER",
+  wrong_line_rings: "Rings on a wrong laser line",
+  fsr_hop_events: "Jumps to another resonance order",
+  monitor_error_pct: "Monitor reading error (%)",
   mean_reloma: "Mean relative optical modulation",
   max_window_ber: "Highest window BER",
   bits: "Bits sent",
@@ -299,3 +302,130 @@ export function deviceLabel(preset) {
   }
   return preset;
 }
+
+// Plain-English names. Each controller reads a ring's monitor photodiode and sets its heater.
+Object.assign(names, {
+  tlc: 'Thermal lock controller (original)',
+  tlc_arm2: 'Thermal lock controller (tuned for this transmitter)',
+  tlc_software_strict_aligned_thermal_fade: 'Thermal lock controller with fade recovery',
+  tlc_pi: 'Thermal lock controller, simple PI version',
+  tlc_wdm: 'Wavelength search, then thermal lock controller',
+  pi_lock_c: 'PI feedback',
+  pi_lock: 'PI feedback',
+  my_integral_lock: 'Integral-only feedback (tutorial)',
+  wdm_supervisor: 'Wavelength search at start-up',
+  mpc_c: 'Model predictive control',
+  kalman_lqg_c: 'Kalman filter with LQG feedback',
+  dither_lockin_c: 'Dither and lock-in feedback',
+  'Open loop': 'No controller (heaters held fixed)',
+  run: 'Single run',
+  mc: 'Many sampled banks (Monte Carlo)',
+  sweep: 'Parameter sweep',
+  acceptance: 'Acceptance test',
+  compare: 'Controller comparison',
+  robust: 'Uncertain conditions',
+  quasi_static: 'Steady-state survey',
+  warm: 'Starts already locked',
+  cold: 'Starts cold and unlocked',
+});
+
+// What each experiment does to the transmitter, and what a reader should look for. Keyed by the recorded name.
+const experiments = {
+  tlc_fallback: ['Controller forced into its backup PI mode at 30 ms',
+    'Nothing disturbs the chip. At 30 ms the controller is told its main estimator has failed, so it hands over to a simple PI loop. Look for whether the rings stay locked through the handover.'],
+  tlc_xpu_step: ['Die warms after a processor power step',
+    'A neighbouring processor steps up its power and the whole die warms at 120 K/s. Every ring drifts the same way; look for how far the lock error moves before the heaters catch up.'],
+  tlc_ext_common_aggressor: ['Whole die warms by 3 K',
+    'All eight rings warm together by 3 K at 2200 K/s. Look for whether a shared temperature change is cancelled as well as a local one.'],
+  tlc_ext_kick: ['Whole die jumps 10 K in 20 µs',
+    'A deliberately harsh stress test: the die temperature jumps 10 K faster than the controller can act. Look for whether the rings come back to their own laser lines.'],
+  tlc_ext_pd_fault: ['Ring 1 loses its monitor photodiode from 20 to 70 ms',
+    'The controller is blind on ring 1 for 50 ms. Look for whether ring 1 holds its position and whether its neighbours are disturbed.'],
+  tlc_squelch: ['Data stops on every ring from 10 to 30 ms',
+    'With no data the modulator junctions and drivers make less heat, so the rings cool. Look for the lock error when the data stops and again when it returns.'],
+  steady_tlc_faithful: ['Hold lock with nothing changing',
+    'A quiet baseline at 25 °C with no disturbance. Any lock error here is the controller’s own noise and probing; compare the other experiments with this one.'],
+  steady_tlc: ['Hold lock with nothing changing', 'A quiet baseline at 25 °C with no disturbance.'],
+  steady_tlc_pi: ['Hold lock with nothing changing', 'A quiet baseline at 25 °C with no disturbance.'],
+  steady_pi_lock: ['Hold lock with nothing changing',
+    'A quiet baseline at 25 °C with no disturbance. Any lock error here is the controller’s own noise.'],
+  tlc_hotspot_and_fade: ['Optical power drops 3 dB while a heater beside the monitors is hottest',
+    'Two problems at once: local heating moves the rings while the light the controller measures halves. Look for whether the controller mistakes the power drop for detuning.'],
+  tlc_power_step: ['Optical input power drops by 3 dB at 10 ms',
+    'The light entering the chip halves, as after a fibre is disturbed. The rings absorb less light and cool, and the monitor signal halves. Look for a lock-error step at 10 ms.'],
+  tlc_aligned_one_db: ['Optical input power drops by 1 dB at 10 ms',
+    'The light entering the chip falls by about a fifth. Look for a lock-error step at 10 ms and how quickly it is removed.'],
+  tlc_laser_drift: ['Laser wavelengths drift slowly',
+    'A day of laser drift, compressed into 0.2 s. The rings must follow their lasers; look for a lock error that stays inside the band while the heater power changes.'],
+  tlc_a1: ['A nearby heater switches on and off',
+    'A heat source 30 µm from ring 0 runs one on/off cycle. Ring 0 is disturbed most and far rings least; look for the lock error of ring 0 at each edge.'],
+  tlc_nearby_heater_cycle: ['A nearby heater switches on and off',
+    'A heat source 30 µm from ring 0 runs one on/off cycle. Ring 0 is disturbed most and far rings least.'],
+  tlc_a1_pd_adjacent: ['A heater beside the monitor photodiodes switches on and off',
+    'The heat source sits beside ring 0’s monitor photodiode, so it warms the sensor as well as the ring. Look for a false reading that pulls the ring off target.'],
+  tlc_monitor_heater_cycle: ['A heater beside the monitor photodiodes switches on and off',
+    'The heat source sits beside ring 0’s monitor photodiode, so it warms the sensor as well as the ring.'],
+  tlc_cold: ['Find and lock every ring from a cold start',
+    'The heaters start off at 25 °C with every ring far from its laser. Look for how long each ring takes to lock and whether it locks to its own laser line.'],
+  tlc_cold_campaign: ['Cold start across eight sampled banks',
+    'The cold start is repeated on eight banks with randomly sampled manufacturing differences. Look for how many banks lock every ring.'],
+  tlc_cold_wdm: ['Cold start with the wavelength search choosing the lines',
+    'A comparison run: a wavelength search assigns each ring a laser line before feedback begins.'],
+  a1_pi_lock: ['A nearby heater switches on and off', 'A heat source 30 µm from ring 0 runs one on/off cycle under simple PI feedback.'],
+  nearby_heater_cycle_pi_lock: ['A nearby heater switches on and off', 'A heat source 30 µm from ring 0 runs one on/off cycle under simple PI feedback.'],
+  acc_a1_slide10_aggressor: ['A nearby heater switches on and off',
+    'Acceptance test. A heat source 30 µm from ring 0 cycles on and off; the rings must stay inside the lock band.'],
+  acc_a2_808_aggressor: ['A nearby heater ramps up and down repeatedly',
+    'Acceptance test. The nearby heat source ramps at 808 °C/s, a faster edge than the single cycle.'],
+  acc_a3_laser_sweep: ['Laser wavelength sweeps across the ring resonance',
+    'Acceptance test. The laser is swept instead of the ring, which traces the resonance shape through the monitor.'],
+  acc_a4_soak: ['Slow heat-and-cool cycle of the whole bank',
+    'Acceptance test. A 30-hour temperature cycle, compressed 100×, checks that the heaters have enough range at both extremes.'],
+  acc_a6_connector_remate: ['Optical connector unplugged and reconnected',
+    'Acceptance test. The input light changes in steps as a fibre connector is re-mated.'],
+  acc_a7_reloma_plane: ['Optical contrast across temperature and bias',
+    'A steady-state survey, not a time recording: the best contrast each ring can give at each temperature and junction bias.'],
+  acc_b1_squelch: ['Data stops on every ring from 10 to 30 ms',
+    'Acceptance test. With no data the junctions and drivers make less heat, so the rings cool.'],
+  acc_b2_laser_failover: ['Switch to the backup laser',
+    'Acceptance test. One laser line drops out and its spare takes over at a slightly different wavelength.'],
+  acc_b3_xpu_power_step: ['Die warms after a processor power step',
+    'Acceptance test. A neighbouring processor steps up its power and the whole die warms.'],
+  acc_b5_cold_start: ['Find and lock every ring after power-up',
+    'Acceptance test. The cold start is run at ambient temperatures from 0 to 105 °C.'],
+  case_clock_test: ['Simulator check: time step at warm and cold start', 'A software check of the simulator, not a controller result.'],
+  t_nojit: ['Simulator check: run without compiled code', 'A software check of the simulator, not a controller result.'],
+  compare_locks: ['Compare controllers while a nearby heater cycles', 'Three controllers face the same nearby-heater cycle.'],
+  mc_pi_lock: ['Hold lock across many sampled banks', 'The quiet baseline repeated on banks with randomly sampled manufacturing differences.'],
+  nearby_heater_mc: ['A nearby heater cycles, across eight sampled banks',
+    'The nearby-heater cycle repeated on eight banks with randomly sampled manufacturing differences.'],
+  ones_density_steps: ['The fraction of ones in the data changes in steps',
+    'More ones means a different average junction heat and average light in the ring. Look for a lock-error step at each change.'],
+  quasi_static_g26: ['Steady-state survey across temperature and bias', 'A steady-state survey, not a time recording.'],
+  robust_pi_lock: ['A nearby heater cycles, with uncertain heating conditions', 'The nearby-heater cycle repeated while the thermal assumptions are varied.'],
+  soak_reuse_certificate: ['Check that the compressed temperature cycle is valid', 'A software check that the 100× time compression of the slow temperature cycle does not change the result.'],
+  soak_window_hot: ['Hot end of the slow temperature cycle', 'Only the hottest part of the 30-hour temperature cycle, where the heaters have least room left.'],
+  sweep_hypotheses: ['A nearby heater cycles, for several device assumptions', 'The nearby-heater cycle repeated for different resonance spacings and thermal responses.'],
+  sweep_pi_gains: ['A nearby heater cycles, for several PI gains', 'The nearby-heater cycle repeated for a grid of feedback gains.'],
+  swing_none: ['Data stops on ring 0, without the die temperature sensor', 'A comparison for the drive-interruption walkthrough.'],
+  swing_probe: ['Data stops on ring 0, with the die temperature sensor', 'A comparison for the drive-interruption walkthrough.'],
+  swing_pulse: ['Data stops on ring 0 for 2 ms',
+    'The worked example from the tutorial. Ring 0 stops modulating for 2 ms, cools slightly, and must be brought back.'],
+  swing_pulse_mc: ['Data stops on ring 0 for 2 ms, across sampled banks', 'The tutorial pulse repeated on banks with randomly sampled manufacturing differences.'],
+  swing_pulse_sweep: ['Data stops on ring 0 for 2 ms, at two resonance splittings', 'The tutorial pulse repeated for two amounts of resonance splitting.'],
+};
+const slugOf = (id) => {
+  const slug = String(id || '').split('/').pop().split('__')[0];
+  return /^\d{8}T\d/.test(slug) || !slug.includes('-') ? '' : slug;
+};
+const units = [[/(\d)(ms|us|db|k|c)\b/g, (_, n, u) => n + ' ' + { ms: 'ms', us: 'µs', db: 'dB', k: 'K', c: '°C' }[u]], [/\bpi\b/g, 'PI'], [/\bg26\b/g, 'G26'], [/\bjit\b/g, 'JIT']];
+/** Readable experiment name: the written title, else the run folder's own phrase, else the tidied identifier. */
+export function experimentTitle(name, id) {
+  if (experiments[name]) return experiments[name][0];
+  const slug = slugOf(id);
+  if (!slug) return label(name);
+  const text = units.reduce((s, [a, b]) => s.replace(a, b), slug.replaceAll('-', ' '));
+  return text[0].toUpperCase() + text.slice(1);
+}
+export const experimentPurpose = (name) => experiments[name]?.[1] || '';
+Object.assign(names, { worlds: 'Sampled banks', nominal: 'Nominal bank (design values)', main: 'Main run' });

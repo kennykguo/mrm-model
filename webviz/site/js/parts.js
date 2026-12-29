@@ -8,6 +8,53 @@ import { relayoutPlot, plotBase, axis, PLOT_CONFIG, token, renderPlot } from './
 import { Tiles, TimeStack, esc, cat, colOf, K0 } from './ui.js';
 import { DEFS, lineStatus, drawComb, drawBusMatrix, drawAssign, drawScatter, moveScatter, baseLayout } from './panels.js';
 
+// What a healthy trace looks like on each plot, so a reader has something to judge it against.
+// "Cause" rows are inputs: they are neither good nor bad, and are there to line up with the response.
+const REFERENCE = {
+  'detuning (pm)': 'Good: a flat line at the ring’s working point, inside the dashed band. A jump of several hundred pm means the ring let go of its laser.',
+  'lock error (pm)': 'Good: stays between the dashed lines after start-up, and returns quickly after a disturbance. Outside them the ring counts as unlocked.',
+  'ring (°C)': 'Good: nearly flat. The controller holds the ring at one temperature, so a disturbance should show up in heater power instead of here.',
+  'absorbed (mW)': 'No limit of its own. A sudden change means the ring moved on or off its laser, or the input light changed.',
+  'ring contrast (dB)': 'Good: close to the dotted best-stable trace, and steady. A drop of 3 dB halves the contrast.',
+  'OMA lost (dB)': 'Good: near 0 dB. Around 3 dB half the available contrast is gone; compare with the bit error rate to see whether that matters.',
+  'branch': 'Good: constant. A flip means the resonance crossed to the other side of its laser, which normally goes with a loss of lock.',
+  'loop gain': 'Good: well below the line at 1. At 1 the ring’s own absorbed light can run away thermally (bistability).',
+  'code': 'Good: away from both ends of the range (0 and full code), with room to move either way.',
+  'headroom (code)': 'Good: well above 0. At 0 the heater is at a rail and the controller can no longer correct in that direction.',
+  'voltage (V)': 'Good: below the full-scale line.',
+  'current (mA)': 'No limit of its own; the shared supply limit is in the last plot of this tab.',
+  'R (Ω)': 'For information: it follows heater temperature. There is no good or bad value.',
+  'power (mW)': 'Good: well below the dashed full-code trace. The gap is the heating the controller still has in reserve.',
+  'heater (°C)': 'For information. It moves with heater power and is hotter than the ring.',
+  'step (code)': 'Good: small and steady. Large spikes mean the controller is reacting hard or hunting.',
+  'supply (%)': 'Good: below the 100 % line. At 100 % the eight heaters share a limited supply and none gets what it asked for.',
+  'drop (µW)': 'Good: steady. This is the only light the controller measures, so a fall here blinds it.',
+  'current (µA)': 'Good: the total sits far above the dark current, so the reading is mostly light.',
+  'dark (nA)': 'Good: tiny beside the signal current above. It only matters when the photodiode is hot or the light is weak.',
+  'PD (°C)': 'For information. A rise here raises dark current and can bias the reading.',
+  'ADC (code)': 'Good: comfortably between 0 and full scale. At full scale the reading is clipped; near 0 it is lost in noise.',
+  'over-range (%)': 'Good: 0 %. Anything above means clipped readings reached the controller.',
+  'noise (code RMS)': 'Good: small beside the change in ADC code the controller needs to see.',
+  'into chip (mW)': 'Cause, not a result: flat unless the experiment changes the laser or the input loss.',
+  'f − grid (MHz)': 'Cause, not a result: 0 unless the experiment moves the laser.',
+  'own line at ring (mW)': 'Good: steady. Later rings receive a little less because earlier rings and the waveguide take some.',
+  'declared line': 'Good: ring n holds line n and does not change after start-up.',
+  'line on (−1 none)': 'Good: equal to the assigned line. −1 means the ring is not on any laser.',
+  'status': 'Good: 0. A value of 1 is a ring on a neighbour’s laser (a failure); −1 is a ring on no laser.',
+  'input (code)': 'Good: steady and inside the ADC range. This is everything the controller knows.',
+  'output (code)': 'Good: command, register and DAC code lie on top of each other. A gap means the request was clipped or delayed.',
+  '|cmd − DAC| (code)': 'Good: near 0. A large value means the applied code is not what was requested.',
+  'ones density': 'Cause, not a result: 0.5 for balanced data unless the experiment changes it.',
+  'BER': 'Good: below the limit line. 0.5 means the link carries no information.',
+  'OMA bus out (µW)': 'Good: above the marked floor. Below it the receiver cannot meet the bit-error limit.',
+  'OMA at Rx (µW)': 'Good: above the receiver’s sensitivity marker.',
+  'ER (dB)': 'Higher is better. It falls toward 0 dB as the ring drifts off its working point.',
+  'IL (dB)': 'Lower is better, but it trades against extinction ratio. Look for steadiness.',
+  'bias (V)': 'Cause, not a result: flat unless the experiment changes the bias.',
+  'errors so far': 'Good: stays far below 1, meaning no bit error is expected over the whole run.',
+};
+
+
 const toCelsius = (kelvin) => (kelvin == null ? null : kelvin - K0);
 // helpers on the scenario object S (the same names as in js/panels.js)
 const ringsOf = (S) => S.scn.rings;                     // per-ring traces [frame][ring] (scenario_<id>.json)
@@ -41,14 +88,14 @@ const PARTS = [
         hlines: (S) => [{ y: S.thr, label: `±${S.thr} pm`, color: token('--series-3') }, { y: -S.thr, color: token('--series-3') }] },
       { title: 'ring (°C)', question: "How does the ring temperature change?", description: "The model’s mode-weighted ring temperature, averaged within each frame.", ring: (S, q) => [tr(colOf(ringsOf(S).t_ring_k, q).map(toCelsius), 'ring temperature', { unit: '°C' })] },
       { title: 'absorbed (mW)', question: "How much optical power heats the ring?", description: "Light absorbed in the ring and converted to heat, averaged within each frame.", ring: (S, q) => [tr(colOf(ringsOf(S).p_abs_mw, q), 'absorbed light', { unit: 'mW' })] },
-      { title: 'relOMA (dB)', question: "How much data contrast does the ring preserve?", description: "Higher means more contrast at the ring. Use bus-output OMA and predicted BER to judge the receiver. In the single-ring view, the dotted trace is the model’s best stable value.", ring: (S, q, one) => [tr(colOf(ringsOf(S).reloma_db, q), 'relOMA', { unit: 'dB' })].concat(one ? [tr(colOf(ringsOf(S).oracle_reloma_db, q), 'oracle (best stable)', { unit: 'dB', color: cat(1), dash: 'dot' })] : []) },
-      { title: 'OMA lost (dB)', question: "How much data contrast is lost?", description: "Best stable relOMA minus actual relOMA. Zero means the ring preserves the best available contrast. A 3 dB loss leaves about half that contrast.", hlines: () => [{ y: 0, label: '0 dB: best available contrast' }], ring: (S, q) => [tr(ringsOf(S).oracle_reloma_db.map((row, f) => row[q] == null || ringsOf(S).reloma_db[f][q] == null ? null : row[q] - ringsOf(S).reloma_db[f][q]), 'oracle − relOMA', { unit: 'dB' })] },
+      { title: 'ring contrast (dB)', question: "How much data contrast does the ring preserve?", description: "Higher means more contrast at the ring. Use bus-output OMA and predicted BER to judge the receiver. In the single-ring view, the dotted trace is the model’s best stable value.", ring: (S, q, one) => [tr(colOf(ringsOf(S).reloma_db, q), 'ring contrast', { unit: 'dB' })].concat(one ? [tr(colOf(ringsOf(S).oracle_reloma_db, q), 'best stable', { unit: 'dB', color: cat(1), dash: 'dot' })] : []) },
+      { title: 'OMA lost (dB)', question: "How much data contrast is lost?", description: "Best stable ring contrast minus actual ring contrast. Zero means the ring preserves the best available contrast. A 3 dB loss leaves about half that contrast.", hlines: () => [{ y: 0, label: '0 dB: best available contrast' }], ring: (S, q) => [tr(ringsOf(S).oracle_reloma_db.map((row, f) => row[q] == null || ringsOf(S).reloma_db[f][q] == null ? null : row[q] - ringsOf(S).reloma_db[f][q]), 'oracle − relOMA', { unit: 'dB' })] },
       { title: 'branch', question: "Which side of the laser is the resonance on?", description: "+1 means resonance at a longer wavelength; −1 means shorter. This sign alone does not prove stability.", ring: (S, q) => [tr(colOf(ringsOf(S).detuning_pm, q).map((v) => (v == null ? null : v > 0 ? 1 : -1)), 'branch (+1 red, −1 blue)', { shape: 'hv', fmt: '.0f' })],
         range: [-1.4, 1.4] },
-      { title: 'loop gain', question: "Does optical self-heating restore or amplify a disturbance?", description: "The local self-heating loop gain at the saved key frames. Below 1 is thermally stable; 1 is the local stability limit.", ring: (S, q) => [tr(devicesOf(S).key.selfheat_loop_gain.map((row) => row[q]), 'self-heating loop gain', { x: keyT(S), mode: 'lines+markers', marker: { size: 4 } })],
+      { title: 'loop gain', question: "Does optical self-heating restore or amplify a disturbance?", description: "The local self-heating loop gain at the saved saved snapshots. Below 1 is thermally stable; 1 is the local stability limit.", ring: (S, q) => [tr(devicesOf(S).key.selfheat_loop_gain.map((row) => row[q]), 'self-heating loop gain', { x: keyT(S), mode: 'lines+markers', marker: { size: 4 } })],
         hlines: () => [{ y: 1, label: 'stability limit 1' }] },
     ],
-    note: (S) => `Branch: +1 when the resonance is red of its line (the hot branch: more heat moves it away from the line), −1 when blue. Loop gain at the ${S.keys.length} key frames; below 1 the ring's own heating is stable.`,
+    note: (S) => `Branch: +1 when the resonance is red of its line (the hot branch: more heat moves it away from the line), −1 when blue. Loop gain at the ${S.keys.length} saved snapshots; below 1 the ring's own heating is stable.`,
     bist: true,
   },
   {
@@ -94,17 +141,17 @@ const PARTS = [
     panels: [
       { title: 'into chip (mW)', question: "How much optical power enters the chip on each line?", description: "Input power after chip coupling, with one trace per laser line. These are powers at the chip input, before upstream rings take light.", common: (S) => devicesOf(S).laser.p_chip_mw[0].map((_, l) => tr(colOf(devicesOf(S).laser.p_chip_mw, l), `L${l}`, { unit: 'mW', color: cat(l), group: `L${l}`, legend: true })) },
       { title: 'f − grid (MHz)', question: "Does a laser move away from its grid frequency?", description: "Each line’s frequency offset from its nominal grid position, in MHz. Zero means no frequency shift.", common: (S) => devicesOf(S).laser.f_dev_mhz[0].map((_, l) => tr(colOf(devicesOf(S).laser.f_dev_mhz, l), `L${l}`, { unit: 'MHz', color: cat(l), group: `L${l}`, legend: false })) },
-      { title: 'own line at ring (mW)', question: "How much of the assigned laser line reaches each ring?", description: "Power on the declared line after attenuation by upstream rings and the bus waveguide.", ring: (S, q) => [tr(colOf(ringsOf(S).p_in_mw, q), 'light in on its declared line', { unit: 'mW' })] },
-      { title: 'declared line', question: "Which laser line has the controller assigned?", description: "The declared line index over time. A declaration is an assignment, not proof that the ring is resonant with that line.", ring: (S, q) => [tr(colOf(ringsOf(S).declared_line, q), 'declared line', { shape: 'hv', fmt: '.0f' })] },
-      { title: 'line on (−1 none)', question: "Which laser line is the ring actually near?", description: "The nearest line within one linewidth of resonance; −1 means none. Compare this index with the declared line.", ring: (S, q) => [tr(colOf(ringsOf(S).line_on, q), 'line it sits on', { shape: 'hv', fmt: '.0f' })] },
+      { title: 'own line at ring (mW)', question: "How much of the assigned laser line reaches each ring?", description: "Power on the assigned line after attenuation by upstream rings and the bus waveguide.", ring: (S, q) => [tr(colOf(ringsOf(S).p_in_mw, q), 'light in on its declared line', { unit: 'mW' })] },
+      { title: 'declared line', question: "Which laser line has the controller assigned?", description: "The assigned line index over time. A declaration is an assignment, not proof that the ring is resonant with that line.", ring: (S, q) => [tr(colOf(ringsOf(S).declared_line, q), 'declared line', { shape: 'hv', fmt: '.0f' })] },
+      { title: 'line on (−1 none)', question: "Which laser line is the ring actually near?", description: "The nearest line within one linewidth of resonance; −1 means none. Compare this index with the assigned line.", ring: (S, q) => [tr(colOf(ringsOf(S).line_on, q), 'line it sits on', { shape: 'hv', fmt: '.0f' })] },
       { title: 'status', question: "Is the ring near its assigned line?", description: "0 means its assigned line, 1 means a foreign line, and −1 means no line within one linewidth. This is a line-assignment check, not the lock-error test.", ring: (S, q) => [tr(S.tMs.map((_, f) => { const st = lineStatus(S, q, f); return st.bad ? 1 : st.flag ? -1 : 0; }), 'status: 0 own line, 1 foreign, −1 none', { shape: 'hv', fmt: '.0f' })],
         range: [-1.4, 1.4] },
     ],
     note: () => 'Status: 0 = on its own line, 1 = on a foreign line (within 1 FWHM of another line: it would carry another channel), −1 = on no line. Line indices: L0 is the reddest line.',
     extra: {
-      html: '<h3>Where does light disappear along the bus?</h3><p class="sub">Read time horizontally and bus segments vertically, from input to output. Stronger color means more total optical power across all laser lines. Compare successive rows to see what remains after each ring; the vertical line marks the scrubber.</p><div class="plot busrun"></div>' +
-        '<h3>Where do the rings sit relative to the laser comb?</h3><p class="sub">Each curve is one ring’s through spectrum at the nearest key frame, averaged over its data. Dips locate resonances; vertical lines locate laser wavelengths and label their chip-input power. The selected ring is thicker. These are individual ring spectra, not the combined bus transmission.</p><div class="plot comb"></div>' +
-        '<div class="grid2 tight"><div><h3>How much of each laser line reaches each ring?</h3><p class="sub">Columns are laser lines; rows follow the rings along the bus. Cell values show incoming power in mW at the nearest key frame. Compare down a column to see attenuation by upstream rings and the waveguide.</p><div class="plot busmat"></div></div>' +
+      html: '<h3>Where does light disappear along the bus?</h3><p class="sub">Read time horizontally and bus segments vertically, from input to output. Stronger color means more total optical power across all laser lines. Compare successive rows to see what remains after each ring; the vertical line marks the time slider.</p><div class="plot busrun"></div>' +
+        '<h3>Where do the rings sit relative to the laser comb?</h3><p class="sub">Each curve is one ring’s through spectrum at the nearest saved snapshot, averaged over its data. Dips locate resonances; vertical lines locate laser wavelengths and label their chip-input power. The selected ring is thicker. These are individual ring spectra, not the combined bus transmission.</p><div class="plot comb"></div>' +
+        '<div class="grid2 tight"><div><h3>How much of each laser line reaches each ring?</h3><p class="sub">Columns are laser lines; rows follow the rings along the bus. Cell values show incoming power in mW at the nearest saved snapshot. Compare down a column to see attenuation by upstream rings and the waveguide.</p><div class="plot busmat"></div></div>' +
         '<div><div class="sub2">Line assignment at this frame</div><div class="tablewrap"><table class="mini assign"></table></div></div></div>',
       once: (host, S) => drawBusRun(host.querySelector('.busrun'), S),
       update: (host, S, r, k, f) => { drawComb(host.querySelector('.comb'), S, r, k); drawBusMatrix(host.querySelector('.busmat'), S, r, k); drawAssign(host.querySelector('.assign'), S, f); moveBusCursor(host.querySelector('.busrun'), S, f); },
@@ -130,7 +177,7 @@ const PARTS = [
       return `Timing chain: the ADC integrates ${us(t.adc_window_ticks)} and gives a code every ${us(t.adc_period_ticks)}, ${us(t.adc_latency_ticks)} later; the controller steps every ${us(t.controller_period_ticks)} (latency ${us(t.controller_latency_ticks || 0)}); the DAC output follows ${us(t.dac_latency_ticks)} after the latch.`;
     },
     extra: {
-      html: '<h3>Can the monitor reading distinguish the true operating point?</h3><p class="sub">Each dot pairs true detuning with the released monitor code for one frame. In All 8 mode, colors identify rings; larger dots mark their scrubber frames. In single-ring mode, color shows time. Where readings repeat at different detunings, the code alone is ambiguous. The controller receives the code, not the true detuning.</p><div class="plot scatter"></div>',
+      html: '<h3>Can the monitor reading distinguish the true operating point?</h3><p class="sub">Each dot pairs true detuning with the released monitor code for one frame. In All 8 mode, colors identify rings; larger dots mark their time slider frames. In single-ring mode, color shows time. Where readings repeat at different detunings, the code alone is ambiguous. The controller receives the code, not the true detuning.</p><div class="plot scatter"></div>',
       update: (host, S, r, k, f, all) => drawScatter(host.querySelector('.scatter'), S, r, f, all),
       perFrame: (host, S, r, k, f, all) => moveScatter(host.querySelector('.scatter'), S, r, f, all),
     },
@@ -138,10 +185,10 @@ const PARTS = [
   {
     id: 'data', label: 'Data path', tiles: 'data',
     question: 'Is the data link good?',
-    explain: 'NRZ data on every ring. The BER comes from the OMA of the declared line at the bus output (mrm.plant.datapath).',
+    explain: 'NRZ data on every ring. The BER comes from the OMA of the assigned line at the bus output (mrm.plant.datapath).',
     panels: [
       { title: 'ones density', question: "What fraction of transmitted bits are ones?", description: "Mean ones density in the selected data stream. A value of 0.5 means equal proportions of zeros and ones.", ring: (S, q) => [tr(colOf(devicesOf(S).datapath.ones_density, q), 'ones density', { fmt: '.4f' })] },
-      { title: 'BER', question: "What bit-error rate does the model predict?", description: "Predicted BER of the declared line, averaged within each frame and shown on a logarithmic axis. The reference line marks the run’s BER limit.", log: true, ring: (S, q) => [tr(colOf(ringsOf(S).ber, q).map((v) => (v == null ? null : Math.max(v, 1e-300))), 'BER', { fmt: '.3g' })], hlines: (S) => [{ y: S.scn.summary.ber_limit, label: `Above ${S.scn.summary.ber_limit}: exceeds BER limit` }] },
+      { title: 'BER', question: "What bit-error rate does the model predict?", description: "Predicted BER of the assigned line, averaged within each frame and shown on a logarithmic axis. The reference line marks the run’s BER limit.", log: true, ring: (S, q) => [tr(colOf(ringsOf(S).ber, q).map((v) => (v == null ? null : Math.max(v, 1e-300))), 'BER', { fmt: '.3g' })], hlines: (S) => [{ y: S.scn.summary.ber_limit, label: `Above ${S.scn.summary.ber_limit}: exceeds BER limit` }] },
       { title: 'OMA bus out (µW)', question: "How much optical separation remains between zero and one?", description: "Optical modulation amplitude (OMA): the difference between the two data power levels at the bus output.", hlines: (S, q) => omaLimit(S, q), ring: (S, q) => [tr(colOf(ringsOf(S).oma_uw, q), 'OMA at the bus output', { unit: 'µW' })] },
       { title: 'OMA at Rx (µW)', question: "How much of that data contrast reaches the receiver?", description: "Bus-output OMA after link attenuation. Higher gives the receiver more contrast. The marker uses the selected ring’s steady-signal BER target when available.", ring: (S, q) => [tr(colOf(ringsOf(S).oma_uw, q, settingsOf(S).datapath.link_transmission), 'OMA at the receiver', { unit: 'µW' })], hlines: (S, q) => omaLimit(S, q, true) },
       { title: 'ER (dB)', question: "How different are the optical one and zero levels?", description: "Extinction ratio (ER), expressed in dB: the ratio of the higher optical level to the lower level.", ring: (S, q) => [tr(colOf(ringsOf(S).er_db, q), 'extinction ratio', { unit: 'dB' })] },
@@ -240,7 +287,7 @@ export class PartsView {
           });
           traces = compare(0);
           const copy = {
-            'oracle (best stable)': ['How does the best stable modulation compare across rings?', 'The model’s best stable normalized modulation at the same instants. Compare with each ring’s actual relOMA above.'],
+            'best stable': ['How does the best stable modulation compare across rings?', 'The model’s best stable normalized modulation at the same instants. Compare with each ring’s actual ring contrast above.'],
             'at full code': ['How much power could each heater deliver at full code?', 'Available power at each heater’s current temperature. Compare with actual power above to see remaining authority.'],
             'signal': ['How much photodiode current comes from light alone?', 'Signal photocurrent for every ring, excluding dark current. Compare with total current above and dark current below.'],
             'register': ['What heater code is latched for each ring?', 'The heater register after command clipping and latching. Compare with requested commands above and applied DAC codes below.'],
@@ -257,7 +304,7 @@ export class PartsView {
       if (pn.common) traces = traces.concat(pn.common(S, r, this.all));
       let description = pn.description;
       if (this.all && pn.ring) description = description.replace(/In the single-ring view, compare controller command, register, and applied DAC code\./, 'Controller command for each ring; compare with register and DAC rows below.').replace(/ The band shows[^.]*\./, '').replace(/; the band shows[^.]*\./, '.').replace(/ In the single-ring view,[^.]*\./, '').replace(/ The single-ring view[^.]*\./, '');
-      return [{ title: pn.title, question: pn.question, description, traces, hlines: pn.hlines ? pn.hlines(S, r, this.all) : [], log: pn.log, range: pn.range }, ...extraPanels];
+      return [{ title: pn.title, question: pn.question, description, reference: REFERENCE[pn.title], traces, hlines: pn.hlines ? pn.hlines(S, r, this.all) : [], log: pn.log, range: pn.range }, ...extraPanels];
     });
   }
 

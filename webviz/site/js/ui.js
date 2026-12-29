@@ -52,7 +52,7 @@ export class Tiles {
     this.rings = rings;
     this.host.classList.toggle('comparison', rings > 0);
     if (rings) {
-      this.host.innerHTML = '<div class="tablewrap"><table class="summary snapshot"><thead><tr><th scope="col">At the scrubber frame</th>' +
+      this.host.innerHTML = '<div class="tablewrap"><table class="summary snapshot"><thead><tr><th scope="col">At the time slider frame</th>' +
         Array.from({ length: rings }, (_, r) => `<th scope="col" class="${r === selected ? 'selc' : ''}"><span class="sw" style="background:${cat(r)}"></span>R${r}</th>`).join('') +
         '</tr></thead><tbody>' + defs.map((d) => `<tr><th scope="row"><div class="mn">${esc(d.label)}</div><div class="md">${esc(d.note || '')}</div></th>` +
           Array.from({ length: rings }, (_, r) => `<td class="${r === selected ? 'selc' : ''}"><div class="tv"></div><div class="tf"></div></td>`).join('') + '</tr>').join('') + '</tbody></table></div>';
@@ -120,7 +120,9 @@ export class TimeStack {
     const n = panels.length;
     this.captionLayer.innerHTML = panels.map((p) => `<section class="plot-caption"><div class="plot-caption-heading">` +
       (p.question ? `<h3>${esc(p.question)}</h3>` : '') + `<span>${esc(p.title)}</span></div>` +
-      (p.description ? `<p>${esc(p.description)}</p>` : '') + '</section>').join('');
+      (p.verdict ? `<p class="plot-verdict"><span class="chip ${p.verdict.kind}">${p.verdict.kind === 'good' ? 'In range' : 'Out of range'}</span> ${esc(p.verdict.text)}</p>` : '') +
+      (p.description ? `<p>${esc(p.description)}</p>` : '') +
+      (p.reference ? `<p class="plot-reference">${esc(p.reference)}</p>` : '') + '</section>').join('');
     this.captions = [...this.captionLayer.children];
     window.MathText?.refresh(this.captionLayer);
     this.captionHeights = this.captions.map((el) => Math.ceil(el.getBoundingClientRect().height) || 24);
@@ -191,8 +193,15 @@ export class TimeStack {
           hovertemplate: `%{${tr.hoverValues ? 'customdata' : 'y'}:${tr.fmt || '.4g'}} ${tr.unit || ''}<extra>${esc(tr.name || '')}</extra>`,
         });
       }
+      // Shaded reference zones: green where the value is inside its target, red where it is outside.
+      // Shapes do not change the automatic axis range, so a zone can extend past the data.
+      for (const zone of p.zones || []) {
+        const tone = token(zone.kind === 'good' ? '--good' : '--critical');
+        layout.shapes.push({ type: 'rect', xref: 'paper', x0: 0, x1: 1, yref: ya, y0: zone.y0, y1: zone.y1,
+          fillcolor: hexA(tone, zone.kind === 'good' ? 0.10 : 0.07), line: { width: 0 }, layer: 'below' });
+      }
       for (const hl of p.hlines || []) {
-        layout.shapes.push({ type: 'line', xref: 'paper', x0: 0, x1: 1, yref: ya, y0: hl.y, y1: hl.y, line: { width: 1, dash: hl.dash || 'dash', color: hl.color || muted } });
+        layout.shapes.push({ type: 'line', xref: 'paper', x0: 0, x1: 1, yref: ya, y0: hl.y, y1: hl.y, line: { width: hl.limit ? 1.5 : 1, dash: hl.dash || 'dash', color: hl.color || (hl.limit ? token('--critical') : muted) } });
         if (hl.label) layout.annotations.push({ xref: 'paper', x: 1, xanchor: 'right', yref: ya, y: p.log ? Math.log10(hl.y) : hl.y, yanchor: hl.yanchor || 'bottom', showarrow: false, text: hl.label, font: { size: 11, color: token('--text-secondary') } });
       }
     });

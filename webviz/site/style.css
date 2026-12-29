@@ -522,3 +522,70 @@ body.saved-experiment .view > :not(.saved-columns) { display:none; }
 .visual-menu > div { position: absolute; z-index: 12; display: grid; min-width: 13rem; padding: .4rem; background: var(--panel, Canvas); border: 1px solid var(--line, GrayText); }
 .visual-menu a { white-space: nowrap; }
 #bank-results details, #score-rules details { margin-block: .6rem; }
+
+/* Verdicts and reference landmarks: every headline number sits beside the value a healthy run shows. */
+:root { --good: #178a5f; --good-bg: rgba(27, 175, 122, 0.10); }
+:root[data-theme="dark"] { --good: #35c491; --good-bg: rgba(53, 196, 145, 0.14); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --good: #35c491; --good-bg: rgba(53, 196, 145, 0.14); } }
+.chip { display: inline-block; font-size: 12px; font-weight: 600; line-height: 1.5; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-secondary); white-space: nowrap; }
+.chip.good { color: var(--good); background: var(--good-bg); border-color: color-mix(in srgb, var(--good) 40%, transparent); }
+.chip.bad { color: var(--critical); background: var(--warn-bg); border-color: color-mix(in srgb, var(--critical) 40%, transparent); }
+.headline { margin: 20px 0 0; padding: 14px 18px; border-radius: 10px; font-size: 16px; font-weight: 600; line-height: 1.6; border-left: 4px solid var(--axis); background: var(--surface-2); }
+.headline.good { border-left-color: var(--good); background: var(--good-bg); }
+.headline.bad { border-left-color: var(--critical); background: var(--warn-bg); }
+.run-outcome { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin: 20px 0 28px; }
+.verdict-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 18px; border: 1px solid var(--border); border-top: 3px solid var(--axis); border-radius: 10px; background: var(--surface-2); }
+.verdict-tile.good { border-top-color: var(--good); }
+.verdict-tile.bad { border-top-color: var(--critical); }
+.verdict-tile dt { line-height: 1.5; }
+.verdict-tile dd { margin: 0; font-size: 24px; font-weight: 600; }
+.verdict-tile small { font-size: 12px; line-height: 1.6; color: var(--text-secondary); }
+.reading-guide { margin-bottom: 12px; }
+.reading-guide .facts { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+.step { margin: 0 0 6px; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); }
+.steady-note { margin: 0 0 20px; padding: 14px 18px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); font-size: 13px; line-height: 1.75; color: var(--text-secondary); max-width: 110ch; }
+.card h3.minor { font-size: 13px; font-weight: 600; color: var(--text-secondary); margin: 20px 0 4px; }
+.frame-values { margin: 4px 0 8px; }
+.plot-caption p.plot-verdict { margin-top: 10px; color: var(--text-primary); }
+.plot-caption p.plot-verdict + p { margin-top: 6px; }
+.view-guide { padding: 18px 22px; border-radius: 12px; border: 1px solid var(--border); border-left: 4px solid var(--series-1); background: var(--surface-1); }
+.view-guide strong { font-size: 16px; }
+.view-guide p { margin: 8px 0 0; max-width: 100ch; font-size: 14px; line-height: 1.75; color: var(--text-secondary); }
+.view-guide b { color: var(--text-primary); }
+/* Results tables read as text, so their columns align left. */
+table.summary.plain th, table.summary.plain td { text-align: left; white-space: normal; }
+table.summary.plain tbody tr { cursor: default; }
+#score-rules > div > p, #bank-results > div > p { line-height: 1.75; max-width: 100ch; }
+/* The views menu uses the page tokens, so it follows the theme. */
+.visual-menu summary { padding: 8px 12px; border-radius: 6px; font-size: 13px; color: var(--text-secondary); }
+.visual-menu summary:hover { background: var(--btn); color: var(--text-primary); }
+.visual-menu > div { top: calc(100% + 6px); left: 0; min-width: 21rem; padding: 8px; gap: 2px; background: var(--surface-2); border: 1px solid var(--axis); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16); }
+.visual-menu a { display: block; white-space: normal; }
+.visual-menu a small { display: block; font-size: 12px; font-weight: 400; opacity: 0.75; }
+
+/* Finder: one heading per experiment, one row per controller, each with its result. */
+#run-results h3 { margin:16px 0 2px; font-size:1rem; }
+#run-results p { margin:0 0 6px; color:var(--text-secondary); font-size:.86rem; max-width:70ch; }
+#run-results button { display:grid; grid-template-columns:minmax(11rem,auto) 1fr; gap:2px 12px; align-items:center; }
+#run-results button small { grid-column:2; }
+#run-results .chip { justify-self:start; }
+#run-context { margin-left:.5em; color:var(--text-primary); font-weight:600; }
+
+.plot-reference { margin: 2px 0 0; padding-left: 8px; border-left: 3px solid var(--good); color: var(--text-primary); }
+/* The run selector needs room for a controller name and result; on a narrow screen the browse button drops below it. */
+.experiment-choice { flex-wrap: wrap; }
+.experiment-choice select { flex: 1 1 18rem; max-width: 100%; text-overflow: ellipsis; }
+.scenario-control label { flex-wrap: wrap; row-gap: 2px; }
+#run-context { margin-left: 0; }
+@media (max-width: 560px) { #run-results button { grid-template-columns: 1fr; } #run-results button small { grid-column: 1; } }
+/* On a narrow screen the views menu opens across the page; a scrolling nav row would clip it. */
+.visual-menu summary { white-space: nowrap; }
+@media (max-width: 700px) {
+  .nav { flex-wrap: wrap; overflow: visible; }
+  .visual-menu { position: static; }
+  .visual-menu > div { left: 12px; right: 12px; top: auto; min-width: 0; margin-top: 6px; }
+  .topbar .bar-row { position: relative; }
+}
+
+/* Long identifiers and file paths wrap instead of pushing a card wider than the screen. */
+.readout, .facts dd, .foot, .sub, .lead, #run-results small, .plot-caption p { overflow-wrap: anywhere; }

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Microring run replay</title>
-<meta name="description" content="The g26 microring-modulator plant model running: 8 rings on one bus, heater lock, aggressor, laser step, cold start.">
+<meta name="description" content="Replay recorded simulations of an eight-ring microring transmitter and its thermal lock controller.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Ccircle cx=%2216%22 cy=%2214%22 r=%229%22 fill=%22none%22 stroke=%22%23eb6834%22 stroke-width=%224%22/%3E%3Crect x=%222%22 y=%2226%22 width=%2228%22 height=%223%22 fill=%22%2300a3b8%22/%3E%3C/svg%3E">
 <link rel="stylesheet" href="vendor/katex/katex.min.css">
 <link rel="stylesheet" href="style.css">
@@ -26,22 +26,22 @@
     <div class="brand"><strong>Microring run replay</strong><span id="run-caption">G26 transmitter · recorded simulation</span></div>
     <nav class="nav" id="nav" aria-label="Views">
       <a href="#v=scenario" data-v="scenario">Experiment</a>
-      <details class="visual-menu"><summary>Rich visuals</summary><div>
-      <a href="#v=die" data-v="die">3-D die</a>
-      <a href="#v=parts" data-v="parts">Parts over the run</a>
-      <a href="#v=stats" data-v="stats">Statistics</a>
-      <a href="#v=metrics" data-v="metrics">Lock performance</a>
-      <a href="#v=limits" data-v="limits">Hardware limits</a>
-      <a href="#v=xtalk" data-v="xtalk">Crosstalk</a>
+      <details class="visual-menu"><summary>Detailed views</summary><div>
+      <a href="#v=metrics" data-v="metrics">Lock performance<small>Scores for each ring</small></a>
+      <a href="#v=limits" data-v="limits">Hardware limits<small>Did a heater or converter run out of range?</small></a>
+      <a href="#v=parts" data-v="parts">Parts over the run<small>Every signal against time</small></a>
+      <a href="#v=die" data-v="die">3-D die<small>Where the heat is on the chip</small></a>
+      <a href="#v=xtalk" data-v="xtalk">Crosstalk<small>Which heat source disturbs which ring</small></a>
+      <a href="#v=stats" data-v="stats">Statistics<small>Averages and extremes of every quantity</small></a>
       </div></details>
       <a href="variables/" target="_blank" rel="noopener">Math &amp; physics ↗</a>
     </nav>
     <button id="theme" type="button" class="ghost"></button>
   </div>
   <div class="bar-row controls-row">
-    <div class="ctl scenario-control"><label for="scenario">Experiment</label>
-      <div class="experiment-choice"><select id="scenario" aria-label="Experiment"></select>
-        <button class="ghost" id="find-run" type="button">Find run</button></div>
+    <div class="ctl scenario-control"><label for="scenario">Experiment <strong id="run-context"></strong></label>
+      <div class="experiment-choice"><select id="scenario" aria-label="Controller and run of this experiment"></select>
+        <button class="ghost" id="find-run" type="button">Browse all experiments</button></div>
     </div>
     <div class="ctl ring-control" role="group" aria-label="Selected ring">
       <span>Ring</span>
@@ -71,9 +71,9 @@
   </div>
 </header>
 <dialog id="run-finder" aria-labelledby="finder-heading">
-  <form method="dialog"><h2 id="finder-heading">Find a run</h2><button class="ghost">Close</button></form>
-  <div class="finder-tools"><input type="search" id="run-search" aria-label="Search experiments" placeholder="Experiment, controller or scenario">
-    <label><input type="checkbox" id="older-runs"> Include earlier models</label>
+  <form method="dialog"><h2 id="finder-heading">Choose an experiment</h2><button class="ghost">Close</button></form>
+  <div class="finder-tools"><input type="search" id="run-search" aria-label="Search experiments" placeholder="Search, e.g. heater, power drop, cold start, PI">
+    <label><input type="checkbox" id="older-runs"> Show every saved run, not only the latest</label>
     <button type="button" id="reload-runs" class="ghost">Refresh</button></div>
   <p id="run-count" role="status"></p><div id="run-results"></div>
 </dialog>
@@ -87,24 +87,36 @@
       <h1 data-role="run-title"></h1>
       <p class="lead" data-role="para"></p>
       <p data-role="experiment-mode" hidden></p>
+      <p class="headline" data-role="headline" role="status"></p>
       <dl class="run-outcome" data-role="outcome" aria-label="Results for the bank"></dl>
+      <details class="run-setup reading-guide" open>
+        <summary>New here? What you are looking at</summary>
+        <p>This page replays a <b>recorded simulation</b> of a silicon-photonic transmitter. Eight <b>microring modulators</b> sit along one bus waveguide. Each ring has its own laser wavelength and writes data onto it by nudging its resonance on and off that wavelength.</p>
+        <p>A ring’s resonance moves with temperature, so each ring has a small <b>heater</b>. A <b>controller</b> watches a monitor photodiode on the ring and adjusts the heater to hold the resonance in place. Holding it there is called keeping the ring <b>locked</b>.</p>
+        <p>Each experiment disturbs the chip in one way and asks one question: <b>did the controller keep all eight rings locked, and did the data still get through?</b> The tiles above answer it. Press <b>Play</b> or drag the time slider to watch it happen, and choose a ring with <b>R0</b> to <b>R7</b>.</p>
+        <dl class="facts" data-role="guide"></dl>
+      </details>
       <details class="run-setup">
-        <summary>Bank, starting condition and controller</summary>
+        <summary>Setup details: device, starting condition and controller</summary>
         <dl class="facts" data-role="facts"></dl>
-        <a data-role="source">Open recorded scenario data (JSON)</a>
+        <a data-role="source">Open the recorded data (JSON)</a>
       </details>
     </section>
+    <section class="card" id="score-rules" hidden><h2>Did the experiment meet its targets?</h2><div></div></section>
+    <section class="card" id="bank-results" hidden><h2>What changed between sampled banks?</h2><div></div></section>
     <section class="card" id="cardInputs">
+      <p class="step">Step 1 · the disturbance</p>
       <h2>What changes during this run?</h2>
-      <p class="sub">What the scenario does to the plant, from the start to the end. Dotted lines mark events. The grey interval precedes scoring.
-        Drag across the plot to zoom. At spans below 1.5 ms, thin lines mark controller steps. Double-click to zoom out.</p>
+      <p class="sub">What the experiment does to the chip. Only inputs that change are plotted. These plots show the cause, so there is no good or bad here: compare their timing with the response plots below. Dotted lines mark events; the grey interval is start-up, before scoring.
+        Drag across a plot to zoom, double-click to zoom out.</p>
+      <p class="steady-note" data-role="steady" hidden></p>
       <label>Show <select data-role="input-choice"><option value="">Overview</option></select></label>
       <label hidden data-role="input-stat-label">Value in each frame
         <select data-role="input-stat"><option value="mean">Average</option><option value="min">Minimum</option><option value="max">Maximum</option></select>
       </label>
       <p class="readout" data-role="zoom"></p>
       <div class="plotwrap"></div>
-      <p class="foot">Inputs are programmed by the scenario. The graphs show frame averages. The laser panels show the plant's laser state, so they also show the cold start's turn-on ramp (a reset protocol, not a scenario signal).</p>
+      <p class="foot">Each point is the average over one frame. In a cold start the laser panels also show the lasers ramping up at power-on.</p>
     </section>
 
     <section class="card" id="cardEvents">
@@ -113,38 +125,39 @@
       <div class="tablewrap"><table class="summary ev" data-role="events"></table></div>
     </section>
     <section class="card" id="cardResponse">
+      <p class="step">Step 2 · the response</p>
       <h2 data-role="ring-heading"></h2>
-      <h3>Programmed inputs at this time</h3><p data-role="live-inputs"></p>
-      <h3>What the controller could observe</h3>
+      <p class="sub">Read the four plots top to bottom. A good controller keeps each trace in the green once the grey start-up interval ends, and brings it back quickly after a disturbance. Pick another ring in the top bar to compare.</p>
+      <div class="plotwrap"></div>
+      <h3>Values at the playback time</h3>
+      <h3 class="minor">Programmed inputs at this time</h3><p data-role="live-inputs"></p>
+      <h3 class="minor">What the controller could observe</h3>
       <dl class="frame-values">
         <div><dt>Latest released monitor code</dt><dd data-role="sampled-monitor"></dd></div>
       </dl>
-      <h3>What the heater applied</h3>
+      <h3 class="minor">What the heater applied</h3>
       <dl class="frame-values"><div><dt>Heater DAC code</dt><dd data-role="applied-heater"></dd></div></dl>
-      <h3>What the simulator knew internally</h3>
+      <h3 class="minor">What the simulator knew internally</h3>
       <p class="sub" data-role="frame-note"></p>
       <dl class="frame-values" aria-label="Selected ring at the playback time">
         <div><dt>Ring temperature</dt><dd data-role="temperature"></dd></div>
         <div><dt>Heater power</dt><dd data-role="heater"></dd></div>
         <div><dt>Lock error</dt><dd data-role="error"></dd></div>
       </dl>
-      <div class="plotwrap"></div>
     </section>
     <section class="card" id="cardTiming">
       <h2>When does the controller act?</h2>
-      <p class="sub">Read left to right: bars collect photodiode current, dots release ADC codes, ticks run the controller, and diamonds apply heater updates. The gaps show why sensing and correction are delayed. Time is in µs across three controller steps.</p>
+      <p class="sub">Read left to right: bars collect photodiode current, dots release ADC codes, ticks run the controller, and diamonds apply heater updates. The gaps show why sensing and correction are delayed. Time is in µs across three controller steps. Nothing here is good or bad by itself. The reference is the time from a photodiode sample to the next heater change: a disturbance faster than that cannot be corrected.</p>
       <div data-role="timing" class="timing"></div>
       <p class="foot" data-role="timingNote"></p>
     </section>
 
     <details class="card" id="cardSignals">
-      <summary>All scenario inputs and units</summary>
-      <p class="sub">The plant has these input signals. "Driven" means the scenario changes it; the others keep one value for the whole run.</p>
-      <label><input type="checkbox" id="all-signals"> Show all scenario inputs</label>
+      <summary>Everything an experiment can change, and its value here</summary>
+      <p class="sub">"Driven" means this experiment changes it during the run; the others keep one value throughout.</p>
+      <label><input type="checkbox" id="all-signals"> Show the inputs that stay constant too</label>
       <div class="tablewrap"><table class="summary sig" data-role="signals"></table></div>
     </details>
-    <section class="card" id="bank-results" hidden><h2>What changed between sampled banks?</h2><div></div></section>
-    <section class="card" id="score-rules" hidden><h2>Did the experiment meet its targets?</h2><div></div></section>
     <section class="card limits">
       <h2>What the model does not show</h2>
       <ul id="limits"></ul>
@@ -154,6 +167,7 @@
 
   <!-- ============================================================ 3-D die -->
   <div class="view" data-view="die" hidden>
+    <aside class="view-guide"><strong>Where is the heat on the chip right now?</strong><p>Move the time slider and watch the colors. A ring whose color changes when a neighbour or the nearby heater warms up is being disturbed. <b>Good:</b> ring colors in “lock error” mode stay near the middle of the scale.</p></aside>
     <section class="card" id="card3d">
       <div class="card-head">
         <div>
@@ -184,9 +198,9 @@
       </div>
       <ul class="badges" aria-label="Limits of this view">
         <li><b>Drawn wider:</b> the waveguides (rib 0.4 µm) are drawn 3× wide so they show at full view.</li>
-        <li><b>Lumped heat law:</b> the temperature map is the model's point-site law, not a 3-D field solve; it reads low inside a ring.</li>
-        <li><b>Assumed layout:</b> the PD, driver and aggressor positions and the heater placement are assumed (the G26 layout is not published).</li>
-        <li><b>Assumed sizes:</b> PD, driver and aggressor discs use the FEM extraction's assumed site radii; the plant treats every site as a point.</li>
+        <li><b>Simplified heat model:</b> the temperature map treats every heat source as a point. It is not a full 3-D heat simulation, and it reads low inside a ring.</li>
+        <li><b>Assumed layout:</b> the positions of the photodiodes, drivers, nearby heater and ring heaters are assumed, because the real layout is not published.</li>
+        <li><b>Assumed sizes:</b> the discs for photodiodes, drivers and the nearby heater are drawn at assumed sizes; the simulation treats each as a point.</li>
       </ul>
       <div class="grid3d">
         <div id="legend3d" class="legend3d" aria-label="3-D colour and size legend"></div>
@@ -198,7 +212,7 @@
       <div class="card-head">
         <div>
           <h2>Bank overview: how is each ring now?</h2>
-          <p class="sub">One row per ring at the scrubber frame. Click a row to select the ring. The last column shows one quantity over the whole run (the vertical line is the scrubber).</p>
+          <p class="sub">One row per ring at the time on the slider. Click a row to select the ring. The last column shows one quantity over the whole run (the vertical line is the slider time). <b>Good:</b> the eight rows look alike and none is tagged “out”.</p>
         </div>
         <div class="tools"><label class="ctl">Sparkline <select aria-label="Sparkline quantity"></select></label></div>
       </div>
@@ -211,25 +225,26 @@
     <div class="grid2">
       <section class="card" id="cardSpec">
         <h2>Where is this ring's resonance relative to its laser line?</h2>
-        <p class="sub">Read across wavelength: the through-port dips show the two bit states, and the drop curve shows light sent to the monitor. Their values at the assigned laser’s vertical line determine data contrast and monitor signal. Each top strip locates that panel’s wavelength window among all laser lines and ring resonances. All 8 shows one panel per ring on a common transmission scale.</p>
+        <p class="sub">Read across wavelength: the through-port dips show the two bit states, and the drop curve shows light sent to the monitor. Their values at the assigned laser’s vertical line determine data contrast and monitor signal. <b>Good:</b> the laser line sits on the sloping side of the dips, between the two bit states, and stays there as you move the time slider. <b>Bad:</b> the line is out on the flat part (no modulation), or the dip has moved onto a neighbouring laser line. Each top strip locates that panel’s wavelength window among all laser lines and ring resonances. All 8 shows one panel per ring on a common transmission scale.</p>
         <p class="readout"></p>
         <div class="plotwrap"><div class="plot"></div></div>
-        <p class="foot">Each ring alone, from the model's phase model and exact ring at its state at the key frame. The plot includes a calculated point at each data level’s resonance between the 12.5 pm grid samples.</p>
+        <p class="foot">Each ring is drawn alone, at its state in the nearest saved snapshot.</p>
       </section>
       <section class="card" id="cardHeat">
         <h2>How hot is the die?</h2>
-        <p class="sub">A spatial snapshot at the displayed snapshot time: brighter colors mean hotter regions. Axes are position, not time. Filled circles use each ring’s own temperature; squares mark monitor PDs. Move the scrubber to see heat spread.</p>
+        <p class="sub">A spatial snapshot at the displayed snapshot time: brighter colors mean hotter regions. Axes are position, not time. Filled circles use each ring’s own temperature; squares mark the monitor photodiodes. Move the time slider to see heat spread. <b>How to judge it:</b> the rings are hot on purpose, because their heaters hold them well above the die. The dark end of the scale is the undisturbed die. What matters is change: a bright patch that appears beside a ring is a disturbance its controller must cancel.</p>
         <p class="readout"></p>
         <div class="plotwrap"><div class="plot"></div></div>
         <details id="reset-map" hidden><summary>Heat map at reset (0 ms)</summary>
           <div class="plotwrap"><div class="plot"></div></div></details>
-        <p class="foot">The model's point-site heat law on a 4 × 2.5 µm grid, not a 3-D field solve. Exact at the PDs; it reads low inside a ring, so each ring is filled with its own engine temperature.</p>
+        <p class="foot">A simplified heat model on a 4 × 2.5 µm grid, not a full 3-D heat simulation. It reads low inside a ring, so each ring is filled with its own simulated temperature.</p>
       </section>
     </div>
   </div>
 
   <!-- ============================================================ Parts over the run -->
   <div class="view" data-view="parts" hidden>
+    <aside class="view-guide"><strong>What did each part do over time?</strong><p>Pick a part, then read its plots left to right. Start with <b>Ring</b> for the lock error and <b>Heater</b> to see how hard the controller worked. <b>Good:</b> no red “outside the lock band” tags after start-up.</p></aside>
     <section class="card" id="cardParts">
       <div class="segs tabs" role="tablist" aria-label="Part" data-role="parts"></div>
       <h2 class="dq"></h2>
@@ -238,7 +253,7 @@
       <div class="tiles"></div>
       <div class="plotwrap"></div>
       <div class="extra" hidden></div>
-      <p class="foot">Plots: the whole run (grey: start-up, not scored; dotted lines: events). All 8 compares every ring by default; the selected ring is thicker. Identical traces overlap; click legend entries to isolate rings. The snapshot table compares the rings at the scrubber frame. Toggle All 8 off for single-ring tiles and detail. Device rows are engine state read every 10 µs (each controller step); records are every 1 µs tick, reduced per frame.</p>
+      <p class="foot">Plots: the whole run (grey: start-up, not scored; dotted lines: events). All 8 compares every ring by default; the selected ring is thicker. Identical traces overlap; click legend entries to isolate rings. The snapshot table compares the rings at the slider time. Toggle All 8 off for single-ring tiles and detail. Each point summarises one frame of the recording.</p>
     </section>
     <section class="card" id="cardBist" hidden>
       <h2>Why is the ring bistable?</h2>
@@ -252,12 +267,13 @@
         </div>
       </div>
       <div class="plotwrap"><div class="plot"></div></div>
-      <p class="foot">This separate demonstration exports only ring 0, swept open loop; it is not an eight-ring comparison. The ring's own light heats it and pulls its resonance red. Between the two folds one heater code holds two stable temperatures; the middle branch cannot be held open loop. Not tied to the scrubber.</p>
+      <p class="foot">This separate demonstration exports only ring 0, swept open loop; it is not an eight-ring comparison. The ring's own light heats it and pulls its resonance red. Between the two folds one heater code holds two stable temperatures; the middle branch cannot be held without feedback. <b>Reference:</b> normal operation keeps the ring outside the folded region, where each heater code gives one temperature. This plot does not follow the time slider.</p>
     </section>
   </div>
 
   <!-- ============================================================ Statistics -->
   <div class="view" data-view="stats" hidden>
+    <aside class="view-guide"><strong>What were the typical and extreme values?</strong><p>One number per ring per quantity. Use <b>Scored time</b> to ignore start-up. <b>Good:</b> the eight ring columns look alike; one column that stands out is the ring to investigate.</p></aside>
     <section class="card" id="cardStats">
       <div class="card-head">
         <div>
@@ -283,17 +299,18 @@
       <div class="tablewrap"><table class="summary stat" data-role="states"></table></div>
       <h3>Counts</h3>
       <div class="tablewrap"><table class="summary stat" data-role="counts"></table></div>
-      <p class="foot">"(engine)": the engine's own per-tick metric over the scored time. The other times count 10 µs samples. "starts": how many times the state began.</p>
+      <p class="foot">"(engine)": computed by the simulator at every 1 µs step over the scored time. The other times count 10 µs samples. "starts": how many times the state began.</p>
     </section>
   </div>
 
   <!-- ============================================================ Metrics -->
   <div class="view" data-view="metrics" hidden>
+    <aside class="view-guide"><strong>How well did each ring do?</strong><p>One row per score, one column per ring. The <b>Goal</b> column tells you the direction: “minimise” means smaller is better, “must be 0” means any other value is a failure. Underlined cells are the worst ring.</p></aside>
     <section class="card" id="cardMetrics">
       <h2>Metrics: how good is the lock, ring by ring?</h2>
       <p class="readout"></p>
       <div class="tablewrap"><table class="summary metrics"></table></div>
-      <p class="foot">Each value is the engine's own metric (mrm/sim/metrics.py), accumulated over every 1 µs tick after scoring starts. "must be 0" metrics show "≠ 0" when they fail. Choose a metric to read its definition and time history. Underlined values mark the worst ring when results differ. Ring headings select the ring to emphasize.</p>
+      <p class="foot">Each value is computed by the simulator at every 1 µs step after scoring starts. "must be 0" metrics show "≠ 0" when they fail. Choose a metric to read its definition and time history. Underlined values mark the worst ring when results differ. Ring headings select the ring to emphasize.</p>
       <h3 class="mtitle"></h3>
       <div class="plotwrap"></div>
     </section>
@@ -309,6 +326,7 @@
 
   <!-- ============================================================ Hardware limits -->
   <div class="view" data-view="limits" hidden>
+    <aside class="view-guide"><strong>Did the hardware run out of range?</strong><p>A controller cannot fix what the heater cannot reach. <b>Good:</b> no row is tagged “reached”. A heater at its low rail is off and cannot cool; at its high rail it cannot heat more.</p></aside>
     <section class="card" id="cardReach">
       <div class="card-head">
         <div>
@@ -329,13 +347,13 @@
     </section>
     <section class="card" id="cardHw">
       <h2>Hardware limits the model assumes</h2>
-      <p class="sub">The g26 preset's values as the realized plant uses them. The tag gives the provenance; "assumed" means there is no published value.</p>
+      <p class="sub">The hardware ranges used in this simulation. The tag says where each value comes from; "assumed" means there is no published value.</p>
       <div class="tablewrap"><table class="summary hw" data-role="table"></table></div>
       <p class="foot" data-role="foot"></p>
     </section>
     <section class="card" id="cardConst">
       <h2>All fixed device settings</h2>
-      <p class="sub">The realized plant (g26, nominal world), read from the engine's hardware objects.</p>
+      <p class="sub">Every fixed setting of the simulated transmitter in this run.</p>
       <div class="tablewrap"><table class="summary consts"></table></div>
       <p class="foot note"></p>
     </section>
@@ -343,11 +361,12 @@
 
   <!-- ============================================================ Crosstalk -->
   <div class="view" data-view="xtalk" hidden>
+    <aside class="view-guide"><strong>Which heat source disturbs which ring?</strong><p>Each grid cell is how strongly one source warms one observer. <b>Diagonal</b> cells are a ring’s own heater (wanted). <b>Off-diagonal</b> cells are crosstalk (unwanted): the stronger they are, the harder the controller’s job.</p></aside>
     <section class="card" id="cardDc">
       <div class="card-head">
         <div>
           <h2>Who heats whom? The static coupling</h2>
-          <p class="sub">Each cell answers: how much would this observer (row) warm if this source (column) supplied 1 mW long enough to settle? Stronger color means stronger coupling on a logarithmic scale. Off-diagonal cells show heat spreading to other devices; these are static gains, not the current temperatures.</p>
+          <p class="sub">Each cell answers: how much would this observer (row) warm if this source (column) supplied 1 mW long enough to settle? Stronger color means stronger coupling on a logarithmic scale. Off-diagonal cells show heat spreading to other devices; these are static gains, not the current temperatures. <b>Reference:</b> the diagonal is each ring’s own heater, the strongest cell in its row. An off-diagonal cell under a tenth of the diagonal is weak crosstalk; one that approaches the diagonal means a neighbour moves this ring almost as much as its own heater does.</p>
         </div>
         <div class="tools">
           <label class="ctl">Observers <select data-role="obs" aria-label="Observers"></select></label>
@@ -355,7 +374,7 @@
         </div>
       </div>
       <div class="plotwrap matrix-scroll"><div class="plot dc"></div></div>
-      <p class="foot">Observers: each ring (mode-weighted), its heater resistor, its monitor PD, and the die sensor. Sources: each ring's heater, absorbed light, junction and driver, and the two aggressor sites. On the rings × heaters view the diagonal is the heater efficiency.</p>
+      <p class="foot">Observers: each ring (mode-weighted), its heater resistor, its monitor PD, and the die sensor. Sources: each ring's heater, absorbed light, junction and driver, and the two nearby-heater positions. On the rings × heaters view the diagonal is the heater efficiency.</p>
     </section>
     <section class="card" id="cardTau">
       <div class="card-head">
@@ -367,6 +386,7 @@
       </div>
       <div data-role="bank-step" hidden><h3></h3><p class="sub">One trace per ring: the thermal response to a 1 mW step in its own heater. Faster rises mean quicker heat paths; the plateau is the final coupling. Identical model paths overlap; the selected ring is thicker.</p><div class="plotwrap"><div class="plot"></div></div></div>
       <h3>Which heat paths reach the selected observer?</h3>
+      <p class="sub"><b>Reference:</b> compare each rise time with how often the controller acts (the timing diagram on the Experiment view). Heat that arrives more slowly than the controller updates is easy to cancel. Heat that arrives faster cannot be cancelled in time.</p>
       <div class="tau-details">
         <div class="plotwrap"><div class="plot step"></div></div>
         <div><h3>What are the time constants of these heat paths?</h3><div class="tablewrap"><table class="summary tau" data-role="table"></table></div></div>
@@ -377,7 +397,7 @@
       <div class="card-head">
         <div>
           <h2>How much of each ring's temperature is crosstalk?</h2>
-          <p class="sub">The rise above the base, split by heat source: the engine's own thermal lag states, grouped by source, read at every controller step (10 µs) and averaged per frame.</p>
+          <p class="sub">The rise above the base, split by heat source: grouped by heat source, read at every controller step (10 µs) and averaged per frame. <b>Good:</b> almost all of a ring’s rise comes from its own heater. A growing share from other rings or the nearby heater is the disturbance its controller has to cancel.</p>
         </div>
         <div class="tools">
           <div class="segs" role="group" aria-label="Observer" data-role="which">
@@ -406,16 +426,16 @@
         </div>
       </div>
       <div class="plotwrap"><div class="plot xtmat"></div></div>
-      <p class="foot">"Crosstalk" here = heat from the other rings (heaters, light, junctions and drivers) plus the aggressor. The matrix is at the displayed snapshot time: the rise of each ring (row) caused by the sources of each owner (column).</p>
+      <p class="foot">"Crosstalk" here = heat from the other rings (heaters, light, junctions and drivers) plus the nearby heater. The matrix is at the displayed snapshot time: the rise of each ring (row) caused by the sources of each owner (column).</p>
     </section>
     <section class="card" id="cardOpt">
       <h2>Optical crosstalk between the lines</h2>
       <div class="ber-def" data-role="def"></div>
       <div class="grid2 tight">
-        <div><h3>Which laser lines reach each monitor?</h3><p class="sub">Rows are monitors; columns are laser lines. Stronger color means more drop-port light on a logarithmic scale. The box marks the assigned line; light outside it adds background the photodiode cannot separate.</p><p class="readout" data-role="mtitle"></p><div class="plotwrap"><div class="plot omat"></div></div></div>
-        <div><h3>How much monitor light and optical heat come from foreign lines?</h3><p class="sub">Each color is a ring: solid curves show the foreign-line share of monitor light, dotted curves the share of absorbed light. Higher means more background or heat from other channels. Percentages use a logarithmic axis; the vertical line marks the displayed snapshot time.</p><div class="plotwrap"><div class="plot oshare"></div></div></div>
+        <div><h3>Which laser lines reach each monitor?</h3><p class="sub">Rows are monitors; columns are laser lines. Stronger color means more drop-port light on a logarithmic scale. The box marks the assigned line; light outside it adds background the photodiode cannot separate. <b>Good:</b> the boxed cell is by far the brightest in its row.</p><p class="readout" data-role="mtitle"></p><div class="plotwrap"><div class="plot omat"></div></div></div>
+        <div><h3>How much monitor light and optical heat come from foreign lines?</h3><p class="sub">Each color is a ring: solid curves show the foreign-line share of monitor light, dotted curves the share of absorbed light. Higher means more background or heat from other channels. <b>Good:</b> low and flat. A jump means a ring has moved toward a neighbour’s laser. Percentages use a logarithmic axis; the vertical line marks the displayed snapshot time.</p><div class="plotwrap"><div class="plot oshare"></div></div></div>
       </div>
-      <p class="foot">The engine's own optics outputs at each key frame: the drop-port and absorbed power of every line in every ring, averaged over the data.</p>
+      <p class="foot">From the saved snapshots: the drop-port and absorbed power of every laser line in every ring, averaged over the data.</p>
     </section>
   </div>
 </main>

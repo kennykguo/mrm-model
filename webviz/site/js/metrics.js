@@ -4,6 +4,7 @@
 // "over the run" plots the same accumulators copied at every frame end (devices_<id>.json running.*).
 
 import { TimeStack, fmt, sci, esc, cat } from './ui.js';
+import { label } from './run-labels.js';
 
 const ms = (v) => (v == null ? null : v * 1e3);
 
@@ -19,12 +20,12 @@ function defs(S) {
   const runCol = (key, s = 1) => (run ? run[key].map((row) => (row == null ? null : row.map((v) => (v == null ? null : v * s)))) : null);
   const headroom = (lo, hi) => lo.map((v, i) => (v == null || hi[i] == null ? null : Math.min(v - h.code_lo, h.code_hi - hi[i])));
   return [
-    { key: 'oma', name: 'OMA penalty vs the oracle', goal: 'min', unit: 'dB', vals: pr.oma_penalty_db,
-      def: 'How much less modulation the ring gave than the best stable operating point at the same instants: 10 log10(time-sum of the oracle relOMA / time-sum of the ring\'s relOMA).', run: runCol('oma_penalty_db') },
+    { key: 'oma', name: 'Contrast lost vs the best achievable', goal: 'min', unit: 'dB', vals: pr.oma_penalty_db,
+      def: 'How much less modulation the ring gave than the best stable operating point at the same instants: 10 log10(time-sum of the best achievable ring contrast / time-sum of the ring\'s ring contrast).', run: runCol('oma_penalty_db') },
     { key: 'wrongf', name: 'Rings on a foreign line at the end', goal: 'zero', unit: 'ring', vals: pr.wrong_line_final, bool: true,
-      def: 'At the end the ring sits within 1 FWHM of a laser line that is not its declared line (it would carry another channel\'s data).' },
+      def: 'At the end the ring sits within 1 FWHM of a laser line that is not its assigned line (it would carry another channel\'s data).' },
     { key: 'wrongs', name: 'Time on a foreign line', goal: 'zero', unit: 'ms', vals: pr.wrong_line_s.map(ms),
-      def: 'Total time the ring sat within 1 FWHM of a line that is not its declared line.', run: runCol('wrong_line_s', 1e3) },
+      def: 'Total time the ring sat within 1 FWHM of a line that is not its assigned line.', run: runCol('wrong_line_s', 1e3) },
     { key: 'wronge', name: 'Foreign-line entries', goal: 'zero', unit: 'count', vals: pr.wrong_line_events,
       def: 'Number of times the ring moved onto a foreign line.', run: runCol('wrong_line_events') },
     { key: 'exc', name: 'Lock excursions', goal: 'min', unit: 'count', vals: pr.excursion_count,
@@ -42,10 +43,10 @@ function defs(S) {
       def: 'Root mean square of the lock error over every scored tick.', run: runCol('rms_lock_error_pm') },
     { key: 'ttl', name: 'Time to lock', goal: 'min', unit: 'ms', vals: pr.time_to_lock_s.map(ms),
       def: 'Start of the locked run that is still on at the end, from the scoring start; – when the ring ends unlocked.', run: runCol('time_to_lock_s', 1e3) },
-    { key: 'rel', name: 'relOMA (mean)', goal: 'max', unit: 'dB', vals: pr.mean_reloma_db,
-      def: 'OMA divided by the light into the ring, at its through port, averaged over time (relOMA = OMA / P_in, the acceptance definition: OMA per 1 mW of laser).', run: runCol('mean_reloma_db') },
-    { key: 'orc', name: 'Oracle relOMA (reference)', goal: 'ref', unit: 'dB', vals: pr.oracle_reloma_db,
-      def: 'The best relOMA among open-loop-stable operating points at the same instants, averaged: the target of the OMA penalty.', run: runCol('oracle_reloma_db') },
+    { key: 'rel', name: 'Ring contrast (mean)', goal: 'max', unit: 'dB', vals: pr.mean_reloma_db,
+      def: 'OMA divided by the light into the ring, at its through port, averaged over time (ring contrast = OMA / P_in, the acceptance definition: OMA per 1 mW of laser).', run: runCol('mean_reloma_db') },
+    { key: 'orc', name: 'Best achievable ring contrast (reference)', goal: 'ref', unit: 'dB', vals: pr.oracle_reloma_db,
+      def: 'The best ring contrast among open-loop-stable operating points at the same instants, averaged: the target of the OMA penalty.', run: runCol('oracle_reloma_db') },
     { key: 'energy', name: 'Heater energy', goal: 'min', unit: 'mJ', vals: pr.heater_energy_j.map((v) => (v == null ? null : v * 1e3)),
       def: 'Electrical energy into the heater over the scored time (sum of P_heater × tick).', run: runCol('heater_energy_j', 1e3) },
     { key: 'pmean', name: 'Mean heater power', goal: 'min', unit: 'mW', vals: pr.heater_energy_j.map((v) => (v == null ? null : (v / scoredS) * 1e3)),
@@ -58,7 +59,7 @@ function defs(S) {
     { key: 'railfs', name: 'Time at full-scale code', goal: 'min', unit: 'ms', vals: pr.heater_sat_s.map(ms),
       def: 'Time with the heater register at the high rail: the heater cannot heat the ring further.', run: runCol('heater_sat_s', 1e3) },
     { key: 'sat', name: 'Clipped heater commands', goal: 'min', unit: 'count', vals: sm.saturation_counts ? sm.saturation_counts.tx_heater : pr.code_min_used.map(() => null),
-      def: 'Controller steps whose heater command was outside the code range and was clipped (the engine\'s clip counter, whole run including start-up).',
+      def: 'Controller steps whose heater command was outside the code range and was clipped (the simulator\'s clip counter, whole run including start-up).',
       run: S.dev ? S.dev.heater.sat_count : null },
     { key: 'slew', name: 'Peak demanded slew', goal: 'min', unit: 'code/ms', vals: pr.peak_slew_codes_per_s.map((v) => (v == null ? null : v * 1e-3)),
       def: 'Largest |register change| / time between two controller latches (what the controller asked for; the DAC has no slew limit here).', run: runCol('peak_slew_codes_per_s', 1e-3) },
@@ -69,7 +70,7 @@ function defs(S) {
     { key: 'fsr', name: 'FSR hop events', goal: 'zero', unit: 'count', vals: pr.fsr_hop_events,
       def: 'The ring relocked on another resonance order than the one of its previous lock.', run: runCol('fsr_hop_events') },
     { key: 'ord', name: 'Resonance order changes', goal: 'min', unit: 'count', vals: pr.order_changes,
-      def: 'Steps at whose end the order nearest the declared line changed (lock-independent; a sweep over an FSR changes it on purpose).', run: runCol('order_changes') },
+      def: 'Steps at whose end the order nearest the assigned line changed (lock-independent; a sweep over an FSR changes it on purpose).', run: runCol('order_changes') },
     { key: 'pabs', name: 'Mean absorbed light', goal: 'ref', unit: 'mW', vals: pr.mean_p_abs_w.map((v) => (v == null ? null : v * 1e3)),
       def: 'Mean optical power absorbed in the ring (it heats the ring).' },
   ];
@@ -79,7 +80,7 @@ function defs(S) {
 const METRIC_PLOTS = {
   "oma": [
     "How much modulation is lost relative to the best stable point?",
-    "The penalty compares accumulated modulation with the oracle’s best stable result at the same instants. Zero is a match; a larger positive value means worse modulation."
+    "The penalty compares accumulated modulation with the best stable result at the same instants. Zero is a match; a larger positive value means worse modulation."
   ],
   "wrongs": [
     "How much time has each ring spent near the wrong laser line?",
@@ -119,7 +120,7 @@ const METRIC_PLOTS = {
   ],
   "orc": [
     "What modulation could the best stable operating point provide?",
-    "The oracle’s running mean normalized modulation, evaluated at the same instants. It is a reference for judging the controller, not a measurement supplied to it."
+    "The best achievable’s running mean normalized modulation, evaluated at the same instants. It is a reference for judging the controller, not a measurement supplied to it."
   ],
   "energy": [
     "How much heater energy has been used?",
@@ -230,8 +231,8 @@ export class MetricsView {
     this.ring = ring;
     const sm = S.scn.summary;
     const ref = S.scn.lock_reference.kind === 'line' ? 'the declared line' : "each ring's own operating point";
-    this.head.textContent = `${sm.controller} · scored ${sm.score_from_s ? `from ${fmt(sm.score_from_s * 1e3)} ms` : 'from the start'} to ${fmt(sm.duration_s * 1e3)} ms · ` +
-      `lock band ±${fmt(sm.lock_threshold_pm)} pm about ${ref} (hysteresis ${fmt(sm.hysteresis_pm)} pm) · every 1 µs tick, the engine's own metric definitions (mrm/sim/metrics.py)`;
+    this.head.textContent = `${label(sm.controller || 'Open loop')} · scored ${sm.score_from_s ? `from ${fmt(sm.score_from_s * 1e3)} ms` : 'from the start'} to ${fmt(sm.duration_s * 1e3)} ms · ` +
+      `lock band ±${fmt(sm.lock_threshold_pm)} pm about ${ref} (hysteresis ${fmt(sm.hysteresis_pm)} pm) · measured at every 1 µs simulation step`;
     this.defs = defs(S);
     let h = '<thead><tr><th scope="col">Metric</th><th scope="col">Goal</th><th scope="col">Unit</th>';
     for (let r = 0; r < S.nR; r++) h += `<th scope="col" class="rc" data-ring="${r}" title="select ring ${r}">R${r}</th>`;
@@ -320,7 +321,7 @@ export class BerView {
       : `Ring ${ring} has no complete observation window in the scored interval. Its largest window BER is unavailable.`;
     const bitsTick = dp.bitrate_gbps * 1e9 * S.meta.devices.dt_s;
     this.def.innerHTML = `<div class="ber-method"><section class="explanation-panel"><h3>How does optical contrast become an error rate?</h3>` +
-      `<p>The receiver decides each bit in Gaussian noise. The model predicts BER from the declared line’s optical modulation amplitude (OMA) at the bus output.</p>` +
+      `<p>The receiver decides each bit in Gaussian noise. The model predicts BER from the assigned line’s optical modulation amplitude (OMA) at the bus output.</p>` +
       `<div class="equation-stack"><div class="equation-step"><span>1. Account for link attenuation</span><div class="equation-line">\\(\\displaystyle \\mathrm{OMA}_{\\mathrm{rx}}=${dp.link_transmission}\\,\\mathrm{OMA}_{\\mathrm{bus}}\\)</div></div>` +
       `<div class="equation-step"><span>2. Convert received contrast into signal quality</span><div class="equation-line">\\(\\displaystyle Q=Q_{\\mathrm{ref}}\\frac{\\mathrm{OMA}_{\\mathrm{rx}}}{\\mathrm{OMA}_{\\mathrm{sens}}}\\)</div></div>` +
       `<div class="equation-step"><span>3. Predict the fraction of incorrect bits</span><div class="equation-line">\\(\\displaystyle \\mathrm{BER}=\\frac12\\operatorname{erfc}(Q/\\sqrt2)\\)</div></div></div>` +
@@ -335,14 +336,14 @@ export class BerView {
     const q = st ? st.quantities.find((x) => x.key === 'ber') : null;
     const over = st ? st.states.find((x) => x.key === 'ber_over') : null;
     const rows = [
-      ['Mean BER (engine)', 'Expected errors / bits, scored time. Meaningful on a short run.', pr.ber_mean, true],
-      ['Expected errors (engine)', 'Sum of BER × bits over the scored time.', pr.expected_errors, true],
-      ['Bits sent (engine)', 'Bits over the scored time.', pr.bits, true],
+      ['Mean BER (simulator)', 'Expected errors / bits, scored time. Meaningful on a short run.', pr.ber_mean, true],
+      ['Expected errors (simulator)', 'Sum of BER × bits over the scored time.', pr.expected_errors, true],
+      ['Bits sent (simulator)', 'Bits over the scored time.', pr.bits, true],
       ['Median BER of the 10 µs samples', 'Half the time the BER is below this value (scored time).', q ? q.scored.p50 : null, true],
       ['Highest BER of the 10 µs samples', 'The worst 10 µs of the scored time.', q ? q.scored.max : null, true],
       ['Time with BER above the limit (ms)', `10 µs samples with BER > ${sm.ber_limit}, scored time.`, over ? over.scored : null, false],
-      [`Complete ${win} s BER windows (engine)`, 'Reads 0 when the run is shorter than one window.', pr.ber_windows, false],
-      ['Windows above the limit (engine)', 'Reads 0 when no window completes.', pr.ber_windows_over_limit, false],
+      [`Complete ${win} s BER windows (simulator)`, 'Reads 0 when the run is shorter than one window.', pr.ber_windows, false],
+      ['Windows above the limit (simulator)', 'Reads 0 when no window completes.', pr.ber_windows_over_limit, false],
       ['Largest BER in a completed window', 'The largest measured error fraction among complete windows with traffic. A dash means no value is available.', windowReading, true],
     ];
     let h = '<thead><tr><th scope="col">Quantity</th>';

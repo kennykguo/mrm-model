@@ -94,7 +94,7 @@ export class HeatmapView {
       shapes.push({ type: 'circle', x0: x - 4, x1: x + 4, y0: y - 4, y1: y + 4, line: { width: 1.5, color: '#fff', dash: p > 0 ? 'solid' : 'dot' } });
       const now = S.scn.drives.aggressor_w[site][S.keys[k]];
       if (!compact) {
-        ann.push({ x: x - 6, y, xanchor: 'right', showarrow: false, text: p > 0 ? `aggressor<br>${fmtNum(now)} W` : 'aggressor<br>(off)', align: 'right', font: { size: 11, color: '#fff' }, bgcolor: 'rgba(0,0,0,0.6)', borderpad: 3 });
+        ann.push({ x: x - 6, y, xanchor: 'right', showarrow: false, text: p > 0 ? `nearby heater<br>${fmtNum(now)} W` : 'nearby heater<br>(off)', align: 'right', font: { size: 11, color: '#fff' }, bgcolor: 'rgba(0,0,0,0.6)', borderpad: 3 });
       }
       data.push({
         type: 'scatter', x: [x], y: [y], mode: 'markers', marker: { size: 14, opacity: 0 }, showlegend: false,

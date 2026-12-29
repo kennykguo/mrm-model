@@ -9,7 +9,7 @@ import { drawXtMatrix, baseLayout } from './panels.js';
 
 const GROUP_LABEL = {
   own_heater: 'own heater', own_light: 'own absorbed light', own_jd: 'own junction + driver',
-  other_heaters: 'other heaters', other_light: "other rings' light", other_jd: 'other junctions + drivers', aggressor: 'aggressor sites',
+  other_heaters: 'other heaters', other_light: "other rings' light", other_jd: 'other junctions + drivers', aggressor: 'nearby heater',
 };
 const XT_GROUPS = ['other_heaters', 'other_light', 'other_jd', 'aggressor'];
 
@@ -30,7 +30,7 @@ function srcLabel(n) {
 }
 
 const OBS_SETS = [['rings', 'Rings'], ['heaters', 'Heater resistors'], ['pds', 'Monitor PDs'], ['all', 'All 25 observers']];
-const SRC_SETS = [['all', 'All 34 sources'], ['heater', 'Heaters'], ['light', 'Absorbed light'], ['junction', 'Junctions'], ['driver', 'Drivers'], ['aggr', 'Aggressor sites']];
+const SRC_SETS = [['all', 'All 34 sources'], ['heater', 'Heaters'], ['light', 'Absorbed light'], ['junction', 'Junctions'], ['driver', 'Drivers'], ['aggr', 'Nearby heater']];
 
 const us = (s) => (s == null ? '–' : s < 1e-3 ? `${fmtNum(s * 1e6)} µs` : s < 1 ? `${fmtNum(s * 1e3)} ms` : `${fmtNum(s)} s`);
 
@@ -177,7 +177,7 @@ export class CrosstalkView {
       const j = G.names.indexOf(g);
       tiles.push({ label: `From the ${l}`, note: '', get: (S_, r_, f) => `${fmtNum(G.rows[f][r_][j])} K` });
     }
-    tiles.push({ label: 'Crosstalk share now', note: 'Other heaters, other rings\' light, junctions and drivers, and the aggressor, as a % of the rise.', get: (S_, r_, f) => {
+    tiles.push({ label: 'Crosstalk share now', note: 'Other heaters, other rings\' light, junctions and drivers, and the nearby heater, as a % of the rise.', get: (S_, r_, f) => {
       const row = G.rows[f][r_];
       const tot = row.reduce((a, b) => a + b, 0);
       const x = XT_GROUPS.reduce((a, g) => a + row[G.names.indexOf(g)], 0);
@@ -193,7 +193,7 @@ export class CrosstalkView {
       share.push({ y: G.rows.map((row) => { const tot = row[q].reduce((a, b) => a + b, 0); return (100 * XT_GROUPS.reduce((a, g) => a + row[q][G.names.indexOf(g)], 0)) / tot; }),
         name: `R${q}`, group: `R${q}`, color: cat(q), width: q === r ? 2.6 : 1.1, unit: '%', legend: true });
     }
-    const sharePanel = { title: 'crosstalk share (%)', question: `What fraction of ${this.which === 'pd' ? 'monitor PD' : 'ring'} heating is crosstalk?`, description: 'Heat from other rings and aggressor sites as a percentage of total rise above the base. Each color is a ring; the selected ring is thicker. This is a fraction of heating, not an absolute temperature.', traces: share };
+    const sharePanel = { title: 'crosstalk share (%)', question: `What fraction of ${this.which === 'pd' ? 'monitor PD' : 'ring'} heating is crosstalk?`, description: 'Heat from other rings and nearby heater sites as a percentage of total rise above the base. Each color is a ring; the selected ring is thicker. This is a fraction of heating, not an absolute temperature.', traces: share };
     this.bankHost.hidden = !this.all;
     if (this.all) {
       if (!this.bankStacks || this.bankStacks.length !== S.nR) {
@@ -251,11 +251,11 @@ export class CrosstalkView {
     if (!force && k === this.lastKey) return;
     this.lastKey = k;
     const tk = S.tMs[S.keys[k]];
-    this.mTitle.textContent = `Who heats whom now: rise of each ring by source owner, key frame ${tk.toFixed(2)} ms (K)`;
+    this.mTitle.textContent = `Who heats whom now: rise of each ring by source owner, saved snapshot ${tk.toFixed(2)} ms (K)`;
     drawXtMatrix(this.xtPlot, S, this.r, k, this.kind);
     const bus = S.spec.bus;
     if (!bus.p_drop_uw) { this.optTitle.textContent = 'spectra file has no per-line drop power: regenerate the data.'; return; }
-    this.optTitle.textContent = `Light of each line in each ring's monitor PD, key frame ${tk.toFixed(2)} ms (µW, log colour; boxes: the ring's own declared line)`;
+    this.optTitle.textContent = `Light of each line in each ring's monitor PD, saved snapshot ${tk.toFixed(2)} ms (µW, log colour; boxes: the ring's own assigned line)`;
     const z = bus.p_drop_uw[k];
     const b = plotBase();
     const decl = S.scn.rings.declared_line[S.keys[k]];

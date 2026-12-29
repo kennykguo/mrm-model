@@ -21,7 +21,7 @@ const keyT = (S) => S.keys.map((f) => S.tMs[f]);        // key-frame times (ms)
 function lockState(S, r, f) {
   const lk = devicesOf(S).running.locked[f];
   if (lk == null || lk[r] == null) return { v: 'not scored yet' };
-  return lk[r] ? { v: 'locked' } : { v: 'unlocked', flag: 'UNLOCKED (engine lock state)' };
+  return lk[r] ? { v: 'locked' } : { v: 'unlocked', flag: 'UNLOCKED (simulator lock state)' };
 }
 
 function lineStatus(S, r, f) {
@@ -159,23 +159,23 @@ function ringDef() {
     question: 'Where is the resonance, and is the ring stable where it sits?',
     explain: 'Truth values of the ring: the controller never sees them. The light absorbed in the ring heats it (self-heating).',
     tiles: () => [
-      { label: 'Detuning (true)', note: 'Resonance minus its declared line; + is red of the line (frame mean).', get: (S, r, f) => `${sgn(ringsOf(S).detuning_pm[f][r], 3)} pm` },
+      { label: 'Detuning (true)', note: 'Resonance minus its assigned line; + is red of the line (frame mean).', get: (S, r, f) => `${sgn(ringsOf(S).detuning_pm[f][r], 3)} pm` },
       { label: 'Lock error', note: 'Detuning minus the lock reference (the ring\'s operating point, or its line in the cold start).', get: (S, r, f) => {
         const e = S.err[f][r];
         return { v: `${sgn(e, 3)} pm (band ±${S.thr} pm)`, flag: Math.abs(e) > S.thr ? 'OUTSIDE THE LOCK BAND' : '' };
       } },
-      { label: 'Engine lock state', note: 'Locked / unlocked with hysteresis, as the engine counts it (mrm/sim/metrics.py).', get: (S, r, f) => lockState(S, r, f) },
+      { label: 'Lock state', note: 'Locked / unlocked with hysteresis, as the simulator counts it (mrm/sim/metrics.py).', get: (S, r, f) => lockState(S, r, f) },
       { label: 'Ring temperature', note: 'The mode-weighted ring observer (frame mean).', get: (S, r, f) => fmt(toCelsius(ringsOf(S).t_ring_k[f][r]), '°C', 2) },
       { label: 'Absorbed light', note: 'Optical power absorbed in the ring, every line (frame mean). It heats the ring.', get: (S, r, f) => fmt(ringsOf(S).p_abs_mw[f][r], 'mW') },
-      { label: 'Light in on its line', note: 'Power of the declared line at the ring input, after the rings before it.', get: (S, r, f) => fmt(ringsOf(S).p_in_mw[f][r], 'mW') },
-      { label: 'Self-heating loop gain', note: 'Z_opt,self × dP_abs/dT at the nearest key frame. Below 1: the ring\'s own heating is a stable loop here.', get: (S, r, f) => {
+      { label: 'Light in on its line', note: 'Power of the assigned line at the ring input, after the rings before it.', get: (S, r, f) => fmt(ringsOf(S).p_in_mw[f][r], 'mW') },
+      { label: 'Self-heating loop gain', note: 'Z_opt,self × dP_abs/dT at the nearest saved snapshot. Below 1: the ring\'s own heating is a stable loop here.', get: (S, r, f) => {
         const g = devicesOf(S).key.selfheat_loop_gain[S.nearestKey[f]][r];
         return { v: fmt(g), flag: g >= 1 ? 'UNSTABLE (above 1)' : '' };
       } },
       { label: 'Self-heating branch', note: 'Red of the line, more heat moves the resonance away from the line; blue of it, toward the line.', get: (S, r, f) => (ringsOf(S).detuning_pm[f][r] > 0 ? 'red of its line (hot branch)' : 'blue of its line (cold branch)') },
-      { label: 'relOMA (best possible)', note: 'OMA / P_in at the through port; the oracle is the best stable point at the same time.', get: (S, r, f) => `${fmt(ringsOf(S).reloma_db[f][r], 'dB')} (${fmt(ringsOf(S).oracle_reloma_db[f][r], 'dB')})` },
-      { label: 'OMA lost to the oracle now', note: 'Oracle relOMA minus relOMA in this frame (dB).', get: (S, r, f) => (ringsOf(S).reloma_ratio?.[f]?.[r] === 0 ? 'Zero contrast' : fmt(ringsOf(S).oracle_reloma_db[f][r] == null || ringsOf(S).reloma_db[f][r] == null ? null : ringsOf(S).oracle_reloma_db[f][r] - ringsOf(S).reloma_db[f][r], 'dB')) },
-      { label: 'Line', note: 'The line the ring sits on (within 1 FWHM) and its declared line.', get: (S, r, f) => lineStatus(S, r, f) },
+      { label: 'Ring contrast (best possible)', note: 'OMA / P_in at the through port; the best achievable is the best stable point at the same time.', get: (S, r, f) => `${fmt(ringsOf(S).reloma_db[f][r], 'dB')} (${fmt(ringsOf(S).oracle_reloma_db[f][r], 'dB')})` },
+      { label: 'OMA lost to the best achievable now', note: 'Oracle ring contrast minus ring contrast in this frame (dB).', get: (S, r, f) => (ringsOf(S).reloma_ratio?.[f]?.[r] === 0 ? 'Zero contrast' : fmt(ringsOf(S).oracle_reloma_db[f][r] == null || ringsOf(S).reloma_db[f][r] == null ? null : ringsOf(S).oracle_reloma_db[f][r] - ringsOf(S).reloma_db[f][r], 'dB')) },
+      { label: 'Line', note: 'The line the ring sits on (within 1 FWHM) and its assigned line.', get: (S, r, f) => lineStatus(S, r, f) },
     ],
     plots: (S, r) => {
       const R = ringsOf(S);
@@ -187,7 +187,7 @@ function ringDef() {
         { title: 'ring (°C)', traces: [{ y: colOf(R.t_ring_k, r).map(toCelsius), name: 'ring temperature', unit: '°C' }] },
         { title: 'absorbed (mW)', traces: [{ y: colOf(R.p_abs_mw, r), name: 'absorbed light', unit: 'mW' }] },
         { title: 'relOMA (dB)', traces: [{ y: colOf(R.reloma_db, r), name: 'relOMA', unit: 'dB' }, { y: colOf(R.oracle_reloma_db, r), name: 'oracle', unit: 'dB', color: cat(1), dash: 'dot' }] },
-        { title: 'loop gain', traces: [{ x: kt, y: devicesOf(S).key.selfheat_loop_gain.map((row) => row[r]), name: 'self-heating loop gain (key frames)', mode: 'lines+markers', marker: { size: 5 } }], hlines: [{ y: 1, label: 'stability limit 1' }] },
+        { title: 'loop gain', traces: [{ x: kt, y: devicesOf(S).key.selfheat_loop_gain.map((row) => row[r]), name: 'self-heating loop gain (saved snapshots)', mode: 'lines+markers', marker: { size: 5 } }], hlines: [{ y: 1, label: 'stability limit 1' }] },
       ];
     },
   };
@@ -201,7 +201,7 @@ function laserDef() {
     tiles: (S) => {
       const L = settingsOf(S).laser;
       return [
-        { label: 'Own line', note: 'The declared line of the ring at this frame.', get: (S, r, f) => {
+        { label: 'Own line', note: 'The assigned line of the ring at this frame.', get: (S, r, f) => {
           const l = ringsOf(S).declared_line[f][r];
           return l < 0 ? 'none' : `L${l} · ${S.meta.lasers.line_nm[l].toFixed(3)} nm · ${S.meta.lasers.line_thz[l].toFixed(3)} THz`;
         } },
@@ -209,9 +209,9 @@ function laserDef() {
         { label: 'Laser output, own line', note: 'Power at the laser module output (frame mean of 10 µs samples).', get: (S, r, f) => { const l = Math.max(0, ringsOf(S).declared_line[f][r]); return fmt(devicesOf(S).laser.p_mw[f][l], 'mW', 4); } },
         { label: 'Into the chip, own line', note: `× ${L.input_transmission} chip input transmission (${(10 * Math.log10(L.input_transmission)).toFixed(1)} dB)${S.drive.kind === 'laser' ? '; the laser step acts here' : ''}.`, get: (S, r, f) => { const l = Math.max(0, ringsOf(S).declared_line[f][r]); return fmt(devicesOf(S).laser.p_chip_mw[f][l], 'mW', 4); } },
         { label: 'At this ring, own line', note: 'After the rings before it on the bus (each takes some of its own line).', get: (S, r, f) => fmt(ringsOf(S).p_in_mw[f][r], 'mW') },
-        { label: 'Frequency offset from the grid', note: `Drift ${L.f_rate_hz_per_s[0]} Hz/s and random walk ${L.f_rw_hz_per_rt_s[0]} Hz/√s in this world.`, get: (S, r, f) => { const l = Math.max(0, ringsOf(S).declared_line[f][r]); return fmt(devicesOf(S).laser.f_dev_mhz[f][l], 'MHz'); } },
+        { label: 'Frequency offset from the grid', note: `Drift ${L.f_rate_hz_per_s[0]} Hz/s and random walk ${L.f_rw_hz_per_rt_s[0]} Hz/√s in this bank.`, get: (S, r, f) => { const l = Math.max(0, ringsOf(S).declared_line[f][r]); return fmt(devicesOf(S).laser.f_dev_mhz[f][l], 'MHz'); } },
         { label: 'Power spread in the frame (RIN)', note: `RIN ${L.rin_db_per_hz == null ? 'off' : `${L.rin_db_per_hz} dB/Hz`}${L.provenance['laser.rin_db_per_hz'] ? ` (${L.provenance['laser.rin_db_per_hz']})` : ''}, drawn per 1 µs tick; sampled every 10 µs.`, get: (S, r, f) => { const l = Math.max(0, ringsOf(S).declared_line[f][r]); return `${sgn(devicesOf(S).laser.p_ppm_min[f][l], 1)} to ${sgn(devicesOf(S).laser.p_ppm_max[f][l], 1)} ppm`; } },
-        { label: 'Rings on a foreign line now', note: 'Count over the bank (engine wrong-line rule, 1 FWHM window).', get: (S, r, f) => {
+        { label: 'Rings on a foreign line now', note: 'Count over the bank (simulator wrong-line rule, 1 FWHM window).', get: (S, r, f) => {
           const bad = [];
           for (let q = 0; q < S.nR; q++) if (lineStatus(S, q, f).bad) bad.push(`R${q}`);
           return { v: bad.length ? `${bad.length}: ${bad.join(', ')}` : '0', flag: bad.length ? 'FOREIGN LINE' : '' };
@@ -241,7 +241,7 @@ function laserDef() {
     legend: true,
     extra: {
       html: '<div class="sub2">Whole comb at the nearest key frame: each ring alone in its window (through port, data-averaged), the lines with their power at the chip input, every resonance.</div><div class="plot comb"></div>' +
-        '<div class="grid2 tight"><div><div class="sub2">Power of each line reaching each ring (mW, key frame; rings in bus order)</div><div class="plot busmat"></div></div>' +
+        '<div class="grid2 tight"><div><div class="sub2">Power of each line reaching each ring (mW, saved snapshot; rings in bus order)</div><div class="plot busmat"></div></div>' +
         '<div><div class="sub2">Line assignment at this frame</div><div class="tablewrap"><table class="mini assign"></table></div></div></div>',
       update: (host, S, r, k, f) => { drawComb(host.querySelector('.comb'), S, r, k); drawBusMatrix(host.querySelector('.busmat'), S, r, k); drawAssign(host.querySelector('.assign'), S, f); },
       perFrame: (host, S, r, k, f) => drawAssign(host.querySelector('.assign'), S, f),
@@ -261,11 +261,11 @@ function controllerDef() {
       const lat = S.scn.summary.controller_latency_ticks;
       return [
         { label: 'Monitor code (controller input)', note: 'Latest released ADC code at the frame end.', get: (S, r, f) => `${ringsOf(S).monitor_code[f][r]}` },
-        { label: 'True detuning (Truth)', note: 'Resonance minus its declared line; the controller never sees it.', get: (S, r, f) => `${sgn(ringsOf(S).detuning_pm[f][r], 3)} pm` },
+        { label: 'True detuning (Truth)', note: 'Resonance minus its assigned line; the controller never sees it.', get: (S, r, f) => `${sgn(ringsOf(S).detuning_pm[f][r], 3)} pm` },
         { label: 'Lock error (Truth)', note: 'Detuning minus the lock reference.', get: (S, r, f) => `${sgn(S.err[f][r], 3)} pm` },
         { label: 'Command / register / DAC code', note: 'Controller command after the clip, latched register, code at the DAC after its latency (frame end).', get: (S, r, f) => `${devicesOf(S).heater.cmd[f][r]} / ${devicesOf(S).heater.reg[f][r]} / ${devicesOf(S).heater.dac_code[f][r]}` },
         { label: 'Command minus DAC code', note: 'Largest |command − DAC code| at the samples of this frame (latency and clip).', get: (S, r, f) => fmt(devicesOf(S).heater.cmd_minus_dac_max_abs[f][r], 'codes') },
-        { label: 'Timing chain', note: 'From the light to the heater, as the engine schedules it.', get: () => `ADC ${formatMicroseconds(mo.integration_window_s)} window, sample every ${formatMicroseconds(mo.sample_period_s)}, ${formatMicroseconds(mo.latency_s)} latency → step every ${formatMicroseconds(ct.period_s)} (+${lat == null ? '–' : lat} ticks) → DAC ${formatMicroseconds(h.dac_latency_s)}` },
+        { label: 'Timing chain', note: 'From the light to the heater, as the simulator schedules it.', get: () => `ADC ${formatMicroseconds(mo.integration_window_s)} window, sample every ${formatMicroseconds(mo.sample_period_s)}, ${formatMicroseconds(mo.latency_s)} latency → step every ${formatMicroseconds(ct.period_s)} (+${lat == null ? '–' : lat} ticks) → DAC ${formatMicroseconds(h.dac_latency_s)}` },
       ];
     },
     plots: (S, r) => {
@@ -279,7 +279,7 @@ function controllerDef() {
     },
     legend: true,
     extra: {
-      html: '<div class="sub2">What the controller sees against the truth: monitor code against detuning, one dot per frame (the large dot is the scrubber frame). The shape is the discriminator the controller has to work with.</div><div class="plot scatter"></div>',
+      html: '<div class="sub2">What the controller sees against the truth: monitor code against detuning, one dot per frame (the large dot is the time slider frame). The shape is the discriminator the controller has to work with.</div><div class="plot scatter"></div>',
       update: (host, S, r, k, f) => drawScatter(host.querySelector('.scatter'), S, r, f),
       perFrame: (host, S, r, k, f) => moveScatter(host.querySelector('.scatter'), S, r, f),
     },
@@ -295,13 +295,13 @@ function datapathDef() {
       const dp = settingsOf(S).datapath;
       return [
         { label: 'Ones density', note: 'Fraction of ones in the data (10 µs samples, frame mean).', get: (S, r, f) => fmt(devicesOf(S).datapath.ones_density[f][r], '', 4) },
-        { label: 'BER (frame mean)', note: `Instantaneous BER of the declared line; limit ${S.scn.summary.ber_limit}.`, get: (S, r, f) => { const b = ringsOf(S).ber[f][r]; return { v: sci(b), flag: b > S.scn.summary.ber_limit ? 'ABOVE THE BER LIMIT' : '' }; } },
-        { label: 'OMA at the bus output', note: '|P_out,1 − P_out,0| of the declared line at the end of the bus.', get: (S, r, f) => fmt(ringsOf(S).oma_uw[f][r], 'µW') },
+        { label: 'BER (frame mean)', note: `Instantaneous BER of the assigned line; limit ${S.scn.summary.ber_limit}.`, get: (S, r, f) => { const b = ringsOf(S).ber[f][r]; return { v: sci(b), flag: b > S.scn.summary.ber_limit ? 'ABOVE THE BER LIMIT' : '' }; } },
+        { label: 'OMA at the bus output', note: '|P_out,1 − P_out,0| of the assigned line at the end of the bus.', get: (S, r, f) => fmt(ringsOf(S).oma_uw[f][r], 'µW') },
         { label: 'OMA at the receiver', note: `× ${dp.link_transmission} link transmission; ${dp.oma_sensitivity_uw} µW gives Q = ${dp.q_ref}.`, get: (S, r, f) => fmt(ringsOf(S).oma_uw[f][r] * dp.link_transmission, 'µW') },
         { label: 'Extinction ratio', note: 'At the ring\'s through port, 10 log10(high / low level).', get: (S, r, f) => fmt(ringsOf(S).er_db[f][r], 'dB') },
         { label: 'Insertion loss', note: 'Of the high level at the ring\'s through port.', get: (S, r, f) => fmt(ringsOf(S).il_db[f][r], 'dB') },
         { label: 'Junction bias', note: 'Tick-average reverse bias at the junction.', get: (S, r, f) => fmt(ringsOf(S).bias_v[f][r], 'V', 3) },
-        { label: 'Expected errors so far', note: 'Sum of BER × bits since scoring started (engine accumulator).', get: (S, r, f) => { const v = devicesOf(S).running.expected_errors[f]; return v == null ? 'not scored yet' : sci(v[r]); } },
+        { label: 'Expected errors so far', note: 'Sum of BER × bits since scoring started (simulator accumulator).', get: (S, r, f) => { const v = devicesOf(S).running.expected_errors[f]; return v == null ? 'not scored yet' : sci(v[r]); } },
       ];
     },
     plots: (S, r) => {
@@ -322,18 +322,18 @@ function crosstalkDef() {
   return {
     id: 'xt', label: 'Thermal crosstalk',
     question: 'Who heats whom?',
-    explain: 'Each ring temperature is the base plus the sum of its thermal lags. Grouping the lags by their heat source gives an exact split (key frames).',
+    explain: 'Each ring temperature is the base plus the sum of its thermal lags. Grouping the lags by their heat source gives an exact split (saved snapshots).',
     tiles: () => {
       const g = (key, label, note) => ({ label, note, get: (S, r, f) => fmt(riseGroups(S, r, S.nearestKey[f])[key], 'K', 2) });
       return [
-        g('total', 'Rise above the base', 'Ring temperature minus the base temperature (key frame).'),
+        g('total', 'Rise above the base', 'Ring temperature minus the base temperature (saved snapshot).'),
         g('ownHeater', 'From its own heater', 'Part of the rise caused by the ring\'s own heater.'),
         g('ownLight', 'From its own absorbed light', 'Self-heating: light absorbed in the ring.'),
         g('ownJD', 'From its own junction and driver', 'Data-activity heat of the junction and the driver.'),
         g('otherHeater', 'From the other heaters', 'Heater crosstalk from the other 7 rings.'),
         g('otherLight', 'From the other rings\' light', 'Absorbed light of the other rings.'),
         g('otherJD', 'From other junctions and drivers', 'Data heat of the other rings.'),
-        g('aggressor', 'From the aggressor sites', 'The on-die aggressor (0 when it is off).'),
+        g('aggressor', 'From the nearby-heater positions', 'The on-die nearby heater (0 when it is off).'),
       ];
     },
     plots: (S, r) => {
@@ -350,7 +350,7 @@ function crosstalkDef() {
       html: '<div class="tools left"><div class="segs" role="group" aria-label="Heat source kind" data-role="xtkind">' +
         '<button type="button" data-v="all" aria-pressed="true">All sources</button><button type="button" data-v="heater" aria-pressed="false">Heaters</button>' +
         '<button type="button" data-v="light" aria-pressed="false">Absorbed light</button><button type="button" data-v="jd" aria-pressed="false">Junction + driver</button></div></div>' +
-        '<div class="grid2 tight"><div><div class="sub2">Rise of each ring (row) caused by each source (column), K, nearest key frame. Exact split of the engine\'s lag states.</div><div class="plot xtmat"></div></div>' +
+        '<div class="grid2 tight"><div><div class="sub2">Rise of each ring (row) caused by each source (column), K, nearest saved snapshot. Exact split of the simulator\'s lag states.</div><div class="plot xtmat"></div></div>' +
         '<div><div class="sub2">Static coupling: K of ring rise per mW into each heater (DC gain of the model\'s thermal system). The diagonal is the heater efficiency.</div><div class="plot dcmat"></div></div></div>',
       bind: (host, panel) => {
         host.querySelectorAll('[data-role=xtkind] button').forEach((b) => b.addEventListener('click', () => {
@@ -368,12 +368,12 @@ function disturbDef() {
   return {
     id: 'dist', label: 'Disturbances',
     question: 'What is pushing the rings in this scenario?',
-    explain: 'The scenario inputs: aggressor power, die base temperature and laser power. They act on the plant, not on the controller.',
+    explain: 'The scenario inputs: nearby heater power, die base temperature and laser power. They act on the simulated chip, not on the controller.',
     tiles: () => [
-      { label: 'Aggressor power', note: 'Power into each aggressor site (frame mean).', get: (S, r, f) => Object.entries(S.scn.drives.aggressor_w).map(([s, v]) => `${s === 'aggressor' ? 'default' : 'stress'} ${fmt(v[f], 'W')}`).join(' · ') || '0' },
-      { label: 'Distance to the aggressor', note: 'From this ring\'s centre to the default site (assumed position).', get: (S, r) => fmt(S.meta.geometry.distances.ring_to_site_um.aggressor[r], 'µm') },
-      { label: 'Aggressor heat at this ring', note: 'Part of the ring rise caused by the aggressor sites (key frame).', get: (S, r, f) => fmt(riseGroups(S, r, S.nearestKey[f]).aggressor, 'K', 3) },
-      { label: 'Aggressor heat at its PD', note: 'The same at the monitor PD (key frame).', get: (S, r, f) => fmt(riseGroups(S, r, S.nearestKey[f], 'pd').aggressor, 'K', 3) },
+      { label: 'Nearby heater power', note: 'Power into each nearby-heater position (frame mean).', get: (S, r, f) => Object.entries(S.scn.drives.aggressor_w).map(([s, v]) => `${s === 'aggressor' ? 'default' : 'stress'} ${fmt(v[f], 'W')}`).join(' · ') || '0' },
+      { label: 'Distance to the nearby heater', note: 'From this ring\'s centre to the default site (assumed position).', get: (S, r) => fmt(S.meta.geometry.distances.ring_to_site_um.aggressor[r], 'µm') },
+      { label: 'Nearby-heater heat at this ring', note: 'Part of the ring rise caused by the nearby-heater positions (saved snapshot).', get: (S, r, f) => fmt(riseGroups(S, r, S.nearestKey[f]).aggressor, 'K', 3) },
+      { label: 'Nearby-heater heat at its photodiode', note: 'The same at the monitor PD (saved snapshot).', get: (S, r, f) => fmt(riseGroups(S, r, S.nearestKey[f], 'pd').aggressor, 'K', 3) },
       { label: 'Die base temperature', note: 'The package base that every rise is added to.', get: (S, r, f) => fmt(toCelsius(S.scn.drives.t_base_k[f]), '°C', 2) },
       { label: 'Laser power factor, own line', note: 'Chip power relative to nominal (scenario step × line enable).', get: (S, r, f) => fmt(S.scn.drives.laser_power_factor[f][Math.max(0, ringsOf(S).declared_line[f][r])], '×', 4) },
     ],
@@ -463,7 +463,7 @@ function drawScatter(gd, S, r, f, all = false) {
   if (all) {
     const data = Array.from({ length: S.nR }, (_, q) => ({ x: colOf(R.detuning_pm, q), y: colOf(R.monitor_code, q), mode: 'markers', name: `R${q}`, legendgroup: `R${q}`,
       marker: { size: q === r ? 6 : 4, color: cat(q), opacity: q === r ? 0.85 : 0.4 }, hovertemplate: `R${q}: %{x:.3f} pm → code %{y}<extra></extra>` }));
-    data.push({ x: R.detuning_pm[f], y: R.monitor_code[f], mode: 'markers', name: 'scrubber frame', showlegend: false,
+    data.push({ x: R.detuning_pm[f], y: R.monitor_code[f], mode: 'markers', name: 'slider time', showlegend: false,
       marker: { size: Array.from({ length: S.nR }, (_, q) => q === r ? 14 : 10), color: Array.from({ length: S.nR }, (_, q) => cat(q)), line: { width: 2, color: token('--surface-1') } },
       text: Array.from({ length: S.nR }, (_, q) => `R${q}`), hovertemplate: '%{text} now: %{x:.3f} pm → code %{y}<extra></extra>' });
     renderPlot(gd, data, { ...baseLayout(420), showlegend: true, legend: { ...b.legend, orientation: 'h', y: -0.24 }, xaxis: axis(b, { title: { text: 'true detuning (pm)' } }), yaxis: axis(b, { title: { text: 'monitor code' } }) }, PLOT_CONFIG);

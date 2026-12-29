@@ -68,8 +68,8 @@ export class BistabilityView {
     const data = [
       { x: runs.true.x, y: runs.true.y, mode: 'lines', name: 'static law, stable', line: { width: 2, color: ink2 }, connectgaps: false, hovertemplate: `code %{x:.0f}<br>%{y:${Y.fmt}} ${Y.unit}<extra>static, stable</extra>` },
       { x: runs.false.x, y: runs.false.y, mode: 'lines', name: 'static law, unstable', line: { width: 2, color: muted, dash: 'dot' }, connectgaps: false, hovertemplate: `code %{x:.0f}<br>%{y:${Y.fmt}} ${Y.unit}<extra>static, unstable</extra>` },
-      { x: sw.up.code, y: sw.up[yk], mode: 'lines', name: 'engine, code rising', line: { width: 2, color: token('--series-1') }, hovertemplate: `code %{x:.0f}<br>%{y:${Y.fmt}} ${Y.unit}<extra>code rising</extra>` },
-      { x: sw.down.code, y: sw.down[yk], mode: 'lines', name: 'engine, code falling', line: { width: 2, color: token('--series-2') }, hovertemplate: `code %{x:.0f}<br>%{y:${Y.fmt}} ${Y.unit}<extra>code falling</extra>` },
+      { x: sw.up.code, y: sw.up[yk], mode: 'lines', name: 'simulated, code rising', line: { width: 2, color: token('--series-1') }, hovertemplate: `code %{x:.0f}<br>%{y:${Y.fmt}} ${Y.unit}<extra>code rising</extra>` },
+      { x: sw.down.code, y: sw.down[yk], mode: 'lines', name: 'simulated, code falling', line: { width: 2, color: token('--series-2') }, hovertemplate: `code %{x:.0f}<br>%{y:${Y.fmt}} ${Y.unit}<extra>code falling</extra>` },
       {
         x: st.folds.map((f) => f.code), y: st.folds.map((f) => (this.y === 'drop' ? f.p_drop_uw : f.detuning_pm)), mode: 'markers', name: 'fold (stable branch ends)',
         marker: { symbol: 'diamond', size: 11, color: token('--text-primary'), line: { width: 2, color: token('--surface-1') } },

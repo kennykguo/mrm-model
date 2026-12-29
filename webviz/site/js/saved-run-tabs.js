@@ -96,12 +96,12 @@ export async function startSavedReplay(picker) {
     if (d.cases.length > 1)
       select(
         root,
-        'Case',
+        'Group',
         d.cases.map((c) => [c, label(c)]),
         d.case,
         (v) => setOptions(p, { case: v }),
       );
-    if (d.batch > 1) select(root, 'World', indexes(d.batch), d.world, (v) => setOptions(p, { world: v }));
+    if (d.batch > 1) select(root, 'Sampled bank', indexes(d.batch), d.world, (v) => setOptions(p, { world: v }));
     if (secondary && d.rings > 1)
       select(root, 'Ring', indexes(d.rings), d.ring, (v) => setOptions(p, { ring: v }));
   }

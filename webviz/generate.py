@@ -278,7 +278,7 @@ class _TapPlant(Plant):
     the crosstalk lag split (xt_sum, xt_n); at every frame end also the metric accumulators (msnaps).
     Tap 2: at the snapshot ticks of the tap, Truth and th_u1.
     On the compiled and open-loop paths a kernel block is cut into SAMPLE-tick blocks. Every cut is a controller
-    edge (g26: period 10, phase 0). Under the fixed substep policy a block end changes nothing (docs/ENGINE.md,
+    edge (g26: period 10, phase 0). Under the fixed substep policy a block end changes nothing (docs/reference/HOW-A-RUN-WORKS.md,
     "Fixed and automatic substeps"). run_scenario compares the metrics and traces with a plain run, and checks.json
     records the result (taps_bit_identical). The Python path stops at every controller edge already."""
     tap: _Tap | None = None
@@ -2055,7 +2055,7 @@ def meta_json(date, results, cap, pp, sysm, specs):
         },
         "limits": [
             "Every number is the g26 preset's nominal world: many inputs are assumed, inferred or from imec and G25 "
-            "devices. See docs/KNOWN_ISSUES.md for the G26 thermal evidence.",
+            "devices. See docs/results/KNOWN-LIMITATIONS.md for the G26 thermal evidence.",
             "The thermal map is the model's lumped point-site law (one pole per source and distance), not a 3-D "
             "field solve; it is exact at the monitor PDs (same law) and under-reads near and inside a ring, whose "
             "temperature is its own lumped observer (ring_rise_k).",

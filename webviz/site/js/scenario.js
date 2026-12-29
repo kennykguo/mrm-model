@@ -3,7 +3,7 @@
 // timing diagram of one controller step, the events and every scenario input signal with its value.
 
 import { deviceLabel } from "./run-labels.js";
-import { experimentText, experimentFile } from "./run-labels.js";
+import { experimentText, experimentFile, experimentTitle, experimentPurpose, label } from "./run-labels.js";
 import { assetPath } from "./data.js";
 import { renderExperimentResults } from "./experiment-results.js";
 import { relayoutPlot, token } from './theme.js';
@@ -13,8 +13,8 @@ import { fmtNum } from './traces.js';
 // plain names of the plant's scenario inputs (mrm.scenarios.generators.SIGNALS)
 const SIG = {
   'thermal.t_base_k': ['Die base temperature', 'The package / TEC temperature under the die (ambient or soak).'],
-  'thermal.xpu_rise_k': ['Processor heat event', 'A die-wide temperature rise from a processor power change.'],
-  'thermal.aggressor_w': ['Aggressor power', 'Power into each on-die aggressor heater.'],
+  'thermal.xpu_rise_k': ['Die warming from a processor', 'A temperature rise of the whole die when a neighbouring processor changes power.'],
+  'thermal.aggressor_w': ['Nearby heater power', 'Power into a separate heat source on the die, placed near ring 0 to disturb it.'],
   'laser.dfreq_hz': ['Laser frequency offset', 'Change of each line frequency (drift, sweep).'],
   'laser.power_delta_db': ['Laser power change', 'Change of each line power at the laser.'],
   'laser.line_enable': ['Laser line on/off', 'Power factor of each line, 0 = off, 1 = on.'],
@@ -94,22 +94,67 @@ export class ScenarioView {
       new Option(SIG[s.name]?.[0] || s.name, s.name)));
     this.inputChoice.value = ins[selected] ? selected : '';
     this.ins = ins;
-    this.para.textContent = experimentText(S.scn.plain_description || S.m.description);
+    const recorded = experimentText(S.scn.plain_description || S.m.description);
+    const purpose = S.run?.key ? experimentPurpose(S.run.name) : '';
+    // The written purpose leads; the recording's own short note follows when it adds something.
+    this.para.textContent = purpose || recorded;
     const lr = S.scn.lock_reference;
-    this.root.querySelector('[data-role=run-title]').textContent = experimentText(S.m.title);
-    const results = [
-      [S.scn.population?.sampled_banks ? 'Nominal bank locked at the end' : 'Locked at the end', sm.unlocked_rings == null ? '–' : `${S.nR - sm.unlocked_rings} of ${S.nR} rings`],
-      ['On a foreign line at the end', sm.wrong_line_rings == null ? '–' : String(sm.wrong_line_rings)],
-      ['Largest scored lock error', fmt(sm.max_abs_lock_error_pm, 'pm')],
+    this.root.querySelector('[data-role=run-title]').textContent = S.run?.key ? experimentTitle(S.run.name, S.run.key) : experimentText(S.m.title);
+    const perRing = sm.per_ring || {};
+    const worst = (values, pick) => (values || []).filter(Number.isFinite).reduce((m, v) => (m == null ? v : pick(m, v)), null);
+    const berWorst = worst(perRing.ber_mean, Math.max);
+    const berLimit = sm.ber_limit;
+    const peak = sm.max_abs_lock_error_pm;
+    const state = (ok) => (ok == null ? 'none' : ok ? 'good' : 'bad');
+    const nominal = S.scn.population?.sampled_banks ? 'Nominal bank: ' : '';
+    // Each tile pairs a result with the value a healthy run shows, so a new reader has something to compare against.
+    const tiles = [
+      { label: nominal ? nominal + 'rings locked at the end' : 'Rings locked at the end', value: sm.unlocked_rings == null ? '–' : `${S.nR - sm.unlocked_rings} of ${S.nR}`,
+        kind: state(sm.unlocked_rings == null ? null : sm.unlocked_rings === 0), want: `Good: all ${S.nR}` },
+      { label: 'Rings on a wrong laser line', value: sm.wrong_line_rings == null ? '–' : String(sm.wrong_line_rings),
+        kind: state(sm.wrong_line_rings == null ? null : sm.wrong_line_rings === 0), want: 'Good: 0' },
+      { label: 'Largest lock error while scored', value: fmt(peak, 'pm'),
+        kind: state(Number.isFinite(peak) ? peak <= S.thr : null),
+        want: `Good: within ±${fmt(S.thr)} pm` + (peak > S.thr ? ` · this is ${fmtNum(peak / S.thr)}× the band` : '') },
     ];
-    this.root.querySelector('[data-role=outcome]').innerHTML = results.map(([label, value]) =>
-      `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('');
+    if (berWorst != null && berLimit > 0) tiles.push({ label: 'Worst ring mean bit error rate', value: berWorst < 1e-300 ? '< 1e-300' : berWorst.toExponential(1),
+      kind: state(berWorst <= berLimit), want: `Good: at most ${berLimit.toExponential(0)}` });
+    const population = S.scn.population;
+    if (population?.sampled_banks) tiles.push({ label: 'Sampled banks with every ring locked', value: `${population.all_rings_locked} of ${population.sampled_banks}`,
+      kind: state(population.all_rings_locked === population.sampled_banks), want: `Good: all ${population.sampled_banks}` });
+    const chip = { good: 'In range', bad: 'Out of range', none: 'No reference' };
+    this.root.querySelector('[data-role=outcome]').innerHTML = tiles.map((t) =>
+      `<div class="verdict-tile ${t.kind}"><dt>${esc(t.label)}</dt><dd>${esc(t.value)}</dd>` +
+      `<span class="chip ${t.kind}">${chip[t.kind]}</span><small>${esc(t.want)}</small></div>`).join('');
+    const criteria = S.scn.criteria || [];
+    const passed = criteria.filter((c) => c.pass).length;
+    const inRange = tiles.filter((t) => t.kind === 'good').length;
+    const judged = tiles.filter((t) => t.kind !== 'none').length;
+    const headline = this.root.querySelector('[data-role=headline]');
+    const allGood = criteria.length ? passed === criteria.length : inRange === judged;
+    headline.className = 'headline ' + (allGood ? 'good' : 'bad');
+    headline.textContent = criteria.length
+      ? `${passed === criteria.length ? 'Passed' : 'Did not pass'}: ${passed} of ${criteria.length} targets met` + (population?.sampled_banks ? ' across the sampled banks.' : '.')
+      : `${allGood ? 'Meets' : 'Misses'} the standard checks: ${inRange} of ${judged} in range. This run set no targets of its own, so it is judged on the checks below.`;
+    this.root.querySelector('[data-role=guide]').innerHTML = [
+      ['Bank', `The ${S.nR} rings that share one bus waveguide. Ring 0 meets the light first.`],
+      ['Line', 'One laser wavelength. Each ring is assigned one line and should modulate only that one.'],
+      ['Locked', 'The heater is holding the ring’s resonance at its working point beside its laser line.'],
+      ['Lock error', `How far the ring resonance sits from where it should be. Inside ±${fmt(S.thr)} pm the ring counts as locked. This is what the controller is trying to hold near zero.`],
+      ['Bit error rate (BER)', berLimit > 0 ? `Fraction of bits predicted wrong. At or below ${berLimit.toExponential(0)} is good; 0.5 means the link carries no data.` : 'Fraction of bits predicted wrong. Lower is better; 0.5 means the link carries no data.'],
+      ['OMA', 'Optical power difference between a one and a zero. Higher is better; it must stay above the dashed floor.'],
+      ['Wrong line', 'A ring that settled on a neighbour’s laser wavelength. Any count above 0 is a failure, even if the lock error looks small.'],
+      ['Grey area on a plot', 'Start-up time before scoring begins. Excursions there do not count.'],
+      ['Scored', 'The part of the run after the grey area. Every result on this page is measured there.'],
+      ['Frame', `One step of the time slider: the average over ${fmt(S.scn.frame_s * 1e3)} ms of simulated time.`],
+      ['Green and red areas', 'Green is inside the target. Red is outside. A good run keeps its trace in the green after the grey area ends.'],
+    ].map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('');
     const reference = lr.kind === 'oracle' ? 'the simulated optical optimum' : lr.kind === 'line' ? 'the assigned laser line' : "each ring’s reference operating point";
     const facts = [
       ['Experiment setup', experimentFile(S.scn.experiment_file)],
       ['Overrides applied', S.scn.overrides?.join(' · ') || 'None'],
-      ['Bank', `${S.nR} rings · ${deviceLabel(S.scn.preset)} · one nominal world`],
-      ['Controller', sm.controller],
+      ['Bank', `${S.nR} rings · ${deviceLabel(S.scn.preset)} · design values, with no manufacturing variation`],
+      ['Controller', sm.controller ? `${label(sm.controller)} (${sm.controller} in the code)` : label('Open loop')],
       ['Starting state', sm.start === 'warm' ? 'Settled at the operating point' : sm.start === 'cold' ? 'Heaters at minimum, lasers starting up' : sm.start],
       ['Recording', `${fmt(sm.duration_s * 1e3)} ms in ${S.nF} frames. Spectra and heat maps are saved at ${S.keys.length} of those frames.`],
       ['Scoring starts', fmt((sm.score_from_s || 0) * 1e3, 'ms')],
@@ -132,18 +177,55 @@ export class ScenarioView {
     const ber = sm.ber_limit;
     const berDisplayFloor = ber > 0 ? ber / 1000 : 0;
     const ratio = Boolean(S.scn.rings.reloma_ratio);
+    const scoredFrom = (sm.score_from_s || 0) * 1e3;
+    const scoredFrames = S.tMs.map((t, f) => f).filter((f) => S.tMs[f] >= scoredFrom);
+    const omaValues = colOf(S.scn.rings.oma_uw, ring);
+    const omaLow = worst(scoredFrames.map((f) => omaValues[f]), Math.min);
+    const ringPeak = perRing.max_abs_lock_error_pm?.[ring];
+    const ringBer = perRing.ber_mean?.[ring];
+    const verdict = (ok, good, bad) => (ok == null ? null : { kind: ok ? 'good' : 'bad', text: ok ? good : bad });
+    // Plotly stretches an automatic axis to cover shapes, so each zoned plot gets a range from its data and limits.
+    const fit = (values, limits) => {
+      const all = [...values.filter(Number.isFinite), ...limits];
+      const lo = Math.min(...all), hi = Math.max(...all), pad = 0.12 * (hi - lo || 1);
+      return [lo - pad, hi + pad];
+    };
+    const lockRange = fit(colOf(S.err, ring), [-2 * S.thr, 2 * S.thr]);
+    const omaRange = Number.isFinite(oma) ? fit(omaValues, [0, 1.5 * oma]) : null;
+    const berValues = colOf(S.scn.rings.ber, ring).filter(Number.isFinite);
+    const berTop = Math.min(1, 30 * Math.max(ber || 0, ...berValues));
+    const berRange = berDisplayFloor > 0 ? [Math.log10(berDisplayFloor) - 0.3, Math.log10(berTop)] : null;
+    const lockPanel = {
+      title: 'Lock error (pm)', question: 'Did the controller hold the ring on target?',
+      description: `Distance in wavelength from ${reference}. Zero is perfect. Positive values are toward longer wavelengths. The green band is the ±${fmt(S.thr)} pm lock band.`,
+      verdict: verdict(Number.isFinite(ringPeak) ? ringPeak <= S.thr : null,
+        `Stayed inside the band while scored (peak ${fmt(ringPeak)} pm).`, `Left the band while scored (peak ${fmt(ringPeak)} pm).`),
+      traces: [{ name: `Ring ${ring}`, y: colOf(S.err, ring), color: cat(ring), unit: 'pm' }],
+      range: lockRange,
+      zones: [{ kind: 'good', y0: -S.thr, y1: S.thr }, { kind: 'bad', y0: S.thr, y1: lockRange[1] }, { kind: 'bad', y0: lockRange[0], y1: -S.thr }],
+      hlines: [{ y: S.thr, limit: true, label: `+${fmt(S.thr)} pm limit` }, { y: -S.thr, limit: true, yanchor: 'top', label: `−${fmt(S.thr)} pm limit` }],
+    };
     const output = [
-      { title: 'Bus output OMA (µW)', description: Number.isFinite(oma)
+      { title: 'Predicted bit error rate', question: 'Would the data still get through?',
+        description: 'Lower is better. Each point is the mean predicted error probability in one frame.' + (berDisplayFloor > 0 ? ' Values below ' + berDisplayFloor.toExponential(0) + ' share the bottom of the plot. Hover for the recorded value.' : ''), log: berDisplayFloor > 0,
+        verdict: ber > 0 ? verdict(Number.isFinite(ringBer) ? ringBer <= ber : null,
+          `Scored mean ${ringBer?.toExponential(1)} is at or below the ${ber.toExponential(0)} limit.`, `Scored mean ${ringBer?.toExponential(1)} is above the ${ber.toExponential(0)} limit.`) : null,
+        field: 'ber', unit: '', ...(berRange ? { range: berRange } : {}),
+        zones: ber > 0 ? [{ kind: 'good', y0: berDisplayFloor / 2, y1: ber }, { kind: 'bad', y0: ber, y1: berTop }] : [],
+        hlines: ber > 0 ? [{ y: ber, limit: true, label: `BER limit ${ber.toExponential(0)}` }] : [] },
+      { title: 'Bus output OMA (µW)', question: 'Is there enough optical signal?', description: Number.isFinite(oma)
           ? `Higher means more separation between a one and a zero. For a steady signal, this receiver needs about ${fmt(oma)} µW at the bus to meet the BER limit. The trace averages each frame.`
           : 'Higher means more separation between a one and a zero. Check predicted BER to judge the link.',
-        field: 'oma_uw', unit: 'µW', hlines: Number.isFinite(oma) ? [{ y: oma, label: `Below ≈ ${fmt(oma)} µW: too little steady contrast` }] : [] },
-      { title: 'Relative optical modulation' + (ratio ? ' (fraction)' : ' (dB)'),
-        description: ratio ? 'Higher means more ring contrast. At zero the optical one and zero coincide. The receiver also depends on how much light reaches it.'
-          : 'Higher means more ring contrast. The receiver also depends on how much light reaches it.',
+        verdict: Number.isFinite(oma) ? verdict(omaLow == null ? null : omaLow >= oma,
+          `Stayed above the floor while scored (lowest ${fmt(omaLow)} µW).`, `Dropped below the floor while scored (lowest ${fmt(omaLow)} µW).`) : null,
+        field: 'oma_uw', unit: 'µW', ...(omaRange ? { range: omaRange } : {}),
+        zones: Number.isFinite(oma) ? [{ kind: 'good', y0: oma, y1: omaRange[1] }, { kind: 'bad', y0: omaRange[0], y1: oma }] : [],
+        hlines: Number.isFinite(oma) ? [{ y: oma, limit: true, label: `Floor ≈ ${fmt(oma)} µW` }] : [] },
+      { title: 'Relative optical modulation' + (ratio ? ' (fraction)' : ' (dB)'), question: 'How much contrast does the ring itself give?',
+        description: ratio ? 'Higher means more ring contrast. At zero the optical one and zero coincide. There is no fixed limit here. Good: it stays at the dashed line, its value when scoring starts.'
+          : 'Higher means more ring contrast. There is no fixed limit here. Good: it stays at the dashed line, its value when scoring starts.',
         field: ratio ? 'reloma_ratio' : 'reloma_db', unit: ratio ? '' : 'dB',
-        hlines: ratio ? [{ y: 0, label: '0: no contrast' }] : [] },
-      { title: 'Predicted bit error rate', description: 'Lower is better. Each point is the mean predicted error probability in one frame. The experiment scores its configured interval separately.' + (berDisplayFloor > 0 ? ' Values below ' + berDisplayFloor.toExponential(0) + ' share the bottom of the plot. Hover for the recorded value.' : ''), log: berDisplayFloor > 0,
-        field: 'ber', unit: '', hlines: ber > 0 ? [{ y: ber, label: `Above ${ber}: exceeds BER limit` }] : [] },
+        steady: true, hlines: ratio ? [{ y: 0, label: '0: no contrast' }] : [] },
     ].map(({field, unit, ...panel}) => {
       const values = colOf(S.scn.rings[field], ring);
       const trace = {name: 'Ring ' + ring, y: values, unit, color: cat(ring)};
@@ -151,14 +233,12 @@ export class ScenarioView {
         trace.y = values.map(value => value == null ? null : Math.max(berDisplayFloor, value));
         trace.hoverValues = values;
       }
+      // With no fixed limit, the value when scoring starts is the reference for the rest of the run.
+      const start = panel.steady ? values[scoredFrames[0]] : null;
+      if (Number.isFinite(start)) panel.hlines = [...panel.hlines, { y: start, label: `Value when scoring starts: ${fmt(start)}${unit ? ' ' + unit : ''}` }];
       return {...panel, traces: [trace]};
     });
-    this.response.render(S, [...output, {
-      title: 'Lock error (pm)',
-      description: `Distance in wavelength from ${reference}. Positive values are toward longer wavelengths. Dashed lines mark the ±${fmt(S.thr)} pm lock band.`,
-      traces: [{ name: `Ring ${ring}`, y: colOf(S.err, ring), color: cat(ring), unit: 'pm' }],
-      hlines: [{ y: S.thr, label: `+${fmt(S.thr)} pm` }, { y: -S.thr, yanchor: 'top', label: `−${fmt(S.thr)} pm` }],
-    }], { ring });
+    this.response.render(S, [lockPanel, ...output], { ring });
     this.renderPlot();
     this.renderTiming();
     this.renderEvents();
@@ -174,7 +254,7 @@ export class ScenarioView {
     if (ag) {
       const v = series(ag, nF);
       const d = S.meta.geometry.distances.ring_to_site_um;
-      panels.push({ title: 'aggressor (W)', question: "When does a nearby heat source disturb the rings?", description: "Each trace is power dissipated at an aggressor site. A rise injects heat nearby; the ring temperature responds later through the thermal paths.", traces: ag.columns.map((c, j) => ({ y: v.map((row) => row[j]), name: `${c === 'aggressor' ? 'aggressor site' : 'stress site'} (${fmtNum(Math.min(...d[c]))} µm from R${d[c].indexOf(Math.min(...d[c]))})`, unit: 'W', color: cat(j === 0 ? 7 : 4), legend: true })) });
+      panels.push({ title: 'nearby heater (W)', question: "When does a nearby heat source disturb the rings?", description: "Each trace is power dissipated in a separate heater near ring 0. A rise injects heat nearby; the ring temperature responds later through the thermal paths.", traces: ag.columns.map((c, j) => ({ y: v.map((row) => row[j]), name: `${c === 'aggressor' ? 'aggressor site' : 'stress site'} (${fmtNum(Math.min(...d[c]))} µm from R${d[c].indexOf(Math.min(...d[c]))})`, unit: 'W', color: cat(j === 0 ? 7 : 4), legend: true })) });
     }
     const tb = ins['thermal.t_base_k'];
     const xr = ins['thermal.xpu_rise_k'];
@@ -203,6 +283,19 @@ export class ScenarioView {
       const ov = off ? series(off, nF) : null;
       panels.push({ title: 'bias set point (V)', question: "Does the requested junction bias change?", description: "Each ring’s requested junction bias plus its scenario offset. Colors identify rings; the selected ring is thicker. This sets the data operating point, separately from heater power and individual bit voltage levels.", traces: Array.from({ length: S.nR }, (_, r) => ({ y: series(bv, nF).map((row, f) => row[r] + (ov ? ov[f][r] : 0)), name: `R${r} bias set point + offset`, group: `R${r}`, unit: 'V', color: cat(r), width: r === this.ring ? 2.6 : 1.1, legend: true, fmt: '.4f' })) });
     }
+    // In the overview, an input that never changes is listed in one line instead of drawn as a flat plot.
+    const steady = [];
+    const flat = (tr) => {
+      const y = tr.y.filter(Number.isFinite);
+      return !y.length || Math.max(...y) - Math.min(...y) <= 1e-4 * Math.max(1e-6, Math.abs(y[0]));
+    };
+    const changing = panels.filter((p) => {
+      if (!p.traces.every(flat)) return true;
+      const [, name, unit] = p.title.match(/^(.*?)(?: \((.*)\))?$/);
+      const levels = [...new Set(p.traces.map((tr) => tr.y.find(Number.isFinite)).filter((v) => v != null).map((v) => String(+v.toPrecision(4))))];
+      if (levels.length) steady.push(`${name} ${levels.length === 1 ? levels[0] : levels.join(' / ')}${unit && !unit.includes('ring') ? ' ' + unit : ''}`);
+      return false;
+    });
     const signal = ins[this.inputChoice.value];
     const stat = this.inputStat.value;
     const hasRange = Boolean(signal?.min && signal?.max);
@@ -216,6 +309,15 @@ export class ScenarioView {
         name, y: colOf(rows, i), unit: signal.unit, color: cat(i), legend: targets.length > 1,
       })) });
     }
+    const overview = !signal;
+    const shown = overview ? changing : panels;
+    const note = this.root.querySelector('[data-role=steady]');
+    note.hidden = !overview || !steady.length;
+    note.textContent = (shown.length ? 'Held steady, so not plotted: ' : 'Nothing is changed during this run. Every input holds steady: ') + steady.join(' · ') + '.';
+    this.stack.wrap.hidden = !shown.length;
+    this.zoomNote.textContent = '';
+    if (!shown.length) return;
+    panels.splice(0, panels.length, ...shown);
     this.stack.render(S, panels, { legend: true, ring: null });
     this.baseShapes = this.stack.layout.shapes.map((x) => ({ ...x }));
     this.panelsN = panels.length;

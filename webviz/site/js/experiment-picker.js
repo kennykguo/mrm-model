@@ -1,4 +1,4 @@
-import { label } from './run-labels.js';
+import { label, experimentTitle, experimentPurpose } from './run-labels.js';
 
 export async function runData(path, query) {
   const res = await fetch(path + (query ? '?' + new URLSearchParams(query) : ''), { cache: 'no-store' });
@@ -39,57 +39,92 @@ export function installExperimentPicker() {
       choice(select.value);
     }
   });
-  const title = (r) =>
-    [
-      label(r.name || r.id),
-      r.controllers.map(label).join(', '),
-      r.date ? new Date(r.date).toLocaleString() : '',
-    ]
-      .filter(Boolean)
-      .join(' · ');
+  const name = (r) => experimentTitle(r.name || r.id, r.id);
+  const who = (r) => r.controllers.map(label).join(', ') || label(r.kind);
+  const when = (r) => r.date ? new Date(r.date).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+  // A run that set its own targets reports pass or fail. Any other run is marked by whether every ring ended locked.
+  const verdict = (r) => {
+    if (r.passed === true) return ['good', 'Passed its targets'];
+    if (r.passed === false) return ['bad', 'Missed its targets'];
+    if (r.status === 'failed') return ['bad', 'Run did not finish'];
+    const [, got, of, what] = /^(\d+)\/(\d+) (.*)$/.exec(r.outcome || '') || [];
+    if (!of) return ['none', 'No lock result recorded'];
+    return [got === of ? 'good' : 'bad', `${got} of ${of} ${what}`];
+  };
+  const mark = (r) => ({ good: '✓', bad: '✗', none: '–' })[verdict(r)[0]];
+  const title = (r) => [name(r), who(r), when(r)].filter(Boolean).join(' · ');
+  // Rows arrive newest first, so the first row of each experiment and controller is its latest run.
+  function shown(all) {
+    const seen = new Set();
+    return rows.filter((r) => {
+      const key = [name(r), who(r), r.kind].join('|'), repeat = seen.has(key);
+      if (r.version !== 'Earlier model') seen.add(key);
+      return all || r.id === current || (!repeat && r.version !== 'Earlier model');
+    });
+  }
+  const grouped = (list) => {
+    const groups = new Map();
+    for (const r of list) groups.set(name(r), [...(groups.get(name(r)) || []), r]);
+    return groups;
+  };
   function populate() {
     const selected = current ? 'run:' + current : '';
-    const included = rows.filter(
-      (r) => r.version !== 'Earlier model' || $('older-runs').checked || r.id === current,
-    );
-    select.replaceChildren(...included.map((r) => new Option(title(r), 'run:' + r.id)));
+    select.replaceChildren();
+    for (const [heading, list] of grouped(shown($('older-runs').checked))) {
+      const group = document.createElement('optgroup');
+      group.label = heading;
+      for (const r of list) group.append(new Option(`${mark(r)} ${who(r)} · ${verdict(r)[1]} · ${when(r)}`, 'run:' + r.id));
+      select.append(group);
+    }
     if (current && ![...select.options].some((o) => o.value === selected))
       select.prepend(new Option('Selected saved run', selected));
     select.value = selected;
+    const row = rows.find((r) => r.id === current);
+    $('run-context').textContent = row ? name(row) : '';
   }
   function matches() {
     if (!dialog.open) return;
     const term = $('run-search').value.toLowerCase().trim();
-    const entries = rows.filter(
+    const entries = shown($('older-runs').checked).filter(
       (r) =>
-        ($('older-runs').checked || r.version !== 'Earlier model') &&
         (!compare || r.id !== current) &&
-        [title(r), r.name, r.kind, r.id, ...r.scenarios, ...r.controllers, ...r.starts]
+        [title(r), verdict(r)[1], r.name, r.kind, r.id, ...r.scenarios, ...r.controllers, ...r.starts]
           .join(' ')
           .toLowerCase()
           .includes(term),
     );
     const list = $('run-results');
     list.replaceChildren();
-    $('run-count').textContent = loading ? 'Reading saved runs…' : failure || entries.length + ' saved runs';
-    for (const r of entries) {
-      const b = document.createElement('button'),
-        details = document.createElement('small');
-      b.type = 'button';
-      b.textContent = title(r);
-      details.textContent = [label(r.kind), r.outcome, r.version].filter(Boolean).join(' · ');
-      b.append(details);
-      list.append(b);
-      b.onclick = () => {
-        dialog.close();
-        if (compare) compare(r.id);
-        else choice('run:' + r.id);
-      };
+    const groups = grouped(entries);
+    $('run-count').textContent = loading ? 'Reading saved runs…' : failure ||
+      `${groups.size} experiments · ${entries.length} runs` + ($('older-runs').checked ? '' : ' (the latest run of each experiment and controller)');
+    for (const [heading, items] of groups) {
+      const h = document.createElement('h3'), why = document.createElement('p');
+      h.textContent = heading;
+      why.textContent = experimentPurpose(items[0].name);
+      list.append(h, ...(why.textContent ? [why] : []));
+      for (const r of items) {
+        const b = document.createElement('button'),
+          details = document.createElement('small'),
+          [kind, text] = verdict(r);
+        b.type = 'button';
+        b.innerHTML = `<span class="chip ${kind}"></span><span></span>`;
+        b.children[0].textContent = text;
+        b.children[1].textContent = who(r);
+        details.textContent = [label(r.kind), label(r.starts[0]), when(r), r.version === 'Earlier model' ? 'recorded with an earlier model' : ''].filter(Boolean).join(' · ');
+        b.append(details);
+        list.append(b);
+        b.onclick = () => {
+          dialog.close();
+          if (compare) compare(r.id);
+          else choice('run:' + r.id);
+        };
+      }
     }
   }
   function open(onCompare = null) {
     compare = onCompare;
-    $('finder-heading').textContent = compare ? 'Compare with another run' : 'Find a run';
+    $('finder-heading').textContent = compare ? 'Compare with another run' : 'Choose an experiment';
     $('run-search').value = '';
     dialog.showModal();
     matches();
@@ -108,6 +143,7 @@ export function installExperimentPicker() {
       const latest = rows.find((r) => r.export_version === 'v2' && r.status !== 'refused');
       if (!current && !params().get('s')) {
         const first = latest || rows.find((r) => r.version !== 'Earlier model');
+        // A first visit lands on the newest recording; the finder then shows what else exists.
         if (first) { choice('run:' + first.id); return; }
       }
       populate();

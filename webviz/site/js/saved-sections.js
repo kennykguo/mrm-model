@@ -1,5 +1,5 @@
 import { add, button, details, facts, readings, reveal, select } from './saved-values.js';
-import { label, number } from './run-labels.js';
+import { label, number, experimentTitle, experimentPurpose, deviceLabel } from './run-labels.js';
 import { chart } from './saved-chart.js';
 
 const isSurvey = (d) => ['quasi_static', 'locked_steady_state'].includes(d.kind);
@@ -57,7 +57,7 @@ function program(r, p, a) {
     );
   reveal(r, 'Heating targets', d.program?.targets);
   reveal(r, 'Heater calibration', d.calibration);
-  reveal(r, 'Case overrides', d.overrides);
+  reveal(r, 'Settings changed from the experiment file', d.overrides);
   reveal(r, 'Device alternatives', d.alternatives);
 }
 function criteria(r, d) {
@@ -95,21 +95,21 @@ function setup(r, p, a) {
   const d = p.data;
   facts(r, {
     'Starting condition': d.start ? label(d.start) : null,
-    Device: d.device,
-    'Banks in this case': d.batch,
+    Device: deviceLabel(d.device),
+    'Banks simulated': d.batch,
     'Rings per bank': d.rings || null,
     Controller: d.controller ? label(d.controller) : null,
   });
   if (d.batch > 1 && d.assigned.length) {
-    const worlds = details(r, 'Final locks by world');
+    const banks = details(r, 'Final locks by bank');
     for (const [w, n] of d.assigned.entries())
-      button(worlds, 'World ' + w + ' · ' + (n == null ? 'Not scored' : n + '/' + d.rings + ' locked'), () =>
+      button(banks, 'Bank ' + w + ' · ' + (n == null ? 'Not scored' : n + '/' + d.rings + ' locked'), () =>
         a.choose(p, { world: w }),
       );
   }
   reveal(r, 'Device variation and seeds', { ...d.population, ...(d.seeds && { Seeds: d.seeds }) });
-  reveal(r, 'Device values in this world', d.worldInputs);
-  reveal(r, 'Case settings', d.caseInfo);
+  reveal(r, 'Device values in this bank', d.worldInputs);
+  reveal(r, 'Settings for this group of banks', d.caseInfo);
   reveal(r, 'Controller settings', { ...d.controls, 'Starting heater code for this ring': d.initialCode });
 }
 function source(r, d) {
@@ -149,15 +149,16 @@ function keep(obj, predicate) {
 export function renderSection(r, p, view, a) {
   const d = p.data,
     ch = d.channels;
-  add(r, 'h1', label(d.name));
+  add(r, 'h1', experimentTitle(d.name, d.id));
+  if (experimentPurpose(d.name)) add(r, 'p', experimentPurpose(d.name));
   add(
     r,
     'p',
     [
       label(d.kind),
       d.controller ? label(d.controller) : null,
-      d.case ? 'Case ' + label(d.case) : null,
-      'World ' + d.world,
+      d.case && d.case !== 'main' ? 'Group: ' + label(d.case) : null,
+      'Bank ' + d.world,
       d.rings ? 'Ring ' + d.ring : null,
     ]
       .filter(Boolean)
@@ -270,7 +271,7 @@ export function renderSection(r, p, view, a) {
     if (Object.keys(rail).length) facts(r, rail);
     else add(r, 'p', 'No limit scores were recorded.');
     reveal(r, 'Limits in the saved device settings', d.hardware);
-    reveal(r, 'Case overrides', d.overrides);
+    reveal(r, 'Settings changed from the experiment file', d.overrides);
     const codes = ch.filter((k) => k.startsWith('heater_code@'));
     if (codes.length) chart(r, p, codes, 'heater_code', a);
   } else if (view === 'die' || view === 'xtalk') {

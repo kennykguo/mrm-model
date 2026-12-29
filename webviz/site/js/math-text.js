@@ -114,8 +114,9 @@
   const quantity = String.raw`[+−-]?\d+(?:\.\d+)?(?:\s*)(?:A/W|K/W|W/K|pm/K|K/mW|K/K|K/µs|ps²/km|rad/µm|pA/√Hz|Hz/√s|Hz/s|Gb/s|MHz|kHz|dBm|dB|mA|µA|nA|pA|eV|Ω|mW|µW|nm|pm|ms|ns|µm(?:⁻²|²)?|µs|ps|fs|km|°C|V|W|A|K|%|°)(?![\w])`;
   // Bare A is usually the English article; amperes are handled as quantities,
   // and a field amplitude A should be authored in explicit LaTeX.
-  const identifier = String.raw`(?:[A-Za-zαβγδεθκλπστφωΓΔΩ]+_[A-Za-z0-9]+|(?:TE|TM)[₀₁₂₃]|[A-Za-zαβγδεθκλπστφωΓΔΩ][₀₁₂₃ₓᵧ]+(?:²|³)?|[αβγδεθκλπστφωΓΔΩ](?:²|³)?|[A-Za-z][²³]|[A-Za-z][′″*]|\b[ETCFVRPBxzyztuvwnhr]\b)`;
-  const scientific = String.raw`[+−-]?\d+(?:\.\d+)?(?:\s*×\s*10\^[+−-]?\d+|e[+−-]?\d+)`;
+  const identifier = String.raw`(?:[A-Za-zαβγδεθκλπστφωΓΔΩ]{1,3}_[A-Za-z0-9]+(?![\w.])|(?:TE|TM)[₀₁₂₃]|[A-Za-zαβγδεθκλπστφωΓΔΩ][₀₁₂₃ₓᵧ]+(?:²|³)?|[αβγδεθκλπστφωΓΔΩ](?:²|³)?|[A-Za-z][²³]|[A-Za-z][′″*]|\b[ETCFVRPBxzyztuvwnhr]\b)`;
+  // A number in scientific notation stands alone; digits inside a hash or identifier stay text.
+  const scientific = String.raw`(?<![\w.])[+−-]?\d+(?:\.\d+)?(?:\s*×\s*10\^[+−-]?\d+|e[+−-]?\d+)(?![\w])`;
   const tokens = new RegExp(
     `${scientific}|${quantity}|${names}|(?<![\\w])${identifier}(?![\\w])`,
     "gu",

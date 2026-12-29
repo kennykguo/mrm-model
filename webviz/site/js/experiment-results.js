@@ -13,13 +13,17 @@ function table(parent, headings, rows) {
   const wrap = element(parent, 'div', '');
   wrap.className = 'tablewrap';
   const table = element(wrap, 'table', '');
-  table.className = 'summary';
+  table.className = 'summary plain';
   const head = table.createTHead().insertRow();
   for (const heading of headings) element(head, 'th', heading);
   const body = table.createTBody();
   for (const row of rows) {
     const tr = body.insertRow();
-    for (const value of row) element(tr, 'td', value);
+    for (const value of row) {
+      // A cell is plain text, or {text, cls} when it carries a pass/fail chip.
+      const cell = element(tr, 'td', value?.text ?? value);
+      if (value?.cls) cell.innerHTML = `<span class="chip ${value.cls}">${cell.textContent}</span>`;
+    }
   }
 }
 
@@ -37,8 +41,8 @@ export function renderExperimentResults(S) {
   scoreBody.replaceChildren();
   const count = population.sampled_banks;
   mode.textContent = count
-    ? `Monte Carlo · ${count} sampled banks. The timeline shows the separate nominal bank.`
-    : `Single-bank experiment · the timeline follows one ${deviceLabel(scn.preset)}.`;
+    ? `This experiment was run on ${count} sampled banks, each with randomly drawn manufacturing differences. The plots and the time slider replay one more bank built to the design values (the nominal bank); the pass/fail targets judge the ${count} sampled banks, so the two can disagree. Sampled banks keep their scores but not their traces, so they cannot be replayed here.`
+    : `One bank was simulated: a ${deviceLabel(scn.preset)} built to its design values.`;
   if (count) {
     const fabrication = scn.sampling.fabrication === 'sample' ? 'drawn for each bank' : 'held fixed';
     const uncertainty = scn.sampling.uncertainty === 'sample' ? 'drawn for each bank' : 'set to the preset values';
@@ -56,10 +60,17 @@ export function renderExperimentResults(S) {
       p.choices ? p.choices.join(', ') : number(p.minimum) + ' to ' + number(p.maximum) + (p.unit ? ' ' + p.unit : '')]));
   }
   const ms = x => number(1000 * x) + ' ms';
-  element(scoreBody, 'p', `Scoring runs from ${ms(scn.summary.score_from_s || 0)} to ${ms(scn.summary.duration_s)}. ${count ? 'The rules below judge the sampled banks.' : 'The rules below judge the nominal bank.'}`);
+  element(scoreBody, 'p', `Scoring runs from ${ms(scn.summary.score_from_s || 0)} to ${ms(scn.summary.duration_s)}. ${count ? 'The targets below judge the sampled banks, not the bank in the plots.' : 'The targets below judge the bank in the plots.'}`);
+  if (!scn.criteria.length) element(scoreBody, 'p', 'This experiment set no targets of its own. The verdict at the top uses the standard checks: every ring locked at the end, no ring on a wrong laser line, lock error inside the band, and bit error rate at or below the limit. To set targets, add an acceptance section to the experiment’s YAML file.');
+  else table(scoreBody, ['What was judged', 'Rings', 'Target', 'Measured (worst)', 'Result', 'Where the target comes from'], scn.criteria.map(c => [
+    label(c.metric), (c.rings ? c.rings.join(', ') : 'All') + ' · ' + label(c.reduce),
+    ({band: 'Between', band_either_sign: 'Either sign, between', '<=': 'At most', '<': 'Below',
+      '>=': 'At least', '>': 'Above', '==': 'Exactly', '!=': 'Any value except'}[c.op] || c.op)
+      + ' ' + [].concat(c.value).map(number).join(' and '), [].concat(c.worst).map(number).join(' to '),
+    { text: c.pass ? 'Pass' : 'Fail', cls: c.pass ? 'good' : 'bad' }, c.source || 'Experiment definition']));
   const files = element(scoreBody, 'details', '');
   element(files, 'summary', 'Recording and source data');
-  element(files, 'p', `Setup ${S.meta.setup_version} · export ${S.meta.export_version} · model ${S.meta.git_commit?.slice(0, 8) || 'unknown'}${S.meta.tracked_files_modified ? ' with local edits' : ''}`);
+  element(files, 'p', `Simulator code version ${S.meta.git_commit?.slice(0, 8) || 'unknown'}${S.meta.tracked_files_modified ? ' with local edits' : ''} · experiment file format ${S.meta.setup_version} · recording file format ${S.meta.export_version}`);
   const links = element(files, 'ul', '');
   for (const [title, file] of Object.entries({'Bank inputs and provenance': 'manifest.json', 'All per-ring scores': 'metrics.json',
       'Geometry and hardware': 'meta.json', 'Ring traces and scenario': S.m.files.scenario, 'Optical spectra': S.m.files.spectra,
@@ -69,11 +80,4 @@ export function renderExperimentResults(S) {
     link.target = '_blank';
     link.rel = 'noopener';
   }
-  if (!scn.criteria.length) element(scoreBody, 'p', 'This experiment records performance without a pass/fail target.');
-  else table(scoreBody, ['What was judged', 'Rings', 'Rule', 'Measured', 'Result', 'Source'], scn.criteria.map(c => [
-    label(c.metric), (c.rings ? c.rings.join(', ') : 'All') + ' · ' + label(c.reduce),
-    ({band: 'Between', band_either_sign: 'Either sign, between', '<=': 'At most', '<': 'Below',
-      '>=': 'At least', '>': 'Above', '==': 'Exactly', '!=': 'Any value except'}[c.op] || c.op)
-      + ' ' + [].concat(c.value).map(number).join(' and '), [].concat(c.worst).map(number).join(' to '),
-    c.pass ? 'Pass' : 'Fail', c.source || 'Experiment definition']));
 }

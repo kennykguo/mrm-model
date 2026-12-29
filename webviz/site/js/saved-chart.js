@@ -58,7 +58,7 @@ async function bankScene(host, p, actions) {
     add(
       host,
       'p',
-      'G26 reference layout. Ring colors show this world’s saved readings. The surface is schematic.',
+      'G26 reference layout. Ring colors show this bank’s saved readings. The surface is schematic.',
       'foot',
     );
     return die.scene;

@@ -271,7 +271,7 @@ def extract(query):
         version = manifest.get("export_version", "v1")
         if query["asset"] == "format":
             return {"export_version": version, "setup_version": manifest.get("setup_version"),
-                    "status": manifest.get("status")}
+                    "status": manifest.get("status"), "name": manifest.get("name"), "kind": manifest.get("kind")}
         if query["asset"] in ("manifest.json", "metrics.json"):
             return load_json(folder / query["asset"])
         if version != "v2":

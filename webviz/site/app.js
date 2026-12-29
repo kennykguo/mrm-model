@@ -8,7 +8,7 @@
 //   limits    js/limits.js, js/constants.js   the hardware limits and how near the run comes to them
 //   xtalk     js/xtalk.js      thermal and optical crosstalk
 
-import { deviceLabel } from "./js/run-labels.js";
+import { deviceLabel, label } from "./js/run-labels.js";
 import { installMath } from './js/math.js';
 import { getJSON, loadScenario, K0 } from './js/data.js';
 import { SpectrumView } from './js/spectrum.js';
@@ -86,12 +86,13 @@ async function main() {
     if (!new URLSearchParams(location.hash.slice(1)).has('run')) picker.open();
     return;
   }
-  let rich = false;
+  let rich = false, runFormat = {};
   if (picker.saved) {
     try {
       const format = await runData('/api/run', {id: picker.saved, asset: 'format'});
       if (!['v1', 'v2'].includes(format.export_version)) throw Error('This export needs a newer viewer.');
       rich = format.export_version === 'v2' && format.status !== 'refused';
+      runFormat = format;
     } catch (err) { setStatus(err.message, true); return; }
   }
   if (picker.saved && !rich) {
@@ -108,6 +109,7 @@ async function main() {
   try {
     meta = rich ? await runData('/api/run', {id: picker.saved, asset: 'meta.json'}) : await getJSON('data/meta.json');
     if (rich) meta.runKey = picker.saved;
+    if (rich) meta.runName = runFormat.name;
   } catch (e) {
     setStatus(location.protocol === 'file:'
       ? 'Browsers block data loading from file:// pages. Serve it instead: cd ~/mrm-model/webviz && npm run dev, then open the address it prints.'
@@ -327,7 +329,8 @@ async function openScenario(id, frame) {
   }
   if (seq !== loadSeq) return;
   state.S = S;
-  $('#run-caption').textContent = [deviceLabel(S.scn.preset), S.scn.summary.controller || 'Open loop', state.meta.export_version].filter(Boolean).join(' · ');
+  S.run = { name: state.meta.runName, key: state.meta.runKey };
+  $('#run-caption').textContent = [deviceLabel(S.scn.preset), 'controller: ' + label(S.scn.summary.controller || 'Open loop'), 'a recorded simulation'].filter(Boolean).join(' · ');
   $('#scrub').max = String(S.nF - 1);
   renderEvents(S);
   if (scene) scene.setScenario(S);
@@ -387,7 +390,7 @@ function setFrame(f, force = false) {
     if (scene) scene.setFrame(f);
     V.bank.setFrame(f);
     const k = S.nearestKey[f];
-    $('#keynote').textContent = `rings, heaters, PDs, aggressor: frame ${ms(t)} ms · map, bus light: key frame ${ms(S.tMs[S.keys[k]])} ms`;
+    $('#keynote').textContent = `rings, heaters, photodiodes, nearby heater: frame ${ms(t)} ms · map, bus light: saved snapshot ${ms(S.tMs[S.keys[k]])} ms`;
     if (state.hover) showTooltip(state.hover);
   } else if (v === 'scenario') V.scenario.setFrame(f);
   else if (v === 'parts') V.parts.setFrame(f);
@@ -409,7 +412,7 @@ function drawKeyPlots() {
   if (state.view === 'die') {
     const res = V.spectrum.update(S, r, k, state.all);
     const lres = S.spec.lam_res_nm[k][r];
-    $('#cardSpec .readout').textContent = state.all ? `All ${S.nR} rings · same key frame ${ms(tk)} ms · R${r} outlined · common transmission scale` : `R${r} on its declared line L${res.decl} · resonance ${lres.toFixed(3)} nm · detuning ${sgn(res.detuning)} pm (resonance − line) · key frame ${ms(tk)} ms`;
+    $('#cardSpec .readout').textContent = state.all ? `All ${S.nR} rings · same saved snapshot ${ms(tk)} ms · R${r} outlined · common transmission scale` : `R${r} on its assigned line L${res.decl} · resonance ${lres.toFixed(3)} nm · detuning ${sgn(res.detuning)} pm (resonance − line) · saved snapshot ${ms(tk)} ms`;
     V.heat.update(S, r, k);
     const base = S.therm.t_base_k[k] - K0;
     let mx = -Infinity;
@@ -513,7 +516,7 @@ function renderLegend() {
   html += legendItem('Bus light (mW, all 8 lines)', `linear-gradient(to right, ${unlit}, ${lit})`, '0', fmtNum(S.busMax), 'key frame');
   html += `<div class="lg"><b>Heater</b><span>annulus inside each ring: colour = heater-resistor temperature (scale above)</span><span>copper column: a power gauge, not a structure; 30 µm tall = ${fmtNum(S.pHeatMax)} mW</span></div>`;
   html += '<div class="lg"><b>Monitor PD, driver</b><span>PD disc: colour = PD temperature (scale above)</span><span>driver disc: grey, a heat source</span></div>';
-  if (S.aggAny > 0) html += `<div class="lg"><b>Aggressor glow</b><span>size = power</span><span>largest ${fmtNum(S.aggAny)} W</span></div>`;
+  if (S.aggAny > 0) html += `<div class="lg"><b>Nearby heater glow</b><span>size = power</span><span>largest ${fmtNum(S.aggAny)} W</span></div>`;
   $('#legend3d').innerHTML = html;
 }
 
@@ -554,7 +557,7 @@ function describe(hit, S, f) {
       row('heater', `code ${R.heater_code[f][r]} · ${fmtNum(R.p_heater_mw[f][r])} mW`) +
       row('light in', `${fmtNum(R.p_in_mw[f][r])} mW · absorbed ${fmtNum(R.p_abs_mw[f][r])} mW`) +
       row('monitor', `code ${R.monitor_code[f][r]} · drop ${fmtNum(R.p_drop_uw[f][r])} µW`) +
-      row('relOMA', `${fmtNum(R.reloma_db[f][r])} dB (best ${fmtNum(R.oracle_reloma_db[f][r])} dB)`);
+      row('Ring contrast', `${fmtNum(R.reloma_db[f][r])} dB (best ${fmtNum(R.oracle_reloma_db[f][r])} dB)`);
   }
   const g = state.meta.geometry;
   const D = S.dev;
@@ -588,7 +591,7 @@ function describe(hit, S, f) {
     const per = j < order.length ? S.spec.bus.p_in_mw[k][order[j]] : S.spec.bus.p_thru_mw[k][order[order.length - 1]];
     const lines = per.map((v, i) => `L${i} ${fmtNum(v)}`).join(' · ');
     return `<b>Bus, ${where}</b>` + row('all lines', `${fmtNum(S.bus[k][j])} mW`) + `<div class="k">${lines} mW</div>` +
-      `<div class="k">key frame ${ms(S.tMs[S.keys[k]])} ms</div>`;
+      `<div class="k">saved snapshot ${ms(S.tMs[S.keys[k]])} ms</div>`;
   }
   return '';
 }

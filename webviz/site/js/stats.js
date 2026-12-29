@@ -124,7 +124,7 @@ export class StatsView {
     h += '<th scope="col">Bank</th></tr></thead><tbody>';
     const row = (label, note, vals, entries) => {
       let x = `<tr><th scope="row"><div class="mn">${esc(label)}</div><div class="md">${esc(note)}</div></th>`;
-      if (!vals) return `${x}<td colspan="${N + 1}" class="muted">scored time only (the engine counts from the scoring start)</td></tr>`;
+      if (!vals) return `${x}<td colspan="${N + 1}" class="muted">scored time only (the simulator counts from the scoring start)</td></tr>`;
       if (vals.length === 1) return `${x}<td colspan="${N}" class="muted">one value for the bank →</td><td>${fmtNum(vals[0])}</td></tr>`;
       vals.forEach((v, i) => {
         const e = entries ? entries[i] : null;
@@ -134,7 +134,7 @@ export class StatsView {
     };
     for (const s of st.states) {
       h += row(s.label, s.note, s[w], s[`${w}_entries`]);
-      if (s.engine_scored && w === 'scored') h += row(`${s.label} (engine)`, 'The engine\'s own metric, every 1 µs tick.', s.engine_scored, null);
+      if (s.engine_scored && w === 'scored') h += row(`${s.label} (simulator)`, 'The simulator\'s own metric, every 1 µs tick.', s.engine_scored, null);
     }
     this.states.innerHTML = `${h}</tbody>`;
     let c = '<thead><tr><th scope="col">Count</th><th scope="col">Window</th>';
