@@ -24,7 +24,7 @@ import pytest
 
 from mrm.plant import electrical
 
-DT = 1e-6  # s, default plant tick (see docs/ARCHITECTURE.md, "Time scales")
+DT = 1e-6  # s, default plant tick (see docs/reference/ARCHITECTURE.md, "Time scales")
 
 # Textbook G25 heater numbers (READ-ONLY textbook src/physics/index.ts, REF):
 SELF_HEAT_Y_PER_W = 0.00904e3   # 1/W, y = TCR * R_th,H; fitted in the textbook: REF.heaterSelfHeatPerMw = 0.00904 /mW
@@ -281,7 +281,7 @@ def test_textbook_tcr_droop_reproduced():
     # one-parameter fit of the whole curve: lambda - lambda0 = eta * P(V)
     eta = np.sum(p * dl) / np.sum(p * p)
     rms_pm = 1e3 * np.sqrt(np.mean((eta * p - dl) ** 2))
-    # 0.348 nm/mW (eta is in nm/W) for the G25 swept device: docs/research/06_textbook_audit.md, item E4
+    # 0.348 nm/mW (eta is in nm/W) for the G25 swept device: docs/research/06_TEXTBOOK_AUDIT.md, item E4
     assert eta * 1e-3 == pytest.approx(0.348, abs=0.002)
     assert rms_pm < 40.0
     p0 = v ** 2 / R_COLD_OHM                                                # without TCR the fit is ~10x worse
@@ -458,8 +458,8 @@ def test_nrz_levels_and_forward_clip():
 
 # ------------------------------------------------------------------------------------------ junction tables at run time
 
-# The Lightmatter numbers are from docs/research/01_lightmatter_public.md. The depletion fit is from
-# docs/research/03_mrm_compact_models.md, "Efficiency against bias: the charge-control form".
+# The Lightmatter numbers are from docs/research/01_LIGHTMATTER_PUBLIC.md. The depletion fit is from
+# docs/research/03_MRM_COMPACT_MODELS.md, "Efficiency against bias: the charge-control form".
 LAMBDA_M, N_G = 1.31e-6, 3.9           # m; group index assumed for the test (public range 3.91 to 4.04)
 RING_LENGTH_M = 2 * math.pi * 7.5e-6   # m, "15 um diameter" (printed)
 SHIFT_AMP_FIT_M = 137.6e-12            # m/V^0.5, derived fit to the G25 ladder (m = 1/2, V_bi = 0.9 V)
@@ -828,8 +828,8 @@ def test_tcr_shapes_gain_across_code_range():
     # dP/dcode varies 49300/19500 = 2.53x in voltage or current drive without TCR. With the textbook's
     # y = 0.00904 /mW (fitted to the G25 droop), the self-heating TCR compresses the voltage-drive ratio to 1.87 and
     # stretches the current-drive ratio to 4.55. That is far more than the "about +-10 %" of the design review
-    # (docs/research/07_design_critique.md), which matches only the ambient term: +80 K of die temperature lowers the
-    # power at a fixed voltage code by about 6 % (docs/research/06_textbook_audit.md, item E1, says "about 8 %").
+    # (docs/research/07_DESIGN_CRITIQUE.md), which matches only the ambient term: +80 K of die temperature lowers the
+    # power at a fixed voltage code by about 6 % (docs/research/06_TEXTBOOK_AUDIT.md, item E1, says "about 8 %").
     codes = np.array([19500, 49300])
     kw = dict(r_cold_ohm=R_COLD_OHM, tcr_per_k=TCR_PER_K, r_th_heater_k_per_w=R_TH_HEATER_K_PER_W)
     gv = electrical.physics_incremental_heater_gain(codes, law="voltage", v_full_scale_v=1.6, **kw)

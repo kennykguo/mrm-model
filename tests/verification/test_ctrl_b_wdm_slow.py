@@ -132,7 +132,7 @@ def test_cold_start_sampled_worlds(sampled_cold_start):
     "with the current heater law (Z_heater->ring at the P_FSR line, the secant beta, heater_self_ratio 1.132) and "
     "the sampled devices' couplers and FSR, world 1 ends with rings 6 and 7 and world 3 with rings 2-5 on foreign "
     "lines, flagged and not vouched for; with beta 1.472e-3, ratio 1.158 and Z at each ring's own line both end on "
-    "their lines: the sampled-world cold start turns on a 1-3 % heater-law change (docs/KNOWN_ISSUES.md)"))
+    "their lines: the sampled-world cold start turns on a 1-3 % heater-law change (docs/results/KNOWN-LIMITATIONS.md)"))
 def test_cold_start_sampled_worlds_1_and_3_end_on_their_lines(sampled_cold_start):
     """Worlds 1 and 3 of the six sampled worlds end with every ring on its line."""
     _, wrong, _ = sampled_cold_start

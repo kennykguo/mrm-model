@@ -70,7 +70,7 @@ def test_modes_sidecar_sha256_and_schema(xs):
 
 @pytest.mark.parametrize("xs", XSECS_MODES)
 def test_modes_contract_fields(xs):
-    """Every field of the modes/1 contract (docs/ARCHITECTURE.md, "Modes: modes_<xsec>.json")."""
+    """Every field of the modes/1 contract (docs/reference/ARCHITECTURE.md, "Waveguide modes")."""
     d, _, _ = _load_artefact(f"modes_{xs}")
     for k in ("width_nm", "film_nm", "slab_nm", "sidewall_deg", "clad"):
         assert k in d["xsec"], k
@@ -120,7 +120,7 @@ def test_dlambda_dt_formula(xs):
 
 @pytest.mark.parametrize("xs", XSECS_MODES)
 def test_dlambda_dt_below_materials_ceiling_and_rising(xs):
-    """H_solver lies below the all-silicon materials ceiling (docs/research/02_materials.md, "What the material data
+    """H_solver lies below the all-silicon materials ceiling (docs/research/02_MATERIALS.md, "What the material data
     imply for the ring's thermal shift") and rises with T (+10-20 %)."""
     from mrm import materials
     d, _, _ = _load_artefact(f"modes_{xs}")
@@ -304,7 +304,7 @@ def test_jacobian_names_match_realize(xs):
         assert len(coeffs) == len(jac["d"])
     lam_w = jac["of"]["lambda_res_nm_per_nm"][jac["d"].index("width_nm")]
     lam_t = jac["of"]["lambda_res_nm_per_nm"][jac["d"].index("film_nm")]
-    # nm of resonance per nm of geometry (docs/research/06_textbook_audit.md, lab experiment 08)
+    # nm of resonance per nm of geometry (docs/research/06_TEXTBOOK_AUDIT.md, lab experiment 08)
     assert 0.2 < lam_w < 1.5 and 0.5 < lam_t < 4.0
     # lambda_res Jacobian = (lambda0/n_g) * n_eff Jacobian
     for a, b in zip(jac["of"]["lambda_res_nm_per_nm"], jac["of"]["n_eff_per_nm"]):

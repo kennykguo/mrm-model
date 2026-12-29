@@ -1,7 +1,7 @@
 """Checks the fixed-point reference controller FxpPi against an exact reference, against its float twin, and for
 the classic integrator failure.
 
-The design review (docs/research/07_design_critique.md) asks for "float against fixed point within bounds; fixed
+The design review (docs/research/07_DESIGN_CRITIQUE.md) asks for "float against fixed point within bounds; fixed
 point against RTL, bit-exact". Here:
 
 - Fixed point against itself: helper_fixed_pi_update against an exact big-integer reference on random operands (every rounding
@@ -221,7 +221,7 @@ def test_float_vs_fixed_on_the_same_observations_within_the_derived_bound(record
     # the worst-case gain-quantization part grows with sum |e| (ring 0 reaches ~4e5 ADC codes in 400 steps):
     # derived bound 1.28 codes at the end of this run (1.19 before the 2026-10-16 crosstalk-distance fix, whose
     # faster aggressor -> ring 0 pole, 0.62 instead of 1.03 ms, gives larger errors; the recording was regenerated,
-    # docs/CHANGELOG.md); the measured difference stays at one rounding boundary
+    # docs/reference/CHANGELOG.md); the measured difference stays at one rounding boundary
     assert 1.0 <= bound.max() < 1.32, bound.max()
 
 

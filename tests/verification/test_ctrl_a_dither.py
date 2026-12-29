@@ -124,7 +124,7 @@ def test_toy_parity_and_lock_points(mode):
 def test_peak_mode_on_g26_sits_next_to_the_fold():
     """Peak lock (1f -> 0) on g26 nominal. Self-heating makes the ring bistable: the fold is ~9 pm blue of the peak
     (bistability ratio ~6). Measured: how close the lock gets, and how often the ring falls off and is recaptured
-    (see docs/research/04_thermal_and_control.md, "C5. Dither and lock-in")."""
+    (see docs/research/04_THERMAL_AND_CONTROL.md, "C5. Dither and lock-in")."""
     cfg, pp, spec, plant = harness.placed(delta_pm=60.0, n_ticks=2500)
     ctrl = DitherLockin(mode="peak", dither_codes=16.0, max_step_codes=48.0)
     loop = harness.ClosedLoop(plant, spec, ctrl)

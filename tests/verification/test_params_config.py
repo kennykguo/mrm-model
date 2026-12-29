@@ -4,8 +4,8 @@ artefacts and the timing rule.
 Read this first
 ---------------
 Most tests start from tests/data/mini.yaml as a dict (``_mini_dict``), break one rule and expect a ConfigError with
-a message that names the problem. The rules come from docs/ARCHITECTURE.md ("1. Units, naming, provenance" and
-"5. Artefact formats") and docs/PARAMETERS_FORMAT.md (the "whole ticks" rule):
+a message that names the problem. The rules come from docs/reference/ARCHITECTURE.md ("1. Units, naming, provenance" and
+"5. Saved solver tables") and docs/how-to/DESCRIBE-A-DEVICE.md (the "whole ticks" rule):
 
 - every leaf carries value, provenance, generation and source, and a preset never holds a bare number;
 - provenance is enforced, and a derived value takes the weakest provenance of its inputs ("printed" is stronger than

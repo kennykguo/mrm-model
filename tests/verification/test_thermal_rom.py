@@ -5,7 +5,7 @@ Read this first
 mrm/params/extraction/thermal_fem.py solves the heat equation of one ring (FEM), reduces it (rational Krylov, in
 mrm/params/extraction/mor.py) and fits a common-pole Foster sum: residues r_k (K/W) per (source, observer) and time constants
 tau_k (s), for the ring's own sites and as a function of distance for the neighbours. The artefact format is in
-docs/ARCHITECTURE.md, "5.3 Thermal ROM". The tests check the contract shapes, the identities (residues sum to the FEM
+docs/reference/ARCHITECTURE.md, "5.3 Heat response". The tests check the contract shapes, the identities (residues sum to the FEM
 DC gain, reciprocity, monotone collocated steps), the recorded verification numbers (time error < 2 % of DC, < 0.3 dB
 and < 3 deg up to 1 MHz), the mesh convergence and the 8-ring superposition check. Fast tests load the committed
 artefacts in mrm/data/extracted/. Solver re-runs are marked slow.
@@ -227,7 +227,7 @@ def test_reciprocity_recorded(rom):
 
 def test_z_ratio_and_diagnostics(rom):
     """Self-heating per absorbed watt is at least the heater's per watt for an external heater (by reciprocity; the
-    textbook audit, docs/research/06_textbook_audit.md, item H2); rom_dc_scale is reported for every dlambda/dT
+    textbook audit, docs/research/06_TEXTBOOK_AUDIT.md, item H2); rom_dc_scale is reported for every dlambda/dT
     hypothesis."""
     sm = rom["sidecar"]["summary"]
     assert sm["z_ratio_opt_heater"] > 0.95
@@ -249,7 +249,7 @@ def test_uncertainty_stage_recorded(rom):
 
 
 def test_undercut_raises_gain_and_slows():
-    """Literature ordering (the imec rows T1-T3 of the thermal notes, docs/research/04_thermal_and_control.md): an
+    """Literature ordering (the imec rows T1-T3 of the thermal notes, docs/research/04_THERMAL_AND_CONTROL.md): an
     undercut multiplies the heater efficiency and slows the ring."""
     if not all(("silicide_undercut", f) in PRESENT and ("inring_noundercut", f) in PRESENT for f in (160,)):
         pytest.skip("artefacts missing")
@@ -339,7 +339,7 @@ def test_runtime_reader_accepts_artefacts():
 
 def test_val8_sidecar_matches_data():
     """The VAL-8 artefact (the imec thermal replication) has its sidecar with the sha256 of the data file
-    (docs/ARCHITECTURE.md, "5. Artefact formats")."""
+    (docs/reference/ARCHITECTURE.md, "5. Saved solver tables")."""
     p = thermal_fem.OUT_DIR / "thermal_val8_imec.json"
     if not p.exists():
         pytest.skip("thermal_val8_imec.json not produced yet")

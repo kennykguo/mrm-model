@@ -442,8 +442,8 @@ def _array_refcounts(pl):
     (('ring.optics.backscatter_splitting_ghz=0',), {}),                        # unsplit ideal ring
 ], ids=["airy", "auto", "exact_backscatter", "unsplit"])
 def test_kernel_releases_every_array(ovr, plant_kw):
-    """The tick loop and the hot leaves are compiled without the numba runtime (docs/ENGINE.md, "Runtime-free hot
-    loops"). Such a function must not allocate (numba refuses to compile that) and must not call a function that returns
+    """The tick loop and the hot leaves are compiled without the numba runtime (docs/reference/HOW-A-RUN-WORKS.md, "Changing the
+    physics code"). Such a function must not allocate (numba refuses to compile that) and must not call a function that returns
     an array: it would never release that reference, and the plant's arrays would outlive the Plant. A function with the
     runtime called from it must not create views of its arguments either (measured: numba 0.68 then leaks one reference
     per block). Every KParams / KState array keeps its Python reference count over blocks of ticks: open loop (oracle

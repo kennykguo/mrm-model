@@ -8,12 +8,12 @@ meta:
   sources:
     LM26-P: "Anand et al., OFC 2026 M4B.3 (G26 paper)"
     LM-T: "Baghdadi et al., OFC 2025 Tu3J.6, talk slides (G25)"
-    R01: "docs/research/01_lightmatter_public.md"
-    R02: "docs/research/02_materials.md"
-    R03: "docs/research/03_mrm_compact_models.md"
-    R04: "docs/research/04_thermal_and_control.md"
-    R06: "docs/research/06_textbook_audit.md"
-    D07: "docs/research/07_design_critique.md"
+    R01: "docs/research/01_LIGHTMATTER_PUBLIC.md"
+    R02: "docs/research/02_MATERIALS.md"
+    R03: "docs/research/03_MRM_COMPACT_MODELS.md"
+    R04: "docs/research/04_THERMAL_AND_CONTROL.md"
+    R06: "docs/research/06_TEXTBOOK_AUDIT.md"
+    D07: "docs/research/07_DESIGN_CRITIQUE.md"
     PAT-2: "US11409045 / US11686902 (integrating ADC)"
     TEST: "test-only value, no physical claim"
 

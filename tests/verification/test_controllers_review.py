@@ -1,4 +1,4 @@
-"""Regression tests for the fixes of the controllers review (docs/CHANGELOG.md, "2026-10-16: controllers review
+"""Regression tests for the fixes of the controllers review (docs/reference/CHANGELOG.md, "2026-10-16: controllers review
 fixes"). Each test failed on the code before its fix.
 
 What the tests check:

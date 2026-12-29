@@ -2,7 +2,7 @@
 
 Read this first
 ---------------
-Each group of tests pins one rule of docs/ENGINE.md, "Start states", that an engine review found broken:
+Each group of tests pins one rule of docs/reference/HOW-A-RUN-WORKS.md, "The chip is started", that an engine review found broken:
 
 1. ``Plant.solver_settled_thermal_state`` iterates at the scenario inputs of the reset tick. If every DC iteration advanced the scenario
    clock by one tick, an input that changes inside the first ~20 ticks (an aggressor switched on at 10 us) would be
@@ -177,7 +177,7 @@ def test_warm_start_codes_take_the_data_state_of_the_reset_tick(cfg):
     65-98 pm blue, the data heat missing). A start at ones density 0 (Sun et al. steps from t = 0): within 6 pm
     (measured 0.5 pm at the first ring of the bus to 4.6 pm at the last; traffic-on codes: 13-24 pm). The residual
     grows along the bus: solver_locked_steady_state does not model the upstream rings' filtering of the other lines,
-    which the ones density changes (docs/ENGINE.md, "Start states")."""
+    which the ones density changes (docs/reference/HOW-A-RUN-WORKS.md, "The chip is started")."""
     rec = [RecordSpec("detuning_m", 100, "last")]
     kw = dict(duration_s=3e-3, record=rec)
     st = _run(cfg, library.assembly_static(), **kw)

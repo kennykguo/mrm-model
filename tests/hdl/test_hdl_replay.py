@@ -1,7 +1,7 @@
 """Check the fixed-point PI controller against its Verilog twin, bit for bit, with Icarus Verilog.
 
 Read this first. mrm.control.fxp.FxpPi is the fixed-point PI controller; tests/hdl/fxp_pi_update.v is its update
-step in synthesizable Verilog. The design plan (docs/research/07_design_critique.md, "Fixed-point toolkit, golden
+step in synthesizable Verilog. The design plan (docs/research/07_DESIGN_CRITIQUE.md, "Fixed-point toolkit, golden
 vectors and HDL co-simulation") asks for fixed point against RTL, bit-exact. It also names cocotb (with Icarus or
 Verilator) and a Verilator closed-loop co-simulation. Neither cocotb nor Verilator is installed here, so
 that part is NOT built (a documented stretch goal, archive/docs/handoff/hardware.md). What runs instead, when ``iverilog``

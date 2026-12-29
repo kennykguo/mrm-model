@@ -4,14 +4,14 @@ Read this first
 ---------------
 A ring that absorbs light heats itself, and the heat red-shifts its resonance. The plant solves this each substep
 implicitly: T = T_other + g P_abs(T) for each ring in bus order (g: K/W, the self-heating gain of this substep). The
-tests replace the optics by a local analytic Lorentzian (compact-model notes, docs/research/03_mrm_compact_models.md,
+tests replace the optics by a local analytic Lorentzian (compact-model notes, docs/research/03_MRM_COMPACT_MODELS.md,
 section 6.4):
 
     P_abs = p_peak / (1 + y^2),   y = (lambda_r - lambda_L) / HWHM,   lambda_r = lambda_ref + s0 (T - T_ref)
 
 Its steady states solve the cubic (y - y_o)(1 + y^2) = A with A = K_SH p_peak / HWHM and K_SH = s0 Z_opt->ring(0)
 (m/W). The folds of the hysteresis loop solve (1 + y^2)^2 + 2 A y = 0. Tests (a)-(d) are the four self-heating tests
-of the design review (docs/research/07_design_critique.md): (a) the hysteresis edges sit at the folds, (b) the 1 us
+of the design review (docs/research/07_DESIGN_CRITIQUE.md): (a) the hysteresis edges sit at the folds, (b) the 1 us
 implicit solve agrees with a fine reference, (c) the unstable branch grows at the linear rate and the stable branch
 never rings, (d) a laser-power step moves the resonance by the static formula.
 

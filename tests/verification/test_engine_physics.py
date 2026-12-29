@@ -20,7 +20,7 @@ the 1-10 ms thermal tails switched off (the ring tail and the 3 ms package tail 
 heat switched off (it has a ms site path), the nominal world, no bias-DAC noise and no laser RIN. With these
 settings "steady" means ~200 us. These are test settings, not presets.
 
-"The design review" in the docstrings below is docs/research/07_design_critique.md.
+"The design review" in the docstrings below is docs/research/07_DESIGN_CRITIQUE.md.
 """
 from __future__ import annotations
 
@@ -765,7 +765,7 @@ def _nonlinear_magnitudes(beta_m_per_w, tau_fc_s, n2_m2_per_w, a_eff_m2=0.094e-1
     shift G P_abs (m) of the one-ring CLEAN plant on resonance at ``p_dbm`` in the bus, with the intracavity power of
     the plant's own exact ring (u_cw / T_rt) scaled linearly to Q_L = q_target (U ~ Q_L at a fixed coupling ratio).
     Intensity I = P_circ / A_eff. A_eff is 0.094 um^2 for the 400 x 200 nm strip (docs/research/
-    03_mrm_compact_models.md, "Magnitudes for the reference ring"); the design review quotes ~0.15.
+    03_MRM_COMPACT_MODELS.md, "Magnitudes for the reference ring"); the design review quotes ~0.15.
     alpha_TPA = beta I; carriers N = beta I^2 tau / (2 h nu) (Johnson et al. 2006 Eq. 25 with V = A_eff L);
     Soref-Bennett at 1.3 um: dn = 6.2e-22 N + 6.0e-18 N^0.8 (N in cm^-3); shifts lambda dn / n_g with n_g from the
     plant's T_rt; also alpha_i (dB/cm) from the round-trip amplitude a."""
@@ -913,7 +913,7 @@ def test_auto_substeps_resolve_disturbance_steps():
 # ------------------------------------------------------------------------------------------------------- Truth detuning
 
 def test_truth_detuning_is_the_phase_model_resonance():
-    """Truth (docs/ARCHITECTURE.md): detuning_m is lambda_res - lambda_line of the order nearest the declared line,
+    """Truth (docs/reference/ARCHITECTURE.md): detuning_m is lambda_res - lambda_line of the order nearest the declared line,
     where lambda_res is the mean of the two NRZ level resonances of the plant's own phase model (mrm.plant.phase: the
     cold curve translated by the thermo-optic (relation R1) + junction shift). Solved here independently (root of the
     mean level phase at the line over wavelength, ring_optics_row at the end-of-tick temperature) at detunings from -3

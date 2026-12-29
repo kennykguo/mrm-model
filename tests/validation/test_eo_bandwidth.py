@@ -8,7 +8,7 @@ Replica ``eo_bandwidth_at_bias`` (mrm/validation/targets/README.md): the small-s
 vehicle (preset g25_test_vehicle, nominal world) through the driver output resistance, the junction R_s and C_j(V)
 (mrm.waveform.driver) and the exact TCMT linearization (mrm.waveform.tcmt_time; Sacher & Poon 2008 poles at
 -kappa/2 +- i Delta, zero at -(kappa_i + kappa_d)); 3 dB point |H(f)/H(0)|^2 = 1/2 (docs/research/
-03_mrm_compact_models.md, section 5.6).
+03_MRM_COMPACT_MODELS.md, section 5.6).
 
 The measurement detuning is not printed (CAL-10/VAL-3 ``detuning: hypothesis``). Hypotheses, chosen before any
 comparison from that section (which states the CAL-10 inversion at both): the laser at the maximum static slope

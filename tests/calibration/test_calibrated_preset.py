@@ -129,7 +129,7 @@ def test_no_calibrated_tag_without_tolerance_or_declared_prior(record):
             assert (a["provenance"] == "calibrated") == bool(worlds[world]["identifiable"][leaf]["calibrated"]), an
 
 
-@pytest.mark.xfail(strict=False, reason="known issue (docs/KNOWN_ISSUES.md): latest_fit.json and g26_calibrated are "
+@pytest.mark.xfail(strict=False, reason="known issue (docs/results/KNOWN-LIMITATIONS.md): latest_fit.json and g26_calibrated are "
                    "stale, fitted before the params review fixes; the recomputed chi2 follows the secant beta (7.77 "
                    "against the recorded 7.51) until the refit with the real device parameters")
 def test_loss_worlds_hold_the_solver_dispersion(record):
@@ -231,7 +231,7 @@ def test_calibrated_plant_reproduces_its_fitted_targets(record, tid):
 
 
 def test_cal4_is_reproduced_by_the_swept_device(record):
-    """CAL-4 is the swept G25 device, not the wafer median (0.35 against 0.40 nm/mW; docs/research/06_textbook_audit.md,
+    """CAL-4 is the swept G25 device, not the wafer median (0.35 against 0.40 nm/mW; docs/research/06_TEXTBOOK_AUDIT.md,
     item E4). The calibrated median device with the swept device's fitted P_FSR (and its droop transfer hypothesis)
     reproduces it; the median device itself does not."""
     g = record["groups"]["heater"]

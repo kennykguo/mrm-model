@@ -223,7 +223,7 @@ def test_pattern_labels_drive_law_mismatch():
 
 def test_nominal_design_from_a_plain_mapping_is_si():
     """spec.nominal may be a plain mapping in config units (mrm.control.api.nominal_line_grid_hz accepts one): the
-    nominal design must still be SI (the unit suffix converts; docs/ARCHITECTURE.md, "Units, naming, provenance")."""
+    nominal design must still be SI (the unit suffix converts; docs/reference/ARCHITECTURE.md, "Units, naming, provenance")."""
     import dataclasses
     spec = make_spec(load_g26(knowledge=ALL_KNOWLEDGE), 1)
     ref = assembly_nominal_design(spec)

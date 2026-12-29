@@ -7,7 +7,7 @@ that changed each note is named in parentheses.
 
 - beta (CHANGELOG params-5) is fitted over the operating range: it is the secant of the solver curve s(T) from
   25 degC to the nominal lock temperature, not the tangent at 25 degC.
-- The heater, Z, bend-radiation and geometry notes and the lock_slope gap in docs/handoff/calibration.md (CHANGELOG
+- The heater, Z, bend-radiation and geometry notes and the lock_slope gap in docs/how-to/REFIT-A-DEVICE.md (CHANGELOG
   params-12) were once computed with the fallbacks used before the artefacts existed (s0 66 pm/K, beta 1.4e-3 /K)
   and with the strip Jacobian.
 - The rib200 Q anchor (CHANGELOG params-3) keeps the measured G25 intrinsic Q in the 200 nm film world.
@@ -117,7 +117,7 @@ def test_heater_notes_quote_the_realized_z_and_hold_the_g25_droop():
     alts = cfg.leaves["ring.thermal.heater_self_ratio"].alternatives
     for name, t in (("tin", 0.5e-3), ("textbook", 1.0e-3)):
         assert float(alts[name]["value"]) == pytest.approx(0.00904 / (t * z0), abs=6e-4), name
-    heater_note = (ROOT / "docs" / "handoff" / "calibration.md").read_text()
+    heater_note = (ROOT / "docs/how-to/REFIT-A-DEVICE.md").read_text()
     b, a, pct = _numbers_in(r"sweep gives (\d+\.\d+) K/mW\. Taking the slope only where the ring locks gives (\d+\.\d+) K/mW, (\d+\.\d+)% lower", heater_note)
     assert (a, b) == pytest.approx((z_ls, z0), abs=6e-4) and pct == pytest.approx(100 * (1 - z_ls / z0), abs=0.06)
 

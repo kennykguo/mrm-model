@@ -1,6 +1,6 @@
 """Regression tests of the params review fixes (2026-10-16): at least one test per confirmed finding.
 
-The finding IDs (params-N) are those of docs/CHANGELOG.md, same date. What each fix guarantees:
+The finding IDs (params-N) are those of docs/reference/CHANGELOG.md, same date. What each fix guarantees:
 
 - params-1, params-11: in g26 one geometry error moves the couplers with the resonance: the coupling
   Jacobian is wired, a width error closes both gaps, the gaps have one local sigma, and a device's per-pass coupling

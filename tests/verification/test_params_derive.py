@@ -9,7 +9,7 @@ distance from each locked ring to the next order near another line (BND-1, the a
 identifiable monitor and heater gains. Each test recomputes one of them by hand from the realized parameters. The
 provenance of a derived value is the weakest provenance of its inputs.
 
-"The design review" below means docs/research/07_design_critique.md.
+"The design review" below means docs/research/07_DESIGN_CRITIQUE.md.
 """
 import copy
 import math

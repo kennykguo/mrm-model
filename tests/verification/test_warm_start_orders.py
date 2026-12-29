@@ -1,6 +1,6 @@
 """Checks the locked-steady-state warm start: the array heater supply limit and the reachable resonance order.
 
-See docs/ENGINE.md, "3. Start states" ("Locked-steady-state codes" and "Shared heater supply").
+See docs/reference/HOW-A-RUN-WORKS.md, "2. The chip is started" ("Locked-steady-state codes" and "Shared heater supply").
 
 1. mrm.sim.runner.solver_locked_steady_state checks the bank's lock powers against the array heater supply limit
    (mrm.plant.electrical.physics_apply_supply_limits). In the g26 stacked_eic world (P_FSR 36.9 mW) the lock currents exceed
@@ -63,7 +63,7 @@ def test_supply_limited_warm_start_warns_and_the_engine_droops():
                     heater_code="locked_steady_state", settle=True)
     assert r0.manifest_inputs["warm_start"]["supply_limited"] == [False]
     det0 = np.asarray(r0.truth_final.fields["detuning_m"])[0] * 1e12
-    # pm, the hot-branch lock point (docs/ENGINE.md, "Why settled detuning differs slightly from the target")
+    # pm, the hot-branch lock point (docs/reference/HOW-A-RUN-WORKS.md, "The chip is started")
     assert np.all((det0 > 80.0) & (det0 < 130.0))
 
 

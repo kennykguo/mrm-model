@@ -349,7 +349,7 @@ def test_cold_start_acquisition_single_line(cfg):
     Only line 0 is on, because this baseline does not arbitrate lines. In the full g26 bank a cold ramp crosses three
     foreign lines (the 7.6 nm blue offset spans lines n+1..n+3). After any fold of 1.2 nm, rings 4-7 reach line n-4
     with their next order (FSR 10.3 nm vs a 9.16 nm four-line span). With all lines on, this test's bank run left
-    rings 0-4 on wrong lines or in acquisition. Line arbitration is the WDM supervisor's job (docs/ARCHITECTURE.md,
+    rings 0-4 on wrong lines or in acquisition. Line arbitration is the WDM supervisor's job (docs/reference/ARCHITECTURE.md,
     section 6, "Controllers shipped with the model")."""
     from mrm.scenarios.generators import assembly_constant
     sc = Scenario(name="line0", components=(assembly_constant("laser.line_enable", 0.0, absolute=True,

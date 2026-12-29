@@ -2,7 +2,7 @@
 
 Read this first. Each controller runs on mrm.sim.runner.physics_run_scenario, g26 nominal world, in two scenarios: a steady lock
 (static, 25 degC) and nearby heater cycle (the slide-10 on-die aggressor, one full period). The results go to
-docs/handoff/controller_scorecard.md and .json (results only, with the conditions; tools/scorecard_compare.py
+docs/results/CONTROLLER-SCORECARD.md and .json (results only, with the conditions; tools/scorecard_compare.py
 compares two scorecards). The asserts only check that each controller really ran closed loop; lock quality is
 recorded, not judged.
 
@@ -69,7 +69,7 @@ from mrm.sim.metrics import RecordSpec, assembly_record_envelope          # noqa
 
 pytestmark = pytest.mark.slow
 ROOT = Path(__file__).resolve().parents[2]
-OUT = Path(os.environ.get("MRM_SCORECARD_OUT", ROOT / "docs" / "handoff" / "controller_scorecard.md"))
+OUT = Path(os.environ.get("MRM_SCORECARD_OUT", ROOT / "docs/results/CONTROLLER-SCORECARD.md"))
 JSON_OUT = OUT.with_suffix(".json")
 
 #: knowledge tokens released to every controller (each token any baseline reads)
@@ -393,7 +393,7 @@ def _write_scorecard(results: dict) -> str:
               "rings 4-7 before 40 ms (rings 0-3 never) and every ring parks at the drop peak (-0.3 to -1.4 pm, "
               "13.0-13.2 dB) by 40 ms (0.4 s run, runs/device-parameter-fix-tests/es_long.log; before the params review of "
               "2026-10-16 it fell 2-4 times per ring and rings 4-6 parked on the cold branch). The drop peak is the "
-              "wrong point for a modulator (docs/research/04_thermal_and_control.md, 'Dither and lock-in'). A ring "
+              "wrong point for a modulator (docs/research/04_THERMAL_AND_CONTROL.md, 'Dither and lock-in'). A ring "
               "that locks late is also counted as drifting while its point still settles (in the scorecard before the "
               "params review: wdm_supervisor ring 2, locked at "
               "26.7 ms, -0.24 pm/ms by a least-squares fit over the last 10 ms, and bitstat_lock ring 5, locked at "
@@ -439,7 +439,7 @@ def _write_scorecard(results: dict) -> str:
 
 
 def test_write_scorecard():
-    """Runs last (definition order): writes docs/handoff/controller_scorecard.md from the runs above."""
+    """Runs last (definition order): writes docs/results/CONTROLLER-SCORECARD.md from the runs above."""
     if not _RESULTS:
         pytest.skip("no controller ran in this session")
     text = _write_scorecard(_RESULTS)

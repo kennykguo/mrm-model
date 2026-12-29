@@ -94,7 +94,7 @@ A2_LINE0_XFAIL = ("heater authority, not the lock: on line 0 the heater's share 
                   "(80.8 K at g26 nominal) equals periodic heater ramp's 80.8 K rise, so the heater reaches code 0 at the periodic heater ramp peak and "
                   "the ring is dragged ~170 pm (with Z_heater->ring at the P_FSR line, the secant beta and "
                   "heater_self_ratio 1.132; with any one of these changed the heater keeps 4600-7400 codes); the "
-                  "periodic heater ramp acceptance fails the same way (docs/KNOWN_ISSUES.md)")
+                  "periodic heater ramp acceptance fails the same way (docs/results/KNOWN-LIMITATIONS.md)")
 
 
 @pytest.mark.parametrize("line", [4, pytest.param(0, marks=pytest.mark.xfail(strict=False, reason=A2_LINE0_XFAIL))],

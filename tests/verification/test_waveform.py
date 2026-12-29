@@ -7,7 +7,7 @@ with a voltage-dependent C_j(V), and the time-domain TCMT of the ring (clockwise
 backscatter). Its main use is a lookup table (LUT) of corrections to the two-level static average, keyed in
 normalized coordinates (detuning and swing in half-widths, mark and transition density, edge time, photon lifetime
 over the bit time, kappa_e / kappa), with a validity domain. The equations are in the compact-model notes,
-docs/research/03_mrm_compact_models.md, sections 2.2-2.5, 5.5, 5.6 and 9.3.
+docs/research/03_MRM_COMPACT_MODELS.md, sections 2.2-2.5, 5.5, 5.6 and 9.3.
 
 The tests check: the TCMT steady state against the closed forms and the archived steady-state TCMT; the exponential integrator
 against exact solutions and scipy DOP853; the small-signal response against the Sacher & Poon / Karimelahi closed
@@ -17,7 +17,7 @@ the physical TCMT; the PRBS mean-drop test of the design review; and the LUT art
 error, domain errors, agreement with full driver + nonlinear-junction runs on g26). Runs under NUMBA_DISABLE_JIT=1
 with reduced sizes.
 
-"The design review" below means docs/research/07_design_critique.md.
+"The design review" below means docs/research/07_DESIGN_CRITIQUE.md.
 """
 from __future__ import annotations
 

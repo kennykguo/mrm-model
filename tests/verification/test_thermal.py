@@ -7,9 +7,9 @@ aggressor, driver) reaches every observer (ring, heater resistor, monitor PD, te
 r_k (K/W) and time constants tau_k (s). The tests check: the exact zero-order-hold and first-order-hold stepping
 against closed forms and scipy.linalg.expm, the step and ramp responses, reciprocity of the residues, the numbers of
 the interim model, the crosstalk time-constant law, the scaling rules of the uncertainty set, batching, and the
-integrity of the ROM artefacts (docs/ARCHITECTURE.md, "5.3 Thermal ROM").
+integrity of the ROM artefacts (docs/reference/ARCHITECTURE.md, "5.3 Heat response").
 
-"The design review" below means docs/research/07_design_critique.md.
+"The design review" below means docs/research/07_DESIGN_CRITIQUE.md.
 """
 import json
 import math
@@ -22,7 +22,7 @@ import scipy.linalg
 
 from mrm.plant import thermal
 
-# K/W, textbook R_th (derived; thermal notes, docs/research/04_thermal_and_control.md, section 2.1); any positive
+# K/W, textbook R_th (derived; thermal notes, docs/research/04_THERMAL_AND_CONTROL.md, section 2.1); any positive
 # number works for these code checks
 H86_Z0 = 4.7e3
 
@@ -504,7 +504,7 @@ def test_rom_quality_warnings(tmp_path):
 
 def test_rom_assembly_superposition():
     """Same-ring pairs use self_res; other pairs interpolate cross_res at the source-centre to observer-centre
-    distance (docs/ARCHITECTURE.md, "5.3 Thermal ROM", the convention of mrm/params/extraction/thermal_fem.py)."""
+    distance (docs/reference/ARCHITECTURE.md, "5.3 Heat response", the convention of mrm/params/extraction/thermal_fem.py)."""
     rom = synthetic_rom()
     xy = np.array([[0.0, 0.0], [40.0, 0.0], [100.0, 0.0]])
     lay = thermal.LayoutSites(xy, aggressor_xy_um=[[0.0, 60.0]], temp_sensor_xy_um=[[0, 0], [300.0, 0.0]],
@@ -573,7 +573,7 @@ def test_k_temp_residue_scale():
     assert scale[0] == pytest.approx(1.0)
     assert 0.8 < scale[1] < 1.2
     film_only = thermal.physics_conductivity_residue_scale(378.15, weights=(1.0, 0.0, 0.0))
-    assert film_only > 1.0     # thin-film k falls with T, so R rises (docs/research/02_materials.md, section 5.2)
+    assert film_only > 1.0     # thin-film k falls with T, so R rises (docs/research/02_MATERIALS.md, section 5.2)
 
 
 # ----------------------------------------------------------------------------------------------------- review additions
@@ -581,7 +581,7 @@ def test_k_temp_residue_scale():
 def test_rom_loads_the_extraction_artefact_format(tmp_path):
     """load_rom reads what mrm/params/extraction/thermal_fem.io_write_artefact writes: ``site_offset_names`` in the .npz, the
     sidecar ``<stem>.json`` with the nested validation_rom_against_fem() report, and site offsets that place the PD and sensor
-    (docs/ARCHITECTURE.md, "5.3 Thermal ROM")."""
+    (docs/reference/ARCHITECTURE.md, "5.3 Heat response")."""
     from types import SimpleNamespace
     thermal_fem = pytest.importorskip("mrm.params.extraction.thermal_fem")
     rom = synthetic_rom()

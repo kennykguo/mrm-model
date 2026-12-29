@@ -50,7 +50,7 @@ REQUIRED_PRESETS = {"g26", "g25_test_vehicle", "teaching_basic", "g26_slow_therm
                     "g26_undercut", "g26_h86", "g26_h86_sensor", "g26_overcoupled", "g26_heater_loss",
                     "g26_hot_selfheat", "g26_low_eta", "g26_fsr_window_a", "g26_fsr_edge", "g26_textbook_thermal"}
 
-#: leaves whose value must come from an extraction artefact (docs/ARCHITECTURE.md, "Artefact formats")
+#: leaves whose value must come from an extraction artefact (docs/reference/ARCHITECTURE.md, "Saved solver tables")
 SOLVER_LEAVES = ("ring.optics.n_eff", "ring.optics.n_g", "ring.optics.dn_g_dlambda_per_nm",
                  "ring.thermal.dlambda_dt_pm_per_k",
                  "ring.optics.loss_budget.alpha_bend_radiation_db_per_cm", "ring.geometry.jacobian",
@@ -203,7 +203,7 @@ def test_corner_only_selects_alternatives(name):
 
 
 def test_corners_cover_07_section_4_8():
-    """Every corner of the uncertainty set exists (docs/research/07_design_critique.md, "The uncertainty set, and how
+    """Every corner of the uncertainty set exists (docs/research/07_DESIGN_CRITIQUE.md, "The uncertainty set, and how
     controllers are judged")."""
     assert {"g26_slow_thermal", "g26_fast_thermal", "g26_undercut", "g26_h86", "g26_h86_sensor", "g26_overcoupled",
             "g26_heater_loss", "g26_hot_selfheat", "g26_low_eta", "g26_fsr_window_a", "g26_fsr_edge",

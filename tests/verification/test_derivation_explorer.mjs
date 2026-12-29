@@ -3,12 +3,12 @@ import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
-import {buildGraph,searchGraph,traceGraph,inputsFor,nominalBackscatter,DEFINITIONS,BACKSCATTER_TARGET} from '../../docs/variables/derivations.js';
-import {normalizeTex} from '../../docs/variables/physics.js';
+import {buildGraph,searchGraph,traceGraph,inputsFor,nominalBackscatter,DEFINITIONS,BACKSCATTER_TARGET} from '../../docs/reference/variables/derivations.js';
+import {normalizeTex} from '../../docs/reference/variables/physics.js';
 
 const root=fileURLToPath(new URL('../../',import.meta.url));
-const data=JSON.parse(readFileSync(root+'docs/variables/data.json'));
-const sources=JSON.parse(readFileSync(root+'docs/variables/source-index.json'));
+const data=JSON.parse(readFileSync(root+'docs/reference/variables/data.json'));
+const sources=JSON.parse(readFileSync(root+'docs/reference/variables/source-index.json'));
 const graph=buildGraph(data,sources);
 
 test('the engine and the dark-current measurement link to the renamed diode equation',()=>{

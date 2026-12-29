@@ -5,7 +5,7 @@ Read this first
 A controller meant for an FPGA is written in integer (Q format) arithmetic. These tests check the Q formats, the
 rounding modes and the overflow modes against an exact big-integer reference (Python ints and Fractions), a PI
 controller written with the toolkit against the golden PI that tool check C12 verified bit-exact against RTL
-(docs/research/05_tools.md), the fixed-point dense layer, the maximal-length LFSRs, and identical results with
+(docs/research/05_TOOLS.md), the fixed-point dense layer, the maximal-length LFSRs, and identical results with
 NUMBA_DISABLE_JIT=1.
 """
 import json
@@ -82,7 +82,7 @@ def test_qformat_parse_and_ranges():
 
 
 def test_c12_reference_values():
-    """docs/research/05_tools.md check C12: Kp = 0.37512 in Q7.8 -> 0.375 (raw 96); 40000 saturates to 32767."""
+    """docs/research/05_TOOLS.md check C12: Kp = 0.37512 in Q7.8 -> 0.375 (raw 96); 40000 saturates to 32767."""
     q = QFormat.assembly_from_notation("Q7.8")
     assert q.packing_quantized_codes(0.37512) == 96 and q.packing_real_values(96) == 0.375
     assert q.helper_fit_codes(40000, "saturate") == 32767
@@ -211,7 +211,7 @@ def test_fit_add_sub_accept_non_contiguous_arrays():
 # ----------------------------------------------- a PI written with the toolkit reproduces the cocotb-verified golden PI
 
 # integer PI gains and the right shift of the output (bits), from
-# docs/research/05_tools_smoke/t12_fixed_point/test_pi.py
+# local/research/05_tools_smoke/t12_fixed_point/test_pi.py
 KP, KI, OUT_SHIFT_BITS = 96, 5, 8
 
 

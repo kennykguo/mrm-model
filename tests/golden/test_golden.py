@@ -3,7 +3,7 @@
 Read this first. These tests block CI. Each case of mrm.control.cli.GOLDEN_CASES is rerun on the engine, and its
 summary metrics are compared with tests/golden/<preset>__<scenario>.npz (the comparison rule and the tolerance are in
 mrm.control.cli.validation_compare_golden, and tests/golden/README.md lists the cases). A file changes only through
-``mrm golden --update --reason "..."``, and docs/CHANGELOG.md must then name its data hash
+``mrm golden --update --reason "..."``, and docs/reference/CHANGELOG.md must then name its data hash
 (test_every_golden_file_is_in_the_changelog).
 
 The compressed soak covers 12.18 seconds of simulated time. Pytest marks it slow.
@@ -34,14 +34,14 @@ def test_golden_case(name):
     diffs = golden_cli.validation_compare_golden(golden_cli.io_load_golden(path), golden_cli.assembly_golden_case_data(case))
     assert not diffs, (f"{name}: the engine no longer reproduces the golden metrics. If the change is intended, "
                        f"run `mrm golden --update --case {name} --reason \"...\"` and add the printed line to "
-                       f"docs/CHANGELOG.md.\n" + "\n".join(diffs[:60]))
+                       f"docs/reference/CHANGELOG.md.\n" + "\n".join(diffs[:60]))
 
 
 def test_every_golden_file_is_in_the_changelog():
     """Golden files change only with a CHANGELOG line, and the line carries the file's data hash. The same rule
     holds for the committed golden vectors (tests/golden/README.md): their sha256 (first 12 hex digits)."""
     from mrm.sim import vectors
-    text = (ROOT / "docs" / "CHANGELOG.md").read_text()
+    text = (ROOT / "docs/reference/CHANGELOG.md").read_text()
     missing = []
     for p in sorted((ROOT / "tests" / "golden").glob("*.npz")):
         sha = golden_cli.io_load_golden(p).meta["data_sha256"][:12]
@@ -51,7 +51,7 @@ def test_every_golden_file_is_in_the_changelog():
         sha = vectors.io_load_vectors(p).io_array_checksum()[:12]
         if sha not in text:
             missing.append(f"vectors/{p.name} (sha256 {sha})")
-    assert not missing, ("docs/CHANGELOG.md has no line for " + ", ".join(missing)
+    assert not missing, ("docs/reference/CHANGELOG.md has no line for " + ", ".join(missing)
                          + "; add the line that `mrm golden --update` printed (golden vectors: tests/golden/README.md)")
 
 

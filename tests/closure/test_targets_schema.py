@@ -10,9 +10,9 @@ test. These tests check that:
   rectified-sine aggressor, the heater-sweep differences, the BND-1 FSR windows);
 - the tolerance semantics of ``targets_io.validation_score_prediction`` hold on synthetic predictions.
 
-The research reports in docs/research/ are cited by number: report 01 = 01_lightmatter_public.md (the read-off of
-the public Lightmatter data), 04 = 04_thermal_and_control.md, 06 = 06_textbook_audit.md and 07 =
-07_design_critique.md (the validation plan, its section 4). LM26-P, YOLE and the like are source keys of
+The research reports in docs/research/ are cited by number: report 01 = 01_LIGHTMATTER_PUBLIC.md (the read-off of
+the public Lightmatter data), 04 = 04_THERMAL_AND_CONTROL.md, 06 = 06_TEXTBOOK_AUDIT.md and 07 =
+07_DESIGN_CRITIQUE.md (the validation plan, its section 4). LM26-P, YOLE and the like are source keys of
 mrm/params/sources.yaml.
 """
 from __future__ import annotations
@@ -202,7 +202,7 @@ def test_cal6_is_15_ghz_per_c_at_1310_nm(by_id):
 
 
 def test_cal13a_rates_follow_from_the_rectified_sine(by_id):
-    """T = Tmax - dT |sin(pi t / P)|: peak |dT/dt| = pi dT / P, mean = 2 dT / P (docs/research/01_lightmatter_public.md,
+    """T = Tmax - dT |sin(pi t / P)|: peak |dT/dt| = pi dT / P, mean = 2 dT / P (docs/research/01_LIGHTMATTER_PUBLIC.md,
     "The 808 degC/s definition", and its verification log item 5)."""
     v = by_id["CAL-13a"].value
     p, d = v["params"], v["derived"]
@@ -225,7 +225,7 @@ def test_heater_sweep_points_are_consistent(by_id):
     assert pos[0] == by_id["CAL-7"].raw["components"]["resonance_0v_nm"]
     assert by_id["CAL-7"].value == pytest.approx(
         by_id["CAL-7"].raw["components"]["operating_line_nm"] - pos[0], abs=0.05)
-    # docs/research/01_lightmatter_public.md 2.2, the 1.5 V trace
+    # docs/research/01_LIGHTMATTER_PUBLIC.md 2.2, the 1.5 V trace
     assert by_id["VAL-1"].value == pytest.approx(1314.89 - pos[0], abs=1e-9)
     assert max(c4.value["x"]) < 1.5
 

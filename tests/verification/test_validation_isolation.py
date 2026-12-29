@@ -1,12 +1,12 @@
 """Checks that the held-out validation targets stay out of reach of the calibration code.
 
-The rule (docs/ARCHITECTURE.md, accuracy rule 5): calibration may read only targets/calibration.yaml, and the
+The rule (docs/reference/ARCHITECTURE.md, accuracy rule 4): calibration may read only targets/calibration.yaml, and the
 held-out targets are frozen by SHA-256. The tests check three things:
 
-1. Nothing under mrm/calibration/** may reference validation.yaml, bounds.yaml or docs/VALIDATION.md, or load a
+1. Nothing under mrm/calibration/** may reference validation.yaml, bounds.yaml or docs/results/HARDWARE-COMPARISON.md, or load a
    target role other than "calibration" (static text and AST scan, ``targets_io.validation_calibration_isolation``).
 2. The scanner is not vacuous: synthetic violations are detected and clean calibration code passes.
-3. The sha256 of validation.yaml and bounds.yaml equals the frozen hashes in the header of docs/VALIDATION.md.
+3. The sha256 of validation.yaml and bounds.yaml equals the frozen hashes in the header of docs/results/HARDWARE-COMPARISON.md.
 """
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ def test_calibration_package_cannot_reach_held_out_targets():
 @pytest.mark.parametrize("name,code", [
     ("path_string.py", 'P = "mrm/validation/targets/validation.yaml"\n'),
     ("bounds_string.py", "open('bounds.yml')\n"),
-    ("report_doc.py", 'DOC = "docs/VALIDATION.md"\n'),
+    ("report_doc.py", 'DOC = "docs/results/HARDWARE-COMPARISON.md"\n'),
     pytest.param("role_literal.py", "from mrm.validation.targets_io import io_load_targets\nT = io_load_targets('validation')\n",
                  id="role_literal.py-from mrm.validation.targets_io import load_targets\\nT = load_targets('validation')\\n"),
     pytest.param("role_keyword.py", "from mrm.validation import targets_io\nT = targets_io.io_load_targets(role='bounds')\n",
@@ -106,7 +106,7 @@ def test_absent_or_unreadable_fit_source_cannot_pass_isolation(tmp_path):
 
 
 def test_header_records_the_frozen_hashes():
-    """docs/VALIDATION.md carries the sha256 of the two held-out files, with an ISO date."""
+    """docs/results/HARDWARE-COMPARISON.md carries the sha256 of the two held-out files, with an ISO date."""
     header = targets_io.io_read_frozen_header(targets_io.DOC_VALIDATION)
     for role in targets_io.FROZEN_ROLES:
         name = f"{role}.yaml"
@@ -124,7 +124,7 @@ def test_header_check_detects_a_changed_file(tmp_path: Path):
     root.mkdir()
     for role in targets_io.ROLES:
         (root / f"{role}.yaml").write_bytes(targets_io.io_targets_path(role).read_bytes())
-    doc = tmp_path / "VALIDATION.md"
+    doc = tmp_path / "HARDWARE-COMPARISON.md"
     doc.write_text("# Validation\n\n" + targets_io.io_frozen_header_block("2026-10-09", root) + "\n")
     assert targets_io.validation_header_errors(doc, root) == []
     with (root / "bounds.yaml").open("a") as fh:
@@ -139,7 +139,7 @@ def test_header_hash_ignores_only_crlf(tmp_path: Path):
     root.mkdir()
     for role in targets_io.ROLES:
         (root / f"{role}.yaml").write_bytes(targets_io.io_targets_path(role).read_bytes())
-    doc = tmp_path / "VALIDATION.md"
+    doc = tmp_path / "HARDWARE-COMPARISON.md"
     doc.write_text(targets_io.io_frozen_header_block("2026-10-09", root) + "\n")
     raw = (root / "validation.yaml").read_bytes()
     (root / "validation.yaml").write_bytes(raw.replace(b"\n", b"\r\n"))

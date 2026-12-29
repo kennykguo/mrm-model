@@ -1,7 +1,7 @@
 """Check that the g26 thermal notes and the thermal contract quote the thermal ROM artefact and the code correctly.
 
 Read this first. A provenance note that misstates a solver artefact misleads whoever judges a parameter against it
-(docs/ARCHITECTURE.md, accuracy rules 1 and 2: every number needs a provenance, and the strongest evidence wins).
+(docs/reference/ARCHITECTURE.md, accuracy rules 1 and 2: every number needs a provenance, and the strongest evidence wins).
 These tests recompute every number the thermal notes quote, from the in-ring FEM ROM and from the realized interim
 model. The CHANGELOG entry that changed each note is named in its test.
 """
@@ -108,11 +108,11 @@ def test_heater_node_tau_is_tagged_as_the_excess_pole(g26, rom):
 
 
 def test_architecture_5_3_states_the_thermal_model_rule():
-    """Thermal model rule (CHANGELOG physics_thermal-8). Section 5.3 of docs/ARCHITECTURE.md said 'Until the FEM
+    """Thermal model rule (CHANGELOG physics_thermal-8). Section 5.3 of docs/reference/ARCHITECTURE.md said 'Until the FEM
     artefacts exist, thermal.py builds the interim 3-pole model'. All six artefacts exist and g26 keeps the interim
     model by choice: an artefact replaces assumed values only through the calibration split. The contract must state
     the rule that the presets follow."""
-    text = (ROOT / "docs" / "ARCHITECTURE.md").read_text()
+    text = (ROOT / "docs/reference/ARCHITECTURE.md").read_text()
     sec = text[text.index("### 5.3"):text.index("### 5.4")]
     assert "Until the FEM artefacts exist" not in sec
     assert all((ROOT / "mrm" / "data" / "extracted" / f"thermal_rom_inring_noundercut_{f}.npz").exists()

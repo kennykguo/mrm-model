@@ -11,7 +11,7 @@ resonance and the couplers through the Jacobians of the mode and coupling artefa
 whole ticks, the lagged cross-ring self-heating gain per substep stays below SELFHEAT_LAG_GAIN_MAX, and nothing under
 mrm/plant imports the config loader.
 
-"The design review" below means docs/research/07_design_critique.md.
+"The design review" below means docs/research/07_DESIGN_CRITIQUE.md.
 """
 import copy
 import os
@@ -461,7 +461,7 @@ def test_lag_bound_without_hook_and_without_far_keys():
 def test_g26_crosstalk_tau_uses_each_rings_radius():
     """physics_thermal review (2026-10-16): realize passes each ring's r_ref to the interim model, whose crosstalk
     law takes the heat-source-to-victim distance (centre distance less the ring radii; thermal notes,
-    docs/research/04_thermal_and_control.md, section 2.5). g26 nominal:
+    docs/research/04_THERMAL_AND_CONTROL.md, section 2.5). g26 nominal:
     the nearest neighbour at the 50 um pitch is 1.52 ms (2.85 ms with the centre distance), the own monitor PD at
     25 um 0.38 ms."""
     from mrm.plant import thermal

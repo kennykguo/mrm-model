@@ -7,7 +7,7 @@
 //   v      = (u0 << FRAC) + kp * e + integ'
 //   u      = clamp(round_FRAC(v), lo, hi)
 //
-// Signedness (tools check C12 of docs/research/05_tools.md: "a {...} concatenation is unsigned in Verilog, which
+// Signedness (tools check C12 of docs/research/05_TOOLS.md: "a {...} concatenation is unsigned in Verilog, which
 // turned >>> into a logical shift"):
 // every operand is widened into a SIGNED 64-bit wire first; the unsigned codes go through $signed({zeros, x}).
 module fxp_pi_update #(

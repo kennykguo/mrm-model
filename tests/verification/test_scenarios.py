@@ -14,10 +14,10 @@ render() samples it. The tests check:
 - the aggressor calibration: the target is given in resonance units at the victim ring, and the solver finds the
   non-negative heater power that, through the thermal path, reproduces it (dlambda/dT applied once);
 - the numbers of the named library scenarios against the Lightmatter notes
-  (docs/research/01_lightmatter_public.md) and the thermal notes (docs/research/04_thermal_and_control.md);
+  (docs/research/01_LIGHTMATTER_PUBLIC.md) and the thermal notes (docs/research/04_THERMAL_AND_CONTROL.md);
 - the registry, the config entry point and stacking, and identical results with NUMBA_DISABLE_JIT=1.
 
-"The design review" below means docs/research/07_design_critique.md.
+"The design review" below means docs/research/07_DESIGN_CRITIQUE.md.
 """
 import json
 import math
@@ -1057,7 +1057,7 @@ def test_mapped_ramps_are_curved_for_next_break():
 
 
 def test_calibration_with_mixed_sign_residues_matches_exact_foh():
-    """A non-collocated path (mixed-sign residues, a delayed rise; docs/ARCHITECTURE.md, "5.3 Thermal ROM") is
+    """A non-collocated path (mixed-sign residues, a delayed rise; docs/reference/ARCHITECTURE.md, "5.3 Heat response") is
     calibrated and reproduced by an exact FOH simulation of the rendered power to the reported residual."""
     # two-stage cascade (zero initial slope, delayed rise): r = A tau1/(tau1 - tau2), -A tau2/(tau1 - tau2); + a tail
     A, t1, t2 = 200.0, 2e-3, 3e-4

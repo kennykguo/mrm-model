@@ -1,11 +1,11 @@
-"""Checks that the "Features not built yet" list of docs/ENGINE.md names no CLI command that exists.
+"""Checks that the "Features not built yet" list of docs/reference/HOW-A-RUN-WORKS.md names no CLI command that exists.
 
 Read this first
 ---------------
-The list once named `mrm report` and the VALIDATION.md generator, which were already built and checked in CI. The
+The list once named `mrm report` and the docs/results/HARDWARE-COMPARISON.md generator, which were already built and checked in CI. The
 first test reads that list and fails if it names a registered `mrm` command. The second test checks the comments of
 the provider table in mrm/cli.py: a provider module that registers commands must not be marked "(planned)". The
-third test checks the block diagram source docs/architecture.tex: every module it names exists, and every number
+third test checks the block diagram source docs/pictures/architecture.tex: every module it names exists, and every number
 it shows equals the g26 preset. <1 s.
 """
 from __future__ import annotations
@@ -19,8 +19,8 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def _not_built_item() -> str:
-    """The 'not built yet' list of docs/ENGINE.md: the paragraph under the heading '### Features not built yet'."""
-    text = (ROOT / "docs" / "ENGINE.md").read_text()
+    """The 'not built yet' list of docs/reference/HOW-A-RUN-WORKS.md: the paragraph under the heading '### Features not built yet'."""
+    text = (ROOT / "docs/reference/HOW-A-RUN-WORKS.md").read_text()
     heading = text.index("### Features not built yet")
     start = text.index("\n\n", heading) + 2
     end = text.find("\n\n", start)
@@ -34,7 +34,7 @@ def test_engine_md_lists_no_registered_command_as_not_built():
     item = _not_built_item()
     built = [n for n in names if f"`mrm {n}`" in item]
     assert not built, (built, item)
-    assert "VALIDATION.md generator" not in item
+    assert "docs/results/HARDWARE-COMPARISON.md generator" not in item
 
 
 def test_cli_provider_comments_do_not_call_a_registered_provider_planned():
@@ -48,11 +48,11 @@ def test_cli_provider_comments_do_not_call_a_registered_provider_planned():
 
 
 def test_architecture_diagram_matches_the_code_and_the_preset():
-    """docs/architecture.tex: each "@file <path>" exists, each "@key <key> = <value>" equals the g26 preset, and every
+    """docs/pictures/architecture.tex: each "@file <path>" exists, each "@key <key> = <value>" equals the g26 preset, and every
     module path in a block label is listed as an @file (so the list cannot fall behind the labels)."""
     from mrm.params.config import io_load_device
 
-    text = (ROOT / "docs" / "architecture.tex").read_text()
+    text = (ROOT / "docs/pictures/architecture.tex").read_text()
     files = re.findall(r"^% @file (\S+)$", text, flags=re.M)
     keys = re.findall(r"^% @key (\S+) = (\S+)$", text, flags=re.M)
     assert files and keys
@@ -64,4 +64,4 @@ def test_architecture_diagram_matches_the_code_and_the_preset():
     body = "\n".join(line for line in text.splitlines() if not line.startswith("%"))
     labelled = set(re.findall(r"mrm/[\w/]+\.py", body))
     assert labelled <= set(files), sorted(labelled - set(files))
-    assert (ROOT / "docs" / "architecture.svg").is_file()
+    assert (ROOT / "docs/pictures/architecture.svg").is_file()

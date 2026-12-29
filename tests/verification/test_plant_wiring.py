@@ -4,7 +4,7 @@ Read this first
 ---------------
 :class:`ReferencePlant` is a Python slow-path plant (B worlds, one Python loop per tick) built only from PlantParams
 and the public adapters of the leaf modules (laser, electrical, phase, optics, selfheat, thermal, sensing,
-datapath). It runs the event order of mrm/core/timing.py (see docs/ENGINE.md, "What happens in one tick"), and it is the
+datapath). It runs the event order of mrm/core/timing.py (see docs/reference/HOW-A-RUN-WORKS.md, "Time moves in steps"), and it is the
 worked example of how the leaf modules are wired. Several test benches extend or drive it
 (tests/verification/test_ctrl_a_harness.py, test_ctrl_b_plant.py, test_ctrl_c_harness.py, and
 tests/validation/test_replicas_static.py, which sets its state attributes directly), so its attribute names are an
@@ -43,7 +43,7 @@ from mrm.units import C0
 class ReferencePlant:
     """Python reference of one plant tick for B worlds (self-heating on, exact optics, interim or ROM thermal).
 
-    Event order per plant interval [k, k+1) (as in docs/ENGINE.md, "What happens in one tick"): scenario signals at k
+    Event order per plant interval [k, k+1) (as in docs/reference/HOW-A-RUN-WORKS.md, "Time moves in steps"): scenario signals at k
     and k+1 -> laser lines -> ones density -> bias DAC -> NRZ levels -> optics inputs at the previous ring temperature
     -> self-heating bounds -> data-activity heat (junction and driver) -> heater TCR split + heater DAC -> implicit
     thermal + self-heating step -> monitor / data path / temperature sensors. At a controller edge: release every sensor

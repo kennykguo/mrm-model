@@ -2,7 +2,7 @@
 
 A key ends with its unit (``dlambda_dt_pm_per_k``: pm/K). helper_split_unit_suffix splits the name from the unit, helper_to_si converts a
 value once at load (dB to a natural-log power ratio, dBm to W, degC to K) and helper_from_si inverts it. The token list
-follows docs/ARCHITECTURE.md, "Use SI inside the code".
+follows docs/reference/ARCHITECTURE.md, "Units, naming, provenance".
 """
 import math
 

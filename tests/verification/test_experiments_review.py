@@ -328,7 +328,7 @@ def test_cli_usage_names_existing_experiment_files():
 
 def test_worked_device_resolves_from_the_engine_guide():
     """Follow the device example linked from the current guide and resolve its inherited input."""
-    guide = ROOT / "docs" / "ENGINE.md"
+    guide = ROOT / "docs/reference/HOW-A-RUN-WORKS.md"
     match = re.search(r"\[Device preset\]\(([^)]+)\)", guide.read_text())
     assert match, "the run overview should link the actual worked device"
     device = (guide.parent / match.group(1)).resolve()

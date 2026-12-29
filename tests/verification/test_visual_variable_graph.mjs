@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
-import {buildGraph,traceGraph,BACKSCATTER_TARGET} from '../../docs/variables/derivations.js';
-import {graphEdges,layoutUniverse,layoutDerivation,routeEdge} from '../../docs/variables/graph-layout.js';
-import {MODEL_CONTEXTS} from '../../docs/variables/model-context.js';
-import {buildRelationshipIndex,relationshipsFor} from '../../docs/variables/relationships.js';
+import {buildGraph,traceGraph,BACKSCATTER_TARGET} from '../../docs/reference/variables/derivations.js';
+import {graphEdges,layoutUniverse,layoutDerivation,routeEdge} from '../../docs/reference/variables/graph-layout.js';
+import {MODEL_CONTEXTS} from '../../docs/reference/variables/model-context.js';
+import {buildRelationshipIndex,relationshipsFor} from '../../docs/reference/variables/relationships.js';
 
 const root=fileURLToPath(new URL('../../',import.meta.url));
-const graph=buildGraph(JSON.parse(readFileSync(root+'docs/variables/data.json')),JSON.parse(readFileSync(root+'docs/variables/source-index.json')));
+const graph=buildGraph(JSON.parse(readFileSync(root+'docs/reference/variables/data.json')),JSON.parse(readFileSync(root+'docs/reference/variables/source-index.json')));
 const layout=layoutUniverse(graph),edges=graphEdges(graph);
 
 function noOverlap(positions) {
@@ -70,7 +70,7 @@ test('traversal has no fixed depth or neighbour cutoff',()=>{
 });
 
 test('viewer code has no result pagination, neighbour cap, or collapsed ancestry',()=>{
-  const code=['map.js','explorer.js'].map(file=>readFileSync(root+'docs/variables/'+file,'utf8')).join('\n');
+  const code=['map.js','explorer.js'].map(file=>readFileSync(root+'docs/reference/variables/'+file,'utf8')).join('\n');
   assert.doesNotMatch(code,/symbolLimit|modelLimit|found\.slice\(|sorted\.slice\(|derive-more|more-symbols|more-model|path\.size\s*</);
 });
 
