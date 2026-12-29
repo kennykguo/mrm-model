@@ -23,7 +23,7 @@ measurement), **abstract-only** (only the abstract or a citing paper was readabl
 **Lightmatter generation tags** (from the textbook): G25 = OFC 2025 Tu3J.6 single-wavelength test vehicle;
 G26 = OFC 2026 M4B.3 16-wavelength bidirectional link; L20 = Passage L20; M1000 = Passage M-series; Guide = laser module.
 Lightmatter numbers marked `REF.x` come from the textbook's parameter table
-`/Users/kenny/interactive-textbooks/lightmatter-capstone/src/physics/index.ts` and keep its provenance word.
+`~/interactive-textbooks/lightmatter-capstone/src/physics/index.ts` and keep its provenance word.
 
 **Conversions used everywhere (inferred):**
 

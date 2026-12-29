@@ -198,7 +198,7 @@ disagree, both rows are kept.
 
 | Name | Value | Unit | Range | Gen | Prov. | Source |
 |---|---|---|---|---|---|---|
-| Resonance T-sensitivity | ~15 GHz/°C = 85.9 pm/K at 1310 nm | GHz/°C | — | G26 | printed (pm: inferred) | LM26-P §1 [verified: printed as an aside, "intrinsic thermal sensitivity of MRMs (~15 GHz/°C)"; 15 GHz × λ²/c = 85.86 pm. Physics cross-check (derived): a 400 × 160 nm oxide-clad strip at 1310 nm gives ≈ 61 pm/K with dn_Si/dT = 1.86e-4 /K, ≈ 64 pm/K with 1.94e-4 /K (300 K); see 02_materials.md for the 71 pm/K ceiling. The printed value is ~1.3–1.4× above a strip-ring estimate] |
+| Resonance T-sensitivity | ~15 GHz/°C = 85.9 pm/K at 1310 nm | GHz/°C | — | G26 | printed (pm: inferred) | LM26-P §1 [verified: printed as an aside, "intrinsic thermal sensitivity of MRMs (~15 GHz/°C)"; 15 GHz × λ²/c = 85.86 pm. Physics cross-check (derived): a 400 × 160 nm oxide-clad strip at 1310 nm gives ≈ 61 pm/K with dn_Si/dT = 1.86e-4 /K, ≈ 64 pm/K with 1.94e-4 /K (300 K); see 02_MATERIALS.md for the 71 pm/K ceiling. The printed value is ~1.3–1.4× above a strip-ring estimate] |
 | Bench equivalence | 50 nm/s ÷ 800 °C/s = 62.5 | pm/K | — | 2025 | inferred | SIB |
 | Thermal time constant | unpublished for G26 | µs | — | G26 | unknown | — |
 | Ring-to-ring thermal crosstalk | not published; PAT-1 description treats it as negligible (paraphrase, not re-verified verbatim) | — | — | PAT-1 | — | US20240405908 [verified verbatim, ¶[0048]: "In other words, thermal crosstalk is negligible." ¶[0050] adds that the heated MRM's "elevated local temperature decays away from the device". This is a design assumption, not a measurement] |
@@ -757,7 +757,7 @@ Ranked by how much each one changes a plant model or a controller.
 5. What temperature the 15 GHz/°C refers to: ring, on-die sensor or TEC. A reference sensor that sees only
    ~0.6 of the ring's ΔT would explain the 86 vs ~50–54 pm/K gap (hypothesis, derived). [corrected: the
    checker's derived strip-ring value is ≈ 61 pm/K (dn_Si/dT = 1.86e-4 /K) to ≈ 64 pm/K (1.94e-4 /K, the
-   1310 nm value in 02_materials.md), not 50–54 pm/K. The ratio in the hypothesis would then be ≈ 0.71–0.75,
+   1310 nm value in 02_MATERIALS.md), not 50–54 pm/K. The ratio in the hypothesis would then be ≈ 0.71–0.75,
    not ~0.6. The SIB bench equivalence (62.5 pm/K) sits inside this derived range]
 6. The rate definition behind 808 °C/s, and whether it is the same heater as the > 2000 °C/s slide.
 7. The content of PAT-7 (Guide wavelength-control patents) and the coupling between laser and ring loops.
@@ -785,7 +785,7 @@ Ranked by how much each one changes a plant model or a controller.
 
 Lightmatter:
 - OFC 2025 Tu3J.6 submission: https://lightmatter.co/wp-content/uploads/2025/04/OFC-2025-submission.pdf
-- OFC 2026 M4B.3 paper (IEEE Xplore, local copy): `/Users/kenny/Downloads/16-Wavelength_800-Gbps_Bidirectional_Link_over_Single-Mode_Fiber_Using_Microring_Transceivers (1).pdf`
+- OFC 2026 M4B.3 paper (IEEE Xplore, local copy): `~/Downloads/16-Wavelength_800-Gbps_Bidirectional_Link_over_Single-Mode_Fiber_Using_Microring_Transceivers (1).pdf`
 - OFC 2026 deck: https://lightmatter.co/wp-content/uploads/2026/04/OFC-2026-16-lambda-Bidi_PAM4-Nikhil-Kumar.pdf
 - Yole briefing: https://lightmatter.com/wp-content/uploads/2026/04/OFC-2026-Yole-Nikhil-Kumar.pdf
 - QD-SOA OFC 2026 M1B.1: https://lightmatter.com/wp-content/uploads/2026/04/OFC-2026-presentation-9dB-link-margin-gain-using-a-Quantum-Dot-SOA-in-an-8-wavelength-DWDM-50Gbps-NRZ-CPO-link-Alex-Sludds.pdf

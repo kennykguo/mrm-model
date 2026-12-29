@@ -14,9 +14,9 @@ Provenance words follow `docs/SOURCES_AND_GENERATIONS.md` of the textbook: **pri
 **assumed** (no source). Generation tags: **G25** (OFC 2025 Tu3J.6 test vehicle), **G26** (OFC 2026 M4B.3 link).
 Numbers that we computed come from the scripts in `docs/research/03_checks/` (section 13).
 
-Related files in this folder: `01_lightmatter_public.md` (Lightmatter corpus, process, patents),
-`02_materials.md` (silicon constants at 1310 nm), `04_thermal_and_control.md` (thermal network, disturbances,
-control literature), `06_textbook_audit.md` (textbook audit). This file does not repeat their tables. It
+Related files in this folder: `01_LIGHTMATTER_PUBLIC.md` (Lightmatter corpus, process, patents),
+`02_MATERIALS.md` (silicon constants at 1310 nm), `04_THERMAL_AND_CONTROL.md` (thermal network, disturbances,
+control literature), `06_TEXTBOOK_AUDIT.md` (textbook audit). This file does not repeat their tables. It
 cross-references them where they overlap.
 
 ---
@@ -57,7 +57,7 @@ cross-references them where they overlap.
    γ_rad = 11 GHz, all from "DC transmission for different input powers" (their ref. 15, Borselli et al.); the
    device is a 1545.2 nm, 10 µm-radius, 45 nm zero-change ring, so this is a C-band proxy, not a 1310 nm value.] A Q_i of about 7000 at 1310 nm means about 125 dB/cm of
    intrinsic loss, against 1 to 3 dB/cm for a passive strip, so dopant free-carrier absorption dominates
-   (derived). This agrees with `06_textbook_audit.md` H1.
+   (derived). This agrees with `06_TEXTBOOK_AUDIT.md` H1.
 5. **Coupling dispersion explains the direction of G25's extinction change with heater drive, and a fit gives
    its size.** An exponential κ_e/κ_i ∝ exp(s·(λ − λ_c)) fits the G25 read-off notch depth against resonance
    wavelength (30 → 17 dB over 13 nm) with s = 1.48 %/nm, rms 1.7 dB (derived). A straight point coupler with
@@ -415,13 +415,13 @@ $$
 V_R is the reverse bias (positive), V_bi = (kT/q)ln(N_AN_D/n_i²) ≈ 0.9–1.0 V at 1e17–1e18 cm⁻³, and A_j is the
 junction area (junction height × modulated length L_j). In a **PIN** junction W = W_i + W_dep(V). C_j and the
 efficiency then depend on bias more weakly, because the intrinsic region of width W_i contributes no
-modulated carriers. V_bi falls by about 1.1–1.2 mV/K (`02_materials.md` §11), so the efficiency at fixed bias
+modulated carriers. V_bi falls by about 1.1–1.2 mV/K (`02_MATERIALS.md` §11), so the efficiency at fixed bias
 drifts by a few percent over 100 K (derived there).
 
 ### 5.2 Index and loss change (plasma dispersion at 1.3 µm)
 
 Nedeljkovic, Soref & Mashanovich, IEEE Photonics J. 3, 1171 (2011), 1.3 µm row (printed; transcribed from the
-open-source Tidy3D implementation and identical to `02_materials.md` §7), with N in cm⁻³:
+open-source Tidy3D implementation and identical to `02_MATERIALS.md` §7), with N in cm⁻³:
 
 $$
 \Delta n = -\big(2.98\!\times\!10^{-22}\,\Delta N_e^{1.016} + 1.25\!\times\!10^{-18}\,\Delta N_h^{0.835}\big),\qquad
@@ -488,7 +488,7 @@ the fixed-V_bi row. The textbook's flat 50 pm/V matches only near 1 V. The G26 b
 
 Write the complex resonance shift as δω̃_r = δω_r + i·δ(κ_i/2) and the loss ratio as q = δ(κ_i/2)/δω_r.
 From the plasma dispersion: q = λΔα/(4πΔn), for a small change in carrier density at fixed doping. With the
-NSM derivatives at 1e18 cm⁻³ (`02_materials.md` §7): q ≈ 0.10 for electrons, 0.04 for holes and 0.06 for both
+NSM derivatives at 1e18 cm⁻³ (`02_MATERIALS.md` §7): q ≈ 0.10 for electrons, 0.04 for holes and 0.06 for both
 together (derived). Müller et al. fitted q = 0.13 in the C band (printed). They note that the fit is somewhat above, but near,
 the value calculated from bulk-silicon coefficients. [corrected: Müller et al. print that the fitted 0.13 "is higher
 (2×) but still reasonably close to" the value calculated from bulk-silicon coefficients, so the fit is about twice
@@ -630,7 +630,7 @@ $$
 - Derived for a 400 × 200 nm strip at 1310 nm (local mode solve, `03_checks/thermooptic_modesolve.py`):
   ∂n_eff/∂n_Si = 1.084 and ∂n_eff/∂n_ox = 0.234. That gives K_T = **61.7 / 66.3 / 72.8 pm/K** at
   dn_Si/dT = 1.86e-4 / 2.0e-4 / 2.2e-4 K⁻¹ (n_g = 4.33).
-- The ceiling is λ·(dn_Si/dT)/n_g,Si: 69 pm/K at 300 K and 77 pm/K at 375 K (`02_materials.md` §3).
+- The ceiling is λ·(dn_Si/dT)/n_g,Si: 69 pm/K at 300 K and 77 pm/K at 375 K (`02_MATERIALS.md` §3).
 - The gap to 86 pm/K remains (`06_…` T4). Use K_T(T) = K_T0·[1 + β_T(T − T₀)] with β_T ≈ 1.2e-3 K⁻¹
   (+9 % from 300 to 375 K, `02_…`), and K_T0 swept over 62–86 pm/K.
 
@@ -770,7 +770,7 @@ are about 20–25 % too small (derived); they stay negligible, so the hierarchy 
 | τ_fc | carrier lifetime: 10–100 ps under reverse-bias sweep-out (assumed, `02_…` §8); 0.1 ns used by de Cea; 45 ns NL_RING default (undoped) | s |
 | n₂ | Kerr index | m² W⁻¹ |
 
-1310 nm constants (`02_materials.md` §8): β = 0.57 ± 0.17 cm/GW at 1315 nm (Lin et al., APL 91, 021111, 2007)
+1310 nm constants (`02_MATERIALS.md` §8): β = 0.57 ± 0.17 cm/GW at 1315 nm (Lin et al., APL 91, 021111, 2007)
 **against** 2.1 ± 0.4 cm/GW at 1220 nm (Bristow et al., APL 90, 191104, 2007). That is a factor of about 3
 between groups, and we report both. n₂ ≈ (3–5)e-14 cm²/W. [verified: Bristow et al. print β = 2.1 ± 0.4 cm/GW
 and n₂ = (4.7 ± 2.0)e-5 cm²/GW = 4.7e-14 cm²/W at 1220 nm, and a broad β maximum of 2 ± 0.5 cm/GW (full text);
@@ -797,7 +797,7 @@ thermal; printed). Self-pulsation (Johnson 2006; de Cea Fig. 2) needs FCD compar
 expected under reverse bias, but it is possible with a forward-biased or floating junction. Keep FCD and TPA
 as **optional** terms. They cost almost nothing in the quasi-static model.
 
-Cross-document note: `02_materials.md` §8 estimates I ≈ 0.09 GW/cm² at 2.5 mW from a build-up of about 30.
+Cross-document note: `02_MATERIALS.md` §8 estimates I ≈ 0.09 GW/cm² at 2.5 mW from a build-up of about 30.
 For Q_L = 3500 the build-up at critical coupling is F/π = 8.8 (§2.6), so the intensity is 0.023 GW/cm². The
 conclusion (TPA negligible) is the same.
 
@@ -1021,7 +1021,7 @@ T [K]; Q_j [C]; N [m⁻³]; I [A].
    - *Our view:* ∂n_eff/∂n_Si is 1.084 for a 400 × 200 nm strip at 1310 nm, so it exceeds 1. K_T is 62–73 pm/K
      for dn_Si/dT of 1.86–2.2e-4. The real ceiling is λ(dn/dT)/n_g,Si ≈ 69–77 pm/K. The gap to 86 pm/K narrows
      but stays open.
-   - *Evidence:* local mode solve (`03_checks/thermooptic_modesolve.py`); `02_materials.md` §3; `06_…` T4.
+   - *Evidence:* local mode solve (`03_checks/thermooptic_modesolve.py`); `02_MATERIALS.md` §3; `06_…` T4.
 5. **TPA coefficient range "0.5 to 1 cm/GW between 1.3 and 1.6 µm" (Ch10, `BETA_TPA_CM_GW = 0.7`, about lines
    240–255).**
    - *Our view:* the published range at about 1.3 µm is 0.57 ± 0.17 (Lin 2007, 1315 nm) to 2.1 ± 0.4 cm/GW

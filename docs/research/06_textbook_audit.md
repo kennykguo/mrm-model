@@ -1,7 +1,7 @@
 # 06 — Textbook model audit: where our MRM plant agrees and disagrees
 
 Audit of the microring-modulator (MRM) plant model in Kenny's interactive textbook
-(`/Users/kenny/interactive-textbooks/lightmatter-capstone`, HEAD `02c9c54`). The textbook was read, not edited.
+(`~/interactive-textbooks/lightmatter-capstone`, HEAD `02c9c54`). The textbook was read, not edited.
 
 Files read in full: `src/physics/index.ts` (every function and every REF row) and `src/physics/physics.test.ts`.
 Chapters read at the sections that define the plant and the control problem: Ch05 (ring, add-drop), Ch06 (modulator,
@@ -11,7 +11,7 @@ Ch14 (section list), Ch15 (bus effects), Ch17 (the 12-step plant model, the para
 Ch18 (the disturbance). Widgets read: `PiLoopWidget`, `DitherLockWidget`, `ArrayLockWidget` and
 `HeaterActuatorWidget`. `docs/SOURCES_AND_GENERATIONS.md` and the G26 paper PDF (OFC 2026 M4B.3) were also read.
 
-New numerical evidence in this note was produced with free tools in `/Users/kenny/mrm-model/.venv`:
+New numerical evidence in this note was produced with free tools in `~/mrm-model/.venv`:
 
 - `docs/research/scripts/06_thermo_optic_weights.py`: a full-vector FEM mode solver (femwell 0.1.12, order-2
   elements) that computes the thermo-optic weights. It ran under `tools/memguard.py` with a peak of 0.8 to 2.1 GB.

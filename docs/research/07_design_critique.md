@@ -9,8 +9,8 @@ result. Tags used below:
 - **[CTRL]** control and FPGA engineer (signals, timing, controller API, runtime speed on the 16 GB M2);
 - **[ARCH]** scientific-software architect (config tree, derive(), batching, numba, extensibility, reproducibility);
 - **[VAL]** validation engineer (how anyone will know the model is accurate);
-- **[R01] [R02] [R04] [R05] [R06]** the parallel research notes in this folder (`01_lightmatter_public.md`,
-  `02_materials.md`, `04_thermal_and_control.md`, `05_tools_smoke/out/`, `06_textbook_audit.md`). They appeared while
+- **[R01] [R02] [R04] [R05] [R06]** the parallel research notes in this folder (`01_LIGHTMATTER_PUBLIC.md`,
+  `02_MATERIALS.md`, `04_THERMAL_AND_CONTROL.md`, `05_tools_smoke/out/`, `06_TEXTBOOK_AUDIT.md`). They appeared while
   the reviews were running, and several of them settle conflicts between the reviewers.
 
 Numbers marked **(checked)** were recomputed for this merge. Priorities: **P0** = the model is wrong or unusable

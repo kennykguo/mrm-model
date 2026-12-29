@@ -1,4 +1,4 @@
-> the t11 Gymnasium and t14 PPO research smoke scripts now live in [archive/rl/research](../../archive/rl/research). commands below record their historical locations.
+> the t11 Gymnasium and t14 PPO research smoke scripts now live in archive/rl/research. commands below record their historical locations.
 
 # 05 - Open-source tool landscape, verified by installation
 
@@ -15,7 +15,7 @@ source), **read-off** (digitized from a figure), **inferred** (arithmetic on pri
 by us; every smoke-test output here is *derived*), **assumed** (no source; every geometry or material value that a
 smoke test needed and that has no Lightmatter source is *assumed* and says so).
 
-**Shorthand used in the command column.** All commands run from `/Users/kenny/mrm-model`.
+**Shorthand used in the command column.** All commands run from `~/mrm-model`.
 
 - `MG` = `.venv/bin/python tools/memguard.py --limit-gb 3 --` (memory watchdog; no run needed `--heavy`; the
   largest peak was 2.22 GB).
@@ -23,7 +23,7 @@ smoke test needed and that has no Lightmatter source is *assumed* and says so).
   environment in uv's cache, so nothing was installed into the shared `.venv` (other agents use it).
 - `NONET` = `env HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 ALL_PROXY=http://127.0.0.1:9`
   (points every HTTP client at a dead port, so a solver that needs the network fails).
-- `MEEP` = `/Users/kenny/photonics-simulations/.meep/bin/python` (existing micromamba env: pymeep 1.34.0,
+- `MEEP` = `~/photonics-simulations/.meep/bin/python` (existing micromamba env: pymeep 1.34.0,
   mpb 1.12.0, harminv 1.4.3, numpy 2.5.3, all conda-forge, serial build).
 
 **Test geometry.** Lightmatter's dimensioned strip, 400 x 200 nm (printed, SMTA Oct 2025, `REF.waveguideLmNm`;
@@ -74,7 +74,7 @@ package below, results quoted) shows what each addition would do:
 | `photontorch` | declares no dependencies at all (not even numpy) | do not install |
 
 Separate environments: Meep/MPB/Harminv have no PyPI wheels, so conda-forge is the practical source on macOS arm64
-(`pip install meep` gets an unrelated 2018 PyPI package called "meep", version 1.0.6), so keep a micromamba env (reuse `/Users/kenny/photonics-simulations/.meep`
+(`pip install meep` gets an unrelated 2018 PyPI package called "meep", version 1.0.6), so keep a micromamba env (reuse `~/photonics-simulations/.meep`
 or recreate it with `micromamba create -p .meep -c conda-forge python=3.12 pymeep=1.34.0`). FEniCSx and Verilator,
 if needed, also come from conda-forge (C13, C12). Note: tidy3d 2.12 requires `numpy<2.5.0`, so the Meep env
 (numpy 2.5.3) and the main env cannot simply be merged.
@@ -207,7 +207,7 @@ log-spaced frequencies (10 Hz to 100 MHz) of |H_r - H| / max |H| (C6, all derive
    above the textbook's own 50 pm/K (`REF.dLambdaDT_derivedPmK`, derived with Gamma = 0.85 and n_g = 4.2, both
    assumed). Reaching 86 pm/K at n_g = 4.336 needs dn_eff/dT = 2.85e-4 /K, 1.39x the solver value. [verified: the arithmetic
    (15 GHz -> 85.9 pm at 1310 nm; -1.2 %, -22.8 %, +23.5 %; 2.846e-4, 1.393x) and the printed "~15 GHz/°C" (G26 PDF, abstract) are correct.
-   corrected: the 61.7 pm/K input is REF.dnSi_dT = 1.86e-4 /K. `02_materials.md` attributes this to Cocorullo 1999 at 1523 nm, and
+   corrected: the 61.7 pm/K input is REF.dnSi_dT = 1.86e-4 /K. `02_MATERIALS.md` attributes this to Cocorullo 1999 at 1523 nm, and
    Frey 2006 Table 4 prints 1.87e-4 at 1.5 um. At 1.3 um, 295 K, Frey prints 1.94e-4 /K, which gives 64.4 pm/K (derived). That is
    +3.0 % above the 62.5 pm/K bench equivalence and 19.5 % below the OCP 80 pm/K, and 86 pm/K would need 1.34x the solver
    dn_eff/dT. The 62.5 pm/K figure is 50 nm/s divided by the 800 °C/s of the optically emulated test (`REF` comment), so agreement
@@ -247,10 +247,10 @@ log-spaced frequencies (10 Hz to 100 MHz) of |H_r - H| / max |H| (C6, all derive
    ("error intermediate between first and second order" for sharp corners) is verbatim.]
 6. **The lab's TOOLS.md describes another machine.** It documents `/Users/kennyg/photonics-simulations` with SAX,
    JAX, gdsfactory, python-control, Manim, Tidy3D in `.venv`. On this machine
-   `/Users/kenny/photonics-simulations/.venv` (Python 3.12.8) has femwell, scikit-fem, gmsh, numba, casadi, pyvista
+   `~/photonics-simulations/.venv` (Python 3.12.8) has femwell, scikit-fem, gmsh, numba, casadi, pyvista
    but **not** control, sax, jax, gdsfactory, tidy3d, manim or nbformat (checked by import). The Meep env works.
 
-## 6. What to reuse from `/Users/kenny/photonics-simulations`
+## 6. What to reuse from `~/photonics-simulations`
 
 | File | Reuse for | Caveat |
 |---|---|---|
@@ -289,7 +289,7 @@ imports only permissive code.
   is grid-independent. The open question is now femwell's +0.0014 vs Tidy3D's +0.00038 at R = 7.5 um.]
 - The 61.7 vs 86 pm/K gap (section 5.1) is a physics question for the model, not a tool question.
 
-## 9. Command log (run from `/Users/kenny/mrm-model`) and script index
+## 9. Command log (run from `~/mrm-model`) and script index
 
 | ID | Command | Result summary |
 |---|---|---|
@@ -313,7 +313,7 @@ imports only permissive code.
 | C15 | `uv pip install --dry-run --python .venv/bin/python <pkg>` for each package in section 2 | section 2 |
 | C16 | `micromamba search -c conda-forge --platform osx-arm64 <pkg> --json` for elmerfem, fenics-dolfinx, pymeep, mpb, ngsolve, verilator, cocotb, pymor, slycot | elmerfem, ngsolve, cocotb: not on conda-forge osx-arm64 (ngsolve, cocotb have PyPI arm64 wheels); others available |
 | V1 (checker) | `env HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 ALL_PROXY=http://127.0.0.1:9 .venv/bin/python tools/memguard.py --limit-gb 3 --heavy -- .venv/bin/python -u docs/research/05_tools_smoke/verify/v01_tidy3d_bend_asym.py` | about 20 s of solves, peak 1.61 GB, `verify/v01_tidy3d_bend_asym.json` |
-| V2 (checker) | `MG /Users/kenny/photonics-simulations/.meep/bin/python -I docs/research/05_tools_smoke/verify/v02_mpb_indep.py <res>` for res 64 and 128 | 2 s and 7 s, peak 0.28 GB, `verify/v02_mpb_indep.json` |
+| V2 (checker) | `MG ~/photonics-simulations/.meep/bin/python -I docs/research/05_tools_smoke/verify/v02_mpb_indep.py <res>` for res 64 and 128 | 2 s and 7 s, peak 0.28 GB, `verify/v02_mpb_indep.json` |
 
 The scratch environments (`<scratch>` = this session's scratchpad: FEniCSx, Verilator, the micromamba probe root)
 are temporary. Recreate them with the commands above if needed.
