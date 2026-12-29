@@ -4,20 +4,20 @@ Measures lock behaviour and link performance while the simulation runs. The comp
 
 Detuning is resonance wavelength minus declared line wavelength, positive on the red side. Lock error is detuning minus a chosen reference. A step of h ticks counts its end-of-step values h times.
 
-## where to find things
+## Files
 
-| file | what it does |
+| File | What it does |
 | --- | --- |
 | [fields.py](fields.py) | Names and indices of the truth fields, the float and integer accumulators, and the packed settings. No equations. |
-| [settings.py](settings.py) | `MetricsSpec` (thresholds, lock reference, BER window, histogram bins) and `MetricsState` (allocates the accumulators and histogram edges). |
+| [settings.py](settings.py) | `MetricsSpec` (thresholds, lock reference, bit error rate (BER) window, histogram bins) and `MetricsState` (allocates the accumulators and histogram edges). |
 | [accumulate.py](accumulate.py) | The per-step update of every accumulator, the lock state machine and the histogram binning. |
 | [records.py](records.py) | Trace windows: reduce a truth field over a fixed number of ticks to a mean, min, max or last value. |
 | [results.py](results.py) | Converts the accumulators into per-ring and per-world run metrics. |
 | [full_trace.py](full_trace.py) | Recomputes the same metrics from a full per-tick trace in NumPy, as an independent check. |
 
-## symbols
+## Symbols
 
-| symbol | meaning | unit |
+| Symbol | Meaning | Unit |
 | --- | --- | --- |
 | $`d`$ | detuning at the end of the step | m |
 | $`e`$ | lock error, $`d - d_\mathrm{ref}`$ | m |
@@ -28,16 +28,16 @@ Detuning is resonance wavelength minus declared line wavelength, positive on the
 
 ## settings.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `MetricsSpec.packing_reference_detuning` | $`d_\mathrm{ref} = 0`$ for the `line` and `oracle` references (the kernel fills in the oracle's), `lock_target_pm` $`\cdot 10^{-12}`$ for `target` |
-| `MetricsState.assembly_score_buffers` | histogram grid: fine half-width $`W_f = \lceil 2 \, \mathrm{FWHM}_\mathrm{max} / b_f \rceil \, b_f`$, coarse half-width $`\max(\tfrac{1}{2}\mathrm{FSR}_\mathrm{max}, W_f + b_c)`$, $`n_f = \mathrm{round}(2 W_f / b_f)`$ fine bins, $`n_c = \lceil (W_c - W_f) / b_c \rceil`$ coarse bins per side, plus one underflow and one overflow bin; BER window in ticks from `ber_sample_period_s` |
+| `MetricsState.assembly_score_buffers` | histogram grid: fine half-width $`W_f = \lceil 2 \, \mathrm{FWHM}_\mathrm{max} / b_f \rceil \, b_f`$, coarse half-width $`\max(\tfrac{1}{2}\mathrm{FSR}_\mathrm{max}, W_f + b_c)`$ (FWHM is the full linewidth of the resonance, FSR the free spectral range), $`n_f = \mathrm{round}(2 W_f / b_f)`$ fine bins, $`n_c = \lceil (W_c - W_f) / b_c \rceil`$ coarse bins per side, plus one underflow and one overflow bin; BER window in ticks from `ber_sample_period_s` |
 
 ## accumulate.py
 
 `packing_accumulate_world_scores`, per ring and step:
 
-| quantity | update |
+| Quantity | Update |
 | --- | --- |
 | detuning sums | $`\sum d \, h`$, $`\sum d^2 h`$, $`\max \lvert d \rvert`$ |
 | lock error | $`\sum e^2 h`$, $`\max \lvert e \rvert`$; time above each extra threshold adds h when $`\lvert e \rvert`$ exceeds it |
@@ -46,7 +46,7 @@ Detuning is resonance wavelength minus declared line wavelength, positive on the
 | excursions | counted only after the first lock; a finished excursion of n ticks goes to bin $`\lfloor \log_2 n \rfloor`$ (capped at the last bin) |
 | order hop | a relock on a different resonance order than the previous lock; order changes are also counted regardless of lock |
 | wrong line | ticks on a wrong line, and one event per run of consecutive wrong steps |
-| OMA and absorbed power | $`\sum \mathrm{relOMA} \, h`$, $`\sum \mathrm{oracle} \, h`$, $`\sum \mathrm{oracle}_\mathrm{unr} \, h`$, $`\sum P_\mathrm{abs} h`$ |
+| optical modulation amplitude (OMA) and absorbed power | $`\sum \mathrm{relOMA} \, h`$, $`\sum \mathrm{oracle} \, h`$, $`\sum \mathrm{oracle}_\mathrm{unr} \, h`$, $`\sum P_\mathrm{abs} h`$ |
 | expected errors | $`E \leftarrow E + \mathrm{BER} \cdot n_\mathrm{bits}`$ (zero when no bits were sent) |
 | BER window | when a window completes, $`\mathrm{BER}_\mathrm{win} = \sum E / \sum n_\mathrm{bits}`$; the maximum is kept and windows above the limit are counted |
 | heater energy | $`\sum P_H \, h \, \Delta t`$ (J) |
@@ -58,7 +58,7 @@ Detuning is resonance wavelength minus declared line wavelength, positive on the
 
 ## records.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `packing_record_step` | per window of D ticks: mean $`= \sum v \, h / \sum h`$, min, max, or the last value; a sample is written when the window reaches D ticks |
 | `RecordSet.packing_completed_windows` | end time of sample i, $`t_i = (k_0 + D (i + 1)) \Delta t`$ |
@@ -68,7 +68,7 @@ Detuning is resonance wavelength minus declared line wavelength, positive on the
 
 `packing_run_scores`, per ring:
 
-| metric | equation |
+| Metric | Equation |
 | --- | --- |
 | mean and rms detuning | $`\sum d h / N`$, $`\sqrt{\sum d^2 h / N}`$, reported in pm |
 | rms lock error | $`\sqrt{\sum e^2 h / N}`$ (pm) |

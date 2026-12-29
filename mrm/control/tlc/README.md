@@ -1,28 +1,28 @@
 # tlc
 
-Heater feedback for the eight-ring transmitter. The files here adapt mrm's controller interface (10 us edges, DAC and ADC codes, pm) to the four-ring thermal locking controller in `core/` (100 us blocks, heater power fraction, GHz), and build that controller's parameters from the nominal design.
+The thermal lock controller (TLC): heater feedback that keeps each ring of the eight-ring transmitter on its laser line. The files here adapt mrm's controller interface (10 us update edges, converter codes, pm) to the controller in `core/` (100 us blocks, heater power fraction, GHz), and build that controller's parameters from the nominal design. Look here for the `tlc`, `tlc_pi`, `tlc_arm2` and `tlc_wdm` controllers.
 
-## where to find things
+## Files
 
-| file | what it does |
+| File | What it does |
 | --- | --- |
 | [controller.py](controller.py) | The `tlc`, `tlc_pi` and `tlc_arm2` controllers. Collects monitor samples at every edge, runs one core per world every tenth edge, and emits one planned heater sample per edge. |
 | [units.py](units.py) | Conversions between heater power fraction and DAC code, monitor code and fraction of full scale, GHz and pm. |
 | [sample_buffer.py](sample_buffer.py) | Fixed-size buffer that gathers the monitor samples of several edges into one core block and raises if it would drop one. |
-| [tone_plan.py](tone_plan.py) | Dither tone plans: the collision rule on the 250 Hz grid, the search for a plan with N tones, and the plan for sampled dither shapes. |
+| [tone_plan.py](tone_plan.py) | Plans for the dither tones (the small probe tones added to each heater): the collision rule on the 250 Hz grid, the search for a plan with N tones, and the plan for sampled dither shapes. |
 | [priors.py](priors.py) | Builds the core's plant and controller parameters from the nominal design: lineshape fit, heater and self-heating paths, crosstalk, monitor scale. |
-| [faithful_core.py](faithful_core.py) | Wraps the vendored core behind the adapter's interface: cached priors, dither shape and tone plan choice, warm and cold start, added DAC latency. |
+| [faithful_core.py](faithful_core.py) | Wraps the unmodified core behind the adapter's interface: cached priors, dither shape and tone plan choice, warm and cold start, added DAC latency. |
 | [stub_core.py](stub_core.py) | Stand-in core that holds the start command and adds a sine dither, used to test the adapter without the real core. |
-| [arm2.py](arm2.py) | The tuned controller: a subclass of the core that holds the monitor scale stiff, waits for a ring lost to the red, and restarts a ring that fell off to the blue. |
-| [hybrid.py](hybrid.py) | The `tlc_wdm` controller. The WDM supervisor acquires, then each world is handed to a fresh tuned core warm-started at the applied heater codes. |
+| [arm2.py](arm2.py) | The tuned controller (`arm2`): a subclass of the core, adapted to the default device, that holds the monitor scale stiff, waits for a ring lost to the red, and restarts a ring that fell off to the blue. |
+| [hybrid.py](hybrid.py) | The `tlc_wdm` controller. The wavelength-division multiplexing (WDM) bank supervisor of [../baselines/](../baselines/README.md) acquires, then each world is handed to a fresh tuned core warm-started at the applied heater codes. |
 | [telemetry_log.py](telemetry_log.py) | Keeps one telemetry row per core step and saves them as an npz file. |
 | [__init__.py](__init__.py) | Package docstring only. |
-| [core/](core/README.md) | The vendored ECE496 controller, blocks B1 to B10: dither, lock-in, Kalman filter, supervisor, MPC, calibration. |
+| [core/](core/README.md) | The controller itself, ported from a four-ring design, in ten numbered stages (`b1` to `b10`): dither, lock-in, Kalman filter, supervisor, model predictive control, calibration. |
 | [aligned_thermal_fade/](aligned_thermal_fade/README.md) | Opt-in controller that adds dark-current handling, recovery from a deep shared fade and gain correction after a moderate fade. |
 
-## symbols
+## Symbols
 
-| symbol | meaning | unit |
+| Symbol | Meaning | Unit |
 | --- | --- | --- |
 | $`u`$ | heater command as a fraction of full-scale heater power | 1 |
 | $`c`$, $`c_\mathrm{min}`$, $`c_\mathrm{max}`$ | heater DAC code and its range | codes |
@@ -30,15 +30,15 @@ Heater feedback for the eight-ring transmitter. The files here adapt mrm's contr
 | $`\gamma`$ | half width at half maximum of the drop resonance | GHz |
 | $`m`$ | resonance shift of one data level of the drive | GHz |
 | $`L_\mathrm{avg}`$ | data-averaged drop lineshape, defined in [core/](core/README.md) | 1 |
-| $`p`$ | monitor DC scale, the level a ring would read at the lineshape value 1 | FS |
+| $`p`$ | monitor DC scale, the level a ring would read at the lineshape value 1 | FS (fraction of full scale) |
 | $`y`$ | monitor level as a fraction of ADC full scale | FS |
 | $`T_s`$ | core period, 100 us | s |
 
 ## units.py
 
-The heater DAC sets a voltage, so heater power goes as the code squared.
+The heater digital-to-analog converter (DAC) sets a voltage, so heater power goes as the code squared.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_power_fraction_from_code` | power fraction of a code, $`u = (c / c_\mathrm{max})^2`$ |
 | `physics_min_power_fraction` | smallest reachable power, $`u_\mathrm{min} = (c_\mathrm{min} / c_\mathrm{max})^2`$ |
@@ -52,7 +52,7 @@ The heater DAC sets a voltage, so heater power goes as the code squared.
 
 The lock-in integrates over 4 ms, so sine tones sit on a 250 Hz grid and are counted in bins $`k_i = f_i / 250\,\mathrm{Hz}`$.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `validation_tone_plan_collisions` | lists every broken rule. Each tone needs $`k_i \ge 8`$. Each demodulated line $`x \in \{k_i, 2 k_i\}`$ needs $`\lvert x - y \rvert \ge 2`$ bins for every other line $`y`$: the other rings' $`k_j`$ and $`2 k_j`$, every sum $`k_a + k_b`$ and difference $`\lvert k_a - k_b \rvert`$ of two tones, and every multiple of the 10 kHz update ripple ($`40 n`$ bins) |
 | `solver_collision_free_tone_plan` | depth-first search over increasing bins. It returns the plan with the lowest top tone, and among those the lexicographically smallest |
@@ -65,9 +65,9 @@ The stored eight-ring sine plan is `EIGHT_RING_BINS` = (16, 24, 28, 34, 36, 42, 
 
 ## priors.py
 
-Everything is read from the nominal design at its OMA-optimal static point. Per-ring values that the core stores as one number are averaged over rings.
+Everything is read from the nominal design at the static point that gives the most optical modulation amplitude (OMA). Per-ring values that the core stores as one number are averaged over rings.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `assembly_g26_priors` | the parameter set. The equations are listed below the table |
 | `_physics_drop_lineshape_residual` | fit residual $`A \cdot L_\mathrm{avg}(\delta - \delta_0;\, \gamma, m) - P_\mathrm{drop}(\delta)`$ for the unknowns $`(\gamma, A, \delta_0)`$ |
@@ -89,11 +89,11 @@ a_\mathrm{abs} &= \mathrm{mean}\!\left( \frac{P_\mathrm{abs,peak}}{P_\mathrm{in}
 \end{aligned}
 ```
 
-Here $`d\lambda_\mathrm{res}/dT`$ is in m/K and the resonance wavelengths in m, $`R_h`$ and $`R_\mathrm{sh}`$ are the total heater and self-heating resistances (K/W), $`P_h`$ and $`P_\mathrm{abs}`$ the heater and absorbed power at the static point (W), $`A`$ the fitted drop peak (W), $`D`$ the dip depth and $`P_\mathrm{fs}`$ the optical power that gives monitor full scale (mW). The controller parameters take the tone plan, no decimation and a 60 kHz FIR cutoff. `_helper_apply_r13_er_floor` drops the 3.5 dB extinction floor to 0 dB when the setpoint search in `core/b6_setpoints.py` finds no setpoint that meets it.
+Here $`d\lambda_\mathrm{res}/dT`$ is in m/K and the resonance wavelengths in m, $`R_h`$ and $`R_\mathrm{sh}`$ are the total heater and self-heating resistances (K/W), $`P_h`$ and $`P_\mathrm{abs}`$ the heater and absorbed power at the static point (W), $`A`$ the fitted drop peak (W), $`D`$ the dip depth and $`P_\mathrm{fs}`$ the optical power that gives monitor full scale (mW). The controller parameters take the tone plan, no decimation and a 60 kHz low-pass filter cutoff. `_helper_apply_r13_er_floor` drops the 3.5 dB extinction floor to 0 dB when the setpoint search in `core/b6_setpoints.py` finds no setpoint that meets it.
 
 ## stub_core.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `helper_first_heater_plan` | hold plus dither at the output sample times $`t_k = t_0 + k\, T_s / n_\mathrm{out}`$: $`u_{k,i} = \mathrm{clip}(u_{\mathrm{hold},i} + a \sin(2 \pi f_i t_k),\, 0,\, 1)`$ |
 
@@ -101,9 +101,9 @@ Here $`d\lambda_\mathrm{res}/dT`$ is in m/K and the resonance wavelengths in m, 
 
 The core runs every `core_every_n_edges` edges, so $`T_s = n_\mathrm{out} \cdot T_\mathrm{edge}`$, and edge $`e`$ emits plan slot $`e \ \mathrm{mod}\  n_\mathrm{out}`$ converted to a code by `units.py`.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
-| `_helper_note_block_start` | start time of a block from its first sample tick $`n_1`$, taken at the centre of the ADC integration window: $`t_0 = (n_1 - \tfrac{1}{2} n_\mathrm{win}) \cdot t_\mathrm{tick}`$ |
+| `_helper_note_block_start` | start time of a block from its first sample tick $`n_1`$, taken at the centre of the integration window of the analog-to-digital converter (ADC): $`t_0 = (n_1 - \tfrac{1}{2} n_\mathrm{win}) \cdot t_\mathrm{tick}`$ |
 | `telemetry` | core estimates in mrm units: detuning, sigma and dither amplitude in pm are the GHz values times $`g_\lambda`$, and the drift rate in pm/ms is the GHz/s value times $`g_\lambda \cdot 10^{-3}`$ |
 | `_helper_inject_pd_fault` | overwrites one ring's samples inside the fault window with NaN, 0.31, or $`1 - 1 / y_\mathrm{fs}`$ |
 
@@ -111,7 +111,7 @@ The core runs every `core_every_n_edges` edges, so $`T_s = n_\mathrm{out} \cdot 
 
 ## arm2.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_helper_stiffen_dc_scale` | for each selected ring, zeroes the covariance between $`p`$ and every other state and caps its variance: $`P_{pp} \leftarrow \min(P_{pp},\, (r\, \lvert p \rvert)^2)`$ with $`r`$ = `stiff_scale_rel` |
 | `_helper_constrained_ukf_update` | stiffens rings that have tracked for `stiff_settle_s`, have $`u`$ above `stiff_min_u` and are not heater-limited, runs the filter update, then limits the change of the scale: $`p \leftarrow \mathrm{clip}(p,\, p_0 (1 - \rho T_s),\, p_0 (1 + \rho T_s))`$ with $`\rho`$ = `scale_rate_max` and $`p_0`$ the value before the update |

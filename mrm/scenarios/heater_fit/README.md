@@ -1,10 +1,10 @@
 # heater_fit
 
-Finds the heater power waveform that makes a ring follow a measured temperature or resonance trajectory. The heat path from the heater (the aggressor site) to the ring (the victim) is a sum of exponential modes, the power is piecewise linear between knots, and the knot powers come from a bounded linear least squares fit. [../calibrate.py](../calibrate.py) calls this folder and stores the result in a scenario.
+Finds the heater power waveform that makes a ring follow a measured temperature or resonance trajectory. The heat path from the disturbing heater (the aggressor) to the ring that feels it (the victim) is a sum of exponential modes, the power is piecewise linear between knots, and the knot powers come from a bounded linear least squares fit. [../calibrate.py](../calibrate.py) calls this folder and stores the result in a scenario.
 
-## where to find things
+## Files
 
-| file | what it does |
+| File | What it does |
 | --- | --- |
 | [target.py](target.py) | `AggressorTarget`: the plotted temperature trajectory, and its conversion to the ring temperature rise the fit must reproduce. |
 | [response.py](response.py) | `FosterResponse`: the heater to ring step response as a sum of exponential modes; also pulls these paths out of a `ThermalSystem` and simulates a knot power trace as an independent check. |
@@ -13,9 +13,9 @@ Finds the heater power waveform that makes a ring follow a measured temperature 
 | [result.py](result.py) | `CalibratedWaveform`: the fitted knot powers, residuals and provenance, with peak, mean and interpolated power. |
 | [\_\_init\_\_.py](__init__.py) | Package docstring only. |
 
-## symbols
+## Symbols
 
-| symbol | meaning | unit |
+| Symbol | Meaning | Unit |
 | --- | --- | --- |
 | $`r_k,\ \tau_k`$ | steady gain (residue) and time constant of thermal mode $`k`$ | K/W, s |
 | $`g(t)`$ | step response: ring rise per watt after a power step at $`t = 0`$ | K/W |
@@ -35,7 +35,7 @@ Finds the heater power waveform that makes a ring follow a measured temperature 
 
 The target is a printed curve $`T_p(t)`$ with base temperature $`T_\mathrm{base}`$ (`t_base_k`). `units` says whether the curve is a thermometer reading (`temperature`) or a resonance shift labelled in kelvin (`resonance`). Local time is $`x = t + \phi`$ with $`\phi`$ = `phase_s`.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_plotted_temperature` | `rectified_sine`: $`T_p = T_\mathrm{max} - \Delta \, \lvert \sin(\pi \, (x \bmod L)/L) \rvert`$ with $`\Delta`$ = `delta_k`, $`L = P`$, or $`L = H`$ for a one shot target with $`x`$ clamped to $`[0, H]`$. `trapezoid`: $`T_p = T_\mathrm{low} + \Delta \cdot \mathrm{trap}(x)`$, where trap rises 0 to 1 over `rise_s`, holds for `high_s`, falls over `fall_s`. `table`: linear interpolation of (`table_t_s`, `table_k`); a periodic table wraps and closes back to its first value, a one shot table holds its end values. |
 | `physics_plotted_excursion` | $`T_p(t) - T_\mathrm{base}`$ |
@@ -54,7 +54,7 @@ It raises if $`b \le 0`$ or the square root has no real value.
 
 ## response.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `FosterResponse.physics_step_response` | $`g(t) = \sum_k r_k \, (1 - e^{-t/\tau_k})`$ for $`t > 0`$, zero otherwise |
 | `FosterResponse.physics_integrated_step` | $`R(t) = \sum_k r_k \, (t + \tau_k (e^{-t/\tau_k} - 1))`$ for $`t > 0`$, zero otherwise. For $`t/\tau_k < 10^{-3}`$ each term uses the series $`t \, u \, (\tfrac12 - \tfrac{u}{6} + \tfrac{u^2}{24} - \tfrac{u^3}{120} + \tfrac{u^4}{720})`$ with $`u = t/\tau_k`$. |
@@ -77,7 +77,7 @@ For $`y_k < 10^{-3}`$ the two weights are computed instead by 3 point Gauss-Lege
 
 The power is $`p(t) = \sum_j p_j \, \Lambda((t - t_j)/D)`$, where $`\Lambda`$ is the unit triangle of half width one. The ring rise is linear in the knot powers, $`\mathbf{y} = \mathbf{A} \mathbf{p}`$, and each column of $`\mathbf{A}`$ is a shifted copy of the response to one triangle. Fit times are spaced $`D/m`$.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_triangular_power_response` | Response $`h(x)`$ to one unit triangle centred at $`x = 0`$, for a Foster path. For $`x < D`$: $`h(x) = (R(x + D) - 2R(x) + R(x - D))/D`$. For $`x \ge D`$ the closed form tail: $`h(x) = \tfrac{1}{D} \sum_k r_k \tau_k \, q_k^2 \, e^{-(x - D)/\tau_k}`$ with $`q_k = 1 - e^{-D/\tau_k}`$. |
 | `physics_sampled_triangle_response` | The same second difference $`(R_{i+m} - 2R_i + R_{i-m})/D`$ on a tabulated $`R`$ at grid spacing $`D/m`$, with $`R = 0`$ at non-positive indices. |
@@ -105,7 +105,7 @@ For a callable $`g`$ the sum is truncated after $`\lceil t_\mathrm{settle}/P \rc
 
 ## fit.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `solver_world_heater_power` | The bounded least squares fit for one world, below. |
 | `solver_aggressor_power` | Runs the fit for every world: builds $`\mathbf{A}`$ (periodic or transient, cached per distinct response), $`\mathbf{y}`$ from `solver_target_ring_rise` at the fit times, $`\mathbf{L}`$, then reports residuals. |
@@ -118,7 +118,7 @@ For a callable $`g`$ the sum is truncated after $`\lceil t_\mathrm{settle}/P \rc
 \lVert \mathbf{A} \mathbf{p} + c \, \mathbf{1} - \mathbf{y} \rVert_2^2 + \left( \rho \, \lVert \mathbf{A} \rVert_2 \right)^2 \lVert \mathbf{L} \mathbf{p} \rVert_2^2 \qquad \text{subject to} \quad 0 \le p_j \le p_\mathrm{max}
 ```
 
-where $`\rho`$ = `reg`, $`\lVert \mathbf{A} \rVert_2`$ is the largest singular value of $`\mathbf{A}`$, and $`p_\mathrm{max}`$ = `p_max_w` (no upper bound when it is `None`). The constant $`c`$ (K) is an unbounded, unpenalized base temperature shift that exists only when `fit_offset` is set; otherwise $`c = 0`$. The problem is solved by stacking $`\mathbf{A}`$ on top of $`\rho \lVert \mathbf{A} \rVert_2 \mathbf{L}`$ and calling `scipy.optimize.lsq_linear` with the BVLS method. The returned powers are clipped at zero. If $`p_\mathrm{max} = 0`$ there is no solve: $`\mathbf{p} = 0`$ and $`c`$ is the mean of $`\mathbf{y}`$ (or zero).
+where $`\rho`$ = `reg`, $`\lVert \mathbf{A} \rVert_2`$ is the largest singular value of $`\mathbf{A}`$, and $`p_\mathrm{max}`$ = `p_max_w` (no upper bound when it is `None`). The constant $`c`$ (K) is an unbounded, unpenalized base temperature shift that exists only when `fit_offset` is set; otherwise $`c = 0`$. The problem is solved by stacking $`\mathbf{A}`$ on top of $`\rho \lVert \mathbf{A} \rVert_2 \mathbf{L}`$ and calling `scipy.optimize.lsq_linear` with the bounded-variable least squares (BVLS) method. The returned powers are clipped at zero. If $`p_\mathrm{max} = 0`$ there is no solve: $`\mathbf{p} = 0`$ and $`c`$ is the mean of $`\mathbf{y}`$ (or zero).
 
 Residuals reported by `solver_aggressor_power`, per world, with $`\mathbf{e} = \mathbf{A} \mathbf{p} + c \mathbf{1} - \mathbf{y}`$:
 
@@ -128,7 +128,7 @@ Residuals reported by `solver_aggressor_power`, per world, with $`\mathbf{e} = \
 
 ## result.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `CalibratedWaveform.physics_peak_power_w` | $`\max_j p_j`$ per world |
 | `CalibratedWaveform.physics_mean_power_w` | Time mean of the piecewise linear power. Periodic: $`\tfrac{1}{n} \sum_j p_j`$. One shot (starts at 0 W): $`\tfrac{1}{n} \left( p_1 + \dots + p_{n-1} + \tfrac{1}{2} p_n \right)`$. |

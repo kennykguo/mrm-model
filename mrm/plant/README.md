@@ -1,6 +1,6 @@
 # plant
 
-The physical side of the model: one bank of rings on a bus, with its lasers, heaters, junction bias, heat paths, sensors and data path. `Plant` in plant.py holds the state of B simulated worlds and hands them to the compiled engine in `mrm/sim`, which advances them in ticks.
+The physical side of the model: one bank of rings on a shared bus waveguide, with its lasers, heaters, junction bias, heat paths, sensors and data path. Look here for any device equation. `Plant` in plant.py holds the state of B simulated worlds (independent copies of the device) and hands them to the compiled engine in `mrm/sim`, which advances them in ticks.
 
 One plant step covers the interval from tick k to k + h. The engine runs it in this order (the full list is in [../sim/tick/timeline.py](../sim/tick/timeline.py)):
 
@@ -13,9 +13,9 @@ One plant step covers the interval from tick k to k + h. The engine runs it in t
 
 Commands due at k are latched before step 1, and the end state is recorded for scoring after step 6.
 
-## where to find things
+## Files
 
-| file | what it does |
+| File | What it does |
 | --- | --- |
 | [plant.py](plant.py) | `Plant`: builds the bank, resets it, finds a settled thermal start, runs ticks, queues commands, and returns sensor samples, the physical snapshot and run counters. |
 | [phase.py](phase.py) | Turns ring temperature, junction bias and laser wavelength into the inputs of the ring optics: phase, loss, absorbed share, coupling and round-trip delay. |
@@ -37,9 +37,9 @@ Commands due at k are latched before step 1, and the end state is recorded for s
 | [light_source/](light_source/README.md) | Laser line frequencies and powers, drift and repeatable source noise. |
 | [traffic/](traffic/README.md) | Transmitted marks, monitored bit levels and receiver error counts. |
 
-## symbols
+## Symbols
 
-| symbol | meaning | unit |
+| Symbol | Meaning | Unit |
 | --- | --- | --- |
 | $`T`$, $`T_\mathrm{ref}`$ | ring temperature, and the reference temperature of the cold resonance | K |
 | $`T_\mathrm{h}`$ | heater resistor temperature | K |
@@ -56,7 +56,7 @@ Commands due at k are latched before step 1, and the end state is recorded for s
 
 ## plant.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `Plant.solver_settled_thermal_state` | A warm start. It runs the same engine with every lag set to its infinite-step limit, $`a_m = 0`$, $`c_{0,m} = 0`$, $`c_{1,m} = r_m`$ (the lag's residue, K/W), and all inputs held at the reset tick. A world stops after at least three iterations once $`\max_n \lvert T_n^{(i)} - T_n^{(i-1)} \rvert < \epsilon_T`$ (default 2 mK). At most 200 iterations. |
 | `Plant.physics_run_ticks` | Advances every world by up to n ticks through the compiled engine. All worlds must advance the same count. |
@@ -68,7 +68,7 @@ The other methods bind controller buffers, grow the command queue, and copy out 
 
 Heat and bias move the resonance. The cold phase curve moves with it, so the phase at a fixed laser wavelength changes. All resonance orders get the same shift.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_bus_segment_power_transmission` | Bus power transmission before each ring. 1 for the first ring in bus order, $`e^{-\alpha_\mathrm{bus} d}`$ for the others, with bus loss $`\alpha_\mathrm{bus}`$ (1/m) and ring spacing $`d`$ (m). 1 everywhere if the spacing is missing or zero. |
 | `physics_thermal_resonance_shift_m` | Thermal shift, the integral of the slope $`s(T) = s_0 (1 + \beta (T - T_0))`$: $`\Delta\lambda_r = s_0 \left[ (T - T_\mathrm{ref}) + \tfrac{1}{2} \beta \left( (T - T_0)^2 - (T_\mathrm{ref} - T_0)^2 \right) \right]`$ |
@@ -141,7 +141,7 @@ T_\mathrm{other} = T_\mathrm{base} + \sum_m x_m, \qquad g = \sum_{m \, \in \, \m
 
 The rings are then solved in bus order with `solver_ring_temperature`, and after each one the commit callback updates the light reaching the rings after it. With more than one sweep, the cross-ring lags are corrected by $`s \, (c_{0,m} + c_{1,m}) (P_\mathrm{new} - P_\mathrm{used})`$ and the rings are solved again, until the largest power change is at most $`10^{-12}`$ of the largest absorbed power. At the end every lag driven by the new absorbed light gets $`x_m \leftarrow x_m + s \, (c_{0,m} + c_{1,m}) P_\mathrm{new}`$.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `solver_coupled_temperatures` | The step above for every world. Returns the number of failed ring solves. |
 | `solver_temperature_history_for_world` | A run of steps for one world with held inputs ($`u_0 = u_1`$), keeping the ring temperature, absorbed power and observer temperatures after each step. |
@@ -175,7 +175,7 @@ D_{TT} &= 2 s_b^2 \sum_l \frac{p_l}{\gamma_l^2} + \frac{3 \sqrt{3}}{8} \, \lvert
 
 The next three use one line, with detuning $`y`$ in half widths, $`y_o`$ the detuning without optical heating, and $`A`$ the peak self-heating shift in half widths, so that $`y = y_o + A / (1 + y^2)`$.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `solver_lorentzian_fold_detunings` | The two folds, the real roots of $`(1 + y^2)^2 + 2 A y = 0`$, and for each the matching $`y_o = y - A / (1 + y^2)`$. None when $`A \le 8 / (3 \sqrt{3})`$. |
 | `solver_lorentzian_equilibrium_detunings` | All real equilibria, stable or not: the real roots of $`y^3 - y_o y^2 + y - (y_o + A) = 0`$. |
@@ -185,7 +185,7 @@ The next three use one line, with detuning $`y`$ in half widths, $`y_o`$ the det
 
 ## io.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `helper_command_queue_capacity` | Slots needed when one command is pushed per controller edge and the queue is checked every tick: $`\lfloor d_\mathrm{ctrl} / P \rfloor + 1`$, with latency $`d_\mathrm{ctrl}`$ and edge spacing $`P`$ in ticks. |
 | `validation_clip_actuator_codes` | Clamps each code to its channel range $`[c_\mathrm{min}, c_\mathrm{max}]`$ and counts every clamped element. |

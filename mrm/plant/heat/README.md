@@ -1,12 +1,12 @@
 # heat
 
-Heat transport through one bank of rings. The folder turns a layout and a thermal model into a list of first-order lags, steps those lags in time, and reads temperatures at the rings, heaters, photodiodes and sensors. The drive folder supplies heater and junction power; the optics read the ring temperatures.
+Heat transport through one bank of rings. The folder turns a layout and a thermal model into a list of first-order lags (single-time-constant responses), steps those lags in time, and reads temperatures at the rings, heaters, photodiodes and sensors. The [drive](../drive/README.md) folder supplies heater and junction power; the optics read the ring temperatures.
 
-## where to find things
+## Files
 
-| file | what it does |
+| File | What it does |
 | --- | --- |
-| [constants.py](constants.py) | source and observer kind codes, lag and pair labels, ROM acceptance limits, the measured crosstalk time table, array type names |
+| [constants.py](constants.py) | source and observer kind codes, lag and pair labels, acceptance limits for a reduced-order model (ROM) of the finite-element heat solve, the measured crosstalk time table, array type names |
 | [layout.py](layout.py) | `LayoutSites` (where things are), `ThermalScales` (how one chip differs from nominal), `InterimRom` (interim model parameters), and the two distance laws |
 | [sites.py](sites.py) | places every source and observer, builds the index maps, and ranks ring pairs by neighbour distance |
 | [rom.py](rom.py) | `ThermalRom` record for a finite-element fit, with save, load, checksum and quality warnings; no heat equation |
@@ -19,9 +19,9 @@ Heat transport through one bank of rings. The folder turns a layout and a therma
 | [ramps.py](ramps.py) | time integral of a unit step response, for power ramps |
 | [responses.py](responses.py) | history simulation, frequency, step and ramp responses, state space, reciprocity and feedback checks |
 
-## symbols
+## Symbols
 
-| symbol | meaning | unit |
+| Symbol | Meaning | Unit |
 | --- | --- | --- |
 | $`x_m`$ | temperature contribution of lag m (one source to one observer) | K |
 | $`r_m`$ | gain (residue) of lag m, the settled rise per watt | K/W |
@@ -36,14 +36,14 @@ Every lag obeys $`\tau_m \, dx_m/dt = -x_m + r_m P`$, and an observer reads $`T 
 
 ## layout.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_crosstalk_time_constant_s` | warmup time of a path across a gap d. Near field $`\tau_\mathrm{near} = \max(\tau_\mathrm{min},\ \tau_\mathrm{ref}(d/d_\mathrm{ref})^2)`$. Far field $`\tau_\mathrm{far}`$ is supplied, or interpolated from the measured table in constants.py. The capped law returns $`\max(\min(\tau_\mathrm{near}, \tau_\mathrm{far}),\ \tau_\mathrm{min})`$. The literal law returns $`\tau_\mathrm{near}`$ for $`d \le d_\mathrm{far}`$ and $`\tau_\mathrm{far}`$ beyond it |
 | `physics_site_coupling_fraction` | settled gain of a site path as a fraction of $`Z_0`$, from centre distance: $`c(d) = \mathrm{clip}(c_\mathrm{nearest}\, d_\mathrm{ref}/d,\ c_\mathrm{floor},\ c_\mathrm{max})`$, with d floored at 1e-6 um |
 
 ## sites.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_neighbor_ranks_and_distances` | centre distances $`d_{ij} = \lVert \mathbf{r}_i - \mathbf{r}_j \rVert`$ and a symmetric rank per ring pair: 1 for the nearest distinct distance, 2 for the next, 99 for anything farther, 0 on the diagonal. Distances within a relative 1e-6 share a rank |
 
@@ -51,7 +51,7 @@ Every lag obeys $`\tau_m \, dx_m/dt = -x_m + r_m P`$, and an observer reads $`T 
 
 The interim model gives every source and observer pair a settled gain and a set of lags. A heater-shaped path splits its gain Z over three lags: $`f_F Z`$ at $`\tau_F`$, $`(1 - f_F - f_T) Z`$ at $`\tau_S`$ and $`f_T Z`$ at the package time $`\tau_T`$.
 
-| pair | settled gain | lags |
+| Pair | Settled gain | Lags |
 | --- | --- | --- |
 | same ring, heater to ring, or light or junction to heater | $`Z_0`$ | the three heater lags |
 | same ring, heater to heater | $`h Z_0`$ | the three heater lags, plus $`(h-1) Z_0`$ at $`\tau_\mathrm{hn}`$ |
@@ -61,7 +61,7 @@ The interim model gives every source and observer pair a settled gain and a set 
 
 Here z is the optical to heater gain ratio, h the heater self ratio, and $`f_\mathrm{sh}`$ the share on the waveguide core lag, which defaults to $`(z-1)/z`$. $`c_\mathrm{rank}`$ is the nearest, next or floor fraction picked by neighbour rank. For two rings $`Z_\mathrm{ref}`$ is the source ring's $`Z_0`$ for heater to ring, the observer ring's for light or junction to heater, and $`\sqrt{Z_{0,i} Z_{0,j}}`$ otherwise. For site paths it is the source ring's $`Z_0`$, else the observer ring's, else the bank mean.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_InterimHeatPaths.physics_path_time_constant_s` | edge gap $`g = \max(d - R_\mathrm{source} - R_\mathrm{observer},\ 0)`$, passed to `physics_crosstalk_time_constant_s`. A point site has zero radius |
 | `assembly_append_interim_heat_path_lags` | walks every pair and applies the table above |
@@ -70,15 +70,15 @@ Here z is the optical to heater gain ratio, h the heater self ratio, and $`f_\ma
 
 ## extracted_paths.py
 
-A `ThermalRom` has K shared time constants. A same-ring pair whose sites sit within 1 um of the fitted offsets reads its K gains from `self_res`. Any other pair uses the distance table. Lags with $`\tau < \tau_\mathrm{split}`$ are labelled fast, the rest slow.
+A `ThermalRom` (the saved reduced-order model) has K shared time constants. A same-ring pair whose sites sit within 1 um of the fitted offsets reads its K gains from `self_res`. Any other pair uses the distance table. Lags with $`\tau < \tau_\mathrm{split}`$ are labelled fast, the rest slow.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_physics_interpolate_cross_ring_thermal_gains` | gain of each lag at the actual centre distance, linear in d between table rows: $`r_k(d) = (1-\alpha) r_k(d_0) + \alpha\, r_k(d_1)`$ with $`\alpha = (d - d_0)/(d_1 - d_0)`$. Outside the grid the end value is held and a warning is raised |
 
 ## scaling.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_replace_package_tail_preserving_dc_gain` | for each path, with eligible gain $`Z = \sum r`$ and share f: the package lag gets $`r_\mathrm{tail} = f Z`$ at the given $`\tau_\mathrm{tail}`$ (kept fixed afterwards), and every other eligible lag is multiplied by $`(1-f) Z / \sum r_\mathrm{other}`$. The settled gain of the path does not change |
 | `physics_pair_dc_scale` | gain factor $`s_\mathrm{DC}`$ of one source and observer kind: the product of every matching rule (`*`, `source->observer`, `source->*`, `*->observer`) |
@@ -101,7 +101,7 @@ where $`s_\mathrm{cross}`$ is the crosstalk scale on cross-ring lags and 1 elsew
 
 ## system.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `ThermalSystem.physics_steady_state` | settled lag states for constant powers: $`x_m = r_m P_{\mathrm{src}(m)}`$ |
 | `ThermalSystem.physics_observer_temperatures` | $`T_o = T_\mathrm{base} + \sum_{m \in o} x_m`$ |
@@ -119,7 +119,7 @@ a = e^{-y}, \qquad b_\mathrm{end} = 1 - \frac{1-a}{y}, \qquad b_\mathrm{start} =
 
 Below $`y = 10^{-3}`$ the two b weights use their Taylor series through $`y^5`$. A step with $`h \le 0`$ returns $`a = 1`$ and zero weights.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_linear_hold_coefficients` | array form with the gain multiplied in: $`c_\mathrm{start} = r\, b_\mathrm{start}`$, $`c_\mathrm{end} = r\, b_\mathrm{end}`$ |
 | `physics_constant_hold_coefficients` | power held across the step: $`c = c_\mathrm{start} + c_\mathrm{end} = r(1-a)`$ |
@@ -132,7 +132,7 @@ Below $`y = 10^{-3}`$ the two b weights use their Taylor series through $`y^5`$.
 
 ## ramps.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_integrated_unit_step` | $`\int_0^t (1 - e^{-t'/\tau})\, dt' = t - \tau (1 - e^{-t/\tau})`$, with negative t treated as 0 and a series in $`t/\tau`$ below 1e-3 |
 
@@ -146,7 +146,7 @@ Each query sums a per-lag formula over the lags of a source and observer pair.
 Z_{o,s} = \sum_{k \in (o,s)} z_k
 ```
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_simulate_temperature_history` | steps the lags through sampled powers and records observer temperatures. `zoh` uses $`P_\mathrm{end} = P_\mathrm{start}`$; `foh` ramps to the next sample |
 | `physics_thermal_frequency_response` | $`Z(f) = \sum_k r_k / (1 + j 2\pi f \tau_k)`$ |

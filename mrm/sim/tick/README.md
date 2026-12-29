@@ -1,16 +1,16 @@
 # tick
 
-One compiled simulation step for one world. [timeline.py](timeline.py) runs the loop; the other files are the stages it calls, in the order listed below. Most stages call the device models in [../../plant](../../plant/README.md) and add the bookkeeping the engine needs around them.
+One compiled simulation step for one world. Look here for the exact order and equations of a step. [timeline.py](timeline.py) runs the loop; the other files are the stages it calls, in the order listed below. Most stages call the device models in [../../plant](../../plant/README.md) and add the bookkeeping the engine needs around them.
 
-## where to find things
+## Files
 
-| file | what it does |
+| File | What it does |
 | --- | --- |
 | [world.py](world.py) | `_physics_advance_world_block`: takes the array views, lag tables and scratch arrays of one world once per block, then calls the step loop. No equations. |
 | [timeline.py](timeline.py) | `_physics_advance_world_steps`: the step loop. Controller edge, inputs, drive, heat sources, step length, heater, heat step, sensors, endpoint. |
-| [delivery.py](delivery.py) | Releases sensor FIFOs and packs the observation at a controller edge, feeds the fast kernel, clips and queues commands for tick k + controller latency, schedules edge j at phase + j x period + jitter (ticks). |
+| [delivery.py](delivery.py) | Releases sensor delay queues (FIFOs) and packs the observation at a controller edge, feeds the fast kernel, clips and queues commands for tick k + controller latency, schedules edge j at phase + j x period + jitter (ticks). |
 | [inputs.py](inputs.py) | Latches due commands, evaluates the scenario, and sets laser lines, chip input power, traffic and fault masks. |
-| [drive.py](drive.py) | Bias DAC path, the two NRZ junction voltages, ring optics inputs at the previous temperature, and switching heat. |
+| [drive.py](drive.py) | Bias digital-to-analog converter (DAC) path, the two junction voltages of the two-level (NRZ) data signal, ring optics inputs at the previous temperature, and switching heat. |
 | [charge.py](charge.py) | Charge-equivalent junction capacitance over the NRZ swing. |
 | [optical_state.py](optical_state.py) | Phase sensitivity to a resonance shift, the cold-phase inversion, exact detuning, and the cache of line wavelengths. |
 | [step_length.py](step_length.py) | Picks the step length h under the auto policy. |
@@ -20,15 +20,15 @@ One compiled simulation step for one world. [timeline.py](timeline.py) runs the 
 | [self_heating.py](self_heating.py) | Root solve for one ring's temperature with temperature-dependent absorption. |
 | [absorption.py](absorption.py) | Absorbed power and its temperature slope at a trial temperature; commits the accepted optics and passes light to the next ring. |
 | [sensors.py](sensors.py) | Forms sensor inputs and runs monitor, error counter, temperature sensors and heater readback for every tick of the step. |
-| [truth.py](truth.py) | End-of-step ground truth: detuning, line the ring sits on, monitor current, relOMA, extinction, insertion loss. |
-| [oracle.py](oracle.py) | Best stable relOMA over a detuning scan, and the oracle lock reference. |
+| [truth.py](truth.py) | End-of-step ground truth: detuning, line the ring sits on, monitor current, relative optical modulation amplitude (relOMA), extinction, insertion loss. |
+| [oracle.py](oracle.py) | The oracle: the best stable relOMA over a detuning scan, computed from the true device state, and the oracle lock reference. |
 | [endpoint.py](endpoint.py) | Calls truth, the oracle on its period, the score accumulators and the trace recorder. No equations. |
 | [views.py](views.py) | Row and offset helpers for the packed world arrays. No equations. |
 | [layout.py](layout.py) | Row index constants, packed-table strides, mode and policy codes, and the layout checksum check. No equations. |
 
-## symbols
+## Symbols
 
-| symbol | meaning | unit |
+| Symbol | Meaning | Unit |
 | --- | --- | --- |
 | $`k`$, $`h`$ | start tick of the step, step length | ticks |
 | $`x_m`$ | state of thermal lag m, a temperature rise | K |
@@ -44,15 +44,15 @@ One compiled simulation step for one world. [timeline.py](timeline.py) runs the 
 
 ## inputs.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `io_apply_world_inputs` | line power scale $`10^{d/10} \cdot e`$ with $`d`$ the scenario power step (dB) and $`e`$ the enable clipped to 0..1; tuning offset $`f_\mathrm{tune} = n_\mathrm{code} \cdot f_\mathrm{LSB}`$; reset ramp $`r = \min(\max((k - k_\mathrm{reset} + 1)/n_\mathrm{ramp}, 0), 1)`$; chip power $`P_\mathrm{chip} = P \, T_\mathrm{in} \, 10^{-L/10} \, r`$ with input loss $`L`$ (dB); $`\lambda_l = c/f`$; swing $`V_\mathrm{pp} \cdot g_\mathrm{swing}`$ with the scenario swing scale $`g_\mathrm{swing}`$; glitch code offset rounded to an integer. |
 
 ## drive.py
 
-`physics_prepare_ring_drive` runs steps 7 to 10. The DAC, NRZ, phase and switching-heat laws are the plant's ([../../plant/drive](../../plant/drive/README.md), [../../plant/phase.py](../../plant/phase.py)); the function itself adds:
+`physics_prepare_ring_drive` runs steps 7 to 10 of [the tick order](../README.md). The DAC, NRZ, phase and switching-heat laws are the plant's ([../../plant/drive](../../plant/drive/README.md), [../../plant/phase.py](../../plant/phase.py)); the function itself adds:
 
-| quantity | equation |
+| Quantity | Equation |
 | --- | --- |
 | scenario bias to code | $`n = \mathrm{clip}(\mathrm{rint}((V - V_\mathrm{min})/\mathrm{LSB}),\, 0,\, n_\mathrm{max})`$, $`\mathrm{LSB} = (V_\mathrm{max} - V_\mathrm{min})/n_\mathrm{max}`$ |
 | fast-kernel offset | effective code = register + offset, clipped to $`[0, n_\mathrm{max}]`$, before the latency FIFO |
@@ -64,7 +64,7 @@ One compiled simulation step for one world. [timeline.py](timeline.py) runs the 
 
 ## charge.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_integrated_charge_table` | trapezoid charge per length at the grid nodes, $`Q_{j+1} = Q_j + \tfrac{1}{2}(c_j + c_{j+1})(V_{j+1} - V_j)`$, $`Q_0 = 0`$ (C/m) |
 | `_physics_charge_at_voltage` | $`Q(x) = Q_j + d\,(c_j + \tfrac{d}{2h}(c_{j+1} - c_j))`$ with $`d = x - V_j`$, $`h = V_{j+1} - V_j`$; outside the grid the end capacitance is held constant |
@@ -72,7 +72,7 @@ One compiled simulation step for one world. [timeline.py](timeline.py) runs the 
 
 ## optical_state.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_shifted_phase_sensitivity` | $`\partial\varphi/\partial\lambda_r = 2\pi c \, T_\mathrm{rt} / (\lambda_l - \delta)^2`$ with round-trip group delay $`T_\mathrm{rt}`$ (rad/m) |
 | `physics_resonance_detuning` | $`\lambda_\mathrm{res} - \lambda_l = x_m - (\lambda_l - \delta)`$, where $`x_m`$ is the cold wavelength of order m from the solver below; positive when the resonance is red of the line |
@@ -93,7 +93,7 @@ $`\lambda_r`$ is the cold resonance wavelength, $`n_e`$ and $`n_g`$ the effectiv
 
 `_helper_auto_substep_a` returns the largest power of two $`h \le \mathrm{lim}`$, capped at $`2^{p_\mathrm{max}}`$. It returns 1 when a fast kernel runs, a command is due, the laser ramp is active, a DAC path is not at rest, or a held scenario signal changed. Otherwise `lim` is the smallest of: ticks to the block end, the next controller edge, the next queued command, the next oracle tick, the next bias-noise redraw, the last tick where each scenario signal stays linear or held, the end of each open record window and BER window, and
 
-| rule | equation |
+| Rule | Equation |
 | --- | --- |
 | growth | $`h \le 2 h_\mathrm{prev}`$ |
 | detuning rate | $`h \le \lfloor \Delta\lambda_\mathrm{max} / \rho \rfloor`$ with $`\rho = \max_n \lvert \lambda_{\mathrm{res},n} - \lambda_{\mathrm{res},n}^\mathrm{prev} \rvert / h_\mathrm{prev}`$ (m per tick, set in timeline.py) |
@@ -104,7 +104,7 @@ After choosing h it is halved until every held scenario signal has the same valu
 
 ## heat_paths.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_physics_thermal_gains` | $`w_m = \sigma_s (c_{0,m} + c_{1,m})`$; optical self gain of observer o, $`g_o = \sum w_m`$ over its own-ring optical lags; heater self gain $`g_n = \sum w_m`$ over the lags from heater n to its own resistor observer |
 | `_physics_heater_split`, `_physics_heater_split_all` | heater-resistor rise without this step's own heater power, $`T_{\mathrm{pre},n} = \sum_m a_m x_m + \sum_{m:\, s \ne \mathrm{own}} \sigma_s (c_{0,m} u_{0,s} + c_{1,m} u_{1,s})`$ over the lags of that observer |
@@ -119,7 +119,7 @@ timeline.py then gives the heater solve $`T_H = T_\mathrm{base}(k+h) + T_\mathrm
 
 `_solver_coupled_temperatures_for_tick`, in this order:
 
-| lags | update |
+| Lags | Update |
 | --- | --- |
 | driven by prescribed source powers | $`x_m \leftarrow a_m x_m + \sigma_s (c_{0,m} u_{0,s} + c_{1,m} u_{1,s})`$ |
 | carrying another ring's absorbed light | $`x_m \leftarrow a_m x_m + w_m P_{\mathrm{prev},j}`$, the absorbed power of ring j from the previous step |
@@ -162,15 +162,15 @@ $`P_l`$ is the power reaching the ring on line l (W), $`A`$ the intrinsic-loss p
 
 ## sensors.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
-| `io_sample_world_sensors` | background $`P_\mathrm{bg} = \sum_l P_{\mathrm{in},l}`$; $`\mathrm{OMA} = \lvert P_{\mathrm{out},1} - P_{\mathrm{out},0} \rvert`$ on the declared line; BER from $`\mathrm{OMA} \cdot T_\mathrm{link}`$ and the receiver sensitivity (plant law); in a multi-tick step the monitor power at sub-tick j is $`P_\mathrm{PD} = P_\mathrm{prev} + \tfrac{j+1}{h}(P_\mathrm{end} - P_\mathrm{prev})`$ |
+| `io_sample_world_sensors` | background $`P_\mathrm{bg} = \sum_l P_{\mathrm{in},l}`$; $`\mathrm{OMA} = \lvert P_{\mathrm{out},1} - P_{\mathrm{out},0} \rvert`$ on the declared line; bit error rate (BER) from $`\mathrm{OMA} \cdot T_\mathrm{link}`$ and the receiver sensitivity (plant law); in a multi-tick step the monitor power at sub-tick j is $`P_\mathrm{PD} = P_\mathrm{prev} + \tfrac{j+1}{h}(P_\mathrm{end} - P_\mathrm{prev})`$ |
 
 ## truth.py
 
 `_physics_evaluate_world_truth`, per ring n with declared line dl:
 
-| quantity | equation |
+| Quantity | Equation |
 | --- | --- |
 | thermal shift since the reference temperature | $`\delta_T = s_0 (\Delta T + \tfrac{1}{2}\beta \Delta T^2)`$, $`\Delta T = T_\mathrm{ring} - T_\mathrm{ref}`$ |
 | mean phase at line l | $`\varphi = \tfrac{1}{2}(\varphi_0 + \varphi_1) + \tfrac{\partial\varphi}{\partial\lambda_r} \delta_T`$ |

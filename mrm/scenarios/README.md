@@ -1,15 +1,15 @@
 # scenarios
 
-A scenario describes what disturbs the ring bank during a run: base temperature, nearby heater power, laser wavelength and power, data traffic, bias and faults. It is written in seconds and physical units, compiled to arrays in plant ticks, and evaluated once per tick to give the signal values the plant reads.
+A scenario describes what disturbs the ring bank during a run: base temperature, nearby heater power, laser wavelength and power, data traffic, bias and faults. It is written in seconds and physical units, compiled to arrays in plant ticks, and evaluated once per tick to give the signal values the plant reads. Look here to pick a built-in scenario or to write your own.
 
-## where to find things
+## Files
 
 Files are listed in the order of the calculation: name the signals, describe the waveforms, combine them, compile, evaluate.
 
-| file | what it does |
+| File | What it does |
 | --- | --- |
 | [signals.py](signals.py) | The table of signals a scenario can drive (name, unit, default, clip limits, tolerance) and the column positions of the packed arrays. |
-| [components.py](components.py) | `Component` (one waveform on one signal), `AggressorSpec` (a heater site with a target or a power waveform) and `ResetSpec` (cold or warm start). |
+| [components.py](components.py) | `Component` (one waveform on one signal), `AggressorSpec` (a nearby heater that disturbs the rings, called the aggressor, with a target or a power waveform) and `ResetSpec` (cold or warm start). |
 | [component_inputs.py](component_inputs.py) | Checks element indices, waveform parameters, tables and signal defaults when a component is defined. |
 | [generators.py](generators.py) | Builders that return one `Component` each: constant, step, pulse, tables, trapezoid family, sines, smooth step, random walk, random levels, burst gate. Also re-exports the rest of the package. |
 | [profiles.py](profiles.py) | NumPy reference versions of the trapezoid, rectified sine and smooth step shapes. |
@@ -31,9 +31,9 @@ Files are listed in the order of the calculation: name the signals, describe the
 | [sample_clock.py](sample_clock.py) | Validates sample ticks and builds regular sample grids on the plant clock. |
 | [\_\_init\_\_.py](__init__.py) | Public names of the package. |
 
-## symbols
+## Symbols
 
-| symbol | meaning | unit |
+| Symbol | Meaning | Unit |
 | --- | --- | --- |
 | $`t`$ | time on the plant clock | ticks in the kernels, s in the builders |
 | $`x`$ | local time of a component, measured from its start | same as $`t`$ |
@@ -47,7 +47,7 @@ Files are listed in the order of the calculation: name the signals, describe the
 
 Every builder returns a `Component`. The value it adds to its signal is $`b + A \cdot r(x)`$; the table gives $`r(x)`$. The raw values themselves are computed in [kernels/](kernels/README.md).
 
-| function | what it produces |
+| Function | What it produces |
 | --- | --- |
 | `assembly_constant` | $`r = 1`$ for the whole run, so the contribution is the value $`A`$. |
 | `assembly_step` | $`A`$ from time `t_s` onward, 0 before. |
@@ -82,20 +82,20 @@ x_m / t_r & 0 \le x_m < t_r \\
 
 A rise or fall of zero length is a vertical edge.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `helper_rectified_sine_profile` | $`r = \lvert \sin(\pi \, (x \bmod P) / P) \rvert`$ |
 | `helper_smooth_step_profile` | $`r = 0`$ for $`x \le 0`$, $`r = 1`$ for $`x \ge D`$, otherwise $`r = \tfrac{1}{2} \left( 1 - \cos(\pi x / D) \right)`$, with $`D`$ the step duration |
 
 ## wavelength.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_frequency_shift_hz` | Frequency change for a wavelength change $`\Delta\lambda`$ from $`\lambda`$, exact for $`f = c / \lambda`$: $`\Delta f = -c \, \Delta\lambda / \left( \lambda (\lambda + \Delta\lambda) \right)`$ in Hz, with $`c`$ the speed of light |
 
 ## components.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_helper_random_slot` | Random number slot of a component: the low 20 bits of the CRC-32 of its link name, or of its signal, label and kind. |
 
@@ -103,7 +103,7 @@ A rise or fall of zero length is a vertical edge.
 
 `FAST_RATE_REF_K_PER_S` is the peak rate of the rectified sine fitted to the measured heater cycle, $`\pi \cdot 88.5 \, \mathrm{K} / 0.1307 \, \mathrm{s} \approx 2127 \, \mathrm{K/s}`$. `COMPRESSION_RATE_FRACTION` is 0.01.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `Scenario.assembly_heater_waveform` | Stores heater power in W on a uniform knot grid that starts at 0. Power must be at least 0. A periodic table must satisfy $`n \cdot \Delta = P`$ for $`n`$ knots of spacing $`\Delta`$; otherwise the last value is held. |
 | `assembly_scenario_stack` | Combines scenarios: components add per signal, the duration and slow cycle are the longest given, and the fast rate reference is the lowest given. |
@@ -118,7 +118,7 @@ Slow components run $`\gamma`$ times faster in simulated time, so their ramps mu
 
 `_helper_raw_ramp_rate` gives the steepest continuous slope of the raw value per second of real time:
 
-| kind | rate |
+| Kind | Rate |
 | --- | --- |
 | `pwl` | $`\max \lvert \Delta v \rvert / \Delta t`$ over knot intervals with $`\Delta t > 0`$ |
 | `sampled`, linear | $`\max \lvert \Delta v \rvert / \Delta`$, including the wrap from last to first sample if periodic |
@@ -130,21 +130,21 @@ Slow components run $`\gamma`$ times faster in simulated time, so their ramps mu
 | `wavelength_sweep` | $`c \, \lvert \Delta\lambda \rvert / \left( \min(t_r, t_f) \cdot \lambda_\mathrm{min}^2 \right)`$, with $`\lambda_\mathrm{min}`$ the shorter end of the sweep |
 | anything else | 0 |
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `helper_component_ramp_rate` | Rate in signal units per s: $`\max \lvert A \rvert \cdot \text{raw rate}`$. With the `bernoulli_td` map it is also multiplied by $`\max \lvert 2 - 4 p \rvert`$ taken at the two ends of the raw range. |
 | `validation_compression_rates` | For each slow component with rate $`R`$ and signal conversion $`k`$ (`rate_to_k_per_s`), requires $`\gamma \, k \, R \le \phi \cdot R_\mathrm{fast}`$, with $`\phi`$ = `fraction` and $`R_\mathrm{fast}`$ = `fast_rate_ref_k_per_s` in K/s. Reports the largest allowed factor $`\phi \, R_\mathrm{fast} / (k R)`$. Signals with no conversion to K/s only get a warning. |
 
 ## convergence.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `assembly_convergence_plan` | One run per compression factor, always including 1 and the scenario's own factor. Each run lasts $`n_\mathrm{cyc} \cdot T_\mathrm{cyc} / \gamma`$ in simulated seconds, so all cover the same real interval. |
 | `_validation_metric_agreement` | For reference value $`m_1`$ (factor 1) and compressed value $`m_\gamma`$, passes when $`\lvert m_\gamma - m_1 \rvert \le \max(a, \rho \lvert m_1 \rvert)`$ for every element, with absolute floor $`a`$ and relative fraction $`\rho`$. If the metric has a cap, the allowance is also limited to the cap. |
 | `validation_convergence_results` | Applies that test to every metric at every factor, from slowest to fastest. The validated maximum is the largest factor reached before the first failure. |
 | `validation_compression_certificate` | Allows a compressed run only if the certificate matches the scenario, plant and code, and the factor was itself tested and is at most the validated maximum. |
 
-Default limits `(a, rho, cap)`: detuning per ring `(0.2 pm, 0.05, 0.5 pm)`, heater range `(16 codes, 0.01)`, integrated errors `(1, 0.10)`, and exact agreement for wrong line events, FSR hops and order changes.
+Default limits `(a, rho, cap)`: detuning per ring `(0.2 pm, 0.05, 0.5 pm)`, heater range `(16 codes, 0.01)`, integrated errors `(1, 0.10)`, and exact agreement for wrong line events, free spectral range (FSR) hops and order changes.
 
 ## compiler.py
 
@@ -184,13 +184,13 @@ s_e = \min \left( \max \left( d_e + \sum_c v_{c,e}, \; s_\mathrm{lo} \right), \;
 
 ## frames.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `DisturbanceFrame.helper_sample_times_s` | Sample times in s: $`t = k \cdot \Delta t`$ for tick $`k`$. |
 | `DisturbanceFrame.assembly_replay_components` | Turns recorded samples into `sampled` components (regular grid, spacing = stride times $`\Delta t`$) or `pwl` components (irregular grid, knot times $`(k - k_0) \Delta t`$). Values are held outside the recorded interval. For a zero-order hold on an irregular grid each knot is doubled to make a vertical edge. |
 
 ## sample_clock.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `assembly_sample_grid` | Sample $`j`$ sits at tick $`k_j = k_0 + j \cdot s`$ for stride $`s`$, $`j = 0 \ldots n - 1`$. The last tick must stay within the clock horizon. |

@@ -2,9 +2,9 @@
 
 The built-in scenarios, grouped by the physical input they change: package and die temperature, a nearby heater, the laser and fibre, the data traffic and the modulator bias. Each builder returns a `Scenario` made of components from [../generators.py](../generators.py); the waveform values are computed later by [../kernels/](../kernels/README.md).
 
-## where to find things
+## Files
 
-| file | what it does |
+| File | What it does |
 | --- | --- |
 | [schedule.py](schedule.py) | turns a list of switch times and levels into one piecewise-constant component |
 | [ambient.py](ambient.py) | package base temperature, die-wide power steps, cold and warm start |
@@ -14,9 +14,9 @@ The built-in scenarios, grouped by the physical input they change: package and d
 | [bias.py](bias.py) | bias ripple, bias step and the bias and temperature plane for the modulation map |
 | [\_\_init\_\_.py](__init__.py) | package comment only |
 
-## symbols
+## Symbols
 
-| symbol | meaning | unit |
+| Symbol | Meaning | Unit |
 | --- | --- | --- |
 | $`t`$ | time on the experiment clock | s |
 | $`t_0, t_1`$ | start and end of a component's active window | s |
@@ -32,7 +32,7 @@ Every signal is its default plus the sum of its components, clipped to the signa
 
 ## schedule.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `assembly_event_schedule` | absolute right-continuous steps: with edges $`e_1 \le \dots \le e_n`$ and states $`v_0 \dots v_n`$, the signal is $`v_0`$ for $`t < e_1`$, $`v_i`$ for $`e_i \le t < e_{i+1}`$ and $`v_n`$ for $`t \ge e_n`$ |
 
@@ -40,14 +40,14 @@ Every signal is its default plus the sum of its components, clipped to the signa
 
 Temperatures are given in degC and converted to K.
 
-| function | waveform |
+| Function | Waveform |
 | --- | --- |
 | `assembly_static` | base temperature constant at the supplied ambient, or the preset default |
 | `assembly_soak` | $`T_\mathrm{base}(t) = T_\mathrm{low} + (T_\mathrm{high} - T_\mathrm{low})\,\mathrm{tri}(t + \varphi; P)`$ for $`t < nP`$, then held; $`\varphi = 0`$ for a low start and $`P/2`$ for a high start; $`n`$ cycles of period $`P`$; slow, so it can be time compressed |
 | `assembly_cold_start` | $`T_\mathrm{base} = T_\mathrm{lo} + (T_\mathrm{hi} - T_\mathrm{lo})\,u_0`$, one uniform draw per world held for the whole run; optional laser turn-on, line enable $`= \min(t / T_\mathrm{on}, 1)`$; heaters start at zero with no stored calibration |
 | `assembly_warm_start` | base temperature constant at the supplied ambient as a default; heaters start from factory settings |
 
-`assembly_xpu_power_step`, a die-wide temperature rise added to the base:
+`assembly_xpu_power_step`, a die-wide temperature rise from a power-state change of the host processor (XPU), added to the base:
 
 ```math
 \Delta T(t) = A\,s(t - t_0; D) - A\,s(t - t_\mathrm{down}; D), \qquad D = 2\,t_\mathrm{peak}, \qquad A = \frac{2 D R}{\pi}
@@ -59,7 +59,7 @@ $`t_\mathrm{peak}`$ is the time from the start to the steepest point (s) and $`R
 
 The first two builders do not produce a power waveform. They state the temperature the victim ring should follow, and [../heater_fit/](../heater_fit/README.md) later finds the nonnegative heater power that produces it. The target is read either as resonance motion, $`\Delta\lambda(t) = S_\mathrm{ref}\,(T(t) - T_\mathrm{base})`$ with $`S_\mathrm{ref}`$ the reference slope (m/K), or as a thermometer reading, ring rise $`= (T(t) - T_\mathrm{base}) / \eta`$ with $`\eta`$ the thermometer fraction.
 
-| function | target temperature at the victim ring |
+| Function | Target temperature at the victim ring |
 | --- | --- |
 | `assembly_nearby_heater_cycle`, rectified sine | $`T(t) = T_\mathrm{max} - \Delta T\,\lvert \sin(\pi (t + \varphi) / P) \rvert`$ |
 | `assembly_nearby_heater_cycle`, symmetric triangle | $`T(t) = (T_\mathrm{max} - \Delta T) + \Delta T\,\mathrm{tri}(t + \varphi + P/2; P)`$, so it also starts at the peak |
@@ -73,7 +73,7 @@ $`R`$ is the stated ramp rate (K/s). In the ramp readings that use $`\Delta T = 
 
 `assembly_aggressor_direct` drives the heater with a stated power, peak $`P_0`$ (W), from $`t_0`$ on:
 
-| waveform | heater power |
+| Waveform | Heater power |
 | --- | --- |
 | square | $`P_0`$ while $`x_P < \text{duty} \cdot P`$, else 0 |
 | sawtooth | $`P_0\,g(x; P, P - f, 0, f)`$ with fall time $`f`$ |
@@ -97,14 +97,14 @@ Wavelength changes are applied as a frequency offset of the line, $`\Delta f = -
 
 with $`\Delta\lambda_{24}`$ the signed one-day wavelength drift (m) and $`q`$ the signed one-day power drift (percent). With $`\Delta_{24}`$ standing for either one:
 
-| mode | waveform |
+| Mode | Waveform |
 | --- | --- |
 | linear | $`\Delta_{24}\, t / 86400`$ |
 | random walk | $`W_{j+1} = W_j + \sigma \sqrt{d}\, z_j`$ at knots every $`d`$ seconds, linear between knots, $`W_0 = 0`$, with $`\sigma = \lvert \Delta_{24} \rvert / (3.48 \sqrt{86400})`$; one walk per line unless `common` is set |
 
 Both modes are slow, so they can be time compressed.
 
-| function | waveform |
+| Function | Waveform |
 | --- | --- |
 | `assembly_laser_sweep_emulation` | $`\lambda(t) = \lambda_0 + \Delta\lambda\,g(x; P, r, h, r)`$, converted to $`\Delta f`$ at every time; $`r = \text{span} / \text{rate}`$, $`h = (P - 2r)/2`$, and $`\Delta\lambda = -\text{span}`$ for heating, $`+\text{span}`$ for cooling |
 | `assembly_laser_failover` | with $`t_\mathrm{on} = t_\mathrm{fail} + t_\mathrm{gap}`$: frequency offset and power change step to their new values at $`t_\mathrm{on}`$ and stay; with a gap, the line enable is reduced by 1 on $`[t_\mathrm{fail}, t_\mathrm{on})`$, which makes the line dark |
@@ -116,7 +116,7 @@ Both modes are slow, so they can be time compressed.
 
 For independent bits with ones fraction $`p`$ the transition density is $`2p(1-p)`$. All builders except the squelch use `assembly_event_schedule`, so the levels below switch at the stated times and return to the value before the window when an end time is given.
 
-| function | levels during the window |
+| Function | Levels during the window |
 | --- | --- |
 | `assembly_traffic_start_stop` | driver enable 1, swing factor 1, ones density $`p`$, transition density $`2p(1-p)`$; before the start and after the stop they are 0, 0, 0.5 and 0 |
 | `assembly_squelch` | adds $`\rho - 1`$ to the swing factor on $`[t_\mathrm{on}, t_\mathrm{off})`$, with $`\rho`$ the residual swing fraction; the signal is clipped at zero |
@@ -125,14 +125,14 @@ For independent bits with ones fraction $`p`$ the transition density is $`2p(1-p
 
 `assembly_ones_density_steps` changes the ones density every $`S`$ seconds from $`t_0`$, over the $`n`$ listed levels $`\ell_i`$, and holds the first value before $`t_0`$:
 
-| mode | waveform |
+| Mode | Waveform |
 | --- | --- |
 | cycle | $`p(t) = \ell_i`$ with $`i = \lfloor ((t - t_0) \bmod nS) / S \rfloor`$, transition density $`2p(1-p)`$ |
 | random | $`p(t) = \ell_i`$ with $`i = \min(\lfloor u_j n \rfloor,\ n-1)`$ and $`j = \lfloor (t - t_0)/S \rfloor`$; the transition density uses the same draw and is $`2p(1-p)`$ |
 
 ## bias.py
 
-| function | waveform |
+| Function | Waveform |
 | --- | --- |
 | `assembly_bias_ripple` | added bias $`\Delta V(t) = A \sin(2\pi f (t - t_0 + \varphi))`$ from $`t_0`$ on, with $`A`$ in V and $`f`$ in Hz |
 | `assembly_bias_step` | added bias is 0 before $`t_s`$ and $`\delta`$ (V) from $`t_s`$ on |

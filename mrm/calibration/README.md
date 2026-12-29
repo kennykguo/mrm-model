@@ -1,10 +1,12 @@
 # calibration
 
-Fits preset leaves (device and bank parameters) to the published calibration targets CAL-1 to CAL-14, and keeps the evidence for every proposed change. Each fit runs the measurement replicas of `mrm.validation.replicas` on a trial preset; the result is a fit record and two calibrated child presets.
+Fits device parameters (the leaves of a preset) to the published calibration targets, and keeps the evidence for every proposed change. Each fit runs the simulated measurements of `mrm.validation.replicas` on a trial preset; the result is a fit record and two calibrated child presets. Look here to see how a calibrated value was obtained, or to rerun the fits with `mrm calibrate`.
 
-## where to find things
+Targets are named by their ID in [../validation/targets/](../validation/targets/README.md): `CAL-1` to `CAL-14` are the calibration targets.
 
-| file | what it does |
+## Files
+
+| File | What it does |
 | --- | --- |
 | [\_\_init\_\_.py](__init__.py) | re-exports the fit types and entry points |
 | [\_\_main\_\_.py](__main__.py) | runs `python -m mrm.calibration` with the options of `mrm calibrate` |
@@ -22,9 +24,9 @@ Fits preset leaves (device and bank parameters) to the published calibration tar
 | [fitting/](fitting/README.md) | per group: fit the hypotheses, pick the nominal one, decide which leaves change |
 | [protocols/](protocols/README.md) | per measurement: the free parameters, priors, hypotheses and replica that make up each problem |
 
-## symbols
+## Symbols
 
-| symbol | meaning | unit |
+| Symbol | Meaning | Unit |
 | --- | --- | --- |
 | $`\theta`$ | free parameters of one hypothesis | each leaf's own unit |
 | $`u`$ | parameter as a fraction of its prior range | 1 |
@@ -32,9 +34,9 @@ Fits preset leaves (device and bank parameters) to the published calibration tar
 | $`\chi^2`$ | sum of squared residuals | 1 |
 | $`N`$ | number of Gaussian data (points that carry a sigma) | 1 |
 | $`k`$ | number of free parameters | 1 |
-| $`B`$ | Birge ratio of a fit, `birge2` | 1 |
+| $`B`$ | Birge ratio of a fit (how much larger the misfit is than the stated errors allow), `birge2` | 1 |
 
-## the cost every fit minimizes
+## The cost every fit minimizes
 
 Every hypothesis is fitted by bounded nonlinear least squares on the same cost: the squared residuals of its targets plus the squared residuals of its constraint (a prior or a penalty wall, when the problem has one).
 
@@ -46,7 +48,7 @@ Minimizing it is maximizing a Gaussian likelihood, $`-2 \ln L = \chi^2`$ up to a
 
 ## fit_problem.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `Param.helper_fit_coordinate` | normalized coordinate, $`u = \frac{x - x_\mathrm{lo}}{x_\mathrm{hi} - x_\mathrm{lo}}`$, or $`u = \frac{\ln x - \ln x_\mathrm{lo}}{\ln x_\mathrm{hi} - \ln x_\mathrm{lo}}`$ for a log parameter |
 | `Param.helper_parameter_value` | the inverse, with $`u`$ clipped to $`[0, 1]`$: $`x = x_\mathrm{lo} + u (x_\mathrm{hi} - x_\mathrm{lo})`$, or $`x = \exp(\ln x_\mathrm{lo} + u (\ln x_\mathrm{hi} - \ln x_\mathrm{lo}))`$; the result is clipped to the prior range |
@@ -59,7 +61,7 @@ Minimizing it is maximizing a Gaussian likelihood, $`-2 \ln L = \chi^2`$ up to a
 
 `validation_target_residuals` picks one of two residual forms. $`s`$ is `sigma_scale` (1 by default).
 
-An interval target with no sigma (CAL-1, CAL-11) is a flat constraint, zero inside its limits $`[a, b]`$:
+An interval target with no sigma (loaded Q, CAL-1, and monitor responsivity, CAL-11) is a flat constraint, zero inside its limits $`[a, b]`$:
 
 ```math
 r = \frac{p - \mathrm{clip}(p, a, b)}{0.005\,(b - a)\; s}
@@ -71,7 +73,7 @@ Every other target is Gaussian (`_validation_gaussian_residuals`). With independ
 r_i = \frac{p_i - y_i}{\sigma_i\, s}
 ```
 
-A curve whose points share one read-off error $`\sigma_c`$ (CAL-4) uses the full covariance, whitened by its Cholesky factor, so that $`\lVert \mathbf{r} \rVert^2`$ is the correlated chi-squared:
+A curve whose points share one read-off error $`\sigma_c`$ (the resonance shift against heater voltage, CAL-4) uses the full covariance, whitened by its Cholesky factor, so that $`\lVert \mathbf{r} \rVert^2`$ is the correlated chi-squared:
 
 ```math
 C_{ij} = \begin{cases} \sigma_i^2 & i = j \\ \sigma_c^2 & i \ne j \end{cases}, \qquad C = L L^\top, \qquad \mathbf{r} = \frac{L^{-1} (\mathbf{p} - \mathbf{y})}{s}
@@ -79,13 +81,13 @@ C_{ij} = \begin{cases} \sigma_i^2 & i = j \\ \sigma_c^2 & i \ne j \end{cases}, \
 
 A prediction that is not finite gets the residual $`1000 / s`$ in both forms.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `helper_gaussian_point_count` | $`N`$: one per curve ordinate, one per field of a set, two for an interval with sigma, one for a scalar, none for a target without sigma |
 
 ## core.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `solver_local_fit` | one local minimum of $`\chi^2`$ with `scipy.optimize.least_squares` (trust region reflective), in the shifted coordinates $`z = u + 1 \in [1, 2]`$, relative finite-difference step $`2 \times 10^{-3}`$ |
 | `solver_fit_parameters` | runs `solver_local_fit` from every listed start plus optional Latin-hypercube starts; two results are the same minimum when $`\max_j \lvert u_j - v_j \rvert < 0.02`$; then $`\mathrm{dof} = \max(N - k, 1)`$ and $`B = \max(1, \chi^2 / \mathrm{dof})`$ |
@@ -109,7 +111,7 @@ The grid is walked outwards from the best fit with warm starts, and repeated fro
 
 (3.841 is the 95th percentile of chi-squared with one degree of freedom; `interval_raw` uses the same threshold without $`B`$). Each crossing is bisected in $`u`$ up to `refine` times, down to a gap of $`10^{-4}`$.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_helper_profile_crossing` | linear interpolation of a threshold $`T`$ between an outside and an inside sample: $`x = x_\mathrm{out} + (x_\mathrm{in} - x_\mathrm{out}) \frac{\chi^2_\mathrm{out} - T}{\chi^2_\mathrm{out} - \chi^2_\mathrm{in}}`$ |
 | `helper_profile_regions` | the connected runs of samples with $`\chi^2 \le T`$, each closed by an interpolated crossing or by the edge of the scan |
@@ -119,7 +121,7 @@ A profile is `half_prior_ok` when that fraction is at most 0.5, and `unique` whe
 
 ## pipeline.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `solver_fit_groups` | calls `solver_fit_group` for each requested group in the order below and saves the record after each one. A group that is not requested keeps its earlier fit, and its accepted leaves enter the context only when its turn comes, so a fit never sees values from a later group |
 | `solver_fit_group` | dispatches one group to its fit routine in [fitting/](fitting/README.md) with the profile grid and inner budget below, times it, and copies each accepted physical leaf into the device or bank context for the groups that follow. Variation and uncertainty leaves are not copied |

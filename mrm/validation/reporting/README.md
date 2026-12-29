@@ -1,12 +1,12 @@
 # reporting
 
-This folder builds the validation report. `report.py` in the parent folder calls it to compute four cached parts (predictions, identifiability, sensitivity, ranking) and to render each Markdown section and chart from them.
+Builds the validation report. `report.py` in the parent folder calls it to compute four cached parts (predictions, identifiability, sensitivity, ranking) and to render each Markdown section and chart from them. Look here to see how a number or chart in the report is computed.
 
-## where to find things
+## Files
 
 Computed parts come first, then the section writers, then the shared helpers.
 
-| file | what it does |
+| File | What it does |
 | --- | --- |
 | [definitions.py](definitions.py) | paths, the list of parts, the candidate calibration parameters, the sensitivity metrics and the fixed caveat strings |
 | [predictions.py](predictions.py) | runs every target's replica on the nominal presets and the named corners, and builds the calibration Jacobian for the identifiability part |
@@ -24,10 +24,10 @@ Computed parts come first, then the section writers, then the shared helpers.
 
 ## predictions.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_helper_residual_scales` | one scale $`\sigma_i`$ per flattened prediction element: the target sigma (per point, per key or scalar) when it is positive, otherwise $`(\mathrm{hi} - \mathrm{lo})/4`$ for an interval tolerance, $`\mathrm{tol}/2`$ for `abs`, $`\mathrm{tol} \cdot \max \lvert v \rvert / 2`$ for `rel`, and NaN for any other kind |
-| `assembly_identifiability_study` | central-difference Jacobian of the scored calibration predictions with respect to each candidate parameter (below), then `sensitivity.validation_identifiability` |
+| `assembly_identifiability_study` | central-difference Jacobian of the scored calibration predictions with respect to each candidate parameter (below), then `sensitivity.validation_identifiability` (which parameters the targets can pin down) |
 
 `assembly_identifiability_study`. Each parameter $`x_j`$ has a prior range $`[\mathrm{lo}_j, \mathrm{hi}_j]`$. It is moved to $`x_j^\pm = \mathrm{clip}(x_j \pm h_j,\ \mathrm{lo}_j,\ \mathrm{hi}_j)`$ with $`h_j = \epsilon\,(\mathrm{hi}_j - \mathrm{lo}_j)`$ and $`\epsilon`$ = `rel_step` (default 0.05), so the difference is one-sided at a range end. With $`y_i`$ the flattened predictions:
 
@@ -35,11 +35,11 @@ Computed parts come first, then the section writers, then the shared helpers.
 J_{ij} = \frac{y_i(x_j^+) - y_i(x_j^-)}{x_j^+ - x_j^-} \cdot \frac{\tfrac12 (\mathrm{hi}_j - \mathrm{lo}_j)}{\sigma_i}
 ```
 
-The units are residual sigmas per prior half-width. A parameter is moved on another preset only where that preset has the same value as G26. A parameter without a scalar leaf and prior range gets a NaN column and is left out of the SVD.
+The units are residual sigmas per prior half-width. A parameter is moved on another preset only where that preset has the same value as the Lightmatter 2026 eight-ring transmitter (preset `g26`). A parameter without a scalar leaf and prior range gets a NaN column and is left out of the SVD.
 
 ## uncertainty.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_helper_apply_transform` | metric transform before the Sobol indices: identity, or $`\log_{10}(1 + x)`$ for count metrics |
 | `assembly_sensitivity_study` | one-at-a-time tornado worlds, screening of the `top` entries by normalized swing, then Saltelli and Jansen indices on $`(\mathrm{top} + 2) \cdot n_\mathrm{base}`$ worlds and a binned first-order check on the $`2 n_\mathrm{base}`$ independent rows; the estimators are in `sensitivity.py` |
@@ -54,7 +54,7 @@ with the sample variance (one degree of freedom removed) in the numerator and $`
 
 ## closure.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_helper_crosstalk_model` | thermal crosstalk from heater 1 to ring 0 in the nominal world (below) |
 
@@ -71,6 +71,6 @@ The second line is the gain-weighted mean response time of the crosstalk path: t
 
 ## target_table.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_helper_corner_band` | band of a prediction over the nominal and corner presets: $`[\min, \max]`$ for a scalar, $`\max_i \max_\mathrm{corners} \lvert y_i - y_{i,\mathrm{nominal}} \rvert`$ for a vector, and the count of corners whose prediction passes the target's tolerance |

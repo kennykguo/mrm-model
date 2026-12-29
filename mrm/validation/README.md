@@ -1,17 +1,17 @@
 # validation
 
-This folder compares published measurements with the same measurements made on the simulated device. It sits after the plant, the controllers and the calibration: it loads the target files, runs one measurement protocol per target, scores the result, and writes the validation report.
+Compares published measurements with the same measurements made on the simulated device. It loads the target files, runs one measurement protocol per target, scores the result, and writes the validation report (`mrm report`). Look here to see how well the model reproduces hardware, or to add a target or a measurement.
 
-## where to find things
+## Files
 
-| file | what it does |
+| File | What it does |
 | --- | --- |
 | [targets/](targets/README.md) | the four target files (calibration, validation, bounds, excluded), their fields and the pass rules |
 | [targets_io.py](targets_io.py) | loads the target files, checks the schema, the calibration and held-out split and the frozen hashes, and re-exports the scorer and unit conversion from `target_measurements/` |
 | [target_measurements/](target_measurements/README.md) | the target record, unit conversion, entry checks, the isolation scan and the pass or fail score |
 | [measurements/](measurements/README.md) | the simulated bench protocols: one steady-state ring, the bank, spectra, heater sweeps, modulation maps, lock points and aggressor runs |
 | [replicas.py](replicas.py) | maps each replica name in the target files to one protocol in `measurements/`, runs it under the target's conditions and writes the predictions file |
-| [oracle.py](oracle.py) | reference controller that reads the true plant state: the best stable OMA target, reachability, and the relOMA and OMA penalty metrics |
+| [oracle.py](oracle.py) | reference controller that reads the true plant state: the best stable target for the optical modulation amplitude (OMA), reachability, and the relOMA (OMA over input power) and OMA penalty metrics |
 | [sensitivity.py](sensitivity.py) | tornado swings, Sobol indices and the Jacobian identifiability screen, on model evaluations supplied by the caller |
 | [reporting/](reporting/README.md) | the computed parts and Markdown sections of the validation report |
 | [report.py](report.py) | computes or loads the cached report parts, renders the Markdown and SVG charts, and checks staleness |
@@ -24,7 +24,7 @@ This folder compares published measurements with the same measurements made on t
 
 Detuning here is $`\delta = \lambda_\mathrm{res} - \lambda_\mathrm{line}`$ (m), so positive means the resonance is red of the laser. OMA is measured at the bus output, after the downstream rings.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_oracle_target` | per world and ring, the detuning that maximizes OMA among points that pass the thermal stability test $`g = Z_\mathrm{opt}(0)\,\frac{dP_\mathrm{abs}}{dT_R} < 1 - m`$, with $`Z_\mathrm{opt}`$ the optical thermal resistance (K/W), $`P_\mathrm{abs}`$ the absorbed power (W), $`T_R`$ the ring temperature (K) and $`m`$ = `stable_margin`. The search itself is `solver_oma_optimal_detuning` in `mrm/control`; the unrestricted optimum is returned too |
 | `validation_reachable` | true where the heater can hold the target: $`P_h > 0`$, $`c_\mathrm{min} + 0.5 < c < c_\mathrm{max} - 0.5`$ for the static code $`c`$, $`dP/dc > 0`$ when that slope is finite, and supply scale not below 1 (otherwise no ring of the world is reachable) |
@@ -32,7 +32,7 @@ Detuning here is $`\delta = \lambda_\mathrm{res} - \lambda_\mathrm{line}`$ (m), 
 | `physics_oma_penalty_db` | $`10 \log_{10}(\mathrm{OMA}_\mathrm{oracle} / \mathrm{OMA})`$ in dB; an OMA that is not positive gives $`+\infty`$ |
 | `Oracle.physics_target` | the targets the controller holds now, as an `OracleTarget`: detuning $`\delta^*`$ (m), OMA (W), the static code $`u_0`$ of each design and the reachable mask. The fields that are not tracked after reset are NaN. No equation |
 | `Oracle._physics_disturbance_pm` | rebuilds the model state from the true plant state and returns the unexplained resonance disturbance and the true detuning error (below) |
-| `Oracle.step` | full-state LQR with feed-forward and an integral term on the true detuning error (below) |
+| `Oracle.step` | full-state linear quadratic regulator (LQR) with feed-forward and an integral term on the true detuning error (below) |
 | `Oracle._validation_conditions_moved` | retarget test: relative chip power change above `retarget_power_frac`, line shift above `retarget_lambda_m`, either drive level change above `retarget_v`, or ones-density change above $`10^{-3}`$ |
 
 `Oracle._physics_disturbance_pm`. Each grouped thermal state is a plant lag divided by its residue (K/W), measured from the operating-point power of its source (heater or waveguide). With $`s`$ the resonance shift per kelvin (m/K), $`\mathbf{c}_R`$ the ring temperature per state and $`\delta^*`$ the target detuning:
@@ -61,7 +61,7 @@ On the first edge of a design the integral is set so that $`c_k`$ equals the cod
 
 Inputs are uniform coordinates $`u \in [0, 1]`$, one column per `uncertainty` entry, mapped to draws exactly as the realization code does (`UncertaintySpace`, `EntryAxis`).
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `helper_sobol_design` | base matrices $`A`$ and $`B`$, each $`(n, d)`$, from one scrambled Sobol sequence of dimension $`2d`$ |
 | `packing_saltelli_stack` | rows $`[A, B, AB_1, \dots, AB_d]`$, where $`AB_i`$ is $`A`$ with column $`i`$ taken from $`B`$ |
@@ -74,7 +74,7 @@ Inputs are uniform coordinates $`u \in [0, 1]`$, one column per `uncertainty` en
 | `EntryAxis.helper_tornado_points` | one-at-a-time points: $`u = 0, 1`$ for an interval, $`u = 0.025, 0.975`$ for a distribution, every reachable non-nominal choice for a hypothesis |
 | `helper_tornado_table` | per metric and entry, $`\mathrm{swing} = \mathrm{hi} - \mathrm{lo}`$ over the entry's points, with the bar widened to include the nominal value |
 | `helper_screen_top` | score of an entry = largest over metrics of $`\mathrm{swing} / \max(\text{finite swing of that metric})`$, an infinite swing counting as 1; keeps the top $`k`$ |
-| `validation_identifiability` | SVD of the normalized Jacobian and the half-prior rule (below) |
+| `validation_identifiability` | singular value decomposition (SVD) of the normalized Jacobian and the half-prior rule (below) |
 
 `_helper_saltelli_jansen`. With $`f_A`$, $`f_B`$ and $`f_{AB_i}`$ the model values on the three row sets and the mean taken over the $`n`$ base rows:
 

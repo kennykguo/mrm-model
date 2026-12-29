@@ -1,10 +1,10 @@
 # material_properties
 
-Published material fits for silicon, oxide, nitride, germanium and the heater and wiring metals. The device parameters and the plant read their indices, thermal constants and junction constants from here. Every coefficient lives in `mrm/data/materials.json`.
+Published material fits for silicon, oxide, nitride, germanium and the heater and wiring metals. The device parameters and the plant read refractive indices, thermal constants and junction constants from here; look here to see which published fit a number comes from. Every coefficient lives in `mrm/data/materials.json`.
 
-## where to find things
+## Files
 
-| file | what it does |
+| File | What it does |
 | --- | --- |
 | [source.py](source.py) | Reads `materials.json`, hashes it, picks nominal, low or high corners, converts wavelengths to micrometres and warns when a fit is used outside its measured range. |
 | [silicon.py](silicon.py) | Silicon phase index, thermo-optic slope and curvature, dispersion, group index and band-edge absorption. |
@@ -18,9 +18,9 @@ Published material fits for silicon, oxide, nitride, germanium and the heater an
 | [catalog.py](catalog.py) | Collects the uncertainty of each quantity and renders the material reference table as Markdown. |
 | [\_\_init\_\_.py](__init__.py) | Package marker. |
 
-## symbols
+## Symbols
 
-| symbol | meaning | unit |
+| Symbol | Meaning | Unit |
 | --- | --- | --- |
 | $`\lambda`$ | vacuum wavelength (functions take metres, the fits use micrometres) | m |
 | $`T`$ | absolute temperature | K |
@@ -50,7 +50,7 @@ n^2 = 1 + \sum_{i=1}^{3} \frac{S_i \lambda^2}{\lambda^2 - \lambda_i^2},
 \frac{\partial n}{\partial \lambda} = \frac{1}{2n}\sum_{i=1}^{3} \frac{-2 S_i \lambda \lambda_i^2}{\left(\lambda^2 - \lambda_i^2\right)^2}
 ```
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_li_silicon_index` | $`n_\mathrm{Li}(\lambda, T)`$ from the Li fit |
 | `physics_frey_silicon_index` | $`n_\mathrm{Frey}(\lambda, T)`$, refused outside 20 to 300 K |
@@ -75,7 +75,7 @@ n^2 = 1 + \sum_i \frac{B_i \lambda^2}{\lambda^2 - C_i^2},
 \frac{dn}{d\lambda} = \frac{1}{2n}\sum_i \frac{-2 B_i \lambda C_i^2}{\left(\lambda^2 - C_i^2\right)^2}
 ```
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_malitson_silica_index` | fused silica index from the Malitson coefficients, relative to air |
 | `physics_oxide_thermo_optic_slope` | $`dn/dT = b + c\,(T - T_0)`$, with base $`b`$ chosen by oxide process (thermal or PECVD) and $`T_0 = 295`$ K |
@@ -88,7 +88,7 @@ n^2 = 1 + \sum_i \frac{B_i \lambda^2}{\lambda^2 - C_i^2},
 
 ## expansion.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_silicon_expansion_coefficient` | Okada and Tokumaru: $`\alpha_\mathrm{Si} = \left[a\left(1 - e^{-b (T - T_0)}\right) + c\,T\right]\cdot 10^{-6}`$ in 1/K |
 | `physics_silicon_thermal_strain` | $`\int_{T_\mathrm{ref}}^{T} \alpha_\mathrm{Si}\,dT`$ in closed form (below) |
@@ -106,7 +106,7 @@ The strain, with $`\Delta T = T - T_\mathrm{ref}`$:
 
 The fits take absolute densities. For a depletion change, evaluate both states and subtract.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_carrier_response_for_fit` | $`\Delta n = -(p N_e^{q} + r N_h^{s})`$ and $`\Delta\alpha = a N_e^{b} + c N_h^{d}`$ (per cm, returned per m) with the coefficients of the chosen paper and band |
 | `physics_carrier_index_and_loss` | the same with the Nedeljkovic 2011 coefficients, which the model uses |
@@ -119,7 +119,7 @@ The fits take absolute densities. For a depletion change, evaluate both states a
 
 ## junction.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_silicon_band_gap` | Varshni form $`E_g = E_{g0} - a T^2/(T + b)`$ in eV |
 | `physics_intrinsic_carrier_density` | $`n_i = A\,(T/300)^{m}\, e^{-B/T}`$ in $`\mathrm{cm^{-3}}`$ |
@@ -145,7 +145,7 @@ The Arora mobility, with $`\theta = T/300`$ and dopant density $`N`$:
 
 ## photodiode.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_detector_quantum_limit` | $`R = \eta\,\lambda/(hc/q)`$ in A/W |
 | `physics_germanium_responsivity` | $`R(T) = R_0\left(1 + c\,(T - T_0)\right)`$ |
@@ -154,7 +154,7 @@ The Arora mobility, with $`\theta = T/300`$ and dopant density $`N`$:
 
 ## thermal.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_bulk_silicon_conductivity` | $`k_\mathrm{bulk} = k_{300}\,(T/300)^{e}`$ in W/(m K) |
 | `physics_silicon_film_conductivity` | device-layer film of thickness $`d`$: $`k = f / (1/k_\mathrm{bulk}(T) + 1/k_b)`$ with $`k_b = k_{300}\,(d/d_0)\,c_p(T)/c_p(300)`$ and doping factor $`f`$ |
@@ -169,7 +169,7 @@ The Arora mobility, with $`\theta = T/300`$ and dopant density $`N`$:
 
 ## comparisons.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_li_silicon_dispersion` | $`\partial n/\partial\lambda`$ of the Li fit without the level correction, in 1/m |
 | `physics_li_silicon_group_index` | $`n_g = n - \lambda\,\partial n/\partial\lambda`$ on the Li level |

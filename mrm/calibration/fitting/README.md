@@ -1,10 +1,12 @@
 # fitting
 
-One fit routine per calibration group. Each takes the problems built in [../protocols/](../protocols/README.md), fits and profiles them with [../core.py](../core.py) and [../profiles.py](../profiles.py), picks the nominal hypothesis, and returns the leaf decisions that [../preset.py](../preset.py) writes. Every fit minimizes the cost described in [the parent README](../README.md).
+One fit routine per calibration group. Each takes the problems built in [../protocols/](../protocols/README.md), fits and profiles them with [../core.py](../core.py) and [../profiles.py](../profiles.py), picks the nominal hypothesis, and returns the decision for each preset leaf that [../preset.py](../preset.py) writes. Look here for the rules that decide which hypothesis wins and whether a fitted value is labelled calibrated. The cost every fit minimizes is in [the parent README](../README.md).
 
-## where to find things
+`CAL-n` is the ID of a calibration target in [../../validation/targets/](../../validation/targets/README.md). A thermo-optic world is one choice of the preset's `uncertainty.thermo_optic` entry: `H_solver` (the nominal, a tuning slope that rises with temperature) or `H86` (a constant 86 pm/K).
 
-| file | what it does |
+## Files
+
+| File | What it does |
 | --- | --- |
 | [\_\_init\_\_.py](__init__.py) | package comment only |
 | [records.py](records.py) | `LeafDecision`, `GroupResult`, `CalibrationRun`, the group order and thresholds, and reading and writing the JSON fit record |
@@ -13,13 +15,13 @@ One fit routine per calibration group. Each takes the problems built in [../prot
 | [coupling.py](coupling.py) | coupling_er group (CAL-1, CAL-2), and the conditional fits of the composed worlds |
 | [devices.py](devices.py) | offset, junction, eo, monitor, modulation_depth, dac and laser groups |
 
-## symbols
+## Symbols
 
-| symbol | meaning | unit |
+| Symbol | Meaning | Unit |
 | --- | --- | --- |
 | $`\chi^2`$ | cost of a fit at its minimum | 1 |
 | $`\Delta`$ | $`\chi^2`$ of a hypothesis minus the best $`\chi^2`$ of the group | 1 |
-| $`B`$ | Birge ratio $`\max(1, \chi^2/\mathrm{dof})`$ of the best hypothesis | 1 |
+| $`B`$ | Birge ratio $`\max(1, \chi^2/\mathrm{dof})`$ of the best hypothesis, with dof the degrees of freedom | 1 |
 | $`f`$ | width of the 95 % profile hull over the prior width (`width_frac`) | 1 |
 
 ## records.py
@@ -28,7 +30,7 @@ Constants used by the rules below: `REJECT_LR` = 0.05 and `TIE_DCHI2` = 0.01. `a
 
 ## decisions.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_validation_rejected_hypotheses` | rule 1: a hypothesis is rejected when $`e^{-\Delta / (2B)} < 0.05`$ |
 | `_helper_best_hypothesis` | first listed hypothesis with $`\chi^2 \le \chi^2_\mathrm{min} + 0.01`$ |
@@ -38,11 +40,11 @@ Constants used by the rules below: `REJECT_LR` = 0.05 and `TIE_DCHI2` = 0.01. `a
 
 `_assembly_leaf_decision` builds the `LeafDecision`: the fitted value is written, and the provenance becomes calibrated only if rule 2 and the tolerance gate pass; otherwise the leaf keeps its previous provenance. `_solver_fit_hypotheses` and `_solver_profile_leaves` loop the core fit and the profile over hypotheses and leaf parameters. `_io_fit_revision` reads the git commit.
 
-## how each group chooses
+## How each group chooses
 
-| group | targets | nominal hypothesis | what is written |
+| Group | Targets | Nominal hypothesis | What is written |
 | --- | --- | --- | --- |
-| heater | CAL-3a, CAL-3b, CAL-4 | best non-rejected droop transfer in the H_solver world | $`P_\mathrm{FSR}`$, cold resistance, heater self ratio; the H86 world's values as alternative `cal_h86` |
+| heater | CAL-3a, CAL-3b, CAL-4 | best non-rejected droop transfer in the `H_solver` world | $`P_\mathrm{FSR}`$ (heater power per free spectral range), cold resistance, heater self ratio; the `H86` world's values as alternative `cal_h86` |
 | coupling_er | CAL-1, CAL-2 | `under/dispersion/floor` unless rejected | $`Q_L`$, `alpha_other`, the dispersion (leaf value, solver value kept as alternative), world alternatives |
 | offset | CAL-7 | `cold_cavity` (only one) | resonance offset |
 | junction | CAL-5 | `analytic/p_in_4dbm` | junction efficiency; the $`P_\mathrm{in} \to 0`$ fit as alternative `cal5_p_in_0` |
@@ -58,19 +60,19 @@ Constants used by the rules below: `REJECT_LR` = 0.05 and `TIE_DCHI2` = 0.01. `a
 
 ## coupling.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
-| `_solver_fit_coupling_er` | after the free fits, refits the nominal hypothesis with $`Q_L`$ held at the centre of the CAL-1 interval, $`Q_\mathrm{mid} = \tfrac12 (a + b)`$, and takes that fit as nominal when $`\chi^2_\mathrm{centred} - \chi^2_\mathrm{free} < 0.5`$ |
+| `_solver_fit_coupling_er` | after the free fits, refits the nominal hypothesis with $`Q_L`$ held at the centre of the loaded-Q interval (CAL-1), $`Q_\mathrm{mid} = \tfrac12 (a + b)`$, and takes that fit as nominal when $`\chi^2_\mathrm{centred} - \chi^2_\mathrm{free} < 0.5`$ |
 | `solver_coupling_worlds` | for each world in `COUPLING_WORLDS`: holds the shared leaves at the nominal fit, minimizes the same $`\chi^2`$ over the world's own leaves, and profiles them; the calibrated label still comes from the unconditional profiles |
 
 `_assembly_coupling_decisions` and `_assembly_world_alternatives` attach those results to the leaf decisions. `io_refresh_coupling_worlds` recomputes the decisions and worlds from a saved record without refitting the hypotheses.
 
 ## devices.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
-| `_solver_fit_modulation_depth` | the fit reaches CAL-14 when $`\lvert p - y \rvert \le`$ the target tolerance; if not, the swing leaf keeps its previous value |
-| `_helper_first_drive_crossing` | first rising crossing of a relOMA level $`T`$ in a scan sorted by setting $`x`$: $`x = x_0 + \frac{T - y_0}{y_1 - y_0} (x_1 - x_0)`$ between the bracketing rows, and the depth by the same fraction |
+| `_solver_fit_modulation_depth` | the fit reaches the modulation-depth target (CAL-14) when $`\lvert p - y \rvert \le`$ the target tolerance; if not, the swing leaf keeps its previous value |
+| `_helper_first_drive_crossing` | first rising crossing of a relOMA level $`T`$ (relOMA is the optical modulation amplitude divided by the input power) in a scan sorted by setting $`x`$: $`x = x_0 + \frac{T - y_0}{y_1 - y_0} (x_1 - x_0)`$ between the bracketing rows, and the depth by the same fraction |
 | `_assembly_modulation_scan_summary` | applies that crossing to each scan (swing at preset efficiency, efficiency scale at 1.3 Vpp, swing at each alternative efficiency) at the target and at target minus tolerance; `depth` is the median of the crossing depths |
 | `_validation_modulation_power` | the other reading of CAL-14: $`P_\mathrm{dBm} = 10 \log_{10}(P_\mathrm{line} / 1\,\mathrm{mW})`$ and $`\mathrm{OMA}_\mathrm{dBm} = \mathrm{relOMA}_\mathrm{dB} + P_\mathrm{dBm}`$ (reported, not fitted) |
 

@@ -1,10 +1,10 @@
 # drive
 
-Heater and bias converters, the voltage-dependent junction response, and the heat caused by data switching. Controller codes come in; heater power, bias voltage, junction index change and switching heat go out to the thermal and optical models.
+The heater and bias digital-to-analog converters (DACs), the voltage-dependent response of the modulator junction, and the heat caused by data switching. Controller codes come in; heater power, bias voltage, junction index change and switching heat go out to the thermal and optical models.
 
-## where to find things
+## Files
 
-| file | what it does |
+| File | What it does |
 | --- | --- |
 | [constants.py](constants.py) | drive law codes, data level conventions, status flag bits, bias and junction grid voltage limits |
 | [packing.py](packing.py) | broadcasts parameters to world and ring axes, converts delays and update rates to whole ticks, checks driver full scales |
@@ -17,9 +17,9 @@ Heater and bias converters, the voltage-dependent junction response, and the hea
 | [junction_response.py](junction_response.py) | data levels, table lookup scaled to the ring, swing capacitance, switching heat |
 | [operating_point.py](operating_point.py) | static studies: steady heater balance, loop gain, DAC transfer curves, data heat at given operating points |
 
-## symbols
+## Symbols
 
-| symbol | meaning | unit |
+| Symbol | Meaning | Unit |
 | --- | --- | --- |
 | $`c`$ | converter code, n bits wide | codes |
 | $`u`$ | normalized drive, the fraction of full scale | 1 |
@@ -34,7 +34,7 @@ Heater and bias converters, the voltage-dependent junction response, and the hea
 
 Heater and bias share this path: latch, delay, DAC transfer, slew, settle.
 
-`physics_normalized_dac_drive` sums the weights of the set bits, adds a bow that is zero at both ends, and divides by the all-ones weight so full scale stays 1:
+`physics_normalized_dac_drive` sums the weights of the set bits, adds an integral nonlinearity (INL) bow that is zero at both ends, and divides by the all-ones weight so full scale stays 1:
 
 ```math
 u(c) = \frac{\sum_{i \in \text{set bits}} (2^i + \epsilon_i) + 4\, b_\mathrm{INL}\, u_0 (1 - u_0)}{\sum_{i=0}^{n-1} (2^i + \epsilon_i)}, \qquad u_0 = \frac{c}{2^n - 1}
@@ -52,7 +52,7 @@ y_\mathrm{avg} &= \frac{1}{dt} \int_0^{dt} y(t)\, dt
 
 The average is integrated in closed form. With $`\tau \le 0`$ the output follows s(t); an infinite rate means no ramp.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_latch_command_row` | clamps a valid command to $`[c_\mathrm{min}, c_\mathrm{max}]`$ and queues it; the register takes the queued code once $`k - k_\mathrm{write} \ge n_\mathrm{min}`$ ticks |
 | `physics_delay_register_row` | $`c_\mathrm{DAC}(k) = c_\mathrm{reg}(k - d)`$ through a circular FIFO |
@@ -73,7 +73,7 @@ R = R_\mathrm{pre} + k P, \qquad R_\mathrm{pre} = R_0 \left(1 + \alpha (T_\mathr
 
 $`R_\mathrm{pre}`$ is floored at $`10^{-3} R_0`$ and a negative drive is treated as 0.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `solver_heater_power_at_voltage` | positive root of $`P (R_\mathrm{pre} + k P) = V^2`$: $`P = 2 V^2 / \left(R_\mathrm{pre} + \sqrt{R_\mathrm{pre}^2 + 4 k V^2}\right)`$ |
 | `solver_heater_power_row`, voltage law | $`V = \min(u V_\mathrm{FS},\ V_\mathrm{comp})`$, then the root above, $`I = V/R`$ |
@@ -89,14 +89,14 @@ $`R_\mathrm{pre}`$ is floored at $`10^{-3} R_0`$ and a negative drive is treated
 
 ## bias_step.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
-| `physics_bias_tick_row` | latch, FIFO and DAC transfer as above, then held noise $`V_n = \sigma_\mathrm{codes} \cdot \mathrm{LSB} \cdot z`$ with $`\mathrm{LSB} = (V_\mathrm{max} - V_\mathrm{min})/(2^n - 1)`$ and z standard normal, redrawn when the tick is a multiple of the noise period. Slew and settle follow, and the scenario offset is added to both the tick average and the end value |
+| `physics_bias_tick_row` | latch, delay queue (FIFO) and DAC transfer as above, then held noise $`V_n = \sigma_\mathrm{codes} \cdot \mathrm{LSB} \cdot z`$ with $`\mathrm{LSB} = (V_\mathrm{max} - V_\mathrm{min})/(2^n - 1)`$ and z standard normal, redrawn when the tick is a multiple of the noise period. Slew and settle follow, and the scenario offset is added to both the tick average and the end value |
 | `physics_bias_bank_tick` | the same tick looped over worlds |
 
 ## bias.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `BiasDacParams.physics_bias_voltage_per_code` | $`\mathrm{LSB} = (V_\mathrm{max} - V_\mathrm{min})/(2^n - 1)`$ |
 | `BiasDacParams.physics_bias_code_for_voltage` | nearest ideal code: $`c = \mathrm{clip}\left(\mathrm{round}((V - V_\mathrm{min})/\mathrm{LSB}),\ 0,\ 2^n - 1\right)`$ |
@@ -119,7 +119,7 @@ C'(V) &= c_0' \left(1 + V/V_\mathrm{bi}\right)^{-m_C}, \qquad m_C = 1 - m \text{
 
 The series resistance column is constant. A is the shift amplitude (m), m the depletion exponent, and q the loss ratio.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_depletion_wavelength_shift` | $`\Delta\lambda = A \left[x^m - V_\mathrm{bi}^m\right]`$ with $`x = \max(V + V_\mathrm{bi},\ 10^{-6})`$ |
 | `assembly_junction_table_from_ring` | full-circumference values from ring-level ones: $`A = \eta_0 V_\mathrm{bi}^{1-m} / (m f)`$ from the 0 V efficiency $`\eta_0`$ (m/V), $`c_0' = C(0)/(f L)`$, $`r_s' = R_s f L`$, $`\alpha_0 = \alpha_\mathrm{ring}/f`$. Without q it uses $`q = (dQ_i/Q_i\, dV)\, \alpha_i \lambda^2 / (4\pi n_g \eta_0)`$ |
@@ -132,7 +132,7 @@ The series resistance column is constant. A is the shift amplitude (m), m the de
 
 Table lookups are linear between grid points. Outside the grid the end value is held and a clip flag is set.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_binary_voltage_levels_row` | the two data levels. Centered: $`V_\mathrm{lo,hi} = V_\mathrm{bias} \mp V_\mathrm{pp}/2`$. One sided: $`V_\mathrm{lo} = V_\mathrm{bias} - V_\mathrm{pp}`$, $`V_\mathrm{hi} = V_\mathrm{bias}`$. Both are clamped to the grid floor and ceiling with a flag |
 | `helper_interpolate_voltage_column` | $`y = y_j + w (y_{j+1} - y_j)`$ with $`w = (V - V_j)/(V_{j+1} - V_j)`$ |
@@ -144,7 +144,7 @@ Table lookups are linear between grid points. Outside the grid the end value is 
 
 ## operating_point.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `solver_static_heater_balance` | steady heater operating point through `solver_heater_power_row`, with $`g_H = R_\mathrm{th,H}`$ and $`T_\mathrm{pre} - T_0`$ set to the base temperature offset. For voltage drive at the reference base this is $`P (1 + \alpha R_\mathrm{th,H} P) = V^2/R_0`$ |
 | `physics_incremental_heater_gain` | $`dP/dc`$ by central difference of the steady balance over a few codes, clipped at both rails |
@@ -152,5 +152,5 @@ Table lookups are linear between grid points. Outside the grid the end value is 
 | `physics_static_feedback_gain_factor` | $`1/(1 - L)`$ |
 | `physics_compliance_voltage_margin` | $`V_\mathrm{comp} - I R_0 (1 + \alpha\, \Delta T_H)`$ |
 | `physics_dac_bit_weight_errors` | bit errors from standard normal draws z: $`\epsilon_i = z_i\, \sigma_\mathrm{DNL} \sqrt{2^i / (2^n - 1)}`$ |
-| `physics_dac_transfer_curve` | $`u(c)`$ for every code, $`\mathrm{INL}(c) = u(c)(2^n - 1) - c`$, and DNL as the step between neighbouring codes minus 1, all in LSB |
+| `physics_dac_transfer_curve` | $`u(c)`$ for every code, $`\mathrm{INL}(c) = u(c)(2^n - 1) - c`$, and the differential nonlinearity (DNL) as the step between neighbouring codes minus 1, all in least significant bits (LSB) |
 | `physics_data_heat_at_operating_points` | broadcasts inputs and calls `physics_switching_heat_row` |

@@ -2,24 +2,24 @@
 
 The algebraic relations that keep the ring parameters consistent. Each relation has a solver that fills the members the preset left free and a residual that checks the result. `mrm/params/relations.py` runs them in the order below on a `RelationContext`; all values are SI and broadcast over worlds and rings.
 
-A relation needs all but one of its members. Too few raises `UnderdeterminedError`. When every member is given they must agree, or `OverdeterminedError` is raised.
+A relation needs all but one of its members to be given. Too few raises `UnderdeterminedError`. When every member is given they must agree, or `OverdeterminedError` is raised.
 
-## where to find things
+## Files
 
-| file | what it does |
+| File | What it does |
 | --- | --- |
 | [registry.py](registry.py) | `RELATIONS`: the ordered list of relations with their members, solver and residual. |
 | [quantities.py](quantities.py) | Config path constants (`P_*`), the `RelationContext`, `Derivation` and `Relation` records, the two error types, and the shared residual and redundancy rules. |
-| [geometry.py](geometry.py) | R3: radius, group index and FSR, then length, round-trip time, mode order and the phase index. |
+| [geometry.py](geometry.py) | Geometry relation (`R3_geometry`): radius, group index and free spectral range (FSR), then length, round-trip time, mode order and the phase index. |
 | [tuning_curve.py](tuning_curve.py) | The temperature law for the resonance: shift from a temperature rise, and its inverse. |
-| [temperature.py](temperature.py) | R1 and R2: index slopes from the measured tuning slope, heater efficiency, lock temperature and heater-to-ring thermal resistance. |
-| [loss_budget.py](loss_budget.py) | R4 loss budget: intrinsic Q and heat fraction from the four loss components. |
-| [linewidth.py](linewidth.py) | R4 Q: the decay-rate sum, per-pass couplings, round-trip amplitude, and the heat split of the intrinsic loss. |
-| [latency.py](latency.py) | R5: each I/O latency in whole plant ticks. |
+| [temperature.py](temperature.py) | Thermo-optic and heater relations (`R1_thermo_optic`, `R2_heater_efficiency`, `R2_heater_z`): index slopes from the measured tuning slope, heater efficiency, lock temperature and heater-to-ring thermal resistance. |
+| [loss_budget.py](loss_budget.py) | Loss budget relation (`R4_loss_budget`): intrinsic Q and heat fraction from the four loss components. |
+| [linewidth.py](linewidth.py) | Quality-factor relations (`R4_q`, `R4_heat_fraction`): the decay-rate sum, per-pass couplings, round-trip amplitude, and the heat split of the intrinsic loss. |
+| [latency.py](latency.py) | Latency relation (`R5_latency`): each I/O latency in whole plant ticks. |
 
-## order of the solve
+## Order of the solve
 
-| relation | solver | free members it can fill |
+| Relation | Solver | Free members it can fill |
 | --- | --- | --- |
 | `R3_geometry` | `solver_ring_geometry` | one of radius, group index, FSR |
 | `R1_thermo_optic` | `solver_thermo_optic_slopes` | the effective-index temperature slope |
@@ -30,9 +30,9 @@ A relation needs all but one of its members. Too few raises `UnderdeterminedErro
 | `R4_heat_fraction` | `solver_absorbed_loss` | heating and non-heating loss |
 | `R5_latency` | `assembly_channel_delays` | latency ticks per channel |
 
-## symbols
+## Symbols
 
-| symbol | meaning | unit |
+| Symbol | Meaning | Unit |
 | --- | --- | --- |
 | $`R`$, $`L`$ | ring radius, circumference | m |
 | $`n_g`$, $`n_\mathrm{eff}`$ | group index, effective (phase) index | 1 |
@@ -54,7 +54,7 @@ A relation needs all but one of its members. Too few raises `UnderdeterminedErro
 
 ## quantities.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `validation_relative_difference` | $`\max \dfrac{\lvert a - r \rvert}{\max(\lvert r \rvert, 10^{-300})}`$ over the batch; infinity if any value is not finite, 0 for an empty batch |
 | `helper_weakest_anchor` | the member with the weakest provenance; the first listed wins a tie |
@@ -62,7 +62,7 @@ A relation needs all but one of its members. Too few raises `UnderdeterminedErro
 
 ## geometry.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `helper_frequency_anchor` | picks the given FSR with the stronger provenance (frequency on a tie); a wavelength FSR is converted with $`\Delta f = c\,\Delta\lambda / \lambda_L^2`$ |
 | `solver_geometry_anchor` | the one free member: $`R = \dfrac{c}{2\pi n_g \Delta f}`$, $`n_g = \dfrac{c}{2\pi R\,\Delta f}`$, or $`\Delta f = \dfrac{c}{n_g\, 2\pi R}`$ (stored as $`\Delta\lambda = \Delta f\,\lambda_L^2/c`$ when the preset gave the FSR in wavelength) |
@@ -83,7 +83,7 @@ The phase index replaces the configured one so that order $`m`$ sits exactly on 
 
 The resonance slope is linear in temperature, $`s(T) = s_0\,(1 + \beta\,(T - T_0))`$. With $`T_b`$ the starting temperature and $`x`$ the rise from it:
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_shift_from_ring_rise` | the integral of $`s`$ over the rise: $`\Delta\lambda = s_0\left[(1 + \beta\,(T_b - T_0))\,x + \tfrac{1}{2}\beta x^2\right]`$ |
 | `solver_ring_rise_from_shift` | the inverse on the positive-slope branch, with $`b = s_0(1 + \beta(T_b - T_0))`$ and $`a = \tfrac{1}{2} s_0 \beta`$: $`x = \dfrac{2\,\Delta\lambda}{b + \sqrt{b^2 + 4a\,\Delta\lambda}}`$; raises if $`b \le 0`$ or the root is not real |
@@ -92,7 +92,7 @@ When no reference temperature is passed, $`T_0 = T_b`$.
 
 ## temperature.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `solver_temperature_for_shift` | $`T = T_\mathrm{start} + x`$ with $`x`$ from `solver_ring_rise_from_shift` |
 | `solver_tuning_anchor` | $`\dfrac{\partial n_\mathrm{eff}}{\partial T} = \dfrac{n_g}{\lambda_L} s_0 - n_\mathrm{eff,phase}\,\alpha_L`$, or the same identity solved for $`s_0`$ when the slope is the redundant member |
@@ -129,7 +129,7 @@ Q_i = \frac{2\pi n_g}{\lambda_{r0}\,\alpha_i}, \qquad
 
 It also stores $`\alpha_\mathrm{heat} = \alpha_\mathrm{fca} + \alpha_\mathrm{oth}`$ and $`\alpha_\mathrm{nonheat} = \alpha_\mathrm{sca} + \alpha_\mathrm{rad}`$. Components must be nonnegative and the total positive.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `solver_redundant_loss_inputs` | when $`Q_i`$ or $`\eta`$ is also given and the mismatch is within `tolerance_rel`: ranks the observations by provenance. Each component is one equation, a given $`Q_i`$ adds $`\sum_k \alpha_k = 2\pi n_g/(\lambda_{r0} Q_i)`$, a given $`\eta`$ adds $`\alpha_\mathrm{fca} + \alpha_\mathrm{oth} - \eta \sum_k \alpha_k = 0`$. Solved ring by ring; only the observations not kept are overwritten. A negative component beyond roundoff is an error. |
 | `solver_independent_loss_inputs` | walks the observations from strongest to weakest, keeps the first four that are linearly independent (matrix rank test), and solves that 4 by 4 linear system for the four components |
@@ -137,7 +137,7 @@ It also stores $`\alpha_\mathrm{heat} = \alpha_\mathrm{fca} + \alpha_\mathrm{oth
 
 ## linewidth.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_cold_angular_frequency` | $`\omega = 2\pi c / \lambda_{r0}`$ |
 | `solver_missing_quality_factor` | the one free Q from $`\dfrac{1}{Q_L} = \dfrac{1}{Q_i} + \dfrac{1}{Q_t} + \dfrac{1}{Q_d}`$; a nonpositive remaining rate is an error |
@@ -169,7 +169,7 @@ Each $`\kappa^2`$ must stay inside (0, 1). If $`Q_i`$ is not already known it is
 
 ## latency.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `packing_scaled_delay_ticks` | $`\mathrm{rint}\!\left(\dfrac{t_\mathrm{lat} \cdot k}{\Delta t}\right)`$ as int64, with $`t_\mathrm{lat}`$ the latency in s, $`k`$ the world's latency scale and $`\Delta t`$ the plant tick; a half tick rounds to the even edge |
 | `validation_latency_residual` | 0 when every stored tick count equals that rounding, 1 otherwise |

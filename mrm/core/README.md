@@ -2,9 +2,9 @@
 
 Shared foundations for the rest of the model: integer tick time, repeatable random draws, and the named channels between plant and controller. Nothing here imports the plant, the simulation or a controller.
 
-## where to find things
+## Files
 
-| file | what it does |
+| File | What it does |
 | --- | --- |
 | [timing.py](timing.py) | Converts seconds and rates to whole plant ticks, schedules controller and ADC edges, and stores delayed samples in fixed-size queues. |
 | [rng.py](rng.py) | Counter-based random numbers (Philox4x32-10) addressed by seed, stream, element, tick and slot, with uniform, normal, Poisson and binomial samplers. |
@@ -19,7 +19,7 @@ Shared foundations for the rest of the model: integer tick time, repeatable rand
 
 Time is an integer tick count $`k`$ of duration $`dt`$ (normally 1 microsecond). Tick $`k`$ is the end of the interval $`[k-1, k)`$. An edge schedule has a period $`P`$ and a phase $`\phi`$, both in ticks.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `validation_duration_ticks` | $`n = \mathrm{round}(t/dt)`$, accepted only when $`\lvert t/dt - n \rvert \le 10^{-9} + 4\epsilon\,\lvert t/dt \rvert`$ ($`\epsilon`$ is float64 machine epsilon) and $`t/dt \le 2^{62}`$ |
 | `validation_rate_period_ticks` | the period $`1/f`$ of a rate $`f`$ in Hz as whole ticks, at least one |
@@ -46,7 +46,7 @@ The queue functions (`assembly_delay_queues`, `io_enqueue_delayed_value`, `io_re
 
 A draw is a pure function of its address, so results do not depend on batch size, thread order or earlier draws. World $`b`$ of a batch with base seed $`s`$ uses seed $`s + b`$ (`assembly_world_seeds`).
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `helper_stream_id` | a fixed id for a named stream, or for `adc_`, `dac_` and `scenario_` names the category byte combined with the low 24 bits of the CRC-32 of the suffix |
 | `helper_philox_words` | ten rounds of `_helper_philox_round` on a 128-bit counter with a 64-bit key (below) |

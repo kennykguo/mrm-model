@@ -1,24 +1,24 @@
 # lqg
 
-The Kalman filter and linear quadratic regulator behind `kalman_lqg` and `kalman_lqg_c`, built from the nominal linear ring model in `mrm/control/models.py`. The entry module is [kalman_lqg.py](../kalman_lqg.py); the MPC in [model_predictive](../model_predictive/README.md) reuses this estimator.
+The Kalman filter and linear quadratic regulator (together, linear quadratic Gaussian or LQG control) behind `kalman_lqg` and `kalman_lqg_c`, built from the nominal linear ring model in `mrm/control/models.py`. The entry module is [kalman_lqg.py](../kalman_lqg.py); the model predictive controller in [model_predictive](../model_predictive/README.md) reuses this estimator.
 
-## where to find things
+## Files
 
-| file | what it does |
+| File | What it does |
 | --- | --- |
-| [design.py](design.py) | Builds the augmented model per ring and solves for the Kalman gain, the regulator feedforward and the LQR gain. |
+| [design.py](design.py) | Builds the augmented model per ring and solves for the Kalman gain, the regulator feedforward and the linear quadratic regulator (LQR) gain. |
 | [observer.py](observer.py) | `KalmanLQG`: the controller step (measure, correct, command, predict), start-up state and telemetry. |
 | [acquisition.py](acquisition.py) | The one-time ramp, peak probe and return to the stable side before the first lock, and the monitor sample unpacking. |
 | [compiled.py](compiled.py) | The lock path of the same step on flat arrays (`CompiledLqg`, warm start only) and the packing of the design. |
 
-## symbols
+## Symbols
 
-| symbol | meaning | unit |
+| Symbol | Meaning | Unit |
 | --- | --- | --- |
 | $`T_s`$ | controller period, `spec.helper_period_s` | s |
 | $`\mathbf{z}`$ | estimator state: $`n_c`$ thermal and delay line states, then the disturbance $`d`$ and, with `ramp`, its rate $`r`$ | mixed, pm, pm/ms |
 | $`\boldsymbol{\Phi}, \mathbf{G}`$ | state transition and heater input vector of the augmented model, `Phi`, `Gz` | |
-| $`\mathbf{C}_y`$ | state to monitor deviation, `Cy` | ADC codes |
+| $`\mathbf{C}_y`$ | state to monitor deviation, `Cy` | analog-to-digital converter (ADC) codes |
 | $`\mathbf{C}_\delta`$ | state to detuning error, `Cd` | pm |
 | $`\mathbf{L}`$ | Kalman gain, `Lk` | |
 | $`\mathbf{K}_f`$ | combined feedback row, `Kf` | codes |
@@ -75,7 +75,7 @@ LQR (`_solver_discrete_lqr_gain`). The weights are $`\mathbf{Q}_c = \mathbf{C}_{
 
 The two pieces are packed into one row, $`\mathbf{K}_f = [\,\mathbf{K},\ -(\boldsymbol{\Gamma} + \mathbf{K} \boldsymbol{\Pi})\,]`$, which is the law $`u - u_0 = \boldsymbol{\Gamma} \mathbf{w} - \mathbf{K}(\mathbf{z}_c - \boldsymbol{\Pi} \mathbf{w})`$.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `assembly_lqg_design` | also the steady states per unit command and per pm of disturbance, $`\mathbf{z}_u = (\mathbf{I} - \mathbf{P}_c)^{-1} \mathbf{G}_c`$ and $`\mathbf{z}_d = (\mathbf{I} - \mathbf{P}_c)^{-1} \mathbf{E}_d`$ with a 1 in the $`d`$ slot |
 | `LqgDesign.helper_target_fraction` | $`(y_0 - y_\mathrm{zero}) / (y_\mathrm{pk} - y_\mathrm{zero})`$ |
@@ -96,7 +96,7 @@ u_k &= \mathrm{clip}\left(\mathrm{round}(u_0 - \mathbf{K}_f \mathbf{z}_k),\ u_\m
 
 A missing, invalid or clipped sample skips the first two lines; the command and the prediction still run. The prediction uses the rounded, clamped command, so the filter knows what was applied.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_helper_nominal_scale_measurement` | after a peak probe, rescales the reading to the nominal peak: $`y_n = y_\mathrm{zero} + (y - y_\mathrm{zero}) \cdot (y_\mathrm{pk} - y_\mathrm{zero}) / \max(y_\mathrm{pk,meas} - y_\mathrm{zero}, 1)`$; unchanged when no peak was measured |
 | `_solver_initial_filter_state` | static start from the first reading: $`d = (y_n - y_0 - g_u\,\Delta u) / g_d`$ with $`g_u = \mathbf{C}_y \mathbf{z}_u`$, $`g_d = \mathbf{C}_y \mathbf{z}_d`$ and $`\Delta u = u - u_0`$; then $`\mathbf{z} = \Delta u\, \mathbf{z}_u + d\, \mathbf{z}_d`$ |
@@ -109,7 +109,7 @@ A missing, invalid or clipped sample skips the first two lines; the command and 
 
 `_helper_acquisition_step` moves the heater by fixed steps per controller period, working on the net reading $`y - y_\mathrm{zero}`$.
 
-| state | rule |
+| State | Rule |
 | --- | --- |
 | RAMP | cold start only: $`u \leftarrow \min(u + \Delta u_\mathrm{ramp},\ u_0 + m)`$ with `ramp_step` and `ramp_margin_codes` (default 1.5 times the largest nominal hysteresis plus 1000 codes), then PROBE |
 | PROBE | lower the code by `probe_step` while the monitor still rises quickly, else by `probe_fine_step`. With $`y_\mathrm{max}`$ the running maximum (above `min_peak_frac` of the nominal peak): a reading below `fold_frac` $`\cdot\, y_\mathrm{max}`$ is a fold; a reading below $`y_\mathrm{max} - \max(5 \sigma_y,\ 2 \cdot 10^{-4}\, y_\mathrm{max})`$ is a passed peak. Either stores the measured peak and enters RELOCK |

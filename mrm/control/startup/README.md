@@ -2,23 +2,23 @@
 
 What a controller may know about the nominal device before it has measured anything, and how it labels laser lines from one heater sweep. [calibration.py](../calibration.py) in the parent folder uses both files to run the factory sweep.
 
-## where to find things
+## Files
 
-| file | what it does |
+| File | What it does |
 | --- | --- |
 | [design.py](design.py) | the knowledge tokens and the config keys each one releases, and `NominalDesign`, which holds the released nominal values in SI and leaves the rest as `None` |
-| [line_labels.py](line_labels.py) | the drive coordinate, the nominal heater power and current, and the pattern fit that assigns a laser line and FSR order to each resonance crossing of a sweep |
+| [line_labels.py](line_labels.py) | the drive coordinate, the nominal heater power and current, and the pattern fit that assigns a laser line and free spectral range (FSR) order to each resonance crossing of a sweep |
 | [\_\_init\_\_.py](__init__.py) | package docstring only |
 
-## symbols
+## Symbols
 
-| symbol | meaning | unit |
+| Symbol | Meaning | Unit |
 | --- | --- | --- |
 | $`x`$ | code fraction, $`\mathrm{code}/\mathrm{code}_\mathrm{max}`$ clipped to $`[0, 1]`$ | 1 |
 | $`q`$ | drive exponent: 2 for a voltage or current driver, 1 for a power driver | 1 |
 | $`w`$ | drive coordinate $`x^q`$, proportional to ideal cold-resistance heater power | 1 |
 | $`P_\mathrm{fs}`$ | ideal heater power at $`w = 1`$ | W |
-| $`y`$ | heater droop coefficient, TCR times heater thermal resistance | 1/W |
+| $`y`$ | heater droop coefficient, temperature coefficient of resistance (TCR) times heater thermal resistance | 1/W |
 | $`s_0`$ | nominal thermo-optic tuning $`d\lambda/dT`$ | m/K |
 | $`\lambda_0`$ | wavelength of the mean line frequency, $`c/\bar{f}`$ | m |
 | $`f_m`$ | nominal frequency of laser line $`m`$ | Hz |
@@ -28,7 +28,7 @@ What a controller may know about the nominal device before it has measured anyth
 
 Each property returns `None` when one of its inputs was not released.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `NominalDesign.physics_fsr_m` | FSR in wavelength, $`\mathrm{FSR}_\lambda = \mathrm{FSR}_f\, \lambda_0^2 / c`$ |
 | `NominalDesign.physics_fwhm_m` | linewidth, $`\lambda_0 / Q_L`$ |
@@ -41,7 +41,7 @@ Each property returns `None` when one of its inputs was not released.
 
 ## line_labels.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `helper_drive_from_code` | $`w = x^q`$ |
 | `helper_code_from_drive` | nearest code, $`\mathrm{rint}(w^{1/q}\, \mathrm{code}_\mathrm{max})`$ clipped to the code range |

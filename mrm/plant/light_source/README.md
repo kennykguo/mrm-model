@@ -2,20 +2,20 @@
 
 The laser lines that feed the rings. This folder defines the wavelength grid, draws each device's static frequency error and drift rates, and gives every line's frequency and power at each plant tick, including slow drift and intensity noise.
 
-## where to find things
+## Files
 
-| file | what it does |
+| File | What it does |
 | --- | --- |
 | [constants.py](constants.py) | direction and polarization codes, published grid, accuracy and drift numbers, random-stream slots and tags |
-| [grid.py](grid.py) | `LineTable` (one row per line: frequency, direction, source laser, polarization) and the builders for the G26, L20 and uniform grids |
+| [grid.py](grid.py) | `LineTable` (one row per line: frequency, direction, source laser, polarization) and the builders for three wavelength plans: the Lightmatter 2026 eight-ring transmitter's two interleaved sets of lines, a two-wavelength bidirectional pair (1311 and 1331 nm, called L20 in the code), and a uniform grid |
 | [variation.py](variation.py) | per-device static frequency errors, drift coefficients from a 24 h bound, broadcasting and stream-key helpers |
 | [drift.py](drift.py) | a Brownian path that can be evaluated at any grid node without stepping through the ones before it |
 | [emission.py](emission.py) | per-tick kernel: frequency and power of every line |
 | [hardware.py](hardware.py) | `LaserHw` (realized settings) and `LaserBank` (state, seeds, and the per-tick call) |
 
-## symbols
+## Symbols
 
-| symbol | meaning | unit |
+| Symbol | Meaning | Unit |
 | --- | --- | --- |
 | $`f_{0,l}`$, $`p_{0,l}`$ | static frequency (grid plus static error) and nominal power of line $`l`$ | Hz, W |
 | $`r_f`$, $`r_p`$ | linear drift rates of frequency and relative power | Hz/s, 1/s |
@@ -23,16 +23,16 @@ The laser lines that feed the rings. This folder defines the wavelength grid, dr
 | $`\rho_f`$, $`\rho_p`$ | fraction of the walk variance shared by the lines of one laser module | 1 |
 | $`G`$ | period of the Brownian grid, in scenario time | s |
 | $`c_t`$ | time compression (slow signals run this many times faster) | 1 |
-| $`S_\mathrm{RIN}`$ | one-sided relative intensity noise | 1/Hz |
+| $`S_\mathrm{RIN}`$ | one-sided relative intensity noise (RIN) | 1/Hz |
 | $`dt`$, $`k`$ | plant tick and tick index | s, 1 |
 | $`u`$, $`z`$ | uniform draw in [0, 1), standard normal draw | 1 |
 
 ## grid.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `LineTable.physics_vacuum_wavelengths` | $`\lambda = c / f`$ |
-| `assembly_interleaved_g26_grid` | two sets of $`n`$ lines; set A at $`f_j = c/\lambda_c + \left(j - \tfrac{n-1}{2}\right) \Delta f - \tfrac{\delta}{2}`$, set B at $`f_j + \delta`$ (spacing $`\Delta f`$, offset $`\delta`$), sorted by frequency; `tx_slot` picks which set transmits |
+| `assembly_interleaved_g26_grid` | the default device's plan: two sets of $`n`$ lines; set A at $`f_j = c/\lambda_c + \left(j - \tfrac{n-1}{2}\right) \Delta f - \tfrac{\delta}{2}`$, set B at $`f_j + \delta`$ (spacing $`\Delta f`$, offset $`\delta`$), sorted by frequency; `tx_slot` picks which set transmits |
 | `assembly_duplex_l20_grid` | two lines at $`f = c / \lambda_\mathrm{tx}`$ and $`f = c / \lambda_\mathrm{rx}`$, sorted by frequency |
 | `assembly_uniform_frequency_grid` | $`f_k = f_c + \left(k - \tfrac{n-1}{2}\right) \Delta f`$ |
 
@@ -40,7 +40,7 @@ The laser lines that feed the rings. This folder defines the wavelength grid, dr
 
 Draws use the device seed, so they are fixed for a device. Line $`l`$ belongs to laser module $`m`$.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_static_frequency_errors` | with bound $`b`$ and common weight $`w`$: uniform, $`e_l = b \left[ w U_m + (1 - w) U_l \right]`$ with $`U = 2u - 1`$; or normal with the bound at three sigma, $`e_l = \tfrac{b}{3} \left[ \sqrt{w}\, Z_m + \sqrt{1 - w}\, Z_l \right]`$ with $`Z = \Phi^{-1}(u)`$ |
 | `physics_drift_coefficients_from_daily_bound` | (rate, random-walk coefficient) for a 24 h bound $`b`$ and $`T_d = 86400\ \mathrm{s}`$: `worst_linear` gives $`r = b / T_d`$; `linear` gives $`r_l = b (2 u_l - 1) / T_d`$; `random_walk` gives $`D = \tfrac{1}{2} b / \sqrt{T_d}`$ (24 h RMS is half the bound); `none` gives zeros |
@@ -77,6 +77,6 @@ $`s_l`$ is the scenario power scale and $`f_{\mathrm{offset},l}`$, $`f_{\mathrm{
 
 `LaserHw.assembly_laser_hardware` stores $`f_0 = f_\mathrm{grid} + e_\mathrm{static}`$ and checks that $`\rho_f`$ and $`\rho_p`$ lie in [0, 1]. `assembly_laser_from_preset` recovers the static error as the realized line frequency minus the nominal grid, so it is not drawn twice.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `LaserBank.physics_emit_tick` | prepares the kernel inputs: tuning shift $`f_\mathrm{tune} = \mathrm{code} \cdot \mathrm{LSB}_f`$; an enable value strictly between 0 and 1 multiplies the power scale; then calls the emission kernel |

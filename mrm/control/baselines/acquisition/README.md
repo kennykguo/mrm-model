@@ -2,21 +2,21 @@
 
 The heater sweep that finds a resonance, measures its true peak from the stable side and then holds a set point on the red flank. [ramp_acquire.py](../ramp_acquire.py), [bitstat_lock.py](../bitstat_lock.py) and [wdm_supervisor.py](../wdm_supervisor.py) all drive the `RampFSM` defined here.
 
-## where to find things
+## Files
 
-| file | what it does |
+| File | What it does |
 | --- | --- |
 | [sweep_inputs.py](sweep_inputs.py) | The `RampParams` settings, the monitor block mean with valid and clip flags, and the check that the controller schedule is simultaneous. |
 | [sweep.py](sweep.py) | `RampFSM`: the sweep and lock state machine for every world and ring at once. |
 | [lock_slope.py](lock_slope.py) | Fits the monitor slope per heater code at the set point from the points recorded on the way down. |
 
-## symbols
+## Symbols
 
-| symbol | meaning | unit |
+| Symbol | Meaning | Unit |
 | --- | --- | --- |
 | $`T`$ | controller period, `spec.helper_period_s` | s |
 | $`w`$ | normalized heater drive, $`w = (c / c_\mathrm{max})^q`$ with $`c`$ the heater code; $`q = 2`$ for voltage or current drive, $`q = 1`$ for power drive | 1 |
-| $`y`$ | monitor block mean | ADC codes |
+| $`y`$ | monitor block mean | analog-to-digital converter (ADC) codes |
 | $`Y_\mathrm{fs}`$ | ADC full scale | ADC codes |
 | $`y_\mathrm{bg}`$ | background: the monitor floor before the resonance | ADC codes |
 | $`y_\mathrm{pk}, w_\mathrm{pk}`$ | peak level and drive measured on the down scan | ADC codes, 1 |
@@ -25,7 +25,7 @@ The heater sweep that finds a resonance, measures its true peak from the stable 
 
 ## sweep_inputs.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `helper_monitor_mean_with_clip_flag` | $`y = \tfrac{1}{n} \sum_{m < n} y_m`$ over the samples released since the last step. A ring with no valid sample keeps the previous value. Also returns the valid mask and the ADC over-range flag |
 
@@ -35,7 +35,7 @@ The heater sweep that finds a resonance, measures its true peak from the stable 
 
 `RampFSM.helper_update_acquisition` advances every ring one step. Rings without a valid sample hold. Because the monitor answers one period late, each reading is paired with the drive of the previous step.
 
-| state | rule |
+| State | Rule |
 | --- | --- |
 | UP | $`w \leftarrow w + \Delta w_\mathrm{up}`$ each step, tracking the floor and the maximum. A resonance is found when the rise $`r = y_\mathrm{max} - y_\mathrm{floor} \ge d\, Y_\mathrm{fs}`$ (`detect_frac`) and $`y \le y_\mathrm{max} - \max(0.01\, Y_\mathrm{fs},\ p\, r)`$ (`drop_frac`), with the maximum inside the search window. A single step rise above $`j\, Y_\mathrm{fs}`$ (`jump_frac`) is counted as a bistable jump. Passing the window top by $`3 \Delta w_\mathrm{up}`$, or 4 steps at $`w = 1`$, restarts from the window bottom |
 | DOWN | $`w \leftarrow w - \Delta w_\mathrm{down}`$, recording $`(w, y)`$. The peak is passed when the same rise and drop test holds against $`y_\mathrm{bg}`$. Then $`y_\mathrm{pk}`$ and $`w_\mathrm{pk}`$ are stored and the set point and slope are computed |
@@ -65,7 +65,7 @@ Lock is declared lost after `lost_steps` consecutive readings with $`y < y_\math
 
 In map mode (`helper_start_map_sweep`) each resonance found on the way up is recorded as an event (peak drive, peak level, floor level, floor drive) instead of being acquired.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `RampFSM.physics_detuning_estimate_pm` | Lorentzian inversion of the locked reading: $`\hat{y} = \mathrm{clip}\left((y - y_\mathrm{bg}) / \max(y_\mathrm{pk} - y_\mathrm{bg}, 1),\ 10^{-3},\ 1\right)`$, detuning $`= \tfrac{1}{2}\, \mathrm{FWHM}\, \sqrt{1/\hat{y} - 1}`$ in pm. NaN outside LOCK or without linewidth knowledge |
 

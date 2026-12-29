@@ -1,25 +1,25 @@
 # waveform
 
-Resolves one ring over a short data window with picosecond steps: bit pattern, driver and junction voltage, optical fields, eye and bandwidth. The control plant only averages two static levels, so this folder also builds the lookup table of corrections to that average.
+Resolves one ring over a short data window with picosecond steps: bit pattern, driver and junction voltage, optical fields, eye diagram and bandwidth. The main simulator only averages the two static data levels, so this folder also builds the lookup table of corrections to that average. Look here for eye and bandwidth questions.
 
-## where to find things
+## Files
 
-| file | what it does |
+| File | What it does |
 | --- | --- |
-| [patterns.py](patterns.py) | Generates cyclic PRBS and two-state Markov bit patterns and measures their mark and transition densities. |
+| [patterns.py](patterns.py) | Generates cyclic pseudo-random (PRBS) and two-state Markov bit patterns and measures their mark and transition densities. |
 | [driver.py](driver.py) | Turns a bit pattern into the junction voltage through a Gaussian source edge, the driver resistance, an optional pad node and the voltage-dependent junction RC. |
 | [propagation.py](propagation.py) | Compiled kernels that solve the steady fields and step the clockwise and counterclockwise fields in time. |
-| [tcmt_time.py](tcmt_time.py) | `RingTCMT`: the rates and voltage tables of one ring at one laser line, port powers, and the small-signal optical response. |
+| [tcmt_time.py](tcmt_time.py) | `RingTCMT` (time-domain coupled-mode model): the rates and voltage tables of one ring at one laser line, port powers, and the small-signal optical response. |
 | [eye.py](eye.py) | Runs the whole chain (`solver_ring_waveform`) and measures the eye and the electro-optic bandwidth. |
-| [normalized.py](normalized.py) | The same ring in normalized coordinates, used to compute mean energy and OMA for the lookup table. |
+| [normalized.py](normalized.py) | The same ring in normalized coordinates, used to compute mean energy and optical modulation amplitude (OMA) for the lookup table. |
 | [lut.py](lut.py) | Builds the correction table on its seven axes, checks it against direct runs, and holds the command line entry point. |
 | [lut_interpolation.py](lut_interpolation.py) | Compiled multilinear lookup of the table, its status bits, and the conversion from plant optics to table keys. |
 | [lut_artifact.py](lut_artifact.py) | `WaveformLUT`: saves and loads the table as an npz file with a JSON sidecar and verifies its hashes. |
 | [\_\_init\_\_.py](__init__.py) | Re-exports the public names and loads the table module on first use. |
 
-## symbols
+## Symbols
 
-| symbol | meaning | unit |
+| Symbol | Meaning | Unit |
 | --- | --- | --- |
 | $`a_\mathrm{cw}, a_\mathrm{ccw}`$ | clockwise and counterclockwise mode amplitudes, energy is the squared magnitude | $`\sqrt{\mathrm{J}}`$ |
 | $`s_\mathrm{in}`$ | input field, $`s_\mathrm{in} = \sqrt{P_\mathrm{in}}`$ | $`\sqrt{\mathrm{W}}`$ |
@@ -38,7 +38,7 @@ Resolves one ring over a short data window with picosecond steps: bit pattern, d
 
 ## patterns.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `helper_prbs_bits` | PRBS of order $`k`$ with tap $`t`$ from an all-ones seed: $`a_m = a_{m-t} \oplus a_{m-k}`$ |
 | `helper_pattern_densities` | mark density $`p_1`$ (fraction of ones) and cyclic transition density $`t_d`$ (fraction of bits that differ from the previous bit, wrapping around) |
@@ -48,7 +48,7 @@ Resolves one ring over a short data window with picosecond steps: bit pattern, d
 
 Bit 1 is the higher reverse voltage. Table values between grid voltages are linear interpolations with the end values held.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_gaussian_sigma_from_rise` | Gaussian edge width from the 10 to 90 percent rise time: $`\sigma = t_r / 2.5631`$ |
 | `physics_gaussian_rise_from_sigma` | the inverse: $`t_r = 2.5631\,\sigma`$ |
@@ -128,7 +128,7 @@ a_\mathrm{ccw} = e^{-i\theta}\,\frac{u_+ - u_-}{\sqrt{2}}
 \end{aligned}
 ```
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `helper_interpolate_optical_rates` | $`\Delta(V_j)`$ and $`\kappa_i(V_j)`$ by linear interpolation of the tables, end values held |
 | `solver_voltage_driven_ring_fields` | interpolates the rates at every half-step voltage, starts from the steady state of the first sample, then calls `solver_time_dependent_ring_fields` |
@@ -137,7 +137,7 @@ a_\mathrm{ccw} = e^{-i\theta}\,\frac{u_+ - u_-}{\sqrt{2}}
 
 `RingTCMT` holds constant $`\kappa_e`$, $`\kappa_d`$, $`g`$ and tables of $`\Delta`$, $`\kappa_i`$, $`\eta`$ against junction voltage. Only the resonance order nearest the line is represented.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_port_powers` | through $`\lvert s_\mathrm{in} - i\sqrt{\kappa_e}\, a_\mathrm{cw} \rvert^2`$, drop $`\kappa_d \lvert a_\mathrm{cw} \rvert^2`$, reflected $`\kappa_e \lvert a_\mathrm{ccw} \rvert^2`$, add $`\kappa_d \lvert a_\mathrm{ccw} \rvert^2`$, loss $`P_\mathrm{loss} = \kappa_i (\lvert a_\mathrm{cw} \rvert^2 + \lvert a_\mathrm{ccw} \rvert^2)`$, heat $`\eta P_\mathrm{loss}`$, and the two stored energies |
 | `physics_closed_form_optical_response` | through response per unit input power and per rad/s of resonance shift, no backscatter: $`H(s) = -\tfrac{dT}{d\Delta}\left(1 + \tfrac{s}{\kappa_i + \kappa_d}\right)\tfrac{\omega_n^2}{s^2 + \kappa s + \omega_n^2}`$, $`\omega_n^2 = \kappa^2/4 + \Delta^2`$, $`\tfrac{dT}{d\Delta} = 2\Delta\kappa_e(\kappa_i + \kappa_d)/\omega_n^4`$ |
@@ -173,7 +173,7 @@ Here $`\delta a`$ is the component the port observes and $`k`$ is $`(s_\mathrm{i
 
 ## eye.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `solver_ring_waveform` | levels, junction run, field integration and port powers over one pattern period after the warm-up. It also stores the static reference $`p_1 P(V_\mathrm{hi}) + (1 - p_1) P(V_\mathrm{lo})`$ per port, with $`p_1`$ the mark density |
 | `WaveformResult.physics_mean_power` | time average of a port trace |
@@ -189,7 +189,7 @@ Here $`\delta a`$ is the component the port observes and $`k`$ is $`(s_\mathrm{i
 
 ## normalized.py
 
-Time is in bit periods (UI). The normalized field $`b`$ has stored energy $`u = \lvert b \rvert^2`$, and the physical stored energy is $`4\kappa_e P_\mathrm{in} u/\kappa^2`$. There is no backscatter and no loss modulation here.
+Time is in bit periods (unit intervals, UI). The normalized field $`b`$ has stored energy $`u = \lvert b \rvert^2`$, and the physical stored energy is $`4\kappa_e P_\mathrm{in} u/\kappa^2`$. There is no backscatter and no loss modulation here.
 
 ```math
 \frac{db}{dt} = -\frac{\left(1 + i x(t)\right) b}{2\tau_p} - \frac{i}{2\tau_p},
@@ -198,7 +198,7 @@ Time is in bit periods (UI). The normalized field $`b`$ has stored energy $`u = 
 
 The edge $`e(t)`$ is a single pole that relaxes toward the current bit with time constant $`t_r/\ln 9`$, so each half step multiplies its distance to the bit by $`\exp(-\tfrac{h}{2}\ln 9 / t_r)`$. The field is stepped with `_physics_mode_step`.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `helper_samples_per_bit` | samples per UI: $`\max(s_\mathrm{min},\ 8\lceil 2/(8\tau) \rceil)`$ with $`\tau = \tau_p/T`$, which keeps the step at or below $`\tau/2`$ bit periods |
 | `_physics_lorentzian` | static energy $`L(x) = 1/(1 + x^2)`$, the squared magnitude of the static field $`-i/(1 + i x)`$ |
@@ -211,9 +211,9 @@ The edge $`e(t)`$ is a single pole that relaxes toward the current bit with time
 
 ## lut.py
 
-The table axes are $`x_c = (x_0 + x_1)/2`$, $`w = \lvert x_1 - x_0 \rvert/2`$, mark density of the higher-$`x`$ level, transition density, $`t_r/T`$, $`\tau_p/T`$ and $`r_e`$. Only $`x_c \ge 0`$ is stored. The control kernel does not apply the table yet.
+The table axes are $`x_c = (x_0 + x_1)/2`$, $`w = \lvert x_1 - x_0 \rvert/2`$, mark density of the higher-$`x`$ level, transition density, $`t_r/T`$, $`\tau_p/T`$ and $`r_e`$. Only $`x_c \ge 0`$ is stored. The main simulator does not apply the table yet.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `assembly_waveform_lut` | one Markov pattern per (mark density, transition density), shared by all other axes. Stores $`c_\mathrm{mean} \cdot u_\mathrm{st}`$ at the nominal mark density, drop OMA and through OMA. Zero transition density and zero swing are filled analytically |
 | `validation_prbs_mean_correction` | $`\lvert c_\mathrm{mean} - 1 \rvert`$ for PRBS data over a grid of $`x_c`$, $`w`$, $`t_r`$, and the largest swing that stays under the limit |
@@ -221,7 +221,7 @@ The table axes are $`x_c = (x_0 + x_1)/2`$, $`w = \lvert x_1 - x_0 \rvert/2`$, m
 
 ## lut_interpolation.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `helper_interpolate_lut_corrections` | 6-D multilinear interpolation (64 corners) of the time-domain values and of the analytic static values at the same corners, with linear interpolation along $`r_e`$ for the through OMA. Outputs are the ratios and differences time-domain over static for mean energy, through OMA and drop OMA. Out-of-range queries are clamped and flagged, with $`t_d \le 2\min(p, 1-p)`$ also checked |
 | `_helper_locate_cell` | cell index and fraction $`f = (v - a_i)/(a_{i+1} - a_i)`$ on one axis |

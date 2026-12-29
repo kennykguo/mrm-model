@@ -2,9 +2,9 @@
 
 Helpers used by [../compiler.py](../compiler.py) to turn a scenario's named disturbances into the flat tables the tick evaluator reads: which output column each signal occupies, the sample tables in tick units, and bounds on each waveform's range and curvature.
 
-## where to find things
+## Files
 
-| file | what it does |
+| File | What it does |
 | --- | --- |
 | [layout.py](layout.py) | Assigns each signal a column range in the output vector, fills the default vector, splits each component's addressed elements into contiguous runs, and checks absolute commands and per-world row counts. No math. |
 | [tables.py](tables.py) | Converts times and waveform parameters from seconds to plant ticks and packs the sample tables. |
@@ -15,7 +15,7 @@ Helpers used by [../compiler.py](../compiler.py) to turn a scenario's named dist
 
 $`\Delta t`$ is the plant tick `dt_s` (s).
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `packing_profile_ticks` | $`k = t / \Delta t`$, kept fractional. It is replaced by the nearest integer $`n`$ only when $`n \ne 0`$ and $`\lvert k - n \rvert \le \varepsilon_\mathrm{tick} + 4 \, \varepsilon \, \lvert k \rvert`$, with $`\varepsilon_\mathrm{tick} = 10^{-9}`$ (`TICK_ATOL`) and $`\varepsilon`$ the float64 machine epsilon. |
 | `packing_profile_parameters` | Converts only the duration slots of the five waveform parameters to ticks, see below. |
@@ -34,7 +34,7 @@ A component contributes $`\text{offset} + \text{amp} \cdot m(r(t))`$, where $`r`
 
 `helper_curvature_bound` returns an upper bound on $`\lvert d^2/dt^2 \rvert`$ of the contribution, with $`A`$ = `amp_max`, period $`P`$ and step duration $`D`$ in seconds. Raw bounds:
 
-| kind | $`\lvert r' \rvert \le`$ | $`\lvert r'' \rvert \le`$ | $`\max \lvert 1 - 2r \rvert`$ |
+| Kind | $`\lvert r' \rvert \le`$ | $`\lvert r'' \rvert \le`$ | $`\max \lvert 1 - 2r \rvert`$ |
 | --- | --- | --- | --- |
 | `rect_sine` | $`\pi / P`$ | $`(\pi / P)^2`$ | 1 |
 | `sine` | $`2\pi / P`$ | $`(2\pi / P)^2`$ | 3 |
@@ -55,7 +55,7 @@ Every other case is straight between its edges and returns 0.
 
 `_helper_generator_range` gives the interval $`[lo, hi]`$ of the mapped raw value while the component is active:
 
-| kind | raw range |
+| Kind | Raw range |
 | --- | --- |
 | `const` | $`[1, 1]`$ |
 | `trapezoid`, `rect_sine`, `smooth_step` | $`[0, 1]`$ |

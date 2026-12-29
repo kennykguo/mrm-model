@@ -1,29 +1,29 @@
 # mode_study
 
-Offline finite element mode solves of one waveguide cross-section, straight or bent, and the checks of their accuracy. The results are written as `modes_<xsec>.json` and `modes_study_bend.json`, the optical input tables of the model. [../common.py](../common.py) re-exports these names as `common.*`.
+Offline finite-element (FEM) mode solves of one waveguide cross-section, straight or bent, and the checks of their accuracy. The results are written as `modes_<xsec>.json` and `modes_study_bend.json`, the optical input tables of the simulator. [../common.py](../common.py) re-exports these names as `common.*`.
 
-## where to find things
+## Files
 
-| file | what it does |
+| File | What it does |
 | --- | --- |
 | [settings.py](settings.py) | mesh scales, sweep grids, finite difference steps and the switches of the optional blocks (`Settings`, and the coarse `--quick` set). |
 | [geometry.py](geometry.py) | the candidate cross-sections (`XSec`, `XSECS`), the material indices of each region from `mrm.materials`, and the Si polygon. |
-| [mesh.py](mesh.py) | the window with its optional PML (`Domain`), the element sizes (`MeshSpec`, every size times `scale`) and the graded triangle mesh with named regions. |
+| [mesh.py](mesh.py) | the window with its optional absorbing boundary layer (perfectly matched layer, PML) (`Domain`), the element sizes (`MeshSpec`, every size times `scale`) and the graded triangle mesh with named regions. |
 | [fem.py](fem.py) | assembles and solves the vector eigenproblem of the straight or bent guide (`FemProblem`) and picks the TE0, TM0 or TE1 mode. |
 | [fields.py](fields.py) | one solved mode (`ModeSol`) and the integrals of its fields: power, confinement, index weights, loss. |
 | [extractor.py](extractor.py) | `Extractor`: one mode solve at a given wavelength, temperature and radius with a small mesh cache, plus the finite difference derivatives and the three-layer slab solver. |
 | [convergence.py](convergence.py) | Richardson extrapolation over mesh levels and the central difference with one Richardson step. |
-| [properties.py](properties.py) | the blocks of the data file: wavelength and temperature sweeps, index weights, fractions, radiation loss, geometry Jacobian, slab sweep, parasitic families, Tidy3D and de Cea comparisons. |
-| [mesh_checks.py](mesh_checks.py) | the reference radius for the design FSR, the mesh convergence series, the production mesh bias and the uncertainty of the Tidy3D comparison. |
+| [properties.py](properties.py) | the blocks of the data file: wavelength and temperature sweeps, index weights, fractions, radiation loss, geometry sensitivities (Jacobian), slab sweep, parasitic families, Tidy3D and de Cea comparisons. |
+| [mesh_checks.py](mesh_checks.py) | the reference radius for the design free spectral range (FSR), the mesh convergence series, the production mesh bias and the uncertainty of the Tidy3D comparison. |
 | [cross_section.py](cross_section.py) | runs all of the above for one cross-section and writes `modes_<xsec>.json` with its sidecar. |
 | [tidy3d.py](tidy3d.py) | an independent finite difference mode solve with Tidy3D's local solver on an interface-aligned grid. |
 | [bend_checks.py](bend_checks.py) | checks of the bend formulation and of the PML loss: analytic 2-D ring (Bessel and Hankel), cylindrical Meep. |
 | [bend_study.py](bend_study.py) | assembles the bend study from fresh solves or from stored results and writes `modes_study_bend.json`. |
 | [artifacts.py](artifacts.py) | writes and reads a data file with its sidecar (hash, inputs, tool versions), and the radius that gives a target FSR. |
 
-## symbols
+## Symbols
 
-| symbol | meaning | unit |
+| Symbol | Meaning | Unit |
 | --- | --- | --- |
 | $`x, y, s`$ | lateral (positive = outer side of the bend), vertical and propagation coordinates | um |
 | $`\lambda`$, $`k_0 = 2\pi/\lambda`$ | free-space wavelength and wavenumber | um, rad/um |
@@ -37,7 +37,7 @@ Offline finite element mode solves of one waveguide cross-section, straight or b
 
 ## geometry.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_material_indices` | $`n_i(\lambda, T)`$ of the regions si, box, clad, air from `mrm.materials`, plus an optional offset $`n_i + \Delta n_i`$ |
 | `physics_material_group_indices` | material group index $`n_{g,i} = n_i - \lambda\, dn_i/d\lambda`$ of each region (air is 1) |
@@ -80,7 +80,7 @@ b &= -\frac{1}{k_0^2} \int \left( \frac{e_x v_x}{\mu'_y} + \frac{e_y v_y}{\mu'_x
 \end{aligned}
 ```
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `FemProblem.physics_permittivity_vector` | $`\varepsilon = n_i^2`$ on each triangle, cores and slab using the Si index |
 | `FemProblem.solver_eigenpairs` | ARPACK shift-invert eigenpairs of $`(-A)\mathbf{x} = \beta^2 (-B)\mathbf{x}`$ nearest the shift; `metallic` sets the boundary unknowns to zero |
@@ -101,7 +101,7 @@ All integrals are quadrature sums over a named region or the whole window. $`\ma
 \end{aligned}
 ```
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_vacuum_wavenumber` | $`k_0 = 2\pi/\lambda`$ |
 | `physics_propagation_constant` | $`\beta = n_\mathrm{eff} k_0`$ |
@@ -130,7 +130,7 @@ All integrals are quadrature sums over a named region or the whole window. $`\ma
 
 with $`q_i = 1`$ for TE and $`q_i = n_f^2/n_i^2`$ for TM.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `Extractor.physics_caustic_um` | outer distance where the bent mode is phase matched to the radiation channel, $`x_c = R\,(n_\mathrm{guess}/n_\mathrm{ch} - 1)`$; $`n_\mathrm{ch}`$ is the TE slab index of a rib or the higher cladding index of a strip; 2 um without a radius. With a PML the window ends 1.2 um beyond it, plus the PML |
 | `Extractor.solver_mode` | one solve and mode pick; the shift-invert guess is 1.002 times the first TE0 index; with a PML, TE0 is picked near the index of the same solve without PML; TE1 is searched at least 0.01 below TE0 |
@@ -142,7 +142,7 @@ with $`q_i = 1`$ for TE and $`q_i = n_f^2/n_i^2`$ for TM.
 
 ## convergence.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_change_ratio_residual` | $`g(p) = \dfrac{h_3^p - h_2^p}{h_2^p - h_1^p} - \dfrac{f_3 - f_2}{f_2 - f_1}`$, zero at the observed order |
 | `validation_richardson_extrapolation` | fits $`f(h) = f_0 + C h^p`$ to the three finest levels: $`p`$ by bisection of $`g`$ on $`[0.05, 12]`$, then $`C = (f_2 - f_1)/(h_2^p - h_1^p)`$, $`f_0 = f_1 - C h_1^p`$, error $`\lvert f_1 - f_0 \rvert`$. With a fixed $`p`$ two levels are enough. If the changes are not monotone or no order fits, $`f_0`$ is the finest value and the error is a change between levels |
@@ -150,7 +150,7 @@ with $`q_i = 1`$ for TE and $`q_i = n_f^2/n_i^2`$ for TM.
 
 ## properties.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_wavelength_sweep` | bent $`n_\mathrm{eff}`$ on the wavelength grid and least-squares fits $`n_\mathrm{eff} = c_0 + c_1 d + c_2 d^2`$ (and a cubic), $`d = \lambda - \lambda_0`$ in nm, with the largest residual of the quadratic |
 | `physics_thermal_sweep` | per temperature $`n_\mathrm{eff}`$, $`n_g`$, $`dn_\mathrm{eff}/dT`$ and $`\dfrac{d\lambda}{dT} = \dfrac{\lambda_0}{n_g} \left( \dfrac{dn_\mathrm{eff}}{dT} + n_\mathrm{eff}\, \alpha_L \right)`$ in pm/K, with $`\alpha_L`$ the substrate-clamped expansion of Si; also the thermo-optic part alone and an $`n_\mathrm{eff}(\lambda, T)`$ table |
@@ -165,7 +165,7 @@ with $`q_i = 1`$ for TE and $`q_i = n_f^2/n_i^2`$ for TM.
 
 ## mesh_checks.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `solver_reference_radius` | fixed point $`r = c / \left( 2\pi\, n_g(r)\, \mathrm{FSR} \right)`$: starts from the straight $`n_g`$, then at most 6 passes with the bent $`n_g`$ until $`r`$ moves by less than $`2 \cdot 10^{-5}`$ um |
 | `validation_mesh_convergence` | $`n_\mathrm{eff}`$ (straight, exact, isotropic), $`n_g`$, $`dn_\mathrm{eff}/dT`$ and the Si weight on each mesh scale ($`h_\mathrm{core} = 10\ \mathrm{nm} \times`$ scale), each with a Richardson extrapolation |
@@ -176,7 +176,7 @@ with $`q_i = 1`$ for TE and $`q_i = n_f^2/n_i^2`$ for TM.
 
 `io_extract_cross_section` calls the blocks above in order and adds a few derived numbers.
 
-| quantity | what it computes |
+| Quantity | What it computes |
 | --- | --- |
 | group index slope | $`dn_g/d\lambda = -\lambda_0 \left( n_+ - 2 n_0 + n_- \right)/h^2`$ with $`h`$ = 5 nm; from the fit, $`n_g = c_0 - \lambda_0 c_1`$ and $`dn_g/d\lambda = -2 \lambda_0 c_2`$ |
 | free spectral range | $`c/(2\pi R\, n_g)`$ in THz and $`\lambda_0^2/(2\pi R\, n_g)`$ in nm |
@@ -187,7 +187,7 @@ with $`q_i = 1`$ for TE and $`q_i = n_f^2/n_i^2`$ for TM.
 
 ## tidy3d.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_assembly_grid_boundaries` | grid lines at offset $`+ k\, dl`$ over the fine region; outside, the cell size grows by a factor 1.2 per cell up to `dl_coarse` |
 | `solver_tidy3d_neff` | local mode solve at $`f = c/\lambda`$; with a target and several modes it takes the smallest $`\lvert \mathrm{Re}\, n - n_\mathrm{target} \rvert + 10\, \lvert \mathrm{Im}\, n \rvert`$ |
@@ -203,7 +203,7 @@ D(\nu) = F_c(r_2)\, q_2 n_2\, Y_\nu'(k_0 n_2 r_2) - q_1 n_1 \left[ A J_\nu'(k_0 
 
 with $`q_i = 1`$ for E axial and $`q_i = 1/n_i^2`$ for H axial. `physics_outgoing_determinant` is the same for H axial with a complex $`k`$ in place of $`k_0`$, an integer order $`m`$ and the outgoing $`H_m^{(2)}`$ in place of $`Y_\nu`$ outside.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `solver_exact_neff` | scans 3000 orders, brackets the sign changes of $`D`$, refines by Brent; $`n_\mathrm{eff} = \nu_\mathrm{max}/(k_0 R)`$ |
 | `validation_bessel_benchmark` | FEM (exact and isotropic maps) minus the Bessel value, both polarizations, on a thin y-uniform ring mesh at several mesh sizes |
@@ -220,13 +220,13 @@ with $`q_i = 1`$ for E axial and $`q_i = 1/n_i^2`$ for H axial. `physics_outgoin
 
 ## bend_study.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `io_bend_study` | bend shift = bent minus straight $`n_\mathrm{eff}`$ of the 400 x 200 nm strip for the exact map, the isotropic map and Tidy3D, then the 2-D benchmarks and Meep; the verdict is the largest error against Bessel on the finest mesh |
 | `assembly_stored_bend_study` | the same record from stored results, no solver. Excess shift = isotropic minus exact; its ratio between two radii is compared with $`(R_2/R_1)^2`$; a wavelength equivalent uses $`\Delta\lambda = \lambda\, \Delta n_\mathrm{eff}/n_g`$ |
 
 ## artifacts.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_radius_for_fsr_um` | $`r = \dfrac{c}{2\pi\, n_g\, \mathrm{FSR}}`$ in um |

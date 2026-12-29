@@ -4,9 +4,9 @@ Read-only views of a nominal device: the `mrm params` commands, the parameter ta
 
 Diagnostics use world 0 of a one-world `PlantParams` and are stored in the display units of `DIAGNOSTIC_UNITS`.
 
-## where to find things
+## Files
 
-| file | what it does |
+| File | What it does |
 | --- | --- |
 | [commands.py](commands.py) | Registers and runs the `mrm params` subcommands. |
 | [reference.py](reference.py) | Builds the searchable parameter reference and the schema key table. |
@@ -21,7 +21,7 @@ Diagnostics use world 0 of a one-world `PlantParams` and are stored in the displ
 
 ## evidence.py
 
-| name | what it computes |
+| Name | What it computes |
 | --- | --- |
 | `BISTABILITY_FACTOR` | $`4\sqrt{3}/9 \approx 0.770`$, the Lorentzian bistability threshold in units of the linewidth |
 | `helper_value_evidence` | follows a value's derivation inputs recursively and returns the weakest provenance; a missing record or a cycle counts as assumed |
@@ -61,14 +61,14 @@ It also reports the self-heating shift per input power, $`G\,\eta\,4\kappa_t\kap
 
 ## hardware_gains.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `assembly_hardware_diagnostics` | monitor gain $`= \mathcal{R}\, g\, \dfrac{2^{b} - 1}{I_\mathrm{fs}}`$ codes per W (shown per microwatt), with $`\mathcal{R}`$ the responsivity in A/W, $`g`$ the gain scale, $`b`$ the ADC bits and $`I_\mathrm{fs}`$ the full-scale current; heater shift per code $`= \dfrac{dP}{dc}\, s_\mathrm{lock}\, Z`$ on up to five codes across the usable range |
 | `physics_heater_power_slope` | ideal $`dP/dc`$ in W per code at code $`c`$, with $`c_\mathrm{max} = 2^\mathrm{bits} - 1`$ and cold resistance $`R`$: voltage drive $`\dfrac{2 V_\mathrm{fs}^2\, c}{c_\mathrm{max}^2 R}`$, current drive $`\dfrac{2 I_\mathrm{fs}^2\, c\, R}{c_\mathrm{max}^2}`$, power drive $`\dfrac{P_\mathrm{fs}}{c_\mathrm{max}}`$ |
 
 ## orders.py
 
-`solver_adjacent_order_distances` places each ring's own order $`m`$ on its line, then finds the orders $`m + k`$ for $`k \ne 0`$ up to $`\lceil \mathrm{span}/\Delta f \rceil + 1`$ on both sides, where span is the frequency range of the transmit lines. The cold wavelength of each order starts from the FSR estimate and is refined with Newton steps on the plant's phase model $`\phi(\lambda)`$ (at most 50, until the step is below $`10^{-19}`$ m):
+`solver_adjacent_order_distances` places each ring's own order $`m`$ on its line, then finds the orders $`m + k`$ for $`k \ne 0`$ up to $`\lceil \mathrm{span}/\Delta f \rceil + 1`$ on both sides, where span is the frequency range of the transmit lines. The cold wavelength of each order starts from the free spectral range (FSR) estimate and is refined with Newton steps on the plant's phase model $`\phi(\lambda)`$ (at most 50, until the step is below $`10^{-19}`$ m):
 
 ```math
 \lambda_k^{(0)} = \lambda_{r0} - k\, \frac{\lambda_{r0}^2\, \Delta f}{c}, \qquad
@@ -77,6 +77,6 @@ It also reports the self-heating shift per input power, $`G\,\eta\,4\kappa_t\kap
 
 All orders are then moved by the lock shift $`c / f_\mathrm{own} - \lambda_{r0}`$. The distance of an order is the smallest $`\lvert c/\lambda_k - f_j \rvert`$ over the other transmit lines $`j`$, reported in Hz and in units of the local linewidth $`(\kappa_i + \kappa_e + \kappa_d)/(2\pi)`$ from the plant's coupled-mode conversion at that wavelength. `derive.py` warns below 2 linewidths.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_cold_ring_at_wavelengths` | evaluates the plant phase kernel for one ring at its reference temperature and bias with the heater off, and returns round-trip phase, round-trip time, both power couplings and the round-trip amplitude at each wavelength |

@@ -1,17 +1,17 @@
 # model_predictive
 
-The prediction matrices and the quadratic program solver of the `mpc` and `mpc_c` controllers. The controller classes are in [mpc.py](../mpc.py); the state estimate comes from the Kalman filter in [lqg](../lqg/README.md).
+The prediction matrices and the quadratic program (QP) solver of the model predictive control (MPC) controllers `mpc` and `mpc_c`. The controller classes are in [mpc.py](../mpc.py); the state estimate comes from the Kalman filter in [lqg](../lqg/README.md).
 
-## where to find things
+## Files
 
-| file | what it does |
+| File | What it does |
 | --- | --- |
 | [design.py](design.py) | Builds the per-ring prediction, cost and constraint matrices, and the unconstrained equivalent gain for stability checks. |
-| [box_qp.py](box_qp.py) | Solves the box-constrained quadratic program with an ADMM iteration, batched over worlds and rings. |
+| [box_qp.py](box_qp.py) | Solves the box-constrained quadratic program with an alternating direction method of multipliers (ADMM) iteration, batched over worlds and rings. |
 
-## symbols
+## Symbols
 
-| symbol | meaning | unit |
+| Symbol | Meaning | Unit |
 | --- | --- | --- |
 | $`\mathbf{z}`$ | Kalman state estimate (see lqg) | mixed |
 | $`\boldsymbol{\Phi}, \mathbf{G}, \mathbf{C}_\delta`$ | transition, heater input and detuning output of the augmented model | |
@@ -66,7 +66,7 @@ The design also precomputes the ADMM system inverse per ring, with $`\rho = k_\r
 \mathbf{M}^{-1} = \left(\mathbf{P} + \sigma \mathbf{I} + \rho\, \mathbf{A}^\top \mathbf{A}\right)^{-1}
 ```
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `helper_mpc_equivalent_gain` | the unconstrained law $`U_0 = -\mathbf{k}_z \mathbf{z} - k_p U_{-1}`$, with $`\mathbf{k}_z`$ and $`k_p`$ the first rows of $`\mathbf{P}^{-1} \mathbf{F}_q`$ and $`\mathbf{P}^{-1} \mathbf{g}_\mathrm{prev}`$ |
 | `physics_mpc_closed_loop_spectral_radius` | largest eigenvalue magnitude of that law plus the Kalman filter in closed loop with another linear plant; below 1 is stable |

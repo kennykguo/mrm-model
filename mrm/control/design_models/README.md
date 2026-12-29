@@ -1,12 +1,12 @@
 # design_models
 
-The nominal models a model-based controller designs against: the steady state of one bank at a detuning target, the detuning that gives the most modulation while staying thermally stable, and the linear delayed response around that point. [models.py](../models.py) in the parent folder assembles these into one state-space model per ring.
+The nominal models a model-based controller designs against: the steady state of one bank at a detuning target, the detuning that gives the most optical modulation amplitude (OMA) while staying thermally stable, and the linear delayed response around that point. [models.py](../models.py) in the parent folder assembles these into one state-space model per ring.
 
 Everything here evaluates the plant's own static laws (`mrm.plant` phase, optics, electrical, thermal and sensing) on the nominal design, or on a known world for verification.
 
-## where to find things
+## Files
 
-| file | what it does |
+| File | What it does |
 | --- | --- |
 | [knowledge.py](knowledge.py) | checks the `model_nominal` token, realizes the nominal design once (nominal uncertainty, no variation) and caches it, and holds the finite-difference step sizes |
 | [conditions.py](conditions.py) | `OperatingPoint` and `Conditions`, the detuning law, its inverse, the bank optics and the data-activity heat |
@@ -15,11 +15,11 @@ Everything here evaluates the plant's own static laws (`mrm.plant` phase, optics
 | [response.py](response.py) | measurement age, exact held-input discretization with and without delay, and the `LinearModel` container with its gain, frequency and step responses |
 | [\_\_init\_\_.py](__init__.py) | package docstring only |
 
-## symbols
+## Symbols
 
-| symbol | meaning | unit |
+| Symbol | Meaning | Unit |
 | --- | --- | --- |
-| $`\delta`$ | detuning $`\lambda_\mathrm{res} - \lambda_\mathrm{line}`$, with $`\lambda_\mathrm{res}`$ averaged over the two NRZ levels | m |
+| $`\delta`$ | detuning $`\lambda_\mathrm{res} - \lambda_\mathrm{line}`$, with $`\lambda_\mathrm{res}`$ averaged over the two data levels (non-return-to-zero, NRZ) | m |
 | $`T_R, T_H`$ | ring and heater temperature | K |
 | $`P_H, P_\mathrm{abs}, P_\mathrm{drop}`$ | heater power, absorbed optical power, drop (monitor) power | W |
 | $`G`$ | DC thermal gain from each heat source to each observer | K/W |
@@ -31,7 +31,7 @@ Finite-difference steps: 2 mK in temperature, 0.1 pm in rigid detuning, 8 codes 
 
 ## conditions.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `assembly_conditions_from_config` | line wavelengths $`\lambda = c/f`$; chip power per line $`P_\mathrm{laser} \cdot T_\mathrm{in} \cdot \mathrm{scale}`$; base temperature from the operating point, else scenario ambient, else 298.15 K; the two NRZ junction levels from bias and swing; transition density from the operating point, else the config, else $`2p(1-p)`$ with ones density $`p`$ |
 | `physics_resonance_detuning_m` | $`\delta = \lambda_\mathrm{cold} + \tfrac{1}{2}(\Delta\lambda_\mathrm{lo} + \Delta\lambda_\mathrm{hi}) - \lambda_\mathrm{line}`$, where the two shifts are the plant's resonance shift at $`T_R`$ for each NRZ level and the line is the ring's assigned one |
@@ -50,7 +50,7 @@ G_{\mathrm{ring},\mathrm{heater}}\, \mathbf{P}_H &= \mathbf{T}_R - T_\mathrm{bas
 \end{aligned}
 ```
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_physics_world_thermal_dc_gain` | $`G`$ of one world, shape (observers, sources) |
 | `_solver_heater_temperatures` | heater temperatures at the static point. Returns $`T_R`$ when the round-trip loss does not depend on heater temperature; otherwise 3 fixed-point passes of optics, data heat and the heater solve above |
@@ -66,9 +66,9 @@ Z_\mathrm{opt}\, \frac{dP_\mathrm{abs}}{dT_R} < 1 - \mathrm{margin}
 
 ## equilibrium.py
 
-`_HeaterLaw` is the ideal DAC and driver law of one world.
+`_HeaterLaw` is the ideal digital-to-analog converter (DAC) and driver law of one world.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_HeaterLaw.physics_dac_drive` | normalized drive at a float code by linear interpolation between the two neighbouring integer codes, $`u = u_\mathrm{lo} + \mathrm{frac}\,(u_\mathrm{hi} - u_\mathrm{lo})`$, with an ideal DAC (no bit errors, no bow) |
 | `_HeaterLaw.physics_heater_power_and_current`, `_HeaterLaw.physics_heater_power` | the plant's heater power and current at that drive and heater temperature, with no in-tick self-heating |
@@ -85,7 +85,7 @@ Z_\mathrm{opt}\, \frac{dP_\mathrm{abs}}{dT_R} < 1 - \mathrm{margin}
 
 It also reports:
 
-| quantity | equation |
+| Quantity | Equation |
 | --- | --- |
 | supply scale | $`\min\big(1,\ \sqrt{P_\mathrm{max}/\sum P},\ I_\mathrm{max}/\sum I\big)`$, each term applied only when its limit is exceeded; below 1 the supply cannot deliver the point |
 | OMA | $`\lvert P_\mathrm{out,1} - P_\mathrm{out,0} \rvert`$ on the ring's line at the bus output |
@@ -118,7 +118,7 @@ x_{k+1} = \Phi\, x_k + \Gamma_0\, u_{k-q} + \Gamma_1\, u_{k-q-1}, \qquad \Gamma_
 
 $`\Gamma_1`$ is zero when $`r = 0`$.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `LinearModel.helper_loop_delay_s` | $`\tau = (\tau_u + \tau_m)\, dt`$, command delay plus measurement age in ticks times the tick length |
 | `LinearModel.solver_static_gain` | continuous DC gain $`D_c - C_c A_c^{-1} B_c`$ |

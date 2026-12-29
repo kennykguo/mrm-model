@@ -1,10 +1,10 @@
 # aligned_thermal_fade
 
-An opt-in version of the tuned controller for optical fades and monitor dark current. It builds on the tuned core in [../arm2.py](../arm2.py) and replaces a few of its steps on the instance: the block step, the Kalman filter, the supervisor, the capture and the output stage.
+An opt-in version of the tuned thermal lock controller that also handles optical fades (a drop in laser power shared by the rings) and monitor dark current (photodiode current with no light). It builds on the tuned core in [../arm2.py](../arm2.py) and replaces a few of its steps: the block step, the Kalman filter, the supervisor, the capture and the output stage.
 
-## where to find things
+## Files
 
-| file | what it does |
+| File | What it does |
 | --- | --- |
 | [__init__.py](__init__.py) | Registers the `aligned_thermal_fade` core and the `tlc_software_strict_aligned_thermal_fade` controller, stacks the pieces below in order, and adds the scan, capture, dark offset and fade fields to the telemetry. |
 | [power_recovery.py](power_recovery.py) | The fade core. Detects a deep fade shared by most rings, predicts the detuning lost with the self-heating, and sweeps each ring's heater to find its line again. |
@@ -13,11 +13,11 @@ An opt-in version of the tuned controller for optical fades and monitor dark cur
 | [neighbor_hold.py](neighbor_hold.py) | While a ring's dark offset is active, drives its heater from a line fitted to an adjacent ring's command. |
 | [moderate_fade.py](moderate_fade.py) | Finds a moderate shared fade at sample resolution and rescales the laser power in the controller's model while the rings keep tracking. |
 
-## symbols
+## Symbols
 
-| symbol | meaning | unit |
+| Symbol | Meaning | Unit |
 | --- | --- | --- |
-| $`y`$ | block-mean monitor level of a ring | FS |
+| $`y`$ | block-mean monitor level of a ring | FS (fraction of full scale) |
 | $`y_0, y_1, y_2`$ | lock-in DC level, own-tone fundamental and second harmonic | FS |
 | $`y_{0b}`$ | DC level of the latest 100 us block | FS |
 | $`D(\delta)`$ | data-averaged drop lineshape $`L_\mathrm{avg}(\delta;\, \gamma, m)`$ from [../core/](../core/README.md), with $`m = 0`$ for a squelched ring | 1 |
@@ -34,7 +34,7 @@ An opt-in version of the tuned controller for optical fades and monitor dark cur
 
 A fade is declared when more than half the rings are tracking or held, have $`u > 0.04`$, and read below `fade_ratio` of their reference for two blocks in a row. Each such ring then sweeps.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_helper_block_monitor_level` | mean of the samples with $`0 \le y < 1 - 2^{-b}`$ ($`b`$ ADC bits), NaN when fewer than $`\max(3, S / 2)`$ of the $`S`$ samples qualify |
 | `_physics_target_drop_level` | $`D_t = L_\mathrm{avg}(\delta_t;\, \gamma, m)`$ |
@@ -57,7 +57,7 @@ $`\theta_k`$ is the detuning change carried by path $`k`$ (GHz), $`\Delta\theta_
 
 `_helper_scan_sweep` moves the heater code once per block through three stages and fails after `search_timeout_s`, returning to the start code.
 
-| stage | rule |
+| Stage | Rule |
 | --- | --- |
 | up | step up by `scan_step_codes`. The peak is recorded once the code is 300 above the start. Go to map when $`y_\mathrm{peak} \ge 0.30\, y_\mathrm{start}`$ and $`y < 0.975\, y_\mathrm{peak}`$ |
 | map | step down by `probe_step_codes`, still recording the peak. Go to return when $`y_\mathrm{peak} \ge 0.50\, y_\mathrm{start}`$, at least 8 steps have passed, the code is 100 below the peak code and $`y < 0.94\, y_\mathrm{peak}`$ |
@@ -78,7 +78,7 @@ The stored heater-detuning history is shifted by the change of the model's heate
 
 The offset is detected by comparing the measured DC level with the DC level the tone amplitude implies. A ring with an active offset is corrected by its own four-state filter.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_physics_lineshape_harmonic_moments` | moments of $`D(\delta + a\, w(\theta))`$ over 24 dither phases, with $`w = \cos\theta`$ for a sine: $`F_0 = \langle D \rangle`$, $`F_1 = 2 \langle D \cos\theta \rangle`$, $`F_2 = 2 \langle D \cos 2\theta \rangle`$ |
 | `solver_predict_ring_states` | base prediction, then the offset covariance follows the drift integration, $`C_{\delta o} \leftarrow C_{\delta o} + T_s C_{r o}`$, and the offset variance grows by $`0.005^2`$ per step when active and $`0.0001^2`$ otherwise, capped at $`0.08^2`$ |
@@ -121,7 +121,7 @@ with innovation $`\nu`$, cross covariance $`C = \sum_i W^c_i\, dX_i\, dZ_i^\top`
 
 ## strict_capture.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `helper_peak_scale_ratio` | fade ratio seen by one ring, $`\rho = y_\mathrm{peak} / (D(0)\, s_0)`$ |
 | `helper_corroborate_shared_fade` | shared ratio $`\rho_g`$ of the rings whose sweeps started on the same step. Votes are the ratios in $`[0.15, 1.05]`$ of rings in the return stage without an active dark offset, and at least two are needed. If every such ring has voted and the largest is within 12 % of the smallest, $`\rho_g`$ is the median. Otherwise, after $`2 T_w`$, it is the median of the highest group of two or more votes within $`[0.91\, \rho_\mathrm{top}, \rho_\mathrm{top}]`$ |
@@ -143,7 +143,7 @@ The capture is verified when $`f \ge 0.008`$ and $`\lvert e \rvert \le 0.035`$. 
 
 ## neighbor_hold.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_helper_fit_adjacent_ring_command` | least-squares line through at least 100 past blocks in which every ring tracked, with $`x`$ the neighbour's command and $`y`$ this ring's: $`a = \sum (x - \bar{x})(y - \bar{y}) / \sum (x - \bar{x})^2`$, $`b = \bar{y} - a \bar{x}`$. Both commands must span at least 0.012. A fit is accepted when $`0.25 < a < 5`$ and its rms residual is below 8 % of the span of $`y`$. Of the two neighbours the smaller residual wins |
 | `helper_produce_with_guard` | for a ring with an active offset that is at least 0.02 FS or was detected before a HOLD, and that is not sweeping: $`u_i = \mathrm{clip}(b + a\, u_\mathrm{neighbour},\ 0,\ u_\mathrm{high})`$, with $`u_\mathrm{high}`$ the highest command in the fit history, which also becomes the ring's ceiling. If the neighbour is itself dark or not tracking, the ring holds its last command |
@@ -152,7 +152,7 @@ The history covers 0.04 s and is filled only while all rings track with no activ
 
 ## moderate_fade.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `ModerateFade.helper_recalibrate_on_shared_fade` | block-ratio test and the model correction. The equations are listed below the table |
 | `SampleAlignedFade.helper_recalibrate_on_shared_fade` | finds the fade edge inside the sample stream. Each sample is divided by the mean of the six samples before it. The edge is the first sample where at least $`\lceil 2N/3 \rceil`$ settled rings read between 0.84 and 0.97 and none reads below 0.65. The reference is the mean of up to two spans before the edge, and the faded level is the first span after it, a span being $`\max(6,\ \mathrm{round}(72\,\mathrm{us} \cdot f_\mathrm{pd}))`$ samples. An edge within two samples of the block start uses the block-ratio test directly |

@@ -1,24 +1,24 @@
 # extraction
 
-Offline solvers that write device data for the simulator: waveguide modes, ring to bus coupling, heat conduction, and the reduction of the heat model to a few time constants. The runtime reads the saved JSON and NPZ artifacts and never imports this folder.
+Offline solvers that write device data for the simulator: waveguide modes, ring to bus coupling, heat conduction, and the reduction of the heat model to a few time constants. The simulator reads the saved JSON and NPZ files and never imports this folder, so look here only to regenerate or check that data.
 
-## where to find things
+## Files
 
-| file | what it does |
+| File | What it does |
 | --- | --- |
-| [common.py](common.py) | re-exports the shared pieces of `mode_study/` (cross-sections, material indices, meshes, the FEM mode solver, artifact I/O) under one name; no math of its own |
+| [common.py](common.py) | re-exports the shared pieces of `mode_study/` (cross-sections, material indices, meshes, the finite-element (FEM) mode solver, file I/O) under one name; no math of its own |
 | [modes.py](modes.py) | command line for the mode extraction; runs the bend study and one extraction per cross-section from `mode_study/` |
 | [mode_study/](mode_study/README.md) | finite element mode solver for straight and bent guides, and the quantities taken from the modes |
 | [coupling.py](coupling.py) | command line and driver for the coupler extraction; builds the power coupling tables, picks the through and drop gaps, and takes the derivatives |
 | [coupler_fields.py](coupler_fields.py) | samples the bus and ring mode fields on a grid and computes the coupling by field overlap (method A) and by supermodes (method B) |
-| [coupler_validation.py](coupler_validation.py) | repeats methods A and B on a 2-D effective index model and compares them with full wave Meep (method C) |
+| [coupler_validation.py](coupler_validation.py) | repeats methods A and B on a 2-D effective index model and compares them with a full-wave Meep simulation (method C) |
 | [thermal_fem.py](thermal_fem.py) | command line for the heat study; runs the stages `extract`, `uncertainty`, `analytic`, `3d`, `val8`, `propagate` from `heat_study/` |
 | [heat_study/](heat_study/README.md) | finite element heat conduction of a ring in its chip stack, and the fit of its reduced thermal response |
 | [mor.py](mor.py) | model order reduction: rational Krylov projection of the heat model, and the shared pole fit that the runtime reads |
 
-## symbols
+## Symbols
 
-| symbol | meaning | unit |
+| Symbol | Meaning | Unit |
 | --- | --- | --- |
 | $`\lambda`$, $`k_0 = 2\pi/\lambda`$ | wavelength, vacuum wavenumber | um, rad/um |
 | $`R`$, $`w`$, $`g_0`$ | ring centreline radius, guide width, closest edge to edge gap | um |
@@ -68,7 +68,7 @@ where $`\Delta\varepsilon_i = n_\mathrm{si}^2 - \varepsilon_\mathrm{bg}(y)`$ ove
 
 from $`-z_\mathrm{max}`$ to $`z_\mathrm{max}`$, with $`z_\mathrm{max} = \min\left(0.8R, \sqrt{2.8\,(R + w_r/2)}\right)`$ by default. The outputs are $`K^2 = \lvert T_{10} \rvert^2`$, $`t^2 = \lvert T_{00} \rvert^2`$, the power balance $`\mathbf{c}^H \mathbf{P}_\mathrm{end} \mathbf{c}`$ for unit bus input (about 1), and the first order value $`-j\int K_{rb}\,dz`$.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_physics_cross_power_overlap` | the $`P_{ji}`$ sum above over grid cells of area $`dA`$ |
 | `CouplerGeom.physics_background_permittivity` | $`\varepsilon_\mathrm{bg}(y)`$: $`n_\mathrm{box}^2`$ for $`y < 0`$, $`n_\mathrm{si}^2`$ inside the slab, $`n_\mathrm{clad}^2`$ above; $`n_\mathrm{clad}^2`$ everywhere in the 2-D model |
@@ -94,7 +94,7 @@ $`r_\mathrm{phase}`$ is $`R`$ by default (or the outer edge, or the gap centre).
 
 `io_extract_coupling` runs method A over the gap table, calls `solver_design_gaps`, checks grid and mesh convergence at the through gap, fills the $`K^2(\lambda, g)`$ table, and takes central differences of $`\ln K^2`$ in wavelength, gap, width, film and slab thickness.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_power_coupling_for_q` | per pass coupling for a decay rate Q, $`K^2 = 1 - \exp\left(-2\pi f / (\mathrm{FSR}\cdot Q)\right)`$ with $`f = c/\lambda`$ |
 | `_helper_interp_gap_for_k2` | gap at a target $`K^2`$ by PCHIP interpolation of the gap against $`\ln K^2`$; outside the table, a straight line in $`\ln K^2`$ through the two end points |
@@ -116,7 +116,7 @@ Each $`Q_e`$ or $`Q_d`$ goes through `_solver_gap_for_q`. The drop gaps use the 
 
 ## coupler_validation.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_effective_index_model_indices` | indices of the 2-D model: core $`n_1`$ is the TE slab index of the full film; cladding $`n_2`$ is the TE slab index of the slab (rib) or the cladding index (strip) |
 | `physics_meep2d_coupling` | runs the 2-D Meep script once per gap and resolution; the script reports $`K^2 = \lvert c_\mathrm{ring} \rvert^2 / \lvert c_\mathrm{in} \rvert^2`$ and $`t^2 = \lvert c_\mathrm{bus} \rvert^2 / \lvert c_\mathrm{in} \rvert^2`$ from mode monitor coefficients at five frequencies |
@@ -141,7 +141,7 @@ and the runtime form is a Foster sum with poles shared by every source and obser
 H(s) = \sum_k \frac{r_k}{1 + s\tau_k}
 ```
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `Foster.physics_dc_gain` | $`H(0) = \sum_k r_k`$ |
 | `Foster.physics_frequency_response` | $`H(j 2\pi f) = \sum_k r_k / (1 + j 2\pi f \tau_k)`$ |

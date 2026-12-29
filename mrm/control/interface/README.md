@@ -2,11 +2,11 @@
 
 The boundary between a controller and a simulated bank. The simulator hands a controller a fixed `ControllerSpec` at reset and an `Observation` at every update, and takes back integer command arrays by channel name. [api.py](../api.py) in the parent folder re-exports everything here.
 
-This folder is mostly bookkeeping: shapes, ownership, timing in whole ticks and array layouts. The few formulas are listed at the end.
+This folder is mostly bookkeeping: shapes, ownership, timing in whole ticks and array layouts. The few equations are listed at the end.
 
-## where to find things
+## Files
 
-| file | what it does |
+| File | What it does |
 | --- | --- |
 | [facts.py](facts.py) | the hardware facts a controller may read: `DacFacts`, `AdcFacts` and `TempSensorFacts`, the schedule and out-of-range options, and the interface error types |
 | [specification.py](specification.py) | `ControllerSpec`: sizes, tick and update timing, converter facts, declared channels and who owns each actuator, bus order, the nominal line grid and knowledge-filtered design. Built from hardware facts or from a model configuration, with a fingerprint that does not depend on seeds or worlds |
@@ -18,13 +18,13 @@ This folder is mostly bookkeeping: shapes, ownership, timing in whole ticks and 
 | [packet_fields.py](packet_fields.py) | index constants of the packed spec header and the fast-kernel arrays, and lookups for a channel's offset or a controller parameter in those arrays |
 | [\_\_init\_\_.py](__init__.py) | package docstring only |
 
-## shapes and timing
+## Shapes and timing
 
-Channel arrays start with the world axis. $`B`$ is simulated worlds, $`N`$ rings per world, $`L`$ laser lines, $`M`$ the most monitor samples one update can receive per ring, and $`S`$ temperature sensors. One tick lasts `tick_s` seconds and a controller update spans `period_ticks` ticks. A command issued at tick $`k`$ reaches the command register at $`k`$ plus the controller's `latency_ticks`; the device then applies its own DAC delay, slew limit and settling.
+Channel arrays start with the world axis. $`B`$ is simulated worlds, $`N`$ rings per world, $`L`$ laser lines, $`M`$ the most monitor samples one update can receive per ring, and $`S`$ temperature sensors. One tick lasts `tick_s` seconds and a controller update spans `period_ticks` ticks. A command issued at tick $`k`$ reaches the command register at $`k`$ plus the controller's `latency_ticks`; the device then applies its own digital-to-analog converter (DAC) delay, slew limit and settling.
 
-## formulas
+## Equations
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `ControllerSpec.helper_period_s`, `ControllerSpec.helper_rate_hz` | controller period $`T_s = \mathrm{period\ ticks} \cdot \mathrm{tick}`$ in s and update rate $`1/T_s`$ |
 | `ControllerSpec.helper_active_ring_at_tick` | under `round_robin`, update index $`j = \lfloor (\mathrm{tick} - \mathrm{phase}) / \mathrm{period} \rfloor`$ selects ring $`j \bmod N`$; otherwise -1, meaning all rings |

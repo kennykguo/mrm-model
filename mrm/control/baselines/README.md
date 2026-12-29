@@ -1,13 +1,13 @@
 # baselines
 
-The shipped ring controllers: heater feedback locks, dither and extremum seeking locks, sweep acquisition, the WDM bank supervisor and the two model-based controllers. Each one reads monitor codes and writes heater (and sometimes bias) codes through the interface in `mrm/control/api.py`; none of them reads the true device state.
+The shipped ring controllers: heater feedback locks, dither and extremum seeking locks, sweep acquisition, the supervisor that brings up a whole wavelength-division multiplexed (WDM) bank, and the two model-based controllers. Look here to pick a controller by its registered name or to see the law it implements. Each one reads monitor codes and writes heater (and sometimes bias) codes through the interface in `mrm/control/api.py`; none of them reads the true device state.
 
-## where to find things
+## Files
 
-| file | what it does |
+| File | What it does |
 | --- | --- |
 | [\_\_init\_\_.py](__init__.py) | Imports every module so each controller registers its name. |
-| [pi_lock.py](pi_lock.py) | `pi_lock` and `pi_lock_c`: hold a fraction of the measured monitor peak with heater PI feedback. |
+| [pi_lock.py](pi_lock.py) | `pi_lock` and `pi_lock_c`: hold a fraction of the measured monitor peak with heater proportional-integral (PI) feedback. |
 | [proportional_integral/](proportional_integral/README.md) | Gain design, per-ring state machine and compiled twin of the PI lock. |
 | [feedforward.py](feedforward.py) | `feedforward_pi`: the PI lock plus a die temperature feedforward on the heater code. |
 | [midranging.py](midranging.py) | `midranging`: fast bias loop holds the monitor, slow heater loop brings the bias back to mid-range. |
@@ -22,26 +22,26 @@ The shipped ring controllers: heater feedback locks, dither and extremum seeking
 | [wdm_parameters.py](wdm_parameters.py) | `WdmParams`, the supervisor settings. |
 | [wdm_line_labels.py](wdm_line_labels.py) | Stores each ring's swept resonance map and labels its events with line indices. |
 | [wdm_line_plan.py](wdm_line_plan.py) | Picks the target resonance of a line and plans which ring takes which line. |
-| [kalman_lqg.py](kalman_lqg.py) | Entry module of `kalman_lqg` and `kalman_lqg_c`; re-exports the lqg folder. |
-| [lqg/](lqg/README.md) | Kalman filter and LQR design, the observer step and its one-time acquisition. |
-| [mpc.py](mpc.py) | `mpc` and `mpc_c`: the Kalman estimator with a constrained finite-horizon heater law. |
-| [model_predictive/](model_predictive/README.md) | MPC prediction and cost matrices and the box QP solver. |
+| [kalman_lqg.py](kalman_lqg.py) | Entry module of `kalman_lqg` and `kalman_lqg_c`; re-exports the lqg folder (LQG: linear quadratic Gaussian control, a Kalman filter with a linear quadratic regulator). |
+| [lqg/](lqg/README.md) | Kalman filter and linear quadratic regulator (LQR) design, the observer step and its one-time acquisition. |
+| [mpc.py](mpc.py) | `mpc` and `mpc_c`: model predictive control (MPC), the Kalman estimator with a constrained finite-horizon heater law. |
+| [model_predictive/](model_predictive/README.md) | MPC prediction and cost matrices and the solver of its box-constrained quadratic program (QP). |
 
-## symbols
+## Symbols
 
-| symbol | meaning | unit |
+| Symbol | Meaning | Unit |
 | --- | --- | --- |
 | $`T`$ | controller period, `spec.helper_period_s` | s |
 | $`u`$ | heater code (centre code for the dither locks) | codes |
-| $`y`$ | monitor block mean of this step | ADC codes |
-| $`u_\mathrm{min}, u_\mathrm{max}`$ | heater DAC code range | codes |
+| $`y`$ | monitor block mean of this step | analog-to-digital converter (ADC) codes |
+| $`u_\mathrm{min}, u_\mathrm{max}`$ | code range of the heater digital-to-analog converter (DAC) | codes |
 | $`A`$ | dither amplitude | codes |
 | $`S_1, S_2`$ | demodulated slope and curvature of the monitor against the dithered code | ADC codes per code, per code squared |
 | $`y_\mathrm{dc}`$ | monitor level at the dither centre | ADC codes |
 
 Every controller rounds its command to a whole code and clamps it to the DAC range. A step with no new valid monitor sample holds state and output.
 
-## fall detection and recapture
+## Fall detection and recapture
 
 `pi_lock`, `dither_lockin`, `bias_dither` and both extremum seekers share one recovery rule, each with its own copy of the code. With $`h_\mathrm{max}`$ the largest of the last `jump_steps` readings and $`y_\mathrm{ref}`$ the peak or DC level before the fall, a fall is
 
@@ -55,7 +55,7 @@ h_\mathrm{max} - y > f_\mathrm{fall}\, y_\mathrm{ref} \quad \text{and} \quad y <
 
 The control law is in [proportional_integral](proportional_integral/README.md): error $`e = (y - fM) / \lvert s \rvert \cdot \sigma(u)`$ and a velocity PI clamped to the code range. This file holds the `Params`, the Python and compiled controller classes and the telemetry.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_helper_pi_telemetry` | `error_norm` $`= y/M - f`$; `locked` after `lock_steps` readings with $`\lvert y/M - f \rvert`$ below `lock_tol`; detuning estimate by Lorentzian inversion, $`\tfrac{1}{2}\, \mathrm{FWHM} \sqrt{1 / \max(y/M, 10^{-9}) - 1}`$ in pm, NaN without linewidth knowledge |
 
@@ -63,7 +63,7 @@ The control law is in [proportional_integral](proportional_integral/README.md): 
 
 `FeedForwardPI` runs the PI lock on its integrator $`u`$ and adds a correction $`u_\mathrm{ff}`$ from the die temperature sensor. The applied code is $`\mathrm{clip}(\mathrm{round}(u + u_\mathrm{ff}),\ u_\mathrm{min},\ u_\mathrm{max})`$. The reference temperature is latched when a ring enters LOCK, so $`\Delta T = \hat{T} - T_\mathrm{ref}`$ starts at zero.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_physics_feedforward_sensitivity` | $`K_\mathrm{ff}`$ in codes per K. Calibrated: $`k \cdot K_\mathrm{cal} \cdot u_\mathrm{ref} / \max(u, 1)`$. Nominal: $`k \cdot (d\lambda/dT) / (\mathrm{pm\ per\ code\ at\ } u)`$. $`k`$ is `ff_scale` |
 | `_physics_feedforward_codes` | quadratic heater law: $`u_\mathrm{ff} = \sqrt{\max(u^2 - 2 u K_\mathrm{ff}(u) \Delta T,\ 0)} - u`$. Linear law: $`u_\mathrm{ff} = -K_\mathrm{ff} \Delta T`$. Then clipped to $`[u_\mathrm{min} - u,\ u_\mathrm{max} - u]`$. The gain is evaluated at $`u`$, not at $`u + u_\mathrm{ff}`$ |
@@ -127,7 +127,7 @@ In both modes $`\Delta u`$ is limited to $`\pm`$ `max_step_codes`, the centre is
 
 The dither is on the junction bias, so it runs at the monitor sample rate instead of the controller rate.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `helper_bias_dither_fast_kernel` | once per released monitor sample: adds the sample to the current phase (dropping `blank_samples` after each change), closes the phase mean after `samples_per_phase`, and writes the bias offset $`+A,\ 0,\ -A,\ 0`$ |
 | `_helper_update_cycle_estimates` | the same $`S_1`$, $`S_2`$ and $`y_\mathrm{dc}`$ as dither_lockin, per bias code, plus the ratio $`r = S_1 A / y_\mathrm{dc}`$ and $`\varepsilon = S_2\, y_\mathrm{dc} / S_1^2`$ (NaN unless $`S_1 < 0`$) |
@@ -187,12 +187,12 @@ $`\varphi`$ is `phase_rad` (plant lag at the dither frequency) and $`g`$ is `gai
 
 `BitStatLock.step` uses `RampFSM` as the inner monitor loop and adds two threshold trackers per ring. $`W`$ is the comparator window in bits, $`\rho`$ the ones density `tx.ones_count / tx.bits`, and $`n_\mathrm{hi}`$ the number of bits at the brighter level: $`W(1 - \rho)`$ when `one_is_red`, else $`W \rho`$; $`n_\mathrm{lo} = W - n_\mathrm{hi}`$. The trackers take turns and aim for the median of each level:
 
-| tracker | target count above its threshold |
+| Tracker | Target count above its threshold |
 | --- | --- |
 | upper, $`t_\mathrm{hi}`$ | $`\tfrac{1}{2} n_\mathrm{hi}`$ |
 | lower, $`t_\mathrm{lo}`$ | $`n_\mathrm{hi} + \tfrac{1}{2} n_\mathrm{lo}`$ |
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_helper_update_threshold_tracker` | $`t \leftarrow \mathrm{clip}(t + \mathrm{sign}(\mathrm{above} - \mathrm{target}) \cdot \Delta,\ 0,\ t_\mathrm{max})`$. The step $`\Delta`$ grows by 1.5 after three moves in the same direction, halves on a reversal, and stays within `step_min_codes` and `step_max_frac` of the peak height |
 
@@ -218,7 +218,7 @@ $`D_\mathrm{last}`$ is the last eye opening measured with good data.
 
 `WdmSupervisor.step` moves each world through WAIT, MAP, ASSIGN, ACQUIRE and TRACK. Rings are mapped and acquired one at a time in bus order; the per-ring sweeps and locks are `RampFSM`.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_physics_heater_power_w` | nominal heater power $`P_n`$ (W) of each code: wraps `physics_heater_power_w` of [../startup/](../startup/README.md); `None` when the heater law or its full-scale power is not known |
 | `_physics_heater_current_a` | nominal heater current $`I_n`$ (A) of each code: wraps `physics_heater_current_a` of [../startup/](../startup/README.md); `None` when the heater law or the cold resistance is not known |
@@ -235,7 +235,7 @@ $`D_\mathrm{last}`$ is the last eye opening measured with good data.
 
 `_helper_plan_line_assignment` is the assignment rule. The cost of giving line $`m`$ to ring $`n`$ is the drive $`w_{n,m}`$ of the ring's lowest resonance labelled $`m`$ at or above `w_min_target` (`_helper_target_index`), infinite when it has none. $`\ell_n`$ is the declared line of ring $`n`$ and $`L`$ the number of lines.
 
-| policy | rule |
+| Policy | Rule |
 | --- | --- |
 | fixed | every ring keeps $`\ell_n`$ |
 | cyclic | candidate barrel shifts $`\ell_n \to (\ell_n + k) \bmod L`$. Try $`k = 0`$ first, then the others in order of total drive $`\sum_n w_{n,(\ell_n + k) \bmod L}`$ (a missing resonance counts as 10). Take the first shift where every ring has a resonance and the codes at $`w + 2 \Delta w_\mathrm{acq}`$ pass the supply budget. If none passes, take the shift with the smallest finite total drive |
@@ -243,14 +243,14 @@ $`D_\mathrm{last}`$ is the last eye opening measured with good data.
 
 The policy falls back to fixed when the controller does not own `tx.assignment`.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_physics_table_drive_shift` | shift of factory table drives for the present die temperature: $`\Delta w = -(T_\mathrm{die} - T_\mathrm{cal}) \cdot (d\lambda/dT) / (d\lambda/dw)`$ |
 | `_helper_ring_events` | with a factory table, floor drives are placed 40% into the gap above the previous event |
 
 ## wdm_line_labels.py
 
-`_helper_take_ring_map` sorts the events of a finished map sweep by drive and flags a ring as captured at start when its first reading sits more than 0.3 of the median event height above the lowest floor. `_helper_label_fresh_map` and `_helper_label_bank` call the pattern fits in `mrm/control/calibration.py` (`solver_label_lines_by_pattern`, `solver_label_bank_by_pattern`); a fresh single-ring map is fitted within $`\pm 1.5\%`$ of the FSR and $`\pm 0.15`$ of the curvature of an earlier fit when one exists.
+`_helper_take_ring_map` sorts the events of a finished map sweep by drive and flags a ring as captured at start when its first reading sits more than 0.3 of the median event height above the lowest floor. `_helper_label_fresh_map` and `_helper_label_bank` call the pattern fits in `mrm/control/calibration.py` (`solver_label_lines_by_pattern`, `solver_label_bank_by_pattern`); a fresh single-ring map is fitted within $`\pm 1.5\%`$ of the free spectral range (FSR) and $`\pm 0.15`$ of the curvature of an earlier fit when one exists.
 
 ## wdm_parameters.py
 
@@ -272,7 +272,7 @@ with the gains from the Riccati equations described there.
 
 `LinearMPC` inherits the estimator and acquisition of `KalmanLQG` and replaces the feedback law. Each step it solves the QP of [model_predictive](model_predictive/README.md) for the command deviations $`\mathbf{U}`$ and applies only the first one.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `assembly_mpc_controller_design` | slew limit per step $`s = \max(1,\ \lfloor \min(s_\mathrm{set},\ \dot{c}_\mathrm{hw}\, T) \rfloor)`$ with $`s_\mathrm{set}`$ = `slew_codes_per_step` (500) and $`\dot{c}_\mathrm{hw}`$ the nominal hardware slew in codes per second when known |
 | `_helper_qp_bounds` | code box $`u_\mathrm{min} + m - u_0 \le U_i \le u_\mathrm{max} - m - u_0`$ ($`m`$ = `code_margin`) and slew box $`\lvert U_i - U_{i-1} \rvert \le s`$, the first one measured from the previous command |

@@ -1,10 +1,10 @@
 # mrm
 
-A simulator for a bank of silicon microring modulators and the controller that keeps each ring locked to its laser line. Every folder has its own README that lists its files and the equations its functions implement. Start here to find the right folder.
+A simulator for a bank of silicon microring modulators and the controller that keeps each ring locked to its laser line. Each folder has its own README listing its files and the equations its functions implement; start here to find the right folder.
 
-## where to find things
+## Files
 
-| folder or file | what it does |
+| Folder or file | What it does |
 | --- | --- |
 | [plant/](plant/README.md) | the physics of the ring bank: ring optics, heat flow, heaters, junction drive, laser lines, sensors and data traffic |
 | [waveform/](waveform/README.md) | the fast dynamics of one ring under data bits over a short time window |
@@ -22,7 +22,7 @@ A simulator for a bank of silicon microring modulators and the controller that k
 | [cli.py](cli.py) | builds the `mrm` command line from the commands each folder registers |
 | [\_\_init\_\_.py](__init__.py) | package glossary and the lazy import of the experiment runner |
 
-## how the pieces connect
+## How the pieces connect
 
 A preset and its uncertainty choices become one sampled device, called a world. The plant advances that device one tick at a time (1 µs by default). The scenario supplies the disturbances for each tick. On controller edges the controller reads sensor codes and returns heater and bias codes. The true temperatures, detunings and powers stay hidden from the controller and are used only for scoring.
 
@@ -32,7 +32,7 @@ Inside the code every quantity is in SI: m, s, W, K, Hz, A, V, rad, J. Hz always
 
 Constants: $`c_0 = 299\,792\,458\ \mathrm{m/s}`$, $`q = 1.602\,176\,634 \times 10^{-19}\ \mathrm{C}`$, $`h = 6.626\,070\,15 \times 10^{-34}\ \mathrm{J\,s}`$, $`k_B = 1.380\,649 \times 10^{-23}\ \mathrm{J/K}`$, $`\varepsilon_0 = 8.854\,187\,8128 \times 10^{-12}\ \mathrm{F/m}`$, $`T_0 = 273.15\ \mathrm{K}`$.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_kelvin_from_celsius` | $`T = T_C + T_0`$ |
 | `physics_celsius_from_kelvin` | $`T_C = T - T_0`$ |

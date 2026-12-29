@@ -1,10 +1,10 @@
 # heat_study
 
-Offline finite element heat conduction study of the ring, its heater and the neighbouring sites. It solves the full stack once, reduces the result to a shared set of decaying modes, checks that reduction against the unreduced model, and writes the `thermal_rom/1` files that the runtime thermal plant loads. The stages are run from [../thermal_fem.py](../thermal_fem.py) and the reduction and fitting routines live in [../mor.py](../mor.py).
+Offline finite-element (FEM) heat conduction study of the ring, its heater and the neighbouring sites. It solves the full stack once, reduces the result to a shared set of decaying modes, checks that reduction against the unreduced model, and writes the reduced-order model (ROM) files, format `thermal_rom/1`, that the simulator's thermal model loads. The stages are run from [../thermal_fem.py](../thermal_fem.py) and the reduction and fitting routines live in [../mor.py](../mor.py).
 
-## where to find things
+## Files
 
-| file | what it does |
+| File | What it does |
 | --- | --- |
 | [settings.py](settings.py) | `RunOptions`: mesh levels, pole count, Krylov shifts per decade, time steps per level and 3-D mesh sizes, with a coarse set for quick runs. |
 | [device.py](device.py) | `ThermalConfig` (geometry, stack, boundary and site assumptions with their provenance), the source and observer names, and the material table. |
@@ -18,14 +18,14 @@ Offline finite element heat conduction study of the ring, its heater and the nei
 | [layered_check.py](layered_check.py) | Exact solution of a laterally infinite layered stack and its comparison with the FEM on a structured mesh. |
 | [mesh3d.py](mesh3d.py) | 3-D shapes, tetrahedral mesh, `Fem3D`, the iterative solver and the reduced 3-D response of one ring or a bank. |
 | [bank_check.py](bank_check.py) | Compares an eight ring 3-D bank with the single ring axisymmetric responses placed at the bank distances. |
-| [imec.py](imec.py) | Replicates a published imec ring (heater and waveguide times, tuning efficiency) as validation targets VAL-8a to VAL-8e. |
+| [imec.py](imec.py) | Replicates a published imec ring (heater and waveguide times, tuning efficiency) for the thermal validation targets (VAL-8a to VAL-8e). |
 | [artifacts.py](artifacts.py) | Reads and writes the `.npz` and its JSON sidecar with a sha256 check, and compares the FEM heater gain with measured heater efficiency. |
 | [sidecars.py](sidecars.py) | Refreshes sidecar fields from stored numbers without a solver and copies the shared check records to every sidecar. |
 | [results.py](results.py) | Writes one named comparison as JSON next to the response files. |
 
-## symbols
+## Symbols
 
-| symbol | meaning | unit |
+| Symbol | Meaning | Unit |
 | --- | --- | --- |
 | $`T`$ | temperature rise above the sink | K |
 | $`P`$ | source power | W |
@@ -39,7 +39,7 @@ Offline finite element heat conduction study of the ring, its heater and the nei
 | $`d`$ | centre to centre distance from source to observer | um |
 | $`f, s`$ | frequency and Laplace variable, $`s = j 2 \pi f`$ | Hz, 1/s |
 
-## the equation being solved
+## The equation being solved
 
 Heat conduction with an anisotropic conductivity, on a cylinder with the same area as the square die:
 
@@ -63,7 +63,7 @@ H(f) = \sum_k \frac{r_k}{1 + j 2 \pi f \tau_k}, \qquad y(t) = \sum_k r_k \left( 
 
 The die radius is $`r_\mathrm{die} = L_\mathrm{side} / \sqrt{\pi}`$. The doped heater uses the film conductivity times `heater_doping_factor`.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_physics_film_conductivity` | Si film conductivity from `mrm.materials`, with the thickness clamped: $`k_\mathrm{film}(T, \max(t, 150\ \mathrm{nm}))`$ |
 | `_physics_beol_effective_medium` | Cu and dielectric mix of one metal level with Cu fill $`\phi`$ and via ratio $`v`$: $`k_r = \phi k_\mathrm{Cu} + (1-\phi) k_d`$, $`k_z = v \phi k_\mathrm{Cu} + k_d / \max(1-\phi, 10^{-6})`$, $`\rho c = \phi (\rho c)_\mathrm{Cu} + (1-\phi)(\rho c)_d`$ |
@@ -73,7 +73,7 @@ The die radius is $`r_\mathrm{die} = L_\mathrm{side} / \sqrt{\pi}`$. The doped h
 
 Coordinates are in um, so the conductivities are multiplied by 1e-6, the heat capacity by 1e-18 and $`h`$ by 1e-12 to give W/K and J/K. Elements are P2 triangles (P1 if `order` is not 2). A Dirichlet bottom removes its degrees of freedom; a Robin bottom keeps them all.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_physics_axisymmetric_conduction_form` | $`K_{ij} = \int 2 \pi r \left( k_r \, \partial_r \phi_i \, \partial_r \phi_j + k_z \, \partial_z \phi_i \, \partial_z \phi_j \right) dA`$ |
 | `_physics_axisymmetric_capacity_form` | $`M_{ij} = \int 2 \pi r \, \rho c \, \phi_i \phi_j \, dA`$ |
@@ -100,7 +100,7 @@ The step starts at `dt0` and doubles after every `n_per_level` steps, so one LU 
 
 Model A is one ring at the axis with the sources heater, waveguide absorption and junction. Model B is the driver and aggressor disks at the axis in the plain stack. A cross row observes a victim whose centre is $`d`$ away, assuming the source field is radially symmetric.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_physics_mode_weight_points` | TE0 weights at cross-section points from a femwell solve: observer $`w_\mathrm{obs} = n \, \tfrac{dn}{dT} \, \lvert E \rvert^2 \, dA`$, source $`w_\mathrm{src} = \lvert E \rvert^2 \, dA`$ in Si only. The mode is the TE mode with the most power in the core, and the solve fails if that is below 0.3. With `uniform_core` both are equal weights on a 21 by 9 grid over the rib |
 | `_physics_mode_weight_arrays` | `_physics_mode_weight_points` returned as plain arrays $`(r, z, w_\mathrm{obs}, w_\mathrm{src})`$ and the method record, the form a subprocess can hand back |
@@ -113,7 +113,7 @@ Model A is one ring at the axis with the sources heater, waveguide absorption an
 
 ## reduction.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `assembly_roms` | Krylov model and exact $`H(0)`$ per FEM model, with the check $`\max \lvert H_\mathrm{rom}(0) - H(0) \rvert / \lvert H(0) \rvert`$ |
 | `solver_fit_models` | one shared set of $`\tau_k`$ fitted to all pairs from the Krylov model sampled on 126 frequencies (1 mHz to about 3 GHz) and 111 times (0.1 ns to 10 s), with the exact $`H(0)`$ imposed. Heater to heater and absorption to ring residues are kept non-negative. Records the cancellation measure $`\max_k \lvert r_k \rvert / \lvert H(0) \rvert`$ |
@@ -123,14 +123,14 @@ Model A is one ring at the axis with the sources heater, waveguide absorption an
 
 ## extraction.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `solver_fit_ladder` | tries (pole count, minimum pole ratio) rungs and keeps the first that passes the limits and the residue bounds (8 for self pairs, 25 for cross pairs up to 300 um). If none passes, keeps the lowest score, where the score is the largest ratio of an error or a residue bound to its limit |
 | `io_extract_thermal_rom` | reciprocity check $`\lvert Z_\mathrm{fwd} - Z_\mathrm{rev} \rvert / \lvert Z_\mathrm{fwd} \rvert`$ between heater to ring and ring weights to heater. Summary: DC gains in K/mW, crosstalk fraction $`H_\mathrm{cross}(0) / H_\mathrm{self}(0)`$ at the pitch, 63 % and 10 % rise times, and the bottom contact floor $`1 / (h \, \pi r_\mathrm{die}^2)`$ |
 
 ## convergence.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_key_metrics` | the scalars tracked across mesh levels and sweeps: DC gains $`10^{-3} H(0)`$ in K/mW, crosstalk fraction at the pitch, and the times at which the step response reaches 63 % and 10 % of $`H(0)`$ |
 
@@ -152,7 +152,7 @@ Otherwise $`b = \max(\lvert c_1 \rvert, \lvert c_2 \rvert, \lvert c_a \rvert)`$.
 
 ## uncertainty.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_physics_metrics_for` | `physics_key_metrics` of one configuration at one mesh level: builds the ring and site models with a cross row only at the pitch, with a new mode weight unless one is passed in |
 | `physics_uncertainty_study` | forward difference log sensitivity of each metric $`m`$ to each parameter $`x`$ with step $`\Delta x`$: $`\tfrac{\partial \ln m}{\partial x} = (\ln \lvert m(x + \Delta x) \rvert - \ln \lvert m(x) \rvert) / \Delta x`$. One sigma share $`\lvert \partial \ln m / \partial x \rvert \, \sigma_x`$, total $`\sigma_{\ln} = \sqrt{\sum_x (\cdot)^2}`$, suggested range $`e^{\pm 2 \sigma_{\ln}}`$. Sweeps and temperatures 300 to 400 K are stored as ratios to the base run |
@@ -182,7 +182,7 @@ O(\xi) = \frac{2 \left( a_2 J_1(\xi a_2) - a_1 J_1(\xi a_1) \right)}{\xi \left( 
 H(s) = \int_0^{\xi_\mathrm{max}} O_\mathrm{src}(\xi) \, O_\mathrm{obs}(\xi) \, J_0(\xi d) \, \bar{\theta}(\xi, s) \, \frac{\xi}{2\pi} \, d\xi
 ```
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `assembly_layered_tensor_mesh` | structured triangle mesh aligned with every interface, graded away from the rib and the film (no gmsh) |
 | `io_stage_analytic` | $`\lvert H_\mathrm{FEM} - H_\mathrm{analytic} \rvert / \lvert H_\mathrm{analytic} \rvert`$ and the same difference over the FEM self DC gain, for the self, heater annulus and victim pairs. The Robin stack is compared only at 100 Hz and above |
@@ -191,7 +191,7 @@ H(s) = \int_0^{\xi_\mathrm{max}} O_\mathrm{src}(\xi) \, O_\mathrm{obs}(\xi) \, J
 
 `Fem3D` uses P1 tetrahedra with the same boundaries and unit factors as `AxisymFEM`, without the $`2 \pi r`$ factor.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_physics_conduction_form_3d` | $`K_{ij} = \int \left( k_r (\partial_x \phi_i \partial_x \phi_j + \partial_y \phi_i \partial_y \phi_j) + k_z \, \partial_z \phi_i \partial_z \phi_j \right) dV`$ |
 | `_physics_capacity_form_3d` | $`M_{ij} = \int \rho c \, \phi_i \phi_j \, dV`$ |
@@ -208,14 +208,14 @@ H(s) = \int_0^{\xi_\mathrm{max}} O_\mathrm{src}(\xi) \, O_\mathrm{obs}(\xi) \, J
 
 All 3-D comparisons use a Dirichlet bottom under 200 um of substrate. $`y_\mathrm{ax}`$ is the axisymmetric single ring response at the exact bank distance, $`y_\mathrm{s}`$ the 3-D single ring probed at the victim position, $`y_\mathrm{bank}`$ the 3-D bank.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `io_stage_three_d` | per crosstalk pair over 10 ns to 10 ms: superposition error $`\max_t \lvert y_\mathrm{bank} - y_\mathrm{ax} \rvert / H_\mathrm{ax}(0)`$ and multibody part $`\max_t \lvert y_\mathrm{bank} - y_\mathrm{s} \rvert / H_\mathrm{s}(0)`$. At DC the split is $`1 + e_\mathrm{dc} = (1 + e_\mathrm{disc})(1 + e_\mathrm{multi})`$ with $`e_\mathrm{disc} = H_\mathrm{s}(0)/H_\mathrm{ax}(0) - 1`$ and $`e_\mathrm{multi} = H_\mathrm{bank}(0)/H_\mathrm{s}(0) - 1`$. Also the lead effect, the error of log-log and linear interpolation of the distance table, and four silicide arcs against two full annuli |
 | `packing_superposition_record` | pass flag: superposition error below 0.10 |
 
 ## imec.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_physics_table_heat_capacity` | $`\rho c = \rho \, c_p`$ from a Table I density (kg/m^3) and specific heat (J/(kg K)) |
 | `physics_imec_material_table` | the published Table I materials with $`\rho c`$ from `_physics_table_heat_capacity` and the same Cu mix as `_physics_beol_effective_medium` |
@@ -229,14 +229,14 @@ The full undercut is modelled as a cylinder of radius $`\sqrt{27 \cdot 45 / \pi}
 
 ## artifacts.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_dlambda_dt_hypotheses` | the candidate $`d\lambda/dT`$ values in pm/K; the solver one is read from the modes file of the same film and linearly interpolated to 25 C |
 | `physics_rom_dc_scale` | how far the FEM heater gain is from the measured heater efficiency $`\eta`$ (nm/mW), for every pair of hypotheses: $`\text{scale} = 10^3 \eta / (Z \cdot d\lambda/dT)`$ with $`Z`$ in K/mW, and the required gain $`10^3 \eta / (d\lambda/dT)`$. Flagged outside [0.5, 2] |
 
 ## sidecars.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_g25_rom_dc_scales` | the same scale for each stored geometry variant, from its stored $`Z`$ |
 | `validation_analytic_disagreements` | lists layered check points with relative error above 0.01, each with its response as a fraction of the self DC response, $`\lvert H_\mathrm{analytic} \rvert / \lvert H_\mathrm{self}(0) \rvert`$ |

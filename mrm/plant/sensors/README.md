@@ -1,15 +1,15 @@
 # sensors
 
-Everything the controller can read from the plant: the monitor photodiode and its ADC, the on-die temperature sensors, and the heater voltage and current readback. Each chain turns a physical quantity into integer codes, with noise, converter error, a sample clock and a delivery delay.
+Everything the controller can read from the plant: the monitor photodiode and its analog-to-digital converter (ADC), the on-die temperature sensors, and the heater voltage and current readback. Each chain turns a physical quantity into integer codes, with noise, converter error, a sample clock and a delivery delay.
 
-## where to find things
+## Files
 
-| file | what it does |
+| File | What it does |
 | --- | --- |
 | [constants.py](constants.py) | column indices of the packed parameter and state arrays, fault and sample flag bits, random-stream slots, published hardware examples |
-| [settings.py](settings.py) | broadcasts settings to per-world and per-ring arrays, builds random-stream keys, integrator full scale, per-converter INL bow draw |
-| [conversion.py](conversion.py) | dark current, rounding to a code, and the ADC quantizer with INL and DNL |
-| [flicker_spectrum.py](flicker_spectrum.py) | build-time: turns a 1/f spectrum into a set of noise poles and their exact sample-to-sample coefficients for each front end |
+| [settings.py](settings.py) | broadcasts settings to per-world and per-ring arrays, builds random-stream keys, integrator full scale, per-converter integral nonlinearity (INL) bow draw |
+| [conversion.py](conversion.py) | dark current, rounding to a code, and the ADC quantizer with integral and differential nonlinearity (INL and DNL) |
+| [flicker_spectrum.py](flicker_spectrum.py) | build-time: turns a 1/f (flicker) noise spectrum into a set of noise poles and their exact sample-to-sample coefficients for each front end |
 | [flicker_state.py](flicker_state.py) | run-time: advances the noise poles at each sample and draws their stationary start |
 | [monitor_hardware.py](monitor_hardware.py) | `MonitorHw`: resolves the monitor's gains, noise, timing and mux layout, plus its noiseless transfer functions |
 | [monitor_step.py](monitor_step.py) | per-tick monitor kernel: integrate photocurrent, sample, add noise, convert, apply faults, queue the code |
@@ -22,40 +22,40 @@ Everything the controller can read from the plant: the monitor photodiode and it
 | [faults.py](faults.py) | packs scenario fault signals into a bit mask and applies the DAC glitch |
 | [bank.py](bank.py) | `SensingBank`: runs all installed banks once per tick and merges their channels at a controller edge |
 
-## symbols
+## Symbols
 
-| symbol | meaning | unit |
+| Symbol | Meaning | Unit |
 | --- | --- | --- |
 | $`dt`$ | plant tick | s |
 | $`T`$ | time between two samples of one channel | s |
 | $`W`$ | integrate-and-dump window | s |
 | $`\tau`$, $`\mu = 1/\tau`$ | RC front-end time constant and rate | s, 1/s |
-| $`R`$, $`g_s`$ | responsivity, lumped monitor gain factor | A/W, 1 |
+| $`R`$, $`g_s`$ | photodiode responsivity, lumped monitor gain factor | A/W, 1 |
 | $`P_\mathrm{PD}`$, $`P_\mathrm{bg}`$, $`f_\mathrm{bg}`$ | power at the monitor diode, bus power, stray-light fraction | W, W, 1 |
-| $`I_\mathrm{dark}`$, $`I_\mathrm{base}`$ | dark current, analog baseline subtracted before the PGA | A |
+| $`I_\mathrm{dark}`$, $`I_\mathrm{base}`$ | photodiode dark current, analog baseline subtracted before the programmable-gain amplifier (PGA) | A |
 | $`S`$ | one-sided white current noise density | A^2/Hz |
-| $`G`$, $`\mathrm{LSB}`$ | PGA gain, current per code at gain 1 | 1, A/code |
+| $`G`$, $`\mathrm{LSB}`$ | programmable-gain amplifier gain, current per code (one least significant bit) at gain 1 | 1, A/code |
 | $`\epsilon_g`$, $`c_\mathrm{off}`$ | ADC gain error, ADC offset | 1, codes |
-| $`\alpha`$, $`T_\mathrm{ADC}`$, $`T_\mathrm{ref}`$ | reference tempco, reference temperature, trim temperature | 1/K, K, K |
+| $`\alpha`$, $`T_\mathrm{ADC}`$, $`T_\mathrm{ref}`$ | temperature coefficient of the ADC reference, reference temperature, trim temperature | 1/K, K, K |
 | $`c_\mathrm{max}`$ | largest code, $`2^b - 1`$ | codes |
 | $`\lambda_j`$, $`\sigma_j^2`$ | rate and variance of flicker pole $`j`$ | 1/s, channel units^2 |
 | $`z`$, $`u`$ | standard normal draw, uniform draw in [0, 1) | 1 |
 
 ## settings.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_integrator_full_scale_current` | largest DC current before the integrator saturates, $`I_\mathrm{FS} = C_\mathrm{int} \Delta V / T_\mathrm{int}`$ |
 | `physics_device_converter_bow` | INL bow per converter, uniform in the spec range, $`b = b_\mathrm{INL} (2u - 1)`$, one draw per converter (rings on a shared converter get the same value) |
 
 ## conversion.py
 
-| function                           | what it computes                                                                                                                                                       |
-| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `physics_integrated_noise_decay`   | area under a decay over one period, $`E(\alpha) = (1 - e^{-\alpha T}) / \alpha`$                                                                                       |
-| `physics_photodiode_dark_currentÏ` | $`I_\mathrm{dark} = I_0 \exp\left[-\tfrac{E_a}{k_B}\left(\tfrac{1}{T_\mathrm{PD}} - \tfrac{1}{T_0}\right)\right]`$, zero when $`I_0`$ or a temperature is not positive |
-| `helper_round_to_unsigned_code`    | $`c = \lfloor x + 0.5 \rfloor`$ clipped to $`[0, c_\mathrm{max}]`$; NaN or negative gives 0                                                                            |
-| `physics_adc_transition_threshold` | lower decision threshold of code $`c`$, $`T_c = c - 0.5 + d (u_c - 0.5)`$ with DNL spread $`d`$ and a fixed per-converter draw $`u_c`$                                 |
+| Function | What it computes |
+| --- | --- |
+| `physics_integrated_noise_decay` | area under a decay over one period, $`E(\alpha) = (1 - e^{-\alpha T}) / \alpha`$ |
+| `physics_photodiode_dark_current` | $`I_\mathrm{dark} = I_0 \exp\left[-\tfrac{E_a}{k_B}\left(\tfrac{1}{T_\mathrm{PD}} - \tfrac{1}{T_0}\right)\right]`$, zero when $`I_0`$ or a temperature is not positive |
+| `helper_round_to_unsigned_code` | $`c = \lfloor x + 0.5 \rfloor`$ clipped to $`[0, c_\mathrm{max}]`$; NaN or negative gives 0 |
+| `physics_adc_transition_threshold` | lower decision threshold of code $`c`$, $`T_c = c - 0.5 + d (u_c - 0.5)`$ with DNL spread $`d`$ and a fixed per-converter draw $`u_c`$ |
 
 `physics_quantize_adc_input` turns an ideal code $`v`$ into an integer code and an overrange flag. It first adds the INL bow, then finds the code whose DNL thresholds bracket the result.
 
@@ -72,7 +72,7 @@ The flag is set when $`v`$ or $`v'`$ is below $`-0.5`$ or at or above $`c_\mathr
 
 Flicker noise $`S_f(f) = S_\mathrm{white} f_c / f`$ is approximated by a sum of independent Ornstein-Uhlenbeck (OU) processes, $`dx = -\lambda x\, dt + \sqrt{2\lambda}\, \sigma\, dW`$. Each pole is then propagated exactly from one sample to the next through the front end.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_flicker_pole_spectrum` | pole corners $`f_j = f_\mathrm{min} r^{j + 1/2}`$ with $`r = 10^{1/n_\mathrm{dec}}`$, $`j = 0 \ldots J-1`$, $`J = \lceil n_\mathrm{dec} \log_{10}(f_\mathrm{max}/f_\mathrm{min}) \rceil`$; rates $`\lambda_j = 2\pi f_j`$; equal variances $`\sigma^2 = S_\mathrm{white} f_c \ln r`$; default $`f_\mathrm{max} = 10 f_c`$ |
 | `physics_flicker_spectral_density` | one-sided PSD of the pole sum, $`S(f) = \sum_j 4 \sigma_j^2 \lambda_j / (\lambda_j^2 + (2\pi f)^2)`$ |
@@ -106,16 +106,16 @@ The stationary covariance is $`\mathrm{Var}\, x = \sigma^2`$, $`\mathrm{Cov}(x, 
 
 ## flicker_state.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_update_flicker_poles` | for each pole, $`(x, y) \leftarrow P (x, y) + L z`$ with two normal draws, and returns $`\sum_j y_j`$, the flicker added to the sample |
 | `assembly_stationary_flicker_state` | stationary start, $`x = S_{00} z_1`$, $`y = S_{10} z_1 + S_{11} z_2`$ |
 
 ## monitor_hardware.py
 
-`MonitorHw` stores $`\mathrm{LSB} = I_\mathrm{FS} / c_\mathrm{max}`$, $`S_\mathrm{TIA} = i_n^2`$, and for the RC front end the one-tick retention $`a = e^{-dt/\tau}`$. With round-robin muxing of $`C`$ rings per converter and a period of $`P`$ ticks, ring $`n`$ samples at phase $`\lfloor (n \bmod C) P / C \rfloor`$ ticks. `physics_converter_reference_temperature` only selects which temperature the ADC reference sees (the ring's diode or the package base).
+`MonitorHw` stores $`\mathrm{LSB} = I_\mathrm{FS} / c_\mathrm{max}`$, the transimpedance amplifier (TIA) noise density $`S_\mathrm{TIA} = i_n^2`$, and for the RC front end the one-tick retention $`a = e^{-dt/\tau}`$. With round-robin muxing of $`C`$ rings per converter and a period of $`P`$ ticks, ring $`n`$ samples at phase $`\lfloor (n \bmod C) P / C \rfloor`$ ticks. `physics_converter_reference_temperature` only selects which temperature the ADC reference sees (the ring's diode or the package base).
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_current_per_code` | $`\mathrm{LSB}`$ per world |
 | `physics_ideal_monitor_code` | unquantized code for a current $`i`$, $`c = (i - I_\mathrm{base}) \dfrac{G}{\mathrm{LSB}} \dfrac{1 + \epsilon_g}{1 + \alpha (T_\mathrm{ADC} - T_\mathrm{ref})} + c_\mathrm{off}`$ |
@@ -172,7 +172,7 @@ c_\mathrm{ideal} = \left( y + y_\mathrm{flicker} - I_\mathrm{base} \right) \frac
 \end{aligned}
 ```
 
-The shot term is included only when shot noise is on, the RIN term only when $`S_\mathrm{RIN} > 0`$, and $`\sigma_x = 0`$ when $`\tau_s \le 0`$. Quantization, INL, DNL and flicker are not included.
+The shot term is included only when shot noise is on, the laser relative intensity noise (RIN) term only when $`S_\mathrm{RIN} > 0`$, and $`\sigma_x = 0`$ when $`\tau_s \le 0`$. Quantization, INL, DNL and flicker are not included.
 
 ## monitor.py
 
@@ -209,7 +209,7 @@ with $`\delta_V = V_\mathrm{FS} / c_\mathrm{max}`$ and $`\delta_I = I_\mathrm{FS
 
 ## faults.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_dac_glitch_row`, `physics_dac_glitch_codes` | where the glitch bit is set, $`c_\mathrm{out} = \mathrm{clip}(c + \delta c, c_\mathrm{min}, c_\mathrm{max})`$; elsewhere $`c_\mathrm{out} = c`$ |
 

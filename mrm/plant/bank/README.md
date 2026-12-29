@@ -2,9 +2,9 @@
 
 Startup and storage for the simulated ring bank. [../plant.py](../plant.py) calls these to pack the realized device into the arrays the compiled engine runs on, to put every world in its reset state, and to hand back a snapshot of the physical state.
 
-## where to find things
+## Files
 
-| file | what it does |
+| File | What it does |
 | --- | --- |
 | [engine_records.py](engine_records.py) | `assembly_engine_records` packs every module's parameters into the constant record (KParams), allocates the mutable state (KState), and sizes the queues for the declared timing. |
 | [initial_state.py](initial_state.py) | Puts each world in its reset state at tick k0: clears the state, sets the scenario values, base temperature, heater and bias registers, data pattern positions and the first controller edge. Also sets the converter reference temperature and replaces the noise stream keys when the noise seed changes. |

@@ -1,6 +1,10 @@
-# The four-ring controller inside the eight-ring experiment
+# core
 
-Every 100 µs in the nominal run, the controller collects a block of monitor readings. It looks for the small tones it added to the heaters, estimates where each ring sits relative to its laser, and plans the next block of heater commands. Look in the [experiment guide](../../../../docs/results/LIGHT-LOSS-RECOVERY.md) to see how this behaves on eight rings.
+The thermal lock controller (TLC) that holds each ring on its laser line by adjusting its heater. It was written for four rings and runs here on the eight-ring transmitter. Every 100 µs in the nominal run, the controller collects a block of monitor readings. It looks for the small tones it added to the heaters, estimates where each ring sits relative to its laser, and plans the next block of heater commands. Look in the [experiment guide](../../../../docs/results/LIGHT-LOSS-RECOVERY.md) to see how this behaves on eight rings.
+
+## Files
+
+The files are numbered `b1` to `b10` in the order a signal passes through them.
 
 | Follow the signal | Code |
 | --- | --- |
@@ -9,18 +13,19 @@ Every 100 µs in the nominal run, the controller collects a block of monitor rea
 | Choose a target, decide whether to track or search, and calculate a heater command. | `b5_supervisor.py`, `b6_setpoints.py`, `b7_mpc.py`, `b7_pi.py` |
 | Limit the output, record alarms and update the controller's estimates of heater gain and coupling. | `b8_output.py`, `b9_diagnostics.py`, `b10_calibration.py` |
 | Follow one complete update. | `controller.py` |
+| Shared pieces: the resonance lineshape functions, every plant and controller number, and the ring count and mode codes. | `optics.py`, `params.py`, `common.py` |
 
-## Where the code came from
+## Source and license
 
-The source is the [ECE496 four-ring controller at ae9556b](https://github.com/msilve160/ECE496_project/tree/ae9556b80fbc08bf1bd207d6b6dee69eabeeb0a4/thermal_control). Its Apache 2.0 [license](LICENSE) and file headers are included. The first port allowed a different ring count and supplied device parameters through the controller interface. The current port gives the functions descriptive names and documents their inputs, units and array shapes. The original change list (kept locally, not on GitHub) records the changes from ECE496 to the fork.
+The code is a port of the [ECE496 four-ring controller at ae9556b](https://github.com/msilve160/ECE496_project/tree/ae9556b80fbc08bf1bd207d6b6dee69eabeeb0a4/thermal_control). Its Apache 2.0 [license](LICENSE) and file headers are included. The port accepts any ring count, takes device parameters through the controller interface, and gives the functions descriptive names with documented inputs, units and array shapes.
 
-The source comparison uses the four-ring ECE496 simulator as a test fixture. Six runs check that the port gives the same heater, mode and state traces at three operating conditions with two probe shapes. Two more tests compare steady operation and heating with published scores. Those scores came from an earlier noise model. Their tests use the noise settings from that publication. The eight-ring experiments use the current G26 plant.
+The tests run the port against the original four-ring simulator and check that it gives the same heater, mode and state traces at three operating conditions with two probe shapes. Two more tests compare steady operation and heating with published scores, using the noise settings of that publication. The eight-ring experiments use the current model of the Lightmatter 2026 eight-ring transmitter.
 
-## functions and the math they implement
+## Symbols
 
-Each file is listed in signal order. Only functions that carry math have a row.
+FS means a fraction of full scale.
 
-| symbol | meaning | unit |
+| Symbol | Meaning | Unit |
 | --- | --- | --- |
 | $`N`$ | rings in the row, one dither tone each | 1 |
 | $`u`$ | heater command as a fraction of full-scale heater power | 1 (FS) |
@@ -38,11 +43,15 @@ Each file is listed in signal order. Only functions that carry math have a row.
 | $`y_0, y_1, y_2`$ | lock-in DC level, fundamental and second harmonic | FS |
 | $`z_1, z_2, \zeta`$ | $`y_1 / y_0`$, $`y_2 / y_0`$ and $`z_2 / z_1`$ | 1 |
 
+## Equations
+
+Each file is listed in signal order. Only functions that carry math have a row.
+
 ### b1_dither.py
 
 Default tones are 2.0, 3.0, 3.5 and 4.5 kHz for a sine. A sampled shape (square, three-level, triangle, five-level sine) uses 100 kHz divided by 26, 22, 16 and 14, so each period is a whole number of output samples.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_schedule_dither_amplitude` | target $`a_\mathrm{new} = \mathrm{clip}(0.3 + 0.5\, \sigma_\delta,\ a_\mathrm{min},\ a_\mathrm{max})`$ from the filter's detuning standard deviation, approached slowly: $`a \leftarrow a + 0.01\,(a_\mathrm{new} - a)`$. A ring in ACQUIRE or REACQUIRE uses $`a_\mathrm{max}`$. A fixed amplitude replaces all of this |
 | `physics_dither_command_amplitude` | peak command $`c_i = a_i / (F_i\, \lvert H_{ii} \rvert\, \theta_i)`$, with $`F_i`$ the fundamental of the unit-peak wave (1 for a sine) and $`\theta_i`$ the dither gain relative to the model. Sampled tables are shaped for $`a_\mathrm{max} / (0.7\, \lvert H_{ii} \rvert\, \theta_i)`$ |
@@ -62,9 +71,9 @@ $`s`$ is the dither's share of the slew limit per output sample (FS) and $`c`$ t
 
 ### b2_conditioner.py
 
-The filter is a linear-phase low-pass FIR from `scipy.signal.firwin` with `fir_taps` taps (31) and corner `fir_cutoff` (150 kHz) at the monitor sample rate $`f_\mathrm{pd}`$.
+The filter is a linear-phase low-pass finite impulse response (FIR) filter from `scipy.signal.firwin` with `fir_taps` taps (31) and corner `fir_cutoff` (150 kHz) at the monitor sample rate $`f_\mathrm{pd}`$.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `__init__` | filter delay $`(n_\mathrm{taps} - 1) / (2 f_\mathrm{pd})`$, white-noise gain $`\sqrt{\sum_k h_k^2}`$, and one LSB $`= 1/4096`$ |
 | `physics_condition_monitor_samples` | fills missing samples with the last valid one, filters $`y = h * x`$ (the state starts settled at the first sample) and keeps every `decim`-th output. A ring is invalid if a sample is missing, more than 1 % of samples are saturated ($`x \ge 1 - 2\,\mathrm{LSB}`$ or $`x \le 1\,\mathrm{LSB}`$), or it is stuck ($`\mathrm{std}(x) < 0.5\,\mathrm{LSB}`$). Wideband noise comes from the second difference, $`\sigma = \mathrm{std}(x_{k+2} - 2 x_{k+1} + x_k) / \sqrt{6}`$, averaged as $`\sigma_\mathrm{run} \leftarrow 0.7\, \sigma_\mathrm{run} + 0.3\, \sigma`$ for valid rings |
@@ -86,7 +95,7 @@ $`I^{(2)}`$ and $`Q^{(2)}`$ use $`2 \omega_j`$. A ring's outputs are valid when 
 
 ### b4_thermal_model.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `__init__` | per-step decay of each lag, $`a_\mathrm{hs} = e^{-T_s / \tau_\mathrm{hs}}`$ and $`a_x = e^{-T_s / \tau_x}`$ |
 | `physics_settle_thermal_lags` | steady state for a constant command: $`z_\mathrm{hs} = g_\mathrm{hs} u`$, $`z_x = G_x u`$ |
@@ -97,14 +106,14 @@ $`g_f`$ and $`g_\mathrm{hs}`$ are the fast and heat-sink self gains (GHz per uni
 
 ### b4_ukf.py
 
-The state is $`x = [\delta, r, p]`$ for all rings, $`n = 3N`$ entries. The initial covariance is diagonal with $`25\,\mathrm{GHz}^2`$, $`10^4\,(\mathrm{GHz/s})^2`$ and $`(0.03\, p_0)^2`$.
+An unscented Kalman filter (UKF). The state is $`x = [\delta, r, p]`$ for all rings, $`n = 3N`$ entries. The initial covariance is diagonal with $`25\,\mathrm{GHz}^2`$, $`10^4\,(\mathrm{GHz/s})^2`$ and $`(0.03\, p_0)^2`$.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `__init__` | weights with $`\alpha = 0.5`$, $`\beta = 2`$, $`\kappa = 0`$: $`\lambda = \alpha^2 (n + \kappa) - n`$, $`c = n + \lambda`$, $`W^m_0 = \lambda / c`$, $`W^c_0 = \lambda / c + 1 - \alpha^2 + \beta`$, and $`W^m_i = W^c_i = 1 / (2c)`$ for the other $`2n`$ points. Drift-rate noise $`Q_r = q_c^2\, \mathbf{1}\mathbf{1}^\top / N + q_g^2\, (g_1 g_1^\top + g_2 g_2^\top) + q_l^2 I`$, with $`g_1`$ the unit linear gradient across the row and $`g_2`$ the unit zero-mean quadratic one |
 | `solver_predict_ring_states` | $`\delta \leftarrow \delta + T_s r + \Delta h`$, with $`r`$ and $`p`$ held, and $`P \leftarrow F P F^\top + Q`$, symmetrized. $`Q`$ has blocks $`q_\delta^2 I`$, $`Q_r`$ scaled entrywise by $`\sqrt{q_{m,i}\, q_{m,j}}`$, and $`\mathrm{diag}((q_p\, p)^2)`$ |
 | `_helper_sigma_points` | lower Cholesky factor $`S S^\top = c P`$. The points are $`x`$, then $`x + S_i`$ and $`x - S_i`$ for each column $`S_i`$. If the factorization fails, the eigenvalues of $`P`$ are raised to at least $`10^{-9}`$ and $`10^{-9} I`$ is added |
-| `solver_correct_ring_states` | measurement update with gating and noise adaptation. The equations are listed below the table |
+| `solver_correct_ring_states` | measurement update with gating and noise adaptation (NIS below is the normalized innovation squared). The equations are listed below the table |
 | `helper_reset_ring_estimate` | restarts one ring: clears its covariance rows and columns, sets the detuning variance (default $`9\,\mathrm{GHz}^2`$), the rate to 0 with variance $`10^4`$, and a supplied scale with variance $`(0.03\, p)^2`$ |
 | `helper_detuning_standard_deviation` | $`\sigma_{\delta,i} = \sqrt{\max(P_{ii}, 0)}`$ |
 
@@ -142,7 +151,7 @@ q^\ast &= \mathrm{clip}\!\left(\tfrac{n_\mathrm{dc}}{3},\ 1,\ q_\mathrm{adapt}\r
 
 Each ring is in one of INIT, ACQUIRE, TRACK, HOLD, REACQUIRE or FAULT. `_helper_supervise` applies these rules once per step.
 
-| from | rule |
+| From | Rule |
 | --- | --- |
 | TRACK, ACQUIRE, REACQUIRE | to HOLD when the lock-in window is not valid and the conditioner flagged this block. The estimate restarts at its value with variance $`4\,\mathrm{GHz}^2`$ |
 | HOLD | after three valid steps in a row: back to TRACK (variance $`9\,\mathrm{GHz}^2`$) if it was tracking, otherwise a fresh ACQUIRE |
@@ -151,7 +160,7 @@ Each ring is in one of INIT, ACQUIRE, TRACK, HOLD, REACQUIRE or FAULT. `_helper_
 
 On lock, the detuning is read from the tabulated ratio on $`0 < \delta < 2\gamma`$ at $`-z_f / z_\mathrm{peak}`$, plus the lock-in lag $`\rho_a \cdot 10^3 \cdot 0.5\, T_w`$ with $`\rho_a`$ = `acquire_rate` in GHz/ms, and the scale starts at $`p = y_0 / \max(L_\mathrm{avg}(\hat{\delta}),\ 0.05)`$.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_helper_planned_command` | command of a ring that is not tracking. ACQUIRE ramps by $`\rho_a \cdot 10^3\, T_s / g_0`$ per step up to the channel guard, with $`\rho_a`$ = `acquire_rate` in GHz/ms and $`g_0`$ the open-loop gain. REACQUIRE first backs off by 0.9 of `slew_per_step` per step down to $`u_\mathrm{floor} = \max(u - \Delta_\mathrm{back} / g_0,\ 0)`$, with $`\Delta_\mathrm{back}`$ = `reacquire_backoff`, then ramps the same way at `reacquire_rate`. HOLD and INIT keep the last command |
 | `_helper_update_squelch` | squelch from the conditioner's block noise against the noise floor $`\sigma_\mathrm{floor}`$: on after two blocks below $`1.25\, \sigma_\mathrm{floor}`$, off after two blocks above $`2\, \sigma_\mathrm{floor}`$, and only for tracking rings |
@@ -161,15 +170,15 @@ On lock, the detuning is read from the tabulated ratio on $`0 < \delta < 2\gamma
 
 ### b6_setpoints.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
-| `__init__` | the setpoint rule. The base $`\delta_b`$ is the inflection of the data-averaged lineshape on the long-wavelength side. Candidate shifts $`s`$ are 81 points from minus to plus `oma_shift_max`. A shift is allowed when $`\min_{e \in \{-w, 0, w\}} \mathrm{ER}(\delta_b + s + e) \ge \mathrm{ER}_\mathrm{min}`$, with $`w`$ = `er_check_window` and $`\mathrm{ER}_\mathrm{min}`$ = `er_min_db`. For each of 200 common OMA levels, every ring takes its allowed shift whose OMA is nearest the level, and the level with the lowest cost $`\max_i \mathrm{OMA}_i - \min_i \mathrm{OMA}_i + 0.02 \sum_i \lvert s_i \rvert`$ wins. Then $`\delta_t = \delta_b + s`$ |
+| `__init__` | the setpoint rule, written with the extinction ratio (ER) and optical modulation amplitude (OMA) of `optics.py`. The base $`\delta_b`$ is the inflection of the data-averaged lineshape on the long-wavelength side. Candidate shifts $`s`$ are 81 points from minus to plus `oma_shift_max`. A shift is allowed when $`\min_{e \in \{-w, 0, w\}} \mathrm{ER}(\delta_b + s + e) \ge \mathrm{ER}_\mathrm{min}`$, with $`w`$ = `er_check_window` and $`\mathrm{ER}_\mathrm{min}`$ = `er_min_db`. For each of 200 common OMA levels, every ring takes its allowed shift whose OMA is nearest the level, and the level with the lowest cost $`\max_i \mathrm{OMA}_i - \min_i \mathrm{OMA}_i + 0.02 \sum_i \lvert s_i \rvert`$ wins. Then $`\delta_t = \delta_b + s`$ |
 
 ### b7_mpc.py
 
-The decision vector $`U`$ stacks the commands $`u_1, \dots, u_H`$ of all rings over the horizon $`H`$ (20 steps).
+Model predictive control (MPC): the heater commands come from minimizing a cost over a short horizon. The decision vector $`U`$ stacks the commands $`u_1, \dots, u_H`$ of all rings over the horizon $`H`$ (20 steps).
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `assembly_prediction_matrices` | $`G`$, the detuning at step $`j`$ per unit command at step $`i \le j`$: $`G_{ji} = [i = j]\, \mathrm{diag}(g_f) + a_\mathrm{hs}^{\,j-i} (1 - a_\mathrm{hs})\, \mathrm{diag}(g_\mathrm{hs}) + a_x^{\,j-i} (1 - a_x)\, G_x`$. Also the difference matrix $`D`$ with $`(D U)_j = u_j - u_{j-1}`$ |
 | `solver_heater_commands` | minimizes the cost below within the bounds and returns $`u_1`$ and the predicted detuning $`c + G U`$ |
@@ -199,7 +208,9 @@ $`M_\mathrm{free}`$ keeps the rows and columns of tracking rings. A ring that is
 
 ### b7_pi.py
 
-| function | what it computes |
+The proportional-integral (PI) fallback controller.
+
+| Function | What it computes |
 | --- | --- |
 | `helper_pi_step` | the PI law on the detuning error $`e`$ (GHz), with `pi_kp` and `pi_ki` divided by the ring's gain $`g`$ (GHz per unit $`u`$) to give $`k_p`$ and $`k_i`$. Output $`u = \mathrm{clip}(I - k_p e,\ 0,\ u_\mathrm{hi})`$. Integrator $`I \leftarrow I - T_s k_i e + (u - (I - k_p e))\, T_s / T_t`$, the last term being back-calculation anti-windup with $`T_t`$ = `pi_tt`. An invalid ring keeps its output and integrator |
 | `helper_reset_integrator` | sets $`I = u`$ to the applied command for a bumpless transfer |
@@ -208,7 +219,7 @@ The error comes from the lock-in slope in `controller.py`: $`e = (z_1 / a - z_{1
 
 ### b8_output.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `helper_produce_output_samples` | output limiting over the $`K`$ output samples of a step. The command is clamped, $`u_c = \mathrm{clip}(u,\ 0,\ u_\mathrm{guard})`$, and ramped linearly, $`b_k = u_\mathrm{prev} + \tfrac{k}{K} (u_c - u_\mathrm{prev})`$ for $`k = 1 \dots K`$. The dither is added, each sample is clamped to $`[0, 1]`$, and its move from the previous output is limited to $`\pm 0.10 / (10^{-3} f_\mathrm{out})`$, which is 10 % of full scale per ms. It returns the samples, and the applied command without dither at the last sample and averaged over the step |
 
@@ -220,7 +231,7 @@ No math. It keeps a rolling status history and stores a copy of it with each ala
 
 $`\eta_j`$ is the learned heater efficiency of ring $`j`$ and $`c_x`$ the learned coupling scale, both starting at 1. $`C_{ij}`$ is the nominal coupling matrix and $`P_\mathrm{max}`$ the full-scale heater power.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_self_heating_factor` | closed-loop factor of optical self-heating, $`S(\delta, \omega) = 1 / (1 - K\, L'(\delta)\, F(\omega))`$. $`L'`$ is a central difference of $`L_\mathrm{avg}`$ with step $`10^{-3}`$ GHz, $`K = \kappa\, a_\mathrm{abs}\, P_\mathrm{laser}\, 10^{-3}\, (R_\mathrm{shf} + R_\mathrm{shs})`$, and $`F = w_f / (1 + j \omega \tau_\mathrm{shf}) + (1 - w_f) / (1 + j \omega \tau_\mathrm{shs})`$ with $`w_f = R_\mathrm{shf} / (R_\mathrm{shf} + R_\mathrm{shs})`$ |
 | `physics_thermal_model_gains` | with $`S_i = \mathrm{Re}\, S(\delta_{t,i}, 0)`$: $`g_{f,i} = \kappa P_\mathrm{max} \eta_i R_\mathrm{hf} S_i`$, $`g_{\mathrm{hs},i} = \kappa P_\mathrm{max} \eta_i R_\mathrm{hs} S_i`$, $`G_{x,ij} = \kappa P_\mathrm{max} (R_\mathrm{hf} + R_\mathrm{hs})\, c_x C_{ij}\, \eta_j S_i`$ |
@@ -241,7 +252,7 @@ H_{ij} &= \frac{\kappa P_\mathrm{max} (R_\mathrm{hf} + R_\mathrm{hs})\, c_x C_{i
 
 ### optics.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_lorentzian_drop` | $`L(\delta) = 1 / (1 + (\delta / \gamma)^2)`$ |
 | `physics_data_averaged_drop` | $`L_\mathrm{avg}(\delta) = \rho_1 L(\delta + m) + (1 - \rho_1) L(\delta - m)`$, with $`\rho_1`$ the fraction of ones (0.5) |
@@ -253,7 +264,7 @@ H_{ij} &= \frac{\kappa P_\mathrm{max} (R_\mathrm{hf} + R_\mathrm{hs})\, c_x C_{i
 
 ### controller.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_assembly_controller_model` | rebuilds the model from the calibration. PI gain $`g = g_0 \cdot \mathrm{Re}\, S(\delta_t, 0)`$. Slope target per GHz of dither $`z_{1,t} = z_1(\delta_t) / a`$ and its slope $`z_1' = (z_1(\delta_t + 0.05) - z_1(\delta_t - 0.05)) / (2 \cdot 0.05\, a)`$, at $`a`$ = `dither_nominal`. For a sampled shape the own responses get the ramp phase, $`H_{ii} \leftarrow H_{ii}\, e^{j \phi_{1,i}}`$ |
 | `_physics_dither_wobble_shape` | unit-fundamental wobble of a sampled dither: $`g(\theta) = \mathrm{Re} \sum_k c_k e^{j k \theta}`$ with $`c_k = b_k H^{(k)}_{ii}\, e^{-j k \arg(b_1 H_{ii})} / \lvert b_1 H_{ii} \rvert`$, where $`H^{(k)}`$ is the response at $`k f`$ and carries $`k`$ times the learned phase correction |
@@ -297,7 +308,7 @@ Every 500 steps the learned values are applied. If the model changed, its lag st
 
 Holds every plant and controller number with its unit. The default sine tones are 2.0, 3.0, 3.5 and 4.5 kHz, and `SQUARE_TONES` are $`100\,\mathrm{kHz} / (26, 22, 16, 14)`$, which `__post_init__` selects for a sampled shape when the tones were left at their default. `validation_ring_count` checks that every per-ring tuple has $`N`$ entries.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_noise_sigma_fs` | rms monitor noise per sample at level $`y`$, as a fraction of full scale: $`\sigma = k \sqrt{\sigma_a^2 + 4 k_B T B / (R_f I_\mathrm{fs}^2) + 2 q_e B \max(y, 0) / I_\mathrm{fs}}`$, with bandwidth $`B = f_\mathrm{pd} / 2`$, full-scale photocurrent $`I_\mathrm{fs}`$, amplifier and ADC noise $`\sigma_a`$, feedback resistor $`R_f`$ and the scale $`k`$ = `pd_noise_scale`. The Johnson and shot terms can be switched off |
 | `physics_noise_floor_fs` | $`\sigma`$ at $`y = 0.4`$, the squelch floor |

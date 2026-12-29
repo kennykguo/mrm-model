@@ -1,10 +1,10 @@
 # kernels
 
-Compiled (numba) routines that evaluate one disturbance waveform at one time, before its gain and offset are applied. The evaluation loop in [../evaluation.py](../evaluation.py) calls them for every component of every signal, and the plant stepper uses the edge finder to decide how far it may step with a straight-line hold.
+Compiled (numba) routines that evaluate one disturbance waveform at one time, before its amplitude and offset are applied. The evaluation loop in [../evaluation.py](../evaluation.py) calls them for every component of every signal, and the plant stepper uses the edge finder to decide how far it may step with a straight-line hold.
 
-## where to find things
+## Files
 
-| file | what it does |
+| File | What it does |
 | --- | --- |
 | [clock.py](clock.py) | wraps a time into one period and finds the table interval that contains a time |
 | [waveforms.py](waveforms.py) | raw value of each waveform kind at local time, including table lookups |
@@ -12,9 +12,9 @@ Compiled (numba) routines that evaluate one disturbance waveform at one time, be
 | [edges.py](edges.py) | time of the next point where a waveform, a component or a whole signal stops being a straight line |
 | [\_\_init\_\_.py](__init__.py) | package docstring only |
 
-## symbols
+## Symbols
 
-| symbol | meaning | unit |
+| Symbol | Meaning | Unit |
 | --- | --- | --- |
 | $`x`$ | local waveform time, measured from the component start and including its phase | ticks |
 | $`P`$ | period of a repeating waveform | ticks |
@@ -30,7 +30,7 @@ The raw value is dimensionless for the shaped kinds and in table or draw units f
 
 ## clock.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `helper_cycle_position` | $`x_P = \mathrm{fmod}(x, P)`$, and when that is negative $`x_P = \min(\mathrm{fmod}(x, P) + P,\ P^-)`$ where $`P^-`$ is the largest float below $`P`$ |
 | `helper_knot_interval` | binary search for the index $`i`$ with $`t_i \le x < t_{i+1}`$; returns $`-1`$ for $`x < t_0`$ and $`n-1`$ for $`x \ge t_{n-1}`$; at a repeated time the later knot wins |
@@ -52,7 +52,7 @@ x_P / r & x_P < r \\
 
 Zero rise and fall give a square wave. Zero high time gives a triangle or a sawtooth.
 
-| kind | raw value |
+| Kind | Raw value |
 | --- | --- |
 | const | $`1`$ |
 | trapezoid | $`g(x)`$ |
@@ -65,7 +65,7 @@ Zero rise and fall give a square wave. Zero high time gives a triangle or a sawt
 | random walk | `cache_random_walk_level` |
 | random levels | `cache_interval_level` |
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `helper_knot_table_value` | with $`i`$ from `helper_knot_interval` (on $`x_P`$ if the table repeats, else on $`x`$): $`v_0`$ before the first knot, $`v_{n-1}`$ at or after the last, $`v_i`$ exactly on a knot, otherwise $`v_i + \frac{x - t_i}{t_{i+1} - t_i}(v_{i+1} - v_i)`$ |
 | `helper_sample_table_value` | with $`u = x/d`$, $`i = \lfloor u \rfloor`$, $`\phi = u - i`$: linear replay gives $`v_i + \phi\,(v_{i+1} - v_i)`$, hold replay gives $`v_i`$. A single pass returns $`v_0`$ for $`u \le 0`$ and $`v_{n-1}`$ for $`u \ge n-1`$. A repeating table wraps $`u`$ into $`[0, n)`$ and uses $`v_0`$ after $`v_{n-1}`$ |
@@ -89,7 +89,7 @@ The compiler ([../compilation/tables.py](../compilation/tables.py)) converts the
 
 `cache_interval_level`, one level held for each interval. The counter is $`j = \lfloor x/d \rfloor`$, or $`j = 0`$ for $`x \le 0`$ or an infinite $`d`$ (one draw for the whole run).
 
-| distribution | level before clipping |
+| Distribution | Level before clipping |
 | --- | --- |
 | normal | $`v = a + b\,z_j`$ (mean $`a`$, standard deviation $`b`$) |
 | uniform | $`v = a + (b - a)\,u_j`$ |
@@ -101,7 +101,7 @@ The returned level is $`\min(\max(v, lo), hi)`$.
 
 `helper_waveform_break_distance` returns the distance in local time to the next point where the raw waveform changes slope.
 
-| kind | distance |
+| Kind | Distance |
 | --- | --- |
 | const | $`\infty`$ |
 | trapezoid, wavelength sweep | to the nearest of the corners $`r`$, $`r+h`$, $`r+h+f`$ that lies ahead of $`x_P`$, else $`P - x_P`$ |
@@ -111,7 +111,7 @@ The returned level is $`\min(\max(v, lo), hi)`$.
 | piecewise linear table | $`t_{i+1} - x`$; a repeating table uses $`\min(t_{i+1} - x_P,\ P - x_P)`$; $`\infty`$ after the last knot of a single pass |
 | random walk, random levels, sampled table | $`(\lfloor x/d \rfloor + 1)\,d - x`$; for $`x < 0`$ on a single pass it is $`d - x`$ for random levels and $`-x`$ otherwise; $`\infty`$ for an infinite $`d`$ or past the last sample |
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `helper_next_disturbance_break` | plant tick of the next break of one component. With $`s`$ the time compression for a slow component (else 1) and $`\tau = s\,t`$: returns $`t_0/s`$ before the window, $`\infty`$ after it, otherwise $`\min(t_1,\ \tau + \text{gate},\ \tau + \min(\text{distance}, h_s)) / s`$, where gate is the time to the next burst on or off edge |
 | `helper_last_linear_tick` | last tick $`k_b`$ up to which the summed signal is linear at the sampled ticks: $`k_b = \max(\lceil t^\ast - \epsilon \rceil - 1,\ k + 1)`$, with $`t^\ast`$ the earliest break over the signal's components and $`\epsilon`$ the tick rounding tolerance plus $`4\,\epsilon_\mathrm{mach}\,t^\ast`$. Returns $`k + 1`$ when the signal can clip and `NO_BREAK` when no break lies ahead |

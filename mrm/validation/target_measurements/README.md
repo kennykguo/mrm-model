@@ -1,10 +1,10 @@
 # target_measurements
 
-This folder defines what a target is and how a prediction is judged against it. `targets_io.py` in the parent folder loads the target files with these pieces and re-exports the scorer.
+Defines what a target is and how a prediction is judged against it. `targets_io.py` in the parent folder loads the target files with these pieces and re-exports the scorer. Look here for the exact pass rule of each tolerance kind.
 
-## where to find things
+## Files
 
-| file | what it does |
+| File | What it does |
 | --- | --- |
 | [types.py](types.py) | the `Target`, excluded-entry and `Evaluation` records, and whether a target is scored or fitted |
 | [units.py](units.py) | parses the unit strings of the target files and converts values to SI |
@@ -16,7 +16,7 @@ This folder defines what a target is and how a prediction is judged against it. 
 
 ## units.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_physics_factor_scale` | SI scale of one unit factor; an `rt_` prefix takes the square root of the token's scale, and a trailing 2 or 3 is a power (`um2` is $`10^{-12}`$) |
 | `physics_unit_factor` | scale of a linear unit, $`x_\mathrm{SI} = k\,x`$, with $`k`$ the product of the numerator scales divided by the scales after `per` |
@@ -26,9 +26,9 @@ This folder defines what a target is and how a prediction is judged against it. 
 
 A comparison is made in the target's printed unit. $`p`$ is the prediction, $`v`$ the target value and $`\sigma`$ its standard deviation.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
-| `physics_rectified_sine` | slide-10 aggressor temperature $`T(t) = T_\mathrm{max} - \Delta T\,\lvert \sin(\pi (t - t_0)/P) \rvert`$ in degC, with period $`P`$ (s) and a cusp at $`t_0`$ |
+| `physics_rectified_sine` | published aggressor temperature waveform (a rectified sine) $`T(t) = T_\mathrm{max} - \Delta T\,\lvert \sin(\pi (t - t_0)/P) \rvert`$ in degC, with period $`P`$ (s) and a cusp at $`t_0`$ |
 | `_helper_z_score` | $`z = \lvert r \rvert / \sigma`$ for one positive $`\sigma`$ |
 | `_helper_max_z_score` | $`z = \max_i \lvert r_i \rvert / \sigma_i`$ with $`\sigma`$ a scalar, a list or a mapping aligned with the residuals |
 | `_helper_band_excess` | miss of a predicted $`[p_0, p_1]`$ outside $`[\mathrm{lo}, \mathrm{hi}]`$: $`\max(\mathrm{lo} - p_0,\; p_1 - \mathrm{hi},\; 0)`$ |
@@ -36,7 +36,7 @@ A comparison is made in the target's printed unit. $`p`$ is the prediction, $`v`
 
 `validation_score_prediction` by `tolerance.kind`. The miss is stored as `max_abs_residual`.
 
-| kind | pass when | miss |
+| Kind | Pass when | Miss |
 | --- | --- | --- |
 | `abs` | every $`\lvert p_i - v_i \rvert \le \mathrm{tol}`$ | $`\max_i \lvert p_i - v_i \rvert`$ |
 | `rel` | every $`\lvert p_i - v_i \rvert \le \mathrm{tol} \cdot \lvert v_i \rvert`$ | $`\max_i \lvert p_i - v_i \rvert`$ |

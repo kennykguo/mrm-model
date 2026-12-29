@@ -1,19 +1,19 @@
 # realization
 
-Builds one physical device per world from a validated preset. It draws the shared uncertainty, applies fabrication spread, solves the device relations for each world, and packs the results into the frozen SI parameter groups of `PlantParams`. `mrm/params/realize.py` calls the files here in the order listed.
+Builds one physical device per simulated world from a validated preset. It draws the shared uncertainty, applies fabrication spread, solves the device relations for each world, and packs the results into the frozen SI parameter groups of `PlantParams`. `mrm/params/realize.py` calls the files here in the order listed.
 
 Arrays have a leading world axis: `(B, N)` for B worlds and N rings, `(B, L)` for L laser lines, `(B, 1)` for a die-wide value.
 
-## where to find things
+## Files
 
-| file | what it does |
+| File | What it does |
 | --- | --- |
 | [world_draws.py](world_draws.py) | Seeds for each world and the addressed uniform and normal draws every other file uses. |
 | [world_design.py](world_design.py) | Probability ranks for a Latin-hypercube batch, or ranks prescribed by a sensitivity study. |
-| [distributions.py](distributions.py) | Quantile and rank (CDF) of each uncertainty law a preset can declare. |
+| [distributions.py](distributions.py) | Quantile and rank (cumulative distribution, CDF) of each uncertainty law a preset can declare. |
 | [sampled_inputs.py](sampled_inputs.py) | Starts every world at the nominal preset, then applies hypothesis choices, numeric uncertainty draws and sweep values. |
 | [fabrication.py](fabrication.py) | Device-to-device spread of a single preset value, with die and ring components and distance correlation. |
-| [geometry.py](geometry.py) | Width, thickness, slab and gap errors in nm, mapped to optical parameters through the extracted Jacobians. |
+| [geometry.py](geometry.py) | Width, thickness, slab and gap errors in nm, mapped to optical parameters through the extracted sensitivity tables (Jacobians). |
 | [checks.py](checks.py) | Bounds check of sampled values, conversion to SI, and the finite-value check of the packed groups. |
 | [layout.py](layout.py) | Line frequencies, site positions, ring distances, bus order and ring-to-line assignment. |
 | [relation_worlds.py](relation_worlds.py) | Runs the relation solve once for the batch, or world by world when the evidence behind a redundant input differs between worlds. |
@@ -34,7 +34,7 @@ Arrays have a leading world axis: `(B, N)` for B worlds and N rings, `(B, L)` fo
 
 Every draw has an address: world seed, stream (uncertainty or variation), a counter from the input's name, element index and slot. Adding a new input does not change existing draws.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_helper_draw_counter` | CRC32 of the name's UTF-8 bytes with the sign bit cleared |
 | `_helper_world_uniforms` | uniforms in (0, 1), shape `(B, E)`, from `mrm.core.rng` at that address |
@@ -44,7 +44,7 @@ Every draw has an address: world seed, stream (uncertainty or variation), a coun
 
 ## world_design.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `assembly_latin_hypercube_columns` | one stratified rank column per uncertainty entry (sorted by name) from `scipy.stats.qmc.LatinHypercube`, seeded with the first uncertainty seed, clipped to $`[10^{-12},\, 1 - 10^{-12}]`$; a design installed by `assembly_use_world_design` replaces it |
 
@@ -52,7 +52,7 @@ Every draw has an address: world seed, stream (uncertainty or variation), a coun
 
 `helper_uncertainty_quantile` maps a rank $`u`$ to a value $`x`$ in the preset's units. `helper_uncertainty_rank` is the inverse (the CDF) and rejects a value the law cannot reach.
 
-| law | quantile |
+| Law | Quantile |
 | --- | --- |
 | interval, uniform | $`x = l + (h - l)\,u`$ |
 | interval, loguniform | $`x = \exp\!\left(\ln l + (\ln h - \ln l)\,u\right)`$ |
@@ -64,7 +64,7 @@ For the two `dist` laws, $`z = \Phi^{-1}(u)`$ with $`u`$ clipped to $`[10^{-300}
 
 ## sampled_inputs.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_helper_hypothesis_indices` | a weighted choice: weights $`w_k`$ (1 by default, 0 for a choice ruled out), cumulative $`F_k = \sum_{j \le k} w_j / \sum_j w_j`$, and the chosen index is the first $`k`$ with $`F_k > u`$. A pinned entry or nominal mode returns one fixed choice. |
 | `_assembly_numeric_uncertainty` | draws $`x`$ per world with `helper_uncertainty_quantile` and applies it to the target leaf: absolute sets it to $`x`$, scale multiplies by $`x`$, offset adds $`x`$ |
@@ -72,13 +72,13 @@ For the two `dist` laws, $`z = \Phi^{-1}(u)`$ with $`u`$ clipped to $`[10^{-300}
 
 ## fabrication.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_assembly_ring_correlation_factor` | Cholesky factor $`\mathbf{C}`$ of $`\rho_{ij} + 10^{-12}\delta_{ij}`$, with $`\rho_{ij} = e^{-d_{ij}/\ell}`$, $`d_{ij}`$ the ring centre distance and $`\ell`$ the correlation length. For uniform marginals $`\rho`$ is first replaced by $`2\sin(\pi\rho/6)`$. Applied as $`\mathbf{z}\,\mathbf{C}^\top`$. |
 
 `_assembly_leaf_variation` draws a die component $`z_d`$ (one per world) and an element component $`z_e`$ (one per ring or line), each with unit variance. A normal law uses $`\Phi^{-1}(u)`$ and a uniform law uses $`\sqrt{3}\,(2u - 1)`$. Ring draws are correlated with the factor above; for a uniform law the correlation is applied to the normal scores and mapped back through $`\Phi`$. The base value $`v`$ becomes:
 
-| mode | new value |
+| Mode | New value |
 | --- | --- |
 | offset | $`v + \sigma_d z_d + \sigma_e z_e`$ |
 | scale | $`v\, e^{\sigma_d z_d + \sigma_e z_e}`$ |
@@ -96,7 +96,7 @@ The mode is scale for a lognormal law or when `rel_sigma` is given, else offset.
 
 With `width_closes_gaps`, each gap error becomes $`\Delta g_\mathrm{gap} - \Delta g_\mathrm{width}`$. How $`\delta`$ is applied depends on the output (`JACOBIAN_TARGETS`):
 
-| rule | outputs | effect on the target |
+| Rule | Outputs | Effect on the target |
 | --- | --- | --- |
 | offset | resonance offset, $`n_\mathrm{eff}`$, $`n_g`$, tuning slope | adds $`\pm\delta`$ in preset units; a resonance wavelength Jacobian enters the offset with a minus sign |
 | lnscale | log bend-radiation loss | multiplies by $`e^{\delta}`$ |
@@ -105,26 +105,26 @@ With `width_closes_gaps`, each gap error becomes $`\Delta g_\mathrm{gap} - \Delt
 
 The returned coupling change also includes coupler dispersion $`D`$ (per nm) at the moved cold resonance: $`\Delta\ln\kappa^2 \leftarrow \Delta\ln\kappa^2 + D\,\Delta\lambda_{r0}`$, where $`\Delta\lambda_{r0}`$ is the net geometry shift of the cold resonance in nm.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_helper_log_loss_sensitivities` | log-slope per geometry input: from stored plus and minus evaluations at step $`h`$, $`s_k = \dfrac{\ln\alpha_+ - \ln\alpha_-}{2h}`$; without them $`s_k = J_k / \alpha`$ with $`\alpha`$ the nominal loss; a zero coefficient stays zero |
 
 ## checks.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_assembly_si_inputs` | converts every sampled array to SI after a bounds check and sets the cold resonance $`\lambda_{r0} = \lambda_L - \delta_0`$ (line wavelength minus the sampled offset) |
 
 ## layout.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `assembly_line_frequencies_hz` | the `channel_plan.lines` table when given, else $`f_k = f_c + \left(k - \tfrac{L - 1}{2}\right)\Delta f_\mathrm{ch}`$ for $`k = 0 \dots L - 1`$, with $`f_c`$ the centre frequency and $`\Delta f_\mathrm{ch}`$ the channel spacing |
 | `_assembly_device_layout` | ring $`i`$ sits at its named site, or at $`(i \cdot \mathrm{pitch},\ 0)`$; ring distances are $`d_{ij} = \lVert \mathbf{r}_i - \mathbf{r}_j \rVert`$ in m |
 
 ## relation_worlds.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `solver_world_relations` | wraps `solver_device_relations` of [device_relations](../device_relations/README.md). If the evidence labels of every member of a relation that has a tolerance are the same in all worlds, it solves the batch once and returns an empty list. Otherwise it solves each world on its own row of values, anchors, holds and latency scale with that world's labels, and stacks the results back on the world axis. Only derivations and notes that are identical in every world stay on the batch context |
 
@@ -134,7 +134,7 @@ The returned coupling change also includes coupler dispersion $`D`$ (per nm) at 
 
 ## optical_inputs.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_assembly_device_optics` | copies the solved optics and adds the loaded linewidth $`\mathrm{FWHM} = \dfrac{c}{\lambda_{r0}\, Q_L}`$ in Hz; the heat fraction is $`\alpha_\mathrm{heat}/\alpha_i`$ when the preset did not give it |
 | `_assembly_device_lasers` | line frequency = grid frequency + per-line offset; chip input transmission $`= e^{-\ell}`$ with $`\ell`$ the input loss as a natural-log power ratio |
@@ -151,7 +151,7 @@ This gives a mean square of $`\lvert\beta\rvert`$ equal to $`(\Delta f_s/2)^2`$.
 
 ## thermal_device.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_assembly_thermal_device` | optical-heat thermal resistance $`Z_\mathrm{opt} = Z \cdot r`$ in K/W, with $`Z`$ the heater-to-ring resistance and $`r`$ the configured ratio; self-heating gain $`G = s_\mathrm{lock}\, Z_\mathrm{opt}`$ in m/W |
 
@@ -173,29 +173,29 @@ That slope in W/K goes to `physics_cross_optical_lag_gain` in `mrm.plant.thermal
 
 ## hardware.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_assembly_junction` | amplitude of the depletion law $`\Delta\lambda(V) = A\left((V + V_\mathrm{bi})^m - V_\mathrm{bi}^m\right)`$, chosen so the slope at zero bias equals the configured efficiency $`e_0`$ in m/V: $`A = \dfrac{e_0}{m\, V_\mathrm{bi}^{\,m - 1}}`$ |
 | `_assembly_heater` | per-device DAC errors: one standard normal per bit and an INL bow $`2u - 1`$ uniform on $`[-1, 1]`$; both zero with variation off. The code range must satisfy 0 <= `code_min` < `code_max` <= $`2^\mathrm{bits} - 1`$. |
-| `_assembly_monitor` | packs the monitor; ADC INL and DNL are set to zero with variation off, and the dark-current activation energy defaults to the value from `mrm.materials` |
+| `_assembly_monitor` | packs the monitor; ADC integral and differential nonlinearity (INL, DNL) are set to zero with variation off, and the dark-current activation energy defaults to the value from `mrm.materials` |
 
 ## device_timing.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_helper_period_ticks` | $`\mathrm{round}(T / \Delta t)`$ with $`T`$ the period, or $`1/\mathrm{rate}`$ for a rate key, and $`\Delta t`$ the plant tick |
 | `_assembly_device_timing` | checks the rules, then packs `TimingParams`: ADC period at least one tick; integration window between one tick and the ADC period; channels per ADC times the window no longer than the ADC period for a round-robin shared converter; controller period no shorter than $`1/f_\mathrm{max}`$ of the heater DAC |
 
-Latency ticks come from relation R5 (`latency.py` in device_relations).
+Latency ticks come from the latency relation `R5_latency` (`latency.py` in device_relations).
 
 ## thermometers.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_assembly_thermometers` | per-device calibration errors, offset $`= \sigma_\mathrm{off}\, z`$ in K and gain error $`= \sigma_\mathrm{gain}\, z`$ with separate standard normals (zero with variation off); sensor latency in ticks is $`\mathrm{rint}(t_\mathrm{lat} \cdot k / \Delta t)`$ with the world's latency scale $`k`$ |
 
 ## data_inputs.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_assembly_data_path` | link transmission $`= e^{-\ell}`$ with $`\ell`$ the link loss as a natural-log power ratio; everything else is copied |

@@ -1,12 +1,12 @@
 # optical
 
-Settled optical fields of one ring and the power walk through a bank of rings on a shared bus. The plant calls this folder to get port powers, stored energy and the optical heat that the thermal solve needs.
+Settled (steady-state) optical fields of one ring, and the walk of optical power through a bank of rings on a shared bus. The plant calls this folder to get port powers, stored energy and the optical heat that the thermal solve needs.
 
-## where to find things
+## Files
 
 Files are listed in the order the calculation runs: one ring at one laser line, one ring at every line, then the whole bus, then the self-heating adapter.
 
-| file | what it does |
+| File | What it does |
 | --- | --- |
 | [layout.py](layout.py) | Row and field index constants for every packed array, the array type aliases, and the constant for one phase turn. No math. |
 | [coupling.py](coupling.py) | Converts between round-trip ring parameters and coupled-mode decay rates, and gives the phase slope for a resonance shift. |
@@ -22,11 +22,11 @@ Files are listed in the order the calculation runs: one ring at one laser line, 
 | [heat_views.py](heat_views.py) | Returns views into those flat arrays without copying. No math. |
 | [heating.py](heating.py) | Sets the phase for a trial temperature, returns absorbed power and its temperature slope, and commits the accepted result downstream. |
 
-## symbols
+## Symbols
 
 Ports are numbered 0 input (reflection leaves here), 1 through, 2 drop (the monitor), 3 add. Fields are power-normalized, so power is the squared magnitude.
 
-| symbol | meaning | unit |
+| Symbol | Meaning | Unit |
 | --- | --- | --- |
 | $`\varphi`$ | round-trip phase; the solvers take it with the coupler phase $`\psi`$ already added | rad |
 | $`K_\mathrm{th}^2,\ K_\mathrm{dr}^2`$ | power coupling of the through and drop couplers | 1 |
@@ -49,13 +49,13 @@ Ports are numbered 0 input (reflection leaves here), 1 through, 2 drop (the moni
 
 ## coupling.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_energy_decay_rates_from_ring` | energy decay rates in 1/s: $`\kappa_i = -2\ln a / T_\mathrm{rt}`$, $`\kappa_e = -\ln(1 - K_\mathrm{th}^2)/T_\mathrm{rt}`$, $`\kappa_d = -\ln(1 - K_\mathrm{dr}^2)/T_\mathrm{rt}`$ |
 | `physics_coupled_mode_backscatter_rate` | mode-coupling rate in rad/s, $`g = r_b / T_\mathrm{rt}`$ |
 | `physics_exact_ring_to_coupled_mode_parameters` | the same three rates on broadcast arrays; when $`r_b`$ is given also $`\beta_\mathrm{Hz} = r_b / (2\pi T_\mathrm{rt})`$ |
 | `physics_coupled_mode_to_exact_ring_parameters` | the inverse: $`K_\mathrm{th}^2 = 1 - e^{-\kappa_e T_\mathrm{rt}}`$, $`K_\mathrm{dr}^2 = 1 - e^{-\kappa_d T_\mathrm{rt}}`$, $`a = e^{-\kappa_i T_\mathrm{rt}/2}`$ |
-| `physics_backscatter_hz_to_round_trip_coupling` | $`r_b = 2\pi \beta_\mathrm{Hz} / \mathrm{FSR}`$ with the free spectral range in Hz |
+| `physics_backscatter_hz_to_round_trip_coupling` | $`r_b = 2\pi \beta_\mathrm{Hz} / \mathrm{FSR}`$ with the free spectral range (FSR) in Hz |
 | `physics_phase_sensitivity_to_resonance_shift` | phase change per resonance shift at a fixed laser, $`d\varphi/d\lambda_r = 2\pi c\, T_\mathrm{rt} / \lambda_L^2`$ in rad/m |
 | `physics_average_binary_data_levels` | $`\bar{x} = p_1 x_1 + (1 - p_1) x_0`$ |
 
@@ -113,14 +113,14 @@ P_\mathrm{loss} = f \sum_{m=1}^{4} \left( \lvert u_m \rvert^2 + \lvert v_m \rver
 
 `solver_exact_ring_fields_and_phase_derivatives` does the same solve and also carries the analytic derivative with respect to $`\varphi`$ through every step, with couplings and loss held fixed. It returns the same seven values plus $`dP_\mathrm{loss}/d\varphi`$, $`dP_\mathrm{through}/d\varphi`$ and $`dP_\mathrm{drop}/d\varphi`$ in W/rad. The field slope solves $`(I - M)\,dx/d\varphi = dc/d\varphi + (dM/d\varphi)\,x`$ with $`dM/d\varphi = C_\mathrm{th}\,(H' C_\mathrm{dr} H + H C_\mathrm{dr} H')`$ and $`H' = dH/d\varphi`$.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_propagation_and_scatterer_coefficients` | $`p`$, $`1/p`$, $`\rho`$ and $`d\rho/d\varphi`$ for one line. Same interpolation as `scatterer.py`; $`p`$ is built from $`\cos(\theta/4)`$ and $`\sin(\theta/4)`$ rotated by $`n \bmod 4`$ quarter turns and scaled by $`e^{-\xi/4}`$ |
 | `_helper_complex_reciprocal` | $`1/z = \overline{z} / \lvert z \rvert^2`$, raising on $`z = 0`$ |
 
 ## ring.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_evaluate_ring_response_for_input_samples` | loops over flat samples and calls the derivative solver with $`\xi = -\ln a`$, $`t_j = \sqrt{1 - K_j^2}`$, $`k_j = \sqrt{K_j^2}`$ |
 | `physics_evaluate_exact_ring_response` | checks ranges ($`0 \le K^2 < 1`$, $`0 < a \le 1`$, $`T_\mathrm{rt} > 0`$, $`\lvert r_b \rvert < 2`$), adds $`\psi`$ to $`\varphi`$, and returns a `RingResponse` |
@@ -146,14 +146,14 @@ v(0^+) = \frac{i k_\mathrm{th}\, \rho\, S}{t_\mathrm{th}\, \tau^2\, \Delta}
 \end{aligned}
 ```
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `solver_ring_fields_at_all_laser_wavelengths` | the fields above, then the same trace as `fields.py`. Per input watt: reflected $`k_\mathrm{th}^2 \lvert v(0^+) \rvert^2`$, drop $`k_\mathrm{dr}^2 \lvert u(L/2^-) \rvert^2`$, add $`k_\mathrm{dr}^2 \lvert v(L/2^+) \rvert^2`$, through $`\lvert t_\mathrm{th} - i k_\mathrm{th} u(L^-) \rvert^2`$, energies $`e \sum \lvert u_m \rvert^2`$ and $`e \sum \lvert v_m \rvert^2`$ in J/W, loss $`\ell = f \sum (\lvert u_m \rvert^2 + \lvert v_m \rvert^2)`$. The loss slope row is set to zero |
 | `solver_ring_fields_and_loss_phase_derivative_at_all_laser_wavelengths` | the same, plus $`d\ell/d\varphi = f \sum_m d(\lvert u_m \rvert^2 + \lvert v_m \rvert^2)/d\varphi`$ from the quotient rule on $`u(0^+)`$ and $`v(0^+)`$ and the product rule through each step |
 
 ## response.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_evaluate_ring_response_per_input_watt` | builds $`\xi`$, $`t_j`$, $`k_j`$, $`p`$ and $`\rho`$ per line at total phase $`\varphi + \psi`$, then calls one of the two `wavelengths.py` solvers |
 | `physics_evaluate_ring_absorbed_power_and_resonance_wavelength_derivative` | absorbed power and its slope for a rigid resonance shift at fixed input power, both below, without writing the other outputs |
@@ -179,7 +179,7 @@ It also stores the per-level through and drop powers $`P_{\mathrm{in},k} X_0`$ a
 
 Different laser lines are independent and reflected light is not re-injected.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_propagate_bus_optical_power_into_output_buffers` | the walk in bus order: $`P_{\mathrm{in},k} = B_k \cdot P_\mathrm{through}`$ of the ring before it (the bus input for the first ring), then the two finalizers below |
 | `physics_write_bus_output_and_returned_reflection_powers` | calls the next two functions |
@@ -206,7 +206,7 @@ The bound is the relative error of forward power from the omitted repeated refle
 
 ## spectrum.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_propagate_bus_spectrum` | validates and broadcasts the inputs, sets $`d\varphi/d\lambda_r = 2\pi c\, T_\mathrm{rt} / \lambda_L^2`$ when wavelengths are given (zero otherwise), runs the `bus_power.py` walk and returns `BusResult` |
 | `physics_absorbed_power_and_resonance_slope` | per ring, $`P_\mathrm{abs}`$ in W and $`dP_\mathrm{abs}/d\lambda_r`$ in W/m from `response.py`, with the power at each ring supplied by the caller |
@@ -250,7 +250,7 @@ The thermal solve calls these per ring, in bus order. Temperature enters only as
 \frac{d\lambda_r}{dT} = s_0 (1 + \beta\, \Delta T)
 ```
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_absorbed_power_at_trial_temperature` | $`P_\mathrm{abs}(T)`$ from `response.py` at the trial phase, and $`dP_\mathrm{abs}/dT = (dP_\mathrm{abs}/d\lambda_r)(d\lambda_r/dT)`$ in W/K |
 | `physics_commit_optics_at_solved_temperature` | writes the ring's full outputs at the accepted temperature, then $`P_\mathrm{current} \to P_\mathrm{current} B_\mathrm{next}`$, or the bus finalizers after the last ring |

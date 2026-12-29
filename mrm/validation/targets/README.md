@@ -1,25 +1,26 @@
-# calibration, validation, bounds, and excluded targets
+# targets
 
-the split separates values used to fit the model from values used to test it.
-it was fixed before fitting, so a prediction cannot pass simply because it
-repeats its own input. for example, 86 pm/K is an input hypothesis. a thermal
-resistance of about 4.7 K/mW calculated as 0.405/0.086 is also a consistency
-check, not new evidence.
-see docs/reference/ARCHITECTURE.md for the accuracy rules.
+The published measurements the model is fitted to and tested against, in four files: calibration, validation, bounds and excluded. Look here for what each target field means, how a prediction passes, and how to change a target.
+
+The split separates values used to fit the model from values used to test it. It was fixed before fitting, so a prediction cannot pass simply because it repeats its own input. For example, 86 pm/K is an input hypothesis, and a thermal resistance of about 4.7 K/mW calculated as 0.405/0.086 is a consistency check, not new evidence. The accuracy rules are in `docs/reference/ARCHITECTURE.md`.
+
+## Files
 
 | File | Role | Entries | Who may read it |
 |---|---|---|---|
 | `calibration.yaml` | the only numbers `mrm/calibration` may fit | CAL-1 ... CAL-14 (21 entries with sub-ids) | everyone |
 | `validation.yaml` | held-out targets, tolerances fixed now | VAL-1 ... VAL-8 (18 entries) | everyone **except** `mrm/calibration/**` |
-| `bounds.yaml` | necessary conditions from the working G26 link | BND-1 ... BND-4 (5 entries — BND-3a/b) | everyone **except** `mrm/calibration/**` |
-| `excluded.yaml` | numbers deliberately not fitted and not scored, with reasons (the design review's list plus additions) | EXC-1 ... EXC-18 | everyone |
+| `bounds.yaml` | necessary conditions from the working Lightmatter 2026 eight-ring transmitter link | BND-1 ... BND-4 (5 entries — BND-3a/b) | everyone **except** `mrm/calibration/**` |
+| `excluded.yaml` | numbers deliberately not fitted and not scored, with reasons | EXC-1 ... EXC-18 | everyone |
 
 `validation.yaml` and `bounds.yaml` are **frozen**, including their comments.
 SHA-256 hashes, with CRLF normalized to LF, are recorded in `docs/results/HARDWARE-COMPARISON.md`.
 `test_validation_isolation.py` checks both hashes and scans calibration code
 for accidental access to held-out data.
 
-## how do i load and evaluate targets?
+Terms used below: the design review is `docs/research/07_DESIGN_CRITIQUE.md`, which proposed the first list of targets. Two-digit numbers such as 01 or 06 are the research notes in `docs/research/`. The textbook is the earlier model audited in `docs/research/06_TEXTBOOK_AUDIT.md`. Guide is the Guide VLSP laser module, a `generation` value in the target files. The test device is the Lightmatter 2025 single-ring test device (preset `g25_test_vehicle`) and the default device is the Lightmatter 2026 eight-ring transmitter (preset `g26`).
+
+## Loading and evaluating targets
 
 ```python
 from mrm.validation.targets_io import io_load_calibration_targets, io_load_all, validation_score_prediction
@@ -32,7 +33,7 @@ ev = validation_score_prediction(everything["validation"][0], prediction)   # Ev
 `python -m mrm.validation.targets_io check` runs the schema, the split rules, the frozen-hash check and the isolation
 scan. `python -m mrm.validation.targets_io header` prints the header block (used only for a re-freeze).
 
-## what does each target field mean?
+## Target fields
 
 | Field | Meaning |
 |---|---|
@@ -59,9 +60,9 @@ Field names and tolerance keys are closed sets (`targets_io.OPTIONAL_TARGET_FIEL
 field such as `use:` or `hardvalue:` is a schema error, not silently ignored.
 
 Bias sign — `bias_v` is the **reverse** bias in volts, positive = reverse (the junction convention of
-ARCHITECTURE 5.4). G25 documents print reverse bias as negative volts — "-1 V" is stored as 1.0.
+ARCHITECTURE 5.4). The test device's documents print reverse bias as negative volts — "-1 V" is stored as 1.0.
 
-### how are data kept separate?
+### Rules that keep the data separate
 
 1. Ids are unique across the four files.
 2. No calibration data point is tested by an active, unverified or cross-check held-out entry. A deferred entry may
@@ -70,7 +71,7 @@ ARCHITECTURE 5.4). G25 documents print reverse bias as negative volts — "-1 V"
 4. `uses` and `blocked_by` name existing calibration ids. Validation and bound entries may share data with each
    other (VAL-4c and BND-4 rest on the same printed "< 1 dB" spread).
 
-## what makes a prediction pass?
+## Pass rules
 
 | `tolerance.kind` | Prediction | Pass rule |
 |---|---|---|
@@ -83,52 +84,52 @@ ARCHITECTURE 5.4). G25 documents print reverse bias as negative volts — "-1 V"
 | `contour_asymmetry` | a mapping with `below_peak_k` and `above_peak_k` lists | every offset within `abs` and the required side wider at every level |
 | `none`, `pending` | - | not scored |
 
-the report uses `sigma` for z scores, not acceptance. z is the largest absolute
-residual divided by its point's sigma. a curve can have a sigma list, and a set
-can have a sigma mapping. calibration uses sigmas in its fitting likelihood.
+The report uses `sigma` for z scores, not acceptance. z is the largest absolute
+residual divided by its point's sigma. A curve can have a sigma list, and a set
+can have a sigma mapping. Calibration uses sigmas in its fitting likelihood.
 `validation_score_prediction` instead uses the declared tolerance for pass or fail. `max_abs_residual` is the size of the miss (0 when an
 interval, band or inequality is met — the inequality margin is in `detail`). A NaN or inf prediction is a `fail`.
 
-## which measurement does each replica reproduce?
+## Replicas and the measurements they reproduce
 
-`targets_io.REPLICA_NAMES` is the authoritative list. Each function takes the plant configuration (or realized
+A replica is the simulated version of one bench measurement. `targets_io.REPLICA_NAMES` is the authoritative list. Each function takes the plant configuration (or realized
 parameters) and the `Target`, applies `replica_args`, and returns a prediction shaped as in the table above.
 
 | Replica | Targets | Protocol |
 |---|---|---|
-| `loaded_q_from_3db_width` | CAL-1 | low-power laser sweep, Q_L = lambda / FWHM of the through notch |
-| `notch_er_vs_heater_v` | CAL-2, VAL-2a/b | laser sweep at each heater voltage, all-pass and add-drop topologies (the G25 transmit topology is ambiguous) |
-| `heater_power_per_fsr` | CAL-3a/b | heater power and voltage for one FSR of tuning (median device) |
+| `loaded_q_from_3db_width` | CAL-1 | low-power laser sweep, Q_L = lambda / FWHM (full width at half maximum) of the through notch |
+| `notch_er_vs_heater_v` | CAL-2, VAL-2a/b | laser sweep at each heater voltage, all-pass and add-drop topologies (the test device's transmit topology is ambiguous) |
+| `heater_power_per_fsr` | CAL-3a/b | heater power and voltage for one free spectral range (FSR) of tuning (median device) |
 | `resonance_vs_heater_v` | CAL-4 | resonance shift relative to 0 V against heater voltage |
 | `tuning_range_at_v` | VAL-1 | the same at 1.5 V |
 | `resonance_shift_vs_bias` | CAL-5 | DC shift against reverse bias, at P_in -> 0 and at +4 dBm |
-| `apparent_shift_fixed_code` | CAL-6 | ambient sweep at a fixed heater code with TCR feedback, per dlambda/dT hypothesis |
+| `apparent_shift_fixed_code` | CAL-6 | ambient sweep at a fixed heater code with feedback on the heater's temperature coefficient of resistance (TCR), per dlambda/dT hypothesis |
 | `cold_resonance_offset` | CAL-7 | cold-cavity resonance offset from the operating line |
 | `monitor_current_at_lock` | CAL-8 | drop-monitor current at the lock point during the aggressor |
 | `stabilizer_code_vs_T` | CAL-9a/b/c, VAL-6 | closed-loop heater code over the aggressor, per driver-law hypothesis |
-| `eo_bandwidth_at_bias` | CAL-10, VAL-3a/b | small-signal EO response (waveform mode) at a reverse bias |
+| `eo_bandwidth_at_bias` | CAL-10, VAL-3a/b | small-signal electro-optic (EO) response (waveform mode) at a reverse bias |
 | `pd_responsivity` | CAL-11 | sampled responsivity range |
-| `laser_line_statistics` | CAL-12a-d | sampled static line error (max \|error\| for G26 — quartiles for the Guide population), max \|drift\| and max \|power drift\| over 24 h |
-| `aggressor_trajectory` | CAL-13a/b | aggressor power waveform through the thermal ROM, compared in resonance units |
-| `relOMA_map` | CAL-14, VAL-4a/b/c, VAL-5, BND-4 | `mode='oracle'` (or `setpoint_lock`) for the loop-closed map, `mode='fixed_code'` for the loop-open map |
+| `laser_line_statistics` | CAL-12a-d | sampled static line error (max \|error\| for the default device — quartiles for the Guide population), max \|drift\| and max \|power drift\| over 24 h |
+| `aggressor_trajectory` | CAL-13a/b | aggressor power waveform through the thermal reduced-order model, compared in resonance units |
+| `relOMA_map` | CAL-14, VAL-4a/b/c, VAL-5, BND-4 | map of relOMA (optical modulation amplitude over input power): `mode='oracle'` (or `setpoint_lock`) for the loop-closed map, `mode='fixed_code'` for the loop-open map |
 | `mode_solve_published_geometry` | VAL-7a/b | `modes.py` on the de Cea et al. 2019 cross-section |
 | `self_heating_time_constant` | VAL-7c | `thermal_fem.py`, absorption source in the waveguide core |
 | `thermal_step_published_stack` | VAL-8a-e | `thermal_fem.py` and the Foster fit on the imec stack, with our own materials (02) |
-| `adjacent_order_penalty` | BND-1 | distance of every other order to the nearest other TX line, in FWHM |
+| `adjacent_order_penalty` | BND-1 | distance of every other order to the nearest other transmitter (TX) line, in FWHM |
 | `order_hop_margin` | BND-2 | the BND-2 inequality for the worst lane |
 | `aggressor_feasibility` | BND-3a, BND-3b | best of the listed causal controllers on the aggressor — signed drop error band in % (slide 10), monitor deviation in uA (808 degC/s run) |
 | `bistability_sweep` | (none — the design review lists it for verification) | slow heater sweeps up and down at power |
 
-## re-freeze log
+## Re-freeze log
 
 | Date | Files | Reason | Comparisons made before? |
 |---|---|---|---|
 | 2026-10-09 | validation.yaml, bounds.yaml | first freeze | none |
 | 2026-10-09 | validation.yaml, bounds.yaml | review of the split — the required condition keys and sigma on every entry — read-off records with crop — VAL-4c dependence note — BND-1 windows corrected (all orders) — BND-2 margin 1.8-2.0 nm — BND-3 split into 3a/3b with `either_sign`. No validation value or tolerance changed | none (no replica existed) |
 
-## how is a frozen target changed?
+## Changing a frozen target
 
-A change after any comparison has been made is contaminated — the report must say so. Procedure —
+A change after any comparison has been made is contaminated, and the report must say so. Procedure:
 
 1. Edit the file and state the reason in the entry's `verification` field.
 2. Replace the block between `<!-- frozen-targets:begin` and `<!-- frozen-targets:end -->` in `docs/results/HARDWARE-COMPARISON.md`
@@ -137,11 +138,10 @@ A change after any comparison has been made is contaminated — the report must 
    already been compared with the old values.
 4. Run `pytest tests/closure/test_targets_schema.py tests/verification/test_validation_isolation.py`.
 
-Planned re-freezes — VAL-6 becomes active (and CAL-9 shrinks) once the DAC law and full scale are known (question 5 of
-local/QUESTIONS_FOR_LIGHTMATTER.md) —
-VAL-7a becomes active once someone re-reads Table 1 of de Cea et al. 2019 and confirms or corrects n_g = 2.73.
+Planned re-freezes: VAL-6 becomes active (and CAL-9 shrinks) once the heater DAC law and full scale are known (an open
+question to Lightmatter), and VAL-7a becomes active once someone re-reads Table 1 of de Cea et al. 2019 and confirms or corrects n_g = 2.73.
 
-## why does the split differ from the design review?
+## Differences from the design review
 
 - **CAL-13a** uses the rectified sine T = 113.6 - 88.5 |sin(pi t / 130.7 ms)| (peak 2127, mean 1354 degC/s), not
   the review's parabolic segment with a linear +-2200 degC/s sawtooth rate — the 808 degC/s note of
@@ -176,9 +176,9 @@ VAL-7a becomes active once someone re-reads Table 1 of de Cea et al. 2019 and co
   1.94e-4 /K, and the 66.3 pm/K ceiling holds only at the C-band 1.86e-4 /K (69.1 pm/K at 1.94e-4 /K).
 - **EXC-4** records that k = 0.67 dB/degC^2 is a secant about 0.65 FWHM from the optimum, not a curvature (06 V5).
 
-## which earlier fits must stay out of defaults and priors?
+## Contamination warnings
 
-Some research-report fits used held-out data. Their results must not become preset defaults or priors —
+Some fits in the research notes used held-out data. Their results must not become preset defaults or priors:
 
 - 03 key finding 5 fitted the coupling-dispersion slope s = 1.48 %/nm to all 8 notch depths, including the held-out
   1.4 and 1.5 V points (VAL-2). Use the femwell solver slope (1.3 to 1.5 %/nm, 05 t02) or refit on CAL-2 only.

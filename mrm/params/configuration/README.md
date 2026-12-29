@@ -2,11 +2,11 @@
 
 The loader behind `io_load_device` in `mrm/params/config.py`. It reads a preset and its parents, resolves values that come from solver files, applies alternatives and overrides, and validates the result. The output is a `Config` whose values stay in the units named by their keys. Nothing here is physics; the only arithmetic is a table interpolation and a few checks.
 
-The load order is inheritance, artefact resolution, alternative selection, overrides, then validation. Later stages win.
+The load order is inheritance, solver-file (artefact) resolution, alternative selection, overrides, then validation. Later stages win.
 
-## where to find things
+## Files
 
-| file | what it does |
+| File | What it does |
 | --- | --- |
 | [yaml_reader.py](yaml_reader.py) | Reads YAML with a loader that also accepts `1e6` and `1.0e6` as floats. |
 | [inheritance.py](inheritance.py) | Finds a preset by name, reads its `extends` chain, and merges settings and parameter records parent first. |
@@ -29,19 +29,19 @@ The load order is inheritance, artefact resolution, alternative selection, overr
 
 ## artifacts.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_helper_interpolate_solver_table` | linear interpolation of a one-axis table at the requested coordinate. The axis must be strictly monotonic (a descending axis is reversed first), and a coordinate outside the table range is an error, so there is no extrapolation. |
 
 ## value_checks.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_validation_period_in_ticks` | converts a period $`T`$ (or $`1/\mathrm{rate}`$) to ticks $`n = T / \Delta t`$ with $`\Delta t`$ the plant tick in s, and reports an error when $`\lvert n - \mathrm{round}(n) \rvert > 10^{-6} \max(1, \lvert n \rvert)`$ |
 
 ## definitions.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `helper_evidence_rank` | position of a provenance label in `PROVENANCE_RANK` (0 is strongest: printed, private, read-off, calibrated, inferred, solver, literature, assumed, override). A qualifier in brackets can only weaken it, so `solver(assumed-geometry)` ranks as assumed. |
 | `helper_weakest_evidence` | the label with the largest rank among a calculation's inputs; assumed when there are none |

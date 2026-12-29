@@ -1,33 +1,33 @@
 # proportional_integral
 
-The parts of the fraction-of-peak heater lock (`pi_lock`, `pi_lock_c`). The controller classes live one level up in [pi_lock.py](../pi_lock.py); this folder holds the gain design, the per-ring state machine and its compiled twin.
+The parts of the proportional-integral (PI) heater lock that holds a fraction of the monitor peak (`pi_lock`, `pi_lock_c`). The controller classes live one level up in [pi_lock.py](../pi_lock.py); this folder holds the gain design, the per-ring state machine and its compiled twin.
 
-## where to find things
+## Files
 
-| file | what it does |
+| File | What it does |
 | --- | --- |
 | [design.py](design.py) | Reads the nominal device the controller is allowed to know, picks the PI gains and the gain schedule, averages monitor samples into one reading per step, and names the lock states. |
 | [tracking.py](tracking.py) | Advances one ring by one controller step in plain Python: sweep, peak and slope measurement, PI update with clamping, fall detection and recapture. |
 | [compiled.py](compiled.py) | The same step on flat arrays for numba, with the array layout constants. Same operations in the same order, so both give the same codes. |
 
-## symbols
+## Symbols
 
-| symbol | meaning | unit |
+| Symbol | Meaning | Unit |
 | --- | --- | --- |
 | $`T`$ | controller period, `spec.helper_period_s` | s |
 | $`u`$ | heater code held by the integrator | codes |
-| $`y`$ | monitor block mean of this step | ADC codes |
+| $`y`$ | monitor block mean of this step | analog-to-digital converter (ADC) codes |
 | $`M`$ | measured (or factory) monitor peak, `peak` | ADC codes |
 | $`f`$ | target fraction of the peak, `fraction`, default 0.7 | 1 |
 | $`s`$ | monitor slope at the set point, `slope`, negative on the stable flank | ADC codes per code |
 | $`u_\mathrm{ref}`$ | heater code where the slope was fitted | codes |
-| $`u_\mathrm{min}, u_\mathrm{max}`$ | heater DAC code range | codes |
+| $`u_\mathrm{min}, u_\mathrm{max}`$ | code range of the heater digital-to-analog converter (DAC) | codes |
 
 ## design.py
 
 `NominalModel` holds only the nominal fields that the knowledge tokens grant; anything not granted stays `None`.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `NominalModel.assembly_from_spec` | centre wavelength $`\lambda = c / \bar{f}_\mathrm{line}`$ (1310 nm without the line grid); heater efficiency in pm per mW $`= (\lambda^2 \cdot \mathrm{FSR} / c) / P_\mathrm{FSR}`$; linewidth $`\mathrm{FWHM} = \lambda / Q_\mathrm{loaded}`$; bias efficiency times the junction fill fraction |
 | `NominalModel.physics_power_per_code_w` | heater power slope at code $`c`$, with $`c_\mathrm{fs} = 2^\mathrm{bits} - 1`$. Voltage drive: $`dP/dc = 2 V_\mathrm{fs}^2 c / (c_\mathrm{fs}^2 R_\mathrm{cold})`$. Current drive: $`dP/dc = 2 I_\mathrm{fs}^2 c R_\mathrm{cold} / c_\mathrm{fs}^2`$. Power drive: $`dP/dc = P_\mathrm{fs} / c_\mathrm{fs}`$ |
@@ -63,7 +63,7 @@ Anti-windup: the update starts from the clamped previous output, and $`v`$ is re
 
 The other states of the same function:
 
-| state | rule |
+| State | Rule |
 | --- | --- |
 | HOLD | wait `start_delay_s / T` valid steps, then enter the start state |
 | CAPTURE | ramp up by `ramp_step_codes`. A resonance is seen when $`y_\mathrm{max} > r_\mathrm{cap}\, y_\mathrm{min} + c_\mathrm{min}`$ (`capture_ratio`, `capture_min_codes`); once $`y < (1 - d_\mathrm{rec})\, y_\mathrm{max}`$ (`recapture_drop`) go to MAP. Reaching $`u_\mathrm{max}`$ is a FAULT and the code returns to the start |
@@ -74,7 +74,7 @@ The other states of the same function:
 
 The guard $`g`$ is `guard_frac` times the code span from the MAP start to the peak code, or `guard_codes` when no map was run.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_helper_fit_slope` | least squares slope $`s = \sum (u_j - \bar{u})(y_j - \bar{y}) / \sum (u_j - \bar{u})^2`$ over `fit_half_width` points each side of the last record point at or below $`f M`$ before the maximum. Falls back to the chord from the first point to the maximum. When the record starts above the set point, the slope fitted at the start value $`y_0`$ is scaled by $`g(fM) / g(y_0)`$ with $`g(y) = 2 \sqrt{M / y - 1}\ y^2`$ (Lorentzian flank) |
 | `_helper_fit_tail` | the same least squares slope over the last $`2K + 1`$ DECLIP points, leaving out readings at or above 0.999 of ADC full scale |

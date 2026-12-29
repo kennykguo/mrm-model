@@ -1,10 +1,10 @@
 # sim
 
-Runs the plant in time. This folder holds the compiled engine that advances every world tick by tick, a readable NumPy copy of the same tick for checking it, the static locked-state survey used for warm starts, the scoring of each run, and the experiment commands built on top. The device physics itself lives in [../plant](../plant/README.md).
+Runs the plant in time. Look here to run a scenario or an experiment and to see what happens in one tick. This folder holds the compiled engine that advances every world tick by tick, a readable NumPy copy of the same tick for checking it, the static locked-state survey used for warm starts, the scoring of each run, and the experiment commands built on top. The device physics itself lives in [../plant](../plant/README.md).
 
-## where to find things
+## Files
 
-| file | what it does |
+| File | What it does |
 | --- | --- |
 | [runner.py](runner.py) | `physics_run_scenario`: loads inputs, builds plant and controller, resets, advances time in kernel blocks, collects metrics and traces. Also splits scoring segments and rounds block ends to controller edges. |
 | [run_inputs.py](run_inputs.py) | Resolves the device, the four seed streams, the scenario and the controller of a run. |
@@ -25,32 +25,32 @@ Runs the plant in time. This folder holds the compiled engine that advances ever
 | [vector_hex.py](vector_hex.py) | Hex word files and a Verilog layout header for HDL test benches. |
 | [\_\_init\_\_.py](__init__.py) | A comment index; loads the vector writer on first use. |
 | [tick/](tick/README.md) | One compiled simulation step for one world, stage by stage. Most of the math is here. |
-| [scoring/](scoring/README.md) | Streaming lock, OMA, BER and heater metrics, trace windows, and a full-trace check of the same metrics. |
+| [scoring/](scoring/README.md) | Streaming lock, optical modulation amplitude (OMA), bit error rate (BER) and heater metrics, trace windows, and a full-trace check of the same metrics. |
 | [experiments/](experiments/README.md) | Planning, running, summarizing and judging the cases of an experiment. |
 | [records/](records/README.md) | Run directories, HDF5 traces, provenance hashes and bit-exact comparison of two runs. |
 | [state_layout/](state_layout/README.md) | Names, order and meaning of every packed state row and kernel parameter. |
 | [controller_link/](controller_link/README.md) | Frame protocol for a controller running outside the process. |
 
-## order of operations in one tick
+## Order of operations in one tick
 
 `_physics_advance_world_steps` in [tick/timeline.py](tick/timeline.py) runs this for each world. Tick k ends the interval [k - 1, k); one step covers [k, k + h), with h = 1 under the fixed policy. The bracketed keys are the section names in [state_layout/sections.py](state_layout/sections.py).
 
 1. [edge] If a fast kernel is on, feed it the monitor samples released by k.
-2. [edge] At a controller edge: release the sensor FIFOs, pack the observation, step the controller, clip the command and queue it for k + latency, schedule the next edge. A Python controller returns here and resumes after it writes its command.
-3. [latch] Commands due at k reach the DAC command inputs and the other registers.
+2. [edge] At a controller edge: release the sensor delay queues (FIFOs), pack the observation, step the controller, clip the command and queue it for k + latency, schedule the next edge. A Python controller returns here and resumes after it writes its command.
+3. [latch] Commands due at k reach the digital-to-analog converter (DAC) command inputs and the other registers.
 4. [scenario] Scenario values at k and k + 1; latch a rising controller-reset fault.
 5. [laser] Line frequency and power, reset ramp, input loss, chip power, wavelength.
 6. [data, fault] Ones density, transition density, swing, driver enable, bias offset, the bit pattern of the tick, fault mask and glitch offset.
 7. [bias] Bias DAC: latch, fast-kernel offset, latency FIFO, code transfer, held noise, slew and settle.
-8. [nrz] The two NRZ junction voltages.
+8. [nrz] The two junction voltages of the two-level (NRZ) data signal.
 9. [optics_in] Ring phases, loss, absorbed share and coupling at the previous ring temperature; rebased tuning slope; swing capacitance; bounds on absorbed power for the solve.
 10. [activity] Junction and driver switching heat.
 11. [thermal_in] Source powers at both ends of the step. Junction, driver, previous heater power and previous absorbed power are held; aggressor powers use the scenario values at k and k + h.
 12. [substep] Choose h (auto policy only) and pick the lag coefficients for that h.
 13. [heater_split, heater] Heater-resistor temperature without this step's own heater power and its self gain; then the heater DAC path, the driver law with temperature-dependent resistance, and the supply limit.
 14. [thermal] Advance the thermal lags and solve every ring's temperature with its absorbed light, in bus order; each accepted ring sets the light reaching the next.
-15. [sense_in, sensors] PD power, background, PD and ADC temperature, dark current, OMA and BER; then monitor, error counter, temperature sensors and heater readback for each of the h ticks.
-16. [truth, oracle, metrics] Ground truth at k + h, the oracle on its period, score accumulators and trace windows.
+15. [sense_in, sensors] Photodiode (PD) power, background, photodiode and analog-to-digital converter (ADC) temperature, dark current, OMA and BER; then monitor, error counter, temperature sensors and heater readback for each of the h ticks.
+16. [truth, oracle, metrics] Ground truth at k + h, the oracle (the best lock point computed from the true device state) on its period, score accumulators and trace windows.
 17. [bookkeeping] Detuning rate of the step, step and tick counters, k advances by h.
 
 The equations of each stage are in [tick/README.md](tick/README.md).
@@ -65,7 +65,7 @@ The equations of each stage are in [tick/README.md](tick/README.md).
 
 `ReferenceEngine.physics_advance_one_tick` follows the same order with h = 1 and no fast kernel, calling the batched plant functions directly (`thermal.physics_separate_known_heat_and_source_gain_for_observer`, `selfheat.solver_coupled_temperatures`) instead of the packed tables of the compiled tick. The quantities it forms itself are the same as in the compiled tick:
 
-| quantity | equation |
+| Quantity | Equation |
 | --- | --- |
 | power step and input loss | $`10^{d/10}`$ and $`10^{-L/10}`$ for values in dB |
 | wavelength | $`\lambda = c / f`$ |
@@ -79,17 +79,17 @@ The equations of each stage are in [tick/README.md](tick/README.md).
 
 ## reference_outputs.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `solver_cold_wavelength` | five Newton steps on $`n(x) L / x = \mathrm{target}`$, $`x \leftarrow x + (n(x) L / x - \mathrm{target}) \, x^2 / (n_g(x) L)`$, same operation order as `solver_cold_phase_coordinate` in [tick/](tick/README.md) |
-| `packing_reference_truth` | the truth fields of [tick/truth.py](tick/truth.py) in NumPy: nearest order, detuning, line the ring sits on, wrong-line state, monitor current, relOMA |
+| `packing_reference_truth` | the truth fields of [tick/truth.py](tick/truth.py) in NumPy: nearest order, detuning, line the ring sits on, wrong-line state, monitor current, relative optical modulation amplitude (relOMA) |
 | `physics_reference_oracle` | the detuning scan of [tick/oracle.py](tick/oracle.py) in NumPy: stable and unrestricted maximum of $`\lvert T_1 - T_0 \rvert`$, with the parabola refinement for the oracle lock reference |
 
 ## steady_state.py
 
 `solver_locked_steady_state` works on a grid of ambient temperature, bias, world and ring, with no time stepping. For each grid point and ring, in bus order, and repeated `iterations` times because loss and coupling depend on temperature:
 
-| step | equation |
+| Step | Equation |
 | --- | --- |
 | heater-up order | $`m = \lceil \tfrac{1}{2}(\varphi_0 + \varphi_1) / 2\pi \rceil`$ at ambient temperature |
 | scan positions | $`\varphi_i = 2\pi m + \tfrac{\partial\varphi}{\partial\lambda_r} \, x_i \, \mathrm{FWHM}`$, $`x_i \in [-1.5, 1.5]`$, $`\mathrm{FWHM} = \lambda_l^2 \Delta f / c`$; the two levels sit at $`\varphi_i \mp \tfrac{1}{2}(\varphi_1 - \varphi_0)`$ |
@@ -112,7 +112,7 @@ $`Z_h`$ is the block of $`G`$ from heater sources to ring observers, and $`P_\ma
 
 After the last iteration:
 
-| quantity | equation |
+| Quantity | Equation |
 | --- | --- |
 | heater code | smallest code whose static power at the solved heater temperature reaches $`P_h`$; none if $`P_h < 0`$ or the top code falls short |
 | reachable mode | a ring with $`P_h < 0`$ moves to order $`m + 1`$ and the bank is solved again, at most N + 1 times |
@@ -120,11 +120,11 @@ After the last iteration:
 | wrong-line risk | number of foreign lines with $`0 < (\lambda_\mathrm{line} - \lambda_\mathrm{cold}) \bmod \mathrm{FSR} + j \, \mathrm{FSR} \le \lambda_\mathrm{lock} - \lambda_\mathrm{cold}`$, $`\mathrm{FSR} = \lambda_r^2 / (n_g L)`$ |
 | code range coverage | fraction of (ambient, bias) points where every ring of the world has a valid code |
 
-`packing_survey_contrast`: bank relOMA $`= 10 \log_{10}`$ of the mean linear relOMA over rings (dB), and its span over ambient, $`\max - \min`$ at each bias and world (the BND-4 number).
+`packing_survey_contrast`: bank relOMA $`= 10 \log_{10}`$ of the mean linear relOMA over rings (dB), and its span over ambient, $`\max - \min`$ at each bias and world. This is the number checked by the bound that the oracle relOMA varies by less than 1 dB over temperature (BND-4).
 
 ## lock_conditions.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_solver_data_state_heat_balance` | the same heat balance held at the traffic-on target phase, for another data state: $`P_\mathrm{abs} = P_\mathrm{bus} ((1 - \rho) \eta_0 A_0 + \rho \, \eta_1 A_1)`$ and through power $`(1 - \rho) T_0 + \rho T_1`$ with ones density $`\rho`$, scaled swing, that state's junction and driver heat, then the heater solve above |
 | `_physics_heater_drive` | static heater power, voltage and current of one code at a given heater temperature, from the plant DAC transfer and driver law with zero extra self-heating gain |
@@ -137,7 +137,7 @@ After the last iteration:
 
 ## runner.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_physics_run_with_step_policy` | the body of `physics_run_scenario`, which calls it with the `fixed` step policy (h = 1): build, reset or warm start, advance each scoring segment on the open-loop, compiled or Python path, collect results. No equations of its own |
 | `_physics_run_open_loop` | advances the plant to the segment end in kernel blocks with `plant.physics_run_ticks` in open-loop mode; block ends come from `_helper_block_end_tick` |
@@ -155,9 +155,9 @@ After the last iteration:
 
 The kernel stores this in its compiled cache and refuses to run when it no longer matches.
 
-## vector files
+## Vector files
 
-| function | format |
+| Function | Format |
 | --- | --- |
 | `io_write_hex_words`, `io_read_hex_words` in vector_hex.py | each int64 word is written as 16 hex digits of its two's complement ($`w \bmod 2^{64}`$), one word per line, row-major |
 | `VectorStream.io_array_checksum` in vector_stream.py | SHA-256 over, for each array in a fixed order, its name, dtype string and shape as text (each followed by a vertical bar), then the array bytes |

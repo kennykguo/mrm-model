@@ -2,11 +2,13 @@
 
 Each file here repeats one kind of bench measurement on the simulated device, so a published number can be compared with the same read-out of the model. `replicas.py` in the parent folder maps every replica name in the target files to one `physics_` function in this folder. Most protocols are quasi-static: they solve the steady state of one ring (`StaticRing`) or of the whole bank, with the optics taken from the plant's own kernels in `mrm/plant`.
 
-## where to find things
+Target IDs name the entry in [../targets/](../targets/README.md) that a function reproduces: `CAL-n` calibration, `VAL-n` held-out validation, `BND-n` bounds. Abbreviations: FSR is the free spectral range, EO electro-optic, OMA the optical modulation amplitude and relOMA the same divided by the input power, PD the photodiode, TCR the temperature coefficient of resistance, NRZ non-return-to-zero (two-level) data, CW unmodulated light, and TX the transmitter.
+
+## Files
 
 Files are listed in the order a calculation uses them: inputs, one ring, the bank, then the protocols.
 
-| file | what it does |
+| File | What it does |
 | --- | --- |
 | [inputs.py](inputs.py) | resolves the preset, realized worlds and conditions for one measurement, and defines the `ReplicaResult` record and the 85.86 pm/K reference slope |
 | [ring_setup.py](ring_setup.py) | selects one ring of one world: its optical parameters, line, heater law, DAC errors, data drive and local DC thermal gains |
@@ -29,9 +31,9 @@ Files are listed in the order a calculation uses them: inputs, one ring, the ban
 
 `inputs.py`, `ring_setup.py` and `offline.py` hold no equations. `offline.py` returns stored values (group index, confinement, thermal time constants in us) from the extraction artefacts or a blocked result when they are absent. The one constant in `inputs.py` is `LM_DLAMBDA_DT_M_PER_K` $`= 15\ \mathrm{GHz/K} \cdot (1310\ \mathrm{nm})^2 / c = 85.86\ \mathrm{pm/K}`$.
 
-## symbols
+## Symbols
 
-| symbol | meaning | unit |
+| Symbol | Meaning | Unit |
 | --- | --- | --- |
 | $`T`$, $`T_\mathrm{base}`$, $`T_H`$, $`T_\mathrm{PD}`$ | ring, stage, heater-resistor and monitor-PD temperature | K |
 | $`P_\mathrm{in}`$ | power of the probe line at the ring | W |
@@ -48,18 +50,18 @@ Files are listed in the order a calculation uses them: inputs, one ring, the ban
 
 ## heater_drive.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_physics_r_heater` | heater resistance $`R(T_H) = R_0\,(1 + \alpha\,(T_H - T_{R0}))`$, with cold resistance $`R_0`$ (ohm), TCR $`\alpha`$ (1/K) and its reference temperature $`T_{R0}`$ |
 | `physics_u_from_power` | inverse driver law at $`R(T_H)`$: voltage drive $`u = \sqrt{P_h R}/V_\mathrm{FS}`$ (bench source: $`V_\mathrm{FS} = 1`$, so $`u`$ is in V), current drive $`u = \sqrt{P_h / R}/I_\mathrm{FS}`$, power drive $`u = P_h / P_\mathrm{FS}`$. The square-root laws are continued as odd functions for $`P_h < 0`$ |
 | `physics_power_from_u` | heater power at drive $`u`$ with the TCR solved implicitly (`electrical.solver_static_heater_balance`), using the heater's own gain $`Z_{hh}`$ and the driver compliance |
 | `validation_compliance_ok` | $`\sqrt{\max(P_h, 0)\,R(T_H)} \le V_\mathrm{comp}`$ |
-| `physics_code_to_u` | drive of a DAC code through the realized transfer (bit errors and INL bow), linear between codes |
+| `physics_code_to_u` | drive of a DAC code through the realized transfer (bit errors and the integral nonlinearity bow), linear between codes |
 | `physics_u_to_code` | inverse transfer as a fractional code, through the running maximum of $`u`$ over the codes so it stays single-valued |
 
 ## static_ring.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `StaticRing.physics_optics` | through, drop and intrinsic-loss fractions of the exact ring response at each wavelength, temperature and bias level: $`\theta = \lvert t \rvert^2`$, $`D = \lvert d \rvert^2`$, and absorbed heat $`A = \eta \cdot \mathrm{loss}`$ with $`\eta`$ the heat fraction. Phase, amplitude and couplings come from `phase.physics_evaluate_ring_optical_inputs` |
 | `StaticRing.physics_junction_shift_m` | resonance shift $`\Delta\lambda_j(V)`$ of the junction alone at reverse bias $`V`$, at $`T_\mathrm{ref}`$, relative to the reference bias |
@@ -105,13 +107,13 @@ A point is stable at fixed drive where the required drive rises with ring temper
 
 ## buffers.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_helper_refine_argmax` | vertex of the parabola through the largest sample and its neighbours, $`i + \tfrac12 (y_{i-1} - y_{i+1}) / (y_{i-1} - 2 y_i + y_{i+1})`$, used only when the second difference is negative |
 
 ## bank.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_bank_gains` | the $`N \times N`$ DC gain matrices $`Z_{xy}`$ of one world; element $`[i, j]`$ maps source ring $`j`$ to observer ring $`i`$, so the off-diagonal elements are thermal crosstalk |
 | `_physics_bus_segment_t2` | power transmission of one bus segment, $`\exp(-\alpha_\mathrm{bus} L)`$ with bus loss $`\alpha_\mathrm{bus}`$ (1/m) and ring spacing $`L`$ (m); 1 when the spacing is not given |
@@ -119,7 +121,7 @@ A point is stable at fixed drive where the required drive rises with ring temper
 
 ## operating_point.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_solver_bank_codes` | heater powers and codes that hold all rings at their lock points for every time sample (below) |
 | `_helper_code_stats` | per lane, swing $`= \max_t c - \min_t c`$; lane offsets $`= \max - \min`$ over lanes of the per-lane maxima and of the minima; code range $`= [\min, \max]`$ over all lanes |
@@ -137,7 +139,7 @@ Powers become codes through `physics_u_from_power` and `physics_u_to_code`. A sa
 
 ## spectrum.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_solver_relax` | ring temperature at a fixed drive $`u_0`$: from a starting grid index, walk with the sign of $`g(T) = u_0 - u(T)`$ to the first sign change and interpolate the root linearly. Used for every sweep with self-heating, so the result depends on the sweep direction |
 | `_physics_dbm_to_w` | $`P = 10^{-3} \cdot 10^{P_\mathrm{dBm}/10}`$ W; a missing power means $`P_\mathrm{in} \to 0`$ |
@@ -168,7 +170,7 @@ At a stated power `physics_loaded_q_from_3db_width` reads the width on the swept
 
 The heater is a bench voltage source with the TCR solved. Sweeps are at $`P_\mathrm{in} \to 0`$ unless a power is given.
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_notch_er_vs_heater_v` | CAL-2, VAL-2a/b: notch depth $`10 \log_{10}(\theta_\mathrm{max}/\theta_\mathrm{min})`$ at each heater voltage, for the add-drop and all-pass topologies |
 | `_physics_resonance_shift_curve`, `physics_resonance_vs_heater_v` | CAL-4: $`\Delta\lambda(V) = \lambda_\mathrm{min}(V) - \lambda_\mathrm{min}(V_\mathrm{rel})`$ in nm |
@@ -181,9 +183,9 @@ The folder has no separate tuning-efficiency number: the heater response is repo
 
 ## electro_optic.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
-| `_physics_tcmt_through` | through transmission of the coupled-mode notch, $`\theta(\Delta) = \lvert 1 - \kappa_e / (j\Delta + \kappa/2) \rvert^2`$ |
+| `_physics_tcmt_through` | through transmission of the notch in temporal coupled-mode theory, $`\theta(\Delta) = \lvert 1 - \kappa_e / (j\Delta + \kappa/2) \rvert^2`$ |
 | `_physics_negative_tcmt_through_slope` | $`-\lvert d\theta/d\Delta \rvert`$ by central difference with step $`10^{-6}\kappa`$; its minimum gives the `max_slope` detuning |
 | `_physics_tcmt_through_minus_level` | $`\theta(\Delta) - \mathrm{level}`$; its root gives the `half_depth` detuning, $`\theta = \tfrac12(\theta(0) + 1)`$ |
 | `_physics_eo_response` | index-only small-signal response of the through port times the junction RC low-pass (below) |
@@ -209,7 +211,7 @@ The bandwidth is the first frequency where $`20\log_{10}\lvert H/H_0 \rvert = -3
 
 ## modulation.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_solver_fixed_drive_track` | ring temperature along a slow path at a fixed drive. At $`P_\mathrm{in} \to 0`$: $`T = T_\mathrm{base} + a_r + Z_{hr} P_h(u_0)`$. At power: the `_solver_relax` root of $`u_0 - u(T)`$, continued from the cold side |
 | `physics_apparent_shift_fixed_code` | CAL-6: apparent thermal sensitivity at a fixed DAC code (below) |
@@ -237,7 +239,7 @@ in pm/K. On the ambient path the reported temperature $`T_\mathrm{rep}`$ is the 
 
 ## fixed_code.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_physics_balance_at_base` | required drive $`u(T)`$ and relOMA on the temperature grid at one ambient, cached |
 | `_physics_fixed_drive_curve` | relOMA and ring temperature against ambient at a fixed drive, by `_solver_relax` continued along the sweep (up from cold, or down from hot) |
@@ -247,14 +249,14 @@ in pm/K. On the ambient path the reported temperature $`T_\mathrm{rep}`$ is the 
 
 ## aggressor.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_physics_aggressor_heater_to_ring_ratio` | $`k = G_{\mathrm{heater},\,\mathrm{agg}} / G_{\mathrm{ring},\,\mathrm{agg}}`$, the heater-resistor rise per kelvin of ring rise from the aggressor, from the DC gain matrix $`G`$ |
 | `_physics_aggressor_rises` | rise at every ring and heater-resistor observer over the last of `n_periods` periods, from a first-order-hold simulation of the thermal system driven by the calibrated aggressor power (`thermal.physics_simulate_temperature_history`), with $`t = 0`$ at the target cusp |
 
 ## channel_spacing.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_physics_victim_trajectory_c` | victim rise $`x(t)`$ in periodic steady state, converted to printed degC: resonance referencing $`y = T_\mathrm{base} + \Delta\lambda(x)/s_\mathrm{ref}`$ with $`\Delta\lambda`$ the model's thermal shift law and $`s_\mathrm{ref}`$ = 85.86 pm/K; temperature referencing $`y = T_\mathrm{base} + f_\mathrm{therm}\,x`$ |
 | `physics_aggressor_trajectory` | CAL-13a: that trajectory over one period. CAL-13b: the printed rate, $`(\max y - \min y)/P`$ for `delta_t_per_period` or $`(\max y - \min y)/t_\mathrm{rise}`$ for `one_sided_sawtooth`, in K/s |
@@ -263,7 +265,7 @@ in pm/K. On the ambient path the reported temperature $`T_\mathrm{rep}`$ is the 
 
 ## stabilization.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_physics_hypothesis_codes`, `physics_stabilizer_code_vs_t` | CAL-9a/b/c: the `_helper_code_stats` of the bank codes over one aggressor period, median over sampled dies, per driver-law and full-scale hypothesis. VAL-6: excursion $`= \mathrm{mean}_\mathrm{lanes}\,[c(T_\mathrm{lo}) - c(T_\mathrm{hi})]`$ for an ambient sweep with the order held |
 | `_physics_stabilizer_dynamic` | the same excursion from an engine run with an ambient step at half the duration: median code before the step minus median code after settling, mean over lanes |
@@ -272,14 +274,14 @@ in pm/K. On the ambient path the reported temperature $`T_\mathrm{rep}`$ is the 
 
 ## tracking.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `_physics_locked_current`, `physics_monitor_current_at_lock` | CAL-8: monitor current $`I_\mathrm{signal} + I_\mathrm{dark}`$ in uA at the lock point (`half_max`, `peak` or `oracle`), with every line on and every ring locked, the dark current at the PD temperature of the locked state; the ring alone on its line is a variant |
 | `_physics_dynamic_lock` | runs every ring through the time-domain engine from the quasi-static warm start of `_solver_bank_codes` and returns the recorded traces and factory setpoints |
 
 ## feasibility.py
 
-| function | what it computes |
+| Function | What it computes |
 | --- | --- |
 | `physics_aggressor_feasibility` | BND-3a/b: for each listed controller, the victim's monitor current $`I`$ over the last aggressor period against its setpoint $`I_\mathrm{sp}`$: band $`[(\min I - I_\mathrm{sp})/I_\mathrm{sp},\ (\max I - I_\mathrm{sp})/I_\mathrm{sp}] \cdot 100`$ in percent, or $`[\min I - I_\mathrm{sp},\ \max I - I_\mathrm{sp}]`$ in uA. The reported band is the one with the smallest miss from the target band, then the narrowest |
 
@@ -287,7 +289,7 @@ in pm/K. On the ambient path the reported temperature $`T_\mathrm{rep}`$ is the 
 
 These three read saved solver results from `mrm/data/extracted` and compute nothing. Each returns a blocked result when its file or entry is absent.
 
-| function | what it returns |
+| Function | What it returns |
 | --- | --- |
 | `physics_mode_solve_published_geometry` | VAL-7a/b, from `modes_decea2019.json`: the group index at the outer radius (variant: at the centreline), or the Si energy fraction (variant: the Robinson $`dn_\mathrm{eff}/dn_\mathrm{Si}`$ reading of the paper's confinement) |
 | `physics_self_heating_time_constant` | VAL-7c, from `thermal_val7_decea.json`: the stored self-heating time constant `tau_us` (us) |
