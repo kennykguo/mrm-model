@@ -1182,7 +1182,7 @@ def test_dotted_pulse_override_reaches_the_resolved_device_and_the_plant_clock()
 
 
 def test_flat_and_nested_options_choose_the_same_custom_waveform():
-    name = "experiments.walkthrough_recovery_ramp:gradual_recovery"
+    name = "examples.scenarios.recovery_ramp:gradual_recovery"
     options = {"rings": [1], "t_on_s": .001, "t_off_s": .003, "residual_swing": 0.0}
     direct = scenarios.assembly_scenario_from_config({"scenario": {"name": name, "params": {name: options}}})
     flat = scenarios.assembly_scenario_from_config({"scenario.name": name, **{

@@ -62,14 +62,14 @@ The score for the same run adds two more numbers:
 | --- | --- | --- |
 | What if a quarter of the swing remains? | `--set scenario.params.residual_swing=0.25` | Modulation at 7 ms is 0.061 instead of 0 |
 | What if the resonance is split by 7 GHz? | Run [the sweep](../../experiments/walkthrough-pulse-sweep.yaml) | Average modulation falls slightly, from 0.173 to 0.171 |
-| What if the signal returns gradually, over 2 ms? | Use the [recovery ramp](../../experiments/walkthrough_recovery_ramp.py) | Modulation at 9 ms is 0.115 instead of 0.242 |
+| What if the signal returns gradually, over 2 ms? | Use the [recovery ramp](../../examples/scenarios/recovery_ramp.py) | Modulation at 9 ms is 0.115 instead of 0.242 |
 | What about chips with manufacturing errors? | Run [the eight-chip version](../../experiments/walkthrough-pulse-mc.yaml) | Ring 0's average ranges from 0.007 to 0.187. Five of eight chips end fully locked |
 
 For the recovery ramp, the helper file has to be on Python's path:
 
 ```sh
-PYTHONPATH=experiments .venv/bin/mrm run experiments/walkthrough-pulse.yaml \
-  --set 'scenario.name=walkthrough_recovery_ramp:gradual_recovery'
+PYTHONPATH=examples/scenarios .venv/bin/mrm run experiments/walkthrough-pulse.yaml \
+  --set 'scenario.name=recovery_ramp:gradual_recovery'
 ```
 
 The last row of the table is the useful one. The nominal chip recovers perfectly, and three of eight realistic chips do not. Eight chips are still far too few to estimate a failure rate.

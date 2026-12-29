@@ -92,5 +92,5 @@ A spectrum or thermal map uses the nearest saved instantaneous state. Its time a
 ## Related pages
 
 - [Data and verification reference](CURATED-REFERENCE.md): where each demonstration plot comes from and how its data was checked.
-- [Worked ramp](../experiments/walkthrough_recovery_ramp.py): a starting point for a disturbance of your own.
+- [Worked ramp](../examples/scenarios/recovery_ramp.py): a starting point for a disturbance of your own.
 - [Experiments](../experiments/README.md): how to write and run an experiment.
