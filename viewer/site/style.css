@@ -180,6 +180,12 @@ main { max-width: 1480px; margin: 0 auto; padding: 20px 24px 48px; display: flex
 .lg { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--text-secondary); min-width: 170px; }
 .lg b { font-weight: 600; color: var(--text-primary); font-size: 12px; }
 .lg .bar { height: 10px; border-radius: 2px; border: 1px solid var(--border); }
+.lg.heat { min-width: min(420px, 100%); max-width: 520px; }
+.lg.heat .bar { height: 12px; }
+.lg .marks { position: relative; height: 20px; font-variant-numeric: tabular-nums; }
+.lg .marks .mark { position: absolute; top: 6px; transform: translateX(-50%); white-space: nowrap; color: var(--text-primary); }
+.lg .marks .mark::before { content: ""; position: absolute; left: 50%; top: -6px; height: 5px; border-left: 1px solid var(--text-primary); }
+.lg.heat .ends { color: var(--text-primary); }
 .lg .ends { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
 .tooltip { position: fixed; z-index: 50; pointer-events: none; max-width: 300px; background: var(--surface-2); color: var(--text-primary);
   border: 1px solid var(--axis); border-radius: 8px; padding: 8px 10px; font-size: 12px; line-height: 1.5; box-shadow: 0 4px 16px rgba(0,0,0,0.18); font-variant-numeric: tabular-nums; }

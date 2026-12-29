@@ -173,7 +173,7 @@
       <div class="card-head">
         <div>
           <h2>What is happening on the die right now?</h2>
-          <p class="sub">The 8 rings share one bus waveguide. Choose ring color to compare temperature, lock error or detuning; heater colors show heater temperature. The map shows temperature across the die; height mode raises hotter regions.
+          <p class="sub">The 8 rings share one bus waveguide. Each part is drawn in its material color. With the heat overlay on, the rings, heaters, monitor photodiodes and chip surface also take the color of their own temperature: blue is no change, red is hot. Switch the overlay off to see the plain device. Ring color can instead show lock error or detuning; height mode raises hotter regions of the map.
             Drag to orbit, scroll to zoom, hover for numbers, click a ring to select it.</p>
         </div>
         <div class="tools">
@@ -186,6 +186,10 @@
             <button type="button" data-v="flat">Map: flat</button>
             <button type="button" data-v="height">Map: height</button>
             <button type="button" data-v="off">Map: off</button>
+          </div>
+          <div class="segs" role="group" aria-label="Heat overlay" id="heatMode">
+            <button type="button" data-v="on">Heat overlay: on</button>
+            <button type="button" data-v="off">Heat overlay: off</button>
           </div>
           <div class="segs">
             <button type="button" id="reset">Reset view</button>
@@ -233,7 +237,7 @@
       </section>
       <section class="card" id="cardHeat">
         <h2>How hot is the die?</h2>
-        <p class="sub">A spatial snapshot at the displayed snapshot time: brighter colors mean hotter regions. Axes are position, not time. Filled circles use each ring’s own temperature; squares mark the monitor photodiodes. Move the time slider to see heat spread. <b>How to judge it:</b> the rings are hot on purpose, because their heaters hold them well above the die. The dark end of the scale is the undisturbed die. What matters is change: a bright patch that appears beside a ring is a disturbance its controller must cancel.</p>
+        <p class="sub">A spatial snapshot at the displayed snapshot time: blue means no change from the die base temperature, red means hot. Axes are position, not time. Filled circles use each ring’s own temperature; squares mark the monitor photodiodes. Move the time slider to see heat spread. <b>How to judge it:</b> the rings are hot on purpose, because their heaters hold them well above the die. The blue end of the scale is the undisturbed die. What matters is change: a patch that turns redder beside a ring is a disturbance its controller must cancel.</p>
         <p class="readout"></p>
         <div class="plotwrap"><div class="plot"></div></div>
         <details id="reset-map" hidden><summary>Heat map at reset (0 ms)</summary>

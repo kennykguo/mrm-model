@@ -35,7 +35,7 @@ const PARTS = ['ring', 'heater', 'pd', 'laser', 'ctrl', 'data'];
 const $ = (s) => document.querySelector(s);
 const state = {
   meta: null, S: null, frame: 0, ring: 0, all: true, view: 'scenario', part: 'ring', playing: false, speed: 1,
-  colorMode: 'temp', mapMode: 'flat', hover: null,
+  colorMode: 'temp', mapMode: 'flat', heat: true, hover: null,
 };
 const V = {};                 // the view objects
 const dirty = new Set(VIEWS); // views to render again when they are shown
@@ -62,6 +62,7 @@ function readHash() {
     v: VIEWS.includes(h.get('v')) ? h.get('v') : null, s: h.get('s'), r: h.has('r') ? Number(h.get('r')) : null,
     a: h.get('a') !== '0', f: h.has('f') ? Number(h.get('f')) : null, p: PARTS.includes(h.get('p')) ? h.get('p') : null,
     c: ['temp', 'err', 'det'].includes(h.get('c')) ? h.get('c') : null, m: ['flat', 'height', 'off'].includes(h.get('m')) ? h.get('m') : null,
+    h: h.get('h') !== '0',
   };
 }
 
@@ -69,8 +70,8 @@ function hashNow() {
   const S = state.S;
   const selectedRun = state.meta?.runKey;
   if (selectedRun) return '#' + new URLSearchParams({run: selectedRun, v: state.view, f: state.frame,
-    r: state.ring, a: +state.all, p: state.part, c: state.colorMode, m: state.mapMode});
-  return `#v=${state.view}&s=${S ? S.id : ''}&r=${state.ring}&a=${state.all ? '1' : '0'}&f=${state.frame}&p=${state.part}&c=${state.colorMode}&m=${state.mapMode}`;
+    r: state.ring, a: +state.all, p: state.part, c: state.colorMode, m: state.mapMode, h: +state.heat});
+  return `#v=${state.view}&s=${S ? S.id : ''}&r=${state.ring}&a=${state.all ? '1' : '0'}&f=${state.frame}&p=${state.part}&c=${state.colorMode}&m=${state.mapMode}&h=${state.heat ? '1' : '0'}`;
 }
 
 let hashTimer = 0;
@@ -122,6 +123,7 @@ async function main() {
   const h = readHash();
   if (h.c) state.colorMode = h.c;
   if (h.m) state.mapMode = h.m;
+  state.heat = h.h;
   if (h.p) state.part = h.p;
   state.all = h.a;
   state.view = h.v || 'scenario';
@@ -151,6 +153,7 @@ async function main() {
   $('#scrub').addEventListener('input', (e) => { setPlaying(false); setFrame(Number(e.target.value)); });
   segGroup('#colorMode', state.colorMode, (v) => { state.colorMode = v; if (scene) scene.setColorMode(v); renderLegend(); if (state.S) setFrame(state.frame); });
   segGroup('#mapMode', state.mapMode, (v) => { state.mapMode = v; if (scene) scene.setMapMode(v); if (state.S) setFrame(state.frame); });
+  segGroup('#heatMode', state.heat ? 'on' : 'off', (v) => { state.heat = v === 'on'; if (scene) scene.setHeat(state.heat); renderLegend(); writeHash(); });
   $('#reset').addEventListener('click', () => scene && scene.resetView());
   $('#top').addEventListener('click', () => scene && scene.topView());
   document.addEventListener('keydown', onKey);
@@ -193,6 +196,7 @@ async function main() {
     scene = new Scene3D($('#stage'), meta, { onPick: (r) => setRing(r), onHover: onHover3D });
     scene.setMapMode(state.mapMode);
     scene.setColorMode(state.colorMode);
+    scene.setHeat(state.heat);
   } catch (e) {
     console.error(e);
     setStatus(`The 3-D view did not start (three.js from cdn.jsdelivr.net, or WebGL): ${e.message}. The 2-D views still work.`, true);
@@ -223,6 +227,7 @@ async function main() {
     const q = readHash();
     if (q.c && q.c !== state.colorMode) document.querySelector(`#colorMode button[data-v="${q.c}"]`)?.click();
     if (q.m && q.m !== state.mapMode) document.querySelector(`#mapMode button[data-v="${q.m}"]`)?.click();
+    if (q.h !== state.heat) document.querySelector(`#heatMode button[data-v="${q.h ? 'on' : 'off'}"]`)?.click();
     if (q.p && q.p !== state.part) setPart(q.p);
     if (q.a !== state.all) setAll(q.a);
     if (Number.isInteger(q.r) && q.r >= 0 && q.r < meta.n_rings && q.r !== state.ring) setRing(q.r);
@@ -422,7 +427,7 @@ function drawKeyPlots() {
     const base = S.therm.t_base_k[k] - K0;
     let mx = -Infinity;
     for (const row of S.therm.rise_k[k]) for (const v of row) if (v != null && v > mx) mx = v;
-    $('#cardHeat .readout').textContent = `key frame ${ms(tk)} ms · colour ${S.scales.temp.lo}–${S.scales.temp.hi} °C, fixed for this scenario` +
+    $('#cardHeat .readout').textContent = `key frame ${ms(tk)} ms · colour: rise above ${fmtNum(S.scales.temp.lo)} °C, from no change (blue) to +${S.scales.temp.topRise} °C or more (red), fixed for this scenario` +
       (mx + base > S.scales.temp.hi ? ` · the point law peaks at point sources (${fmtNum(mx + base)} °C on the node beside one; clipped)` : '');
   } else if (state.view === 'parts') V.parts.slowUpdate();
   else if (state.view === 'xtalk') V.xtalk.slowUpdate();
@@ -506,12 +511,27 @@ function legendItem(title, gradient, lo, hi, note) {
     `<div class="ends"><span>${lo}</span><span>${hi}</span></div>${note ? `<span>${note}</span>` : ''}</div>`;
 }
 
+// The temperature legend: the colours as drawn (see-through over the chip surface) with plain reference points.
+function heatLegend(temp) {
+  const ticks = temp.ticks();
+  const marks = ticks.slice(1, -1).map(([at, text]) => `<span class="mark" style="left:${(at * 100).toFixed(1)}%">${text}</span>`).join('');
+  const base = fmtNum(temp.lo);
+  const what = state.colorMode === 'temp' ? 'rings, heaters, monitor photodiodes and the chip surface' : 'heaters, monitor photodiodes and the chip surface';
+  const note = state.heat
+    ? `Each part takes the colour of its own temperature: ${what}. Drawn a little see-through so the shapes stay visible.`
+    : 'Heat overlay is off: the parts show their material colours. Switch it on to see temperature.';
+  return `<div class="lg heat"><b>Temperature rise above the die base (${base} °C)</b>` +
+    `<div class="bar" style="background:${temp.gradient(33, true)}"></div><div class="marks">${marks}</div>` +
+    `<div class="ends"><span>${ticks[0][1]} (${base} °C)</span><span>${ticks.at(-1)[1]} (${fmtNum(temp.lo + temp.topRise)} °C)</span></div>` +
+    `<span>The scale is stretched at the cold end so a rise of one degree still shows.</span>` +
+    `<span>${note}</span></div>`;
+}
+
 function renderLegend() {
   const S = state.S;
   if (!S) return;
   const sc = S.scales;
-  let html = legendItem('Temperature (°C)', sc.temp.gradient(), sc.temp.lo, sc.temp.hi,
-    state.colorMode === 'temp' ? 'rings, heaters, PDs and map; clipped at the ends' : 'heaters, PDs and map; clipped at the ends');
+  let html = heatLegend(sc.temp);
   if (state.colorMode === 'err') {
     html += legendItem('Ring lock error (pm)', sc.err.gradient(), `−${fmtNum(sc.err.hi)}`, `+${fmtNum(sc.err.hi)}`, 'scale = the lock band; beyond it: clipped');
   } else if (state.colorMode === 'det') {
@@ -520,8 +540,8 @@ function renderLegend() {
   const unlit = token('--bus-unlit');
   const lit = token('--bus-lit');
   html += legendItem('Bus light (mW, all 8 lines)', `linear-gradient(to right, ${unlit}, ${lit})`, '0', fmtNum(S.busMax), 'key frame');
-  html += `<div class="lg"><b>Heater</b><span>annulus inside each ring: colour = heater-resistor temperature (scale above)</span><span>copper column: a power gauge, not a structure; 30 µm tall = ${fmtNum(S.pHeatMax)} mW</span></div>`;
-  html += '<div class="lg"><b>Monitor PD, driver</b><span>PD disc: colour = PD temperature (scale above)</span><span>driver disc: grey, a heat source</span></div>';
+  html += `<div class="lg"><b>Heater</b><span>band inside each ring: heat overlay colour = heater temperature</span><span>copper column: a power gauge, not a structure; 30 µm tall = ${fmtNum(S.pHeatMax)} mW</span></div>`;
+  html += '<div class="lg"><b>Monitor photodiode, driver</b><span>photodiode disc: heat overlay colour = photodiode temperature</span><span>driver disc: grey, a heat source with no temperature of its own in the data</span></div>';
   if (S.aggAny > 0) html += `<div class="lg"><b>Nearby heater glow</b><span>size = power</span><span>largest ${fmtNum(S.aggAny)} W</span></div>`;
   $('#legend3d').innerHTML = html;
 }

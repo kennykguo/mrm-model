@@ -6,7 +6,7 @@
 // S.scn, S.spec, S.therm, S.dev, S.st: the five data files of the scenario; S.meta: meta.json;
 // S.nearestKey[f]: the index k of the key frame nearest frame f; S.err: lock error [frame][ring] (pm).
 
-import { Scale, niceUp } from './scales.js';
+import { Scale, HeatScale, niceUp } from './scales.js';
 
 export const K0 = 273.15;
 const cache = new Map();
@@ -77,9 +77,8 @@ function derive(meta, m, scn, spec, therm) {
   // fixed colour ranges per scenario
   const baseC = Math.round((Math.min(...scn.drives.t_base_k) - K0) * 100) / 100;
   const ringMaxC = Math.max(maxOf(R.t_ring_k) - K0, maxOf(therm.observers.ring_rise_k) + baseC);
-  const tLo = Math.floor(baseC / 5) * 5;
-  const tHi = Math.ceil(ringMaxC / 10) * 10;
-  const temp = new Scale('inferno', tLo, tHi, '°C', 'Temperature');
+  // temperature colour: rise above the coldest base temperature, up to a round number above the hottest ring
+  const temp = new HeatScale(baseC, Math.ceil((ringMaxC - baseC) / 10) * 10, 'Temperature');
   const errScale = new Scale('coolwarm', -thr, thr, 'pm', 'Lock error');
   let detMax = 0;
   for (const row of R.detuning_pm) for (const v of row) if (v != null && Math.abs(v) > detMax) detMax = Math.abs(v);

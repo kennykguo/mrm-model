@@ -1,14 +1,28 @@
 // Colour scales shared by the 3-D view and the 2-D plots (one lookup table, so a colour means the same
-// number everywhere). Temperatures: inferno. Lock error and detuning: coolwarm (two hues, grey middle).
+// number everywhere). Temperature: blue (no change) to red (hot), see HeatScale. Lock error and detuning:
+// coolwarm (two hues, grey middle). Other recorded readings: inferno.
 
 import { INFERNO, COOLWARM } from './colormaps.js';
 
 const hexToRgb = (h) => [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
 const srgbToLinear = (c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
 
+// Temperature colours, cold to hot: blue, light blue, green, yellow, orange, red.
+const HEAT_STOPS = [[38, 70, 200], [40, 150, 230], [60, 190, 150], [150, 205, 70], [245, 200, 50], [240, 120, 40], [215, 40, 40]];
+const HEAT = Array.from({ length: 256 }, (_, n) => {
+  const x = (n / 255) * (HEAT_STOPS.length - 1);
+  const i = Math.min(Math.floor(x), HEAT_STOPS.length - 2);
+  return HEAT_STOPS[i].map((low, c) => Math.round(low + (HEAT_STOPS[i + 1][c] - low) * (x - i)));
+});
+
+// In the 3-D view the temperature colour is laid over the parts a little see-through, so their shape stays visible.
+export const HEAT_OPACITY = 0.6;
+export const DIE_SURFACE_RGB = [196, 200, 206];   // the plain chip surface under the temperature colour
+export const overSurface = (rgb, under = DIE_SURFACE_RGB) => rgb.map((v, c) => Math.round(under[c] + (v - under[c]) * HEAT_OPACITY));
+
 const LUTS = {};
-for (const [name, hexes] of Object.entries({ inferno: INFERNO, coolwarm: COOLWARM })) {
-  const rgb = hexes.map(hexToRgb);
+for (const [name, table] of Object.entries({ inferno: INFERNO, coolwarm: COOLWARM, heat: HEAT })) {
+  const rgb = table.map((entry) => (typeof entry === 'string' ? hexToRgb(entry) : entry));
   LUTS[name] = { rgb, lin: rgb.map((c) => c.map((v) => srgbToLinear(v / 255))) };
 }
 
@@ -49,15 +63,41 @@ export class Scale {
     return out;
   }
 
-  // CSS gradient for the HTML legends
-  gradient(n = 17) {
+  // CSS gradient for the HTML legends; seeThrough: as drawn over the chip surface in the 3-D view
+  gradient(n = 17, seeThrough = false) {
     const stops = [];
     for (let i = 0; i < n; i++) {
       const t = i / (n - 1);
-      const [r, g, b] = this.lut.rgb[Math.round(t * 255)];
+      const at = this.lut.rgb[Math.round(t * 255)];
+      const [r, g, b] = seeThrough ? overSurface(at) : at;
       stops.push(`rgb(${r},${g},${b}) ${(t * 100).toFixed(1)}%`);
     }
     return `linear-gradient(to right, ${stops.join(', ')})`;
+  }
+}
+
+// Temperature scale: the colour follows the rise above the coldest die base temperature of the run.
+// A plain linear scale would hide a rise of a degree next to a 100-degree heater, so the colour position is
+// log(1 + rise / KNEE) / log(1 + top / KNEE): no rise is exactly the cold end, the first degrees get a wide
+// share of the colours, and a rise at or above the top is clipped to the hot end.
+const KNEE_K = 2;
+export class HeatScale extends Scale {
+  constructor(baseC, topRise, label) {
+    super('heat', baseC, baseC + topRise, '°C', label);
+    this.topRise = topRise;
+  }
+
+  fracOfRise(rise) {
+    if (rise == null || !Number.isFinite(rise) || rise <= 0) return 0;
+    return Math.min(1, Math.log1p(rise / KNEE_K) / Math.log1p(this.topRise / KNEE_K));
+  }
+
+  frac(v) { return v == null ? 0 : this.fracOfRise(v - this.lo); }
+
+  // reference points for the legends: [position 0..1, label]
+  ticks() {
+    const inner = [1, 10, 50].filter((rise) => this.fracOfRise(rise) < 0.9);
+    return [[0, 'no change'], ...inner.map((rise) => [this.fracOfRise(rise), `+${rise} °C`]), [1, `+${this.topRise} °C or more`]];
   }
 }
 

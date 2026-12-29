@@ -1,5 +1,8 @@
-// The 3-D view: the die, the bus, the 8 rings to scale, heaters, monitor PDs, drivers, the aggressor site,
-// the bus light and the temperature map (flat colour on the die, or a height field under it).
+// The 3-D view: the die, the bus, the 8 rings to scale, heaters, monitor photodiodes, drivers, the nearby heater
+// site, the bus light and the temperature (flat colour on the die, or a height field under it).
+// Every part is drawn in the colour of its material. With the heat overlay on, each part that has a temperature
+// (ring, heater, photodiode, die surface) also carries that temperature's colour, a little see-through, in its
+// own shape: the parts take the engine's own temperature of that part, the die surface takes the saved map.
 // Meshes are built once from meta.json; a frame change only writes colours, heights and the map texture.
 
 import * as THREE from 'three';
@@ -7,12 +10,17 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { K0 } from './data.js';
 import { token } from './theme.js';
-import { mixHex } from './scales.js';
+import { mixHex, overSurface, HEAT_OPACITY, DIE_SURFACE_RGB } from './scales.js';
 
 export const WG_DRAW_UM = 1.2;   // drawn waveguide width; the rib is 0.4 um (drawn 3x so it shows at full view)
 export const COL_MAX_UM = 30;    // heater-power gauge height at the top of its scale
 const FIELD_DEPTH = 40;          // the height field spans this depth below the die surface
 const PD_SIZE = 6;               // fallback PD marker diameter (meta.geometry.site_sizes_um gives the extraction's radius)
+// Material colours of the plain device.
+const SILICON = 0x79818c;        // ring, drop waveguides and the die body
+const HEATER = 0xd2a57a;         // doped-silicon heater
+const GERMANIUM = 0xa9a59d;      // monitor photodiode
+const surfaceColor = () => new THREE.Color().setRGB(...DIE_SURFACE_RGB.map((v) => v / 255), THREE.SRGBColorSpace);
 
 export class Scene3D {
   constructor(host, meta, { onPick, onHover }) {
@@ -35,6 +43,8 @@ export class Scene3D {
     this.ring = 0;
     this.colorMode = 'temp';
     this.mapMode = 'flat';
+    this.heat = true;        // the heat overlay; off shows the plain device
+    this.recorded = false;   // true while a saved run paints one reading per ring instead
     this.dirty = true;
     this.pickables = [];
 
@@ -116,6 +126,21 @@ export class Scene3D {
 
   flat(geo) { geo.rotateX(-Math.PI / 2); return geo; }
 
+  // The colour layer of one part: the part's own shape again, drawn just in front of it and a little see-through.
+  skin(mesh, material) {
+    const skin = new THREE.Mesh(mesh.geometry, material);
+    skin.position.copy(mesh.position);
+    skin.rotation.copy(mesh.rotation);
+    skin.renderOrder = 2;
+    this.scene.add(skin);
+    return skin;
+  }
+
+  skinLook(side = THREE.FrontSide) {
+    return new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: HEAT_OPACITY, depthWrite: false, side,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  }
+
   build() {
     const g = this.meta.geometry;
     const S = this.scene;
@@ -126,11 +151,11 @@ export class Scene3D {
     const H = this.y1 - this.y0 + dy;
 
     this.slab = new THREE.Mesh(new THREE.BoxGeometry(W, 4, H),
-      new THREE.MeshStandardMaterial({ color: 0x77756f, roughness: 0.95 }));
+      new THREE.MeshStandardMaterial({ color: SILICON, roughness: 0.7, metalness: 0.1 }));
     this.slab.position.set(0, -2.03, 0);
     S.add(this.slab);
 
-    // flat temperature map on the die surface
+    // flat temperature map on the die surface: the temperature colour laid over the plain surface colour
     this.texData = new Uint8Array(this.nx * this.ny * 4);
     this.tex = new THREE.DataTexture(this.texData, this.nx, this.ny, THREE.RGBAFormat);
     this.tex.colorSpace = THREE.SRGBColorSpace;
@@ -141,7 +166,7 @@ export class Scene3D {
     S.add(this.mapMesh);
 
     // neutral die surface (map off) and the glass die surface (height-field mode)
-    this.plainMat = new THREE.MeshBasicMaterial({ color: 0x9a9892 });
+    this.plainMat = new THREE.MeshBasicMaterial({ color: surfaceColor() });
     this.plain = new THREE.Mesh(this.flat(new THREE.PlaneGeometry(W, H)), this.plainMat);
     this.plain.position.y = 0.01;
     S.add(this.plain);
@@ -208,7 +233,7 @@ export class Scene3D {
     }
 
     // drop waveguides (drawn, neutral)
-    this.dropMat = new THREE.MeshBasicMaterial({ color: 0x8a8984 });
+    this.dropMat = new THREE.MeshStandardMaterial({ color: SILICON, roughness: 0.55, metalness: 0.15 });
     for (const poly of g.drop_waveguides_um || []) {
       for (let i = 0; i < poly.length - 1; i++) {
         const [xa, ya] = poly[i];
@@ -236,25 +261,32 @@ export class Scene3D {
       return new THREE.LatheGeometry(pts, 72);
     });
     this.heaterMats = [];
+    this.ringSkins = [];
+    this.heaterSkins = [];
+    this.pdSkins = [];
+    const ringLook = new THREE.MeshStandardMaterial({ color: SILICON, roughness: 0.55, metalness: 0.15 });
+    const heaterLook = new THREE.MeshStandardMaterial({ color: HEATER, roughness: 0.5, metalness: 0.3, side: THREE.DoubleSide });
     const colMat = new THREE.MeshStandardMaterial({ color: 0xc8834f, roughness: 0.45, metalness: 0.25, transparent: true, opacity: 0.9 });
     g.ring_centers_um.forEach(([x, y], r) => {
       const outline = new THREE.Mesh(this.flat(new THREE.RingGeometry(R - WG_DRAW_UM * 1.1, R + WG_DRAW_UM * 1.1, 80)), this.outlineMat);
       outline.position.set(this.X(x), 0.05, this.Z(y));
       S.add(outline);
-      const mat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-      const torus = new THREE.Mesh(new THREE.TorusGeometry(R, WG_DRAW_UM / 2, 10, 80), mat);
+      const mat = this.skinLook();
+      const torus = new THREE.Mesh(new THREE.TorusGeometry(R, WG_DRAW_UM / 2, 10, 80), ringLook);
       torus.rotation.x = Math.PI / 2;
       torus.position.set(this.X(x), WG_DRAW_UM / 2 + 0.1, this.Z(y));
       S.add(torus);
       this.ringMats.push(mat);
-      const hm = new THREE.MeshBasicMaterial({ color: 0xc8834f, side: THREE.DoubleSide });
+      this.ringSkins.push(this.skin(torus, mat));
+      const hm = this.skinLook(THREE.DoubleSide);
       this.heaterMats.push(hm);
       for (const geo of heaterGeos) {
-        const heater = new THREE.Mesh(geo, hm);
+        const heater = new THREE.Mesh(geo, heaterLook);
         heater.position.set(this.X(x), 0.02, this.Z(y));
         heater.userData = { kind: 'heater', idx: r };
         S.add(heater);
         this.pickables.push(heater);
+        this.heaterSkins.push(this.skin(heater, hm));
         const hh = new THREE.Mesh(this.flat(new THREE.RingGeometry(geo.parameters.points[0].x, geo.parameters.points[1].x, 48)), new THREE.MeshBasicMaterial({ visible: false }));
         hh.position.set(this.X(x), 0.5, this.Z(y));
         hh.userData = { kind: 'heater', idx: r };
@@ -278,16 +310,18 @@ export class Scene3D {
     this.halo = new THREE.Mesh(this.flat(new THREE.RingGeometry(R + 2.2, R + 3.3, 80)), this.haloMat);
     S.add(this.halo);
 
-    // monitor PDs (colour = PD temperature) and drivers
+    // monitor photodiodes (heat overlay colour = photodiode temperature) and drivers
     this.pdMats = [];
     this.edgeMats = [];
     const sz = g.site_sizes_um || { monitor_pd_radius: PD_SIZE / 2, driver_radius: 4, aggressor_radius: 4 };
     const pdGeo = new THREE.CylinderGeometry(sz.monitor_pd_radius, sz.monitor_pd_radius, 1.0, 40);
     const pdEdges = new THREE.EdgesGeometry(pdGeo);
+    const pdLook = new THREE.MeshStandardMaterial({ color: GERMANIUM, roughness: 0.4, metalness: 0.45 });
     g.monitor_pd_um.forEach(([x, y], r) => {
-      const mat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-      const pd = new THREE.Mesh(pdGeo, mat);
+      const mat = this.skinLook();
+      const pd = new THREE.Mesh(pdGeo, pdLook);
       pd.position.set(this.X(x), 0.5, this.Z(y));
+      this.pdSkins.push(this.skin(pd, mat));
       pd.userData = { kind: 'pd', idx: r };
       const em = new THREE.LineBasicMaterial({ color: 0x111111 });
       pd.add(new THREE.LineSegments(pdEdges, em));
@@ -310,7 +344,7 @@ export class Scene3D {
       this.pickables.push(d);
     });
 
-    // aggressor sites: a marker and a glow whose size and opacity follow the power
+    // nearby heater sites: a marker and a glow whose size and opacity follow the power
     const glowTex = new THREE.CanvasTexture(glowCanvas());
     glowTex.colorSpace = THREE.SRGBColorSpace;
     this.agg = {};
@@ -329,14 +363,14 @@ export class Scene3D {
       hit.userData = { kind: 'aggressor', idx: site };
       S.add(marker, glow, hit);
       this.pickables.push(hit);
-      const lab = this.label(site === 'aggressor' ? 'aggressor' : 'stress site', x, y - ar - 5, 0.5, 'minor');
+      const lab = this.label(site === 'aggressor' ? 'nearby heater' : 'stress site', x, y - ar - 5, 0.5, 'minor');
       this.agg[site] = { marker, glow, hit, lab };
     }
 
     // a few fixed labels and a 50 um scale bar
     const busX0 = g.bus_waveguide_um[0][0];
     this.label('light in →', busX0 + 22, busY - 7, 0.5, 'minor');
-    this.label('monitor PDs', -32, g.monitor_pd_um[0][1], 0.5, 'minor');
+    this.label('monitor photodiodes', -40, g.monitor_pd_um[0][1], 0.5, 'minor');
     this.label('drivers', -32, g.driver_um[0][1], 0.5, 'minor');
     // scale bars: 50 um and 10 um (to scale, like every structure here)
     const sbY = this.y0 + 6;
@@ -415,26 +449,28 @@ export class Scene3D {
   setScenario(S) {
     this.S = S;
     this.key = -1;
+    this.recorded = false;
+    this.applyLooks();
     for (const [site, a] of Object.entries(this.agg)) {
       const show = (S.aggMax[site] || 0) > 0 || site === 'aggressor';
       a.marker.visible = show;
       a.hit.visible = show;
       a.lab.obj.visible = show;
-      a.lab.textContent = (S.aggMax[site] || 0) > 0 ? (site === 'aggressor' ? 'aggressor' : 'stress site') : 'aggressor (off)';
+      a.lab.textContent = (S.aggMax[site] || 0) > 0 ? (site === 'aggressor' ? 'nearby heater' : 'stress site') : 'nearby heater (off)';
       a.glow.visible = false;
     }
   }
 
-  // Ordinary traces carry one reading per ring. Use the die as a schematic,
-  // leaving the heat map, bus intensity and heater-power columns unpainted.
+  // Ordinary traces carry one reading per ring. Use the die as a schematic: each ring takes the colour of its
+  // reading (a ring with no reading stays plain), and the heat map, heaters, photodiodes, bus intensity and
+  // heater-power columns are left unpainted.
   setRecordedReadings(values, scale) {
+    this.recorded = true;
     this.setMapMode('off');
     this.columns.forEach(column => { column.visible = false; });
-    const neutral = token('--axis');
     this.ringMats.forEach((material, i) => {
-      material.color.set(values[i] == null ? neutral : scale.css(values[i]));
-      this.heaterMats[i].color.set(neutral);
-      this.pdMats[i].color.set(neutral);
+      this.ringSkins[i].visible = values[i] != null;
+      if (values[i] != null) material.color.set(scale.css(values[i]));
     });
     for (const a of Object.values(this.agg)) {
       a.glow.visible = false;
@@ -451,15 +487,28 @@ export class Scene3D {
     this.dirty = true;
   }
 
-  setColorMode(m) { this.colorMode = m; if (this.S) this.setFrame(this.frame); }
+  setColorMode(m) { this.colorMode = m; this.applyLooks(); if (this.S) this.setFrame(this.frame); }
 
-  setMapMode(m) {
-    this.mapMode = m;
+  setMapMode(m) { this.mapMode = m; this.applyLooks(); }
+
+  // Heat overlay on: the parts and the die surface carry their temperature colour. Off: the plain device.
+  setHeat(on) { this.heat = !!on; this.applyLooks(); if (this.S) this.setFrame(this.frame); }
+
+  // Which colour layers show. Lock error and detuning are not temperatures: those ring colours stay on, solid,
+  // when the heat overlay is off.
+  applyLooks() {
+    const m = this.heat ? this.mapMode : 'off';
     this.mapMesh.visible = m === 'flat';
     this.plain.visible = m === 'off';
     this.slab.visible = m !== 'height';
     this.field.visible = m === 'height';
     this.glass.visible = m === 'height';
+    const parts = this.heat && !this.recorded;
+    this.heaterSkins.forEach((skin) => { skin.visible = parts; });
+    this.pdSkins.forEach((skin) => { skin.visible = parts; });
+    const ringIsHeat = this.colorMode === 'temp' && !this.recorded;
+    this.ringMats.forEach((material) => { material.opacity = ringIsHeat ? HEAT_OPACITY : 1; });
+    if (!this.recorded) this.ringSkins.forEach((skin) => { skin.visible = this.heat || !ringIsHeat; });
     this.dirty = true;
   }
 
@@ -489,7 +538,7 @@ export class Scene3D {
       const mx = S.aggMax[site] || 0;
       if (!series || mx <= 0) { a.glow.visible = false; continue; }
       const t = Math.max(0, series[f] || 0) / mx;
-      a.glow.visible = t > 1e-4;
+      a.glow.visible = this.heat && t > 1e-4;
       a.glow.material.opacity = 0.25 + 0.75 * t;
       const s = 8 + 36 * Math.sqrt(t);
       a.glow.scale.set(s, s, 1);
@@ -509,17 +558,24 @@ export class Scene3D {
     const base = S.therm.t_base_k[k] - K0;
     const temp = S.scales.temp;
     const nx = this.nx;
+    if (this.surfaceFor !== temp.lut) {
+      // each temperature colour as it looks over the plain surface (sRGB bytes, and linear for the height field)
+      this.surfaceFor = temp.lut;
+      this.surfaceRgb = temp.lut.rgb.map((c) => overSurface(c));
+      this.surfaceLin = this.surfaceRgb.map((c) => new THREE.Color().setRGB(c[0] / 255, c[1] / 255, c[2] / 255, THREE.SRGBColorSpace).toArray());
+    }
     for (let j = 0; j < this.ny; j++) {
       const row = rise[j];
       for (let i = 0; i < nx; i++) {
         const v = j * nx + i;
         const T = row[i] == null ? null : row[i] + base;
-        const c = temp.rgb(T);
+        const n = temp.index(T);
+        const c = this.surfaceRgb[n];
         this.texData[4 * v] = c[0];
         this.texData[4 * v + 1] = c[1];
         this.texData[4 * v + 2] = c[2];
         this.texData[4 * v + 3] = 255;
-        const l = temp.lin(T);
+        const l = this.surfaceLin[n];
         this.fieldCol[3 * v] = l[0];
         this.fieldCol[3 * v + 1] = l[1];
         this.fieldCol[3 * v + 2] = l[2];
