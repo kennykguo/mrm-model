@@ -173,7 +173,8 @@
       <div class="card-head">
         <div>
           <h2>What is happening on the die right now?</h2>
-          <p class="sub">The 8 rings share one bus waveguide. Each part is drawn in its material color. With the heat overlay on, the rings, heaters, monitor photodiodes and chip surface also take the color of their own temperature: blue is no change, red is hot. Switch the overlay off to see the plain device. Ring color can instead show lock error or detuning; height mode raises hotter regions of the map.
+          <p class="sub">The chip as a physical device: 8 rings on one bus waveguide, each with a heater, a drop waveguide and a monitor photodiode, drawn in their material colors. With the heat overlay on, the rings, heaters, photodiodes and chip surface also take the color of their own temperature: blue is no change, red is hot. Ring color can instead show lock error or detuning; height mode raises hotter regions of the map.</p>
+          <p class="sub"><b>Connections and package</b> adds what surrounds the devices on a real chip: the silicon base, the clear glass over the devices, a fibre in a groove at each end of the bus, the tapers, the heater wiring and the bond pads. These parts show how such a chip is built and connected. They follow the published platform description, are not in the simulation and are not Lightmatter’s layout. Layer heights are not to scale, and the fibre is drawn far thinner than a real one.
             Drag to orbit, scroll to zoom, hover for numbers, click a ring to select it.</p>
         </div>
         <div class="tools">
@@ -191,9 +192,15 @@
             <button type="button" data-v="on">Heat overlay: on</button>
             <button type="button" data-v="off">Heat overlay: off</button>
           </div>
-          <div class="segs">
-            <button type="button" id="reset">Reset view</button>
+          <div class="segs" role="group" aria-label="Connections and package" id="pkgMode">
+            <button type="button" data-v="on">Connections and package: on</button>
+            <button type="button" data-v="off">Connections and package: off</button>
+          </div>
+          <div class="segs" role="group" aria-label="Camera">
+            <button type="button" id="reset">Whole chip</button>
             <button type="button" id="top">Top view</button>
+            <button type="button" id="fibreEnd">Fibre end</button>
+            <button type="button" id="ringClose">Selected ring</button>
           </div>
         </div>
       </div>
@@ -203,6 +210,10 @@
       </div>
       <ul class="badges" aria-label="Limits of this view">
         <li><b>Drawn wider:</b> the waveguides (rib 0.4 µm) are drawn 3× wide so they show at full view.</li>
+        <li><b>Heights not to scale:</b> layers are drawn far thicker than they are, and the silicon base far thinner.</li>
+        <li><b>Fibre drawn thin:</b> a real fibre is 125 µm across, wider than the row of rings is deep. It is drawn about a fifth of that so the chip stays visible. The Chip layout view shows the true size.</li>
+        <li><b>Illustrative package:</b> base, glass, grooves, fibres, tapers, thin silicon layer, wiring, vias, bond pads and photodiode bodies are not in the simulation and are not the real layout. Height-map mode hides them.</li>
+        <li><b>Temperature map area:</b> the saved map covers only the outlined area around the rings.</li>
         <li><b>Simplified heat model:</b> the temperature map treats every heat source as a point. It is not a full 3-D heat simulation, and it reads low inside a ring.</li>
         <li><b>Assumed layout:</b> the positions of the photodiodes, drivers, nearby heater and ring heaters are assumed, because the real layout is not published.</li>
         <li><b>Assumed sizes:</b> the discs for photodiodes, drivers and the nearby heater are drawn at assumed sizes; the simulation treats each as a point.</li>

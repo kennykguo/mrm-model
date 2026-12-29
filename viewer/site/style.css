@@ -174,6 +174,16 @@ main { max-width: 1480px; margin: 0 auto; padding: 20px 24px 48px; display: flex
 .label3d.ring.selected { font-weight: 700; outline: 1.5px solid var(--text-primary); }
 .label3d.minor { font-size: 11px; color: var(--text-secondary); }
 .stage.compact .label3d.minor { visibility: hidden; }
+/* a label that points at a part: a dot on the part, a line up from it, the text on a small panel */
+.pin3d { width: 0; height: 0; }
+.pin3d .dot { position: absolute; left: -3px; top: -3px; width: 6px; height: 6px; border-radius: 50%; background: var(--text-primary); }
+.pin3d .stem { position: absolute; left: -0.5px; bottom: 0; width: 1px; height: var(--lift); background: var(--text-primary); }
+.pin3d span { position: absolute; left: 0; bottom: var(--lift); transform: translateX(-50%); white-space: nowrap; font-size: 11px; line-height: 1.4; padding: 1px 6px;
+  color: var(--text-primary); background: color-mix(in srgb, var(--surface-2) 92%, transparent); border: 1px solid var(--axis); border-radius: 3px; }
+.stage:not(.close) .pin3d.detail, .stage.compact .pin3d { visibility: hidden; }
+.stage.far .label3d.site { visibility: hidden; }
+.lg .sw { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 2px; border: 1px solid var(--border); vertical-align: -1px; }
+.lg.wide { max-width: 520px; }
 .keynote { position: absolute; left: 12px; top: 10px; z-index: 2; max-width: calc(100% - 24px); font-size: 12px; color: var(--text-secondary); pointer-events: none;
   background: color-mix(in srgb, var(--scene-bg) 80%, transparent); padding: 2px 6px; border-radius: 4px; font-variant-numeric: tabular-nums; }
 .legend3d { display: flex; flex-wrap: wrap; gap: 12px 28px; margin-top: 12px; }

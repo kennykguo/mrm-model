@@ -14,6 +14,7 @@ import { installMath } from './js/math.js';
 import { getJSON, loadScenario, K0 } from './js/data.js';
 import { SpectrumView } from './js/spectrum.js';
 import { fmtNum } from './js/traces.js';
+import { MATERIAL_HEX } from './js/scales.js';
 import { HeatmapView } from './js/heatmap.js';
 import { BistabilityView } from './js/bistability.js';
 import { MetricsView, BerView } from './js/metrics.js';
@@ -35,7 +36,7 @@ const PARTS = ['ring', 'heater', 'pd', 'laser', 'ctrl', 'data'];
 const $ = (s) => document.querySelector(s);
 const state = {
   meta: null, S: null, frame: 0, ring: 0, all: true, view: 'scenario', part: 'ring', playing: false, speed: 1,
-  colorMode: 'temp', mapMode: 'flat', heat: true, hover: null,
+  colorMode: 'temp', mapMode: 'flat', heat: true, pkg: true, hover: null,
 };
 const V = {};                 // the view objects
 const dirty = new Set(VIEWS); // views to render again when they are shown
@@ -62,7 +63,7 @@ function readHash() {
     v: VIEWS.includes(h.get('v')) ? h.get('v') : null, s: h.get('s'), r: h.has('r') ? Number(h.get('r')) : null,
     a: h.get('a') !== '0', f: h.has('f') ? Number(h.get('f')) : null, p: PARTS.includes(h.get('p')) ? h.get('p') : null,
     c: ['temp', 'err', 'det'].includes(h.get('c')) ? h.get('c') : null, m: ['flat', 'height', 'off'].includes(h.get('m')) ? h.get('m') : null,
-    h: h.get('h') !== '0',
+    h: h.get('h') !== '0', pk: h.get('pk') !== '0',
   };
 }
 
@@ -70,8 +71,8 @@ function hashNow() {
   const S = state.S;
   const selectedRun = state.meta?.runKey;
   if (selectedRun) return '#' + new URLSearchParams({run: selectedRun, v: state.view, f: state.frame,
-    r: state.ring, a: +state.all, p: state.part, c: state.colorMode, m: state.mapMode, h: +state.heat});
-  return `#v=${state.view}&s=${S ? S.id : ''}&r=${state.ring}&a=${state.all ? '1' : '0'}&f=${state.frame}&p=${state.part}&c=${state.colorMode}&m=${state.mapMode}&h=${state.heat ? '1' : '0'}`;
+    r: state.ring, a: +state.all, p: state.part, c: state.colorMode, m: state.mapMode, h: +state.heat, pk: +state.pkg});
+  return `#v=${state.view}&s=${S ? S.id : ''}&r=${state.ring}&a=${state.all ? '1' : '0'}&f=${state.frame}&p=${state.part}&c=${state.colorMode}&m=${state.mapMode}&h=${state.heat ? '1' : '0'}&pk=${state.pkg ? '1' : '0'}`;
 }
 
 let hashTimer = 0;
@@ -124,6 +125,7 @@ async function main() {
   if (h.c) state.colorMode = h.c;
   if (h.m) state.mapMode = h.m;
   state.heat = h.h;
+  state.pkg = h.pk;
   if (h.p) state.part = h.p;
   state.all = h.a;
   state.view = h.v || 'scenario';
@@ -154,8 +156,12 @@ async function main() {
   segGroup('#colorMode', state.colorMode, (v) => { state.colorMode = v; if (scene) scene.setColorMode(v); renderLegend(); if (state.S) setFrame(state.frame); });
   segGroup('#mapMode', state.mapMode, (v) => { state.mapMode = v; if (scene) scene.setMapMode(v); if (state.S) setFrame(state.frame); });
   segGroup('#heatMode', state.heat ? 'on' : 'off', (v) => { state.heat = v === 'on'; if (scene) scene.setHeat(state.heat); renderLegend(); writeHash(); });
+  segGroup('#pkgMode', state.pkg ? 'on' : 'off', (v) => { state.pkg = v === 'on'; if (scene) scene.setPackage(state.pkg); $('#fibreEnd').disabled = !state.pkg; renderLegend(); writeHash(); });
+  $('#fibreEnd').disabled = !state.pkg;
   $('#reset').addEventListener('click', () => scene && scene.resetView());
   $('#top').addEventListener('click', () => scene && scene.topView());
+  $('#fibreEnd').addEventListener('click', () => scene && scene.fibreView());
+  $('#ringClose').addEventListener('click', () => scene && scene.ringView());
   document.addEventListener('keydown', onKey);
   $('#nav').addEventListener('click', (e) => {
     const a = e.target.closest('a[data-v]');
@@ -197,6 +203,7 @@ async function main() {
     scene.setMapMode(state.mapMode);
     scene.setColorMode(state.colorMode);
     scene.setHeat(state.heat);
+    scene.setPackage(state.pkg);
   } catch (e) {
     console.error(e);
     setStatus(`The 3-D view did not start (three.js from cdn.jsdelivr.net, or WebGL): ${e.message}. The 2-D views still work.`, true);
@@ -228,6 +235,7 @@ async function main() {
     if (q.c && q.c !== state.colorMode) document.querySelector(`#colorMode button[data-v="${q.c}"]`)?.click();
     if (q.m && q.m !== state.mapMode) document.querySelector(`#mapMode button[data-v="${q.m}"]`)?.click();
     if (q.h !== state.heat) document.querySelector(`#heatMode button[data-v="${q.h ? 'on' : 'off'}"]`)?.click();
+    if (q.pk !== state.pkg) document.querySelector(`#pkgMode button[data-v="${q.pk ? 'on' : 'off'}"]`)?.click();
     if (q.p && q.p !== state.part) setPart(q.p);
     if (q.a !== state.all) setAll(q.a);
     if (Number.isInteger(q.r) && q.r >= 0 && q.r < meta.n_rings && q.r !== state.ring) setRing(q.r);
@@ -527,6 +535,19 @@ function heatLegend(temp) {
     `<span>${note}</span></div>`;
 }
 
+// What each material colour means, and which parts are only there to show how such a chip is built.
+function materialLegend() {
+  const swatch = (name, text) => `<span><i class="sw" style="background:${MATERIAL_HEX[name]}"></i>${text}</span>`;
+  const model = swatch('silicon', 'silicon: rings and waveguides') + swatch('heater', 'heater (doped silicon, drawn warmer to tell it apart)') +
+    swatch('germanium', 'germanium: monitor photodiode');
+  if (!state.pkg) return `<div class="lg"><b>Material colours</b>${model}<span>Connections and package are off: only the parts the simulation has are drawn.</span></div>`;
+  return `<div class="lg wide"><b>Material colours</b>${model}${swatch('silicon', 'silicon: base and thin silicon layer')}` +
+    swatch('copper', 'copper: heater wiring') + swatch('aluminium', 'aluminium: bond pads') + swatch('via', 'vias between the layers') +
+    swatch('glass', 'glass (oxide) block and fibres, drawn clear') +
+    '<span><b>Connections and package are illustrative.</b> The base, glass, grooves, fibres, tapers, thin silicon layer, wiring, vias, bond pads and photodiode bodies show how such a chip is built and connected. They follow the published platform description, are not in the simulation and are not Lightmatter’s layout.</span>' +
+    '<span>Layer heights are not to scale: the real layers are far thinner and the real base far thicker. The fibre is drawn far thinner than a real one (125 µm) so the chip stays visible.</span></div>';
+}
+
 function renderLegend() {
   const S = state.S;
   if (!S) return;
@@ -540,8 +561,9 @@ function renderLegend() {
   const unlit = token('--bus-unlit');
   const lit = token('--bus-lit');
   html += legendItem('Bus light (mW, all 8 lines)', `linear-gradient(to right, ${unlit}, ${lit})`, '0', fmtNum(S.busMax), 'key frame');
-  html += `<div class="lg"><b>Heater</b><span>band inside each ring: heat overlay colour = heater temperature</span><span>copper column: a power gauge, not a structure; 30 µm tall = ${fmtNum(S.pHeatMax)} mW</span></div>`;
-  html += '<div class="lg"><b>Monitor photodiode, driver</b><span>photodiode disc: heat overlay colour = photodiode temperature</span><span>driver disc: grey, a heat source with no temperature of its own in the data</span></div>';
+  html += `<div class="lg"><b>Heater</b><span>band inside each ring: heat overlay colour = heater temperature</span><span>dark column (with the heat overlay): a power gauge, not a structure; 30 µm tall = ${fmtNum(S.pHeatMax)} mW</span></div>`;
+  html += '<div class="lg"><b>Monitor photodiode, driver</b><span>photodiode: heat overlay colour = photodiode temperature</span><span>driver disc: grey, a heat source with no temperature of its own in the data</span></div>';
+  html += materialLegend();
   if (S.aggAny > 0) html += `<div class="lg"><b>Nearby heater glow</b><span>size = power</span><span>largest ${fmtNum(S.aggAny)} W</span></div>`;
   $('#legend3d').innerHTML = html;
 }
@@ -574,6 +596,7 @@ function describe(hit, S, f) {
   const celsiusText = (kelvin) => (kelvin - K0).toFixed(2);
   const row = (k, v) => `<div><span class="k">${k}</span> ${v}</div>`;
   const r = hit.idx;
+  if (hit.kind === 'part') return `<b>${hit.name}</b><div class="k">${hit.note}</div>`;
   if (hit.kind === 'ring') {
     const lo = R.line_on[f][r];
     return `<b>Ring R${r}</b> · ${lo >= 0 ? `on line L${lo}` : 'on no line'} (declared L${R.declared_line[f][r]})` +

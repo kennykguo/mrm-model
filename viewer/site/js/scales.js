@@ -20,6 +20,16 @@ export const HEAT_OPACITY = 0.6;
 export const DIE_SURFACE_RGB = [196, 200, 206];   // the plain chip surface under the temperature colour
 export const overSurface = (rgb, under = DIE_SURFACE_RGB) => rgb.map((v, c) => Math.round(under[c] + (v - under[c]) * HEAT_OPACITY));
 
+// Material colours of the parts in the 3-D view. All silicon is one grey.
+export const MATERIAL_HEX = {
+  silicon: '#79818c',       // base, thin silicon layer, waveguides, rings
+  heater: '#d2a57a',        // doped-silicon heater, drawn a warm grey so it can be told from the ring
+  germanium: '#a9a59d',     // monitor photodiode
+  copper: '#f58a36',        // heater wiring
+  aluminium: '#e3e7ec',     // bond pads
+  via: '#5d636c',           // metal plugs between levels
+  glass: '#dfeef5',         // glass (oxide) block and fibres; drawn clear
+};
 const LUTS = {};
 for (const [name, table] of Object.entries({ inferno: INFERNO, coolwarm: COOLWARM, heat: HEAT })) {
   const rgb = table.map((entry) => (typeof entry === 'string' ? hexToRgb(entry) : entry));
