@@ -23,7 +23,7 @@ Documentation = "https://github.com/kennykguo/mrm-model/tree/main/docs"
 mrm = "mrm.cli:io_run_command"
 
 [tool.setuptools.packages.find]
-include = ["mrm*", "webviz"]
+include = ["mrm*", "viewer"]
 
 [tool.setuptools.package-data]
 mrm = ["params/presets/*.yaml", "params/*.yaml", "data/**/*", "validation/targets/*.yaml",

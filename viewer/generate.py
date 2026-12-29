@@ -1,8 +1,8 @@
 #!/usr/bin/env python
-"""Regenerate every data file of the webviz site (webviz/site/data/) from the mrm plant model, g26 preset.
+"""Regenerate every data file of the viewer site (viewer/site/data/) from the mrm plant model, g26 preset.
 
     cd ~/mrm-model
-    .venv/bin/python tools/memguard.py -- .venv/bin/python webviz/generate.py --date 2026-10-17
+    .venv/bin/python tools/memguard.py -- .venv/bin/python viewer/generate.py --date 2026-10-17
 
 Options:
   --only steady,a1_aggressor,laser_step,cold_start,bistability   regenerate a subset. meta.json and checks.json keep
@@ -38,7 +38,7 @@ Everything written here is model output, never a sketch:
   stats_<id>.json      Statistics, time in each state and the limits reached, from 10 us samples (derived.py).
   bistability.json     Slow open-loop heater sweeps of ring 0 on the engine, and the static S-curve of the same ring
                        from the model's static laws (phase model, exact ring, DC thermal gains, heater driver law).
-  checks.json          The validation numbers (webviz/README.md, "How the data was checked").
+  checks.json          The validation numbers (viewer/README.md, "How the data was checked").
 """
 from __future__ import annotations
 
@@ -56,7 +56,7 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
-SITE_DATA = ROOT / "webviz" / "site" / "data"
+SITE_DATA = ROOT / "viewer" / "site" / "data"
 
 from mrm import params  # noqa: E402
 from mrm.plant import electrical  # noqa: E402
@@ -425,7 +425,7 @@ def load_case(sd):
         base = scenario_registry.assembly_scenario_from_config(exp.cfg)
         step = generators.Scenario(name="laser_step", components=(generators.assembly_step(
             "laser.power_delta_db", sd["step_s"], 10.0 * math.log10(1.1), label="laser_step_10pct",
-            provenance="assumed", source="", note="webviz: +10 % on every laser line (as tools/perf_scenarios.py)"),),
+            provenance="assumed", source="", note="viewer: +10 % on every laser line (as tools/perf_scenarios.py)"),),
             description=f"+10 % laser power on every line at {sd['step_s']} s")
         sc = generators.assembly_scenario_stack([base, step])
     return exp, case, sc
@@ -1281,7 +1281,7 @@ def capture_thermal_inputs(cfg, uncertainty="nominal", variation="off", seeds=No
     def assemble(rom, layout, n, scales, **kw):
         cap.update(rom=rom, layout=layout, n=n, scales=scales, kw=kw)
         return thermal.assembly_thermal_system(rom, layout, n, scales, **kw)
-    hook = types.SimpleNamespace(__name__="webviz_capture", ThermalScales=thermal.ThermalScales,
+    hook = types.SimpleNamespace(__name__="viewer_capture", ThermalScales=thermal.ThermalScales,
                                  InterimRom=thermal.InterimRom, io_load_rom=thermal.io_load_rom, assembly_thermal_system=assemble,
                                  physics_self_heating_dc_gain_k_per_w=thermal.physics_self_heating_dc_gain_k_per_w)
     with warnings.catch_warnings():
@@ -1312,13 +1312,13 @@ class ThermalMap:
         self.grid_names = []
         for j, y in enumerate(GRID_Y):
             for i, x in enumerate(GRID_X):
-                nm = f"webviz_g{j}_{i}"
+                nm = f"viewer_g{j}_{i}"
                 ext[nm] = {"x_um": float(x), "y_um": float(y), "kind": "temp_sensor"}
                 self.grid_names.append(nm)
         for k in range(self.n):
-            ext[f"webviz_ring{k}"] = {"x_um": float(self.ring_xy[k, 0]), "y_um": float(self.ring_xy[k, 1]),
+            ext[f"viewer_ring{k}"] = {"x_um": float(self.ring_xy[k, 0]), "y_um": float(self.ring_xy[k, 1]),
                                       "kind": "temp_sensor"}
-            ext[f"webviz_pd{k}"] = {"x_um": float(self.pd_xy[k, 0]), "y_um": float(self.pd_xy[k, 1]),
+            ext[f"viewer_pd{k}"] = {"x_um": float(self.pd_xy[k, 0]), "y_um": float(self.pd_xy[k, 1]),
                                     "kind": "temp_sensor"}
         t0 = time.perf_counter()
         sysx = thermal.assembly_thermal_system(cap["rom"], ext, self.n, cap["scales"], **cap["kw"])
@@ -1340,8 +1340,8 @@ class ThermalMap:
         self.sys = sysx
         self.sys_engine = sys_engine
         self.idx_grid = np.array([sysx.obs_names.index(n) for n in self.grid_names])
-        self.idx_ring_probe = np.array([sysx.obs_names.index(f"webviz_ring{k}") for k in range(self.n)])
-        self.idx_pd_probe = np.array([sysx.obs_names.index(f"webviz_pd{k}") for k in range(self.n)])
+        self.idx_ring_probe = np.array([sysx.obs_names.index(f"viewer_ring{k}") for k in range(self.n)])
+        self.idx_pd_probe = np.array([sysx.obs_names.index(f"viewer_pd{k}") for k in range(self.n)])
         self.idx_eng = {nm: sysx.obs_names.index(nm) for nm in sys_engine.obs_names}
         self.eng_names = tuple(sys_engine.obs_names)
 
@@ -1462,7 +1462,7 @@ def thermal_json(R, tm: ThermalMap, checks):
 class SweepController:
     """Python open-loop heater sweep (as tools/perf_scenarios.RampController): ring `ring` follows a piecewise-linear
     code profile, every other ring holds its start code."""
-    name = "webviz_open_loop_sweep"
+    name = "viewer_open_loop_sweep"
     latency_ticks = 0
 
     def __init__(self, codes0, ring, t_knots_s, c_knots):
@@ -1600,8 +1600,8 @@ def _bistability_scenario(cfg, ring_line, all_lines):
     return generators.assembly_scenario_stack([
         sc,
         generators.Scenario(name="one_line", components=(generators.assembly_constant(
-        "laser.line_enable", -1.0, elements=off, label="webviz_one_line", provenance="assumed", source="",
-        note="webviz bistability: only the swept ring's own line on"),), description="only one line on"),
+        "laser.line_enable", -1.0, elements=off, label="viewer_one_line", provenance="assumed", source="",
+        note="viewer bistability: only the swept ring's own line on"),), description="only one line on"),
     ])
 
 
@@ -1995,7 +1995,7 @@ def meta_json(date, results, cap, pp, sysm, specs):
                                "stats": f"stats_{sd['id']}.json"}})
     return {
         "preset": "g26", "git_commit": g["commit"], "tracked_files_modified": g["tracked_files_modified"],
-        "generated": date, "generator": "webviz/generate.py",
+        "generated": date, "generator": "viewer/generate.py",
         "n_rings": int(pp.n_rings), "n_lines": int(pp.n_lines),
         "geometry": {
             "units": "um; x along the bus, y across it; ring 0 at the origin",
@@ -2077,7 +2077,7 @@ def main(argv=None):
     ap.add_argument("--date", required=True, help="generation date written into meta.json (YYYY-MM-DD)")
     ap.add_argument("--only", default="", help="comma list of scenario ids and/or 'bistability'")
     ap.add_argument("--quick", action="store_true", help="short runs into runs/viewer-preview-data/ (smoke test)")
-    ap.add_argument("--out", default=None, help="output directory (default webviz/site/data)")
+    ap.add_argument("--out", default=None, help="output directory (default viewer/site/data)")
     a = ap.parse_args(argv)
     out_dir = Path(a.out) if a.out else (ROOT / "runs" / "viewer-preview-data" if a.quick else SITE_DATA)
     only = {s for s in a.only.split(",") if s}

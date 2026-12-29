@@ -78,7 +78,7 @@ def assembly_case_result(
         replay = None
         # Only the nominal trajectory needs spatial maps. Sampled banks retain their realized inputs and scores.
         if exp.record_replay and case.label in ("main", "nominal") and case.group != "convergence":
-            from webviz.recording import prepare_replay
+            from viewer.recording import prepare_replay
             replay, factory, channels = prepare_replay(exp, case, cfg, scenario, ticks, tick_s)
             shared["plant_factory"] = factory
             records = list({r.packing_record_key: r for r in channels}.values())
@@ -108,7 +108,7 @@ def assembly_case_result(
                     alts=alternatives, case_config_hash=cfg.helper_device_fingerprint())
     # Python callers and the CLI can supply their own progress writer.
     if exp.source.get("formats"):
-        from webviz.recording import bank_inputs
+        from viewer.recording import bank_inputs
         manifest["bank_inputs"] = bank_inputs(result.plant)
     if log is not None:
         # Show the device count and distinguish simulated seconds from elapsed run time.

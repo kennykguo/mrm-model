@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// npm run regen [-- --only steady,a1_aggressor] [-- --quick]  -> webviz/generate.py (every data file)
-// npm run check [-- steady|a1_key|cold_key|a1_full|all]       -> webviz/check_data.py (default: all)
+// npm run regen [-- --only steady,a1_aggressor] [-- --quick]  -> viewer/generate.py (every data file)
+// npm run check [-- steady|a1_key|cold_key|a1_full|all]       -> viewer/check_data.py (default: all)
 // Both run from the repository root through tools/memguard.py with the repository's .venv Python.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -18,9 +18,9 @@ let args;
 if (what === 'generate') {
   const d = new Date();
   const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  args = ['webviz/generate.py', ...(rest.includes('--date') ? [] : ['--date', date]), ...rest];
+  args = ['viewer/generate.py', ...(rest.includes('--date') ? [] : ['--date', date]), ...rest];
 } else if (what === 'check') {
-  args = ['webviz/check_data.py', ...(rest.length ? rest : ['all'])];
+  args = ['viewer/check_data.py', ...(rest.length ? rest : ['all'])];
 } else {
   console.error('usage: run-python.mjs generate|check [args]');
   process.exit(2);

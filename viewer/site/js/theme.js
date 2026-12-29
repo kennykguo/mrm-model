@@ -27,7 +27,7 @@ const MODES = ['auto', 'light', 'dark'];
 
 export function initThemeToggle(button) {
   let mode = 'auto';
-  try { mode = localStorage.getItem('webviz-theme') || 'auto'; } catch (e) { /* storage blocked */ }
+  try { mode = localStorage.getItem('viewer-theme') || 'auto'; } catch (e) { /* storage blocked */ }
   if (!MODES.includes(mode)) mode = 'auto';
   const apply = () => {
     if (mode === 'auto') delete document.documentElement.dataset.theme;
@@ -38,7 +38,7 @@ export function initThemeToggle(button) {
   apply();
   button.addEventListener('click', () => {
     mode = MODES[(MODES.indexOf(mode) + 1) % MODES.length];
-    try { localStorage.setItem('webviz-theme', mode); } catch (e) { /* storage blocked */ }
+    try { localStorage.setItem('viewer-theme', mode); } catch (e) { /* storage blocked */ }
     apply();
     emit();
   });

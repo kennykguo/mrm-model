@@ -31,7 +31,7 @@ The run lasts 12 ms. The first 5 ms are ignored in the score, so the controller 
 The command prints the folder that holds the results. To open a replay, put that folder in place of `RUN`:
 
 ```sh
-.venv/bin/python webviz/export_run.py RUN
+.venv/bin/python viewer/export_run.py RUN
 ```
 
 ## Read it

@@ -4,7 +4,7 @@ import h5py
 import numpy as np
 import pytest
 
-from webviz import run_browser as reader
+from viewer import run_browser as reader
 
 
 @pytest.fixture

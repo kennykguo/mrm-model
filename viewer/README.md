@@ -8,7 +8,7 @@ Run an experiment, then start the viewer from the repository root and open the a
 
 ```sh
 .venv/bin/mrm run experiments/walkthrough-pulse.yaml
-npm --prefix webviz run dev
+npm --prefix viewer run dev
 ```
 
 The newest recording opens first. **Browse all experiments** lists every experiment by what it does to the chip, with one row per controller and a mark for whether the rings stayed locked. Only the latest run of each is listed until you tick **Show every saved run**.
@@ -17,9 +17,9 @@ The viewer needs Node 18 or newer and has no packages to install. Its first visi
 
 | Command (from the repository root) | What it does |
 | --- | --- |
-| `npm --prefix webviz run dev` | Serves the viewer locally and reloads on changes. Set `PORT` for another port (default 8000). |
-| `npm --prefix webviz run regen` | Regenerates the built-in demonstration data with `generate.py`. |
-| `npm --prefix webviz run check` | Checks the demonstration data against fresh simulations with `check_data.py`. |
+| `npm --prefix viewer run dev` | Serves the viewer locally and reloads on changes. Set `PORT` for another port (default 8000). |
+| `npm --prefix viewer run regen` | Regenerates the built-in demonstration data with `generate.py`. |
+| `npm --prefix viewer run check` | Checks the demonstration data against fresh simulations with `check_data.py`. |
 
 The catalog reads completed runs under `runs/`. Set `MRM_RUNS_DIR` to browse one folder.
 
@@ -49,8 +49,8 @@ Set `RUN` to the directory printed on the last line of your experiment.
 
 ```sh
 RUN=runs/REPLACE_WITH_YOUR_RUN_DIRECTORY
-.venv/bin/python webviz/export_run.py "$RUN" --list
-.venv/bin/python webviz/export_run.py "$RUN" --case main --world 0
+.venv/bin/python viewer/export_run.py "$RUN" --list
+.venv/bin/python viewer/export_run.py "$RUN" --case main --world 0
 ```
 
 Open the printed HTML file in a browser. It includes the recorded data and works offline.

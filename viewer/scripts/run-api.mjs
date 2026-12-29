@@ -8,7 +8,7 @@ export function runApi(url, res) {
   const action = url.pathname === "/api/runs" ? "list" : "detail";
   execFile(
     path.join(repo, ".venv/bin/python"),
-    ["-m", "webviz.run_browser", action, JSON.stringify(query)],
+    ["-m", "viewer.run_browser", action, JSON.stringify(query)],
     { cwd: repo, maxBuffer: 64 * 1024 * 1024 },
     (err, out, detail) => {
       res.writeHead(err ? 422 : 200, {

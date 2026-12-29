@@ -2,7 +2,7 @@
 # 2127 degC/s peak, power calibrated at ring 0, default site 55 um from PD0), one period from its cool minimum.
 # The lock error is judged about each ring's own steady operating point (self_reference), so a side-of-fringe lock
 # is not penalized for sitting 0.3-0.5 FWHM from its line. Expect ring 0 to leave its point by about 455 pm near the
-# hot cusp (its heater at code 0: heater authority, webviz/README.md).
+# hot cusp (its heater at code 0: heater authority, viewer/README.md).
 extends: lightmatter_2026_eight_ring_transmitter
 meta: {name: nearby_heater_cycle_pi_lock, kind: experiment, description: "Follow proportional–integral feedback through one heating and cooling cycle beside the rings."}
 controller: {name: pi_lock_c, params: {}}

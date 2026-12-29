@@ -9,10 +9,10 @@ Run from the repository root.
 ```sh
 .venv/bin/mrm run experiments/nearby-heater-pi.yaml
 .venv/bin/mrm run experiments/nearby-heater-monte-carlo.yaml
-npm --prefix webviz run dev
+npm --prefix viewer run dev
 ```
 
-The first command heats one ring from a nearby heater while a proportional-integral (PI) controller holds the lock. The second repeats it on eight sampled banks (Monte Carlo). The third opens the [viewer](../webviz/README.md) on the newest run.
+The first command heats one ring from a nearby heater while a proportional-integral (PI) controller holds the lock. The second repeats it on eight sampled banks (Monte Carlo). The third opens the [viewer](../viewer/README.md) on the newest run.
 
 ## Which file to open
 
@@ -54,7 +54,7 @@ The manifest records two format versions. The setup version (`v1`) tells the mod
 
 ## Reading a replay
 
-Open the run in the [viewer](../webviz/README.md) and play the nominal bank from start to end.
+Open the run in the [viewer](../viewer/README.md) and play the nominal bank from start to end.
 
 - Each heat map covers the full die area and is stamped with its actual snapshot time. It comes from the model's heat-transfer law. The rings and monitors also carry their own simulated temperatures.
 - The recorder saves up to 64 evenly spaced snapshots, plus frames around programmed starts and ends. Faster events still show in each active input's per-frame minimum and maximum, which are evaluated on every simulation tick.

@@ -1,4 +1,4 @@
-// Check the site's math rendering without a browser: node webviz/scripts/check-math.mjs
+// Check the site's math rendering without a browser: node viewer/scripts/check-math.mjs
 // It loads the bundled KaTeX and js/math-text.js into a small fake page, then checks:
 //   - Plotly tick labels (scientific exponents, Unicode minus, thousands separators) become the right LaTeX;
 //   - quantities with units are typeset, plain words are not;

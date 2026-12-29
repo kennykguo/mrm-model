@@ -47,7 +47,7 @@ These checks establish agreement with the simulator. For comparisons with measur
 From the repository root. The first command checks the published data. The second creates a fresh export in a separate directory.
 
 ```sh
-npm --prefix webviz run check
-.venv/bin/python tools/memguard.py -- .venv/bin/python webviz/generate.py \
+npm --prefix viewer run check
+.venv/bin/python tools/memguard.py -- .venv/bin/python viewer/generate.py \
   --date "$(date +%F)" --out runs/curated-replay
 ```

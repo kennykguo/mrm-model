@@ -341,7 +341,7 @@ def _io_write_run_directory(
     (d / "report.txt").write_text(res.report)
     # A published v2 manifest promises a complete nominal replay, even if a score missed its target.
     if exp.record_replay and res.status != "refused":
-        from webviz.recording import write_replay
+        from viewer.recording import write_replay
         man["replay"] = write_replay(d, exp, res, man)
     # Publishing the manifest marks the run ready for a reader after the trace, scores and report have been written.
     manifest.io_write_run_json(d / "manifest.json", man)

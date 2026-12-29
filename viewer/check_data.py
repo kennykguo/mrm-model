@@ -1,7 +1,7 @@
-"""Independent re-check of the webviz data against fresh engine runs (not generate.py's code paths).
+"""Independent re-check of the viewer data against fresh engine runs (not generate.py's code paths).
 
     cd ~/mrm-model
-    .venv/bin/python tools/memguard.py -- .venv/bin/python webviz/check_data.py steady     # also a1_key, cold_key, a1_full
+    .venv/bin/python tools/memguard.py -- .venv/bin/python viewer/check_data.py steady     # also a1_key, cold_key, a1_full
 
   steady  : fresh mrm.io_run_experiment of steady_pi_lock.yaml (40 ms): metrics vs scenario_steady.json's summary; the final Truth vs
             the last key frame (spectra levels, resonance, thermal observers); spectra recomputed with an independent four-port
@@ -32,7 +32,7 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA_DIR = ROOT / "webviz" / "site" / "data"
+DATA_DIR = ROOT / "viewer" / "site" / "data"
 sys.path.insert(0, str(ROOT))
 
 from mrm.plant import phase  # noqa: E402

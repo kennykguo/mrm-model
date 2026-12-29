@@ -3,7 +3,7 @@ import { label, experimentTitle, experimentPurpose } from './run-labels.js';
 export async function runData(path, query) {
   const res = await fetch(path + (query ? '?' + new URLSearchParams(query) : ''), { cache: 'no-store' });
   if (!res.headers.get('content-type')?.includes('application/json'))
-    throw Error('Start the local viewer with npm --prefix webviz run dev to open saved experiments.');
+    throw Error('Start the local viewer with npm --prefix viewer run dev to open saved experiments.');
   const data = await res.json();
   if (!res.ok) throw Error(data.error || 'Could not read this run.');
   return data;

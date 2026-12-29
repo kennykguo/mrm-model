@@ -7,7 +7,7 @@ import pytest
 import yaml
 
 from mrm.sim import experiment
-from webviz import run_browser
+from viewer import run_browser
 
 
 def definition(tmp_path, kind="run", controller="pi_lock_c"):

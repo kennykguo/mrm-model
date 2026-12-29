@@ -1,4 +1,4 @@
-"""Derived numbers of the webviz site that need the engine run itself (imported by generate.py).
+"""Derived numbers of the viewer site that need the engine run itself (imported by generate.py).
 
 Read this first. generate.py calls these functions with its run record R (see generate.run_scenario):
   stats_records()          the extra 10 us records that every scenario run carries (STATS_RECORDS)

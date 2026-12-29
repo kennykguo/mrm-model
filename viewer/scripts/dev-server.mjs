@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Zero-dependency dev server for webviz/site with live reload (npm run dev).
+// Zero-dependency dev server for viewer/site with live reload (npm run dev).
 //   PORT=8001 npm run dev      another port (default 8000; the next free port is used if it is busy)
-// Serves webviz/site on 127.0.0.1 only, never caches, and reloads the open page when a file under site/ changes
+// Serves viewer/site on 127.0.0.1 only, never caches, and reloads the open page when a file under site/ changes
 // (the HTML, CSS, JS, or the data files that `npm run regen` writes).
 import http from 'node:http';
 import { runApi } from './run-api.mjs';
@@ -72,7 +72,7 @@ function listen(port, tries = 10) {
   });
   server.listen(port, '127.0.0.1', () => {
     if (!fs.existsSync(path.join(ROOT, 'data', 'meta.json'))) console.warn('site/data/meta.json is missing: run `npm run regen` first.');
-    console.log(`webviz: http://localhost:${port}  (serving ${ROOT}; live reload on; Ctrl+C to stop)`);
+    console.log(`viewer: http://localhost:${port}  (serving ${ROOT}; live reload on; Ctrl+C to stop)`);
   });
 }
 listen(START_PORT);

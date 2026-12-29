@@ -20,11 +20,11 @@ small {color:#455c60} details {margin:1rem 0} details p {margin:.4rem 0}
   <h1 id="title">Replay a saved experiment</h1>
   <section id="instructions" class="card">
     <p>Run this command from the repository root. Replace <code>RUN</code> with the directory printed by your experiment.</p>
-    <pre>.venv/bin/python webviz/export_run.py RUN</pre>
+    <pre>.venv/bin/python viewer/export_run.py RUN</pre>
     <p>Open the HTML file it prints. It contains the recorded signals and scores for one world and works offline.</p>
     <p>For runs with several cases, list the choices and export one. World indices start at zero inside each case.</p>
-    <pre>.venv/bin/python webviz/export_run.py RUN --list
-.venv/bin/python webviz/export_run.py RUN --case CASE --world 0</pre>
+    <pre>.venv/bin/python viewer/export_run.py RUN --list
+.venv/bin/python viewer/export_run.py RUN --case CASE --world 0</pre>
     <p>If the case has no records, add a signal such as <code>reloma@100:mean</code> to <code>experiment.record</code> and run it again.</p>
   </section>
   <div id="viewer" hidden>

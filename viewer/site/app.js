@@ -112,8 +112,8 @@ async function main() {
     if (rich) meta.runName = runFormat.name;
   } catch (e) {
     setStatus(location.protocol === 'file:'
-      ? 'Browsers block data loading from file:// pages. Serve it instead: cd ~/mrm-model/webviz && npm run dev, then open the address it prints.'
-      : `Could not load data/meta.json (${e.message}). Regenerate the data: cd ~/mrm-model/webviz && npm run regen (see webviz/README.md).`, true);
+      ? 'Browsers block data loading from file:// pages. Serve it instead: cd ~/mrm-model/viewer && npm run dev, then open the address it prints.'
+      : `Could not load data/meta.json (${e.message}). Regenerate the data: cd ~/mrm-model/viewer && npm run regen (see viewer/README.md).`, true);
     return;
   }
   state.meta = meta;

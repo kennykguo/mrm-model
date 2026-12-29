@@ -5,7 +5,7 @@ import h5py
 import numpy as np
 import pytest
 
-from webviz.export_run import read_world
+from viewer.export_run import read_world
 
 
 @pytest.fixture

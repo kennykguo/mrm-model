@@ -1,4 +1,4 @@
-"""The plain scenario paragraphs of the webviz site (webviz/derived.py, describe) quote the numbers of the ring they
+"""The plain scenario paragraphs of the viewer site (viewer/derived.py, describe) quote the numbers of the ring they
 name.
 
 describe() is called with small hand-made inputs here (no engine run): only the fields that it reads.
@@ -15,8 +15,8 @@ ROOT = Path(__file__).resolve().parents[2]
 
 @pytest.fixture(scope="module")
 def derived():
-    """webviz/derived.py as a module (webviz is not a package; generate.py imports it as `derived`)."""
-    spec = importlib.util.spec_from_file_location("webviz_derived", ROOT / "webviz" / "derived.py")
+    """viewer/derived.py as a module (viewer is not a package; generate.py imports it as `derived`)."""
+    spec = importlib.util.spec_from_file_location("viewer_derived", ROOT / "viewer" / "derived.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
@@ -62,7 +62,7 @@ def test_curated_spectrum_uses_the_replayed_device(splitting_ghz, monkeypatch):
     from mrm.params import io_load_device, assembly_device_worlds
     from mrm.plant import optics
 
-    monkeypatch.syspath_prepend(str(ROOT / "webviz"))
+    monkeypatch.syspath_prepend(str(ROOT / "viewer"))
     from generate import Spectra
 
     cfg = io_load_device("g26", overrides={"ring.optics.backscatter_splitting_ghz": splitting_ghz})

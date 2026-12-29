@@ -15,7 +15,7 @@ Helper scripts for narrower jobs than running an experiment. An ordinary experim
 | Clear a stale local compilation cache | [clear_numba_cache.py](clear_numba_cache.py) | Removes cached compiled code. A later simulation recompiles it. |
 | Repeat a saved thermal-fade run | [replay_fade.py](replay_fade.py) | A new run and a `comparison.json` of changed scores. See [Experiments](../experiments/README.md#replay-a-saved-thermal-fade-run). |
 
-To open a saved simulation in a browser, use the [replay exporter](../webviz/export_run.py), described in the [viewer guide](../webviz/README.md).
+To open a saved simulation in a browser, use the [replay exporter](../viewer/export_run.py), described in the [viewer guide](../viewer/README.md).
 
 ## Compare heater controllers
 

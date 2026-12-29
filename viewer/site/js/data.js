@@ -1,4 +1,4 @@
-// Loading the data files (site/data/*.json, written by webviz/generate.py) and the few derived arrays the
+// Loading the data files (site/data/*.json, written by viewer/generate.py) and the few derived arrays the
 // views share. Nothing here adds physics: every derived number is a difference, a sum or a lookup.
 //
 // loadScenario returns the scenario object that every view reads. The views call it S, and use r for a ring

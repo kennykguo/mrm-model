@@ -1,5 +1,5 @@
 {
-  "name": "mrm-webviz",
+  "name": "mrm-viewer",
   "version": "1.0.0",
   "private": true,
   "description": "Viewer of the mrm plant model running (g26 preset). No dependencies: npm install is not needed.",
