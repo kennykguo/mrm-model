@@ -114,7 +114,8 @@ export function buildLayout(geometry) {
   const routing = 'Drawn, not modelled: the simulation has no waveguide routing.';
   const sitesAssumed = `Position ${sourceWords(prov['layout.sites'])}.`;
   const layers = [];
-  const add = (layer) => layers.push({ shown: true, ...layer });
+  // the illustrative layers start hidden, so the first picture and the default download hold only the model.
+  const add = (layer) => layers.push({ shown: layer.group === 'model', ...layer });
 
   // ---- from the model
   add({

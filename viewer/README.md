@@ -49,7 +49,7 @@ Recordings made by earlier versions show only the quantities their recorder save
 **Detailed views → Chip layout** draws the eight rings the way a layout editor does: one colour and fill per layer, at true size, with a scale bar and cursor coordinates. Drag to move, scroll to zoom, click a ring to select it.
 
 - **From the model** (solid outlines): rings, bus and drop waveguides, heaters, and the sites of the monitor photodiodes, drivers and nearby heater. Sizes and positions come from `site/data/meta.json`. Each layer says what is assumed; the waveguide routing is drawn, not modelled.
-- **Illustrative connections** (dashed outlines): fibres in etched grooves, the tapers between fibre and bus, heater wiring to bond pads, and the photodiode bodies. They follow the published description of the chip platform, are not the real layout, and do not affect the simulation.
+- **Illustrative connections** (dashed outlines, hidden until you switch them on or press **Fibre end**): fibres in etched grooves, the tapers between fibre and bus, heater wiring to bond pads, and the photodiode bodies. They follow the published description of the chip platform, are not the real layout, and do not affect the simulation.
 
 **Download GDSII** saves the layers that are switched on (1 nm grid, coordinates in µm, one cell). Model layers use layer numbers below 100, illustrative layers 101 and up. The file is a drawing of the simulated layout, not a design for manufacturing. `node viewer/scripts/check-layout.mjs` checks the shapes and the file against `meta.json`.
 

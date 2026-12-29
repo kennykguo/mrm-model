@@ -101,6 +101,7 @@ export class LayoutView {
   buildList() {
     this.list.textContent = '';
     this.swatches = [];
+    this.marks = [];
     for (const [id, title, blurb] of GROUPS) {
       const layers = this.layout.layers.filter((l) => l.group === id);
       const section = document.createElement('section');
@@ -111,6 +112,7 @@ export class LayoutView {
       all.type = 'button';
       all.className = 'ghost';
       const mark = () => { all.textContent = layers.some((l) => l.shown) ? 'Hide all' : 'Show all'; };
+      this.marks.push(mark);
       all.addEventListener('click', () => {
         const on = !layers.some((l) => l.shown);
         layers.forEach((l) => { l.shown = on; l.box.checked = on; });
@@ -179,6 +181,7 @@ export class LayoutView {
           this.view.x -= dx / this.view.scale;
           this.view.y += dy / this.view.scale;
           drag.x = e.clientX; drag.y = e.clientY;
+          this.moved = true;
           this.tip.hidden = true;
           this.draw();
         }
@@ -204,7 +207,7 @@ export class LayoutView {
     c.addEventListener('keydown', (e) => {
       const step = 60 / this.view.scale;
       const move = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] }[e.key];
-      if (move) { this.view.x += move[0]; this.view.y += move[1]; }
+      if (move) { this.view.x += move[0]; this.view.y += move[1]; this.moved = true; }
       else if (e.key === '+' || e.key === '=') this.zoomAt(1.5);
       else if (e.key === '-') this.zoomAt(1 / 1.5);
       else return;
@@ -216,7 +219,12 @@ export class LayoutView {
     on('fit', () => this.fit());
     on('rings', () => this.fit(this.layout.places.rings));
     on('ring', () => this.fit(this.layout.places.ringBox(this.ring)));
-    on('coupler', () => this.fit(this.layout.places.coupler));
+    on('coupler', () => {
+      // the fibre end is illustrative: switch those layers on so there is something to see.
+      for (const l of this.layout.layers) if (l.group !== 'model') { l.shown = true; if (l.box) l.box.checked = true; }
+      this.marks.forEach((mark) => mark());
+      this.fit(this.layout.places.coupler);
+    });
     on('in', () => this.zoomAt(1.5));
     on('out', () => this.zoomAt(1 / 1.5));
     on('gds', () => this.download());
@@ -239,6 +247,7 @@ export class LayoutView {
       this.view.y = p.y - ((p.y - this.view.y) * before) / scale;
     }
     this.view.scale = scale;
+    this.moved = true;
     this.draw();
   }
 
@@ -252,6 +261,8 @@ export class LayoutView {
     this.view.y = (b[1] + b[3]) / 2;
     this.view.scale = Math.min((w - 60) / (b[2] - b[0]), (h - 80) / (b[3] - b[1]));
     this.fitted = true;
+    // a whole-layout fit follows the window until the reader moves the view.
+    this.moved = !!box;
     this.tip.hidden = true;
     this.draw();
   }
@@ -270,7 +281,7 @@ export class LayoutView {
       if (px !== this.px) this.patterns = null;
       this.px = px;
     }
-    if (!this.fitted) this.fit(); else this.draw();
+    if (!this.fitted || !this.moved) this.fit(); else this.draw();
   }
 
   setRing(r) {
