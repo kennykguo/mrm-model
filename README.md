@@ -1,63 +1,91 @@
-# Experiments with a silicon microring bank
+# mrm: a simulator for silicon microring modulator banks
 
 [![An eight-ring chip: a glass fibre brings laser light in, each ring picks one colour, and one heater warms its ring](docs/pictures/chip-demo.gif)](docs/pictures/chip-demo.mp4)
 
-An illustration of the eight-ring bank, not to scale. The heat map is the model's 3-D heat solve for one 20 mW heater, slowed down. [Full-quality video](docs/pictures/chip-demo.mp4)
+*Illustration of the eight-ring bank, not to scale. The heat map is the model's own 3-D heat solve for one 20 mW heater, slowed down. [Full-quality video](docs/pictures/chip-demo.mp4)*
 
-[Set up an experiment and find disturbances and controllers](experiments/README.md).
+`mrm` simulates eight ring modulators on one shared waveguide: the light, the heat, the electrical drive, the sensors and the controller that keeps each ring on its laser line. Use it to test a control algorithm, or to see how a device or packaging choice changes the result, before you have hardware.
 
-`mrm` simulates eight rings on a shared optical bus. You choose the device properties, decide what happens over time, and record the response. The default bank (Lightmatter’s 2026 eight-ring transmitter) combines published measurements, solver calculations and assumptions. A **world** is one realization of the whole bank.
+- **Whole device.** Ring optics, heat flow between rings, optical self-heating, heater and data drive, monitor photodiodes and converters, in one time-stepped model.
+- **Grounded in data.** The default device is Lightmatter's 2026 eight-ring transmitter, built from published measurements, field and heat solver results, and stated assumptions. [Every number can be traced to its source](docs/how-to/TRACE-A-NUMBER.md).
+- **Experiments as files.** One YAML file names the device, the controller, the disturbance and the pass criteria.
+- **Bring your own controller.** Start from a [Python or compiled template](examples/controllers/README.md), or use the built-in ones.
+- **Browser viewer.** Play back a run: what changed, what the controller saw, and how each ring scored, with a 3-D heat map.
 
-![Block diagram of one simulated world: drives, heat paths, phase, ring optics, sensors and controller](docs/pictures/architecture.png)
+## Installation
 
-## Run a thermal experiment
-
-Open [the nearby-heater experiment](experiments/nearby-heater-pi.yaml). The file names the Lightmatter 2026 transmitter, the PI controller, the heater site and waveform, and the criteria for keeping a lane locked. To repeat the cycle on eight sampled banks, use [the Monte Carlo definition](experiments/nearby-heater-monte-carlo.yaml). Both files contain their full setup.
+Requires Python 3.12 or newer. The viewer also needs Node.js 18 or newer.
 
 ```sh
+git clone https://github.com/kennykguo/mrm-model.git
+cd mrm-model
 python3.12 -m venv .venv
 .venv/bin/python -m pip install -e '.[dev]'
+```
+
+Optional extras: `extract` adds the field and heat solvers used to rebuild the stored solver results, and `hdl` adds cocotb for hardware-description-language checks. A normal experiment needs neither.
+
+## Quick start
+
+Run an experiment in which a nearby heater switches on and off while a controller holds the rings on their laser lines:
+
+```sh
 .venv/bin/mrm run experiments/nearby-heater-pi.yaml
+```
+
+Then open the result in the viewer:
+
+```sh
 npm --prefix webviz run dev
 ```
 
-Open the local address that the viewer prints. Select your experiment to see what changed, what the controller saw, and how the eight rings scored. Open **Rich visuals → 3-D die** for the heat map and spectrum at the selected time. The first model run may take several minutes to compile. [Experiment files and recording format](experiments/README.md) · [Viewer guide](webviz/README.md)
+Open the address it prints and select your run. **Rich visuals → 3-D die** shows the heat map and spectrum at the selected time. The first run compiles the model, which can take several minutes.
 
-## What the model computes
+To repeat the same experiment on eight randomly sampled devices, run [the Monte Carlo version](experiments/nearby-heater-monte-carlo.yaml). To write your own, see the [experiment guide](experiments/README.md) and the [worked example](docs/learn/6-A-WORKED-EXPERIMENT.md).
 
-### Ring bank
+## How it works
 
-Eight rings, A to H, share one bus from the laser bank to the link receiver. Each ring has a data driver on its PN junction, a tuning heater and a monitor photodiode that feeds the controller. All eight sit on a common die with a temperature sensor, aggressor heaters and a heat sink.
+![Block diagram of one simulated device: drives, heat paths, phase, ring optics, sensors and controller](docs/pictures/architecture.png)
+
+Eight rings, A to H, share one waveguide (the bus) from the lasers to the receiver. Each ring passes or blocks one laser colour to send data. Each has a data driver, a tuning heater, and a monitor photodiode that feeds the controller.
 
 ![Eight rings on a shared bus, with ring D enlarged to show its driver, heater, monitor photodiode and heat path to the die](docs/pictures/ring-bank.png)
 
+A ring only works when its resonance sits on its laser line, and heat moves the resonance. Heat comes from the ring's own heater, from its neighbours, from the light it absorbs and from the rest of the chip. The model steps all of this together, and the controller adjusts the heaters to hold every ring in place.
+
+New to ring modulators? Start with [six short pages](docs/learn/1-THE-DEVICE.md) that need only basic optics.
+
+<details>
+<summary><b>The parts of the model, with pictures</b></summary>
+
 ### Ring optics
 
-Each ring carries a clockwise and a counter-clockwise field. Two couplers connect it to the input/through bus and the add/drop bus, and two scatterers couple the two directions. The drop port feeds the monitor photodiode.
+Light circulates in both directions in each ring. Two couplers connect the ring to the bus and to a second waveguide that feeds the monitor photodiode.
 
 ![One ring with two couplers, two scatterers and four ports](docs/pictures/model-optical.png)
 
 ### Heat paths
 
-Every heat source warms every temperature in the bank through a thermal impedance. The sources are each ring's tuning heater, waveguide absorption, PN junction and driver, plus external aggressor heaters. The temperatures are each ring, its heater resistor and monitor photodiode, and the die sensor.
+Every heat source warms every part of the bank to some degree: each ring, its heater, its monitor photodiode and the chip's temperature sensor.
 
 ![Heater and absorption crosstalk between eight rings, and the source-to-temperature map](docs/pictures/model-thermal.png)
 
-### Self-heating
+### Optical self-heating
 
-Absorbed light heats the ring. The resonance moves to longer wavelength, the detuning from the laser changes, and so does the circulating field and the absorbed power. The model solves this loop at every step.
+Light absorbed in a ring warms it, which shifts its resonance, which changes how much light it absorbs. The model solves this loop at every step.
 
 ![Loop from absorbed power to ring temperature, resonance, detuning and circulating field](docs/pictures/model-selfheat.png)
 
 ### Electrical drive
 
-The heater is voltage driven. Its resistance rises with temperature, so at a fixed voltage the power falls as it warms. The data drive charges the junction capacitance through the driver and series resistance, which heats both.
+The heater's resistance rises as it warms, so at a fixed voltage its power falls. The data drive charges the ring's junction through the driver, which heats both.
 
-![Heater resistance feedback and the NRZ junction charging circuit](docs/pictures/model-electric.png)
+![Heater resistance feedback and the junction charging circuit](docs/pictures/model-electric.png)
 
-## Model equations
+</details>
 
-Each figure pairs a curve from the default bank with the equations behind it. [Sources and build script](docs/slides/model-appendix/build.py)
+<details>
+<summary><b>The equations, with curves from the default device</b></summary>
 
 ### One ring
 
@@ -109,39 +137,59 @@ The run solves the two data levels at each step. A receiver law converts their d
 
 ![Received modulation amplitude and bit error ratio against detuning, with the receiver equations](docs/slides/model-appendix/figures/model-10-ber.png)
 
+</details>
+
 ## Verification
 
-| Domain | Sources and modelling | Verification |
+The model is checked against independent solvers and published measurements.
+
+| Part | Built from | Checked against |
 | --- | --- | --- |
-| Optical | Lightmatter OFC 2025/2026, silicon material data; Femwell, scikit-fem | Tidy3D, MPB mode comparison, Meep FDTD |
-| Thermal | imec heater and crosstalk studies; scikit-fem, SciPy, PyAMG | Mesh convergence, energy balance, full eight-ring FEM solve |
-| Calibration | Published spectra, heater and bias sweeps; bounded least squares | Parameter profile fits, held-out measurements |
+| Optics | Lightmatter OFC 2025 and 2026 papers, silicon material data; Femwell, scikit-fem | Tidy3D, MPB mode comparison, Meep field simulation |
+| Heat | imec heater and crosstalk studies; scikit-fem, SciPy, PyAMG | Mesh convergence, energy balance, a full eight-ring finite-element solve |
+| Fit to hardware | Published spectra, heater sweeps and bias sweeps; bounded least squares | Parameter profile fits, measurements held out of the fit |
 
-Optical FDTD simulation
+How well the model matches hardware is in the [hardware comparison](docs/results/HARDWARE-COMPARISON.md), and what it does not capture is in [known limitations](docs/results/KNOWN-LIMITATIONS.md).
 
-![Meep FDTD field of one ring on its grid](thermal-bank-mesh/fdtd-render/ring-fdtd-field.png)
+<details>
+<summary><b>Solver pictures</b></summary>
 
-Thermal FEM mesh
+Field simulation of one ring:
 
-![Heat solution on the eight-ring FEM mesh](thermal-bank-mesh/fem-render/thermal-fem-mesh.png)
+![Meep field simulation of one ring on its grid](thermal-bank-mesh/fdtd-render/ring-fdtd-field.png)
 
-SPICE model (in progress). It repeats the plant in a second solver. [Netlists and checks](spice/README.md) · [Drawn circuit](spice/circuit/README.md)
+Heat solution on the eight-ring mesh:
+
+![Heat solution on the eight-ring finite-element mesh](thermal-bank-mesh/fem-render/thermal-fem-mesh.png)
+
+A SPICE version of the heat model, which repeats it in a second solver, is in progress. [Netlists and checks](spice/README.md) · [Drawn circuit](spice/circuit/README.md)
 
 ![Heat network of one ring as resistors and capacitors](spice/circuit/pictures/heat_network.png)
 
 ![Light divider of one ring, which feeds its self-heating](spice/circuit/pictures/heat_light_divider.png)
 
-## Where should I look next?
+</details>
 
-| What I want to know | Where to start |
+## Documentation
+
+| I want to | Start here |
 | --- | --- |
-| How does the device work? I know basic optics. | [Six short pages, in order](docs/learn/1-THE-DEVICE.md) |
-| What does this word, symbol or code mean? | [Glossary](docs/GLOSSARY.md) |
-| How do I run and read an experiment? | [Worked experiment](docs/learn/6-A-WORKED-EXPERIMENT.md) · [Experiment guide](experiments/README.md) |
-| Was this number measured, fitted, calculated or assumed? | [Trace a number](docs/how-to/TRACE-A-NUMBER.md) |
-| How well does the model match hardware? | [Comparison with hardware](docs/results/HARDWARE-COMPARISON.md) · [Known limitations](docs/results/KNOWN-LIMITATIONS.md) |
-| Which controller works best? | [Controller comparison](docs/results/CONTROLLER-COMPARISON.md) |
-| Where is everything else? | [Documentation](docs/README.md) · [Source folders](mrm/README.md) · [Tests](tests/README.md) · [Tools](tools/README.md) |
-| How do I change the code? | [Contributing](docs/contributing/README.md) |
+| Understand the device | [Six short pages, in order](docs/learn/1-THE-DEVICE.md) |
+| Look up a word, symbol or code | [Glossary](docs/GLOSSARY.md) |
+| Run and read an experiment | [Worked experiment](docs/learn/6-A-WORKED-EXPERIMENT.md) · [Experiment guide](experiments/README.md) · [Viewer guide](webviz/README.md) |
+| Describe my own device | [Describe a device](docs/how-to/DESCRIBE-A-DEVICE.md) |
+| Write a controller | [Controller templates](examples/controllers/README.md) |
+| Know where a number came from | [Trace a number](docs/how-to/TRACE-A-NUMBER.md) |
+| Compare controllers | [Controller comparison](docs/results/CONTROLLER-COMPARISON.md) |
+| Find everything else | [All documentation](docs/README.md) · [Source folders](mrm/README.md) · [Tests](tests/README.md) · [Tools](tools/README.md) |
 
-The optional `extract` installation extra adds the offline field and heat solvers. The optional `hdl` extra adds cocotb for hardware-description-language checks. A normal Python experiment reads the committed solver results.
+## Contributing
+
+See the [contributing guide](docs/contributing/README.md). Before you open a pull request, run the required checks:
+
+```sh
+.venv/bin/python linting/required.py
+.venv/bin/python -m pytest
+```
+
+The full test suite takes over an hour. [The tests guide](tests/README.md) shows how to run one file or one test.
