@@ -4,7 +4,7 @@
 # the loader reads this registry with mrm.params.config.load_sources.
 #
 # Lightmatter keys match the textbook source tags and the public-source corpus
-# in docs/research/01_lightmatter_public.md. other keys identify literature,
+# in docs/research/01_LIGHTMATTER_PUBLIC.md. other keys identify literature,
 # extraction artifacts, research notes, or explicit model assumptions.
 # keep citation text and source keys unchanged.
 sources:
@@ -71,14 +71,14 @@ sources:
   BER-FAB: "Berkeley MRM fabrication-variation figures quoted by the textbook (REF.fabOffsetGlobalNm = 6 nm, fabOffsetLocalNm = 2 nm). Literature, not Lightmatter."
   # ------------------------------------------------------------------------------------------------- research notes of this repository
   R00: "archive/docs/research/00_capstone_brief.md and 00_prior_notes_checklist.md."
-  R01: "docs/research/01_lightmatter_public.md (Lightmatter corpus, GF 45SPCLO platform, read-offs, verification log)."
-  R02: "docs/research/02_materials.md and mrm/data/materials.json (via mrm.materials)."
-  R03: "docs/research/03_mrm_compact_models.md (compact-model equations, G25 fits, parameter table)."
-  R04: "docs/research/04_thermal_and_control.md (thermal data, crosstalk, disturbances, control literature)."
-  R05: "docs/research/05_tools.md and 05_tools_smoke (solver cross-checks, femwell coupler dispersion t02)."
-  R06: "docs/research/06_textbook_audit.md (textbook audit, FEM thermo-optic weights)."
-  D07: "docs/research/07_design_critique.md (decisions D1-D22, P0/P1/P2 changes, section 4 validation plan and uncertainty set)."
-  VAL-TARGETS: "mrm/validation/targets/*.yaml and docs/handoff/validation_targets.md (frozen calibration / held-out split; BND-1 window correction)."
+  R01: "docs/research/01_LIGHTMATTER_PUBLIC.md (Lightmatter corpus, GF 45SPCLO platform, read-offs, verification log)."
+  R02: "docs/research/02_MATERIALS.md and mrm/data/materials.json (via mrm.materials)."
+  R03: "docs/research/03_MRM_COMPACT_MODELS.md (compact-model equations, G25 fits, parameter table)."
+  R04: "docs/research/04_THERMAL_AND_CONTROL.md (thermal data, crosstalk, disturbances, control literature)."
+  R05: "docs/research/05_TOOLS.md (solver cross-checks, femwell coupler dispersion t02)."
+  R06: "docs/research/06_TEXTBOOK_AUDIT.md (textbook audit, FEM thermo-optic weights)."
+  D07: "docs/research/07_DESIGN_CRITIQUE.md (decisions D1-D22, P0/P1/P2 changes, section 4 validation plan and uncertainty set)."
+  VAL-TARGETS: "mrm/validation/targets/*.yaml and docs/how-to/TRACE-A-NUMBER.md (frozen calibration / held-out split; BND-1 window correction)."
   # ------------------------------------------------------------------------------------------------- extraction artefacts (mrm/data/extracted/)
   X-MODES: "mrm/data/extracted/modes_<xsec>.json (schema modes/1, mrm.params.extraction.modes): bent-mode n_eff, n_g, dlambda/dT(T), index weights, Jacobian, bend radiation. Geometry inputs are assumed (solver(assumed-geometry))."
   X-COUPLING: "mrm/data/extracted/coupling_<xsec>.json (schema coupling/1, mrm.params.extraction.coupling): K^2 per pass, dln K^2/dlambda, dln K^2/dgap of the through and drop couplers."

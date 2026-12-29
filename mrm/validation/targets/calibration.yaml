@@ -103,7 +103,7 @@ targets:
     source: [LM26-S, LM-P]
     locator: LM26-S slide 8 embedded image (1000 x 700 px), the same data as LM-P Fig. 1(e)
     provenance: read-off
-    readoff: {by: "docs/research/01_lightmatter_public.md section 8", image: "LM26-S slide 8 embedded raster, native resolution (pdfimages)", method: "axis calibration from gridlines; dip = deepest pixel per tab10 colour cluster", crop: "the whole 1000 x 700 px embedded image (no crop)"}
+    readoff: {by: "docs/research/01_LIGHTMATTER_PUBLIC.md section 8", image: "LM26-S slide 8 embedded raster, native resolution (pdfimages)", method: "axis calibration from gridlines; dip = deepest pixel per tab10 colour cluster", crop: "the whole 1000 x 700 px embedded image (no crop)"}
     rechecked: true
     verification: >-
       01 section 2.2 read-off (+-0.5 dB); 01 verification log item 12 confirms the dips by eye. The textbook REF reads
@@ -222,7 +222,7 @@ targets:
     source: [LM26-S, LM-P]
     locator: LM26-S slide 8 embedded image, the same data as LM-P Fig. 1(e)
     provenance: read-off
-    readoff: {by: "docs/research/01_lightmatter_public.md section 8", image: "LM26-S slide 8 embedded raster", method: "dip position per trace, +-0.03 nm; points marked '~' in 01 (0.3 and 0.7 V) carry +-0.05 nm", crop: "the whole 1000 x 700 px embedded image (no crop)"}
+    readoff: {by: "docs/research/01_LIGHTMATTER_PUBLIC.md section 8", image: "LM26-S slide 8 embedded raster", method: "dip position per trace, +-0.03 nm; points marked '~' in 01 (0.3 and 0.7 V) carry +-0.05 nm", crop: "the whole 1000 x 700 px embedded image (no crop)"}
     rechecked: true
     verification: >-
       01 section 2.2 read-off (absolute positions +-0.03 nm, two '~' points); 01 verification log item 12 confirms by eye.
@@ -411,7 +411,7 @@ targets:
     source: LM26-P
     locator: OFC 2026 M4B.3 Fig. 3(b), green trace ("monitor photocurrent at the MRM drop port ... remained stable")
     provenance: read-off
-    readoff: {by: "docs/research/01_lightmatter_public.md verification log item 2", image: "LM26-P Fig. 3(b) rendered at 300 dpi", method: "trace level against the 15 uA tick, by eye", crop: "not recorded (both panels of Fig. 3(b) inspected)"}
+    readoff: {by: "docs/research/01_LIGHTMATTER_PUBLIC.md verification log item 2", image: "LM26-P Fig. 3(b) rendered at 300 dpi", method: "trace level against the 15 uA tick, by eye", crop: "not recorded (both panels of Fig. 3(b) inspected)"}
     rechecked: true
     verification: 01 verification log item 2 (about 15.5 uA, just above the 15 uA tick in both panels).
     replica: monitor_current_at_lock
@@ -447,7 +447,7 @@ targets:
     source: LM26-S
     locator: OFC 2026 deck slide 10 ("On Chip Thermal Aggressor"), DAC panel
     provenance: read-off
-    readoff: {by: "docs/research/01_lightmatter_public.md section 8 and verification log item 6", image: "LM26-S slide 10", method: "lowest saturated-colour pixel per column (bottom lane), 9 px smoothing; top lane by the checker", crop: "the DAC panel of slide 10 (exact pixel crop not recorded)"}
+    readoff: {by: "docs/research/01_LIGHTMATTER_PUBLIC.md section 8 and verification log item 6", image: "LM26-S slide 10", method: "lowest saturated-colour pixel per column (bottom lane), 9 px smoothing; top lane by the checker", crop: "the DAC panel of slide 10 (exact pixel crop not recorded)"}
     rechecked: true
     verification: >-
       01 section 2.4 (20 k top lane to 22.3 k bottom lane) and 01 verification log item 6 (bottom lane 19.6 k -> 41.8 k
@@ -486,7 +486,7 @@ targets:
     source: LM26-S
     locator: OFC 2026 deck slide 10, DAC panel, 8 lanes
     provenance: read-off
-    readoff: {by: "docs/research/01_lightmatter_public.md section 8 and verification log item 6", image: "LM26-S slide 10", method: "lane-to-lane code difference at the code maxima and minima", crop: "the DAC panel of slide 10 (exact pixel crop not recorded)"}
+    readoff: {by: "docs/research/01_LIGHTMATTER_PUBLIC.md section 8 and verification log item 6", image: "LM26-S slide 10", method: "lane-to-lane code difference at the code maxima and minima", crop: "the DAC panel of slide 10 (exact pixel crop not recorded)"}
     rechecked: true
     verification: >-
       01 section 2.4 (7.5 k at maxima, 9.5 k at minima); 01 verification log item 6 (7.4 k at maxima, 9.4 to 10 k at
@@ -523,7 +523,7 @@ targets:
     source: LM26-S
     locator: OFC 2026 deck slide 10, DAC panel
     provenance: read-off
-    readoff: {by: "docs/research/01_lightmatter_public.md section 8 and verification log item 6", image: "LM26-S slide 10", method: "lowest and highest saturated-colour pixel over all lanes", crop: "the DAC panel of slide 10 (exact pixel crop not recorded)"}
+    readoff: {by: "docs/research/01_LIGHTMATTER_PUBLIC.md section 8 and verification log item 6", image: "LM26-S slide 10", method: "lowest and highest saturated-colour pixel over all lanes", crop: "the DAC panel of slide 10 (exact pixel crop not recorded)"}
     rechecked: true
     verification: 01 section 2.4 (19.2 k to 49.3 k) and verification log item 6 (19.6 k to 49.2 k); the value is the mean of the two reads.
     replica: stabilizer_code_vs_T
@@ -749,7 +749,7 @@ targets:
     source: LM26-S
     locator: OFC 2026 deck slide 10 ("On Chip Thermal Aggressor"), temperature panel
     provenance: read-off
-    readoff: {by: "docs/research/01_lightmatter_public.md verification log items 4 and 5", image: "LM26-S slide 10", method: "re-digitized T trace and red dT/dt trace; least-squares fit of the rectified sine", crop: "the temperature panel of slide 10, four periods (peaks at 65.1 to 456.6 ms; exact pixel crop not recorded)"}
+    readoff: {by: "docs/research/01_LIGHTMATTER_PUBLIC.md verification log items 4 and 5", image: "LM26-S slide 10", method: "re-digitized T trace and red dT/dt trace; least-squares fit of the rectified sine", crop: "the temperature panel of slide 10, four periods (peaks at 65.1 to 456.6 ms; exact pixel crop not recorded)"}
     rechecked: true
     verification: >-
       [corrected after 07 was written] 07 P1-4 describes a parabolic segment with a +-2200 degC/s linear sawtooth

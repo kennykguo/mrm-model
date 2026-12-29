@@ -65,7 +65,7 @@ class _PiRing:
 # this relation is an intuition/telemetry approximation for NRZ-broadened optics.
 # in nominal g26, bistability ratio r is about six and the fold is only w/(3*r), about 9 pm, blue of the peak.
 # approaching the peak too far can end this stable branch.
-# see selfheat.physics_lorentzian_bistability_ratio and docs/research/01_lightmatter_public.md for the GF/G26 lock-side convention.
+# see selfheat.physics_lorentzian_bistability_ratio and docs/research/01_LIGHTMATTER_PUBLIC.md for the GF/G26 lock-side convention.
 def _helper_pi_error(
     r: _PiRing,  # r = ring (mixed units) - state of the ring, with its reading y, peak, slope and codes - type _PiRing
     f: float,  # f = f (1) - target fraction of the measured peak - type float

@@ -15,7 +15,7 @@
 # `--quick` uses fewer solves and defaults to a temporary output directory.
 # a full run defaults to the committed data directory and replaces its artifacts.
 # `--assemble-study` combines stored results without running a solver.
-# see docs/ARCHITECTURE.md for artifact formats.
+# see docs/reference/ARCHITECTURE.md for artifact formats.
 from __future__ import annotations
 
 import argparse

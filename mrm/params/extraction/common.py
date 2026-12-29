@@ -19,7 +19,7 @@
 # Tidy3D supplies a local independent comparison.
 # geometry ranges are hypotheses, not measured process tolerances.
 # material indices come from mrm.materials.
-# see docs/ARCHITECTURE.md for artifact formats.
+# see docs/reference/ARCHITECTURE.md for artifact formats.
 from __future__ import annotations
 
 from mrm.params.extraction.mode_study.artifacts import (

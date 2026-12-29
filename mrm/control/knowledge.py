@@ -29,7 +29,7 @@ __all__ = ["KnowledgeError", "MODEL_NOMINAL", "FINE_TOKENS", "MODEL_EXCLUDED_PRE
 MODEL_NOMINAL = "model_nominal"
 
 # the fine vocabulary of the feedback-lock helpers - token -> the config keys it releases
-# (docs/research/07_design_critique.md, 'Controller knowledge, Truth isolation, and an oracle baseline', names line_grid, ring_to_line, heater_r_nominal and dlambda_dt_nominal - the others are proposed in archive/docs/handoff/controllers_a.md).
+# (docs/research/07_DESIGN_CRITIQUE.md, 'Controller knowledge, Truth isolation, and an oracle baseline', names line_grid, ring_to_line, heater_r_nominal and dlambda_dt_nominal - the others are proposed in archive/docs/handoff/controllers_a.md).
 # Re-exported as ``mrm.control.baselines.pi_lock.KNOWLEDGE_KEYS``.
 FINE_TOKENS: dict[str, tuple[str, ...]] = {
     "heater_law": ("ring.heater.driver_mode", "ring.heater.full_scale_v", "ring.heater.full_scale_a",

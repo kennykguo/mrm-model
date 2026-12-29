@@ -374,7 +374,7 @@ class ThermalScales:
 # crosstalk_tau_s uses source-to-victim distance - centre distance minus both ring-element radii.
 # point sites have zero radius.
 # site_floor_frac sets the site-law floor.
-# thermal notes means docs/research/04_thermal_and_control.md.
+# thermal notes means docs/research/04_THERMAL_AND_CONTROL.md.
 # uncertainty means preset intervals.
 # z_heater_ring_k_per_w = 6.1e3 K/W - derived under H_solver using the mode-solver dlambda/dT.
 # realize passes heater efficiency divided by dlambda/dT.

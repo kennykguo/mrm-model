@@ -5,7 +5,7 @@ it was fixed before fitting, so a prediction cannot pass simply because it
 repeats its own input. for example, 86 pm/K is an input hypothesis. a thermal
 resistance of about 4.7 K/mW calculated as 0.405/0.086 is also a consistency
 check, not new evidence.
-see docs/ARCHITECTURE.md for the accuracy rules.
+see docs/reference/ARCHITECTURE.md for the accuracy rules.
 
 | File | Role | Entries | Who may read it |
 |---|---|---|---|
@@ -15,7 +15,7 @@ see docs/ARCHITECTURE.md for the accuracy rules.
 | `excluded.yaml` | numbers deliberately not fitted and not scored, with reasons (the design review's list plus additions) | EXC-1 ... EXC-18 | everyone |
 
 `validation.yaml` and `bounds.yaml` are **frozen**, including their comments.
-SHA-256 hashes, with CRLF normalized to LF, are recorded in `docs/VALIDATION.md`.
+SHA-256 hashes, with CRLF normalized to LF, are recorded in `docs/results/HARDWARE-COMPARISON.md`.
 `test_validation_isolation.py` checks both hashes and scans calibration code
 for accidental access to held-out data.
 
@@ -44,7 +44,7 @@ scan. `python -m mrm.validation.targets_io header` prints the header block (used
 | `sigma` | required — one standard deviation in `unit`, including read-off (digitization) error — `null` when the value is a specification, a printed bound or a derived bound |
 | `components`, `population` | the separate readings behind a value, and population statistics (wafer maps, part counts) |
 | `conditions` | required keys — `t_c`, `heater_v` or `heater_code`, `bias_v`, `p_in_dbm`, `port` (through, drop, output, none) — also `t_reference` (stage, tec, ring, on_die_sensor, aggressor_trajectory, unknown), `loop` (open, closed, none), and `detuning`, `lambda_nm`, `window_s`, `period_s`, `grid` where relevant. `null` means "not printed" or "not applicable" |
-| `generation`, `source`, `locator`, `provenance` | closed sets of ARCHITECTURE.md section 1 — `source` is a key (or list of keys) for `mrm/params/sources.yaml` — `locator` says where in the source |
+| `generation`, `source`, `locator`, `provenance` | closed sets of docs/reference/ARCHITECTURE.md section 1 — `source` is a key (or list of keys) for `mrm/params/sources.yaml` — `locator` says where in the source |
 | `readoff` | required for provenance `read-off` — `{by, image, method, crop}` (the rule — "record the digitizer and the crop") — "not recorded" is allowed where the research did not record it |
 | `rechecked`, `verification` | whether the research re-read the source — what the research verification logs (01 ... 06) say, including every `[corrected]` note that changed a number |
 | `replica`, `replica_args` | the protocol function in `mrm/validation/replicas.py` that reproduces the measurement, and its arguments |
@@ -131,21 +131,21 @@ parameters) and the `Target`, applies `replica_args`, and returns a prediction s
 A change after any comparison has been made is contaminated — the report must say so. Procedure —
 
 1. Edit the file and state the reason in the entry's `verification` field.
-2. Replace the block between `<!-- frozen-targets:begin` and `<!-- frozen-targets:end -->` in `docs/VALIDATION.md`
+2. Replace the block between `<!-- frozen-targets:begin` and `<!-- frozen-targets:end -->` in `docs/results/HARDWARE-COMPARISON.md`
    with the output of `python -m mrm.validation.targets_io header <YYYY-MM-DD>`.
-3. Add a line to `docs/CHANGELOG.md` — date, ids changed, reason, and whether any calibration or controller result had
+3. Add a line to `docs/reference/CHANGELOG.md` — date, ids changed, reason, and whether any calibration or controller result had
    already been compared with the old values.
 4. Run `pytest tests/closure/test_targets_schema.py tests/verification/test_validation_isolation.py`.
 
 Planned re-freezes — VAL-6 becomes active (and CAL-9 shrinks) once the DAC law and full scale are known (question 5 of
-docs/QUESTIONS_FOR_LIGHTMATTER.md) —
+local/QUESTIONS_FOR_LIGHTMATTER.md) —
 VAL-7a becomes active once someone re-reads Table 1 of de Cea et al. 2019 and confirms or corrects n_g = 2.73.
 
 ## why does the split differ from the design review?
 
 - **CAL-13a** uses the rectified sine T = 113.6 - 88.5 |sin(pi t / 130.7 ms)| (peak 2127, mean 1354 degC/s), not
   the review's parabolic segment with a linear +-2200 degC/s sawtooth rate — the 808 degC/s note of
-  docs/research/01_lightmatter_public.md and its verification log item 5 corrected the shape after the review was
+  docs/research/01_LIGHTMATTER_PUBLIC.md and its verification log item 5 corrected the shape after the review was
   written.
 - **Split rows** — CAL-3 (a P_FSR, b V_FSR), CAL-9 (a swing, b lane offsets, c code range), CAL-12 (a-d), CAL-13
   (a slide-10 trajectory, b the 808 degC/s run), VAL-2 (a, b), VAL-3 (a, b), VAL-4 (a, b, c), VAL-7 (a, b, c),

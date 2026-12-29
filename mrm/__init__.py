@@ -32,7 +32,7 @@
 # for the physical signal path, start with control/api.py, plant/optics.py, plant/phase.py, plant/selfheat.py and thermal.py, then sensing.py.
 # sim/kernel_ref.py shows one tick in NumPy.
 # sim/runner.py closes the loop.
-# docs/guide/experiment/main.pdf follows a saved trace back to its inputs.
+# docs/learn/6-A-WORKED-EXPERIMENT.md follows a saved trace back to its inputs.
 from __future__ import annotations
 
 from collections.abc import Callable

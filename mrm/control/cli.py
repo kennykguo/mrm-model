@@ -166,10 +166,10 @@ def io_golden_path(
     return Path(directory or io_golden_directory()) / f"{name}.npz"
 
 
-# docs/CHANGELOG.md of the repository.
+# docs/reference/CHANGELOG.md of the repository.
 def io_changelog_path() -> Path:  # return = file (1) - changelog that records golden data hashes - type Path
     # the changelog lives under docs at the repository root.
-    return _io_repository_root() / "docs" / "CHANGELOG.md"
+    return _io_repository_root() / "docs/reference/CHANGELOG.md"
 
 
 # data
@@ -617,9 +617,9 @@ def _io_golden_command(
             # exit status 2 marks the usage error.
             return 2
         lines = io_update_golden(args.case, args.reason, args.dir, progress=_io_golden_progress)
-        # changed data must be recorded in docs/CHANGELOG.md.
+        # changed data must be recorded in docs/reference/CHANGELOG.md.
         if lines:
-            print("Add these lines to docs/CHANGELOG.md (tests/golden/test_golden.py checks for the hashes):")
+            print("Add these lines to docs/reference/CHANGELOG.md (tests/golden/test_golden.py checks for the hashes):")
             print("\n".join(lines))
         else:
             # no case produced new metric data.

@@ -19,7 +19,7 @@ from mrm.plant.heat.constants import (
 
 # section 3 - saved thermal model
 # a ThermalRom holds lag gains and time constants fitted to a finite-element heat solve.
-# the file format is thermal_rom/1 - see docs/ARCHITECTURE.md, 5.3 "Thermal ROM".
+# the file format is thermal_rom/1 - see docs/reference/ARCHITECTURE.md, 5.3 "Heat response".
 # apart from the ThermalRom record, this section reads, writes, and checks files. it holds no heat equation.
 
 

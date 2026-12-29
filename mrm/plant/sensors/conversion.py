@@ -51,7 +51,7 @@ def physics_integrated_noise_decay(
 # compute photodiode current that flows without incident light.
 # I_dark = I_0*exp[-(E_a/k_B)*(1/T-1/T_0)], with k_B in J/K.
 # higher temperature raises this background current for positive E_a.
-# inferred Ge activation energies span 0.35-0.38 eV - see docs/research/02_materials.md.
+# inferred Ge activation energies span 0.35-0.38 eV - see docs/research/02_MATERIALS.md.
 @njit(cache=True, _nrt=False)
 def physics_photodiode_dark_current(
     i0_a: float,  # i0_a = I_0 (A) - dark current at the reference temperature - type float scalar

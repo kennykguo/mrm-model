@@ -19,7 +19,7 @@
 # saved gaps and wavelength derivatives use nm.
 # run `python -m mrm.params.extraction.coupling` through `tools/memguard.py --heavy`.
 # `--quick` uses a temporary directory unless `--out` is supplied.
-# see docs/ARCHITECTURE.md for artifact formats.
+# see docs/reference/ARCHITECTURE.md for artifact formats.
 from __future__ import annotations
 
 import argparse
@@ -39,7 +39,7 @@ from mrm.units import T0_K
 SCHEMA = "coupling/1"           # schema of coupling_<xsec>.json
 
 # Design targets of the couplers (G25 read-offs and the Q and drop-coupling decisions - saved in the sidecar) Loaded Q - 3500 (talk) and 3900-4200 (talk linewidth).
-# both come through the textbook and are not re-checked (docs/research/01_lightmatter_public.md, '2.2 Spectral and optical').
+# both come through the textbook and are not re-checked (docs/research/01_LIGHTMATTER_PUBLIC.md, '2.2 Spectral and optical').
 Q_L_NOMINAL, Q_L_RANGE = 3850.0, (3500.0, 4200.0)          # loaded Q - nominal and range
 Q_I_NOMINAL, Q_I_RANGE = 7700.0, (7000.0, 8400.0)          # intrinsic Q - about 2 Q_L at near-critical coupling
 NOTCH_DB_NOMINAL = 27.9                                     # G25 notch depth at 0 V heater, dB (read-off)
@@ -433,7 +433,7 @@ def _physics_coupler_block(
              "coupler_phase_rad": float(-np.angle(a0["t_ring"])),
              "coupler_phase_definition": "ring-side self-coupling phase DELAY relative to the uncoupled bent guide "
                                          "over the same arc: -arg(t_ring) with fields exp(j(wt - beta z)); it adds "
-                                         "to phi = 2 pi n_eff L / lambda (docs/handoff/plant_optics.md, psi)",
+                                         "to phi = 2 pi n_eff L / lambda (docs/how-to/RERUN-A-SOLVER-STUDY.md, psi)",
              "t_bus_phase_rad": float(np.angle(a0["t_bus"])),
              "kappa_phase_rad": float(np.angle(a0["kappa_bus_to_ring"])),
              "t2_per_pass": a0["t2"], "power_out_over_in": a0["power_out_over_in"],

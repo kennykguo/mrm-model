@@ -59,7 +59,7 @@ _REC_SAMPLES = 4         # samples the record holds
 
 # state blocks
 # mrm/sim/state_spec.py defines each row's meaning, unit, writer and inputs.
-# docs/VARIABLES.md and docs/variables/ are generated from it.
+# docs/reference/VARIABLES.md and docs/reference/variables/ are generated from it.
 # change row names or order there, then run tools/clear_numba_cache.py for the new layout.
 # each block below maps its row names to indices.
 _RF_NAMES = state_spec.RF.helper_row_names

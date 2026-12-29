@@ -19,7 +19,7 @@
 # `physics_electrical_response` provides the linearized response.
 # `physics_step_rise_times` can measure voltage or charge edges.
 # charge rise is the LUT's optical-edge input.
-# see docs/research/03_mrm_compact_models.md for the circuit derivation.
+# see docs/research/03_MRM_COMPACT_MODELS.md for the circuit derivation.
 from __future__ import annotations
 
 import math
@@ -332,7 +332,7 @@ class JunctionRun:
 # r_drv_ohm — driver output resistance (ohm).
 # c_pad_f — pad and wiring
 # capacitance (F. 0 = none. no schema key — assumed).
-# rise_time_s — 10-90 % rise time of the Gaussian driver edge (s. no schema key — assumed, see docs/handoff/waveform.md).
+# rise_time_s — 10-90 % rise time of the Gaussian driver edge (s. no schema key — assumed, see docs/how-to/RERUN-A-SOLVER-STUDY.md).
 # meta — provenance.
 @dataclass
 class DriverJunction:

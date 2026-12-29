@@ -75,7 +75,7 @@ def _helper_jsonable(
 
 # write `<name>.json` and its sidecar `<name>.sidecar.json`.
 # returns both paths.
-# the sidecar holds the schema, the sha256 of the data file, the inputs, the tool versions, the mesh or resolution, the validation numbers and created_utc (docs/ARCHITECTURE.md, '5. Artefact formats').
+# the sidecar holds the schema, the sha256 of the data file, the inputs, the tool versions, the mesh or resolution, the validation numbers and created_utc (docs/reference/ARCHITECTURE.md, '5. Saved solver tables').
 def io_write_artefact(
     name: str,  # name = artefact name (1) - file stem of the data file and its sidecar - type str
     data: Mapping,  # data = data (mixed units) - artefact record to write - type Mapping

@@ -17,7 +17,7 @@ from mrm.validation.target_measurements.types import (
 # slide-10 aggressor temperature in degC — T(t) = T_max - dT * |sin(pi * (t - t0) / P)|.
 # inputs — `t_s` time (s), `t_max_c` peak temperature (degC), `delta_t_k` swing dT (K), `period_s` P (s), `t0_s` time of a cusp (s).
 # Peak |dT/dt| = pi * dT / P and mean |dT/dt| = 2 * dT / P.
-# Source — docs/research/01_lightmatter_public.md, item D7 (the 808 degC/s definition), and its 'Verification log', row 5 (a fit to the LM26-S slide-10 trace, 0.34 degC rms).
+# Source — docs/research/01_LIGHTMATTER_PUBLIC.md, item D7 (the 808 degC/s definition), and its 'Verification log', row 5 (a fit to the LM26-S slide-10 trace, 0.34 degC rms).
 def physics_rectified_sine(
     t_s: Any,  # t_s = t (s) - sample times of the trajectory - type float or array-like of any shape
     t_max_c: float,  # t_max_c = T_max (degC) - peak aggressor temperature - type float

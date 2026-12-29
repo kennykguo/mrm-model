@@ -63,7 +63,7 @@ def io_material_digest(
     return hashlib.sha256(_DATA_PATH.read_bytes()).hexdigest()
 
 
-# the `materials` block that an artefact sidecar embeds as an input (docs/ARCHITECTURE.md, '5. Artefact formats').
+# the `materials` block that an artefact sidecar embeds as an input (docs/reference/ARCHITECTURE.md, '5. Saved solver tables').
 def packing_material_sources(
 ) -> (
     dict  # return = inputs (1) - schema, source path, data digest and index laws used in extraction - type dict

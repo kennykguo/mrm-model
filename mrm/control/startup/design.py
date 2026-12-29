@@ -159,7 +159,7 @@ class NominalDesign:
 # cfg accepts an mrm.params Config in SI or a plain mapping in config units.
 # plain mappings use Python dictionaries or nested value records.
 # mrm.params.units.helper_to_si converts them once using each key's unit suffix.
-# see docs/ARCHITECTURE.md for units, naming, and provenance.
+# see docs/reference/ARCHITECTURE.md for units, naming, and provenance.
 def _helper_nominal_config_value(
     cfg: Any,  # cfg = design (mixed units) - Config in SI, plain mapping in config units, or None - type Any
     key: str,  # key = path (1) - dotted configuration key with its unit suffix - type str

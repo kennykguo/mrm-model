@@ -6,10 +6,10 @@
 # reduction.py fits the few time constants and gains stored in the response file.
 # bank_check.py compares the assembled eight-ring response with the 3-D solution.
 # imec.py repeats a published measurement for the VAL-8 comparison.
-# The saved bank check missed its 10% error limit. See docs/KNOWN_ISSUES.md for the result.
+# The saved bank check missed its 10% error limit. See docs/results/KNOWN-LIMITATIONS.md for the result.
 #
 # List stages and options with python -m mrm.params.extraction.thermal_fem --help.
-# For solver dependencies and memory requirements see docs/handoff/extract_thermal.md.
+# For solver dependencies and memory requirements see docs/how-to/RERUN-A-SOLVER-STUDY.md.
 from __future__ import annotations
 
 import argparse

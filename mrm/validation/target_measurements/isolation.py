@@ -10,11 +10,11 @@ CALIBRATION_DIR = Path(__file__).resolve().parents[2] / "calibration"
 
 # isolation scan
 # Text in any file under mrm/calibration that points at a held-out file or the report.
-_FORBIDDEN_TEXT = re.compile(r"(?:validation|bounds)\.ya?ml|VALIDATION\.md|targets[/\\](?:validation|bounds)"
+_FORBIDDEN_TEXT = re.compile(r"(?:validation|bounds)\.ya?ml|VALIDATION\.md|hardware-comparison\.md|targets[/\\](?:validation|bounds)"
                              r"|mrm[./\\]validation[./\\]report")
 # Functions that take a role - calibration code may call them only with the literal role "calibration".
 _ROLE_FUNCS = frozenset({"io_load_targets", "io_read_raw", "io_targets_path", "io_file_sha256", "validation_schema_errors"})
-# Names that reach a file other than calibration.yaml (every role, the held-out or excluded files, the frozen header of docs/VALIDATION.md) - calibration code must not use them at all.
+# Names that reach a file other than calibration.yaml (every role, the held-out or excluded files, the frozen header of docs/results/HARDWARE-COMPARISON.md) - calibration code must not use them at all.
 _FORBIDDEN_NAMES = frozenset({"io_load_all", "HELD_OUT_ROLES", "FROZEN_ROLES", "TARGETS_DIR", "DOC_VALIDATION",
                               "io_read_frozen_header", "validation_header_errors", "io_frozen_header_block", "io_load_excluded"})
 _REPORT_MODULE = re.compile(r"^(?:mrm\.)?validation\.report(?:ing)?(?:\.|$)")

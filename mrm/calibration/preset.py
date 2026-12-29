@@ -209,7 +209,7 @@ def assembly_bank_preset(
             "own coefficient AND its own alpha_other (cal_<mechanism>_branch, Q_L at the nominal): the branch is tied "
             "to the mechanism, so this entry is the joint (mechanism, regime) hypothesis and "
             "uncertainty.coupling_regime is its label (follows: er_mechanism). Likelihood ratios: "
-            "docs/handoff/calibration.md")
+            "docs/how-to/REFIT-A-DEVICE.md")
     worlds = ((groups.get("coupling_er") or {}).get("extra") or {}).get("composed_worlds") or {}
     # A parent that labels cold coupling regime needs that label to follow the selected extinction fit.
     if "er_mechanism" in uncertainty and (g26_raw.get("uncertainty") or {}).get("coupling_regime") is not None:
@@ -359,7 +359,7 @@ def _helper_fit_header(
         "hypotheses must be one closed interval spanning at most half its declared prior.",
         "Read each changed field for the fitted value, measurement targets and conditions.",
         "To rebuild both devices from a saved record, use mrm calibrate --write-preset-only --out PATH.",
-        "The experimental evidence and limits are in docs/handoff/calibration.md.",
+        "The experimental evidence and limits are in docs/how-to/REFIT-A-DEVICE.md.",
     ]
 
 

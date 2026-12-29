@@ -375,7 +375,7 @@ def _validation_summary_within_thresholds(
 # Frequency - |dB| and |deg| from DC to 1 MHz (collocated self pairs over the whole band. non-collocated pairs only where |H| >= NONCOLLOCATED_BAND_FLOOR |H(0)|).
 # Time - max |dy| / y(inf) over 10 ns .. 10 ms.
 # the summaries
-# (self, nearest neighbour at the pitch, all pairs) pass when they are below the thresholds of the ROM accuracy rule (docs/ARCHITECTURE.md, '5.3 Thermal ROM') - < 2 % of the steady state in time, < 0.3 dB and < 3 deg.
+# (self, nearest neighbour at the pitch, all pairs) pass when they are below the thresholds of the ROM accuracy rule (docs/reference/ARCHITECTURE.md, '5.3 Heat response') - < 2 % of the steady state in time, < 0.3 dB and < 3 deg.
 def validation_rom_against_fem(
     fr: FitResult,  # fr = fit (mixed units) - common-pole Foster fit carrying its ROMs and exact DC gains - type FitResult
     models: list,  # models = models (mixed units) - ring and site ModelSet objects - type list of ModelSet

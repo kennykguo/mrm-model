@@ -20,7 +20,7 @@ from mrm.params.extraction.heat_study.reduction import FitResult
 # the fsr_* entries are FSR / P_FSR, with the FSR in nm at 1.31 um named
 # by the key and P_FSR = 25.45 mW (the G25 60-die median, printed).
 # printed_0p44 is the printed 0.44 nm/mW -
-# swept_device_0p348 is the swept device at 1.195 V (docs/VALIDATION.md, 'closure-heater-efficiency').
+# swept_device_0p348 is the swept device at 1.195 V (docs/results/HARDWARE-COMPARISON.md, 'closure-heater-efficiency').
 # the keys are saved in the sidecars.
 HEATER_EFFICIENCY_NM_PER_MW = {
     "printed_0p44": 0.44,
@@ -67,7 +67,7 @@ def physics_dlambda_dt_hypotheses(
     # without a usable modes artefact, record the proxy H_solver_proxy instead.
     if "H_solver" not in hyp:
         hyp["H_solver_proxy"] = {"pm_per_k": 67.5,
-                                 "source": "docs/research/06_textbook_audit.md 2.7: femwell 66-69 pm/K at 22 C "
+                                 "source": "docs/research/06_TEXTBOOK_AUDIT.md 2.7: femwell 66-69 pm/K at 22 C "
                                            "(400x200 strip); modes artefact not available when this ran"}
     return hyp
 

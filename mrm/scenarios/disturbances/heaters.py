@@ -418,7 +418,7 @@ def assembly_aggressor_direct(
         # Applying that fit as a power waveform would confuse the observed response with the unmeasured heat input.
         raise generators.ScenarioError(
             "waveform 'parabolic' was the uncorrected slide-10 reading; the shape is a "
-            "rectified sine of the TEMPERATURE (docs/research/01_lightmatter_public.md, "
+            "rectified sine of the TEMPERATURE (docs/research/01_LIGHTMATTER_PUBLIC.md, "
             "verification log item 5): use nearby_heater_cycle with a target, or "
             "waveform='rectified_sine' for a power waveform"
         )

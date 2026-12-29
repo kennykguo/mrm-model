@@ -1,6 +1,6 @@
 # state_layout
 
-The registry of everything the compiled engine carries: each packed state row, each state array and each fixed parameter, with its name, unit, shape, the stage that writes it and what it depends on. [../state_spec.py](../state_spec.py) collects these tables, the tick code in [../tick/](../tick/README.md) addresses rows by the index constants built from them, and `docs/VARIABLES.md` is generated from them. There are no equations here.
+The registry of everything the compiled engine carries: each packed state row, each state array and each fixed parameter, with its name, unit, shape, the stage that writes it and what it depends on. [../state_spec.py](../state_spec.py) collects these tables, the tick code in [../tick/](../tick/README.md) addresses rows by the index constants built from them, and `docs/reference/VARIABLES.md` is generated from them. There are no equations here.
 
 The order of fields in a block is the compiled row order. Changing a name or the order changes the layout signature, and the numba cache must be cleared (`tools/clear_numba_cache.py`).
 

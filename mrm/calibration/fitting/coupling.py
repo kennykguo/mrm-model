@@ -163,7 +163,7 @@ def _assembly_coupling_decisions(
                                               "the alternative 'solver', which the loss-mechanism worlds select (they "
                                               "take the solver dispersion). The value is conditional on "
                                               "the dispersion mechanism, which the data do not prefer over the loss "
-                                              "mechanisms (docs/handoff/calibration.md)")
+                                              "mechanisms (docs/how-to/REFIT-A-DEVICE.md)")
     # A fitted dispersion has lost its identity as an independent value from the coupler solver.
     if disp_decision.provenance != "calibrated":
         disp_decision.provenance = "assumed"           # a fitted value is no longer the solver's

@@ -319,7 +319,7 @@ def physics_rebase_thermal_tuning_coefficients(
 # physics_thermal_resonance_shift_m gives the thermal contribution in m.
 # add lambda_res*(fdn(V) - fdn(V_ref))/n_g, where fdn is the ring-level effective-index change.
 # this uses d(lambda)/lambda = d(n_eff)/n_g.
-# source - docs/research/03_mrm_compact_models.md, section 5.2.
+# source - docs/research/03_MRM_COMPACT_MODELS.md, section 5.2.
 # rp has shape (N, RING_PARAMETER_COLUMN_COUNT).
 # t_ring_k and v have N entries in K and reverse V.
 # grid and *_tab are this world's junction table.

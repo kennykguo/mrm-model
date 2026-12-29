@@ -199,7 +199,7 @@ def packing_field_condition(
     return " and ".join(f"{p}={'|'.join(map(str, v))}" for p, v in c)
 
 
-# the schema key list as a Markdown table (the table in docs/parameter-keys.md).
+# the schema key list as a Markdown table (the table in docs/reference/PARAMETER-KEYS.md).
 def packing_key_reference(
 ) -> (
     str  # return = keys (1) - Markdown reference for the available device fields, their units and requirements - type str scalar

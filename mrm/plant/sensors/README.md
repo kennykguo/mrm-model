@@ -50,12 +50,12 @@ Everything the controller can read from the plant: the monitor photodiode and it
 
 ## conversion.py
 
-| function | what it computes |
-| --- | --- |
-| `physics_integrated_noise_decay` | area under a decay over one period, $`E(\alpha) = (1 - e^{-\alpha T}) / \alpha`$ |
-| `physics_photodiode_dark_current` | $`I_\mathrm{dark} = I_0 \exp\left[-\tfrac{E_a}{k_B}\left(\tfrac{1}{T_\mathrm{PD}} - \tfrac{1}{T_0}\right)\right]`$, zero when $`I_0`$ or a temperature is not positive |
-| `helper_round_to_unsigned_code` | $`c = \lfloor x + 0.5 \rfloor`$ clipped to $`[0, c_\mathrm{max}]`$; NaN or negative gives 0 |
-| `physics_adc_transition_threshold` | lower decision threshold of code $`c`$, $`T_c = c - 0.5 + d (u_c - 0.5)`$ with DNL spread $`d`$ and a fixed per-converter draw $`u_c`$ |
+| function                           | what it computes                                                                                                                                                       |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `physics_integrated_noise_decay`   | area under a decay over one period, $`E(\alpha) = (1 - e^{-\alpha T}) / \alpha`$                                                                                       |
+| `physics_photodiode_dark_currentÏ` | $`I_\mathrm{dark} = I_0 \exp\left[-\tfrac{E_a}{k_B}\left(\tfrac{1}{T_\mathrm{PD}} - \tfrac{1}{T_0}\right)\right]`$, zero when $`I_0`$ or a temperature is not positive |
+| `helper_round_to_unsigned_code`    | $`c = \lfloor x + 0.5 \rfloor`$ clipped to $`[0, c_\mathrm{max}]`$; NaN or negative gives 0                                                                            |
+| `physics_adc_transition_threshold` | lower decision threshold of code $`c`$, $`T_c = c - 0.5 + d (u_c - 0.5)`$ with DNL spread $`d`$ and a fixed per-converter draw $`u_c`$                                 |
 
 `physics_quantize_adc_input` turns an ideal code $`v`$ into an integer code and an overrange flag. It first adds the INL bow, then finds the code whose DNL thresholds bracket the result.
 

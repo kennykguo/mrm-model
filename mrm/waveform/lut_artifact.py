@@ -175,7 +175,7 @@ class WaveformLUT:
 
 
 # load waveform_lut_<name>.npz (or a path), and verify its sha256 against the sidecar and its config hash.
-# the artefact rules are in docs/ARCHITECTURE.md, "Artefact formats".
+# the artefact rules are in docs/reference/ARCHITECTURE.md, "Saved solver tables".
 def io_load_lut(
     name_or_path: str | Path = "nrz",  # name_or_path = artefact (1) - artefact name or path to a .npz table - type str or Path
     *,

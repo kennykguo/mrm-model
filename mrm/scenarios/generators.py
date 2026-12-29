@@ -337,7 +337,7 @@ def assembly_sawtooth(
 # return `offset + amp * |sin(pi x / period)|`, the slide-10 aggressor shape.
 # the rectified sine fits the read-off to 0.34 degC rms.
 # the parabola fit gives 1.6 degC rms.
-# see docs/research/01_lightmatter_public.md, 'Verification log', item 5.
+# see docs/research/01_LIGHTMATTER_PUBLIC.md, 'Verification log', item 5.
 def assembly_rectified_sine(
     signal: str,  # signal = signal (1) - physical disturbance name from the signal catalog - type str scalar
     period_s: float,  # period_s = period (s) - duration of one repeat cycle - type float scalar

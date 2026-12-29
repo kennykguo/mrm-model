@@ -51,7 +51,7 @@ G26_BIAS_V_MIN = 1.0         # printed (axis), G26 - LM26-S slide 9 / HC slide 1
 G26_BIAS_V_MAX = 3.75        # printed (axis), same source
 
 
-JUNCTION_GRID_V_MIN = -0.5   # contract (docs/ARCHITECTURE.md, 5.4 "Junction") - the grid spans -0.5 V (forward)
+JUNCTION_GRID_V_MIN = -0.5   # contract (docs/reference/ARCHITECTURE.md, 5.4 "Data diode") - the grid spans -0.5 V (forward)
 
 
 JUNCTION_GRID_V_MAX = 4.0    # ... to 4.0 V reverse

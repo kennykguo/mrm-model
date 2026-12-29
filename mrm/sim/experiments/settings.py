@@ -11,9 +11,9 @@ from mrm.params.schema import ENUM_ALIASES
 
 # constants
 # first line of controller reports - thermal dynamics remain assumed until Lightmatter answers Q1, the heater
-# step-response question in docs/QUESTIONS_FOR_LIGHTMATTER.md.
+# step-response question in local/QUESTIONS_FOR_LIGHTMATTER.md.
 Q1_CAVEAT = ("Performance is conditional on the assumed thermal dynamics (heater, crosstalk and aggressor poles) "
-             "until Q1 (the heater step response at the lock point, question 1 of docs/QUESTIONS_FOR_LIGHTMATTER.md) "
+             "until Q1 (the heater step response at the lock point, question 1 of local/QUESTIONS_FOR_LIGHTMATTER.md) "
              "is answered.")
 
 
@@ -64,7 +64,7 @@ PERF_REFERENCE = {
     "source": "archive/docs/handoff/perf.md section 8.5 (round 2, 2026-10-10) and archive/docs/engine_reference.md sections 5 and 9",
     "us_per_tick_b1_fixed": 9.3,          # B = 1, fixed 1 us tick - 9.1-9.4 us
     "us_per_world_tick_parallel": 2.1,    # B = 64, 8 threads - 2.0-2.3 us per world-tick
-    "python_us_per_edge": 300.0,          # Python controller path - ~100-300 us per edge (ENGINE.md 5 - pi_lock ~0.3 ms measured from the scorecard) - controller dependent - wdm_supervisor at B = 8 measured ~2 ms per edge (acceptance B5)
+    "python_us_per_edge": 300.0,          # Python controller path - ~100-300 us per edge (docs/reference/HOW-A-RUN-WORKS.md 5 - pi_lock ~0.3 ms measured from the scorecard) - controller dependent - wdm_supervisor at B = 8 measured ~2 ms per edge (acceptance B5)
     "python_us_per_edge_per_world": 2.0,  # assumed growth of the per-edge cost with B (observation packing)
     "setup_s": 1.0,                       # realize + Plant build + settle (measured 0.6-1.7 s for B = 1..64)
     "locked_steady_state_s_per_point_world": 0.012,  # runner.solver_locked_steady_state, measured - 144 points of g26 in 1.7 s (A7)

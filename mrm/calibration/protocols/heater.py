@@ -22,7 +22,7 @@ from mrm.calibration.protocols.inputs import (
 
 # CAL-3a/b + CAL-4 - heater P_FSR (the anchor), cold R, droop y = TCR x R_th,H
 # thermo-optic worlds in which the heater group is fitted.
-# H_solver is the nominal - H86 (a constant 86 pm/K) is a required robustness corner of the design (docs/research/07_design_critique.md, decision "Which thermo-optic quantity is independent, and its default").
+# H_solver is the nominal - H86 (a constant 86 pm/K) is a required robustness corner of the design (docs/research/07_DESIGN_CRITIQUE.md, decision "Which thermo-optic quantity is independent, and its default").
 # H86_sensor keeps the H_solver plant (only the reported degC differs).
 # the weight-0 alternatives (bench, imec, ocp, textbook_derived) are not fitted - their worlds keep the H_solver heater leaves.
 HEATER_THERMO = ("H_solver", "H86")

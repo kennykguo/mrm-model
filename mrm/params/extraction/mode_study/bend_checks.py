@@ -24,9 +24,9 @@ MEEP_CYL_R_UM, MEEP_CYL_M, MEEP_CYL_LAM_GUESS_UM = 3.0, 36, 1.3075
 # validation_meep_check() computed them in the run of 2026-10-09 that a session restart interrupted - archive/docs/handoff/extract_modes.md recorded them, but the output file was not kept.
 # Only assembly_stored_bend_study() uses them, because it may not run the FEM.
 MEEP_CYL_FEM_PRED_RECORDED_UM = {"exact": 1.30750, "isotropic": 1.30954}
-# Stored Tidy3D runs of the tool smoke tests (docs/research/05_tools.md) - the +R/-R mean bend shift of the 400 x 200 nm strip at R = 7.5 um (verification check V1), and the constant-index straight strip (its group index has no material dispersion, like the Meep runs).
-TIDY3D_V01_JSON = common.ROOT / "docs" / "research" / "05_tools_smoke" / "verify" / "v01_tidy3d_bend_asym.json"
-TIDY3D_T01_JSON = common.ROOT / "docs" / "research" / "05_tools_smoke" / "out" / "t01_tidy3d_mode.json"
+# Stored Tidy3D runs of the tool smoke tests (docs/research/05_TOOLS.md) - the +R/-R mean bend shift of the 400 x 200 nm strip at R = 7.5 um (verification check V1), and the constant-index straight strip (its group index has no material dispersion, like the Meep runs).
+TIDY3D_V01_JSON = common.ROOT / "mrm/data/crosschecks/v01_tidy3d_bend_asym.json"
+TIDY3D_T01_JSON = common.ROOT / "mrm/data/crosschecks/t01_tidy3d_mode.json"
 
 
 # field-matching determinant of the 2-D ring at order nu — J inside, J/Y in the core, Y outside.

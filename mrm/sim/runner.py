@@ -108,7 +108,7 @@ class RunResult:
 
 # a scoring split ends an automatic substep away from a controller edge.
 # the extra boundary changes the valid substep sequence and can change the trajectory.
-# see the scoring rules in `docs/ENGINE.md`.
+# see the scoring rules in `docs/reference/HOW-A-RUN-WORKS.md`.
 class ScoreSplitWarning(UserWarning):
     pass
 
@@ -393,7 +393,7 @@ def _helper_score_segments(
             warnings.warn(f"score_from_s = {score_from_s} s under the auto substep policy: {why}; the scoring split "
                           "ends a substep there, so the plant trajectory differs from the unscored run's (another "
                           "valid step sequence of the policy). Put the split on a controller edge to keep it "
-                          "(docs/ENGINE.md, section 2 'Inputs')", ScoreSplitWarning, stacklevel=3)
+                          "(docs/reference/HOW-A-RUN-WORKS.md, section 1)", ScoreSplitWarning, stacklevel=3)
     # the pre-score segment is followed by the remaining scored ticks.
     return (
         [n_before, n_ticks - n_before],

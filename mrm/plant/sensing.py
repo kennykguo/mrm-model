@@ -27,8 +27,8 @@
 # B denotes worlds, N rings, S temperature sensors, and J flicker poles.
 # row kernels process one world.
 # parallel kernels produce the same draws for any thread count.
-# sources - docs/research/02_materials.md and docs/research/03_mrm_compact_models.md.
-# front-end timing examples come from patent US11409045, documented in docs/research/01_lightmatter_public.md.
+# sources - docs/research/02_MATERIALS.md and docs/research/03_MRM_COMPACT_MODELS.md.
+# front-end timing examples come from patent US11409045, documented in docs/research/01_LIGHTMATTER_PUBLIC.md.
 
 # ADC layouts, sensor conventions, noise slots, and published hardware examples.
 from mrm.plant.sensors.constants import (

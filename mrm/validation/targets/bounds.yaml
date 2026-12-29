@@ -144,7 +144,7 @@ targets:
       LM26-S slide 10, embedded image (PDF object 184), third panel "MRM Drop-Port PD Error Signal" (axis "Signed %
       Error", one trace per lane), cropped out of the visible slide
     provenance: read-off
-    readoff: {by: "docs/research/01_lightmatter_public.md verification log item 7", image: "LM26-S slide 10 embedded image, PDF object 184", method: "extremes and ramp offsets of the per-lane signed error traces, +-0.3 %", crop: "the third (error) panel of the embedded image, outside the visible slide"}
+    readoff: {by: "docs/research/01_LIGHTMATTER_PUBLIC.md verification log item 7", image: "LM26-S slide 10 embedded image, PDF object 184", method: "extremes and ramp offsets of the per-lane signed error traces, +-0.3 %", crop: "the third (error) panel of the embedded image, outside the visible slide"}
     rechecked: true
     verification: >-
       Added by the 01 checker (verification log item 7): signed error about -0.3 % while heating and +0.4 % while
@@ -192,7 +192,7 @@ targets:
     source: LM26-P
     locator: OFC 2026 M4B.3 Fig. 3(b), green trace, and section 3.2 text ("remained stable")
     provenance: read-off
-    readoff: {by: "docs/research/01_lightmatter_public.md verification log item 2", image: "LM26-P Fig. 3(b) rendered at 300 dpi", method: "flatness of the trace by eye against the 15 uA tick", crop: "not recorded (both panels of Fig. 3(b) inspected)"}
+    readoff: {by: "docs/research/01_LIGHTMATTER_PUBLIC.md verification log item 2", image: "LM26-P Fig. 3(b) rendered at 300 dpi", method: "flatness of the trace by eye against the 15 uA tick", crop: "not recorded (both panels of Fig. 3(b) inspected)"}
     rechecked: true
     verification: >-
       [re-frozen 2026-10-09: split from the first BND-3.] The trace sits flat at about 15.5 uA; +-0.5 uA is the read-off

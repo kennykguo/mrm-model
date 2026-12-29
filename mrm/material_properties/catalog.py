@@ -175,7 +175,7 @@ def packing_material_row(
 
 # the material values used by the plant, evaluated by this module at `lam_m` and `temps_k`.
 # each row — `property, symbol, unit, values (one per temperature, in the display unit), scale (display = SI x scale), function, uncertainty, valid_range, source, provenance`.
-# Used to generate the materials part of docs/PARAMETERS.md (see `material_table_markdown`).
+# Used to generate the materials part of docs/reference/PARAMETER-VALUES.md (see `material_table_markdown`).
 def packing_material_rows(
     lam_m: float = LAM_REF_M,  # lam_m = wavelength (m) - vacuum wavelength used throughout the material table - type float scalar
     temps_k: ArrayLike = (300.0, 375.0),  # temps_k = temperatures (K) - one temperature or a one-dimensional list of table columns, broadcast over the supplied physical conditions - type ArrayLike

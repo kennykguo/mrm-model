@@ -11,7 +11,7 @@
 # bridge connects an external controller at control edges.
 # submodules load on use.
 # io_save_vectors is a lazy export so importing this package does not load the recorder and its dependencies.
-# see docs/ENGINE.md for the engine guide.
+# see docs/reference/HOW-A-RUN-WORKS.md for the engine guide.
 
 
 from collections.abc import Callable

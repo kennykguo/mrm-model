@@ -1,18 +1,18 @@
 {
  "_meta": {
   "schema": "materials/1",
-  "description": "Material models for an O-band SOI microring modulator, 273-400 K. Cleaned copy of docs/research/02_materials.json with the verification-log corrections of 02_materials.md and the decisions of 07_design_critique.md (P1-6, P1-7, P1-9, P1-11, D20) applied. mrm/materials.py reads every coefficient from this file.",
+  "description": "Material models for an O-band SOI microring modulator, 273-400 K. Cleaned copy of docs/research/02_materials.json with the verification-log corrections of 02_MATERIALS.md and the decisions of 07_DESIGN_CRITIQUE.md (P1-6, P1-7, P1-9, P1-11, D20) applied. mrm/materials.py reads every coefficient from this file.",
   "derived_from": {
    "docs/research/02_materials.json": "412da2e3e04622a40ec07550b72d0cfc77354dadbd127b972b982fc60b5c1a19",
-   "docs/research/02_materials.md": "1946d2192d6ef490993aa1bf922ad5b21bd5c85ab4d6b3d423c9f961989ef007"
+   "docs/research/02_MATERIALS.md": "1946d2192d6ef490993aa1bf922ad5b21bd5c85ab4d6b3d423c9f961989ef007"
   },
   "conventions": {
    "wavelength": "coefficients use lam in um (as printed); the mrm.materials API takes lam_m (vacuum wavelength, m)",
    "temperature": "K",
    "carrier_density": "cm^-3 (as printed in every source)",
    "index_level": "recommended silicon index is on the Frey 2006 / Franta 2017 absolute (vacuum) level; fused silica is Malitson x n_air (absolute), so both are vacuum-referenced",
-   "reference_values": "values printed or derived in 02_materials.md; tests/verification/test_materials.py reproduces them",
-   "provenance_words": "printed / read-off / inferred / derived / assumed (02_materials.md header)"
+   "reference_values": "values printed or derived in 02_MATERIALS.md; tests/verification/test_materials.py reproduces them",
+   "provenance_words": "printed / read-off / inferred / derived / assumed (02_MATERIALS.md header)"
   },
   "corrections_applied": [
    "02 log #14: thin-film Si conductivity re-anchored to Aubain & Bandaru 2010 (260 nm: 90 +/- 10 W/mK); d0 = 170 nm (was 250 nm); 84 W/mK at 220 nm, 300 K; +/-15 % (was 69 W/mK, +/-25 %).",

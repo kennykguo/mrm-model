@@ -23,7 +23,7 @@ from mrm.plant.drive.registers import (
 
 
 # junction tables
-# Junction table for a full-circumference junction (docs/ARCHITECTURE.md 5.4).
+# Junction table for a full-circumference junction (docs/reference/ARCHITECTURE.md 5.4).
 # v_reverse_v (G,) V, increasing, forward negative - dneff (Bt, G) relative to 0 V - alpha_fca_per_m (Bt, G) 1/m, absolute - capacitance_f_per_m (Bt, G) F/m - r_series_ohm_m (Bt, G) ohm*m.
 # Bt = 1 for one cross-section, or one row per world.
 @dataclass

@@ -29,7 +29,7 @@ from mrm.plant.drive.registers import (
 # Parameters of the heater actuator path for B worlds and N rings, SI, already realized (no sampling here).
 # every array broadcasts over (B, N) as described in heater_bank_step.
 # build with `HeaterDriverParams.build`.
-# bits - DAC code width (16 - the G26 codes exceed 2^15, inferred, docs/research/01_lightmatter_public.md section 2.4).
+# bits - DAC code width (16 - the G26 codes exceed 2^15, inferred, docs/research/01_LIGHTMATTER_PUBLIC.md section 2.4).
 # the patent does not identify that driver law.
 # slew_u_per_s is code slew divided by the full-scale code.
 @dataclass

@@ -61,7 +61,7 @@ def validation_heater_codes(
             "victim_rise_k": [float(rises["ring"][:, :, 0].min()), float(rises["ring"][:, :, 0].max())]}
 
 
-# thermo-optic hypotheses compared on CAL-9 - the code range implies dlambda/dT of 71-88 pm/K for V_FS 1.40-1.60 V (docs/research/06_textbook_audit.md, item E2), so the fitted V_FS depends on the thermo-optic hypothesis
+# thermo-optic hypotheses compared on CAL-9 - the code range implies dlambda/dT of 71-88 pm/K for V_FS 1.40-1.60 V (docs/research/06_TEXTBOOK_AUDIT.md, item E2), so the fitted V_FS depends on the thermo-optic hypothesis
 CAL9_THERMO = ("H_solver", "H86")
 
 

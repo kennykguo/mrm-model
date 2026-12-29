@@ -155,7 +155,7 @@ def assembly_engine_records(
     u64 = np.uint64
     # constant arrays (KParams)
     # field prefixes — ph_/jt_ phase and junction table, sh_ self-heating, las_ laser, dp_ data path, drv_ data driver, bi_ bias DAC, he_ heater DAC, th_ thermal, mo_ monitor, ts_ temperature sensors, rb_ heater readback, sc_ scenario, mp_ metrics, au_ auto substep.
-    # Meanings and units — mrm/sim/state_spec.py (docs/VARIABLES.md).
+    # Meanings and units — mrm/sim/state_spec.py (docs/reference/VARIABLES.md).
     P = kernel.KParams(
         # sizes, timing, controller interface
         n_rings=N,

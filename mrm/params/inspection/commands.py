@@ -128,9 +128,9 @@ def assembly_parameter_commands(
     commands = p.add_subparsers(dest="params_cmd", required=True)
     command_parser = commands.add_parser("show", help="print the resolved config with provenance")
     assembly_preset_arguments(command_parser)
-    command_parser = commands.add_parser("table", help="print the PARAMETERS.md table")
+    command_parser = commands.add_parser("table", help="print the docs/reference/PARAMETER-VALUES.md table")
     assembly_preset_arguments(command_parser)
-    command_parser.add_argument("--out", default=None, help="write to this file (e.g. docs/PARAMETERS.md)")
+    command_parser.add_argument("--out", default=None, help="write to this file (e.g. docs/reference/PARAMETER-VALUES.md)")
     # A caller can inspect supplied inputs without constructing the nominal device.
     command_parser.add_argument("--no-derived", action="store_true", help="show supplied fields and skip the nominal solve")
     command_parser = commands.add_parser("explain",
@@ -145,7 +145,7 @@ def assembly_parameter_commands(
         help="override for the second config only")
     command_parser.add_argument("--alt-b", dest="alt_b", action="append", default=[],
         help="alternative for the second config only")
-    commands.add_parser("keys", help="print the schema key list (docs/parameter-keys.md)")
+    commands.add_parser("keys", help="print the schema key list (docs/reference/PARAMETER-KEYS.md)")
     command_parser = commands.add_parser("validate", help="check the nominal device and a sample of worlds")
     assembly_preset_arguments(command_parser, preset=False)
     # Validation accepts multiple device paths so the author can check several setups in one command.

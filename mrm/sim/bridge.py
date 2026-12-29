@@ -34,7 +34,7 @@
 # refuse unframed heater/bias writes without readback because warm-start registers may differ from channel init values.
 # fast per-sample kernels and truth-fed controllers cannot use this edge-only protocol.
 # use the same visible channels and commands for bit-identical runs.
-# see `docs/ENGINE.md` for the external-controller interface.
+# see `docs/reference/HOW-A-RUN-WORKS.md` for the external-controller interface.
 from __future__ import annotations
 
 import argparse

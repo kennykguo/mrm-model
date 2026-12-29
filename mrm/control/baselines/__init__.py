@@ -16,7 +16,7 @@
 # fxp_pi uses a lazy module:Class path so its fixed-point module loads on first use.
 # the Truth-fed validation oracle remains unregistered.
 # see archive/docs/handoff/controllers_a.md, controllers_b.md, controllers_c.md, and hardware.md for design notes.
-# docs/ARCHITECTURE.md, section 6, lists the shipped controllers.
+# docs/reference/ARCHITECTURE.md, section 6, lists the shipped controllers.
 from mrm.control.baselines import (bias_dither, bitstat_lock, dither_lockin, dither_lockin_compiled,  # noqa: F401
                                    extremum_seeking, feedforward, kalman_lqg, midranging, mpc, pi_lock, ramp_acquire,
                                    wdm_supervisor)

@@ -181,12 +181,12 @@ class LineTable:
 # is the lowest of the comb when tx_slot = 0 (not published - assumed), rx the other.
 # TX lines come from the local
 # laser module (index 0), RX lines from the far end's module (index 1).
-# published evidence and model limits Printed unless stated - the sources are in docs/research/01_lightmatter_public.md section 2 and docs/research/04_thermal_and_control.md section 3.2.
+# published evidence and model limits Printed unless stated - the sources are in docs/research/01_LIGHTMATTER_PUBLIC.md section 2 and docs/research/04_THERMAL_AND_CONTROL.md section 3.2.
 # G26 channel plan - "2 x 8 lambda, 400 GHz grid centred at 1310 nm, offset 200 GHz" (LM26-P section 2).
 # Reading used here (inferred) - the 16 lines form one 200 GHz comb centred at 1310 nm, f_i = c/1310 nm + (i - 7.5) 200 GHz, i = 0..15, and the two directions take alternate lines (each direction a 400 GHz grid, the other offset by 200 GHz).
 # this puts the comb at 1301.47-1318.64 nm.
 # the printed comb spans 1301.5-1318.9 nm with +/-0.1 nm read-off uncertainty.
-# see slide 17 and docs/research/01_lightmatter_public.md.
+# see slide 17 and docs/research/01_LIGHTMATTER_PUBLIC.md.
 # the blue end agrees with this grid.
 # the red end is 0.26 nm, or about 45 GHz, longer than this grid.
 # that unresolved difference exceeds the read-off uncertainty.

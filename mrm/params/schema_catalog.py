@@ -119,7 +119,7 @@ OPEN_PREFIXES = ("meta.sources", "meta.inventory", "controller.params", "scenari
 # ENUM_ALIASES maps each config path to its old and new enum words.
 # the loader replaces old words before validation, so saved experiments and run directories still load.
 ENUM_ALIASES = {
-    "experiment.kind": {"quasi_static": "locked_steady_state"},   # renamed 2026-10-21 (docs/CHANGELOG.md)
+    "experiment.kind": {"quasi_static": "locked_steady_state"},   # renamed 2026-10-21 (docs/reference/CHANGELOG.md)
 }
 # keys that were deleted or renamed - a file that still uses one gets this message instead of a did-you-mean
 DELETED = {
@@ -461,7 +461,7 @@ PRESET_FIELDS: list[Key] = [
     assembly_physical_field("ring.junction.v_bi_v", doc="built-in voltage", required=True, bounds=(0.0, 2.0)),
     assembly_physical_field("ring.junction.depletion_exponent", doc="m of dlambda = A*((V+Vbi)^m - Vbi^m). Charge control (dlambda ~ "
       "removed charge) gives 1/2 for an abrupt junction and 2/3 for a linearly graded one (docs/research/"
-      "03_mrm_compact_models.md, 'Efficiency against bias: the charge-control form'). An earlier design note used "
+      "03_MRM_COMPACT_MODELS.md, 'Efficiency against bias: the charge-control form'). An earlier design note used "
       "1/3..1/2, the depletion-width exponents. The bounds [1/3, 2/3] cover both: the span "
       "mrm.plant.electrical.assembly_analytic_junction_table accepts",
       required=True, bounds=(1.0 / 3.0, 2.0 / 3.0)),
@@ -516,8 +516,7 @@ PRESET_FIELDS: list[Key] = [
     assembly_setting("ring.monitor.flicker_band_min_hz", "float", "lowest pole of the 1/f noise synthesis (mrm.plant.sensing)",
       default=1e-3),
     assembly_setting("ring.monitor.reference_tap.present", "bool", "reference-tap PD on the bus before the bank; not built in the "
-      "engine yet: true is refused when the plant is built (docs/ENGINE.md, 'Physics to expect, and open items for "
-      "the next stage')", default=False),
+      "engine yet: true is refused when the plant is built (docs/reference/HOW-A-RUN-WORKS.md, 'Features not built yet')", default=False),
     assembly_physical_field("ring.monitor.reference_tap.coupling_frac", doc="bus power fraction tapped to the reference PD",
       required_if=assembly_condition("ring.monitor.reference_tap.present", True), bounds=(0.0, 1.0)),
     assembly_physical_field("ring.monitor.reference_tap.responsivity_a_per_w", doc="reference PD responsivity (absent: the drop PD's)",

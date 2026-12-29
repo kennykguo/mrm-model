@@ -204,7 +204,7 @@ def _solver_fit_modulation_depth(
             f"(target -2.1 +- 0.3). Closing it needs a lumped depth (peak-to-peak resonance swing / FWHM) of about "
             f"{_helper_format_estimate(closing.get('depth', float('nan')), 3)}: {closing.get('text', '')}. The value is not "
             f"changed: the closing drive lies outside the swing prior (plausibility, the efficiency dependence and "
-            f"the 'OMA in dBm' reading: docs/handoff/calibration.md)") if not reached else ""
+            f"the 'OMA in dBm' reading: docs/how-to/REFIT-A-DEVICE.md)") if not reached else ""
     decision = _assembly_leaf_decision(cfg, par, nominal_fit, ident, scope="system", hypothesis=nominal, targets=["CAL-14"],
                               extra_note=note, write_value=bool(reached))
     # Preserve the original physical swing when fitting inside its declared range misses the measurement.

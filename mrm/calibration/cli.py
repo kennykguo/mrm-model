@@ -8,7 +8,7 @@
 # use the corresponding `--no-*` options to skip output stages.
 # run through tools/memguard.py.
 # a full serial fit can take several hours.
-# see docs/handoff/calibration.md for methods and findings.
+# see docs/how-to/REFIT-A-DEVICE.md for methods and findings.
 from __future__ import annotations
 
 import argparse

@@ -30,7 +30,7 @@
 # half-step voltage samples provide start, midpoint, and end rates.
 # small-signal power response combines positive and negative sidebands of the linearized field equation.
 # `physics_closed_form_optical_response` checks pure resonance modulation without backscatter.
-# see docs/research/03_mrm_compact_models.md for derivations.
+# see docs/research/03_MRM_COMPACT_MODELS.md for derivations.
 # public waveform quantities use SI.
 # compiled kernels also run with JIT disabled.
 from __future__ import annotations

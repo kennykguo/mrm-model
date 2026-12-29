@@ -1,6 +1,6 @@
 # presets
 
-The device presets `io_load_device` can load by name. One file, the G26 eight-ring transmitter, states every parameter with its value, provenance and source. Every other file extends it and changes a few things. The syntax is in [docs/PARAMETERS_FORMAT.md](../../../docs/PARAMETERS_FORMAT.md).
+The device presets `io_load_device` can load by name. One file, the G26 eight-ring transmitter, states every parameter with its value, provenance and source. Every other file extends it and changes a few things. The syntax is in [docs/how-to/DESCRIBE-A-DEVICE.md](../../../docs/how-to/DESCRIBE-A-DEVICE.md).
 
 Each file also has a short alias: a symlink in this folder with the same name as the preset's `meta.name` (for example `g26.yaml`). A corner preset only pins uncertainty entries with `alts:`; it changes which value a world uses, not the model. `private/` is ignored by git and is the place for presets that must not be committed.
 

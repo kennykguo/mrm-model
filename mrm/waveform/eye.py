@@ -18,7 +18,7 @@
 # EO response multiplies electrical V_j/V_src by optical power response per volt of junction voltage.
 # the 3 dB bandwidth is its first half-power crossing relative to DC.
 # peaking is the largest gain before that crossing.
-# see docs/research/03_mrm_compact_models.md for the waveform and response equations.
+# see docs/research/03_MRM_COMPACT_MODELS.md for the waveform and response equations.
 from __future__ import annotations
 
 import math

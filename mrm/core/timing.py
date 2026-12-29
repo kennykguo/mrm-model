@@ -282,6 +282,7 @@ def helper_first_observable_response_tick(
 ) -> (
     int  # return = k_obs (ticks) - first controller edge that can see a response - type int scalar
 ):
+    # dac -> actuation, sample -> adc, controller reads
     # the digital pipeline and converter delays occur in sequence before the command acts.
     actuation_tick = edge_tick + ctrl_latency_ticks + dac_latency_ticks
     # a sample ending at the actuation tick covers an earlier interval, so start one tick later.

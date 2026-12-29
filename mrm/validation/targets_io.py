@@ -2,7 +2,7 @@
 # the target files have four roles — calibration values may be fitted, validation values are held out, bounds are necessary operating conditions, and excluded values are neither fitted nor scored.
 # `io_load_all` checks all four.
 # calibration code must use `io_load_calibration_targets` only.
-# held-out files have frozen hashes in docs/VALIDATION.md.
+# held-out files have frozen hashes in docs/results/HARDWARE-COMPARISON.md.
 # the isolation scan checks for accidental routes from calibration code to held-out data.
 # this is a static guard, not a security sandbox.
 # see targets/README.md for fields.
@@ -127,7 +127,7 @@ __all__ = [
 PACKAGE_DIR = Path(__file__).resolve().parents[1]          # .../mrm
 REPO_DIR = PACKAGE_DIR.parent                              # repository root
 TARGETS_DIR = Path(__file__).resolve().parent / "targets"
-DOC_VALIDATION = REPO_DIR / "docs" / "VALIDATION.md"
+DOC_VALIDATION = REPO_DIR / "docs/results/HARDWARE-COMPARISON.md"
 SOURCES_YAML = PACKAGE_DIR / "params" / "sources.yaml"
 
 # closed sets
@@ -135,11 +135,11 @@ SCHEMA_ID = "mrm.validation.targets/1"              # the ``schema:`` value of e
 ROLES = ("calibration", "validation", "bounds", "excluded")     # one file per role - <role>.yaml
 TARGET_ROLES = ("calibration", "validation", "bounds")          # files whose entries are Targets
 HELD_OUT_ROLES = ("validation", "bounds")                       # files that mrm/calibration must never read
-FROZEN_ROLES = HELD_OUT_ROLES                     # files whose sha256 is in the docs/VALIDATION.md header
+FROZEN_ROLES = HELD_OUT_ROLES                     # files whose sha256 is in the docs/results/HARDWARE-COMPARISON.md header
 ID_PREFIX = {"calibration": "CAL-", "validation": "VAL-", "bounds": "BND-", "excluded": "EXC-"}
 ID_PATTERN = re.compile(r"^(CAL|VAL|BND|EXC)-(\d+)([a-z]?)$")   # for example CAL-3a - prefix, number, sub-letter
 
-# Provenance words, ranked from strongest to weakest (docs/ARCHITECTURE.md, 'Record where every number came from'), then derived, override and private.
+# Provenance words, ranked from strongest to weakest (docs/reference/ARCHITECTURE.md, 'Units, naming, provenance'), then derived, override and private.
 # GENERATIONS - the product generation or source family of a number.
 PROVENANCE_WORDS = ("printed", "read-off", "calibrated", "inferred", "solver", "literature", "assumed",
                     "derived", "override", "private")
@@ -585,11 +585,11 @@ def io_file_sha256(
     return hashlib.sha256(io_targets_path(role, root).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 
 
-# the machine-readable header block of docs/VALIDATION.md for the held-out files, frozen on `date`.
+# the machine-readable header block of docs/results/HARDWARE-COMPARISON.md for the held-out files, frozen on `date`.
 def io_frozen_header_block(
     date: str,  # date = date (1) - ISO freeze date written in each row - type str
     root: Path | None = None,  # root = folder (1) - directory holding the target files, or None for the package targets folder - type Path or None
-) -> str:  # return = block (1) - Markdown frozen-targets block for docs/VALIDATION.md - type str
+) -> str:  # return = block (1) - Markdown frozen-targets block for docs/results/HARDWARE-COMPARISON.md - type str
     lines = [
         f"{FROZEN_BEGIN} (owned by the target split; the report generator must copy this block verbatim) -->",
         "| file | sha256 | frozen on |",
@@ -602,17 +602,17 @@ def io_frozen_header_block(
     return "\n".join(lines)
 
 
-# parse the frozen-targets block of docs/VALIDATION.md — {file basename — (sha256, date)}.
+# parse the frozen-targets block of docs/results/HARDWARE-COMPARISON.md — {file basename — (sha256, date)}.
 def io_read_frozen_header(
-    path: Path | None = None,  # path = document (1) - Markdown file holding the block, or None for docs/VALIDATION.md - type Path or None
+    path: Path | None = None,  # path = document (1) - Markdown file holding the block, or None for docs/results/HARDWARE-COMPARISON.md - type Path or None
 ) -> dict[str, tuple[str, str]]:  # return = header (1) - sha256 and freeze date keyed by file basename - type dict[str, tuple[str, str]]
-    # without a path, read the frozen block of docs/VALIDATION.md.
+    # without a path, read the frozen block of docs/results/HARDWARE-COMPARISON.md.
     text = (Path(path) if path is not None else DOC_VALIDATION).read_text(encoding="utf-8")
     start = text.find(FROZEN_BEGIN)
     end = text.find(FROZEN_END)
     # the block must exist with its begin marker before its end marker.
     if start < 0 or end < 0 or end < start:
-        raise TargetSchemaError("docs/VALIDATION.md has no frozen-targets block")
+        raise TargetSchemaError("docs/results/HARDWARE-COMPARISON.md has no frozen-targets block")
     out: dict[str, tuple[str, str]] = {}
     # the hashes are table rows between the two markers.
     for line in text[start:end].splitlines():
@@ -623,9 +623,9 @@ def io_read_frozen_header(
     return out
 
 
-# compare the sha256 of the frozen files with the header of docs/VALIDATION.md.
+# compare the sha256 of the frozen files with the header of docs/results/HARDWARE-COMPARISON.md.
 def validation_header_errors(
-    doc_path: Path | None = None,  # doc_path = document (1) - Markdown file holding the frozen block, or None for docs/VALIDATION.md - type Path or None
+    doc_path: Path | None = None,  # doc_path = document (1) - Markdown file holding the frozen block, or None for docs/results/HARDWARE-COMPARISON.md - type Path or None
     root: Path | None = None,  # root = folder (1) - directory holding the target files, or None for the package targets folder - type Path or None
 ) -> list[str]:  # return = errors (1) - one message per missing row or changed hash, empty when the frozen files match - type list[str]
     # a missing document or block is the only error to report.
@@ -640,7 +640,7 @@ def validation_header_errors(
         name = f"{role}.yaml"
         # a frozen file without a row cannot be verified.
         if name not in header:
-            errs.append(f"docs/VALIDATION.md header has no row for {name}")
+            errs.append(f"docs/results/HARDWARE-COMPARISON.md header has no row for {name}")
             # with no recorded hash there is nothing to compare for this file.
             continue
         actual = io_file_sha256(role, root)
@@ -653,7 +653,7 @@ def validation_header_errors(
 
 # CLI
 # `check` — schema, split, frozen hashes and isolation scan (exit 1 on any error).
-# `header [date]` — print the frozen-targets block for docs/VALIDATION.md (a re-freeze. see README.md).
+# `header [date]` — print the frozen-targets block for docs/results/HARDWARE-COMPARISON.md (a re-freeze. see README.md).
 def io_run_targets_command(
     argv: Sequence[str] | None = None,  # argv = arguments (1) - command words after the program name, or None for sys.argv - type Sequence[str] or None
 ) -> int:  # return = exit code (1) - 0 when clean, 1 for any error, 2 for an unknown command - type int
@@ -672,7 +672,7 @@ def io_run_targets_command(
         return 0
     if cmd != "check":
         # an unknown command prints the usage and exits 2.
-        print('``check`` — schema, split, frozen hashes and isolation scan (exit 1 on any error).\n    ``header [date]`` — print the frozen-targets block for docs/VALIDATION.md (a re-freeze. see README.md).')
+        print('``check`` — schema, split, frozen hashes and isolation scan (exit 1 on any error).\n    ``header [date]`` — print the frozen-targets block for docs/results/HARDWARE-COMPARISON.md (a re-freeze. see README.md).')
         # exit code 2 marks an invalid command, separate from failed checks.
         return 2
     errs: list[str] = []

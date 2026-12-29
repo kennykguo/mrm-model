@@ -190,7 +190,7 @@ def _validation_backscatter_array(
 # use absolute phase to keep the correct rb entry for each resonance order.
 # cos^2/sin^2 interpolation is flat at each resonance and preserves energy.
 # re-anchoring by 2*pi*len(rb) preserves the order assignment.
-# see docs/research/03_mrm_compact_models.md for the equivalent-scatterer assumptions.
+# see docs/research/03_MRM_COMPACT_MODELS.md for the equivalent-scatterer assumptions.
 # (todo) - what's the point of this function if we can just wrap the other function in here?
 def physics_evaluate_exact_ring_response(
     phi_rad: ArrayLike,  # phi_rad = phi (rad) - absolute round-trip phase - type scalar, sequence, or NumPy array, broadcast sample shape

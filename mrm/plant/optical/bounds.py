@@ -24,7 +24,7 @@ from mrm.plant.optical.layout import (
 # allow margins of 5 % for power and 25 % for curvature.
 # cap each line's loss fraction at one to preserve the energy-conservation limit.
 # test_optics.py checks random rings.
-# see docs/research/03_mrm_compact_models.md, section 2.5, for the split-mode response.
+# see docs/research/03_MRM_COMPACT_MODELS.md, section 2.5, for the split-mode response.
 # the backscatter bound is verified only for |rb| <= MAX_ROUND_TRIP_BACKSCATTER_FOR_VERIFIED_POWER_BOUNDS = 1 at every order.
 # larger values reshape the response and can exceed the curvature bound.
 # test_optics.py includes |rb| = 1.6 as a counterexample.

@@ -56,7 +56,7 @@ SCALING_HYPOTHESES = ("resistance", "capacitance", "independent")
 DEFAULT_TAU_SPLIT_S = 3.0e-4
 
 
-# sidecar acceptance thresholds of a FEM ROM (the extraction targets, docs/ARCHITECTURE.md section 5.3).
+# sidecar acceptance thresholds of a FEM ROM (the extraction targets, docs/reference/ARCHITECTURE.md section 5.3).
 ROM_STEP_ERR_MAX = 0.02          # max |dT - dT_FEM| / dT_ss, 10 ns .. 10 ms
 
 

@@ -42,7 +42,7 @@ targets:
     source: [LM26-S, LM-P]
     locator: LM26-S slide 8 embedded image (LM-P Fig. 1(e)), 1.5 V trace
     provenance: read-off
-    readoff: {by: "docs/research/01_lightmatter_public.md section 8", image: "LM26-S slide 8 embedded raster", method: "dip position, +-0.03 nm per trace", crop: "the whole 1000 x 700 px embedded image (no crop)"}
+    readoff: {by: "docs/research/01_LIGHTMATTER_PUBLIC.md section 8", image: "LM26-S slide 8 embedded raster", method: "dip position, +-0.03 nm per trace", crop: "the whole 1000 x 700 px embedded image (no crop)"}
     rechecked: true
     verification: 01 section 2.2 and 2.4 (13.0 nm, +-0.05); 1314.89 - 1301.89 = 13.00 nm (recomputed).
     replica: tuning_range_at_v
@@ -75,7 +75,7 @@ targets:
     source: [LM26-S, LM-P]
     locator: LM26-S slide 8 embedded image (LM-P Fig. 1(e)), 1.4 V trace
     provenance: read-off
-    readoff: {by: "docs/research/01_lightmatter_public.md section 8", image: "LM26-S slide 8 embedded raster", method: "deepest pixel per tab10 colour cluster", crop: "the whole 1000 x 700 px embedded image (no crop)"}
+    readoff: {by: "docs/research/01_LIGHTMATTER_PUBLIC.md section 8", image: "LM26-S slide 8 embedded raster", method: "deepest pixel per tab10 colour cluster", crop: "the whole 1000 x 700 px embedded image (no crop)"}
     rechecked: true
     verification: 01 section 2.2 (+-0.5 dB); agrees with the printed "> 18 dB, voltage-dependent" DC ER (LM-P section 3.1).
     replica: notch_er_vs_heater_v
@@ -108,7 +108,7 @@ targets:
     source: [LM26-S, LM-P]
     locator: LM26-S slide 8 embedded image (LM-P Fig. 1(e)), 1.5 V trace
     provenance: read-off
-    readoff: {by: "docs/research/01_lightmatter_public.md section 8", image: "LM26-S slide 8 embedded raster", method: "deepest pixel per tab10 colour cluster", crop: "the whole 1000 x 700 px embedded image (no crop)"}
+    readoff: {by: "docs/research/01_LIGHTMATTER_PUBLIC.md section 8", image: "LM26-S slide 8 embedded raster", method: "deepest pixel per tab10 colour cluster", crop: "the whole 1000 x 700 px embedded image (no crop)"}
     rechecked: true
     verification: 01 section 2.2 (+-0.5 dB).
     replica: notch_er_vs_heater_v
@@ -209,7 +209,7 @@ targets:
     source: [LM26-S, HC]
     locator: OFC 2026 deck slide 9, loop-closed map (HC slide 16 shows the same map)
     provenance: read-off
-    readoff: {by: "docs/research/01_lightmatter_public.md section 2.7", image: "LM26-S slide 9, loop-closed map", method: "contour position against the bias and temperature axes; not recorded in detail, not re-checked by the 01 verifier", crop: "not recorded"}
+    readoff: {by: "docs/research/01_LIGHTMATTER_PUBLIC.md section 2.7", image: "LM26-S slide 9, loop-closed map", method: "contour position against the bias and temperature axes; not recorded in detail, not re-checked by the 01 verifier", crop: "not recorded"}
     rechecked: false
     verification: >-
       01 section 2.7 (about 3.15 V at 0 degC); textbook REF reads 3.1 V. The 01 verifier did not re-check the slide-9
@@ -244,7 +244,7 @@ targets:
     source: [LM26-S, HC]
     locator: OFC 2026 deck slide 9, loop-closed map
     provenance: read-off
-    readoff: {by: "docs/research/01_lightmatter_public.md section 2.7", image: "LM26-S slide 9, loop-closed map", method: "contour position against the bias and temperature axes; not recorded in detail, not re-checked by the 01 verifier", crop: "not recorded"}
+    readoff: {by: "docs/research/01_LIGHTMATTER_PUBLIC.md section 2.7", image: "LM26-S slide 9, loop-closed map", method: "contour position against the bias and temperature axes; not recorded in detail, not re-checked by the 01 verifier", crop: "not recorded"}
     rechecked: false
     verification: 01 section 2.7 (about 3.4 V at 105 degC); not re-checked by the 01 verifier.
     replica: relOMA_map
@@ -321,7 +321,7 @@ targets:
     source: LM26-S
     locator: OFC 2026 deck slide 9, loop-open map at 2.25 V
     provenance: read-off
-    readoff: {by: "docs/research/01_lightmatter_public.md section 2.7", image: "LM26-S slide 9, loop-open map", method: "contour crossings along the 2.25 V row, +-0.5 degC; not re-checked by the 01 verifier", crop: "not recorded"}
+    readoff: {by: "docs/research/01_LIGHTMATTER_PUBLIC.md section 2.7", image: "LM26-S slide 9, loop-open map", method: "contour crossings along the 2.25 V row, +-0.5 degC; not re-checked by the 01 verifier", crop: "not recorded"}
     rechecked: false
     verification: >-
       01 section 2.7 (+-0.5 degC); not re-checked by the 01 verifier. sigma 0.7 K combines the read-offs of a contour
@@ -357,7 +357,7 @@ targets:
     source: LM26-S
     locator: OFC 2026 deck slide 10, DAC panel
     provenance: read-off
-    readoff: {by: "docs/research/01_lightmatter_public.md section 8 and verification log item 6", image: "LM26-S slide 10", method: "as CAL-9a (deferred: no value is taken here)", crop: "the DAC panel of slide 10 (exact pixel crop not recorded)"}
+    readoff: {by: "docs/research/01_LIGHTMATTER_PUBLIC.md section 8 and verification log item 6", image: "LM26-S slide 10", method: "as CAL-9a (deferred: no value is taken here)", crop: "the DAC panel of slide 10 (exact pixel crop not recorded)"}
     rechecked: true
     verification: >-
       Deferred (07 4.4: "set when known"). The same data are calibration target CAL-9 until the DAC LSB and the driver

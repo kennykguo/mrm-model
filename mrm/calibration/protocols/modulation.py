@@ -91,7 +91,7 @@ def _validation_drive_scan_point(
             "fwhm_pm": fwhm_pm, "depth": swing_pm / fwhm_pm, "reloma_db": r.value}
 
 # what lumped modulation depth closes CAL-14 — relOMA (the CAL-14 replica, `mode`) on a grid.
-# Inside the swing prior, the preset's drive cannot reach the printed -2.1 dB (the known gap of docs/research/07_design_critique.md, decision "relOMA as an acceptance number". see docs/handoff/calibration.md).
+# Inside the swing prior, the preset's drive cannot reach the printed -2.1 dB (the known gap of docs/research/07_DESIGN_CRITIQUE.md, decision "relOMA as an acceptance number". see docs/how-to/REFIT-A-DEVICE.md).
 # the grid — the swing (V, beyond the prior, to find the closing value) and a junction-efficiency scale s (eff_at_0v x s, at a 1.3 Vpp swing and at the preset's swing), for both NRZ level conventions.
 # `alt_effs` ({name — eff_at_0v in pm/V}, for example the CAL-5 P_in -> 0 fit) adds a swing scan at each alternative efficiency (centered levels. the rows carry the name in `eff_base`).
 # each row also gives the peak-to-peak resonance swing at the CAL-14 bias (`CAL14_BIAS_V`) and the depth D = swing_pm / FWHM_pm — the lumped modulation depth.

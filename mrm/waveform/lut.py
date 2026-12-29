@@ -34,7 +34,7 @@
 # transition density must also obey
 # td <= 2 min(p, 1 - p).
 # backscatter, loss modulation, other resonance orders, noncanonical edges, and PAM4 are outside this model.
-# see docs/handoff/waveform.md.
+# see docs/how-to/RERUN-A-SOLVER-STUDY.md.
 # `assembly_waveform_lut` and the module CLI generate float32 tables plus a JSON sidecar.
 # the sidecar records the validity domain and numerical checks.
 # the 3 percent mean-drop check holds only for small swings, about 0.25 FWHM or less.
@@ -85,7 +85,7 @@ __all__ = [
     "validation_lut_interpolation_accuracy",
 ]
 
-# default node axes (design choices - ranges in docs/handoff/waveform.md).
+# default node axes (design choices - ranges in docs/how-to/RERUN-A-SOLVER-STUDY.md).
 # tau_p/UI 0.07-0.25 covers Q_L 2020-4200 at 50-56 Gb/s and 1310 nm (tau_p = Q/w0 = 1.4-2.9 ps - the g25/g26 presets run 56 and 50 Gb/s), but at 25 Gb/s only Q_L >= 4030.
 # t_r/UI goes up to 0.7.
 # the swings go up to 1 FWHM (the relOMA acceptance numbers need about 0.5-0.7).

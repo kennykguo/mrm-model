@@ -3,7 +3,7 @@
 # io_load_device returns Config in the units declared by the preset.
 # assembly_device_worlds resolves the chosen devices and converts their independent and derived quantities to SI.
 # derive gives a nominal single-world view with diagnostics.
-# see docs/PARAMETERS_FORMAT.md.
+# see docs/how-to/DESCRIBE-A-DEVICE.md.
 # units.py parses suffix units.
 # schema.py defines permitted keys, bounds, levels, and fidelity rules.
 # config.py loads YAML inheritance, alternatives, and overrides, then checks schema/provenance.

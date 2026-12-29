@@ -307,7 +307,7 @@ def physics_integrated_voltage_column(
     return sgn * total
 
 
-# Junction table lookup for one world, scaled to the ring (docs/ARCHITECTURE.md 5.4).
+# Junction table lookup for one world, scaled to the ring (docs/reference/ARCHITECTURE.md 5.4).
 # the table describes a junction over the full circumference, on a grid of reverse voltage (V, forward negative) - dneff (relative to 0 V), alpha_fca (1/m, absolute), c' (F/m), r_s' (ohm*m).
 # with fill fraction f and ring length L (m) the ring-level quantities are dneff_ring = f * dneff(V)       (round-trip phase 2*pi/lambda * [n_eff L + f L dneff(V)])
 # alpha_ring = f * alpha_fca(V)   (ring-averaged free-carrier loss, 1/m - it feeds Q_i(V) and the heat fraction eta(V) through the loss budget)
@@ -317,7 +317,7 @@ def physics_integrated_voltage_column(
 # v, fill, length_m (Nx,) - outputs (N,).
 # Optional temperature axis - in the depletion approximation every column depends on V + V_bi.
 # so a drift of the built-in voltage is applied by evaluating at v + dV_bi/dT * (T_junction - T_ref).
-# dV_bi/dT comes from mrm.materials.physics_builtin_voltage_slope - about -1.1 to -1.2 mV/K at 1e17..1e18 cm^-3 (compact-model notes docs/research/03_mrm_compact_models.md, section 5.1 - the design critique quotes about -2 mV/K).
+# dV_bi/dT comes from mrm.materials.physics_builtin_voltage_slope - about -1.1 to -1.2 mV/K at 1e17..1e18 cm^-3 (compact-model notes docs/research/03_MRM_COMPACT_MODELS.md, section 5.1 - the design critique quotes about -2 mV/K).
 # the caller adds that shift to v (and to both NRZ levels).
 # axes - G = voltage grid points, N = rings or lanes.
 @njit(cache=True, _nrt=False)

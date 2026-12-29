@@ -7,8 +7,8 @@
 # values use from paths and a fallback alternative. the loader warns when an
 # artifact is absent. alternatives represent disputed choices. uncertainty
 # entries are shared world draws. variation represents device-to-device spread.
-# see docs/PARAMETERS_FORMAT.md for syntax and the research notes for evidence.
-# generate the reference table with mrm params table g26 --out docs/PARAMETERS.md.
+# see docs/how-to/DESCRIBE-A-DEVICE.md for syntax and the research notes for evidence.
+# generate the reference table with mrm params table g26 --out docs/reference/PARAMETER-VALUES.md.
 meta:
   name: g26
   kind: preset
@@ -531,7 +531,7 @@ ring:
         range: [15.0, 135.0]
         textbook: "Ch17 eq. 17.7 eta_abs (0.3, assumed)"
         disagrees: "the textbook assumes an absorbed fraction of 0.3 (Ch10, Ch17 eq. 17.7); 07 D1/P0-2 derive eta ~0.85 from this budget"
-        note: "junction free-carrier absorption at 0 V: NSM 2011 gives 1948 /m = 84.6 dB/cm for 2e18/2e18 cm^-3 at full overlap (mrm.materials), 8.7-31 /cm for 1e18-3e18 (03 section 6.2). The eta_* alternatives keep alpha_fca + alpha_scatter = 96.61 dB/cm, so alpha_i (and Q_i, the notch and the coupling regime) is the same in every eta world (budget re-solved 2026-10-09 for the landed modes_rib160 n_g 3.9405 and alpha_rad 0.119 dB/cm; docs/CHANGELOG.md)"
+        note: "junction free-carrier absorption at 0 V: NSM 2011 gives 1948 /m = 84.6 dB/cm for 2e18/2e18 cm^-3 at full overlap (mrm.materials), 8.7-31 /cm for 1e18-3e18 (03 section 6.2). The eta_* alternatives keep alpha_fca + alpha_scatter = 96.61 dB/cm, so alpha_i (and Q_i, the notch and the coupling regime) is the same in every eta world (budget re-solved 2026-10-09 for the landed modes_rib160 n_g 3.9405 and alpha_rad 0.119 dB/cm; docs/reference/CHANGELOG.md)"
         alternatives:
           eta_0p5: {value: 41.69, provenance: assumed, source: D07, note: "eta = 0.5 at the same alpha_i 110.08 dB/cm (07 D1 low end)"}
           eta_0p65: {value: 58.20, provenance: assumed, source: D07, note: "eta = 0.65 at the same alpha_i"}
@@ -812,7 +812,7 @@ ring:
       generation: none
       source: CO22-TCPMT
       range: [1.0e-5, 1.0e-2]
-      note: "tau_xt = max(min, ref (d/dist_ref)^2), capped by the printed X2 table beyond (07 P1-2, plant_thermal 6.1); d is the heat-source-to-victim distance of imec's anchor (60 um at their 100 um pitch, 04 section 2.5): the centre distance less both ring radii (r_ref), 36.5 um at the g26 pitch, so the nearest neighbour gets 1.52 ms. GAP (physics_thermal review 2026-10-16): the in-ring FEM ROM (TEC-held package) reaches 63 % of its 1.0 % crosstalk at the pitch in 0.12 ms (0.36 ms at 100 um; the response is not first order: 90 % at 2.7 ms), about 13x faster than this law, and time_scale_slow (0.5-2) reaches 0.76 ms at most. The imec numbers are for natural convection with an EIC on top (a large R_pkg); the G26 package is unknown: uncertainty.thermal.stack side_by_side_tec_held, corner g26_tec_package (VALIDATION.md closure-crosstalk-dynamics)"
+      note: "tau_xt = max(min, ref (d/dist_ref)^2), capped by the printed X2 table beyond (07 P1-2, plant_thermal 6.1); d is the heat-source-to-victim distance of imec's anchor (60 um at their 100 um pitch, 04 section 2.5): the centre distance less both ring radii (r_ref), 36.5 um at the g26 pitch, so the nearest neighbour gets 1.52 ms. GAP (physics_thermal review 2026-10-16): the in-ring FEM ROM (TEC-held package) reaches 63 % of its 1.0 % crosstalk at the pitch in 0.12 ms (0.36 ms at 100 um; the response is not first order: 90 % at 2.7 ms), about 13x faster than this law, and time_scale_slow (0.5-2) reaches 0.76 ms at most. The imec numbers are for natural convection with an EIC on top (a large R_pkg); the G26 package is unknown: uncertainty.thermal.stack side_by_side_tec_held, corner g26_tec_package (docs/results/HARDWARE-COMPARISON.md closure-crosstalk-dynamics)"
       alternatives:
         tec_held: {value: 3.45e-4, provenance: solver(assumed-geometry), source: X-THERMAL, note: "the d^2 law through the in-ring FEM ROM's t63 at the 50 um pitch (117 us at 35 um from the heat source, R 7.5 um); it follows the FEM t63 within x2 out to 350 um (with the capped X2 table)"}
         textbook: {value: 2.5e-5, provenance: assumed, source: textbook-REF, note: "stands in for the textbook's 'same dynamics as the self path' (10 us 75 % + 300 us 25 %) with one 25 us pole: the minimax single pole (within 0.16 of the DC at every time), and it keeps the 07 P0-1 lag bound at dt = 1 us with margin (max 0.044 over 5 x 512 sampled worlds; a 20 us pole reached 0.050 and failed realize, a 10 us pole 0.08; crosstalk_dynamics self is a global setting a corner cannot select, see handoff)"}
@@ -1261,7 +1261,7 @@ uncertainty:
         faster at the pitch. The G26 package is not published. Weight 0 (a named corner, g26_tec_package, in the
         robustness set; appended last, so no sampled or Latin-hypercube draw changes): sampled worlds keep the imec
         numbers, so a controller claim over sampled worlds does not cover a TEC-held package; weighting it is the
-        content owner's decision (VALIDATION.md closure-crosstalk-dynamics)
+        content owner's decision (docs/results/HARDWARE-COMPARISON.md closure-crosstalk-dynamics)
     scaling:
       kind: hypothesis
       choices:

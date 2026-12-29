@@ -109,7 +109,7 @@ class MonitorHw:
     # the 250 kHz ADC rate is inferred from integration plus up to 2 us de-integration.
     # the 2 us ADC latency assumes one de-integration interval.
     # the 16-bit ADC width is inferred from RX monitor codes and remains disputed.
-    # see docs/research/01_lightmatter_public.md and archive/docs/handoff/core_control_api.md.
+    # see docs/research/01_LIGHTMATTER_PUBLIC.md and archive/docs/handoff/core_control_api.md.
     # dark current defaults to zero, with inferred E_a=0.37 eV and reference temperature 25 C.
     # converter errors default to zero, and the default has no PGA.
     # afe_type - 'integrate_dump' (the default - window integration_window_s, whole ticks, <= the ADC period) or 'rc' (afe_tau_s).
@@ -307,7 +307,7 @@ class MonitorHw:
 
     # build from `mrm.params.realize` output (`PlantParams` - fields of mrm/params/realization/properties.py).
     # Uses pp.monitor, pp.timing (dt, ADC period, window, monitor latency ticks after the latency scale), pp.flags.shot_noise and pp.seeds['device'] (INL bow draw from ring.monitor.adc_inl_lsb - DNL thresholds via hw.device_seeds).
-    # an absent ring.monitor.dark_activation_ev takes 0.37 eV (inferred, materials notes docs/research/02_materials.md section 10 - realize defaults it the same way).
+    # an absent ring.monitor.dark_activation_ev takes 0.37 eV (inferred, materials notes docs/research/02_MATERIALS.md section 10 - realize defaults it the same way).
     # baseline_a, mux_order, stuck_flagged and flicker_f_min_hz default to the MonitorParams fields (ring.monitor.baseline_ua, adc_mux.order, stuck_flagged, flicker_band_min_hz) - a keyword argument overrides them.
     # the ADC reference site is ring.monitor.adc_ref_site (MonitorParams.adc_ref_site).
     # reject ring.monitor.reference_tap.present with NotImplementedError.
@@ -336,7 +336,7 @@ class MonitorHw:
             raise NotImplementedError(
                 "ring.monitor.reference_tap.present is true, but the reference tap is not built from PlantParams: the "
                 "engine has no tx.monitor_ref.* channels and the optics do not take its coupling_frac share of the "
-                "bus power (docs/ENGINE.md section 10). Remove the key; for a hand-built study use "
+                "bus power (docs/reference/HOW-A-RUN-WORKS.md, 'Features not built yet'). Remove the key; for a hand-built study use "
                 "MonitorHw.assembly_monitor_hardware(...).assembly_reference_tap() with SensingBank(ref_tap=...)")
         B, N = int(pp.batch), int(pp.n_rings)
         dt = float(t.dt_s)

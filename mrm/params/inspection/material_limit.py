@@ -52,4 +52,4 @@ def assembly_material_diagnostics(
         ring = int(np.argmax(diagnostics["index_weight_ratio"]))
         # Quote the slope of the same ring that exceeded the ceiling by the largest factor.
         warnings.append(f"ring {ring}: dlambda/dT = {s0[ring] * 1e12:.1f} pm/K needs an index weight above the materials ceiling "
-                        f"(ratio {diagnostics['index_weight_ratio'][ring]:.3f}, docs/research/02_materials.md section 3)")
+                        f"(ratio {diagnostics['index_weight_ratio'][ring]:.3f}, docs/research/02_MATERIALS.md section 3)")

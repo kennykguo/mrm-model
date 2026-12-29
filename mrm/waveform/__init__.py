@@ -6,7 +6,7 @@
 # `solver_ring_waveform` connects them.
 # lut.py tabulates corrections to static averages in normalized coordinates.
 # its exports load on first use, so running the LUT module does not import it twice.
-# see docs/handoff/waveform.md for usage and model limits.
+# see docs/how-to/RERUN-A-SOLVER-STUDY.md for usage and model limits.
 from mrm.waveform.driver import DriverJunction, JunctionRun
 from mrm.waveform.patterns import helper_markov_bits, helper_pattern_densities, helper_prbs_bits
 from mrm.waveform.eye import EyeMetrics, WaveformResult, physics_bandwidth_3db, physics_eo_bandwidth, physics_eo_response, physics_eye_metrics, solver_ring_waveform

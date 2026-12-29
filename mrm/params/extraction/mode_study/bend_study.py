@@ -64,7 +64,7 @@ def io_bend_study(
         rows.append(r)
         common.io_log_progress(f"  bend {r}")
     out = {"schema": SCHEMA_STUDY,
-           "question": "docs/research/05_tools.md, '5. Disagreements found': femwell's isotropic "
+           "question": "docs/research/05_TOOLS.md, '5. Disagreements found': femwell's isotropic "
            "conformal map gives +0.0014 at R = 7.5 um, Tidy3D's exact transform +0.00038. Which is right?",
            "strip_bend_shift": rows, "bessel_2d": validation_bessel_benchmark(st), "pml_hankel_2d": validation_pml_benchmark_2d(st)}
     # cylindrical Meep runs unless disabled or quick.
@@ -250,7 +250,7 @@ def assembly_stored_bend_study(
                       "(x3.7 at R = 7.5 um; the excess scales as 1/R^2), because it approximates the conformal "
                       "coordinate ln(r/R) by x/R and drops the mu tensor. modes.py uses the exact transform."}
     out = {"schema": SCHEMA_STUDY,
-           "question": "docs/research/05_tools.md, '5. Disagreements found': femwell's isotropic conformal map "
+           "question": "docs/research/05_TOOLS.md, '5. Disagreements found': femwell's isotropic conformal map "
                        "gives +0.0014 at R = 7.5 um, Tidy3D's exact transform +0.00038. Which is right?",
            "assembled_from_existing_results": True,
            "strip_bend_shift": rows, "rib_bend_shift": rib_rows, "bend_shift_scaling": scaling,
@@ -259,7 +259,7 @@ def assembly_stored_bend_study(
            "meep_cylindrical": meep, "verdict": verdict}
     not_done = [
         "strip rows at R = 3 and 5 um with Tidy3D (full study); replaced by r_ref and 7.5 um rows from the committed "
-        "artefacts and the V1 check of docs/research/05_tools.md",
+        "artefacts and the V1 check of docs/research/05_TOOLS.md",
         "Bessel benchmark at R = 6.5 um and h = 5 nm; R = 3 um at h = 20 / 10 nm is already at the 1e-7 level",
         "PML-Hankel benchmark at R = 3 and 5 um; R = 4 um (Q_rad 2.7e4) is stored",
         "FEM predictions of the Meep resonance re-run and stored (recorded values used)",

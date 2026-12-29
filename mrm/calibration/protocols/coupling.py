@@ -37,7 +37,7 @@ def physics_instrument_notch_depth(
 
 # the extinction mechanisms of uncertainty.er_mechanism, and the leaf each one frees.
 # dispersion - the leaf declares no range, so 0-4 %/nm are fit bounds only.
-# they are about 3x the femwell coupler slope of 1.3-1.5 %/nm (docs/research/05_tools.md, test t02) - the rib160 artefact gives 0.77 %/nm.
+# they are about 3x the femwell coupler slope of 1.3-1.5 %/nm (docs/research/05_TOOLS.md, test t02) - the rib160 artefact gives 0.77 %/nm.
 # the ~2.9 %/nm estimate of the design critique must not set them - it comes from the 17 dB notch after 13 nm of tuning, which is the held-out 1.5 V point (VAL-2).
 # Without a declared prior the half-prior rule cannot apply.
 ER_MECHANISMS = {

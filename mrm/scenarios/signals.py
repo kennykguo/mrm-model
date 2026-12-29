@@ -86,7 +86,7 @@ SIG_FAULT_CONTROLLER_RESET = 17
 # path names the disturbance path, channel or fault.
 # webviz copies this display text into its data files.
 # keep the stored descriptions stable.
-# see docs/research/07_design_critique.md, "Disturbance paths".
+# see docs/research/07_DESIGN_CRITIQUE.md, "Disturbance paths".
 SIGNALS: tuple[SignalSpec, ...] = (
     SignalSpec(SIG_T_BASE_K, "thermal.t_base_k", "die", "K", 298.15,
                default_note="assumed 25 degC (lower end of the G26 aggressor and soak labels, LM26-P); presets set "

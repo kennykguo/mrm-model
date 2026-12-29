@@ -320,7 +320,7 @@ def _helper_frozen_block(
     b = doc_text.find(targets_io.FROZEN_END)
     # a missing marker, or an end marker before the begin marker, leaves no block to copy.
     if a < 0 or b < 0 or b < a:
-        raise ValueError("docs/VALIDATION.md has no frozen-targets block: restore it from git (the report never "
+        raise ValueError("docs/results/HARDWARE-COMPARISON.md has no frozen-targets block: restore it from git (the report never "
                          "writes it; mrm/validation/targets/README.md)")
     # include the end marker in the copied text.
     return doc_text[a:b + len(targets_io.FROZEN_END)]

@@ -33,7 +33,7 @@ CODE_DEPS: dict[str, tuple[str, ...]] = {
 SCENARIO_REPLICAS = ("laser_line_statistics", "aggressor_trajectory")
 
 # candidate parameters - (config path, calibration ids the parameter may explain).
-# each leaf's ``range`` supplies its prior. See docs/research/07_design_critique.md, 'Calibration targets'.
+# each leaf's ``range`` supplies its prior. See docs/research/07_DESIGN_CRITIQUE.md, 'Calibration targets'.
 CAL_PARAMETERS: tuple[tuple[str, str], ...] = (
     ("ring.optics.q_loaded", "CAL-1"),
     ("ring.optics.loss_budget.alpha_other_abs_db_per_cm", "CAL-2 (coupling branch)"),
@@ -69,7 +69,7 @@ SENS_TOP = 8                            # entries selected by the largest normal
 
 # fixed caveats for target-table flags. Preserve these report strings.
 # see archive/docs/handoff/replicas.md, 'Findings the predictions reveal' and 'Decisions and deviations'.
-# the target split also requires caveats about shared evidence - docs/handoff/validation_targets.md.
+# the target split also requires caveats about shared evidence - docs/how-to/TRACE-A-NUMBER.md.
 TARGET_FLAGS: dict[str, str] = {
     "CAL-3a": "R2 anchors P_FSR: close to the target by construction (replicas 4.6)",
     "CAL-3b": "R2 anchors V_FSR: close to the target by construction",
@@ -92,7 +92,7 @@ TARGET_FLAGS: dict[str, str] = {
 }
 
 # closure rows - (anchor slug, quantity, conflicting published evidence). Preserve this transcribed evidence.
-# see docs/research/07_design_critique.md, 'Closure and conflict table', and the thermal physics review.
+# see docs/research/07_DESIGN_CRITIQUE.md, 'Closure and conflict table', and the thermal physics review.
 # _helper_closure_model_column computes the model column for each preset.
 CLOSURE_ROWS: tuple[tuple[str, str, str], ...] = (
     ("dlambda-dt", "dlambda/dT", "86 pm/K (printed aside) . 62.5 (Lightmatter bench, inferred) . 62.54 (imec, "

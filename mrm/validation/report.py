@@ -13,7 +13,7 @@
 # the Jacobian uses calibration targets at the preset values.
 # the renderer copies the existing frozen-targets block byte for byte - `targets_io` owns that block.
 # reporting/predictions.py runs the measurement sweep. Each other report section records when its results were computed.
-# see docs/research/07_design_critique.md, 'Reports, golden traces and reproducibility'.
+# see docs/research/07_DESIGN_CRITIQUE.md, 'Reports, golden traces and reproducibility'.
 from __future__ import annotations
 
 import argparse
@@ -185,7 +185,7 @@ __all__ = [
 # `stamp` supplies date, commit and dirty fields.
 # by default, use today and the current git state.
 # `doc_text` supplies the frozen-targets block to copy verbatim.
-# it defaults to docs/VALIDATION.md.
+# it defaults to docs/results/HARDWARE-COMPARISON.md.
 # write SVG charts when `charts` is True.
 # store them in `chart_dir`, or the report's .data folder.
 def helper_render_report(
@@ -194,7 +194,7 @@ def helper_render_report(
     preset: str,  # preset = preset (1) - G26 preset the report is about - type str
     g25_preset: str | None = None,  # g25_preset = bench preset (1) - G25 preset for bench targets, or None for the companion of preset - type str or None
     stamp: Mapping | None = None,  # stamp = stamp (1) - date, commit and dirty fields, or None for today and the current git state - type Mapping or None
-    doc_text: str | None = None,  # doc_text = document (1) - text holding the frozen-targets block, or None to read docs/VALIDATION.md - type str or None
+    doc_text: str | None = None,  # doc_text = document (1) - text holding the frozen-targets block, or None to read docs/results/HARDWARE-COMPARISON.md - type str or None
     charts: bool = True,  # charts = charts (1) - whether to write the SVG charts - type bool
     chart_dir: Path | None = None,  # chart_dir = folder (1) - destination of the charts, or None for the report's .data folder - type Path or None
     report_dir: Path | None = None,  # report_dir = folder (1) - directory that chart links are relative to, or None for the default report's directory - type Path or None
@@ -205,7 +205,7 @@ def helper_render_report(
     default_report = helper_default_report_path(preset)
     chart_dir = chart_dir or helper_report_assets(default_report)
     report_dir = report_dir or default_report.parent
-    # a caller-supplied document replaces docs/VALIDATION.md as the source of the frozen block.
+    # a caller-supplied document replaces docs/results/HARDWARE-COMPARISON.md as the source of the frozen block.
     doc_text = DOC_PATH.read_text(encoding="utf-8") if doc_text is None else doc_text
     block = _helper_frozen_block(doc_text)
     # without a stamp, the report is dated today at the current commit.

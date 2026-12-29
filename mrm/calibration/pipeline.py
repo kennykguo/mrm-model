@@ -21,7 +21,7 @@
 # assign provenance from unconditional profiles, where the other parameters are re-fitted.
 # record the narrower conditional intervals separately.
 # heater thermo-optic worlds follow the same rule within their own hypotheses.
-# see docs/handoff/calibration.md.
+# see docs/how-to/REFIT-A-DEVICE.md.
 from __future__ import annotations
 
 import datetime

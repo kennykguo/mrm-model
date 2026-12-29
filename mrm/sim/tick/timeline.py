@@ -116,7 +116,7 @@ from mrm.sim.tick.step_length import (
 # 15. [sense_in, sensors] form inputs and run sensors for every tick of the step.
 # 16. [truth, oracle, metrics] record the end state at k + h and update metrics.
 # 17. [bookkeeping] update the detuning rate and step counters.
-# bracketed keys and step numbers match state_spec.SECTIONS and docs/VARIABLES.md section 4.
+# bracketed keys and step numbers match state_spec.SECTIONS and docs/reference/VARIABLES.md section 4.
 # mrm/core/timing.py defines the timing rules.
 # each DAC path moves its command input into its register at that path's latch, after the controller pipeline has delivered the command.
 # axes - N = rings, L = laser lines, V = scenario outputs, Q = thermal sources, X = lag states, O = thermal observers, S = temperature sensors, D = FIFO depths, A = act_i64 size, G = junction table bias grid points.

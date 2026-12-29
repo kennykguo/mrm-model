@@ -2,7 +2,7 @@
 
 This folder turns a device preset (YAML, with units in the key names and a source for every number) into the SI arrays the plant runs on. It loads and checks the preset, solves the algebraic relations that tie the ring parameters together, draws one device per world, and can explain where any number came from.
 
-The usual path is `io_load_device` (config.py), then `assembly_device_worlds` (realize.py), which calls `solver_device_relations` (relations.py). `assembly_nominal_diagnostics` (derive.py) gives a one-world view with extra checks. The preset syntax is in [docs/PARAMETERS_FORMAT.md](../../docs/PARAMETERS_FORMAT.md).
+The usual path is `io_load_device` (config.py), then `assembly_device_worlds` (realize.py), which calls `solver_device_relations` (relations.py). `assembly_nominal_diagnostics` (derive.py) gives a one-world view with extra checks. The preset syntax is in [docs/how-to/DESCRIBE-A-DEVICE.md](../../docs/how-to/DESCRIBE-A-DEVICE.md).
 
 ## where to find things
 

@@ -11,7 +11,7 @@ import numpy as np
 from mrm import materials
 
 
-SCHEMA = "thermal_rom/1"                # format of the ROM artefacts (docs/ARCHITECTURE.md, '5.3 Thermal ROM')
+SCHEMA = "thermal_rom/1"                # format of the ROM artefacts (docs/reference/ARCHITECTURE.md, '5.3 Heat response')
 SCHEMA_VAL8 = "thermal_val8/1"          # format of thermal_val8_imec.json (the VAL-8 replication)
 SOURCES = ("heater", "waveguide_absorption", "junction", "driver", "aggressor")      # heat sources, in artefact order
 OBSERVERS = ("ring_mode_weighted", "heater_resistor", "monitor_pd", "temp_sensor")   # observers, in artefact order
@@ -323,8 +323,8 @@ def assembly_default_config(
 # provenance strings below are stored in sidecars and checked by tests/verification/test_thermal_rom.py.
 # source tags name entries in mrm/params/sources.yaml.
 # preserve their text when editing documentation.
-# the stored reference "01 4.2" means docs/research/01_lightmatter_public.md, section "Public stack data".
-# the stored "hypothesis D21" means the waveguide cross-section choice in docs/research/07_design_critique.md.
+# the stored reference "01 4.2" means docs/research/01_LIGHTMATTER_PUBLIC.md, section "Public stack data".
+# the stored "hypothesis D21" means the waveguide cross-section choice in docs/research/07_DESIGN_CRITIQUE.md.
 ASSUMPTIONS = {
     "radius_um": ("printed", "Lightmatter '~15 um diameter' (HC, LM26-S); GF PDK MRM R = 7.5 um (GF-ECIO)"),
     "film_nm": ("printed", "45SPCLO 160 nm photonics SOI (GF-IMAPS); 200 nm = SMTAI render (hypothesis D21)"),

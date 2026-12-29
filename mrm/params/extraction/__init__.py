@@ -6,4 +6,4 @@
 # solvers write JSON or NPZ data plus sidecars with inputs, tool versions, and hashes.
 # runtime code reads the artifacts without importing these solvers.
 # run solver jobs through `tools/memguard.py --heavy`.
-# see docs/ARCHITECTURE.md for artifact formats.
+# see docs/reference/ARCHITECTURE.md for artifact formats.
