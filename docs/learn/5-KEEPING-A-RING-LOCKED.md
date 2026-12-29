@@ -1,8 +1,10 @@
 # 5. Keeping a ring locked
 
+How feedback holds a ring beside its laser, and the ways it fails.
+
 ## The job
 
-Hold the resonance at a chosen detuning, about +125 pm, using a heater that takes microseconds and a photodiode that does not measure detuning. Being within 5 pm counts as **locked**.
+Hold the resonance at a chosen detuning (distance from the laser), about +125 pm, using a heater that takes microseconds and a photodiode that does not measure detuning. Being within 5 pm counts as **locked**.
 
 ## The simplest controller that works
 

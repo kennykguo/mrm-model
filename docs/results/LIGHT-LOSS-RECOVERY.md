@@ -4,7 +4,7 @@
 
 This is hard because the monitor cannot tell "less light" from "ring has drifted". Less light also means less self-heating, so the rings really do move.
 
-## The answer
+## Results
 
 | Light lost at 10 ms | Controller | Rings on their own laser at the end | Rings on a wrong laser | Average error |
 | --- | --- | ---: | ---: | ---: |
@@ -31,7 +31,7 @@ It keeps a small internal model: a resonance curve, a fast and a slow heat respo
 
 In files the fade-recovery controller is `tlc_software_strict_aligned_thermal_fade` and the earlier version is `tlc_arm2`. Both come from the thermal locking controller of a companion student project. [How it is built, with equations](../../mrm/control/tlc/README.md)
 
-## Try it
+## Usage
 
 ```sh
 .venv/bin/mrm run experiments/reference-aligned-one-db.yaml
@@ -52,6 +52,6 @@ In `report.txt`, read "Rings unlocked at the end" and "Rings on a foreign line a
 | Both at once | [reference-hotspot-and-fade.yaml](../../experiments/reference-hotspot-and-fade.yaml) |
 | Start from cold, eight chips | [reference-cold-campaign-tlc.yaml](../../experiments/reference-cold-campaign-tlc.yaml) |
 
-## Can these numbers be reproduced?
+## Reproducibility
 
 The number of rings locked on their own laser matches the [original project's report](https://github.com/safregia/mrm-model/blob/ca25c5e544f18ee916e0ce331907812170bf9b5f/docs/tlc/SOFTWARE_STRICT_ALIGNED_THERMAL_FADE.md) in all eight runs. Two details differ. With heat and a 3 dB loss together, this project finds seven rings on a wrong laser and the report gives four. With heat beside the monitors, the earlier controller's error is 1,425 pm here and 2,203 pm in the report. Re-running the original code gave a third value, 2,294 pm, so the reported figure is unconfirmed.

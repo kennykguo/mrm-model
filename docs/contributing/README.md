@@ -1,25 +1,38 @@
 # Contributing
 
+How to change the code and the documentation of this project.
+
 | Task | Guide |
 | --- | --- |
 | Write or review a Python function | [Code style](CODE-STYLE.md) · [Automatic checks](../../linting/README.md) |
 | Name a physical quantity | [Quantity names](QUANTITY-NAMES.md) |
-| Write or edit a page in `docs/` | The rules below |
+| Write or edit a documentation page | [Writing documentation](#writing-documentation) |
 
 ## Writing documentation
 
-Write for someone who knows basic optics and has never seen this project. They will forget names quickly, so don't make them hold any.
+Most readers are photonics engineers. Some are software or control engineers with no photonics background. None of them has seen this project before.
 
-1. **Answer first.** Put the conclusion in the opening lines.
-2. **Say what it is, then give the code.** Write "how much modulation varies over temperature (`VAL-4c`)", never `VAL-4c` alone.
-3. **One new idea at a time.** Define a word where it first appears. If it is used on several pages, add it to the [glossary](../GLOSSARY.md).
-4. **Physics before equations, equations before code.**
-5. **Give a number a comparison.** "5 pm, about 0.07 °C" means more than "5 pm".
-6. **Leave out history.** Commit names, run identifiers and dates of old fixes belong in the [change log](../reference/CHANGELOG.md).
-7. **Keep pages short.** Link to detail.
-8. **Link only to files that are on GitHub.** The `local/` and `archive/` folders are not.
+### Content
 
-## Where does a file go?
+1. **Lead with the purpose.** Start with one or two sentences that say what the page is for. Then give the steps or the facts.
+2. **Use plain words.** Write "the Lightmatter 2026 eight-ring transmitter" or "the default device", not an internal nickname. Spell out a descriptive name in place of a symbol or abbreviation.
+3. **Say what it is, then give the code.** Write "how much modulation varies over temperature (`VAL-4c`)", never `VAL-4c` alone. Give a code only when the reader needs it to find something in the repository.
+4. **Define each technical term where it first appears on a page**, in a few plain words. If it is used on several pages, add it to the [glossary](../GLOSSARY.md).
+5. **Physics before equations, equations before code.**
+6. **Give a number a comparison.** "5 pm, about 0.07 °C" means more than "5 pm".
+7. **Leave out history.** Commit names, run identifiers and dates of old fixes belong in the [change log](../reference/CHANGELOG.md).
+8. **Keep pages short.** Use short sentences and link to detail.
+
+### Format
+
+- One H1 title in each page. Headings are in sentence case and are statements, not questions: "Evidence labels", not "how strong is the evidence?".
+- Use conventional section names where they fit: "Installation", "Quick start", "Usage", "How it works", "Reference".
+- Put commands in fenced code blocks, and reference data in tables.
+- Write commands, file paths, setting names and device names exactly as they are in the code.
+- Use relative links, and match the case of the file name. Markdown files other than `README.md` and `AGENTS.md` have names in capitals, such as `docs/learn/3-HEAT.md`.
+- Link only to files that are on GitHub. The `local/` and `archive/` folders are not.
+
+## Where files go
 
 | Folder | Contents |
 | --- | --- |
@@ -37,7 +50,7 @@ Don't edit these by hand.
 
 | Page | Command that writes it |
 | --- | --- |
-| `docs/reference/PARAMETER-VALUES.md` | `.venv/bin/mrm params table g26 --out docs/reference/PARAMETER-VALUES.md` |
+| `docs/reference/PARAMETER-VALUES.md` | `.venv/bin/mrm params table lightmatter_2026_eight_ring_transmitter --out docs/reference/PARAMETER-VALUES.md` |
 | `docs/reference/PARAMETER-KEYS.md` | `.venv/bin/mrm params keys` |
 | `docs/reference/VARIABLES.md` and `docs/reference/variables/*.json` | `.venv/bin/python tools/gen_variable_map.py` |
 | `docs/results/CONTROLLER-SCORECARD.md` | `tests/validation/test_controllers_on_engine.py` |

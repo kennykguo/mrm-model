@@ -1,6 +1,6 @@
 # Architecture
 
-Rules and formats shared by the whole code base. Look things up here. To learn how the model works, start with the [learning pages](../README.md#new-here-read-these-in-order).
+Rules and formats shared by the whole code base. This is a reference page. To learn how the model works, start with the [learning pages](../README.md#learn-the-model).
 
 ![Block diagram of one simulated chip: drives, heat paths, phase, ring optics, sensors and controller](../pictures/architecture.png)
 
@@ -33,8 +33,8 @@ pct frac per rt ev
 
 | Field | Meaning |
 | --- | --- |
-| `provenance` | How the value was obtained: `printed`, `read-off`, `calibrated`, `inferred`, `solver`, `literature` or `assumed`, strongest first. [What they mean](../how-to/TRACE-A-NUMBER.md#how-strong-is-the-evidence). A `derived` value takes the weakest label of its inputs. `override` marks a value you changed and `private` marks confidential data. |
-| `generation` | Which hardware it describes, such as `G25` (2025 test chip), `G26` (2026 transmitter), `GF` (the chip foundry), `PAT` (a patent) or `none` |
+| `provenance` | How the value was obtained: `printed`, `read-off`, `calibrated`, `inferred`, `solver`, `literature` or `assumed`, strongest first. [What they mean](../how-to/TRACE-A-NUMBER.md#evidence-labels). A `derived` value takes the weakest label of its inputs. `override` marks a value you changed and `private` marks confidential data. |
+| `generation` | Which hardware it describes, such as `G25` (Lightmatter's 2025 test chip), `G26` (the Lightmatter 2026 eight-ring transmitter), `GF` (the chip foundry), `PAT` (a patent) or `none` |
 | `source` | A key in the [source list](../../mrm/params/sources.yaml) |
 
 A bare number is allowed only as an override.
@@ -104,7 +104,7 @@ For the `through` and `drop` couplers: the fraction of power crossing in one pas
 
 ### 5.3 Heat response: `thermal_rom_<heater>_<film>.npz`
 
-How heat from each source reaches each observer over time, stored as a sum of exponentials.
+How heat from each source reaches each observer over time, stored as a sum of exponentials. The file prefix `thermal_rom` stands for thermal reduced-order model: a detailed heat calculation compressed into a few exponentials.
 
 ```text
 taus_s           (K,)          time constants, shared by all paths, 10 ns to 10 ms
@@ -128,7 +128,7 @@ This table is computed for each simulated chip rather than loaded. It covers −
 
 ## 6. Choosing a controller
 
-Set `controller.name` in the experiment. A controller receives sensor readings and returns commands. It cannot read the true state. [Names](../results/CONTROLLER-COMPARISON.md#what-each-controller-does) · [Template](../../examples/controllers/template_python_controller.py)
+Set `controller.name` in the experiment. A controller receives sensor readings and returns commands. It cannot read the true state. [Names](../results/CONTROLLER-COMPARISON.md#controllers) · [Template](../../examples/controllers/template_python_controller.py)
 
 ## 7. Accuracy rules
 
@@ -139,6 +139,6 @@ Set `controller.name` in the experiment. A controller receives sensor readings a
 5. **Claims about controllers include uncertainty.** Give the nominal result, the worst variant, and the spread over random chips. Say that the result depends on assumed heat speeds.
 6. **Plan large runs.** Check with `--dry-run` first.
 
-## 8. Why was it designed this way?
+## 8. Design history
 
 The [research notes](../research/README.md) hold the literature review and the original design review. The [change log](CHANGELOG.md) records later decisions.

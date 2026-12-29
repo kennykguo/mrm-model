@@ -1,14 +1,16 @@
 # Trace a number
 
-Every physical value in a device file records where it came from. Ask for one like this:
+Every physical value in a device file records where it came from. This page shows how to look that up, and how to judge the evidence.
+
+## Usage
 
 ```sh
-.venv/bin/mrm params explain g26 ring.optics.q_loaded
+.venv/bin/mrm params explain lightmatter_2026_eight_ring_transmitter ring.optics.q_loaded
 ```
 
-This shows the quality factor of the default device, 3850, and says it was *inferred* from an earlier chip. A talk about that chip reported 3500, and its plotted linewidth suggests 3900 to 4200. The model uses the middle of that span. So this number is not a measurement of the 2026 transmitter, even though the device file carries its name.
+This shows the quality factor of the default device (how narrow its resonance is), 3850, and says it was *inferred* from an earlier chip. A talk about that chip reported 3500, and its plotted linewidth suggests 3900 to 4200. The model uses the middle of that span. So this number is not a measurement of the Lightmatter 2026 eight-ring transmitter, even though the device file carries its name.
 
-## How strong is the evidence?
+## Evidence labels
 
 Labels, strongest first:
 
@@ -24,7 +26,7 @@ Labels, strongest first:
 
 A value calculated from others takes the weakest label among them.
 
-## How well are the important values known?
+## Evidence for key values
 
 | Quantity | Evidence for the default device |
 | --- | --- |
@@ -42,7 +44,7 @@ All values with sources: [Parameter values](../reference/PARAMETER-VALUES.md). S
 
 Refractive index, thermal conductivity and similar data are in one [table](../../mrm/data/materials.json), with the valid range for each. Thin silicon films conduct heat much worse than bulk silicon, so the two are stored separately. Background: [material research note](../research/02_MATERIALS.md).
 
-## Was this measurement used to fit the model?
+## Calibration and validation measurements
 
 Agreement with a measurement means little if the model was fitted to it. Look up the measurement's code.
 
@@ -55,7 +57,7 @@ Agreement with a measurement means little if the model was fitted to it. Look up
 
 How the reserved measurements came out: [Comparison with hardware](../results/HARDWARE-COMPARISON.md)
 
-## What does a passing test prove?
+## What each kind of test shows
 
 | Kind of test | Shows |
 | --- | --- |

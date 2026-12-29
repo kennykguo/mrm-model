@@ -1,5 +1,7 @@
 # 1. The device
 
+What the simulated chip does, and why it needs a controller.
+
 ## What it does
 
 A data centre can move information between chips as light in a fibre. One fibre can carry many colours at once, and each colour can carry its own data. This chip puts the data on.
@@ -22,7 +24,7 @@ A ring works only when its own colour, its **resonance**, sits right beside its 
 
 | Quantity | Default device |
 | --- | ---: |
-| Width of the resonance | 340 pm |
+| Width of the resonance | 340 pm (picometres) |
 | Shift caused by 1 °C | 65 to 74 pm |
 | Error allowed by the usual lock test | 5 pm |
 
@@ -40,9 +42,9 @@ The simulator joins five pieces. The next pages take them one at a time.
 4. **A controller** sees only the sensor readings and sets the heaters. [Page 5](5-KEEPING-A-RING-LOCKED.md)
 5. **A scenario** disturbs the chip: a heater nearby switches on, or the laser dims. [Page 6](6-A-WORKED-EXPERIMENT.md)
 
-## Is it a real chip?
+## Relation to a real chip
 
-The default device is modelled on an eight-ring transmitter that Lightmatter published in 2026. Only some of its properties are public. The rest come from an earlier Lightmatter test chip, from other published work, from field calculations, or from stated assumptions. Every value records which. [Trace a number](../how-to/TRACE-A-NUMBER.md)
+The default device is modelled on the eight-ring transmitter that Lightmatter published in 2026. Only some of its properties are public. The rest come from an earlier Lightmatter test chip, from other published work, from field calculations, or from stated assumptions. Every value records which. [Trace a number](../how-to/TRACE-A-NUMBER.md)
 
 The result is a useful place to compare controllers. It is not yet an accurate copy of that chip. [Comparison with hardware](../results/HARDWARE-COMPARISON.md)
 

@@ -1,6 +1,6 @@
 # Research notes
 
-These are working notes from October 2026. They hold the evidence behind the device values: what was read, what it said, and where sources disagree. They are long, dense and written for checking a specific number. **They are not an introduction.** For that, use the [learning pages](../README.md#new-here-read-these-in-order).
+These are working notes from October 2026. They hold the evidence behind the device values: what was read, what it said, and where sources disagree. They are long, dense and written for checking a specific number. **They are not an introduction.** For that, use the [learning pages](../README.md#learn-the-model).
 
 | Note | What it covers | Main findings |
 | --- | --- | --- |
@@ -12,11 +12,11 @@ These are working notes from October 2026. They hold the evidence behind the dev
 | [06 Audit of the starting model](06_TEXTBOOK_AUDIT.md) | Checks of the private course notes this model grew from | Which formulas were kept, corrected or dropped |
 | [07 Design review](07_DESIGN_CRITIQUE.md) | Four reviews of the first design, merged | Why self-heating is always on, and why eight measurements were set aside |
 
-## Reading the shorthand
+## Shorthand used in the notes
 
 | You see | It means |
 | --- | --- |
-| G25, G26 | Lightmatter's 2025 test chip and 2026 transmitter |
+| G25, G26 | Lightmatter's 2025 test chip and 2026 eight-ring transmitter |
 | `REF`, "the textbook" | The private course notes the project started from |
 | `[R01]` to `[R06]` | Notes 01 to 06 in this folder |
 | `P0`, `P1`, `P2` | Priority of a suggestion: essential, important, optional |

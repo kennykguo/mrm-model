@@ -1,8 +1,10 @@
 # 3. Heat
 
+Why temperature moves a ring's resonance, and how light can heat its own ring.
+
 ## Warm silicon slows light
 
-Silicon's refractive index rises with temperature. A higher index stretches the optical path around the ring, so the resonance moves to a longer wavelength:
+Silicon's refractive index rises with temperature. This is the thermo-optic effect. A higher index stretches the optical path around the ring, so the resonance moves to a longer wavelength:
 
 ```math
 \frac{d\lambda}{dT} \approx 65\ \mathrm{pm/K}\ \text{at 25 °C, rising to } 74\ \mathrm{pm/K}\ \text{at the operating temperature}

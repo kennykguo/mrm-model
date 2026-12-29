@@ -1,15 +1,17 @@
 # Glossary
 
-Plain meanings for the words, symbols and short codes used in this project. The codes are kept in the software because saved runs and tests depend on them.
+Plain meanings for the words, symbols and short codes used in this project. Saved runs and tests depend on the codes, so the software keeps them.
 
 ## Devices
 
+Every device file has a long descriptive name and a short alias. Both load the same file. These pages use the long name.
+
 | You may see | It means |
 | --- | --- |
-| **2026 transmitter**, `g26`, G26 | The default device: Lightmatter's eight-ring transmitter, published at the OFC conference in 2026. `g26` is a short name for the file `lightmatter_2026_eight_ring_transmitter`. The G stands for generation. |
-| **2025 test chip**, `g25_test_vehicle`, G25 | Lightmatter's earlier single-ring device, published in 2025. Several properties of the 2026 device are borrowed from it. |
-| **calibrated** device, `g26_calibrated` | The 2026 transmitter with some values replaced by a fit to measurements. |
-| `g26_slow_thermal`, `g26_h86`, ... | Variants of the 2026 transmitter with one assumption changed on purpose. [Full list](../mrm/params/presets/README.md) |
+| **Lightmatter 2026 eight-ring transmitter**, **default device**, `lightmatter_2026_eight_ring_transmitter` | The default device: Lightmatter's eight-ring transmitter, published at the OFC conference in 2026. Short alias `g26`, also written G26. The G stands for generation. |
+| **2025 test chip**, `lightmatter_2025_single_ring_test_device` | Lightmatter's earlier single-ring device, published in 2025. Several properties of the 2026 device are borrowed from it. Short alias `g25_test_vehicle`, also written G25. |
+| **Calibrated** device, `lightmatter_2026_eight_ring_transmitter_calibrated` | The 2026 transmitter with some values replaced by a fit to measurements. Short alias `g26_calibrated`. |
+| `lightmatter_2026_eight_ring_transmitter_slow_heat_response`, `g26_slow_thermal`, `g26_h86`, ... | Variants of the 2026 transmitter with one assumption changed on purpose. [Full list](../mrm/params/presets/README.md) |
 
 ## Measurement codes
 
@@ -34,6 +36,7 @@ Source codes such as `LM26-P` or `R04` name a paper or a research note. [Source 
 | **Linewidth** (FWHM) | Width of the resonance at half its depth: about 60 GHz, or 0.34 nm, here. |
 | **Quality factor** $`Q`$ | Optical frequency divided by linewidth. A high $`Q`$ means a narrow resonance. *Loaded* $`Q`$ includes the light lost to both waveguides. |
 | **Free spectral range** (FSR) | Distance from one resonance of a ring to its next: 1.8 THz here. |
+| **Thermo-optic effect** | Silicon's refractive index rises with temperature, so a warmer ring resonates at a longer wavelength. |
 | **Detuning** | Resonance wavelength minus laser wavelength. Positive means the ring is on the long-wavelength (warm) side of its laser. |
 | **Line** | One laser colour. The default device has eight. |
 | **Wrong line**, foreign line | A ring has settled on a laser colour that belongs to another ring. |
@@ -49,7 +52,7 @@ Source codes such as `LM26-P` or `R04` name a paper or a research note. [Source 
 | Word or symbol | Meaning |
 | --- | --- |
 | **Self-heating** | Light absorbed in the ring warms the ring. |
-| **Thermal crosstalk** | Heat from one ring reaching its neighbours. |
+| **Thermal crosstalk** | Heat from one ring reaching its neighbours. Shortened to `xt` in some setting names. |
 | **Thermal impedance** $`Z`$ | Temperature rise per watt, usually in K/mW. |
 | **Time constant**, *pole* $`\tau`$ | Time to cover 63% of a response. A "three-pole" response is the sum of three such exponentials. |
 | **Aggressor** | A nearby heater switched on to disturb the rings on purpose. |
@@ -81,10 +84,10 @@ Source codes such as `LM26-P` or `R04` name a paper or a research note. [Source 
 | **Warm start**, **cold start** | Start at the solved operating point, or start with all heaters off. |
 | **Dither** | A small deliberate wobble used to sense which way to move. |
 | `pi_lock` | Proportional-integral feedback that holds the monitor at a fixed reading. |
-| `tlc` | Thermal locking controller, from a companion student project. `tlc_arm2` is its retuned version. |
+| `tlc` (TLC) | Thermal locking controller, from a companion student project. `tlc_arm2` is its retuned version. |
 | `_c` at the end of a name | The same controller, compiled to run faster. |
 
-[What each controller does](results/CONTROLLER-COMPARISON.md#what-each-controller-does)
+[What each controller does](results/CONTROLLER-COMPARISON.md#controllers)
 
 ## Simulation
 

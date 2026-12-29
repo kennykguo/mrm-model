@@ -4,9 +4,17 @@ Some device values come from field calculations done in advance. A normal run re
 
 Each saved table has a partner file ending in `.sidecar.json`, which records the shape, materials, mesh and checks behind it. [Saved tables](../../mrm/data/extracted/)
 
-Install the extra solvers first with `.venv/bin/python -m pip install -e '.[extract]'`. The commands start with a memory guard because the larger meshes can fill a laptop.
+## Installation
 
-## How light travels in the waveguide
+Install the extra solvers first:
+
+```sh
+.venv/bin/python -m pip install -e '.[extract]'
+```
+
+The commands below start with a memory guard, because the larger meshes can fill a laptop's memory.
+
+## Waveguide modes: how light travels in the waveguide
 
 **What it gives:** the effective and group index, and how far the resonance moves per degree. For the assumed waveguide this is 65.075 pm/K at 25 °C.
 
@@ -19,13 +27,13 @@ This quick example solves a 400 × 200 nm strip, which is not the default shape.
 
 **How far to trust it:** the calculation is precise for the shape it is given, but the real shape is not published. A separate check of a whole ring with a time-domain solver moved by several nanometres as its grid was refined, so it cannot confirm small shifts. [Solver comparison](../research/05_TOOLS.md)
 
-## How light crosses between waveguides
+## Couplers: how light crosses between waveguides
 
 **What it gives:** the fraction of light that crosses each gap, and how that changes with wavelength and gap width.
 
 Crossing also changes the phase of the light that stays in the ring. The model adds this coupler phase to the travel phase, so a resonance occurs where their sum is a whole number of turns. [Coupler calculation](../../mrm/params/extraction/README.md)
 
-## How heat spreads
+## Heat response: how heat spreads
 
 **What it gives:** how quickly heat from each source reaches each ring. Six versions are saved, covering three heater designs and two silicon thicknesses.
 
@@ -35,7 +43,7 @@ Crossing also changes the phase of the light that stays in the ring. The model a
 | --- | --- | --- |
 | Simple layered block against the exact answer | Within 0.125% at the heated ring | |
 | One ring's response used to predict eight rings | 13.89% error | 10% |
-| A published heater from another group | Three of four measurements missed | [Details](../results/KNOWN-LIMITATIONS.md#is-the-heating-speed-right) |
+| A published heater from another group | Three of four measurements missed | [Details](../results/KNOWN-LIMITATIONS.md#heat-speeds-are-not-validated) |
 
 Repeat the layered block:
 

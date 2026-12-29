@@ -1,27 +1,29 @@
 # Controller comparison
 
-Every controller ran on the same simulated chip, with the same noise and no manufacturing errors, on 3 December 2026. Scores are for that simulated chip, not for hardware. [Full table and conditions](CONTROLLER-SCORECARD.md)
+How the shipped controllers compare. Every controller ran on the same simulated chip, with the same noise and no manufacturing errors, on 3 December 2026. Scores are for that simulated chip, not for hardware. [Full table and conditions](CONTROLLER-SCORECARD.md)
 
-## The short answer
+## Summary
 
 - **Five approaches keep all eight rings in both realistic tests:** plain proportional-integral feedback, the same with the chip thermometer added, fast bias correction, wobbling the bias, and predicting with a model of the chip.
 - **A strong heater nearby beats all of them for a moment.** The best still let ring 0 stray by about 450 pm, because ring 0 already has its own heater fully off. That is a limit of the heater, not of the control method.
 - **Seeking the monitor's peak is the wrong goal.** At the peak, bright and dim levels almost meet and the data disappears.
 - **Starting from cold needs a plan for the whole chip.** Controllers that let each ring grab the first laser it meets put all eight rings on the wrong colour.
 
-## What each controller does
+<a id="what-each-controller-does"></a>
+
+## Controllers
 
 | Name in files | What it does |
 | --- | --- |
-| `pi_lock` | Finds the monitor peak once, then holds 70% of it with proportional-integral feedback |
+| `pi_lock` | Finds the peak of the monitor photodiode reading once, then holds 70% of it with proportional-integral feedback |
 | `feedforward_pi` | The same, plus a correction from the chip thermometer |
 | `midranging` | Corrects quickly with the data bias, then lets the slow heater take over |
 | `dither_lockin` | Wobbles the heater and measures the slope of the response |
 | `bias_dither` | Wobbles the data bias instead, which is much faster |
 | `es_po` | Tries a step each way and keeps the better one, climbing to the peak |
 | `es_sine` | Climbs to the peak using a small sine wave |
-| `kalman_lqg` | Estimates temperatures from a model of the chip, then applies an optimal correction |
-| `mpc` | Uses the same estimate and plans heater moves ahead, within the heater's limits |
+| `kalman_lqg` | Estimates temperatures from a model of the chip (a Kalman filter), then applies an optimal correction |
+| `mpc` | Uses the same estimate and plans heater moves ahead, within the heater's limits (model predictive control) |
 | `ramp_acquire`, `acquire_then_lock`, `bitstat_lock` | Sweep up from cold and lock to the first resonance found. They differ in how they hold it. |
 | `wdm_supervisor` | Maps all resonances first, assigns a laser to each ring, then locks them one by one |
 
@@ -29,7 +31,7 @@ A name ending in `_c` is the same method compiled for speed, with the same resul
 
 ## Test 1: nothing disturbs the chip
 
-Forty milliseconds at a steady 25 °C, starting at the operating point.
+Forty milliseconds at a steady 25 °C, starting at the operating point. A ring counts as locked within 5 pm of its operating point. Jitter and errors are in picometres (pm) of resonance wavelength.
 
 | Controller | Rings locked | Typical jitter | Modulation lost against the best possible |
 | --- | ---: | ---: | ---: |
@@ -76,6 +78,6 @@ The same heater moves to 5 µm from ring 0's photodiode, which heats it past 600
 
 The hot photodiode produces so much current in the dark that it looks like light. Controllers that trust the reading are led astray. The best result is three rings locked out of eight, from `bias_dither`.
 
-## How far to trust this
+## Limitations
 
 These are single runs with default settings, one chip and one set of random numbers. They show how the methods differ. They do not rank tuned controllers, and they do not include manufacturing errors. Every controller was also allowed to know the exact nominal properties of the chip, which a real one would not. That helps the model-based methods most.

@@ -1,18 +1,19 @@
-# code style - write for a human reader
+# Code style
 
-The reader is an engineer with an EE background who knows the ring resonator (coupling, round trip, resonance,
-FSR, Q) but not this code base. Every comment, name and file layout should help that reader. Write in short, plain
-sentences (close to ASD-STE100: one idea per sentence, active voice, no chains of clauses).
+Rules for comments, names and file layout in the Python code. The [automatic checks](../../linting/README.md) enforce part of them.
 
-## comments
+Write for an electrical engineer who knows the ring resonator (coupling, round trip, resonance, free spectral range,
+quality factor) but not this code base. Every comment, name and file layout should help that reader.
 
-- Use ASD-STE100 principles for explanatory prose - short sentences, one idea per sentence, active voice, and
-  consistent technical terms. Prefer lowercase text. Use a dash instead of a colon or semicolon in prose.
+## Comments
+
+- Write short, plain sentences in the style of Simplified Technical English (ASD-STE100): one idea per sentence,
+  active voice, consistent technical terms. Follow its principles without claiming formal compliance with its vocabulary.
+- In code comments, prefer lowercase text, and use a dash instead of a colon or semicolon.
   Preserve Python syntax, literal examples, paths, scientific notation, API names, and correct unit capitalization.
 - Say **what** the code does and **why**, in words. Do not repeat what one line of code already says.
 - Use `#` comments for explanations. Do not use triple-quoted docstrings for explanatory prose.
 - Put one complete statement on each comment line. Do not wrap a statement onto another line.
-- Keep each statement brief. Use ASD-STE100 principles, rather than claiming formal compliance with its vocabulary.
 - Put purpose comments above the definition, before any decorators. Put parameter and return descriptions beside their types.
 - Preserve the reader's annotations. Do not add questions, `##` headings, or `###` annotations for the reader.
 - Give units for every physical quantity (K, W, m, s, V, A, pm, codes).
@@ -31,8 +32,7 @@ sentences (close to ASD-STE100: one idea per sentence, active voice, no chains o
 - Do not cite internal planning codes such as "07 P0-9", "perf.md R2-1" or "ENGINE_BRIEF section 3". Say the rule
   itself. If a design document really holds the details, name the file and the section title once:
   "see docs/reference/HOW-A-RUN-WORKS.md, 'The inputs meet'". This applies to code comments, docstrings and the
-  living docs (docs/*.md, README.md). The historical records in docs/research/ keep their
-  codes.
+  documentation pages. Only the research notes in docs/research/ keep their codes.
 - Keep physics sources in a readable form (author and year, for example "de Cea 2019"). Keep the test and
   validation IDs (CAL-14, VAL-8), but always add a few words that say what they check.
 - Do not keep history notes ("formerly", "the old site") unless they are needed to read saved data.
@@ -44,7 +44,7 @@ sentences (close to ASD-STE100: one idea per sentence, active voice, no chains o
 - Distinguish type annotations from runtime checks. Validate workspace dtype, dimensions, and capacity before array access.
 - Runtime strings remain strings. Preserve CLI help and other behavior that formerly read explanatory docstrings.
 
-## names
+## Names
 
 - Prefer verbosity over ambiguity in names, including constants and packed-array row indices.
 - Name functions by their action and physical result. Prefer `evaluate_ring_optical_outputs` over `ring_lines_nb`.
@@ -72,7 +72,7 @@ sentences (close to ASD-STE100: one idea per sentence, active voice, no chains o
   flags, experiment kinds, trace and metric names in saved files, golden-file keys. If such a name must change, keep
   the old name working as an alias (see `ENUM_ALIASES` in `mrm/params/schema_catalog.py`).
 
-## layout of a file
+## Layout of a file
 
 Module comments, imports, constants, then the public functions and classes, then private helpers. Use brief section
 comments for related code. Do not add decorative boxes or reader annotations.
@@ -83,7 +83,7 @@ Distinguish an index from the value stored at that index. Comments on storage fi
 
 Each package `__init__.py` lists its files in reading order with one comment per file.
 
-## logic
+## Preserving results
 
 A readability change must preserve results. Compare executable ASTs for comment-only edits, and run checks for
 CLI help, source inspection, and any other behavior that reads documentation. When executable physics changes,

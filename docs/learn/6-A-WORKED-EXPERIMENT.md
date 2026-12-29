@@ -1,5 +1,7 @@
 # 6. A worked experiment
 
+One experiment from setup to result.
+
 **The question:** ring 0 loses its data signal for 2 ms. Does it recover, and does its neighbour notice?
 
 Rings are numbered 0 to 7 in files. Ring 0 is the first ring the light meets. The numbers below come from the run recorded when this example was written, in December 2026.
@@ -72,7 +74,7 @@ PYTHONPATH=experiments .venv/bin/mrm run experiments/walkthrough-pulse.yaml \
 
 The last row of the table is the useful one. The nominal chip recovers perfectly, and three of eight realistic chips do not. Eight chips are still far too few to estimate a failure rate.
 
-## What next?
+## Next steps
 
 - Write your own: [Experiment guide](../../experiments/README.md)
 - Understand every number in the output: [Read a result](../how-to/READ-A-RESULT.md)

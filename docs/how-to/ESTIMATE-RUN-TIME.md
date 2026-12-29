@@ -10,8 +10,10 @@ The estimate is based on timings from an eight-core Apple M2 whose compiled code
 
 Threads divide the work by chip. Extra threads do nothing for a run with one chip.
 
-To time your own machine:
+## Time your own machine
 
 ```sh
 .venv/bin/python tools/perf_bench.py --cases b1 --ticks 3000 --reps 3
 ```
+
+`b1` is the benchmark case with one chip. The command runs 3,000 steps, three times.

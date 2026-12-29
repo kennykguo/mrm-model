@@ -1,12 +1,14 @@
 # 2. Light in a ring
 
+How a ring blocks one colour of light, and how moving that colour carries data.
+
 ## A ring traps its favourite colours
 
 Light on the bus leaks a little into the ring where the two waveguides nearly touch. It travels around and meets new light leaking in.
 
 If the trip around the ring holds a whole number of wavelengths, each lap arrives in step with the last and light builds up. That is a **resonance**. At any other wavelength the laps fall out of step, and the light stays on the bus.
 
-With ring circumference $`L`$ and effective index $`n_\mathrm{eff}`$, the resonant wavelengths $`\lambda_m`$ satisfy
+With ring circumference $`L`$ and effective index $`n_\mathrm{eff}`$ (how much the waveguide slows the light), the resonant wavelengths $`\lambda_m`$ satisfy
 
 ```math
 m\,\lambda_m = n_\mathrm{eff}\,L, \qquad m = 1, 2, 3, \ldots
@@ -59,7 +61,7 @@ This matters when something goes wrong. A ring that drifts onto its neighbour's 
 
 ## A detail that is off by default
 
-Rough walls can reflect some light backwards around the ring. If enough is reflected, one dip splits into two. The splitting of the 2026 transmitter has not been published, so the default assumes none. A 7 GHz value borrowed from a different chip is available for comparison.
+Rough walls can reflect some light backwards around the ring. If enough is reflected, one dip splits into two. The splitting of the Lightmatter 2026 eight-ring transmitter has not been published, so the default assumes none. A 7 GHz value borrowed from a different chip is available for comparison.
 
 **In the code:** [ring equations](../../mrm/plant/optical/README.md) · [optical phase and resonance shifts](../../mrm/plant/README.md)
 

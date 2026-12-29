@@ -1,6 +1,6 @@
 # How a run works
 
-A reference for what the engine does between "run" and "result". For the physics, start with the [learning pages](../README.md#new-here-read-these-in-order).
+What the simulation engine does between "run" and "result". For the physics, start with the [learning pages](../README.md#learn-the-model).
 
 ## 1. The inputs meet
 
@@ -51,11 +51,11 @@ The controller sees only step 1's readings, after their delays. The recorder als
 
 The engine scores every step, but records only the signals you ask for, usually averaged over a window. [Read a result](../how-to/READ-A-RESULT.md)
 
-## Running many chips at once
+## 5. Running many chips at once
 
 Chips are divided into groups, one group for each thread. Asking for eight threads with one chip still simulates one chip. Large studies are split into batches automatically. [Planner](../../mrm/sim/experiments/case_plan.py)
 
-## Changing the physics code
+## 6. Changing the physics code
 
 The engine is compiled, and old compiled code can be reused by mistake after an edit. Clear it, restart Python, then compare the compiled engine with the plain reference version:
 

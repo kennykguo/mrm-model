@@ -1,5 +1,7 @@
 # 4. Voltages and sensors
 
+How data and heater commands reach a ring, and what the controller can measure.
+
 ## The data voltage: fast and small
 
 A diode is built into the ring's waveguide and run in reverse. More reverse voltage pulls free charge out of the silicon, which raises its refractive index slightly, so the resonance moves to a longer wavelength.
