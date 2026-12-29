@@ -15,3 +15,23 @@ tools/katex/node_modules/
 # keep the retired junction study available with its data
 archive/
 
+.claude/
+# drafts, private notes, editable drawings and bulky generated files
+local/
+
+# docs keeps its markdown pages, the pictures those pages show, and the files that tests and tools read
+docs/**
+!docs/**/
+!docs/**/*.md
+!docs/pictures/*
+!docs/slides/model-appendix/figures/*.png
+!docs/slides/thermal-walkthrough/figures/*.png
+!docs/slides/thermal-walkthrough/detailed/figures/*.png
+!docs/reference/variables/*
+!docs/research/02_materials.json
+
+# 14 MB, rebuilt by tools/gen_derivation_sources.py
+docs/reference/variables/source-index.json
+
+# local tool settings
+.claude/
