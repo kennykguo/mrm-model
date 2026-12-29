@@ -10,7 +10,6 @@ runs/
 tools/katex/node_modules/
 
 .vite
-.github
 
 # keep the retired junction study available with its data
 archive/
